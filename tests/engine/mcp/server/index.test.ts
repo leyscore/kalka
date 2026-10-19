@@ -20,31 +20,24 @@ import {
   connectMockBrowser,
   readHealth,
   waitForBrowserRegistration,
-  type MockBrowser
+  type MockBrowser,
+  testSocketPath
 } from '#tests/helpers/mcp/server'
 
 const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `kalka-test-server-${process.pid}`)
 const TEST_MCP_ROOT = join(tmpdir(), 'kalka-mcp-root')
 const TEST_AUTH_TOKEN = 'test-auth-token'
 const TEST_CLIENT_AUTH_TOKEN = 'test-client-token'
-let testCounter = 0
 
 // ---------------------------------------------------------------------------
 // Test client: starts server with ephemeral TCP port, connects mock browser + MCP client
 // ---------------------------------------------------------------------------
-
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
 
 async function createTestClient(
   disabledTools: string[] = [],
   scope: MCPToolScope = 'document',
   enableEval = false
 ) {
-  if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
   const authToken = TEST_CLIENT_AUTH_TOKEN
   const handle = await startServer({
     httpPort: 0,
@@ -552,7 +545,6 @@ describe('MCP server with mcpRoot', () => {
     mcpRoot: string | null,
     fn: (client: Client, browser: MockBrowser, graph: SceneGraph) => Promise<void>
   ) {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     if (mcpRoot) await mkdir(mcpRoot, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
@@ -718,7 +710,6 @@ describe('MCP server with mcpRoot', () => {
 
 describe('MCP server lifecycle', () => {
   test('close() removes the discovery file from disk', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const { getDiscoveryPath } = await import('#mcp/transport/paths')
     const discoveryPath = await getDiscoveryPath()
 
@@ -740,7 +731,6 @@ describe('MCP server lifecycle', () => {
 
   test('close() removes the unix socket file from disk', async () => {
     if (!isUnix) return
-    await mkdir(SOCKET_DIR, { recursive: true })
     const socketPath = expectDefined(testSocketPath(), 'socket path')
     expect(socketPath).toBeTruthy()
 
@@ -763,7 +753,6 @@ describe('MCP server lifecycle', () => {
 
   test('close() removes socket file when no replacement server is listening', async () => {
     if (!isUnix) return
-    await mkdir(SOCKET_DIR, { recursive: true })
     const socketPath = expectDefined(testSocketPath(), 'socket path')
 
     const handle1 = await startServer({
@@ -783,7 +772,6 @@ describe('MCP server lifecycle', () => {
   })
 
   test('close() is idempotent and does not throw on second call', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -797,7 +785,6 @@ describe('MCP server lifecycle', () => {
   })
 
   test('close() rejects subsequent RPC requests', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -829,7 +816,6 @@ describe('MCP server lifecycle', () => {
 
 describe('MCP server concurrent startServer', () => {
   test('two simultaneous startServer calls each get their own discovery file and both stay up', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const { getDiscoveryPath } = await import('#mcp/transport/paths')
 
     // Use unique socket paths so the two servers don't fight over the
@@ -892,7 +878,6 @@ describe('MCP server concurrent startServer', () => {
   }, 15000)
 
   test("closing one server does not delete another server's discovery file", async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const { getDiscoveryPath } = await import('#mcp/transport/paths')
 
     const a = await startServer({
@@ -948,7 +933,6 @@ describe('MCP sessions as agents', () => {
       transport: StreamableHTTPClientTransport
     ) => Promise<void>
   ) {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,

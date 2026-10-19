@@ -6,7 +6,7 @@ import { startServer, type ServerHandle } from '#mcp/server'
 import { isAllowedOrigin, isLoopbackHost } from '#mcp/server/guard'
 import { DESKTOP_APP_ORIGINS } from '#mcp/transport/origins'
 
-import { tcpRequest } from '#tests/helpers/mcp/server'
+import { tcpRequest, testSocketPath } from '#tests/helpers/mcp/server'
 
 const AUTH_TOKEN = 'test-guard-token'
 const APP_ORIGIN = 'kalka-app://app'
@@ -65,7 +65,7 @@ describe('MCP server request guard', () => {
     handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: null,
+      socketPath: testSocketPath(),
       authToken: AUTH_TOKEN,
       corsOrigin: DESKTOP_APP_ORIGINS,
       enableEval: false,
@@ -173,7 +173,7 @@ describe('MCP server without configured origins', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: null,
+      socketPath: testSocketPath(),
       authToken: null,
       enableEval: false,
       mcpRoot: null
