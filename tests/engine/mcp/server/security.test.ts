@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdir } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import * as v from 'valibot'
@@ -17,23 +16,16 @@ import { expectDefined } from '#tests/helpers/assert'
 import {
   connectMockBrowser,
   readHealth,
-  waitForBrowserRegistration
+  waitForBrowserRegistration,
+  testSocketPath
 } from '#tests/helpers/mcp/server'
 
-const isUnix = process.platform !== 'win32'
-const SOCKET_DIR = join(tmpdir(), `kalka-test-server-${process.pid}`)
 const TEST_AUTH_TOKEN = 'test-auth-token'
 const NO_AUTH_TOKEN = null as string | null
-let testCounter = 0
 
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
-
-function testSocketPath(): string | null {
-  if (!isUnix) return null
-  return join(SOCKET_DIR, `mcp-test-${process.pid}-${++testCounter}.sock`)
-}
 
 describe('MCP server CORS', () => {
   test('accepts authenticated health preflight from the configured worktree origin', async () => {
@@ -134,7 +126,6 @@ describe('MCP CORS origin configuration', () => {
 
 describe('MCP server auto-generated auth token', () => {
   test('requires auth when authToken is omitted (auto-generated)', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -187,7 +178,6 @@ describe('MCP server auto-generated auth token', () => {
 
 describe('MCP server /rpc auth skip', () => {
   test('/rpc skips auth when authToken is explicitly null', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -281,7 +271,6 @@ describe('MCP numeric input coercion', () => {
 
 describe('MCP auth boundary', () => {
   test('server rejects requests with an incorrect auth token', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -312,7 +301,6 @@ describe('MCP auth boundary', () => {
   })
 
   test('server rejects requests with no Authorization header when auth is enabled', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -340,7 +328,6 @@ describe('MCP auth boundary', () => {
   })
 
   test('server accepts requests with authToken: null (auth disabled)', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -389,7 +376,6 @@ describe('MCP auth boundary', () => {
 
 describe('MCP session limits', () => {
   test('server returns 503 when MAX_MCP_SESSIONS is exceeded', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
@@ -450,7 +436,6 @@ describe('MCP session limits', () => {
 
 describe('Discovery PID liveness', () => {
   test('readDiscoveryFile does not treat a recycled PID as live', async () => {
-    if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
     const { getDiscoveryPath } = await import('#mcp/transport/paths')
 
     const handle = await startServer({

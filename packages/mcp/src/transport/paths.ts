@@ -34,37 +34,35 @@ const isMacOS = platform() === 'darwin'
 const isWindows = platform() === 'win32'
 
 /**
- * Returns the platform-specific default directory for MCP runtime files,
- * ignoring KALKA_MCP_SOCKET. The discovery file always lives here so
- * clients can find it at a well-known location regardless of socket overrides.
- * Creates the directory (with restrictive permissions) if it does not exist.
+ * Resolves the platform-specific default directory for MCP runtime files,
+ * ignoring KALKA_MCP_SOCKET, without touching the filesystem. The discovery
+ * file always lives here so clients can find it at a well-known location
+ * regardless of socket overrides. `home` defaults to the user's home
+ * directory; tests pass a temporary one so they never reach the real profile.
+ */
+export function platformDir(home: string = homedir()): string {
+  if (isMacOS) return join(home, 'Library', 'Application Support', DIR_NAME_MACOS)
+  if (isWindows) {
+    const localAppData = process.env.LOCALAPPDATA?.trim()
+    return localAppData
+      ? join(localAppData, DIR_NAME_MACOS)
+      : join(home, 'AppData', 'Local', DIR_NAME_MACOS)
+  }
+  // Linux / other Unix
+  const xdgRuntime = process.env.XDG_RUNTIME_DIR?.trim()
+  return xdgRuntime ? join(xdgRuntime, DIR_NAME_UNIX) : join(home, `.${DIR_NAME_UNIX}`)
+}
+
+/**
+ * Returns platformDir(), creating it with restrictive permissions if it does
+ * not exist.
  *
  * The 0o700 mode restricts permissions on Unix. On Windows, mkdir ignores
  * the mode and uses default ACLs — directory access is controlled by the
  * filesystem, not the permission bits.
  */
 async function getPlatformDir(): Promise<string> {
-  let dir: string
-
-  if (isMacOS) {
-    dir = join(homedir(), 'Library', 'Application Support', DIR_NAME_MACOS)
-  } else if (isWindows) {
-    const localAppData = process.env.LOCALAPPDATA?.trim()
-    if (localAppData) {
-      dir = join(localAppData, DIR_NAME_MACOS)
-    } else {
-      dir = join(homedir(), 'AppData', 'Local', DIR_NAME_MACOS)
-    }
-  } else {
-    // Linux / other Unix
-    const xdgRuntime = process.env.XDG_RUNTIME_DIR?.trim()
-    if (xdgRuntime) {
-      dir = join(xdgRuntime, DIR_NAME_UNIX)
-    } else {
-      dir = join(homedir(), `.${DIR_NAME_UNIX}`)
-    }
-  }
-
+  const dir = platformDir()
   await mkdir(dir, { recursive: true, mode: 0o700 })
   if (!isWindows) await chmod(dir, 0o700)
   return dir
