@@ -1,6 +1,6 @@
 import { failed, type Result } from './directory'
 import { setting, type Env } from './env'
-import { directoryName, roomName } from './names'
+import { directoryName, relayName, roomName } from './names'
 
 /** The largest Kalka file the server accepts, under the 32 MiB a Durable Object call carries. */
 export const MAX_FILE_BYTES = 30 * 1024 * 1024
@@ -8,7 +8,7 @@ export const MAX_FILE_BYTES = 30 * 1024 * 1024
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version',
   'Access-Control-Max-Age': '86400'
 }
 
@@ -43,6 +43,10 @@ export function tenantOf(env: Env): string | undefined {
 
 export function directoryOf(env: Env) {
   return env.DIRECTORY.get(env.DIRECTORY.idFromName(directoryName(tenantOf(env))))
+}
+
+export function relayOf(env: Env, userId: string) {
+  return env.AGENTS.get(env.AGENTS.idFromName(relayName(tenantOf(env), userId)))
 }
 
 export function roomOf(env: Env, documentId: string) {

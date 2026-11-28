@@ -15,6 +15,20 @@ import {
   type CommentNotice,
   type Notification
 } from './notifications'
+import {
+  AGENT_SCHEMA,
+  clientById,
+  createGrant,
+  grantUser,
+  listGrants,
+  refreshGrant,
+  registerClient,
+  revokeAllGrants,
+  revokeGrant,
+  type AgentClient,
+  type AgentGrant,
+  type AgentTokens
+} from './agents/grants'
 
 const DAY = 24 * 60 * 60 * 1000
 /** How long a deleted document waits in the trash before it is erased for good. */
@@ -23,6 +37,7 @@ const SESSION_MS = 30 * DAY
 const INVITE_MS = 7 * DAY
 const TICKET_MS = 60 * 1000
 const LOGIN_CODE_MS = 2 * 60 * 1000
+const AGENT_CODE_MS = 5 * 60 * 1000
 const RESET_MS = 60 * 60 * 1000
 /** Someone counts toward the license's seats when they signed in through single sign-on this recently. */
 const SEAT_ACTIVE_MS = 90 * DAY
@@ -188,6 +203,7 @@ export class Directory extends DurableObject<Env> {
     this.sql = ctx.storage.sql
     this.sql.exec(SCHEMA)
     this.sql.exec(NOTIFICATION_SCHEMA)
+    this.sql.exec(AGENT_SCHEMA)
     // Columns added after the first release; existing servers gain them here.
     for (const column of [
       'ALTER TABLE documents ADD COLUMN live INTEGER NOT NULL DEFAULT 0',
@@ -523,7 +539,10 @@ export class Directory extends DurableObject<Env> {
     if (change.role) this.sql.exec('UPDATE users SET role = ? WHERE id = ?', change.role, id)
     if (change.disabled !== undefined) {
       this.sql.exec('UPDATE users SET disabled = ? WHERE id = ?', change.disabled ? 1 : 0, id)
-      if (change.disabled) this.sql.exec('DELETE FROM sessions WHERE user_id = ?', id)
+      if (change.disabled) {
+        this.sql.exec('DELETE FROM sessions WHERE user_id = ?', id)
+        revokeAllGrants(this.sql, id)
+      }
     }
     const updated = this.userById(id)
     if (!updated) return failure(404, 'No such user.')
@@ -740,6 +759,62 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec('UPDATE users SET provisioned = 1 WHERE id = ?', id)
     const saved = this.userById(id)
     return saved ? toUser(saved) : failure(404, 'No such user.')
+  }
+
+  // ---------- Agents (remote MCP through the member's Kalka app) ----------
+
+  registerAgentClient(name: string, redirectUris: string[]): AgentClient {
+    return registerClient(this.sql, name, redirectUris)
+  }
+
+  agentClient(id: string): AgentClient | null {
+    return clientById(this.sql, id)
+  }
+
+  /** A five-minute, one-use authorization code holding what the member approved. */
+  async createAgentCode(value: string): Promise<string> {
+    return this.putSecret('agent-code', value, AGENT_CODE_MS)
+  }
+
+  takeAgentCode(code: string): Promise<string | null> {
+    return this.takeSecret('agent-code', code)
+  }
+
+  async createAgentGrant(userId: string, clientId: string): Promise<AgentTokens | null> {
+    const row = this.userById(userId)
+    const client = clientById(this.sql, clientId)
+    if (!row || row.disabled || !client) return null
+    return createGrant(this.sql, userId, client)
+  }
+
+  refreshAgentGrant(clientId: string, refreshToken: string): Promise<AgentTokens | null> {
+    return refreshGrant(this.sql, clientId, refreshToken)
+  }
+
+  /** The member an agent's access token acts for. */
+  async authenticateAgent(accessToken: string): Promise<User | null> {
+    const userId = await grantUser(this.sql, accessToken)
+    const row = userId ? this.userById(userId) : undefined
+    return row && !row.disabled ? toUser(row) : null
+  }
+
+  listAgentGrants(userId: string): AgentGrant[] {
+    return listGrants(this.sql, userId)
+  }
+
+  revokeAgentGrant(userId: string, id: string): boolean {
+    return revokeGrant(this.sql, userId, id)
+  }
+
+  /** A one-minute, one-use pass for the app's relay socket, so session tokens stay out of URLs. */
+  async createRelayTicket(userId: string): Promise<string> {
+    return this.putSecret('relay', userId, TICKET_MS)
+  }
+
+  async consumeRelayTicket(ticket: string): Promise<User | null> {
+    const userId = await this.takeSecret('relay', ticket)
+    const row = userId ? this.userById(userId) : undefined
+    return row && !row.disabled ? toUser(row) : null
   }
 
   // ---------- App passwords (WebDAV and other clients that only know Basic auth) ----------
@@ -1076,6 +1151,7 @@ export class Directory extends DurableObject<Env> {
     await this.ctx.storage.deleteAll()
     this.sql.exec(SCHEMA)
     this.sql.exec(NOTIFICATION_SCHEMA)
+    this.sql.exec(AGENT_SCHEMA)
     this.eeSchemas.clear()
   }
 
@@ -1109,6 +1185,7 @@ export class Directory extends DurableObject<Env> {
     // with it stop working: whoever made them may be why the password was reset.
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', row.id)
     this.sql.exec('DELETE FROM app_passwords WHERE user_id = ?', row.id)
+    revokeAllGrants(this.sql, row.id)
     return { token: await this.newSession(row.id), user: toUser(row) }
   }
 
@@ -1122,6 +1199,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec('UPDATE users SET password = ? WHERE id = ?', await hashPassword(password), userId)
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', userId)
     this.sql.exec('DELETE FROM app_passwords WHERE user_id = ?', userId)
+    revokeAllGrants(this.sql, userId)
     return { token: await this.newSession(userId) }
   }
 
@@ -1142,6 +1220,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec('DELETE FROM sessions WHERE user_id = ?', id)
     this.sql.exec('DELETE FROM app_passwords WHERE user_id = ?', id)
     this.sql.exec('DELETE FROM notifications WHERE user_id = ?', id)
+    revokeAllGrants(this.sql, id)
     this.sql.exec('DELETE FROM users WHERE id = ?', id)
     await this.revokeInRooms(id, null)
     return { deleted: true }

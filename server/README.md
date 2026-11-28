@@ -71,6 +71,7 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_PUBLIC_URL` | The server's public address, used in invitation, reset and room links. Without it, the server keeps the address it was set up at, or that its first administrator signs in at. |
 | `KALKA_APP_ORIGINS` | Web addresses of Kalka editors allowed to sign in through single sign-on, comma-separated. The desktop app and the server's own page are always allowed. |
 | `KALKA_LOCAL_LOGIN` | `false` turns off email and password sign-in, once single sign-on works. |
+| `KALKA_REMOTE_AGENTS` | `false` turns off [remote agents](#remote-agents). On by default. |
 | `KALKA_TRUSTED_PROXIES` | Docker only: how many reverse proxies stand in front of the server, so rate limits see each client's address. See [Run with Docker](#run-with-docker). Ignored on Cloudflare, which gives the address itself. |
 | `KALKA_SMTP_HOST`, `KALKA_SMTP_PORT`, `KALKA_SMTP_SECURE`, `KALKA_SMTP_USER`, `KALKA_SMTP_PASSWORD`, `KALKA_SMTP_FROM` | Email for invitations, password resets and seat warnings. `KALKA_SMTP_SECURE` is `starttls` (port 587, the default), `tls` (port 465) or `none`. |
 | `KALKA_LICENSE_KEY` | License for single sign-on. See below. |
@@ -80,6 +81,16 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_BACKUP_*` | Managed backups (Business). See [Managed backups](#managed-backups). |
 
 Without email, invitations and password resets are links an administrator copies from the server's page and sends. Cloudflare allows outgoing SMTP on ports 587 and 465.
+
+## Remote agents
+
+AI agents that run elsewhere, such as a hosted assistant or an agent on a cloud machine, can use a member's Kalka through the server. The server's MCP address is `https://<your server>/mcp`. It speaks MCP over Streamable HTTP and signs agents in with OAuth 2.1: dynamic client registration, the authorization code flow with PKCE (S256), and rotating refresh tokens, with metadata at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`. It is part of the free server.
+
+- **Turning it on**: in the Kalka desktop app, signed in to the server, turn on Settings › MCP › Remote agents. Kalka then keeps a WebSocket to the server open while it runs, and answers each agent request from its own MCP server. The server never runs a tool itself; when Kalka is closed, agents get an error that says so.
+- **Signing in**: the first time an agent connects, it opens a page on the server where the member signs in (single sign-on opens the console in a new tab) and allows or denies it.
+- **What an agent can do**: the same as an MCP client on the member's computer, limited by the tools chosen in Kalka's Settings. Tools do not ask the agent questions mid-call through the relay.
+- **Removing access**: Settings › MCP lists the agents a member allowed, each with a Remove button. Disabling or deleting the member, or a password reset or change, removes them all.
+- **Files a tool returns** (screenshots, exports) are served at `/agents/assets/<member>/<random name>`, fetched from Kalka on demand.
 
 ## Files folder (WebDAV)
 
@@ -183,7 +194,8 @@ Identity providers create, update and deactivate accounts, and push groups, thro
 - Disabling, deleting or changing the role of someone closes the files they have open at once: they reconnect with their new role, or not at all.
 - A password reset or change signs out every session and revokes the account's app passwords.
 - App passwords are random (120 bits) and stored as hashes; WebDAV sign-in failures are rate limited per address.
-- Rooms open with a one-time ticket valid for a minute, so session tokens never appear in WebSocket addresses.
+- Rooms open with a one-time ticket valid for a minute, so session tokens never appear in WebSocket addresses. The remote-agent relay opens the same way.
+- Remote agents get access tokens that last an hour and refresh tokens that last 30 days, both stored as hashes; a refresh token works once. Codes are bound to their client, redirect address and PKCE challenge, and redirect addresses must be `https`, loopback `http` or an app's own scheme.
 - Viewers follow edits live; anything they change stays on their device.
 - The SCIM token is stored as a hash and compared in constant time.
 - Backups leave out sessions, one-time codes and secret settings; the storage keys are write-only in the console.

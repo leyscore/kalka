@@ -10,3 +10,8 @@ export function directoryName(tenant: string | undefined): string {
 export function roomName(tenant: string | undefined, documentId: string): string {
   return tenant ? `${tenant}:${documentId}` : documentId
 }
+
+/** Each member's relay to their Kalka app, for agents that connect through the server. */
+export function relayName(tenant: string | undefined, userId: string): string {
+  return tenant ? `${tenant}:relay:${userId}` : `relay:${userId}`
+}
