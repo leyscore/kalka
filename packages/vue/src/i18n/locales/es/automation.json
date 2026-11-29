@@ -157,5 +157,12 @@
   "remoteLastUsed": "Usado por última vez {date}",
   "remoteNeverUsed": "Aún sin usar",
   "remoteRemove": "Quitar",
-  "remoteRemoveFailed": "No se pudo quitar este agente. Inténtalo de nuevo."
+  "remoteRemoveFailed": "No se pudo quitar este agente. Inténtalo de nuevo.",
+  "remoteWorking": "{name} está trabajando",
+  "remoteUnknownAgent": "Un agente",
+  "remoteActivity": "Actividad reciente",
+  "remoteActivityHint": "Lo que han hecho los agentes remotos desde que se abrió Kalka.",
+  "remoteActivityNone": "Nada por ahora.",
+  "remoteActivityEntry": "{agent}, {date}",
+  "remoteActivityFailed": "Error"
 }

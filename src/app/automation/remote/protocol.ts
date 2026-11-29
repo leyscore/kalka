@@ -13,6 +13,10 @@ export const RELAY_MAX_REQUEST_CHARS = 8 * 1024 * 1024
 /** The paths an agent may reach on the local MCP server: the MCP endpoint and returned files. */
 export const RELAY_PATH = /^\/mcp$|^\/assets\/[a-f0-9]{32}\.[a-z0-9]{2,5}$/
 
+const Agent = v.object({
+  id: v.pipe(v.string(), v.maxLength(64)),
+  name: v.pipe(v.string(), v.maxLength(200))
+})
 const RequestHead = v.object({
   type: v.literal('request'),
   id: v.pipe(v.string(), v.maxLength(64)),
@@ -20,7 +24,8 @@ const RequestHead = v.object({
   path: v.pipe(v.string(), v.regex(RELAY_PATH)),
   headers: v.record(v.string(), v.string()),
   body: v.optional(v.string()),
-  parts: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(64)))
+  parts: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(64))),
+  agent: v.optional(Agent)
 })
 const Part = v.object({
   type: v.literal('part'),
@@ -32,12 +37,16 @@ const Message = v.pipe(v.string(), v.parseJson(), v.union([RequestHead, Part]))
 
 export type RelayRequestHead = v.InferOutput<typeof RequestHead>
 
+/** The agent a request comes from, as the member allowed it on the server. */
+export type RelayAgent = v.InferOutput<typeof Agent>
+
 export interface RelayRequest {
   id: string
   method: RelayRequestHead['method']
   path: string
   headers: Record<string, string>
   body: string
+  agent?: RelayAgent
 }
 
 export interface RelayResponse {
@@ -92,9 +101,9 @@ export function createRequestAssembler() {
     /** The whole request once its last part arrived; null while parts are missing or it was dropped. */
     take(message: RelayMessage): RelayRequest | null {
       if (message.type === 'request') {
-        const { id, method, path, headers } = message
+        const { id, method, path, headers, agent } = message
         if (message.parts === undefined)
-          return { id, method, path, headers, body: message.body ?? '' }
+          return { id, method, path, headers, agent, body: message.body ?? '' }
         waiting.set(id, {
           head: message,
           parts: Array.from({ length: message.parts }, () => undefined),
@@ -114,8 +123,8 @@ export function createRequestAssembler() {
       }
       if (entry.received < entry.parts.length) return null
       waiting.delete(message.id)
-      const { id, method, path, headers } = entry.head
-      return { id, method, path, headers, body: entry.parts.join('') }
+      const { id, method, path, headers, agent } = entry.head
+      return { id, method, path, headers, agent, body: entry.parts.join('') }
     },
     clear() {
       waiting.clear()
@@ -160,4 +169,29 @@ export function withoutServerRequests(body: string): string {
     ...capabilities
   } = parsed.output.params.capabilities ?? {}
   return JSON.stringify({ ...parsed.output, params: { ...parsed.output.params, capabilities } })
+}
+
+const ToolCall = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.looseObject({
+    method: v.literal('tools/call'),
+    params: v.looseObject({ name: v.pipe(v.string(), v.maxLength(200)) })
+  })
+)
+
+/** The tool an agent's request calls, or null for any other request. */
+export function calledTool(body: string): string | null {
+  const parsed = v.safeParse(ToolCall, body)
+  return parsed.success ? parsed.output.params.name : null
+}
+
+/**
+ * Whether the local MCP server's answer reports a failure: an HTTP error, a JSON-RPC error, or a
+ * tool result marked as an error. The answer may be JSON or one server-sent event.
+ */
+export function answerFailed(response: RelayResponse): boolean {
+  if (response.status >= 400) return true
+  if (response.base64) return false
+  return /"isError"\s*:\s*true|"error"\s*:\s*\{/.test(response.body)
 }

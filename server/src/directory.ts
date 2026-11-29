@@ -6,6 +6,7 @@ import { enterpriseHost, serverUrl } from './enterprise'
 import { challengeOf, hashPassword, hashToken, randomId, randomToken, sameSecret, verifyPassword } from './crypto'
 import { withStoredSettings, type DocumentInfo, type Env, type LinkRole, type Role, type TrashedDocument, type User } from './env'
 import { roomName } from './names'
+import type { RelayAgent } from './agents/relay'
 import {
   addNotifications,
   listNotifications,
@@ -792,10 +793,13 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** The member an agent's access token acts for. */
-  async authenticateAgent(accessToken: string): Promise<User | null> {
-    const userId = await grantUser(this.sql, accessToken)
-    const row = userId ? this.userById(userId) : undefined
-    return row && !row.disabled ? toUser(row) : null
+  /** The member an agent's access token speaks for, with the agent they allowed. */
+  async authenticateAgent(accessToken: string): Promise<{ user: User; agent: RelayAgent } | null> {
+    const holder = await grantUser(this.sql, accessToken)
+    const row = holder ? this.userById(holder.userId) : undefined
+    return holder && row && !row.disabled
+      ? { user: toUser(row), agent: { id: holder.grantId, name: holder.clientName } }
+      : null
   }
 
   listAgentGrants(userId: string): AgentGrant[] {

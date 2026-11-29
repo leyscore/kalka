@@ -157,5 +157,12 @@
   "remoteLastUsed": "最終使用 {date}",
   "remoteNeverUsed": "未使用",
   "remoteRemove": "削除",
-  "remoteRemoveFailed": "このエージェントを削除できませんでした。もう一度お試しください。"
+  "remoteRemoveFailed": "このエージェントを削除できませんでした。もう一度お試しください。",
+  "remoteWorking": "{name} が作業中",
+  "remoteUnknownAgent": "エージェント",
+  "remoteActivity": "最近のアクティビティ",
+  "remoteActivityHint": "Kalka を開いてからリモートエージェントが行ったこと。",
+  "remoteActivityNone": "まだありません。",
+  "remoteActivityEntry": "{agent}、{date}",
+  "remoteActivityFailed": "失敗"
 }

@@ -168,8 +168,9 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
     return new Response(null, { status: 405, headers: { Allow: 'POST, DELETE', ...CORS_HEADERS } })
   }
   const token = bearer(request)
-  const user = token ? await directoryOf(env).authenticateAgent(token) : null
-  if (!user) return unauthorized(origin, 'Sign in to Kalka to use this server.')
+  const holder = token ? await directoryOf(env).authenticateAgent(token) : null
+  if (!holder) return unauthorized(origin, 'Sign in to Kalka to use this server.')
+  const { user, agent } = holder
   const body = await request.text()
   if (body.length > MAX_REQUEST_BYTES) return offline(body, 413, 'This request is too large.')
   const headers: Record<string, string> = {}
@@ -177,7 +178,7 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
     const value = request.headers.get(name)
     if (value !== null) headers[name] = value
   }
-  const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body }
+  const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body, agent }
   const answer = await relayOf(env, user.id).forward(forwarded)
   if (answer.status === 503 || answer.status === 504) {
     const message = answer.status === 503 ? APP_OFFLINE_MESSAGE : 'Kalka did not answer in time.'

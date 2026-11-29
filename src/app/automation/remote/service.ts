@@ -9,6 +9,7 @@ import { followMCPWindowTarget } from '@/app/automation/mcp/window-target'
 import { serverAccount, withServerSession } from '@/app/collab/server/account'
 import { ServerRequestError } from '@/app/collab/server/api'
 
+import { recordRemoteRequest } from './activity'
 import { relaySocketURL, remoteAgentsAPI, type RemoteAgents } from './api'
 import {
   rewriteAssetLinks,
@@ -83,7 +84,16 @@ const relay = createRemoteRelay({
       throw error
     }
   },
-  forward: forwardToLocalMCP,
+  forward: async (request) => {
+    try {
+      const response = await forwardToLocalMCP(request)
+      recordRemoteRequest(request, response)
+      return response
+    } catch (error) {
+      recordRemoteRequest(request, null)
+      throw error
+    }
+  },
   onStatus: (status) => {
     remoteRelayStatus.value = status
   }

@@ -153,10 +153,17 @@ export async function refreshGrant(sql: SqlStorage, clientId: string, refreshTok
 }
 
 /** The member an access token acts for, or null when it is unknown or expired. */
-export async function grantUser(sql: SqlStorage, accessToken: string): Promise<string | null> {
-  const row = first<{ grant_id: string; expires_at: number; user_id: string; last_used: number | null }>(
+/** Who an access token speaks for: the member, and the agent they allowed. */
+export interface GrantHolder {
+  userId: string
+  grantId: string
+  clientName: string
+}
+
+export async function grantUser(sql: SqlStorage, accessToken: string): Promise<GrantHolder | null> {
+  const row = first<{ grant_id: string; expires_at: number; user_id: string; client_name: string; last_used: number | null }>(
     sql,
-    'SELECT agent_tokens.grant_id, agent_tokens.expires_at, agent_grants.user_id, agent_grants.last_used FROM agent_tokens JOIN agent_grants ON agent_grants.id = agent_tokens.grant_id WHERE agent_tokens.hash = ?',
+    'SELECT agent_tokens.grant_id, agent_tokens.expires_at, agent_grants.user_id, agent_grants.client_name, agent_grants.last_used FROM agent_tokens JOIN agent_grants ON agent_grants.id = agent_tokens.grant_id WHERE agent_tokens.hash = ?',
     await hashToken(accessToken)
   )
   const now = Date.now()
@@ -164,7 +171,7 @@ export async function grantUser(sql: SqlStorage, accessToken: string): Promise<s
   if (!row.last_used || now - row.last_used > SEEN_EVERY_MS) {
     sql.exec('UPDATE agent_grants SET last_used = ? WHERE id = ?', now, row.grant_id)
   }
-  return row.user_id
+  return { userId: row.user_id, grantId: row.grant_id, clientName: row.client_name }
 }
 
 export function listGrants(sql: SqlStorage, userId: string): AgentGrant[] {

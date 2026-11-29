@@ -14,12 +14,19 @@ import type { Env } from '../env'
  * because a WebSocket message has a size limit.
  */
 
+/** The agent a request comes from, as the member allowed it, so the app can say who is working. */
+export interface RelayAgent {
+  id: string
+  name: string
+}
+
 /** What the relay forwards: the parts of an HTTP request the app's MCP server reads. */
 export interface RelayRequest {
   method: string
   path: string
   headers: Record<string, string>
   body: string
+  agent?: RelayAgent
 }
 
 export interface RelayResponse {

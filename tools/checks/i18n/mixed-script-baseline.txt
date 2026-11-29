@@ -125,6 +125,7 @@ ja:automation.noConnections
 ja:automation.oauthHint
 ja:automation.otherClientDescription
 ja:automation.otherClientTitle
+ja:automation.remoteActivityHint
 ja:automation.remoteAddress
 ja:automation.remoteAddressHint
 ja:automation.remoteDescription
@@ -468,6 +469,7 @@ zh-cn:automation.noConnections
 zh-cn:automation.oauthHint
 zh-cn:automation.otherClientDescription
 zh-cn:automation.otherClientTitle
+zh-cn:automation.remoteActivityHint
 zh-cn:automation.remoteAddress
 zh-cn:automation.remoteAddressHint
 zh-cn:automation.remoteDescription

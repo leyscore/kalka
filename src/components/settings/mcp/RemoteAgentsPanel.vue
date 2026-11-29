@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useNow } from '@vueuse/core'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { useAutomationMessages, useCommonMessages, useI18n } from '@kalka/vue'
 
+import { remoteActivity, remoteLastRequest } from '@/app/automation/remote/activity'
 import {
   refreshRemoteAgents,
   remoteAgents,
@@ -28,18 +30,37 @@ const removing = ref<string | null>(null)
 const removeFailed = ref(false)
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
+const TIME_FORMAT: Intl.DateTimeFormatOptions = { timeStyle: 'medium' }
+/** How long after its last request an agent still counts as working. */
+const WORKING_MS = 15_000
+const now = useNow({ interval: 1000 })
 
-const statusMessage = computed(
-  () =>
-    ({
-      off: automation.value.remoteStatusOff,
-      connecting: automation.value.remoteStatusConnecting,
-      connected: automation.value.remoteStatusConnected,
-      retrying: automation.value.remoteStatusRetrying,
-      replaced: automation.value.remoteStatusReplaced,
-      'signed-out': automation.value.remoteStatusSignedOut
-    })[remoteRelayStatus.value]
+/** The agent that sent a request in the last few seconds, to say who is at work. */
+const workingAgent = computed(() => {
+  const last = remoteLastRequest.value
+  if (!last || now.value.getTime() - last.at > WORKING_MS) return null
+  return last.agent ?? automation.value.remoteUnknownAgent
+})
+
+const statusMessage = computed(() =>
+  remoteRelayStatus.value === 'connected' && workingAgent.value
+    ? automation.value.remoteWorking({ name: workingAgent.value })
+    : {
+        off: automation.value.remoteStatusOff,
+        connecting: automation.value.remoteStatusConnecting,
+        connected: automation.value.remoteStatusConnected,
+        retrying: automation.value.remoteStatusRetrying,
+        replaced: automation.value.remoteStatusReplaced,
+        'signed-out': automation.value.remoteStatusSignedOut
+      }[remoteRelayStatus.value]
 )
+
+function activityLine(agent: string | null, at: number): string {
+  return automation.value.remoteActivityEntry({
+    agent: agent ?? automation.value.remoteUnknownAgent,
+    date: new Date(at).toLocaleTimeString(locale.value, TIME_FORMAT)
+  })
+}
 const mcpURL = computed(
   () => remoteAgents.data?.mcpUrl ?? (serverAccount.value ? `${serverAccount.value.url}/mcp` : '')
 )
@@ -147,6 +168,25 @@ watch(
             @click="remove(grant.id)"
             >{{ automation.remoteRemove }}</AppButton
           >
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup v-if="remoteAgentsEnabled" data-test-id="settings-mcp-remote-activity">
+        <div class="px-4 pt-2.5">
+          <p class="text-xs font-medium text-surface">{{ automation.remoteActivity }}</p>
+          <p class="text-[11px] leading-relaxed text-muted">{{ automation.remoteActivityHint }}</p>
+        </div>
+        <p v-if="remoteActivity.length === 0" class="px-4 pb-2.5 text-[13px] text-muted">
+          {{ automation.remoteActivityNone }}
+        </p>
+        <SettingsRow
+          v-for="entry in remoteActivity"
+          :key="entry.id"
+          :label="entry.tool"
+          :description="activityLine(entry.agent, entry.at)"
+        >
+          <span v-if="entry.failed" class="text-[12px] text-error">{{
+            automation.remoteActivityFailed
+          }}</span>
         </SettingsRow>
       </SettingsGroup>
     </template>

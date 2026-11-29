@@ -157,5 +157,12 @@
   "remoteLastUsed": "上次使用 {date}",
   "remoteNeverUsed": "尚未使用",
   "remoteRemove": "移除",
-  "remoteRemoveFailed": "无法移除此智能体。请重试。"
+  "remoteRemoveFailed": "无法移除此智能体。请重试。",
+  "remoteWorking": "{name} 正在工作",
+  "remoteUnknownAgent": "一个代理",
+  "remoteActivity": "最近活动",
+  "remoteActivityHint": "自 Kalka 打开以来远程代理执行的操作。",
+  "remoteActivityNone": "暂无。",
+  "remoteActivityEntry": "{agent}，{date}",
+  "remoteActivityFailed": "失败"
 }

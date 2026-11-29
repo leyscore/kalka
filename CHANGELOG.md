@@ -4,7 +4,7 @@
 
 ### Added
 
-- Remote agents: AI agents that run elsewhere, such as a hosted assistant, use Kalka on your computer through your Kalka server's `/mcp` address, after you sign in and allow them (OAuth). Turn it on in the desktop app under Settings › MCP, where the agents you allowed are listed and can be removed; it needs the matching Kalka server.
+- Remote agents: AI agents that run elsewhere, such as a hosted assistant, use Kalka on your computer through your Kalka server's `/mcp` address, after you sign in and allow them (OAuth). Turn it on in the desktop app under Settings › MCP, which lists the agents you allowed, lets you remove them, says which one is working and logs the tools each one called since Kalka opened; it needs the matching Kalka server.
 
 ## 0.2.0-rc.1 — 2026-11-27
 

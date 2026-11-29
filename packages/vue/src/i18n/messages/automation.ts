@@ -200,7 +200,14 @@ export const automationMessageDefaults = {
   remoteLastUsed: params('Last used {date}'),
   remoteNeverUsed: 'Not used yet',
   remoteRemove: 'Remove',
-  remoteRemoveFailed: 'Could not remove this agent. Try again.'
+  remoteRemoveFailed: 'Could not remove this agent. Try again.',
+  remoteWorking: params('{name} is working'),
+  remoteUnknownAgent: 'An agent',
+  remoteActivity: 'Recent activity',
+  remoteActivityHint: 'What remote agents did since Kalka opened.',
+  remoteActivityNone: 'Nothing yet.',
+  remoteActivityEntry: params('{agent}, {date}'),
+  remoteActivityFailed: 'Failed'
 } as const
 
 export const automationMessages = i18n('automation', automationMessageDefaults)
