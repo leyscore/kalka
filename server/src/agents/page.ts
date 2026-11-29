@@ -21,7 +21,7 @@ function escapeHtml(text: string): string {
  * The page an agent sends a member to: sign in if needed, then allow or deny. Drawn by
  * src/console/authorize.js with the console kit; it shares the console's session.
  */
-export function authorizePage(serverName: string, request: AuthorizeRequest): Response {
+export function authorizePage(serverName: string, serverUrl: string, request: AuthorizeRequest): Response {
   // A `</` inside the embedded script or style would end its element early; the request, which
   // carries the agent's own name, has every `<` escaped.
   const safe = (text: string) => text.replaceAll('</', '<\\/')
@@ -39,7 +39,7 @@ export function authorizePage(serverName: string, request: AuthorizeRequest): Re
 </head>
 <body>
 <div id="console"></div>
-<script>window.KALKA_AUTHORIZE=${JSON.stringify({ serverName, ...request }).replaceAll('<', '\\u003c')}</script>
+<script>window.KALKA_AUTHORIZE=${JSON.stringify({ serverName, serverUrl, ...request }).replaceAll('<', '\\u003c')}</script>
 <script>${safe(ICONS_JS)}</script>
 <script>${safe(KIT_JS)}</script>
 <script>${safe(AUTHORIZE_JS)}</script>

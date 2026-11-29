@@ -1,16 +1,54 @@
 // The consent page an AI agent sends a member to (OAuth for remote MCP): sign in if needed, then
 // allow the agent to use Kalka on this member's computer, or deny it. Shares the console's
-// session. Plain browser JavaScript, embedded by scripts/embed-console.mjs.
+// session. Works under a path too (a Kalka Cloud workspace at /w/<id>): every call goes to the
+// server's own address. Plain browser JavaScript, embedded by scripts/embed-console.mjs.
 ;(() => {
   'use strict'
   const K = window.K
   const { el, icon, form, screen } = K
-  const TOKEN_KEY = 'kalka-server-token'
   const request = window.KALKA_AUTHORIZE || {}
-  const { api, token, setToken } = K.client(TOKEN_KEY, () => start())
+  /** The server's path on its host: empty for a server at the root, `/w/<id>` for a Cloud workspace. */
+  const BASE = request.serverUrl ? new URL(request.serverUrl).pathname.replace(/\/+$/, '') : ''
+  const TOKEN_KEY = BASE ? 'kalka-server-token:' + BASE : 'kalka-server-token'
+  const SSO_KEY = 'kalka:agent-sso:'
+  const client = K.client(TOKEN_KEY, () => start())
+  const api = (method, path, body) => client.api(method, BASE + path, body)
+  const { token, setToken } = client
   let server = null
 
-  const foot = () => [el('span', {}, request.serverName || 'Kalka'), el('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Open the console')]
+  const foot = () => [el('span', {}, request.serverName || 'Kalka'), BASE ? null : el('a', { href: '/', target: '_blank', rel: 'noopener' }, 'Open the console')]
+  const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+  /**
+   * Single sign-on in this tab: the server's sign-in sends the member back here with a one-time
+   * code that only this browser's verifier can exchange (PKCE), as in the console.
+   */
+  async function startSso() {
+    const flow = b64url(crypto.getRandomValues(new Uint8Array(16)))
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)))
+    const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+    try { sessionStorage.setItem(SSO_KEY + flow, JSON.stringify({ verifier, at: Date.now() })) } catch { /* private mode: the exchange will say so */ }
+    const back = new URL(location.href)
+    back.searchParams.set('sso', flow)
+    location.href = BASE + server.auth.sso.startPath + '?return=' + encodeURIComponent(back.toString()) + '&code_challenge=' + challenge + '&code_challenge_method=S256'
+  }
+
+  /** Finishes a sign-on this tab started, and cleans the address bar either way. */
+  async function finishSso() {
+    const url = new URL(location.href)
+    const code = url.searchParams.get('code')
+    const flow = url.searchParams.get('sso')
+    const error = url.searchParams.get('error')
+    if (!flow) return
+    for (const key of ['code', 'sso', 'error']) url.searchParams.delete(key)
+    history.replaceState(null, '', url.toString())
+    let saved = null
+    try { saved = JSON.parse(sessionStorage.getItem(SSO_KEY + flow) ?? 'null'); sessionStorage.removeItem(SSO_KEY + flow) } catch { /* no storage */ }
+    if (error) { K.toast(error); return }
+    // Only a sign-in this tab started: a code from a link someone sent would sign in as them.
+    if (!code || !saved || Date.now() - saved.at > 15 * 60 * 1000) { K.toast('This sign-in was not started here. Sign in again.'); return }
+    try { setToken((await api('POST', '/api/auth/exchange', { code, verifier: saved.verifier })).token) } catch (e) { K.toast(e.message) }
+  }
 
   function invalid(message) {
     screen('Can’t connect this agent', null, [el('p', { style: { margin: 0, color: 'var(--sub)' } }, message)], foot())
@@ -25,8 +63,7 @@
   function signIn() {
     const card = []
     if (server.auth.sso) {
-      // Single sign-on runs in the console, in a new tab; this page carries on once it has the session.
-      card.push(el('button', { type: 'button', class: 'btn soft', style: { height: '42px' }, onclick: () => window.open('/', '_blank', 'noopener') },
+      card.push(el('button', { type: 'button', class: 'btn soft', style: { height: '42px' }, onclick: () => startSso().catch((e) => K.toast(e.message)) },
         icon('login-01'), 'Continue with ' + server.auth.sso.label))
     }
     if (server.auth.password) {
@@ -73,13 +110,14 @@
   async function start() {
     if (request.error) return invalid(request.error)
     if (!server) server = await api('GET', '/api/server')
+    await finishSso()
     if (token()) {
       try { return consent(await api('GET', '/api/me')) } catch { /* signed out: sign in below */ }
     }
     signIn()
   }
 
-  // A sign-in in another tab (single sign-on in the console) lands here through the shared storage.
+  // A sign-in in the console, in another tab, lands here through the shared storage.
   window.addEventListener('storage', (event) => { if (event.key === TOKEN_KEY && event.newValue) start() })
   start().catch((e) => invalid(e.message))
 })()

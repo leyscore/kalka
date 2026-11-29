@@ -251,14 +251,14 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     const serverName = setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka'
     // Without a known client and one of its own redirect URIs, nothing may be sent anywhere.
     if (!client || !client.redirectUris.includes(redirectUri)) {
-      return authorizePage(serverName, { error: 'This sign-in link is not valid. Start again from your agent.' })
+      return authorizePage(serverName, origin, { error: 'This sign-in link is not valid. Start again from your agent.' })
     }
     const state = params.get('state') ?? undefined
     const challenge = params.get('code_challenge') ?? ''
     if (params.get('response_type') !== 'code' || params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
       return Response.redirect(withQuery(redirectUri, { error: 'invalid_request', error_description: 'PKCE with S256 is required.', state }), 302)
     }
-    return authorizePage(serverName, {
+    return authorizePage(serverName, origin, {
       clientId: client.id,
       clientName: client.name,
       redirectUri,
