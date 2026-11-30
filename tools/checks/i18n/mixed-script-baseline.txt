@@ -152,6 +152,8 @@ ja:code.noSelectionHTMLCSS
 ja:code.noSelectionTailwindJSX
 ja:code.writeJSX
 ja:collaboration.billingElsewhere
+ja:collaboration.businessFeatures
+ja:collaboration.freeFeatures
 ja:collaboration.invalidRoomLink
 ja:collaboration.joinRoomDescription
 ja:collaboration.manageBillingHint
@@ -170,8 +172,8 @@ ja:collaboration.serverSignInToOpenAnyDescription
 ja:collaboration.serverSignInToOpenDescription
 ja:collaboration.serverWhatIs
 ja:collaboration.sharePermissionRoomNoControl
-ja:collaboration.teamFeatures
 ja:collaboration.unreachableDescription
+ja:collaboration.usageRemoteMcp
 ja:commands.paletteDescription
 ja:comments.empty
 ja:comments.invalidURL
@@ -496,6 +498,8 @@ zh-cn:code.noSelectionHTMLCSS
 zh-cn:code.noSelectionTailwindJSX
 zh-cn:code.writeJSX
 zh-cn:collaboration.billingElsewhere
+zh-cn:collaboration.businessFeatures
+zh-cn:collaboration.freeFeatures
 zh-cn:collaboration.invalidRoomLink
 zh-cn:collaboration.joinRoomDescription
 zh-cn:collaboration.manageBillingHint
@@ -514,8 +518,8 @@ zh-cn:collaboration.serverSignInToOpenAnyDescription
 zh-cn:collaboration.serverSignInToOpenDescription
 zh-cn:collaboration.serverWhatIs
 zh-cn:collaboration.sharePermissionRoomNoControl
-zh-cn:collaboration.teamFeatures
 zh-cn:collaboration.unreachableDescription
+zh-cn:collaboration.usageRemoteMcp
 zh-cn:commands.paletteDescription
 zh-cn:comments.empty
 zh-cn:comments.invalidURL

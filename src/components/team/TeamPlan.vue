@@ -10,6 +10,7 @@ import {
   type CloudInterval,
   type CloudPlan,
   type CloudPrices,
+  type CloudUsage,
   type CloudWorkspaceBilling,
   type PaidCloudPlan
 } from '@/app/collab/server/cloud-billing'
@@ -33,6 +34,7 @@ const { locale } = useI18n()
 const ui = teamPlan()
 const workspace = ref<CloudWorkspaceBilling | null>(null)
 const prices = ref<CloudPrices | null>(null)
+const week = ref<CloudUsage | null>(null)
 const interval = ref<CloudInterval>('year')
 const error = ref('')
 const busy = ref<string | null>(null)
@@ -58,12 +60,15 @@ onMounted(async () => {
     ])
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : String(failure)
+    return
   }
+  // A Cloud that does not count remote MCP yet has no such address: the line is left out.
+  week.value = await cloudBilling.usage(place.origin, place.id).catch(() => null)
 })
 
 function planName(value: CloudPlan | string | null | undefined): string {
   if (value === 'pro') return messages.value.planPro
-  if (value === 'team') return messages.value.planTeam
+  if (value === 'business' || value === 'team') return messages.value.planBusiness
   return messages.value.planFree
 }
 
@@ -106,6 +111,12 @@ const status = computed(() => {
       date: date(current.compUntil)
     })
   }
+  if (current.lapsedPlan && current.graceUntil) {
+    return messages.value.planEnded({
+      plan: planName(current.lapsedPlan),
+      date: date(current.graceUntil)
+    })
+  }
   if (current.status === 'past_due') return messages.value.planPastDue
   if (current.periodEnd && current.cancelAtPeriodEnd) {
     return messages.value.planEnding({ date: date(current.periodEnd) })
@@ -117,6 +128,19 @@ const status = computed(() => {
 const usage = computed(() => {
   const value = workspace.value?.usage
   if (!value) return []
+  const mcp = week.value?.mcp
+  const calls = mcp
+    ? [
+        {
+          label: messages.value.usageRemoteMcp,
+          text:
+            mcp.limit === null
+              ? `${mcp.calls}, ${messages.value.unlimited.toLowerCase()}`
+              : `${mcp.calls} / ${mcp.limit}`,
+          share: mcp.limit ? mcp.calls / mcp.limit : null
+        }
+      ]
+    : []
   return [
     {
       label: messages.value.usageEditors,
@@ -138,7 +162,8 @@ const usage = computed(() => {
       label: messages.value.usageStorage,
       text: `${bytes(value.storageBytes)} / ${bytes(value.storageLimit)}`,
       share: value.storageLimit ? value.storageBytes / value.storageLimit : null
-    }
+    },
+    ...calls
   ]
 })
 
@@ -157,7 +182,9 @@ async function go(action: string, request: () => Promise<{ url: string }>): Prom
 function choose(paid: PaidCloudPlan): void {
   const place = cloud.value
   if (place)
-    void go(paid, () => cloudBilling.checkout(place.origin, place.id, paid, interval.value))
+    void go(paid, () =>
+      cloudBilling.checkout(place.origin, place.id, paid, interval.value, prices.value?.businessId)
+    )
 }
 
 function manage(): void {
@@ -192,7 +219,12 @@ function openOnCloud(): void {
       <section :class="ui.current()" data-test-id="team-plan-current">
         <div :class="ui.currentHead()">
           <span :class="ui.planName()">{{ planName(plan) }}</span>
-          <span v-if="status" :class="ui.status({ warning: billing?.status === 'past_due' })">
+          <span
+            v-if="status"
+            :class="
+              ui.status({ warning: billing?.status === 'past_due' || Boolean(billing?.lapsedPlan) })
+            "
+          >
             {{ status }}
           </span>
           <span class="flex-1" />
@@ -207,6 +239,8 @@ function openOnCloud(): void {
           </AppButton>
         </div>
         <p v-if="billing?.subscribed" :class="ui.hint()">{{ messages.manageBillingHint }}</p>
+        <p v-else-if="plan === 'free'" :class="ui.hint()">{{ messages.freeFeatures }}</p>
+        <AppAlert v-if="workspace.readOnly" tone="warning" :heading="workspace.readOnly" />
         <div :class="ui.usage()">
           <div v-for="item in usage" :key="item.label" :class="ui.meter()">
             <span :class="ui.meterLabel()">{{ item.label }}</span>
@@ -236,7 +270,7 @@ function openOnCloud(): void {
         </p>
         <div class="grid gap-3 sm:grid-cols-2">
           <article
-            v-for="paid in ['pro', 'team'] as const"
+            v-for="paid in ['pro', 'business'] as const"
             :key="paid"
             :class="ui.offer({ current: plan === paid })"
             :data-plan="paid"
@@ -244,18 +278,22 @@ function openOnCloud(): void {
             <span :class="ui.planName()">{{ planName(paid) }}</span>
             <span :class="ui.price()">{{ price(paid) }}</span>
             <span :class="ui.hint()">
-              {{ paid === 'pro' ? messages.proFeatures : messages.teamFeatures }}
+              {{ paid === 'pro' ? messages.proFeatures : messages.businessFeatures }}
             </span>
             <AppButton
               :color="paid === 'pro' ? 'primary' : undefined"
               :variant="paid === 'pro' ? 'solid' : 'outline'"
               class="mt-2 self-start"
-              :disabled="billing ? !billing.ready : false"
+              :disabled="(billing ? !billing.ready : false) || prices?.available[paid] === false"
               :loading="busy === paid"
               :data-test-id="`team-plan-choose-${paid}`"
               @click="choose(paid)"
             >
-              {{ messages.choosePlan({ plan: planName(paid) }) }}
+              {{
+                prices?.available[paid] === false
+                  ? messages.comingSoon
+                  : messages.choosePlan({ plan: planName(paid) })
+              }}
             </AppButton>
           </article>
         </div>

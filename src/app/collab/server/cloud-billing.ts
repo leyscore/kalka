@@ -14,7 +14,14 @@ export function cloudWorkspaceOf(serverURL: string): { origin: string; id: strin
   return match?.[1] && match[2] ? { origin: match[1], id: match[2] } : null
 }
 
-const planSchema = v.picklist(['free', 'pro', 'team'])
+/** Business was first called Team: a Cloud that still says so is read as Business. */
+const LEGACY_BUSINESS = 'team'
+/** What such a Cloud sends for unlimited history, when it sends a number. */
+const LEGACY_UNLIMITED_HISTORY_DAYS = 36500
+const planSchema = v.pipe(
+  v.picklist(['free', 'pro', 'business', LEGACY_BUSINESS]),
+  v.transform((plan) => (plan === LEGACY_BUSINESS ? 'business' : plan))
+)
 const intervalSchema = v.picklist(['month', 'year'])
 export type CloudPlan = v.InferOutput<typeof planSchema>
 export type CloudInterval = v.InferOutput<typeof intervalSchema>
@@ -31,9 +38,24 @@ const workspaceSchema = v.object({
     editorLimit: v.nullable(v.number()),
     documents: v.number(),
     storageBytes: v.number(),
+    /** The version history's part of the storage, from a Cloud that counts it. */
+    versionBytes: v.optional(v.number()),
     storageLimit: v.number(),
-    limits: v.object({ documents: v.nullable(v.number()), historyDays: v.number() })
+    limits: v.object({
+      documents: v.nullable(v.number()),
+      /** Days automatic versions stay; null keeps them all. */
+      historyDays: v.pipe(
+        v.nullable(v.number()),
+        v.transform((days) =>
+          days !== null && days >= LEGACY_UNLIMITED_HISTORY_DAYS ? null : days
+        )
+      ),
+      /** Remote MCP tool calls the workspace may make in a week; null for no limit. */
+      mcpWeeklyCalls: v.optional(v.nullable(v.number()), null)
+    })
   }),
+  /** Why nothing in the workspace can change for now, after a plan ended. */
+  readOnly: v.optional(v.nullable(v.string()), null),
   billing: v.optional(
     v.object({
       ready: v.boolean(),
@@ -45,6 +67,8 @@ const workspaceSchema = v.object({
       periodEnd: v.nullable(v.number()),
       cancelAtPeriodEnd: v.boolean(),
       graceUntil: v.nullable(v.number()),
+      /** The plan of a subscription that ended, its limits in force until `graceUntil`. */
+      lapsedPlan: v.optional(v.nullable(v.string()), null),
       compPlan: v.nullable(v.string()),
       compUntil: v.nullable(v.number())
     })
@@ -52,14 +76,46 @@ const workspaceSchema = v.object({
 })
 export type CloudWorkspaceBilling = v.InferOutput<typeof workspaceSchema>
 
-const plansSchema = v.object({
-  prices: v.object({
-    pro: v.object({ month: v.number(), year: v.number() }),
-    team: v.object({ month: v.number(), year: v.number() })
+const priceSchema = v.object({ month: v.number(), year: v.number() })
+const plansSchema = v.pipe(
+  v.object({
+    prices: v.object({
+      pro: priceSchema,
+      business: v.optional(priceSchema),
+      [LEGACY_BUSINESS]: v.optional(priceSchema)
+    }),
+    /** Plans that can be bought now; a plan left out can. */
+    available: v.optional(
+      v.object({ pro: v.optional(v.boolean()), business: v.optional(v.boolean()) })
+    ),
+    tax: v.boolean()
   }),
-  tax: v.boolean()
-})
+  v.check((plans) => Boolean(plans.prices.business ?? plans.prices[LEGACY_BUSINESS])),
+  v.transform((plans) => {
+    const business = plans.prices.business ?? plans.prices[LEGACY_BUSINESS] ?? plans.prices.pro
+    return {
+      prices: { pro: plans.prices.pro, business },
+      available: {
+        pro: plans.available?.pro !== false,
+        business: plans.available?.business !== false
+      },
+      /** The id this Cloud takes at checkout for Business. */
+      businessId: plans.prices.business ? ('business' as const) : LEGACY_BUSINESS,
+      tax: plans.tax
+    }
+  })
+)
 export type CloudPrices = v.InferOutput<typeof plansSchema>
+
+const usageSchema = v.object({
+  mcp: v.object({
+    resetsAt: v.number(),
+    limit: v.nullable(v.number()),
+    calls: v.number(),
+    remaining: v.nullable(v.number())
+  })
+})
+export type CloudUsage = v.InferOutput<typeof usageSchema>
 
 const urlSchema = v.object({ url: v.string() })
 const errorSchema = v.object({ error: v.string() })
@@ -89,10 +145,20 @@ export const cloudBilling = {
   workspace: (origin: string, id: string) =>
     cloudRequest(`${origin}/api/cloud/workspaces/${id}`, workspaceSchema),
   prices: (origin: string) => cloudRequest(`${origin}/api/cloud/plans`, plansSchema),
-  checkout: (origin: string, id: string, plan: PaidCloudPlan, interval: CloudInterval) =>
+  /** Remote MCP this week; a Cloud that does not count it yet answers 404. */
+  usage: (origin: string, id: string) =>
+    cloudRequest(`${origin}/api/cloud/workspaces/${id}/usage`, usageSchema),
+  /** `businessId` is what this Cloud calls Business, from its price list. */
+  checkout: (
+    origin: string,
+    id: string,
+    plan: PaidCloudPlan,
+    interval: CloudInterval,
+    businessId: CloudPrices['businessId'] = 'business'
+  ) =>
     cloudRequest(`${origin}/api/cloud/workspaces/${id}/checkout`, urlSchema, {
       method: 'POST',
-      body: { plan, interval }
+      body: { plan: plan === 'business' ? businessId : plan, interval }
     }),
   portal: (origin: string, id: string) =>
     cloudRequest(`${origin}/api/cloud/workspaces/${id}/portal`, urlSchema, {

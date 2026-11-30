@@ -19,8 +19,8 @@ de:code.editorDesignLabel
 de:code.sourceDesignJSX
 de:code.sourceHTMLCSS
 de:code.sourceTailwindJSX
+de:collaboration.planBusiness
 de:collaboration.planPro
-de:collaboration.planTeam
 de:collaboration.serverBranchBadge
 de:collaboration.serverRoleAdmin
 de:collaboration.serverTab
@@ -142,8 +142,8 @@ es:code.editorDesignLabel
 es:code.sourceDesignJSX
 es:code.sourceHTMLCSS
 es:code.sourceTailwindJSX
+es:collaboration.planBusiness
 es:collaboration.planPro
-es:collaboration.planTeam
 es:collaboration.serverRoleEditor
 es:common.tokens
 es:diagnostics.categoryMCP
@@ -218,8 +218,8 @@ fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
 fr:code.sourceHTMLCSS
 fr:code.sourceTailwindJSX
+fr:collaboration.planBusiness
 fr:collaboration.planPro
-fr:collaboration.planTeam
 fr:collaboration.serverNotifications
 fr:comments.annotations
 fr:comments.categoryInteraction
@@ -364,8 +364,8 @@ it:code.editorDesignLabel
 it:code.sourceDesignJSX
 it:code.sourceHTMLCSS
 it:code.sourceTailwindJSX
+it:collaboration.planBusiness
 it:collaboration.planPro
-it:collaboration.planTeam
 it:collaboration.serverEmail
 it:collaboration.serverPassword
 it:collaboration.serverRoleEditor
@@ -444,8 +444,8 @@ ja:code.editorDesignLabel
 ja:code.sourceDesignJSX
 ja:code.sourceHTMLCSS
 ja:code.sourceTailwindJSX
+ja:collaboration.planBusiness
 ja:collaboration.planPro
-ja:collaboration.planTeam
 ja:collaboration.serverAddressPlaceholder
 ja:diagnostics.categoryAI
 ja:diagnostics.categoryMCP
@@ -482,8 +482,8 @@ pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS
 pl:code.sourceTailwindJSX
+pl:collaboration.planBusiness
 pl:collaboration.planPro
-pl:collaboration.planTeam
 pl:collaboration.serverRoleAdmin
 pl:comments.resourceURL
 pl:common.ok
@@ -547,8 +547,8 @@ ru:code.editorDesignLabel
 ru:code.sourceDesignJSX
 ru:code.sourceHTMLCSS
 ru:code.sourceTailwindJSX
+ru:collaboration.planBusiness
 ru:collaboration.planPro
-ru:collaboration.planTeam
 ru:collaboration.serverAddressPlaceholder
 ru:diagnostics.categoryMCP
 ru:panels.ai
@@ -576,8 +576,8 @@ zh-cn:code.editorDesignLabel
 zh-cn:code.sourceDesignJSX
 zh-cn:code.sourceHTMLCSS
 zh-cn:code.sourceTailwindJSX
+zh-cn:collaboration.planBusiness
 zh-cn:collaboration.planPro
-zh-cn:collaboration.planTeam
 zh-cn:collaboration.serverAddressPlaceholder
 zh-cn:diagnostics.categoryAI
 zh-cn:diagnostics.categoryMCP
