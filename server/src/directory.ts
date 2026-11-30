@@ -30,6 +30,17 @@ import {
   type AgentGrant,
   type AgentTokens
 } from './agents/grants'
+import {
+  callsThisWeek,
+  countCalls,
+  dropUsage,
+  listUsage,
+  refundCalls,
+  USAGE_SCHEMA,
+  usageOf,
+  type AgentLimits,
+  type AgentUsage
+} from './agents/usage'
 
 const DAY = 24 * 60 * 60 * 1000
 /** How long a deleted document waits in the trash before it is erased for good. */
@@ -205,6 +216,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(SCHEMA)
     this.sql.exec(NOTIFICATION_SCHEMA)
     this.sql.exec(AGENT_SCHEMA)
+    this.sql.exec(USAGE_SCHEMA)
     // Columns added after the first release; existing servers gain them here.
     for (const column of [
       'ALTER TABLE documents ADD COLUMN live INTEGER NOT NULL DEFAULT 0',
@@ -802,6 +814,39 @@ export class Directory extends DurableObject<Env> {
       : null
   }
 
+  /**
+   * Counts one `/mcp` request of a member's agents against the server's limits, with the tool
+   * calls it asks for. `refused` says which limit turned it away: then nothing was counted.
+   */
+  meterAgent(userId: string, toolCalls: number, limits: AgentLimits): { refused: 'rate' | 'weekly' | null; usage: AgentUsage } {
+    const now = Date.now()
+    if (limits.ratePerMinute !== null && !this.hit(`mcp:${userId}`, limits.ratePerMinute, 60 * 1000)) {
+      return { refused: 'rate', usage: usageOf(callsThisWeek(this.sql, userId, now), limits.weeklyCalls, now) }
+    }
+    const { allowed, usage } = countCalls(this.sql, userId, toolCalls, limits.weeklyCalls, now)
+    return { refused: allowed ? null : 'weekly', usage }
+  }
+
+  /** Gives back tool calls that never reached the member's Kalka. */
+  refundAgentCalls(userId: string, toolCalls: number): void {
+    refundCalls(this.sql, userId, toolCalls, Date.now())
+  }
+
+  /** A member's tool calls this week, against `weeklyCalls` when the server sets a limit. */
+  agentUsage(userId: string, weeklyCalls: number | null): AgentUsage {
+    const now = Date.now()
+    return usageOf(callsThisWeek(this.sql, userId, now), weeklyCalls, now)
+  }
+
+  /** Every member whose agents called a tool this week, for administrators and a host's own console. */
+  listAgentUsage(weeklyCalls: number | null): (AgentUsage & { userId: string; email: string | null; name: string | null })[] {
+    const now = Date.now()
+    return listUsage(this.sql, now).map(({ userId, calls }) => {
+      const row = this.userById(userId)
+      return { userId, email: row?.email ?? null, name: row?.name ?? null, ...usageOf(calls, weeklyCalls, now) }
+    })
+  }
+
   listAgentGrants(userId: string): AgentGrant[] {
     return listGrants(this.sql, userId)
   }
@@ -1156,6 +1201,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(SCHEMA)
     this.sql.exec(NOTIFICATION_SCHEMA)
     this.sql.exec(AGENT_SCHEMA)
+    this.sql.exec(USAGE_SCHEMA)
     this.eeSchemas.clear()
   }
 
@@ -1225,6 +1271,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec('DELETE FROM app_passwords WHERE user_id = ?', id)
     this.sql.exec('DELETE FROM notifications WHERE user_id = ?', id)
     revokeAllGrants(this.sql, id)
+    dropUsage(this.sql, id)
     this.sql.exec('DELETE FROM users WHERE id = ?', id)
     await this.revokeInRooms(id, null)
     return { deleted: true }

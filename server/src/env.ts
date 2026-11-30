@@ -1,6 +1,7 @@
 import type { Directory } from './directory'
 import type { DocumentRoom } from './room'
 import type { AgentRelay } from './agents/relay'
+import type { AgentLimits } from './agents/usage'
 import { DEFAULT_MAX_AUTO_VERSIONS, type VersionPolicy } from './versions'
 
 export interface Env {
@@ -125,7 +126,7 @@ export function listSetting(env: Env, name: string): string[] {
 /** Settings an administrator may change from the console; the environment wins over them. */
 export const CONSOLE_SETTINGS = [
   'KALKA_SERVER_NAME', 'KALKA_LOCAL_LOGIN', 'KALKA_APP_ORIGINS', 'KALKA_LICENSE_KEY', 'KALKA_VERSION_RETENTION_DAYS',
-  'KALKA_VERSION_MAX_AUTO',
+  'KALKA_VERSION_MAX_AUTO', 'KALKA_MCP_RATE_PER_MINUTE', 'KALKA_MCP_WEEKLY_CALLS',
   'KALKA_SMTP_HOST', 'KALKA_SMTP_PORT', 'KALKA_SMTP_SECURE', 'KALKA_SMTP_USER', 'KALKA_SMTP_PASSWORD', 'KALKA_SMTP_FROM',
   'KALKA_OIDC_ISSUER', 'KALKA_OIDC_CLIENT_ID', 'KALKA_OIDC_CLIENT_SECRET', 'KALKA_OIDC_LABEL', 'KALKA_OIDC_SCOPES',
   'KALKA_OIDC_GROUPS_CLAIM', 'KALKA_OIDC_ADMIN_GROUPS', 'KALKA_OIDC_EDITOR_GROUPS', 'KALKA_OIDC_VIEWER_GROUPS',
@@ -152,6 +153,25 @@ export function versionPolicy(env: Env): VersionPolicy {
   return {
     retentionDays: versionRetentionDays(env),
     maxAuto: raw === 'unlimited' ? null : Number.isInteger(max) && max >= 1 && max <= 100_000 ? max : DEFAULT_MAX_AUTO_VERSIONS
+  }
+}
+
+export const DEFAULT_MCP_RATE_PER_MINUTE = 300
+
+/**
+ * What a member's remote agents may ask of `/mcp`. Each minute: `KALKA_MCP_RATE_PER_MINUTE`
+ * requests, 300 by default, `0` for no limit. Each week: `KALKA_MCP_WEEKLY_CALLS` tool calls,
+ * none by default, so a self-hosted server never counts anyone out; a host that runs many
+ * tenants sets it per request for the tenants it wants to limit.
+ */
+export function agentLimits(env: Env): AgentLimits {
+  const rawRate = setting(env, 'KALKA_MCP_RATE_PER_MINUTE')
+  const rate = Number(rawRate)
+  const weekly = Number(setting(env, 'KALKA_MCP_WEEKLY_CALLS'))
+  return {
+    ratePerMinute:
+      rawRate === undefined || !Number.isInteger(rate) || rate < 0 || rate > 100_000 ? DEFAULT_MCP_RATE_PER_MINUTE : rate === 0 ? null : rate,
+    weeklyCalls: Number.isInteger(weekly) && weekly >= 1 && weekly <= 100_000_000 ? weekly : null
   }
 }
 
