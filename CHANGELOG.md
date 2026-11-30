@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Kalka server: on a read-only server, the room ticket gives the viewer role, so Kalka no longer lets people edit a file whose changes the server then drops.
 - The desktop app opens files shared on a Kalka server reached over HTTPS, such as Kalka Cloud, instead of retrying with "Can't reach the room's servers": its content policy now allows secure WebSockets (`wss:`).
 
 ## 0.2.0-rc.1 — 2026-11-27
