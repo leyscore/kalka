@@ -13,6 +13,7 @@ import { useCollaborationMessages, useI18n } from '@kalka/vue'
 
 import { personPicture, useAvatar } from '@/app/collab/avatar'
 import { serverAccount } from '@/app/collab/server/account'
+import { cloudWorkspaceOf } from '@/app/collab/server/cloud-billing'
 import type { TeamInvite, TeamMember, TeamRole } from '@/app/collab/server/team-api'
 import { toast } from '@/app/shell/ui'
 import { useTeam } from '@/app/team/store'
@@ -37,6 +38,11 @@ const { common, locale } = useI18n()
 const team = useTeam()
 const avatar = useAvatar()
 const ui = teamPage()
+// Kalka Cloud takes people out of a workspace instead of turning their account off.
+const onCloud = computed(() => {
+  const url = serverAccount.value?.url
+  return url ? cloudWorkspaceOf(url) !== null : false
+})
 const menu = useMenuUI()
 const item = menuItem()
 const dangerItem = menuItem({ class: 'text-error' })
@@ -181,6 +187,7 @@ function inviteLabel(invite: TeamInvite): string {
                 {{ messages.sendResetLink }}
               </DropdownMenuItem>
               <DropdownMenuItem
+                v-if="!onCloud"
                 :class="item"
                 @select="run(() => team.setDisabled(member, !member.disabled))"
               >

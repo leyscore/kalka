@@ -14,6 +14,10 @@
 
 ### Fixed
 
+- Files on a Kalka server say when the server refuses to save them (storage full, a read-only plan, a file too large) or the workspace is suspended, instead of only writing it to the console.
+- Signing in to another Kalka server or Cloud workspace no longer makes the tabs open from the first one say their file was deleted: they ask to sign in to their own server again.
+- The web editor on Kalka Cloud keeps its workspace after a reload when credentials are kept for the session only.
+- The team page on Kalka Cloud no longer offers to turn people's accounts off, which the Cloud does by removing them.
 - Kalka server: on a read-only server, the room ticket gives the viewer role, so Kalka no longer lets people edit a file whose changes the server then drops.
 - The desktop app opens files shared on a Kalka server reached over HTTPS, such as Kalka Cloud, instead of retrying with "Can't reach the room's servers": its content policy now allows secure WebSockets (`wss:`).
 

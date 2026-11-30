@@ -4,7 +4,8 @@
 // no launch link in between.
 import * as v from 'valibot'
 
-import { describeServer, serverAccount, signInWithCode } from './account'
+import { describeServer, serverAccount, serverToken, signInWithCode } from './account'
+import { cloudWorkspaceOf } from './cloud-billing'
 import { refreshServerDocuments } from './documents'
 
 const configSchema = v.object({ url: v.string(), auth: v.record(v.string(), v.boolean()) })
@@ -67,12 +68,16 @@ export async function isKalkaCloud(
 export async function joinKalkaCloud(origin: string, workspace?: string): Promise<CloudJoin> {
   if (!(await isKalkaCloud(origin))) return { kind: 'not-cloud' }
   const current = serverAccount.value
-  if (!workspace && current && new URL(current.url).origin === origin) return { kind: 'signed-in' }
+  const here = current && new URL(current.url).origin === origin ? current : null
+  if (!workspace && here && (await serverToken())) return { kind: 'signed-in' }
+  // A token kept for the session only is gone after a reload: the Cloud's cookie opens the same
+  // workspace again without asking to sign in.
+  const wanted = workspace ?? (here ? cloudWorkspaceOf(here.url)?.id : undefined)
   const response = await fetch(`${origin}/api/cloud/app/session`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-Kalka-App': '1' },
-    body: JSON.stringify(workspace ? { workspace } : {})
+    body: JSON.stringify(wanted ? { workspace: wanted } : {})
   })
   if (response.status === 401) return { kind: 'signed-out' }
   const session = v.safeParse(sessionSchema, await readJSON(response))
