@@ -3,9 +3,10 @@ import * as v from 'valibot'
 import { challengeOf, sameSecret } from '../crypto'
 import type { Env, User } from '../env'
 import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayOf } from '../http'
-import { setting } from '../env'
+import { agentLimits, setting } from '../env'
 import { authorizePage } from './page'
 import { APP_OFFLINE_MESSAGE, type RelayRequest } from './relay'
+import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
 
 /**
  * Remote MCP: agents that run elsewhere (a cloud VM, a hosted assistant) reach a member's Kalka
@@ -146,15 +147,30 @@ function unauthorized(origin: string, message: string): Response {
   })
 }
 
-/** A JSON-RPC error for the request's id, so an agent shows the reason instead of a bare status. */
-function offline(body: string, status: number, message: string): Response {
-  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), v.looseObject({ id: v.union([v.string(), v.number()]) })), body)
-  const payload = parsed.success
-    ? { jsonrpc: '2.0', id: parsed.output.id, error: { code: -32000, message } }
-    : { error: message }
+const WithId = v.looseObject({ id: v.union([v.string(), v.number()]) })
+
+/**
+ * A JSON-RPC error for the request's id (each id of a batch), so an agent shows the reason
+ * instead of a bare status. `data` tells a client which limit it met and when it lifts.
+ */
+function refusal(
+  body: string,
+  status: number,
+  message: string,
+  extra: { data?: Record<string, unknown>; headers?: Record<string, string> } = {}
+): Response {
+  const parsed = v.safeParse(v.pipe(v.string(), v.parseJson()), body)
+  const batch = parsed.success && Array.isArray(parsed.output)
+  const messages: unknown[] = !parsed.success ? [] : Array.isArray(parsed.output) ? parsed.output : [parsed.output]
+  const error = { code: -32000, message, ...(extra.data ? { data: extra.data } : {}) }
+  const answers = messages.flatMap((item) => {
+    const withId = v.safeParse(WithId, item)
+    return withId.success ? [{ jsonrpc: '2.0', id: withId.output.id, error }] : []
+  })
+  const payload = answers.length === 0 ? { error: message } : batch ? answers : answers[0]
   return new Response(JSON.stringify(payload), {
     status,
-    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED }
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, ...extra.headers }
   })
 }
 
@@ -172,17 +188,31 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
   if (!holder) return unauthorized(origin, 'Sign in to Kalka to use this server.')
   const { user, agent } = holder
   const body = await request.text()
-  if (body.length > MAX_REQUEST_BYTES) return offline(body, 413, 'This request is too large.')
+  if (body.length > MAX_REQUEST_BYTES) return refusal(body, 413, 'This request is too large.')
   const headers: Record<string, string> = {}
   for (const name of MCP_HEADERS) {
     const value = request.headers.get(name)
     if (value !== null) headers[name] = value
   }
+  // Every request counts toward the minute; only tool calls count toward the week.
+  const directory = directoryOf(env)
+  const toolCalls = request.method === 'POST' ? toolCallCount(body) : 0
+  const meter = await directory.meterAgent(user.id, toolCalls, agentLimits(env))
+  if (meter.refused === 'rate') {
+    return refusal(body, 429, RATE_LIMIT_MESSAGE, { data: { reason: 'rate_limit' }, headers: { 'Retry-After': '60' } })
+  }
+  if (meter.refused === 'weekly') {
+    // Answered as JSON-RPC, with a 200: MCP clients show the message of an error they can read,
+    // and many drop the body of a failed HTTP request.
+    return refusal(body, 200, weeklyLimitMessage(meter.usage), { data: { reason: 'weekly_limit', ...meter.usage } })
+  }
   const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body, agent }
   const answer = await relayOf(env, user.id).forward(forwarded)
   if (answer.status === 503 || answer.status === 504) {
+    // Kalka was not there to take the calls: they do not count.
+    if (answer.status === 503 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
     const message = answer.status === 503 ? APP_OFFLINE_MESSAGE : 'Kalka did not answer in time.'
-    return offline(body, answer.status, message)
+    return refusal(body, answer.status, message)
   }
   const out = new Headers({ ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' })
   for (const name of ['content-type', 'mcp-session-id', 'mcp-protocol-version']) {
@@ -335,8 +365,16 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     return json({
       mcpUrl: `${origin}${MCP_PATH}`,
       connected: await relayOf(env, user.id).connected(),
-      grants: await directory.listAgentGrants(user.id)
+      grants: await directory.listAgentGrants(user.id),
+      // Tool calls this week, and what is left of the week's limit when the server sets one.
+      usage: await directory.agentUsage(user.id, agentLimits(env))
     })
+  }
+  if (path === '/api/agents/usage' && method === 'GET') {
+    const user = await sessionUser(env, request)
+    if (user.role !== 'admin') throw new HttpError(403, 'Your role does not allow this.')
+    const limits = agentLimits(env)
+    return json({ limits, members: await directory.listAgentUsage(limits) })
   }
   const grant = /^\/api\/me\/agents\/([A-Za-z0-9]{1,64})$/.exec(path)
   if (grant?.[1] && method === 'DELETE') {

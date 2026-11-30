@@ -149,6 +149,61 @@ const stale = await form('/oauth/token', { grant_type: 'refresh_token', refresh_
 assert.equal(stale.body.error, 'invalid_grant', 'the old refresh token stops working')
 assert.equal((await mcp(tokens.access_token, { jsonrpc: '2.0', id: 10, method: 'ping' })).status, 401, 'the old access token too')
 
+// Tool calls are counted for the member, week by week; nothing else an agent sends is.
+const agentToken = refreshed.body.access_token
+const toolCall = (id) => mcp(agentToken, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'get_selection' } })
+const usage = async () => (await call('GET', '/api/me/agents', null, designer.token)).usage
+assert.deepEqual([(await usage()).calls, (await usage()).limit, (await usage()).remaining], [0, null, null], 'no limit unless the server sets one')
+assert.equal((await toolCall(20)).status, 200)
+assert.equal((await usage()).calls, 1)
+
+// A weekly limit, off by default: at the limit the agent reads why, and the call never reaches Kalka.
+await assert.rejects(call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_CALLS: '3' } }, designer.token), /403/)
+await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_CALLS: '3' } }, adminToken)
+assert.deepEqual([(await usage()).limit, (await usage()).remaining], [3, 2])
+assert.equal(JSON.parse((await toolCall(21)).text).result.echo, 'tools/call')
+assert.equal(JSON.parse((await toolCall(22)).text).result.echo, 'tools/call')
+const reached = seen.length
+const refusedCall = await toolCall(23)
+assert.equal(refusedCall.status, 200, 'a JSON-RPC error the client can read')
+const limitError = JSON.parse(refusedCall.text)
+assert.equal(limitError.id, 23)
+assert.match(limitError.error.message, /^Weekly remote MCP limit reached: 3 tool calls a week\. It resets on \d{4}-\d{2}-\d{2} /)
+assert.match(limitError.error.message, /local MCP server/)
+assert.equal(limitError.error.data.reason, 'weekly_limit')
+assert.deepEqual([limitError.error.data.calls, limitError.error.data.limit, limitError.error.data.remaining], [3, 3, 0])
+assert.ok(limitError.error.data.resetsAt > Date.now() && new Date(limitError.error.data.resetsAt).getUTCDay() === 1, 'the week ends on a Monday')
+assert.equal(seen.length, reached, 'a refused call never reaches Kalka')
+assert.equal((await usage()).calls, 3, 'and is not counted')
+const batch = await mcp(agentToken, [{ jsonrpc: '2.0', id: 24, method: 'tools/call' }, { jsonrpc: '2.0', id: 25, method: 'tools/call' }])
+assert.deepEqual(JSON.parse(batch.text).map((item) => [item.id, item.error.data.reason]), [[24, 'weekly_limit'], [25, 'weekly_limit']])
+assert.equal(JSON.parse((await mcp(agentToken, { jsonrpc: '2.0', id: 26, method: 'tools/list' })).text).result.echo, 'tools/list', 'the rest of MCP still works at the limit')
+
+// An administrator reads who used what; the limit lifts when it is cleared.
+await assert.rejects(call('GET', '/api/agents/usage', null, designer.token), /403/)
+const report = await call('GET', '/api/agents/usage', null, adminToken)
+assert.equal(report.limits.weeklyCalls, 3)
+assert.deepEqual(report.members.filter((item) => item.userId === designer.user.id).map((item) => [item.email, item.calls, item.remaining]), [[designer.email, 3, 0]])
+// The limit can be one pool for the whole server: the designer's calls then count for everyone.
+await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_SCOPE: 'server' } }, adminToken)
+const adminUsage = (await call('GET', '/api/me/agents', null, adminToken)).usage
+assert.deepEqual([adminUsage.calls, adminUsage.total, adminUsage.shared, adminUsage.remaining], [0, 3, true, 0])
+assert.match(JSON.parse((await toolCall(28)).text).error.message, /shared by the whole team/)
+await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_CALLS: '', KALKA_MCP_WEEKLY_SCOPE: '' } }, adminToken)
+assert.equal(JSON.parse((await toolCall(27)).text).result.echo, 'tools/call')
+assert.deepEqual([(await usage()).calls, (await usage()).limit], [4, null])
+
+// Requests each minute are limited too, generously unless the server says otherwise.
+await call('PUT', '/api/settings', { values: { KALKA_MCP_RATE_PER_MINUTE: '2' } }, adminToken)
+const hurried = []
+for (const id of [30, 31, 32]) hurried.push(await mcp(agentToken, { jsonrpc: '2.0', id, method: 'ping' }))
+const slowed = hurried.at(-1)
+assert.equal(slowed.status, 429)
+assert.equal(slowed.headers.get('retry-after'), '60')
+assert.equal(JSON.parse(slowed.text).error.data.reason, 'rate_limit')
+await call('PUT', '/api/settings', { values: { KALKA_MCP_RATE_PER_MINUTE: '' } }, adminToken)
+assert.equal((await mcp(agentToken, { jsonrpc: '2.0', id: 33, method: 'ping' })).status, 200, 'the default lets an agent work')
+
 // Another member cannot see or remove it; revoking cuts the agent off.
 const other = await member(adminToken, 'editor', 'other')
 assert.equal((await call('GET', '/api/me/agents', null, other.token)).grants.length, 0)

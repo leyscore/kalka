@@ -3,6 +3,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { COMMENT_SCHEMA, CommentQueue, decodeAcks, encodeQueuedComment, type QueuedComment } from './comments'
 import { randomId } from './crypto'
 import type { Env, Role } from './env'
+import { DEFAULT_VERSION_POLICY, staleAutoVersions, type VersionPolicy } from './versions'
 import {
   decodeFrame,
   decodeU32,
@@ -55,11 +56,17 @@ CREATE TABLE IF NOT EXISTS version_info (id TEXT PRIMARY KEY, created_at INTEGER
 
 /**
  * Version history, as Figma keeps one for every file: a version of the saved file every half
- * hour it is edited, versions named by hand, and the version kept before a restore. The latest
- * `MAX_AUTO_VERSIONS` kept automatically stay; named ones stay until the document is erased.
+ * hour it is edited, versions named by hand, and the version kept before a restore. Which of
+ * the automatic ones stay is the server's policy (versions.ts): the latest 50 unless it says
+ * otherwise. Named ones, and those kept before a restore, stay until the document is erased.
  */
 const AUTO_VERSION_EVERY_MS = 30 * 60 * 1000
-const MAX_AUTO_VERSIONS = 50
+
+/** Callers that still pass days of retention alone keep the default cap. */
+function policyOf(policy: VersionPolicy | number | null | undefined): VersionPolicy {
+  if (policy === undefined || policy === null) return DEFAULT_VERSION_POLICY
+  return typeof policy === 'number' ? { ...DEFAULT_VERSION_POLICY, retentionDays: policy } : policy
+}
 
 export type VersionKind = 'auto' | 'named' | 'restore'
 
@@ -343,7 +350,7 @@ export class DocumentRoom extends DurableObject<Env> {
     documentId: string,
     directory?: string,
     pending?: boolean,
-    retentionDays: number | null = null
+    policy?: VersionPolicy | number | null
   ): void {
     this.setMeta('document', documentId)
     if (directory) this.setMeta('directory', directory)
@@ -360,7 +367,7 @@ export class DocumentRoom extends DurableObject<Env> {
     if (!pending && Date.now() - this.numberMeta('autoVersionAt') >= AUTO_VERSION_EVERY_MS) {
       this.keepVersion('auto')
       this.setMeta('autoVersionAt', Date.now())
-      this.dropOldVersions(retentionDays)
+      this.pruneVersions(policyOf(policy))
     }
     this.touch(true, data.byteLength)
     // Kalka windows that have the document open apply the new version without reopening it.
@@ -424,31 +431,29 @@ export class DocumentRoom extends DurableObject<Env> {
         by,
         info.size
       )
-      const stale = this.sql
-        .exec("SELECT id FROM version_info WHERE kind = 'auto' ORDER BY created_at DESC LIMIT -1 OFFSET ?", MAX_AUTO_VERSIONS)
-        .toArray()
-      for (const row of stale) {
-        this.sql.exec('DELETE FROM version WHERE id = ?', row.id)
-        this.sql.exec('DELETE FROM version_info WHERE id = ?', row.id)
-      }
     })
     return info
   }
 
-  /** Deletes the versions kept by themselves more than `days` ago; null keeps them. */
-  private dropOldVersions(days: number | null): void {
-    if (days === null) return
-    const before = Date.now() - days * 24 * 60 * 60 * 1000
-    const stale = this.sql.exec("SELECT id FROM version_info WHERE kind = 'auto' AND created_at < ?", before).toArray()
-    for (const row of stale) {
-      this.sql.exec('DELETE FROM version WHERE id = ?', row.id)
-      this.sql.exec('DELETE FROM version_info WHERE id = ?', row.id)
-    }
+  /** Deletes the automatic versions the policy no longer keeps; the others are never touched. */
+  private pruneVersions(policy: VersionPolicy): void {
+    const autos = this.sql
+      .exec("SELECT id, created_at FROM version_info WHERE kind = 'auto'")
+      .toArray()
+      .map((row) => ({ id: String(row.id), createdAt: Number(row.created_at) }))
+    const stale = staleAutoVersions(autos, policy, Date.now())
+    if (stale.length === 0) return
+    this.ctx.storage.transactionSync(() => {
+      for (const id of stale) {
+        this.sql.exec('DELETE FROM version WHERE id = ?', id)
+        this.sql.exec('DELETE FROM version_info WHERE id = ?', id)
+      }
+    })
   }
 
-  /** The document's versions, newest first, past the server's retention gone. */
-  listVersions(retentionDays: number | null = null): VersionInfo[] {
-    this.dropOldVersions(retentionDays)
+  /** The document's versions, newest first, those past the server's policy gone. */
+  listVersions(policy?: VersionPolicy | number | null): VersionInfo[] {
+    this.pruneVersions(policyOf(policy))
     return this.sql
       .exec('SELECT id, created_at, kind, label, by, size FROM version_info ORDER BY created_at DESC')
       .toArray()
@@ -460,6 +465,37 @@ export class DocumentRoom extends DurableObject<Env> {
         by: row.by === null ? null : String(row.by),
         size: Number(row.size)
       }))
+  }
+
+  /**
+   * What the document keeps, in bytes: its saved file, and its versions, of which those kept
+   * automatically may be dropped to make room. For a host that counts storage; nothing here
+   * limits it.
+   */
+  storageUsage(): { fileBytes: number; versionBytes: number; autoVersionBytes: number } {
+    const file = this.sql.exec('SELECT COALESCE(SUM(LENGTH(data)), 0) AS size FROM file').toArray()[0]
+    const versions = this.sql
+      .exec("SELECT COALESCE(SUM(size), 0) AS size, COALESCE(SUM(CASE WHEN kind = 'auto' THEN size ELSE 0 END), 0) AS auto FROM version_info")
+      .toArray()[0]
+    return { fileBytes: Number(file?.size ?? 0), versionBytes: Number(versions?.size ?? 0), autoVersionBytes: Number(versions?.auto ?? 0) }
+  }
+
+  /**
+   * Makes room: drops automatic versions, the oldest first, until `bytes` are freed or none is
+   * left. Named versions and those kept before a restore are never dropped. Returns the bytes freed.
+   */
+  dropOldestAutoVersions(bytes: number): number {
+    let freed = 0
+    const autos = this.sql.exec("SELECT id, size FROM version_info WHERE kind = 'auto' ORDER BY created_at").toArray()
+    this.ctx.storage.transactionSync(() => {
+      for (const row of autos) {
+        if (freed >= bytes) break
+        this.sql.exec('DELETE FROM version WHERE id = ?', row.id)
+        this.sql.exec('DELETE FROM version_info WHERE id = ?', row.id)
+        freed += Number(row.size)
+      }
+    })
+    return freed
   }
 
   getVersion(id: string): ArrayBuffer | null {

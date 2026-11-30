@@ -33,8 +33,9 @@ import {
   listSetting,
   ROLES,
   SERVER_VERSION,
+  readOnly,
   setting,
-  versionRetentionDays,
+  versionPolicy,
   withStoredSettings,
   type DocumentInfo,
   type Env,
@@ -122,10 +123,11 @@ async function requireUser(env: Env, request: Request, roles?: User['role'][]): 
   const token = bearer(request)
   const user = token ? await directoryOf(env).authenticate(token) : null
   if (!user) throw new HttpError(401, 'Sign in again.')
-  if (roles && !roles.includes(user.role)) {
-    throw new HttpError(403, 'Your role does not allow this.')
+  const acting = readOnly(env) ? { ...user, role: 'viewer' as const } : user
+  if (roles && !roles.includes(acting.role)) {
+    throw new HttpError(403, readOnly(env) ? 'This is read-only for now.' : 'Your role does not allow this.')
   }
-  return user
+  return acting
 }
 
 const MINUTE = 60 * 1000
@@ -325,7 +327,7 @@ async function documentRoute(
     await requireDocumentEditor()
     const data = await request.arrayBuffer()
     if (data.byteLength > MAX_FILE_BYTES) throw new HttpError(413, 'This file is too large.')
-    await roomOf(env, documentId).putFile(data, documentId, directoryName(tenantOf(env)), false, versionRetentionDays(env))
+    await roomOf(env, documentId).putFile(data, documentId, directoryName(tenantOf(env)), false, versionPolicy(env))
     return json({ saved: true })
   }
   // Branches: a copy of the file to change apart, merged back into it later.
@@ -453,7 +455,7 @@ async function documentRoute(
   // Version history: versions the server keeps of the saved file, named or every half hour.
   if (rest === '/versions' && method === 'GET') {
     await requireUser(env, request)
-    return json(await roomOf(env, documentId).listVersions(versionRetentionDays(env)))
+    return json(await roomOf(env, documentId).listVersions(versionPolicy(env)))
   }
   if (rest === '/versions' && method === 'POST') {
     const { user } = await requireDocumentEditor()
@@ -806,7 +808,7 @@ async function room(env: Env, request: Request, documentId: string): Promise<Res
     'X-Kalka-Directory': directoryName(tenantOf(env)),
     'X-Kalka-User': pass.user.id,
     'X-Kalka-Name': encodeURIComponent(pass.user.name),
-    'X-Kalka-Role': isRole(pass.user.role) ? documentRole(pass.user, pass.document) : 'viewer'
+    'X-Kalka-Role': isRole(pass.user.role) && !readOnly(env) ? documentRole(pass.user, pass.document) : 'viewer'
   })
   for (const name of ['Sec-WebSocket-Key', 'Sec-WebSocket-Version', 'Sec-WebSocket-Protocol']) {
     const value = request.headers.get(name)

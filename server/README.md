@@ -72,11 +72,16 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_APP_ORIGINS` | Web addresses of Kalka editors allowed to sign in through single sign-on, comma-separated. The desktop app and the server's own page are always allowed. |
 | `KALKA_LOCAL_LOGIN` | `false` turns off email and password sign-in, once single sign-on works. |
 | `KALKA_REMOTE_AGENTS` | `false` turns off [remote agents](#remote-agents). On by default. |
+| `KALKA_MCP_RATE_PER_MINUTE` | Requests each member's remote agents may send in a minute. Default `300`; `0` for no limit. |
+| `KALKA_MCP_WEEKLY_CALLS` | Tool calls each member's remote agents may make in a week (Monday to Sunday, UTC). Default: no limit. See [Remote agents](#remote-agents). |
+| `KALKA_MCP_WEEKLY_SCOPE` | `server` makes that weekly limit one pool for all members together. Default: one for each member. |
 | `KALKA_TRUSTED_PROXIES` | Docker only: how many reverse proxies stand in front of the server, so rate limits see each client's address. See [Run with Docker](#run-with-docker). Ignored on Cloudflare, which gives the address itself. |
 | `KALKA_SMTP_HOST`, `KALKA_SMTP_PORT`, `KALKA_SMTP_SECURE`, `KALKA_SMTP_USER`, `KALKA_SMTP_PASSWORD`, `KALKA_SMTP_FROM` | Email for invitations, password resets and seat warnings. `KALKA_SMTP_SECURE` is `starttls` (port 587, the default), `tls` (port 465) or `none`. |
 | `KALKA_LICENSE_KEY` | License for single sign-on. See below. |
 | `KALKA_OIDC_*` | Single sign-on. See below. |
-| `KALKA_VERSION_RETENTION_DAYS` | Days the versions a file keeps by itself, every half hour of editing, stay. Default: all of them, up to the latest 50. Named versions stay until their file is deleted. |
+| `KALKA_READ_ONLY` | `true` makes everyone a viewer: files open, export and take comments, and nothing else changes. Environment only; meant for a host that runs many tenants and sets it per request. |
+| `KALKA_VERSION_RETENTION_DAYS` | Days the versions a file keeps by itself, every half hour of editing, stay. Default: whatever their age. Named versions stay until their file is deleted. |
+| `KALKA_VERSION_MAX_AUTO` | How many of those automatic versions a file keeps. Default `50`, the latest. `unlimited` keeps them all and thins them as they age: every version of the last two days, then the last of each day, and after ninety days the last of each week. |
 | `KALKA_AUDIT_RETENTION_DAYS` | Days the audit log keeps events (Business). Default `365`. |
 | `KALKA_BACKUP_*` | Managed backups (Business). See [Managed backups](#managed-backups). |
 
@@ -90,6 +95,7 @@ AI agents that run elsewhere, such as a hosted assistant or an agent on a cloud 
 - **Signing in**: the first time an agent connects, it opens a page on the server where the member signs in (single sign-on opens the console in a new tab) and allows or denies it.
 - **What an agent can do**: the same as an MCP client on the member's computer, limited by the tools chosen in Kalka's Settings. Tools do not ask the agent questions mid-call through the relay.
 - **Removing access**: Settings › MCP lists the agents a member allowed, each with a Remove button. Disabling or deleting the member, or a password reset or change, removes them all.
+- **Usage and limits**: the server counts each member's tool calls (`tools/call` requests; nothing else an agent sends) by the week, Monday to Sunday in UTC. A member reads their own count at `GET /api/me/agents`, an administrator everyone's at `GET /api/agents/usage`. Nothing is limited by the week unless you set `KALKA_MCP_WEEKLY_CALLS`: past it, a tool call is answered with a JSON-RPC error that says when the week resets, and the rest of MCP keeps working. `KALKA_MCP_RATE_PER_MINUTE` caps the requests a member's agents send in a minute, answered with `429` and `Retry-After` past it.
 - **Files a tool returns** (screenshots, exports) are served at `/agents/assets/<member>/<random name>`, fetched from Kalka on demand.
 
 ## Files folder (WebDAV)
