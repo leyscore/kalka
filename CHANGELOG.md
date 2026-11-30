@@ -12,6 +12,10 @@
 
 - Kalka server's console looks like the app's settings: each page on one light panel beside the sidebar, its content in a centered column.
 
+### Fixed
+
+- The desktop app opens files shared on a Kalka server reached over HTTPS, such as Kalka Cloud, instead of retrying with "Can't reach the room's servers": its content policy now allows secure WebSockets (`wss:`).
+
 ## 0.2.0-rc.1 — 2026-11-27
 
 ### Added

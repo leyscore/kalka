@@ -3,6 +3,7 @@
 /**
  * What the editor's pages may load and run: their own files, CanvasKit's WebAssembly, images and
  * fonts from data, blobs and HTTPS, and requests to HTTPS services and the local MCP server.
+ * `https:` does not cover `wss:`: Kalka servers' rooms and the remote agent relay need it listed.
  * Artboards add their own, stricter policy.
  */
 export const CONTENT_SECURITY_POLICY = [
@@ -11,7 +12,7 @@ export const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: blob: https:",
-  "connect-src 'self' data: blob: https: http://127.0.0.1:* ws://127.0.0.1:*",
+  "connect-src 'self' data: blob: https: wss: http://127.0.0.1:* ws://127.0.0.1:*",
   "media-src 'self' data: blob: https:",
   "worker-src 'self' blob:",
   "frame-src 'self' about: blob: data:",
