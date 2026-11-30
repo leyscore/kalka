@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 
-import { countCalls, callsThisWeek, dropUsage, listUsage, refundCalls, toolCallCount, usageOf, USAGE_SCHEMA, weekStart, weeklyLimitMessage } from '../src/agents/usage.ts'
+import { countCalls, callsThisWeek, dropUsage, listUsage, memberUsage, refundCalls, toolCallCount, usageOf, USAGE_SCHEMA, weekStart, weeklyLimitMessage } from '../src/agents/usage.ts'
 import { DEFAULT_VERSION_POLICY, staleAutoVersions } from '../src/versions.ts'
 
 const MINUTE = 60 * 1000
@@ -93,43 +93,61 @@ const sql = { exec: (query, ...bindings) => {
   return { toArray: () => rows }
 } }
 
+const NONE = { weeklyCalls: null, weeklyShared: false }
+const EACH = { weeklyCalls: 5, weeklyShared: false }
+const POOL = { weeklyCalls: 5, weeklyShared: true }
+
 // Without a limit, calls are counted and never refused.
-assert.deepEqual(countCalls(sql, 'ada', 3, null, NOW), { allowed: true, usage: { weekStart: Date.UTC(2026, 10, 30), resetsAt: Date.UTC(2026, 11, 7), calls: 3, limit: null, remaining: null } })
-assert.equal(countCalls(sql, 'ada', 1000, null, NOW).usage.calls, 1003)
-// With one, the call that would pass it is refused and not counted; others keep their own count.
-for (let call = 1; call <= 5; call++) assert.equal(countCalls(sql, 'bo', 1, 5, NOW).usage.remaining, 5 - call)
-const over = countCalls(sql, 'bo', 1, 5, NOW)
+assert.deepEqual(countCalls(sql, 'ada', 3, NONE, NOW), { allowed: true, usage: { weekStart: Date.UTC(2026, 10, 30), resetsAt: Date.UTC(2026, 11, 7), calls: 3, total: 3, limit: null, shared: false, remaining: null } })
+assert.equal(countCalls(sql, 'ada', 1000, NONE, NOW).usage.calls, 1003)
+// With one for each member, the call that would pass it is refused and not counted; others keep their own count.
+for (let call = 1; call <= 5; call++) assert.equal(countCalls(sql, 'bo', 1, EACH, NOW).usage.remaining, 5 - call)
+const over = countCalls(sql, 'bo', 1, EACH, NOW)
 assert.equal(over.allowed, false)
 assert.deepEqual([over.usage.calls, over.usage.limit, over.usage.remaining], [5, 5, 0])
 assert.equal(callsThisWeek(sql, 'bo', NOW), 5, 'a refused call is not counted')
-assert.equal(countCalls(sql, 'cy', 4, 5, NOW).allowed, true)
-assert.equal(countCalls(sql, 'cy', 2, 5, NOW).allowed, false, 'a batch that would pass the limit is refused whole')
-assert.equal(countCalls(sql, 'cy', 1, 5, NOW).usage.remaining, 0)
+assert.equal(countCalls(sql, 'cy', 4, EACH, NOW).allowed, true)
+assert.equal(countCalls(sql, 'cy', 2, EACH, NOW).allowed, false, 'a batch that would pass the limit is refused whole')
+assert.equal(countCalls(sql, 'cy', 1, EACH, NOW).usage.remaining, 0)
 // What is not a tool call is let through at the limit, and counts for nothing.
-assert.deepEqual([countCalls(sql, 'bo', 0, 5, NOW).allowed, callsThisWeek(sql, 'bo', NOW)], [true, 5])
+assert.deepEqual([countCalls(sql, 'bo', 0, EACH, NOW).allowed, callsThisWeek(sql, 'bo', NOW)], [true, 5])
 // Calls that never reached Kalka are given back.
 refundCalls(sql, 'bo', 2, NOW)
 assert.equal(callsThisWeek(sql, 'bo', NOW), 3)
 refundCalls(sql, 'bo', 10, NOW)
 assert.equal(callsThisWeek(sql, 'bo', NOW), 0)
 // The next Monday starts from nothing; the week before is still there to read.
-countCalls(sql, 'bo', 5, 5, NOW)
-assert.equal(countCalls(sql, 'bo', 1, 5, NOW + 6 * DAY).allowed, false)
-assert.equal(countCalls(sql, 'bo', 1, 5, NOW + WEEK).allowed, true)
+countCalls(sql, 'bo', 5, EACH, NOW)
+assert.equal(countCalls(sql, 'bo', 1, EACH, NOW + 6 * DAY).allowed, false)
+assert.equal(countCalls(sql, 'bo', 1, EACH, NOW + WEEK).allowed, true)
 assert.equal(callsThisWeek(sql, 'bo', NOW), 5)
 assert.deepEqual(listUsage(sql, NOW), [{ userId: 'ada', calls: 1003 }, { userId: 'bo', calls: 5 }, { userId: 'cy', calls: 5 }])
+
+// One pool for the whole server: every member's calls count toward the same limit, and each
+// member's own number stays readable.
+const WEEK2 = NOW + 2 * WEEK
+assert.equal(countCalls(sql, 'ada', 2, POOL, WEEK2).usage.remaining, 3)
+assert.deepEqual(countCalls(sql, 'bo', 2, POOL, WEEK2).usage, { weekStart: weekStart(WEEK2), resetsAt: weekStart(WEEK2) + WEEK, calls: 2, total: 4, limit: 5, shared: true, remaining: 1 })
+assert.equal(countCalls(sql, 'cy', 2, POOL, WEEK2).allowed, false, 'the pool is nearly used up, whoever asks')
+assert.equal(countCalls(sql, 'cy', 1, POOL, WEEK2).allowed, true)
+const pooled = countCalls(sql, 'ada', 1, POOL, WEEK2)
+assert.deepEqual([pooled.allowed, pooled.usage.calls, pooled.usage.total, pooled.usage.remaining], [false, 2, 5, 0])
+assert.deepEqual(memberUsage(sql, 'dee', POOL, WEEK2), { ...pooled.usage, calls: 0 }, 'someone who called nothing sees the pool used up too')
+assert.equal(memberUsage(sql, 'ada', EACH, WEEK2).remaining, 3, 'the same counts, read one member at a time')
+
 // Old weeks go once a member starts a new one, and a deleted member's counts with them.
-countCalls(sql, 'ada', 1, null, NOW + 20 * WEEK)
+countCalls(sql, 'ada', 1, NONE, NOW + 20 * WEEK)
 assert.equal(callsThisWeek(sql, 'cy', NOW), 0, 'weeks older than twelve are dropped')
 dropUsage(sql, 'ada')
 assert.deepEqual(listUsage(sql, NOW + 20 * WEEK), [])
 
 // What the agent is told, and what a client reads to warn before the limit.
-const full = usageOf(500, 500, NOW)
 assert.equal(
-  weeklyLimitMessage(full),
+  weeklyLimitMessage(usageOf(500, 500, { weeklyCalls: 500, weeklyShared: false }, NOW)),
   "Weekly remote MCP limit reached: 500 tool calls a week. It resets on 2026-12-07 (00:00 UTC). Upgrade the plan for unlimited remote MCP, or connect your agent to Kalka's local MCP server on your computer, which has no limit."
 )
-assert.deepEqual([usageOf(400, 500, NOW).remaining, usageOf(475, 500, NOW).remaining, usageOf(600, 500, NOW).remaining], [100, 25, 0])
+assert.match(weeklyLimitMessage(usageOf(20, 500, { weeklyCalls: 500, weeklyShared: true }, NOW)), /^Weekly remote MCP limit reached: 500 tool calls a week, shared by the whole team\. It resets on 2026-12-07 /)
+const left = (calls) => usageOf(calls, calls, { weeklyCalls: 500, weeklyShared: false }, NOW).remaining
+assert.deepEqual([left(400), left(475), left(600)], [100, 25, 0])
 
 console.log('limits: all checks passed')

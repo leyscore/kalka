@@ -184,7 +184,12 @@ await assert.rejects(call('GET', '/api/agents/usage', null, designer.token), /40
 const report = await call('GET', '/api/agents/usage', null, adminToken)
 assert.equal(report.limits.weeklyCalls, 3)
 assert.deepEqual(report.members.filter((item) => item.userId === designer.user.id).map((item) => [item.email, item.calls, item.remaining]), [[designer.email, 3, 0]])
-await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_CALLS: '' } }, adminToken)
+// The limit can be one pool for the whole server: the designer's calls then count for everyone.
+await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_SCOPE: 'server' } }, adminToken)
+const adminUsage = (await call('GET', '/api/me/agents', null, adminToken)).usage
+assert.deepEqual([adminUsage.calls, adminUsage.total, adminUsage.shared, adminUsage.remaining], [0, 3, true, 0])
+assert.match(JSON.parse((await toolCall(28)).text).error.message, /shared by the whole team/)
+await call('PUT', '/api/settings', { values: { KALKA_MCP_WEEKLY_CALLS: '', KALKA_MCP_WEEKLY_SCOPE: '' } }, adminToken)
 assert.equal(JSON.parse((await toolCall(27)).text).result.echo, 'tools/call')
 assert.deepEqual([(await usage()).calls, (await usage()).limit], [4, null])
 

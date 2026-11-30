@@ -74,10 +74,12 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_REMOTE_AGENTS` | `false` turns off [remote agents](#remote-agents). On by default. |
 | `KALKA_MCP_RATE_PER_MINUTE` | Requests each member's remote agents may send in a minute. Default `300`; `0` for no limit. |
 | `KALKA_MCP_WEEKLY_CALLS` | Tool calls each member's remote agents may make in a week (Monday to Sunday, UTC). Default: no limit. See [Remote agents](#remote-agents). |
+| `KALKA_MCP_WEEKLY_SCOPE` | `server` makes that weekly limit one pool for all members together. Default: one for each member. |
 | `KALKA_TRUSTED_PROXIES` | Docker only: how many reverse proxies stand in front of the server, so rate limits see each client's address. See [Run with Docker](#run-with-docker). Ignored on Cloudflare, which gives the address itself. |
 | `KALKA_SMTP_HOST`, `KALKA_SMTP_PORT`, `KALKA_SMTP_SECURE`, `KALKA_SMTP_USER`, `KALKA_SMTP_PASSWORD`, `KALKA_SMTP_FROM` | Email for invitations, password resets and seat warnings. `KALKA_SMTP_SECURE` is `starttls` (port 587, the default), `tls` (port 465) or `none`. |
 | `KALKA_LICENSE_KEY` | License for single sign-on. See below. |
 | `KALKA_OIDC_*` | Single sign-on. See below. |
+| `KALKA_READ_ONLY` | `true` makes everyone a viewer: files open, export and take comments, and nothing else changes. Environment only; meant for a host that runs many tenants and sets it per request. |
 | `KALKA_VERSION_RETENTION_DAYS` | Days the versions a file keeps by itself, every half hour of editing, stay. Default: whatever their age. Named versions stay until their file is deleted. |
 | `KALKA_VERSION_MAX_AUTO` | How many of those automatic versions a file keeps. Default `50`, the latest. `unlimited` keeps them all and thins them as they age: every version of the last two days, then the last of each day, and after ninety days the last of each week. |
 | `KALKA_AUDIT_RETENTION_DAYS` | Days the audit log keeps events (Business). Default `365`. |

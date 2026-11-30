@@ -31,15 +31,15 @@ import {
   type AgentTokens
 } from './agents/grants'
 import {
-  callsThisWeek,
   countCalls,
   dropUsage,
   listUsage,
+  memberUsage,
   refundCalls,
   USAGE_SCHEMA,
-  usageOf,
   type AgentLimits,
-  type AgentUsage
+  type AgentUsage,
+  type WeeklyLimit
 } from './agents/usage'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -821,9 +821,9 @@ export class Directory extends DurableObject<Env> {
   meterAgent(userId: string, toolCalls: number, limits: AgentLimits): { refused: 'rate' | 'weekly' | null; usage: AgentUsage } {
     const now = Date.now()
     if (limits.ratePerMinute !== null && !this.hit(`mcp:${userId}`, limits.ratePerMinute, 60 * 1000)) {
-      return { refused: 'rate', usage: usageOf(callsThisWeek(this.sql, userId, now), limits.weeklyCalls, now) }
+      return { refused: 'rate', usage: memberUsage(this.sql, userId, limits, now) }
     }
-    const { allowed, usage } = countCalls(this.sql, userId, toolCalls, limits.weeklyCalls, now)
+    const { allowed, usage } = countCalls(this.sql, userId, toolCalls, limits, now)
     return { refused: allowed ? null : 'weekly', usage }
   }
 
@@ -832,18 +832,17 @@ export class Directory extends DurableObject<Env> {
     refundCalls(this.sql, userId, toolCalls, Date.now())
   }
 
-  /** A member's tool calls this week, against `weeklyCalls` when the server sets a limit. */
-  agentUsage(userId: string, weeklyCalls: number | null): AgentUsage {
-    const now = Date.now()
-    return usageOf(callsThisWeek(this.sql, userId, now), weeklyCalls, now)
+  /** A member's tool calls this week and everyone's, against the week's limit when the server sets one. */
+  agentUsage(userId: string, weekly: WeeklyLimit): AgentUsage {
+    return memberUsage(this.sql, userId, weekly, Date.now())
   }
 
   /** Every member whose agents called a tool this week, for administrators and a host's own console. */
-  listAgentUsage(weeklyCalls: number | null): (AgentUsage & { userId: string; email: string | null; name: string | null })[] {
+  listAgentUsage(weekly: WeeklyLimit): (AgentUsage & { userId: string; email: string | null; name: string | null })[] {
     const now = Date.now()
-    return listUsage(this.sql, now).map(({ userId, calls }) => {
+    return listUsage(this.sql, now).map(({ userId }) => {
       const row = this.userById(userId)
-      return { userId, email: row?.email ?? null, name: row?.name ?? null, ...usageOf(calls, weeklyCalls, now) }
+      return { userId, email: row?.email ?? null, name: row?.name ?? null, ...memberUsage(this.sql, userId, weekly, now) }
     })
   }
 
@@ -1190,6 +1189,11 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** Every document ID, deleted ones included, so a host can erase their rooms. */
+  /** The documents made first, the oldest first, those in the trash left out: for a host that limits how many a tenant edits. */
+  firstDocumentIds(count: number): string[] {
+    return this.all<{ id: string }>('SELECT id FROM documents WHERE deleted_at IS NULL ORDER BY created_at, id LIMIT ?', count).map((row) => row.id)
+  }
+
   allDocumentIds(): string[] {
     return this.all<{ id: string }>('SELECT id FROM documents').map((row) => row.id)
   }

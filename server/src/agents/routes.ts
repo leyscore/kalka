@@ -367,14 +367,14 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
       connected: await relayOf(env, user.id).connected(),
       grants: await directory.listAgentGrants(user.id),
       // Tool calls this week, and what is left of the week's limit when the server sets one.
-      usage: await directory.agentUsage(user.id, agentLimits(env).weeklyCalls)
+      usage: await directory.agentUsage(user.id, agentLimits(env))
     })
   }
   if (path === '/api/agents/usage' && method === 'GET') {
     const user = await sessionUser(env, request)
     if (user.role !== 'admin') throw new HttpError(403, 'Your role does not allow this.')
     const limits = agentLimits(env)
-    return json({ limits, members: await directory.listAgentUsage(limits.weeklyCalls) })
+    return json({ limits, members: await directory.listAgentUsage(limits) })
   }
   const grant = /^\/api\/me\/agents\/([A-Za-z0-9]{1,64})$/.exec(path)
   if (grant?.[1] && method === 'DELETE') {

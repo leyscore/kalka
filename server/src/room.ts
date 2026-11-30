@@ -467,6 +467,37 @@ export class DocumentRoom extends DurableObject<Env> {
       }))
   }
 
+  /**
+   * What the document keeps, in bytes: its saved file, and its versions, of which those kept
+   * automatically may be dropped to make room. For a host that counts storage; nothing here
+   * limits it.
+   */
+  storageUsage(): { fileBytes: number; versionBytes: number; autoVersionBytes: number } {
+    const file = this.sql.exec('SELECT COALESCE(SUM(LENGTH(data)), 0) AS size FROM file').toArray()[0]
+    const versions = this.sql
+      .exec("SELECT COALESCE(SUM(size), 0) AS size, COALESCE(SUM(CASE WHEN kind = 'auto' THEN size ELSE 0 END), 0) AS auto FROM version_info")
+      .toArray()[0]
+    return { fileBytes: Number(file?.size ?? 0), versionBytes: Number(versions?.size ?? 0), autoVersionBytes: Number(versions?.auto ?? 0) }
+  }
+
+  /**
+   * Makes room: drops automatic versions, the oldest first, until `bytes` are freed or none is
+   * left. Named versions and those kept before a restore are never dropped. Returns the bytes freed.
+   */
+  dropOldestAutoVersions(bytes: number): number {
+    let freed = 0
+    const autos = this.sql.exec("SELECT id, size FROM version_info WHERE kind = 'auto' ORDER BY created_at").toArray()
+    this.ctx.storage.transactionSync(() => {
+      for (const row of autos) {
+        if (freed >= bytes) break
+        this.sql.exec('DELETE FROM version WHERE id = ?', row.id)
+        this.sql.exec('DELETE FROM version_info WHERE id = ?', row.id)
+        freed += Number(row.size)
+      }
+    })
+    return freed
+  }
+
   getVersion(id: string): ArrayBuffer | null {
     const parts = this.sql
       .exec('SELECT data FROM version WHERE id = ? ORDER BY part', id)
