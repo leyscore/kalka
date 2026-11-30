@@ -312,7 +312,8 @@ async function documentRoute(
     const url = new URL(`${publicUrl(env, request)}/rooms/${documentId}`)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     url.searchParams.set('ticket', ticket)
-    return json({ url: url.toString(), role: documentRole(user, document) })
+    // A read-only server lets everyone in as a viewer (room()): the app learns its role here.
+    return json({ url: url.toString(), role: readOnly(env) ? 'viewer' : documentRole(user, document) })
   }
   if (rest === '/file' && method === 'GET') {
     const user = await requireUser(env, request)
