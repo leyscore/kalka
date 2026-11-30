@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0-rc.2 — 2026-11-30
+
 ### Added
 
 - Remote agents: AI agents that run elsewhere, such as a hosted assistant, use Kalka on your computer through your Kalka server's `/mcp` address, after you sign in and allow them (OAuth). Turn it on in the desktop app under Settings › MCP, which lists the agents you allowed, lets you remove them, says which one is working and logs the tools each one called since Kalka opened; it needs the matching Kalka server.
@@ -10,6 +12,8 @@
 
 ### Changed
 
+- The file lists (local files, cloud storage, a server workspace, trash) sit in a centered column, like Home and the team pages.
+- Settings › Usage shows the AI's requests and tokens as settings rows, with one row per model, like the other settings pages.
 - Kalka server's console looks like the app's settings: each page on one light panel beside the sidebar, its content in a centered column.
 
 ### Fixed
