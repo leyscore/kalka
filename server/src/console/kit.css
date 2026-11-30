@@ -364,6 +364,10 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
 :root:not(:has(.k-home)) .k-main .search.sky input { color: var(--text); }
 :root:not(:has(.k-home)) .k-main .search.sky input::placeholder { color: var(--faint); }
 :root:not(:has(.k-home)) .k-main .btn.white { background: var(--blue); color: #ffffff; }
+:root:not(:has(.k-home)) .k-main .seg.sky { background: var(--chip); border-color: transparent; }
+:root:not(:has(.k-home)) .k-main .seg.sky button { color: var(--sub); }
+:root:not(:has(.k-home)) .k-main .seg.sky button[aria-checked='true'] { background: var(--glass-solid); color: var(--text); }
+:root:not(:has(.k-home)) .k-main .seg.sky button:not([aria-checked='true']) .save { color: var(--blue); }
 :root:not(:has(.k-home)) .k-main .px.on-sky { background-image: radial-gradient(circle, var(--dot) 0 3.6px, transparent 3.9px); }
 .nav .group { padding: 14px 10px 4px; font: 500 12px 'Geist', sans-serif; letter-spacing: 0; }
 @media (max-width: 900px) {
