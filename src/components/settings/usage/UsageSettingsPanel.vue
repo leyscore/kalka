@@ -25,9 +25,7 @@ const { summary } = useUsageSettings()
           <span class="text-[13px] text-surface tabular-nums">{{ summary.requests }}</span>
         </SettingsRow>
         <SettingsRow :label="diagnosticMessages.usageCompleted">
-          <span class="text-[13px] text-surface tabular-nums">{{
-            summary.completedRequests
-          }}</span>
+          <span class="text-[13px] text-surface tabular-nums">{{ summary.completedRequests }}</span>
         </SettingsRow>
         <SettingsRow :label="diagnosticMessages.usageInputTokens">
           <span class="text-[13px] text-surface tabular-nums">{{
