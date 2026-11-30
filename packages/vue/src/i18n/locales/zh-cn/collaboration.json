@@ -122,7 +122,7 @@
   "manageBilling": "管理账单",
   "manageBillingHint": "在 Stripe 上更换套餐或银行卡、查看发票或取消订阅。",
   "freeFeatures": "编辑人数不限，3 个文件，含版本历史共 1 GB，自动版本保留 30 天，整个工作区每周 500 次远程 MCP 工具调用",
-  "proFeatures": "文件和工作区不限，每位编辑 10 GB，版本历史不限，远程 MCP 不限",
+  "proFeatures": "文件不限，最多 20 个工作区且各有自己的套餐，每位编辑 10 GB，版本历史不限，远程 MCP 不限",
   "businessFeatures": "包含 Pro 全部功能，单点登录，SCIM，审计日志，托管备份",
   "taxNote": "价格不含税。",
   "billingElsewhere": "账单将在浏览器中的 Kalka Cloud 打开。",

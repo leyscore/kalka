@@ -122,7 +122,7 @@
   "manageBilling": "Zarządzaj płatnościami",
   "manageBillingHint": "Zmień plan lub kartę, zobacz faktury lub zrezygnuj w Stripe.",
   "freeFeatures": "Edytorzy bez limitu, 3 pliki, 1 GB razem z historią wersji, automatyczne wersje przechowywane 30 dni, 500 wywołań narzędzi zdalnego MCP tygodniowo na przestrzeń",
-  "proFeatures": "Pliki i przestrzenie bez limitu, 10 GB na edytora, historia wersji bez limitu, zdalne MCP bez limitu",
+  "proFeatures": "Pliki bez limitu, do 20 obszarów, każdy z własnym planem, 10 GB na edytora, historia wersji bez limitu, zdalne MCP bez limitu",
   "businessFeatures": "Wszystko z Pro, logowanie jednokrotne, SCIM, dziennik audytu, zarządzane kopie zapasowe",
   "taxNote": "Ceny netto.",
   "billingElsewhere": "Płatności otwierają się w Kalka Cloud w przeglądarce.",

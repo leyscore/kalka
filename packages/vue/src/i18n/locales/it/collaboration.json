@@ -122,7 +122,7 @@
   "manageBilling": "Gestisci la fatturazione",
   "manageBillingHint": "Cambia piano o carta, vedi le fatture o disdici, su Stripe.",
   "freeFeatures": "Editor illimitati, 3 file, 1 GB cronologia delle versioni inclusa, versioni automatiche conservate 30 giorni, 500 chiamate a strumenti MCP remoto a settimana per lo spazio",
-  "proFeatures": "File e spazi illimitati, 10 GB per editor, cronologia delle versioni illimitata, MCP remoto illimitato",
+  "proFeatures": "File illimitati, fino a 20 spazi ciascuno con il proprio piano, 10 GB per editor, cronologia delle versioni illimitata, MCP remoto illimitato",
   "businessFeatures": "Tutto Pro, single sign-on, SCIM, registro di audit, backup gestiti",
   "taxNote": "Prezzi IVA esclusa.",
   "billingElsewhere": "La fatturazione si apre su Kalka Cloud nel browser.",

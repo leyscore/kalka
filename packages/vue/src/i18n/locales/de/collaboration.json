@@ -122,7 +122,7 @@
   "manageBilling": "Abrechnung verwalten",
   "manageBillingHint": "Tarif oder Karte ändern, Rechnungen sehen oder kündigen, bei Stripe.",
   "freeFeatures": "Unbegrenzt viele Editoren, 3 Dateien, 1 GB inklusive Versionsverlauf, automatische Versionen 30 Tage lang, 500 Remote-MCP-Toolaufrufe pro Woche für den Arbeitsbereich",
-  "proFeatures": "Unbegrenzte Dateien und Arbeitsbereiche, 10 GB pro Editor, unbegrenzter Versionsverlauf, unbegrenztes Remote-MCP",
+  "proFeatures": "Unbegrenzte Dateien, bis zu 20 Arbeitsbereiche mit jeweils eigenem Tarif, 10 GB pro Editor, unbegrenzter Versionsverlauf, unbegrenztes Remote-MCP",
   "businessFeatures": "Alles aus Pro, Single Sign-on, SCIM, Audit-Log, verwaltete Backups",
   "taxNote": "Preise ohne Steuern.",
   "billingElsewhere": "Die Abrechnung öffnet sich bei Kalka Cloud in Ihrem Browser.",

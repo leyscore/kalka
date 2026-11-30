@@ -135,7 +135,7 @@ export const collaborationMessageDefaults = {
   freeFeatures:
     'Unlimited editors, 3 files, 1 GB with version history, automatic versions kept 30 days, 500 remote MCP tool calls a week for the workspace',
   proFeatures:
-    'Unlimited files and workspaces, 10 GB per editor, unlimited version history, unlimited remote MCP',
+    'Unlimited files, up to 20 workspaces each with its own plan, 10 GB per editor, unlimited version history, unlimited remote MCP',
   businessFeatures: 'Everything in Pro, single sign-on, SCIM, audit log, managed backups',
   taxNote: 'Prices before tax.',
   billingElsewhere: 'Billing opens on Kalka Cloud in your browser.',
