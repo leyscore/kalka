@@ -24,6 +24,11 @@ describe('content policies', () => {
     expect(SANDBOX_CONTENT_SECURITY_POLICY).toContain("connect-src 'none'")
   })
 
+  test('the editor reaches rooms and the agent relay on a Kalka server over secure WebSockets', () => {
+    const connect = /connect-src ([^;]+)/.exec(CONTENT_SECURITY_POLICY)?.[1].split(' ')
+    expect(connect).toContain('wss:')
+  })
+
   test('the sandbox page carries the same policy for the web app, which sends no header', () => {
     const meta = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(sandboxPage)
     expect(meta?.[1]).toBe(SANDBOX_CONTENT_SECURITY_POLICY)
