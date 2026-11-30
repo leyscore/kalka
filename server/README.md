@@ -76,7 +76,8 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_SMTP_HOST`, `KALKA_SMTP_PORT`, `KALKA_SMTP_SECURE`, `KALKA_SMTP_USER`, `KALKA_SMTP_PASSWORD`, `KALKA_SMTP_FROM` | Email for invitations, password resets and seat warnings. `KALKA_SMTP_SECURE` is `starttls` (port 587, the default), `tls` (port 465) or `none`. |
 | `KALKA_LICENSE_KEY` | License for single sign-on. See below. |
 | `KALKA_OIDC_*` | Single sign-on. See below. |
-| `KALKA_VERSION_RETENTION_DAYS` | Days the versions a file keeps by itself, every half hour of editing, stay. Default: all of them, up to the latest 50. Named versions stay until their file is deleted. |
+| `KALKA_VERSION_RETENTION_DAYS` | Days the versions a file keeps by itself, every half hour of editing, stay. Default: whatever their age. Named versions stay until their file is deleted. |
+| `KALKA_VERSION_MAX_AUTO` | How many of those automatic versions a file keeps. Default `50`, the latest. `unlimited` keeps them all and thins them as they age: every version of the last two days, then the last of each day, and after ninety days the last of each week. |
 | `KALKA_AUDIT_RETENTION_DAYS` | Days the audit log keeps events (Business). Default `365`. |
 | `KALKA_BACKUP_*` | Managed backups (Business). See [Managed backups](#managed-backups). |
 

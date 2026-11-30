@@ -63,6 +63,15 @@ assert.equal(settings.values.KALKA_VERSION_RETENTION_DAYS, '30')
 assert.equal((await call('GET', `/api/documents/${file.id}/versions`, null, editor.token)).length, versions.length)
 await call('PUT', '/api/settings', { values: { KALKA_VERSION_RETENTION_DAYS: '' } }, root.token)
 
+// Keeping every automatic version, thinned as they age (test/limits.mjs), is a setting as well;
+// versions named by hand and those kept before a restore stay whatever it says.
+const unlimited = await call('PUT', '/api/settings', { values: { KALKA_VERSION_MAX_AUTO: 'unlimited', KALKA_VERSION_RETENTION_DAYS: '30' } }, root.token)
+assert.equal(unlimited.values.KALKA_VERSION_MAX_AUTO, 'unlimited')
+assert.deepEqual((await call('GET', `/api/documents/${file.id}/versions`, null, editor.token)).map((version) => version.id), versions.map((version) => version.id))
+await call('PUT', '/api/settings', { values: { KALKA_VERSION_MAX_AUTO: '1', KALKA_VERSION_RETENTION_DAYS: '' } }, root.token)
+assert.deepEqual((await call('GET', `/api/documents/${file.id}/versions`, null, editor.token)).map((version) => version.kind), ['restore', 'named', 'auto'], 'a cap counts automatic versions only')
+await call('PUT', '/api/settings', { values: { KALKA_VERSION_MAX_AUTO: '' } }, root.token)
+
 await call('DELETE', `/api/documents/${file.id}`, null, editor.token)
 for (const person of [editor, viewer]) await call('DELETE', `/api/users/${person.user.id}`, null, root.token)
 console.log('versions: all checks passed')

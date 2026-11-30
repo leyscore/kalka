@@ -34,7 +34,7 @@ import {
   ROLES,
   SERVER_VERSION,
   setting,
-  versionRetentionDays,
+  versionPolicy,
   withStoredSettings,
   type DocumentInfo,
   type Env,
@@ -325,7 +325,7 @@ async function documentRoute(
     await requireDocumentEditor()
     const data = await request.arrayBuffer()
     if (data.byteLength > MAX_FILE_BYTES) throw new HttpError(413, 'This file is too large.')
-    await roomOf(env, documentId).putFile(data, documentId, directoryName(tenantOf(env)), false, versionRetentionDays(env))
+    await roomOf(env, documentId).putFile(data, documentId, directoryName(tenantOf(env)), false, versionPolicy(env))
     return json({ saved: true })
   }
   // Branches: a copy of the file to change apart, merged back into it later.
@@ -453,7 +453,7 @@ async function documentRoute(
   // Version history: versions the server keeps of the saved file, named or every half hour.
   if (rest === '/versions' && method === 'GET') {
     await requireUser(env, request)
-    return json(await roomOf(env, documentId).listVersions(versionRetentionDays(env)))
+    return json(await roomOf(env, documentId).listVersions(versionPolicy(env)))
   }
   if (rest === '/versions' && method === 'POST') {
     const { user } = await requireDocumentEditor()
