@@ -1,9 +1,12 @@
 import type { Directory } from './directory'
 import type { DocumentRoom } from './room'
+import type { AgentRelay } from './agents/relay'
 
 export interface Env {
   DIRECTORY: DurableObjectNamespace<Directory>
   ROOMS: DurableObjectNamespace<DocumentRoom>
+  /** Each member's relay to their Kalka app, for agents that connect through the server. */
+  AGENTS: DurableObjectNamespace<AgentRelay>
   /** Typed once to create the first administrator. */
   KALKA_SETUP_CODE?: string
   KALKA_SERVER_NAME?: string

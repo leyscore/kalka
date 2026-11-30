@@ -173,7 +173,41 @@ export const automationMessageDefaults = {
   statusStarting: 'Starting',
   statusRunning: 'Running',
   statusStopped: 'Stopped',
-  statusError: 'Error'
+  statusError: 'Error',
+  remoteTitle: 'Remote agents',
+  remoteDescription:
+    'Let AI agents that run elsewhere, such as a cloud assistant, use Kalka on this computer through your Kalka server. Each one asks you to sign in and allow it first.',
+  remoteToggle: 'Allow remote agents',
+  remoteToggleDescription:
+    'Kalka stays connected to your server while it is open. Agents use the tools you allow in Choose tools.',
+  remoteDesktopOnly: 'Remote agents use the desktop app.',
+  remoteSignIn: 'Sign in to a Kalka server to use remote agents.',
+  remoteSignInAction: 'Sign in to a server',
+  remoteUnsupported:
+    'This server does not offer remote agents. Update it, or ask the person who runs it.',
+  remoteLoadFailed: 'Could not load the agents you allowed.',
+  remoteAddress: 'MCP address for agents',
+  remoteAddressHint: 'Add it to your agent as a remote MCP server.',
+  remoteConnection: 'Connection',
+  remoteStatusOff: 'Off',
+  remoteStatusConnecting: 'Connecting…',
+  remoteStatusConnected: 'Connected',
+  remoteStatusRetrying: 'Reconnecting…',
+  remoteStatusReplaced: 'Another Kalka window or computer answers',
+  remoteStatusSignedOut: 'Sign in to your server again',
+  remoteAllowed: 'Allowed agents',
+  remoteNone: 'No agent is allowed yet.',
+  remoteLastUsed: params('Last used {date}'),
+  remoteNeverUsed: 'Not used yet',
+  remoteRemove: 'Remove',
+  remoteRemoveFailed: 'Could not remove this agent. Try again.',
+  remoteWorking: params('{name} is working'),
+  remoteUnknownAgent: 'An agent',
+  remoteActivity: 'Recent activity',
+  remoteActivityHint: 'What remote agents did since Kalka opened.',
+  remoteActivityNone: 'Nothing yet.',
+  remoteActivityEntry: params('{agent}, {date}'),
+  remoteActivityFailed: 'Failed'
 } as const
 
 export const automationMessages = i18n('automation', automationMessageDefaults)

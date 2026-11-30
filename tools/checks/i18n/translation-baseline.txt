@@ -10,6 +10,7 @@ de:ai.thinkingMinimal
 de:automation.authenticationBearer
 de:automation.mcpFailureDetails
 de:automation.port
+de:automation.remoteActivityEntry
 de:automation.serverType
 de:automation.status
 de:automation.transportHTTP
@@ -135,6 +136,7 @@ es:ai.responses
 es:ai.suggestSkills
 es:ai.toolError
 es:automation.authenticationBearer
+es:automation.remoteActivityEntry
 es:automation.statusError
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
@@ -210,6 +212,7 @@ fr:ai.suggestSkills
 fr:ai.thinkingMinimal
 fr:ai.toolActions
 fr:automation.port
+fr:automation.remoteActivityEntry
 fr:automation.version
 fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
@@ -355,6 +358,7 @@ it:ai.chatSettings
 it:ai.completions
 it:ai.responses
 it:automation.authenticationBearer
+it:automation.remoteActivityEntry
 it:automation.serverType
 it:code.editorDesignLabel
 it:code.sourceDesignJSX
@@ -473,6 +477,7 @@ pl:ai.modelConfiguration
 pl:ai.responses
 pl:automation.authenticationBearer
 pl:automation.port
+pl:automation.remoteActivityEntry
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS
@@ -537,6 +542,7 @@ pl:welcome.sourceX
 pl:welcome.sourceYoutube
 ru:ai.completions
 ru:ai.responses
+ru:automation.remoteActivityEntry
 ru:code.editorDesignLabel
 ru:code.sourceDesignJSX
 ru:code.sourceHTMLCSS

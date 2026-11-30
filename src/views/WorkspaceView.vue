@@ -326,6 +326,10 @@ onMounted(async () => {
   stopWebMCP = startWebMCP(getActiveStore)
   // The server only answers agents: it starts once the first screen is up, never before files open.
   scheduleMCPRuntime(getActiveStore)
+  // Agents elsewhere reach this app through the Kalka server once remote agents are on.
+  void import('@/app/automation/remote/service').then(({ startRemoteAgents }) =>
+    startRemoteAgents()
+  )
 
   try {
     await bindAssociatedFileOpen()

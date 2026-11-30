@@ -11,6 +11,7 @@ import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 import MCPClientList from './MCPClientList.vue'
 import MCPConnectionsSection from './MCPConnectionsSection.vue'
 import MCPSettingsPanel from './MCPSettingsPanel.vue'
+import RemoteAgentsPanel from './RemoteAgentsPanel.vue'
 import WebMCPSettingsPanel from './WebMCPSettingsPanel.vue'
 
 const automation = useAutomationMessages()
@@ -37,6 +38,7 @@ const { settings } = useI18n()
           <icon-hugeicons-arrow-right-01 class="size-3.5 shrink-0 text-muted" />
         </template>
       </AppActionRow>
+      <RemoteAgentsPanel />
       <WebMCPSettingsPanel v-model="webmcpMode" :state="webmcpRuntime" />
       <SettingsDisclosure data-test-id="settings-mcp-advanced">
         <template #label>{{ settings.advancedSettings }}</template>

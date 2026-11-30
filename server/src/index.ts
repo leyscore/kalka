@@ -44,6 +44,7 @@ import { dav, DAV_PREFIX, type DavHooks } from './dav'
 import { canSendMail, sendMail, tryMail } from './mail'
 import { FONTS } from './assets/fonts'
 import { consolePage } from './page'
+import { agentRoute, remoteAgentsEnabled } from './agents/routes'
 import { directoryName } from './names'
 import { MAX_NAMES } from './notifications'
 import { PROTOCOL_VERSION } from './protocol'
@@ -51,6 +52,7 @@ import { enterpriseRoute } from './signin'
 
 export { Directory } from './directory'
 export { DocumentRoom } from './room'
+export { AgentRelay } from './agents/relay'
 
 async function body<const S extends v.GenericSchema>(request: Request, schema: S) {
   const text = await request.text()
@@ -229,6 +231,8 @@ async function serverInfo(env: Env, request: Request) {
       password: localLoginEnabled(env),
       sso: status?.sso ?? null
     },
+    // Agents elsewhere reach members' Kalka through /mcp (OAuth).
+    remoteAgents: remoteAgentsEnabled(env),
     license: status?.license ?? null,
     features: await licensedFeatures(env, publicUrl(env, request))
   }
@@ -840,6 +844,8 @@ export default {
         if (path.startsWith('/api/')) throw new HttpError(404, 'This server does not include that feature.')
         return new Response(path.startsWith('/auth/') ? 'Single sign-on is not available on this server.' : 'Not found', { status: 404 })
       }
+      const agents = await agentRoute(env, request, path)
+      if (agents) return agents
       if (path.startsWith('/api/')) return await api(env, request, path)
       const roomMatch = /^\/rooms\/([^/]+)$/.exec(path)
       if (roomMatch?.[1]) return await room(env, request, roomMatch[1])
