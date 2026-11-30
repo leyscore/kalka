@@ -6,6 +6,7 @@
 
 - Remote agents: AI agents that run elsewhere, such as a hosted assistant, use Kalka on your computer through your Kalka server's `/mcp` address, after you sign in and allow them (OAuth). Turn it on in the desktop app under Settings › MCP, which lists the agents you allowed, lets you remove them, says which one is working and logs the tools each one called since Kalka opened; it needs the matching Kalka server.
 - Kalka server: `KALKA_VERSION_MAX_AUTO=unlimited` keeps every automatic version of a file, thinned as they age, instead of the latest 50; each member's remote agents are limited to 300 requests a minute (`KALKA_MCP_RATE_PER_MINUTE`), their tool calls are counted by the week, and `KALKA_MCP_WEEKLY_CALLS` sets an optional weekly limit, for each member or, with `KALKA_MCP_WEEKLY_SCOPE=server`, for all of them together.
+- Kalka Cloud's plan page follows the new plans: Pro and Business per editor, unlimited editors on Free, storage that counts version history, the week's remote MCP tool calls against the workspace's limit, and a notice when a plan has ended or a workspace is read-only. It still reads a Cloud that calls Business "Team".
 
 ## 0.2.0-rc.1 — 2026-11-27
 
