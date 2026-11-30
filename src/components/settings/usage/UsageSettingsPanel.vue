@@ -2,6 +2,8 @@
 import { useI18n } from '@kalka/vue'
 
 import { useUsageSettings } from '@/app/usage/settings/use'
+import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
+import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 
 const { diagnostics: diagnosticMessages, settings } = useI18n()
@@ -14,48 +16,44 @@ const { summary } = useUsageSettings()
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-usage-panel">
-    <template #title>{{ settings.usage }}</template>
-    <template #description>{{ diagnosticMessages.usageDescription }}</template>
+  <div class="flex flex-col gap-6" data-test-id="settings-usage-panel">
+    <SettingsSection>
+      <template #title>{{ settings.usage }}</template>
+      <template #description>{{ diagnosticMessages.usageDescription }}</template>
+      <SettingsGroup>
+        <SettingsRow :label="diagnosticMessages.usageRequests">
+          <span class="text-[13px] text-surface tabular-nums">{{ summary.requests }}</span>
+        </SettingsRow>
+        <SettingsRow :label="diagnosticMessages.usageCompleted">
+          <span class="text-[13px] text-surface tabular-nums">{{ summary.completedRequests }}</span>
+        </SettingsRow>
+        <SettingsRow :label="diagnosticMessages.usageInputTokens">
+          <span class="text-[13px] text-surface tabular-nums">{{
+            formatTokenValue(summary.inputTokens)
+          }}</span>
+        </SettingsRow>
+        <SettingsRow :label="diagnosticMessages.usageOutputTokens">
+          <span class="text-[13px] text-surface tabular-nums">{{
+            formatTokenValue(summary.outputTokens)
+          }}</span>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsSection>
 
-    <div class="grid grid-cols-2 gap-2">
-      <div class="rounded-xl border border-hairline bg-group p-3.5">
-        <div class="text-[11px] text-muted">{{ diagnosticMessages.usageRequests }}</div>
-        <div class="mt-1 text-sm font-semibold text-surface">{{ summary.requests }}</div>
-      </div>
-      <div class="rounded-xl border border-hairline bg-group p-3.5">
-        <div class="text-[11px] text-muted">{{ diagnosticMessages.usageCompleted }}</div>
-        <div class="mt-1 text-sm font-semibold text-surface">{{ summary.completedRequests }}</div>
-      </div>
-      <div class="rounded-xl border border-hairline bg-group p-3.5">
-        <div class="text-[11px] text-muted">{{ diagnosticMessages.usageInputTokens }}</div>
-        <div class="mt-1 text-sm font-semibold text-surface">
-          {{ formatTokenValue(summary.inputTokens) }}
-        </div>
-      </div>
-      <div class="rounded-xl border border-hairline bg-group p-3.5">
-        <div class="text-[11px] text-muted">{{ diagnosticMessages.usageOutputTokens }}</div>
-        <div class="mt-1 text-sm font-semibold text-surface">
-          {{ formatTokenValue(summary.outputTokens) }}
-        </div>
-      </div>
-    </div>
-
-    <div class="flex flex-col gap-2">
-      <h4 class="text-[11px] font-medium text-muted">{{ diagnosticMessages.usageByModel }}</h4>
-      <div v-if="summary.models.length === 0" class="text-[11px] text-muted">
-        {{ diagnosticMessages.usageNoData }}
-      </div>
-      <div
-        v-for="model in summary.models"
-        :key="`${model.provider}-${model.model}`"
-        class="flex justify-between text-[11px]"
-      >
-        <span class="text-muted">{{ model.provider }} · {{ model.model }}</span>
-        <span class="text-surface">{{ model.requests }}</span>
-      </div>
-    </div>
-
-    <p class="text-[11px] text-muted">{{ diagnosticMessages.usageCacheNote }}</p>
-  </SettingsSection>
+    <SettingsSection>
+      <template #title>{{ diagnosticMessages.usageByModel }}</template>
+      <template #description>{{ diagnosticMessages.usageCacheNote }}</template>
+      <SettingsGroup v-if="summary.models.length > 0">
+        <SettingsRow
+          v-for="model in summary.models"
+          :key="`${model.provider}-${model.model}`"
+          :label="model.model"
+          :description="model.provider"
+        >
+          <span class="text-[13px] text-surface tabular-nums">{{ model.requests }}</span>
+        </SettingsRow>
+      </SettingsGroup>
+      <p v-else class="px-0.5 text-xs text-muted">{{ diagnosticMessages.usageNoData }}</p>
+    </SettingsSection>
+  </div>
 </template>
