@@ -9,10 +9,11 @@ import { serverRoomJoiner } from '@/app/collab/transport/server'
 import type { EditorStore } from '@/app/editor/active-store'
 import { rememberRecentServerDocument } from '@/app/recent-files'
 import { addressPath, documentSlug } from '@/app/shell/address/path'
+import { toast } from '@/app/shell/ui'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
 
 import { refreshServerAccount, serverAccount, updateServerUser, withServerSession } from './account'
-import { serverAPI, type ServerDocument, type ServerLinkRole } from './api'
+import { serverAPI, ServerRequestError, type ServerDocument, type ServerLinkRole } from './api'
 import { trashAPI, type TrashedDocument } from './trash-api'
 
 /** Rooms this app opened through the server, so the room panel can say where they live. */
@@ -68,9 +69,43 @@ export async function eraseServerDocument(id: string): Promise<void> {
   trashedDocuments.value = trashedDocuments.value.filter((item) => item.id !== id)
 }
 
+/**
+ * The server each open room belongs to. Signing in to another server (another Cloud workspace)
+ * leaves those tabs asking to sign in to theirs again, instead of asking the new server for a
+ * document it does not have and calling it deleted.
+ */
+const roomServers = new Map<string, string>()
+
+function rememberRoomServer(roomId: string, server: string | null | undefined) {
+  if (server && !roomServers.has(roomId)) roomServers.set(roomId, server)
+}
+
+/** Whether two addresses name one server, as a link and a stored account may spell it. */
+function sameServer(a: string, b: string): boolean {
+  const normal = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
+  return normal(a) === normal(b)
+}
+
+/** Runs a request about one room on that room's own server, or fails as signed out of it. */
+function withRoomSession<T>(roomId: string, run: (url: string, token: string) => Promise<T>) {
+  const server = roomServers.get(roomId)
+  const current = serverAccount.value?.url
+  if (server && current && !sameServer(server, current)) {
+    linkedServers.value = new Map([...linkedServers.value, [roomId, server]])
+    return Promise.reject(new ServerRequestError(401, 'signed-in-elsewhere'))
+  }
+  return withServerSession(run)
+}
+
 /** Joins a server room: each (re)connection asks the server for a fresh one-time ticket. */
 export const serverTransport = serverRoomJoiner(async (roomId) => {
-  const ticket = await withServerSession((url, token) => serverAPI.ticket(url, token, roomId))
+  const ticket = await withRoomSession(roomId, (url, token) =>
+    serverAPI.ticket(url, token, roomId)
+  ).catch((error: unknown) => {
+    // A suspended workspace keeps the room trying again: say why rather than only retry.
+    if (error instanceof ServerRequestError && error.status === 423) toast.error(error.message)
+    throw error
+  })
   // The ticket carries the role the server gives now, which the stored account may predate.
   const user = serverAccount.value?.user
   if (user && user.role !== ticket.role) updateServerUser({ ...user, role: ticket.role })
@@ -83,6 +118,7 @@ export function openServerDocument(
 ): RoomSession | null {
   markServerRoom(document.id)
   const account = serverAccount.value
+  rememberRoomServer(document.id, linkedServers.value.get(document.id) ?? account?.url)
   if (account) rememberRecentServerDocument(account.url, document.id, document.name)
   return joinRoom(document.id, { tabName: document.name, transport: serverTransport })
 }
@@ -139,6 +175,7 @@ export async function shareToServer(
   })
   serverDocuments.value = [document, ...serverDocuments.value]
   markServerRoom(document.id)
+  rememberRoomServer(document.id, serverAccount.value?.url)
   return shareDocument(store, document.id, serverTransport)
 }
 
@@ -188,7 +225,7 @@ export async function renameServerDocument(roomId: string, name: string): Promis
 export async function saveServerFile(roomId: string, store: EditorStore): Promise<void> {
   const { writeKalkaArchive } = await import('@kalka/core/io/formats/kalka')
   const archive = await writeKalkaArchive(store.graph)
-  await withServerSession((url, token) => serverAPI.saveFile(url, token, roomId, archive))
+  await withRoomSession(roomId, (url, token) => serverAPI.saveFile(url, token, roomId, archive))
 }
 
 /**
@@ -198,7 +235,9 @@ export async function saveServerFile(roomId: string, store: EditorStore): Promis
  * to apply.
  */
 export async function takePendingVersion(roomId: string): Promise<SceneGraph | null> {
-  const pending = await withServerSession((url, token) => serverAPI.pending(url, token, roomId))
+  const pending = await withRoomSession(roomId, (url, token) =>
+    serverAPI.pending(url, token, roomId)
+  )
   if (!pending) return null
   const { readKalkaArchive } = await import('@kalka/core/io/formats/kalka')
   let graph: SceneGraph | null = null
@@ -207,7 +246,7 @@ export async function takePendingVersion(roomId: string): Promise<SceneGraph | n
   } catch (error) {
     console.warn('[Kalka server] Dismissed an uploaded version Kalka cannot read', error)
   }
-  const { dismissed } = await withServerSession((url, token) =>
+  const { dismissed } = await withRoomSession(roomId, (url, token) =>
     serverAPI.dismissPending(url, token, roomId, pending.version)
   )
   return dismissed ? graph : null

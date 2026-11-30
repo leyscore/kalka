@@ -15,6 +15,7 @@ import { publishLocalAgents } from '@/app/collab/local-awareness'
 import { connectCollabRoom } from '@/app/collab/room/connection'
 import { deriveRoomStatus, type RoomStatus, type ServerRoomState } from '@/app/collab/room/status'
 import { serverAccount, serverSessionExpired } from '@/app/collab/server/account'
+import { ServerRequestError } from '@/app/collab/server/api'
 import { bindServerComments, type ServerComments } from '@/app/collab/server/comment-channel'
 import {
   renameServerDocument,
@@ -45,6 +46,9 @@ import { recordPeerActivity } from '@/app/presence/activity'
 import { setPeers } from '@/app/presence/registry'
 import { toast } from '@/app/shell/ui'
 import { ROOM_STATUS_TICK_MS, ROOM_UNREACHABLE_MS } from '@/constants'
+
+/** Statuses with which a server refuses a save for a reason the person can act on. */
+const SAVE_REFUSALS = new Set([402, 403, 413, 507])
 
 /** How a tab came to be in a room: by sharing its own document, or by joining someone's. */
 export type RoomOrigin = 'shared' | 'joined'
@@ -332,7 +336,15 @@ export function openRoomSession({
         room: serverRoom,
         ydoc,
         sendYjsUpdate: (update) => connection.sendYjsUpdate(update),
-        saveFile: () => saveFile(roomId, store),
+        saveFile: () =>
+          saveFile(roomId, store).catch((error: unknown) => {
+            // A save the server refuses for the plan or the storage (a read-only workspace, a
+            // full one, a file too large) leaves the saved file behind: the person must know.
+            if (error instanceof ServerRequestError && SAVE_REFUSALS.has(error.status)) {
+              toast.error(error.message)
+            }
+            throw error
+          }),
         onPending: (version) => {
           if (serverState.value?.loaded) queueSettle(version)
           else loadedVersion = version
