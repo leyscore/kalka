@@ -8,6 +8,10 @@
 - Kalka server: `KALKA_VERSION_MAX_AUTO=unlimited` keeps every automatic version of a file, thinned as they age, instead of the latest 50; each member's remote agents are limited to 300 requests a minute (`KALKA_MCP_RATE_PER_MINUTE`), their tool calls are counted by the week, and `KALKA_MCP_WEEKLY_CALLS` sets an optional weekly limit, for each member or, with `KALKA_MCP_WEEKLY_SCOPE=server`, for all of them together.
 - Kalka Cloud's plan page follows the new plans: Pro and Business per editor, unlimited editors on Free, storage that counts version history, the week's remote MCP tool calls against the workspace's limit, and a notice when a plan has ended or a workspace is read-only. It still reads a Cloud that calls Business "Team".
 
+### Changed
+
+- Kalka server's console looks like the app's settings: each page on one light panel beside the sidebar, its content in a centered column.
+
 ### Fixed
 
 - The desktop app opens files shared on a Kalka server reached over HTTPS, such as Kalka Cloud, instead of retrying with "Can't reach the room's servers": its content policy now allows secure WebSockets (`wss:`).
