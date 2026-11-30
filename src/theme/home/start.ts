@@ -10,6 +10,8 @@ export const homeHero = {
   title:
     'font-display text-[clamp(36px,5.4vw,64px)] leading-none font-semibold tracking-[-0.045em] text-balance',
   prompt: 'w-full max-w-[640px]',
+  /** A list page's files, centered in that panel as the team pages are, at Home's width. */
+  listContent: 'mx-auto w-full max-w-[1040px]',
   /**
    * The files on a frosted panel like the sidebar's: centered under the greeting on Home, or, on a
    * list page, filling the space beside the sidebar as Settings does.

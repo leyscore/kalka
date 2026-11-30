@@ -59,7 +59,11 @@ const teamPage = computed(() => teamPageFromPath(route.path))
       </section>
 
       <div v-if="!teamPage" :class="homeHero.files({ list: onList })">
-        <HomeFiles :key="onList ? 'files' : 'home'" :place="onList ? 'files' : 'home'" />
+        <HomeFiles
+          :key="onList ? 'files' : 'home'"
+          :place="onList ? 'files' : 'home'"
+          :class="onList ? homeHero.listContent : undefined"
+        />
       </div>
     </main>
   </ShellFrame>
