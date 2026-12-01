@@ -213,6 +213,7 @@ export const ACP_AGENTS: ACPAgentDef[] = [
 ]
 
 export type AIProviderID =
+  | 'kalka'
   | 'openrouter'
   | 'anthropic'
   | 'openai'
@@ -248,7 +249,23 @@ export interface AIProviderDef {
   optionalAPIKey?: boolean
 }
 
+/** Claude through OpenRouter's ids, offered by OpenRouter and by Kalka AI, which relays it. */
+const CLAUDE_SONNET_VIA_OPENROUTER: ModelOption = {
+  id: 'anthropic/claude-sonnet-5.5',
+  name: 'Claude Sonnet 5.5',
+  tag: 'Best for design',
+  capabilities: ['tools', 'vision']
+}
+const CLAUDE_OPUS_VIA_OPENROUTER: ModelOption = {
+  id: 'anthropic/claude-opus-5.5',
+  name: 'Claude Opus 5.5',
+  tag: 'Deep reasoning',
+  capabilities: ['tools', 'vision']
+}
+
 export const HARNESS_PROVIDER_ID = 'harness:pi' as const
+/** Kalka Cloud's hosted AI, offered only in the app a Cloud serves. */
+export const KALKA_AI_PROVIDER_ID = 'kalka' as const
 
 export const AI_PROVIDERS: AIProviderDef[] = [
   {
@@ -261,6 +278,25 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     models: []
   },
   {
+    // Kalka Cloud's own AI: the workspace pays with its AI credits, so there is no key to enter.
+    id: KALKA_AI_PROVIDER_ID,
+    name: 'Kalka AI',
+    keyPlaceholder: '',
+    keyURL: '',
+    defaultModel: 'anthropic/claude-sonnet-5.5',
+    optionalAPIKey: true,
+    models: [
+      CLAUDE_SONNET_VIA_OPENROUTER,
+      CLAUDE_OPUS_VIA_OPENROUTER,
+      {
+        id: 'anthropic/claude-haiku-5.5',
+        name: 'Claude Haiku 5.5',
+        tag: 'Fast',
+        capabilities: ['tools', 'vision']
+      }
+    ]
+  },
+  {
     id: 'openrouter',
     name: 'OpenRouter',
     keyPlaceholder: 'sk-or-…',
@@ -268,18 +304,8 @@ export const AI_PROVIDERS: AIProviderDef[] = [
     defaultModel: 'anthropic/claude-sonnet-5.5',
     supportsCustomModel: true,
     models: [
-      {
-        id: 'anthropic/claude-sonnet-5.5',
-        name: 'Claude Sonnet 5.5',
-        tag: 'Best for design',
-        capabilities: ['tools', 'vision']
-      },
-      {
-        id: 'anthropic/claude-opus-5.5',
-        name: 'Claude Opus 5.5',
-        tag: 'Deep reasoning',
-        capabilities: ['tools', 'vision']
-      },
+      CLAUDE_SONNET_VIA_OPENROUTER,
+      CLAUDE_OPUS_VIA_OPENROUTER,
       {
         id: 'anthropic/claude-fable-5.1',
         name: 'Claude Fable 5.1',

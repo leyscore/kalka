@@ -8,6 +8,7 @@ import { testProviderConnection } from '@/app/ai/chat/connection-test'
 import { resolveLanguageModelID } from '@/app/ai/chat/model'
 import { normalizeOpenRouterModel } from '@/app/ai/chat/provider-models'
 import { compatibleBaseURL, createAnthropicCompatibleAdapter } from '@/app/ai/providers/compatible'
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
 import type { ModelConfig } from '@/app/ai/providers/types'
 import type { FetchFunction } from '@/app/http/types'
@@ -72,6 +73,60 @@ describe('model provider registry', () => {
 
     expect(requestURL).toBe('https://api.minimax.io/v1/chat/completions')
     expect(requestBody).toContain('"model":"MiniMax-M3"')
+  })
+
+  test('sends Kalka AI to the Cloud workspace with its session, never a key', async () => {
+    let requestURL = ''
+    let requestInit: RequestInit | undefined
+    const fetchSpy: FetchFunction = async (input, init) => {
+      requestURL = String(input)
+      requestInit = init
+      throw new Error('stop')
+    }
+    const config: ModelConfig = {
+      providerID: 'kalka',
+      apiKey: '',
+      modelID: 'anthropic/claude-sonnet-5.5',
+      customModelID: '',
+      customBaseURL: '',
+      customAPIType: 'completions'
+    }
+    kalkaCloudAI.value = {
+      origin: 'https://app.kalka.design',
+      workspaceId: 'abcdefghijklmnop',
+      models: ['anthropic/claude-sonnet-5.5']
+    }
+    try {
+      const model = languageModelInstance(
+        modelProviderAdapter('kalka').create(config, { fetch: fetchSpy })
+      )
+      await Promise.resolve(
+        model.doGenerate({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })
+      ).catch(() => undefined)
+    } finally {
+      kalkaCloudAI.value = null
+    }
+
+    expect(requestURL).toBe(
+      'https://app.kalka.design/api/cloud/workspaces/abcdefghijklmnop/ai/chat/completions'
+    )
+    const headers = new Headers(requestInit?.headers)
+    expect(headers.get('X-Kalka-App')).toBe('1')
+    expect(headers.has('Authorization')).toBe(false)
+    expect(requestInit?.credentials).toBe('same-origin')
+    expect(String(requestInit?.body)).toContain('"usage":{"include":true}')
+  })
+
+  test('refuses Kalka AI outside a Cloud that offers it', () => {
+    const config: ModelConfig = {
+      providerID: 'kalka',
+      apiKey: '',
+      modelID: 'anthropic/claude-sonnet-5.5',
+      customModelID: '',
+      customBaseURL: '',
+      customAPIType: 'completions'
+    }
+    expect(() => modelProviderAdapter('kalka').create(config, {})).toThrow('Kalka AI')
   })
 
   test('registers every direct provider without handling agent runtimes as models', () => {

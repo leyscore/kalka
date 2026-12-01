@@ -49,6 +49,10 @@ const servedHere = computed(
 )
 const billing = computed(() => workspace.value?.billing)
 const plan = computed<CloudPlan>(() => workspace.value?.plan ?? 'free')
+/** Kalka AI, once this Cloud offers it. */
+const ai = computed(() => (workspace.value?.ai?.ready ? workspace.value.ai : null))
+/** Only the owner and administrators buy for the workspace. */
+const manages = computed(() => ['owner', 'admin'].includes(workspace.value?.role ?? ''))
 
 onMounted(async () => {
   const place = cloud.value
@@ -88,6 +92,10 @@ function money(cents: number): string {
   }).format(cents / 100)
 }
 
+function count(value: number): string {
+  return value.toLocaleString(locale.value, { maximumFractionDigits: 0 })
+}
+
 function bytes(value: number): string {
   const gigabytes = value / 1024 ** 3
   return gigabytes >= 1
@@ -96,10 +104,33 @@ function bytes(value: number): string {
 }
 
 function price(paid: PaidCloudPlan): string {
-  const cents = prices.value?.prices[paid][interval.value] ?? 0
-  return interval.value === 'year'
-    ? messages.value.pricePerYear({ price: money(cents) })
-    : messages.value.pricePerMonth({ price: money(cents) })
+  return money(prices.value?.prices[paid][interval.value] ?? 0)
+}
+
+/** What each paid plan brings, listed as on kalka.design's pricing. */
+const features = computed<Record<PaidCloudPlan, string[]>>(() => ({
+  pro: [
+    messages.value.featureUnlimitedFiles,
+    messages.value.featureWorkspaces,
+    messages.value.featureStorage,
+    messages.value.featureHistory,
+    messages.value.featureRemoteMcp,
+    ...aiFeature('pro')
+  ],
+  business: [
+    messages.value.featureEverythingPro,
+    messages.value.featureSso,
+    messages.value.featureScim,
+    messages.value.featureAuditLog,
+    messages.value.featureBackups,
+    ...aiFeature('business')
+  ]
+}))
+
+/** The plan's monthly AI credits, once the Cloud offers AI. */
+function aiFeature(paid: PaidCloudPlan): string[] {
+  const credits = prices.value?.aiCredits?.[paid]
+  return credits ? [messages.value.featureAICredits({ count: count(credits) })] : []
 }
 
 const status = computed(() => {
@@ -141,15 +172,19 @@ const usage = computed(() => {
         }
       ]
     : []
+  // Editors count only where the plan limits them.
+  const editors =
+    value.editorLimit === null
+      ? []
+      : [
+          {
+            label: messages.value.usageEditors,
+            text: `${value.editors} / ${value.editorLimit}`,
+            share: value.editors / value.editorLimit
+          }
+        ]
   return [
-    {
-      label: messages.value.usageEditors,
-      text:
-        value.editorLimit === null
-          ? String(value.editors)
-          : `${value.editors} / ${value.editorLimit}`,
-      share: value.editorLimit ? value.editors / value.editorLimit : null
-    },
+    ...editors,
     {
       label: messages.value.usageFiles,
       text:
@@ -165,6 +200,18 @@ const usage = computed(() => {
     },
     ...calls
   ]
+})
+
+/** This month's AI credits: the plan's allowance as a meter, or what is left without one. */
+const aiMeter = computed(() => {
+  const credits = ai.value
+  if (!credits) return null
+  return credits.monthly > 0
+    ? {
+        text: `${count(credits.used)} / ${count(credits.monthly)}`,
+        share: credits.used / credits.monthly
+      }
+    : { text: messages.value.aiCreditsLeft({ count: count(credits.left) }), share: null }
 })
 
 /** Stripe's pages replace the app in this tab, and bring the person back to this page. */
@@ -185,6 +232,11 @@ function choose(paid: PaidCloudPlan): void {
     void go(paid, () =>
       cloudBilling.checkout(place.origin, place.id, paid, interval.value, prices.value?.businessId)
     )
+}
+
+function buyCredits(): void {
+  const place = cloud.value
+  if (place) void go('ai', () => cloudBilling.aiCredits(place.origin, place.id))
 }
 
 function manage(): void {
@@ -250,6 +302,31 @@ function openOnCloud(): void {
             </span>
           </div>
         </div>
+        <div v-if="ai && aiMeter" :class="ui.credits()" data-test-id="team-plan-ai">
+          <div :class="ui.meter()" class="min-w-40">
+            <span :class="ui.meterLabel()">{{ messages.usageAICredits }}</span>
+            <span :class="ui.meterValue()">{{ aiMeter.text }}</span>
+            <span v-if="aiMeter.share !== null" :class="ui.track()">
+              <span :class="ui.fill()" :style="{ width: `${Math.min(1, aiMeter.share) * 100}%` }" />
+            </span>
+          </div>
+          <p :class="ui.hint()" class="min-w-0 flex-1 basis-64">
+            {{ ai.monthly > 0 ? messages.aiCreditsHint : messages.aiCreditsFree }}
+            <template v-if="ai.extra > 0">
+              {{ messages.aiCreditsBought({ count: count(ai.extra) }) }}
+            </template>
+          </p>
+          <AppButton
+            v-if="manages"
+            variant="outline"
+            :disabled="billing ? !billing.ready : false"
+            :loading="busy === 'ai'"
+            data-test-id="team-plan-buy-ai"
+            @click="buyCredits"
+          >
+            {{ messages.buyAICredits }}
+          </AppButton>
+        </div>
       </section>
 
       <section v-if="!billing?.subscribed" class="flex flex-col gap-3">
@@ -272,18 +349,31 @@ function openOnCloud(): void {
           <article
             v-for="paid in ['pro', 'business'] as const"
             :key="paid"
-            :class="ui.offer({ current: plan === paid })"
+            :class="ui.offer({ featured: paid === 'pro', current: plan === paid })"
             :data-plan="paid"
           >
-            <span :class="ui.planName()">{{ planName(paid) }}</span>
-            <span :class="ui.price()">{{ price(paid) }}</span>
-            <span :class="ui.hint()">
-              {{ paid === 'pro' ? messages.proFeatures : messages.businessFeatures }}
+            <span v-if="paid === 'pro'" :class="ui.badge()">{{ messages.planPopular }}</span>
+            <span :class="ui.offerName()">{{ planName(paid) }}</span>
+            <div :class="ui.priceRow()">
+              <span :class="ui.amount()">{{ price(paid) }}</span>
+              <span :class="ui.unit()">
+                {{ interval === 'year' ? messages.perEditorYear : messages.perEditorMonth }}
+              </span>
+            </div>
+            <span :class="ui.billed()">
+              {{ interval === 'year' ? messages.billedYearly : messages.billedMonthly }}
             </span>
+            <ul :class="ui.features()">
+              <li v-for="feature in features[paid]" :key="feature" :class="ui.feature()">
+                <icon-hugeicons-tick-02 :class="ui.check()" />
+                {{ feature }}
+              </li>
+            </ul>
             <AppButton
               :color="paid === 'pro' ? 'primary' : undefined"
-              :variant="paid === 'pro' ? 'solid' : 'outline'"
-              class="mt-2 self-start"
+              :variant="paid === 'pro' ? 'solid' : 'soft'"
+              size="lg"
+              class="mt-auto w-full"
               :disabled="(billing ? !billing.ready : false) || prices?.available[paid] === false"
               :loading="busy === paid"
               :data-test-id="`team-plan-choose-${paid}`"

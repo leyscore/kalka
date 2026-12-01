@@ -69,7 +69,7 @@ See [AI chat](../programmable/ai-chat) and [font diagnostics](../programmable/cl
 - Publish a production-ready self-hosted deployment for teams that need their own storage, identity, network boundary, data location, and retention policy.
 - Make self-hosting maintainable with guided deployment, upgrades, backups, health monitoring, observability, and documented recovery procedures.
 - Provide explicit data-governance controls for export, deletion, encryption, retention, auditability, and deployment-region or residency requirements.
-- Keep AI and media capabilities BYOK so Cloud and self-hosted users connect and control their own model and provider credentials.
+- Keep AI and media capabilities BYOK so Cloud and self-hosted users connect and control their own model and provider credentials; Kalka AI on Kalka Cloud is an optional hosted choice, paid with the workspace's AI credits, never a requirement.
 - Let documents move between device-only, Kalka Cloud, self-hosted, and user-owned storage without losing identity or history.
 - Add explicit conflict, offline, sync-health, migration, backup, quota, and recovery UX for every remote deployment mode.
 

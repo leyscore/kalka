@@ -16,6 +16,8 @@ import IconZai from '~icons/ai/zai'
 import IconBot from '~icons/hugeicons/bot'
 import IconServer from '~icons/hugeicons/server'
 
+import BrandMark from '@/components/brand/BrandMark.vue'
+
 /** A provider, agent, or server preset such as `ollama`. */
 const { provider } = defineProps<{ provider: string }>()
 
@@ -39,5 +41,19 @@ const logo = computed(() => LOGOS[provider] ?? IconServer)
 </script>
 
 <template>
-  <component :is="logo" class="size-4 shrink-0" aria-hidden="true" data-slot="provider-logo" />
+  <!-- Kalka AI wears Kalka's own mark, in colour as the app's other brand marks. -->
+  <BrandMark
+    v-if="provider === 'kalka'"
+    variant="micro"
+    decorative
+    class="size-4 shrink-0"
+    data-slot="provider-logo"
+  />
+  <component
+    :is="logo"
+    v-else
+    class="size-4 shrink-0"
+    aria-hidden="true"
+    data-slot="provider-logo"
+  />
 </template>

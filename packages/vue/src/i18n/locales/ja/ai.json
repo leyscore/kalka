@@ -185,6 +185,7 @@
   "designModelNeedsKey": "チャットを始めるには、{model} に {provider} の API キーが必要です。",
   "addModelKey": "キーを追加",
   "connectAPIDescription": "Anthropic、OpenAI、Google、OpenRouter のキー、またはご自身のサーバーのアドレスを貼り付けてください。",
+  "connectKalkaAIDescription": "Kalka Cloud 経由の Claude。ワークスペースの AI クレジットで支払われます。キーは不要です。",
   "connectStart": "開始",
   "connectFailed": "この接続を保存できませんでした。もう一度お試しください。",
   "suggestSkills": "スキル",

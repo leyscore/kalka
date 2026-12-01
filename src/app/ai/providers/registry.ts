@@ -9,11 +9,13 @@ import {
   createAnthropicCompatibleAdapter,
   createOpenAICompatibleAdapter
 } from '@/app/ai/providers/compatible'
+import { kalkaAIAdapter } from '@/app/ai/providers/kalka/adapter'
 import type { ModelProviderAdapter } from '@/app/ai/providers/types'
 
 type DirectProviderID = Exclude<AIProviderID, `acp:${string}` | `harness:${string}`>
 
 const MODEL_PROVIDER_ADAPTERS = {
+  kalka: kalkaAIAdapter,
   openrouter: {
     create(config, runtime) {
       const provider = createOpenRouter({

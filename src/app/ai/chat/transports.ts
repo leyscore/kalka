@@ -92,7 +92,7 @@ function supportsAnthropicCaching(providerID: AIProviderID, modelID: string): bo
   return (
     providerID === 'anthropic' ||
     providerID === 'anthropic-compatible' ||
-    (providerID === 'openrouter' && modelID.startsWith('anthropic/'))
+    ((providerID === 'openrouter' || providerID === 'kalka') && modelID.startsWith('anthropic/'))
   )
 }
 

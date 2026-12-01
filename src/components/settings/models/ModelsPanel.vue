@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onUnmounted, useTemplateRef, watch } from 'vue'
 
-import { HARNESS_PROVIDER_ID } from '@kalka/core/constants'
+import { HARNESS_PROVIDER_ID, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
 
 import { modelConnection, needsServerAddress } from '@/app/ai/models'
@@ -12,6 +12,7 @@ import {
   type ModelSettingsReason
 } from '@/app/ai/models/settings/request'
 import { useModelSettings } from '@/app/ai/models/settings/use'
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import SettingsDisclosure from '@/components/settings/layout/SettingsDisclosure.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
@@ -73,6 +74,10 @@ watch(
 function statusLabel(connectionId: string, providerID: string): string {
   const status = statusByConnection.value[connectionId]
   if (providerID.startsWith('acp:')) return ai.value.modelAgentConnection
+  // Kalka AI is paid with the workspace's credits: connected while the Cloud offers it.
+  if (providerID === KALKA_AI_PROVIDER_ID) {
+    return kalkaCloudAI.value ? collaboration.value.connected : common.value.unavailable
+  }
   // A compatible server without its address is not set up, whatever its key; the agent's panel
   // asks to connect a provider for it too.
   const connection = modelConnection(connectionId)
