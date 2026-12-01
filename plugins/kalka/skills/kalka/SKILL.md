@@ -24,15 +24,11 @@ Use `kalka --help`, per-command help, and the connected MCP server’s tool sche
 
 ## Requirements
 
-```bash
-# CLI
-bun add -g @kalka/cli
+- The Kalka desktop app, from [kalka.design](https://kalka.design), open with a document.
+- For headless work on `.fig` files, the Kalka CLI, `@kalka/cli` (see the [CLI reference](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/cli.md)).
+- An MCP client connected to Kalka. In Claude Code and Claude Cowork, the Kalka plugin connects it. For other clients, follow the [MCP server guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md).
 
-# MCP server used by the desktop app and external MCP clients
-bun add -g @kalka/mcp
-```
-
-The desktop app starts `kalka-mcp-http` automatically in production Tauri builds when `@kalka/mcp` is installed globally and exposes automation on:
+While it runs, the desktop app serves automation on this computer only:
 
 - HTTP/RPC: `http://127.0.0.1:7600`
 - WebSocket bridge: `ws://127.0.0.1:7601`
@@ -232,46 +228,11 @@ Every command that reports structured data supports `--json` when appropriate.
 
 ## MCP Server
 
-### Stdio MCP clients
+### Connecting a client
 
-Use Bun by default:
+In Claude Code and Claude Cowork, the Kalka plugin starts the server and connects it. Every other MCP client, over stdio or Streamable HTTP, is set up as the [MCP server guide](https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/mcp-server.md) describes, including its authentication and allowed web origins.
 
-```json
-{
-  "mcpServers": {
-    "kalka": {
-      "command": "bunx",
-      "args": ["kalka-mcp"]
-    }
-  }
-}
-```
-
-If `@kalka/mcp` is installed globally, direct binaries also work:
-
-```json
-{
-  "mcpServers": {
-    "kalka": {
-      "command": "kalka-mcp"
-    }
-  }
-}
-```
-
-### HTTP / Streamable HTTP
-
-```bash
-export PORT=7600
-export KALKA_MCP_ROOT=/path/to/files     # explicitly limit filesystem access
-
-kalka-mcp-http
-# or: bunx kalka-mcp-http
-```
-
-Authentication is enabled by default with an automatically generated token. `KALKA_MCP_AUTH_TOKEN` can supply an explicit non-empty token; an empty value disables authentication. Requests from web pages are refused unless their origin is allowed: if browser access is needed, set `KALKA_MCP_CORS_ORIGIN` to the exact trusted origins, comma-separated. Never allow untrusted origins with authentication disabled.
-
-The CLI defaults the filesystem root to the home directory on Windows and the current working directory elsewhere. Set `KALKA_MCP_ROOT` to an explicit narrow directory rather than relying on that default.
+The server reads and writes files only inside its filesystem root. The guide explains how to set that root to an explicit, narrow folder; prefer that over the default (the home directory on Windows, the current working directory elsewhere).
 
 ### MCP workflow
 
