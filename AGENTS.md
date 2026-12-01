@@ -27,7 +27,7 @@ This file holds the repository map and the rules that apply everywhere. Rules fo
 | `extension` | Kalka Snapshot, the Chrome extension that inspects a web page and copies an element as Kalka layers or HTML and CSS | `extension/AGENTS.md` |
 | `tests`                | Central app, integration, E2E, native, and Figma acceptance tests                                                                                                                                 | `tests/AGENTS.md`                 |
 | `tools`, `.github`     | Private repo tooling, CI classification, releases, brand generation                                                                                                                               | `tools/AGENTS.md`                 |
-| `skills/kalka` | Installable agent skill | `packages/core/AGENTS.md` (Tools) |
+| `plugins/kalka` | Claude plugin bundle (directory listing): the installable agent skill in `skills/kalka` and the local `kalka-mcp` server | `packages/core/AGENTS.md` (Tools) |
 | `assets/demo`          | Learn the basics as a Kalka folder: the `/demo` document                                                                                                                                          | `tools/AGENTS.md`                 |
 | `assets/brand`         | Canonical brand artwork                                                                                                                                                                           | `assets/brand/README.md`          |
 

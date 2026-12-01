@@ -28,7 +28,7 @@ Private tooling lives under `tools/<role>/<domain>/{src,tests}`; Steiger enforce
 
 ## Releases
 
-- Update versions in the root and publishable package manifests plus `electron/package.json`; move `Unreleased` into `## x.y.z — YYYY-MM-DD`; commit `Release vX.Y.Z`; tag and push `vX.Y.Z`.
+- Update versions in the root and publishable package manifests plus `electron/package.json`, and in `plugins/kalka/.claude-plugin/plugin.json` both its `version` and the `kalka-mcp@` it runs (`packages/mcp/tests/plugin-bundle.test.ts`); move `Unreleased` into `## x.y.z — YYYY-MM-DD`; commit `Release vX.Y.Z`; tag and push `vX.Y.Z`.
 - `.github/workflows/demo.yml` redeploys demo.kalka.design (Cloudflare Worker `kalka-demo`) from the tag of every published release, or from `main` by `workflow_dispatch`; it needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and never touches app.kalka.design.
 - `.github/workflows/mcp.yml` runs on every published release: it attaches `kalka.mcpb` to the release, publishes `kalka-mcp` to npm through trusted publishing (npm trusts that workflow file by name), and publishes `io.github.leyscore/kalka` to the MCP Registry with GitHub OIDC; the release tag must match `electron/package.json`.
 - There is no release workflow yet: the inherited Tauri `build.yml` was removed with the move to Electron, and `tools/release/release-packages` still describes it. Build installers with `bun run package:desktop`.

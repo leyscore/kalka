@@ -10,9 +10,9 @@ const ANTI_SLOP_HEADER =
   '<!-- Generated from packages/core/src/tools/prompts/anti-slop.md. Do not edit; run bun run generate:authoring-reference. -->\n\n'
 
 export const AUTHORING_REFERENCE_ARTIFACTS = {
-  'skills/kalka/references/design-authoring.md': HEADER + JSX_REFERENCE,
+  'plugins/kalka/skills/kalka/references/design-authoring.md': HEADER + JSX_REFERENCE,
   'packages/docs/reference/design-authoring.md': HEADER + JSX_REFERENCE,
-  'skills/kalka/references/anti-slop.md': ANTI_SLOP_HEADER + ANTI_SLOP_GUIDE + '\n'
+  'plugins/kalka/skills/kalka/references/anti-slop.md': ANTI_SLOP_HEADER + ANTI_SLOP_GUIDE + '\n'
 }
 
 export async function writeReferences(root: string): Promise<void> {
