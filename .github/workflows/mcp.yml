@@ -48,9 +48,8 @@ jobs:
       - name: Build the MCP server
         run: |
           bun run build:packages
-          cd electron
-          bun scripts/build-mcp.ts
-          version="$(jq -r .version package.json)"
+          bun electron/scripts/build-mcp.ts
+          version="$(jq -r .version electron/package.json)"
           if [ "v$version" != "$TAG" ]; then echo "electron/package.json is $version, not $TAG" >&2; exit 1; fi
 
       - name: Attach the bundle to the release
