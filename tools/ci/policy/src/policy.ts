@@ -12,7 +12,8 @@ export function classifyPaths(paths: readonly string[]): Exclude<ChangeScope, 'v
     if (/(?:^|\/)AGENTS\.md$/.test(path)) return true
     if (path.startsWith('packages/docs/')) return DOC_ASSET.test(path)
     if (path.startsWith('openspec/')) return path.endsWith('.md')
-    if (path.startsWith('skills/')) return path.endsWith('.md') || path.endsWith('/LICENSE.txt')
+    if (path.startsWith('plugins/kalka/skills/'))
+      return path.endsWith('.md') || path.endsWith('/LICENSE.txt')
     return false
   })
     ? 'docs'

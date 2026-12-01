@@ -1,0 +1,20 @@
+{
+  "name": "kalka",
+  "displayName": "Kalka",
+  "description": "Design in Kalka, the design editor whose canvas is real HTML and CSS: read and edit pages, frames, components and variables in the open document, render JSX designs, and export PNG, SVG, PDF or code. Needs the Kalka desktop app open on the same computer.",
+  "version": "0.2.0-rc.2",
+  "author": {
+    "name": "Baurice Ley",
+    "url": "https://kalka.design"
+  },
+  "homepage": "https://kalka.design",
+  "repository": "https://github.com/leyscore/kalka",
+  "license": "MIT",
+  "keywords": ["design", "html", "css", "figma", "ui", "jsx"],
+  "mcpServers": {
+    "kalka": {
+      "command": "npx",
+      "args": ["-y", "kalka-mcp@0.2.0-rc.2"]
+    }
+  }
+}

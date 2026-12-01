@@ -216,7 +216,7 @@ Over HTTP, a session whose `initialize` declares elicitation or sampling gets ea
 
 ## AI Agent Skill
 
-Teach your AI coding agent to use Kalka tools with the skill in `skills/kalka/` of this repository: copy that folder into your agent's skills directory.
+Teach your AI coding agent to use Kalka tools with the skill in `plugins/kalka/skills/kalka/` of this repository: copy that folder into your agent's skills directory. In Claude Code and Claude Cowork, install the Kalka plugin from Claude's plugin directory instead: it adds the skill and the local MCP server together.
 
 It works with Claude Code, Cursor, Windsurf, Codex, and any agent that supports [skills](https://skills.sh). The skill covers the CLI, MCP tools, JSX rendering, eval, and the running app's automation bridge.
 
