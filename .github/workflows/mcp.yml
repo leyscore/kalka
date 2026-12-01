@@ -2,7 +2,9 @@ name: MCP
 
 # Every published release ships Kalka's MCP server outside the app too: the `.mcpb` bundle on the
 # release, the `kalka-mcp` npm package, and the entry in the official MCP Registry
-# (io.github.leyscore/kalka). Run it by hand with a tag to publish a release again.
+# (io.github.leyscore/kalka). Run it by hand with a tag to publish that release again: a manual run
+# builds the branch it runs on, which must carry the tag's version (for a tag cut before this
+# workflow existed, run it on main).
 # npm trusts this workflow file by name (trusted publishing), and the registry trusts GitHub's
 # OIDC token for the leyscore namespace, so neither needs a stored secret.
 on:
@@ -32,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ github.event.release.tag_name || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/setup-bun
