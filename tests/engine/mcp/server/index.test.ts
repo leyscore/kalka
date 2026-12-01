@@ -268,6 +268,22 @@ describe('MCP server', () => {
     expect(byName.get('get_page_tree')?.annotations?.destructiveHint).toBe(false)
     expect(byName.get('update_node')?.annotations?.readOnlyHint).toBe(false)
     expect(byName.get('update_node')?.annotations?.destructiveHint).toBe(true)
+    expect(byName.get('create_shape')?.annotations?.destructiveHint).toBe(false)
+    expect(byName.get('get_page_tree')?.annotations?.title).toBe('Get page tree')
+    expect(byName.get('get_jsx')?.annotations?.title).toBe('Get JSX')
+  })
+
+  test('every tool states each hint and a title, with a name directories accept', async () => {
+    // Claude's connectors directory and ChatGPT's plugins review require all of them.
+    const { tools } = await client.listTools()
+    for (const tool of tools) {
+      expect(tool.name.length).toBeLessThanOrEqual(64)
+      expect(tool.annotations?.title).toBeTruthy()
+      expect(typeof tool.annotations?.readOnlyHint).toBe('boolean')
+      expect(typeof tool.annotations?.destructiveHint).toBe('boolean')
+      expect(typeof tool.annotations?.openWorldHint).toBe('boolean')
+      if (tool.annotations?.readOnlyHint) expect(tool.annotations.destructiveHint).toBe(false)
+    }
   })
 
   test('tools have descriptions and input schemas', async () => {

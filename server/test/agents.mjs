@@ -38,6 +38,7 @@ const resource = await (await fetch(BASE + '/.well-known/oauth-protected-resourc
 assert.ok(resource.resource.endsWith('/mcp'))
 const meta = await (await fetch(BASE + '/.well-known/oauth-authorization-server')).json()
 assert.deepEqual(meta.code_challenge_methods_supported, ['S256'])
+assert.equal(meta.authorization_response_iss_parameter_supported, true, 'the code comes back with iss (RFC 9207)')
 
 // Registration refuses addresses that could run code, and takes loopback and https ones.
 const bad = await fetch(BASE + meta.registration_endpoint.replace(/^https?:\/\/[^/]+/, ''), {
@@ -54,6 +55,11 @@ const client = await registered.json()
 const page = await fetch(`${BASE}/oauth/authorize?response_type=code&client_id=${client.client_id}&redirect_uri=${encodeURIComponent(REDIRECT)}&code_challenge=${challenge}&code_challenge_method=S256&state=xyz`)
 assert.equal(page.status, 200)
 assert.match(await page.text(), /Test agent/)
+// A client on the member's computer may listen on another loopback port each time (RFC 8252).
+const otherPort = await fetch(`${BASE}/oauth/authorize?response_type=code&client_id=${client.client_id}&redirect_uri=${encodeURIComponent('http://127.0.0.1:40001/callback')}&code_challenge=${challenge}&code_challenge_method=S256`)
+assert.match(await otherPort.text(), /Test agent/)
+const otherPath = await fetch(`${BASE}/oauth/authorize?response_type=code&client_id=${client.client_id}&redirect_uri=${encodeURIComponent('http://127.0.0.1:33418/elsewhere')}&code_challenge=${challenge}&code_challenge_method=S256`)
+assert.match(await otherPath.text(), /not valid/, 'but not on another path')
 const elsewhere = await fetch(`${BASE}/oauth/authorize?response_type=code&client_id=${client.client_id}&redirect_uri=${encodeURIComponent('https://evil.example/cb')}&code_challenge=${challenge}&code_challenge_method=S256`)
 assert.match(await elsewhere.text(), /not valid/)
 await assert.rejects(call('POST', '/api/agents/authorize', { clientId: client.client_id, redirectUri: 'https://evil.example/cb', codeChallenge: challenge }, designer.token), /400/)

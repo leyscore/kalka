@@ -4,8 +4,7 @@ import type {
   McpServer,
   RegisteredTool,
   ServerContext,
-  ToolCallback,
-  ToolAnnotations
+  ToolCallback
 } from '@modelcontextprotocol/server'
 // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { toStandardJsonSchema as toStandardJSONSchema } from '@valibot/to-json-schema'
@@ -15,11 +14,12 @@ import { CODEGEN_PROMPT, returnsFile, toolInputFor } from '@kalka/core/tools'
 
 import type { RPCJSONObject } from '#mcp/json'
 import { fail, ok } from '#mcp/result'
+import { toolAnnotations } from '#mcp/tool/annotations'
 import { confirmCoreTool, decideUnsaved, type DecisionSession } from '#mcp/tool/decisions'
 import { withFileOutputHint, withoutOutputPath } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
-import type { ToolDescriptor, ToolEffect, ToolPolicy } from '#mcp/tool/metadata'
+import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import {
   NAME_LAYERS_DESCRIPTION,
   NAME_LAYERS_TOOL,
@@ -109,13 +109,6 @@ export interface RegisterToolsOptions {
   onToolSettled?: MCPToolSettled
 }
 
-function toolAnnotations(effect: ToolEffect): ToolAnnotations {
-  return {
-    readOnlyHint: effect === 'read',
-    destructiveHint: effect === 'write'
-  }
-}
-
 function descriptorByName(descriptors: readonly ToolDescriptor[]): Map<string, ToolDescriptor> {
   return new Map(descriptors.map((descriptor) => [descriptor.name, descriptor]))
 }
@@ -180,7 +173,7 @@ export function registerTools(
         {
           description: toolOptions.description ?? descriptor.description,
           inputSchema: toStandardJSONSchema(toolOptions.inputSchema),
-          annotations: toolAnnotations(descriptor.effect),
+          annotations: toolAnnotations(descriptor),
           _meta: { 'kalka/capabilities': descriptor.capabilities }
         },
         async (args, context) => {
