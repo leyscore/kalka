@@ -6,6 +6,10 @@
 
 - Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open.
 
+### Changed
+
+- Kalka's MCP tools each carry a title and say whether they only read, may overwrite or remove something, or reach outside your documents, so agents can ask before a change; a remote agent on your computer that signs in to a Kalka server from another local port each time is no longer refused.
+
 ## 0.2.0-rc.2 — 2026-11-30
 
 ### Added

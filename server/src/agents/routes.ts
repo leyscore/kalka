@@ -83,6 +83,28 @@ export function isRedirectUri(uri: string): boolean {
   return /^[a-z][a-z0-9+.-]*$/.test(scheme) && !['javascript', 'data', 'file', 'vbscript', 'blob', 'about', 'ws', 'wss'].includes(scheme)
 }
 
+/**
+ * Whether a redirect URI is one the client registered. A loopback address matches on any port
+ * (RFC 8252, section 7.3): an agent on the member's computer listens wherever a port is free.
+ */
+export function redirectMatches(registered: readonly string[], uri: string): boolean {
+  if (registered.includes(uri)) return true
+  const loopback = (text: string): URL | null => {
+    try {
+      const url = new URL(text)
+      return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? url : null
+    } catch {
+      return null
+    }
+  }
+  const asked = loopback(uri)
+  if (!asked) return false
+  return registered.some((item) => {
+    const known = loopback(item)
+    return known !== null && known.hostname === asked.hostname && known.pathname === asked.pathname && known.search === asked.search
+  })
+}
+
 function withQuery(uri: string, params: Record<string, string | undefined>): string {
   const url = new URL(uri)
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, value)
@@ -131,7 +153,9 @@ function metadata(origin: string) {
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: ['mcp']
+    scopes_supported: ['mcp'],
+    // The code comes back with `iss` (RFC 9207), so a client can tell this server from another.
+    authorization_response_iss_parameter_supported: true
   }
 }
 
@@ -245,7 +269,7 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
   }
 
   if (path.startsWith(RESOURCE_METADATA) && method === 'GET') {
-    return json({ resource: `${origin}${MCP_PATH}`, authorization_servers: [origin], scopes_supported: ['mcp'], bearer_methods_supported: ['header'] })
+    return json({ resource: `${origin}${MCP_PATH}`, resource_name: setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka', authorization_servers: [origin], scopes_supported: ['mcp'], bearer_methods_supported: ['header'] })
   }
   if (path.startsWith(SERVER_METADATA) && method === 'GET') return json(metadata(origin))
   if (path === MCP_PATH) return mcp(env, request, origin)
@@ -280,7 +304,7 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     const redirectUri = params.get('redirect_uri') ?? ''
     const serverName = setting(env, 'KALKA_SERVER_NAME') ?? 'Kalka'
     // Without a known client and one of its own redirect URIs, nothing may be sent anywhere.
-    if (!client || !client.redirectUris.includes(redirectUri)) {
+    if (!client || !redirectMatches(client.redirectUris, redirectUri)) {
       return authorizePage(serverName, origin, { error: 'This sign-in link is not valid. Start again from your agent.' })
     }
     const state = params.get('state') ?? undefined
@@ -304,7 +328,7 @@ export async function agentRoute(env: Env, request: Request, path: string): Prom
     if (!parsed.success) throw new HttpError(400, 'Invalid request.')
     const { clientId, redirectUri, codeChallenge, state } = parsed.output
     const client = await directory.agentClient(clientId)
-    if (!client || !client.redirectUris.includes(redirectUri)) throw new HttpError(400, 'This sign-in link is not valid.')
+    if (!client || !redirectMatches(client.redirectUris, redirectUri)) throw new HttpError(400, 'This sign-in link is not valid.')
     const code = await directory.createAgentCode(JSON.stringify({ userId: user.id, clientId, redirectUri, challenge: codeChallenge }))
     return json({ redirect: withQuery(redirectUri, { code, state, iss: origin }) })
   }
