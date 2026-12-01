@@ -270,6 +270,7 @@
   },
   "overrides": {
     "@codemirror/view": "6.43.9",
+    "cross-spawn": "7.1.2",
     "dompurify": "3.4.17",
     "markdown-it": "14.3.3",
     "protobufjs": "7.5.5",

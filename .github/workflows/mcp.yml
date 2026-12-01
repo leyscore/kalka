@@ -1,0 +1,81 @@
+name: MCP
+
+# Every published release ships Kalka's MCP server outside the app too: the `.mcpb` bundle on the
+# release, the `kalka-mcp` npm package, and the entry in the official MCP Registry
+# (io.github.leyscore/kalka). Run it by hand with a tag to publish a release again.
+# npm trusts this workflow file by name (trusted publishing), and the registry trusts GitHub's
+# OIDC token for the leyscore namespace, so neither needs a stored secret.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, such as v0.2.0
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: mcp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the MCP server
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      MCP_PUBLISHER_VERSION: v1.8.21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache-scope: mcp
+
+      # npm trusted publishing needs npm 11.5.1 or later, which Node 24 ships.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Build the MCP server
+        run: |
+          bun run build:packages
+          bun electron/scripts/build-mcp.ts
+          version="$(jq -r .version electron/package.json)"
+          if [ "v$version" != "$TAG" ]; then echo "electron/package.json is $version, not $TAG" >&2; exit 1; fi
+
+      - name: Attach the bundle to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" electron/dist/mcp/kalka.mcpb --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish to npm
+        working-directory: electron/dist/mcp/npm
+        run: |
+          version="$(jq -r .version package.json)"
+          if npm view "kalka-mcp@$version" version >/dev/null 2>&1; then
+            echo "kalka-mcp@$version is already on npm"
+          else
+            npm publish --provenance --access public --tag latest
+          fi
+
+      # The registry checks the npm package's mcpName, so it waits until npm serves the version.
+      - name: Publish to the MCP Registry
+        working-directory: electron/dist/mcp
+        run: |
+          version="$(jq -r .version server.json)"
+          for attempt in $(seq 1 30); do
+            if npm view "kalka-mcp@$version" version >/dev/null 2>&1; then break; fi
+            sleep 20
+          done
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
