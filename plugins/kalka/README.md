@@ -10,7 +10,7 @@ It adds two things:
 ## Requirements
 
 - The Kalka desktop app for macOS, Windows or Linux, from [kalka.design](https://kalka.design), open with a document.
-- Node.js 20 or later, for `npx`.
+- Node.js 20 or later, which runs the MCP server.
 
 Nothing is sent to a Kalka server: the MCP server talks to the app on `127.0.0.1` only. Changes Claude makes land in your document as ordinary edits, and Kalka's undo takes them back.
 
