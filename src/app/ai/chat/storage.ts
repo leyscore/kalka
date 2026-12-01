@@ -1,7 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import { computed, ref, watch } from 'vue'
 
-import { IS_TAURI, isAPIKeyOptional } from '@kalka/core/constants'
+import { IS_TAURI, isAPIKeyOptional, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
 
 import {
   designCustomAPIType,
@@ -16,6 +16,7 @@ import {
   modelCredentialRevision,
   needsServerAddress
 } from '@/app/ai/models'
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { appCredentialServices, browserCredentialsRemembered } from '@/app/settings/credentials/app'
 import {
   refreshMediaCredentials,
@@ -46,6 +47,8 @@ export const isConfigured = computed(() => {
   if (isACPProvider.value) return IS_TAURI
   // Pi can use the CLI's own sign-in, so a key is optional.
   if (isHarnessProvider.value) return IS_TAURI
+  // Kalka AI needs no key, only a Cloud workspace that offers it.
+  if (providerID.value === KALKA_AI_PROVIDER_ID) return kalkaCloudAI.value !== null
   const keyReady =
     apiKeyStatus.value === 'configured' ||
     (apiKeyStatus.value === 'missing' && isAPIKeyOptional(providerID.value))

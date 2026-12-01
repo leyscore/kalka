@@ -179,6 +179,7 @@
   "designModelNeedsKey": "{model} braucht einen API-Schlüssel von {provider}, um den Chat zu starten.",
   "addModelKey": "Schlüssel hinzufügen",
   "connectAPIDescription": "Fügen Sie einen Schlüssel von Anthropic, OpenAI, Google oder OpenRouter ein oder die Adresse Ihres eigenen Servers.",
+  "connectKalkaAIDescription": "Claude über Kalka Cloud, bezahlt mit den KI-Credits Ihres Workspace. Kein Schlüssel nötig.",
   "connectStart": "Starten",
   "connectFailed": "Diese Verbindung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
   "suggestSkills": "Skills",

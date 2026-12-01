@@ -29,18 +29,29 @@ export const teamPlan = tv({
     planName: 'font-display text-xl font-semibold tracking-[-0.02em] text-surface',
     status: 'rounded-full bg-success/12 px-2.5 py-1 text-[11px] font-medium text-success',
     hint: 'm-0 text-xs leading-relaxed text-muted',
-    usage: 'grid gap-4 sm:grid-cols-3',
+    usage: 'grid grid-cols-2 gap-4 md:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]',
+    credits: 'flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4',
     meter: 'flex flex-col gap-1.5',
     meterLabel: 'text-xs text-muted',
     meterValue: 'text-[13px] font-medium text-surface tabular-nums',
     track: 'relative h-1.5 overflow-hidden rounded-full bg-panel-field',
     fill: 'absolute inset-y-0 left-0 rounded-full bg-accent',
     offer:
-      'flex flex-col gap-1.5 rounded-[14px] border border-hairline bg-group p-5 transition-shadow',
-    price: 'text-[13px] font-medium text-surface'
+      'relative flex flex-col gap-1 rounded-[18px] border border-hairline bg-group p-6 transition-shadow',
+    badge:
+      'absolute top-4 right-4 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white',
+    offerName: 'font-display text-lg font-semibold tracking-[-0.01em] text-surface',
+    priceRow: 'mt-2 flex flex-wrap items-baseline gap-x-2',
+    amount: 'font-display text-[40px] leading-none font-bold tracking-[-0.03em] text-surface',
+    unit: 'text-[13px] text-muted',
+    billed: 'text-xs text-muted',
+    features: 'mt-4 mb-6 flex list-none flex-col gap-2.5 border-t border-hairline p-0 pt-4',
+    feature: 'flex items-start gap-2.5 text-[13px] leading-snug text-surface',
+    check: 'mt-0.5 size-3.5 shrink-0 text-accent'
   },
   variants: {
     warning: { true: { status: 'bg-warning/15 text-warning' } },
+    featured: { true: { offer: 'border-accent' } },
     current: { true: { offer: 'shadow-[0_0_0_2px_var(--color-accent)]' } }
   }
 })

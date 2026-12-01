@@ -78,6 +78,8 @@ export const aiMessageDefaults = {
   addModelKey: 'Add the key',
   connectAPIDescription:
     'Paste a key from Anthropic, OpenAI, Google, OpenRouter, or the address of your own server.',
+  connectKalkaAIDescription:
+    'Claude through Kalka Cloud, paid with your workspace’s AI credits. No key needed.',
   connectStart: 'Start',
   connectFailed: 'Couldn’t save this connection. Try again.',
   suggestSkills: 'Skills',

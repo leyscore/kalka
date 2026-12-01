@@ -18,6 +18,8 @@ import {
 } from '@/app/ai/models/settings/onboarding/plan'
 import { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
 import { openModelProfileSettings } from '@/app/ai/models/settings/request'
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
+import { useKalkaAIForDesign } from '@/app/ai/providers/kalka/connect'
 import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import { openSettings } from '@/app/settings/open'
 import AISetupConnection from '@/components/settings/ai-setup/AISetupConnection.vue'
@@ -103,6 +105,12 @@ const canStart = computed(() => {
   return isOnboardingAgent(providerID) ? installed(providerID) : onboarding.ready(providerID)
 })
 
+/** On Kalka Cloud: the workspace's own AI, with nothing to paste. */
+function connectKalkaAI(): void {
+  useKalkaAIForDesign()
+  emit('connected')
+}
+
 async function start(): Promise<void> {
   if ((await onboarding.apply()) === 'saved') emit('connected')
 }
@@ -158,6 +166,20 @@ onMounted(() => {
     </p>
 
     <div v-if="screen === 'kind'" :class="styles.list()">
+      <button
+        v-if="kalkaCloudAI"
+        type="button"
+        data-test-id="connect-kalka-ai"
+        :class="styles.card()"
+        @click="connectKalkaAI"
+      >
+        <span :class="styles.logo()"><ProviderLogo provider="kalka" /></span>
+        <span :class="styles.body()">
+          <span :class="styles.title()">{{ modelProviderName('kalka') }}</span>
+          <span :class="styles.hint()">{{ ai.connectKalkaAIDescription }}</span>
+        </span>
+        <icon-hugeicons-arrow-right-01 :class="styles.chevron()" />
+      </button>
       <button
         type="button"
         data-test-id="connect-kind-agents"

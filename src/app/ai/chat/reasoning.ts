@@ -22,7 +22,8 @@ export function reasoningCallSettings(
 ): ReasoningCallSettings {
   if (level === 'default') return {}
   const reasoning = level === 'off' ? 'none' : level
-  if (providerID === 'openrouter') {
+  // Kalka AI relays OpenRouter's API.
+  if (providerID === 'openrouter' || providerID === 'kalka') {
     return { providerOptions: { openrouter: { reasoning: { effort: reasoning } } } }
   }
   return { reasoning }

@@ -6,9 +6,11 @@
 
 - Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open.
 - Kalka is a Claude plugin: `plugins/kalka` bundles the Kalka skill with the local `kalka-mcp` server, for Claude Code and Claude Cowork, ready for Claude's plugin directory. The skill moved from `skills/kalka` to `plugins/kalka/skills/kalka`.
+- Kalka AI on Kalka Cloud: in the app a Cloud serves, the agent's panel offers Kalka AI first, Claude with no key to paste, paid with the workspace's AI credits. The plan page shows the month's credits, the credits bought on top, and lets owners and admins buy 1,000 more for $10.
 
 ### Changed
 
+- The plan page lists what Pro and Business include, their monthly Kalka AI credits among them, with their price per editor as on kalka.design, and no longer counts editors where they are unlimited.
 - Kalka's MCP tools each carry a title and say whether they only read, may overwrite or remove something, or reach outside your documents, so agents can ask before a change; a remote agent on your computer that signs in to a Kalka server from another local port each time is no longer refused.
 
 ## 0.2.0-rc.2 — 2026-11-30

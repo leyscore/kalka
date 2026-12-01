@@ -7,10 +7,12 @@ import {
   AI_PROVIDERS,
   AUTOMATION_HTTP_PORT,
   IS_TAURI,
+  KALKA_AI_PROVIDER_ID,
   type AIProviderID
 } from '@kalka/core/constants'
 import { useAIMessages } from '@kalka/vue'
 
+import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import AppGroupedSelect from '@/components/ui/select/AppGroupedSelect.vue'
 
 const ai = useAIMessages()
@@ -88,7 +90,13 @@ const groups = computed(() => {
 
   result.push({
     label: acpAgents.value.length ? ai.value.providerGroupProviders : undefined,
-    items: [...AI_PROVIDERS]
+    // Kalka AI is offered only where a Cloud serves it, and stays listed once chosen.
+    items: AI_PROVIDERS.filter(
+      (provider) =>
+        provider.id !== KALKA_AI_PROVIDER_ID ||
+        kalkaCloudAI.value !== null ||
+        providerID.value === KALKA_AI_PROVIDER_ID
+    )
       .sort((left, right) => left.name.localeCompare(right.name))
       .map((provider) => ({
         value: provider.id,

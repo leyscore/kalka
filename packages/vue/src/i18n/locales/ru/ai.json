@@ -179,6 +179,7 @@
   "designModelNeedsKey": "Чтобы начать чат, {model} нужен API-ключ {provider}.",
   "addModelKey": "Добавить ключ",
   "connectAPIDescription": "Вставьте ключ Anthropic, OpenAI, Google или OpenRouter либо адрес своего сервера.",
+  "connectKalkaAIDescription": "Claude через Kalka Cloud, оплачивается ИИ-кредитами пространства. Ключ не нужен.",
   "connectStart": "Начать",
   "connectFailed": "Не удалось сохранить это подключение. Попробуйте ещё раз.",
   "suggestSkills": "Навыки",

@@ -27,6 +27,22 @@ export type CloudPlan = v.InferOutput<typeof planSchema>
 export type CloudInterval = v.InferOutput<typeof intervalSchema>
 export type PaidCloudPlan = Exclude<CloudPlan, 'free'>
 
+/** Kalka AI on a Cloud that offers it: credits are US cents, shared by the workspace. */
+const aiSchema = v.object({
+  ready: v.boolean(),
+  /** Credits the plan gives this month, for all the workspace's editors together. */
+  monthly: v.number(),
+  /** Credits taken from this month's allowance. */
+  used: v.number(),
+  /** Credits bought on top; they stay until spent. */
+  extra: v.number(),
+  /** What can still be spent now. */
+  left: v.number(),
+  /** OpenRouter ids of the models the workspace may ask. */
+  models: v.array(v.string())
+})
+export type CloudAI = v.InferOutput<typeof aiSchema>
+
 const workspaceSchema = v.object({
   id: v.string(),
   name: v.string(),
@@ -54,6 +70,8 @@ const workspaceSchema = v.object({
       mcpWeeklyCalls: v.optional(v.nullable(v.number()), null)
     })
   }),
+  /** Kalka AI, from a Cloud that offers it. */
+  ai: v.optional(aiSchema),
   /** Why nothing in the workspace can change for now, after a plan ended. */
   readOnly: v.optional(v.nullable(v.string()), null),
   billing: v.optional(
@@ -88,7 +106,12 @@ const plansSchema = v.pipe(
     available: v.optional(
       v.object({ pro: v.optional(v.boolean()), business: v.optional(v.boolean()) })
     ),
-    tax: v.boolean()
+    tax: v.boolean(),
+    /** AI credits each plan gives per editor every month, from a Cloud that offers AI. */
+    aiCredits: v.optional(
+      v.nullable(v.object({ pro: v.optional(v.number()), business: v.optional(v.number()) })),
+      null
+    )
   }),
   v.check((plans) => Boolean(plans.prices.business ?? plans.prices[LEGACY_BUSINESS])),
   v.transform((plans) => {
@@ -101,7 +124,8 @@ const plansSchema = v.pipe(
       },
       /** The id this Cloud takes at checkout for Business. */
       businessId: plans.prices.business ? ('business' as const) : LEGACY_BUSINESS,
-      tax: plans.tax
+      tax: plans.tax,
+      aiCredits: plans.aiCredits
     }
   })
 )
@@ -159,6 +183,12 @@ export const cloudBilling = {
     cloudRequest(`${origin}/api/cloud/workspaces/${id}/checkout`, urlSchema, {
       method: 'POST',
       body: { plan: plan === 'business' ? businessId : plan, interval }
+    }),
+  /** Stripe Checkout for 1,000 AI credits, for those who manage the workspace. */
+  aiCredits: (origin: string, id: string) =>
+    cloudRequest(`${origin}/api/cloud/workspaces/${id}/ai/credits`, urlSchema, {
+      method: 'POST',
+      body: {}
     }),
   portal: (origin: string, id: string) =>
     cloudRequest(`${origin}/api/cloud/workspaces/${id}/portal`, urlSchema, {

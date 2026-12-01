@@ -245,7 +245,7 @@ bun run test:unit     # Engine and unit tests
 <details>
 <summary><strong>Is it free?</strong></summary>
 <br />
-Yes. The desktop app and its local MCP server are free and MIT licensed, and the self-hosted server is free and AGPL licensed, with single sign-on for up to five people. Larger teams can buy a Business plan, and a hosted Kalka Cloud is in preparation; nothing in the app depends on either.
+Yes. The desktop app and its local MCP server are free and MIT licensed, and the self-hosted server is free and AGPL licensed, with single sign-on for up to five people. Larger teams can buy a Business plan for their own server, or use the hosted [Kalka Cloud](https://app.kalka.design), where paid plans include monthly Kalka AI credits; nothing in the app depends on either.
 </details>
 
 <details>
@@ -288,7 +288,7 @@ Builds are not signed, macOS is the most tested platform, and complex <code>.fig
 | [`server/`](./server) | The self-hosted Kalka server | AGPL-3.0 |
 | [`packages/docs/`](./packages/docs) | Contributor documentation | MIT |
 
-User documentation, in nine languages, lives at [kalka.design/docs](https://kalka.design/docs). Kalka Cloud, the hosted version, is in preparation.
+User documentation, in nine languages, lives at [kalka.design/docs](https://kalka.design/docs). Kalka Cloud, the hosted version, is at [app.kalka.design](https://app.kalka.design).
 
 ## Credits
 
