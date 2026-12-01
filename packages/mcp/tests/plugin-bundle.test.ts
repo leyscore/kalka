@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import * as v from 'valibot'
-
-import { repoPath } from '#tests/helpers/paths'
 
 const Manifest = v.object({
   name: v.string(),
@@ -11,6 +12,14 @@ const Manifest = v.object({
   mcpServers: v.record(v.string(), v.object({ command: v.string(), args: v.array(v.string()) }))
 })
 const Versioned = v.object({ version: v.string() })
+
+/** The repository root, found by its lockfile rather than by counting directories. */
+function repoPath(path: string): string {
+  for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'bun.lock'))) return join(dir, path)
+    if (dirname(dir) === dir) throw new Error('No repository root above this test')
+  }
+}
 
 async function json<const S extends v.GenericSchema>(path: string, schema: S) {
   return v.parse(v.pipe(v.string(), v.parseJson(), schema), await readFile(repoPath(path), 'utf8'))
