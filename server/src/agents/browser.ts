@@ -3,7 +3,7 @@ import puppeteer, { type Browser } from '@cloudflare/puppeteer'
 import type { CapturePage } from './hosted/types'
 
 /** How long a browser with no page open stays up for the next screenshot. */
-const KEEP_ALIVE_MS = 10 * 60_000
+const KEEP_ALIVE_MS = 2 * 60_000
 const PAGE_TIMEOUT_MS = 20_000
 
 /** A browser this server already runs and nobody is connected to, or a new one. */
