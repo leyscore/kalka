@@ -4,12 +4,11 @@ import { create as createPRNG } from 'lib0/prng'
 import * as Y from 'yjs'
 import { TestConnector, type TestYInstance } from 'yjs/testHelper'
 
+import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '@kalka/core/collab'
 import type { Fill, GeometryPath, SceneNode } from '@kalka/scene-graph'
 import { SceneGraph } from '@kalka/scene-graph'
 import { nodeVisualBounds } from '@kalka/scene-graph/geometry'
 import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
-
-import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '@/app/collab/node-codec'
 
 import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
 import { withSyncedStores } from '#tests/helpers/collab/synced-stores'

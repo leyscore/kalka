@@ -2,18 +2,17 @@ import { describe, expect, test } from 'bun:test'
 
 import * as Y from 'yjs'
 
-import { SceneGraph } from '@kalka/scene-graph'
-
-import { encodeNodeForYjs } from '@/app/collab/node-codec'
 import {
   claimRoot,
+  encodeNodeForYjs,
+  migrateLegacyLayers,
   readOrderKey,
   readPage,
   readParentEntries,
   readRoot,
   TREE_FORMAT
-} from '@/app/collab/shared-tree/fields'
-import { migrateLegacyLayers } from '@/app/collab/shared-tree/migration'
+} from '@kalka/core/collab'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
 import {
