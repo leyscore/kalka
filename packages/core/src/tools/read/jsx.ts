@@ -11,7 +11,7 @@ const MAX_INLINE_JSX_LENGTH = 12_000
 export const getJSX = defineTool({
   name: 'get_jsx',
   description:
-    'Get JSX representation of a node and its children. Compact round-trip format — same syntax as the render tool. ' +
+    'Read a node and its children as JSX, in the same syntax the render tool takes. Changes nothing. ' +
     `JSX longer than ${MAX_INLINE_JSX_LENGTH} characters is cut, and the result says so.`,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({

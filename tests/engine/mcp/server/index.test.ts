@@ -271,6 +271,11 @@ describe('MCP server', () => {
     expect(byName.get('create_shape')?.annotations?.destructiveHint).toBe(false)
     expect(byName.get('get_page_tree')?.annotations?.title).toBe('Get page tree')
     expect(byName.get('get_jsx')?.annotations?.title).toBe('Get JSX')
+    // Comment replies and review states change what others see, though not the layers.
+    expect(byName.get('resolve_comment')?.annotations?.readOnlyHint).toBe(false)
+    expect(byName.get('resolve_comment')?.annotations?.destructiveHint).toBe(false)
+    // Asking the person waits on an answer the agent cannot foresee.
+    expect(byName.get('ask_user')?.annotations?.openWorldHint).toBe(true)
   })
 
   test('every tool states each hint and a title, with a name directories accept', async () => {

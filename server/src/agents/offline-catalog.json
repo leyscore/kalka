@@ -3,7 +3,7 @@
     "name": "kalka",
     "version": "0.2.0-rc.2"
   },
-  "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nBefore you design, gather what the design depends on from the other servers this client has connected, such as product specs, docs, tickets, brand guidelines or real data, and use that content instead of placeholders.\n\nBefore you design a page or screen, call get_design_guide and follow it: ask the person what you need to know with ask_user, pick a style from its index and read it with read_style when one fits (or offer two or three when the person is there, with screenshots from a connected design-reference library, or photos from find_references when it returns some), or build your own direction when none does, set up variables and components, then compose screens from them.\n\nStart with get_selection or get_page_tree to see what exists. Build layouts with write_html (flexbox and real CSS), adjust them with update_styles, read them back with get_html or get_computed_styles, and check your work with get_screenshot after each meaningful change.\n\nThe user watches the canvas live: each write appears as it lands, marked with your name while you work. Build a design in small visual groups, one section per write_html or render call (the page shell first, then the header, the hero, each content section, the footer), rather than the whole page in one call, so the user sees it take shape and can stop you early. Before the first section of a new page, call plan_sections with every section in order (a short name and an approximate height each): the canvas shows them as empty outlines that become the real sections as you build. Call set_status with a few words when you start each step, so the user sees what you are doing. Write results list under review the artboards you changed and have not looked at: call get_screenshot on each and fix what looks wrong before you finish. When a section or the whole design is done, call finish_working_on_nodes so the marks go away.\n\nGive layers the semantics the exported page needs: write_html keeps the tags and class attributes you write, and set_html_element changes a layer's tag (h1, nav, a, button) or classes without changing its look.\n\nShare styles through classes: a <style> rule for one class in write_html becomes a document class, update_css_class creates or changes one for every layer that has it, and get_css_classes lists them.\n\nFor responsive pages, add_breakpoint gives a top-level artboard narrower copies (810 for tablet, 390 for phone); change layers inside a breakpoint to make what differs there, which the HTML export writes as @media rules.",
+  "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nDesign with the real content the person gives you or points you to, such as product specs, docs, brand guidelines or real data, rather than placeholders.\n\nBefore you design a page or screen, call get_design_guide and follow it: ask the person what you need to know with ask_user, pick a style from its index and read it with read_style when one fits (or offer two or three when the person is there, with photos from find_references when it returns some), or build your own direction when none does, set up variables and components, then compose screens from them.\n\nStart with get_selection or get_page_tree to see what exists. Build layouts with write_html (flexbox and real CSS), adjust them with update_styles, read them back with get_html or get_computed_styles, and check your work with get_screenshot after each meaningful change.\n\nThe user watches the canvas live: each write appears as it lands, marked with your name while you work. Build a design in small visual groups, one section per write_html or render call (the page shell first, then the header, the hero, each content section, the footer), rather than the whole page in one call, so the user sees it take shape and can stop you early. Before the first section of a new page, call plan_sections with every section in order (a short name and an approximate height each): the canvas shows them as empty outlines that become the real sections as you build. Call set_status with a few words when you start each step, so the user sees what you are doing. Write results list under review the artboards you changed and have not looked at: call get_screenshot on each and fix what looks wrong before you finish. When a section or the whole design is done, call finish_working_on_nodes so the marks go away.\n\nGive layers the semantics the exported page needs: write_html keeps the tags and class attributes you write, and set_html_element changes a layer's tag (h1, nav, a, button) or classes without changing its look.\n\nShare styles through classes: a <style> rule for one class in write_html becomes a document class, update_css_class creates or changes one for every layer that has it, and get_css_classes lists them.\n\nFor responsive pages, add_breakpoint gives a top-level artboard narrower copies (810 for tablet, 390 for phone); change layers inside a breakpoint to make what differs there, which the HTML export writes as @media rules.",
   "capabilities": {
     "tools": {
       "listChanged": true
@@ -244,7 +244,7 @@
     },
     {
       "name": "get_jsx",
-      "description": "Get JSX representation of a node and its children. Compact round-trip format — same syntax as the render tool. JSX longer than 12000 characters is cut, and the result says so.",
+      "description": "Read a node and its children as JSX, in the same syntax the render tool takes. Changes nothing. JSX longer than 12000 characters is cut, and the result says so.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2668,7 +2668,7 @@
     },
     {
       "name": "find_references",
-      "description": "Search the stock photo service the person connected, when they connected one, for mood photos that match a style or a subject, such as \"bauhaus poster\", \"minimal coffee packaging\", \"bakery interior warm light\". Use it during the kickoff, then pass the references to ask_user as the images of one question so the person picks those they like, refuses them all, or sends their own picture. Screenshots of real sites from a connected design-reference library come first and need no photo service; these photos are an extra. References are for direction only: never put them in the design. Write the query in English from the style and the subject, never with a person's or a client's name.",
+      "description": "Search the stock photo service the person connected, when they connected one, for mood photos that match a style or a subject, such as \"bauhaus poster\", \"minimal coffee packaging\", \"bakery interior warm light\". Use it during the kickoff, then pass the references to ask_user as the images of one question so the person picks those they like, refuses them all, or sends their own picture. References are for direction only: never put them in the design. Write the query in English from the style and the subject, never with a person's or a client's name.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2779,7 +2779,7 @@
                   },
                   "minItems": 1,
                   "maxItems": 8,
-                  "description": "Pictures the person picks from, such as screenshots of real sites from a connected design-reference library or the photos find_references returned, passed as they came. The person may pick several, none, or send a picture of their own, which you then see."
+                  "description": "Pictures the person picks from, such as the photos find_references returned, passed as they came. The person may pick several, none, or send a picture of their own, which you then see."
                 }
               },
               "required": [
@@ -2810,7 +2810,7 @@
         "title": "Ask user",
         "readOnlyHint": true,
         "destructiveHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "kalka/capabilities": [
@@ -2887,7 +2887,7 @@
       },
       "annotations": {
         "title": "Reply to comment",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       },
@@ -2929,7 +2929,7 @@
       },
       "annotations": {
         "title": "Resolve comment",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       },
@@ -3010,7 +3010,7 @@
       },
       "annotations": {
         "title": "Set frame review",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": false
       },
@@ -3080,7 +3080,7 @@
     },
     {
       "name": "get_metadata",
-      "description": "Lightweight XML outline of a node or the selection, as Figma's get_metadata returns: each layer's id, type (as the element name), name, x, y (relative to its parent), width, and height, with children nested. Use it to plan before fetching details with get_node, describe, or get_jsx. With no nodeId and no selection it lists the document's pages; pass a page ID to outline a page.",
+      "description": "Lightweight XML outline of a node or the selection: each layer's id, type (as the element name), name, x, y (relative to its parent), width, and height, with children nested. Use it to plan before fetching details with get_node, describe, or get_jsx. With no nodeId and no selection it lists the document's pages; pass a page ID to outline a page.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3141,7 +3141,7 @@
     },
     {
       "name": "search_design_system",
-      "description": "Search the design system for components, component sets, variables, and styles whose names match a query, as Figma's search_design_system does: the document's own and those of its enabled libraries. Pass several queries at once as a list. Every word of a query must appear in the name (Button/Primary matches \"button primary\"). Insert a library component with insert_library_component and bind a variable with bind_variable.",
+      "description": "Search the design system for components, component sets, variables, and styles whose names match a query: the document's own and those of its enabled libraries. Pass several queries at once as a list. Every word of a query must appear in the name (Button/Primary matches \"button primary\"). Insert a library component with insert_library_component and bind a variable with bind_variable.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4825,7 +4825,7 @@
     },
     {
       "name": "import_svg",
-      "description": "Import raw SVG markup onto the canvas as editable layers, as pasting it into Figma does: a frame (a group when the SVG has no width, height, or viewBox) with a group per <g>, a vector per shape, and a text layer per <text>, named by their ids, and a mask group around clipped content. Supports common SVG shapes, text with <tspan> styles, inherited presentation attributes, opacity, transforms, gradients, clip paths, and internal <use> references.",
+      "description": "Import raw SVG markup onto the canvas as editable layers: a frame (a group when the SVG has no width, height, or viewBox) with a group per <g>, a vector per shape, and a text layer per <text>, named by their ids, and a mask group around clipped content. Supports common SVG shapes, text with <tspan> styles, inherited presentation attributes, opacity, transforms, gradients, clip paths, and internal <use> references.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6805,7 +6805,7 @@
     },
     {
       "name": "get_variable_defs",
-      "description": "Variables and styles a node or the selection uses, including its descendants, as Figma's get_variable_defs returns them. definitions maps each name to its value in the mode the layers use (colors as hex, aliases resolved); variables adds each variable's collection and its value in every mode; styles lists the shared styles with their values. With no nodeId and no selection it reads the current page.",
+      "description": "Variables and styles a node or the selection uses, including its descendants. definitions maps each name to its value in the mode the layers use (colors as hex, aliases resolved); variables adds each variable's collection and its value in every mode; styles lists the shared styles with their values. With no nodeId and no selection it reads the current page.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7870,7 +7870,7 @@
     },
     {
       "name": "export_svg",
-      "description": "Export nodes as SVG markup. Returns the SVG string.",
+      "description": "Return nodes as SVG markup, in the result. Changes nothing in the document.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7913,7 +7913,7 @@
     },
     {
       "name": "export_pdf",
-      "description": "Export nodes as a vector PDF document. Text remains selectable, paths stay sharp at any zoom. Returns base64-encoded PDF data.",
+      "description": "Return nodes as a vector PDF document, base64-encoded in the result. Text remains selectable, paths stay sharp at any zoom. Changes nothing in the document.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7964,7 +7964,7 @@
     },
     {
       "name": "export_image",
-      "description": "Export nodes as a raster image (PNG, JPG, or WEBP). Returns base64-encoded image data. Use to visually verify designs.",
+      "description": "Return nodes as a raster image (PNG, JPG, or WEBP), base64-encoded in the result, to check a design visually. Changes nothing in the document.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8692,7 +8692,7 @@
     },
     {
       "name": "use_figma",
-      "description": "Run Figma Plugin API JavaScript on the open document, as Figma's use_figma does. The code runs with top-level await and return; the `figma` global is the Plugin API (with `figma.variables`) and `kalka` adds what Figma has no API for. Return the IDs of the layers you create or change. The result has the JSON return value as `result`, plus `createdNodeIds`, `changedNodeIds`, `removedNodeIds`, and `logs` (console output). A Plugin API member Kalka lacks throws a TypeError naming it; a failed script reports `safeToRetryWithoutCanvasRead`. Each call is one undo step.",
+      "description": "Run JavaScript written against the Figma Plugin API on the open Kalka document. The code runs with top-level await and return; the `figma` global is that API (with `figma.variables`) and the `kalka` global holds Kalka's own additions. Return the IDs of the layers you create or change. The result has the JSON return value as `result`, plus `createdNodeIds`, `changedNodeIds`, `removedNodeIds`, and `logs` (console output). A Plugin API member Kalka lacks throws a TypeError naming it; a failed script reports `safeToRetryWithoutCanvasRead`. Each call is one undo step.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8799,7 +8799,7 @@
     },
     {
       "name": "import_design_tokens",
-      "description": "Import W3C design token (DTCG) files into the document as variables, and typography and shadow tokens as text and effect styles. Pass each file with its path: a file per mode grouped by folder (as Figma exports modes), a .resolver.json with the files it refers to, or a Tokens Studio file with $themes. Collections and modes with the same names as existing ones are updated, variables are matched by name, and nothing is deleted. Returns what was added, updated, and skipped and why.",
+      "description": "Import W3C design token (DTCG) files into the document as variables, and typography and shadow tokens as text and effect styles. Pass each file with its path: a file per mode grouped by folder, a .resolver.json with the files it refers to, or a Tokens Studio file with $themes. Collections and modes with the same names as existing ones are updated, variables are matched by name, and nothing is deleted. Returns what was added, updated, and skipped and why.",
       "inputSchema": {
         "type": "object",
         "properties": {

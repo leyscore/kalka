@@ -81,7 +81,7 @@ function pagesOutline(figma: FigmaAPI): string {
 export const getMetadata = defineTool({
   name: 'get_metadata',
   description:
-    "Lightweight XML outline of a node or the selection, as Figma's get_metadata returns: each layer's id, type (as the element name), name, x, y (relative to its parent), width, and height, with children nested. Use it to plan before fetching details with get_node, describe, or get_jsx. With no nodeId and no selection it lists the document's pages; pass a page ID to outline a page.",
+    "Lightweight XML outline of a node or the selection: each layer's id, type (as the element name), name, x, y (relative to its parent), width, and height, with children nested. Use it to plan before fetching details with get_node, describe, or get_jsx. With no nodeId and no selection it lists the document's pages; pass a page ID to outline a page.",
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     nodeId: v.optional(
