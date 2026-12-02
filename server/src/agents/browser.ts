@@ -2,6 +2,9 @@ import puppeteer, { type Browser } from '@cloudflare/puppeteer'
 
 import type { CapturePage } from './hosted/types'
 
+/** The largest side of an image, in CSS pixels, however far a page's content reaches. */
+const MAX_SIDE = 8192
+
 /** How long a browser with no page open stays up for the next screenshot. */
 const KEEP_ALIVE_MS = 2 * 60_000
 const PAGE_TIMEOUT_MS = 20_000
@@ -33,10 +36,19 @@ export function captureWithBrowser(binding: Fetcher): CapturePage {
         await page.setViewport({ width: request.width, height: request.height, deviceScaleFactor: request.scale })
         await page.setContent(request.html, { waitUntil: 'load', timeout: PAGE_TIMEOUT_MS })
         await page.evaluate('document.fonts.ready.then(() => true)')
+        // Until a browser lays the document out again, an edited layer keeps its previous box,
+        // which its content may outgrow: the image takes in whatever the page draws.
+        const drawn: unknown = await page.evaluate(
+          '[document.documentElement.scrollWidth, document.documentElement.scrollHeight]'
+        )
+        const [drawnWidth = 0, drawnHeight = 0] = Array.isArray(drawn) ? drawn.map(Number) : []
+        const width = Math.min(MAX_SIDE, Math.max(request.width, Math.ceil(drawnWidth)))
+        const height = Math.min(MAX_SIDE, Math.max(request.height, Math.ceil(drawnHeight)))
         const image = await page.screenshot({
           type: request.format === 'JPG' ? 'jpeg' : 'png',
           ...(request.format === 'JPG' ? { quality: request.quality ?? 90 } : { omitBackground: true }),
-          clip: { x: 0, y: 0, width: request.width, height: request.height }
+          clip: { x: 0, y: 0, width, height },
+          captureBeyondViewport: true
         })
         return new Uint8Array(image)
       } finally {

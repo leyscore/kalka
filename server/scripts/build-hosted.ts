@@ -2,6 +2,7 @@
 // Bun reads the packages' sources (their `bun` export condition), so they need no build first.
 // Kalka's prompt sources import Markdown as text (`?raw`), which this plugin provides.
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 
 const [entry, out] = process.argv.slice(2)
@@ -36,6 +37,16 @@ const sources: Bun.BunPlugin = {
   }
 }
 
+// Packages whose "browser" build is a global script without exports: the engine takes their
+// CommonJS entry instead, which works the same on Workers.
+const require = createRequire(resolve(packagesDir, 'dom-css', 'package.json'))
+const mainEntry: Bun.BunPlugin = {
+  name: 'main-entry',
+  setup(build) {
+    build.onResolve({ filter: /^@acemir\/cssom$/ }, (args) => ({ path: require.resolve(args.path) }))
+  }
+}
+
 // Node built-ins become an empty module: the engine reaches them only on paths a server does not
 // take (bundled font files, Tailwind's compiler), and the Worker runs without nodejs_compat.
 const nodeStub: Bun.BunPlugin = {
@@ -55,7 +66,7 @@ const result = await Bun.build({
   format: 'esm',
   minify: true,
   conditions: ['bun', 'workerd', 'worker', 'browser'],
-  plugins: [sources, raw, nodeStub]
+  plugins: [sources, mainEntry, raw, nodeStub]
 })
 if (!result.success) {
   for (const log of result.logs) console.error(log)
