@@ -1,5 +1,6 @@
 import type { Directory } from './directory'
 import type { DocumentRoom } from './room'
+import type { AgentEditor } from './agents/editor'
 import type { AgentRelay } from './agents/relay'
 import type { AgentLimits } from './agents/usage'
 import { DEFAULT_MAX_AUTO_VERSIONS, type VersionPolicy } from './versions'
@@ -9,6 +10,13 @@ export interface Env {
   ROOMS: DurableObjectNamespace<DocumentRoom>
   /** Each member's relay to their Kalka app, for agents that connect through the server. */
   AGENTS: DurableObjectNamespace<AgentRelay>
+  /**
+   * Each document as remote agents edit it while its members' apps are closed. Absent on a
+   * deployment made before hosted agents: agents then reach the member's app only.
+   */
+  AGENT_EDITORS?: DurableObjectNamespace<AgentEditor>
+  /** Cloudflare Browser Rendering, for agents' screenshots of documents nobody has open. */
+  BROWSER?: Fetcher
   /** Typed once to create the first administrator. */
   KALKA_SETUP_CODE?: string
   KALKA_SERVER_NAME?: string

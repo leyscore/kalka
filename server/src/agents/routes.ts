@@ -5,6 +5,7 @@ import type { Env, User } from '../env'
 import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayOf } from '../http'
 import { agentLimits, setting } from '../env'
 import { authorizePage } from './page'
+import { hostedAgentsEnabled, hostedAnswer } from './hosted'
 import { offlineAnswer } from './offline'
 import type { RelayRequest } from './relay'
 import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
@@ -234,13 +235,20 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
   const forwarded: RelayRequest = { method: request.method, path: MCP_PATH, headers, body, agent }
   const answer = await relayOf(env, user.id).forward(forwarded)
   if (answer.status === 503 || answer.status === 504) {
-    // Kalka was not there to take the calls: they do not count.
-    if (answer.status === 503 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
     if (answer.status === 504) return refusal(body, 504, 'Kalka did not answer in time.')
-    // Without the app the server still says what Kalka offers, so agents and directories can
-    // list the tools; a tool call answers that Kalka has to be opened.
     const headers = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' }
     if (request.method === 'DELETE') return new Response(null, { status: 204, headers })
+    // Without the app, the server edits the member's documents itself when it can.
+    if (hostedAgentsEnabled(env)) {
+      const hosted = await hostedAnswer(env, user, agent, request.url, forwarded.headers, body)
+      const out = new Headers(hosted.headers)
+      for (const [name, value] of Object.entries(headers)) out.set(name, value)
+      return new Response(hosted.body, { status: hosted.status, headers: out })
+    }
+    // Kalka was not there to take the calls: they do not count. The server still says what
+    // Kalka offers, so agents and directories can list the tools; a tool call answers that
+    // Kalka has to be opened.
+    if (toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
     return offlineAnswer(body, headers)
   }
   const out = new Headers({ ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' })

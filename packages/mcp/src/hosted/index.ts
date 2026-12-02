@@ -16,3 +16,4 @@ export {
   type HostedMCPOptions
 } from '#mcp/hosted/server'
 export { browserReason, DRAWN_TOOLS, hostedRoute, type HostedRoute } from '#mcp/hosted/routing'
+export { drawWithBrowser, type CapturePage, type CaptureRequest } from '#mcp/hosted/draw'

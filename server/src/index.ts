@@ -53,6 +53,7 @@ import { enterpriseRoute } from './signin'
 
 export { Directory } from './directory'
 export { DocumentRoom } from './room'
+export { AgentEditor } from './agents/editor'
 export { AgentRelay } from './agents/relay'
 
 async function body<const S extends v.GenericSchema>(request: Request, schema: S) {

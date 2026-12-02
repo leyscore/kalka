@@ -45,12 +45,14 @@ const kalka :Workerd.Worker = (
       (name = "DIRECTORY", durableObjectNamespace = "Directory"),
       (name = "ROOMS", durableObjectNamespace = "DocumentRoom"),
       (name = "AGENTS", durableObjectNamespace = "AgentRelay"),
+      (name = "AGENT_EDITORS", durableObjectNamespace = "AgentEditor"),
 ${bindings}
   ],
   durableObjectNamespaces = [
     (className = "Directory", uniqueKey = "kalka-directory", enableSql = true),
     (className = "DocumentRoom", uniqueKey = "kalka-rooms", enableSql = true),
     (className = "AgentRelay", uniqueKey = "kalka-agents", enableSql = true),
+    (className = "AgentEditor", uniqueKey = "kalka-agent-editors", enableSql = true),
   ],
   durableObjectStorage = (localDisk = "data"),
 );

@@ -1,6 +1,6 @@
 import { failed, type Result } from './directory'
 import { setting, type Env } from './env'
-import { directoryName, relayName, roomName } from './names'
+import { directoryName, editorName, relayName, roomName } from './names'
 
 /** The largest Kalka file the server accepts, under the 32 MiB a Durable Object call carries. */
 export const MAX_FILE_BYTES = 30 * 1024 * 1024
@@ -47,6 +47,12 @@ export function directoryOf(env: Env) {
 
 export function relayOf(env: Env, userId: string) {
   return env.AGENTS.get(env.AGENTS.idFromName(relayName(tenantOf(env), userId)))
+}
+
+/** The document's editor for remote agents, or null on a deployment without one. */
+export function editorOf(env: Env, documentId: string) {
+  const editors = env.AGENT_EDITORS
+  return editors ? editors.get(editors.idFromName(editorName(tenantOf(env), documentId))) : null
 }
 
 export function roomOf(env: Env, documentId: string) {

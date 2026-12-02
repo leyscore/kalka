@@ -313,9 +313,17 @@ export class DocumentRoom extends DurableObject<Env> {
    * What a peer on the server, such as a hosted agent's editor, needs to open the document: the
    * snapshot (deflated, as editors send it) and every update since, as `srv-load` sends them,
    * and the sequence they reach. With `after`, only the updates past it, unless a compaction has
-   * folded some of them into the snapshot since, which then comes too.
+   * folded some of them into the snapshot since, which then comes too. `where` names the
+   * document and its directory, as a tab's ticket does, so the file list sees the peer's edits.
    */
-  async peerState(after?: number): Promise<{ seq: number; snapshot: Uint8Array | null; updates: Uint8Array[] }> {
+  async peerState(
+    after?: number,
+    where?: { document: string; directory: string }
+  ): Promise<{ seq: number; snapshot: Uint8Array | null; updates: Uint8Array[] }> {
+    if (where) {
+      this.setMeta('document', where.document)
+      this.setMeta('directory', where.directory)
+    }
     const full = after === undefined || after < this.numberMeta('snapshotSeq')
     const snapshotParts = full ? this.sql.exec('SELECT data FROM snapshot ORDER BY part').toArray() : []
     const snapshot = snapshotParts.length > 0 ? joinParts(snapshotParts.map((row) => row.data as ArrayBuffer)) : null
