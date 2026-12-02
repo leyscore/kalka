@@ -521,6 +521,11 @@ export const AUTOMATION_HTTP_PORT = 7600
  * show as those agents rather than as an outside MCP client.
  */
 export const MCP_AGENT_HEADER = 'x-kalka-agent'
+/**
+ * Request header the app sends with each request it relays from a remote agent (one that reaches
+ * Kalka through a Kalka server), so the MCP server lists that session the tools meant for it.
+ */
+export const MCP_REMOTE_HEADER = 'x-kalka-remote'
 
 export const GOOGLE_FONTS_API_KEY = 'AIzaSyD1tYDR_dUEiV-Tw1vksEhZbUytgKW5pc8'
 

@@ -12,7 +12,7 @@
 
 - The plan page lists what Pro and Business include, their monthly Kalka AI credits among them, with their price per editor as on kalka.design, and no longer counts editors where they are unlimited.
 - Kalka's MCP tools each carry a title and say whether they only read, may overwrite or remove something, or reach outside your documents, so agents can ask before a change (replying to a comment or marking a frame ready counts as a change, and asking you a question as reaching outside); their descriptions no longer compare Kalka with other tools or send agents to other connectors; a remote agent on your computer that signs in to a Kalka server from another local port each time is no longer refused.
-- While the desktop app is closed, a Kalka server's remote MCP still answers an agent's connection and lists Kalka's tools, so agents and agent directories can see what Kalka offers; a tool call then answers that Kalka has to be opened with Remote agents on, instead of the whole connection failing.
+- While the desktop app is closed, a Kalka server's remote MCP still answers an agent's connection and lists Kalka's tools, so agents and agent directories can see what Kalka offers; a tool call then answers that Kalka has to be opened with Remote agents on, instead of the whole connection failing. Remote agents are no longer offered `use_figma`, which runs any script; agents on your computer keep it.
 
 ## 0.2.0-rc.2 — 2026-11-30
 

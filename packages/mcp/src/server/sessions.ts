@@ -8,7 +8,7 @@ import {
 import { withTimeout } from 'es-toolkit/promise'
 import * as v from 'valibot'
 
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
 
 import { createServerIdentity } from '#mcp/server/identity'
 import { createPendingRequests } from '#mcp/server/pending-requests'
@@ -65,6 +65,8 @@ export interface NewSession {
   kind: MCPAgentKind
   /** Whether the client can answer the server's own requests, such as a form for the user. */
   streams: boolean
+  /** The request came through a Kalka server's relay, from a remote agent. */
+  remote?: boolean
 }
 
 /**
@@ -93,7 +95,8 @@ export async function newSession(request: Request): Promise<NewSession> {
   const header = request.headers.get(MCP_AGENT_HEADER)
   return {
     kind: MCP_AGENT_KINDS.find((kind) => kind === header) ?? 'mcp',
-    streams: await answersServerRequests(request)
+    streams: await answersServerRequests(request),
+    remote: request.headers.get(MCP_REMOTE_HEADER) === '1'
   }
 }
 
@@ -199,7 +202,8 @@ export function createMCPSessionManager({
   async function createSession(
     id: string,
     kind: MCPAgentKind,
-    streams: boolean
+    streams: boolean,
+    remote = false
   ): Promise<MCPTransport> {
     if (closed) throw new Error('Session manager is closed')
     const inFlight = creating.get(id)
@@ -218,7 +222,7 @@ export function createMCPSessionManager({
       // Connect the SDK before exposing its transport; the client's InitializeRequest is
       // processed later by handleRequest, so connect() alone does not make a valid session.
       try {
-        registerTools(server, { id, kind }, streams, requests.releaseCancelled)
+        registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
         await server.connect(transport)
       } catch (e) {
         await closeSession({ transport, server })
@@ -312,7 +316,12 @@ export function createMCPSessionManager({
     if (sessions.size + creating.size + closing.size >= MAX_MCP_SESSIONS && !evictIdlest()) {
       return Promise.resolve({ error: 'too_many' })
     }
-    return createSession(sessionId ?? randomUUID(), session.kind, session.streams).catch((e) => {
+    return createSession(
+      sessionId ?? randomUUID(),
+      session.kind,
+      session.streams,
+      session.remote
+    ).catch((e) => {
       // If the manager was closed during session creation, return the structured
       // error instead of letting the throw escape as a route-level 500.
       if (closed) return { error: 'closed' as const }

@@ -93,7 +93,15 @@ export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
 export interface MCPAgentSession {
   id: string
   kind: MCPAgentKind
+  /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */
+  remote?: boolean
 }
+
+/**
+ * Tools a remote agent is not offered. `use_figma` runs any Plugin API script, which agent
+ * directories ask to see as separate tools; agents on this computer keep it.
+ */
+const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(['use_figma'])
 
 export interface RegisterToolsOptions {
   policy: ToolPolicy
@@ -160,6 +168,7 @@ export function registerTools(
   // A tool that needs something of the client is listed once the client has said it can.
   const listed = (descriptor: ToolDescriptor, requires: ClientRequestKind | undefined) =>
     isToolEnabled(descriptor, current.policy) &&
+    !(agentSession?.remote === true && LOCAL_ONLY_TOOLS.has(descriptor.name)) &&
     (!requires || clientCan(mcpServer, requires, transportCarriesRequests))
   const register = <InputArgs extends v.GenericSchema>(
     name: string,

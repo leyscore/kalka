@@ -8674,58 +8674,6 @@
       }
     },
     {
-      "name": "use_figma",
-      "description": "Run JavaScript written against the Figma Plugin API on the open Kalka document. The code runs with top-level await and return; the `figma` global is that API (with `figma.variables`) and the `kalka` global holds Kalka's own additions. Return the IDs of the layers you create or change. The result has the JSON return value as `result`, plus `createdNodeIds`, `changedNodeIds`, `removedNodeIds`, and `logs` (console output). A Plugin API member Kalka lacks throws a TypeError naming it; a failed script reports `safeToRetryWithoutCanvasRead`. Each call is one undo step.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Plugin API JavaScript; top-level await and return are allowed"
-          },
-          "description": {
-            "type": "string",
-            "description": "What the script does; accepted and ignored"
-          },
-          "skillNames": {
-            "type": "string",
-            "description": "Skills that wrote the script, for logging; ignored"
-          },
-          "fileKey": {
-            "type": "string",
-            "description": "Figma file key; ignored, Kalka reads the open document"
-          },
-          "document_id": {
-            "type": "string",
-            "description": "Optional Kalka document/tab ID to target"
-          },
-          "page_id": {
-            "type": "string",
-            "description": "Optional page ID to target within the document"
-          }
-        },
-        "required": [
-          "code"
-        ],
-        "additionalProperties": false,
-        "$schema": "https://json-schema.org/draft/2020-12/schema"
-      },
-      "annotations": {
-        "title": "Use Figma",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "openWorldHint": true
-      },
-      "_meta": {
-        "kalka/capabilities": [
-          "document:read",
-          "document:write",
-          "code:execute"
-        ]
-      }
-    },
-    {
       "name": "design_to_tokens",
       "description": "Write the document variables as a stylesheet of CSS custom properties: defaults in :root, every other mode under its condition (a selector such as [data-theme=\"dark\"] or an @media query), aliases as var() references. The tailwind format puts tokens with a Tailwind v4 namespace (--color-*, --spacing-*, --radius-*, --text-*, …) in @theme and adds a @custom-variant per mode. The dtcg format returns W3C design token files instead: one per collection mode, text and effect styles as typography and shadow tokens, and a resolver document; collection and type filters do not apply to it. Issues lists tokens or modes that could not be written.",
       "inputSchema": {
