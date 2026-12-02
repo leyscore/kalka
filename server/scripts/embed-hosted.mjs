@@ -14,13 +14,16 @@ const dir = fileURLToPath(new URL('../src/agents/hosted/', import.meta.url))
 const entry = fileURLToPath(new URL('../../packages/mcp/src/hosted/engine.ts', import.meta.url))
 const builder = fileURLToPath(new URL('./build-hosted.ts', import.meta.url))
 
+// The engine loads on the first agent call: some of its modules set up random IDs or timers
+// when they load, which Workers refuse at startup.
 const withEngine = `import type { HostedEngine } from './types'
-// @ts-ignore: built from the Kalka repository's packages by scripts/embed-hosted.mjs
-import engine from './engine.js'
-export default engine as HostedEngine
+const load = async (): Promise<HostedEngine> =>
+  // @ts-ignore: built from the Kalka repository's packages by scripts/embed-hosted.mjs
+  ((await import('./engine.js')) as { default: HostedEngine }).default
+export default load as (() => Promise<HostedEngine>) | null
 `
 const stub = `import type { HostedEngine } from './types'
-export default null as HostedEngine | null
+export default null as (() => Promise<HostedEngine>) | null
 `
 
 async function exists(path) {

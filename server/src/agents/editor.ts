@@ -3,8 +3,8 @@ import { DurableObject } from 'cloudflare:workers'
 import type { Env } from '../env'
 import type { DocumentRoom } from '../room'
 import { captureWithBrowser } from './browser'
-import engine from './hosted/module'
-import type { DocumentSession, GraphPeer, ToolResult } from './hosted/types'
+import loadEngine from './hosted/module'
+import type { DocumentSession, GraphPeer, HostedEngine, ToolResult } from './hosted/types'
 
 /** A document nobody's agent has used for this long is dropped from memory. */
 const IDLE_MS = 5 * 60_000
@@ -49,6 +49,7 @@ function failure(text: string): ToolResult {
  */
 export class AgentEditor extends DurableObject<Env> {
   private open: Open | null = null
+  private engine: HostedEngine | null = null
   private queue: Promise<unknown> = Promise.resolve()
 
   private roomOf(name: string): DurableObjectStub<DocumentRoom> {
@@ -63,7 +64,8 @@ export class AgentEditor extends DurableObject<Env> {
   }
 
   private async runNow(call: EditorCall): Promise<ToolResult> {
-    if (!engine) return failure('This server cannot edit documents without the Kalka app.')
+    if (!loadEngine) return failure('This server cannot edit documents without the Kalka app.')
+    this.engine ??= await loadEngine()
     const open = await this.catchUp(call.room, call.where)
     const { result, changed } = await open.session.run(call.tool, call.args, call.pageId)
     if (changed && !call.canEdit) {
@@ -83,6 +85,7 @@ export class AgentEditor extends DurableObject<Env> {
 
   /** The document, opened from the room or brought up to date with what peers did since. */
   private async catchUp(room: string, where?: EditorCall['where']): Promise<Open> {
+    const engine = this.engine
     if (!engine) throw new Error('No hosted engine')
     if (this.open && this.open.room !== room) this.close()
     const stub = this.roomOf(room)
@@ -110,6 +113,7 @@ export class AgentEditor extends DurableObject<Env> {
    * edit may land between its reads and its sends, and it reads its own edits back harmlessly.
    */
   private async send(open: Open, peerId: string): Promise<void> {
+    const engine = this.engine
     if (!engine || open.unsent.length === 0) return
     const room = this.roomOf(open.room)
     for (const update of open.unsent.splice(0)) await room.peerUpdate(update, peerId)

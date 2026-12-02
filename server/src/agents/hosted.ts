@@ -2,7 +2,7 @@ import type { DocumentInfo, Env, User } from '../env'
 import { documentRole, readOnly, setting } from '../env'
 import { directoryOf, editorOf, tenantOf } from '../http'
 import { directoryName, roomName } from '../names'
-import engine from './hosted/module'
+import loadEngine from './hosted/module'
 import type { HostedDocumentInfo, ToolResult } from './hosted/types'
 import catalog from './offline-catalog.json'
 import type { RelayAgent } from './relay'
@@ -13,7 +13,7 @@ import type { RelayAgent } from './relay'
  * with `KALKA_HOSTED_AGENTS=false`.
  */
 export function hostedAgentsEnabled(env: Env): boolean {
-  return engine !== null && env.AGENT_EDITORS !== undefined && setting(env, 'KALKA_HOSTED_AGENTS') !== 'false'
+  return loadEngine !== null && env.AGENT_EDITORS !== undefined && setting(env, 'KALKA_HOSTED_AGENTS') !== 'false'
 }
 
 function failure(text: string): ToolResult {
@@ -41,7 +41,8 @@ export async function hostedAnswer(
   headers: Record<string, string>,
   body: string
 ): Promise<Response> {
-  if (!engine) throw new Error('Hosted agents are not built into this server')
+  if (!loadEngine) throw new Error('Hosted agents are not built into this server')
+  const engine = await loadEngine()
   const directory = directoryOf(env)
   const tenant = tenantOf(env)
   const mayCreate = !readOnly(env) && user.role !== 'viewer'
