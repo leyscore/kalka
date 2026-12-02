@@ -6,7 +6,9 @@
  * - `reflow`: runs on the SceneGraph, but changes what the browser lays out (auto layout, text,
  *   sizes, new layers). The edit is right; the boxes it moves stay as they were until a browser lays
  *   the document out again, in an open tab or the hosted page.
- * - `browser`: needs a browser page: computed CSS, pixels, PDF, or scripts that must run sandboxed.
+ * - `browser`: needs a browser: pixels, PDF, computed CSS, or scripts that must run sandboxed. A
+ *   host that can draw layers runs the image tools (`DRAWN_TOOLS`); the others answer that they
+ *   need the app.
  * - `viewer`: about the person looking at the canvas (selection, viewport, questions to them).
  *   A hosted session has no viewer, so these answer for the agent's own session only.
  */
@@ -85,6 +87,9 @@ const VIEWER_TOOLS = new Set([
   'viewport_zoom_to_fit',
   'ask_user'
 ])
+
+/** `browser` tools that only need layers drawn as an image, which a host can do in a browser. */
+export const DRAWN_TOOLS: ReadonlySet<string> = new Set(['get_screenshot', 'export_image'])
 
 export function hostedRoute(name: string): HostedRoute {
   if (name in BROWSER_TOOLS) return 'browser'

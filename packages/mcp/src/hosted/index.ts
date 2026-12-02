@@ -1,12 +1,18 @@
 export {
-  createHostedMCP,
+  createDocumentSession,
   hostedTools,
-  needsBrowserMessage,
+  needsAppMessage,
   REFLOW_NOTE,
-  type HostedBrowser,
+  textResult,
+  type DocumentSession,
+  type DocumentSessionOptions,
+  type DrawLayers,
+  type ToolRun
+} from '#mcp/hosted/session'
+export {
+  createHostedMCP,
+  type HostedDocumentInfo,
   type HostedMCP,
   type HostedMCPOptions
-} from '#mcp/hosted/host'
-export { kalkaArchiveDocument, type HostedDocument } from '#mcp/hosted/document'
-export { EditorPagePool, type PageLauncher, type PagePoolOptions } from '#mcp/hosted/pages'
-export { browserReason, hostedRoute, type HostedRoute } from '#mcp/hosted/routing'
+} from '#mcp/hosted/server'
+export { browserReason, DRAWN_TOOLS, hostedRoute, type HostedRoute } from '#mcp/hosted/routing'
