@@ -252,11 +252,6 @@
             "type": "string",
             "description": "Node ID"
           },
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Write the complete JSX to this path instead of returning it (requires KALKA_MCP_ROOT)"
-          },
           "document_id": {
             "type": "string",
             "description": "Optional Kalka document/tab ID to target"
@@ -7882,10 +7877,6 @@
             "minItems": 1,
             "description": "Node IDs to export. Omit to export all top-level nodes on the current page."
           },
-          "path": {
-            "type": "string",
-            "description": "Write exported data to this path instead of returning it (requires KALKA_MCP_ROOT)"
-          },
           "document_id": {
             "type": "string",
             "description": "Optional Kalka document/tab ID to target"
@@ -7924,10 +7915,6 @@
             },
             "minItems": 1,
             "description": "Node IDs to export. Omit to export all top-level nodes on the current page."
-          },
-          "path": {
-            "type": "string",
-            "description": "Write exported data to this path instead of returning it (requires KALKA_MCP_ROOT)"
           },
           "document_id": {
             "type": "string",
@@ -7975,10 +7962,6 @@
             },
             "minItems": 1,
             "description": "Node IDs to export. Omit to export all top-level nodes on the current page."
-          },
-          "path": {
-            "type": "string",
-            "description": "Write exported data to this path instead of returning it (requires KALKA_MCP_ROOT)"
           },
           "format": {
             "enum": [
@@ -8851,7 +8834,7 @@
       "annotations": {
         "title": "Import design tokens",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "_meta": {

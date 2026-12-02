@@ -282,6 +282,15 @@ describe('MCP server', () => {
     expect(tools.find((tool) => tool.name === 'ask_user')?.annotations?.openWorldHint).toBe(true)
   })
 
+  test('exports write no file without a root, and token imports may overwrite', async () => {
+    const { tools } = await client.listTools()
+    const exportSVG = tools.find((tool) => tool.name === 'export_svg')
+    expect(exportSVG?.annotations?.readOnlyHint).toBe(true)
+    expect(Object.keys(exportSVG?.inputSchema.properties ?? {})).not.toContain('path')
+    const tokens = tools.find((tool) => tool.name === 'import_design_tokens')?.annotations
+    expect(tokens?.destructiveHint).toBe(true)
+  })
+
   test('every tool states each hint and a title, with a name directories accept', async () => {
     // Claude's connectors directory and ChatGPT's plugins review require all of them.
     const { tools } = await client.listTools()

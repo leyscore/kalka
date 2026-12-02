@@ -38,6 +38,9 @@ const ADDITIVE =
  */
 const SHARED_CHANGES = new Set(['reply_to_comment', 'resolve_comment', 'set_frame_review'])
 
+/** Imports that update what already has the same name, so they can overwrite earlier values. */
+const OVERWRITES = new Set(['import_design_tokens'])
+
 /** Tools that wait on the person at the computer, whose answer the agent cannot foresee. */
 const ASKS_THE_PERSON = new Set(['ask_user'])
 
@@ -46,13 +49,18 @@ const ASKS_THE_PERSON = new Set(['ask_user'])
  * ChatGPT's plugins) require all of them on every tool, with a title.
  */
 export function toolAnnotations(
-  descriptor: Pick<ToolDescriptor, 'name' | 'effect' | 'capabilities'>
+  descriptor: Pick<ToolDescriptor, 'name' | 'effect' | 'capabilities'>,
+  /** The server may write the tool's result to a file, replacing one already at that path. */
+  options: { writesFiles?: boolean } = {}
 ): ToolAnnotations {
-  const readOnly = descriptor.effect === 'read' && !SHARED_CHANGES.has(descriptor.name)
+  const writesFiles = options.writesFiles ?? false
+  const readOnly =
+    descriptor.effect === 'read' && !SHARED_CHANGES.has(descriptor.name) && !writesFiles
+  const additive = ADDITIVE.test(descriptor.name) && !OVERWRITES.has(descriptor.name)
   return {
     title: toolTitle(descriptor.name),
     readOnlyHint: readOnly,
-    destructiveHint: !readOnly && !ADDITIVE.test(descriptor.name),
+    destructiveHint: !readOnly && (writesFiles || !additive),
     // Reaching past the member's documents: the network (icons, stock photos), code they run,
     // or the person's own answer.
     openWorldHint:

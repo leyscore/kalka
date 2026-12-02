@@ -2,7 +2,17 @@ import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 
 /** Tools whose `path` argument names a file the server writes their result to. */
-const FILE_OUTPUT_TOOLS: ReadonlySet<string> = new Set(['export_svg', 'export_image', 'get_jsx'])
+const FILE_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+  'export_svg',
+  'export_image',
+  'export_pdf',
+  'get_jsx'
+])
+
+/** Whether a tool can write its result to a file, on a server that has a root for files. */
+export function writesFiles(toolName: string): boolean {
+  return FILE_OUTPUT_TOOLS.has(toolName)
+}
 
 const FILE_OUTPUT_HINTS: Partial<Record<string, string>> = {
   get_jsx: 'Pass path to write the complete JSX to a file.'

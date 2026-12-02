@@ -8,6 +8,7 @@ import type {
 } from '@modelcontextprotocol/server'
 // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { toStandardJsonSchema as toStandardJSONSchema } from '@valibot/to-json-schema'
+import { omit } from 'es-toolkit/object'
 import * as v from 'valibot'
 
 import { CODEGEN_PROMPT, returnsFile, toolInputFor } from '@kalka/core/tools'
@@ -16,7 +17,7 @@ import type { RPCJSONObject } from '#mcp/json'
 import { fail, ok } from '#mcp/result'
 import { toolAnnotations } from '#mcp/tool/annotations'
 import { confirmCoreTool, decideUnsaved, type DecisionSession } from '#mcp/tool/decisions'
-import { withFileOutputHint, withoutOutputPath } from '#mcp/tool/file-output'
+import { withFileOutputHint, withoutOutputPath, writesFiles } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
 import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
@@ -173,7 +174,9 @@ export function registerTools(
         {
           description: toolOptions.description ?? descriptor.description,
           inputSchema: toStandardJSONSchema(toolOptions.inputSchema),
-          annotations: toolAnnotations(descriptor),
+          annotations: toolAnnotations(descriptor, {
+            writesFiles: resolvedRoot !== null && writesFiles(name)
+          }),
           _meta: { 'kalka/capabilities': descriptor.capabilities }
         },
         async (args, context) => {
@@ -199,9 +202,11 @@ export function registerTools(
     }
     // A tool that returns a file lets the client choose between the file and a link to it.
     if (returnsFile(def)) entries.delivery = fileDeliveryInput
+    // A server without a root writes no file, so it does not offer the output path.
+    const input = resolvedRoot === null && writesFiles(def.name) ? omit(entries, ['path']) : entries
     register(
       def.name,
-      { description: def.description, inputSchema: v.strictObject(entries) },
+      { description: def.description, inputSchema: v.strictObject(input) },
       async (args: Record<string, unknown>, ctx) => {
         try {
           const { delivery: requestedDelivery, ...callArgs } = args
