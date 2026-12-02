@@ -87,7 +87,7 @@ function foundVariable(graph: SceneGraph, variable: Variable): FoundVariable {
 export const searchDesignSystem = defineTool({
   name: 'search_design_system',
   description:
-    'Search the design system for components, component sets, variables, and styles whose names match a query, as Figma\'s search_design_system does: the document\'s own and those of its enabled libraries. Pass several queries at once as a list. Every word of a query must appear in the name (Button/Primary matches "button primary"). Insert a library component with insert_library_component and bind a variable with bind_variable.',
+    'Search the design system for components, component sets, variables, and styles whose names match a query: the document\'s own and those of its enabled libraries. Pass several queries at once as a list. Every word of a query must appear in the name (Button/Primary matches "button primary"). Insert a library component with insert_library_component and bind a variable with bind_variable.',
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     query: v.pipe(

@@ -66,7 +66,7 @@ export function boundedRasterScale(
 
 export const exportSVG = defineTool({
   name: 'export_svg',
-  description: 'Export nodes as SVG markup. Returns the SVG string.',
+  description: 'Return nodes as SVG markup, in the result. Changes nothing in the document.',
   execution: { kind: 'async', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({ ...exportInputs }),
@@ -84,7 +84,7 @@ export const exportSVG = defineTool({
 export const exportPDF = defineTool({
   name: 'export_pdf',
   description:
-    'Export nodes as a vector PDF document. Text remains selectable, paths stay sharp at any zoom. Returns base64-encoded PDF data.',
+    'Return nodes as a vector PDF document, base64-encoded in the result. Text remains selectable, paths stay sharp at any zoom. Changes nothing in the document.',
   execution: { kind: 'async', mutation: 'none' },
   output: 'file',
   exposure: { webmcp: false },
@@ -104,7 +104,7 @@ export const exportPDF = defineTool({
 export const exportImage = defineTool({
   name: 'export_image',
   description:
-    'Export nodes as a raster image (PNG, JPG, or WEBP). Returns base64-encoded image data. Use to visually verify designs.',
+    'Return nodes as a raster image (PNG, JPG, or WEBP), base64-encoded in the result, to check a design visually. Changes nothing in the document.',
   execution: { kind: 'async', mutation: 'none' },
   output: 'file',
   exposure: { webmcp: false },

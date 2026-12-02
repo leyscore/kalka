@@ -67,7 +67,7 @@ function usedVariable(graph: SceneGraph, variableId: string, nodeId: string): Us
 export const getVariableDefs = defineTool({
   name: 'get_variable_defs',
   description:
-    "Variables and styles a node or the selection uses, including its descendants, as Figma's get_variable_defs returns them. definitions maps each name to its value in the mode the layers use (colors as hex, aliases resolved); variables adds each variable's collection and its value in every mode; styles lists the shared styles with their values. With no nodeId and no selection it reads the current page.",
+    "Variables and styles a node or the selection uses, including its descendants. definitions maps each name to its value in the mode the layers use (colors as hex, aliases resolved); variables adds each variable's collection and its value in every mode; styles lists the shared styles with their values. With no nodeId and no selection it reads the current page.",
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     nodeId: v.optional(

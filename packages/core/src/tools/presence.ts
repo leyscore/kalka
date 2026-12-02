@@ -191,7 +191,7 @@ const questionSchema = v.strictObject({
       v.minLength(1),
       v.maxLength(ASK_USER_MAX_IMAGES),
       v.description(
-        'Pictures the person picks from, such as screenshots of real sites from a connected design-reference library or the photos find_references returned, passed as they came. The person may pick several, none, or send a picture of their own, which you then see.'
+        'Pictures the person picks from, such as the photos find_references returned, passed as they came. The person may pick several, none, or send a picture of their own, which you then see.'
       )
     )
   )

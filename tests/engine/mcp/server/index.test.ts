@@ -273,6 +273,15 @@ describe('MCP server', () => {
     expect(byName.get('get_jsx')?.annotations?.title).toBe('Get JSX')
   })
 
+  test('comment changes are not reads, and asking the person reaches outside', async () => {
+    const { tools } = await client.listTools()
+    const resolve = tools.find((tool) => tool.name === 'resolve_comment')?.annotations
+    // Comment replies and review states change what others see, though not the layers.
+    expect([resolve?.readOnlyHint, resolve?.destructiveHint]).toEqual([false, false])
+    // Asking the person waits on an answer the agent cannot foresee.
+    expect(tools.find((tool) => tool.name === 'ask_user')?.annotations?.openWorldHint).toBe(true)
+  })
+
   test('every tool states each hint and a title, with a name directories accept', async () => {
     // Claude's connectors directory and ChatGPT's plugins review require all of them.
     const { tools } = await client.listTools()
