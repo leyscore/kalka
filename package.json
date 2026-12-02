@@ -97,6 +97,7 @@
     "docs:build": "bun --filter @kalka/docs build",
     "docs:build:production": "bun --filter @kalka/docs build:production",
     "docs:preview": "bun --filter @kalka/docs preview",
+    "generate:mcp-catalog": "KALKA_UPDATE_MCP_CATALOG=1 bun test packages/mcp/tests/offline-catalog.test.ts",
     "generate:demo": "bun tools/generate/demo/src/cli.ts --force",
     "generate:icons": "bun tools/generate/brand/src/cli.ts generate",
     "check:icons": "bun tools/generate/brand/src/cli.ts check",

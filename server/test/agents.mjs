@@ -80,12 +80,23 @@ assert.equal(tokens.token_type, 'Bearer')
 const reused = await form('/oauth/token', { grant_type: 'authorization_code', code: new URL(again).searchParams.get('code'), client_id: client.client_id, redirect_uri: REDIRECT, code_verifier: verifier })
 assert.equal(reused.body.error, 'invalid_grant', 'a code works once')
 
-// Kalka is not connected yet: the agent gets a JSON-RPC error that says what to do.
+// Kalka is not connected yet: the server still answers discovery, so an agent or a directory
+// sees every tool, and a tool call says what to do.
+const hello = await mcp(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'scanner', version: '1' } } })
+assert.equal(hello.status, 200)
+const helloBody = JSON.parse(hello.text)
+assert.deepEqual([helloBody.id, helloBody.result.protocolVersion, helloBody.result.serverInfo.name], [6, '2025-06-18', 'kalka'])
+assert.ok(helloBody.result.instructions && helloBody.result.capabilities.tools, 'instructions and capabilities come with it')
+assert.ok(hello.headers.get('mcp-session-id'), 'a session the app answers 404 for once it connects')
+assert.equal((await mcp(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202)
 const offline = await mcp(tokens.access_token, { jsonrpc: '2.0', id: 7, method: 'tools/list' })
-assert.equal(offline.status, 503)
-const offlineBody = JSON.parse(offline.text)
-assert.equal(offlineBody.id, 7)
-assert.match(offlineBody.error.message, /Remote agents/)
+assert.equal(offline.status, 200)
+const offlineTools = JSON.parse(offline.text).result.tools
+const selection = offlineTools.find((tool) => tool.name === 'get_selection')
+assert.ok(offlineTools.length > 50 && selection?.annotations?.readOnlyHint === true, 'the tools with their annotations')
+const offlineCall = JSON.parse((await mcp(tokens.access_token, { jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'get_selection', arguments: {} } })).text)
+assert.equal(offlineCall.result.isError, true)
+assert.match(offlineCall.result.content[0].text, /Remote agents/)
 
 // The app connects with a one-use ticket and answers; long bodies travel in parts.
 const { ticket } = await call('POST', '/api/agents/relay-ticket', {}, designer.token)

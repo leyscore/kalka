@@ -5,7 +5,8 @@ import type { Env, User } from '../env'
 import { clientIp, CORS_HEADERS, directoryOf, HttpError, json, publicUrl, relayOf } from '../http'
 import { agentLimits, setting } from '../env'
 import { authorizePage } from './page'
-import { APP_OFFLINE_MESSAGE, type RelayRequest } from './relay'
+import { offlineAnswer } from './offline'
+import type { RelayRequest } from './relay'
 import { RATE_LIMIT_MESSAGE, toolCallCount, weeklyLimitMessage } from './usage'
 
 /**
@@ -235,8 +236,12 @@ async function mcp(env: Env, request: Request, origin: string): Promise<Response
   if (answer.status === 503 || answer.status === 504) {
     // Kalka was not there to take the calls: they do not count.
     if (answer.status === 503 && toolCalls > 0) await directory.refundAgentCalls(user.id, toolCalls)
-    const message = answer.status === 503 ? APP_OFFLINE_MESSAGE : 'Kalka did not answer in time.'
-    return refusal(body, answer.status, message)
+    if (answer.status === 504) return refusal(body, 504, 'Kalka did not answer in time.')
+    // Without the app the server still says what Kalka offers, so agents and directories can
+    // list the tools; a tool call answers that Kalka has to be opened.
+    const headers = { ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' }
+    if (request.method === 'DELETE') return new Response(null, { status: 204, headers })
+    return offlineAnswer(body, headers)
   }
   const out = new Headers({ ...CORS_HEADERS, 'Access-Control-Expose-Headers': MCP_EXPOSED, 'Cache-Control': 'no-store' })
   for (const name of ['content-type', 'mcp-session-id', 'mcp-protocol-version']) {
