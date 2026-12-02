@@ -309,6 +309,66 @@ export class DocumentRoom extends DurableObject<Env> {
     this.compactRequestedAt = 0
   }
 
+  /**
+   * What a peer on the server, such as a hosted agent's editor, needs to open the document: the
+   * snapshot (deflated, as editors send it) and every update since, as `srv-load` sends them,
+   * and the sequence they reach. With `after`, only the updates past it, unless a compaction has
+   * folded some of them into the snapshot since, which then comes too. `where` names the
+   * document and its directory, as a tab's ticket does, so the file list sees the peer's edits.
+   */
+  async peerState(
+    after?: number,
+    where?: { document: string; directory: string }
+  ): Promise<{ seq: number; snapshot: Uint8Array | null; updates: Uint8Array[] }> {
+    if (where) {
+      this.setMeta('document', where.document)
+      this.setMeta('directory', where.directory)
+    }
+    const full = after === undefined || after < this.numberMeta('snapshotSeq')
+    const snapshotParts = full ? this.sql.exec('SELECT data FROM snapshot ORDER BY part').toArray() : []
+    const snapshot = snapshotParts.length > 0 ? joinParts(snapshotParts.map((row) => row.data as ArrayBuffer)) : null
+    const updates: Uint8Array[] = []
+    let seq: number | null = null
+    let parts: ArrayBuffer[] = []
+    const rows = this.sql.exec('SELECT seq, part, data FROM log WHERE seq > ? ORDER BY seq, part', full ? 0 : after)
+    for (const row of rows) {
+      if (seq !== null && row.seq !== seq) {
+        updates.push(joinParts(parts))
+        parts = []
+      }
+      seq = Number(row.seq)
+      parts.push(row.data as ArrayBuffer)
+    }
+    if (seq !== null) updates.push(joinParts(parts))
+    return { seq: this.numberMeta('nextSeq'), snapshot, updates }
+  }
+
+  /**
+   * An edit from a peer on the server: relayed to everyone in the room under `peerId` and stored,
+   * as an editor's `yjs-update` is. The caller has checked that its member may edit. Returns the
+   * sequence the document reaches with it.
+   */
+  async peerUpdate(update: Uint8Array, peerId: string): Promise<number> {
+    const out = encodeAction(YJS_UPDATE, peerId, update)
+    for (const { ws } of this.sockets()) ws.send(out)
+    this.store(update)
+    return this.numberMeta('nextSeq')
+  }
+
+  /**
+   * The whole document from a peer on the server, deflated, as it stood at `seq`: it replaces the
+   * snapshot and the updates up to there, as an editor's `srv-snap` does. Lets a document that
+   * only agents edit stay compact.
+   */
+  async peerSnapshot(seq: number, snapshot: Uint8Array): Promise<void> {
+    this.takeSnapshot(encodeU32(seq, snapshot))
+  }
+
+  /** Whether the log is long enough that a peer on the server should send a snapshot. */
+  async peerShouldCompact(): Promise<boolean> {
+    return this.numberMeta('logCount') > COMPACT_AFTER_UPDATES || this.numberMeta('logBytes') > COMPACT_AFTER_BYTES
+  }
+
   private leave(ws: WebSocket): void {
     const info = ws.deserializeAttachment() as Attachment | null
     if (!info) return

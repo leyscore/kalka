@@ -6,3 +6,5 @@ src/ee/module.ts
 data/
 src/ee/ee.js
 src/console/bundle.ts
+src/agents/hosted/module.ts
+src/agents/hosted/engine.js

@@ -15,3 +15,8 @@ export function roomName(tenant: string | undefined, documentId: string): string
 export function relayName(tenant: string | undefined, userId: string): string {
   return tenant ? `${tenant}:relay:${userId}` : `relay:${userId}`
 }
+
+/** A document as remote agents edit it, beside its room. */
+export function editorName(tenant: string | undefined, documentId: string): string {
+  return `${roomName(tenant, documentId)}:agents`
+}

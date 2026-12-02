@@ -12,13 +12,14 @@
     "bundle": "npm run gen && wrangler deploy --dry-run --outdir dist && node scripts/workerd-config.mjs",
     "workerd": "npm run bundle && node scripts/run-workerd.mjs",
     "typecheck": "npm run gen && tsc --noEmit",
-    "test": "node test/limits.mjs && node test/e2e.mjs && node test/dav.mjs && node test/people.mjs && node test/access.mjs && node test/link-role.mjs && node test/branches.mjs && node test/versions.mjs && node test/comments.mjs && node test/notifications.mjs && node test/trash.mjs && node test/agents.mjs",
+    "test": "node test/limits.mjs && node test/e2e.mjs && node test/dav.mjs && node test/people.mjs && node test/access.mjs && node test/link-role.mjs && node test/branches.mjs && node test/versions.mjs && node test/comments.mjs && node test/notifications.mjs && node test/trash.mjs && node test/agents.mjs && node test/hosted-agents.mjs",
     "test:unit": "node test/limits.mjs",
     "test:proxy": "node test/proxy.mjs",
     "test:sso": "node test/sso.mjs",
-    "gen": "node scripts/embed-console.mjs && node scripts/fetch-ee.mjs"
+    "gen": "node scripts/embed-console.mjs && node scripts/fetch-ee.mjs && node scripts/embed-hosted.mjs"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "2.0.1",
     "fflate": "0.8.3",
     "valibot": "1.5.0"
   },

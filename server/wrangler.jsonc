@@ -9,11 +9,13 @@
     "bindings": [
       { "name": "DIRECTORY", "class_name": "Directory" },
       { "name": "ROOMS", "class_name": "DocumentRoom" },
-      { "name": "AGENTS", "class_name": "AgentRelay" }
+      { "name": "AGENTS", "class_name": "AgentRelay" },
+      { "name": "AGENT_EDITORS", "class_name": "AgentEditor" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Directory", "DocumentRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["AgentRelay"] }
+    { "tag": "v2", "new_sqlite_classes": ["AgentRelay"] },
+    { "tag": "v3", "new_sqlite_classes": ["AgentEditor"] }
   ]
 }
