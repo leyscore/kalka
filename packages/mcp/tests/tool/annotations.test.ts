@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { toolAnnotations } from '../../src/tool/annotations'
 
-const exportSVG = { name: 'export_svg', effect: 'read', capabilities: [] } as const
+const exportSVG = { name: 'export_svg', effect: 'read' as const, capabilities: [] }
 
 test('an export is a read until the server can write its result to a file', () => {
   expect(toolAnnotations(exportSVG).readOnlyHint).toBe(true)
