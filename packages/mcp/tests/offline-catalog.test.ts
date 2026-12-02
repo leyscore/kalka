@@ -42,7 +42,8 @@ async function liveCatalog() {
   try {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${handle.httpPort}/mcp`), {
-        requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } }
+        // The catalog stands in for the app as a remote agent sees it.
+        requestInit: { headers: { Authorization: `Bearer ${TOKEN}`, 'x-kalka-remote': '1' } }
       })
     )
     const capabilities = client.getServerCapabilities() ?? {}
@@ -73,5 +74,7 @@ describe('offline MCP catalog', () => {
     // A release changes the version alone; the copy stays valid until the tools change.
     expect(omit(parsed.output, ['serverInfo'])).toEqual(omit(live, ['serverInfo']))
     expect(live.tools.length).toBeGreaterThan(0)
+    // Remote agents are not offered a tool that runs any script.
+    expect(live.tools.map((tool) => tool.name)).not.toContain('use_figma')
   })
 })

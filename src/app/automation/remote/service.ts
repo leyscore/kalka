@@ -2,7 +2,7 @@ import { useLocalStorage } from '@vueuse/core'
 import { fromUint8Array } from 'js-base64'
 import { reactive, ref, watch } from 'vue'
 
-import { IS_TAURI } from '@kalka/core/constants'
+import { IS_TAURI, MCP_REMOTE_HEADER } from '@kalka/core/constants'
 
 import { getAutomationAuthToken, getMCPServerURL } from '@/app/automation/mcp/spawn'
 import { followMCPWindowTarget } from '@/app/automation/mcp/window-target'
@@ -40,7 +40,8 @@ function localOrigin(): string {
 /** Replays one agent request on the local MCP server, as a client on this computer would. */
 export async function forwardToLocalMCP(request: RelayRequest): Promise<RelayResponse> {
   const token = await getAutomationAuthToken()
-  const headers: Record<string, string> = { ...request.headers }
+  // Marked as remote so the local server lists only the tools meant for agents elsewhere.
+  const headers: Record<string, string> = { ...request.headers, [MCP_REMOTE_HEADER]: '1' }
   if (token) headers.authorization = `Bearer ${token}`
   const response = await fetch(`${localOrigin()}${request.path}`, {
     method: request.method,
