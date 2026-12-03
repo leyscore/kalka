@@ -90,7 +90,7 @@
   "clientInstallExtension": "Zainstaluj rozszerzenie",
   "clientExtensionHint": "{client} otworzył rozszerzenie Kalka. Potwierdź tam instalację.",
   "clientFileFallback": "Polecenie {client} nie powiodło się, więc Kalka zmieniła {file} bezpośrednio.",
-  "clientFailureBridgeMissing": "{bridge} nie jest zainstalowany. Zainstaluj @kalka/mcp globalnie i połącz ponownie.",
+  "clientFailureBridgeMissing": "{bridge} nie jest zainstalowany. Zainstaluj kalka-mcp globalnie i połącz ponownie.",
   "clientFailureConfigInvalid": "Konfiguracja {client} w {file} nie jest poprawnym plikiem {syntax}. Popraw ją i połącz ponownie.",
   "clientFailureConfigUnusable": "Konfiguracja {client} w {file} nie może przyjąć wpisu Kalka. Popraw ją i połącz ponownie.",
   "clientFailureConfigUnwritable": "Kalka nie mogła zapisać konfiguracji {client} w {file}.",

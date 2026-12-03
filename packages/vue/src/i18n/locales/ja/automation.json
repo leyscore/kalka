@@ -90,7 +90,7 @@
   "clientInstallExtension": "拡張機能をインストール",
   "clientExtensionHint": "{client} で Kalka 拡張機能を開きました。そちらでインストールを確定してください。",
   "clientFileFallback": "{client} のコマンドが失敗したため、Kalka が {file} を直接編集しました。",
-  "clientFailureBridgeMissing": "{bridge} がインストールされていません。@kalka/mcp をグローバルにインストールしてから、もう一度接続してください。",
+  "clientFailureBridgeMissing": "{bridge} がインストールされていません。kalka-mcp をグローバルにインストールしてから、もう一度接続してください。",
   "clientFailureConfigInvalid": "{file} にある {client} の設定は有効な {syntax} ではありません。修正してから、もう一度接続してください。",
   "clientFailureConfigUnusable": "{file} にある {client} の設定に Kalka のエントリを追加できません。修正してから、もう一度接続してください。",
   "clientFailureConfigUnwritable": "Kalka は {file} にある {client} の設定を書き込めませんでした。",
