@@ -18,11 +18,13 @@ import {
   type RelayResponse
 } from './protocol'
 import { createRemoteRelay, RelaySignedOutError, type RemoteRelayStatus } from './relay'
+import { isSignIn, type SignedInAs } from './sign-in'
 
 /**
  * Remote agents: AI agents that run elsewhere (a cloud VM, a hosted assistant) use this Kalka
- * through the Kalka server it is signed in to. Off by default; the desktop app only, since the
- * local MCP server runs there.
+ * through the Kalka server it is signed in to. Signing in to a server turns them on; the person
+ * can turn them off in Settings, and that choice holds until the next sign-in. The desktop app
+ * only, since the local MCP server runs there.
  */
 
 const ENABLED_STORAGE_KEY = 'kalka:mcp:remote-agents'
@@ -111,6 +113,16 @@ export function startRemoteAgents(): void {
   followMCPWindowTarget((target) => {
     isTarget.value = target
   })
+  // Not immediate: the account already stored at startup keeps the choice made before.
+  watch(
+    (): SignedInAs | null => {
+      const account = serverAccount.value
+      return account ? { url: account.url, userId: account.user.id } : null
+    },
+    (next, previous) => {
+      if (isSignIn(previous, next)) remoteAgentsEnabled.value = true
+    }
+  )
   watch(
     () =>
       [
