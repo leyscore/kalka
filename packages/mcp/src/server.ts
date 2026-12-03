@@ -50,8 +50,8 @@ async function resolveMCPInstallCommand(): Promise<string> {
       })
     )?.agent ??
     'npm'
-  const resolved = resolveCommand(agent, 'global', [`@kalka/mcp@${MCP_VERSION}`])
-  if (!resolved) return `npm install -g @kalka/mcp@${MCP_VERSION}`
+  const resolved = resolveCommand(agent, 'global', [`kalka-mcp@${MCP_VERSION}`])
+  if (!resolved) return `npm install -g kalka-mcp@${MCP_VERSION}`
   return [resolved.command, ...resolved.args].join(' ')
 }
 

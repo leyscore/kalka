@@ -90,7 +90,7 @@
   "clientInstallExtension": "Установить расширение",
   "clientExtensionHint": "{client} открыл расширение Kalka. Подтвердите установку там.",
   "clientFileFallback": "Команда {client} завершилась с ошибкой, поэтому Kalka изменила {file} напрямую.",
-  "clientFailureBridgeMissing": "{bridge} не установлен. Установите @kalka/mcp глобально и подключитесь снова.",
+  "clientFailureBridgeMissing": "{bridge} не установлен. Установите kalka-mcp глобально и подключитесь снова.",
   "clientFailureConfigInvalid": "Конфигурация {client} в {file} не является корректным {syntax}. Исправьте её и подключитесь снова.",
   "clientFailureConfigUnusable": "В конфигурацию {client} в {file} нельзя добавить запись Kalka. Исправьте её и подключитесь снова.",
   "clientFailureConfigUnwritable": "Kalka не удалось записать конфигурацию {client} в {file}.",

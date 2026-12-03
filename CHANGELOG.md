@@ -4,7 +4,7 @@
 
 ### Added
 
-- Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open.
+- Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open. Settings and the MCP server's own install hint name `kalka-mcp` when the stdio bridge is missing.
 - Kalka is a Claude plugin: `plugins/kalka` bundles the Kalka skill with the local `kalka-mcp` server, for Claude Code and Claude Cowork, ready for Claude's plugin directory. The skill moved from `skills/kalka` to `plugins/kalka/skills/kalka`.
 - Kalka AI on Kalka Cloud: in the app a Cloud serves, the agent's panel offers Kalka AI first, Claude with no key to paste, paid with the workspace's AI credits. The plan page shows the month's credits, the credits bought on top, and lets owners and admins buy 1,000 more for $10.
 

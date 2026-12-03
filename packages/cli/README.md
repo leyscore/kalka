@@ -8,7 +8,7 @@ kalka --help
 kalka eval design.fig -c "return figma.currentPage.children.length"
 ```
 
-Inspection commands support `--json` for automation. The MCP server ships separately as `@kalka/mcp`.
+Inspection commands support `--json` for automation. The MCP server ships separately as `kalka-mcp`.
 
 - CLI reference: https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/cli/inspecting.md
 - Scripting with the Plugin API: https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/cli/scripting.md

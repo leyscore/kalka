@@ -90,7 +90,7 @@
   "clientInstallExtension": "Installa estensione",
   "clientExtensionHint": "{client} ha aperto l’estensione di Kalka. Conferma lì l’installazione.",
   "clientFileFallback": "Il comando di {client} non è riuscito, quindi Kalka ha modificato direttamente {file}.",
-  "clientFailureBridgeMissing": "{bridge} non è installato. Installa @kalka/mcp globalmente, poi connetti di nuovo.",
+  "clientFailureBridgeMissing": "{bridge} non è installato. Installa kalka-mcp globalmente, poi connetti di nuovo.",
   "clientFailureConfigInvalid": "La configurazione di {client} in {file} non è {syntax} valido. Correggila, poi connetti di nuovo.",
   "clientFailureConfigUnusable": "La configurazione di {client} in {file} non può contenere la voce di Kalka. Correggila, poi connetti di nuovo.",
   "clientFailureConfigUnwritable": "Kalka non è riuscito a scrivere la configurazione di {client} in {file}.",

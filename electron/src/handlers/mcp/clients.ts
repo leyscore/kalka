@@ -30,7 +30,7 @@ import {
 
 export { isMCPClientID } from './config/clients'
 
-/** The stdio bridge of a global `@kalka/mcp` install, for builds without the bundled one. */
+/** The stdio bridge of a global `kalka-mcp` install, for builds without the bundled one. */
 const GLOBAL_MCP_BRIDGE = 'kalka-mcp'
 
 type Locate = (command: string) => Promise<string | null>

@@ -58,7 +58,7 @@ export const automationMessageDefaults = {
   clientExtensionHint: params('{client} opened the Kalka extension. Confirm the install there.'),
   clientFileFallback: params('The {client} command failed, so Kalka edited {file} directly.'),
   clientFailureBridgeMissing: params(
-    '{bridge} is not installed. Install @kalka/mcp globally, then connect again.'
+    '{bridge} is not installed. Install kalka-mcp globally, then connect again.'
   ),
   clientFailureConfigInvalid: params(
     "{client}'s configuration at {file} is not valid {syntax}. Fix it, then connect again."

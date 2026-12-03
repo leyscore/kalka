@@ -90,7 +90,7 @@
   "clientInstallExtension": "安装扩展",
   "clientExtensionHint": "{client} 已打开 Kalka 扩展。请在那里确认安装。",
   "clientFileFallback": "{client} 命令失败，Kalka 已直接编辑 {file}。",
-  "clientFailureBridgeMissing": "未安装 {bridge}。请全局安装 @kalka/mcp，然后重新连接。",
+  "clientFailureBridgeMissing": "未安装 {bridge}。请全局安装 kalka-mcp，然后重新连接。",
   "clientFailureConfigInvalid": "{client} 位于 {file} 的配置不是有效的 {syntax}。请修复后重新连接。",
   "clientFailureConfigUnusable": "{client} 位于 {file} 的配置无法容纳 Kalka 的条目。请修复后重新连接。",
   "clientFailureConfigUnwritable": "Kalka 无法写入 {client} 位于 {file} 的配置。",
