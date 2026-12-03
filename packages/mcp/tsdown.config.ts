@@ -7,7 +7,8 @@ export default defineConfig({
     stdio: './src/stdio.ts',
     transport: './src/transport/paths.ts',
     discovery: './src/transport/discovery.ts',
-    tools: './src/tool/index.ts'
+    tools: './src/tool/index.ts',
+    hosted: './src/hosted/index.ts'
   },
   platform: 'node',
   format: ['esm'],
