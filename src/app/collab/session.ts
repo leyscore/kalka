@@ -4,6 +4,7 @@ import { IndexeddbPersistence } from 'y-indexeddb'
 import * as awarenessProtocol from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
+import { readRoomName, readRoot, TREE_FORMAT, writeRoomName, type YNodes } from '@kalka/core/collab'
 import type { SceneGraph } from '@kalka/scene-graph'
 import { collaborationMessages } from '@kalka/vue'
 
@@ -24,13 +25,6 @@ import {
 } from '@/app/collab/server/documents'
 import { bindServerPeer } from '@/app/collab/server/peer'
 import { replaceDocumentContent } from '@/app/collab/server/version'
-import {
-  readRoomName,
-  readRoot,
-  TREE_FORMAT,
-  writeRoomName,
-  type YNodes
-} from '@/app/collab/shared-tree/fields'
 import type { JoinCollabRoom } from '@/app/collab/transport'
 import { isServerTransport, type ServerRole } from '@/app/collab/transport/server'
 import type { RemotePeer } from '@/app/collab/types'

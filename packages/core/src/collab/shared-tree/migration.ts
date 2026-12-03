@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 
 import { siblingOrderKeys } from '@kalka/scene-graph/order-keys'
 
-import { topEdge } from '@/app/collab/tree/entries'
+import { topEdge } from '#core/collab/tree/entries'
 
 import {
   claimRoot,

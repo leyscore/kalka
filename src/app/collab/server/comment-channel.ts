@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 import * as v from 'valibot'
 
+import type { YNodes } from '@kalka/core/collab'
 import { commentThreadsSchema, documentComments, type CommentThread } from '@kalka/scene-graph'
 
 import {
@@ -10,7 +11,6 @@ import {
   encodeCommentOps,
   type CommentOp
 } from '@/app/collab/server/comment-ops'
-import type { YNodes } from '@/app/collab/shared-tree/fields'
 import type { ServerRoomTransport } from '@/app/collab/transport/server'
 import {
   SERVER_COMMENT,

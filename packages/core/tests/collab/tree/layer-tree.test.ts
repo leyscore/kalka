@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { create as createPRNG, oneOf, real53 } from 'lib0/prng'
 
-import type { ParentEntries } from '@/app/collab/tree/entries'
-import { LayerTree } from '@/app/collab/tree/layer-tree'
+import type { ParentEntries } from '#core/collab/tree/entries'
+import { LayerTree } from '#core/collab/tree/layer-tree'
 
 const ROOT = 'root'
 const PAGE = 'page'

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import * as Y from 'yjs'
 
-import { claimRoot, readRoot } from '@/app/collab/shared-tree/fields'
+import { claimRoot, readRoot } from '#core/collab/shared-tree/fields'
 
 function meta(): Y.Map<unknown> {
   return new Y.Doc().getMap('meta')
