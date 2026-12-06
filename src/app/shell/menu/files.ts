@@ -22,6 +22,7 @@ import {
   listFolderFiles,
   readKalkaFolderAsFile
 } from '@/app/document/io/kalka-folder'
+import { inlineWebPage, isWebPageResponse, webPageFileName } from '@/app/document/io/web-page'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -29,6 +30,7 @@ import { toast } from '@/app/shell/ui'
 import { getTabsSnapshot, openFileInNewTab, switchTab } from '@/app/tabs'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import { isTauri } from '@/app/tauri/env'
+import { tauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER } from '@/constants'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
@@ -89,7 +91,6 @@ if (IS_BROWSER && 'window' in globalThis) {
   })
 }
 
-/** Fetches a document over HTTP and opens it in a new tab. Browser builds only. */
 /** A link the browser could not read: the site refuses other sites, or cannot be reached. */
 export class RemoteFileUnreachableError extends Error {
   constructor(url: URL, cause: TypeError) {
@@ -109,6 +110,22 @@ export class RemoteFileStatusError extends Error {
   }
 }
 
+/**
+ * How a link is read: the desktop app asks its main process, which no site's cross-origin rules
+ * stop; a browser can read only what the site lets other sites read.
+ */
+function remoteFetch(input: URL, init?: RequestInit): Promise<Response> {
+  if (isTauri()) return tauriFetch(input, init, MAX_REMOTE_DOCUMENT_BYTES, REMOTE_FETCH_TIMEOUT_MS)
+  return fetch(input, init)
+}
+
+/** How long the desktop app waits for a link to answer in full. */
+const REMOTE_FETCH_TIMEOUT_MS = 60_000
+
+/**
+ * Fetches a document over HTTP and opens it in a new tab: a `.fig`, `.pen` or `.html` file, or a
+ * web page, which imports as layers with the stylesheets it links (`@/app/document/io/web-page`).
+ */
 export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Promise<void> {
   // The cap needs a controller of its own, so a caller's signal is combined with it
   // rather than replaced: dropping it would leave the caller unable to cancel.
@@ -116,7 +133,7 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   const signal = init?.signal
     ? AbortSignal.any([init.signal, controller.signal])
     : controller.signal
-  const response = await fetch(url, { ...init, signal }).catch((error: unknown) => {
+  const response = await remoteFetch(url, { ...init, signal }).catch((error: unknown) => {
     // The browser says only "Failed to fetch" for a site that refuses the read or cannot be reached.
     if (error instanceof TypeError) throw new RemoteFileUnreachableError(url, error)
     throw error
@@ -128,10 +145,21 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   if (bytes.byteLength === 0) {
     throw new Error('Failed to fetch file: the response carried no body')
   }
-  const name = url.pathname.split('/').pop() ?? 'file.fig'
+  // A redirect may have moved the page: its own addresses are relative to where it ended up.
+  const finalURL = response.url ? new URL(response.url) : url
+  const name = decodeURIComponent(url.pathname.split('/').pop() ?? '')
+  // On the desktop the link is no path to save to, so the tab keeps none.
+  const sourcePath = isTauri() ? undefined : url.href
+  if (isWebPageResponse(finalURL, response.headers.get('content-type'), name)) {
+    const html = new TextDecoder().decode(bytes)
+    const page = await inlineWebPage(html, finalURL, remoteFetch, signal)
+    const file = new File([page], webPageFileName(finalURL), { type: 'text/html' })
+    await openFileInNewTab(file, undefined, sourcePath)
+    return
+  }
   assertSupportedDesignFile(name)
   const file = new File([bytes], name, { type: 'application/octet-stream' })
-  await openFileInNewTab(file, undefined, url.href)
+  await openFileInNewTab(file, undefined, sourcePath)
 }
 
 function isSupportedDesignFile(fileName: string): boolean {

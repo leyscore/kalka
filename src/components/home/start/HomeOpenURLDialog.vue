@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { IS_TAURI } from '@/constants'
 
 const open = defineModel<boolean>('open', { default: false })
 const { welcome, common } = useI18n()
@@ -29,7 +30,9 @@ watch(text, () => {
 function describeFailure(failure: unknown): string {
   if (failure instanceof RemoteFileStatusError)
     return welcome.value.openURLStatus({ status: String(failure.status) })
-  if (failure instanceof RemoteFileUnreachableError) return welcome.value.openURLUnreachable
+  // The desktop app reads any page, so there the link itself could not be reached.
+  if (failure instanceof RemoteFileUnreachableError)
+    return IS_TAURI ? welcome.value.openURLUnreachableDesktop : welcome.value.openURLUnreachable
   return failure instanceof Error ? failure.message : String(failure)
 }
 
