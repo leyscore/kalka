@@ -103,6 +103,7 @@
 <p align="center">Kalka ships its own MCP server. Your coding agent writes HTML onto the canvas as editable layers,<br />checks its work with screenshots, and reads what you changed by hand before its next edit.</p>
 
 - **One click to connect.** Settings → MCP connects Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Codex, Gemini CLI, Antigravity, Kiro, Zed, LM Studio or opencode, or copies the configuration for any other client.
+- **Listed on Glama.** [Kalka's MCP server on Glama](https://glama.ai/mcp/servers/leyscore/kalka) lists every tool with its description and quality score.
 - **Tools agents already understand.** They start with `get_selection` or `get_page_tree`, build with `write_html`, adjust with `update_styles`, and check with `get_screenshot`.
 - **Real content, not placeholders.** The server asks agents to bring in specs, docs or data from the other servers the client has connected.
 - **Design skills built in.** Seven skills steer agents away from generic, AI-looking pages: `/direction`, `/landing-page`, `/copy`, `/critique`, `/responsive`, `/polish` and `/anti-slop`. Add your own, and give each project its rules and reference documents.
