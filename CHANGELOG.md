@@ -16,6 +16,10 @@
 - While the desktop app is closed, a Kalka server's remote MCP still answers an agent's connection and lists Kalka's tools, so agents and agent directories can see what Kalka offers; a tool call then answers that Kalka has to be opened with Remote agents on, instead of the whole connection failing. Remote agents are no longer offered `use_figma`, which runs any script; agents on your computer keep it.
 - Signing in to a Kalka server in the desktop app turns on Remote agents, so an agent you allow can reach Kalka without a trip to Settings › MCP; if you turn them off there, they stay off until you sign in again.
 
+### Fixed
+
+- The web app no longer looks for a local MCP server, which it never connects to, so Chrome no longer asks visitors to allow access to devices on their network.
+
 ## 0.2.0-rc.2 — 2026-11-30
 
 ### Added

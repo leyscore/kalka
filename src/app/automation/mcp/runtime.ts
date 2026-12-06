@@ -297,9 +297,12 @@ function connectBridge(getStore: () => EditorStore, authToken: string | null): (
   }
 }
 
+/** Only the desktop app and the development server connect a page to the MCP server. */
+const canConnectBridge = () => import.meta.env.DEV || isTauri()
+
 const appMCPRuntime = createMCPRuntimeService({
   connect: connectBridge,
-  canConnect: () => import.meta.env.DEV || isTauri(),
+  canConnect: canConnectBridge,
   readHealth: readAutomationHealth,
   setToolDescriptors: setMCPToolDescriptors,
   spawn: spawnMCPIfNeeded,
@@ -311,8 +314,13 @@ export const mcpRuntime = appMCPRuntime.state
 export const refreshMCPRuntime = appMCPRuntime.refresh
 export const restartMCPRuntime = () => appMCPRuntime.restart()
 export const startMCPRuntime = (getStore: () => EditorStore) => appMCPRuntime.start(getStore)
-/** Starts the server when the app is next idle; see `whenIdle`. */
+/**
+ * Starts the server when the app is next idle; see `whenIdle`. A hosted web app never connects to
+ * one, so it does not look for one either: Chrome asks the person before a site may reach
+ * `127.0.0.1`, which would greet every visitor of the web app with a permission prompt.
+ */
 export const scheduleMCPRuntime = (getStore: () => EditorStore) => {
+  if (!canConnectBridge()) return
   followMCPWindowTarget((isTarget) => void appMCPRuntime.setBridgeTarget(isTarget))
   appMCPRuntime.schedule(getStore, (task) => whenIdle(task, MCP_START_IDLE_TIMEOUT_MS))
 }
