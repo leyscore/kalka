@@ -331,6 +331,8 @@ ja:welcome.learnCodeHint
 ja:welcome.openFile
 ja:welcome.openURL
 ja:welcome.openURLHint
+ja:welcome.openURLNotPage
+ja:welcome.openURLUnreachable
 ja:welcome.pasteHTML
 ja:welcome.pasteHTMLHint
 ja:welcome.presetLaptop
@@ -680,6 +682,8 @@ zh-cn:welcome.learnCodeHint
 zh-cn:welcome.openFile
 zh-cn:welcome.openURL
 zh-cn:welcome.openURLHint
+zh-cn:welcome.openURLNotPage
+zh-cn:welcome.openURLUnreachable
 zh-cn:welcome.pasteHTML
 zh-cn:welcome.pasteHTMLHint
 zh-cn:welcome.privacy
