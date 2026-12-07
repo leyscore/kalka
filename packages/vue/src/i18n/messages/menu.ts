@@ -71,6 +71,7 @@ export const menuMessageDefaults = {
   toggleUI: 'Toggle UI',
   mainMenu: 'Main menu',
   togglePreview: 'Preview',
+  previewWindow: 'Preview in New Window',
 
   bold: 'Bold',
   italic: 'Italic',

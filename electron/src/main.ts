@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 import { app, BrowserWindow, protocol, session, shell, type WebContents } from 'electron'
 
+import { CONTENT_SECURITY_POLICY, SANDBOX_CONTENT_SECURITY_POLICY, SANDBOX_PATH } from './csp'
 import {
   frontEditor,
   handleLink,
@@ -16,13 +17,8 @@ import {
   track,
   trackTitleBar
 } from './handlers'
-import {
-  CONTENT_SECURITY_POLICY,
-  SANDBOX_CONTENT_SECURITY_POLICY,
-  SANDBOX_PATH
-} from './csp'
 import { installIPC } from './ipc'
-import { APP_ORIGIN, APP_SCHEME, isAppURL, isTrustedSender } from './origin'
+import { APP_ORIGIN, APP_SCHEME, isAppURL, isPreviewWindowRequest, isTrustedSender } from './origin'
 
 app.setName('Kalka')
 
@@ -95,8 +91,8 @@ function pageURL(path: string): string {
 }
 
 /**
- * No window of the app navigates away from it or opens another window: web links open in the
- * system browser instead. Every web contents gets this, the Software Update window and any later
+ * No window of the app navigates away from it or opens another window, except the editor's empty
+ * presentation window: web links open in the system browser instead. Every web contents gets this, the Software Update window and any later
  * one as much as the editor, since they all carry the preload.
  */
 function lockDown(contents: WebContents): void {
@@ -105,8 +101,18 @@ function lockDown(contents: WebContents): void {
     event.preventDefault()
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
   })
-  contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+  contents.setWindowOpenHandler((details) => {
+    if (isPreviewWindowRequest(details))
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          title: 'Kalka',
+          icon: ICON,
+          backgroundColor: '#121214',
+          autoHideMenuBar: true
+        }
+      }
+    if (/^https?:\/\//.test(details.url)) void shell.openExternal(details.url)
     return { action: 'deny' }
   })
 }
@@ -156,9 +162,7 @@ function createWindow(label: string): BrowserWindow {
 
 /** Documents a launch names: design files, `.kalka` archives and Kalka folders. */
 const designFiles = (args: string[]) =>
-  args.filter(
-    (arg) => /\.(fig|pen|kalka)$/i.test(arg) || existsSync(join(arg, 'project.json'))
-  )
+  args.filter((arg) => /\.(fig|pen|kalka)$/i.test(arg) || existsSync(join(arg, 'project.json')))
 const links = (args: string[]) => args.filter((arg) => arg.startsWith(`${LINK_SCHEME}://`))
 
 if (!app.requestSingleInstanceLock()) {
@@ -200,8 +204,9 @@ if (!app.requestSingleInstanceLock()) {
     if (!app.isPackaged) app.dock?.setIcon(ICON)
     grantPermissions()
     serveApp()
-    installIPC((contents) => BrowserWindow.fromWebContents(contents), (frame) =>
-      isTrustedSender(frame, DEV_URL)
+    installIPC(
+      (contents) => BrowserWindow.fromWebContents(contents),
+      (frame) => isTrustedSender(frame, DEV_URL)
     )
     registerHandlers({ createWindow, pageURL, preload: PRELOAD })
     openEditorWindow()

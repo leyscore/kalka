@@ -22,11 +22,21 @@ import { usePresentTriggers } from './triggers'
  * The layers are live DOM, so controls run and the browser lays out each screen; interactions
  * run through Core's presentation steps and play as Web Animations.
  */
-const { pageId, startId, revision } = defineProps<{
+const {
+  pageId,
+  startId,
+  revision,
+  view = window
+} = defineProps<{
   pageId: string
   startId: string
   /** Changing it restarts the presentation, as Figma's Restart. */
   revision: number
+  /**
+   * The window it is drawn in, when not the editor's own: a presentation in a window of its own
+   * hears that window's keys and measures, animates and settles by its frames.
+   */
+  view?: Window
 }>()
 const editor = useEditor()
 
@@ -40,7 +50,8 @@ const stage = usePresentStage({
   pageId: () => pageId,
   screenRootId: () => screen.value.rootId,
   viewport,
-  scaler
+  scaler,
+  view
 })
 const { background, box, hasDevice, body, scale, device } = stage
 
@@ -57,7 +68,8 @@ const { apply, queue } = usePresentPlayback({
   stage,
   scroller,
   viewport,
-  onVariant: rearmVariant
+  onVariant: rearmVariant,
+  view
 })
 
 /** A click that runs nothing flashes where the layers that do something are. */
@@ -71,7 +83,8 @@ const triggers = usePresentTriggers({
   queue,
   later: timers.later,
   onMiss: () => flash(screens.shownFrameViews()),
-  scale: () => scale.value
+  scale: () => scale.value,
+  view
 })
 const { onPointerMove, onPointerLeave, onPointerDown, onClick, onOutside, onMedia } = triggers
 
@@ -79,7 +92,7 @@ const { onPointerMove, onPointerLeave, onPointerDown, onClick, onOutside, onMedi
 
 let unscroll: (() => void)[] = []
 async function arrange() {
-  await settled()
+  await settled(view)
   for (const stop of unscroll) stop()
   unscroll = []
   for (const key of screens.shownKeys()) {

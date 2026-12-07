@@ -187,6 +187,7 @@ export function useAppMenu() {
     'toggle-ui': 'toggleUI',
     'reset-panel-widths': 'resetPanelWidths',
     'toggle-preview': 'togglePreview',
+    'preview-window': 'previewWindow',
     theme: 'theme',
     'theme-light': 'themeLight',
     'theme-dark': 'themeDark',

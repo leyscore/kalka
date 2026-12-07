@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isAppURL, isTrustedSender } from '../src/origin'
+import { isAppURL, isPreviewWindowRequest, isTrustedSender } from '../src/origin'
 
 const DEV = 'http://localhost:1420'
 
@@ -37,5 +37,18 @@ describe('native calls', () => {
       isTrustedSender({ url: 'kalka-app://app/sandbox/design-jsx.html', parent: {} }, undefined)
     ).toBe(false)
     expect(isTrustedSender(null, undefined)).toBe(false)
+  })
+})
+
+describe('the presentation window', () => {
+  test('is the one window a page may open: empty, under its own name', () => {
+    expect(isPreviewWindowRequest({ url: 'about:blank', frameName: 'kalka-preview' })).toBe(true)
+    expect(isPreviewWindowRequest({ url: 'about:blank', frameName: '' })).toBe(false)
+    expect(
+      isPreviewWindowRequest({ url: 'https://example.com/', frameName: 'kalka-preview' })
+    ).toBe(false)
+    expect(isPreviewWindowRequest({ url: 'kalka-app://app/', frameName: 'kalka-preview' })).toBe(
+      false
+    )
   })
 })

@@ -100,6 +100,7 @@
   "exportSelectionAsSVG": "選択範囲を SVG としてエクスポート",
   "exportSelectionAsPPTX": "選択範囲を PPTX としてエクスポート",
   "exportSelectionAsFig": "選択範囲を .fig としてエクスポート",
+  "previewWindow": "新しいウィンドウでプレビュー",
   "togglePreview": "プレビュー",
   "selectAllWithSame": "同じ属性をすべて選択",
   "bulletedList": "箇条書きリスト",

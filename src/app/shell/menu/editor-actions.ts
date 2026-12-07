@@ -8,6 +8,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { placeImage } from '@/app/editor/clipboard/place-image'
 import { rasterizeSelection } from '@/app/editor/selection/rasterize'
 import { toggleSelectionThumbnail } from '@/app/editor/selection/thumbnail'
+import { presentInWindow } from '@/app/prototype/preview-window'
 import {
   setDesignIssuesOnCanvas,
   setEditingPreference,
@@ -128,6 +129,7 @@ export function createSharedEditorMenuActions(
       store.state.showUI = !store.state.showUI
     },
     'toggle-preview': () => store.togglePlay(),
+    'preview-window': () => presentInWindow(store),
     'collapse-layers': () => store.collapseLayers(),
     'rasterize-selection': () => void rasterizeSelection(store),
     'set-thumbnail': () => toggleSelectionThumbnail(store),

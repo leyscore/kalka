@@ -100,6 +100,7 @@
   "exportSelectionAsSVG": "Eksportuj zaznaczenie jako SVG",
   "exportSelectionAsPPTX": "Eksportuj zaznaczenie jako PPTX",
   "exportSelectionAsFig": "Eksportuj zaznaczenie jako .fig",
+  "previewWindow": "Podgląd w nowym oknie",
   "togglePreview": "Podgląd",
   "selectAllWithSame": "Zaznacz wszystko z tym samym",
   "bulletedList": "Lista punktowana",

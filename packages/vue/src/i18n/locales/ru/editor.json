@@ -5,5 +5,9 @@
   "previewing": "Просмотр",
   "resetPreview": "Сбросить",
   "leavePreview": "Выйти из просмотра ({shortcut})",
-  "startPreview": "Просмотр ({shortcut})"
+  "startPreview": "Просмотр ({shortcut})",
+  "openPreviewWindow": "Открыть в новом окне",
+  "startPreviewWindow": "Просмотр в новом окне",
+  "previewWindowBlocked": "Браузер заблокировал окно просмотра. Разрешите всплывающие окна для этого сайта и попробуйте снова.",
+  "previewWindowTitle": "{name} (просмотр)"
 }

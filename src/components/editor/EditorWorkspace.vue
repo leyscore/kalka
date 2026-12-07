@@ -10,6 +10,7 @@ import { formatShortcut, useViewportKind } from '@kalka/vue'
 import { openFolderFile } from '@/app/document/folder/view'
 import { useAutoCheckpoints } from '@/app/document/versions/checkpoints/use'
 import { provideTabEditorStore } from '@/app/editor/active-store'
+import { presentInWindow } from '@/app/prototype/preview-window'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { latch } from '@/app/shell/latch'
 import {
@@ -217,6 +218,7 @@ const desktopLayout = computed(
         @reset="store.resetPlay()"
         @leave="store.stopPlay()"
         @flow="store.presentFrom"
+        @window="presentInWindow(store)"
       />
       <WorkspacePill
         v-else-if="!isMobile"

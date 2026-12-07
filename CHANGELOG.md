@@ -7,6 +7,7 @@
 - Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open. Settings and the MCP server's own install hint name `kalka-mcp` when the stdio bridge is missing.
 - Kalka is a Claude plugin: `plugins/kalka` bundles the Kalka skill with the local `kalka-mcp` server, for Claude Code and Claude Cowork, ready for Claude's plugin directory. The skill moved from `skills/kalka` to `plugins/kalka/skills/kalka`.
 - Kalka AI on Kalka Cloud: in the app a Cloud serves, the agent's panel offers Kalka AI first, Claude with no key to paste, paid with the workspace's AI credits. The plan page shows the month's credits, the credits bought on top, and lets owners and admins buy 1,000 more for $10.
+- A prototype can play in a window of its own, to keep on a second screen while you edit: View › Preview in New Window, or Open in a new window from the preview's bar. It follows your edits live and closes with the document's tab; in a browser, the site needs pop-ups allowed.
 - Open from a URL takes a web page's address, such as `https://example.com/`, and imports the page as layers with the stylesheets it links; its scripts do not run. The desktop app reads any page; the web app reads a page that does not let other sites read it through its own page reader at `/api/page` (on demo.kalka.design and the development server), which passes on only web pages and stylesheets from public addresses.
 
 ### Changed

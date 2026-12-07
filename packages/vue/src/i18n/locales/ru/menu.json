@@ -100,6 +100,7 @@
   "exportSelectionAsSVG": "Экспортировать выделение как SVG",
   "exportSelectionAsPPTX": "Экспортировать выделение как PPTX",
   "exportSelectionAsFig": "Экспортировать выделение как .fig",
+  "previewWindow": "Просмотр в новом окне",
   "togglePreview": "Просмотр",
   "selectAllWithSame": "Выбрать всё с таким же",
   "bulletedList": "Маркированный список",

@@ -5,5 +5,9 @@
   "previewing": "Vorschau",
   "resetPreview": "Zurücksetzen",
   "leavePreview": "Vorschau verlassen ({shortcut})",
-  "startPreview": "Vorschau ({shortcut})"
+  "startPreview": "Vorschau ({shortcut})",
+  "openPreviewWindow": "In neuem Fenster öffnen",
+  "startPreviewWindow": "Vorschau in neuem Fenster",
+  "previewWindowBlocked": "Der Browser hat das Vorschaufenster blockiert. Erlaube Pop-ups für diese Website und versuche es erneut.",
+  "previewWindowTitle": "{name} (Vorschau)"
 }

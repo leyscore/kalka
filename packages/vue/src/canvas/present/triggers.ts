@@ -37,6 +37,8 @@ export function usePresentTriggers(options: {
   onMiss: () => void
   /** How much the presented screen is scaled to fit the window. */
   scale: () => number
+  /** The window the prototype is drawn in, whose keys and released pointers it hears. */
+  view: Window
 }) {
   const editor = useEditor()
   const { screens, apply } = options
@@ -274,8 +276,8 @@ export function usePresentTriggers(options: {
     }
   }
 
-  useEventListener(window, 'pointerup', onPointerUp)
-  useEventListener(window, 'keydown', onKeyDown)
+  useEventListener(options.view, 'pointerup', onPointerUp)
+  useEventListener(options.view, 'keydown', onKeyDown)
 
   /** Forgets a held hover or press, as the presentation restarts. */
   function reset() {

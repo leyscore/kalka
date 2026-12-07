@@ -5,5 +5,9 @@
   "previewing": "Anteprima",
   "resetPreview": "Ripristina",
   "leavePreview": "Esci dall’anteprima ({shortcut})",
-  "startPreview": "Anteprima ({shortcut})"
+  "startPreview": "Anteprima ({shortcut})",
+  "openPreviewWindow": "Apri in una nuova finestra",
+  "startPreviewWindow": "Anteprima in una nuova finestra",
+  "previewWindowBlocked": "Il browser ha bloccato la finestra di anteprima. Consenti i pop-up per questo sito, poi riprova.",
+  "previewWindowTitle": "{name} (anteprima)"
 }
