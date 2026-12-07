@@ -36,13 +36,20 @@ jobs:
 
       - name: Prepare the demo site
         run: |
-          # The demo site's root opens the demo document; every other path falls back to the app.
+          # The demo site's root opens the demo document; every other path falls back to the app,
+          # except /api/page, the page reader Open from a URL uses (vite/page-reader-worker.ts).
           printf '/ /demo 302\n' > dist/_redirects
           cat > wrangler.demo.jsonc <<'EOF'
           {
             "name": "kalka-demo",
+            "main": "vite/page-reader-worker.ts",
             "compatibility_date": "2026-11-01",
-            "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+            "assets": {
+              "directory": "./dist",
+              "binding": "ASSETS",
+              "not_found_handling": "single-page-application",
+              "run_worker_first": ["/api/*"]
+            },
             "routes": [{ "pattern": "demo.kalka.design", "custom_domain": true }]
           }
           EOF

@@ -21,6 +21,7 @@ import {
 } from './vite/automation'
 import { copyCanvasKitAssetsPlugin } from './vite/canvaskit-assets'
 import { aiIconCollection } from './vite/icons'
+import { pageReaderPlugin } from './vite/page-reader'
 import { kalkaPwaPlugin } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
 import { createDevServerOptions } from './vite/server'
@@ -55,6 +56,7 @@ export default defineConfig(async ({ command }) => {
       Components({ resolvers: [IconsResolver({ prefix: 'icon', customCollections: ['ai'] })] }),
       kalkaAutomationPlugin(command, host),
       demoFixturePlugin(__dirname),
+      pageReaderPlugin(),
       vue(),
       kalkaPwaPlugin()
     ],

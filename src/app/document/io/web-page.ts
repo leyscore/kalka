@@ -161,3 +161,41 @@ export async function inlineWebPage(
 
   return `<!doctype html>\n${page.documentElement.outerHTML}`
 }
+
+/** The web app's page reader, on its own origin (`vite/page-reader.ts`). */
+const PAGE_READER_PATH = '/api/page'
+
+/** A page reader's refusal, by its reason. */
+export class PageReaderError extends Error {
+  constructor(readonly reason: string) {
+    super(`The page reader did not read the link: ${reason}`)
+    this.name = 'PageReaderError'
+  }
+}
+
+/**
+ * Reads a link through the web app's page reader, for a site that does not let other sites read
+ * it; the reply stands in for the site's own, with its type, status and final address. Null where
+ * the app is served without a reader, such as a static copy of it.
+ */
+export async function readThroughPageReader(
+  input: URL,
+  init: RequestInit | undefined,
+  origin: string
+): Promise<Response | null> {
+  const reader = new URL(PAGE_READER_PATH, origin)
+  reader.searchParams.set('url', input.href)
+  const response = await fetch(reader, { signal: init?.signal, credentials: 'omit' })
+  const type = response.headers.get('X-Page-Content-Type')
+  const reason = response.headers.get('X-Page-Error')
+  if (reason) throw new PageReaderError(reason)
+  if (type === null) return null
+  const answer = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { 'Content-Type': type }
+  })
+  return Object.defineProperty(answer, 'url', {
+    value: response.headers.get('X-Page-URL') ?? input.href
+  })
+}

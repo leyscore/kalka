@@ -68,8 +68,9 @@ export const welcomeMessageDefaults = {
   invalidURL: 'Enter a full link that starts with https:// or http://.',
   openURLUnreachable:
     'This site does not let other sites read it, so the browser keeps Kalka out. Open the link in the Kalka desktop app, which can read any page, or save the page as HTML and import the file.',
-  openURLUnreachableDesktop:
-    'Kalka could not reach this link. Check the address and your connection.',
+  openURLNotReached: 'Kalka could not reach this link. Check the address and your connection.',
+  openURLNotPage:
+    'This link is a file, and its site does not let other sites read it. Download it and import the file, or open the link in the Kalka desktop app.',
   openURLStatus: params('The link answered {status}: there is no file to open there.'),
   importAction: 'Import',
   openAction: 'Open',

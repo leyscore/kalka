@@ -22,7 +22,13 @@ import {
   listFolderFiles,
   readKalkaFolderAsFile
 } from '@/app/document/io/kalka-folder'
-import { inlineWebPage, isWebPageResponse, webPageFileName } from '@/app/document/io/web-page'
+import {
+  inlineWebPage,
+  isWebPageResponse,
+  PageReaderError,
+  readThroughPageReader,
+  webPageFileName
+} from '@/app/document/io/web-page'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -91,12 +97,37 @@ if (IS_BROWSER && 'window' in globalThis) {
   })
 }
 
-/** A link the browser could not read: the site refuses other sites, or cannot be reached. */
+/**
+ * A link the browser could not read: the site refuses other sites, or cannot be reached.
+ * `reachable: false` when it is known the site did not answer at all.
+ */
 export class RemoteFileUnreachableError extends Error {
-  constructor(url: URL, cause: TypeError) {
+  readonly reachable: boolean | null
+  constructor(
+    url: URL,
+    cause: TypeError,
+    { reachable = null }: { reachable?: boolean | null } = {}
+  ) {
     super(`Failed to fetch ${url.href}`, { cause })
     this.name = 'RemoteFileUnreachableError'
+    this.reachable = reachable
   }
+}
+
+/** A link the page reader read, but whose reply is no page: a design file the site refuses others. */
+export class RemoteFileNotPageError extends Error {
+  constructor(url: URL) {
+    super(`Not a web page: ${url.href}`)
+    this.name = 'RemoteFileNotPageError'
+  }
+}
+
+/** What a page reader's refusal means for the person: the site is gone, or the link is no page. */
+function remotePageError(url: URL, error: PageReaderError): Error {
+  if (error.reason === 'not-a-page') return new RemoteFileNotPageError(url)
+  if (error.reason === 'unreachable')
+    return new RemoteFileUnreachableError(url, new TypeError(error.message), { reachable: false })
+  return error
 }
 
 /** A link that answered with an error status rather than a file. */
@@ -112,11 +143,25 @@ export class RemoteFileStatusError extends Error {
 
 /**
  * How a link is read: the desktop app asks its main process, which no site's cross-origin rules
- * stop; a browser can read only what the site lets other sites read.
+ * stop. A browser reads the link itself, and when the site does not let other sites read it, asks
+ * the web app's page reader on its own origin, which reads web pages and their stylesheets.
  */
-function remoteFetch(input: URL, init?: RequestInit): Promise<Response> {
+async function remoteFetch(input: URL, init?: RequestInit): Promise<Response> {
   if (isTauri()) return tauriFetch(input, init, MAX_REMOTE_DOCUMENT_BYTES, REMOTE_FETCH_TIMEOUT_MS)
-  return fetch(input, init)
+  try {
+    return await fetch(input, init)
+  } catch (error) {
+    // "Failed to fetch" is all a browser says, whether the site refused or could not be reached.
+    if (!(error instanceof TypeError) || init?.signal?.aborted) throw error
+    const read = await readThroughPageReader(input, init, window.location.origin).catch(
+      (failure: unknown) => {
+        if (failure instanceof PageReaderError) throw failure
+        return null
+      }
+    )
+    if (!read) throw error
+    return read
+  }
 }
 
 /** How long the desktop app waits for a link to answer in full. */
@@ -136,6 +181,7 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   const response = await remoteFetch(url, { ...init, signal }).catch((error: unknown) => {
     // The browser says only "Failed to fetch" for a site that refuses the read or cannot be reached.
     if (error instanceof TypeError) throw new RemoteFileUnreachableError(url, error)
+    if (error instanceof PageReaderError) throw remotePageError(url, error)
     throw error
   })
   if (!response.ok) throw new RemoteFileStatusError(response.status, response.statusText)
