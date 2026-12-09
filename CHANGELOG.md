@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0-rc.3 — 2026-12-09
+
 ### Added
 
 - Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open. Settings and the MCP server's own install hint name `kalka-mcp` when the stdio bridge is missing.
