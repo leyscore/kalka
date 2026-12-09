@@ -136,7 +136,9 @@ export async function inlineWebPage(
     element.setAttribute('style', absoluteCSS(element.getAttribute('style') ?? '', base))
   }
   for (const style of page.querySelectorAll('style')) {
-    style.textContent = absoluteCSS(style.textContent, base)
+    // A `<style>` holds raw text, which `innerHTML` returns unescaped; `textContent` is typed
+    // nullable in the DOM types vue-tsc reads and non-null in the linter's.
+    style.textContent = absoluteCSS(style.innerHTML, base)
   }
 
   const links = [...page.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet" i][href]')]
