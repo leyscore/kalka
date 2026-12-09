@@ -4,7 +4,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import { parseDocumentURL, startFromURL } from '@/app/home/start'
-import { RemoteFileStatusError, RemoteFileUnreachableError } from '@/app/shell/menu/files'
+import {
+  RemoteFileNotPageError,
+  RemoteFileStatusError,
+  RemoteFileUnreachableError
+} from '@/app/shell/menu/files'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
   AppDialogBody,
@@ -14,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import { IS_TAURI } from '@/constants'
 
 const open = defineModel<boolean>('open', { default: false })
 const { welcome, common } = useI18n()
@@ -29,7 +34,13 @@ watch(text, () => {
 function describeFailure(failure: unknown): string {
   if (failure instanceof RemoteFileStatusError)
     return welcome.value.openURLStatus({ status: String(failure.status) })
-  if (failure instanceof RemoteFileUnreachableError) return welcome.value.openURLUnreachable
+  if (failure instanceof RemoteFileNotPageError) return welcome.value.openURLNotPage
+  // The desktop app reads any page, so there the link itself could not be reached; so too when
+  // the web app's page reader found the site silent.
+  if (failure instanceof RemoteFileUnreachableError)
+    return IS_TAURI || failure.reachable === false
+      ? welcome.value.openURLNotReached
+      : welcome.value.openURLUnreachable
   return failure instanceof Error ? failure.message : String(failure)
 }
 

@@ -9,7 +9,10 @@ export function useShadowContainer(host: Readonly<Ref<HTMLElement | null>>, css:
   onMounted(() => {
     if (!host.value) return
     const shadow = host.value.attachShadow({ mode: 'open' })
-    const sheet = new CSSStyleSheet()
+    // A constructed sheet adopts only into its own window's documents, and the host may sit in
+    // another window, such as a presentation opened in a window of its own.
+    const view = host.value.ownerDocument.defaultView ?? window
+    const sheet = new view.CSSStyleSheet()
     sheet.replaceSync(css)
     shadow.adoptedStyleSheets = [sheet]
     const mount = document.createElement('div')

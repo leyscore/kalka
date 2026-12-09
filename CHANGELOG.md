@@ -7,6 +7,8 @@
 - Kalka's MCP server is on npm as `kalka-mcp` (`npx -y kalka-mcp`) and in the official MCP Registry as `io.github.leyscore/kalka`, and each release attaches the Claude Desktop bundle `kalka.mcpb`; all three still need the desktop app open. Settings and the MCP server's own install hint name `kalka-mcp` when the stdio bridge is missing.
 - Kalka is a Claude plugin: `plugins/kalka` bundles the Kalka skill with the local `kalka-mcp` server, for Claude Code and Claude Cowork, ready for Claude's plugin directory. The skill moved from `skills/kalka` to `plugins/kalka/skills/kalka`.
 - Kalka AI on Kalka Cloud: in the app a Cloud serves, the agent's panel offers Kalka AI first, Claude with no key to paste, paid with the workspace's AI credits. The plan page shows the month's credits, the credits bought on top, and lets owners and admins buy 1,000 more for $10.
+- A prototype can play in a window of its own, to keep on a second screen while you edit: View › Preview in New Window, or Open in a new window from the preview's bar. It follows your edits live and closes with the document's tab; in a browser, the site needs pop-ups allowed.
+- Open from a URL takes a web page's address, such as `https://example.com/`, and imports the page as layers with the stylesheets it links; its scripts do not run. The desktop app reads any page; the web app reads a page that does not let other sites read it through its own page reader at `/api/page` (on demo.kalka.design and the development server), which passes on only web pages and stylesheets from public addresses.
 
 ### Changed
 
@@ -14,6 +16,10 @@
 - Kalka's MCP tools each carry a title and say whether they only read, may overwrite or remove something, or reach outside your documents, so agents can ask before a change (replying to a comment or marking a frame ready counts as a change, and asking you a question as reaching outside); their descriptions no longer compare Kalka with other tools or send agents to other connectors; a remote agent on your computer that signs in to a Kalka server from another local port each time is no longer refused.
 - While the desktop app is closed, a Kalka server's remote MCP still answers an agent's connection and lists Kalka's tools, so agents and agent directories can see what Kalka offers; a tool call then answers that Kalka has to be opened with Remote agents on, instead of the whole connection failing. Remote agents are no longer offered `use_figma`, which runs any script; agents on your computer keep it.
 - Signing in to a Kalka server in the desktop app turns on Remote agents, so an agent you allow can reach Kalka without a trip to Settings › MCP; if you turn them off there, they stay off until you sign in again.
+
+### Fixed
+
+- The web app no longer looks for a local MCP server, which it never connects to, so Chrome no longer asks visitors to allow access to devices on their network.
 
 ## 0.2.0-rc.2 — 2026-11-30
 

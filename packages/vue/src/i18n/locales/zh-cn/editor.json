@@ -5,5 +5,9 @@
   "previewing": "预览中",
   "resetPreview": "重置",
   "leavePreview": "退出预览 ({shortcut})",
-  "startPreview": "预览 ({shortcut})"
+  "startPreview": "预览 ({shortcut})",
+  "openPreviewWindow": "在新窗口中打开",
+  "startPreviewWindow": "在新窗口中预览",
+  "previewWindowBlocked": "浏览器阻止了预览窗口。请允许此网站弹出窗口，然后重试。",
+  "previewWindowTitle": "{name}（预览）"
 }

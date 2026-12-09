@@ -15,12 +15,15 @@ import { animatePose, layerBoxes, REST, screenPoses, smartAnimate, type Pose } f
 import type { PresentScreens } from './screens'
 import type { PresentStage } from './stage'
 
-/** Settles the DOM of new frames: their shadow roots mount, then their layers render. */
-export async function settled(): Promise<void> {
+/**
+ * Settles the DOM of new frames: their shadow roots mount, then their layers render, in `view`,
+ * the window they are drawn in.
+ */
+export async function settled(view: Window = window): Promise<void> {
   await nextTick()
   await nextTick()
   await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve())
+    view.requestAnimationFrame(() => resolve())
   })
 }
 
@@ -41,6 +44,8 @@ export function usePresentPlayback(options: {
   scroller: Readonly<Ref<HTMLElement | null>>
   viewport: Readonly<Ref<HTMLElement | null>>
   onVariant: (rootId: string, path: string) => void
+  /** The window the prototype is drawn in. */
+  view: Window
 }) {
   const editor = useEditor()
   const { screens, stage, scroller, viewport } = options
@@ -101,7 +106,7 @@ export function usePresentPlayback(options: {
     if (poses) leaving.value = { shown: outgoing, onTop: poses.outgoingOnTop }
     present.value = next
     screens.show(step.to)
-    await settled()
+    await settled(options.view)
     restoreScroll(keepScroll, scrollTop)
     if (!transition || !poses) return
     await finish(screenAnimations(outgoing.key, transition, poses, before))
@@ -125,7 +130,7 @@ export function usePresentPlayback(options: {
     }
     present.value = next
     if (!step.transition) return
-    await settled()
+    await settled(options.view)
     const key = overlays.value.at(-1)?.key
     const host = key ? hosts.get(key) : undefined
     if (host) await finish([animatePose(host, overlayFrom(step), REST, step.transition)])
@@ -137,9 +142,9 @@ export function usePresentPlayback(options: {
     const smart = step.transition?.type === 'SMART_ANIMATE'
     const before = smart && root ? layerBoxes(root, stage.stageRect(), stage.scale.value) : null
     present.value = next
-    void settled().then(() => options.onVariant(step.rootId, step.path))
+    void settled(options.view).then(() => options.onVariant(step.rootId, step.path))
     if (!step.transition || !root) return
-    await settled()
+    await settled(options.view)
     if (before)
       return finish(
         smartAnimate(root, before, stage.stageRect(), stage.scale.value, step.transition)

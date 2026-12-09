@@ -20,6 +20,21 @@ export interface SenderFrame {
  * The preload only reaches main frames, so a call from a subframe, a page that navigated away
  * or a frame already gone is refused.
  */
-export function isTrustedSender(frame: SenderFrame | null | undefined, devURL: string | undefined): boolean {
+export function isTrustedSender(
+  frame: SenderFrame | null | undefined,
+  devURL: string | undefined
+): boolean {
   return Boolean(frame && frame.parent === null && isAppURL(frame.url, devURL))
+}
+
+/** The name the editor opens its presentation window under (`src/app/prototype/preview-window.ts`). */
+export const PREVIEW_WINDOW_NAME = 'kalka-preview'
+
+/**
+ * Whether a page asks for the one window the app opens: its presentation window, an empty page
+ * the editor draws a prototype into. It loads nothing and, being `about:blank`, is no app page,
+ * so it gets no native calls.
+ */
+export function isPreviewWindowRequest(details: { url: string; frameName: string }): boolean {
+  return details.url === 'about:blank' && details.frameName === PREVIEW_WINDOW_NAME
 }

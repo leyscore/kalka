@@ -22,9 +22,15 @@ export function usePresentStage(options: {
   screenRootId: () => string
   viewport: Readonly<Ref<HTMLElement | null>>
   scaler: Readonly<Ref<HTMLElement | null>>
+  /** The window the stage is drawn in, whose resize observer measures it. */
+  view: Window
 }) {
   const editor = useEditor()
-  const { width: viewWidth, height: viewHeight } = useElementSize(options.viewport)
+  const { width: viewWidth, height: viewHeight } = useElementSize(
+    options.viewport,
+    { width: 0, height: 0 },
+    { window: options.view }
+  )
 
   const page = computed(() => {
     void editor.state.sceneVersion

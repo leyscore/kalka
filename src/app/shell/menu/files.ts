@@ -22,6 +22,13 @@ import {
   listFolderFiles,
   readKalkaFolderAsFile
 } from '@/app/document/io/kalka-folder'
+import {
+  inlineWebPage,
+  isWebPageResponse,
+  PageReaderError,
+  readThroughPageReader,
+  webPageFileName
+} from '@/app/document/io/web-page'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -29,6 +36,7 @@ import { toast } from '@/app/shell/ui'
 import { getTabsSnapshot, openFileInNewTab, switchTab } from '@/app/tabs'
 import { findTabByFileIdentity } from '@/app/tabs/open/identity'
 import { isTauri } from '@/app/tauri/env'
+import { tauriFetch } from '@/app/tauri/http'
 import { IS_BROWSER } from '@/constants'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
@@ -89,13 +97,37 @@ if (IS_BROWSER && 'window' in globalThis) {
   })
 }
 
-/** Fetches a document over HTTP and opens it in a new tab. Browser builds only. */
-/** A link the browser could not read: the site refuses other sites, or cannot be reached. */
+/**
+ * A link the browser could not read: the site refuses other sites, or cannot be reached.
+ * `reachable: false` when it is known the site did not answer at all.
+ */
 export class RemoteFileUnreachableError extends Error {
-  constructor(url: URL, cause: TypeError) {
+  readonly reachable: boolean | null
+  constructor(
+    url: URL,
+    cause: TypeError,
+    { reachable = null }: { reachable?: boolean | null } = {}
+  ) {
     super(`Failed to fetch ${url.href}`, { cause })
     this.name = 'RemoteFileUnreachableError'
+    this.reachable = reachable
   }
+}
+
+/** A link the page reader read, but whose reply is no page: a design file the site refuses others. */
+export class RemoteFileNotPageError extends Error {
+  constructor(url: URL) {
+    super(`Not a web page: ${url.href}`)
+    this.name = 'RemoteFileNotPageError'
+  }
+}
+
+/** What a page reader's refusal means for the person: the site is gone, or the link is no page. */
+function remotePageError(url: URL, error: PageReaderError): Error {
+  if (error.reason === 'not-a-page') return new RemoteFileNotPageError(url)
+  if (error.reason === 'unreachable')
+    return new RemoteFileUnreachableError(url, new TypeError(error.message), { reachable: false })
+  return error
 }
 
 /** A link that answered with an error status rather than a file. */
@@ -109,6 +141,36 @@ export class RemoteFileStatusError extends Error {
   }
 }
 
+/**
+ * How a link is read: the desktop app asks its main process, which no site's cross-origin rules
+ * stop. A browser reads the link itself, and when the site does not let other sites read it, asks
+ * the web app's page reader on its own origin, which reads web pages and their stylesheets.
+ */
+async function remoteFetch(input: URL, init?: RequestInit): Promise<Response> {
+  if (isTauri()) return tauriFetch(input, init, MAX_REMOTE_DOCUMENT_BYTES, REMOTE_FETCH_TIMEOUT_MS)
+  try {
+    return await fetch(input, init)
+  } catch (error) {
+    // "Failed to fetch" is all a browser says, whether the site refused or could not be reached.
+    if (!(error instanceof TypeError) || init?.signal?.aborted) throw error
+    const read = await readThroughPageReader(input, init, window.location.origin).catch(
+      (failure: unknown) => {
+        if (failure instanceof PageReaderError) throw failure
+        return null
+      }
+    )
+    if (!read) throw error
+    return read
+  }
+}
+
+/** How long the desktop app waits for a link to answer in full. */
+const REMOTE_FETCH_TIMEOUT_MS = 60_000
+
+/**
+ * Fetches a document over HTTP and opens it in a new tab: a `.fig`, `.pen` or `.html` file, or a
+ * web page, which imports as layers with the stylesheets it links (`@/app/document/io/web-page`).
+ */
 export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Promise<void> {
   // The cap needs a controller of its own, so a caller's signal is combined with it
   // rather than replaced: dropping it would leave the caller unable to cancel.
@@ -116,9 +178,10 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   const signal = init?.signal
     ? AbortSignal.any([init.signal, controller.signal])
     : controller.signal
-  const response = await fetch(url, { ...init, signal }).catch((error: unknown) => {
+  const response = await remoteFetch(url, { ...init, signal }).catch((error: unknown) => {
     // The browser says only "Failed to fetch" for a site that refuses the read or cannot be reached.
     if (error instanceof TypeError) throw new RemoteFileUnreachableError(url, error)
+    if (error instanceof PageReaderError) throw remotePageError(url, error)
     throw error
   })
   if (!response.ok) throw new RemoteFileStatusError(response.status, response.statusText)
@@ -128,10 +191,21 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   if (bytes.byteLength === 0) {
     throw new Error('Failed to fetch file: the response carried no body')
   }
-  const name = url.pathname.split('/').pop() ?? 'file.fig'
+  // A redirect may have moved the page: its own addresses are relative to where it ended up.
+  const finalURL = response.url ? new URL(response.url) : url
+  const name = decodeURIComponent(url.pathname.split('/').pop() ?? '')
+  // On the desktop the link is no path to save to, so the tab keeps none.
+  const sourcePath = isTauri() ? undefined : url.href
+  if (isWebPageResponse(finalURL, response.headers.get('content-type'), name)) {
+    const html = new TextDecoder().decode(bytes)
+    const page = await inlineWebPage(html, finalURL, remoteFetch, signal)
+    const file = new File([page], webPageFileName(finalURL), { type: 'text/html' })
+    await openFileInNewTab(file, undefined, sourcePath)
+    return
+  }
   assertSupportedDesignFile(name)
   const file = new File([bytes], name, { type: 'application/octet-stream' })
-  await openFileInNewTab(file, undefined, url.href)
+  await openFileInNewTab(file, undefined, sourcePath)
 }
 
 function isSupportedDesignFile(fileName: string): boolean {

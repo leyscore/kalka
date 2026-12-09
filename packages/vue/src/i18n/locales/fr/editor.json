@@ -5,5 +5,9 @@
   "previewing": "Aperçu",
   "resetPreview": "Réinitialiser",
   "leavePreview": "Quitter l’aperçu ({shortcut})",
-  "startPreview": "Aperçu ({shortcut})"
+  "startPreview": "Aperçu ({shortcut})",
+  "openPreviewWindow": "Ouvrir dans une nouvelle fenêtre",
+  "startPreviewWindow": "Aperçu dans une nouvelle fenêtre",
+  "previewWindowBlocked": "Le navigateur a bloqué la fenêtre d’aperçu. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
+  "previewWindowTitle": "{name} (aperçu)"
 }

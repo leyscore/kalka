@@ -5,5 +5,9 @@
   "previewing": "Podgląd",
   "resetPreview": "Resetuj",
   "leavePreview": "Zakończ podgląd ({shortcut})",
-  "startPreview": "Podgląd ({shortcut})"
+  "startPreview": "Podgląd ({shortcut})",
+  "openPreviewWindow": "Otwórz w nowym oknie",
+  "startPreviewWindow": "Podgląd w nowym oknie",
+  "previewWindowBlocked": "Przeglądarka zablokowała okno podglądu. Zezwól na wyskakujące okna dla tej witryny i spróbuj ponownie.",
+  "previewWindowTitle": "{name} (podgląd)"
 }

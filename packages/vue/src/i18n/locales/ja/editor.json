@@ -5,5 +5,9 @@
   "previewing": "プレビュー中",
   "resetPreview": "リセット",
   "leavePreview": "プレビューを終了 ({shortcut})",
-  "startPreview": "プレビュー ({shortcut})"
+  "startPreview": "プレビュー ({shortcut})",
+  "openPreviewWindow": "新しいウィンドウで開く",
+  "startPreviewWindow": "新しいウィンドウでプレビュー",
+  "previewWindowBlocked": "ブラウザがプレビューウィンドウをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
+  "previewWindowTitle": "{name}（プレビュー）"
 }

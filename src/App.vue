@@ -17,6 +17,7 @@ import { publishLibraryDialogOpen } from '@/app/libraries/publish/dialog'
 import { libraryReviewRequest } from '@/app/libraries/review'
 import { syncWelcomeRoute } from '@/app/onboarding/route'
 import { welcomeOpen } from '@/app/onboarding/welcome'
+import { previewWindow } from '@/app/prototype/preview-window'
 import { settingsOpen } from '@/app/settings/open'
 import { syncSettingsRoute } from '@/app/settings/route'
 import { reducedEffects, watchRenderingCapability } from '@/app/shell/effects'
@@ -52,6 +53,7 @@ const LibraryUpdateReviewDialog = defineAsyncComponent(
   () => import('@/components/libraries/review/LibraryUpdateReviewDialog.vue')
 )
 const WelcomeFlow = defineAsyncComponent(() => import('@/components/onboarding/WelcomeFlow.vue'))
+const PreviewWindow = defineAsyncComponent(() => import('@/components/prototype/PreviewWindow.vue'))
 const settingsUsed = latch(() => settingsOpen.value)
 const aiSetupUsed = latch(() => aiSetupDialogOpen.value)
 const publishUsed = latch(() => publishLibraryDialogOpen.value)
@@ -109,6 +111,8 @@ onMounted(() => {
       <PublishLibraryDialog v-if="publishUsed" />
       <LibraryUpdateReviewDialog v-if="libraryReviewUsed" />
       <WelcomeFlow v-if="welcomeUsed" />
+      <!-- A new window, a new presenter: one presentation never carries into the next. -->
+      <PreviewWindow v-if="previewWindow" :key="previewWindow.id" :open="previewWindow" />
       <Toaster />
     </TooltipProvider>
   </MotionConfig>

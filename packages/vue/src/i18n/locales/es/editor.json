@@ -5,5 +5,9 @@
   "previewing": "Vista previa",
   "resetPreview": "Restablecer",
   "leavePreview": "Salir de la vista previa ({shortcut})",
-  "startPreview": "Vista previa ({shortcut})"
+  "startPreview": "Vista previa ({shortcut})",
+  "openPreviewWindow": "Abrir en una ventana nueva",
+  "startPreviewWindow": "Vista previa en una ventana nueva",
+  "previewWindowBlocked": "El navegador bloqueó la ventana de vista previa. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.",
+  "previewWindowTitle": "{name} (vista previa)"
 }

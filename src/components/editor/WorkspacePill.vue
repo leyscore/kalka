@@ -28,7 +28,13 @@ const {
   /** The flow presented now, if it started at one. */
   flowId?: string | null
 }>()
-const emit = defineEmits<{ showUi: []; reset: []; leave: []; flow: [startId: string] }>()
+const emit = defineEmits<{
+  showUi: []
+  reset: []
+  leave: []
+  flow: [startId: string]
+  window: []
+}>()
 const { editor } = useI18n()
 const prototype = usePrototypeMessages()
 </script>
@@ -69,6 +75,13 @@ const prototype = usePrototypeMessages()
         <icon-hugeicons-rotate-ccw class="size-3" />
         {{ editor.resetPreview }}
       </AppButton>
+      <IconButton
+        :label="editor.openPreviewWindow"
+        data-property="preview-window"
+        @click="emit('window')"
+      >
+        <icon-hugeicons-link-square-02 class="size-3.5" />
+      </IconButton>
       <IconButton
         :label="editor.leavePreview({ shortcut })"
         data-property="preview-leave"

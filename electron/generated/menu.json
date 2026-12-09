@@ -562,6 +562,10 @@
         "accelerator": "CmdOrCtrl+Alt+Enter"
       },
       {
+        "id": "preview-window",
+        "label": "Preview in New Window"
+      },
+      {
         "type": "separator"
       },
       {

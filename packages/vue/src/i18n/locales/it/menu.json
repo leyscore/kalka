@@ -100,6 +100,7 @@
   "exportSelectionAsSVG": "Esporta selezione come SVG",
   "exportSelectionAsPPTX": "Esporta selezione come PPTX",
   "exportSelectionAsFig": "Esporta selezione come .fig",
+  "previewWindow": "Anteprima in una nuova finestra",
   "togglePreview": "Anteprima",
   "selectAllWithSame": "Seleziona tutto con lo stesso",
   "bulletedList": "Elenco puntato",
