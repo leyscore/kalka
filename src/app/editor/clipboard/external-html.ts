@@ -1,4 +1,4 @@
-import { linkedStylesheets, webFontCSS } from '@/app/document/io/web-fonts'
+import { linkedStylesheets, webFontCSS } from '@/app/document/io/web/fonts'
 
 import { isDesignClipboardHTML } from './html'
 

@@ -5,7 +5,7 @@ import {
   absoluteSrcset,
   isWebPageResponse,
   webPageFileName
-} from '@/app/document/io/web-page'
+} from '@/app/document/io/web/page'
 
 describe('opening a web page from its link', () => {
   test('a page is told from a design file by its type, or by a path that names no file', () => {

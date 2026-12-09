@@ -50,7 +50,7 @@ tests/engine/app/document/io/deep-link.test.ts
 tests/engine/app/document/io/imported-document.test.ts
 tests/engine/app/document/io/pending-open.test.ts
 tests/engine/app/document/io/source-identity.test.ts
-tests/engine/app/document/io/web-link.test.ts
+tests/engine/app/document/io/web/link.test.ts
 tests/engine/app/document/recovery/controller.test.ts
 tests/engine/app/document/recovery/store.test.ts
 tests/engine/app/editor/fonts/browser-fetch.test.ts

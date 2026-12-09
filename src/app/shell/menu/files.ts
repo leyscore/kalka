@@ -28,7 +28,7 @@ import {
   PageReaderError,
   readThroughPageReader,
   webPageFileName
-} from '@/app/document/io/web-page'
+} from '@/app/document/io/web/page'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -169,7 +169,7 @@ const REMOTE_FETCH_TIMEOUT_MS = 60_000
 
 /**
  * Fetches a document over HTTP and opens it in a new tab: a `.fig`, `.pen` or `.html` file, or a
- * web page, which imports as layers with the stylesheets it links (`@/app/document/io/web-page`).
+ * web page, which imports as layers with the stylesheets it links (`@/app/document/io/web/page`).
  */
 export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Promise<void> {
   // The cap needs a controller of its own, so a caller's signal is combined with it

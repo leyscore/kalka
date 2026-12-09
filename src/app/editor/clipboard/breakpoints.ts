@@ -9,7 +9,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { linkedStylesheets, webFontCSS } from '@/app/document/io/web-fonts'
+import { linkedStylesheets, webFontCSS } from '@/app/document/io/web/fonts'
 
 /**
  * A page copied at several widths, as Kalka Snapshot writes it: the widest copy is the HTML

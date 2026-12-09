@@ -5,7 +5,7 @@ import {
   openWebLinkFromLocation,
   parseWebOpenParams,
   withoutWebLinkParams
-} from '@/app/document/io/web-link'
+} from '@/app/document/io/web/link'
 
 const RAW = 'https://raw.githubusercontent.com/o/r/master/design/hikyo.pen'
 

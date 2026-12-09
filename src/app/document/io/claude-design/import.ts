@@ -12,7 +12,7 @@ import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { openDesignLogicSandbox } from '@/app/document/io/claude-design/sandbox'
-import { webFontCSS } from '@/app/document/io/web-fonts'
+import { webFontCSS } from '@/app/document/io/web/fonts'
 
 export interface ClaudeDesignImportProgress {
   board: string
