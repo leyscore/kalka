@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- On Windows and Linux, typing in a text field such as the agent's chat no longer triggers the editor's single-key shortcuts: an `i` no longer opens the eyedropper, and Backspace no longer deletes the selection.
 - The web app no longer looks for a local MCP server, which it never connects to, so Chrome no longer asks visitors to allow access to devices on their network.
 
 ## 0.2.0-rc.2 — 2026-11-30

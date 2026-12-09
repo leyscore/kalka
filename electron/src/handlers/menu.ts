@@ -5,6 +5,7 @@ import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'elect
 import appMenuSpec from '../../generated/app-menu.json'
 import menuSpec from '../../generated/menu.json'
 import { emit } from '../ipc'
+import { registersAccelerator } from './menu-accelerator'
 import { routeMenuEvent } from './menu-route'
 import { openEditor } from './pending'
 import { createWindowChecks, windowListGroups } from './window-list'
@@ -128,6 +129,8 @@ function item(entry: Entry): MenuItemConstructorOptions {
     accelerator: role ? undefined : entry.accelerator,
     click: () => send(id)
   }
+  if (native.accelerator && !registersAccelerator(native.accelerator, process.platform))
+    native.registerAccelerator = false
   if (entry.checkbox) {
     native.type = 'checkbox'
     native.checked = checks.get(frontEditor(), id) ?? true
