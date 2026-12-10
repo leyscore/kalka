@@ -9,7 +9,7 @@
 
 ### Fixed
 
-- An imported HTML page draws closer to the page itself: fonts the page embeds come with the document and draw its text, including the text of its inline SVGs; a drop-down shows its chosen option and a text area its placeholder; what sits inside a `display: contents` element stays where the page put it; a line height tighter than the font no longer shifts its text; text set in `pre` keeps the space after its words; line numbers and list steps a page counts with CSS counters are drawn; layers a box draws behind its content stay above its background; icons drawn from a sprite with `<use>` come with their drawing; a button keeps the text color and font it takes from its parent; words a page hides inline, such as text still to fade in, stay hidden; and a page opened from its link comes in at rest, its animations ended or at their first frame.
+- An imported HTML page draws closer to the page itself: fonts the page embeds come with the document and draw its text, including the text of its inline SVGs; a drop-down shows its chosen option and a text area its placeholder; what sits inside a `display: contents` element stays where the page put it; a line height tighter than the font no longer shifts its text; text set in `pre` keeps the space after its words; line numbers and list steps a page counts with CSS counters are drawn; layers a box draws behind its content stay above its background; icons drawn from a sprite with `<use>` come with their drawing; a button keeps the text color and font it takes from its parent; words a page hides inline, such as text still to fade in, stay hidden; and a page opened from its link comes in at rest, its animations ended or held where they were.
 
 ## 0.2.0-rc.3 — 2026-12-09
 

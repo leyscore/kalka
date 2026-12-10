@@ -17,7 +17,7 @@ afterAll(async () => {
 })
 
 describe.skipIf(browser === null)('bringing a page to rest', () => {
-  test('ends what ends and holds what loops at its first frame', async () => {
+  test('ends what ends and holds what loops where it is', async () => {
     if (!browser) return
     const page = await fixturePage(
       browser,
@@ -30,17 +30,22 @@ describe.skipIf(browser === null)('bringing a page to rest', () => {
         #spin { animation: spin 3s linear infinite }
       </style>`
     )
-    const state = (await page.evaluate(`(() => {
+    const state = (await page.evaluate(`(async () => {
+      const spin = document.getElementById('spin').getAnimations()[0]
+      spin.currentTime = 1500
       const settled = window.settleAnimations()
+      await new Promise((resolve) => setTimeout(resolve, 200))
       return {
         settled,
         title: getComputedStyle(document.getElementById('title')).opacity,
-        spin: getComputedStyle(document.getElementById('spin')).translate
+        spin: getComputedStyle(document.getElementById('spin')).translate,
+        playing: spin.playState
       }
-    })()`)) as { settled: number; title: string; spin: string }
+    })()`)) as { settled: number; title: string; spin: string; playing: string }
     expect(state.settled).toBe(2)
     expect(state.title).toBe('1')
-    expect(['0px', 'none']).toContain(state.spin)
+    expect(state.spin).toBe('50px')
+    expect(state.playing).toBe('paused')
     await page.close()
   })
 })
