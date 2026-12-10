@@ -24,6 +24,8 @@ type OpenDOMFileOptions = {
     path?: string
   ) => void
   fitCurrentPageToViewport: () => Promise<void>
+  /** Frames the top of an opened page across the view. */
+  fitPageTopToViewport: () => Promise<void>
   preparationController: EditorPreparationController
 }
 
@@ -39,6 +41,8 @@ type DOMTextImportOptions = {
   documentName?: string
   /** The window width the page is laid out at; a desktop width when left out. */
   viewportWidth?: number
+  /** Opens on the page's first screen rather than the whole page fitted. */
+  frameTop?: boolean
 }
 
 /** Pasted pages lay out at the desktop artboard width, as their authors mostly designed them. */
@@ -80,6 +84,7 @@ export function createDOMOpenActions({
   state,
   setDocumentSource,
   fitCurrentPageToViewport,
+  fitPageTopToViewport,
   preparationController
 }: OpenDOMFileOptions) {
   async function applyDOMText(
@@ -103,7 +108,7 @@ export function createDOMOpenActions({
     await yieldToUI()
     await applyImportedDocument(editor, graph, load)
     state.documentName = pageName
-    await fitCurrentPageToViewport()
+    await (options.frameTop ? fitPageTopToViewport() : fitCurrentPageToViewport())
     editor.requestRender()
     return pageName
   }
@@ -141,7 +146,9 @@ export function createDOMOpenActions({
         html,
         {
           cssText: options.cssText,
-          documentName: documentNameFor(file)
+          documentName: documentNameFor(file),
+          // A page opened, from its link or a file, lands on its first screen as a visitor does.
+          frameTop: true
         },
         load
       )
