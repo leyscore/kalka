@@ -228,3 +228,49 @@ export async function inlinePageImages(
   })
   signal?.throwIfAborted()
 }
+
+/** A picture a style names, `url("https://…")`, as the browser writes it back. */
+const STYLE_IMAGE = /url\(\s*(["']?)(https?:[^"')]+)\1\s*\)/g
+
+/**
+ * Writes each picture an element's own style names, a background or a mask, into it as a `data:`
+ * URL, as `inlinePageImages` does for `<img>`: a copy of a page made in a browser carries its
+ * styles on its elements, and keeps a link where the page could not read the picture itself.
+ */
+export async function inlineStyleImages(
+  page: Document,
+  fetcher: Fetcher,
+  signal?: AbortSignal
+): Promise<void> {
+  const styled = [...page.querySelectorAll('[style*="url("]')]
+  const addresses = new Set<string>()
+  for (const element of styled)
+    for (const match of (element.getAttribute('style') ?? '').matchAll(STYLE_IMAGE))
+      if (match[2]) addresses.add(match[2])
+  const files = new Map<string, string>()
+  let total = 0
+  await inParallel([...addresses].slice(0, MAX_IMAGES), PARALLEL_READS, async (address) => {
+    let url: URL
+    try {
+      url = new URL(address)
+    } catch {
+      return
+    }
+    const read = await readImageBytes(url, fetcher, signal)
+    if (!read || total + read.bytes.byteLength > MAX_TOTAL_IMAGE_BYTES) return
+    total += read.bytes.byteLength
+    const data = DECODED_FORMATS.has(read.format)
+      ? `data:${MIME_TYPES[read.format]};base64,${fromUint8Array(read.bytes)}`
+      : (await rasterize(read.bytes, read.format))?.url
+    if (data) files.set(address, data)
+  })
+  signal?.throwIfAborted()
+  for (const element of styled) {
+    const style = element.getAttribute('style') ?? ''
+    const inlined = style.replace(STYLE_IMAGE, (match, quote: string, address: string) => {
+      const data = files.get(address)
+      return data ? `url(${quote || '"'}${data}${quote || '"'})` : match
+    })
+    if (inlined !== style) element.setAttribute('style', inlined)
+  }
+}

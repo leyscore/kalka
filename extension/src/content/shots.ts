@@ -264,12 +264,13 @@ async function canvasPicture(canvas: HTMLCanvasElement, shoot: Shoot): Promise<s
 /**
  * Takes from the screen what the copy of `element` needs: its backdrop when the page draws more
  * than a color behind it, and its canvases that keep their pixels to themselves. `hide` is the
- * inspector's own overlay, out of every picture.
+ * inspector's own overlay, out of every picture; `backdrop: false` takes the canvases only.
  */
 export async function takeShots(
   element: Element,
   shoot: Shoot,
-  hide?: HTMLElement
+  hide?: HTMLElement,
+  { backdrop = true }: { backdrop?: boolean } = {}
 ): Promise<Shots> {
   const shots: Shots = { backdrop: null, canvases: new Map() }
   if (!(element instanceof HTMLElement || element instanceof SVGElement)) return shots
@@ -280,7 +281,8 @@ export async function takeShots(
       if (picture) shots.canvases.set(canvas, picture)
       await pause(SHOT_INTERVAL_MS)
     }
-    shots.backdrop = await backdropOf(element, shoot)
+    // A whole page has nothing behind it but the window's own color.
+    if (backdrop) shots.backdrop = await backdropOf(element, shoot)
   }
   if (hide) await withVisibility([[hide, 'hidden']], run)
   else await run()

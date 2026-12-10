@@ -21,16 +21,22 @@ const READABLE_TYPE =
   /^\s*(text\/html|application\/xhtml\+xml|text\/css|image\/(png|jpeg|gif|webp|avif|svg\+xml))\b/i
 
 /** Why the reader did not pass a page on, for the app to put in words. */
-export type PageReaderError = 'refused' | 'invalid-url' | 'unreachable' | 'not-a-page' | 'too-large'
+export type PageReaderError =
+  | 'refused'
+  | 'invalid-url'
+  | 'unreachable'
+  | 'not-a-page'
+  | 'too-large'
+  | 'busy'
 
-const SAFE_HEADERS = {
+export const SAFE_HEADERS = {
   'Cache-Control': 'no-store',
   'Content-Security-Policy': "sandbox; default-src 'none'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer'
 }
 
-function failure(status: number, error: PageReaderError): Response {
+export function failure(status: number, error: PageReaderError): Response {
   return new Response(error, {
     status,
     headers: { ...SAFE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'X-Page-Error': error }
@@ -112,7 +118,7 @@ async function fetchFollowing(target: URL, fetcher: typeof fetch): Promise<Respo
  * Whether the request comes from one of the app's own pages as a script's fetch: a browser
  * marks a navigation, or a fetch from another site, so neither is served.
  */
-function fromTheApp(request: Request): boolean {
+export function fromTheApp(request: Request): boolean {
   const site = request.headers.get('Sec-Fetch-Site')
   const mode = request.headers.get('Sec-Fetch-Mode')
   return site === 'same-origin' && (mode === 'cors' || mode === 'same-origin')
@@ -179,7 +185,7 @@ export async function readPage(request: Request, fetcher: typeof fetch = fetch):
   })
 }
 
-function headersOf(raw: Record<string, string | string[] | undefined>): Headers {
+export function headersOf(raw: Record<string, string | string[] | undefined>): Headers {
   const headers = new Headers()
   for (const [name, value] of Object.entries(raw)) {
     if (typeof value === 'string') headers.set(name, value)

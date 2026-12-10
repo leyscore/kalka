@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isAppURL, isPreviewWindowRequest, isTrustedSender } from '../src/origin'
+import { captureAddress, isAppURL, isPreviewWindowRequest, isTrustedSender } from '../src/origin'
 
 const DEV = 'http://localhost:1420'
 
@@ -50,5 +50,18 @@ describe('the presentation window', () => {
     expect(isPreviewWindowRequest({ url: 'kalka-app://app/', frameName: 'kalka-preview' })).toBe(
       false
     )
+  })
+})
+
+describe('the page capture window', () => {
+  test('loads web pages only', () => {
+    expect(captureAddress('https://framer.com/')?.href).toBe('https://framer.com/')
+    expect(captureAddress('http://localhost:3000/')?.href).toBe('http://localhost:3000/')
+    expect(captureAddress('file:///etc/passwd')).toBeNull()
+    expect(captureAddress('kalka-app://app/')).toBeNull()
+    expect(captureAddress('data:text/html,page')).toBeNull()
+    expect(captureAddress('https://user:secret@a.test/')).toBeNull()
+    expect(captureAddress('not a url')).toBeNull()
+    expect(captureAddress(42)).toBeNull()
   })
 })

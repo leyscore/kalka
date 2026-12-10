@@ -22,6 +22,7 @@ import {
   listFolderFiles,
   readKalkaFolderAsFile
 } from '@/app/document/io/kalka-folder'
+import { capturedPageDocument, captureWebPage } from '@/app/document/io/web/capture'
 import {
   inlineWebPage,
   isWebPageResponse,
@@ -197,8 +198,11 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
   // On the desktop the link is no path to save to, so the tab keeps none.
   const sourcePath = isTauri() ? undefined : url.href
   if (isWebPageResponse(finalURL, response.headers.get('content-type'), name)) {
-    const html = new TextDecoder().decode(bytes)
-    const page = await inlineWebPage(html, finalURL, remoteFetch, signal)
+    // A browser builds the page as its scripts draw it; its server's HTML is what is left without.
+    const captured = await captureWebPage(finalURL, signal)
+    const page = captured
+      ? await capturedPageDocument(captured, remoteFetch, signal)
+      : await inlineWebPage(new TextDecoder().decode(bytes), finalURL, remoteFetch, signal)
     const file = new File([page], webPageFileName(finalURL), { type: 'text/html' })
     await openFileInNewTab(file, undefined, sourcePath)
     return

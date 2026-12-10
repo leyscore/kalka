@@ -21,6 +21,7 @@ import {
 } from './vite/automation'
 import { copyCanvasKitAssetsPlugin } from './vite/canvaskit-assets'
 import { aiIconCollection } from './vite/icons'
+import { pageCapturePlugin } from './vite/page-capture-dev'
 import { pageReaderPlugin } from './vite/page-reader'
 import { kalkaPwaPlugin } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
@@ -57,6 +58,7 @@ export default defineConfig(async ({ command }) => {
       kalkaAutomationPlugin(command, host),
       demoFixturePlugin(__dirname),
       pageReaderPlugin(),
+      pageCapturePlugin(),
       vue(),
       kalkaPwaPlugin()
     ],

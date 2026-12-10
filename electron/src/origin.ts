@@ -38,3 +38,18 @@ export const PREVIEW_WINDOW_NAME = 'kalka-preview'
 export function isPreviewWindowRequest(details: { url: string; frameName: string }): boolean {
   return details.url === 'about:blank' && details.frameName === PREVIEW_WINDOW_NAME
 }
+
+/**
+ * An address Open from a URL may load in its hidden capture window (`handlers/web-capture.ts`): a
+ * web page, never a file on this machine or an address carrying credentials.
+ */
+export function captureAddress(value: unknown): URL | null {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    const web = url.protocol === 'https:' || url.protocol === 'http:'
+    return web && !url.username && !url.password ? url : null
+  } catch {
+    return null
+  }
+}

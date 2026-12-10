@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Open from a URL opens a web page as a browser shows it, after its scripts have built it, the way Kalka Snapshot copies a page: the page loads at 1440 px wide, scrolled through so what loads on sight is there, and its body comes in with the styles the browser computed, its fonts and pictures, and its WebGL canvases as pictures. The desktop app loads the page in a hidden window of its own that shares no cookies or storage with the app; the web app asks its own `/api/capture`, served on the development server and, once deployed, on demo.kalka.design. Where the page cannot be loaded that way, it opens from its server's HTML as before.
 - A web page opened from its link keeps its pictures: each image it shows, including one a lazy loader holds back and the sharpest fitting one of a `srcset`, comes with the document, and SVG logos and AVIF photos are drawn as PNG. The web app's page reader now also passes on a page's images.
 
 ### Fixed

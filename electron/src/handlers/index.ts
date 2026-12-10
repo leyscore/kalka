@@ -24,6 +24,7 @@ import {
 
 export { handleLink, LINK_SCHEME, queueOpenPaths, takePendingOpen } from './pending'
 export { titleBarOptions, trackTitleBar } from './title-bar'
+export { isWebCaptureContents, lockDownWebCapture } from './web-capture'
 export { frontEditor, openEditorWindow, track } from './windows'
 
 export function registerHandlers(host: WindowHost): void {

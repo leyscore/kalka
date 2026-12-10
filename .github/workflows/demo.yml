@@ -37,13 +37,18 @@ jobs:
       - name: Prepare the demo site
         run: |
           # The demo site's root opens the demo document; every other path falls back to the app,
-          # except /api/page, the page reader Open from a URL uses (vite/page-reader-worker.ts).
+          # except /api/page and /api/capture, the page reader and the page capture Open from a URL
+          # uses (vite/page-reader-worker.ts). The capture runs in Browser Run (the BROWSER
+          # binding) and injects the page capture script the Worker reads from the static files.
           printf '/ /demo 302\n' > dist/_redirects
+          bun extension/scripts/page-capture.ts dist/_kalka/page-capture.js
           cat > wrangler.demo.jsonc <<'EOF'
           {
             "name": "kalka-demo",
             "main": "vite/page-reader-worker.ts",
             "compatibility_date": "2026-11-01",
+            "compatibility_flags": ["nodejs_compat"],
+            "browser": { "binding": "BROWSER" },
             "assets": {
               "directory": "./dist",
               "binding": "ASSETS",

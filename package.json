@@ -199,6 +199,7 @@
   "devDependencies": {
     "@agentclientprotocol/sdk": "^0.14.1",
     "@arethetypeswrong/cli": "0.18.4",
+    "@cloudflare/playwright": "1.4.0",
     "@commitlint/cli": "^21.2.3",
     "@commitlint/config-conventional": "^21.2.3",
     "@commitlint/is-ignored": "^21.2.3",
