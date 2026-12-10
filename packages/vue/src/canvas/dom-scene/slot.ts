@@ -81,6 +81,26 @@ export class ArtboardSlot {
   measured = false
   /** Counts the changes to what it draws, so a snapshot knows whether it still shows it. */
   version = 0
+  /**
+   * Counts the changes to its layers an edit made, which a thumbnail follows: unlike
+   * {@link version}, laying the artboard out as the document already holds it does not count, so
+   * a thumbnail kept from an earlier session still shows it once it is laid out.
+   */
+  content = 0
+  /** The key of what its layers draw as the document holds them; null until taken or after an edit. */
+  key: string | null = null
+  /** Whether a thumbnail kept for its key was looked for since its last edit. */
+  looked = false
+  /** Whether a thumbnail for its key is kept, or was asked to be. */
+  kept = false
+
+  /** An edit changed its layers: its thumbnail and key no longer show them. */
+  edited(): void {
+    this.content++
+    this.key = null
+    this.looked = false
+    this.kept = false
+  }
   snapshot: ShownSnapshot | null = null
   /**
    * Its thumbnail, kept while it is on the page, even once it no longer shows what the

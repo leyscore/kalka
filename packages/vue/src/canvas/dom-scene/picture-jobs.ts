@@ -1,0 +1,119 @@
+import type { Vector } from '@kalka/scene-graph/primitives'
+
+import type { ArtboardSlot } from './slot'
+import { snapshotScale } from './snapshot'
+import { thumbnailScale } from './thumbnails'
+import { SNAPSHOT_MAX_PIXELS, screenDistance, type TierView } from './tiers'
+
+/** Pixels all snapshots hold together at most; farther artboards keep their thumbnail. */
+const SNAPSHOT_BUDGET_PIXELS = 32 * SNAPSHOT_MAX_PIXELS
+
+/**
+ * How far the zoom can move from the one a snapshot was taken at before it is taken again: a
+ * pictured artboard is on screen and must stay sharp, a far one is only seen in passing.
+ */
+export const SNAPSHOT_RESCALE = { pictured: 1.25, far: 2 } as const
+
+/** A picture an artboard is due. */
+export interface PictureJob {
+  slot: ArtboardSlot
+  /**
+   * A snapshot for a tier, a thumbnail taken in the page, the thumbnail kept for what it draws
+   * looked up, or one drawn by the app to keep.
+   */
+  kind: 'pictured' | 'far' | 'thumbnail' | 'lookup' | 'keep'
+  scale: number
+  /** Whether the view shows it, or soon may: before thumbnails taken for later. */
+  urgent: boolean
+}
+
+/** What the canvas can do with thumbnails beyond taking them in the page. */
+export interface PictureJobOptions {
+  /** Whether thumbnails are kept between sessions, so each is looked for first. */
+  lookups: boolean
+  /** Whether the app can draw one to keep now. */
+  keeps: boolean
+}
+
+/** Which snapshot an artboard wants: one standing in on screen, one far away, or none. */
+function snapshotKind(slot: ArtboardSlot): 'pictured' | 'far' | null {
+  if (slot.target === 'pictured') return 'pictured'
+  return !slot.live && slot.tier === 'far' ? 'far' : null
+}
+
+/** The snapshot a slot the view wants pictured is due; `used` is what snapshots hold now. */
+function snapshotJob(
+  slot: ArtboardSlot,
+  kind: 'pictured' | 'far',
+  view: TierView & { pixelRatio: number },
+  used: number
+): PictureJob | null {
+  const box = slot.box
+  if (!box) return null
+  const thumbnail = slot.thumbnail?.content === slot.content ? slot.thumbnail : null
+  const scale = snapshotScale(box, view.zoom, view.pixelRatio)
+  const rescale = SNAPSHOT_RESCALE[kind]
+  // Where a snapshot would hold no more than the thumbnail, the thumbnail stands in.
+  if (scale <= (thumbnail?.scale ?? thumbnailScale(box)) * rescale) {
+    return thumbnail ? null : { slot, kind: 'thumbnail', scale, urgent: true }
+  }
+  const shown = slot.snapshot
+  const current =
+    shown?.version === slot.version &&
+    shown.scale * rescale >= scale &&
+    shown.scale <= scale * rescale
+  // Pictured artboards are on screen, which bounds what they hold together.
+  const pixels = box.width * box.height * scale * scale
+  const affordable = kind === 'pictured' || !!shown || used + pixels <= SNAPSHOT_BUDGET_PIXELS
+  return !current && affordable ? { slot, kind, scale, urgent: true } : null
+}
+
+/** The picture a slot is due, if any; `used` is what snapshots hold together now. */
+export function pictureJob(
+  slot: ArtboardSlot,
+  view: TierView & { pixelRatio: number },
+  used: number,
+  options: PictureJobOptions
+): PictureJob | null {
+  if (!slot.box) return null
+  const current = slot.thumbnail?.content === slot.content
+  const kind = snapshotKind(slot)
+  // A thumbnail kept for what it draws is looked for before any picture is taken.
+  if (options.lookups && !slot.looked && !current) {
+    return { slot, kind: 'lookup', scale: 0, urgent: kind !== null }
+  }
+  const snapshot = kind ? snapshotJob(slot, kind, view, used) : null
+  if (snapshot) return snapshot
+  if (!current) return { slot, kind: 'thumbnail', scale: 0, urgent: false }
+  // Last, the app draws what it can keep for the next session, once laid out.
+  if (options.keeps && slot.key && !slot.kept && (slot.measured || slot.live)) {
+    return { slot, kind: 'keep', scale: 0, urgent: false }
+  }
+  return null
+}
+
+/**
+ * How soon an artboard's picture is wanted, lower first: on screen by distance from its middle,
+ * then off it by distance from its edge, half as far ahead of a pan heading `heading`.
+ */
+export function picturePriority(
+  slot: ArtboardSlot,
+  view: TierView,
+  heading: Vector | null
+): number {
+  const box = slot.box
+  if (!box) return Infinity
+  const x = (box.x + box.width / 2) * view.zoom + view.panX - view.width / 2
+  const y = (box.y + box.height / 2) * view.zoom + view.panY - view.height / 2
+  const distance = screenDistance(box, view)
+  if (distance === 0) return Math.hypot(x, y)
+  const length = Math.hypot(x, y)
+  const ahead = heading && length > 0 ? Math.max(0, (x * heading.x + y * heading.y) / length) : 0
+  return Math.hypot(view.width, view.height) + distance * (1 - ahead / 2)
+}
+
+/** Pictures the view wants come before thumbnails taken for later, then those kept. */
+export function jobRank(job: PictureJob, priority: number): number {
+  if (job.urgent) return priority
+  return (job.kind === 'keep' ? 2e12 : 1e12) + priority
+}

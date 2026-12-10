@@ -58,6 +58,7 @@ import { workingMarks } from '@/app/presence/activity'
 import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { artboardThumbnails } from '@/app/storage/thumbnails'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import PreparationOverlay from '@/components/preparation/canvas/Overlay.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
@@ -141,7 +142,9 @@ if (domScene) {
       })
     },
     // What agents are still writing draws over the document, in every pane.
-    previews: () => scenePreviews(store)
+    previews: () => scenePreviews(store),
+    // Tests start from a canvas that has kept nothing, as every run did before.
+    thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
   })
   onUnmounted(attachCanvasScene(store, scene))
   // Over the DOM scene, nothing on screen is drawn by Skia: the canvas element only takes input.

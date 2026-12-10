@@ -27,6 +27,7 @@ import { setArtboardOutlines } from './outlines'
 import { PatternUsers } from './patterns'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
+import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
 
 export type { ProjectorView } from './slots'
@@ -99,6 +100,8 @@ export interface DomSceneProjectorOptions {
    * stay live where they would be pictured, so a gesture on them draws as it goes.
    */
   activeLayers?: () => Iterable<string>
+  /** Where artboard thumbnails are kept between sessions, so a page opened again shows at once. */
+  thumbnails?: ThumbnailCache
 }
 
 /**
@@ -268,8 +271,18 @@ export class DomSceneProjector {
   markMeasured(artboardId: string): void {
     const slot = this.artboards.get(artboardId)
     if (slot) slot.measured = true
-    if (this.needsFlush) this.flush()
+    if (!this.needsFlush) return
+    // Laid out as the document holds it: its thumbnail still shows it.
+    this.#derivedFlush = true
+    try {
+      this.flush()
+    } finally {
+      this.#derivedFlush = false
+    }
   }
+
+  /** True while a flush applies what laying an artboard out derived, not an edit. */
+  #derivedFlush = false
 
   private holdsLock(artboardId: string): boolean {
     for (const owner of this.locked.values()) if (owner === artboardId) return true
@@ -312,7 +325,9 @@ export class DomSceneProjector {
         fonts: this.options.fonts?.() ?? [],
         vectorElement: this.options.vectorElement,
         fontFallbacks: this.options.fontFallbacks?.()
-      })
+      }),
+      thumbnails: this.options.thumbnails,
+      thumbnailContext: () => this.#tokensCSS
     }
   }
 
@@ -348,9 +363,12 @@ export class DomSceneProjector {
 
   /** The variables stylesheet every artboard carries, now and when it opens. */
   setTokensCSS(css: string): void {
+    const changed = css !== this.#tokensCSS
     this.#tokensCSS = css
     for (const slot of this.artboards.values()) {
       slot.version++
+      // Variables draw in every artboard and are part of a thumbnail's key.
+      if (changed) slot.edited()
       if (slot.doc) setArtboardTokens(slot.doc, css)
     }
     // Values moved, so layouts can too.
@@ -370,6 +388,8 @@ export class DomSceneProjector {
   addFont(face: ArtboardFontFace): void {
     for (const slot of this.artboards.values()) {
       slot.version++
+      // A thumbnail taken in the page drew its text without the font; one kept had it.
+      if (slot.thumbnail && !slot.thumbnail.kept) slot.content++
       const doc = slot.doc
       if (doc) void addArtboardFont(doc, face).then(() => this.fontArrived(slot, doc))
     }
@@ -506,6 +526,7 @@ export class DomSceneProjector {
     const node = this.graph.getNode(id)
     if (!slot || !node) return
     slot.version++
+    if (!this.#derivedFlush && !this.graph.isApplyingDerivedLayout) slot.edited()
     if (live) slot.stale = true
     this.placeArtboard(node, slot)
     if (!live) slot.updatePlaceholder(node)
