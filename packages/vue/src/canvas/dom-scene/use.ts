@@ -11,7 +11,7 @@ import { bindSceneEvents, redrawAfter } from './events'
 import { GhostLayer, type DomScenePreview } from './ghosts'
 import { DomLayoutEngine } from './layout'
 import { LiveEdits } from './live'
-import { DomSceneProjector } from './projector'
+import { DomSceneProjector, type DomSceneProjectorOptions } from './projector'
 import type { RevealStep } from './reveal/plan'
 import { RevealPlayer } from './reveal/play'
 import { ShaderLayers } from './shaders'
@@ -20,7 +20,7 @@ import { ArtboardTierWork, activeLayers } from './tier-work'
 import { CanvasTokens } from './tokens'
 import { ViewModes, viewModeDependencies } from './view-modes'
 
-export interface UseDomSceneOptions {
+export interface UseDomSceneOptions extends Pick<DomSceneProjectorOptions, 'thumbnails'> {
   /** The view drawn by this pane. Defaults to `editor.state`. */
   getRenderState?: () => EditorState
   vectorElement?: VectorElementRenderer
@@ -153,7 +153,8 @@ export function useDomScene(
       tokens: () => canvasTokens.references,
       fontFallbacks: () => fontManager.fallbackFamilies(),
       onTiersChanged: () => redraw(),
-      activeLayers: () => activeLayers(view())
+      activeLayers: () => activeLayers(view()),
+      thumbnails: options.thumbnails
     })
     const p = projector
     tiers = new ArtboardTierWork(

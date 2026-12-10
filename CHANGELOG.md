@@ -15,7 +15,7 @@
 
 ### Performance
 
-- A large document opens to a full overview faster: artboards are pictured several at a time in short slices that leave the page free between them, those on screen first and those a pan heads toward next, instead of one per idle moment. Every artboard keeps a small thumbnail, so none falls back to an empty box of its fill after a zoom, a pan or hiding the interface.
+- A large document opens to a full overview faster: artboards are pictured several at a time in short slices that leave the page free between them, those on screen first and those a pan heads toward next, instead of one per idle moment. Every artboard keeps a small thumbnail, so none falls back to an empty box of its fill after a zoom, a pan or hiding the interface. In the desktop app, thumbnails are kept on disk by what each artboard draws, so a document opened again shows its whole overview within a second or two of loading, and at most 16 artboards near the screen hold a live page at once, which lowers memory on large documents.
 
 ## 0.2.0-rc.3 — 2026-12-09
 

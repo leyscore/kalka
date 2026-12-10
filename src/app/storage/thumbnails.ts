@@ -1,0 +1,127 @@
+import type { DBSchema } from 'idb'
+
+import type { ThumbnailCache } from '@kalka/vue'
+
+import { domRasterize } from '@/app/document/export/dom-raster'
+import {
+  APP_DATABASE_NAMES,
+  binaryStorage,
+  connectAppDatabase,
+  defineAppDatabase,
+  readStoredBinary,
+  type AppDatabase,
+  type StoredBinary
+} from '@/app/storage/idb'
+import { isTauri } from '@/app/tauri/env'
+
+/** Thumbnails kept at most: those used longest ago go first. */
+export const THUMBNAIL_CACHE_ENTRIES = 4000
+/** Writes between two checks of how many thumbnails are kept. */
+const PRUNE_EVERY = 200
+/** How old a thumbnail's last use may be before a read dates it again. */
+const TOUCH_AFTER_MS = 24 * 60 * 60 * 1000
+
+interface ThumbnailRow {
+  key: string
+  image: StoredBinary
+  usedAt: number
+}
+
+interface ThumbnailDatabase extends DBSchema {
+  thumbnails: {
+    key: string
+    value: ThumbnailRow
+    indexes: { usedAt: number }
+  }
+}
+
+const thumbnailDatabase = defineAppDatabase<ThumbnailDatabase>({
+  name: APP_DATABASE_NAMES.thumbnails,
+  version: 1,
+  callbacks: {
+    upgrade(database) {
+      if (database.objectStoreNames.contains('thumbnails')) return
+      const store = database.createObjectStore('thumbnails', { keyPath: 'key' })
+      store.createIndex('usedAt', 'usedAt')
+    }
+  }
+})
+
+/**
+ * The canvas's artboard thumbnails, kept in IndexedDB, on disk in the app's profile, at most
+ * {@link THUMBNAIL_CACHE_ENTRIES}. A thumbnail is keyed by what it draws, so it never shows a
+ * stale picture and two documents drawing the same artboard share it. The desktop app draws
+ * them in a hidden window, as an image export, off the page's thread; a snapshot taken in the
+ * page cannot be read back, so the web app keeps none.
+ */
+export function createThumbnailCache(
+  maxEntries = THUMBNAIL_CACHE_ENTRIES
+): ThumbnailCache | undefined {
+  if (typeof indexedDB === 'undefined') return undefined
+  const database: AppDatabase<ThumbnailDatabase> = connectAppDatabase(thumbnailDatabase)
+  let writes = 0
+
+  async function prune(): Promise<void> {
+    const db = await database.open()
+    const excess = (await db.count('thumbnails')) - maxEntries
+    if (excess <= 0) return
+    const transaction = db.transaction('thumbnails', 'readwrite')
+    let cursor = await transaction.store.index('usedAt').openCursor()
+    // A tenth more than the excess goes, so the next writes do not prune again at once.
+    for (let left = excess + Math.ceil(maxEntries / 10); cursor && left > 0; left--) {
+      await cursor.delete()
+      cursor = await cursor.continue()
+    }
+    await transaction.done
+  }
+
+  async function put(key: string, bytes: Uint8Array): Promise<void> {
+    const store = await binaryStorage()
+    const db = await database.open()
+    await db.put('thumbnails', { key, image: store(bytes), usedAt: Date.now() })
+    if (++writes % PRUNE_EVERY === 0) await prune()
+  }
+
+  const cache: ThumbnailCache = {
+    async get(key) {
+      const db = await database.open()
+      const row = await db.get('thumbnails', key)
+      if (!row) return null
+      const bytes = await readStoredBinary(row.image)
+      if (!bytes) return null
+      const now = Date.now()
+      if (now - row.usedAt > TOUCH_AFTER_MS) {
+        void db.put('thumbnails', { ...row, usedAt: now }).catch(() => undefined)
+      }
+      return new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+    }
+  }
+  if (!isTauri()) return cache
+  cache.fill = async (key, graph, artboardId, scale) => {
+    const node = graph.getNode(artboardId)
+    if (!node?.parentId) return false
+    const bytes = await domRasterize({
+      graph,
+      pageId: node.parentId,
+      nodeIds: [artboardId],
+      scale,
+      format: 'PNG'
+    })
+    if (!bytes) return false
+    await put(key, bytes)
+    return true
+  }
+  return cache
+}
+
+let shared: ThumbnailCache | undefined
+let created = false
+
+/** The app's one thumbnail cache, shared by every canvas. */
+export function artboardThumbnails(): ThumbnailCache | undefined {
+  if (!created) {
+    created = true
+    shared = createThumbnailCache()
+  }
+  return shared
+}

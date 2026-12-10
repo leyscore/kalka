@@ -1,8 +1,10 @@
+import type { SceneGraph } from '@kalka/scene-graph'
+
 /**
  * Pixels a thumbnail holds at most: about 181 by 181, 128 KiB. Every artboard keeps one while it
  * is on the page, so none draws as an empty box while its snapshot or iframe is on its way.
- * They stay in memory: a snapshot draws HTML through an SVG `foreignObject`, which taints what it
- * is drawn into, so its pixels cannot be read back to be kept on disk.
+ * One taken in the page stays in memory: a snapshot draws HTML through an SVG `foreignObject`,
+ * which taints what it is drawn into, so its pixels cannot be read back to be kept on disk.
  */
 export const THUMBNAIL_MAX_PIXELS = 32_768
 
@@ -15,9 +17,69 @@ export function thumbnailScale(box: { width: number; height: number }): number {
 
 /** An artboard's thumbnail as the canvas holds it. */
 export interface ArtboardThumbnail {
-  /** The artboard's version it was taken at. */
-  version: number
+  /** The artboard's content version it shows, {@link ArtboardSlot.content}. */
+  content: number
+  /** Whether it was kept from an earlier session, rather than taken in the page. */
+  kept: boolean
   /** Device pixels per canvas unit. */
   scale: number
   bitmap: ImageBitmap
+}
+
+/**
+ * Bumped whenever what a kept thumbnail draws for the same layers changes, such as the
+ * projection or the snapshot's markup, so those kept by an earlier version are not shown.
+ */
+const THUMBNAIL_FORMAT = 1
+
+/**
+ * Thumbnails kept between sessions, by the key {@link thumbnailKey} gives what an artboard draws,
+ * so a document opened again shows every artboard at once. The pixels of a snapshot taken in the
+ * page cannot be read back, so the app draws the kept ones itself, where it can.
+ */
+export interface ThumbnailCache {
+  get(key: string): Promise<Blob | null>
+  /**
+   * Draws the artboard as the canvas does, `scale` device pixels per canvas unit, and keeps it
+   * under `key`; false where it could not. Absent where the app cannot draw one, as on the web.
+   */
+  fill?(key: string, graph: SceneGraph, artboardId: string, scale: number): Promise<boolean>
+}
+
+/** Device pixels per canvas unit of a kept thumbnail: 384 pixels on its longest side. */
+export function keptThumbnailScale(box: { width: number; height: number }): number {
+  const side = Math.max(box.width, box.height)
+  return side > 0 ? Math.min(1, 384 / side) : 1
+}
+
+function hex(bytes: ArrayBuffer): string {
+  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * A key for what an artboard draws: a hash of its layers as the document holds them. Taken
+ * before the artboard is laid out, so the same file gives the same keys each time it opens. Two
+ * artboards that draw the same share a key. Null where the page has no digests.
+ */
+export async function thumbnailKey(
+  graph: SceneGraph,
+  nodeId: string,
+  /** What else changes how its layers draw, such as the variables' values. */
+  context: string
+): Promise<string | null> {
+  // Pages served over plain HTTP have none.
+  if (!globalThis.isSecureContext) return null
+  const root = graph.getNode(nodeId)
+  if (!root) return null
+  const nodes = []
+  const stack = [root]
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    nodes.push(node)
+    for (let index = node.childIds.length - 1; index >= 0; index--) {
+      const child = graph.getNode(node.childIds[index])
+      if (child) stack.push(child)
+    }
+  }
+  const text = `${THUMBNAIL_FORMAT}\n${context}\n${JSON.stringify(nodes)}`
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 }

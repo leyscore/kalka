@@ -1,6 +1,13 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import {
+  jobRank,
+  pictureJob,
+  picturePriority,
+  SNAPSHOT_RESCALE,
+  type PictureJob
+} from './picture-jobs'
 import type { ArtboardSlot } from './slot'
 import {
   EmbeddedFonts,
@@ -9,13 +16,11 @@ import {
   snapshotScale,
   type SnapshotSource
 } from './snapshot'
-import { thumbnailScale } from './thumbnails'
+import { keptThumbnailScale, thumbnailKey, thumbnailScale, type ThumbnailCache } from './thumbnails'
 import {
-  SNAPSHOT_MAX_PIXELS,
   artboardTier,
   isLive,
   rank,
-  screenDistance,
   wakesDuringGesture,
   type ArtboardTier,
   type TierView
@@ -25,27 +30,20 @@ import {
 const WAKES_PER_FRAME = 2
 /** Artboards put to sleep in one frame at most. */
 const SLEEPS_PER_FRAME = 4
-/** Pixels all snapshots hold together at most; farther artboards keep their placeholder. */
-const SNAPSHOT_BUDGET_PIXELS = 32 * SNAPSHOT_MAX_PIXELS
-/**
- * How far the zoom can move from the one a snapshot was taken at before it is taken again: a
- * pictured artboard is on screen and must stay sharp, a far one is only seen in passing.
- */
-const SNAPSHOT_RESCALE = { pictured: 1.25, far: 2 } as const
 /**
  * Snapshots and thumbnails taken at once at most. Building one runs on the main thread; drawing
  * and encoding it do not, so a few in flight keep the browser busy while the page stays free.
  */
 const CAPTURES_IN_FLIGHT = 4
-
-/** A picture an artboard is due: a snapshot at a scale, or its thumbnail. */
-interface CaptureJob {
-  slot: ArtboardSlot
-  kind: 'pictured' | 'far' | 'thumbnail'
-  scale: number
-  /** Whether the view shows it, or soon may: before thumbnails taken for later. */
-  urgent: boolean
-}
+/**
+ * Artboards held live at most, on screen and near it: an iframe holds a whole document and
+ * script realm, so a view near many keeps only the nearest live and pictures the rest.
+ */
+const LIVE_IFRAMES = 16
+/** Kept thumbnails looked up at once at most: reading one costs the page little. */
+const LOOKUPS_IN_FLIGHT = 24
+/** Thumbnails the app draws to keep at once at most, each in a hidden window of its own. */
+const KEEPS_IN_FLIGHT = 2
 
 /** What the projector needs to know of the view to hold each artboard at its tier. */
 export interface ProjectorView extends TierView {
@@ -76,6 +74,10 @@ export interface ArtboardSlotsHost {
   changed(): void
   /** What a snapshot of the artboard is drawn from. */
   snapshotSource(artboardId: string): SnapshotSource
+  /** Where thumbnails are kept between sessions, if anywhere. */
+  readonly thumbnails?: ThumbnailCache
+  /** What else than its layers changes how an artboard draws, for its thumbnail's key. */
+  thumbnailContext(): string
   readonly ownerDocument: Document
 }
 
@@ -90,6 +92,10 @@ export class ArtboardSlots {
   private view: ProjectorView | null = null
   /** Artboards whose picture is being taken. */
   private readonly inFlight = new Set<ArtboardSlot>()
+  /** Artboards whose kept thumbnail is being looked up. */
+  private readonly looking = new Set<ArtboardSlot>()
+  /** Artboards whose thumbnail the app is drawing to keep. */
+  private readonly keeping = new Set<ArtboardSlot>()
   /** Which way, on screen, the view last panned, as a unit vector; null after a zoom. */
   private heading: Vector | null = null
   /** Page children previews stand in for, hidden meanwhile. */
@@ -197,18 +203,43 @@ export class ArtboardSlots {
     const view = this.view
     if (!view) return false
     const budget = { wakes: WAKES_PER_FRAME, sleeps: SLEEPS_PER_FRAME }
-    let left = false
+    const targets = new Map<ArtboardSlot, { target: ArtboardTier; urgent: boolean }>()
     for (const slot of this.slots.values()) {
       let target = this.targetTier(slot)
       // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe.
       const urgent =
         !view.resting && wakesDuringGesture(slot.tier, target, this.stretch(slot, view))
       if (urgent) target = 'visible'
+      targets.set(slot, { target, urgent })
+    }
+    this.capNear(targets, view)
+    let left = false
+    for (const [slot, { target, urgent }] of targets) {
       slot.target = target
       if (isLive(target)) left = !this.keepLive(slot, target, view, budget, urgent) || left
       else left = !this.letSleep(slot, target, view, budget) || left
     }
     return left
+  }
+
+  /**
+   * Keeps at most {@link LIVE_IFRAMES} artboards live: those near the screen past the cap, the
+   * farthest first, show their pictures instead. On screen, held or worked on, one stays live.
+   */
+  private capNear(
+    targets: Map<ArtboardSlot, { target: ArtboardTier; urgent: boolean }>,
+    view: ProjectorView
+  ): void {
+    const near: ArtboardSlot[] = []
+    let live = 0
+    for (const [slot, { target }] of targets) {
+      if (target === 'near' && slot.retained === 0 && !this.host.holdsLock(slot.id)) near.push(slot)
+      else if (isLive(target)) live++
+    }
+    const room = Math.max(0, LIVE_IFRAMES - live)
+    if (near.length <= room) return
+    near.sort((a, b) => this.priority(a, view) - this.priority(b, view))
+    for (const slot of near.slice(room)) targets.set(slot, { target: 'far', urgent: false })
   }
 
   /** How many times the view's zoom blows up the picture a slot shows; 1 without one. */
@@ -228,7 +259,7 @@ export class ArtboardSlots {
     kind: 'pictured' | 'far'
   ): boolean {
     const thumbnail = slot.thumbnail
-    if (!slot.box || thumbnail?.version !== slot.version) return false
+    if (!slot.box || thumbnail?.content !== slot.content) return false
     const scale = snapshotScale(slot.box, view.zoom, view.pixelRatio)
     return scale <= thumbnail.scale * SNAPSHOT_RESCALE[kind]
   }
@@ -330,7 +361,7 @@ export class ArtboardSlots {
    * or in the far tier, or a thumbnail any artboard lacks.
    */
   get needsCapture(): boolean {
-    return this.inFlight.size < CAPTURES_IN_FLIGHT && this.nextCapture() !== null
+    return this.nextCapture() !== null
   }
 
   /**
@@ -338,17 +369,72 @@ export class ArtboardSlots {
    * with whether one was shown. Building it runs before the first wait; drawing it does not.
    */
   async captureNext(): Promise<boolean> {
-    if (this.inFlight.size >= CAPTURES_IN_FLIGHT) return false
     const job = this.nextCapture()
     if (!job) return false
-    this.inFlight.add(job.slot)
+    const slot = job.slot
+    const pool = this.poolOf(job.kind)
+    pool.add(slot)
     try {
+      if (job.kind === 'keep') return await this.keepThumbnail(slot)
+      if (job.kind === 'lookup') return await this.lookUpThumbnail(slot)
       return job.kind === 'thumbnail'
-        ? await this.takeThumbnail(job.slot)
-        : await this.takeSnapshot(job.slot, job.scale)
+        ? await this.takeThumbnail(slot)
+        : await this.takeSnapshot(slot, job.scale)
     } finally {
-      this.inFlight.delete(job.slot)
+      pool.delete(slot)
     }
+  }
+
+  /** The artboards in flight for a kind of picture: those it shares a limit with. */
+  private poolOf(kind: PictureJob['kind']): Set<ArtboardSlot> {
+    if (kind === 'keep') return this.keeping
+    return kind === 'lookup' ? this.looking : this.inFlight
+  }
+
+  /** Whether another picture of a kind can start now. */
+  private hasRoom(kind: PictureJob['kind']): boolean {
+    if (kind === 'keep') return this.keeping.size < KEEPS_IN_FLIGHT
+    if (kind === 'lookup') return this.looking.size < LOOKUPS_IN_FLIGHT
+    return this.inFlight.size < CAPTURES_IN_FLIGHT
+  }
+
+  /**
+   * Looks up the thumbnail kept for what an artboard draws, keyed before it is laid out, and
+   * shows it: a document opened again shows every artboard at once.
+   */
+  private async lookUpThumbnail(slot: ArtboardSlot): Promise<boolean> {
+    const cache = this.host.thumbnails
+    const box = slot.box
+    if (!cache || !box) return false
+    const content = slot.content
+    const key = await thumbnailKey(this.host.graph(), slot.id, this.host.thumbnailContext())
+    // An edit meanwhile: looked up again from what it draws now.
+    if (slot.content !== content) return false
+    slot.key = key
+    slot.looked = true
+    const image = key ? await cache.get(key).catch(() => null) : null
+    if (!image) return false
+    slot.kept = true
+    const bitmap = await createImageBitmap(image).catch(() => null)
+    if (!bitmap) return false
+    if (this.host.destroyed() || this.slots.get(slot.id) !== slot || slot.content !== content) {
+      bitmap.close()
+      return false
+    }
+    slot.setThumbnail({ content, kept: true, scale: bitmap.width / box.width, bitmap })
+    if (slot.live && slot.target === 'pictured') this.host.changed()
+    return true
+  }
+
+  /** Has the app draw an artboard's thumbnail and keep it for its key, for the next session. */
+  private async keepThumbnail(slot: ArtboardSlot): Promise<boolean> {
+    const cache = this.host.thumbnails
+    const key = slot.key
+    if (!cache?.fill || !key || !slot.box) return false
+    slot.kept = true
+    return cache
+      .fill(key, this.host.graph(), slot.id, keptThumbnailScale(slot.box))
+      .catch(() => false)
   }
 
   private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
@@ -383,6 +469,7 @@ export class ArtboardSlots {
     const box = slot.box
     if (!box) return false
     const version = slot.version
+    const content = slot.content
     const scale = thumbnailScale(box)
     const image = snapshotImage(
       this.host.snapshotSource(slot.id),
@@ -400,7 +487,7 @@ export class ArtboardSlots {
       return false
     }
     // Shown even when it changed since: an older picture beats an empty box until the next.
-    slot.setThumbnail({ version, scale, bitmap })
+    slot.setThumbnail({ content, kept: false, scale, bitmap })
     // A live artboard waiting on a picture to sleep can now.
     if (slot.live && slot.target === 'pictured') this.host.changed()
     return true
@@ -414,8 +501,11 @@ export class ArtboardSlots {
 
   /** An artboard placed on the page but never laid out, which sleeps. */
   nextUnmeasured(): string | null {
-    // The artboard whose picture is due next is laid out first, so the picture shows its layout.
-    const next = this.nextCapture()?.slot
+    // The artboard whose picture is due next is laid out first, so the picture shows its layout;
+    // its kept thumbnail is looked up before, by its layers as the document holds them.
+    const job = this.nextCapture()
+    if (job?.kind === 'lookup') return null
+    const next = job?.slot
     if (next) return !next.live && !next.measured ? next.id : null
     let best: ArtboardSlot | null = null
     let bestRank = Infinity
@@ -430,68 +520,24 @@ export class ArtboardSlots {
     return best?.id ?? null
   }
 
-  /** Which snapshot an artboard wants: one standing in on screen, one far away, or none. */
-  private snapshotKind(slot: ArtboardSlot): 'pictured' | 'far' | null {
-    if (slot.target === 'pictured') return 'pictured'
-    return !slot.live && slot.tier === 'far' ? 'far' : null
-  }
-
-  /** The picture a slot is due, if any; `used` is what snapshots hold together now. */
-  private captureFor(slot: ArtboardSlot, view: ProjectorView, used: number): CaptureJob | null {
-    const box = slot.box
-    if (!box) return null
-    const thumbnailCurrent = slot.thumbnail?.version === slot.version
-    const kind = this.snapshotKind(slot)
-    if (kind) {
-      const scale = snapshotScale(box, view.zoom, view.pixelRatio)
-      const rescale = SNAPSHOT_RESCALE[kind]
-      // Where a snapshot would hold no more than the thumbnail, the thumbnail stands in.
-      if (scale <= thumbnailScale(box) * rescale) {
-        return thumbnailCurrent ? null : { slot, kind: 'thumbnail', scale, urgent: true }
-      }
-      const shown = slot.snapshot
-      const current =
-        shown?.version === slot.version &&
-        shown.scale * rescale >= scale &&
-        shown.scale <= scale * rescale
-      // Pictured artboards are on screen, which bounds what they hold together.
-      const pixels = box.width * box.height * scale * scale
-      const affordable = kind === 'pictured' || !!shown || used + pixels <= SNAPSHOT_BUDGET_PIXELS
-      if (!current && affordable) return { slot, kind, scale, urgent: true }
-    }
-    return thumbnailCurrent ? null : { slot, kind: 'thumbnail', scale: 0, urgent: false }
-  }
-
-  /**
-   * How soon an artboard's picture is wanted, lower first: on screen by distance from its
-   * middle, then off it by distance from its edge, half as far ahead of a pan.
-   */
   private priority(slot: ArtboardSlot, view: ProjectorView): number {
-    const box = slot.box
-    if (!box) return Infinity
-    const x = (box.x + box.width / 2) * view.zoom + view.panX - view.width / 2
-    const y = (box.y + box.height / 2) * view.zoom + view.panY - view.height / 2
-    const distance = screenDistance(box, view)
-    if (distance === 0) return Math.hypot(x, y)
-    const heading = this.heading
-    const length = Math.hypot(x, y)
-    const ahead = heading && length > 0 ? Math.max(0, (x * heading.x + y * heading.y) / length) : 0
-    return Math.hypot(view.width, view.height) + distance * (1 - ahead / 2)
+    return picturePriority(slot, view, this.heading)
   }
 
-  private nextCapture(): CaptureJob | null {
+  private nextCapture(): PictureJob | null {
     const view = this.view
     if (!view) return null
     let used = 0
     for (const slot of this.slots.values()) used += slot.snapshot?.pixels ?? 0
-    let best: CaptureJob | null = null
+    const options = { lookups: !!this.host.thumbnails, keeps: !!this.host.thumbnails?.fill }
+    let best: PictureJob | null = null
     let bestRank = Infinity
     for (const slot of this.slots.values()) {
-      if (this.inFlight.has(slot) || slot.failedCapture === slot.version) continue
-      const job = this.captureFor(slot, view, used)
-      if (!job) continue
-      // Pictures the view wants come before thumbnails kept for later.
-      const rank = (job.urgent ? 0 : 1e12) + this.priority(slot, view)
+      if (slot.failedCapture === slot.version) continue
+      if (this.inFlight.has(slot) || this.looking.has(slot) || this.keeping.has(slot)) continue
+      const job = pictureJob(slot, view, used, options)
+      if (!job || !this.hasRoom(job.kind)) continue
+      const rank = jobRank(job, this.priority(slot, view))
       if (rank < bestRank) {
         best = job
         bestRank = rank
