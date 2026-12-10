@@ -101,6 +101,25 @@ describe('measured HTML import', () => {
     ])
   })
 
+  test('text set in pre keeps the space after its words, which takes room in the line', () => {
+    const PRE = { ...BLOCK, 'white-space': 'pre' }
+    const row = element('div', box(0, 0, 600, 24), { ...PRE, display: 'flex' }, [
+      element('span', box(0, 0, 72, 24), PRE, [{ type: 'text', text: 'text-8xl ' }]),
+      { type: 'text', text: 'tracking-tighter ' }
+    ])
+    const { graph, artboard } = graphOf(measured([row]))
+    const [frame] = graph.getChildren(artboard?.id ?? '')
+    const texts = graph.getChildren(frame?.id ?? '').map((node) => node.text)
+    expect(texts).toEqual(['text-8xl ', 'tracking-tighter '])
+  })
+
+  test('text that collapses its spaces loses the one at the end of a line', () => {
+    const paragraph = element('p', box(0, 0, 600, 24), BLOCK, [{ type: 'text', text: 'Hello ' }])
+    const { graph, artboard } = graphOf(measured([paragraph]))
+    const [text] = graph.getChildren(artboard?.id ?? '')
+    expect(text?.text).toBe('Hello')
+  })
+
   test('flex stays auto layout unless a child has margins, which the layer model lacks', () => {
     const row = (margin: string) =>
       element(

@@ -1,48 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { chromium, type Browser, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { ClearedOverlays } from '../src/page/overlays'
+import { fixturePage, launchBrowser, pageScript } from './helpers/browser'
 
 // What covers a page is read from the boxes the browser lays out, so the fixtures are laid out
-// in Chromium: Playwright's own when it is installed, the Chrome on this machine otherwise.
+// in Chromium.
 
-const SOURCE = join(import.meta.dir, '..', 'src', 'page', 'overlays.ts')
-
-/** `clearOverlays` as one classic script that puts it on the page as `window.clearOverlays`. */
-async function buildScript(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-overlays-'))
-  try {
-    const entry = join(dir, 'entry.ts')
-    await writeFile(
-      entry,
-      `import { clearOverlays } from ${JSON.stringify(SOURCE)}\nObject.assign(window, { clearOverlays })\n`
-    )
-    const result = await Bun.build({ entrypoints: [entry], target: 'browser', format: 'iife' })
-    const output = result.outputs[0]
-    if (!result.success || !output) throw new AggregateError(result.logs, 'Did not build.')
-    return await output.text()
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-}
-
-async function launch(): Promise<Browser | null> {
-  try {
-    return await chromium.launch()
-  } catch {
-    return chromium.launch({ channel: 'chrome' }).catch(() => null)
-  }
-}
-
-const browser = await launch()
+const browser = await launchBrowser()
 let script = ''
 
 beforeAll(async () => {
-  script = await buildScript()
+  script = await pageScript(join(import.meta.dir, '..', 'src', 'page', 'overlays.ts'), [
+    'clearOverlays'
+  ])
 }, 60_000)
 
 afterAll(async () => {
@@ -54,9 +27,7 @@ const ARTICLE = `<main><h1>The page</h1>${'<p>What the page is about, at length.
 /** Lays `body` out at 1440 × 900, clears it, and answers what was cleared and what stays. */
 async function cleared(body: string, head = ''): Promise<{ result: ClearedOverlays; page: Page }> {
   if (!browser) throw new Error('No browser')
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  await page.setContent(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`)
-  await page.addScriptTag({ content: script })
+  const page = await fixturePage(browser, script, body, head)
   const result = (await page.evaluate('window.clearOverlays()')) as ClearedOverlays
   return { result, page }
 }

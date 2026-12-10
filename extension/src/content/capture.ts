@@ -1,3 +1,4 @@
+import { contentText, countDocument, countsWithCounters } from './counters'
 // Turns an element of the page into standalone HTML: a copy of its subtree where each element
 // carries the styles the browser computed for it, URLs made absolute, pseudo-elements turned
 // into real elements and the fonts it uses declared. Kalka pastes that HTML as editable layers;
@@ -100,6 +101,7 @@ export const PROPERTIES = [
   'filter',
   'backdrop-filter',
   'mix-blend-mode',
+  'isolation',
   'clip-path',
   'mask-image',
   'mask-size',
@@ -337,9 +339,7 @@ function declarations(
 
 /** The text a `content` value draws, or null when the pseudo-element draws none. */
 export function pseudoText(content: string): string | null {
-  if (!content || content === 'none' || content === 'normal') return null
-  const quoted = /^["'](.*)["']$/s.exec(content)
-  return quoted ? (quoted[1] ?? '').replace(/\\"/g, '"') : ''
+  return contentText(content)
 }
 
 function absolute(url: string): string {
@@ -366,6 +366,8 @@ interface Walk {
   canvases: ReadonlyMap<Element, string>
   /** Where each element sat at the page's own width: see `CaptureOptions.home`. */
   home: Home | null
+  /** The page's CSS counters, counted the first time a pseudo-element draws one. */
+  counters: () => ReturnType<typeof countDocument>
 }
 
 /** The place of each element under a root: its parent, and each parent's children in order. */
@@ -428,7 +430,10 @@ function pseudo(
   walk: Walk
 ): Element | null {
   const style = getComputedStyle(source, which)
-  const text = pseudoText(style.getPropertyValue('content'))
+  const content = style.getPropertyValue('content')
+  // Line numbers and list steps: the number the page's counters drew there.
+  const counters = countsWithCounters(content) ? walk.counters()(source, which) : null
+  const text = contentText(content, source, counters)
   if (text === null) return null
   const span = document.createElement('span')
   span.textContent = text
@@ -557,7 +562,43 @@ function copySVG(source: Element, style: CSSStyleDeclaration, walk: Walk): Eleme
   })
   applyStyle(svg, finalDeclarations([`color: ${style.color}`, ...placement].join('; ')), walk)
   paintSVG(source, svg)
+  bringReferences(svg)
   return svg
+}
+
+/** The ids an SVG's parts point to: `<use href="#id">` and paints and clips as `url(#id)`. */
+export function svgReferences(markup: string): string[] {
+  const ids = new Set<string>()
+  for (const match of markup.matchAll(
+    /(?:xlink:)?href="#([^"]+)"|url\((?:&quot;|["'])?#([^"')&]+)/g
+  )) {
+    const id = match[1] ?? match[2]
+    if (id) ids.add(id)
+  }
+  return [...ids]
+}
+
+/**
+ * Brings into an SVG's copy what it points to elsewhere on the page: an icon drawn with
+ * `<use href="#icon">` from a sprite the page keeps in another `<svg>`, or a gradient or clip
+ * defined there. Without them, the copy draws nothing where the page drew the icon.
+ */
+function bringReferences(copy: Element): void {
+  const defs = document.createElementNS(SVG_NAMESPACE, 'defs')
+  const pending = svgReferences(copy.outerHTML)
+  const brought = new Set<string>()
+  for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+    if (brought.has(id) || copy.querySelector(`[id="${CSS.escape(id)}"]`)) continue
+    const original = document.getElementById(id)
+    if (!original || original.namespaceURI !== SVG_NAMESPACE) continue
+    const clone = original.cloneNode(true)
+    if (!(clone instanceof Element)) continue
+    paintSVG(original, clone)
+    defs.append(clone)
+    brought.add(id)
+    pending.push(...svgReferences(clone.outerHTML))
+  }
+  if (defs.childElementCount > 0) copy.prepend(defs)
 }
 
 /** The paint an SVG's shapes take from the page's stylesheets, which do not come along. */
@@ -879,6 +920,7 @@ export function captureElement(
   { keep = new Set(), shots, home }: CaptureOptions = {}
 ): Capture {
   const defaults = new BrowserDefaults()
+  let counted: ReturnType<typeof countDocument> | null = null
   const walk: Walk = {
     keep,
     home: home ?? null,
@@ -890,7 +932,11 @@ export function captureElement(
     families: new Set(),
     fonts: fontStackRewriter(),
     rules: [],
-    format
+    format,
+    counters: () => {
+      counted ??= countDocument(document.documentElement)
+      return counted
+    }
   }
   // The root is copied without a parent, so it carries every inherited text style it had.
   const copy = copyNode(element, null, walk)

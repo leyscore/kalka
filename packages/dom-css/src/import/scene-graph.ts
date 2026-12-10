@@ -23,6 +23,7 @@ import {
   alignsAwayFromStart,
   inheritedTextStyle,
   isNotRendered,
+  looseText,
   keepsAutoLayout,
   paintOrder,
   placeAtMeasure,
@@ -105,8 +106,7 @@ function createTextNode(
 function sizeFlowText(node: SceneNode, box: LayoutBox, words?: LayoutBox, aligned = false): void {
   const lineHeight = node.lineHeight ?? node.fontSize * 1.3
   node.height = box.height
-  // A centered line in a box wider than its words keeps that box, or it would hug its words
-  // and sit at the start.
+  // A centered line in a box wider than its words keeps that box, not hugging its words.
   if (aligned && words && box.width > words.width + 2) {
     node.width = box.width
     node.textAutoResize = 'HEIGHT'
@@ -433,7 +433,7 @@ function createDesignNode(
     const text = createTextNode(
       graph,
       parentId,
-      node.text.trim(),
+      looseText(node.text, inheritedStyle),
       inheritedTextStyle(inheritedStyle)
     )
     if (node.layoutBox) {

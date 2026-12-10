@@ -240,6 +240,10 @@ describe('PROPERTIES', () => {
     expect(PROPERTIES).toContain('grid-auto-flow')
     expect(PROPERTIES).toContain('grid-column')
   })
+
+  test('copies the stacking a box starts, which keeps its backdrop layers above its background', () => {
+    expect(PROPERTIES).toContain('isolation')
+  })
 })
 
 describe('fontURLs', () => {

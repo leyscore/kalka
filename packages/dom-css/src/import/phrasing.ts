@@ -4,7 +4,7 @@ import type { CharacterStyleOverride, StyleRun, TextHyperlink } from '@kalka/sce
 import { clipsBackgroundToText, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { inheritedTextStyle } from './measured'
+import { inheritedTextStyle, keepsSpaces } from './measured'
 import { characterStyleFromCSS, elementHyperlink, type TextContent } from './text-runs'
 
 /**
@@ -86,9 +86,14 @@ function override(base: CharacterStyleOverride, style: CharacterStyleOverride) {
  */
 export function phrasingContent(element: DesignElement): TextContent {
   const base = characterStyleFromCSS(inheritedTextStyle(mergedStyle(element)))
+  const kept = keepsSpaces(mergedStyle(element))
   let text = ''
   const styleRuns: StyleRun[] = []
   const append = (piece: string) => {
+    if (kept) {
+      text += piece
+      return
+    }
     const collapsed = piece.replace(/[\t\n\r ]+/g, ' ')
     text +=
       text.endsWith(' ') || text.endsWith('\n') || text === ''
@@ -122,7 +127,7 @@ export function phrasingContent(element: DesignElement): TextContent {
     }
   }
   visit(element.children, undefined)
-  const trimmed = text.replace(/\s+$/, '')
+  const trimmed = kept ? text : text.replace(/\s+$/, '')
   return {
     text: trimmed,
     styleRuns: styleRuns

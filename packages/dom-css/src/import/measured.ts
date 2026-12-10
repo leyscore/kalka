@@ -111,6 +111,20 @@ const TEXT_PROPERTIES = [
   'white-space'
 ]
 
+/**
+ * Whether text keeps its spaces where it is written, as code and tag lists set in `pre` do: a
+ * space at the end of a word there is drawn and takes room, so it stays in the text.
+ */
+export function keepsSpaces(style: DesignStyleDeclaration): boolean {
+  const value = pickStyle(style, 'white-space')
+  return value === 'pre' || value === 'pre-wrap' || value === 'break-spaces'
+}
+
+/** Loose text as the browser draws it: its ends trimmed, unless its spaces are kept. */
+export function looseText(text: string, style: DesignStyleDeclaration): string {
+  return keepsSpaces(style) ? text : text.trim()
+}
+
 /** Whether a line of text sits away from the start of the box it is written in. */
 export function alignsAwayFromStart(style: DesignStyleDeclaration): boolean {
   const align = pickStyle(style, 'text-align')
