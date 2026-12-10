@@ -55,10 +55,8 @@ export function createDocumentIOActions(
       }
     })
   })
-  const { setViewportSize, fitCurrentPageToViewport } = createDocumentViewportActions(
-    editor,
-    viewportSize
-  )
+  const { setViewportSize, fitCurrentPageToViewport, fitPageTopToViewport } =
+    createDocumentViewportActions(editor, viewportSize)
   const sourceActions = createDocumentSourceActions({
     editor,
     state,
@@ -79,6 +77,7 @@ export function createDocumentIOActions(
     state,
     setDocumentSource: sourceActions.setDocumentSource,
     fitCurrentPageToViewport,
+    fitPageTopToViewport,
     preparationController
   })
 

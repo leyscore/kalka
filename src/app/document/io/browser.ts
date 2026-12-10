@@ -1,3 +1,5 @@
+import type { Editor } from '@kalka/core/editor'
+
 import type { ViewportSize } from '@/app/document/io/types'
 
 /**
@@ -83,8 +85,23 @@ export function yieldToUI(): Promise<void> {
   })
 }
 
-type ViewportEditor = {
-  zoomToFit: () => void
+type ViewportEditor = Pick<Editor, 'zoomToFit' | 'zoomToBounds' | 'graph' | 'state'>
+
+/**
+ * Frames the top of the page's first top-level layer across the view, no closer than 100 %: a web
+ * page opens on its first screen, readable, rather than shrunk whole until nothing in it reads.
+ * A page shorter than the view fits whole.
+ */
+export function fitPageTop(editor: Omit<ViewportEditor, 'zoomToFit'>, viewport: ViewportSize) {
+  const frame = editor.graph.getChildren(editor.state.currentPageId).at(0)
+  if (!frame) return
+  if (viewport.width <= 0 || viewport.height <= 0) {
+    editor.zoomToBounds(frame.x, frame.y, frame.x + frame.width, frame.y + frame.height)
+    return
+  }
+  // As tall as the view shows at the width that fits it, so the width sets the zoom.
+  const height = Math.min(frame.height, (frame.width * viewport.height) / viewport.width)
+  editor.zoomToBounds(frame.x, frame.y, frame.x + frame.width, frame.y + height)
 }
 
 export function createDocumentViewportActions(editor: ViewportEditor, viewportSize: ViewportSize) {
@@ -98,7 +115,13 @@ export function createDocumentViewportActions(editor: ViewportEditor, viewportSi
     editor.zoomToFit()
   }
 
-  return { setViewportSize, fitCurrentPageToViewport }
+  /** Opens a web page on its first screen; see {@link fitPageTop}. */
+  async function fitPageTopToViewport() {
+    await yieldToUI()
+    fitPageTop(editor, viewportSize)
+  }
+
+  return { setViewportSize, fitCurrentPageToViewport, fitPageTopToViewport }
 }
 
 export function downloadBlob(data: Uint8Array, filename: string, mime: string) {
