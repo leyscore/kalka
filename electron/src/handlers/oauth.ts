@@ -14,6 +14,9 @@ export interface OAuthCallback {
   state?: string
   iss?: string
   error?: string
+  /** The client id a server issued during sign-in, for servers that register the app then. */
+  client_id?: string
+  scope?: string
 }
 
 interface PendingSignIn {
@@ -62,7 +65,9 @@ export const oauthHandlers = {
         code: url.searchParams.get('code') ?? undefined,
         state: url.searchParams.get('state') ?? undefined,
         iss: url.searchParams.get('iss') ?? undefined,
-        error: url.searchParams.get('error') ?? undefined
+        error: url.searchParams.get('error') ?? undefined,
+        client_id: url.searchParams.get('client_id') ?? undefined,
+        scope: url.searchParams.get('scope') ?? undefined
       }
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       response.end(page(Boolean(result.code)))

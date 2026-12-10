@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The desktop app connects OpenAI by signing in with ChatGPT, so the agent spends your ChatGPT plan instead of an API key. OpenAI offers this sign-in as a preview; the browser version keeps using an API key.
+
 ## 0.2.0-beta.10 — 2026-11-24
 
 ### Added

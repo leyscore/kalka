@@ -17,7 +17,10 @@ import {
   ONBOARDING_SERVER_PROVIDER,
   type OnboardingAccess
 } from '@/app/ai/models/settings/onboarding/plan'
-import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import {
+  onboardingSignInAvailable,
+  type OnboardingSignInStatus
+} from '@/app/ai/models/settings/onboarding/sign-in'
 import AgentSetup from '@/components/settings/agents/AgentSetup.vue'
 import PiSetup from '@/components/settings/agents/PiSetup.vue'
 import ProviderConnectionTestButton from '@/components/settings/provider/ProviderConnectionTestButton.vue'
@@ -82,7 +85,7 @@ const agent = computed(() =>
 )
 const provider = computed(() => AI_PROVIDERS.find((candidate) => candidate.id === providerID))
 const server = computed(() => providerID === ONBOARDING_SERVER_PROVIDER)
-const supportsSignIn = computed(() => providerID === 'openrouter')
+const supportsSignIn = computed(() => onboardingSignInAvailable(providerID))
 const serverPreset = computed(() => serverPresetFor(state.customBaseURL))
 
 const keyHint = computed(() => {
@@ -118,6 +121,7 @@ const keyHint = computed(() => {
       <p v-if="recommended" :class="styles.help()">{{ ai.aiSetupMeteredNote }}</p>
       <AISetupSignIn
         v-if="supportsSignIn"
+        :provider-i-d="providerID"
         :account="state.account"
         :status="signInStatus"
         :disabled="disabled"

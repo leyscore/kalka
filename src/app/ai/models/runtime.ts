@@ -5,6 +5,7 @@ import { isAPIKeyOptional } from '@kalka/core/constants'
 
 import { modelConnection, resolveAIModelRole } from '@/app/ai/models/store'
 import type { AIModelConnection, AIModelRole, ResolvedAIModelRole } from '@/app/ai/models/types'
+import { parseChatGPTSession } from '@/app/ai/providers/chatgpt/oauth'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import {
   initializeCredentialMigration,
@@ -52,7 +53,16 @@ export async function setModelConnectionAPIKey(connectionId: string, value: stri
   const key = value.trim()
   try {
     if (key) await appCredentialServices.manager.set(reference, key)
-    else await appCredentialServices.manager.clear(reference)
+    else {
+      const previous = await appCredentialServices.resolver.resolve(reference).catch(() => null)
+      await appCredentialServices.manager.clear(reference)
+      // Removing a ChatGPT sign-in also ends it at OpenAI, without waiting on the answer.
+      if (previous && parseChatGPTSession(previous)) {
+        void import('@/app/ai/providers/chatgpt/session').then((session) =>
+          session.revokeStoredChatGPTSession(previous)
+        )
+      }
+    }
   } finally {
     modelCredentialRevision.value++
   }
@@ -63,6 +73,23 @@ export async function resolveModelConnectionAPIKey(connectionId: string): Promis
   const connection = modelConnection(connectionId)
   if (!connection || connection.providerID.startsWith('acp:')) return null
   return appCredentialServices.resolver.resolve(modelConnectionCredentialRef(connection))
+}
+
+/**
+ * How a connection whose stored credential is a provider sign-in gets its access token, renewed
+ * as it expires. Undefined for a connection that uses an API key.
+ */
+export function modelConnectionAccessToken(
+  connectionId: string,
+  credential: string | null
+): (() => Promise<string>) | undefined {
+  const connection = modelConnection(connectionId)
+  if (!connection || !credential || !parseChatGPTSession(credential)) return undefined
+  const reference = modelConnectionCredentialRef(connection)
+  return async () => {
+    const { chatGPTAccessToken } = await import('@/app/ai/providers/chatgpt/session')
+    return chatGPTAccessToken(reference)
+  }
 }
 
 export async function createAIModelRuntime(role: AIModelRole): Promise<AIModelRuntime | null> {
@@ -99,6 +126,7 @@ export async function createAIModelRuntime(role: AIModelRole): Promise<AIModelRu
     model: createLanguageModel({
       providerID: resolved.connection.providerID,
       apiKey: apiKey ?? '',
+      accessToken: modelConnectionAccessToken(resolved.connection.id, apiKey),
       modelID: resolved.profile.modelID,
       customModelID: resolved.profile.customModelID,
       customBaseURL: resolved.connection.customBaseURL,

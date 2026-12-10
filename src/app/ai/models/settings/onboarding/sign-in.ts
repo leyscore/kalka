@@ -1,31 +1,85 @@
 import { tryOnScopeDispose } from '@vueuse/core'
 import { reactive } from 'vue'
 
+import { serializeChatGPTSession } from '@/app/ai/providers/chatgpt/oauth'
+import { signInWithChatGPT } from '@/app/ai/providers/chatgpt/sign-in'
 import { fetchOpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
 import {
   signInWithOpenRouter,
-  type OpenRouterSignIn,
   type OpenRouterSignInFailure,
   type OpenRouterSignInOptions
 } from '@/app/ai/providers/openrouter/sign-in'
+import { isTauri } from '@/app/tauri/env'
 
-import type { OnboardingConnectionState } from './connections'
+import type { OnboardingAccount, OnboardingConnectionState } from './connections'
 import type { OnboardingAccess } from './plan'
 
 export type OnboardingSignInStatus = 'idle' | 'waiting' | 'verifying' | OpenRouterSignInFailure
+
+type SignInOutcome =
+  | {
+      ok: true
+      /** What is stored as the connection's credential: a key, or a session that stands in for one. */
+      apiKey: string
+      /** Confirms the credential with the provider; null when it does not work. */
+      account: () => Promise<OnboardingAccount | null>
+    }
+  | { ok: false; reason: OpenRouterSignInFailure }
+
+/** One sign-in with a provider, whichever provider it is. */
+interface SignInAttempt {
+  reopen: () => void
+  result: Promise<SignInOutcome>
+}
+
+/**
+ * Whether a provider can be connected by signing in rather than pasting a key. OpenAI offers
+ * the ChatGPT sign-in to apps that run on the person's machine, so only the desktop app has it.
+ */
+export function onboardingSignInAvailable(providerID: OnboardingAccess): boolean {
+  if (providerID === 'openrouter') return true
+  return providerID === 'openai' && isTauri()
+}
+
+function openRouterAttempt(options: OpenRouterSignInOptions): SignInAttempt {
+  const sign = signInWithOpenRouter(options)
+  const result = sign.result.then((outcome): SignInOutcome =>
+    outcome.ok
+      ? {
+          ok: true,
+          apiKey: outcome.key,
+          // The key is checked with OpenRouter directly, which costs nothing and needs no credits.
+          account: () => fetchOpenRouterKeyInfo(outcome.key).catch(() => null)
+        }
+      : outcome
+  )
+  return { reopen: sign.reopen, result }
+}
+
+/** Signing in to ChatGPT gives OpenAI a session that spends the person's plan, not a key. */
+function chatGPTAttempt(signal: AbortSignal): SignInAttempt {
+  const sign = signInWithChatGPT({ signal })
+  const result = sign.result.then((outcome): SignInOutcome =>
+    outcome.ok
+      ? {
+          ok: true,
+          apiKey: serializeChatGPTSession(outcome.session),
+          account: () => Promise.resolve({ label: outcome.session.account.email, freeTier: false })
+        }
+      : outcome
+  )
+  return { reopen: sign.reopen, result }
+}
 
 interface OnboardingSignInOptions {
   connection: (providerID: OnboardingAccess) => OnboardingConnectionState
   resetTest: (providerID: OnboardingAccess) => void
 }
 
-/** Provider sign-in that fills the API key, then tests it like a pasted key. */
+/** Provider sign-in that fills the connection's credential, then checks it with the provider. */
 export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInOptions) {
   const statuses = reactive<Partial<Record<OnboardingAccess, OnboardingSignInStatus>>>({})
-  const attempts = new Map<
-    OnboardingAccess,
-    { controller: AbortController; sign: OpenRouterSignIn }
-  >()
+  const attempts = new Map<OnboardingAccess, { controller: AbortController; sign: SignInAttempt }>()
 
   tryOnScopeDispose(() => {
     for (const { controller } of attempts.values()) controller.abort()
@@ -36,7 +90,7 @@ export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInO
     return statuses[providerID] ?? 'idle'
   }
 
-  async function complete(providerID: OnboardingAccess, sign: OpenRouterSignIn): Promise<void> {
+  async function complete(providerID: OnboardingAccess, sign: SignInAttempt): Promise<void> {
     const current = () => attempts.get(providerID)?.sign === sign
     const result = await sign.result
     if (!current()) return
@@ -45,9 +99,8 @@ export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInO
       statuses[providerID] = result.reason
       return
     }
-    // The key is checked with OpenRouter directly, which costs nothing and needs no credits.
     statuses[providerID] = 'verifying'
-    const account = await fetchOpenRouterKeyInfo(result.key).catch(() => null)
+    const account = await result.account()
     if (!current()) return
     attempts.delete(providerID)
     if (!account) {
@@ -55,7 +108,7 @@ export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInO
       return
     }
     resetTest(providerID)
-    Object.assign(connection(providerID), { apiKey: result.key, account })
+    Object.assign(connection(providerID), { apiKey: result.apiKey, account })
     statuses[providerID] = 'idle'
   }
 
@@ -72,10 +125,13 @@ export function useOnboardingSignIn({ connection, resetTest }: OnboardingSignInO
     providerID: OnboardingAccess,
     labels: Pick<OpenRouterSignInOptions, 'keyLabel'>
   ): void {
-    if (providerID !== 'openrouter') return
+    if (!onboardingSignInAvailable(providerID)) return
     attempts.get(providerID)?.controller.abort()
     const controller = new AbortController()
-    const sign = signInWithOpenRouter({ ...labels, signal: controller.signal })
+    const sign =
+      providerID === 'openai'
+        ? chatGPTAttempt(controller.signal)
+        : openRouterAttempt({ ...labels, signal: controller.signal })
     attempts.set(providerID, { controller, sign })
     statuses[providerID] = 'waiting'
     void complete(providerID, sign)

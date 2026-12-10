@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
+import { abortable, SignInAbortedError } from '@/app/ai/providers/abort'
 import { createDeferred } from '@/app/runtime/deferred'
 import { openExternalLink } from '@/app/shell/ui'
 import { WEB_APP_ORIGIN } from '@/constants'
@@ -45,25 +46,6 @@ export interface OpenRouterSignIn {
   /** Opens the OpenRouter sign-in page again for the same attempt. */
   reopen: () => void
   result: Promise<OpenRouterSignInResult>
-}
-
-class SignInAbortedError extends Error {
-  constructor() {
-    super('OpenRouter sign-in was cancelled')
-    this.name = 'SignInAbortedError'
-  }
-}
-
-async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) throw new SignInAbortedError()
-  const aborted = createDeferred<never>()
-  const abort = () => aborted.reject(new SignInAbortedError())
-  signal.addEventListener('abort', abort, { once: true })
-  try {
-    return await Promise.race([promise, aborted.promise])
-  } finally {
-    signal.removeEventListener('abort', abort)
-  }
 }
 
 async function finish(

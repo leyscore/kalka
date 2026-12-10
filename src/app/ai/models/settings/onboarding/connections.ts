@@ -7,11 +7,11 @@ import {
 } from '@/app/ai/chat/connection-test'
 import {
   aiModelSettings,
+  modelConnectionAccessToken,
   modelConnectionCredentialStatus,
   resolveModelConnectionAPIKey,
   type AIModelConnection
 } from '@/app/ai/models'
-import type { OpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
 import {
@@ -23,6 +23,14 @@ import {
 
 export type ConnectionTestStatus = 'idle' | 'testing' | 'success' | 'error'
 
+/** The account a provider sign-in ended in. */
+export interface OnboardingAccount {
+  /** What tells this sign-in apart: the key's name at OpenRouter, the email at ChatGPT. */
+  label: string
+  /** The account can only use free models until credits are added. */
+  freeTier: boolean
+}
+
 export interface OnboardingConnectionState {
   /** A newly entered key; kept only until it is saved or setup closes. */
   apiKey: string
@@ -30,8 +38,8 @@ export interface OnboardingConnectionState {
   customModelID: string
   test: ConnectionTestStatus
   reason: ProviderConnectionTestFailureReason | null
-  /** Set once a key from signing in has been checked with the provider. */
-  account: OpenRouterKeyInfo | null
+  /** Set once signing in with the provider has given a working key or session. */
+  account: OnboardingAccount | null
 }
 
 /** Local servers with a well-known OpenAI-compatible address. */
@@ -177,6 +185,7 @@ export function useOnboardingConnections({ plannedModel }: OnboardingConnections
       const result = await testProviderConnection({
         providerID,
         apiKey: state.apiKey.trim() || savedKey || '',
+        accessToken: saved ? modelConnectionAccessToken(saved.id, savedKey) : undefined,
         modelID: plannedModel(providerID)?.modelID ?? '',
         customModelID: state.customModelID.trim(),
         customBaseURL: state.customBaseURL.trim(),

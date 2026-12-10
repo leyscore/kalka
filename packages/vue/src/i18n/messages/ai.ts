@@ -414,6 +414,12 @@ export const aiMessageDefaults = {
   aiSetupOpenRouterNoCredits:
     'This OpenRouter account has no credits yet. Add credits on OpenRouter to use paid models such as the recommended one.',
   aiSetupOpenRouterChange: 'Use a different account',
+  aiSetupChatGPTSignIn: 'Sign in with ChatGPT',
+  aiSetupChatGPTWaiting: 'Finish signing in to ChatGPT in your browser.',
+  aiSetupChatGPTFailed: 'Couldn’t sign in to ChatGPT. Try again or paste an API key.',
+  aiSetupChatGPTSignedInTitle: 'Using your ChatGPT plan',
+  aiSetupChatGPTManageUsage: 'Manage usage',
+  aiSetupChatGPTVerifying: 'Finishing sign-in…',
   aiSetupUseRecommended: 'Use recommended setup',
   aiSetupRolesDescription:
     'Choose a model for each kind of work. We picked recommended ones from what you connected; anything else you configured stays as it is.'

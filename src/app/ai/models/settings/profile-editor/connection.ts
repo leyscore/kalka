@@ -7,6 +7,7 @@ import {
 } from '@/app/ai/chat/connection-test'
 import {
   findModelConnectionForDraft,
+  modelConnectionAccessToken,
   modelConnectionCredentialStatus,
   resolveModelConnectionAPIKey,
   type AIModelProfileDraft
@@ -75,6 +76,9 @@ export function useProfileConnection({ draft, keyInput }: ConnectionOptions) {
       const result = await testProviderConnection({
         providerID: target.providerID,
         apiKey: replacement || existingKey || '',
+        accessToken: connection
+          ? modelConnectionAccessToken(connection.id, existingKey)
+          : undefined,
         modelID: target.modelID,
         customModelID: target.customModelID,
         customBaseURL: target.customBaseURL,

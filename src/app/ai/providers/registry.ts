@@ -1,9 +1,13 @@
 import { createDeepSeek } from '@ai-sdk/deepseek'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
+import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
+import { wrapLanguageModel } from 'ai'
 
 import type { AIProviderID } from '@kalka/core/constants'
 
+import { parseChatGPTSession } from '@/app/ai/providers/chatgpt/oauth'
+import { chatGPTMiddleware, createChatGPTFetch } from '@/app/ai/providers/chatgpt/request'
 import {
   compatibleBaseURL,
   createAnthropicCompatibleAdapter,
@@ -12,6 +16,26 @@ import {
 import type { ModelProviderAdapter } from '@/app/ai/providers/types'
 
 type DirectProviderID = Exclude<AIProviderID, `acp:${string}` | `harness:${string}`>
+
+const openAIKeyAdapter = createOpenAICompatibleAdapter()
+
+/** OpenAI with an API key, or with a ChatGPT sign-in that spends the person's plan. */
+const openAIAdapter: ModelProviderAdapter = {
+  create(config, runtime) {
+    const session = parseChatGPTSession(config.apiKey)
+    if (!session) return openAIKeyAdapter.create(config, runtime)
+    const accessToken = config.accessToken ?? (() => Promise.resolve(session.accessToken))
+    const provider = createOpenAI({
+      // The request carries the session's access token instead.
+      apiKey: 'chatgpt-session',
+      fetch: createChatGPTFetch(accessToken, runtime.fetch)
+    })
+    return wrapLanguageModel({
+      model: provider.responses(config.modelID),
+      middleware: chatGPTMiddleware
+    })
+  }
+}
 
 const MODEL_PROVIDER_ADAPTERS = {
   openrouter: {
@@ -28,7 +52,7 @@ const MODEL_PROVIDER_ADAPTERS = {
     }
   },
   anthropic: createAnthropicCompatibleAdapter(),
-  openai: createOpenAICompatibleAdapter(),
+  openai: openAIAdapter,
   google: {
     create(config, runtime) {
       return createGoogleGenerativeAI({ apiKey: config.apiKey, fetch: runtime.fetch })(

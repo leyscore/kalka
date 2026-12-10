@@ -12,6 +12,10 @@ ja:ai.aiSetupAgentNeedsAdapter
 ja:ai.aiSetupAgentNeedsNpm
 ja:ai.aiSetupAgentPromptHint
 ja:ai.aiSetupAgentUpdateMCP
+ja:ai.aiSetupChatGPTFailed
+ja:ai.aiSetupChatGPTSignIn
+ja:ai.aiSetupChatGPTSignedInTitle
+ja:ai.aiSetupChatGPTWaiting
 ja:ai.aiSetupConnectTitle
 ja:ai.aiSetupGapAddOpenRouter
 ja:ai.aiSetupGapCoveredByOpenRouter
@@ -323,6 +327,10 @@ zh-cn:ai.aiSetupAgentNeedsAdapter
 zh-cn:ai.aiSetupAgentNeedsNpm
 zh-cn:ai.aiSetupAgentPromptHint
 zh-cn:ai.aiSetupAgentUpdateMCP
+zh-cn:ai.aiSetupChatGPTFailed
+zh-cn:ai.aiSetupChatGPTSignIn
+zh-cn:ai.aiSetupChatGPTSignedInTitle
+zh-cn:ai.aiSetupChatGPTWaiting
 zh-cn:ai.aiSetupConnectTitle
 zh-cn:ai.aiSetupGapAddOpenRouter
 zh-cn:ai.aiSetupGapCoveredByOpenRouter
