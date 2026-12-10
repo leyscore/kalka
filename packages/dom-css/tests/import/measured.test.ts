@@ -113,6 +113,27 @@ describe('measured HTML import', () => {
     expect(texts).toEqual(['text-8xl ', 'tracking-tighter '])
   })
 
+  test('words an inline element hides with opacity stay in place, as faded as it', () => {
+    const paragraph = element('p', box(0, 0, 600, 24), BLOCK, [
+      element('span', box(0, 0, 80, 24), { ...BLOCK, display: 'inline' }, [
+        { type: 'text', text: 'For agents' }
+      ]),
+      element('span', box(80, 0, 200, 24), { ...BLOCK, display: 'inline', opacity: '0' }, [
+        { type: 'text', text: ' to deploy' }
+      ]),
+      element('span', box(280, 0, 100, 24), { ...BLOCK, display: 'inline', visibility: 'hidden' }, [
+        { type: 'text', text: ' now' }
+      ])
+    ])
+    const { graph, artboard } = graphOf(measured([paragraph]))
+    const [text] = graph.getChildren(artboard?.id ?? '')
+    expect(text?.text).toBe('For agents to deploy now')
+    for (const start of [10, 20]) {
+      const hidden = text?.styleRuns.find((run) => run.start === start)
+      expect(hidden?.style.fills?.[0]?.opacity).toBe(0)
+    }
+  })
+
   test('text that collapses its spaces loses the one at the end of a line', () => {
     const paragraph = element('p', box(0, 0, 600, 24), BLOCK, [{ type: 'text', text: 'Hello ' }])
     const { graph, artboard } = graphOf(measured([paragraph]))

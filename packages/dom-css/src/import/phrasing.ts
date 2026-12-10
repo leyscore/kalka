@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 
 import type { CharacterStyleOverride, StyleRun, TextHyperlink } from '@kalka/scene-graph'
+import { parseCSSNumber } from '@kalka/scene-graph/css'
 import { clipsBackgroundToText, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
@@ -80,6 +81,16 @@ function override(base: CharacterStyleOverride, style: CharacterStyleOverride) {
   return changes
 }
 
+/** How see-through an inline element draws its words: hidden ones not at all. */
+function runOpacity(style: DesignStyleDeclaration): number {
+  if (pickStyle(style, 'visibility') === 'hidden') return 0
+  return parseCSSNumber(pickStyle(style, 'opacity')) ?? 1
+}
+
+function fadedFills(fills: CharacterStyleOverride['fills'], opacity: number) {
+  return (fills ?? []).map((fill) => ({ ...fill, opacity: fill.opacity * opacity }))
+}
+
 /**
  * The text of a phrasing block as a browser shows it, white space collapsed, with a style run
  * for each inline element whose type differs from the block's.
@@ -101,7 +112,7 @@ export function phrasingContent(element: DesignElement): TextContent {
         : collapsed
   }
   // A link holds for what is inside its `<a>`, styled elements there too.
-  const visit = (nodes: readonly DesignNode[], link: TextHyperlink | undefined) => {
+  const visit = (nodes: readonly DesignNode[], link: TextHyperlink | undefined, opacity = 1) => {
     for (const node of nodes) {
       if (node.type === 'text') {
         append(node.text)
@@ -116,9 +127,13 @@ export function phrasingContent(element: DesignElement): TextContent {
       const hyperlink = ownLink ?? link
       // A link's run goes before the runs inside it, so their own styles stay on top of it.
       const at = ownLink ? styleRuns.length : -1
-      visit(node.children, hyperlink)
+      const faded = opacity * runOpacity(mergedStyle(node))
+      visit(node.children, hyperlink, faded)
       const style = override(base, characterStyleFromCSS(inheritedTextStyle(mergedStyle(node))))
       if (hyperlink) style.hyperlink = hyperlink
+      // A run cannot be see-through: a faded inline element, such as words still to fade in,
+      // keeps its place with letters as faded as it.
+      if (faded < 1) style.fills = fadedFills(style.fills ?? base.fills, faded)
       const length = text.length - start
       if (length > 0 && Object.keys(style).length > 0) {
         if (at >= 0) styleRuns.splice(at, 0, { start, length, style })

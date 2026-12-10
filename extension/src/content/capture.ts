@@ -197,6 +197,10 @@ const SIZED = new Set([
  * The browser's own style for each tag, read in an empty document: what a pasted element gets
  * without the page's stylesheets, so what the copy must write when the page says otherwise.
  */
+/** Inherited text styles no browser gives by default, for `BrowserDefaults.underMarkedParent`. */
+const MARKED_PARENT =
+  'color: rgb(1, 2, 3); font: italic 300 17px / 23px monospace; letter-spacing: 1px; word-spacing: 1px; text-align: right; text-transform: lowercase; text-indent: 1px'
+
 class BrowserDefaults {
   private readonly frame = document.createElement('iframe')
   private readonly byTag = new Map<string, Map<string, string>>()
@@ -209,22 +213,39 @@ class BrowserDefaults {
   }
 
   of(tag: string): Map<string, string> {
-    const known = this.byTag.get(tag)
+    return this.read(tag, false)
+  }
+
+  /**
+   * The tag's values under a parent whose text looks like no default, so a tag that sets an
+   * inherited property itself shows it: a button's black text equals a div's under a black
+   * parent, but not under this one.
+   */
+  underMarkedParent(tag: string): Map<string, string> {
+    return this.read(tag, true)
+  }
+
+  private read(tag: string, marked: boolean): Map<string, string> {
+    const key = marked ? `${tag}|marked` : tag
+    const known = this.byTag.get(key)
     if (known) return known
     const values = new Map<string, string>()
     const doc = this.frame.contentDocument
     const view = this.frame.contentWindow
     if (doc && view) {
+      const parent = doc.createElement('div')
+      if (marked) parent.style.cssText = MARKED_PARENT
+      doc.body.append(parent)
       // A link is styled as one only with an address.
       const [name = 'div', link] = tag.split('[')
       const element = doc.createElement(name)
       if (link) element.setAttribute('href', '#')
-      doc.body.append(element)
+      parent.append(element)
       const style = view.getComputedStyle(element)
       for (const property of PROPERTIES) values.set(property, style.getPropertyValue(property))
-      element.remove()
+      parent.remove()
     }
-    this.byTag.set(tag, values)
+    this.byTag.set(key, values)
     return values
   }
 
@@ -293,6 +314,9 @@ interface Baseline {
   parent: CSSStyleDeclaration | null
   own: Map<string, string>
   plain: Map<string, string>
+  /** The tag's and a div's values under a parent styled like no default. */
+  ownMarked: Map<string, string>
+  plainMarked: Map<string, string>
 }
 
 /** Whether a property's value is what the pasted element would get without being told. */
@@ -300,7 +324,9 @@ function given(property: string, value: string, base: Baseline): boolean {
   // Its default is the middle of each box, so the tag's own value says nothing about this one.
   if (property === 'transform-origin') return !transformed(base.style)
   if (INHERITED.has(property)) {
-    const tagSetsIt = base.own.get(property) !== base.plain.get(property)
+    const tagSetsIt =
+      base.own.get(property) !== base.plain.get(property) ||
+      base.ownMarked.get(property) !== base.plainMarked.get(property)
     return !!base.parent && !tagSetsIt && base.parent.getPropertyValue(property) === value
   }
   if (property === 'display') return false
@@ -324,7 +350,9 @@ function declarations(
     style,
     parent,
     own: defaults.of(tag),
-    plain: defaults.of('div')
+    plain: defaults.of('div'),
+    ownMarked: defaults.underMarkedParent(tag),
+    plainMarked: defaults.underMarkedParent('div')
   }
   const out: string[] = []
   for (const property of PROPERTIES) {

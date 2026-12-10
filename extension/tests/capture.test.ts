@@ -65,4 +65,12 @@ describe.skipIf(browser === null)('copying a page', () => {
     )
     expect(html).toContain('isolation: isolate')
   })
+
+  test('writes the text style a button takes from its parent, which a button does not inherit', async () => {
+    const html = await copyOf(
+      `<h1 id="root" style="color:#fff;background:#00f;font-size:40px">It is <button style="all:unset;color:inherit;font:inherit">yours.</button></h1>`
+    )
+    expect(html).toMatch(/<button[^>]*style="[^"]*color: rgb\(255, 255, 255\)/)
+    expect(html).toMatch(/<button[^>]*style="[^"]*font-size: 40px/)
+  })
 })
