@@ -2,7 +2,13 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { ArtboardTierWork, REST_MS, type TierProjector } from '#vue/canvas/dom-scene/tier-work'
+import {
+  ArtboardTierWork,
+  REST_MS,
+  RERASTER_ZOOM,
+  needsReraster,
+  type TierProjector
+} from '#vue/canvas/dom-scene/tier-work'
 
 const idle: Array<() => void> = []
 const original = Reflect.get(globalThis, 'window')
@@ -64,6 +70,56 @@ describe('artboard idle work', () => {
     idle.shift()?.()
     await Bun.sleep(0)
     expect(work.captures).toBe(1)
+    tiers.destroy()
+  })
+})
+
+describe('the moving world layer', () => {
+  test('is drawn again once the zoom moves past the scale it was drawn at', () => {
+    expect(needsReraster(1, 1)).toBe(false)
+    expect(needsReraster(RERASTER_ZOOM * 0.9, 1)).toBe(false)
+    expect(needsReraster(RERASTER_ZOOM * 1.1, 1)).toBe(true)
+    // Zooming out far enough draws it again too, rather than keep a huge bitmap.
+    expect(needsReraster(1 / (RERASTER_ZOOM * 1.1), 1)).toBe(true)
+    expect(needsReraster(1, 0)).toBe(false)
+  })
+
+  test('a zoom from the whole page to 100 % lets the layer go and takes it again', () => {
+    const style = { willChange: '', transform: '' }
+    const world = { style, ownerDocument: { defaultView: null } }
+    const stub: TierProjector = {
+      // Only its style and window are read as the view is followed.
+      get world(): HTMLElement {
+        return Reflect.get<object, string>({ world }, 'world')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      needsCapture: false,
+      captureNext: async () => false
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    const changes: string[] = []
+    for (const zoom of [0.07, 0.08, 0.1, 0.12, 0.2, 0.35, 0.6, 1]) {
+      tiers.follow({ panX: 0, panY: 0, zoom })
+      changes.push(style.willChange)
+    }
+    // Promoted at 0.07; dropped for one frame each time the zoom drifts past 1.5×, then taken again.
+    expect(changes).toEqual([
+      'transform',
+      'transform',
+      'transform',
+      '',
+      'transform',
+      '',
+      'transform',
+      ''
+    ])
     tiers.destroy()
   })
 })

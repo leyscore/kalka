@@ -30,6 +30,27 @@ export const SNAPSHOT_MAX_PIXELS = 262_144
  */
 export const PICTURE_ZOOM = { enter: 0.25, leave: 0.3 } as const
 
+/**
+ * How far a zoom may stretch a pictured artboard's snapshot before its iframe wakes to draw it
+ * sharp, without waiting for the view to rest.
+ */
+export const PICTURE_STRETCH = 1.5
+
+/**
+ * Whether an artboard wakes during a gesture rather than once the view rests: one pictured on
+ * screen that a zoom in brought past where its snapshot stands in for it, or stretched its
+ * snapshot past {@link PICTURE_STRETCH}. Waiting left a small bitmap blown up for the whole
+ * zoom. A pan changes neither, so it never wakes one.
+ */
+export function wakesDuringGesture(
+  current: ArtboardTier,
+  target: ArtboardTier,
+  stretch: number
+): boolean {
+  if (current !== 'pictured') return false
+  return target === 'visible' || (target === 'pictured' && stretch > PICTURE_STRETCH)
+}
+
 /** The screen the canvas shows: its pan and zoom, and its size in CSS pixels. */
 export type TierView = ViewportTransform & Size
 

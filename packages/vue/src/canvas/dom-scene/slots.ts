@@ -14,6 +14,7 @@ import {
   isLive,
   rank,
   screenDistance,
+  wakesDuringGesture,
   type ArtboardTier,
   type TierView
 } from './tiers'
@@ -170,12 +171,22 @@ export class ArtboardSlots {
     const budget = { wakes: WAKES_PER_FRAME, sleeps: SLEEPS_PER_FRAME }
     let left = false
     for (const slot of this.slots.values()) {
-      const target = this.targetTier(slot)
+      let target = this.targetTier(slot)
+      // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe.
+      const urgent =
+        !view.resting && wakesDuringGesture(slot.tier, target, this.stretch(slot, view))
+      if (urgent) target = 'visible'
       slot.target = target
-      if (isLive(target)) left = !this.keepLive(slot, target, view, budget) || left
+      if (isLive(target)) left = !this.keepLive(slot, target, view, budget, urgent) || left
       else left = !this.letSleep(slot, target, view, budget) || left
     }
     return left
+  }
+
+  /** How many times the view's zoom blows up the snapshot a slot shows; 1 without one. */
+  private stretch(slot: ArtboardSlot, view: ProjectorView): number {
+    if (!slot.snapshot) return 1
+    return (view.zoom * view.pixelRatio) / slot.snapshot.scale
   }
 
   /** Brings a slot to a live tier; false when it has to wait. */
@@ -183,11 +194,12 @@ export class ArtboardSlots {
     slot: ArtboardSlot,
     target: ArtboardTier,
     view: ProjectorView,
-    budget: { wakes: number }
+    budget: { wakes: number },
+    urgent: boolean
   ): boolean {
     if (!slot.live) {
-      // A feature waiting on it cannot wait for the view to rest.
-      if ((!view.resting && slot.retained === 0) || budget.wakes <= 0) return false
+      // A feature waiting on it, or a zoom in on its snapshot, cannot wait for the view to rest.
+      if ((!view.resting && slot.retained === 0 && !urgent) || budget.wakes <= 0) return false
       budget.wakes--
       this.host.wake(slot)
     }

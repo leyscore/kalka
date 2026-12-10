@@ -19,6 +19,19 @@ export type TierProjector = Pick<
   | 'captureNext'
 >
 
+/**
+ * How far the zoom may move from the one the moving world was last drawn at before the browser
+ * draws it again. Chromium keeps a `will-change: transform` layer at the scale it was first
+ * drawn at, so a zoom from the whole page to 100 % blew a small bitmap up until the view rested.
+ */
+export const RERASTER_ZOOM = 1.5
+
+/** Whether the world drawn at `drawnZoom` must be drawn again to look sharp at `zoom`. */
+export function needsReraster(zoom: number, drawnZoom: number): boolean {
+  if (!(zoom > 0) || !(drawnZoom > 0)) return false
+  return Math.max(zoom / drawnZoom, drawnZoom / zoom) > RERASTER_ZOOM
+}
+
 /** How long idle work waits for an idle moment at most. */
 const IDLE_TIMEOUT_MS = 1000
 
@@ -36,6 +49,8 @@ export class ArtboardTierWork {
   private destroyed = false
   private observer: ResizeObserver | null = null
   private transform = ''
+  /** The zoom the world's compositor layer was drawn at, while it is one. */
+  private layerZoom = 0
 
   constructor(
     private readonly projector: TierProjector,
@@ -80,7 +95,14 @@ export class ArtboardTierWork {
       // While the view moves, the world is one compositor layer, so a pan or zoom only moves
       // that layer. At rest it goes back to normal layers: one huge layer kept at every zoom
       // costs GPU tiles that weaker GPUs drop, leaving parts of the page undrawn.
-      world.willChange = 'transform'
+      if (!world.willChange) {
+        world.willChange = 'transform'
+        this.layerZoom = view.zoom
+      } else if (needsReraster(view.zoom, this.layerZoom)) {
+        // The layer kept the scale it was drawn at: let it go for this frame, so the browser
+        // draws the world at this zoom, and take it again on the next.
+        world.willChange = ''
+      }
       world.transform = transform
       this.transform = transform
       this.moved()
