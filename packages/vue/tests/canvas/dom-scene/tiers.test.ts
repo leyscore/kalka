@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  PICTURE_STRETCH,
   PICTURE_ZOOM,
   TIER_REACH,
   artboardTier,
   isLive,
   screenDistance,
+  wakesDuringGesture,
   type TierView
 } from '#vue/canvas/dom-scene/tiers'
 
@@ -112,5 +114,22 @@ describe('artboard tiers', () => {
     expect(screenDistance({ x: -300, y: -500, width: 100, height: 100 }, view)).toBe(
       Math.hypot(200, 400)
     )
+  })
+})
+
+describe('waking during a gesture', () => {
+  test('a pictured artboard a zoom in brings to its iframe wakes at once', () => {
+    expect(wakesDuringGesture('pictured', 'visible', 1)).toBe(true)
+  })
+
+  test('a pictured artboard wakes once a zoom stretches its snapshot too far', () => {
+    expect(wakesDuringGesture('pictured', 'pictured', 1.2)).toBe(false)
+    expect(wakesDuringGesture('pictured', 'pictured', PICTURE_STRETCH + 0.1)).toBe(true)
+  })
+
+  test('a pan never wakes one: artboards off screen wait for the view to rest', () => {
+    expect(wakesDuringGesture('pictured', 'near', 1)).toBe(false)
+    expect(wakesDuringGesture('far', 'visible', 1)).toBe(false)
+    expect(wakesDuringGesture('dormant', 'visible', 1)).toBe(false)
   })
 })
