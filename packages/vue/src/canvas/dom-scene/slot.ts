@@ -2,6 +2,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
+import type { ArtboardThumbnail } from './thumbnails'
 import type { ArtboardTier } from './tiers'
 
 /** Marks the element standing in for an artboard that has no live iframe, by its layer id. */
@@ -44,10 +45,13 @@ export interface ShownSnapshot {
   pixels: number
 }
 
+/** What stands in for an artboard without a live iframe, from the sharpest. */
+type StandInKind = 'snapshot' | 'thumbnail' | 'placeholder'
+
 /**
  * One artboard as the canvas holds it, which only the projector changes: a live iframe, or,
- * while it has none or the one it has is still loading, a stand-in in its place, the snapshot
- * last taken of it or a placeholder of its fill.
+ * while it has none or the one it has is still loading, a stand-in in its place: the snapshot
+ * last taken of it, else its thumbnail, else, until it has one, a placeholder of its fill.
  */
 export class ArtboardSlot {
   /** The tier it is held at now. */
@@ -78,6 +82,11 @@ export class ArtboardSlot {
   /** Counts the changes to what it draws, so a snapshot knows whether it still shows it. */
   version = 0
   snapshot: ShownSnapshot | null = null
+  /**
+   * Its thumbnail, kept while it is on the page, even once it no longer shows what the
+   * artboard draws: an older picture of it beats an empty box until a new one is taken.
+   */
+  thumbnail: ArtboardThumbnail | null = null
   /** The version a snapshot could not be taken of, so it is not tried again until it changes. */
   failedCapture: number | null = null
   /** Holds keeping it live, such as a text edit inside it or a feature reading its DOM. */
@@ -87,6 +96,7 @@ export class ArtboardSlot {
   /** Called once with whether it became live, by those waiting for it to. */
   readonly waiters: ((live: boolean) => void)[] = []
   private standIn: HTMLElement | null = null
+  private standInKind: StandInKind | null = null
   private blend = ''
   private order = ''
 
@@ -145,7 +155,7 @@ export class ArtboardSlot {
     this.frame = null
     this.doc = null
     this.ready = false
-    if (!this.standIn && node) this.showPlaceholder(node)
+    if (node) this.showPlaceholder(node)
   }
 
   /** Its iframe shows its document: the stand-in goes, with the snapshot it held. */
@@ -157,20 +167,50 @@ export class ArtboardSlot {
     for (const resolve of this.waiters.splice(0)) resolve(true)
   }
 
-  /** Shows a placeholder of the layer's fill, unless a stand-in is already shown. */
+  /**
+   * Shows its thumbnail, or a placeholder of the layer's fill until it has one, unless a stand-in
+   * is already shown.
+   */
   showPlaceholder(node: SceneNode): void {
     if (this.standIn) return
+    if (this.thumbnail) {
+      this.insertStandIn(this.thumbnailImage(this.thumbnail), 'thumbnail')
+      return
+    }
     const element = this.world.ownerDocument.createElement('div')
     element.setAttribute(STAND_IN_ATTR, this.id)
     element.setAttribute('aria-hidden', 'true')
     element.style.cssText = STAND_IN_STYLE
     this.paintPlaceholder(element, node)
-    this.insertStandIn(element)
+    this.insertStandIn(element, 'placeholder')
   }
 
   /** Repaints a placeholder from the layer, as after an edit. */
   updatePlaceholder(node: SceneNode): void {
-    if (this.standIn && !this.snapshot) this.paintPlaceholder(this.standIn, node)
+    if (this.standIn && this.standInKind === 'placeholder')
+      this.paintPlaceholder(this.standIn, node)
+  }
+
+  /**
+   * Keeps a new thumbnail, the one it held let go. It stands in at once where the artboard showed
+   * a placeholder or an older thumbnail; a snapshot or a ready iframe stays.
+   */
+  setThumbnail(thumbnail: ArtboardThumbnail): void {
+    const previous = this.thumbnail
+    this.thumbnail = thumbnail
+    if (!this.ready && this.standInKind !== 'snapshot' && (this.standIn || !this.frame)) {
+      this.dropStandIn()
+      this.insertStandIn(this.thumbnailImage(thumbnail), 'thumbnail')
+    }
+    // Drawn into its stand-in, so its own pixels can go.
+    if (previous && previous !== thumbnail) previous.bitmap.close()
+  }
+
+  /** Device pixels per canvas unit of the picture standing in for it; null when none does. */
+  get shownScale(): number | null {
+    if (this.standInKind === 'snapshot') return this.snapshot?.scale ?? null
+    if (this.standInKind === 'thumbnail') return this.thumbnail?.scale ?? null
+    return null
   }
 
   /** Shows a snapshot bitmap as its stand-in, unless its iframe has taken over meanwhile. */
@@ -193,15 +233,15 @@ export class ArtboardSlot {
     context.transferFromImageBitmap(bitmap)
     this.dropStandIn()
     this.snapshot = { version, scale, pixels: canvas.width * canvas.height }
-    this.insertStandIn(canvas)
+    this.insertStandIn(canvas, 'snapshot')
     return true
   }
 
-  /** Lets the snapshot go, for a placeholder; the bitmap's memory goes with it. */
+  /** Lets the snapshot go, for its thumbnail or a placeholder; the bitmap's memory goes with it. */
   dropSnapshot(node: SceneNode | undefined): void {
     if (!this.snapshot) return
     this.dropStandIn()
-    if (!this.frame && node) this.showPlaceholder(node)
+    if (!this.ready && node) this.showPlaceholder(node)
   }
 
   /** Places what draws it over `box`, blended with what lies below as `blend` says. */
@@ -236,7 +276,21 @@ export class ArtboardSlot {
   destroy(): void {
     this.sleep(undefined)
     this.dropStandIn()
+    this.thumbnail?.bitmap.close()
+    this.thumbnail = null
     for (const resolve of this.waiters.splice(0)) resolve(false)
+  }
+
+  /** A canvas drawing the thumbnail, stretched over the artboard's box. */
+  private thumbnailImage(thumbnail: ArtboardThumbnail): HTMLCanvasElement {
+    const canvas = this.world.ownerDocument.createElement('canvas')
+    canvas.setAttribute(STAND_IN_ATTR, this.id)
+    canvas.setAttribute('aria-hidden', 'true')
+    canvas.style.cssText = STAND_IN_STYLE
+    canvas.width = thumbnail.bitmap.width
+    canvas.height = thumbnail.bitmap.height
+    canvas.getContext('2d')?.drawImage(thumbnail.bitmap, 0, 0)
+    return canvas
   }
 
   private paintPlaceholder(element: HTMLElement, node: SceneNode): void {
@@ -246,8 +300,9 @@ export class ArtboardSlot {
     if (element.style.borderRadius !== radius) element.style.borderRadius = radius
   }
 
-  private insertStandIn(element: HTMLElement): void {
+  private insertStandIn(element: HTMLElement, kind: StandInKind): void {
     this.standIn = element
+    this.standInKind = kind
     this.applyStyle()
     // After its iframe, or where the projector places the artboard next.
     if (this.frame) this.frame.after(element)
@@ -257,6 +312,7 @@ export class ArtboardSlot {
   private dropStandIn(): void {
     this.standIn?.remove()
     this.standIn = null
+    this.standInKind = null
     this.snapshot = null
   }
 
@@ -265,7 +321,8 @@ export class ArtboardSlot {
     for (const element of this.elements) {
       const style = element.style
       // A placeholder covers the layer's own box, inside what its iframe reaches past it.
-      if (box) placeBox(element, element === this.standIn && !this.snapshot ? innerBox(box) : box)
+      const placeholder = element === this.standIn && this.standInKind === 'placeholder'
+      if (box) placeBox(element, placeholder ? innerBox(box) : box)
       if (style.mixBlendMode !== this.blend) style.mixBlendMode = this.blend
       if (style.zIndex !== this.order) style.zIndex = this.order
     }

@@ -24,7 +24,7 @@ The app's `DesignPanel` retains at most one selection-property subtree through `
 
 ## DOM canvas
 
-- `DomSceneProjector` alone moves artboards between tiers (`packages/vue/src/canvas/dom-scene/tiers.ts`): only those on screen or near it have a live iframe; pictured, far and dormant ones draw a snapshot or a placeholder. Never assume an artboard has a live document: wake one through `retain`, `whenLive` or `withLiveArtboard`, and leave layout of sleeping artboards to the offscreen engine (`tests/e2e/canvas/artboard-tiers.spec.ts`).
+- `DomSceneProjector` alone moves artboards between tiers (`packages/vue/src/canvas/dom-scene/tiers.ts`): only those on screen or near it have a live iframe; pictured, far and dormant ones draw a snapshot or the small thumbnail every artboard keeps, a placeholder only until it has one. Never assume an artboard has a live document: wake one through `retain`, `whenLive` or `withLiveArtboard`, and leave layout of sleeping artboards to the offscreen engine (`tests/e2e/canvas/artboard-tiers.spec.ts`).
 
 ## Commands, menus, i18n
 

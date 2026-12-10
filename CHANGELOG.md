@@ -13,6 +13,10 @@
 - The canvas stays sharp while it zooms: the page is drawn again each time the zoom has moved half again past the scale it was drawn at, and a page shown as a picture when zoomed far out comes back to life as the zoom closes in, instead of both staying blurred until the zoom stopped.
 - An imported HTML page draws closer to the page itself: fonts the page embeds come with the document and draw its text, including the text of its inline SVGs; a drop-down shows its chosen option and a text area its placeholder; what sits inside a `display: contents` element stays where the page put it; a line height tighter than the font no longer shifts its text; text set in `pre` keeps the space after its words; line numbers and list steps a page counts with CSS counters are drawn; layers a box draws behind its content stay above its background; icons drawn from a sprite with `<use>` come with their drawing; a button keeps the text color and font it takes from its parent; words a page hides inline, such as text still to fade in, stay hidden; and a page opened from its link comes in at rest, its animations ended or held where they were.
 
+### Performance
+
+- A large document opens to a full overview faster: artboards are pictured several at a time in short slices that leave the page free between them, those on screen first and those a pan heads toward next, instead of one per idle moment. Every artboard keeps a small thumbnail, so none falls back to an empty box of its fill after a zoom, a pan or hiding the interface.
+
 ## 0.2.0-rc.3 — 2026-12-09
 
 ### Added

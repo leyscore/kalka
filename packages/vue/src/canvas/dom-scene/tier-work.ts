@@ -34,11 +34,18 @@ export function needsReraster(zoom: number, drawnZoom: number): boolean {
 
 /** How long idle work waits for an idle moment at most. */
 const IDLE_TIMEOUT_MS = 1000
+/**
+ * How long one slice of idle work runs before it yields, so input and frames come between
+ * slices. Slices follow each other while work is left and the view rests; waiting for an idle
+ * period before each piece left the page idle most of the time it took to load.
+ */
+export const SLICE_MS = 8
 
 /**
  * Drives the projector's artboard tiers from the canvas: the view each frame, whether it rests,
- * and the work that waits for an idle moment, one piece at a time: laying out artboards that
- * sleep and were never laid out, then taking the snapshots of those that sleep nearby.
+ * and the work that waits for the view to rest, in short slices: laying out artboards that
+ * sleep and were never laid out, and taking their snapshots and thumbnails, those on screen
+ * first.
  */
 export class ArtboardTierWork {
   private movedAt = Number.NEGATIVE_INFINITY
@@ -159,36 +166,51 @@ export class ArtboardTierWork {
     if (this.destroyed || this.cancelIdle || !this.hasIdleWork) return
     this.cancelIdle = whenIdle(() => {
       this.cancelIdle = null
-      if (this.destroyed) return
-      if (this.busy()) {
-        // Laying out a sleeping artboard takes a long task; during a resize it dropped frames
-        // on large documents. Counted as a move, so the retry comes once the gesture rests.
-        this.moved()
-        this.redrawAtRest()
-        return
-      }
-      if (!this.resting) {
-        // A gesture is on: try again once it rests.
-        this.redrawAtRest()
-        return
-      }
-      void this.runIdle().then(
-        () => this.scheduleIdle(),
-        () => this.scheduleIdle()
-      )
+      this.runSlice()
     }, IDLE_TIMEOUT_MS)
   }
 
-  private async runIdle(): Promise<void> {
-    const unmeasured = this.projector.nextUnmeasured()
-    if (unmeasured) {
-      // Laid out offscreen, as the canvas would lay it out had it shown it: derived, not an edit.
-      const graph = this.getGraph()
-      graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
-      this.projector.markMeasured(unmeasured)
+  /**
+   * Runs idle work for one slice, then yields; the next slice follows at once while work is left.
+   * Pictures resolve later and ask for the next slice themselves.
+   */
+  private runSlice(): void {
+    if (this.destroyed) return
+    if (this.busy()) {
+      // Laying out a sleeping artboard takes a long task; during a resize it dropped frames
+      // on large documents. Counted as a move, so the retry comes once the gesture rests.
+      this.moved()
+      this.redrawAtRest()
       return
     }
-    await this.projector.captureNext()
+    if (!this.resting) {
+      // A gesture is on: try again once it rests.
+      this.redrawAtRest()
+      return
+    }
+    const start = performance.now()
+    while (performance.now() - start < SLICE_MS) {
+      const unmeasured = this.projector.nextUnmeasured()
+      if (unmeasured) {
+        // Laid out offscreen, as the canvas would lay it out had it shown it: derived, not an edit.
+        const graph = this.getGraph()
+        graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
+        this.projector.markMeasured(unmeasured)
+        continue
+      }
+      if (!this.projector.needsCapture) break
+      // Built now; drawn and encoded off the main thread, then the next slice is asked for.
+      void this.projector.captureNext().then(
+        () => this.scheduleIdle(),
+        () => this.scheduleIdle()
+      )
+    }
+    if (this.cancelIdle || !this.hasIdleWork) return
+    const handle = setTimeout(() => {
+      this.cancelIdle = null
+      this.runSlice()
+    }, 0)
+    this.cancelIdle = () => clearTimeout(handle)
   }
 }
 

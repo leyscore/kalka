@@ -110,8 +110,7 @@ export function useDomScene(
   const redraw = () => frames.request()
   const modes = new ViewModes(() => projector, options.vectorElement, redraw)
 
-  // What the view shows: its pan, zoom and page, the graph's versions, a gesture's preview, and
-  // what agents are still writing. Each change draws one frame; nothing does while none comes.
+  // What the view shows, the graph's versions, a gesture's preview and agents' work: one frame each.
   watch(
     () => {
       const state = view()
