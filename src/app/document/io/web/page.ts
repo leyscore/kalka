@@ -1,5 +1,7 @@
 import { compact } from 'es-toolkit/array'
 
+import { inlinePageImages, srcsetEntries } from '@/app/document/io/web/images'
+
 // A web page opened from its link, such as https://example.com/: its HTML, with the stylesheets
 // it links folded in and every address made absolute, as one `.html` file the DOM import reads.
 // The page's scripts do not run: what imports is the markup the server sends, so a page that
@@ -75,12 +77,8 @@ export function absoluteCSS(css: string, base: URL): string {
 
 /** A `srcset` with each candidate's address made absolute. */
 export function absoluteSrcset(srcset: string, base: URL): string {
-  return srcset
-    .split(',')
-    .map((candidate) => {
-      const [address = '', ...descriptors] = candidate.trim().split(/\s+/)
-      return [absolute(address, base), ...descriptors].join(' ')
-    })
+  return srcsetEntries(srcset)
+    .map(([address = '', ...descriptors]) => [absolute(address, base), ...descriptors].join(' '))
     .join(', ')
 }
 
@@ -105,8 +103,9 @@ async function readStylesheet(
 }
 
 /**
- * The page as a document of its own: scripts and the `<base>` gone, every address absolute, and
- * each linked stylesheet in a `<style>` where its `<link>` was, so the import keeps its rules.
+ * The page as a document of its own: scripts and the `<base>` gone, every address absolute, each
+ * linked stylesheet in a `<style>` where its `<link>` was, so the import keeps its rules, and each
+ * picture it shows written in, so the import keeps it too.
  */
 export async function inlineWebPage(
   html: string,
@@ -150,6 +149,7 @@ export async function inlineWebPage(
     })
   )
   signal?.throwIfAborted()
+  await inlinePageImages(page, base, fetcher, signal)
   links.forEach((link, index) => {
     // Past the cap a link has no entry and stays a link.
     const css = sheets.at(index)

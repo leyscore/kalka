@@ -1,10 +1,10 @@
-// The page reader: `/api/page?url=…` on the web app's own origin reads a web page or a stylesheet
-// for Open from a URL, when the site does not let other sites read it. The desktop app reads
+// The page reader: `/api/page?url=…` on the web app's own origin reads a web page, a stylesheet or a
+// picture for Open from a URL, when the site does not let other sites read it. The desktop app reads
 // pages through its main process and never calls it. The demo site's Worker serves it
 // (`vite/page-reader-worker.ts`), and so does the development server (`pageReaderPlugin`).
 //
 // It is not a general proxy: only GET from the app's own pages (never a navigation), only
-// http(s) addresses on the public internet, only HTML and CSS, at most 8 MB, no cookies either
+// http(s) addresses on the public internet, only HTML, CSS and images, at most 8 MB, no cookies either
 // way, and the reply is always served as plain text in a sandbox, so a page read through it can
 // never run as the app's origin.
 
@@ -16,8 +16,9 @@ export const PAGE_READER_PATH = '/api/page'
 const MAX_PAGE_BYTES = 8 * 1024 * 1024
 /** How long the site may take to answer in full. */
 const READ_TIMEOUT_MS = 20_000
-/** Types the reader passes on: pages and their stylesheets, nothing a page could not show. */
-const READABLE_TYPE = /^\s*(text\/html|application\/xhtml\+xml|text\/css)\b/i
+/** Types the reader passes on: pages, their stylesheets and their pictures, nothing a page could not show. */
+const READABLE_TYPE =
+  /^\s*(text\/html|application\/xhtml\+xml|text\/css|image\/(png|jpeg|gif|webp|avif|svg\+xml))\b/i
 
 /** Why the reader did not pass a page on, for the app to put in words. */
 export type PageReaderError = 'refused' | 'invalid-url' | 'unreachable' | 'not-a-page' | 'too-large'
@@ -87,7 +88,10 @@ async function fetchFollowing(target: URL, fetcher: typeof fetch): Promise<Respo
   let address = target
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const response = await fetcher(address.href, {
-      headers: { Accept: 'text/html,application/xhtml+xml,text/css;q=0.9,*/*;q=0.1' },
+      headers: {
+        Accept:
+          'text/html,application/xhtml+xml,text/css;q=0.9,image/webp,image/png,image/jpeg,image/svg+xml;q=0.8,*/*;q=0.1'
+      },
       redirect: 'manual',
       signal
     })

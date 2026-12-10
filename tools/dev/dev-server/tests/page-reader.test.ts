@@ -48,17 +48,37 @@ describe('the page reader', () => {
     expect((await readPage(ask('https://example.com/', {}), fetcher)).status).toBe(403)
   })
 
-  test('refuses files that are not pages or stylesheets', async () => {
+  test('passes on the pictures a page shows, with their bytes intact', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
     const response = await readPage(
-      ask('https://example.com/a.fig'),
+      ask('https://example.com/logo.png'),
       site({
-        'https://example.com/a.fig': new Response('x', {
-          headers: { 'content-type': 'application/octet-stream' }
+        'https://example.com/logo.png': new Response(png, {
+          headers: { 'content-type': 'image/png' }
         })
       })
     )
-    expect(response.status).toBe(415)
-    expect(response.headers.get('x-page-error')).toBe('not-a-page')
+    expect(response.status).toBe(200)
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png)
+    expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+    expect(response.headers.get('x-page-content-type')).toBe('image/png')
+  })
+
+  test('refuses files that are not pages, stylesheets or pictures', async () => {
+    for (const [name, type] of [
+      ['a.fig', 'application/octet-stream'],
+      ['a.pdf', 'application/pdf'],
+      ['a.mp4', 'video/mp4']
+    ]) {
+      const response = await readPage(
+        ask(`https://example.com/${name}`),
+        site({
+          [`https://example.com/${name}`]: new Response('x', { headers: { 'content-type': type } })
+        })
+      )
+      expect(response.status).toBe(415)
+      expect(response.headers.get('x-page-error')).toBe('not-a-page')
+    }
   })
 
   test('never reaches this machine or a private network, not even through a redirect', async () => {

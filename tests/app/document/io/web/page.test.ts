@@ -45,5 +45,11 @@ describe('opening a web page from its link', () => {
     expect(absoluteSrcset('/a.png 1x, b.png 2x', new URL('https://a.test/p/'))).toBe(
       'https://a.test/a.png 1x, https://a.test/p/b.png 2x'
     )
+    expect(
+      absoluteSrcset(
+        '/i/w_640,q_80/a.jpg 640w, /i/w_1280,q_80/a.jpg 1280w',
+        new URL('https://a.test/')
+      )
+    ).toBe('https://a.test/i/w_640,q_80/a.jpg 640w, https://a.test/i/w_1280,q_80/a.jpg 1280w')
   })
 })
