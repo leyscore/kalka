@@ -4,6 +4,7 @@ import { browserHTMLToSceneGraph } from '@kalka/dom-css/browser'
 import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
 import { yieldToUI } from '@/app/document/io/browser'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
+import { pageFontFaces } from '@/app/document/io/web/fonts'
 import type { EditorPreparationController } from '@/app/editor/preparation/controller'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { notificationMessages } from '@/app/i18n/notifications'
@@ -95,6 +96,7 @@ export function createDOMOpenActions({
       compute: { viewportWidth: options.viewportWidth ?? IMPORT_VIEWPORT_WIDTH },
       signal: load.signal
     })
+    for (const font of await pageFontFaces(html)) graph.setProjectFont(font)
     load.signal.throwIfAborted()
     await yieldToUI()
     await applyImportedDocument(editor, graph, load)

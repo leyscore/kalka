@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- An imported HTML page draws closer to the page itself: fonts the page embeds come with the document and draw its text, including the text of its inline SVGs; a drop-down shows its chosen option and a text area its placeholder; what sits inside a `display: contents` element stays where the page put it; and a line height tighter than the font no longer shifts its text.
+
 ## 0.2.0-rc.3 — 2026-12-09
 
 ### Added

@@ -23,6 +23,56 @@ const SVG_PAINT_PROPERTIES = [
   'font-weight'
 ]
 
+/** Font family names in a `font-family` list, unquoted and lower case. */
+function familyNames(list: string): string[] {
+  return list.split(',').map((name) =>
+    name
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .toLowerCase()
+  )
+}
+
+/** The page's `@font-face` rules, through `@media`, `@supports` and `@layer` blocks. */
+function fontFaceRules(rules: CSSRuleList, view: Window & typeof globalThis): CSSFontFaceRule[] {
+  return Array.from(rules).flatMap((rule) => {
+    if (rule instanceof view.CSSFontFaceRule) return [rule]
+    if (rule instanceof view.CSSGroupingRule) return fontFaceRules(rule.cssRules, view)
+    return []
+  })
+}
+
+/**
+ * The page's web fonts an SVG's text is set in, as `@font-face` rules to carry inside the file:
+ * drawn as an image, an SVG sees none of the page's fonts and can load none from the network,
+ * so only faces the page embeds as `data:` URLs are kept.
+ */
+function embeddedFontFaces(svg: Element, view: Window & typeof globalThis): string | undefined {
+  const texts = svg.querySelectorAll('text')
+  if (texts.length === 0) return undefined
+  const families = new Set(
+    Array.from(texts).flatMap((text) => familyNames(view.getComputedStyle(text).fontFamily))
+  )
+  const faces = Array.from(svg.ownerDocument.styleSheets).flatMap((sheet) => {
+    try {
+      return fontFaceRules(sheet.cssRules, view)
+    } catch {
+      // A stylesheet from another origin keeps its rules to itself.
+      return []
+    }
+  })
+  const kept = faces.filter((face) => {
+    const family = face.style.getPropertyValue('font-family')
+    const src = face.style.getPropertyValue('src')
+    return (
+      familyNames(family).some((name) => families.has(name)) &&
+      /url\(\s*["']?data:/.test(src) &&
+      !/url\(\s*["']?(?!data:)[^"')\s]/.test(src)
+    )
+  })
+  return kept.length > 0 ? kept.map((face) => face.cssText).join('\n') : undefined
+}
+
 /**
  * An inline SVG as a standalone file that draws as the page drew it: every shape carries its
  * computed paint, and the root its measured size and none of the page's layout or animation.
@@ -45,6 +95,12 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
     const own = copy === clone ? '' : (copy.getAttribute('style') ?? '')
     copy.setAttribute('style', own ? `${own};${paint}` : paint)
   }
+  const fonts = embeddedFontFaces(svg, view)
+  if (fonts) {
+    const style = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'style')
+    style.textContent = fonts
+    clone.prepend(style)
+  }
   clone.setAttribute('xmlns', SVG_NAMESPACE)
   clone.setAttribute('width', String(box.width))
   clone.setAttribute('height', String(box.height))
@@ -64,15 +120,45 @@ const TEXT_FIELD_TYPES = new Set([
   'password'
 ])
 
+/** What a field shows, which lives in no text node, and whether that is its placeholder. */
+interface FieldText {
+  text: string
+  placeholder: boolean
+  /** A one-line field centers its text; a text area starts at the top. */
+  centered: boolean
+}
+
+function fieldText(domElement: Element, view: Window & typeof globalThis): FieldText | undefined {
+  if (domElement instanceof view.HTMLInputElement) {
+    if (!TEXT_FIELD_TYPES.has(domElement.type) || domElement.type === 'password') return undefined
+    const text = domElement.value || domElement.placeholder
+    return text ? { text, placeholder: !domElement.value, centered: true } : undefined
+  }
+  if (domElement instanceof view.HTMLTextAreaElement) {
+    const text = domElement.value || domElement.placeholder
+    return text ? { text, placeholder: !domElement.value, centered: false } : undefined
+  }
+  // A drop-down shows its chosen option; a list box shows several and is left as it is.
+  if (
+    domElement instanceof view.HTMLSelectElement &&
+    !domElement.multiple &&
+    domElement.size <= 1
+  ) {
+    const text = domElement.selectedOptions[0]?.label
+    return text ? { text, placeholder: false, centered: true } : undefined
+  }
+  return undefined
+}
+
 /**
- * The words a text field shows, which live in no text node: its value, or its placeholder in
- * the placeholder's color, as a line of text in its content box, centered as a field draws it.
+ * The words a field shows, which live in no text node: a text field's value, or its placeholder
+ * in the placeholder's color, or a drop-down's chosen option, as text in its content box,
+ * centered as a one-line field draws it.
  */
 export function readFieldText(designElement: DesignElement, domElement: Element) {
   const view = domElement.ownerDocument.defaultView
-  if (!view || !(domElement instanceof view.HTMLInputElement)) return
-  if (!TEXT_FIELD_TYPES.has(domElement.type) || domElement.type === 'password') return
-  const shown = domElement.value || domElement.placeholder
+  if (!view) return
+  const shown = fieldText(domElement, view)
   if (!shown || !designElement.layoutBox) return
   const style = view.getComputedStyle(domElement)
   const px = (value: string) => Number.parseFloat(value) || 0
@@ -84,18 +170,18 @@ export function readFieldText(designElement: DesignElement, domElement: Element)
   const fontSize = px(style.fontSize)
   const lineHeight = style.lineHeight === 'normal' ? fontSize * 1.2 : px(style.lineHeight)
   const inner = box.height - top - bottom
-  if (!domElement.value && designElement.computedStyle) {
+  if (shown.placeholder && designElement.computedStyle) {
     designElement.computedStyle.color = view.getComputedStyle(domElement, '::placeholder').color
   }
   designElement.children = [
     {
       type: 'text',
-      text: shown,
+      text: shown.text,
       layoutBox: {
         x: box.x + left,
-        y: box.y + top + Math.max(0, (inner - lineHeight) / 2),
+        y: box.y + top + (shown.centered ? Math.max(0, (inner - lineHeight) / 2) : 0),
         width: Math.max(1, box.width - left - right),
-        height: lineHeight
+        height: shown.centered ? lineHeight : Math.max(lineHeight, inner)
       }
     }
   ]

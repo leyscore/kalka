@@ -118,4 +118,36 @@ test.describe('HTML import draws as the page does', () => {
     const texts = layers.filter((layer) => layer.type === 'TEXT').map((layer) => layer.text)
     expect(texts).toEqual(expect.arrayContaining(['Describe a page', 'Sam']))
   })
+
+  test("draws a drop-down's chosen option and a text area's placeholder", async ({ page }) => {
+    const layers = await publicBrowserHTMLLayers(
+      page,
+      `<div style="padding:20px"><select style="width:160px;height:36px"><option>English</option><option selected>Français</option></select><textarea style="width:300px;height:80px" placeholder="Add a comment"></textarea></div>`
+    )
+    const texts = layers.filter((layer) => layer.type === 'TEXT').map((layer) => layer.text)
+    expect(texts).toEqual(expect.arrayContaining(['Français', 'Add a comment']))
+    expect(texts).not.toContain('English')
+  })
+
+  test('places the children of a display: contents element from the box around it', async ({
+    page
+  }) => {
+    const layers = await publicBrowserHTMLLayers(
+      page,
+      `<div style="height:300px"></div><div class="card" style="position:relative;width:300px;height:200px"><div style="display:contents"><div class="note" style="position:absolute;left:20px;top:30px;width:40px;height:20px;background:#f00"></div></div></div>`
+    )
+    expect(layers.find((layer) => layer.name === 'note')).toMatchObject({ x: 20, y: 30 })
+  })
+
+  test("carries the page's embedded web font into an inline SVG's text", async ({ page }) => {
+    const font = 'data:font/woff2;base64,AAAA'
+    const layers = await publicBrowserHTMLLayers(
+      page,
+      `<style>@font-face{font-family:"Brand";src:url(${font}) format("woff2")}@font-face{font-family:"Other";src:url(${font}) format("woff2")}</style><svg width="200" height="60" viewBox="0 0 200 60" aria-label="Wordmark"><text x="0" y="50" font-family="Brand" font-size="40">Kalka</text></svg>`
+    )
+    const markup = layers.find((layer) => layer.name === 'Wordmark')?.imageText ?? ''
+    expect(markup).toContain('@font-face')
+    expect(markup).toContain('Brand')
+    expect(markup).not.toContain('Other')
+  })
 })

@@ -243,6 +243,7 @@ export async function publicBrowserHTMLLayers(page: Page, html: string) {
         visible: boolean
         style: Record<string, string>
         fills: string[]
+        imageText: string
       }> = []
       const visit = (id: string) => {
         const node = graph.getNode(id)
@@ -257,7 +258,15 @@ export async function publicBrowserHTMLLayers(page: Page, html: string) {
           width: node.width,
           visible: node.visible,
           style: { ...node.style },
-          fills: node.fills.map((fill: { type: string }) => fill.type)
+          fills: node.fills.map((fill: { type: string }) => fill.type),
+          // What an image fill draws, read as text: an SVG's markup.
+          imageText: node.fills
+            .map(
+              (fill: { imageHash?: string }) => fill.imageHash && graph.images.get(fill.imageHash)
+            )
+            .filter(Boolean)
+            .map((bytes: Uint8Array) => new TextDecoder().decode(bytes))
+            .join('')
         })
         node.childIds.forEach(visit)
       }

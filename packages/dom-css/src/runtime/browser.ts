@@ -367,7 +367,20 @@ function textBox(node: Node, origin: DOMRect): LayoutBox | undefined {
   if (!range) return undefined
   range.selectNodeContents(node)
   const rect = range.getBoundingClientRect()
-  return rect.width > 0 || rect.height > 0 ? boxOf(rect, origin) : undefined
+  if (!(rect.width > 0 || rect.height > 0)) return undefined
+  const box = boxOf(rect, origin)
+  // A range covers each line's glyph area, which a line height tighter than the font's own
+  // overflows; the text layer sets its lines that tight, so it takes the line boxes. A looser
+  // line is left to the element around it, which centers the words in its own box.
+  const parent = node.parentElement
+  const view = node.ownerDocument?.defaultView
+  const first = range.getClientRects().item(0)
+  const lineHeight =
+    parent && view ? Number.parseFloat(view.getComputedStyle(parent).lineHeight) : Number.NaN
+  if (!first || !Number.isFinite(lineHeight) || lineHeight <= 0) return box
+  const halfLeading = (lineHeight - first.height) / 2
+  if (halfLeading > -0.5) return box
+  return { ...box, y: box.y - halfLeading, height: box.height + 2 * halfLeading }
 }
 
 /**
@@ -445,8 +458,12 @@ function ruleDeclarations(
     for (const property of Array.from(rule.style)) {
       if (UNKEPT_RULE_PROPERTY.test(property)) continue
       const written = rule.style.getPropertyValue(property)
-      // A shorthand writes every longhand it leaves out as `initial`; those say nothing.
-      if (written === 'initial') continue
+      // A shorthand writes every longhand it leaves out as `initial`: it resets what an earlier
+      // rule declared, as `background: none` takes back a background colour.
+      if (written === 'initial') {
+        Reflect.deleteProperty(declared, property)
+        continue
+      }
       // A variable is the page's value, read once substituted. The longhands of a shorthand
       // written with one (`background: var(--paper)`) read empty until then.
       const value =

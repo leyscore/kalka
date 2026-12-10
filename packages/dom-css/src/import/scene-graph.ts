@@ -344,6 +344,10 @@ function createElementLayer(
   if (table) return createTableNode(graph, parentId, element, style, table, placement)
 
   const node = createFrameNode(graph, parentId, element, style, placement)
+  // An element with `display: contents` has no box: the browser lays its children out against
+  // the box around it, so they are placed from there and not from the page's corner.
+  const childrenBox =
+    pickStyle(style, 'display') === 'contents' ? placement?.parentBox : element.layoutBox
   const placed: Array<[DesignNode, SceneNode]> = []
   for (const child of paintOrder(element.children, node.layoutMode !== 'NONE')) {
     const layer = createDesignNode(
@@ -351,7 +355,7 @@ function createElementLayer(
       node.id,
       child,
       style,
-      placementOf(node, element.layoutBox, child)
+      placementOf(node, childrenBox, child)
     )
     if (layer) placed.push([child, layer])
   }

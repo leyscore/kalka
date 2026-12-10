@@ -97,6 +97,8 @@ export class FontManager {
   private browserFaces: BrowserFontFace[] = []
   private browserFaceListeners = new Set<(face: BrowserFontFace) => void>()
   private loadedFamilySources = new Map<string, FontLoadedSource>()
+  /** Families a document carries: they draw from its files alone, as a page's `@font-face` does. */
+  private projectFamilies = new Set<string>()
   private unavailableFaces = new Map<string, FontUnavailableReason>()
   private supplementalFamilyData = new Map<string, ArrayBuffer[]>()
   private remoteCoverage = new Map<string, Set<string>>()
@@ -397,6 +399,10 @@ export class FontManager {
         : loaded
     }
 
+    // A style the document's files lack is drawn by the browser from the nearest file it has,
+    // bolder or slanted as a page would be, never from another version of the family.
+    if (this.projectFamilies.has(family)) return null
+
     return (
       (await this.loadLocalFont(family, style)) ??
       (await this.loadCachedFont(family, style, characters)) ??
@@ -415,6 +421,7 @@ export class FontManager {
    */
   registerProjectFace(family: string, face: ProjectFaceData): void {
     const primary = coversBasicLatin(face.unicodeRange)
+    this.projectFamilies.add(family)
     for (const style of projectFaceStyles(face.weight, face.style)) {
       const key = `${family}|${style}`
       const existing = this.loadedFamilies.get(key)
