@@ -8,6 +8,7 @@ import { inlineFonts } from '../content/fonts'
 import { readHiddenSheets } from '../content/hidden-sheets'
 import { inlineImages } from '../content/images'
 import { takeShots } from '../content/shots'
+import { clearOverlays } from './overlays'
 import { PAGE_CAPTURE_GLOBAL, type PageCaptureResult, type PageCaptureState } from './protocol'
 
 /** How far down the page is scrolled to wake what loads on sight, and for how long at most. */
@@ -111,7 +112,11 @@ function create(): PageCapture {
 
   async function run(): Promise<PageCaptureResult> {
     hideScrollbars()
+    // What covers the page goes before the scroll, which a modal's lock would stop, and again
+    // after it, for the banners and pop-ups that come late or on scrolling.
+    clearOverlays()
     await wakeWholePage()
+    if (clearOverlays().removed > 0) await nextFrame()
     await readHiddenSheets()
     // Canvases drawn with WebGL keep their pixels to themselves: the screen gives them.
     const shots = await takeShots(document.body, shoot, undefined, { backdrop: false }).catch(
