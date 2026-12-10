@@ -20,21 +20,29 @@ const bitmap: ImageBitmap = { width: 256, height: 160, close: () => undefined }
 describe('picture jobs', () => {
   test('a kept thumbnail is looked for before any picture is taken', () => {
     const slot = pictured()
-    expect(pictureJob(slot, view, 0, { lookups: true, keeps: true })?.kind).toBe('lookup')
-    expect(pictureJob(slot, view, 0, { lookups: false, keeps: false })?.kind).toBe('thumbnail')
+    expect(
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })?.kind
+    ).toBe('lookup')
+    expect(
+      pictureJob(slot, view, 0, { lookups: false, lookupsReady: false, keeps: false })?.kind
+    ).toBe('thumbnail')
   })
 
-  test('a current thumbnail stands in when zoomed out, and is drawn to keep last', () => {
+  test('a current thumbnail stands in when zoomed out, and is drawn to keep after', () => {
     const slot = pictured()
     slot.looked = true
     slot.thumbnail = { content: 0, kept: false, scale: 0.15, bitmap }
-    expect(pictureJob(slot, view, 0, { lookups: true, keeps: true })).toBeNull()
+    expect(
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: false })
+    ).toBeNull()
     slot.key = 'k'
-    slot.measured = true
-    const keep = pictureJob(slot, view, 0, { lookups: true, keeps: true })
+    const keep = pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })
     expect(keep?.kind).toBe('keep')
-    // Kept thumbnails come after every picture the view wants or takes for later.
-    expect(jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0)).toBeGreaterThan(
+    // Kept thumbnails come after every picture the view wants, before those the page takes.
+    expect(jobRank({ slot, kind: 'pictured', scale: 0, urgent: true }, 1e6)).toBeLessThan(
+      jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0)
+    )
+    expect(jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0)).toBeLessThan(
       jobRank({ slot, kind: 'thumbnail', scale: 0, urgent: false }, 1e6)
     )
   })
@@ -45,6 +53,8 @@ describe('picture jobs', () => {
     slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
     slot.edited()
     expect(slot.looked).toBe(false)
-    expect(pictureJob(slot, view, 0, { lookups: true, keeps: true })?.kind).toBe('lookup')
+    expect(
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })?.kind
+    ).toBe('lookup')
   })
 })

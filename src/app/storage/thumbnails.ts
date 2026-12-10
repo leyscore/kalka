@@ -82,18 +82,44 @@ export function createThumbnailCache(
     if (++writes % PRUNE_EVERY === 0) await prune()
   }
 
-  const cache: ThumbnailCache = {
-    async get(key) {
+  /** Reads asked for in the same turn, served by one transaction: a page opens many at once. */
+  let pending: { key: string; resolve: (image: Blob | null) => void }[] = []
+
+  async function readPending(): Promise<void> {
+    const batch = pending
+    pending = []
+    try {
       const db = await database.open()
-      const row = await db.get('thumbnails', key)
-      if (!row) return null
-      const bytes = await readStoredBinary(row.image)
-      if (!bytes) return null
+      const transaction = db.transaction('thumbnails')
+      const rows = await Promise.all(batch.map(({ key }) => transaction.store.get(key)))
       const now = Date.now()
-      if (now - row.usedAt > TOUCH_AFTER_MS) {
-        void db.put('thumbnails', { ...row, usedAt: now }).catch(() => undefined)
+      const stale = rows.filter((row) => row && now - row.usedAt > TOUCH_AFTER_MS)
+      for (const [index, row] of rows.entries()) {
+        const bytes = row ? await readStoredBinary(row.image) : null
+        batch[index].resolve(
+          bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/png' }) : null
+        )
       }
-      return new Blob([new Uint8Array(bytes)], { type: 'image/png' })
+      if (stale.length > 0) void touch(stale)
+    } catch {
+      for (const { resolve } of batch) resolve(null)
+    }
+  }
+
+  async function touch(rows: (ThumbnailRow | undefined)[]): Promise<void> {
+    const db = await database.open()
+    const transaction = db.transaction('thumbnails', 'readwrite')
+    const now = Date.now()
+    for (const row of rows) if (row) void transaction.store.put({ ...row, usedAt: now })
+    await transaction.done
+  }
+
+  const cache: ThumbnailCache = {
+    get(key) {
+      return new Promise((resolve) => {
+        if (pending.length === 0) setTimeout(() => void readPending(), 0)
+        pending.push({ key, resolve })
+      })
     }
   }
   if (!isTauri()) return cache

@@ -31,6 +31,8 @@ export interface PictureJob {
 export interface PictureJobOptions {
   /** Whether thumbnails are kept between sessions, so each is looked for first. */
   lookups: boolean
+  /** Whether they can be looked up yet; artboards to look up wait meanwhile. */
+  lookupsReady: boolean
   /** Whether the app can draw one to keep now. */
   keeps: boolean
 }
@@ -80,16 +82,14 @@ export function pictureJob(
   const kind = snapshotKind(slot)
   // A thumbnail kept for what it draws is looked for before any picture is taken.
   if (options.lookups && !slot.looked && !current) {
-    return { slot, kind: 'lookup', scale: 0, urgent: kind !== null }
+    return options.lookupsReady ? { slot, kind: 'lookup', scale: 0, urgent: kind !== null } : null
   }
   const snapshot = kind ? snapshotJob(slot, kind, view, used) : null
   if (snapshot) return snapshot
-  if (!current) return { slot, kind: 'thumbnail', scale: 0, urgent: false }
-  // Last, the app draws what it can keep for the next session, once laid out.
-  if (options.keeps && slot.key && !slot.kept && (slot.measured || slot.live)) {
+  // Where the app can draw a thumbnail to keep, it draws the one shown too; else the page does.
+  if (options.keeps && slot.key && !slot.kept)
     return { slot, kind: 'keep', scale: 0, urgent: false }
-  }
-  return null
+  return current ? null : { slot, kind: 'thumbnail', scale: 0, urgent: false }
 }
 
 /**
@@ -112,8 +112,11 @@ export function picturePriority(
   return Math.hypot(view.width, view.height) + distance * (1 - ahead / 2)
 }
 
-/** Pictures the view wants come before thumbnails taken for later, then those kept. */
+/**
+ * Pictures the view wants come first, then thumbnails for later: those the app draws and keeps
+ * before those the page takes, which hold up the page.
+ */
 export function jobRank(job: PictureJob, priority: number): number {
   if (job.urgent) return priority
-  return (job.kind === 'keep' ? 2e12 : 1e12) + priority
+  return (job.kind === 'keep' ? 1e12 : 2e12) + priority
 }
