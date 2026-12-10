@@ -327,7 +327,7 @@ export class DomSceneProjector {
         fontFallbacks: this.options.fontFallbacks?.()
       }),
       thumbnails: this.options.thumbnails,
-      thumbnailContext: () => this.#tokensCSS
+      thumbnailContext: () => (this.#tokensSet ? this.#tokensCSS : null)
     }
   }
 
@@ -360,10 +360,14 @@ export class DomSceneProjector {
   /** Device pixels per CSS pixel the artboards were last given. */
   #deviceScale = 1
   #tokensCSS = ''
+  /** Whether the variables stylesheet was given, which thumbnails are keyed with. */
+  #tokensSet = false
 
   /** The variables stylesheet every artboard carries, now and when it opens. */
   setTokensCSS(css: string): void {
-    const changed = css !== this.#tokensCSS
+    // The first stylesheet is the document's own, not a change: kept thumbnails still show it.
+    const changed = this.#tokensSet && css !== this.#tokensCSS
+    this.#tokensSet = true
     this.#tokensCSS = css
     for (const slot of this.artboards.values()) {
       slot.version++

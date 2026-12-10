@@ -41,9 +41,9 @@ const CAPTURES_IN_FLIGHT = 4
  */
 const LIVE_IFRAMES = 16
 /** Kept thumbnails looked up at once at most: reading one costs the page little. */
-const LOOKUPS_IN_FLIGHT = 24
+const LOOKUPS_IN_FLIGHT = 64
 /** Thumbnails the app draws to keep at once at most, each in a hidden window of its own. */
-const KEEPS_IN_FLIGHT = 2
+const KEEPS_IN_FLIGHT = 4
 
 /** What the projector needs to know of the view to hold each artboard at its tier. */
 export interface ProjectorView extends TierView {
@@ -76,8 +76,11 @@ export interface ArtboardSlotsHost {
   snapshotSource(artboardId: string): SnapshotSource
   /** Where thumbnails are kept between sessions, if anywhere. */
   readonly thumbnails?: ThumbnailCache
-  /** What else than its layers changes how an artboard draws, for its thumbnail's key. */
-  thumbnailContext(): string
+  /**
+   * What else than its layers changes how an artboard draws, for its thumbnail's key; null until
+   * known, and thumbnails are not looked up meanwhile.
+   */
+  thumbnailContext(): string | null
   readonly ownerDocument: Document
 }
 
@@ -404,19 +407,42 @@ export class ArtboardSlots {
    */
   private async lookUpThumbnail(slot: ArtboardSlot): Promise<boolean> {
     const cache = this.host.thumbnails
-    const box = slot.box
-    if (!cache || !box) return false
+    if (!cache || !slot.box) return false
     const content = slot.content
-    const key = await thumbnailKey(this.host.graph(), slot.id, this.host.thumbnailContext())
+    const context = this.host.thumbnailContext()
+    if (context === null) return false
+    const key = await thumbnailKey(this.host.graph(), slot.id, context)
     // An edit meanwhile: looked up again from what it draws now.
     if (slot.content !== content) return false
     slot.key = key
     slot.looked = true
-    const image = key ? await cache.get(key).catch(() => null) : null
-    if (!image) return false
+    if (!key || !(await this.showKept(slot, key, content))) return false
     slot.kept = true
-    const bitmap = await createImageBitmap(image).catch(() => null)
-    if (!bitmap) return false
+    return true
+  }
+
+  /**
+   * Has the app draw an artboard's thumbnail and keep it for its key, for the next session, then
+   * shows it: drawn by the browser as the canvas draws, off the page's thread.
+   */
+  private async keepThumbnail(slot: ArtboardSlot): Promise<boolean> {
+    const cache = this.host.thumbnails
+    const key = slot.key
+    const box = slot.box
+    if (!cache?.fill || !key || !box) return false
+    slot.kept = true
+    const content = slot.content
+    const drawn = await cache.fill(key, this.host.graph(), slot.id, keptThumbnailScale(box))
+    if (!drawn || slot.content !== content || slot.thumbnail?.kept) return false
+    return this.showKept(slot, key, content)
+  }
+
+  /** Shows the thumbnail kept for `key`, unless the artboard changed or left meanwhile. */
+  private async showKept(slot: ArtboardSlot, key: string, content: number): Promise<boolean> {
+    const box = slot.box
+    const image = await this.host.thumbnails?.get(key).catch(() => null)
+    const bitmap = image ? await createImageBitmap(image).catch(() => null) : null
+    if (!bitmap || !box) return false
     if (this.host.destroyed() || this.slots.get(slot.id) !== slot || slot.content !== content) {
       bitmap.close()
       return false
@@ -424,17 +450,6 @@ export class ArtboardSlots {
     slot.setThumbnail({ content, kept: true, scale: bitmap.width / box.width, bitmap })
     if (slot.live && slot.target === 'pictured') this.host.changed()
     return true
-  }
-
-  /** Has the app draw an artboard's thumbnail and keep it for its key, for the next session. */
-  private async keepThumbnail(slot: ArtboardSlot): Promise<boolean> {
-    const cache = this.host.thumbnails
-    const key = slot.key
-    if (!cache?.fill || !key || !slot.box) return false
-    slot.kept = true
-    return cache
-      .fill(key, this.host.graph(), slot.id, keptThumbnailScale(slot.box))
-      .catch(() => false)
   }
 
   private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
@@ -509,8 +524,10 @@ export class ArtboardSlots {
     if (next) return !next.live && !next.measured ? next.id : null
     let best: ArtboardSlot | null = null
     let bestRank = Infinity
+    // Laid out only once its kept thumbnail was looked up, by its layers as the file holds them.
+    const looksUp = !!this.host.thumbnails
     for (const slot of this.slots.values()) {
-      if (slot.live || slot.measured) continue
+      if (slot.live || slot.measured || (looksUp && !slot.looked)) continue
       const rank = this.view ? this.priority(slot, this.view) : 0
       if (rank < bestRank) {
         best = slot
@@ -529,7 +546,11 @@ export class ArtboardSlots {
     if (!view) return null
     let used = 0
     for (const slot of this.slots.values()) used += slot.snapshot?.pixels ?? 0
-    const options = { lookups: !!this.host.thumbnails, keeps: !!this.host.thumbnails?.fill }
+    const options = {
+      lookups: !!this.host.thumbnails,
+      lookupsReady: this.host.thumbnailContext() !== null,
+      keeps: !!this.host.thumbnails?.fill
+    }
     let best: PictureJob | null = null
     let bestRank = Infinity
     for (const slot of this.slots.values()) {
