@@ -4,6 +4,7 @@
 
 import { launch } from '@cloudflare/playwright'
 
+import { takeCapture, type CountStore } from './capture-quota'
 import {
   CaptureBusyError,
   PAGE_CAPTURE_PATH,
@@ -19,11 +20,15 @@ interface DemoEnv {
   ASSETS: { fetch: (request: Request) => Promise<Response> }
   /** The Browser Run binding; without it, the app falls back on the page reader. */
   BROWSER?: Parameters<typeof launch>[0]
+  /** Where the day's captures are counted (`vite/capture-quota.ts`); uncapped without it. */
+  CAPTURE_COUNTS?: CountStore
 }
 
 /** A browser from Browser Run; a refusal for want of browsers or time is the service being busy. */
 async function openBrowser(env: DemoEnv): Promise<CaptureBrowser> {
   if (!env.BROWSER) throw new Error('The demo has no browser.')
+  if (env.CAPTURE_COUNTS && !(await takeCapture(env.CAPTURE_COUNTS, new Date())))
+    throw new CaptureBusyError("The day's captures are spent.")
   try {
     // Kept alive only as long as the capture: the time a browser stays open is what is counted.
     const browser = await launch(env.BROWSER, { keep_alive: 10_000 })
