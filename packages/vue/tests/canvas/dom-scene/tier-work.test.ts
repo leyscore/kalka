@@ -74,6 +74,48 @@ describe('artboard idle work', () => {
   })
 })
 
+describe('artboard idle work in slices', () => {
+  test('starts every picture it may in one slice, and the rest as earlier ones finish', async () => {
+    const pending: Array<() => void> = []
+    let left = 10
+    const stub: TierProjector = {
+      get world(): HTMLElement {
+        throw new Error('The view is not followed here')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      // Four pictures at most are taken at once.
+      get needsCapture() {
+        return left > 0 && pending.length < 4
+      },
+      captureNext: () => {
+        left--
+        return new Promise<boolean>((resolve) => {
+          pending.push(() => resolve(true))
+        })
+      }
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    tiers.apply()
+    idle.shift()?.()
+    // One idle period started four, not one.
+    expect(pending.length).toBe(4)
+    expect(left).toBe(6)
+    // A finished picture asks for the next slice at once.
+    pending.splice(0, 2).forEach((finish) => finish())
+    await Bun.sleep(0)
+    idle.shift()?.()
+    expect(left).toBe(4)
+    tiers.destroy()
+  })
+})
+
 describe('the moving world layer', () => {
   test('is drawn again once the zoom moves past the scale it was drawn at', () => {
     expect(needsReraster(1, 1)).toBe(false)

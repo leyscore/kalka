@@ -11,8 +11,8 @@ import type { Rect, Size } from '@kalka/scene-graph/primitives'
  *   at once when it comes on screen.
  * - `far`: a few views away, a snapshot bitmap in place of an iframe; the iframe's document and
  *   script realm are freed. It wakes again on approach, before it comes on screen.
- * - `dormant`: farther still, or never approached: neither iframe nor snapshot, only a
- *   placeholder of its fill and size.
+ * - `dormant`: farther still, or never approached: neither iframe nor snapshot, only its small
+ *   thumbnail, which every artboard keeps, or a placeholder of its fill until it has one.
  */
 export type ArtboardTier = 'visible' | 'pictured' | 'near' | 'far' | 'dormant'
 

@@ -261,10 +261,14 @@ export class DomSceneProjector {
     return this.artboards.nextUnmeasured()
   }
 
-  /** Records that the offscreen engine laid a sleeping artboard out. */
+  /**
+   * Records that the offscreen engine laid a sleeping artboard out. What the layout changed is
+   * flushed at once, so the artboard's version counts it before its picture is taken.
+   */
   markMeasured(artboardId: string): void {
     const slot = this.artboards.get(artboardId)
     if (slot) slot.measured = true
+    if (this.needsFlush) this.flush()
   }
 
   private holdsLock(artboardId: string): boolean {
