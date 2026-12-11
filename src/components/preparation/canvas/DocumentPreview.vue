@@ -2,12 +2,15 @@
 import { useResizeObserver } from '@vueuse/core'
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { fitViewport } from '@kalka/core/editor'
+import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Vector } from '@kalka/scene-graph/primitives'
 import { createWheelSteps } from '@kalka/vue'
 
 import type { PreviewView, ShownDocumentPreview } from '@/app/document/preview'
 import type { EditorPreparation } from '@/app/editor/preparation/types'
+import type { PreviewArtboard } from '@/app/storage/document-previews'
 import { preparationLabel } from '@/components/preparation/presentation'
 
 const { preview, preparation } = defineProps<{
@@ -19,7 +22,13 @@ const { preview, preparation } = defineProps<{
 const emit = defineEmits<{
   /** The person panned or zoomed the picture. */
   move: [view: PreviewView]
+  /** The person clicked an artboard, or beside them all. */
+  pick: [id: string | null]
 }>()
+
+/** How far a press may move and still be a click. */
+const CLICK_SLOP = 4
+const SELECTION = colorToCSS(SELECTION_COLOR)
 
 /** The zooms a preview moves between, as the canvas does. */
 const PREVIEW_MIN_ZOOM = 0.02
@@ -81,26 +90,73 @@ function onWheel(event: WheelEvent) {
 }
 
 let dragged: Vector | null = null
+/** How far the pointer went since it was pressed, to tell a click from a drag. */
+let travelled = 0
+const hovered = shallowRef<PreviewArtboard | null>(null)
+const picked = shallowRef<PreviewArtboard | null>(null)
+
+/** The artboard under a point of the window: the topmost whose box holds it. */
+function artboardAt(event: PointerEvent): PreviewArtboard | null {
+  const at = view.value
+  const element = layer.value
+  if (!at || !element) return null
+  const rect = element.getBoundingClientRect()
+  const x = (event.clientX - rect.left - at.panX) / at.zoom
+  const y = (event.clientY - rect.top - at.panY) / at.zoom
+  return (
+    preview.artboards.findLast(
+      (box) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height
+    ) ?? null
+  )
+}
 
 function onPointerDown(event: PointerEvent) {
   dragged = { x: event.clientX, y: event.clientY }
+  travelled = 0
   layer.value?.setPointerCapture(event.pointerId)
 }
 
 function onPointerMove(event: PointerEvent) {
   const at = view.value
-  if (!dragged || !at) return
-  moveTo({
-    ...at,
-    panX: at.panX + event.clientX - dragged.x,
-    panY: at.panY + event.clientY - dragged.y
-  })
+  if (!dragged || !at) {
+    hovered.value = artboardAt(event)
+    return
+  }
+  const dx = event.clientX - dragged.x
+  const dy = event.clientY - dragged.y
+  travelled += Math.hypot(dx, dy)
   dragged = { x: event.clientX, y: event.clientY }
+  if (travelled > CLICK_SLOP) moveTo({ ...at, panX: at.panX + dx, panY: at.panY + dy })
 }
 
-function onPointerUp() {
+function onPointerUp(event: PointerEvent) {
+  const clicked = dragged !== null && travelled <= CLICK_SLOP
+  dragged = null
+  if (!clicked) return
+  picked.value = artboardAt(event)
+  emit('pick', picked.value?.id ?? null)
+}
+
+function onPointerCancel() {
   dragged = null
 }
+
+/** Where an artboard's box lies in the view. */
+function outline(box: PreviewArtboard | null) {
+  const at = view.value
+  if (!box || !at) return null
+  return {
+    left: `${at.panX + box.x * at.zoom}px`,
+    top: `${at.panY + box.y * at.zoom}px`,
+    width: `${box.width * at.zoom}px`,
+    height: `${box.height * at.zoom}px`,
+    borderColor: SELECTION
+  }
+}
+const hoveredOutline = computed(() =>
+  hovered.value === picked.value ? null : outline(hovered.value)
+)
+const pickedOutline = computed(() => outline(picked.value))
 
 const label = computed(() => (preparation ? preparationLabel(preparation) : null))
 </script>
@@ -116,7 +172,8 @@ const label = computed(() => (preparation ? preparationLabel(preparation) : null
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
-      @pointercancel="onPointerUp"
+      @pointercancel="onPointerCancel"
+      @pointerleave="hovered = null"
     >
       <img
         v-if="placement"
@@ -125,6 +182,17 @@ const label = computed(() => (preparation ? preparationLabel(preparation) : null
         draggable="false"
         class="pointer-events-none absolute max-w-none select-none"
         :style="placement"
+      />
+      <div
+        v-if="hoveredOutline"
+        class="pointer-events-none absolute border"
+        :style="hoveredOutline"
+      />
+      <div
+        v-if="pickedOutline"
+        data-test-id="document-preview-picked"
+        class="pointer-events-none absolute border-2"
+        :style="pickedOutline"
       />
       <p
         v-if="label"
