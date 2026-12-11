@@ -302,8 +302,14 @@ export class ArtboardSlots {
     }
   }
 
+  /**
+   * Whether the artboard holds what the user works on. More artboards than can be live at
+   * once are not worked in one by one: selecting every artboard of a large page woke the
+   * document of each, hundreds of them, for a selection that moves or aligns them as boxes.
+   */
   private isActive(artboardId: string): boolean {
-    return (this.active ?? this.host.activeArtboards()).has(artboardId)
+    const active = this.active ?? this.host.activeArtboards()
+    return active.size <= LIVE_IFRAMES && active.has(artboardId)
   }
 
   private applyTargets(): boolean {
