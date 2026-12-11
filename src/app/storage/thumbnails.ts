@@ -3,6 +3,7 @@ import type { DBSchema } from 'idb'
 import type { ThumbnailCache } from '@kalka/vue'
 
 import { domRasterize } from '@/app/document/export/dom-raster'
+import { appPreferences } from '@/app/settings/preferences/store'
 import { createDisplayListSource } from '@/app/storage/display-lists'
 import {
   APP_DATABASE_NAMES,
@@ -57,7 +58,7 @@ const thumbnailDatabase = defineAppDatabase<ThumbnailDatabase>({
  */
 export function createThumbnailCache(
   maxEntries = THUMBNAIL_CACHE_ENTRIES,
-  options: { lists: boolean } = { lists: true }
+  options: { lists: () => boolean } = { lists: () => true }
 ): ThumbnailCache | undefined {
   if (typeof indexedDB === 'undefined') return undefined
   const database: AppDatabase<ThumbnailDatabase> = connectAppDatabase(thumbnailDatabase)
@@ -116,6 +117,7 @@ export function createThumbnailCache(
     await transaction.done
   }
 
+  const lists = createDisplayListSource()
   const cache: ThumbnailCache = {
     get(key) {
       return new Promise((resolve) => {
@@ -134,7 +136,10 @@ export function createThumbnailCache(
           console.warn('[thumbnails] A thumbnail could not be kept.', error)
         })
     },
-    lists: options.lists ? createDisplayListSource() : undefined
+    // Read each time a picture is due, so the setting applies without a reload.
+    get lists() {
+      return options.lists() ? lists : undefined
+    }
   }
   if (!isTauri()) return cache
   cache.fill = async (key, graph, artboardId, scale) => {
@@ -161,7 +166,9 @@ let created = false
 export function artboardThumbnails(): ThumbnailCache | undefined {
   if (!created) {
     created = true
-    shared = createThumbnailCache()
+    shared = createThumbnailCache(THUMBNAIL_CACHE_ENTRIES, {
+      lists: () => appPreferences.value.rendering.instantPreviews
+    })
   }
   return shared
 }

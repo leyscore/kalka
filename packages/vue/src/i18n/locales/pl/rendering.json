@@ -8,5 +8,7 @@
   "reloadRequired": "Wczytaj ponownie Kalka, aby zastosować tę zmianę.",
   "wideGamutUnavailable": "Ten ekran lub przeglądarka nie obsługuje kolorów Display-P3, więc kanwa wyświetla je w sRGB. Dokument zachowuje swoją przestrzeń kolorów.",
   "urlOverride": "Renderer bieżącej sesji jest kontrolowany przez parametr URL. Zapisana preferencja zostanie użyta po usunięciu parametru.",
-  "experimental": "Eksperymentalne"
+  "experimental": "Eksperymentalne",
+  "instantPreviews": "Błyskawiczne podglądy",
+  "instantPreviewsDescription": "Rysuj oddalone obszary robocze na podstawie tego, co namalowała przeglądarka, i pokazuj wcześniej otwierany dokument już podczas wczytywania. Tylko w aplikacji na komputer."
 }
