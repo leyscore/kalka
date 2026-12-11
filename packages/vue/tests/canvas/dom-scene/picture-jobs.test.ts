@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { DISPLAY_LIST_VERSION } from '@kalka/core/display-list'
+
 import { jobRank, pictureJob } from '#vue/canvas/dom-scene/picture-jobs'
 import { ArtboardSlot } from '#vue/canvas/dom-scene/slot'
 
@@ -104,7 +106,7 @@ describe('picture jobs', () => {
     slot.list = {
       content: slot.content,
       list: {
-        version: 1,
+        version: DISPLAY_LIST_VERSION,
         width: 1440,
         height: 900,
         ops: [],

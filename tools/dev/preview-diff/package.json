@@ -12,7 +12,7 @@
     "@kalka/core": "workspace:*",
     "@kalka/package-artifacts-tools": "workspace:*",
     "@kalka/scene-graph": "workspace:*",
-    "js-base64": "^3.7.8",
+    "js-base64": "^3.9.3",
     "valibot": "^1.5.0"
   },
   "devDependencies": {

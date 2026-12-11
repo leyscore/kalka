@@ -13,6 +13,7 @@ function scene(settled: () => boolean) {
     reveal: () => undefined,
     hold: () => undefined,
     release: () => undefined,
+    projector: null,
     get settled() {
       return settled()
     }

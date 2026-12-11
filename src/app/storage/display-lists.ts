@@ -16,9 +16,11 @@ import { rasterDocument, type DisplayListSource } from '@kalka/vue'
 
 import {
   APP_DATABASE_NAMES,
+  batchedRead,
   binaryStorage,
   connectAppDatabase,
   defineAppDatabase,
+  deleteFromCursor,
   readStoredBinary,
   type AppDatabase,
   type StoredBinary
@@ -136,11 +138,8 @@ export function createDisplayListSource(
     const excess = (await db.count('lists')) - maxEntries
     if (excess <= 0) return
     const transaction = db.transaction('lists', 'readwrite')
-    let cursor = await transaction.store.index('usedAt').openCursor()
-    for (let left = excess + Math.ceil(maxEntries / 10); cursor && left > 0; left--) {
-      await cursor.delete()
-      cursor = await cursor.continue()
-    }
+    const oldest = await transaction.store.index('usedAt').openCursor()
+    await deleteFromCursor(oldest, excess + Math.ceil(maxEntries / 10))
     await transaction.done
   }
 
@@ -159,11 +158,8 @@ export function createDisplayListSource(
     const excess = (await db.count('images')) - DISPLAY_IMAGE_CACHE_ENTRIES
     if (excess <= 0) return
     const transaction = db.transaction('images', 'readwrite')
-    let cursor = await transaction.store.index('usedAt').openCursor()
-    for (let left = excess + DISPLAY_IMAGE_CACHE_ENTRIES / 10; cursor && left > 0; left--) {
-      await cursor.delete()
-      cursor = await cursor.continue()
-    }
+    const oldest = await transaction.store.index('usedAt').openCursor()
+    await deleteFromCursor(oldest, excess + DISPLAY_IMAGE_CACHE_ENTRIES / 10)
     await transaction.done
   }
 
@@ -215,35 +211,24 @@ export function createDisplayListSource(
   }
 
   /** Reads asked for in the same turn, served by one transaction: a page opens many at once. */
-  let pending: { key: string; resolve: (list: DisplayList | null) => void }[] = []
-
-  async function readPending(): Promise<void> {
-    const batch = pending
-    pending = []
-    try {
-      const db = await database.open()
-      const transaction = db.transaction('lists')
-      const rows = await Promise.all(batch.map(({ key }) => transaction.store.get(key)))
-      for (const [index, row] of rows.entries()) {
-        // One written by another version of the format is taken again.
-        const list = row?.list.version === DISPLAY_LIST_VERSION ? row.list : null
-        // One kept with its images inlined is kept again without them, once.
-        const kept = list ? await withKeptImages(list) : null
-        if (kept && kept !== list) void put(batch[index].key, kept).catch(() => undefined)
-        batch[index].resolve(kept)
-      }
-    } catch {
-      for (const { resolve } of batch) resolve(null)
+  const read = batchedRead<DisplayList>(async (keys) => {
+    const db = await database.open()
+    const transaction = db.transaction('lists')
+    const rows = await Promise.all(keys.map((key) => transaction.store.get(key)))
+    const lists: (DisplayList | null)[] = []
+    for (const [index, row] of rows.entries()) {
+      // One written by another version of the format is taken again.
+      const list = row?.list.version === DISPLAY_LIST_VERSION ? row.list : null
+      // One kept with its images inlined is kept again without them, once.
+      const kept = list ? await withKeptImages(list) : null
+      if (kept && kept !== list) void put(keys[index], kept).catch(() => undefined)
+      lists.push(kept)
     }
-  }
+    return lists
+  })
 
   const source: DisplayListSource = {
-    get(key) {
-      return new Promise((resolve) => {
-        if (pending.length === 0) setTimeout(() => void readPending(), 0)
-        pending.push({ key, resolve })
-      })
-    },
+    get: read,
     async draw(key, list, scale, graph) {
       const drawer = renderer(graph)
       if (!(await sendImages(drawer, list))) {

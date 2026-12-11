@@ -1,5 +1,6 @@
 import { shallowRef, type ShallowRef } from 'vue'
 
+import type { ViewportTransform } from '@kalka/core/geometry'
 import type { InterVersion } from '@kalka/scene-graph'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import type { Rect } from '@kalka/scene-graph/primitives'
@@ -45,11 +46,7 @@ interface OfferedPreview {
 }
 
 /** Where a view lies over the page: its pan in screen pixels and its zoom. */
-export interface PreviewView {
-  panX: number
-  panY: number
-  zoom: number
-}
+export type PreviewView = ViewportTransform
 
 /** Where the person moved a preview to, for the document to open at. */
 const moved = new WeakMap<EditorStore, PreviewView>()
