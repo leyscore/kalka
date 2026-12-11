@@ -4,7 +4,7 @@
  * out once; the list is replayed by CanvasKit at any zoom without a document. It is a cache:
  * the artboard's HTML stays the source of truth, and a list is taken again when it changes.
  */
-export const DISPLAY_LIST_VERSION = 1
+export const DISPLAY_LIST_VERSION = 2
 
 /** Red, green, blue and alpha, each from 0 to 1, not premultiplied. */
 export type DisplayColor = readonly [number, number, number, number]

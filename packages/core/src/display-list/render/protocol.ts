@@ -6,6 +6,8 @@ export type DisplayRenderRequest =
   /** Where the CanvasKit binary is served; sent first. */
   | { type: 'init'; wasmURL: string }
   | { type: 'font'; file: DisplayFontFile }
+  /** An image's bytes under the address lists name it by, for one that is not inlined there. */
+  | { type: 'image'; source: string; bytes: Uint8Array }
   /** A list the worker keeps under `key` until told to forget it. */
   | { type: 'list'; key: string; list: DisplayList }
   | { type: 'forget'; key: string }

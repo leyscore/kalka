@@ -575,9 +575,12 @@ export class ArtboardSlots {
       slot.listed = true
       this.host.changed()
     }
-    if (!shown) return false
-    slot.kept = true
-    return true
+    if (shown) {
+      slot.kept = true
+      return true
+    }
+    // A list kept without its thumbnail draws it, and keeps it for the next time.
+    return slot.drawable ? this.thumbnailFromList(slot, key) : false
   }
 
   /**
@@ -644,6 +647,8 @@ export class ArtboardSlots {
     const key = slot.key
     const box = slot.box
     if (!cache?.fill || !key || !box) return false
+    // Its display list draws it off the page's thread, where the app would lay a page out.
+    if (slot.drawable && (await this.thumbnailFromList(slot, key))) return true
     slot.kept = true
     const content = slot.content
     const drawn = await cache.fill(key, this.host.graph(), slot.id, keptThumbnailScale(box))

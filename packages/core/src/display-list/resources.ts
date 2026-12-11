@@ -1,4 +1,12 @@
-import type { CanvasKit, Font, Image, Typeface, TypefaceFontProvider } from 'canvaskit-wasm'
+import type {
+  CanvasKit,
+  Font,
+  Image,
+  Paragraph,
+  TextStyle,
+  Typeface,
+  TypefaceFontProvider
+} from 'canvaskit-wasm'
 
 import type { DisplayFont, DisplayList, DisplayOp } from './types'
 
@@ -34,6 +42,18 @@ export interface ShapedText {
   width: number
   /** Whether the family's file lacks a glyph the text needs. */
   unresolved: boolean
+  /**
+   * Set for a variable font: the file under its own name and the weight the style asks of it.
+   * Its glyphs change with the weight, which glyphs drawn one by one cannot set, so the line is
+   * drawn as a paragraph, see {@link DisplayResources.paragraph}.
+   */
+  variation: FontVariation | undefined
+}
+
+/** A variable font's file, by the name it is shaped under, at one weight of its range. */
+export interface FontVariation {
+  alias: string
+  weight: number
 }
 
 /** How far a face is from a weight, lower first, as CSS font matching orders faces. */
@@ -189,27 +209,18 @@ export class DisplayResources {
   }
 
   private shapeLine(list: DisplayList, op: Extract<DisplayOp, { op: 'text' }>): ShapedText | null {
-    const { ck } = this
     const style = list.fonts.at(op.font)
     const face = style ? this.face(style, op.text) : undefined
-    // A variable font's glyphs change with its weight, which drawing glyphs here cannot set.
-    if (!style || !face || face.lightest !== face.boldest) return null
-    const paragraphStyle = new ck.ParagraphStyle({
-      // The browser draws glyphs where the font puts them, without fitting them to pixels.
-      disableHinting: true,
-      textStyle: {
-        fontFamilies: [face.alias],
-        fontSize: op.size,
-        letterSpacing: op.letterSpacing ?? 0
-      }
-    })
-    const builder = ck.ParagraphBuilder.MakeFromFontProvider(paragraphStyle, this.provider)
-    builder.addText(op.text)
-    const paragraph = builder.build()
-    builder.delete()
+    if (!style || !face) return null
+    const variation =
+      face.lightest === face.boldest
+        ? undefined
+        : {
+            alias: face.alias,
+            weight: Math.min(face.boldest, Math.max(face.lightest, style.weight))
+          }
+    const paragraph = this.line(op, face.alias, variation?.weight)
     try {
-      // One line, however long: the browser already broke the text into lines.
-      paragraph.layout(1e7)
       const runs = paragraph
         .getShapedLines()
         .flatMap((line) => line.runs)
@@ -220,11 +231,59 @@ export class DisplayResources {
         runs,
         ascent: paragraph.getAlphabeticBaseline(),
         width: paragraph.getMaxIntrinsicWidth() - (op.letterSpacing ?? 0),
-        unresolved: paragraph.unresolvedCodepoints().length > 0
+        unresolved: paragraph.unresolvedCodepoints().length > 0,
+        variation
       }
     } finally {
       paragraph.delete()
     }
+  }
+
+  /**
+   * A line of a variable font laid out to be drawn whole, in `color`: the caller draws it where
+   * the line's top left is and deletes it.
+   */
+  paragraph(
+    op: Extract<DisplayOp, { op: 'text' }>,
+    variation: FontVariation,
+    color: readonly [number, number, number, number]
+  ): Paragraph {
+    return this.line(op, variation.alias, variation.weight, color)
+  }
+
+  /** One line of text laid out with one file, at a weight of its range when it has one. */
+  private line(
+    op: Extract<DisplayOp, { op: 'text' }>,
+    alias: string,
+    weight?: number,
+    color?: readonly [number, number, number, number]
+  ): Paragraph {
+    const { ck } = this
+    const textStyle: TextStyle = {
+      fontFamilies: [alias],
+      fontSize: op.size,
+      letterSpacing: op.letterSpacing ?? 0
+    }
+    if (weight !== undefined) {
+      // The browser also sets a variable font's optical size to the text's, where it has one.
+      textStyle.fontVariations = [
+        { axis: 'wght', value: weight },
+        { axis: 'opsz', value: op.size }
+      ]
+    }
+    if (color) textStyle.color = ck.Color4f(...color)
+    const paragraphStyle = new ck.ParagraphStyle({
+      // The browser draws glyphs where the font puts them, without fitting them to pixels.
+      disableHinting: true,
+      textStyle
+    })
+    const builder = ck.ParagraphBuilder.MakeFromFontProvider(paragraphStyle, this.provider)
+    builder.addText(op.text)
+    const paragraph = builder.build()
+    builder.delete()
+    // One line, however long: the browser already broke the text into lines.
+    paragraph.layout(1e7)
+    return paragraph
   }
 
   /** A face at a size, made once. */

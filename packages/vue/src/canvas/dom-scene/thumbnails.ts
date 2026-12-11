@@ -31,7 +31,7 @@ export interface ArtboardThumbnail {
  * Bumped whenever what a kept thumbnail draws for the same layers changes, such as the
  * projection or the snapshot's markup, so those kept by an earlier version are not shown.
  */
-const THUMBNAIL_FORMAT = 1
+const THUMBNAIL_FORMAT = 2
 
 /**
  * Thumbnails kept between sessions, by the key {@link thumbnailKey} gives what an artboard draws,
