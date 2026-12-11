@@ -22,7 +22,10 @@ import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html
 import { insertIndexInput, toolNumber } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
 
-/** Recreates an imported subtree in the document, under `parentId`. */
+/**
+ * Recreates an imported subtree in the document, under `parentId`. The imported graph is dropped
+ * once written, so its values move to the document as they are, without a copy.
+ */
 function copySubtree(
   from: SceneGraph,
   node: SceneNode,
@@ -30,7 +33,7 @@ function copySubtree(
   parentId: string
 ): SceneNode {
   const { id: _id, childIds, parentId: _parentId, ...props } = node
-  const created = to.createNode(node.type, parentId, { ...structuredClone(props), childIds: [] })
+  const created = to.createNode(node.type, parentId, { ...props, childIds: [] })
   for (const childId of childIds) {
     const child = from.getNode(childId)
     if (child) copySubtree(from, child, to, created.id)
