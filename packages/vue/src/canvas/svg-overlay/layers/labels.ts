@@ -2,6 +2,7 @@ import {
   canvasLabelForeground,
   frameLabelPlacement,
   labelLayout,
+  labelsShownAt,
   labelScreenMatrix,
   labelTransform,
   labelViewport,
@@ -87,6 +88,7 @@ export function frameTitlesLayer(context: LabelContext): OverlayShape[] {
   const { graph, view, overlays, selectedIds } = context
   const muted = css(canvasLabelForeground(context.pageColor ?? WHITE), FRAME_TITLE_MUTED_ALPHA)
   const shapes: OverlayShape[] = []
+  if (!labelsShownAt('frame', view.zoom)) return shapes
   for (const { node } of context.labels.getFrames(
     graph,
     visibleWorld(context),
