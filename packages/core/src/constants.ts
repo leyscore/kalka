@@ -33,7 +33,7 @@ export const RULER_BADGE_EXCLUSION = 30
 export const RULER_TEXT_BASELINE = 0.65
 export const RULER_MAJOR_TICK = 0.5
 export const RULER_MINOR_TICK = 0.25
-export const RULER_HIGHLIGHT_ALPHA = 0.3
+export const RULER_HIGHLIGHT_ALPHA = 0.16
 
 export const PEN_HANDLE_RADIUS = 2.5
 export const PEN_VERTEX_RADIUS = 3

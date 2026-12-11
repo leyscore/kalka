@@ -20,6 +20,7 @@ import type {
 import { useEditorStore } from '@/app/editor/active-store'
 import { layerIssueMarks } from '@/app/editor/design-check/layers'
 import { appPreferences } from '@/app/settings/preferences/store'
+import { useFlip } from '@/components/ui/motion/useFlip'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import layerTreeTheme from '@/theme/layer-tree'
 import { glidePills } from '@/theme/motion/glide'
@@ -165,6 +166,8 @@ function onFocusOut(event: FocusEvent, actions: LayerTreeRootActions) {
 // A hover highlight glides between rows; selected rows keep their own tint above it.
 const viewport = useTemplateRef<HTMLElement>('viewport')
 useGlide(viewport, { items: '[data-slot="row"]', hover: true, pillClass: glidePills.hover })
+// Rows slide to their new place when layers are reordered, expanded or collapsed.
+useFlip(viewport, { items: '[data-node-id]', key: 'data-node-id' })
 </script>
 
 <template>

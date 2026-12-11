@@ -12,6 +12,8 @@ import {
   type CanvasContextActionMeta
 } from '@/app/editor/canvas/menu/registry'
 
+const CANVAS_CONVERT_TEST_ID = 'context-convert'
+
 const STATIC_SELECTION_COMMAND_IDS = new Set(['selection.duplicate', 'selection.delete'])
 
 type CanvasMenuActions = ReturnType<typeof createCanvasMenuActions>
@@ -109,14 +111,18 @@ export function useCanvasContextMenu(
     const entries = withoutStaticSelectionCommands(baseEntries.value)
     if (!hasSelection.value) return entries
     if (actions.canVectorizeImage()) {
-      entries.push(
-        { separator: true },
-        {
-          label: labels.value.convertToVector,
-          testId: CANVAS_VECTORIZE_TEST_ID,
-          action: runAsync(actions.vectorizeImage)
-        }
+      const vectorize: MenuEntry = {
+        label: labels.value.convertToVector,
+        testId: CANVAS_VECTORIZE_TEST_ID,
+        action: runAsync(actions.vectorizeImage)
+      }
+      // It joins the Convert submenu when there is one, to keep the menu itself short.
+      const convert = entries.find(
+        (entry) => !entry.separator && entry.testId === CANVAS_CONVERT_TEST_ID && entry.sub
       )
+      if (convert && !convert.separator && convert.sub)
+        convert.sub = [...convert.sub, { separator: true }, vectorize]
+      else entries.push({ separator: true }, vectorize)
     }
     return [...entries, { separator: true }, copyPasteAsEntry(editor, actions, labels.value)]
   })

@@ -81,14 +81,20 @@ test('context menu shows expected items', async () => {
   await expect(contextItem('context-duplicate')).toBeVisible()
   await expect(contextItem('context-delete')).toBeVisible()
   await expect(contextItem('context-group')).toBeVisible()
-  await expect(contextItem('context-bring-to-front')).toBeVisible()
-  await expect(contextItem('context-send-to-back')).toBeVisible()
   await expect(contextItem('context-toggle-visibility')).toBeVisible()
   await expect(contextItem('context-toggle-lock')).toBeVisible()
+  await expect(contextItem('context-boolean-union')).toHaveCount(0)
+
+  // Stacking order and flips open from Arrange, shape conversions from Convert.
+  await expect(contextItem('context-bring-to-front')).toHaveCount(0)
+  await contextItem('context-arrange').click({ force: true })
+  await expect(contextItem('context-bring-to-front')).toBeVisible()
+  await expect(contextItem('context-send-to-back')).toBeVisible()
+  await expect(contextItem('context-flip-horizontal')).toBeVisible()
+  await contextItem('context-convert').click({ force: true })
   await expect(contextItem('context-flatten')).toBeVisible()
   await expect(contextItem('context-outline-text')).toBeVisible()
   await expect(contextItem('context-outline-stroke')).toBeVisible()
-  await expect(contextItem('context-boolean-union')).toHaveCount(0)
 
   await closeMenu()
 })
@@ -231,6 +237,7 @@ test('outline stroke is disabled for fill-only shapes', async () => {
   await editor.canvas.waitForRender()
 
   await rightClickShape(250, 230)
+  await contextItem('context-convert').click({ force: true })
 
   const item = contextItem('context-outline-stroke')
   await expect(item).toBeVisible()

@@ -37,7 +37,10 @@ const tab = computed({
         </AppTabsTrigger>
       </AppTabsList>
     </AppTabsRoot>
-    <PrototypePanel v-if="tab === 'prototype'" />
+    <PrototypePanel
+      v-if="tab === 'prototype'"
+      class="motion-safe:animate-in fade-in-0 duration-150"
+    />
     <DesignPanel v-else />
   </aside>
 </template>

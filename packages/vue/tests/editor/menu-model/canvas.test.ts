@@ -14,14 +14,14 @@ interface MenuSelection {
   missingMain?: boolean
 }
 
-/** The canvas menu's command ids for a selection. */
-function menuIds({
+/** The canvas menu for a selection. */
+function menu({
   isIcon = false,
   isInstance = false,
   selectedCount = 1,
   missingMain = false
 }: MenuSelection) {
-  const menu = buildCanvasContextMenu({
+  const entries = buildCanvasContextMenu({
     commandMenuItem: (id: EditorCommandId) => ({
       id,
       label: id,
@@ -39,9 +39,13 @@ function menuIds({
       canCreateComponentSet: ref(false),
       canCreateSlot: ref(false)
     } as CanvasMenuOptions['selection'],
-    t: { moveToPage: 'Move to page' }
+    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' }
   })
-  return menu.flatMap((item) => (item.separator ? [] : [item.id]))
+  return entries
+}
+
+function menuIds(selection: MenuSelection) {
+  return menu(selection).flatMap((item) => (item.separator ? [] : [item.id]))
 }
 
 describe('canvas menu for icons', () => {
@@ -65,5 +69,34 @@ describe('canvas menu for components and instances', () => {
     const orphan = menuIds({ isInstance: true, missingMain: true })
     expect(orphan).toContain('selection.restoreMainComponent')
     expect(orphan).not.toContain('selection.goToMainComponent')
+  })
+})
+
+describe('canvas menu layout', () => {
+  test('folds stacking order, flips and conversions into submenus', () => {
+    const top = menuIds({})
+    expect(top).toContain('selection.group')
+    expect(top).not.toContain('selection.bringToFront')
+    expect(top).not.toContain('selection.flatten')
+    const subs = Object.fromEntries(
+      menu({}).flatMap((item) =>
+        !item.separator && item.sub
+          ? [[item.label, item.sub.flatMap((entry) => (entry.separator ? [] : [entry.id]))]]
+          : []
+      )
+    )
+    expect(subs.Arrange).toEqual([
+      'selection.bringToFront',
+      'selection.bringForward',
+      'selection.sendBackward',
+      'selection.sendToBack',
+      'selection.flipHorizontal',
+      'selection.flipVertical'
+    ])
+    expect(subs.Convert).toEqual([
+      'selection.flatten',
+      'selection.outlineText',
+      'selection.outlineStroke'
+    ])
   })
 })

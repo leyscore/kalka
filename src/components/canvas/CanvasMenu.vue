@@ -117,6 +117,17 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
       </ContextMenuItem>
     </template>
     <template v-else>
+      <template v-if="!aiHidden && hasSelection">
+        <ContextMenuItem
+          data-test-id="context-ask-agent"
+          :class="cls.item"
+          @select="askAboutSelection()"
+        >
+          <span>{{ commentMessages.askAgent }}</span
+          ><AppShortcutText>/</AppShortcutText>
+        </ContextMenuItem>
+        <ContextMenuSeparator :class="cls.sep" />
+      </template>
       <ContextMenuItem
         data-test-id="context-copy"
         :class="cls.item"
@@ -200,38 +211,29 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
           reviewTarget.ready ? commentMessages.moveToDraft : commentMessages.markReady
         }}</span>
       </ContextMenuItem>
-      <ContextMenuItem
-        v-if="!aiHidden"
-        data-test-id="context-ask-agent"
-        :class="cls.item"
-        @select="askAboutSelection()"
-      >
-        <span>{{ commentMessages.askAgent }}</span
-        ><AppShortcutText>/</AppShortcutText>
-      </ContextMenuItem>
 
       <template v-for="(item, i) in contextMenu" :key="`menu-${i}`">
         <ContextMenuSeparator v-if="item.separator" :class="cls.sep" />
         <ContextMenuSub v-else-if="item.sub">
           <ContextMenuSubTrigger v-test-id="item.testId" :class="cls.item">
-            <span>{{ item.label }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
             <IconChevronRight class="size-3.5 text-muted" />
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
             <ContextMenuSubContent :class="cls.submenu">
-              <ContextMenuItem
-                v-for="(sub, j) in item.sub"
-                :key="j"
-                :class="cls.item"
-                v-test-id="sub.separator ? undefined : sub.testId"
-                :disabled="sub.separator ? true : sub.disabled"
-                @select="!sub.separator && sub.action?.()"
-              >
-                <template v-if="!sub.separator">
+              <template v-for="(sub, j) in item.sub" :key="j">
+                <ContextMenuSeparator v-if="sub.separator" :class="cls.sep" />
+                <ContextMenuItem
+                  v-else
+                  v-test-id="sub.testId ?? contextCommandTestId(sub.id)"
+                  :class="cls.item"
+                  :disabled="sub.disabled"
+                  @select="sub.action?.()"
+                >
                   <span class="min-w-0 flex-1 truncate">{{ sub.label }}</span>
                   <AppShortcutText v-if="sub.shortcut">{{ sub.shortcut }}</AppShortcutText>
-                </template>
-              </ContextMenuItem>
+                </ContextMenuItem>
+              </template>
             </ContextMenuSubContent>
           </ContextMenuPortal>
         </ContextMenuSub>

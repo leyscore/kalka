@@ -490,8 +490,8 @@ test.describe('zoom shortcuts', () => {
     await editor.page.keyboard.press('Meta+2')
     await editor.canvas.waitForRender()
 
-    // The small rectangle fills the view, as in Figma, past 100%.
-    expect(await getZoom()).toBeGreaterThan(1)
+    // The small rectangle fills the view, as in Figma, past 100%, once the zoom has glided there.
+    await expect.poll(getZoom).toBeGreaterThan(1)
   })
 
   test('⇧1 zooms to fit (same as ⌘1)', async () => {
@@ -509,8 +509,8 @@ test.describe('zoom shortcuts', () => {
     await editor.page.keyboard.press('Shift+2')
     await editor.canvas.waitForRender()
 
-    // The small rectangle fills the view, as in Figma, past 100%.
-    expect(await getZoom()).toBeGreaterThan(1)
+    // The small rectangle fills the view, as in Figma, past 100%, once the zoom has glided there.
+    await expect.poll(getZoom).toBeGreaterThan(1)
   })
 })
 

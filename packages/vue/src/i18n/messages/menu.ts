@@ -6,6 +6,7 @@ export const menuMessageDefaults = {
   view: 'View',
   object: 'Object',
   arrange: 'Arrange',
+  convert: 'Convert',
   text: 'Text',
 
   new: 'New',

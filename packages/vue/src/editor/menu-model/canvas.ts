@@ -15,10 +15,18 @@ type CanvasMenuCommand =
   | 'selection.ungroupWhenGroup'
   | 'selection.moveToPageWhenAvailable'
 
-type CanvasMenuGroup = readonly CanvasMenuCommand[]
+/** A run of commands folded into one submenu, so the menu stays short. */
+type CanvasMenuSubmenu = {
+  sub: 'arrange' | 'convert'
+  groups: readonly (readonly CanvasMenuCommand[])[]
+}
+
+type CanvasMenuGroup = readonly (CanvasMenuCommand | CanvasMenuSubmenu)[]
 
 type CanvasMenuTranslations = {
   moveToPage: string
+  arrange: string
+  convert: string
 }
 
 export type CanvasMenuOptions = {
@@ -29,24 +37,37 @@ export type CanvasMenuOptions = {
   t: CanvasMenuTranslations
 }
 
+/**
+ * Everyday actions stay in the menu itself; stacking order, flips and the shape conversions,
+ * which are used less often, open from two submenus.
+ */
 const CANVAS_MENU_GROUPS = [
   ['selection.duplicate', 'selection.delete'],
-  [
-    'selection.moveToPageWhenAvailable',
-    'selection.bringForward',
-    'selection.bringToFront',
-    'selection.sendBackward',
-    'selection.sendToBack'
-  ],
   [
     'selection.group',
     'selection.frameSelection',
     'selection.ungroupWhenGroup',
     'selection.wrapInAutoLayout',
-    'selection.toggleMask',
-    'selection.flatten',
-    'selection.outlineText',
-    'selection.outlineStroke'
+    'selection.toggleMask'
+  ],
+  [
+    {
+      sub: 'arrange',
+      groups: [
+        [
+          'selection.bringToFront',
+          'selection.bringForward',
+          'selection.sendBackward',
+          'selection.sendToBack'
+        ],
+        ['selection.flipHorizontal', 'selection.flipVertical']
+      ]
+    },
+    {
+      sub: 'convert',
+      groups: [['selection.flatten', 'selection.outlineText', 'selection.outlineStroke']]
+    },
+    'selection.moveToPageWhenAvailable'
   ],
   [
     'selection.componentAction',
@@ -54,9 +75,10 @@ const CANVAS_MENU_GROUPS = [
     'selection.instanceActions',
     'selection.iconActions'
   ],
-  ['selection.toggleVisibility', 'selection.toggleLock'],
-  ['selection.flipHorizontal', 'selection.flipVertical']
+  ['selection.toggleVisibility', 'selection.toggleLock']
 ] satisfies readonly CanvasMenuGroup[]
+
+const SUBMENU_TEST_IDS = { arrange: 'context-arrange', convert: 'context-convert' } as const
 
 function separator(): MenuSeparatorNode {
   return { separator: true }
@@ -128,10 +150,30 @@ function conditionalCommand(command: CanvasMenuCommand, options: CanvasMenuOptio
   }
 }
 
+function joinGroups(groups: MenuEntry[][]): MenuEntry[] {
+  const entries: MenuEntry[] = []
+  for (const group of groups) {
+    if (group.length === 0) continue
+    if (entries.length > 0) entries.push(separator())
+    entries.push(...group)
+  }
+  return entries
+}
+
+function submenu(item: CanvasMenuSubmenu, options: CanvasMenuOptions): MenuEntry[] {
+  const sub = joinGroups(
+    item.groups.map((group) => group.flatMap((command) => conditionalCommand(command, options)))
+  )
+  if (!options.selection.hasSelection.value || sub.length === 0) return []
+  return [{ label: options.t[item.sub], testId: SUBMENU_TEST_IDS[item.sub], sub }]
+}
+
 export function buildCanvasContextMenu(options: CanvasMenuOptions): MenuEntry[] {
   const entries: MenuEntry[] = []
   for (const group of CANVAS_MENU_GROUPS) {
-    const groupEntries = group.flatMap((command) => conditionalCommand(command, options))
+    const groupEntries = group.flatMap((command) =>
+      typeof command === 'string' ? conditionalCommand(command, options) : submenu(command, options)
+    )
     if (groupEntries.length === 0) continue
     if (entries.length > 0) entries.push(separator())
     entries.push(...groupEntries)
