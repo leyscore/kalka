@@ -25,7 +25,7 @@ export const glidePills = {
   /** The current place in the app's shell sidebar: a quiet raised chip, so the page keeps the color. */
   shellActive: `rounded-lg bg-surface/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)] ${glideMotion}`,
   /** The hover highlight in that sidebar. */
-  shellHover: `rounded-lg bg-panel-field ${glideMotion}`,
+  shellHover: `rounded-lg bg-surface/6 ${glideMotion}`,
   /** The accent pill behind the active tool. */
   accent: `rounded-lg bg-accent ${glideMotion}`
 } as const

@@ -68,7 +68,12 @@ export const aiMessageDefaults = {
   librariesFooter: params('Works without any. {agent} then searches the open web.'),
   librariesDismiss: 'Not now',
   closeAgent: params('Close {name}'),
-  agentsFull: params('Up to {max} agents work at once. Close one before asking {name}.'),
+  agentsFull: params('This document keeps up to {max} agents. Close one before asking {name}.'),
+  agentsBusy: params('{max} agents are already working. Ask again when one finishes.'),
+  agentsWorkingOf: params('{count} of {max} working'),
+  moreAgents: params('{count} more agents'),
+  agentsAtWork: 'At work',
+  agentsIdle: 'Idle, call with @name',
   agentsNeedDirectModel:
     'Named agents need a Design model connected directly, with an API key or a gateway.',
   chatAgentWorkingOn: params('{agent} is working on “{page}”'),

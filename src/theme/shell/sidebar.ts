@@ -71,7 +71,12 @@ export const shellSidebar = tv({
     /** Icons only, on a wide screen: the words fade out while the sidebar narrows over them. */
     collapsed: {
       true: {
-        root: 'md:overflow-x-hidden',
+        // A 36 px square for every icon, centred in the 60 px strip, so the hover and current-place
+        // pills sit square around it.
+        root: 'md:overflow-x-hidden md:px-3',
+        workspace: 'md:p-0.5',
+        item: 'md:w-9 md:px-2.5',
+        account: 'md:p-0.5',
         workspaceText: 'md:opacity-0',
         group: 'md:opacity-0',
         itemLabel: 'md:opacity-0',

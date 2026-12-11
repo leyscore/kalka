@@ -14,11 +14,18 @@ const toastTheme = {
   },
   variants: {
     tone: {
-      default: { root: 'bg-accent text-white' },
+      // Glass like the other floating surfaces; the icon carries the tone, not a slab of color.
+      default: {
+        root: 'border border-border bg-float text-surface backdrop-blur-[28px]',
+        icon: 'text-accent'
+      },
       warning: {
         root: 'border border-warning-border bg-float text-warning-text backdrop-blur-[28px]'
       },
-      error: { root: 'bg-red-600 text-white' }
+      error: {
+        root: 'border border-red-500/30 bg-float text-surface backdrop-blur-[28px]',
+        icon: 'text-red-400'
+      }
     },
     // Work in progress spins the icon; AppProgress draws the bar.
     progress: {

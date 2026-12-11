@@ -43,10 +43,7 @@ const stats = computed(() => [
         class="flex flex-col gap-1.5 rounded-xl bg-panel-field/60 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--color-hairline)]"
       >
         <dt class="text-xs text-muted">{{ stat.label }}</dt>
-        <dd
-          class="m-0 text-xl font-semibold text-surface tabular-nums"
-          :title="stat.value === '—' ? diagnosticMessages.usageNotReported : undefined"
-        >
+        <dd class="m-0 text-xl font-semibold text-surface tabular-nums">
           {{ stat.value }}
         </dd>
       </div>
