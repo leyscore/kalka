@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+
 /**
  * The computed styles a display list is made from, in the order they are asked of the browser
  * (`DOMSnapshot.captureSnapshot`'s `computedStyles`) and come back in for each box.
@@ -71,38 +73,54 @@ export const STYLE_INDEX = new Map<string, number>(
   DISPLAY_LIST_STYLES.map((name, index) => [name, index])
 )
 
+const Indices = v.array(v.number())
+const IndexRows = v.array(v.array(v.number()))
+
 /** Values the protocol gives for the few nodes that have one, by node index. */
-interface RareStrings {
-  index: number[]
-  value: number[]
-}
+const RareStringsSchema = v.object({ index: Indices, value: Indices })
+
+const CapturedDocumentSchema = v.object({
+  nodes: v.object({
+    parentIndex: v.optional(Indices),
+    nodeType: v.optional(Indices),
+    nodeName: v.optional(Indices),
+    attributes: v.optional(IndexRows),
+    currentSourceURL: v.optional(RareStringsSchema)
+  }),
+  layout: v.object({
+    nodeIndex: Indices,
+    styles: IndexRows,
+    bounds: IndexRows,
+    text: Indices,
+    paintOrders: v.optional(Indices)
+  }),
+  textBoxes: v.object({
+    layoutIndex: Indices,
+    bounds: IndexRows,
+    start: Indices,
+    length: Indices
+  })
+})
+
+const CapturedSnapshotSchema = v.object({
+  documents: v.array(CapturedDocumentSchema),
+  strings: v.array(v.string())
+})
 
 /** One document of a `DOMSnapshot.captureSnapshot` answer, as far as a display list reads it. */
-export interface CapturedDocument {
-  nodes: {
-    parentIndex?: number[]
-    nodeType?: number[]
-    nodeName?: number[]
-    attributes?: number[][]
-    currentSourceURL?: RareStrings
-  }
-  layout: {
-    nodeIndex: number[]
-    styles: number[][]
-    bounds: number[][]
-    text: number[]
-    paintOrders?: number[]
-  }
-  textBoxes: {
-    layoutIndex: number[]
-    bounds: number[][]
-    start: number[]
-    length: number[]
-  }
-}
+export type CapturedDocument = v.InferOutput<typeof CapturedDocumentSchema>
 
 /** A `DOMSnapshot.captureSnapshot` answer taken with {@link DISPLAY_LIST_STYLES}. */
-export interface CapturedSnapshot {
-  documents: CapturedDocument[]
-  strings: string[]
+export type CapturedSnapshot = v.InferOutput<typeof CapturedSnapshotSchema>
+
+/**
+ * A snapshot as it arrives from the browser's side, as JSON text or already parsed; null when
+ * it is not one. Fields a display list does not read are dropped.
+ */
+export function parseCapturedSnapshot(value: unknown): CapturedSnapshot | null {
+  const parsed =
+    typeof value === 'string'
+      ? v.safeParse(v.pipe(v.string(), v.parseJson(), CapturedSnapshotSchema), value)
+      : v.safeParse(CapturedSnapshotSchema, value)
+  return parsed.success ? parsed.output : null
 }

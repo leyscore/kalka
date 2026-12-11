@@ -1,0 +1,100 @@
+import CanvasKitInit, { type CanvasKit } from 'canvaskit-wasm'
+
+import { drawDisplayList } from '#core/display-list/player'
+import {
+  DISPLAY_RENDER_MAX_PIXELS,
+  type DisplayRenderRequest,
+  type DisplayRenderResponse
+} from '#core/display-list/render/protocol'
+import { DisplayResources } from '#core/display-list/resources'
+import type { DisplayList } from '#core/display-list/types'
+
+let kit: Promise<{ ck: CanvasKit; resources: DisplayResources }> | null = null
+const lists = new Map<string, DisplayList>()
+
+/** Fetches the images a list names that are inlined in their address, the only ones a worker reaches. */
+async function loadImages(list: DisplayList, resources: DisplayResources): Promise<void> {
+  for (const source of list.images) {
+    if (resources.hasImage(source) || !source.startsWith('data:')) continue
+    try {
+      const bytes = new Uint8Array(await (await fetch(source)).arrayBuffer())
+      resources.addImage(source, bytes)
+    } catch (error) {
+      // Reported as missing when the list is drawn.
+      console.warn('[display-list] An image could not be read.', error)
+    }
+  }
+}
+
+async function draw(
+  request: Extract<DisplayRenderRequest, { type: 'draw' }>
+): Promise<{ bitmap: ImageBitmap | null; missing: string[] }> {
+  const list = lists.get(request.key)
+  if (!kit || !list) return { bitmap: null, missing: ['list'] }
+  const { ck, resources } = await kit
+  const width = Math.max(1, Math.round(list.width * request.scale))
+  const height = Math.max(1, Math.round(list.height * request.scale))
+  if (width * height > DISPLAY_RENDER_MAX_PIXELS) return { bitmap: null, missing: ['size'] }
+  await loadImages(list, resources)
+  const surface = ck.MakeSurface(width, height)
+  if (!surface) return { bitmap: null, missing: ['surface'] }
+  try {
+    const canvas = surface.getCanvas()
+    canvas.clear(ck.TRANSPARENT)
+    canvas.scale(request.scale, request.scale)
+    const { missing } = drawDisplayList(ck, canvas, list, resources, {
+      snapScale: request.scale,
+      textDilation: request.textDilation
+    })
+    if (missing.length > 0) return { bitmap: null, missing }
+    const image = surface.makeImageSnapshot()
+    const pixels = image.readPixels(0, 0, {
+      width,
+      height,
+      colorType: ck.ColorType.RGBA_8888,
+      alphaType: ck.AlphaType.Unpremul,
+      colorSpace: ck.ColorSpace.SRGB
+    })
+    image.delete()
+    if (!(pixels instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
+    const data = new ImageData(new Uint8ClampedArray(pixels), width, height)
+    return { bitmap: await createImageBitmap(data), missing: [] }
+  } finally {
+    surface.delete()
+  }
+}
+
+/** Requests are handled one after another, so a list or a font sent before a draw is there for it. */
+let queue: Promise<void> = Promise.resolve()
+
+async function handle(request: DisplayRenderRequest): Promise<void> {
+  switch (request.type) {
+    case 'init': {
+      const { wasmURL } = request
+      kit ??= CanvasKitInit({ locateFile: () => wasmURL }).then((ck) => ({
+        ck,
+        resources: new DisplayResources(ck)
+      }))
+      break
+    }
+    case 'font':
+      if (kit) (await kit).resources.addFont(request.file)
+      break
+    case 'list':
+      lists.set(request.key, request.list)
+      break
+    case 'forget':
+      lists.delete(request.key)
+      break
+    case 'draw': {
+      const drawn = await draw(request).catch(() => ({ bitmap: null, missing: ['error'] }))
+      const response: DisplayRenderResponse = { type: 'drawn', id: request.id, ...drawn }
+      self.postMessage(response, { transfer: drawn.bitmap ? [drawn.bitmap] : [] })
+      break
+    }
+  }
+}
+
+self.onmessage = (event: MessageEvent<DisplayRenderRequest>) => {
+  queue = queue.then(() => handle(event.data)).catch(() => undefined)
+}

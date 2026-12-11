@@ -1,0 +1,30 @@
+import type { DisplayFontFile } from '#core/display-list/resources'
+import type { DisplayList } from '#core/display-list/types'
+
+/** What the page asks of the worker that replays display lists. */
+export type DisplayRenderRequest =
+  /** Where the CanvasKit binary is served; sent first. */
+  | { type: 'init'; wasmURL: string }
+  | { type: 'font'; file: DisplayFontFile }
+  /** A list the worker keeps under `key` until told to forget it. */
+  | { type: 'list'; key: string; list: DisplayList }
+  | { type: 'forget'; key: string }
+  | {
+      type: 'draw'
+      id: number
+      key: string
+      /** Device pixels per CSS pixel. */
+      scale: number
+      textDilation: number
+    }
+
+/** A drawn list: its bitmap, or null with what the worker lacked to draw it as the browser did. */
+export interface DisplayRenderResponse {
+  type: 'drawn'
+  id: number
+  bitmap: ImageBitmap | null
+  missing: string[]
+}
+
+/** Pixels a drawn list holds at most; a larger one is not drawn. */
+export const DISPLAY_RENDER_MAX_PIXELS = 16_777_216

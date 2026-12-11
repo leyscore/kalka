@@ -89,6 +89,41 @@ export function hiddenWindow(width: number, height: number): BrowserWindow {
 }
 
 /**
+ * Loads a page file in a hidden window sized `width` by `height`, with `styles` added, and waits
+ * until its fonts and images are ready and it has drawn.
+ */
+export async function loadSettled(
+  window: BrowserWindow,
+  file: string,
+  width: number,
+  height: number,
+  styles: readonly string[] = []
+): Promise<void> {
+  window.setContentSize(width, height)
+  await window.loadFile(file)
+  // Layers drawn past the page, such as a frame's unclipped content, must not bring scrollbars
+  // into the image.
+  await window.webContents.insertCSS('html{scrollbar-width:none}')
+  for (const css of styles) await window.webContents.insertCSS(css)
+  await window.webContents.executeJavaScript(SETTLE)
+}
+
+/** Runs `use` on a page given as one HTML string, written to a folder of its own meanwhile. */
+export async function withPageFile<Result>(
+  html: string,
+  use: (file: string) => Promise<Result>
+): Promise<Result> {
+  const dir = await mkdtemp(join(tmpdir(), 'kalka-raster-'))
+  const file = join(dir, 'page.html')
+  await writeFile(file, html)
+  try {
+    return await use(file)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+/**
  * Draws a page the way the canvas draws it: Chromium lays it out and paints it in a window that
  * is never shown, once its fonts and images are ready, then captures it or prints it to PDF.
  * Returns null when an image would be too large to capture.
@@ -101,18 +136,14 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
 
   const window = hiddenWindow(width, height)
   try {
-    window.setContentSize(width, height)
-    await window.loadFile(request.file)
-    // Layers drawn past the page, such as a frame's unclipped content, must not bring scrollbars
-    // into the image.
-    await window.webContents.insertCSS('html{scrollbar-width:none}')
     // The page scales itself, so it lays out at its own size and paints at the export's.
-    if (scale !== 1) await window.webContents.insertCSS(`html{zoom:${scale}}`)
     // A PNG of layers is transparent where they draw nothing, as in Figma, whatever background
     // the page's reset gives its body; a JPG has no transparency, so it keeps the page's white.
     const background = request.background ?? (request.format === 'PNG' ? TRANSPARENT : undefined)
-    if (background) await window.webContents.insertCSS(backgroundCSS(background))
-    await window.webContents.executeJavaScript(SETTLE)
+    await loadSettled(window, request.file, width, height, [
+      ...(scale === 1 ? [] : [`html{zoom:${scale}}`]),
+      ...(background ? [backgroundCSS(background)] : [])
+    ])
     if (request.format === 'PDF') {
       const pdf = await window.webContents.printToPDF({
         printBackground: true,
@@ -139,12 +170,5 @@ export async function renderHTMLPage({
   html,
   ...request
 }: RenderHTMLRequest): Promise<Uint8Array | null> {
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-raster-'))
-  const file = join(dir, 'page.html')
-  await writeFile(file, html)
-  try {
-    return await renderPage({ ...request, file })
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+  return withPageFile(html, (file) => renderPage({ ...request, file }))
 }
