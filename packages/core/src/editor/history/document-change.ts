@@ -123,9 +123,9 @@ function captureNode(node: SceneNode): SceneNode {
   }
 }
 
-/** Copies a page's layers not copied yet; a layer moved in from another page keeps its copy. */
-function capturePage(graph: SceneGraph, pageId: string, captured: Map<string, SceneNode>): void {
-  const stack = [pageId]
+/** Copies a layer and what it holds, those not copied yet. */
+function captureSubtree(graph: SceneGraph, rootId: string, captured: Map<string, SceneNode>): void {
+  const stack = [rootId]
   for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
     const node = graph.getNode(id)
     if (!node) continue
@@ -170,10 +170,11 @@ function recordLayer(
   if (current && !isEqual(current.childIds, previous?.childIds ?? [])) {
     change.children.after.push({ id, childIds: [...current.childIds] })
   }
+  // Both sides are kept as `captureNode` keeps them, and copied when they are put back.
   if (!previous) {
-    if (current) change.created.push(structuredClone(current))
+    if (current) change.created.push(captureNode(current))
   } else if (!current) {
-    change.deleted.push(structuredClone(previous))
+    change.deleted.push(previous)
   } else {
     const update = diffLayer(id, previous, current)
     if (update) change.updated.push(update)
@@ -212,17 +213,48 @@ function restoreRecords<T extends object>(
 }
 
 /**
+ * Copies what an edit is about to change, the first time it touches it: the whole top-level
+ * layer a touched layer sits in, an artboard as a rule, with the page that holds it. Values
+ * written into another layer of that artboard in place are then kept too. A page or the
+ * document node is copied alone, its child list included.
+ *
+ * The page an edit ran on used to be copied whole before the edit began, so adding one
+ * artboard to a page of a hundred thousand layers copied them all, a second each time.
+ */
+function captureTouched(
+  graph: SceneGraph,
+  node: SceneNode,
+  captured: Map<string, SceneNode>,
+  roots: Set<string>
+): void {
+  let top: SceneNode | undefined
+  let page: SceneNode | undefined
+  for (const ancestor of lineage(graph.nodes, node.id)) {
+    if (ancestor.type === 'CANVAS') {
+      page = ancestor
+      break
+    }
+    top = ancestor
+  }
+  if (page && !captured.has(page.id)) captured.set(page.id, captureNode(page))
+  if (page && top && !roots.has(top.id)) {
+    roots.add(top.id)
+    captureSubtree(graph, top.id, captured)
+  }
+  if (!captured.has(node.id)) captured.set(node.id, captureNode(node))
+}
+
+/**
  * Starts recording an edit made from `pageId`. Call the returned function once the edit is
  * done, also when it failed, to stop recording and get what the edit changed.
  *
- * The page is copied up front, so values written into its layers in place are kept too. Another
- * page, or the document node, is copied the first time the edit is about to change it.
+ * Layers are copied as the edit is about to change them, {@link captureTouched}, so recording
+ * costs what the edit touches rather than the size of the page.
  */
 export function captureDocumentChange(graph: SceneGraph, pageId: string): () => DocumentChange {
   const captured = new Map<string, SceneNode>()
-  const capturedPages = new Set([pageId])
+  const roots = new Set<string>()
   const created = new Set<string>()
-  capturePage(graph, pageId, captured)
   const variables = structuredClone(graph.variables)
   const collections = structuredClone(graph.variableCollections)
   const impact = createSceneMutationImpact()
@@ -231,12 +263,7 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
     created: (node) => created.add(node.id),
     before: (node) => {
       if (captured.has(node.id) || created.has(node.id)) return
-      const page = pageOf(graph.nodes, node.id)
-      if (page && !capturedPages.has(page)) {
-        capturedPages.add(page)
-        capturePage(graph, page, captured)
-      }
-      if (!captured.has(node.id)) captured.set(node.id, captureNode(node))
+      captureTouched(graph, node, captured, roots)
     }
   })
 

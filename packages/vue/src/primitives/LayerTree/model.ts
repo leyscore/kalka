@@ -26,26 +26,88 @@ export interface LayerTreeModel {
  * The layers of a page as the panel lists them, as Figma does: front to back, so the layer drawn
  * over the others is at the top. A parent's children are kept back to front, in paint and HTML
  * order, so the list reads them in reverse.
+ *
+ * The list is kept per top-level layer, an artboard as a rule, and only the ones an edit touched
+ * are listed again: adding one screen to a page of a hundred thousand layers lists that screen.
  */
-export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
-  const byId = new Map<string, LayerNode>()
+export interface LayerTreeIndex {
+  readonly byId: Map<string, LayerNode>
+  /** Marks the top-level layer that holds `id`, or is it, as changed. */
+  touch(id: string | null | undefined): void
+  /** The page's layers, listing again what was touched, added or removed since the last call. */
+  items(): LayerNode[]
+}
 
-  const buildChildren = (id: string): LayerNode[] => {
-    const parent = graph.getNode(id)
-    if (!parent) return []
-    const children: LayerNode[] = []
-    for (const childId of parent.childIds.toReversed()) {
-      const sceneNode = graph.getNode(childId)
-      if (!sceneNode || sceneNode.internalOnly) continue
-      const node = nodeToLayerNode(sceneNode)
-      byId.set(node.id, node)
-      if (sceneNode.childIds.length > 0) node.children = buildChildren(node.id)
-      children.push(node)
+interface ListedRoot {
+  node: LayerNode
+  /** The root and every layer under it, as `byId` holds them. */
+  ids: string[]
+}
+
+export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTreeIndex {
+  const byId = new Map<string, LayerNode>()
+  const roots = new Map<string, ListedRoot>()
+  const stale = new Set<string>()
+
+  const list = (sceneNode: SceneNode, ids: string[]): LayerNode => {
+    const node = nodeToLayerNode(sceneNode)
+    byId.set(node.id, node)
+    ids.push(node.id)
+    if (sceneNode.childIds.length > 0) {
+      const children: LayerNode[] = []
+      for (const childId of sceneNode.childIds.toReversed()) {
+        const child = graph.getNode(childId)
+        if (child && !child.internalOnly) children.push(list(child, ids))
+      }
+      node.children = children
     }
-    return children
+    return node
   }
 
-  return { items: buildChildren(parentId), byId }
+  const forget = (id: string) => {
+    for (const listed of roots.get(id)?.ids ?? []) byId.delete(listed)
+    roots.delete(id)
+  }
+
+  return {
+    byId,
+    touch(id) {
+      let node = id ? graph.getNode(id) : undefined
+      // At most as many steps as there are layers, so a parent cycle in bad data cannot hang it.
+      for (let steps = 0; node && steps < graph.nodes.size; steps++) {
+        if (node.parentId === pageId) {
+          stale.add(node.id)
+          return
+        }
+        node = node.parentId ? graph.getNode(node.parentId) : undefined
+      }
+    },
+    items() {
+      const top = (graph.getNode(pageId)?.childIds ?? [])
+        .toReversed()
+        .flatMap((id) => graph.getNode(id) ?? [])
+        .filter((node) => !node.internalOnly)
+      const kept = new Set(top.map((node) => node.id))
+      // Everything stale goes before anything is listed again: a layer moved between two
+      // artboards is in the old list of one and the new list of the other.
+      for (const id of roots.keys()) if (stale.has(id) || !kept.has(id)) forget(id)
+      stale.clear()
+      return top.map((sceneNode) => {
+        let root = roots.get(sceneNode.id)
+        if (!root) {
+          const ids: string[] = []
+          root = { node: list(sceneNode, ids), ids }
+          roots.set(sceneNode.id, root)
+        }
+        return root.node
+      })
+    }
+  }
+}
+
+export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
+  const index = createLayerTreeIndex(graph, parentId)
+  return { items: index.items(), byId: index.byId }
 }
 
 export function indexLayerNodes(items: readonly LayerNode[]): Map<string, LayerNode> {

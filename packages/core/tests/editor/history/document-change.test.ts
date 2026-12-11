@@ -56,6 +56,27 @@ describe('document changes', () => {
     expect(isEmptyDocumentChange(finish())).toBe(false)
   })
 
+  test('undo and redo restore an edit that spans artboards and leaves others alone', () => {
+    const { editor, pageId, card, title, badge, other } = setup()
+    const untouched = editor.graph.createNode('FRAME', pageId, { name: 'Untouched', x: 800 })
+    const kept = editor.graph.createNode('TEXT', untouched.id, { name: 'Kept', text: 'Same' })
+    const change = roundTrip(editor, () => {
+      const screen = editor.graph.createNode('FRAME', pageId, { name: 'Screen', x: 1200 })
+      editor.graph.createNode('TEXT', screen.id, { name: 'Heading', text: 'New' })
+      editor.graph.reparentNode(badge.id, other.id)
+      editor.graph.updateNode(title.id, { text: 'Changed' })
+      editor.graph.deleteNode(card.id)
+    })
+    const recorded = new Set([
+      ...change.created.map((node) => node.id),
+      ...change.deleted.map((node) => node.id),
+      ...change.updated.map((update) => update.id)
+    ])
+    expect(recorded.has(untouched.id)).toBe(false)
+    expect(recorded.has(kept.id)).toBe(false)
+    expect(change.deleted.map((node) => node.name).sort()).toEqual(['Card', 'Title'])
+  })
+
   test('undo and redo restore created, edited, and deleted layers', () => {
     const { editor, card, title, badge } = setup()
     roundTrip(editor, () => {

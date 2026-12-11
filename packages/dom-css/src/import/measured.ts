@@ -32,7 +32,7 @@ function isOutOfFlow(element: DesignElement): boolean {
 /** Whether an element takes no room and draws nothing. */
 export function isNotRendered(node: DesignNode): boolean {
   if (node.type === 'text') return false
-  return pickStyle(mergedStyle(node), 'display') === 'none'
+  return styleOf(node, 'display') === 'none'
 }
 
 /**
@@ -142,23 +142,33 @@ export function inheritedTextStyle(style: DesignStyleDeclaration): DesignStyleDe
 
 function zIndexOf(node: DesignNode): number {
   if (node.type === 'text') return 0
-  const value = Number.parseInt(pickStyle(mergedStyle(node), 'z-index') ?? '', 10)
+  const value = Number.parseInt(styleOf(node, 'z-index') ?? '', 10)
   return Number.isFinite(value) ? value : 0
 }
 
 function leavesFlow(node: DesignNode): boolean {
   if (node.type === 'text') return false
-  const position = pickStyle(mergedStyle(node), 'position')
+  const position = styleOf(node, 'position')
   return position === 'absolute' || position === 'fixed'
+}
+
+/**
+ * One property of an element as `mergedStyle` gives it, read without building the merged
+ * record: paint order asks every box of a subtree at each level above it, which made that
+ * record a third of the time HTML took to become layers.
+ */
+function styleOf(node: DesignElement, property: string): string | undefined {
+  const { computedStyle } = node
+  if (computedStyle && property in computedStyle) return pickStyle(computedStyle, property)
+  return pickStyle(node.inlineStyle, property)
 }
 
 /** The z-index a box stacks by, or null for one the page stacks where it is written. */
 function stackLevel(node: DesignNode): number | null {
   if (node.type === 'text') return null
-  const style = mergedStyle(node)
-  const position = pickStyle(style, 'position')
+  const position = styleOf(node, 'position')
   if (position === undefined || position === 'static') return null
-  const value = Number.parseInt(pickStyle(style, 'z-index') ?? '', 10)
+  const value = Number.parseInt(styleOf(node, 'z-index') ?? '', 10)
   return Number.isFinite(value) ? value : null
 }
 
@@ -166,10 +176,9 @@ function stackLevel(node: DesignNode): number | null {
 function stacksItsOwn(node: DesignNode): boolean {
   if (node.type === 'text') return true
   if (stackLevel(node) !== null) return true
-  const style = mergedStyle(node)
-  const set = (property: string, plain: string) => (pickStyle(style, property) ?? plain) !== plain
+  const set = (property: string, plain: string) => (styleOf(node, property) ?? plain) !== plain
   return (
-    Number.parseFloat(pickStyle(style, 'opacity') ?? '1') < 1 ||
+    Number.parseFloat(styleOf(node, 'opacity') ?? '1') < 1 ||
     set('transform', 'none') ||
     set('filter', 'none') ||
     set('isolation', 'auto') ||

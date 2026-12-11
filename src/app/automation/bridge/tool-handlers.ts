@@ -35,6 +35,7 @@ import {
   executeAtomicEditorTool,
   executeWithDocumentUndo
 } from '@/app/automation/execution/editor'
+import { touchedTopLayers } from '@/app/automation/execution/touched'
 import {
   noteAgentLook,
   noteAgentPlan,
@@ -208,15 +209,25 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
       activity = { read: [], written: targets, worked: workedLayers(store.graph, null, targets) }
     } else if (def.mutates) {
       const pageId = writtenPageId(store.graph, toolArgs) ?? figma.currentPageId
-      const mutate = () =>
-        store.runMutationWithLayout(
-          () => def.execute(figma, toolArgs),
-          pageId,
-          async () => {
-            const pageNode = store.graph.getNode(pageId)
-            if (pageNode) await ensureGraphFonts(store.graph, pageNode.childIds, store.renderer)
-          }
-        )
+      const mutate = async () => {
+        const touched = touchedTopLayers(store.graph)
+        try {
+          return await store.runMutationWithLayout(
+            () => def.execute(figma, toolArgs),
+            pageId,
+            async () => {
+              // The fonts of what the call wrote; of the page when it changed no layer itself,
+              // as a variable's new value does.
+              const ids = touched.stop()
+              const pageNode = store.graph.getNode(pageId)
+              const written = ids.length > 0 ? ids : (pageNode?.childIds ?? [])
+              if (written.length > 0) await ensureGraphFonts(store.graph, written, store.renderer)
+            }
+          )
+        } finally {
+          touched.stop()
+        }
+      }
       // View tools (selection, viewport, pages) leave the document and its history alone.
       if (toolChangesDocument(def)) {
         // An agent's change keeps the page as it was, so it can be put back from its list.

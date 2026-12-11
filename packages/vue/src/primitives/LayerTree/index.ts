@@ -11,6 +11,7 @@ export type {
 } from '#vue/primitives/LayerTree/context'
 export {
   buildLayerTreeModel,
+  createLayerTreeIndex,
   indexLayerNodes,
   layerSelectionForTarget,
   patchLayerNode,
