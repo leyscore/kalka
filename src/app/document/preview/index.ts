@@ -33,6 +33,34 @@ interface OfferedPreview {
   preview: Promise<DocumentPreview | null>
 }
 
+/** Where a view lies over the page: its pan in screen pixels and its zoom. */
+export interface PreviewView {
+  panX: number
+  panY: number
+  zoom: number
+}
+
+/** Where the person moved a preview to, for the document to open at. */
+const moved = new WeakMap<EditorStore, PreviewView>()
+/** Documents open under their preview: the canvas follows the preview from here on. */
+const opened = new WeakSet<EditorStore>()
+
+function applyView(store: EditorStore, view: PreviewView): void {
+  store.state.zoom = view.zoom
+  store.state.panX = view.panX
+  store.state.panY = view.panY
+  store.requestRepaint()
+}
+
+/**
+ * The person panned or zoomed a preview: the document opens where they left it rather than
+ * fitted, and once it is open under the preview its canvas follows each move.
+ */
+export function movePreview(store: EditorStore, view: PreviewView): void {
+  moved.set(store, view)
+  if (opened.has(store)) applyView(store, view)
+}
+
 /** Previews being read for files about to open, by path. */
 const offered = new Map<string, OfferedPreview>()
 const shown = new WeakMap<EditorStore, ShallowRef<ShownDocumentPreview | null>>()
@@ -74,6 +102,8 @@ export async function showOfferedPreview(
 /** Lets a document's preview go: its canvas shows the artboards themselves. */
 export function dismissDocumentPreview(store: EditorStore): void {
   const preview = documentPreviewOf(store)
+  moved.delete(store)
+  opened.delete(store)
   if (!preview.value) return
   // The image element fades out with the URL it drew; revoked once it has.
   const { url } = preview.value
@@ -120,6 +150,12 @@ export async function settleDocumentPreview(
   offered.delete(path)
   const kept = entry ? await entry.preview : null
   const pageId = store.state.currentPageId
+  // The document is fitted and open under its preview: it goes where the preview was moved.
+  if (documentPreviewOf(store).value) {
+    opened.add(store)
+    const view = moved.get(store)
+    if (view) applyView(store, view)
+  }
   try {
     await until(() => canvasPictured(store) === true, PICTURED_TIMEOUT_MS)
   } finally {
