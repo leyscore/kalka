@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0-rc.4 — 2026-12-11
+
 ### Added
 
-- The editor's toolbar has an Ask AI button that asks the agent about the selection, the same as pressing /.
+- The editor's toolbar has an Ask AI button, a quiet chip that shows its / key, that asks the agent about the selection, the same as pressing /.
 - Home's sidebar folds to its icons and back, with each place named in a tooltip, and remembers the choice; the Kalka server's console sidebar folds the same way, and its signed-in pages share the app's calm sky and corner radii.
 
 ### Changed
@@ -16,13 +18,12 @@
 - The canvas's right-click menu is shorter: Ask the agent about this comes first when something is selected, stacking order and flips move into an Arrange submenu, and Flatten, Outline text, Outline stroke and Convert to vector into a Convert submenu.
 - Settings and Home mark the open page with a soft neutral pill instead of a blue one, as does the Kalka server's console; the theme picker fills its row, and Usage shows its figures as four tiles under one title.
 - The canvas's compact sidebar sits each icon in a square hover and current-place pill, and its hover is neutral grey.
-- Ask AI in the toolbar is a quiet chip that shows its / key.
 - Up to three agents work in a document at once: the main chat and two named with @name. Naming a new agent when both are taken hands the task to one that has finished, instead of starting another; the chat says which agent took it. The agent strip shows each agent in full and counts the ones at work, with no overflow list.
 - Notifications are frosted glass like the other floating panels, with their color on the icon instead of a solid blue or red slab.
 - Settings' icon tiles are neutral instead of blue, and a primary button waiting for input turns quiet grey instead of a washed-out blue.
 - Warnings and errors in Settings sit on the panel's own glass with the color on their icon, and the MCP client entry is a quiet code block in a matching card.
 - Settings: the AI page says when no model is ready yet and marks each model to set up; Usage moved to the bottom of the AI page; the hand-written MCP entry folds away once clients connect in one click; a browser without WebMCP is shown as information, not a warning; Storage marks a connection to set up and offers Open workspace only once it is configured.
-- The welcome opens with a short film, the Kalka mark born from the pixel sky with its own sound, while the welcome loads behind it, then dives through the mark into a design tab of its own: each step is a night frame in Kalka's real layers that Kalka's agent cursor draws live, layer by layer, the questions sit in a guide beside the canvas, every answer draws on its frame as you give it (your name, your pixel creature and cursor, the designs you pick), and the canvas glides to the next frame at each step. Soft sounds go with it and can be muted from the guide. Claude Code, Codex and Gemini CLI show their own logos, in the guide and on the frame, and a fresh install opens straight on the film, without the usual launch screen. The agents' frame shows each agent's terminal command. The agents' frame shows whether Claude Code, Codex and Gemini CLI are on this computer. Leaving the welcome closes its tab.
+- The welcome opens with a short film, the Kalka mark born from the pixel sky with its own sound, while the welcome loads behind it, then dives through the mark into a design tab of its own: each step is a night frame in Kalka's real layers that Kalka's agent cursor draws live, layer by layer, the questions sit in a guide beside the canvas, every answer draws on its frame as you give it (your name, your pixel creature and cursor, the designs you pick), and the canvas glides to the next frame at each step. Soft sounds go with it and can be muted from the guide. Claude Code, Codex and Gemini CLI show their own logos, in the guide and on the frame, and a fresh install opens straight on the film, without the usual launch screen. The agents' frame shows each agent's terminal command and whether Claude Code, Codex and Gemini CLI are on this computer. Leaving the welcome closes its tab.
 - Zoom to fit, Zoom to selection and the next and previous frame keys glide to their view instead of jumping, unless the system asks for reduced motion.
 - Layers slide to their new place in the layers panel when they are reordered, expanded or collapsed, and the left panels and the Prototype tab fade in when they open. The rulers' band under the selection is lighter.
 - The font issues notice is a small chip in the canvas's corner instead of a yellow bar over the design: it opens to select the affected layers, retry or replace fonts, and closes until another font goes missing.

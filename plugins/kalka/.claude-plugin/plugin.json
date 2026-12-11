@@ -3,7 +3,7 @@
   "displayName": "Kalka",
   "icon": ".claude-plugin/icon.png",
   "description": "Design in Kalka, the design editor whose canvas is real HTML and CSS: read and edit pages, frames, components and variables in the open document, render JSX designs, and export PNG, SVG, PDF or code. Needs the Kalka desktop app open on the same computer.",
-  "version": "0.2.0-rc.3",
+  "version": "0.2.0-rc.4",
   "author": {
     "name": "Baurice Ley",
     "url": "https://kalka.design"
@@ -24,7 +24,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "kalka-mcp@0.2.0-rc.3"
+        "kalka-mcp@0.2.0-rc.4"
       ]
     }
   }
