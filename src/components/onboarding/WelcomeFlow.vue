@@ -7,6 +7,12 @@ import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
 import { useCollabIdentity } from '@/app/collab/identity'
+import type {
+  WelcomeAgentState,
+  WelcomeBoard,
+  WelcomeDocumentText
+} from '@/app/onboarding/board/html'
+import { playWelcomeCue, welcomeSound } from '@/app/onboarding/sound'
 import {
   closeWelcome,
   closeWelcomeForAIChat,
@@ -18,17 +24,14 @@ import {
   welcomeStepIndex
 } from '@/app/onboarding/welcome'
 import {
-  type WelcomeAgentState,
-  type WelcomeBoard,
-  type WelcomeDocumentText
-} from '@/app/onboarding/welcome-document'
-import {
   closeWelcomeTab,
   focusWelcomeBoard,
   openWelcomeTab,
   setWelcomeAgent,
+  setWelcomeCreature,
   setWelcomeDesign,
-  setWelcomeText
+  setWelcomeText,
+  showWelcomeOverview
 } from '@/app/onboarding/welcome-tab'
 import {
   appPreferences,
@@ -42,11 +45,13 @@ import {
   type OnboardingSource,
   type OnboardingTeamSize
 } from '@/app/settings/preferences/store'
+import { animationsEnabled } from '@/app/shell/motion'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
+import WelcomeIntro from './WelcomeIntro.vue'
 import WelcomeStepClaude from './WelcomeStepClaude.vue'
 
 const { welcome } = useI18n()
@@ -276,29 +281,58 @@ function focusBoard(): void {
   focusWelcomeBoard(boardOf(welcomeStep.value), left)
 }
 
+/** The opening plays once per launch of the welcome, unless motion is reduced. */
+const intro = ref(false)
+let opened: Promise<void> | null = null
+
 watch(
   welcomeOpen,
   async (open) => {
     if (!open) {
+      intro.value = false
+      opened = null
       await closeWelcomeTab()
       return
     }
+    intro.value = animationsEnabled.value
     if (agentDiscovery.supported) void agentDiscovery.refresh()
-    await openWelcomeTab(documentText())
+    opened = openWelcomeTab(documentText())
+    await opened
+    if (intro.value) return
     await nextTick()
     focusBoard()
   },
   { immediate: true }
 )
-watch(welcomeStep, () => nextTick(focusBoard))
+
+/** The sky clears onto the whole welcome, then the canvas glides into the first frame. */
+async function onIntroReveal(): Promise<void> {
+  await opened
+  showWelcomeOverview()
+  setTimeout(focusBoard, 650)
+}
+
+watch(welcomeStep, () => {
+  playWelcomeCue('step')
+  return nextTick(focusBoard)
+})
+watch(
+  () => [profile.value.job, profile.value.teamSize, profile.value.source],
+  () => playWelcomeCue('pick')
+)
 watch(greeting, (value) => setWelcomeText('greeting', value))
-watch(cardName, (value) => setWelcomeText('name', value))
+watch(cardName, (value) => {
+  setWelcomeText('name', value)
+  setWelcomeText('cursorTag', value)
+  setWelcomeCreature(value)
+})
 watch(cardRole, (value) => setWelcomeText('role', value))
 watch(cardJob, (value) => setWelcomeText('job', value))
 watch(cardTeam, (value) => setWelcomeText('team', value))
 watch(
   () => [...profile.value.designs],
   (picked) => {
+    playWelcomeCue('pick')
     for (const design of designs.value) setWelcomeDesign(design.id, picked.includes(design.id))
   }
 )
@@ -308,6 +342,7 @@ watch(agents, (list) => {
 </script>
 
 <template>
+  <WelcomeIntro v-if="welcomeOpen && intro" @reveal="onIntroReveal" @done="intro = false" />
   <!-- A guide beside the welcome's own design tab: the canvas stays in view and in reach. -->
   <DialogRoot :open="welcomeOpen" :modal="false" @update:open="onOpenChange">
     <DialogContent
@@ -326,6 +361,19 @@ watch(agents, (list) => {
             :data-done="index <= stepIndex || welcomeStep === 'claude'"
           />
         </div>
+        <Tip :label="welcomeSound ? welcome.soundOff : welcome.soundOn">
+          <button
+            type="button"
+            :class="styles.sound()"
+            :aria-label="welcomeSound ? welcome.soundOff : welcome.soundOn"
+            :aria-pressed="welcomeSound"
+            data-test-id="welcome-sound"
+            @click="welcomeSound = !welcomeSound"
+          >
+            <icon-hugeicons-volume-high v-if="welcomeSound" class="size-3.5" />
+            <icon-hugeicons-volume-off v-else class="size-3.5" />
+          </button>
+        </Tip>
         <AppButton
           variant="link"
           :class="styles.skip()"

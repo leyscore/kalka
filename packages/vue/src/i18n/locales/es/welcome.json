@@ -125,6 +125,8 @@
   "agentDesktop": "En la app de escritorio",
   "cardJob": "Tu rol",
   "cardTeam": "Tu equipo",
+  "soundOn": "Activar los sonidos",
+  "soundOff": "Desactivar los sonidos",
   "aiTitle": "Conecta tu IA",
   "aiLater": "Más tarde",
   "aiIntro": "Describe una página y tu agente la dibuja, en capas que puedes editar. También puedes hacerlo más tarde en Ajustes.",

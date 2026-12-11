@@ -28,6 +28,8 @@ export const welcomeScreen = tv({
     stack: 'flex w-full flex-col gap-2',
     stacked: 'w-full flex-none',
     skip: 'h-7 px-0 text-xs text-muted hover:text-surface',
+    sound:
+      'ml-auto grid size-7 cursor-pointer place-items-center rounded-md text-muted transition-colors outline-none hover:bg-surface/[0.06] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
     top: 'flex items-center justify-between gap-3 border-b border-hairline px-5 py-3',
     footer: 'flex items-center gap-3 border-t border-hairline px-5 py-3',
     progress: 'flex items-center gap-1',
@@ -55,5 +57,15 @@ export const welcomeScreen = tv({
       start: {},
       claude: { root: 'w-[min(640px,calc(100vw-24px))]' }
     }
+  }
+})
+
+/** The welcome's opening, over everything: the night sky and the mark assembling in its middle. */
+export const welcomeIntro = tv({
+  slots: {
+    root: 'fixed inset-0 z-[60] isolate grid cursor-default place-items-center overflow-hidden bg-[#05070F] text-white',
+    stage: 'relative z-10 flex flex-col items-center gap-7',
+    mark: 'size-[148px] overflow-visible',
+    word: 'font-display text-[44px] leading-none font-semibold text-[#EFEFEC]'
   }
 })

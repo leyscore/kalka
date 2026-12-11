@@ -125,6 +125,8 @@
   "agentDesktop": "Dans l’app desktop",
   "cardJob": "Votre métier",
   "cardTeam": "Votre équipe",
+  "soundOn": "Activer les sons",
+  "soundOff": "Couper les sons",
   "aiTitle": "Branchez votre IA",
   "aiLater": "Plus tard",
   "aiIntro": "Décrivez une page et votre agent la dessine, en calques modifiables. Vous pouvez aussi le faire plus tard dans les Réglages.",

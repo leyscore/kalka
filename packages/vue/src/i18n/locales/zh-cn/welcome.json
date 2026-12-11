@@ -125,6 +125,8 @@
   "agentDesktop": "在桌面应用中",
   "cardJob": "你的角色",
   "cardTeam": "你的团队",
+  "soundOn": "打开声音",
+  "soundOff": "关闭声音",
   "aiTitle": "连接你的 AI",
   "aiLater": "稍后",
   "aiIntro": "描述一个页面，你的智能体会用可编辑的图层把它画出来。你也可以稍后在设置中完成。",

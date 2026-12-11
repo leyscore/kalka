@@ -125,6 +125,8 @@
   "agentDesktop": "In der Desktop-App",
   "cardJob": "Ihre Rolle",
   "cardTeam": "Ihr Team",
+  "soundOn": "Töne einschalten",
+  "soundOff": "Töne ausschalten",
   "aiTitle": "Verbinde deine KI",
   "aiLater": "Später",
   "aiIntro": "Beschreibe eine Seite und dein Agent zeichnet sie, in Ebenen, die du bearbeiten kannst. Das geht auch später in den Einstellungen.",
