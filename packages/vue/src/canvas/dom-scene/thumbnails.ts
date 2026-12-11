@@ -57,6 +57,11 @@ export interface ThumbnailCache {
  * taken in the page stands in.
  */
 export const LIST_PICTURE_MAX_PIXELS = 4_194_304
+/**
+ * Pixels one such picture is drawn with at most: an artboard stays pictured half again past
+ * {@link LIST_PICTURE_MAX_PIXELS} so a zoom does not flip it, and its picture is sharp there too.
+ */
+export const LIST_PICTURE_DRAWN_PIXELS = LIST_PICTURE_MAX_PIXELS * 1.5
 
 /**
  * Display lists of artboards, by the key {@link thumbnailKey} gives what an artboard draws: what

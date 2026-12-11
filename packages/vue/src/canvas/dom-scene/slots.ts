@@ -19,6 +19,7 @@ import {
 } from './snapshot'
 import {
   keptThumbnailScale,
+  LIST_PICTURE_DRAWN_PIXELS,
   LIST_PICTURE_MAX_PIXELS,
   thumbnailKey,
   thumbnailScale,
@@ -285,7 +286,7 @@ export class ArtboardSlots {
     for (const slot of due.slice(0, REFINES_IN_FLIGHT - this.inFlight.size)) {
       const box = slot.box
       if (!box) continue
-      const scale = snapshotScale(box, view.zoom, view.pixelRatio, LIST_PICTURE_MAX_PIXELS)
+      const scale = snapshotScale(box, view.zoom, view.pixelRatio, LIST_PICTURE_DRAWN_PIXELS)
       this.inFlight.add(slot)
       void this.takeSnapshot(slot, scale)
         .catch(() => false)

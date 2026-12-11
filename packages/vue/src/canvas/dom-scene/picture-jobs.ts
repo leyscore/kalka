@@ -2,7 +2,7 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { ArtboardSlot } from './slot'
 import { snapshotScale } from './snapshot'
-import { LIST_PICTURE_MAX_PIXELS, thumbnailScale } from './thumbnails'
+import { LIST_PICTURE_DRAWN_PIXELS, thumbnailScale } from './thumbnails'
 import { SNAPSHOT_MAX_PIXELS, screenDistance, type TierView } from './tiers'
 
 /** Pixels all snapshots hold together at most; farther artboards keep their thumbnail. */
@@ -56,7 +56,7 @@ function snapshotJob(
   const box = slot.box
   if (!box) return null
   const thumbnail = slot.thumbnail?.content === slot.content ? slot.thumbnail : null
-  const maxPixels = slot.drawable ? LIST_PICTURE_MAX_PIXELS : SNAPSHOT_MAX_PIXELS
+  const maxPixels = slot.drawable ? LIST_PICTURE_DRAWN_PIXELS : SNAPSHOT_MAX_PIXELS
   const scale = snapshotScale(box, view.zoom, view.pixelRatio, maxPixels)
   const rescale = SNAPSHOT_RESCALE[kind]
   // Where a snapshot would hold no more than the thumbnail, the thumbnail stands in.
