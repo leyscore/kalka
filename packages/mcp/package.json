@@ -47,6 +47,12 @@
       "import": "./dist/discovery.mjs",
       "default": "./dist/discovery.mjs"
     },
+    "./hosted": {
+      "types": "./dist/hosted.d.mts",
+      "bun": "./src/hosted/index.ts",
+      "import": "./dist/hosted.mjs",
+      "default": "./dist/hosted.mjs"
+    },
     "./tools": {
       "types": "./dist/tools.d.mts",
       "bun": "./src/tool/index.ts",
