@@ -17,6 +17,7 @@ export interface CanvasScene {
   readonly projector: {
     /** Whether every artboard is drawn, by its document or a picture of what it draws now. */
     readonly pictured: boolean
+    readonly undrawn: number
     /** One picture of every artboard of the page; null until each has a thumbnail. */
     overview(maxPixels: number): ArtboardOverview | null
   } | null
@@ -81,6 +82,16 @@ export function canvasPictured(store: EditorStore): boolean | null {
   const { scenes } = effectsOf(store)
   if (scenes.size === 0) return null
   return [...scenes].some((scene) => scene.projector?.pictured)
+}
+
+/** How many artboards of this document no DOM scene draws yet; null when none draws it. */
+export function canvasUndrawn(store: EditorStore): number | null {
+  let fewest: number | null = null
+  for (const scene of effectsOf(store).scenes) {
+    const undrawn = scene.projector?.undrawn
+    if (undrawn !== undefined && (fewest === null || undrawn < fewest)) fewest = undrawn
+  }
+  return fewest
 }
 
 /** One picture of every artboard of the page a DOM scene draws, of at most `maxPixels`. */

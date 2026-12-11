@@ -6,7 +6,7 @@ import type { Rect } from '@kalka/scene-graph/primitives'
 import type { ArtboardOverview } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
-import { canvasOverview, canvasPictured } from '@/app/presence/canvas-scene'
+import { canvasOverview, canvasPictured, canvasUndrawn } from '@/app/presence/canvas-scene'
 import {
   keepDocumentPreview,
   readDocumentPreview,
@@ -18,8 +18,14 @@ import { artboardThumbnails } from '@/app/storage/thumbnails'
 
 /** Pixels a kept preview holds at most: about a large screen's worth. */
 const PREVIEW_MAX_PIXELS = 6_000_000
-/** How long a shown preview waits for the canvas to draw every artboard before it goes anyway. */
+/**
+ * How long a shown preview waits for the canvas to draw one more artboard before it goes
+ * anyway. While artboards keep being drawn it stays: gone at a fixed time, it left a document
+ * of thousands of artboards mostly empty boxes for the rest of a minute.
+ */
 const PICTURED_TIMEOUT_MS = 10_000
+/** How long a shown preview stays at most, however many artboards are still being drawn. */
+const PREVIEW_TIMEOUT_MS = 120_000
 /** How long an open document is watched for a first view worth keeping. */
 const KEEP_TIMEOUT_MS = 180_000
 const POLL_MS = 50
@@ -173,6 +179,21 @@ async function until(test: () => boolean, timeout: number): Promise<boolean> {
   return false
 }
 
+/** Waits for the canvas to draw every artboard, for as long as it keeps drawing more of them. */
+async function untilPictured(store: EditorStore): Promise<void> {
+  const end = Date.now() + PREVIEW_TIMEOUT_MS
+  const progress = { undrawn: canvasUndrawn(store) }
+  const moved = () => {
+    if (canvasPictured(store) === true) return true
+    const now = canvasUndrawn(store)
+    return now !== null && (progress.undrawn === null || now < progress.undrawn)
+  }
+  while (Date.now() < end && (await until(moved, PICTURED_TIMEOUT_MS))) {
+    if (canvasPictured(store) === true) return
+    progress.undrawn = canvasUndrawn(store)
+  }
+}
+
 /** The first picture of the page's artboards the canvas can give, while the page stays shown. */
 async function firstOverview(store: EditorStore, pageId: string): Promise<ArtboardOverview | null> {
   const end = Date.now() + KEEP_TIMEOUT_MS
@@ -206,7 +227,7 @@ export async function settleDocumentPreview(
     if (pick) applyPick(store, pick)
   }
   try {
-    await until(() => canvasPictured(store) === true, PICTURED_TIMEOUT_MS)
+    await untilPictured(store)
   } finally {
     dismissDocumentPreview(store)
   }
