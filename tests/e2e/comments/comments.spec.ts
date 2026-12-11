@@ -67,7 +67,9 @@ async function comment(page: Page, x: number, y: number, text: string) {
   const point = await canvasPoint(page, x, y)
   await canvas.click(point.x, point.y)
   const thread = page.locator('[data-slot="comment-thread"]')
-  await thread.getByRole('textbox').fill(text)
+  // The new pin's field takes the keys at once, so typing never reaches the canvas's shortcuts.
+  await expect(thread.getByRole('textbox')).toBeFocused()
+  await page.keyboard.type(text)
   // Enter sends, as in Figma; Shift+Enter would start a new line.
   await thread.getByRole('textbox').press('Enter')
 }

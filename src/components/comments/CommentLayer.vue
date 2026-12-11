@@ -91,6 +91,9 @@ const openPin = computed(() =>
 
 function place(event: PointerEvent) {
   if (event.button !== 0) return
+  // The press would otherwise move focus to the page once it ends, taking it from the new
+  // comment's field, so keys typed next reach the canvas's shortcuts.
+  event.preventDefault()
   const anchor = anchorAt(event.clientX, event.clientY)
   if (anchor) comments.startDraft(anchor)
 }

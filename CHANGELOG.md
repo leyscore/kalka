@@ -5,6 +5,7 @@
 ### Fixed
 
 - Picking a Google font no longer raises the font notice while the font downloads; the notice shows only once a face could not be loaded.
+- Placing a comment pin puts the cursor in its field, so what you type goes into the comment instead of triggering canvas shortcuts.
 - Hovering a weight in the weight list previews it on the selected text at once, as hovering a family does, instead of after its face downloads.
 
 ## 0.2.0-rc.4 — 2026-12-11
