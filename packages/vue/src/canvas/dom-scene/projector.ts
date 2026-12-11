@@ -24,6 +24,7 @@ import {
 import { maskedParentsAround } from './masks'
 import { measureScopes } from './measure-scope'
 import { setArtboardOutlines } from './outlines'
+import type { ArtboardOverview } from './overview'
 import { PatternUsers } from './patterns'
 import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
@@ -597,6 +598,20 @@ export class DomSceneProjector {
   /** Whether the canvas is on screen, so a page it is given lays out as it loads. */
   get shown(): boolean {
     return this.world.isConnected && this.world.getClientRects().length > 0
+  }
+
+  /**
+   * One picture of every artboard of the page, drawn from their thumbnails, of at most
+   * `maxPixels`: what an app shows of a document before it has read it again. Null until every
+   * artboard has a thumbnail of what it draws now.
+   */
+  overview(maxPixels: number): ArtboardOverview | null {
+    return this.artboards.overview(maxPixels)
+  }
+
+  /** Whether every artboard is drawn, by its document or a picture of what it draws now. */
+  get pictured(): boolean {
+    return this.artboards.pictured
   }
 
   /**
