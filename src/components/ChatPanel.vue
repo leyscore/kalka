@@ -18,6 +18,7 @@ import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import {
   findTeamAgent,
+  idleTeamAgent,
   isChatWorking,
   joinTeam,
   leadingMention,
@@ -151,20 +152,30 @@ async function closeAgent(name: string) {
  */
 async function sendToAgent(name: string, message: ChatSubmission): Promise<boolean> {
   const store = getActiveEditorStore()
-  // Only a few agents work at once; one that has finished can be called again whenever.
-  const known = findTeamAgent(store, name)
+  // A few agents at most: a new name goes to one that has finished instead of adding another.
+  let target = name
+  if (!findTeamAgent(store, name) && team.value.length >= MAX_TEAM) {
+    const idle = idleTeamAgent(store)
+    if (!idle) {
+      toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
+      return false
+    }
+    target = idle.name
+    toast.info(ai.value.agentTakesOver({ agent: idle.name }))
+  }
+  const known = findTeamAgent(store, target)
   const working = workingTeamAgents(store) + (isChatWorking(chat.value?.status ?? '') ? 1 : 0)
-  if (!(known && isChatWorking(known.chat.status)) && working >= MAX_AGENTS) {
+  if (!known && working >= MAX_AGENTS) {
     toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
     return false
   }
-  const joined = await joinTeam(store, name, {
+  const joined = await joinTeam(store, target, {
     onError: () => toast.error(ai.value.chatRequestFailed)
   })
   if ('error' in joined) {
     toast.error(
       joined.error === 'full'
-        ? ai.value.agentsFull({ max: MAX_TEAM, name })
+        ? ai.value.agentsFull({ max: MAX_AGENTS, name })
         : ai.value.agentsNeedDirectModel
     )
     return false

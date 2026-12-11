@@ -3,7 +3,6 @@ import { tryOnScopeDispose } from '@vueuse/core'
 import { AlertDialogCancel, DialogDescription, DialogTitle } from 'reka-ui'
 import { computed } from 'vue'
 import IconActivity from '~icons/hugeicons/activity-01'
-import IconChart from '~icons/hugeicons/chart-no-axes-combined'
 import IconCloud from '~icons/hugeicons/cloud'
 import IconImage from '~icons/hugeicons/image-01'
 import IconPlug from '~icons/hugeicons/plug'
@@ -30,6 +29,7 @@ import GeneralSettingsPanel from '@/components/settings/general/GeneralSettingsP
 import RenderingSettingsSection from '@/components/settings/general/RenderingSettingsSection.vue'
 import SettingsDisclosure from '@/components/settings/layout/SettingsDisclosure.vue'
 import SettingsPage from '@/components/settings/layout/SettingsPage.vue'
+import SettingsSectionBlock from '@/components/settings/layout/SettingsSection.vue'
 import SettingsSidebar from '@/components/settings/layout/SettingsSidebar.vue'
 import type { SettingsSidebarGroup } from '@/components/settings/layout/sidebar'
 import MCPWorkspacePanel from '@/components/settings/mcp/MCPWorkspacePanel.vue'
@@ -87,8 +87,7 @@ const groups = computed<SettingsSidebarGroup[]>(() => [
     label: settings.value.groupAI,
     sections: [
       { value: 'ai', label: settings.value.navKalkaAI, icon: IconSparkles },
-      { value: 'mcp', label: settings.value.navAgents, icon: IconPlug },
-      { value: 'usage', label: settings.value.usage, icon: IconChart }
+      { value: 'mcp', label: settings.value.navAgents, icon: IconPlug }
     ]
   },
   {
@@ -217,11 +216,14 @@ function onOpenChange(open: boolean): void {
                   <template #label>{{ ai.chatOptions }}</template>
                   <ChatSettingsSection untitled />
                 </SettingsDisclosure>
+                <!-- What the AI used lives with the models it used, not on a page of its own. -->
+                <SettingsSectionBlock id="settings-usage">
+                  <template #title>{{ settings.usage }}</template>
+                  <template #description>{{ settings.usageDescription }}</template>
+                  <UsageSettingsPanel />
+                </SettingsSectionBlock>
               </ModelsPanel>
             </section>
-          </AppTabsContent>
-          <AppTabsContent value="usage" as-child>
-            <SettingsPage><UsageSettingsPanel /></SettingsPage>
           </AppTabsContent>
           <AppTabsContent value="diagnostics" as-child>
             <SettingsPage>

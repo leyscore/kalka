@@ -50,9 +50,7 @@ test('model Save and Test explain missing fields and focus the first error', asy
 test('storage validates preferences and test credentials without saving', async ({ page }) => {
   await openSettings(page)
   await page.getByTestId('settings-section-storage').click()
-  await expect(
-    page.getByText('Configure the connection before opening the workspace.')
-  ).toBeVisible()
+  await expect(page.getByTestId('settings-storage-open-workspace')).toHaveCount(0)
   await page.getByRole('button', { name: /S3 storage/ }).click()
   const endpoint = page.getByRole('textbox', { name: 'Endpoint', exact: true })
   const bucket = page.getByRole('textbox', { name: 'Bucket', exact: true })
@@ -68,9 +66,7 @@ test('storage validates preferences and test credentials without saving', async 
   await expect(key).toHaveAttribute('aria-invalid', 'true')
   await expect(key).toHaveAccessibleDescription('This field is required.')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(
-    page.getByText('Configure the connection before opening the workspace.')
-  ).toBeVisible()
+  await expect(page.getByTestId('settings-storage-open-workspace')).toHaveCount(0)
 })
 
 async function failCredentialWrites(page: Page) {

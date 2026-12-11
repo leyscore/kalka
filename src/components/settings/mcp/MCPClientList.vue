@@ -17,6 +17,9 @@ const automation = useAutomationMessages()
 const common = useCommonMessages()
 const { clients, config, refresh, connect, installExtension, stateOf } = useMCPClients()
 const showOthers = ref(false)
+// The hand-written entry is a fallback once clients can be connected in one click: folded then.
+const manualOpen = ref(false)
+const manualFolded = computed(() => canConnectMCPClients && clients.value.length > 0)
 
 // Clients found on this computer come first; the rest stay folded until asked for.
 const detected = computed(() => clients.value.filter((client) => client.installed))
@@ -45,9 +48,9 @@ onMounted(refresh)
   <div class="flex flex-col gap-3" data-test-id="mcp-client-list">
     <div
       v-if="canConnectMCPClients && clients.length"
-      class="overflow-hidden rounded-xl border border-border bg-panel"
+      class="overflow-hidden rounded-xl border border-hairline bg-group"
     >
-      <ul class="flex flex-col divide-y divide-border">
+      <ul class="flex flex-col divide-y divide-hairline">
         <li
           v-for="client in shown"
           :key="client.id"
@@ -90,7 +93,7 @@ onMounted(refresh)
       <button
         v-if="detected.length > 0 && others.length > 0"
         type="button"
-        class="group flex w-full items-center gap-1.5 border-t border-border px-3 py-2 text-left text-[11px] text-muted transition-colors hover:text-surface"
+        class="group flex w-full items-center gap-1.5 border-t border-hairline px-3 py-2 text-left text-[11px] text-muted transition-colors hover:text-surface"
         :aria-expanded="showOthers"
         @click="showOthers = !showOthers"
       >
@@ -100,17 +103,34 @@ onMounted(refresh)
         {{ automation.clientsMore({ count: others.length }) }}
       </button>
     </div>
-    <section class="rounded-xl border border-hairline bg-group p-3">
-      <p class="text-xs font-medium text-surface">{{ automation.otherClientTitle }}</p>
-      <p class="mt-0.5 mb-2.5 text-xs leading-relaxed text-muted">
-        {{ automation.otherClientDescription }}
-      </p>
-      <AppCopyField
-        :value="config"
-        :copy-label="common.copy"
-        :copied-label="common.copied"
-        :ui="{ root: 'bg-surface/[0.04] border-hairline', value: 'whitespace-pre-wrap' }"
-      />
+    <section class="rounded-xl border border-hairline bg-group">
+      <button
+        v-if="manualFolded"
+        type="button"
+        class="group flex w-full cursor-pointer items-center gap-1.5 px-3 py-2.5 text-left text-xs font-medium text-surface"
+        :aria-expanded="manualOpen"
+        data-test-id="mcp-manual-toggle"
+        @click="manualOpen = !manualOpen"
+      >
+        <icon-hugeicons-chevron-right
+          class="size-3 text-muted transition-transform group-aria-expanded:rotate-90"
+        />
+        {{ automation.otherClientTitle }}
+      </button>
+      <div v-if="!manualFolded || manualOpen" :class="manualFolded ? 'px-3 pb-3' : 'p-3'">
+        <p v-if="!manualFolded" class="text-xs font-medium text-surface">
+          {{ automation.otherClientTitle }}
+        </p>
+        <p class="mt-0.5 mb-2.5 text-xs leading-relaxed text-muted">
+          {{ automation.otherClientDescription }}
+        </p>
+        <AppCopyField
+          :value="config"
+          :copy-label="common.copy"
+          :copied-label="common.copied"
+          :ui="{ root: 'bg-surface/[0.04] border-hairline', value: 'whitespace-pre-wrap' }"
+        />
+      </div>
     </section>
   </div>
 </template>

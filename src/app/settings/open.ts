@@ -25,7 +25,13 @@ export function registerSettingsNavigation(request: SettingsNavigationRequest) {
   }
 }
 
-export function openSettings(section?: SettingsSection): void {
+/** Usage is a section of the AI page now; old links and callers land there. */
+export function settingsPageOf(section: SettingsSection): SettingsSection {
+  return section === 'usage' ? 'ai' : section
+}
+
+export function openSettings(requested?: SettingsSection): void {
+  const section = requested && settingsPageOf(requested)
   if (settingsOpen.value && (!section || section === settingsSection.value)) return
   const open = () => {
     if (section) settingsSection.value = section

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onUnmounted, useTemplateRef, watch } from 'vue'
+import { computed, ref, onUnmounted, useTemplateRef, watch } from 'vue'
 
 import { HARNESS_PROVIDER_ID, KALKA_AI_PROVIDER_ID } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
@@ -97,6 +97,15 @@ function closeEditor(): void {
 }
 
 const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
+
+/** A model still waiting for its key or address offers to set it up instead of a status. */
+function isReady(connectionId: string, providerID: string): boolean {
+  const label = statusLabel(connectionId, providerID)
+  return label !== settings.value.notConfigured && label !== ai.value.modelNeedsCredential
+}
+const noneReady = computed(() =>
+  profiles.value.every((profile) => !isReady(profile.connectionId, profile.providerID))
+)
 </script>
 
 <template>
@@ -147,6 +156,13 @@ const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
               {{ ai.addModel }}
             </AppButton>
           </template>
+          <p
+            v-if="noneReady"
+            class="rounded-xl border border-dashed border-hairline px-4 py-3 text-xs leading-relaxed text-muted"
+            data-test-id="settings-models-empty"
+          >
+            {{ ai.modelsEmpty }}
+          </p>
           <div class="flex flex-col gap-1.5" data-test-id="settings-model-list">
             <AppActionRow
               v-for="profile in profiles"
@@ -172,6 +188,12 @@ const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
               </template>
               <template #trailing>
                 <span
+                  v-if="!isReady(profile.connectionId, profile.providerID)"
+                  class="mr-1 text-[11px] font-medium text-accent"
+                  >{{ ai.modelSetUp }}</span
+                >
+                <span
+                  v-else
                   class="mr-1 flex items-center gap-1 text-[11px] text-muted"
                   :data-state="
                     statusByConnection[profile.connectionId] === 'configured'
@@ -190,7 +212,9 @@ const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
                   {{ statusLabel(profile.connectionId, profile.providerID) }}
                 </span>
                 <span
-                  v-for="capability in profile.capabilities"
+                  v-for="capability in isReady(profile.connectionId, profile.providerID)
+                    ? profile.capabilities
+                    : []"
                   :key="capability"
                   class="rounded-md bg-panel-field px-1.5 py-0.5 text-[11px] text-muted"
                 >

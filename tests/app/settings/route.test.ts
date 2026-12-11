@@ -6,6 +6,7 @@ describe('settings addresses', () => {
   test('a section has its own address', () => {
     expect(settingsPath('ai')).toBe('/settings/ai')
     expect(settingsSectionFromPath('/settings/ai')).toBe('ai')
+    expect(settingsSectionFromPath('/settings/usage')).toBe('ai')
     expect(settingsSectionFromPath('/settings/server/')).toBe('server')
   })
 

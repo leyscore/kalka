@@ -9,10 +9,15 @@ import type { EditorStore } from '@/app/editor/active-store'
 export const MAX_AGENTS = 3
 
 /**
- * Named agents a document keeps. One that has finished stays, idle, so the person can call it
- * again by its name; only {@link MAX_AGENTS} of them work at the same time.
+ * Named agents beside the main chat. One that has finished stays, idle, and takes the next task
+ * rather than a new agent joining.
  */
-export const MAX_TEAM = 24
+export const MAX_TEAM = MAX_AGENTS - 1
+
+/** The first named agent that is not working, to hand a new task to. */
+export function idleTeamAgent(store: EditorStore): TeamAgent | undefined {
+  return teamOf(store).value.find((agent) => !isChatWorking(agent.chat.status))
+}
 
 /** Whether a chat is sending or receiving a reply. */
 export function isChatWorking(status: string): boolean {

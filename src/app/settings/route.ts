@@ -5,6 +5,7 @@ import {
   closeSettings,
   isSettingsSection,
   settingsOpen,
+  settingsPageOf,
   settingsSection,
   type SettingsSection
 } from './open'
@@ -23,7 +24,7 @@ export function settingsSectionFromPath(path: string): SettingsSection | null {
   const match = SETTINGS_PATH.exec(path)
   if (!match) return null
   const section = match[1] ?? 'general'
-  return isSettingsSection(section) ? section : 'general'
+  return isSettingsSection(section) ? settingsPageOf(section) : 'general'
 }
 
 /**

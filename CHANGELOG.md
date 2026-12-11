@@ -16,10 +16,11 @@
 - Settings and Home mark the open page with a soft neutral pill instead of a blue one, as does the Kalka server's console; the theme picker fills its row, and Usage shows its figures as four tiles under one title.
 - The canvas's compact sidebar sits each icon in a square hover and current-place pill, and its hover is neutral grey.
 - Ask AI in the toolbar is a quiet chip that shows its / key.
-- Named agents stay in the document once they finish, idle and ready to be called again with @name, up to 24 of them; three work at the same time. The chat shows the main chat, the agents at work and the open one, lists the others behind +N, and counts the agents at work. Asking a fourth while three are working says so once instead of stacking errors.
+- Up to three agents work in a document at once: the main chat and two named with @name. Naming a new agent when both are taken hands the task to one that has finished, instead of starting another; the chat says which agent took it. The agent strip shows each agent in full and counts the ones at work, with no overflow list.
 - Notifications are frosted glass like the other floating panels, with their color on the icon instead of a solid blue or red slab.
 - Settings' icon tiles are neutral instead of blue, and a primary button waiting for input turns quiet grey instead of a washed-out blue.
 - Warnings and errors in Settings sit on the panel's own glass with the color on their icon, and the MCP client entry is a quiet code block in a matching card.
+- Settings: the AI page says when no model is ready yet and marks each model to set up; Usage moved to the bottom of the AI page; the hand-written MCP entry folds away once clients connect in one click; a browser without WebMCP is shown as information, not a warning; Storage marks a connection to set up and offers Open workspace only once it is configured.
 - Zoom to fit, Zoom to selection and the next and previous frame keys glide to their view instead of jumping, unless the system asks for reduced motion.
 - Layers slide to their new place in the layers panel when they are reordered, expanded or collapsed, and the left panels and the Prototype tab fade in when they open. The rulers' band under the selection is lighter.
 - The font issues notice is a small chip in the canvas's corner instead of a yellow bar over the design: it opens to select the affected layers, retry or replace fonts, and closes until another font goes missing.
