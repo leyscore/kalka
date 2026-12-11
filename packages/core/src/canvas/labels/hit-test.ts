@@ -7,6 +7,7 @@ import type { RotationPreview } from '#core/geometry'
 import { LabelCache } from './cache'
 import {
   labelLayout,
+  labelsShownAt,
   labelViewport,
   type LabelKind,
   type LabelLayout,
@@ -36,6 +37,8 @@ function hitLabel(
     kind === 'frame'
       ? frameLabelPlacement(node, graph, options.preview)
       : { ...labelTransform(node, graph, options.preview), width: node.width }
+  // A name that is not drawn is not a target.
+  if (!labelsShownAt(kind, zoom)) return null
   let layout = labelLayout(kind, placement.width * zoom, inside)
   if (!layout) return null
   const point = labelLocalPoint(placement, zoom, {

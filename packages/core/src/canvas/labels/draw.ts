@@ -5,7 +5,7 @@ import type { SceneNode, SceneGraph } from '@kalka/scene-graph'
 import type { RenderOverlays, SkiaRenderer } from '#core/canvas/renderer'
 import { SECTION_TITLE_RADIUS } from '#core/constants'
 
-import { labelLayout, labelViewport } from './layout'
+import { labelLayout, labelsShownAt, labelViewport } from './layout'
 import { frameTitleColor, sectionLabelColors } from './style'
 import { frameLabelPlacement, labelScreenMatrix, labelTransform } from './transform'
 
@@ -180,7 +180,7 @@ export function drawFrameTitles(
   overlays?: RenderOverlays
 ): void {
   const provider = r.fontProvider
-  if (!r.labelFont || !provider) return
+  if (!r.labelFont || !provider || !labelsShownAt('frame', r.zoom)) return
 
   const frames = r.labelCache.getFrames(
     graph,

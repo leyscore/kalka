@@ -6,6 +6,7 @@ import {
   COMPONENT_LABEL_GAP,
   COMPONENT_LABEL_ICON_GAP,
   COMPONENT_LABEL_ICON_SIZE,
+  FRAME_LABEL_MIN_ZOOM,
   LABEL_FONT_SIZE,
   LABEL_OFFSET_Y,
   SECTION_TITLE_FONT_SIZE,
@@ -40,6 +41,11 @@ export function hasFrameTitle(node: SceneNode, parentType: string | undefined): 
     (parentType === undefined || FRAME_TITLE_PARENT_TYPES.has(parentType)) &&
     !readIcon(node)
   )
+}
+
+/** Whether labels of a kind show at a zoom: frames' names go when the view is far out. */
+export function labelsShownAt(kind: LabelKind, zoom: number): boolean {
+  return kind !== 'frame' || zoom >= FRAME_LABEL_MIN_ZOOM
 }
 
 function sectionLabelLayout(

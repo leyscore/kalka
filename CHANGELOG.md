@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Frame names are hidden below 10 % zoom, where names cut to a few letters lay over the frames of the row above; a name not shown is no longer a click target.
 - Open from a URL opens a web page as a browser shows it, after its scripts have built it, the way Kalka Snapshot copies a page: the page loads at 1440 px wide, scrolled through so what loads on sight is there, and its body comes in with the styles the browser computed, its fonts and pictures, and its WebGL canvases as pictures. The desktop app loads the page in a hidden window of its own that shares no cookies or storage with the app; the web app asks its own `/api/capture`, served on the development server and, once deployed, on demo.kalka.design. What covers the page is left out: cookie and consent banners, newsletter and promotion pop-ups with their backdrops, chat widgets and bars pinned to the bottom of the screen, while the site's own header stays and the page scrolls again where a pop-up had locked it. Where the page cannot be loaded that way, it opens from its server's HTML as before.
 - A web page opened from its link keeps its pictures: each image it shows, including one a lazy loader holds back and the sharpest fitting one of a `srcset`, comes with the document, and SVG logos and AVIF photos are drawn as PNG. The web app's page reader now also passes on a page's images.
 - An HTML page, opened from its link or a file, opens on its first screen with its width across the view, no closer than 100 %, instead of the whole page shrunk until nothing in it reads.
