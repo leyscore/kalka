@@ -54,7 +54,8 @@ export async function pageFontFaces(html: string): Promise<ProjectFont[]> {
   for (const element of parsed.querySelectorAll('style')) {
     const sheet = new CSSStyleSheet()
     try {
-      sheet.replaceSync(element.textContent)
+      // A style element's markup is its text; typed a string where `textContent` may be null.
+      sheet.replaceSync(element.innerHTML)
     } catch {
       continue
     }
