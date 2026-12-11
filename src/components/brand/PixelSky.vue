@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { pixelSky } from '@/theme/brand'
 
-/** The kalka.design sky, behind a full screen or as the band at the top of Home; decorative only. */
-const { place = 'screen' } = defineProps<{ place?: 'screen' | 'band' }>()
+/**
+ * The kalka.design sky, behind a full screen or as the band at the top of Home; decorative only.
+ * A calm sky keeps the night's color and drops its dot grid, stars and twinkles, for the pages
+ * people work on rather than the welcome.
+ */
+const { place = 'screen', calm = false } = defineProps<{
+  place?: 'screen' | 'band'
+  calm?: boolean
+}>()
 const sky = pixelSky({ place })
 
 /** Cloud dots sit on a 9 px grid; a twinkle covers one to three of them. */
@@ -69,11 +76,13 @@ const stars = STARS.map(([left, top, size, duration, delay]) => ({
 <template>
   <div aria-hidden="true" :class="sky.root()">
     <div :class="sky.night()">
-      <div :class="sky.stars()" />
-      <i v-for="(star, index) in stars" :key="index" :class="sky.star()" :style="star" />
+      <template v-if="!calm">
+        <div :class="sky.stars()" />
+        <i v-for="(star, index) in stars" :key="index" :class="sky.star()" :style="star" />
+      </template>
     </div>
     <div :class="sky.grain()" />
-    <div :class="sky.clouds()">
+    <div v-if="!calm" :class="sky.clouds()">
       <i v-for="(spark, index) in sparks" :key="index" :class="sky.spark()" :style="spark" />
     </div>
   </div>

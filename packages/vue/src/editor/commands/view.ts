@@ -26,7 +26,7 @@ export function createViewCommands({
         return t.value.zoomToFit
       },
       enabled: computed(() => true),
-      run: () => editor.zoomToFit()
+      run: () => editor.zoomToFit({ animate: true })
     },
     'view.zoomSelection': {
       id: 'view.zoomSelection',
@@ -35,7 +35,7 @@ export function createViewCommands({
       },
       enabled: capabilities.canZoomToSelection,
       // Shift+2 fills the view with the selection, as in Figma, zooming past 100% when it is small.
-      run: () => editor.zoomToSelection(Number.POSITIVE_INFINITY)
+      run: () => editor.zoomToSelection(Number.POSITIVE_INFINITY, { animate: true })
     }
   }
 }

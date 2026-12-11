@@ -93,7 +93,7 @@ const spotlight = computed(() => {
   <template v-if="tourStop">
     <div
       v-if="spotlight"
-      class="pointer-events-none fixed z-[150] rounded-[10px] ring-2 ring-accent transition-all duration-300 ease-out motion-reduce:transition-none"
+      class="pointer-events-none fixed z-[150] rounded-lg ring-2 ring-accent transition-all duration-300 ease-out motion-reduce:transition-none"
       :style="{ ...spotlight, boxShadow: '0 0 0 100vmax var(--color-scrim)' }"
       aria-hidden="true"
     />
@@ -105,14 +105,14 @@ const spotlight = computed(() => {
           :side="tourStop.side"
           :side-offset="14"
           :collision-padding="16"
-          class="z-[160] w-[320px] rounded-[16px] bg-float p-5 text-surface shadow-[0_0_0_1px_var(--color-float-border),var(--float-shadow)] backdrop-blur-[28px] backdrop-saturate-150 outline-none animate-in fade-in zoom-in-95 duration-200"
+          class="z-[160] w-[320px] rounded-2xl bg-float p-5 text-surface shadow-[0_0_0_1px_var(--color-float-border),var(--float-shadow)] backdrop-blur-[28px] backdrop-saturate-150 outline-none animate-in fade-in zoom-in-95 duration-150"
           data-test-id="editor-tour"
           data-keeps-shortcuts
           @escape-key-down="endTour"
           @interact-outside.prevent
           @open-auto-focus.prevent
         >
-          <p class="mb-1.5 font-mono text-[11px] font-medium text-highlight tabular-nums">
+          <p class="mb-1.5 text-[11px] font-medium text-muted tabular-nums">
             {{ welcome.tourStep({ current: (tourIndex ?? 0) + 1, total: TOUR_STOPS.length }) }}
           </p>
           <h2 class="font-display text-xl leading-tight font-semibold tracking-[-0.03em]">
@@ -122,7 +122,7 @@ const spotlight = computed(() => {
           <div class="mt-5 flex items-center justify-between">
             <button
               type="button"
-              class="rounded-[7px] text-[13px] font-medium text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50"
+              class="rounded-md text-[13px] font-medium text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50"
               @click="endTour"
             >
               {{ welcome.tourSkip }}
@@ -131,7 +131,7 @@ const spotlight = computed(() => {
               size="lg"
               color="primary"
               variant="solid"
-              class="rounded-[9px] px-5 font-semibold"
+              class="rounded-lg px-5 font-semibold"
               @click="nextTourStop"
             >
               {{ isLast ? welcome.tourDone : welcome.tourNext }}

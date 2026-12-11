@@ -12,7 +12,7 @@ const button = tv({
     },
     shape: {
       square: 'rounded',
-      rounded: 'rounded-[7px]',
+      rounded: 'rounded-md',
       pill: 'rounded-full'
     },
     size: {

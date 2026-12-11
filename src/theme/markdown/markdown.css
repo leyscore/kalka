@@ -55,7 +55,7 @@
     [data-stream-markdown='li'],
     [data-stream-markdown='code-block'],
     [data-stream-markdown='code-line'] {
-      @apply animate-in fade-in duration-200 motion-reduce:animate-none;
+      @apply animate-in fade-in duration-150 motion-reduce:animate-none;
     }
   }
 }
@@ -131,7 +131,7 @@
   }
 
   [data-stream-markdown='code-block-header'] {
-    @apply h-6 px-1.5 py-0 text-[9px] leading-3;
+    @apply h-6 px-1.5 py-0 text-[10px] leading-3;
   }
 
   [data-stream-markdown='code-block-header'] [data-stream-markdown='actions'] {
@@ -151,7 +151,7 @@
     @apply min-h-4 text-[11px] leading-4;
 
     &::before {
-      @apply mr-2 text-[9px];
+      @apply mr-2 text-[10px];
     }
   }
 
@@ -175,7 +175,7 @@
   }
 
   [data-stream-markdown='language-name'] {
-    @apply text-[9px] leading-3;
+    @apply text-[10px] leading-3;
   }
 
   [data-stream-markdown='language-title'] {

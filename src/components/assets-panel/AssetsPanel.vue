@@ -356,7 +356,7 @@ async function insertSelectedAsset() {
         <icon-hugeicons-library class="size-3.5" />
         <span
           v-if="libraryUpdateCount > 0"
-          class="absolute top-0.5 right-0.5 min-w-2.5 rounded-full bg-accent px-0.5 text-center text-[8px] leading-2.5 text-white"
+          class="absolute top-0.5 right-0.5 min-w-2.5 rounded-full bg-accent px-0.5 text-center text-[10px] leading-2.5 text-white"
         >
           {{ libraryUpdateCount }}
         </span>
@@ -426,7 +426,7 @@ async function insertSelectedAsset() {
                     <span
                       v-if="asset.sourceLibraryKey"
                       data-test-id="asset-library-badge"
-                      class="shrink-0 rounded bg-component/15 px-1 py-px text-[9px] font-medium text-component uppercase"
+                      class="shrink-0 rounded bg-component/15 px-1 py-px text-[10px] font-medium text-component uppercase"
                     >
                       {{ panels.assetLibraryBadge }}
                     </span>
@@ -646,7 +646,7 @@ async function insertSelectedAsset() {
                 v-for="variant in selectedAsset.variants"
                 :key="variant.name"
                 data-test-id="asset-details-property"
-                class="rounded-[7px] border border-hairline bg-group px-2 py-1.5"
+                class="rounded-md border border-hairline bg-group px-2 py-1.5"
               >
                 <div class="text-xs font-medium text-surface">{{ variant.name }}</div>
                 <div class="mt-1 text-[11px] text-muted">{{ variant.values.join(', ') }}</div>

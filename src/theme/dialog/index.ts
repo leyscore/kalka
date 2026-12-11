@@ -4,7 +4,7 @@ export default {
   slots: {
     overlay: ['fixed inset-0 z-40 bg-scrim', motionStyles.overlay],
     content: [
-      'fixed top-1/2 left-1/2 z-50 flex max-h-[min(90vh,48rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] bg-float text-surface shadow-[0_0_0_1px_var(--color-float-border),var(--float-shadow)] backdrop-blur-[28px] backdrop-saturate-150 outline-none data-[state=open]:zoom-in-98 data-[state=closed]:zoom-out-98',
+      'fixed top-1/2 left-1/2 z-50 flex max-h-[min(90vh,48rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-float text-surface shadow-[0_0_0_1px_var(--color-float-border),var(--float-shadow)] backdrop-blur-[28px] backdrop-saturate-150 outline-none data-[state=open]:zoom-in-98 data-[state=closed]:zoom-out-98',
       motionStyles.overlay
     ],
     header:
@@ -14,7 +14,7 @@ export default {
       'font-display text-[15px] font-semibold tracking-[-0.01em] text-surface data-[visually-hidden=true]:sr-only',
     description: 'mt-0.5 text-xs text-muted',
     close:
-      'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border-none bg-transparent text-muted transition-colors hover:bg-panel-field hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:outline-none',
+      'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted transition-colors hover:bg-panel-field hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:outline-none',
     body: 'min-h-0 flex-1 overflow-y-auto p-5',
     footer: 'flex shrink-0 items-center justify-end gap-2 border-t border-hairline px-5 py-3'
   },
@@ -29,7 +29,7 @@ export default {
       /** A panel along the left edge, full height, such as the app's sidebar on a phone. */
       drawer: {
         content:
-          'top-2 left-2 h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[min(284px,84vw)] translate-x-0 translate-y-0 rounded-[18px] bg-panel data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100'
+          'top-2 left-2 h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[min(284px,84vw)] translate-x-0 translate-y-0 rounded-2xl bg-panel data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100'
       },
       /** The whole window in the app's shell, the sky and sidebar drawn by the page, as Settings. */
       shell: {

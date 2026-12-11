@@ -8,7 +8,7 @@ export default {
     look: {
       /** A command to run, set apart like a terminal line. */
       command: {
-        root: 'rounded-[7px] border border-hairline bg-panel-field py-1.5 pr-9 pl-3',
+        root: 'rounded-md border border-hairline bg-panel-field py-1.5 pr-9 pl-3',
         value: 'font-mono text-[11px] leading-relaxed',
         /** In the block's top corner, so a long command keeps its width. */
         copy: 'absolute top-1 right-1'

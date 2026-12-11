@@ -162,7 +162,7 @@ async function publish() {
         <AppTextarea v-model="description" :rows="2" />
       </label>
       <div
-        class="flex items-center justify-between rounded-[10px] border border-hairline bg-group px-3 py-2 text-xs"
+        class="flex items-center justify-between rounded-lg border border-hairline bg-group px-3 py-2 text-xs"
       >
         <span class="text-muted">{{ panels.libraryDestination }}</span>
         <span>{{
@@ -170,7 +170,7 @@ async function publish() {
         }}</span>
       </div>
       <div
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-hairline bg-group"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-hairline bg-group"
       >
         <div class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium">
           <AppCheckbox

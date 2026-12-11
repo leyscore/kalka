@@ -102,7 +102,7 @@ const feedback = computed((): Feedback | null => {
         :ui="{ trigger: 'text-muted hover:text-surface', content: 'mt-1' }"
       >
         <pre
-          class="max-h-40 overflow-auto rounded-[7px] border border-hairline bg-panel-field p-2 font-mono text-[11px] whitespace-pre-wrap text-muted"
+          class="max-h-40 overflow-auto rounded-md border border-hairline bg-panel-field p-2 font-mono text-[11px] whitespace-pre-wrap text-muted"
           v-test-id="`mcp-client-details-${client.id}`"
           >{{ feedback.details }}</pre>
       </AppCollapsible>

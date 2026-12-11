@@ -40,7 +40,7 @@ const ANCHOR_LABELS = {
       <div
         role="radiogroup"
         :aria-label="messages.scaleAnchor"
-        class="grid size-7 grid-cols-3 gap-px rounded-[7px] bg-panel-field p-1"
+        class="grid size-7 grid-cols-3 gap-px rounded-md bg-panel-field p-1"
         data-property="scale-anchor"
       >
         <button

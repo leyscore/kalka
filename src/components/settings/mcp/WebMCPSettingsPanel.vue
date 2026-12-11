@@ -32,7 +32,8 @@ const tone = computed(
         off: 'info',
         starting: 'info',
         ready: 'success',
-        unsupported: 'warning',
+        // Most browsers lack WebMCP: that is information, not a problem to fix.
+        unsupported: 'info',
         error: 'error'
       }) as const
     )[state.status]

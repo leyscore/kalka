@@ -8,6 +8,27 @@ import type { EditorStore } from '@/app/editor/active-store'
 /** Agents that work in one document at once, the main chat's included. */
 export const MAX_AGENTS = 3
 
+/**
+ * Named agents beside the main chat. One that has finished stays, idle, and takes the next task
+ * rather than a new agent joining.
+ */
+export const MAX_TEAM = MAX_AGENTS - 1
+
+/** The first named agent that is not working, to hand a new task to. */
+export function idleTeamAgent(store: EditorStore): TeamAgent | undefined {
+  return teamOf(store).value.find((agent) => !isChatWorking(agent.chat.status))
+}
+
+/** Whether a chat is sending or receiving a reply. */
+export function isChatWorking(status: string): boolean {
+  return status === 'submitted' || status === 'streaming'
+}
+
+/** How many of the document's named agents are working now. */
+export function workingTeamAgents(store: EditorStore): number {
+  return teamOf(store).value.filter((agent) => isChatWorking(agent.chat.status)).length
+}
+
 /** An agent the person named with @Name, working beside the main chat in its own conversation. */
 export interface TeamAgent {
   name: string
@@ -68,7 +89,7 @@ export async function joinTeam(
   const existing = findTeamAgent(store, name)
   if (existing) return { agent: existing }
   const team = teamOf(store)
-  if (team.value.length + 1 >= MAX_AGENTS) return { error: 'full' }
+  if (team.value.length >= MAX_TEAM) return { error: 'full' }
 
   const [{ Chat }, { createAIModelRuntime }, transports, comments, { default: systemPrompt }] =
     await Promise.all([
@@ -83,7 +104,7 @@ export async function joinTeam(
   // Another call may have added the same agent while the model loaded.
   const raced = findTeamAgent(store, name)
   if (raced) return { agent: raced }
-  if (team.value.length + 1 >= MAX_AGENTS) return { error: 'full' }
+  if (team.value.length >= MAX_TEAM) return { error: 'full' }
 
   const transport = transports.createToolLoopTransport({
     store,

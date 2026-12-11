@@ -402,7 +402,6 @@
   "overrides": [
     {
       "files": [
-        "src/components/onboarding/WelcomeArt.vue",
         "src/components/chat/AgentCreature.vue",
         "src/components/presence/AgentGhostFrames.vue",
         "src/components/prototype/EasingEditor.vue"

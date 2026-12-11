@@ -353,13 +353,13 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
       id: 'zoom-next-frame',
       viewing: true,
       keys: 'KeyN',
-      run: ({ store }) => store.zoomToAdjacentFrame(1)
+      run: ({ store }) => store.zoomToAdjacentFrame(1, { animate: true })
     },
     {
       id: 'zoom-previous-frame',
       viewing: true,
       keys: 'Shift+KeyN',
-      run: ({ store }) => store.zoomToAdjacentFrame(-1)
+      run: ({ store }) => store.zoomToAdjacentFrame(-1, { animate: true })
     },
     { id: 'previous-page', viewing: true, keys: 'PageUp', run: () => showAdjacentPage(-1) },
     { id: 'next-page', viewing: true, keys: 'PageDown', run: () => showAdjacentPage(1) },

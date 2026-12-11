@@ -138,10 +138,26 @@ export function leaveHome(tabId: string): void {
   tabsRef.value = tabsRef.value.with(tabIndex, { ...tab, kind: 'document' })
 }
 
+/** A blank document nobody has touched yet: the web editor's first tab, before any edit. */
+function isUntouchedBlank(tab: Tab | undefined): tab is Tab {
+  return (
+    tab?.kind === 'document' &&
+    tab.store.state.documentName === 'Untitled' &&
+    !tab.store.undo.canUndo &&
+    !tab.store.hasUnsavedChanges()
+  )
+}
+
+/**
+ * Starting a document from Home leaves no empty "Untitled" tab behind: the blank document the
+ * web editor opened on is closed once something else takes its place.
+ */
 export function createDocumentInCurrentTab(): Tab {
   const current = activeTab.value
   if (current?.kind !== 'home') return createTab()
+  const blanks = tabsRef.value.filter(isUntouchedBlank)
   leaveHome(current.id)
+  for (const blank of blanks) void closeTab(blank.id, 'discard')
   return getTabById(current.id) ?? current
 }
 
@@ -245,9 +261,7 @@ function reusableTabStore(): { store: EditorStore; created: boolean } {
     leaveHome(current.id)
     return { store: current.store, created: false }
   }
-  const isUntouched =
-    current?.store.state.documentName === 'Untitled' && !current.store.undo.canUndo
-  if (isUntouched) {
+  if (isUntouchedBlank(current)) {
     leaveHome(current.id)
     return { store: current.store, created: false }
   }

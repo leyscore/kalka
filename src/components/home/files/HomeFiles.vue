@@ -260,7 +260,7 @@ const noSearchMatches = computed(
 const leadID = computed(() => (normalizedQuery.value ? null : (documents.value[0]?.id ?? null)))
 
 const GRID = 'grid grid-cols-1 gap-x-5 gap-y-[30px] sm:grid-cols-2 lg:grid-cols-4'
-const LIST = 'overflow-hidden rounded-[14px] bg-card'
+const LIST = 'overflow-hidden rounded-xl bg-card'
 
 watch(recentFiles, () => void workspace.invalidate())
 
@@ -386,10 +386,7 @@ function formattedDate(updatedAt: string): string {
 
     <div id="home-files-panel" aria-labelledby="home-files-heading" class="flex flex-col gap-3">
       <AppAlert v-if="openError" tone="error" :heading="openError" />
-      <p
-        v-if="noSearchMatches"
-        class="rounded-[14px] bg-card px-4 py-8 text-center text-xs text-muted"
-      >
+      <p v-if="noSearchMatches" class="rounded-xl bg-card px-4 py-8 text-center text-xs text-muted">
         {{ files.noMatchingFiles({ query: query.trim() }) }}
       </p>
 
@@ -508,13 +505,13 @@ function formattedDate(updatedAt: string): string {
             class="min-w-0 animate-pulse motion-reduce:animate-none"
           >
             <div class="h-3 w-2/3 rounded bg-card" />
-            <div class="mt-2 aspect-[16/10] rounded-[4px] bg-card" />
+            <div class="mt-2 aspect-[16/10] rounded-sm bg-card" />
           </div>
         </div>
 
         <div
           v-else-if="storageError && storageDocuments.length === 0"
-          class="rounded-[14px] border border-error-border px-4 py-6 text-center"
+          class="rounded-xl border border-error-border px-4 py-6 text-center"
           role="alert"
         >
           <p class="text-xs text-error">{{ storageError }}</p>
@@ -548,7 +545,7 @@ function formattedDate(updatedAt: string): string {
 
         <div
           v-else-if="!storageConfigured"
-          class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-card px-4 py-3 text-[13px] text-muted"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-[13px] text-muted"
         >
           <p>{{ storage.notConfigured }}</p>
           <AppButton variant="outline" @click="openSettings('storage')">
@@ -556,7 +553,7 @@ function formattedDate(updatedAt: string): string {
           </AppButton>
         </div>
 
-        <div v-else class="rounded-[14px] bg-card px-4 py-3 text-[13px] text-muted">
+        <div v-else class="rounded-xl bg-card px-4 py-3 text-[13px] text-muted">
           {{ storage.emptyStorageWorkspace }}
         </div>
       </template>

@@ -75,7 +75,7 @@ button { cursor: pointer; }
 @keyframes k-reveal { from { --k-reveal: 0px; } to { --k-reveal: 170vmax; } }
 
 /* ---------- Glass ---------- */
-.glass { position: relative; border-radius: 18px; background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); color: var(--text); }
+.glass { position: relative; border-radius: 16px; background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); color: var(--text); }
 .glass.pad { padding: 18px; }
 
 /* ---------- App shell: glass sidebar, content over the sky ---------- */
@@ -91,15 +91,15 @@ button { cursor: pointer; }
 .brand .name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .brand .name b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand .name span { color: var(--faint); font-size: 11px; }
-.mark { flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--blue); }
+.mark { flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--blue); }
 .mark svg { width: 62%; height: 62%; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav .group { padding: 12px 10px 4px; color: var(--faint); font: 500 11px var(--mono); letter-spacing: 0.06em; }
 .nav a { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 10px; color: var(--sub); text-decoration: none; }
 .nav a:hover { background: var(--chip); color: var(--text); }
-.nav a[aria-current='page'] { background: var(--blue); color: #ffffff; }
+.nav a[aria-current='page'] { background: color-mix(in oklab, var(--text) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text) 8%, transparent); color: var(--text); }
 .nav a .count { margin-left: auto; font: 12px var(--mono); opacity: 0.7; }
-.side-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--blue); color: #ffffff; }
+.side-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; background: var(--blue); color: #ffffff; }
 .side-card p { margin: 0; color: #dce6ff; font-size: 12px; line-height: 1.45; }
 .side-foot { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 6px; }
 .side-foot .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -158,7 +158,7 @@ button { cursor: pointer; }
 .btn.sky:hover { background: rgba(255, 255, 255, 0.28); }
 .btn.small { height: 28px; padding: 0 10px; font-size: 12px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.icon-btn { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--sub); display: grid; place-items: center; }
+.icon-btn { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sub); display: grid; place-items: center; }
 .icon-btn:hover { background: var(--chip); color: var(--text); }
 .field { width: 100%; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--field-edge); background: var(--field); color: var(--text); outline: 0; transition: border-color 0.15s, box-shadow 0.15s; }
 .field:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 91, 234, 0.15); }
@@ -171,13 +171,13 @@ button { cursor: pointer; }
 .reveal:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 textarea.field { height: auto; min-height: 72px; padding: 10px 12px; resize: vertical; }
 label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub); }
-.search { display: flex; align-items: center; gap: 8px; height: 36px; width: 260px; max-width: 100%; padding: 0 12px; border-radius: 11px; background: var(--chip); color: var(--faint); }
+.search { display: flex; align-items: center; gap: 8px; height: 36px; width: 260px; max-width: 100%; padding: 0 12px; border-radius: 10px; background: var(--chip); color: var(--faint); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); outline: 0; }
 .search.sky { background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35); color: #ffffff; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .search.sky input { color: #ffffff; }
 .search.sky input::placeholder { color: rgba(255, 255, 255, 0.75); }
-.seg { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--chip); }
-.seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-weight: 500; white-space: nowrap; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--chip); }
+.seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--sub); font-weight: 500; white-space: nowrap; }
 .seg button[aria-checked='true'] { background: var(--glass-solid); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .seg.sky { background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35); }
 .seg.sky button { color: #ffffff; }
@@ -191,7 +191,7 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
 .switch[aria-checked='true'] { background: var(--blue); }
 .switch[aria-checked='true']::after { transform: translateX(16px); }
 .theme-toggle { position: relative; width: 62px; height: 32px; flex: none; padding: 0; border: 1px solid var(--glass-edge); border-radius: 10px; background: var(--chip); overflow: hidden; }
-.theme-toggle > i { position: absolute; top: 3px; left: 3px; width: 26px; height: 24px; border-radius: 7px; background: #ffffff; color: var(--blue); display: grid; place-items: center; transition: transform 0.5s cubic-bezier(0.65, 0, 0.35, 1), background 0.5s; }
+.theme-toggle > i { position: absolute; top: 3px; left: 3px; width: 26px; height: 24px; border-radius: 6px; background: #ffffff; color: var(--blue); display: grid; place-items: center; transition: transform 0.5s cubic-bezier(0.65, 0, 0.35, 1), background 0.5s; }
 :root[data-theme='dark'] .theme-toggle > i { transform: translateX(28px); background: var(--blue-ink); color: #ffffff; }
 
 /* The custom dropdown */
@@ -204,7 +204,7 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
 .dd-btn[aria-expanded='true'] .chev { transform: rotate(180deg); }
 .dd-btn .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--c, var(--blue)); }
-.pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: min(420px, calc(100vh - 16px)); overflow: auto; padding: 6px; border-radius: 14px; background: var(--glass-solid); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--text); transform-origin: top; animation: k-menu 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.pop { position: fixed; z-index: 60; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: min(420px, calc(100vh - 16px)); overflow: auto; padding: 6px; border-radius: 12px; background: var(--glass-solid); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--text); transform-origin: top; animation: k-menu 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes k-menu { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }
 .pop .opt, .pop > button, .pop > a { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text); text-align: left; text-decoration: none; }
 /* Room between items, so the hovered one never touches the selected one. */
@@ -319,10 +319,10 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
   .k-side:not(:has(.k-bar)) { position: static; gap: 10px; }
   .k-bar { display: flex; align-items: center; gap: 4px; }
   .k-bar .brand { flex: 1; min-width: 0; width: auto; }
-  .k-burger { display: grid; flex: none; width: 44px; height: 44px; border-radius: 11px; color: var(--text); }
+  .k-burger { display: grid; flex: none; width: 44px; height: 44px; border-radius: 10px; color: var(--text); }
   .k-drawer { display: none; }
   /* Glass lets the page show through a panel this size, so the menu gets an opaque surface. */
-  .k-side.open .k-drawer { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 100px); overflow-y: auto; padding: 8px; border-radius: 18px; background: var(--menu-bg); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); transform-origin: top; animation: k-menu 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .k-side.open .k-drawer { position: absolute; top: calc(100% + 8px); left: 0; right: 0; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 100px); overflow-y: auto; padding: 8px; border-radius: 16px; background: var(--menu-bg); border: 1px solid var(--glass-edge); box-shadow: var(--shadow); transform-origin: top; animation: k-menu 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .k-drawer .nav a { height: 44px; }
   .k-side .side-card { display: none; }
   .k-drawer .side-foot { margin-top: 0; }
@@ -352,7 +352,7 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
    the panel. A page that keeps the open sky, such as a landing home, marks itself `.k-home`. */
 :root { --k-card: rgba(255, 255, 255, 0.62); --k-card-edge: rgba(255, 255, 255, 0.9); }
 :root[data-theme='dark'] { --k-card: rgba(20, 28, 74, 0.55); --k-card-edge: rgba(157, 183, 245, 0.14); }
-:root:not(:has(.k-home)) .k-main { --on-sky: var(--text); --on-sky-sub: var(--sub); align-self: stretch; min-height: calc(100vh - 24px); box-sizing: border-box; padding: 44px 24px 56px; gap: 16px; border-radius: 18px; background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); color: var(--text); }
+:root:not(:has(.k-home)) .k-main { --on-sky: var(--text); --on-sky-sub: var(--sub); align-self: stretch; min-height: calc(100vh - 24px); box-sizing: border-box; padding: 44px 24px 56px; gap: 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); color: var(--text); }
 :root:not(:has(.k-home)) .k-main > * { width: 100%; max-width: 780px; margin-inline: auto; box-sizing: border-box; }
 :root:not(:has(.k-home)) .k-main .glass { background: var(--k-card); border-color: var(--k-card-edge); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root:not(:has(.k-home)) .k-head { padding: 0 0 8px; }
@@ -370,6 +370,29 @@ label.stack { display: flex; flex-direction: column; gap: 6px; color: var(--sub)
 :root:not(:has(.k-home)) .k-main .seg.sky button:not([aria-checked='true']) .save { color: var(--blue); }
 :root:not(:has(.k-home)) .k-main .px.on-sky { background-image: radial-gradient(circle, var(--dot) 0 3.6px, transparent 3.9px); }
 .nav .group { padding: 14px 10px 4px; font: 500 12px 'Geist', sans-serif; letter-spacing: 0; }
+/* The sidebar folds to its icons on a wide screen: it narrows over its words, which fade, so the
+   icons stay where they were. */
+.k-side { transition: flex-basis 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), padding 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.k-fold { display: none; }
+.k-side .name, .nav .label-text, .nav .count, .nav .group, .side-card, .side-foot .who { transition: opacity 0.15s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.nav a { white-space: nowrap; }
+.nav a > svg { flex: none; }
+.nav a .label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 901px) {
+  .k-fold { display: grid; align-self: flex-start; margin-left: 2px; }
+  .k-fold svg { transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .k-app.collapsed .k-fold svg { transform: rotate(180deg); }
+  .k-app.collapsed .k-side { flex: 0 0 60px; padding-inline: 6px; overflow: hidden; }
+  .k-app.collapsed .k-side .name, .k-app.collapsed .nav .label-text, .k-app.collapsed .nav .count, .k-app.collapsed .nav .group, .k-app.collapsed .side-foot .who { opacity: 0; pointer-events: none; }
+  .k-app.collapsed .side-card, .k-app.collapsed .side-foot .theme-toggle { display: none; }
+  .k-app.collapsed .side-foot { padding-inline: 6px; }
+  .k-app.collapsed .side-foot .who { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .k-side, .k-fold svg { transition: none; } }
+/* Signed in, the sky is calm as on the app's Home and Settings: its color without the dot grid,
+   clouds or stars, which stay for the setup and sign-in pages. */
+:root:has(.k-main) .k-sky .night::before, :root:has(.k-main) .k-sky .day::before,
+:root:has(.k-main) .k-sky .clouds, :root:has(.k-main) .k-sky .star { display: none; }
 @media (max-width: 900px) {
   :root:not(:has(.k-home)) .k-main { min-height: 0; margin-top: 8px; padding: 24px 16px 40px; }
 }

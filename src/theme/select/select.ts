@@ -12,7 +12,7 @@ export default {
       motionStyles.floating
     ],
     viewport: '',
-    item: 'relative flex h-7 cursor-pointer rounded-[6px] items-center text-surface outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50'
+    item: 'relative flex h-7 cursor-pointer rounded-md items-center text-surface outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50'
   },
   variants: {
     padding: {

@@ -105,7 +105,7 @@ const desktopLayout = computed(
   <div
     v-else-if="desktopLayout"
     :key="tab.id"
-    class="flex flex-1 flex-col gap-2 overflow-hidden px-2 pb-2 [--color-glass-border:var(--color-border)] [--color-glass:var(--color-panel)]"
+    class="flex flex-1 flex-col gap-2 overflow-hidden px-2 pb-2 [--color-glass-border:transparent] [--color-glass:var(--color-panel)]"
   >
     <EditorTopBar />
     <CheckpointPreviewBanner :store="store" class="panel-float rounded-lg" />
@@ -115,7 +115,7 @@ const desktopLayout = computed(
       <AppBanners />
     </div>
     <div class="flex min-h-0 flex-1 gap-2">
-      <PanelRail class="panel-float" />
+      <PanelRail />
       <div class="relative flex min-w-0 flex-1">
         <!-- Under the variables page the panels and canvas keep their state, out of reach. -->
         <SplitterGroup
@@ -145,7 +145,7 @@ const desktopLayout = computed(
             id="canvas"
             :default-size="initialEditorLayout[1]"
             :min-size="30"
-            class="flex overflow-hidden rounded-[14px] border border-canvas-edge"
+            class="flex overflow-hidden rounded-xl"
           >
             <!-- A container, so the toolbar can shorten its agent field when the canvas is narrow. -->
             <div class="@container/canvas relative flex min-w-0 flex-1">
@@ -154,12 +154,12 @@ const desktopLayout = computed(
               <!-- A file of the folder takes the canvas's place, tools included, until it is closed. -->
               <FolderFileView />
               <Toolbar v-if="!openFolderFile" />
-              <!-- Font notices float over the canvas, so one appearing never pushes the panels. -->
+              <!-- Font notices sit in the canvas's corner, so one appearing never covers the design. -->
               <div
-                class="pointer-events-none absolute inset-x-0 top-5 z-30 flex justify-center"
+                class="pointer-events-none absolute end-3 top-8 z-30 flex w-full max-w-md justify-end"
                 data-slot="canvas-notices"
               >
-                <div class="pointer-events-auto flex w-full max-w-lg flex-col">
+                <div class="pointer-events-auto flex w-full flex-col items-end gap-2">
                   <FontStatusBanner />
                 </div>
               </div>

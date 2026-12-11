@@ -84,10 +84,16 @@ test.beforeAll(async () => {
   })
 })
 
+/** Convert to vector sits in the Convert submenu. */
+async function openConvertMenu() {
+  await editor.page.getByTestId('context-convert').click({ force: true })
+}
+
 test('Convert to vector appears only for a single image node', async () => {
   await createImageNode()
   await editor.canvas.waitForRender()
   await rightClickSelected()
+  await openConvertMenu()
   await expect(editor.page.getByTestId('context-vectorize')).toBeVisible()
   await editor.page.keyboard.press('Escape')
 
@@ -102,6 +108,7 @@ test('missing key opens Media settings and saves through the credential manager'
   await editor.canvas.waitForRender()
 
   await rightClickSelected()
+  await openConvertMenu()
   await editor.page.getByTestId('context-vectorize').click()
   const dialog = editor.page.getByTestId('app-settings')
   const vectorizeRow = dialog.locator('[data-vectorize-settings]')
@@ -124,6 +131,7 @@ test('vectorize replaces an image with editable vectors and undo restores it', a
   await editor.canvas.waitForRender()
 
   await rightClickSelected()
+  await openConvertMenu()
   await editor.page.getByTestId('context-vectorize').click()
   await expect
     .poll(() =>

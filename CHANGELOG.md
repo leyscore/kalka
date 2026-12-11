@@ -2,15 +2,36 @@
 
 ## Unreleased
 
+### Added
+
+- The editor's toolbar has an Ask AI button that asks the agent about the selection, the same as pressing /.
+- Home's sidebar folds to its icons and back, with each place named in a tooltip, and remembers the choice; the Kalka server's console sidebar folds the same way, and its signed-in pages share the app's calm sky and corner radii.
+
 ### Changed
 
 - Frame names are hidden below 10 % zoom, where names cut to a few letters lay over the frames of the row above; a name not shown is no longer a click target.
 - Open from a URL opens a web page as a browser shows it, after its scripts have built it, the way Kalka Snapshot copies a page: the page loads at 1440 px wide, scrolled through so what loads on sight is there, and its body comes in with the styles the browser computed, its fonts and pictures, and its WebGL canvases as pictures. The desktop app loads the page in a hidden window of its own that shares no cookies or storage with the app; the web app asks its own `/api/capture`, served on the development server and, once deployed, on demo.kalka.design. What covers the page is left out: cookie and consent banners, newsletter and promotion pop-ups with their backdrops, chat widgets and bars pinned to the bottom of the screen, while the site's own header stays and the page scrolls again where a pop-up had locked it. Where the page cannot be loaded that way, it opens from its server's HTML as before.
 - A web page opened from its link keeps its pictures: each image it shows, including one a lazy loader holds back and the sharpest fitting one of a `srcset`, comes with the document, and SVG logos and AVIF photos are drawn as PNG. The web app's page reader now also passes on a page's images.
-- An HTML page, opened from its link or a file, opens on its first screen with its width across the view, no closer than 100 %, instead of the whole page shrunk until nothing in it reads.
+- The editor is calmer: a document's panels, page and text are neutral grey in both themes, the panels and top bar lose their outlines, the Dashboard tab and the screen switcher turn blue only when they are the one in use so Share is the bar's one blue button, the interface uses fewer type sizes and corner radii, hovers and small changes share one short motion, new tabs grow in, and the screen switcher's chip slides to the screen on show. Home and Settings keep the night sky without its dot grid and stars, and the sample file's tile is a soft blue gradient.
+- The canvas's right-click menu is shorter: Ask the agent about this comes first when something is selected, stacking order and flips move into an Arrange submenu, and Flatten, Outline text, Outline stroke and Convert to vector into a Convert submenu.
+- Settings and Home mark the open page with a soft neutral pill instead of a blue one, as does the Kalka server's console; the theme picker fills its row, and Usage shows its figures as four tiles under one title.
+- The canvas's compact sidebar sits each icon in a square hover and current-place pill, and its hover is neutral grey.
+- Ask AI in the toolbar is a quiet chip that shows its / key.
+- Up to three agents work in a document at once: the main chat and two named with @name. Naming a new agent when both are taken hands the task to one that has finished, instead of starting another; the chat says which agent took it. The agent strip shows each agent in full and counts the ones at work, with no overflow list.
+- Notifications are frosted glass like the other floating panels, with their color on the icon instead of a solid blue or red slab.
+- Settings' icon tiles are neutral instead of blue, and a primary button waiting for input turns quiet grey instead of a washed-out blue.
+- Warnings and errors in Settings sit on the panel's own glass with the color on their icon, and the MCP client entry is a quiet code block in a matching card.
+- Settings: the AI page says when no model is ready yet and marks each model to set up; Usage moved to the bottom of the AI page; the hand-written MCP entry folds away once clients connect in one click; a browser without WebMCP is shown as information, not a warning; Storage marks a connection to set up and offers Open workspace only once it is configured.
+- The welcome opens with a short film, the Kalka mark born from the pixel sky with its own sound, while the welcome loads behind it, then dives through the mark into a design tab of its own: each step is a night frame in Kalka's real layers that Kalka's agent cursor draws live, layer by layer, the questions sit in a guide beside the canvas, every answer draws on its frame as you give it (your name, your pixel creature and cursor, the designs you pick), and the canvas glides to the next frame at each step. Soft sounds go with it and can be muted from the guide. Claude Code, Codex and Gemini CLI show their own logos, in the guide and on the frame, and a fresh install opens straight on the film, without the usual launch screen. The agents' frame shows each agent's terminal command. The agents' frame shows whether Claude Code, Codex and Gemini CLI are on this computer. Leaving the welcome closes its tab.
+- Zoom to fit, Zoom to selection and the next and previous frame keys glide to their view instead of jumping, unless the system asks for reduced motion.
+- Layers slide to their new place in the layers panel when they are reordered, expanded or collapsed, and the left panels and the Prototype tab fade in when they open. The rulers' band under the selection is lighter.
+- The font issues notice is a small chip in the canvas's corner instead of a yellow bar over the design: it opens to select the affected layers, retry or replace fonts, and closes until another font goes missing.
 
 ### Fixed
 
+- The editor tour no longer stays on screen over Settings; it picks up where it was once Settings close.
+- Starting a document from Home no longer leaves the empty Untitled tab the web editor opened on.
+- An HTML page, opened from its link or a file, opens on its first screen with its width across the view, no closer than 100 %, instead of the whole page shrunk until nothing in it reads.
 - The canvas stays sharp while it zooms: the page is drawn again each time the zoom has moved half again past the scale it was drawn at, and a page shown as a picture when zoomed far out comes back to life as the zoom closes in, instead of both staying blurred until the zoom stopped.
 - An imported HTML page draws closer to the page itself: fonts the page embeds come with the document and draw its text, including the text of its inline SVGs; a drop-down shows its chosen option and a text area its placeholder; what sits inside a `display: contents` element stays where the page put it; a line height tighter than the font no longer shifts its text; text set in `pre` keeps the space after its words; line numbers and list steps a page counts with CSS counters are drawn; layers a box draws behind its content stay above its background; icons drawn from a sprite with `<use>` come with their drawing; a button keeps the text color and font it takes from its parent; words a page hides inline, such as text still to fade in, stay hidden; and a page opened from its link comes in at rest, its animations ended or held where they were.
 

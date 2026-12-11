@@ -11,24 +11,24 @@ export const documentEntry = tv({
     trigger:
       'w-full min-w-0 cursor-pointer text-left focus-visible:outline-none disabled:opacity-50',
     preview:
-      'relative block aspect-[16/10] rounded-[4px] bg-white ring-1 ring-black/8 ring-inset transition-[outline-color] outline-2 outline-transparent group-hover:outline-accent group-focus-visible:outline-accent',
-    image: 'absolute inset-0 size-full rounded-[4px] object-cover object-top',
+      'relative block aspect-[16/10] rounded-sm bg-white ring-1 ring-black/8 ring-inset transition-[outline-color] outline-2 outline-transparent group-hover:outline-accent group-focus-visible:outline-accent',
+    image: 'absolute inset-0 size-full rounded-sm object-cover object-top',
     fallback: 'absolute inset-0 m-auto size-8 text-muted/40',
     handle:
       'absolute size-2 border-[1.5px] border-accent bg-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
     icon: 'size-4 shrink-0 text-primary',
     body: 'min-w-0 flex-1',
     name: 'block truncate text-[13px] font-medium text-surface transition-colors group-hover:text-accent',
-    metadata: 'block shrink-0 truncate font-mono text-[11px] text-muted',
+    metadata: 'block shrink-0 truncate text-[11px] text-muted tabular-nums',
     /** Says what kind of file it is when that is not a saved one, such as a draft. */
     badge:
-      'inline-flex h-[18px] shrink-0 items-center rounded-[5px] bg-card px-1.5 text-[11px] font-medium text-muted ring-1 ring-hairline ring-inset',
+      'inline-flex h-[18px] shrink-0 items-center rounded-md bg-card px-1.5 text-[11px] font-medium text-muted ring-1 ring-hairline ring-inset',
     trailingMetadata: 'hidden shrink-0 text-xs text-muted sm:inline',
     continueBar:
-      'absolute inset-x-3.5 bottom-3.5 flex items-center gap-3 rounded-[14px] bg-white/90 py-2.5 ps-3.5 pe-2.5 text-[#121214] backdrop-blur-[10px]',
+      'absolute inset-x-3.5 bottom-3.5 flex items-center gap-3 rounded-xl bg-white/90 py-2.5 ps-3.5 pe-2.5 text-[#121214] backdrop-blur-[10px]',
     continueText: 'min-w-0 flex-1 truncate text-[13px] font-medium',
     continueButton:
-      'inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-accent px-3.5 text-[13px] font-semibold text-white',
+      'inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-semibold text-white',
     actions: 'flex shrink-0 items-center gap-1'
   },
   variants: {

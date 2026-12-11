@@ -47,12 +47,12 @@ watch(
     :src="previewURL"
     alt=""
     class="shrink-0 border border-hairline bg-panel-field object-contain"
-    :class="size === 'sm' ? 'size-4 rounded-[4px]' : 'size-10 rounded-[7px]'"
+    :class="size === 'sm' ? 'size-4 rounded-sm' : 'size-10 rounded-md'"
   />
   <div
     v-else
     class="flex shrink-0 items-center justify-center border border-hairline bg-panel-field"
-    :class="size === 'sm' ? 'size-4 rounded-[4px]' : 'size-10 rounded-[7px]'"
+    :class="size === 'sm' ? 'size-4 rounded-sm' : 'size-10 rounded-md'"
   >
     <icon-hugeicons-box
       class="text-muted"

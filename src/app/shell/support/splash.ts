@@ -4,7 +4,7 @@ const FADE_MS = 160
 /** The longest the splash waits for the first screen's fonts or a document opened at launch. */
 const MAXIMUM_HOLD_MS = 1500
 
-const holds: Promise<unknown>[] = []
+const holds: { ready: Promise<unknown>; upTo: number }[] = []
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -20,11 +20,16 @@ function nextFrame(): Promise<void> {
 
 /**
  * Keeps the splash up until `ready` settles, so the first screen shows instead of the home
- * screen flashing before it, such as a document opened from the Finder. The splash never waits
- * longer than `MAXIMUM_HOLD_MS` for holds.
+ * screen flashing before it, such as a document opened from the Finder. The splash waits at most
+ * `upTo` for it.
  */
-export function holdBootSplash(ready: Promise<unknown>, doc: Document = document): void {
-  if (doc.getElementById(SPLASH_ID)) holds.push(ready.catch(() => undefined))
+export function holdBootSplash(
+  ready: Promise<unknown>,
+  doc: Document = document,
+  upTo = MAXIMUM_HOLD_MS
+): void {
+  const splash = doc.getElementById(SPLASH_ID)
+  if (splash && !('leaving' in splash.dataset)) holds.push({ ready: ready.catch(() => undefined), upTo })
 }
 
 /**
@@ -42,8 +47,14 @@ export async function releaseBootSplash(
     return
   }
   // The interface font swapping in after the splash left would read as a flash of unstyled text.
-  await Promise.race([Promise.all([doc.fonts.ready, ...holds]), delay(MAXIMUM_HOLD_MS)])
-  holds.length = 0
+  // A hold added while the splash waits, such as the welcome's first screen, is waited for too.
+  let waits: Promise<unknown>[] = [doc.fonts.ready]
+  do {
+    const batch = holds.splice(0)
+    const upTo = Math.max(MAXIMUM_HOLD_MS, ...batch.map((hold) => hold.upTo))
+    await Promise.race([Promise.all([...waits, ...batch.map((hold) => hold.ready)]), delay(upTo)])
+    waits = []
+  } while (holds.length > 0)
   await nextFrame()
   splash.dataset.leaving = ''
   await delay(FADE_MS)

@@ -15,17 +15,17 @@ export const glidePills = {
   /** The chosen option of a segmented control: a raised chip in the track. */
   segment: `rounded-md bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The current place in a page's navigation, such as Home's sidebar: a roomier chip. */
-  navActive: `rounded-[9px] bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
+  navActive: `rounded-lg bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The hover highlight in that navigation. */
-  navHover: `rounded-[9px] bg-(--pill-hover-bg) ${glideMotion}`,
+  navHover: `rounded-lg bg-(--pill-hover-bg) ${glideMotion}`,
   /** The open panel in the editor's rail and the open row of a panel's list: the selection color. */
   selected: `rounded-lg bg-row-selected ${glideMotion}`,
   /** The hover highlight beside it. */
   selectedHover: `rounded-lg bg-hover ${glideMotion}`,
-  /** The current place in the app's shell sidebar: the accent, as the item it moves to. */
-  shellActive: `rounded-[10px] bg-accent ${glideMotion}`,
+  /** The current place in the app's shell sidebar: a quiet raised chip, so the page keeps the color. */
+  shellActive: `rounded-lg bg-surface/10 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)] ${glideMotion}`,
   /** The hover highlight in that sidebar. */
-  shellHover: `rounded-[10px] bg-panel-field ${glideMotion}`,
+  shellHover: `rounded-lg bg-surface/6 ${glideMotion}`,
   /** The accent pill behind the active tool. */
-  accent: `rounded-[9px] bg-accent ${glideMotion}`
+  accent: `rounded-lg bg-accent ${glideMotion}`
 } as const

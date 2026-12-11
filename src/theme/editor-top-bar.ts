@@ -8,7 +8,7 @@ import { tv } from 'tailwind-variants'
  */
 export const editorTopBar = tv({
   slots: {
-    root: 'grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 panel-float px-2',
+    root: 'grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-1',
     start: 'col-start-1 flex min-w-0 items-center',
     middle: 'col-start-2 flex items-center',
     end: 'col-start-3 flex min-w-0 items-center justify-end gap-1',

@@ -12,7 +12,7 @@ import MissingFontsPrompt from '@/components/font-status/MissingFontsPrompt.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-const { fonts } = useI18n()
+const { fonts, common } = useI18n()
 const expanded = ref(false)
 const { status, retrying, retry, selectAffectedNodes } = useDocumentFontStatus()
 const missing = useMissingDocumentFonts(status)
@@ -26,6 +26,18 @@ const weights = Object.entries(FONT_WEIGHT_NAMES).map(([value, label]) => ({
 }))
 type Issue = (typeof issues.value)[number]
 const issueKey = (issue: Issue) => `${issue.family}:${issue.style}`
+
+/**
+ * The faces the user set aside. The notice stays hidden until a face outside them goes missing,
+ * so a known substitution never sits over the design for the whole session.
+ */
+const dismissed = ref<ReadonlySet<string>>(new Set())
+const visible = computed(() => issues.value.some((issue) => !dismissed.value.has(issueKey(issue))))
+
+function dismiss() {
+  dismissed.value = new Set(issues.value.map(issueKey))
+  expanded.value = false
+}
 
 /**
  * A replacement under way: the family picked for one face, and the style to set it in, the
@@ -60,24 +72,50 @@ function replace(issue: Issue) {
     @dismiss="missing.dismiss"
   />
   <div
-    v-if="issues.length > 0"
+    v-if="visible"
     data-test-id="font-status-banner"
-    class="mx-2 mt-2 overflow-hidden rounded-[10px] border border-warning-border bg-panel shadow-[inset_0_0_0_100vmax_var(--color-warning-bg)] text-xs text-warning-text backdrop-blur-[28px]"
+    class="ms-auto w-fit max-w-full overflow-hidden rounded-lg border border-float-border bg-float text-xs text-label shadow-(--float-shadow) backdrop-blur-[28px]"
+    :class="expanded && 'w-full'"
   >
-    <div class="flex items-center gap-2 px-3 py-1.5">
-      <icon-hugeicons-triangle-alert class="size-3.5 shrink-0" />
+    <div class="flex items-center gap-1 py-1 ps-2.5 pe-1">
+      <span class="size-1.5 shrink-0 rounded-full bg-warning-action" aria-hidden="true" />
       <button
         type="button"
         data-test-id="font-status-toggle"
-        class="min-w-0 flex-1 text-left font-medium"
+        class="min-w-0 flex-1 truncate px-1 text-left"
+        :aria-expanded="expanded"
         @click="expanded = !expanded"
       >
         {{ issues.length === 1 ? fonts.issueFound : fonts.issuesFound({ count: issues.length }) }}
       </button>
       <button
         type="button"
+        :aria-label="expanded ? fonts.collapseIssues : fonts.expandIssues"
+        class="flex size-5 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-surface"
+        @click="expanded = !expanded"
+      >
+        <icon-hugeicons-chevron-up v-if="expanded" class="size-3.5" />
+        <icon-hugeicons-chevron-down v-else class="size-3.5" />
+      </button>
+      <button
+        type="button"
+        data-test-id="font-status-dismiss"
+        :aria-label="common.dismiss"
+        class="flex size-5 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-surface"
+        @click="dismiss"
+      >
+        <icon-hugeicons-cancel-01 class="size-3.5" />
+      </button>
+    </div>
+
+    <div
+      v-if="expanded"
+      class="flex items-center gap-1 border-t border-hairline px-2 py-1.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
+    >
+      <button
+        type="button"
         data-test-id="font-status-select"
-        class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-warning-action transition-colors hover:bg-amber-500/20"
+        class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-surface transition-colors hover:bg-hover"
         @click="selectAffectedNodes"
       >
         {{ fonts.selectAffectedLayers }}
@@ -85,24 +123,18 @@ function replace(issue: Issue) {
       <button
         type="button"
         data-test-id="font-status-retry"
-        class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-warning-action transition-colors hover:bg-amber-500/20 disabled:opacity-50"
+        class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-surface transition-colors hover:bg-hover disabled:opacity-50"
         :disabled="retrying"
         @click="retry"
       >
         {{ retrying ? fonts.retrying : fonts.retry }}
       </button>
-      <button
-        type="button"
-        :aria-label="expanded ? fonts.collapseIssues : fonts.expandIssues"
-        class="flex size-5 shrink-0 items-center justify-center rounded-md hover:bg-amber-500/20"
-        @click="expanded = !expanded"
-      >
-        <icon-hugeicons-chevron-up v-if="expanded" class="size-3.5" />
-        <icon-hugeicons-chevron-down v-else class="size-3.5" />
-      </button>
     </div>
 
-    <div v-if="expanded" class="grid gap-1 border-t border-warning-border px-3 py-2">
+    <div
+      v-if="expanded"
+      class="grid gap-1 border-t border-hairline px-3 py-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
+    >
       <div
         v-for="issue in issues"
         :key="`${issue.family}:${issue.style}`"
@@ -135,7 +167,7 @@ function replace(issue: Issue) {
           />
           <button
             type="button"
-            class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-warning-action transition-colors hover:bg-amber-500/20"
+            class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-surface transition-colors hover:bg-hover"
             @click="replace(issue)"
           >
             {{ fonts.replaceApply }}
@@ -152,7 +184,7 @@ function replace(issue: Issue) {
             <button
               type="button"
               :aria-label="label"
-              class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-warning-action transition-colors hover:bg-amber-500/20"
+              class="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-surface transition-colors hover:bg-hover"
             >
               {{ fonts.replaceFont }}
             </button>

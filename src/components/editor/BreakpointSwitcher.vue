@@ -7,7 +7,7 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger
 } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { breakpointsOf, responsivePrimaryOf, type SceneNode } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
@@ -19,8 +19,10 @@ import {
   type BreakpointPreset
 } from '@/app/editor/breakpoints/actions'
 import { useMenuUI } from '@/components/ui/menu/menu'
+import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { canvasBreakpoints } from '@/theme/canvas-breakpoints'
+import { glidePills } from '@/theme/motion/glide'
 
 /** Below these widths an artboard reads as a tablet, then as a phone. */
 const TABLET_MAX_WIDTH = 1024
@@ -29,6 +31,13 @@ const PHONE_MAX_WIDTH = 600
 const store = useEditorStore()
 const { panels } = useI18n()
 const styles = canvasBreakpoints()
+// The chip of the screen on show slides to the next one, as the tools' pill does.
+const root = useTemplateRef<HTMLElement>('root')
+useGlide(root, {
+  items: 'button[data-screen]',
+  active: 'button[aria-pressed="true"]',
+  pillClass: glidePills.segment
+})
 const menuCls = useMenuUI()
 
 /** The artboard the selection sits in, when there is one. */
@@ -103,6 +112,7 @@ function add(preset: BreakpointPreset): void {
 <template>
   <div
     v-if="primary"
+    ref="root"
     role="group"
     :aria-label="panels.breakpoints"
     data-test-id="canvas-breakpoints"

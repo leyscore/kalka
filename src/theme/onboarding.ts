@@ -1,62 +1,71 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * The welcome: one screen on the kalka.design pixel sky with the mark, a greeting, and the name and
- * agent in a framed card, as the site frames the app. Connecting an agent over MCP is a wider
- * second screen. The sky is day in the light theme and night in the dark one, so text on it stays white; the card follows the theme.
+ * The welcome as a guide docked beside its own design tab: the questions on the right, where an
+ * inspector sits, and the answers drawn on the canvas next to them. The MCP screen takes a wider
+ * guide.
  */
 export const welcomeScreen = tv({
   slots: {
-    root: 'fixed inset-0 z-[45] isolate flex overflow-y-auto text-white outline-none animate-in fade-in duration-300',
+    root: 'fixed top-[60px] right-3 bottom-3 z-[45] flex w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border bg-float text-surface shadow-[0_24px_64px_-24px_rgb(0_0_0/0.55)] backdrop-blur-[28px] outline-none animate-in fade-in slide-in-from-right-3 duration-300 motion-reduce:animate-none',
     column:
-      'mx-auto flex min-h-dvh w-full flex-col justify-start px-6 pt-16 pb-10 animate-in fade-in slide-in-from-bottom-2 duration-300 sm:px-12 sm:pt-[12vh] [&_h2]:outline-none',
-    mark: 'size-14 overflow-hidden rounded-[14px] shadow-[0_12px_40px_-12px_color-mix(in_srgb,var(--color-accent)_70%,transparent)]',
-    title:
-      'font-display text-[clamp(36px,4.4vw,60px)] leading-[1.02] font-semibold tracking-[-0.045em] text-balance text-white',
-    intro: 'max-w-[60ch] text-[16px] leading-relaxed text-balance text-[#DCE6FF]',
-    // White glass on the day sky, night glass under the stars, changing at the pace of the sky.
-    frame:
-      'w-full rounded-[26px] border border-white/85 bg-white/40 p-2.5 transition-[background-color,border-color] duration-[1.8s] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none [[data-theme=dark]_&]:border-[#9DB7F5]/22 [[data-theme=dark]_&]:bg-[#0C1336]/60',
-    // Glass like the shell's pages, never a flat black or white slab on the sky.
-    card: 'flex w-full flex-col gap-5 rounded-[18px] bg-shell [--color-muted:var(--color-shell-muted)] p-6 text-left text-surface backdrop-blur-[28px] transition-[background-color] duration-[1.8s] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none',
-    field: 'flex w-full max-w-[440px] flex-col gap-2 text-left',
+      'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-5 animate-in fade-in duration-200 [&_h2]:outline-none',
+    mark: 'size-9 overflow-hidden rounded-[10px]',
+    title: 'text-[22px] leading-[1.15] font-semibold tracking-[-0.02em] text-balance text-surface',
+    intro: 'text-[13px] leading-relaxed text-pretty text-muted',
+    frame: 'w-full',
+    card: 'flex w-full flex-col gap-5 text-left',
+    field: 'flex w-full flex-col gap-2 text-left',
     labelRow: 'flex items-center gap-1.5',
-    label: 'text-[13px] font-semibold text-surface',
-    info: 'grid size-5 cursor-help place-items-center rounded-full text-shell-muted outline-none transition-colors hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    label: 'text-xs font-medium text-surface',
+    info: 'grid size-5 cursor-help place-items-center rounded-full text-muted outline-none transition-colors hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
     input:
-      'h-12 w-full rounded-[14px] border border-glass-border bg-glass px-4 text-[15px] text-surface backdrop-blur-[24px] transition-[border-color] duration-200 outline-none placeholder:text-shell-muted focus:border-accent',
-    hint: 'text-xs text-shell-muted',
-    actions: 'flex w-full flex-col gap-2.5',
-    primary: 'h-12 flex-1 gap-2 rounded-[14px] px-5 text-sm font-semibold whitespace-nowrap',
-    secondary: 'h-12 gap-2 rounded-[14px] px-5 text-sm font-semibold whitespace-nowrap',
-    // The two ways to connect, one under the other, each as wide as the card.
-    stack: 'flex w-full flex-col gap-2.5',
+      'h-10 w-full rounded-lg border border-hairline bg-surface/[0.04] px-3 text-[13px] text-surface transition-[border-color] duration-150 outline-none placeholder:text-muted focus:border-accent',
+    hint: 'text-xs text-muted',
+    actions: 'flex w-full flex-col gap-2',
+    primary: 'h-10 flex-1 gap-2 rounded-lg px-4 text-[13px] font-semibold whitespace-nowrap',
+    secondary: 'h-10 gap-2 rounded-lg px-4 text-[13px] font-semibold whitespace-nowrap',
+    stack: 'flex w-full flex-col gap-2',
     stacked: 'w-full flex-none',
-    skip: 'absolute top-4 right-4 z-10 text-white hover:text-white/80 sm:top-5 sm:right-6',
-    footer: 'flex items-center gap-3',
-    // The questions after the name: a step count, choices as chips or cards, and the way on.
-    progress: 'flex items-center gap-1.5',
+    skip: 'h-7 px-0 text-xs text-muted hover:text-surface',
+    sound:
+      'ml-auto grid size-7 cursor-pointer place-items-center rounded-md text-muted transition-colors outline-none hover:bg-surface/[0.06] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    top: 'flex items-center justify-between gap-3 border-b border-hairline px-5 py-3',
+    footer: 'flex items-center gap-3 border-t border-hairline px-5 py-3',
+    progress: 'flex items-center gap-1',
     progressDot:
-      'h-1 w-6 rounded-full bg-white/35 transition-colors duration-300 data-[done=true]:bg-white motion-reduce:transition-none',
+      'h-1 w-5 rounded-full bg-surface/15 transition-colors duration-300 data-[done=true]:bg-surface motion-reduce:transition-none',
     group: 'flex w-full flex-col gap-2 text-left',
     chips: 'flex flex-wrap gap-1.5',
-    chip: 'h-8 cursor-pointer rounded-full border border-glass-border bg-glass px-3 text-[13px] text-surface transition-colors outline-none hover:border-border-strong focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:border-accent data-[selected=true]:bg-accent/15 data-[selected=true]:text-accent',
-    choices: 'grid w-full grid-cols-1 gap-2 sm:grid-cols-2',
+    chip: 'h-7 cursor-pointer rounded-md bg-surface/[0.06] px-2.5 text-xs text-surface transition-colors outline-none hover:bg-surface/10 focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-surface data-[selected=true]:text-canvas',
+    choices: 'grid w-full grid-cols-2 gap-1.5',
     choice:
-      'flex cursor-pointer flex-col gap-0.5 rounded-[14px] border border-glass-border bg-glass px-4 py-3 text-left transition-colors outline-none hover:border-border-strong focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:border-accent data-[selected=true]:bg-accent/10',
-    choiceTitle: 'text-[13px] font-semibold text-surface',
-    choiceHint: 'text-xs text-shell-muted',
-    fields: 'grid w-full grid-cols-1 gap-3 sm:grid-cols-2',
-    nav: 'flex w-full flex-wrap items-center gap-2 pt-1'
+      'flex cursor-pointer flex-col gap-0.5 rounded-lg bg-surface/[0.05] px-3 py-2.5 text-left transition-colors outline-none hover:bg-surface/[0.09] focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-surface/[0.14] data-[selected=true]:shadow-[inset_0_0_0_1px_var(--color-surface)]',
+    choiceTitle: 'text-xs font-semibold text-surface',
+    choiceHint: 'text-[11px] leading-snug text-muted',
+    fields: 'grid w-full grid-cols-2 gap-2',
+    nav: 'mt-auto flex w-full flex-wrap items-center gap-2 pt-2',
+    agents: 'flex w-full flex-col overflow-hidden rounded-xl border border-hairline bg-group',
+    agent: 'flex items-center gap-3 border-hairline px-3 py-2.5 not-first:border-t',
+    agentDot:
+      'size-2 shrink-0 rounded-full bg-surface/20 data-[state=ready]:bg-accent data-[state=setup]:bg-accent/60 data-[state=looking]:animate-pulse',
+    agentLogo: 'size-[18px] shrink-0',
+    agentName: 'text-[13px] font-medium text-surface',
+    agentStatus: 'ml-auto text-xs text-muted'
   },
   variants: {
     step: {
-      start: {
-        column:
-          'max-w-[540px] items-center gap-5 text-center [&_h2]:mt-2 [&_h2]:mb-4 sm:[&_h2]:whitespace-nowrap',
-        intro: '-mt-1 mb-4'
-      },
-      claude: { column: 'max-w-[1180px] gap-5', footer: '[&_a]:text-white [&_button]:text-white' }
+      start: {},
+      claude: { root: 'w-[min(640px,calc(100vw-24px))]' }
     }
+  }
+})
+
+/** The welcome's opening film, over everything, on the night its first frame opens with. */
+export const welcomeIntro = tv({
+  slots: {
+    cover: 'fixed inset-0 z-[60] bg-[#040A2E]',
+    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#040A2E] will-change-transform',
+    film: 'absolute inset-0 size-full object-cover'
   }
 })

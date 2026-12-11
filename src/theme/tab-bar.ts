@@ -10,11 +10,13 @@ const tabBarTheme = {
     // Sized by its tabs until the bar runs out of room; then it scrolls and fades the clipped side.
     scroller:
       'scrollbar-none h-full min-w-0 scroll-px-8 overflow-x-auto data-overflow-end:mask-r-from-[calc(100%-2rem)] data-overflow-start:mask-l-from-[calc(100%-2rem)]',
-    // The Dashboard stays first and keeps the brand's blue, on it or away from it: it is the way back.
+    // The Dashboard stays first. It takes the brand's blue only while it is the open tab, so in
+    // the editor the one strong blue in the bar is Share.
     dashboard:
-      'no-drag me-1.5 flex h-[30px] shrink-0 cursor-pointer touch-manipulation items-center gap-2 rounded-lg bg-linear-to-b from-[#4d7af7] to-[#2448c4] ps-2.5 pe-3 text-[13px] font-medium text-white opacity-80 inset-ring inset-ring-white/15 transition-opacity outline-none select-none hover:opacity-100 focus-visible:ring-2 focus-visible:ring-panel-focus data-active:opacity-100',
+      'no-drag me-1.5 flex h-[30px] shrink-0 cursor-pointer touch-manipulation items-center gap-2 rounded-lg ps-2.5 pe-3 text-[13px] font-medium text-muted transition-colors outline-none select-none hover:bg-tab-active/50 hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus data-active:bg-linear-to-b data-active:from-[#4d7af7] data-active:to-[#2448c4] data-active:text-white data-active:inset-ring data-active:inset-ring-white/15',
     list: 'flex h-full items-center gap-0.5',
-    item: 'no-drag group/tab flex h-[30px] max-w-56 min-w-24 shrink-0 items-center rounded-lg pr-2 transition-colors duration-150',
+    // A new tab grows in beside the others rather than appearing at once.
+    item: 'no-drag group/tab flex h-[30px] max-w-56 min-w-24 shrink-0 items-center rounded-lg pr-2 transition-colors duration-150 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95',
     trigger:
       'flex h-full min-w-0 cursor-pointer touch-manipulation items-center gap-2 pl-3 text-[13px] transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:rounded-md',
     icon: 'size-3.5 shrink-0',

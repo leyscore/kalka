@@ -34,7 +34,7 @@ export const Screen: Story = {
   render: () => ({
     components: { PixelSky },
     template: `
-      <div class="relative isolate h-[480px] w-full max-w-[960px] overflow-hidden rounded-[16px] [transform:translateZ(0)]">
+      <div class="relative isolate h-[480px] w-full max-w-[960px] overflow-hidden rounded-2xl [transform:translateZ(0)]">
         <PixelSky />
       </div>`
   })

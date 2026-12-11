@@ -31,7 +31,7 @@ const appButton = tv({
     },
     shape: {
       square: { base: 'rounded' },
-      rounded: { base: 'rounded-[7px]' },
+      rounded: { base: 'rounded-md' },
       pill: { base: 'rounded-full' }
     }
   },
@@ -69,7 +69,10 @@ const appButton = tv({
     {
       color: 'primary',
       variant: 'solid',
-      class: { base: 'bg-accent text-white hover:bg-accent/90' }
+      // Waiting for input, it steps back to a quiet grey instead of a washed-out blue.
+      class: {
+        base: 'bg-accent text-white hover:bg-accent/90 disabled:bg-surface/10 disabled:text-muted disabled:opacity-100'
+      }
     },
     {
       color: 'primary',

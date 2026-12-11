@@ -18,12 +18,16 @@ import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useChatSubmission } from '@/app/ai/chat/submission/use'
 import {
   findTeamAgent,
+  idleTeamAgent,
+  isChatWorking,
   joinTeam,
   leadingMention,
   leaveTeam,
   MAX_AGENTS,
+  MAX_TEAM,
   namesLeadAgent,
-  teamOf
+  teamOf,
+  workingTeamAgents
 } from '@/app/ai/chat/team'
 import { saveChatTrace } from '@/app/ai/chat/trace/export'
 import { useAIChat } from '@/app/ai/chat/use'
@@ -123,13 +127,16 @@ const agentTabs = computed<AgentTab[]>(() => {
   if (team.value.length === 0) return []
   const tab = activeTab.value
   const leadName = tab && tab.kind !== 'home' ? runAgentName(tab.store) : undefined
-  const busy = (value: string) => value === 'submitted' || value === 'streaming'
   return [
-    { name: null, label: leadName ?? ai.value.mainAgent, working: busy(chat.value?.status ?? '') },
+    {
+      name: null,
+      label: leadName ?? ai.value.mainAgent,
+      working: isChatWorking(chat.value?.status ?? '')
+    },
     ...team.value.map((agent) => ({
       name: agent.name,
       label: agent.name,
-      working: busy(agent.chat.status)
+      working: isChatWorking(agent.chat.status)
     }))
   ]
 })
@@ -145,7 +152,24 @@ async function closeAgent(name: string) {
  */
 async function sendToAgent(name: string, message: ChatSubmission): Promise<boolean> {
   const store = getActiveEditorStore()
-  const joined = await joinTeam(store, name, {
+  // A few agents at most: a new name goes to one that has finished instead of adding another.
+  let target = name
+  if (!findTeamAgent(store, name) && team.value.length >= MAX_TEAM) {
+    const idle = idleTeamAgent(store)
+    if (!idle) {
+      toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
+      return false
+    }
+    target = idle.name
+    toast.info(ai.value.agentTakesOver({ agent: idle.name }))
+  }
+  const known = findTeamAgent(store, target)
+  const working = workingTeamAgents(store) + (isChatWorking(chat.value?.status ?? '') ? 1 : 0)
+  if (!known && working >= MAX_AGENTS) {
+    toast.info(ai.value.agentsBusy({ max: MAX_AGENTS }))
+    return false
+  }
+  const joined = await joinTeam(store, target, {
     onError: () => toast.error(ai.value.chatRequestFailed)
   })
   if ('error' in joined) {

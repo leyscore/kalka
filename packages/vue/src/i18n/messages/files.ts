@@ -57,6 +57,8 @@ export const filesMessageDefaults = {
   erasedOn: params('Erased on {date}'),
   fileActions: params('Actions for {name}'),
   placesLabel: 'Places',
+  collapseSidebar: 'Collapse sidebar',
+  expandSidebar: 'Expand sidebar',
   continueFile: 'Continue',
   recentFilesDescription: 'Continue working on a design or start a new one.',
   noRecentFiles: 'No recent files yet',

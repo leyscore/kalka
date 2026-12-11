@@ -18,6 +18,7 @@ import { serverAccount } from '@/app/collab/server/account'
 import { cloudWorkspaceOf } from '@/app/collab/server/cloud-billing'
 import { filesListFromPath, filesPath } from '@/app/home/files-route'
 import { openSettings } from '@/app/settings/open'
+import { homeSidebarCollapsed, toggleHomeSidebar } from '@/app/shell/sidebar/collapsed'
 import { openExternalLink } from '@/app/shell/ui'
 import { teamPageFromPath, teamPath } from '@/app/team/route'
 import BrandMark from '@/components/brand/BrandMark.vue'
@@ -27,6 +28,7 @@ import {
   type ShellSidebarGroup,
   type ShellSidebarItem
 } from '@/components/shell/sidebar'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import { docsURL } from '@/constants'
 import { shellSidebar } from '@/theme/shell/sidebar'
 
@@ -40,7 +42,7 @@ const route = useRoute()
 const router = useRouter()
 const identity = useCollabIdentity()
 const avatar = useAvatar()
-const ui = shellSidebar()
+const ui = computed(() => shellSidebar({ collapsed: homeSidebarCollapsed.value }))
 
 const workspace = computed(() => {
   const account = serverAccount.value
@@ -125,6 +127,7 @@ function openDocs(): void {
     :selected="selected"
     :account="account"
     :label="files.placesLabel"
+    :collapsed="homeSidebarCollapsed"
     @select="select"
     @account="openSettings()"
   >
@@ -132,15 +135,35 @@ function openDocs(): void {
       <BrandMark variant="app-icon" decorative class="size-8" />
     </template>
     <template #footer>
-      <button
-        type="button"
-        :class="[ui.item(), 'hover:bg-panel-field']"
-        data-test-id="shell-documentation"
-        @click="openDocs"
-      >
-        <icon-hugeicons-help-circle :class="ui.itemIcon()" aria-hidden="true" />
-        <span :class="ui.itemLabel()">{{ menu.documentation }}</span>
-      </button>
+      <Tip side="right" :label="menu.documentation" :disabled="!homeSidebarCollapsed">
+        <button
+          type="button"
+          :class="[ui.item(), 'hover:bg-panel-field']"
+          data-test-id="shell-documentation"
+          @click="openDocs"
+        >
+          <icon-hugeicons-help-circle :class="ui.itemIcon()" aria-hidden="true" />
+          <span :class="ui.itemLabel()">{{ menu.documentation }}</span>
+        </button>
+      </Tip>
+      <!-- Only the wide sidebar folds; the phone's drawer always shows its words. -->
+      <Tip side="right" :label="homeSidebarCollapsed ? files.expandSidebar : files.collapseSidebar">
+        <button
+          type="button"
+          :class="[ui.item(), 'hidden hover:bg-panel-field md:flex']"
+          :aria-label="homeSidebarCollapsed ? files.expandSidebar : files.collapseSidebar"
+          :aria-expanded="!homeSidebarCollapsed"
+          data-test-id="shell-sidebar-toggle"
+          @click="toggleHomeSidebar"
+        >
+          <icon-hugeicons-sidebar-left
+            :class="[ui.itemIcon(), homeSidebarCollapsed && 'rotate-180']"
+            class="transition-transform duration-300"
+            aria-hidden="true"
+          />
+          <span :class="ui.itemLabel()">{{ files.collapseSidebar }}</span>
+        </button>
+      </Tip>
     </template>
   </ShellSidebar>
 </template>

@@ -23,7 +23,7 @@ const meta = {
       account: { name: 'Baurice Ley', detail: 'Account and settings', initials: 'BL' }
     }),
     template: `
-      <div class="relative isolate flex h-[640px] w-full overflow-hidden rounded-[16px] [transform:translateZ(0)]">
+      <div class="relative isolate flex h-[640px] w-full overflow-hidden rounded-2xl [transform:translateZ(0)]">
         <ShellFrame v-bind="args">
           <template #sidebar>
             <ShellSidebar :workspace="workspace" :groups="groups" selected="home" :account="account" label="Places" />

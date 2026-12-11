@@ -104,7 +104,7 @@ onMounted(async () => {
         <div
           v-for="snapshot in snapshots"
           :key="snapshot.id"
-          class="flex items-center gap-3 rounded-[10px] border border-hairline bg-group p-3 data-discarded:opacity-70"
+          class="flex items-center gap-3 rounded-lg border border-hairline bg-group p-3 data-discarded:opacity-70"
           :data-discarded="discarded.has(snapshot.id) || undefined"
         >
           <icon-hugeicons-file-clock class="size-4 shrink-0 text-muted" />

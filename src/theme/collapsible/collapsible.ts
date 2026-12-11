@@ -5,7 +5,7 @@ import { tv } from 'tailwind-variants'
  * keep their own header shape and drive Reka directly.
  */
 export const collapsibleContentMotion =
-  'overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up duration-180 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none'
+  'overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up duration-150 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none'
 
 export const collapsibleTheme = {
   slots: {

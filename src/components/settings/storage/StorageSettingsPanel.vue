@@ -6,6 +6,7 @@ import {
   useCommonMessages,
   useCredentialMessages,
   useSettingsMessages,
+  useAIMessages,
   useStorageMessages
 } from '@kalka/vue'
 
@@ -24,6 +25,7 @@ import AppInput from '@/components/ui/input/AppInput.vue'
 import AppActionRow from '@/components/ui/list/AppActionRow.vue'
 
 const storage = useStorageMessages()
+const ai = useAIMessages()
 const settings = useSettingsMessages()
 const credentials = useCredentialMessages()
 const common = useCommonMessages()
@@ -112,19 +114,25 @@ async function testConnection() {
           <template #description>{{
             configured ? settings.configured : settings.notConfigured
           }}</template>
-          <template #trailing
-            >{{ settings.edit }}<icon-hugeicons-chevron-right class="size-3.5"
+          <template #trailing>
+            <span v-if="configured">{{ settings.edit }}</span>
+            <span
+              v-else
+              class="rounded-md bg-surface/[0.08] px-2 py-0.5 text-[11px] font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)]"
+              >{{ ai.modelSetUp }}</span
+            >
+            <icon-hugeicons-chevron-right class="size-3.5"
           /></template>
         </AppActionRow>
+        <!-- Until a bucket is set up there is no workspace to open: the row above is the next step. -->
         <AppButton
+          v-if="configured"
           class="self-start"
           variant="outline"
-          :disabled="!configured"
           data-test-id="settings-storage-open-workspace"
           @click="openWorkspace"
           >{{ storage.openWorkspace }}</AppButton
         >
-        <p v-if="!configured" class="text-[11px] text-muted">{{ settings.configureStorageHint }}</p>
       </SettingsSection>
       <SettingsSection v-else>
         <template #title>{{ settings.storage }}</template>

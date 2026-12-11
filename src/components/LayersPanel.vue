@@ -37,18 +37,36 @@ const splitterStyles = tv(splitterTheme)({ direction: 'vertical' })
     style="contain: paint layout style"
   >
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <AssetsPanel v-if="activePanel === 'assets'" />
-      <FolderPanel v-else-if="activePanel === 'folder'" />
-      <HistoryPanel v-else-if="activePanel === 'history'" />
-      <InstructionsPanel v-else-if="activePanel === 'instructions'" />
-      <CommentsPanel v-else-if="activePanel === 'comments'" />
+      <AssetsPanel
+        v-if="activePanel === 'assets'"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
+      <FolderPanel
+        v-else-if="activePanel === 'folder'"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
+      <HistoryPanel
+        v-else-if="activePanel === 'history'"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
+      <InstructionsPanel
+        v-else-if="activePanel === 'instructions'"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
+      <CommentsPanel
+        v-else-if="activePanel === 'comments'"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
       <!-- Figma's ⌘F takes the place of the pages and layers until it is closed. -->
-      <FindPanel v-else-if="activePanel === 'file' && findOpen" />
+      <FindPanel
+        v-else-if="activePanel === 'file' && findOpen"
+        class="motion-safe:animate-in fade-in-0 duration-150"
+      />
       <SplitterGroup
         v-else-if="activePanel === 'file'"
         direction="vertical"
         auto-save-id="layers-layout"
-        class="flex-1 overflow-hidden"
+        class="flex-1 overflow-hidden motion-safe:animate-in fade-in-0 duration-150"
       >
         <SplitterPanel
           :default-size="22"
@@ -72,10 +90,17 @@ const splitterStyles = tv(splitterTheme)({ direction: 'vertical' })
         </SplitterPanel>
       </SplitterGroup>
       <!-- Mounted from the start, as when they were tabs: the code view keeps its scroll and the check its list. -->
-      <div v-show="activePanel === 'code'" class="flex min-h-0 flex-1 flex-col">
+      <!-- Shown again, a panel fades in: the animation restarts each time it leaves display: none. -->
+      <div
+        v-show="activePanel === 'code'"
+        class="flex min-h-0 flex-1 flex-col motion-safe:animate-in fade-in-0 duration-150"
+      >
         <CodePanel :active="activePanel === 'code'" />
       </div>
-      <div v-show="activePanel === 'lint'" class="flex min-h-0 flex-1 flex-col">
+      <div
+        v-show="activePanel === 'lint'"
+        class="flex min-h-0 flex-1 flex-col motion-safe:animate-in fade-in-0 duration-150"
+      >
         <DesignCheckPanel :active="activePanel === 'lint'" />
       </div>
       <section
@@ -84,7 +109,7 @@ const splitterStyles = tv(splitterTheme)({ direction: 'vertical' })
         role="tabpanel"
         :aria-label="panels.ai"
         data-test-id="agent-panel"
-        class="flex min-h-0 flex-1 flex-col"
+        class="flex min-h-0 flex-1 flex-col motion-safe:animate-in fade-in-0 duration-150"
       >
         <ChatPanel />
       </section>

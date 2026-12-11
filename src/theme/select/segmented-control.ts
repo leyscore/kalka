@@ -9,8 +9,8 @@ const segmentedControlTheme = {
       md: { item: 'px-2 text-[11px]' },
       /** A panel's own switch, such as File and Assets: roomier, with the chosen label in bold. */
       lg: {
-        root: 'rounded-[9px]',
-        item: 'h-[26px] rounded-[7px] px-2.5 text-xs font-medium data-[state=on]:font-semibold'
+        root: 'rounded-lg',
+        item: 'h-[26px] rounded-md px-2.5 text-xs font-medium data-[state=on]:font-semibold'
       },
       touch: { item: 'h-10 min-w-10 px-2 text-xs' }
     }

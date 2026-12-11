@@ -171,7 +171,7 @@ async function addFiles(files: File[], { install }: { install: boolean }) {
           family
         }}</span>
         <span
-          class="font-sans ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-[9px] uppercase text-muted"
+          class="font-sans ml-auto shrink-0 rounded bg-input px-1.5 py-0.5 text-[10px] uppercase text-muted"
         >
           {{ sourceLabel(source) }}
         </span>

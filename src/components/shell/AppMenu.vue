@@ -208,7 +208,7 @@ const { menu: menuMessages } = useI18n()
       <IconButton
         :label="tip(undo.label)"
         data-test-id="app-undo"
-        class="no-drag size-7 rounded-[7px]"
+        class="no-drag size-7 rounded-md"
         :disabled="!undo.enabled.value"
         @click="undo.run()"
       >
@@ -217,7 +217,7 @@ const { menu: menuMessages } = useI18n()
       <IconButton
         :label="tip(redo.label)"
         data-test-id="app-redo"
-        class="no-drag size-7 rounded-[7px]"
+        class="no-drag size-7 rounded-md"
         :disabled="!redo.enabled.value"
         @click="redo.run()"
       >

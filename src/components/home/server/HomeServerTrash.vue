@@ -70,7 +70,7 @@ function erase(): void {
   <AppAlert v-if="error" tone="error" :heading="error" />
   <p
     v-else-if="!loading && trashedDocuments.length === 0"
-    class="rounded-[14px] bg-card px-4 py-8 text-center text-xs text-muted"
+    class="rounded-xl bg-card px-4 py-8 text-center text-xs text-muted"
     data-test-id="home-trash-empty"
   >
     {{ files.trashEmpty }}
@@ -83,7 +83,7 @@ function erase(): void {
       :data-trashed="document.name"
     >
       <span
-        class="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-panel-field text-muted"
+        class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-panel-field text-muted"
       >
         <icon-hugeicons-file-01 class="size-4" />
       </span>

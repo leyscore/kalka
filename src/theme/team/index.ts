@@ -24,7 +24,7 @@ export const teamPage = tv({
 /** The plan page: the current plan with its status and usage meters, then the plans to choose. */
 export const teamPlan = tv({
   slots: {
-    current: 'flex flex-col gap-4 rounded-[14px] border border-hairline bg-group p-5',
+    current: 'flex flex-col gap-4 rounded-xl border border-hairline bg-group p-5',
     currentHead: 'flex flex-wrap items-center gap-3',
     planName: 'font-display text-xl font-semibold tracking-[-0.02em] text-surface',
     status: 'rounded-full bg-success/12 px-2.5 py-1 text-[11px] font-medium text-success',
@@ -37,7 +37,7 @@ export const teamPlan = tv({
     track: 'relative h-1.5 overflow-hidden rounded-full bg-panel-field',
     fill: 'absolute inset-y-0 left-0 rounded-full bg-accent',
     offer:
-      'relative flex flex-col gap-1 rounded-[18px] border border-hairline bg-group p-6 transition-shadow',
+      'relative flex flex-col gap-1 rounded-2xl border border-hairline bg-group p-6 transition-shadow',
     badge:
       'absolute top-4 right-4 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white',
     offerName: 'font-display text-lg font-semibold tracking-[-0.01em] text-surface',
