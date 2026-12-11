@@ -100,7 +100,7 @@ onMounted(refresh)
         {{ automation.clientsMore({ count: others.length }) }}
       </button>
     </div>
-    <section class="rounded-xl border border-border bg-panel p-3">
+    <section class="rounded-xl border border-hairline bg-group p-3">
       <p class="text-xs font-medium text-surface">{{ automation.otherClientTitle }}</p>
       <p class="mt-0.5 mb-2.5 text-xs leading-relaxed text-muted">
         {{ automation.otherClientDescription }}
@@ -109,7 +109,7 @@ onMounted(refresh)
         :value="config"
         :copy-label="common.copy"
         :copied-label="common.copied"
-        :ui="{ value: 'whitespace-pre-wrap' }"
+        :ui="{ root: 'bg-surface/[0.04] border-hairline', value: 'whitespace-pre-wrap' }"
       />
     </section>
   </div>

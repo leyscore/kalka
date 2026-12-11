@@ -12,8 +12,12 @@ const alertTheme = {
     tone: {
       info: { root: 'border-hairline bg-group text-surface', icon: 'text-muted' },
       success: { root: 'border-success/30 bg-success/5 text-surface', icon: 'text-success' },
-      warning: { root: 'border-warning-border bg-warning-bg text-warning-text' },
-      error: { root: 'border-error-border bg-error-bg text-error' }
+      // Like the rest of the panel, with the tone carried by the icon and a hint of the border.
+      warning: {
+        root: 'border-warning-border/60 bg-group text-surface',
+        icon: 'text-warning-text'
+      },
+      error: { root: 'border-error-border bg-group text-surface', icon: 'text-error' }
     }
   },
   defaultVariants: { tone: 'info' as const }
