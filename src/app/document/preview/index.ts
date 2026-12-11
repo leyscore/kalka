@@ -10,7 +10,8 @@ import {
   keepDocumentPreview,
   readDocumentPreview,
   type DocumentFileIdentity,
-  type DocumentPreview
+  type DocumentPreview,
+  type PreviewArtboard
 } from '@/app/storage/document-previews'
 
 /** Pixels a kept preview holds at most: about a large screen's worth. */
@@ -26,6 +27,7 @@ export interface ShownDocumentPreview {
   url: string
   fit: Rect
   bounds: Rect
+  artboards: readonly PreviewArtboard[]
 }
 
 interface OfferedPreview {
@@ -59,6 +61,23 @@ function applyView(store: EditorStore, view: PreviewView): void {
 export function movePreview(store: EditorStore, view: PreviewView): void {
   moved.set(store, view)
   if (opened.has(store)) applyView(store, view)
+}
+
+/** The artboard the person clicked in a preview, or null for the canvas around them. */
+const picked = new WeakMap<EditorStore, string | null>()
+
+function applyPick(store: EditorStore, id: string | null): void {
+  if (id === null) store.clearSelection()
+  else if (store.graph.getNode(id)) store.select([id])
+}
+
+/**
+ * The person clicked an artboard of a preview, or beside them: the document opens with it
+ * selected, and once it is open under the preview each click selects at once.
+ */
+export function pickInPreview(store: EditorStore, id: string | null): void {
+  picked.set(store, id)
+  if (opened.has(store)) applyPick(store, id)
 }
 
 /** Previews being read for files about to open, by path. */
@@ -95,7 +114,8 @@ export async function showOfferedPreview(
   documentPreviewOf(store).value = {
     url: URL.createObjectURL(preview.image),
     fit: preview.fit,
-    bounds: preview.bounds
+    bounds: preview.bounds,
+    artboards: preview.artboards
   }
 }
 
@@ -103,6 +123,7 @@ export async function showOfferedPreview(
 export function dismissDocumentPreview(store: EditorStore): void {
   const preview = documentPreviewOf(store)
   moved.delete(store)
+  picked.delete(store)
   opened.delete(store)
   if (!preview.value) return
   // The image element fades out with the URL it drew; revoked once it has.
@@ -155,13 +176,15 @@ export async function settleDocumentPreview(
     opened.add(store)
     const view = moved.get(store)
     if (view) applyView(store, view)
+    const pick = picked.get(store)
+    if (pick) applyPick(store, pick)
   }
   try {
     await until(() => canvasPictured(store) === true, PICTURED_TIMEOUT_MS)
   } finally {
     dismissDocumentPreview(store)
   }
-  if (!entry || kept) return
+  if (!entry || (kept && kept.artboards.length > 0)) return
   const picture = await firstOverview(store, pageId)
   // An edited page no longer shows the file.
   if (!picture || store.undo.canUndo) return
@@ -171,7 +194,15 @@ export async function settleDocumentPreview(
   await keepDocumentPreview(entry.file, {
     fit: computeBounds(nodes),
     bounds: picture.bounds,
-    image
+    image,
+    artboards: nodes.map((node) => ({
+      id: node.id,
+      name: node.name,
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height
+    }))
   })
 }
 

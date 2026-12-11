@@ -26,6 +26,14 @@ export interface DocumentPreview {
   /** What the picture covers, in canvas units. */
   bounds: Rect
   image: Blob
+  /** The page's artboards, bottom first: what a click on the picture picks before layers exist. */
+  artboards: PreviewArtboard[]
+}
+
+/** An artboard as a preview knows it: its layer's id and name, and where it lies. */
+export interface PreviewArtboard extends Rect {
+  id: string
+  name: string
 }
 
 interface DocumentPreviewRow extends DocumentFileIdentity, DocumentPreview {
@@ -71,7 +79,9 @@ export async function readDocumentPreview(
     const db = await database().open()
     const row = await db.get('previews', file.path)
     if (row?.size !== file.size || row.modifiedAt !== file.modifiedAt) return null
-    return { fit: row.fit, bounds: row.bounds, image: row.image }
+    // One kept before previews knew their artboards has none to pick.
+    const artboards = Array.isArray(row.artboards) ? row.artboards : []
+    return { fit: row.fit, bounds: row.bounds, image: row.image, artboards }
   } catch {
     return null
   }

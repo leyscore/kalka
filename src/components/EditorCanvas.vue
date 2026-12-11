@@ -47,7 +47,7 @@ import {
 
 import { useAIChat } from '@/app/ai/chat/use'
 import { pinMeasurement } from '@/app/comments/annotations'
-import { documentPreviewOf, movePreview } from '@/app/document/preview'
+import { documentPreviewOf, movePreview, pickInPreview } from '@/app/document/preview'
 import { useEditorStore } from '@/app/editor/active-store'
 import { canvasBackgroundColor, showsKalkaCanvas } from '@/app/editor/canvas/background'
 import { useBooleanOperationsCanvasKit } from '@/app/editor/canvas/booleans'
@@ -453,6 +453,7 @@ const cursor = computed(() =>
           :preview="documentPreview"
           :preparation="store.state.preparation"
           @move="(view) => movePreview(store, view)"
+          @pick="(id) => pickInPreview(store, id)"
         />
         <PreparationOverlay
           v-else-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
