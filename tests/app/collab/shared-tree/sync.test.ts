@@ -2,9 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import type * as Y from 'yjs'
 
+import { readPage } from '@kalka/core/collab'
 import { captureGraphCheckpoint } from '@kalka/scene-graph'
-
-import { readPage } from '@/app/collab/shared-tree/fields'
 
 import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
 import {
