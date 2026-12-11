@@ -61,13 +61,11 @@ export const welcomeScreen = tv({
   }
 })
 
-/** The welcome's opening, over everything: the night sky and the mark assembling in its middle. */
+/** The welcome's opening film, over everything, on the night its first frame opens with. */
 export const welcomeIntro = tv({
   slots: {
-    cover: 'fixed inset-0 z-[60] isolate grid place-items-center overflow-hidden bg-[#05070F]',
-    root: 'fixed inset-0 z-[60] isolate grid cursor-default place-items-center overflow-hidden bg-[#05070F] text-white',
-    stage: 'relative z-10 flex flex-col items-center gap-7',
-    mark: 'size-[148px] overflow-visible',
-    word: 'font-display text-[44px] leading-none font-semibold text-[#EFEFEC]'
+    cover: 'fixed inset-0 z-[60] isolate grid place-items-center overflow-hidden bg-[#040A2E]',
+    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#040A2E] will-change-transform',
+    film: 'absolute inset-0 size-full object-cover'
   }
 })

@@ -34,8 +34,7 @@ import {
   setWelcomeAgent,
   setWelcomeCreature,
   setWelcomeDesign,
-  setWelcomeText,
-  showWelcomeOverview
+  setWelcomeText
 } from '@/app/onboarding/welcome-tab'
 import {
   appPreferences,
@@ -290,14 +289,18 @@ function boardOf(step: typeof welcomeStep.value): WelcomeBoard {
 
 /** The guide covers the canvas's right side: each frame fits in what it leaves. */
 const guide = useTemplateRef<{ $el: unknown }>('guide')
-function focusBoard(): void {
+function focusBoard(options: { still?: boolean } = {}): void {
   const element = guide.value?.$el
   const left = element instanceof HTMLElement ? element.getBoundingClientRect().left : Infinity
-  focusWelcomeBoard(boardOf(welcomeStep.value), left)
+  focusWelcomeBoard(boardOf(welcomeStep.value), left, options)
 }
 
 /** The opening plays once per launch of the welcome, unless motion is reduced. */
 const intro = ref(false)
+/** The dive's whiteout lasts this long before the first frame starts to draw beneath it. */
+const INTRO_DRAW_DELAY_MS = 450
+/** The welcome's canvas is built behind the film, which may leave once it is over. */
+const introReady = ref(false)
 let opened: Promise<void> | null = null
 
 watch(
@@ -311,20 +314,25 @@ watch(
     }
     intro.value = animationsEnabled.value
     if (agentDiscovery.supported) void agentDiscovery.refresh()
+    introReady.value = false
     opened = openWelcomeTab(documentText())
     await opened
-    if (intro.value) return
+    if (intro.value) {
+      // Behind the film: the camera already on the first frame, for the dive to land on.
+      await nextTick()
+      focusBoard({ still: true })
+      introReady.value = true
+      return
+    }
     await nextTick()
     focusBoard()
   },
   { immediate: true }
 )
 
-/** The sky clears onto the whole welcome, then the canvas glides into the first frame. */
-async function onIntroReveal(): Promise<void> {
-  await opened
-  showWelcomeOverview()
-  setTimeout(focusBoard, 650)
+/** The film dives through the mark; as it clears, Kalka's cursor starts drawing the first frame. */
+function onIntroReveal(): void {
+  setTimeout(focusBoard, INTRO_DRAW_DELAY_MS)
 }
 
 watch(welcomeStep, () => {
@@ -357,7 +365,12 @@ watch(agents, (list) => {
 </script>
 
 <template>
-  <WelcomeIntro v-if="welcomeOpen && intro" @reveal="onIntroReveal" @done="intro = false" />
+  <WelcomeIntro
+    v-if="welcomeOpen && intro"
+    :ready="introReady"
+    @reveal="onIntroReveal"
+    @done="intro = false"
+  />
   <!-- A guide beside the welcome's own design tab: the canvas stays in view and in reach. -->
   <DialogRoot :open="welcomeOpen" :modal="false" @update:open="onOpenChange">
     <DialogContent

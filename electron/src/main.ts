@@ -62,6 +62,7 @@ const MIME: Record<string, string> = {
   '.woff': 'font/woff',
   '.ttf': 'font/ttf',
   '.wasm': 'application/wasm',
+  '.mp4': 'video/mp4',
   '.webmanifest': 'application/manifest+json'
 }
 

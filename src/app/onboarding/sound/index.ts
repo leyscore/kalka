@@ -3,12 +3,12 @@ import { useStorage } from '@vueuse/core'
 import { animationsEnabled } from '@/app/shell/motion'
 
 /**
- * The welcome's sounds: a soft low knock as the mark assembles, a short wooden tick as a layer
- * lands, two warm notes for a step. Made on the spot with Web Audio, quiet, and one switch away.
+ * The welcome's sounds after its film: a short wooden tick as a layer lands, a soft note for a
+ * pick, two warm notes for a step. Made on the spot with Web Audio, quiet, and one switch away.
  */
 export const welcomeSound = useStorage('kalka:welcome-sound', true)
 
-export type WelcomeCue = 'assemble' | 'tick' | 'step' | 'pick'
+export type WelcomeCue = 'tick' | 'step' | 'pick'
 
 let context: AudioContext | null = null
 let lastTick = 0
@@ -57,16 +57,7 @@ export function playWelcomeCue(cue: WelcomeCue): void {
     const ctx = audio()
     if (!ctx) return
     const now = ctx.currentTime
-    if (cue === 'assemble') {
-      tone(ctx, { frequency: 140, to: 62, start: now, length: 0.42, volume: 0.22 })
-      tone(ctx, {
-        frequency: 1240,
-        start: now + 0.01,
-        length: 0.06,
-        volume: 0.02,
-        type: 'triangle'
-      })
-    } else if (cue === 'tick') {
+    if (cue === 'tick') {
       const at = performance.now()
       if (at - lastTick < TICK_GAP_MS) return
       lastTick = at

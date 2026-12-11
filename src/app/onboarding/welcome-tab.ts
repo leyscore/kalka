@@ -76,19 +76,16 @@ async function build(text: WelcomeDocumentText): Promise<void> {
   welcomeDocument.value = { tabId: tab.id, store, layers, agent, drawn: new Set() }
 }
 
-/** The whole welcome in view, every frame still empty, as the intro hands over to the canvas. */
-export function showWelcomeOverview(): void {
-  const doc = welcomeDocument.value
-  if (!doc) return
-  doc.store.clearSelection()
-  doc.store.zoomToFit()
-}
-
 /**
  * Glides the canvas to a step's frame, fitted in the part of the canvas the guide leaves free,
  * left of `guideLeft` on screen, and draws the frame if it is not drawn yet.
  */
-export function focusWelcomeBoard(board: WelcomeBoard, guideLeft = Infinity): void {
+export function focusWelcomeBoard(
+  board: WelcomeBoard,
+  guideLeft = Infinity,
+  /** Behind the welcome's film: the camera lands at once and the frame waits to be drawn. */
+  options: { still?: boolean } = {}
+): void {
   const doc = welcomeDocument.value
   const id = doc?.layers.boards[board]
   const node = doc && id ? doc.store.graph.getNode(id) : undefined
@@ -109,9 +106,9 @@ export function focusWelcomeBoard(board: WelcomeBoard, guideLeft = Infinity): vo
   // Widening the frame by the covered part, in canvas units, fits it in the free part alone.
   const extra = (width - free) / zoom
   store.zoomToBounds(node.x, node.y, node.x + node.width + extra, node.y + node.height, zoom, {
-    animate: true
+    animate: !options.still
   })
-  drawWelcomeBoard(doc, board)
+  if (!options.still) drawWelcomeBoard(doc, board)
 }
 
 /** Kalka's agent draws a frame: its layers come in one after another, its cursor on each. */
