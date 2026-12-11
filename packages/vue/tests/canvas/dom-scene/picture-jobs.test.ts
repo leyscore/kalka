@@ -117,4 +117,21 @@ describe('picture jobs', () => {
     slot.snapshot = { version: slot.version, scale: 1, pixels: 1 }
     expect(pictureJob(slot, at100, 0, options)).toBeNull()
   })
+
+  test('a thumbnail taken over from another canvas is checked against what the artboard draws', () => {
+    const slot = pictured()
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    const options = { lookups: true, lookupsReady: true, keeps: true, lists: true }
+    // Its own thumbnail, current: nothing to look up.
+    slot.looked = true
+    slot.key = 'k'
+    slot.listed = true
+    slot.kept = true
+    expect(pictureJob(slot, view, 0, options)).toBeNull()
+    // Taken over: shown at once, and its key is still looked up.
+    slot.looked = false
+    slot.key = null
+    slot.adoptedKey = 'k'
+    expect(pictureJob(slot, view, 0, options)?.kind).toBe('lookup')
+  })
 })

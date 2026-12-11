@@ -90,6 +90,11 @@ export class ArtboardSlot {
   content = 0
   /** The key of what its layers draw as the document holds them; null until taken or after an edit. */
   key: string | null = null
+  /**
+   * The key of the thumbnail it took over from a canvas that went, until the key of what it
+   * draws is known and tells whether that thumbnail still shows it.
+   */
+  adoptedKey: string | null = null
   /** Whether a thumbnail kept for its key was looked for since its last edit. */
   looked = false
   /** Whether a thumbnail for its key is kept, or was asked to be. */
@@ -107,6 +112,7 @@ export class ArtboardSlot {
   /** An edit changed its layers: its thumbnail and key no longer show them. */
   edited(): void {
     this.content++
+    this.adoptedKey = null
     this.key = null
     this.looked = false
     this.kept = false

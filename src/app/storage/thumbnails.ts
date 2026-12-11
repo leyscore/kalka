@@ -136,6 +136,7 @@ export function createThumbnailCache(
           console.warn('[thumbnails] A thumbnail could not be kept.', error)
         })
     },
+    parked: new WeakMap(),
     // Read each time a picture is due, so the setting applies without a reload.
     get lists() {
       return options.lists() ? lists : undefined

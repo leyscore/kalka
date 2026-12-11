@@ -23,6 +23,7 @@ import {
   LIST_PICTURE_MAX_PIXELS,
   thumbnailKey,
   thumbnailScale,
+  type ParkedThumbnail,
   type ThumbnailCache
 } from './thumbnails'
 import {
@@ -156,6 +157,47 @@ export class ArtboardSlots {
   clear(): void {
     for (const slot of this.slots.values()) slot.destroy()
     this.slots.clear()
+  }
+
+  /**
+   * Leaves every artboard's thumbnail for the canvas that takes this one's place, when the app
+   * has somewhere to leave them; those left before and never taken go.
+   */
+  park(): void {
+    const parked = this.host.thumbnails?.parked
+    if (!parked) return
+    const graph = this.host.graph()
+    for (const left of parked.get(graph)?.values() ?? []) left.bitmap.close()
+    const thumbnails = new Map<string, ParkedThumbnail>()
+    for (const slot of this.slots.values()) {
+      const thumbnail = slot.thumbnail
+      const key = slot.key ?? slot.adoptedKey
+      if (!thumbnail || !key || thumbnail.content !== slot.content) continue
+      thumbnails.set(slot.id, {
+        key,
+        kept: thumbnail.kept,
+        scale: thumbnail.scale,
+        bitmap: thumbnail.bitmap
+      })
+      // Its pixels are the next canvas's now.
+      slot.thumbnail = null
+    }
+    parked.set(graph, thumbnails)
+  }
+
+  /** Gives a new artboard the thumbnail a canvas that went left for it, shown at once. */
+  adopt(slot: ArtboardSlot): void {
+    const left = this.host.thumbnails?.parked?.get(this.host.graph())
+    const thumbnail = left?.get(slot.id)
+    if (!left || !thumbnail) return
+    left.delete(slot.id)
+    slot.adoptedKey = thumbnail.key
+    slot.setThumbnail({
+      content: slot.content,
+      kept: thumbnail.kept,
+      scale: thumbnail.scale,
+      bitmap: thumbnail.bitmap
+    })
   }
 
   setView(view: ProjectorView): void {
@@ -489,9 +531,14 @@ export class ArtboardSlots {
     if (slot.content !== content) return false
     slot.key = key
     slot.looked = true
+    // A thumbnail taken over from a canvas that went still shows the artboard when it was drawn
+    // for the same key; otherwise it is an older picture, shown until a new one is.
+    const adopted = slot.adoptedKey !== null && slot.adoptedKey === key
+    if (slot.adoptedKey !== null && slot.thumbnail) slot.thumbnail.content = adopted ? content : -1
+    slot.adoptedKey = null
     if (!key) return false
     const [shown, list] = await Promise.all([
-      this.showKept(slot, key, content),
+      adopted || this.showKept(slot, key, content),
       cache.lists?.get(key).catch(() => null) ?? null
     ])
     if (list && slot.content === content && list.unsupported.length === 0) {

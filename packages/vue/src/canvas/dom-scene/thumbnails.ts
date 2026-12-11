@@ -49,7 +49,23 @@ export interface ThumbnailCache {
   keep?(key: string, bitmap: ImageBitmap): void
   /** Where display lists are kept and drawn, where the app has them. */
   lists?: DisplayListSource
+  /**
+   * Thumbnails a canvas held when it went, for the canvas that takes its place: the app shows a
+   * document in another canvas when its layout changes, and the artboards must not go blank.
+   */
+  parked?: ParkedThumbnails
 }
+
+/** A thumbnail left by a canvas that went, with the key of what it draws. */
+export interface ParkedThumbnail {
+  key: string
+  kept: boolean
+  scale: number
+  bitmap: ImageBitmap
+}
+
+/** Parked thumbnails by document and artboard; they go with the document. */
+export type ParkedThumbnails = WeakMap<SceneGraph, Map<string, ParkedThumbnail>>
 
 /**
  * Pixels a picture drawn from a display list holds at most: a list draws sharp at any zoom off
