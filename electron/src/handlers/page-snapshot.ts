@@ -95,6 +95,18 @@ const LAID_OUT = `(document.body && document.body.offsetHeight, document.fonts.r
   .then(() => document.fonts.ready)
   .then(() => null)`
 
+/** The fonts directive of a page's own policy, which names where its fonts may come from. */
+const FONT_POLICY = /(<meta http-equiv="Content-Security-Policy" content="[^"]*font-src )/
+
+/**
+ * The page with its policy letting fonts come from files: an artboard's page takes fonts only
+ * from its own bytes, and the fonts kept here for it are files, which it then refused and laid
+ * its text out in a fallback font.
+ */
+function withFontFiles(html: string): string {
+  return html.replace(FONT_POLICY, '$1file: ')
+}
+
 /** The folder the pool's pages and fonts are written to, made on first use. */
 let workFolder: Promise<string> | null = null
 
@@ -208,7 +220,7 @@ export async function snapshotHTMLPage(request: HTMLSnapshotRequest): Promise<un
   const slot = await acquire()
   try {
     const { window } = slot
-    await writeFile(slot.file, request.html)
+    await writeFile(slot.file, withFontFiles(request.html))
     window.setContentSize(width, height)
     await window.loadFile(slot.file)
     await window.webContents.insertCSS(`html{scrollbar-width:none}${faces}`)

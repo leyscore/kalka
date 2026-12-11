@@ -16,9 +16,12 @@ import { rasterDocument, type DisplayListSource } from '@kalka/vue'
 
 import {
   APP_DATABASE_NAMES,
+  binaryStorage,
   connectAppDatabase,
   defineAppDatabase,
-  type AppDatabase
+  readStoredBinary,
+  type AppDatabase,
+  type StoredBinary
 } from '@/app/storage/idb'
 import { isTauri } from '@/app/tauri/env'
 
@@ -33,25 +36,51 @@ interface DisplayListRow {
   usedAt: number
 }
 
+/** An image lists draw, kept once under a digest of its address however many lists name it. */
+interface DisplayImageRow {
+  key: string
+  bytes: StoredBinary
+  usedAt: number
+}
+
 interface DisplayListDatabase extends DBSchema {
   lists: {
     key: string
     value: DisplayListRow
     indexes: { usedAt: number }
   }
+  images: {
+    key: string
+    value: DisplayImageRow
+    indexes: { usedAt: number }
+  }
 }
 
 const displayListDatabase = defineAppDatabase<DisplayListDatabase>({
   name: APP_DATABASE_NAMES.displayLists,
-  version: 1,
+  version: 2,
   callbacks: {
     upgrade(database) {
-      if (database.objectStoreNames.contains('lists')) return
-      const store = database.createObjectStore('lists', { keyPath: 'key' })
-      store.createIndex('usedAt', 'usedAt')
+      if (!database.objectStoreNames.contains('lists')) {
+        const store = database.createObjectStore('lists', { keyPath: 'key' })
+        store.createIndex('usedAt', 'usedAt')
+      }
+      if (!database.objectStoreNames.contains('images')) {
+        const store = database.createObjectStore('images', { keyPath: 'key' })
+        store.createIndex('usedAt', 'usedAt')
+      }
     }
   }
 })
+
+/** The address a list names a kept image by, in place of the image inlined in its own. */
+const KEPT_IMAGE = 'kalka-image:'
+/** Images kept at most: those used longest ago go first, and the lists naming them are taken again. */
+export const DISPLAY_IMAGE_CACHE_ENTRIES = 2000
+
+function hexOf(bytes: ArrayBuffer): string {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 
 /** A font the browser was handed, as a display list's text is drawn with it. */
 function fontFile(face: BrowserFontFace): DisplayFontFile {
@@ -121,6 +150,70 @@ export function createDisplayListSource(
     if (++writes % PRUNE_EVERY === 0) await prune()
   }
 
+  /** The kept address of each inlined image seen, so one photo on many artboards is read once. */
+  const keptAddresses = new Map<string, Promise<string | null>>()
+  let imageWrites = 0
+
+  async function pruneImages(): Promise<void> {
+    const db = await database.open()
+    const excess = (await db.count('images')) - DISPLAY_IMAGE_CACHE_ENTRIES
+    if (excess <= 0) return
+    const transaction = db.transaction('images', 'readwrite')
+    let cursor = await transaction.store.index('usedAt').openCursor()
+    for (let left = excess + DISPLAY_IMAGE_CACHE_ENTRIES / 10; cursor && left > 0; left--) {
+      await cursor.delete()
+      cursor = await cursor.continue()
+    }
+    await transaction.done
+  }
+
+  /** Keeps an inlined image once, under a digest of its address; null when it cannot be read. */
+  function keepImage(source: string): Promise<string | null> {
+    let kept = keptAddresses.get(source)
+    if (!kept) {
+      kept = (async () => {
+        const bytes = new Uint8Array(await (await fetch(source)).arrayBuffer())
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
+        const address = KEPT_IMAGE + hexOf(digest)
+        const store = await binaryStorage()
+        const db = await database.open()
+        if (!(await db.getKey('images', address))) {
+          await db.put('images', { key: address, bytes: store(bytes), usedAt: Date.now() })
+          if (++imageWrites % PRUNE_EVERY === 0) await pruneImages()
+        }
+        return address
+      })().catch(() => null)
+      keptAddresses.set(source, kept)
+    }
+    return kept
+  }
+
+  /**
+   * The list naming its inlined images by where they are kept: a photo is megabytes of address,
+   * which every list of an artboard showing it would otherwise carry, in memory and on disk.
+   */
+  async function withKeptImages(list: DisplayList): Promise<DisplayList> {
+    if (!list.images.some((source) => source.startsWith('data:'))) return list
+    const images = await Promise.all(
+      list.images.map(async (source) =>
+        source.startsWith('data:') ? ((await keepImage(source)) ?? source) : source
+      )
+    )
+    return { ...list, images }
+  }
+
+  /** Hands a renderer the kept images a list names; false when one is no longer kept. */
+  async function sendImages(drawer: DisplayListRenderer, list: DisplayList): Promise<boolean> {
+    for (const source of list.images) {
+      if (!source.startsWith(KEPT_IMAGE) || drawer.hasImage(source)) continue
+      const db = await database.open()
+      const bytes = await readStoredBinary((await db.get('images', source))?.bytes)
+      if (!bytes) return false
+      drawer.addImage(source, bytes)
+    }
+    return true
+  }
+
   /** Reads asked for in the same turn, served by one transaction: a page opens many at once. */
   let pending: { key: string; resolve: (list: DisplayList | null) => void }[] = []
 
@@ -133,7 +226,11 @@ export function createDisplayListSource(
       const rows = await Promise.all(batch.map(({ key }) => transaction.store.get(key)))
       for (const [index, row] of rows.entries()) {
         // One written by another version of the format is taken again.
-        batch[index].resolve(row?.list.version === DISPLAY_LIST_VERSION ? row.list : null)
+        const list = row?.list.version === DISPLAY_LIST_VERSION ? row.list : null
+        // One kept with its images inlined is kept again without them, once.
+        const kept = list ? await withKeptImages(list) : null
+        if (kept && kept !== list) void put(batch[index].key, kept).catch(() => undefined)
+        batch[index].resolve(kept)
       }
     } catch {
       for (const { resolve } of batch) resolve(null)
@@ -148,7 +245,16 @@ export function createDisplayListSource(
       })
     },
     async draw(key, list, scale, graph) {
-      const drawn = await renderer(graph).draw(key, list, scale)
+      const drawer = renderer(graph)
+      if (!(await sendImages(drawer, list))) {
+        // An image it names is gone: the list is taken again the next time.
+        void database
+          .open()
+          .then((db) => db.delete('lists', key))
+          .catch(() => undefined)
+        return null
+      }
+      const drawn = await drawer.draw(key, list, scale)
       return drawn.bitmap
     }
   }
@@ -205,7 +311,9 @@ export function createDisplayListSource(
     })
     const snapshot = parseCapturedSnapshot(answer)
     if (!snapshot) return null
-    const list = displayListFromSnapshot(snapshot, { width: page.width, height: page.height })
+    const list = await withKeptImages(
+      displayListFromSnapshot(snapshot, { width: page.width, height: page.height })
+    )
     await put(key, list)
     return list
   }

@@ -80,6 +80,9 @@ async function handle(request: DisplayRenderRequest): Promise<void> {
     case 'font':
       if (kit) (await kit).resources.addFont(request.file)
       break
+    case 'image':
+      if (kit) (await kit).resources.addImage(request.source, request.bytes)
+      break
     case 'list':
       lists.set(request.key, request.list)
       break

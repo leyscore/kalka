@@ -98,6 +98,23 @@ describe('drawDisplayList', () => {
     expect(at(10, 10)).toEqual([0, 0, 0, 0])
   })
 
+  test('keeps every side of a border thinner than a device pixel', async () => {
+    const { at } = await pixelsOf(
+      listOf([
+        { op: 'ring', outer: [2, 2, 16, 16], inner: [2.3, 2.3, 15.4, 15.4], color: [0, 0, 0, 1] }
+      ])
+    )
+    for (const [x, y] of [
+      [2, 10],
+      [17, 10],
+      [10, 2],
+      [10, 17]
+    ]) {
+      expect(at(x, y)).toEqual([0, 0, 0, 255])
+    }
+    expect(at(10, 10)).toEqual([0, 0, 0, 0])
+  })
+
   test('reports a font it has no file for instead of drawing other glyphs', async () => {
     const list = listOf([
       {
@@ -117,6 +134,65 @@ describe('drawDisplayList', () => {
     expect(result.missing).toEqual(['font:Nowhere Sans'])
     expect(at(3, 6)).toEqual([0, 0, 0, 0])
   })
+})
+
+test('draws a variable font at the weight its style asks for', async () => {
+  const ck = await initCanvasKit()
+  const file = await Bun.file(
+    new URL(import.meta.resolve('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'))
+  ).arrayBuffer()
+  /** How much ink a line of the font leaves at a weight, with what the replay lacked. */
+  function inkAt(weight: number) {
+    const surface = ck.MakeSurface(120, 40)
+    if (!surface) throw new Error('no surface')
+    const resources = new DisplayResources(ck)
+    expect(
+      resources.addFont({ family: 'Geist', weight: [100, 900], italic: false, data: file })
+    ).toBe(true)
+    const list: DisplayList = {
+      ...listOf([
+        {
+          op: 'text',
+          x: 4,
+          top: 4,
+          width: 100,
+          height: 30,
+          text: 'Hmm',
+          font: 0,
+          size: 28,
+          color: [0, 0, 0, 1]
+        }
+      ]),
+      width: 120,
+      height: 40,
+      fonts: [{ families: ['Geist'], weight, italic: false }]
+    }
+    const canvas = surface.getCanvas()
+    canvas.clear(ck.TRANSPARENT)
+    const result = drawDisplayList(ck, canvas, list, resources, { snapScale: 1 })
+    const image = surface.makeImageSnapshot()
+    const data = image.readPixels(0, 0, {
+      width: 120,
+      height: 40,
+      colorType: ck.ColorType.RGBA_8888,
+      alphaType: ck.AlphaType.Unpremul,
+      colorSpace: ck.ColorSpace.SRGB
+    })
+    image.delete()
+    surface.delete()
+    resources.delete()
+    if (!(data instanceof Uint8Array)) throw new Error('no pixels')
+    let ink = 0
+    for (let index = 3; index < data.length; index += 4) ink += data[index]
+    return { ink, missing: result.missing }
+  }
+  const thin = inkAt(100)
+  const black = inkAt(900)
+  expect(thin.missing).toEqual([])
+  expect(black.missing).toEqual([])
+  expect(thin.ink).toBeGreaterThan(0)
+  // The same file, drawn heavier: a replay at the file's default weight would give both the same.
+  expect(black.ink).toBeGreaterThan(thin.ink * 1.5)
 })
 
 test('matches a weight as CSS does', () => {

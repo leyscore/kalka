@@ -41,6 +41,8 @@ export class DisplayListRenderer {
   private readonly sent = new Set<string>()
   private readonly fonts: DisplayFontFile[] = []
   private readonly sentFonts = new WeakSet<object>()
+  /** Images the worker was given, by the address lists name them by. */
+  private readonly images = new Set<string>()
   private destroyed = false
 
   constructor(private readonly options: DisplayListRendererOptions) {}
@@ -51,6 +53,22 @@ export class DisplayListRenderer {
     this.sentFonts.add(file.data)
     this.fonts.push(file)
     if (this.worker) send(this.worker, { type: 'font', file })
+  }
+
+  /** Whether the worker holds the image lists name `source`. */
+  hasImage(source: string): boolean {
+    return this.images.has(source)
+  }
+
+  /**
+   * Gives the worker an image a list names by an address it cannot read itself; sent once. An
+   * image inlined in its address needs none.
+   */
+  addImage(source: string, bytes: Uint8Array): void {
+    const worker = this.start()
+    if (!worker || this.images.has(source)) return
+    this.images.add(source)
+    send(worker, { type: 'image', source, bytes })
   }
 
   /**

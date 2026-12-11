@@ -55,6 +55,8 @@ function roundRect(
 class Player {
   private readonly missing = new Set<string>()
   private textDrift = 0
+  /** A device pixel in the list's units; 0 where nothing is snapped. */
+  private readonly pixel: number
   private readonly paint: Paint
   private readonly snap: (value: number) => number
   /** The stroke that thickens glyphs, in CSS pixels; 0 for none. */
@@ -72,6 +74,7 @@ class Player {
     const scale = options.snapScale ?? 0
     this.textStroke = (options.textDilation ?? 0) / (scale > 0 ? scale : 1)
     this.snap = scale > 0 ? (value) => Math.round(value * scale) / scale : (value) => value
+    this.pixel = scale > 0 ? 1 / scale : 0
   }
 
   play(): DrawDisplayListResult {
@@ -102,6 +105,38 @@ class Player {
     return [left, top, this.snap(x + width) - left, this.snap(y + height) - top]
   }
 
+  /**
+   * The inner box of a border whose outer box is snapped. A side thinner than a device pixel
+   * is drawn one device pixel wide, as the browser draws a border when a page is zoomed out;
+   * snapped by its own edges it vanished on some sides.
+   */
+  private ringInner(
+    outer: DisplayRect,
+    inner: DisplayRect,
+    snappedOuter: DisplayRect
+  ): DisplayRect {
+    const { pixel } = this
+    const snapped = this.snapped(inner)
+    if (pixel === 0) return snapped
+    const side = (width: number, drawn: number) => (width > 0 && drawn < pixel ? pixel : drawn)
+    const left = side(inner[0] - outer[0], snapped[0] - snappedOuter[0])
+    const top = side(inner[1] - outer[1], snapped[1] - snappedOuter[1])
+    const right = side(
+      outer[0] + outer[2] - inner[0] - inner[2],
+      snappedOuter[0] + snappedOuter[2] - snapped[0] - snapped[2]
+    )
+    const bottom = side(
+      outer[1] + outer[3] - inner[1] - inner[3],
+      snappedOuter[1] + snappedOuter[3] - snapped[1] - snapped[3]
+    )
+    return [
+      snappedOuter[0] + left,
+      snappedOuter[1] + top,
+      Math.max(0, snappedOuter[2] - left - right),
+      Math.max(0, snappedOuter[3] - top - bottom)
+    ]
+  }
+
   private draw(op: Exclude<DisplayOp, { op: 'restore' }>): void {
     const { ck, canvas, paint } = this
     switch (op.op) {
@@ -113,9 +148,10 @@ class Player {
       }
       case 'ring': {
         this.setPaint(op.color)
+        const outer = this.snapped(op.outer)
         canvas.drawDRRect(
-          roundRect(this.snapped(op.outer), op.outerRadii),
-          roundRect(this.snapped(op.inner), op.innerRadii),
+          roundRect(outer, op.outerRadii),
+          roundRect(this.ringInner(op.outer, op.inner, outer), op.innerRadii),
           paint
         )
         break
@@ -271,9 +307,14 @@ class Player {
         canvas.drawGlyphs(run.glyphs, run.positions, op.x, y, shaped.font, paint)
       }
     }
-    drawRuns()
+    if (shaped.variation) {
+      // A variable font's line is drawn whole, at its weight; no stroke thickens it.
+      const paragraph = this.resources.paragraph(op, shaped.variation, op.color)
+      canvas.drawParagraph(paragraph, op.x, y)
+      paragraph.delete()
+    } else drawRuns()
     // Thickened by a stroke around each glyph; drawn twice, see-through text would darken.
-    if (this.textStroke > 0 && op.color[3] === 1 && isDark(op.color)) {
+    if (!shaped.variation && this.textStroke > 0 && op.color[3] === 1 && isDark(op.color)) {
       paint.setStyle(ck.PaintStyle.Stroke)
       paint.setStrokeWidth(this.textStroke)
       paint.setStrokeJoin(ck.StrokeJoin.Round)
