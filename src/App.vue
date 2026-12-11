@@ -16,7 +16,7 @@ import { syncFilesRoute } from '@/app/home/files-route'
 import { publishLibraryDialogOpen } from '@/app/libraries/publish/dialog'
 import { libraryReviewRequest } from '@/app/libraries/review'
 import { syncWelcomeRoute } from '@/app/onboarding/route'
-import { welcomeOpen } from '@/app/onboarding/welcome'
+import { welcomeMounted, welcomeOpen } from '@/app/onboarding/welcome'
 import { previewWindow } from '@/app/prototype/preview-window'
 import { settingsOpen } from '@/app/settings/open'
 import { syncSettingsRoute } from '@/app/settings/route'
@@ -35,9 +35,11 @@ import { kickSyncEngine } from '@/app/storage/sync'
 import { prepareForReload } from '@/app/tabs'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
+import PixelSky from '@/components/brand/PixelSky.vue'
 import AppBackdrop from '@/components/shell/AppBackdrop.vue'
 import AppShell from '@/components/shell/AppShell.vue'
 import Toaster from '@/components/shell/Toaster.vue'
+import { welcomeIntro } from '@/theme/onboarding'
 
 // Dialogs load their code the first time they open, so none of it delays the first screen.
 const SettingsScreen = defineAsyncComponent(
@@ -59,6 +61,7 @@ const aiSetupUsed = latch(() => aiSetupDialogOpen.value)
 const publishUsed = latch(() => publishLibraryDialogOpen.value)
 const libraryReviewUsed = latch(() => libraryReviewRequest.value !== null)
 const welcomeUsed = latch(() => welcomeOpen.value)
+const introCover = welcomeIntro().cover()
 
 const { updates, locale } = useI18n()
 
@@ -110,6 +113,14 @@ onMounted(() => {
       <UnsavedChangesDialog :prompt="closePrompt" @answer="answerClosePrompt" />
       <PublishLibraryDialog v-if="publishUsed" />
       <LibraryUpdateReviewDialog v-if="libraryReviewUsed" />
+      <!-- The intro's night, held while the welcome loads, so no empty editor flashes first. -->
+      <div
+        v-if="welcomeOpen && !welcomeMounted && animationsEnabled"
+        :class="introCover"
+        aria-hidden="true"
+      >
+        <PixelSky />
+      </div>
       <WelcomeFlow v-if="welcomeUsed" />
       <!-- A new window, a new presenter: one presentation never carries into the next. -->
       <PreviewWindow v-if="previewWindow" :key="previewWindow.id" :open="previewWindow" />

@@ -49,6 +49,7 @@ export const welcomeScreen = tv({
     agent: 'flex items-center gap-3 border-hairline px-3 py-2.5 not-first:border-t',
     agentDot:
       'size-2 shrink-0 rounded-full bg-surface/20 data-[state=ready]:bg-accent data-[state=setup]:bg-accent/60 data-[state=looking]:animate-pulse',
+    agentLogo: 'size-[18px] shrink-0',
     agentName: 'text-[13px] font-medium text-surface',
     agentStatus: 'ml-auto text-xs text-muted'
   },
@@ -63,6 +64,7 @@ export const welcomeScreen = tv({
 /** The welcome's opening, over everything: the night sky and the mark assembling in its middle. */
 export const welcomeIntro = tv({
   slots: {
+    cover: 'fixed inset-0 z-[60] isolate overflow-hidden bg-[#05070F]',
     root: 'fixed inset-0 z-[60] isolate grid cursor-default place-items-center overflow-hidden bg-[#05070F] text-white',
     stage: 'relative z-10 flex flex-col items-center gap-7',
     mark: 'size-[148px] overflow-visible',

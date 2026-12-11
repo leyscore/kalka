@@ -12,6 +12,11 @@ export type WelcomeStep = (typeof WELCOME_STEPS)[number] | 'claude'
 
 export const welcomeOpen = ref(false)
 export const welcomeStep = ref<WelcomeStep>('start')
+/**
+ * Whether the welcome's guide has loaded. Until it has, the shell covers the editor in the intro's
+ * night, so a fresh install never sees an empty editor flash before the mark assembles.
+ */
+export const welcomeMounted = ref(false)
 
 export function openWelcome(step: WelcomeStep = 'start'): void {
   welcomeStep.value = step

@@ -8,6 +8,7 @@ import {
   WELCOME_BOARD_HEIGHT,
   WELCOME_BOARD_WIDTH
 } from './palette'
+import { agentLogoSVG } from './logos'
 
 export const WELCOME_BOARDS = ['start', 'about', 'design', 'ai'] as const
 export type WelcomeBoard = (typeof WELCOME_BOARDS)[number]
@@ -166,7 +167,8 @@ body{margin:0;display:flex;flex-direction:column;gap:${WELCOME_BOARD_GAP}px;font
 .sw{width:42px;height:42px;border-radius:12px}
 .agents{display:flex;gap:24px;margin-top:24px}
 .agent{display:flex;flex-direction:column;gap:28px;width:400px;box-sizing:border-box;padding:40px;border-radius:32px;background:${NIGHT.card};border:2px solid ${NIGHT.line}}
-.agent-name{display:flex;font-size:40px;font-weight:600;letter-spacing:-1.5px}
+.agent-head{display:flex;align-items:center;gap:18px}
+.agent-name{display:flex;font-size:36px;font-weight:600;letter-spacing:-1.5px}
 .status{display:flex;align-items:center;gap:12px}
 .dot{width:14px;height:14px;border-radius:14px}
 .agent-status{display:flex;font-size:20px;color:${NIGHT.muted}}
@@ -187,7 +189,7 @@ export function welcomeDocumentHTML(text: WelcomeDocumentText): string {
   const agents = text.agents
     .map(
       (agent) =>
-        `<div id="${escape(agent.label)}" class="agent">${creature(agent.label, 10)}<span class="agent-name">${escape(agent.label)}</span><div id="Status" class="status"><div id="Dot" class="dot" style="background:${AGENT_DOT[agent.state]}"></div>${slot('Status text', 'agent-status', agent.status)}</div></div>`
+        `<div id="${escape(agent.label)}" class="agent"><div id="Head" class="agent-head">${agentLogoSVG(agent.id, 56)}<span class="agent-name">${escape(agent.label)}</span></div><div id="Status" class="status"><div id="Dot" class="dot" style="background:${AGENT_DOT[agent.state]}"></div>${slot('Status text', 'agent-status', agent.status)}</div></div>`
     )
     .join('')
   const color = creatureColor(text.name)

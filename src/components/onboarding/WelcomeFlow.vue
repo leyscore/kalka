@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { DialogContent, DialogDescription, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type Component } from 'vue'
+import IconClaudeCode from '~icons/ai/claudecode-color'
+import IconCodex from '~icons/ai/codex-color'
+import IconGeminiCLI from '~icons/ai/geminicli-color'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
@@ -19,6 +22,7 @@ import {
   nextWelcomeStep,
   previousWelcomeStep,
   WELCOME_STEPS,
+  welcomeMounted,
   welcomeOpen,
   welcomeStep,
   welcomeStepIndex
@@ -215,6 +219,17 @@ const cardTeam = computed(
     teamSizes.value.find((size) => size.id === profile.value.teamSize)?.label ??
     welcome.value.cardTeam
 )
+
+onMounted(() => {
+  welcomeMounted.value = true
+})
+
+/** Each agent's own logo, in its colours, before its name. */
+const AGENT_LOGOS: Record<string, Component> = {
+  'claude-code': IconClaudeCode,
+  codex: IconCodex,
+  'gemini-cli': IconGeminiCLI
+}
 
 /** What the welcome knows of each agent this computer could run. */
 const agents = computed(() => {
@@ -576,6 +591,7 @@ watch(agents, (list) => {
               <ul :class="styles.agents()" data-test-id="welcome-agents">
                 <li v-for="agent in agents" :key="agent.id" :class="styles.agent()">
                   <span :class="styles.agentDot()" :data-state="agent.state" aria-hidden="true" />
+                  <component :is="AGENT_LOGOS[agent.id]" :class="styles.agentLogo()" aria-hidden="true" />
                   <span :class="styles.agentName()">{{ agent.label }}</span>
                   <span :class="styles.agentStatus()">{{ agent.status }}</span>
                 </li>
