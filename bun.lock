@@ -596,6 +596,19 @@
     "tools/dev/navigation-benchmark": {
       "name": "@kalka/navigation-benchmark-tools",
     },
+    "tools/dev/preview-diff": {
+      "name": "@kalka/preview-diff-tools",
+      "dependencies": {
+        "@kalka/core": "workspace:*",
+        "@kalka/scene-graph": "workspace:*",
+        "js-base64": "^3.7.8",
+        "valibot": "^1.5.0",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "@types/node": "^25.9.9",
+      },
+    },
     "tools/dev/unit-tests": {
       "name": "@kalka/unit-tests-tools",
       "dependencies": {
@@ -1491,6 +1504,8 @@
     "@kalka/pen": ["@kalka/pen@workspace:packages/pen"],
 
     "@kalka/pr-review-guidance-tools": ["@kalka/pr-review-guidance-tools@workspace:tools/ci/pr-review-guidance"],
+
+    "@kalka/preview-diff-tools": ["@kalka/preview-diff-tools@workspace:tools/dev/preview-diff"],
 
     "@kalka/release-packages-tools": ["@kalka/release-packages-tools@workspace:tools/release/release-packages"],
 
