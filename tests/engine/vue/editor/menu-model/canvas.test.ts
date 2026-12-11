@@ -6,6 +6,7 @@ import type { EditorCommandId } from '@kalka/vue'
 
 import { buildCanvasContextMenu } from '#vue/editor/menu-model/canvas'
 import type { CanvasMenuOptions } from '#vue/editor/menu-model/canvas'
+import type { MenuActionNode } from '#vue/editor/menu-model/types'
 
 function selection(overrides: Partial<CanvasMenuOptions['selection']> = {}) {
   return {
@@ -29,7 +30,7 @@ function options(overrides: Partial<CanvasMenuOptions> = {}): CanvasMenuOptions 
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
     selection: selection(),
-    t: { moveToPage: 'Move to page' },
+    t: { moveToPage: 'Move to page', arrange: 'Arrange', convert: 'Convert' },
     ...overrides
   } as CanvasMenuOptions
 }
@@ -44,26 +45,41 @@ describe('buildCanvasContextMenu', () => {
       'selection.duplicate',
       'selection.delete',
       '---',
-      'selection.bringForward',
-      'selection.bringToFront',
-      'selection.sendBackward',
-      'selection.sendToBack',
-      '---',
       'selection.group',
       'selection.frameSelection',
       'selection.wrapInAutoLayout',
       'selection.toggleMask',
-      'selection.flatten',
-      'selection.outlineText',
-      'selection.outlineStroke',
+      '---',
+      'Arrange',
+      'Convert',
       '---',
       'selection.createComponent',
       '---',
       'selection.toggleVisibility',
-      'selection.toggleLock',
+      'selection.toggleLock'
+    ])
+  })
+
+  test('folds stacking order, flips and shape conversions into submenus', () => {
+    const menu = buildCanvasContextMenu(options())
+    const sub = (label: string) =>
+      itemIds(
+        menu.find((item): item is MenuActionNode => !item.separator && item.label === label)?.sub ??
+          []
+      )
+    expect(sub('Arrange')).toEqual([
+      'selection.bringToFront',
+      'selection.bringForward',
+      'selection.sendBackward',
+      'selection.sendToBack',
       '---',
       'selection.flipHorizontal',
       'selection.flipVertical'
+    ])
+    expect(sub('Convert')).toEqual([
+      'selection.flatten',
+      'selection.outlineText',
+      'selection.outlineStroke'
     ])
   })
 
