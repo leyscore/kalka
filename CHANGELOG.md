@@ -16,6 +16,7 @@
 
 ### Performance
 
+- Opening a very large `.fig` file no longer freezes the app for most of a second when the parsed document arrives.
 - The version kept automatically after edits no longer freezes the app while it is written: on a very large document the freeze went from six seconds to under one.
 - Selecting every artboard of a very large page is about twice as fast, and panning with all of them selected no longer drops to a third of the frame rate.
 - In the desktop app, a document opened before shows its first page at once: one picture of its artboards, kept from the last time, stands on the canvas within a fraction of a second while the file is read and decoded, can be panned and zoomed meanwhile with its artboards drawn sharp where you zoom, and gives way to the artboards once each is drawn, where you left the view and with the artboard you clicked selected, with no empty box in between. A file changed since is read as before. Settings › Rendering › Instant previews turns both off.

@@ -2,7 +2,7 @@ import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { IS_BROWSER } from '#core/constants'
-import { deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import { createNodeReader, deserializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
   registerFigPopulationWorker,
   registerOriginalArchiveRequest
@@ -62,9 +62,14 @@ export function parseFigFileViaWorker(
     options.signal?.addEventListener('abort', abort, { once: true })
     const cleanupAbort = () => options.signal?.removeEventListener('abort', abort)
 
+    const layers = createNodeReader()
     channel.port1.onmessage = (e: MessageEvent<FigSessionResponse>) => {
       if (e.data.type === 'page-manifest') {
         options.onPages?.(e.data.pages)
+        return
+      }
+      if (e.data.type === 'graph-nodes') {
+        layers.read(e.data.nodes)
         return
       }
       if (e.data.type !== 'graph') return
@@ -76,7 +81,7 @@ export function parseFigFileViaWorker(
         return
       }
       try {
-        const graph = deserializeSceneGraph(e.data.graph)
+        const graph = deserializeSceneGraph(e.data.graph, layers)
         if (options.populate === 'first-page' || options.populate === 'none') {
           cleanupAbort()
           const { checkpoint, archiveInfo } = e.data
