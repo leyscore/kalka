@@ -15,7 +15,8 @@ const {
   label,
   menuLabel,
   titleBar = false,
-  underBar = false
+  underBar = false,
+  collapsed = false
 } = defineProps<{
   /** The sidebar's name for assistive technology. */
   label: string
@@ -27,6 +28,8 @@ const {
   titleBar?: boolean
   /** The tab bar sits above this frame, as on Home. */
   underBar?: boolean
+  /** The wide sidebar shows icons only. */
+  collapsed?: boolean
 }>()
 defineSlots<{
   sidebar: () => unknown
@@ -34,7 +37,7 @@ defineSlots<{
   phoneTitle?: () => unknown
 }>()
 
-const ui = computed(() => shellFrame({ titleBar, underBar }))
+const ui = computed(() => shellFrame({ titleBar, underBar, collapsed }))
 const drawerOpen = ref(false)
 
 function closeOnPlace(event: MouseEvent): void {

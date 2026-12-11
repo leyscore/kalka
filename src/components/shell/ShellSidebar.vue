@@ -1,16 +1,24 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import type { ShellSidebarProps } from '@/components/shell/sidebar'
 import { useGlide } from '@/components/ui/motion/useGlide'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import { glidePills } from '@/theme/motion/glide'
 import { shellSidebar } from '@/theme/shell/sidebar'
 
-const { workspace, groups, selected, account, label } = defineProps<ShellSidebarProps>()
+const {
+  workspace,
+  groups,
+  selected,
+  account,
+  label,
+  collapsed = false
+} = defineProps<ShellSidebarProps>()
 const emit = defineEmits<{ select: [id: string]; account: [] }>()
 defineSlots<{ mark?: () => unknown; footer?: () => unknown }>()
 
-const ui = shellSidebar()
+const ui = computed(() => shellSidebar({ collapsed }))
 const nav = useTemplateRef<HTMLElement>('nav')
 useGlide(nav, {
   items: '[data-shell-place]',
@@ -35,39 +43,51 @@ useGlide(nav, { items: '[data-shell-place]', hover: true, pillClass: glidePills.
     <nav ref="nav" :aria-label="label" :class="ui.nav()">
       <template v-for="group in groups" :key="group.id">
         <span v-if="group.label" :class="ui.group()">{{ group.label }}</span>
-        <button
+        <Tip
           v-for="item in group.items"
           :key="item.id"
-          type="button"
-          :class="ui.item({ selected: item.id === selected })"
-          :aria-current="item.id === selected ? 'page' : undefined"
-          :data-shell-place="item.id"
-          @click="emit('select', item.id)"
+          side="right"
+          :label="item.label"
+          :disabled="!collapsed"
         >
-          <component :is="item.icon" v-if="item.icon" :class="ui.itemIcon()" aria-hidden="true" />
-          <span :class="ui.itemLabel()">{{ item.label }}</span>
-          <span v-if="item.count !== undefined" :class="ui.itemCount()">{{ item.count }}</span>
-        </button>
+          <button
+            type="button"
+            :class="ui.item({ selected: item.id === selected })"
+            :aria-current="item.id === selected ? 'page' : undefined"
+            :data-shell-place="item.id"
+            @click="emit('select', item.id)"
+          >
+            <component :is="item.icon" v-if="item.icon" :class="ui.itemIcon()" aria-hidden="true" />
+            <span :class="ui.itemLabel()">{{ item.label }}</span>
+            <span v-if="item.count !== undefined" :class="ui.itemCount()">{{ item.count }}</span>
+          </button>
+        </Tip>
       </template>
     </nav>
 
     <div :class="ui.footer()">
       <slot name="footer" />
-      <button
-        v-if="account"
-        type="button"
-        :class="ui.account()"
-        data-test-id="shell-account"
-        @click="emit('account')"
-      >
-        <img v-if="account.image" :src="account.image" alt="" :class="ui.avatar({ image: true })" />
-        <span v-else :class="ui.avatar()" aria-hidden="true">{{ account.initials }}</span>
-        <span :class="ui.accountText()">
-          <span :class="ui.accountName()">{{ account.name }}</span>
-          <span v-if="account.detail" :class="ui.accountDetail()">{{ account.detail }}</span>
-        </span>
-        <icon-hugeicons-arrow-right-01 class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
-      </button>
+      <Tip v-if="account" side="right" :label="account.name" :disabled="!collapsed">
+        <button
+          type="button"
+          :class="ui.account()"
+          data-test-id="shell-account"
+          @click="emit('account')"
+        >
+          <img
+            v-if="account.image"
+            :src="account.image"
+            alt=""
+            :class="ui.avatar({ image: true })"
+          />
+          <span v-else :class="ui.avatar()" aria-hidden="true">{{ account.initials }}</span>
+          <span :class="ui.accountText()">
+            <span :class="ui.accountName()">{{ account.name }}</span>
+            <span v-if="account.detail" :class="ui.accountDetail()">{{ account.detail }}</span>
+          </span>
+          <icon-hugeicons-arrow-right-01 :class="ui.accountArrow()" aria-hidden="true" />
+        </button>
+      </Tip>
     </div>
   </div>
 </template>

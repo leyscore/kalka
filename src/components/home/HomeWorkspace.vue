@@ -7,6 +7,7 @@ import { useI18n } from '@kalka/vue'
 import { useCollabIdentity } from '@/app/collab/identity'
 import { filesListFromPath } from '@/app/home/files-route'
 import { aiHidden } from '@/app/settings/preferences/store'
+import { homeSidebarCollapsed } from '@/app/shell/sidebar/collapsed'
 import { teamPageFromPath } from '@/app/team/route'
 import HomeFiles from '@/components/home/files/HomeFiles.vue'
 import HomePrompt from '@/components/home/prompt/HomePrompt.vue'
@@ -33,7 +34,12 @@ const teamPage = computed(() => teamPageFromPath(route.path))
 </script>
 
 <template>
-  <ShellFrame :label="files.placesLabel" :menu-label="files.openMenu" under-bar>
+  <ShellFrame
+    :label="files.placesLabel"
+    :menu-label="files.openMenu"
+    under-bar
+    :collapsed="homeSidebarCollapsed"
+  >
     <template #sidebar>
       <AppSidebar />
     </template>

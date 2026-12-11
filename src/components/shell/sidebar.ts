@@ -70,6 +70,8 @@ export interface ShellSidebarProps {
   selected?: string
   account?: ShellAccount
   label: string
+  /** Icons only; each place names itself in a tooltip. */
+  collapsed?: boolean
 }
 
 /** Two letters for an avatar: the first and last names' initials, or a single name's first two. */

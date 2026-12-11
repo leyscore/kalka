@@ -9,7 +9,9 @@ export const shellFrame = tv({
   slots: {
     root: 'relative isolate flex min-h-0 flex-1 text-surface',
     frame: 'flex min-h-0 min-w-0 flex-1 gap-3 p-0 md:p-3',
-    aside: 'hidden w-[236px] shrink-0 md:flex',
+    // Collapsing clips the sidebar rather than rearranging it, so the icons stay put as it narrows.
+    aside:
+      'hidden w-[236px] shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex',
     main: 'relative flex min-h-0 min-w-0 flex-1 flex-col',
     phoneBar:
       'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-white md:hidden',
@@ -21,7 +23,9 @@ export const shellFrame = tv({
     /** The desktop app's window controls sit in this strip; the page starts below it. */
     titleBar: { true: { root: 'flex-col', titleBar: 'title-bar block h-11 shrink-0' } },
     /** Under the tab bar the frame keeps the editor's margins, so the sidebar sits as its panels do. */
-    underBar: { true: { frame: 'md:px-2 md:pt-0 md:pb-2' } }
+    underBar: { true: { frame: 'md:px-2 md:pt-0 md:pb-2' } },
+    /** Icons only: the sidebar keeps its places in a narrow strip. */
+    collapsed: { true: { aside: 'w-[60px]' } }
   }
 })
 
@@ -36,24 +40,25 @@ export const shellSidebar = tv({
     workspace: 'flex items-center gap-2.5 rounded-xl p-1.5',
     workspaceMark:
       'flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-[13px] font-semibold text-white',
-    workspaceText: 'flex min-w-0 flex-1 flex-col',
+    workspaceText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
     workspaceName: 'truncate text-sm font-semibold',
     workspaceDetail: 'truncate text-[11px] text-muted',
     nav: 'flex flex-col gap-0.5',
     group:
-      'px-2.5 pt-3 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] text-muted uppercase',
+      'px-2.5 pt-3 pb-1 font-mono text-[10px] font-medium tracking-[0.08em] whitespace-nowrap text-muted uppercase transition-opacity',
     item: 'flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2.5 text-left text-[13px] text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',
     itemIcon: 'size-4 shrink-0',
-    itemLabel: 'min-w-0 flex-1 truncate',
-    itemCount: 'font-mono text-xs opacity-70 tabular-nums',
+    itemLabel: 'min-w-0 flex-1 truncate transition-opacity',
+    itemCount: 'font-mono text-xs opacity-70 tabular-nums transition-opacity',
     footer: 'mt-auto flex flex-col gap-0.5',
     account:
       'flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent p-2 text-left text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
     avatar:
       'flex size-8 shrink-0 items-center justify-center rounded-full bg-[#C2410C] text-[11px] font-semibold text-white',
-    accountText: 'flex min-w-0 flex-1 flex-col',
+    accountText: 'flex min-w-0 flex-1 flex-col whitespace-nowrap transition-opacity',
     accountName: 'truncate text-[13px] font-medium',
-    accountDetail: 'truncate text-[11px] text-muted'
+    accountDetail: 'truncate text-[11px] text-muted',
+    accountArrow: 'size-3.5 shrink-0 opacity-60 transition-opacity'
   },
   variants: {
     /** A picture instead of initials: pixel art stays crisp at any size. */
@@ -61,6 +66,18 @@ export const shellSidebar = tv({
     selected: {
       true: {
         item: 'text-white hover:text-white'
+      }
+    },
+    /** Icons only, on a wide screen: the words fade out while the sidebar narrows over them. */
+    collapsed: {
+      true: {
+        root: 'md:overflow-x-hidden',
+        workspaceText: 'md:opacity-0',
+        group: 'md:opacity-0',
+        itemLabel: 'md:opacity-0',
+        itemCount: 'md:opacity-0',
+        accountText: 'md:opacity-0',
+        accountArrow: 'md:opacity-0'
       }
     }
   }

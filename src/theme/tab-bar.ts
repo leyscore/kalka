@@ -15,7 +15,8 @@ const tabBarTheme = {
     dashboard:
       'no-drag me-1.5 flex h-[30px] shrink-0 cursor-pointer touch-manipulation items-center gap-2 rounded-lg ps-2.5 pe-3 text-[13px] font-medium text-muted transition-colors outline-none select-none hover:bg-tab-active/50 hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus data-active:bg-linear-to-b data-active:from-[#4d7af7] data-active:to-[#2448c4] data-active:text-white data-active:inset-ring data-active:inset-ring-white/15',
     list: 'flex h-full items-center gap-0.5',
-    item: 'no-drag group/tab flex h-[30px] max-w-56 min-w-24 shrink-0 items-center rounded-lg pr-2 transition-colors duration-150',
+    // A new tab grows in beside the others rather than appearing at once.
+    item: 'no-drag group/tab flex h-[30px] max-w-56 min-w-24 shrink-0 items-center rounded-lg pr-2 transition-colors duration-150 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95',
     trigger:
       'flex h-full min-w-0 cursor-pointer touch-manipulation items-center gap-2 pl-3 text-[13px] transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:rounded-md',
     icon: 'size-3.5 shrink-0',

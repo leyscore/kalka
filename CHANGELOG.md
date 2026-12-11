@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Home's sidebar folds to its icons and back, with each place named in a tooltip, and remembers the choice; the Kalka server's console sidebar folds the same way, and its signed-in pages share the app's calm sky and corner radii.
+
 ### Changed
 
 - Open from a URL opens a web page as a browser shows it, after its scripts have built it, the way Kalka Snapshot copies a page: the page loads at 1440 px wide, scrolled through so what loads on sight is there, and its body comes in with the styles the browser computed, its fonts and pictures, and its WebGL canvases as pictures. The desktop app loads the page in a hidden window of its own that shares no cookies or storage with the app; the web app asks its own `/api/capture`, served on the development server and, once deployed, on demo.kalka.design. What covers the page is left out: cookie and consent banners, newsletter and promotion pop-ups with their backdrops, chat widgets and bars pinned to the bottom of the screen, while the site's own header stays and the page scrolls again where a pop-up had locked it. Where the page cannot be loaded that way, it opens from its server's HTML as before.
 - A web page opened from its link keeps its pictures: each image it shows, including one a lazy loader holds back and the sharpest fitting one of a `srcset`, comes with the document, and SVG logos and AVIF photos are drawn as PNG. The web app's page reader now also passes on a page's images.
-- The editor is calmer: in the dark theme a document's panels, page and text are neutral grey, the panels and top bar lose their outlines, the Dashboard tab and the screen switcher turn blue only when they are the one in use so Share is the bar's one blue button, the interface uses fewer type sizes and corner radii, and hovers and small changes share one short motion. Home and Settings keep the night sky without its dot grid and stars, and the sample file's tile is a soft blue gradient.
+- The editor is calmer: a document's panels, page and text are neutral grey in both themes, the panels and top bar lose their outlines, the Dashboard tab and the screen switcher turn blue only when they are the one in use so Share is the bar's one blue button, the interface uses fewer type sizes and corner radii, hovers and small changes share one short motion, new tabs grow in, and the screen switcher's chip slides to the screen on show. Home and Settings keep the night sky without its dot grid and stars, and the sample file's tile is a soft blue gradient.
 - The font issues notice is a small chip in the canvas's corner instead of a yellow bar over the design: it opens to select the affected layers, retry or replace fonts, and closes until another font goes missing.
 
 ### Fixed

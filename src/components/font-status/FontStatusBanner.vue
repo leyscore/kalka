@@ -108,7 +108,10 @@ function replace(issue: Issue) {
       </button>
     </div>
 
-    <div v-if="expanded" class="flex items-center gap-1 border-t border-hairline px-2 py-1.5">
+    <div
+      v-if="expanded"
+      class="flex items-center gap-1 border-t border-hairline px-2 py-1.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
+    >
       <button
         type="button"
         data-test-id="font-status-select"
@@ -128,7 +131,10 @@ function replace(issue: Issue) {
       </button>
     </div>
 
-    <div v-if="expanded" class="grid gap-1 border-t border-hairline px-3 py-2">
+    <div
+      v-if="expanded"
+      class="grid gap-1 border-t border-hairline px-3 py-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1"
+    >
       <div
         v-for="issue in issues"
         :key="`${issue.family}:${issue.style}`"

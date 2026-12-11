@@ -364,12 +364,28 @@
       aside.append(el('div', { class: 'k-bar' }, parts[0], burger),
         el('div', { class: 'k-drawer', id: 'k-drawer', onclick: (event) => { if (event.target.closest('a')) sideMenu(false) } }, parts.slice(1)))
     } else aside.append(...parts)
-    root.replaceChildren(el('div', { class: 'k-app' },
-      aside,
+    // On a wide screen the sidebar folds to its icons, as Home's does in the app; the choice stays.
+    const app = el('div', { class: 'k-app' + (sideCollapsed() ? ' collapsed' : '') })
+    const fold = el('button', { type: 'button', class: 'icon-btn k-fold', onclick: () => setSideCollapsed(app, fold, !app.classList.contains('collapsed')) }, icon('sidebar-left', 18))
+    setSideCollapsed(app, fold, sideCollapsed())
+    aside.append(fold)
+    app.append(aside,
       el('main', { class: 'k-main' },
         el('header', { class: 'k-head' }, el('div', {}, eyebrow ? el('div', { class: 'eyebrow' }, eyebrow) : null, el('h1', {}, title)), actions ? el('div', { class: 'actions' }, actions) : null),
-        body)))
+        body))
+    root.replaceChildren(app)
     window.scrollTo(0, 0)
+  }
+
+  const SIDE_COLLAPSED_KEY = 'kalka:console-sidebar-collapsed'
+  function sideCollapsed() { try { return localStorage.getItem(SIDE_COLLAPSED_KEY) === '1' } catch { return false } }
+  function setSideCollapsed(app, button, collapsed) {
+    app.classList.toggle('collapsed', collapsed)
+    const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+    button.setAttribute('aria-label', label)
+    button.setAttribute('title', label)
+    button.setAttribute('aria-expanded', String(!collapsed))
+    try { localStorage.setItem(SIDE_COLLAPSED_KEY, collapsed ? '1' : '0') } catch {}
   }
 
   /** Opens, closes or toggles the phone menu of the current frame. */
@@ -391,7 +407,7 @@
   function nav(items, active) {
     return el('nav', { class: 'nav', 'aria-label': 'Sections' }, items.map((item) => item.group
       ? el('span', { class: 'group' }, item.group)
-      : el('a', { href: item.href, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon), item.label, item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
+      : el('a', { href: item.href, title: item.label, 'aria-current': item.id === active ? 'page' : null }, icon(item.icon), el('span', { class: 'label-text' }, item.label), item.count != null ? el('span', { class: 'count' }, String(item.count)) : null)))
   }
 
   /** Passwordless sign-in: the email, then the six digits sent to it. */

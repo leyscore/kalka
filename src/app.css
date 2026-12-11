@@ -731,6 +731,21 @@ html:not([data-theme='light'])[data-place='document'] {
   --backdrop-grain: 0;
 }
 
+/* The same neutral document by day: light grey panels without the sky's blue tint. */
+html[data-theme='light'][data-place='document'] {
+  --color-canvas: #e9e9ec;
+  --color-panel: #f7f7f8;
+  --color-panel-secondary: #f0f0f2;
+  --color-panel-selected-muted: #e4e6ee;
+  --color-glass: rgb(250 250 251 / 0.94);
+  --color-float: rgb(252 252 253 / 0.97);
+  --color-label: #26272c;
+  --color-subtle: #393a41;
+  --color-muted: #5c5d66;
+  --color-faint: #6c6d76;
+  --backdrop-grain: 0;
+}
+
 /*
  * Home, Settings and the other pages of the shell sit on the sky, so what floats over them (a
  * dialog, a menu) takes the sky's night blue instead of the editor's neutral glass, and plain white
