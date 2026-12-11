@@ -10,6 +10,8 @@
  *
  * - `render` draws a page file as PNG, JPG or PDF into `output` and answers `written`, or
  *   `too-large` when the image could not be captured in one piece.
+ * - `snapshot` lays a page file out and writes what the browser laid out into `output` as JSON:
+ *   its boxes, the computed styles asked for, their paint order and their lines of text.
  * - `evaluate` runs a script in a page of its own that stays open between requests and answers
  *   with what the script returns. The page is sandboxed, offline and has no Node: it is where
  *   the CLI lays out its layers as DOM and reads back their boxes.
@@ -22,6 +24,7 @@ import { createInterface } from 'node:readline'
 import { app, type BrowserWindow } from 'electron'
 import * as v from 'valibot'
 
+import { snapshotPage } from './handlers/page-snapshot'
 import { hiddenWindow, renderPage } from './handlers/raster'
 
 const ColorSchema = v.object({ r: v.number(), g: v.number(), b: v.number(), a: v.number() })
@@ -45,7 +48,17 @@ const EvaluateSchema = v.object({
   script: v.string()
 })
 
-const RequestSchema = v.variant('type', [RenderSchema, EvaluateSchema])
+const SnapshotSchema = v.object({
+  id: v.number(),
+  type: v.literal('snapshot'),
+  file: v.string(),
+  output: v.string(),
+  width: v.pipe(v.number(), v.minValue(1)),
+  height: v.pipe(v.number(), v.minValue(1)),
+  styles: v.array(v.string())
+})
+
+const RequestSchema = v.variant('type', [RenderSchema, EvaluateSchema, SnapshotSchema])
 
 export type RenderHostRequest = v.InferOutput<typeof RequestSchema>
 
@@ -66,6 +79,13 @@ async function answer(request: RenderHostRequest): Promise<unknown> {
   if (request.type === 'evaluate') {
     const window = await scriptPage()
     return window.webContents.executeJavaScript(request.script)
+  }
+  if (request.type === 'snapshot') {
+    const { output, ...page } = request
+    const snapshot = await snapshotPage(page)
+    if (!snapshot) return 'refused'
+    await writeFile(output, JSON.stringify(snapshot))
+    return 'written'
   }
   const { output, ...page } = request
   const bytes = await renderPage(page)

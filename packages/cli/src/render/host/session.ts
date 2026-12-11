@@ -26,6 +26,14 @@ export type HostRequest =
       quality?: number
       background?: Color
     }
+  | {
+      type: 'snapshot'
+      file: string
+      output: string
+      width: number
+      height: number
+      styles: string[]
+    }
   | { type: 'evaluate'; script: string }
 
 /** Linux draws only with a display; CI gives it one with `xvfb-run`. */
