@@ -205,7 +205,8 @@ export const aiMessageDefaults = {
   perTaskModels: 'Choose a model for each task',
   chatOptions: 'Chat options',
   modelsDescription: 'Configure reusable models and their provider connections.',
-  modelsEmpty: 'No model is connected yet. Connect a coding agent or an API key above, and it shows up here.',
+  modelsEmpty:
+    'No model is connected yet. Connect a coding agent or an API key above, and it shows up here.',
   modelSetUp: 'Set up',
   addModel: 'Add model',
   editModel: 'Edit model',

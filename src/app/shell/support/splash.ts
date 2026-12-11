@@ -29,7 +29,8 @@ export function holdBootSplash(
   upTo = MAXIMUM_HOLD_MS
 ): void {
   const splash = doc.getElementById(SPLASH_ID)
-  if (splash && !('leaving' in splash.dataset)) holds.push({ ready: ready.catch(() => undefined), upTo })
+  if (splash && !('leaving' in splash.dataset))
+    holds.push({ ready: ready.catch(() => undefined), upTo })
 }
 
 /**
