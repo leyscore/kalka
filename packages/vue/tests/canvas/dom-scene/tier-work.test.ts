@@ -107,10 +107,11 @@ describe('artboard idle work in slices', () => {
     // One idle period started four, not one.
     expect(pending.length).toBe(4)
     expect(left).toBe(6)
-    // A finished picture asks for the next slice at once.
+    // A finished picture starts the next slice on the next task, without waiting for the page
+    // to be idle: a page drawing a frame after each picture never is.
     pending.splice(0, 2).forEach((finish) => finish())
-    await Bun.sleep(0)
-    idle.shift()?.()
+    await Bun.sleep(10)
+    expect(idle.length).toBe(0)
     expect(left).toBe(4)
     tiers.destroy()
   })
