@@ -5,7 +5,7 @@ import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'elect
 import appMenuSpec from '../../generated/app-menu.json'
 import menuSpec from '../../generated/menu.json'
 import { emit } from '../ipc'
-import { registersAccelerator } from './menu-accelerator'
+import { registersAccelerator, runsMenuClick } from './menu-accelerator'
 import { routeMenuEvent } from './menu-route'
 import { openEditor } from './pending'
 import { createWindowChecks, windowListGroups } from './window-list'
@@ -127,14 +127,21 @@ function item(entry: Entry): MenuItemConstructorOptions {
     id,
     label: entry.label,
     accelerator: role ? undefined : entry.accelerator,
-    click: () => send(id)
+    click: (_menuItem, _window, event) => {
+      if (runsMenuClick(native.accelerator, event.triggeredByAccelerator)) send(id)
+    }
   }
   if (native.accelerator && !registersAccelerator(native.accelerator, process.platform))
     native.registerAccelerator = false
   if (entry.checkbox) {
     native.type = 'checkbox'
     native.checked = checks.get(frontEditor(), id) ?? true
-    native.click = (menuItem) => {
+    native.click = (menuItem, _window, event) => {
+      // A key typed in a text field flipped the check: put it back, since nothing ran.
+      if (!runsMenuClick(native.accelerator, event.triggeredByAccelerator)) {
+        menuItem.checked = !menuItem.checked
+        return
+      }
       const editor = frontEditor()
       if (editor) checks.set(editor, id, menuItem.checked)
       send(id)

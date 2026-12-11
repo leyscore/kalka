@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { registersAccelerator } from '../src/handlers/menu-accelerator'
+import { registersAccelerator, runsMenuClick } from '../src/handlers/menu-accelerator'
 
 /** Bare keys the editor's menu uses, such as `I` for the eyedropper and Backspace for Delete. */
 const BARE_KEYS = ['I', 'N', 'Backspace', 'Shift+A', 'Shift+0', "Shift+'", '[', ']', 'PageUp']
@@ -19,8 +19,21 @@ describe('menu accelerators', () => {
     }
   })
 
-  test('the Mac keeps every accelerator, since the page sees keys first', () => {
+  test('the Mac shows every accelerator, since it cannot leave one out', () => {
     for (const key of [...BARE_KEYS, ...MODIFIED_KEYS])
       expect(registersAccelerator(key, 'darwin')).toBe(true)
+  })
+
+  test('a bare key the page passed on to the menu is typing, not a command', () => {
+    for (const key of BARE_KEYS) expect(runsMenuClick(key, true)).toBe(false)
+  })
+
+  test('a click, or a key with Ctrl, Alt or Cmd, still runs the item', () => {
+    for (const key of BARE_KEYS) {
+      expect(runsMenuClick(key, false)).toBe(true)
+      expect(runsMenuClick(key, undefined)).toBe(true)
+    }
+    for (const key of MODIFIED_KEYS) expect(runsMenuClick(key, true)).toBe(true)
+    expect(runsMenuClick(undefined, true)).toBe(true)
   })
 })
