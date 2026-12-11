@@ -416,8 +416,17 @@ export function useAppMenu() {
     }
 
     if (entry.command) {
+      const item = commandMenuItem(entry.command, appMenuShortcutLabel(entry.id))
       return {
-        ...commandMenuItem(entry.command, appMenuShortcutLabel(entry.id)),
+        id: item.id,
+        label: item.label,
+        shortcut: item.shortcut,
+        action: item.action,
+        // Read when the item is shown, not when the menu is built: whether a command applies
+        // can mean walking every selected layer, which a change of selection must not pay for.
+        get disabled() {
+          return item.disabled
+        },
         menuId: entry.id,
         palette: resolvePalette(entry),
         paletteShortcut: entry.shortcut
@@ -478,7 +487,9 @@ export function useAppMenu() {
         : undefined,
       description: entry.palette?.description,
       keywords: entry.palette?.keywords,
-      disabled: entry.disabled,
+      get disabled() {
+        return entry.disabled
+      },
       onSelect:
         entry.action ??
         (entry.onCheckedChange ? () => entry.onCheckedChange?.(!entry.checked) : undefined)
