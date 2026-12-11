@@ -53,8 +53,15 @@ test.each(['first-page', 'none'] as const)(
       expect((await next('page-manifest')).type).toBe('page-manifest')
       const opened = await next('graph')
       if (opened.type !== 'graph' || !opened.graph) throw new Error('Missing worker graph')
-      const { deserializeSceneGraph } = await import('#core/kiwi/fig/parse/transfer')
-      const received = deserializeSceneGraph(opened.graph)
+      const { createNodeReader, deserializeSceneGraph } =
+        await import('#core/kiwi/fig/parse/transfer')
+      // The layers came ahead of the graph, in parts.
+      const layers = createNodeReader()
+      for (const message of messages.splice(0))
+        if (message.type === 'graph-nodes') layers.read(message.nodes)
+        else messages.push(message)
+      expect(opened.graph.nodes).toHaveLength(0)
+      const received = deserializeSceneGraph(opened.graph, layers)
       // The document's Inter comes across with it.
       expect(received.interVersion).toBe('3.19')
       expect(received.getChildren(received.getPages()[0].id)).toHaveLength(

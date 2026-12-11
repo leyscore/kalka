@@ -213,13 +213,34 @@ function normalizeImportedNode(node: SceneNode): SceneNode {
   return node
 }
 
-export function deserializeSceneGraph(data: SerializedSceneGraph): SceneGraph {
+/** Layers sent in one message: a few milliseconds to read on the receiving thread. */
+export const SERIALIZED_NODE_CHUNK = 1500
+
+/**
+ * Reads serialized layers as they arrive in parts, in their order, so a large document is not
+ * read in one stretch that holds the receiving thread for most of a second.
+ */
+export function createNodeReader() {
+  const templates = new Map<NodeType, NodeTemplate>()
+  const nodes = new Map<string, SceneNode>()
+  return {
+    nodes,
+    read(entries: SerializedSceneGraph['nodes']): void {
+      for (const entry of entries)
+        nodes.set(entry[0], normalizeImportedNode(deserializeNode(entry, templates)))
+    }
+  }
+}
+
+/** The graph of `data`; `earlier` holds the layers that came ahead of it in parts. */
+export function deserializeSceneGraph(
+  data: SerializedSceneGraph,
+  earlier = createNodeReader()
+): SceneGraph {
   const graph = new SceneGraph()
   graph.rootId = data.rootId
-  const templates = new Map<NodeType, NodeTemplate>()
-  graph.nodes = new Map(
-    data.nodes.map((entry) => [entry[0], normalizeImportedNode(deserializeNode(entry, templates))])
-  )
+  earlier.read(data.nodes)
+  graph.nodes = earlier.nodes
   graph.images = new Map(data.images)
   graph.variables = new Map(data.variables)
   graph.variableCollections = new Map(data.variableCollections)

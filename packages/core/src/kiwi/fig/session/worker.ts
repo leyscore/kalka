@@ -1,4 +1,8 @@
-import { serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
+import {
+  SERIALIZED_NODE_CHUNK,
+  serializeSceneGraph,
+  type SerializedSceneGraph
+} from '#core/kiwi/fig/parse/transfer'
 import { createFigArchiveOperations } from '#core/kiwi/fig/session/archive'
 import type {
   FigSessionOpenRequest,
@@ -101,6 +105,32 @@ function handleRequest(request: FigSessionRequest): void {
   }
 }
 
+type GraphMessage = Extract<FigSessionResponse, { type: 'graph' }>
+
+/** The wait between two parts of the layers, which lets the receiving thread draw a frame. */
+const NODE_PART_GAP_MS = 8
+
+/**
+ * Sends the graph with its layers ahead of it, in parts. One message with all of them took the
+ * receiving thread most of a second to read on a large document, with the app frozen meanwhile.
+ */
+async function sendGraph(
+  serialized: SerializedSceneGraph,
+  checkpoint: GraphMessage['checkpoint'],
+  archiveInfo: GraphMessage['archiveInfo']
+): Promise<void> {
+  for (let start = 0; start < serialized.nodes.length; start += SERIALIZED_NODE_CHUNK) {
+    respond({
+      type: 'graph-nodes',
+      nodes: serialized.nodes.slice(start, start + SERIALIZED_NODE_CHUNK)
+    })
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, NODE_PART_GAP_MS)
+    })
+  }
+  respond({ type: 'graph', graph: { ...serialized, nodes: [] }, checkpoint, archiveInfo })
+}
+
 self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
   const request = event.data
   port = request.port
@@ -117,12 +147,11 @@ self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
       request.options?.populate === 'first-page' || request.options?.populate === 'none'
         ? opened
         : undefined
-    respond({
-      type: 'graph',
-      graph: serializeSceneGraph(opened.graph),
-      checkpoint: opened.checkpoint(),
-      archiveInfo
-    })
+    sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo).catch(
+      (error: unknown) => {
+        respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
+      }
+    )
   } catch (error) {
     respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
   }
