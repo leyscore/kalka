@@ -9,6 +9,9 @@
 ### Performance
 
 - An agent's or MCP client's edit costs what it writes, not the size of the page: `write_html` of a 1,333-layer screen into a document of 100,000 layers takes 0.2 s instead of 1.5 s, and building 77 such screens takes 25 s instead of 100 s (Mac mini M4). Undo records only the artboards an edit touches, the layers panel lists only those again, fonts are checked for what was written, and HTML becomes layers without the copies it made on the way.
+### Fixed
+
+- On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 
 ## 0.2.0-rc.4 — 2026-12-11
 
