@@ -1,6 +1,6 @@
 import type { BrowserFontFace } from '@kalka/core/text'
 import { ARTBOARD_SANDBOX, artboardSrcdoc } from '@kalka/dom-css/export'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { isBreakpointArtboard, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { getNodeWorldBounds } from '@kalka/scene-graph/coordinate'
 import {
   computeDescendantVisualBounds,
@@ -49,6 +49,17 @@ export function artboardOrigin(graph: SceneGraph, node: SceneNode): Vector {
 }
 
 /**
+ * Whether an artboard shows only what lies inside it: a frame that clips its content, or a
+ * breakpoint, which is a viewport as wide as the screen it stands for. What overflows a
+ * breakpoint would scroll in a browser; drawn, it would cover the artboard laid beside it.
+ */
+function clipsArtboard(graph: SceneGraph, node: SceneNode): boolean {
+  return (
+    CLIPPING_TYPES.has(node.type) && (node.clipsContent || isBreakpointArtboard(graph, node))
+  )
+}
+
+/**
  * What a top-level layer draws outside its box: strokes centred on or outside the edge,
  * arrowheads, shadows and blurs, and the children of a layer that does not clip them. A frame
  * that clips is measured alone, without walking what it holds.
@@ -56,10 +67,9 @@ export function artboardOrigin(graph: SceneGraph, node: SceneNode): Vector {
 export function artboardInk(graph: SceneGraph, node: SceneNode): ArtboardInk {
   const origin = artboardOrigin(graph, node)
   const position = (id: string) => (id === node.id ? origin : graph.getAbsolutePosition(id))
-  const drawn =
-    CLIPPING_TYPES.has(node.type) && node.clipsContent
-      ? nodeVisualBounds(node, position)
-      : computeDescendantVisualBounds([node.id], (id) => graph.getNode(id), position)
+  const drawn = clipsArtboard(graph, node)
+    ? nodeVisualBounds(node, position)
+    : computeDescendantVisualBounds([node.id], (id) => graph.getNode(id), position)
   // Visual bounds turn every layer about its center; a line turns about where it starts.
   const box = getNodeWorldBounds({ ...node, ...origin })
   const effects = effectOverflow(node.effects)

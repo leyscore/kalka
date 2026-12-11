@@ -1,5 +1,6 @@
 import {
   createBreakpoint,
+  fitBreakpoint,
   responsiveOverrides,
   responsiveParent,
   type SceneNode
@@ -16,7 +17,10 @@ export const BREAKPOINT_PRESETS = [
 
 export type BreakpointPreset = (typeof BREAKPOINT_PRESETS)[number]
 
-/** Adds a breakpoint to a primary artboard as one undo step, selects it and brings it into view. */
+/**
+ * Adds a breakpoint to a primary artboard, fitted to its width, as one undo step; selects it and
+ * brings it into view.
+ */
 export async function addBreakpoint(
   store: EditorStore,
   primaryId: string,
@@ -28,6 +32,7 @@ export async function addBreakpoint(
   let created: SceneNode | undefined
   await executeWithDocumentUndo(store, pageId, 'Add breakpoint', async () => {
     created = createBreakpoint(store.graph, primaryId, width, name)
+    if (created) fitBreakpoint(store.graph, created.id)
     store.runLayoutForNode(pageId)
   })
   if (created) {

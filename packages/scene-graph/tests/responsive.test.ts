@@ -4,6 +4,7 @@ import {
   breakpointsOf,
   counterpartIn,
   createBreakpoint,
+  fitBreakpoint,
   propagateResponsiveChange,
   reconcileBreakpoints,
   resetResponsiveOverrides,
@@ -118,4 +119,154 @@ describe('breakpoints', () => {
     const note = graph.getChildren(phone.id).find((node) => node.name === 'Note')
     expect(note?.responsiveSource).toBe(graph.getChildren(desktop.id)[2]?.id)
   })
+})
+
+describe('fitting a breakpoint to its width', () => {
+  function landing() {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const desktop = graph.createNode('FRAME', pageId, {
+      name: 'Desktop',
+      width: 1440,
+      height: 1200,
+      layoutMode: 'VERTICAL',
+      itemSpacing: 56,
+      paddingTop: 72,
+      paddingRight: 96,
+      paddingBottom: 96,
+      paddingLeft: 96
+    })
+    const title = graph.createNode('TEXT', desktop.id, {
+      name: 'Title',
+      text: 'Learn by doing',
+      fontSize: 92,
+      lineHeight: 87.4,
+      lineHeightUnit: 'PIXELS',
+      width: 598,
+      textAutoResize: 'WIDTH_AND_HEIGHT'
+    })
+    const strip = graph.createNode('FRAME', desktop.id, {
+      name: 'Strip',
+      width: 1248,
+      height: 72,
+      layoutMode: 'HORIZONTAL'
+    })
+    const row = graph.createNode('FRAME', desktop.id, {
+      name: 'Cards',
+      width: 1248,
+      height: 476,
+      layoutMode: 'HORIZONTAL',
+      itemSpacing: 24
+    })
+    const cards = [1, 2, 3].map((index) =>
+      graph.createNode('FRAME', row.id, { name: `Card ${index}`, width: 400, height: 440 })
+    )
+    return { graph, desktop, title, strip, row, cards }
+  }
+
+  function fitted(width: number, name: string) {
+    const document = landing()
+    const tablet = createBreakpoint(document.graph, document.desktop.id, 810, 'Tablet')
+    if (tablet) fitBreakpoint(document.graph, tablet.id)
+    const artboard =
+      width === 810 ? tablet : createBreakpoint(document.graph, document.desktop.id, width, name)
+    if (!artboard) throw new Error('No breakpoint')
+    if (artboard !== tablet) fitBreakpoint(document.graph, artboard.id)
+    const copy = (node: SceneNode) => {
+      const found = counterpartIn(document.graph, node, artboard)
+      if (!found) throw new Error(`No copy of ${node.name}`)
+      return found
+    }
+    return { ...document, artboard, copy }
+  }
+
+  test('a tablet shrinks the padding and headings and lays the cards in two columns', () => {
+    const { graph, artboard, title, strip, row, cards, copy } = fitted(810, 'Tablet')
+    expect([artboard.paddingTop, artboard.paddingLeft]).toEqual([41, 54])
+    expect(copy(title).fontSize).toBe(69)
+    expect(copy(title).lineHeight).toBeCloseTo(65.55)
+    // Wider than the column, the strip fills it.
+    expect(copy(strip).layoutAlignSelf).toBe('STRETCH')
+    expect(copy(row)).toMatchObject({
+      layoutAlignSelf: 'STRETCH',
+      layoutWrap: 'WRAP',
+      counterAxisSpacing: 24,
+      counterAxisSizing: 'HUG'
+    })
+    // 702 px across: two columns of 339 px and the gap.
+    expect(cards.map((card) => [copy(card).layoutGrow, copy(card).minWidth])).toEqual([
+      [1, 339],
+      [1, 339],
+      [1, 339]
+    ])
+    expect(responsiveOverrides(graph, copy(row))).toContain('layoutWrap')
+  })
+
+  test('a phone stacks the cards and wraps a heading too wide for it', () => {
+    const { artboard, title, cards, copy } = fitted(390, 'Phone')
+    expect([artboard.paddingTop, artboard.paddingLeft]).toEqual([20, 26])
+    expect(copy(title).fontSize).toBe(48)
+    expect(copy(cards[0]).minWidth).toBe(338)
+  })
+
+  test('a design that already fits is left to follow the wider one', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const desktop = graph.createNode('FRAME', pageId, {
+      width: 1440,
+      height: 900,
+      layoutMode: 'VERTICAL'
+    })
+    const text = graph.createNode('TEXT', desktop.id, { text: 'Hi', fontSize: 16, width: 20 })
+    const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+    if (!tablet) throw new Error('No breakpoint')
+    fitBreakpoint(graph, tablet.id)
+    const copy = counterpartIn(graph, text, tablet)
+    expect(copy && responsiveOverrides(graph, copy)).toEqual([])
+  })
+
+  const fill = { type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true } as const
+
+  test('a scene placed freely keeps its layers where they are', () => {
+    const { graph, desktop } = landing()
+    const scene = graph.createNode('FRAME', desktop.id, { width: 600, height: 240, fills: [fill] })
+    const word = graph.createNode('TEXT', scene.id, { text: 'Big', fontSize: 92, x: 400 })
+    const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+    if (!tablet) throw new Error('No breakpoint')
+    fitBreakpoint(graph, tablet.id)
+    const copy = counterpartIn(graph, word, tablet)
+    expect(copy && [copy.fontSize, copy.x]).toEqual([92, 400])
+  })
+
+  test('a lockup scales as a whole with the heading it frames', () => {
+    const { graph, desktop } = landing()
+    const lockup = graph.createNode('FRAME', desktop.id, { width: 268, height: 92 })
+    const word = graph.createNode('TEXT', lockup.id, { text: 'doing.', fontSize: 92, x: 8 })
+    const handle = graph.createNode('FRAME', lockup.id, { width: 14, height: 14, x: 256, y: 80 })
+    const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+    if (!tablet) throw new Error('No breakpoint')
+    fitBreakpoint(graph, tablet.id)
+    const copy = (node: SceneNode) => counterpartIn(graph, node, tablet)
+    expect(copy(word)?.fontSize).toBe(69)
+    expect(copy(lockup)?.width).toBe(201)
+    expect([copy(handle)?.x, copy(handle)?.y, copy(handle)?.width]).toEqual([192, 60, 10.5])
+  })
+})
+
+test('a breakpoint takes no click outside its box, as a viewport shows nothing past its width', () => {
+  const graph = new SceneGraph()
+  const pageId = graph.getPages()[0].id
+  const desktop = graph.createNode('FRAME', pageId, { width: 1440, height: 400 })
+  graph.createNode('RECTANGLE', desktop.id, {
+    name: 'Wide',
+    width: 1300,
+    height: 100,
+    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+  })
+  const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+  if (!tablet) throw new Error('No breakpoint')
+  expect(graph.hitTest(tablet.x + 1000, tablet.y + 50, tablet.id)).toBeNull()
+  expect(graph.hitTest(tablet.x + 500, tablet.y + 50, tablet.id)?.name).toBe('Wide')
+  // The primary does not clip, as before.
+  expect(graph.hitTest(desktop.x + 1300 - 1, 50, desktop.id)?.name).toBe('Wide')
 })

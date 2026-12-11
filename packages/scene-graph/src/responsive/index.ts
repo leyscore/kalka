@@ -1,10 +1,10 @@
 import { isEqual, uniq } from 'es-toolkit'
 
-import type { SceneGraph } from './index'
-import { INSTANCE_SYNC_FIELDS } from './instances/fields'
-import { layoutSizingInParent } from './layout-sizing'
-import type { Vector } from './primitives'
-import type { SceneNode } from './types'
+import type { SceneGraph } from '../index'
+import { INSTANCE_SYNC_FIELDS } from '../instances/fields'
+import { layoutSizingInParent } from '../layout-sizing'
+import type { Vector } from '../primitives'
+import type { SceneNode } from '../types'
 
 /**
  * Breakpoints: one page design shown at several widths. A top-level frame is the primary
@@ -71,6 +71,14 @@ function topLevel(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
 function isArtboard(graph: SceneGraph, node: SceneNode): boolean {
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   return parent?.type === 'CANVAS'
+}
+
+/**
+ * Whether a layer is a breakpoint's artboard: a viewport as wide as the screen it stands for,
+ * which shows only what lies inside it, as a browser scrolls what overflows.
+ */
+export function isBreakpointArtboard(graph: SceneGraph, node: SceneNode): boolean {
+  return node.responsiveSource !== null && isArtboard(graph, node)
 }
 
 /** The breakpoint artboards of a primary artboard, widest first. */

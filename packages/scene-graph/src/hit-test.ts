@@ -1,6 +1,7 @@
 import type { SceneGraph, SceneNode, NodeType } from './'
 import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
+import { isBreakpointArtboard } from './responsive'
 import { childIdsTopFirst } from './stacking'
 
 const CONTAINER_TYPES = new Set<NodeType>([
@@ -130,6 +131,11 @@ function hitTestTransparentContainer(
   return null
 }
 
+/** Whether a layer shows only what lies inside it: a clipping frame, or a breakpoint. */
+function clipsChildren(graph: SceneGraph, node: SceneNode): boolean {
+  return node.clipsContent || isBreakpointArtboard(graph, node)
+}
+
 /**
  * The topmost layer under the point among a container's children. `pad`, in canvas units, grows
  * each leaf layer's box, as Figma takes a click a few screen pixels outside a shape. With
@@ -149,9 +155,8 @@ function hitTestChildren(
   const parent = graph.nodes.get(parentId)
   if (!parent) return null
 
-  if (parent.clipsContent) {
-    if (!containsPoint(px, py, parent, graph, transformCache)) return null
-  }
+  if (clipsChildren(graph, parent) && !containsPoint(px, py, parent, graph, transformCache))
+    return null
 
   for (const childId of childIdsTopFirst(parent)) {
     const child = graph.nodes.get(childId)
@@ -394,7 +399,7 @@ function dropTargetIn(
   // A clipped-away part of a child is not under the cursor.
   if (
     parent.type !== 'CANVAS' &&
-    parent.clipsContent &&
+    clipsChildren(graph, parent) &&
     !containsPoint(px, py, parent, graph, transformCache)
   )
     return null

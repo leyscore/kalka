@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph, type Stroke } from '@kalka/scene-graph'
+import { createBreakpoint, SceneGraph, type Stroke } from '@kalka/scene-graph'
 
 import { artboardInk, artboardOrigin } from '#vue/canvas/dom-scene/frame'
 
@@ -95,5 +95,14 @@ describe('artboard ink', () => {
 
     graph.updateNode(frame.id, { clipsContent: false })
     expect(artboardInk(graph, graph.getNode(frame.id) ?? frame).right).toBe(80)
+  })
+
+  test('a breakpoint shows nothing past its width, so what overflows it never covers its neighbour', () => {
+    const { graph, pageId } = graphWithPage()
+    const desktop = graph.createNode('FRAME', pageId, { width: 1440, height: 400 })
+    graph.createNode('RECTANGLE', desktop.id, { width: 1300, height: 100 })
+    const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+    if (!tablet) throw new Error('No breakpoint')
+    expect(artboardInk(graph, tablet)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
   })
 })
