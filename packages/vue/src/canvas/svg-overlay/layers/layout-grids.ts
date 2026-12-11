@@ -24,13 +24,15 @@ function findGridFrames(graph: SceneGraph, pageId: string): Set<string> {
 
 /**
  * The page's frames with layout grids, found by walking the page once and again only after an
- * edit that adds, removes, hides or moves a layer, or gives a layer grids or takes them away.
+ * edit that removes, hides or moves a layer, adds one with grids, or gives a layer grids or takes
+ * them away.
  */
 export function createGridFrames(): PageIndex<Set<string>> {
   return new PageIndex({
     build: findGridFrames,
     affects: (change, ids, graph) => {
-      if (change.kind === 'structure') return true
+      // A layer is added without children, so it changes the frames found only by its own grids.
+      if (change.kind === 'structure') return !change.created || hasLayoutGrids(change.created)
       const keys = Object.keys(change.changes)
       if (keys.some((key) => WALK_FIELDS.has(key))) return true
       if (!keys.some((key) => GRID_FIELDS.has(key))) return false

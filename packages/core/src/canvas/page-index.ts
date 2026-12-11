@@ -2,7 +2,8 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 /** One graph edit, as a page index decides whether it is still valid. */
 export type PageIndexChange =
-  | { kind: 'structure' }
+  /** A layer was added, removed or moved; `created` is the layer when it was added. */
+  | { kind: 'structure'; created?: SceneNode }
   | { kind: 'updated'; id: string; changes: Partial<SceneNode> }
 
 export interface PageIndexOptions<T> {
@@ -57,7 +58,7 @@ export class PageIndex<T> {
     }
     const structure = () => change({ kind: 'structure' })
     this.unsubscribe = graph.onNodeEvents({
-      created: structure,
+      created: (node) => change({ kind: 'structure', created: node }),
       deleted: structure,
       reparented: structure,
       reordered: structure,

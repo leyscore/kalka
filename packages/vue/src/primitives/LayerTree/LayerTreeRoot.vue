@@ -12,7 +12,7 @@ import type {
   LayerTreeVirtualizer
 } from '#vue/primitives/LayerTree/context'
 import {
-  buildLayerTreeModel,
+  createLayerTreeIndex,
   layerSelectionForTarget,
   patchLayerNode,
   visibleLayerRows
@@ -56,14 +56,27 @@ const { draggingId, instruction, instructionTargetId, setupItem } = useLayerDrag
 let rebuildPending = false
 let rebuildToken = 0
 
+let index = createLayerTreeIndex(editor.graph, editor.state.currentPageId)
+
+/** Lists again the top-level layers an edit touched; the rest of the page keeps its rows. */
 function rebuildTree() {
   rebuildPending = false
   rebuildToken++
-  const model = buildLayerTreeModel(editor.graph, editor.state.currentPageId)
-  items.value = model.items
-  nodesById = model.byId
+  items.value = index.items()
+  nodesById = index.byId
   expanded.value = expanded.value.filter((id) => nodesById.has(id))
   treeVersion.value++
+}
+
+/** Lists the whole page again: another page, or another document. */
+function resetTree() {
+  index = createLayerTreeIndex(editor.graph, editor.state.currentPageId)
+  rebuildTree()
+}
+
+function touchTree(...ids: (string | null | undefined)[]) {
+  for (const id of ids) index.touch(id)
+  scheduleTreeRebuild()
 }
 
 function scheduleTreeRebuild() {
@@ -83,11 +96,14 @@ const PATCHABLE_NODE_KEYS = new Set<keyof SceneNode>([
   'type',
   'layoutMode',
   'visible',
-  'locked'
+  'locked',
+  'pluginData',
+  'componentPropertyReferences'
 ])
 
 function patchTreeNode(id: string, changes: Partial<SceneNode>) {
-  if ('childIds' in changes || 'parentId' in changes) {
+  if ('childIds' in changes || 'parentId' in changes || 'internalOnly' in changes) {
+    index.touch(id)
     rebuildTree()
     return
   }
@@ -140,12 +156,14 @@ function onSelectionChanged(ids: string[]) {
 }
 
 const unsubscribe = [
-  editor.onEditorEvent('graph:replaced', rebuildTree),
-  editor.onEditorEvent('page:changed', rebuildTree),
-  editor.onEditorEvent('node:created', scheduleTreeRebuild),
-  editor.onEditorEvent('node:deleted', scheduleTreeRebuild),
-  editor.onEditorEvent('node:reparented', scheduleTreeRebuild),
-  editor.onEditorEvent('node:reordered', scheduleTreeRebuild),
+  editor.onEditorEvent('graph:replaced', resetTree),
+  editor.onEditorEvent('page:changed', resetTree),
+  editor.onEditorEvent('node:created', (node) => touchTree(node.parentId)),
+  editor.onEditorEvent('node:deleted', (_id, parentId) => touchTree(parentId)),
+  editor.onEditorEvent('node:reparented', (id, from, to) => touchTree(id, from, to)),
+  editor.onEditorEvent('node:reordered', (id, parentId, _index, from) =>
+    touchTree(id, parentId, from)
+  ),
   editor.onEditorEvent('node:updated', patchTreeNode),
   editor.onEditorEvent('selection:changed', onSelectionChanged),
   // Figma's Collapse layers folds every layer, the selected ones too.
