@@ -30,6 +30,7 @@ import {
   readThroughPageReader,
   webPageFileName
 } from '@/app/document/io/web/page'
+import { offerDocumentPreview } from '@/app/document/preview'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { rememberRecentFile } from '@/app/recent-files'
@@ -265,10 +266,13 @@ export async function openFileFromPath(path: string) {
   if (!isTauri()) return
   const { stat } = await import('@tauri-apps/plugin-fs')
   // A recent document can be a Kalka folder as well as a file.
-  if ((await stat(path)).isDirectory) {
+  const info = await stat(path)
+  if (info.isDirectory) {
     await openFolderFromPath(path)
     return
   }
+  // What the document showed last time stands on screen while the file is read and decoded.
+  offerDocumentPreview({ path, size: info.size, modifiedAt: info.mtime?.getTime() ?? 0 })
   const file = await readTauriDesignFile(path)
   await openFileInNewTab(file, undefined, path)
   rememberRecentFile(path)

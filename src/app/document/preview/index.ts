@@ -1,0 +1,151 @@
+import { shallowRef, type ShallowRef } from 'vue'
+
+import { computeBounds } from '@kalka/scene-graph/geometry'
+import type { Rect } from '@kalka/scene-graph/primitives'
+import type { ArtboardOverview } from '@kalka/vue'
+
+import type { EditorStore } from '@/app/editor/active-store'
+import { canvasOverview, canvasPictured } from '@/app/presence/canvas-scene'
+import {
+  keepDocumentPreview,
+  readDocumentPreview,
+  type DocumentFileIdentity,
+  type DocumentPreview
+} from '@/app/storage/document-previews'
+
+/** Pixels a kept preview holds at most: about a large screen's worth. */
+const PREVIEW_MAX_PIXELS = 6_000_000
+/** How long a shown preview waits for the canvas to draw every artboard before it goes anyway. */
+const PICTURED_TIMEOUT_MS = 10_000
+/** How long an open document is watched for a first view worth keeping. */
+const KEEP_TIMEOUT_MS = 180_000
+const POLL_MS = 50
+
+/** A preview on screen: its picture as a URL an image element draws. */
+export interface ShownDocumentPreview {
+  url: string
+  fit: Rect
+  bounds: Rect
+}
+
+interface OfferedPreview {
+  file: DocumentFileIdentity
+  preview: Promise<DocumentPreview | null>
+}
+
+/** Previews being read for files about to open, by path. */
+const offered = new Map<string, OfferedPreview>()
+const shown = new WeakMap<EditorStore, ShallowRef<ShownDocumentPreview | null>>()
+
+/** The preview a document's canvas shows in place of its artboards, while there is one. */
+export function documentPreviewOf(store: EditorStore): ShallowRef<ShownDocumentPreview | null> {
+  let preview = shown.get(store)
+  if (!preview) {
+    preview = shallowRef<ShownDocumentPreview | null>(null)
+    shown.set(store, preview)
+  }
+  return preview
+}
+
+/**
+ * Starts reading the preview kept of a file, before the file itself is read: what the document
+ * showed the last time stands on screen while it is decoded again.
+ */
+export function offerDocumentPreview(file: DocumentFileIdentity): void {
+  offered.set(file.path, { file, preview: readDocumentPreview(file) })
+}
+
+/** Shows the preview offered for `path` on the canvas of the document opening it. */
+export async function showOfferedPreview(
+  store: EditorStore,
+  path: string | undefined
+): Promise<void> {
+  if (!path) return
+  const preview = await offered.get(path)?.preview
+  // Gone when the document finished opening first.
+  if (!preview || !offered.has(path)) return
+  documentPreviewOf(store).value = {
+    url: URL.createObjectURL(preview.image),
+    fit: preview.fit,
+    bounds: preview.bounds
+  }
+}
+
+/** Lets a document's preview go: its canvas shows the artboards themselves. */
+export function dismissDocumentPreview(store: EditorStore): void {
+  const preview = documentPreviewOf(store)
+  if (!preview.value) return
+  // The image element fades out with the URL it drew; revoked once it has.
+  const { url } = preview.value
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  preview.value = null
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+async function until(test: () => boolean, timeout: number): Promise<boolean> {
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    if (test()) return true
+    await wait(POLL_MS)
+  }
+  return false
+}
+
+/** The first picture of the page's artboards the canvas can give, while the page stays shown. */
+async function firstOverview(store: EditorStore, pageId: string): Promise<ArtboardOverview | null> {
+  const end = Date.now() + KEEP_TIMEOUT_MS
+  while (Date.now() < end && store.state.currentPageId === pageId) {
+    const overview = canvasOverview(store, PREVIEW_MAX_PIXELS)
+    if (overview) return overview
+    await wait(POLL_MS * 10)
+  }
+  return null
+}
+
+/**
+ * Once a file is open: its preview goes when the canvas has drawn every artboard, so no empty
+ * box shows in between, and a file opened without one has its first view kept for next time.
+ */
+export async function settleDocumentPreview(
+  store: EditorStore,
+  path: string | undefined
+): Promise<void> {
+  if (!path) return
+  const entry = offered.get(path)
+  offered.delete(path)
+  const kept = entry ? await entry.preview : null
+  const pageId = store.state.currentPageId
+  try {
+    await until(() => canvasPictured(store) === true, PICTURED_TIMEOUT_MS)
+  } finally {
+    dismissDocumentPreview(store)
+  }
+  if (!entry || kept) return
+  const picture = await firstOverview(store, pageId)
+  // An edited page no longer shows the file.
+  if (!picture || store.undo.canUndo) return
+  const nodes = store.graph.getChildren(pageId)
+  if (nodes.length === 0) return
+  const image = await picture.canvas.convertToBlob({ type: 'image/webp', quality: 0.9 })
+  await keepDocumentPreview(entry.file, {
+    fit: computeBounds(nodes),
+    bounds: picture.bounds,
+    image
+  })
+}
+
+/** Forgets a preview offered for a file whose opening ended without settling it. */
+export function forgetOfferedPreview(path: string | undefined): void {
+  if (path) offered.delete(path)
+}
+
+/** A file that failed to open leaves nothing on screen. */
+export function abandonDocumentPreview(store: EditorStore, path: string | undefined): void {
+  forgetOfferedPreview(path)
+  dismissDocumentPreview(store)
+}

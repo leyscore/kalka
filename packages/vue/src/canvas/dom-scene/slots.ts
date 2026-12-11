@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { composeOverview, type ArtboardOverview } from './overview'
 import {
   jobRank,
   pictureJob,
@@ -206,6 +207,21 @@ export class ArtboardSlots {
       slot.replaced = replaced
       slot.applyVisibility()
     }
+  }
+
+  /** Whether every artboard is drawn: by its document, or a picture of what it draws now. */
+  get pictured(): boolean {
+    if (this.slots.size === 0) return false
+    for (const slot of this.slots.values()) {
+      if (slot.ready || slot.snapshot?.version === slot.version) continue
+      if (slot.thumbnail?.content !== slot.content) return false
+    }
+    return true
+  }
+
+  /** One picture of every artboard from its thumbnail; null until each has a current one. */
+  overview(maxPixels: number): ArtboardOverview | null {
+    return composeOverview(this.slots.values(), maxPixels)
   }
 
   /** The tier the view asks for; something reading or editing its DOM keeps it live. */

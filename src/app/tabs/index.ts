@@ -18,6 +18,12 @@ import {
 } from '@/app/document/io/imported-document'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import {
+  abandonDocumentPreview,
+  forgetOfferedPreview,
+  settleDocumentPreview,
+  showOfferedPreview
+} from '@/app/document/preview'
+import {
   getRecoveryStore,
   type RecoverySnapshot,
   type RecoverySnapshotMeta
@@ -490,6 +496,7 @@ export async function openFileInNewTab(
   }
 
   const { completion, pendingOpen, store, created, load } = decision
+  void showOfferedPreview(store, path)
   let succeeded = false
   try {
     if (isClaudeDesignFile(file)) {
@@ -542,9 +549,13 @@ export async function openFileInNewTab(
         console.warn('[Recent files] Failed to cache the Cover thumbnail', error)
       })
     }
+    void settleDocumentPreview(store, path).catch((error) => {
+      console.warn('[Document preview] Failed to keep the first view', error)
+    })
     completion.resolve(undefined)
     succeeded = true
   } catch (error) {
+    abandonDocumentPreview(store, path)
     failPreparation(load, 'decode-failed', error)
     completion.reject(error)
     if (created) {
@@ -554,6 +565,7 @@ export async function openFileInNewTab(
     throw error
   } finally {
     if (succeeded) load.complete()
+    forgetOfferedPreview(path)
     fileOpenCoordinator.remove(pendingOpen)
   }
 }

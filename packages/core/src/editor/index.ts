@@ -13,6 +13,7 @@ export {
   pickEditorViewState
 } from './state/view'
 export { createDefaultEditorState, createEditor } from './create'
+export { fitViewport } from './viewport'
 export { executeAtomicTool } from './history/atomic-tool'
 export type { MoveOriginal } from './undo'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
