@@ -65,7 +65,7 @@ export const shellSidebar = tv({
     image: { true: { avatar: 'bg-transparent object-cover [image-rendering:pixelated]' } },
     selected: {
       true: {
-        item: 'text-white hover:text-white'
+        item: 'text-surface hover:text-surface'
       }
     },
     /** Icons only, on a wide screen: the words fade out while the sidebar narrows over them. */

@@ -6,7 +6,7 @@ import { tv } from 'tailwind-variants'
  */
 export const themePicker = tv({
   slots: {
-    root: 'grid grid-cols-3 gap-3 p-4 sm:max-w-[520px]',
+    root: 'grid grid-cols-3 gap-4 p-4',
     option:
       'group flex cursor-pointer flex-col gap-2 rounded-xl border-0 bg-transparent p-0 text-left outline-none',
     window:

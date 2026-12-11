@@ -79,7 +79,7 @@ useGlide(nav, { items: SECTION, hover: true, pillClass: glidePills.shellHover })
           :value="section.value"
           :class="[
             ui.item({ selected: section.value === parent }),
-            'data-[state=active]:text-white data-[state=active]:hover:text-white'
+            'data-[state=active]:text-surface data-[state=active]:hover:text-surface'
           ]"
           :data-parent="section.value === parent || undefined"
           :data-shell-place="section.value"
