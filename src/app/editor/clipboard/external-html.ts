@@ -16,6 +16,14 @@ export function isWholePage(html: string): boolean {
   return head !== null && /<(?:style|link)[\s>]/i.test(head[0])
 }
 
+/** The name of an artboard pasted at a page's width, beside its Tablet and Phone breakpoints. */
+export const PAGE_ARTBOARD_NAME = 'Desktop'
+
+/** A copy Kalka Snapshot made: its root element names the page it was copied from. */
+export function isSnapshotCopy(html: string): boolean {
+  return /\sdata-kalka-source=/i.test(html)
+}
+
 /** Markup a person copied from a page or a code editor, rather than Kalka's or Figma's layers. */
 export function isExternalHTML(html: string): boolean {
   return !isDesignClipboardHTML(html) && /<[a-z][\s\S]*>/i.test(html)
@@ -48,5 +56,10 @@ export async function externalHTMLAsDesignClipboard(html: string): Promise<strin
   })
   const roots = graph.getPages().flatMap((page) => graph.getChildren(page.id))
   if (roots.length === 0) return null
+  // A page, or an element Snapshot copied from one, pastes as an artboard at the page's width:
+  // named like Kalka's desktop frame rather than after the site's classes.
+  const [root] = roots
+  if (roots.length === 1 && root.type === 'FRAME' && (page || isSnapshotCopy(html)))
+    graph.updateNode(root.id, { name: PAGE_ARTBOARD_NAME })
   return buildKalkaClipboardHTML(roots, graph)
 }

@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+
+import { fromUint8Array } from 'js-base64'
+
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 
 const editor = useEditorSetup()
@@ -59,4 +63,21 @@ test('a paste that finds nothing to paste says so', async () => {
   })
   await expect(editor.page.locator('[data-slot="toast"]').first()).toBeVisible()
   expect((await pageLayers()).length).toBe(before)
+})
+
+test('an element Snapshot copied pastes as an artboard named Desktop, keeping its fonts', async () => {
+  await editor.page.evaluate(() => window.kalka?.getStore?.().clearSelection())
+  const before = (await pageLayers()).length
+  // A font the copy carries as data, as Snapshot writes it: the bytes of a real font file.
+  const font = fromUint8Array(readFileSync('public/fonts/inter-3.19/Inter-Regular.woff'))
+  const face = `<style>@font-face { font-family: "Snapshot Sans"; src: url(data:font/woff;base64,${font}) format("woff"); }</style>`
+  await paste(
+    'text/html',
+    `${face}<div class="flex flex-col relative" data-kalka-source="https://example.com/" style="width:600px;padding:24px;font-family:'Snapshot Sans'"><p>Hello</p></div>`
+  )
+  await expect.poll(async () => (await pageLayers()).length).toBe(before + 1)
+  expect((await pageLayers()).at(-1)).toBe('Desktop')
+  expect(
+    await editor.page.evaluate(() => window.kalka?.getStore?.().graph.fonts.has('Snapshot Sans'))
+  ).toBe(true)
 })
