@@ -1,0 +1,137 @@
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+
+import {
+  DISPLAY_LIST_VERSION,
+  DisplayResources,
+  drawDisplayList,
+  fitted,
+  matchFontWeight,
+  type DisplayList,
+  type DisplayOp
+} from '#core/display-list'
+import { initCanvasKit } from '#core/io/formats/raster'
+
+setDefaultTimeout(60_000)
+
+function listOf(ops: DisplayOp[]): DisplayList {
+  return {
+    version: DISPLAY_LIST_VERSION,
+    width: 20,
+    height: 20,
+    ops,
+    fonts: [],
+    images: [],
+    unsupported: []
+  }
+}
+
+/** Draws a list on a 20 by 20 transparent canvas and reads a pixel back as RGBA bytes. */
+async function pixelsOf(list: DisplayList, snapScale = 1) {
+  const ck = await initCanvasKit()
+  const surface = ck.MakeSurface(20, 20)
+  if (!surface) throw new Error('no surface')
+  const resources = new DisplayResources(ck)
+  const canvas = surface.getCanvas()
+  canvas.clear(ck.TRANSPARENT)
+  const result = drawDisplayList(ck, canvas, list, resources, { snapScale })
+  const image = surface.makeImageSnapshot()
+  const data = image.readPixels(0, 0, {
+    width: 20,
+    height: 20,
+    colorType: ck.ColorType.RGBA_8888,
+    alphaType: ck.AlphaType.Unpremul,
+    colorSpace: ck.ColorSpace.SRGB
+  })
+  image.delete()
+  surface.delete()
+  resources.delete()
+  if (!(data instanceof Uint8Array)) throw new Error('no pixels')
+  return {
+    result,
+    at: (x: number, y: number) => Array.from(data.subarray((y * 20 + x) * 4, (y * 20 + x) * 4 + 4))
+  }
+}
+
+describe('drawDisplayList', () => {
+  test('fills a box and leaves the rest untouched', async () => {
+    const { at } = await pixelsOf(
+      listOf([{ op: 'fill', rect: [5, 5, 10, 10], paint: [1, 0, 0, 1] }])
+    )
+    expect(at(10, 10)).toEqual([255, 0, 0, 255])
+    expect(at(2, 2)).toEqual([0, 0, 0, 0])
+  })
+
+  test('snaps box edges to device pixels as the browser does', async () => {
+    const { at } = await pixelsOf(
+      listOf([{ op: 'fill', rect: [4.6, 4.6, 10, 10], paint: [0, 0, 1, 1] }])
+    )
+    expect(at(4, 4)).toEqual([0, 0, 0, 0])
+    expect(at(5, 5)).toEqual([0, 0, 255, 255])
+    expect(at(14, 14)).toEqual([0, 0, 255, 255])
+    expect(at(15, 15)).toEqual([0, 0, 0, 0])
+  })
+
+  test('clips up to the matching restore, and fades a group as one', async () => {
+    const { at } = await pixelsOf(
+      listOf([
+        { op: 'clip', rect: [0, 0, 10, 20] },
+        { op: 'fill', rect: [0, 0, 20, 20], paint: [0, 1, 0, 1] },
+        { op: 'restore' },
+        { op: 'group', opacity: 0.5 },
+        { op: 'fill', rect: [10, 0, 10, 10], paint: [1, 0, 0, 1] },
+        { op: 'fill', rect: [10, 0, 10, 10], paint: [1, 0, 0, 1] },
+        { op: 'restore' }
+      ])
+    )
+    expect(at(5, 15)).toEqual([0, 255, 0, 255])
+    expect(at(15, 15)).toEqual([0, 0, 0, 0])
+    // Two opaque fills faded together stay half see-through; faded each, they would not.
+    expect(at(15, 5)[3]).toBeGreaterThan(120)
+    expect(at(15, 5)[3]).toBeLessThan(135)
+  })
+
+  test('draws a ring only between its boxes', async () => {
+    const { at } = await pixelsOf(
+      listOf([{ op: 'ring', outer: [2, 2, 16, 16], inner: [4, 4, 12, 12], color: [0, 0, 0, 1] }])
+    )
+    expect(at(3, 10)).toEqual([0, 0, 0, 255])
+    expect(at(10, 10)).toEqual([0, 0, 0, 0])
+  })
+
+  test('reports a font it has no file for instead of drawing other glyphs', async () => {
+    const list = listOf([
+      {
+        op: 'text',
+        x: 0,
+        top: 0,
+        width: 10,
+        height: 12,
+        text: 'Hi',
+        font: 0,
+        size: 10,
+        color: [0, 0, 0, 1]
+      }
+    ])
+    list.fonts.push({ families: ['Nowhere Sans'], weight: 400, italic: false })
+    const { result, at } = await pixelsOf(list)
+    expect(result.missing).toEqual(['font:Nowhere Sans'])
+    expect(at(3, 6)).toEqual([0, 0, 0, 0])
+  })
+})
+
+test('matches a weight as CSS does', () => {
+  const faces = [{ weight: 300 }, { weight: 400 }, { weight: 700 }]
+  expect(matchFontWeight(faces, 400)?.weight).toBe(400)
+  expect(matchFontWeight(faces, 500)?.weight).toBe(400)
+  expect(matchFontWeight(faces, 600)?.weight).toBe(700)
+  expect(matchFontWeight(faces, 200)?.weight).toBe(300)
+  expect(matchFontWeight([{ weight: 300 }, { weight: 500 }], 400)?.weight).toBe(500)
+})
+
+test('sizes an image in its box as object-fit does', () => {
+  expect(fitted('fill', 100, 50, 40, 40)).toEqual([40, 40])
+  expect(fitted('contain', 100, 50, 40, 40)).toEqual([40, 20])
+  expect(fitted('cover', 100, 50, 40, 40)).toEqual([80, 40])
+  expect(fitted('none', 100, 50, 40, 40)).toEqual([100, 50])
+  expect(fitted('scale-down', 10, 5, 40, 40)).toEqual([10, 5])
+})
