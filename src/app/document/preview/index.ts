@@ -1,5 +1,6 @@
 import { shallowRef, type ShallowRef } from 'vue'
 
+import type { InterVersion } from '@kalka/scene-graph'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import type { Rect } from '@kalka/scene-graph/primitives'
 import type { ArtboardOverview } from '@kalka/vue'
@@ -13,6 +14,7 @@ import {
   type DocumentPreview,
   type PreviewArtboard
 } from '@/app/storage/document-previews'
+import { artboardThumbnails } from '@/app/storage/thumbnails'
 
 /** Pixels a kept preview holds at most: about a large screen's worth. */
 const PREVIEW_MAX_PIXELS = 6_000_000
@@ -28,6 +30,7 @@ export interface ShownDocumentPreview {
   fit: Rect
   bounds: Rect
   artboards: readonly PreviewArtboard[]
+  inter: InterVersion
 }
 
 interface OfferedPreview {
@@ -80,6 +83,28 @@ export function pickInPreview(store: EditorStore, id: string | null): void {
   if (opened.has(store)) applyPick(store, id)
 }
 
+/**
+ * Draws an artboard of a preview from its kept display list, off the page's thread, so a
+ * zoomed preview is sharp before its document is read; null where it has no list or the list
+ * cannot be drawn yet, such as text in a font not loaded so far.
+ */
+export async function drawPreviewArtboard(
+  preview: ShownDocumentPreview | null,
+  artboard: PreviewArtboard,
+  scale: number
+): Promise<ImageBitmap | null> {
+  const lists = artboardThumbnails()?.lists
+  const key = artboard.list
+  if (!preview || !lists || !key) return null
+  try {
+    const list = await lists.get(key)
+    if (!list || list.unsupported.length > 0) return null
+    return await lists.draw(key, list, scale, { interVersion: preview.inter })
+  } catch {
+    return null
+  }
+}
+
 /** Previews being read for files about to open, by path. */
 const offered = new Map<string, OfferedPreview>()
 const shown = new WeakMap<EditorStore, ShallowRef<ShownDocumentPreview | null>>()
@@ -115,7 +140,8 @@ export async function showOfferedPreview(
     url: URL.createObjectURL(preview.image),
     fit: preview.fit,
     bounds: preview.bounds,
-    artboards: preview.artboards
+    artboards: preview.artboards,
+    inter: preview.inter
   }
 }
 
@@ -184,7 +210,7 @@ export async function settleDocumentPreview(
   } finally {
     dismissDocumentPreview(store)
   }
-  if (!entry || (kept && kept.artboards.length > 0)) return
+  if (!entry || kept) return
   const picture = await firstOverview(store, pageId)
   // An edited page no longer shows the file.
   if (!picture || store.undo.canUndo) return
@@ -201,8 +227,10 @@ export async function settleDocumentPreview(
       x: node.x,
       y: node.y,
       width: node.width,
-      height: node.height
-    }))
+      height: node.height,
+      list: picture.lists.get(node.id)
+    })),
+    inter: store.graph.interVersion
   })
 }
 

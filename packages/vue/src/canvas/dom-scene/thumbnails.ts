@@ -99,7 +99,8 @@ export interface DisplayListSource {
     key: string,
     list: DisplayList,
     scale: number,
-    graph: SceneGraph
+    /** Which Inter the list's text is set in: a document's graph, or what a preview kept of it. */
+    fonts: Pick<SceneGraph, 'interVersion'>
   ): Promise<ImageBitmap | null>
 }
 

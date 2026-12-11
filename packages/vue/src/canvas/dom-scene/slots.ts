@@ -264,7 +264,13 @@ export class ArtboardSlots {
 
   /** One picture of every artboard from its thumbnail; null until each has a current one. */
   overview(maxPixels: number): ArtboardOverview | null {
-    return composeOverview(this.slots.values(), maxPixels)
+    const picture = composeOverview(this.slots.values(), maxPixels)
+    if (!picture) return null
+    const lists = new Map<string, string>()
+    for (const slot of this.slots.values()) {
+      if (slot.drawable && slot.key) lists.set(slot.id, slot.key)
+    }
+    return { ...picture, lists }
   }
 
   /** The tier the view asks for; something reading or editing its DOM keeps it live. */
