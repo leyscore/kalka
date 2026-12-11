@@ -13,6 +13,8 @@
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
 - Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
+- A new breakpoint fits the design to its width where the wider one would overflow: the artboard's padding and its headings get smaller, a layer wider than its column fills it, a row that no longer fits wraps, cards of one width sharing each line in as many columns as fit, and frames grow to hold what they wrap. On a page imported from HTML or a URL, blocks placed freely one under another become a column, links and cards placed in a line or a grid become a row that wraps, and side margins kept from the page's CSS give way. Each change is the breakpoint's own value, which Reset to wider breakpoint undoes; a design that already fits keeps following the wider one.
+- Learn the basics adapts to any width: its six lessons are one grid that goes from three columns to two and one as the page narrows, and its title and shortcuts wrap.
 
 ### Fixed
 
@@ -22,6 +24,7 @@
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 - Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+- A breakpoint shows only what lies inside its width, as a browser does, so a layer wider than the breakpoint no longer draws over the artboard beside it or takes its clicks.
 
 ### Performance
 
@@ -38,14 +41,6 @@
 - The desktop app is smaller: it ships only the Chromium languages Kalka is translated into, only the code grammars the chat highlights, and on the Mac no longer carries the software GPU fallback.
 - The desktop app keeps the code it compiled, so launches after the first parse less.
 - In the desktop app, typing in a text layer no longer captures the artboard's preview again at every key: it is taken once the edit ends. Typing in an artboard of 1,500 layers drops no frames instead of one in thirteen, and lays out only the text being typed (Mac mini M4).
-### Changed
-
-- A new breakpoint fits the design to its width where the wider one would overflow: the artboard's padding and its headings get smaller, a layer wider than its column fills it, a row that no longer fits wraps, cards of one width sharing each line in as many columns as fit, and frames grow to hold what they wrap. Each change is the breakpoint's own value, which Reset to wider breakpoint undoes; a design that already fits keeps following the wider one.
-- Learn the basics adapts to any width: its six lessons are one grid that goes from three columns to two and one as the page narrows, and its title and shortcuts wrap.
-
-### Fixed
-
-- A breakpoint shows only what lies inside its width, as a browser does, so a layer wider than the breakpoint no longer draws over the artboard beside it or takes its clicks.
 
 ## 0.2.0-rc.4 — 2026-12-11
 
