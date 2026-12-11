@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { usePrototypeMessages } from '@kalka/vue'
+import { usePrototypeMessages, useUpdatesAfterPaint } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { isInputElement } from '@/app/shell/keyboard/focus'
 import PrototypePanel from '@/components/prototype/PrototypePanel.vue'
 import AppTabsList from '@/components/ui/tabs/AppTabsList.vue'
 import AppTabsRoot from '@/components/ui/tabs/AppTabsRoot.vue'
@@ -13,6 +14,11 @@ import DesignPanel from './DesignPanel.vue'
 
 const store = useEditorStore()
 const m = usePrototypeMessages()
+// The canvas outlines a new selection before this panel is built for it. A field being typed in
+// keeps the panel in step with the selection, so its value is committed to the layer it shows.
+useUpdatesAfterPaint(() => store.state.selectedIds, {
+  canHold: () => !isInputElement(document.activeElement)
+})
 /** Design or Prototype, as Figma's tabs; the canvas draws connections while Prototype shows. */
 const tab = computed({
   get: () => (store.state.prototyping ? 'prototype' : 'design'),

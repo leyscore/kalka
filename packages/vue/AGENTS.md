@@ -15,6 +15,10 @@ Headless Vue 3 primitives and composables; the root app is one consumer. Primiti
 
 The app's `DesignPanel` retains at most one selection-property subtree through `RetainedPanel`. The app installs `createRetainedScopePlugin()`; opted-in descendants receive `provideRetainedActivity()`. Vue component scopes are detached, so pausing only a parent or bare `KeepAlive` does not suspend descendant work. Cancel drafts synchronously before DOM detachment can fire blur, close transient state and gate portals with `useRetainedPopup()`, and invalidate pending async results on deactivation or disposal. The plugin lets cleanup flush before pausing each component scope and resumes it on activation; it requires Vue's Options API. Unmounting the owning editor releases the retained subtree.
 
+## Held updates
+
+A panel that is costly to update and answers the same change as the canvas calls `useUpdatesAfterPaint(source)`: everything below it updates once the frame after the change is painted, so the canvas answers first. The app installs `createHeldScopePlugin()`, which pauses each component scope below, and `PropertiesPanel` holds on a new selection. Never hold while a field is being typed in, since its value is committed to the layer the panel shows (`packages/vue/tests/lifecycle/hold.test.ts`).
+
 ## Preview islands
 
 - Preview runs controls as real components, never as canvas simulations: `packages/vue/src/canvas/islands/` renders each top-level layer that holds an instance with a behaviour as DOM in a shadow root over the canvas, projected through `@kalka/dom-css`, and mounts each behaviour's Reka UI primitives on its layers. Typing, focus, and keyboard handling belong to the browser and Reka.
