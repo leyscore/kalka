@@ -5,7 +5,7 @@ import { reactive, ref } from 'vue'
 import { createEditor } from '@kalka/core/editor'
 
 import { createDocumentChanges } from '@/app/document/io/changes'
-import { createDocumentRecovery } from '@/app/document/recovery/controller'
+import { createDocumentRecovery, snapshotDelay } from '@/app/document/recovery/controller'
 import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
 import type { RecoverySnapshotInput, RecoveryStore } from '@/app/document/recovery/types'
 
@@ -318,5 +318,14 @@ describe('document recovery controller', () => {
       changes.dispose()
       editor.dispose()
     }
+  })
+
+  test('spaces snapshots by what the last one cost to build', () => {
+    // The first snapshot, and one of a document that builds fast, do not wait.
+    expect(snapshotDelay(0, 0, 5000)).toBe(0)
+    expect(snapshotDelay(1000, 50, 4000)).toBe(0)
+    // Three seconds to build a large document: the next one comes a minute after it.
+    expect(snapshotDelay(10_000, 3000, 13_000)).toBe(57_000)
+    expect(snapshotDelay(10_000, 3000, 70_000)).toBe(0)
   })
 })
