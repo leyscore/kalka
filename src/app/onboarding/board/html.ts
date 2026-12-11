@@ -10,6 +10,13 @@ import {
 } from './palette'
 import { agentLogoSVG } from './logos'
 
+/** What each agent is started with in a terminal, shown on its card. */
+const AGENT_COMMANDS: Record<string, string> = {
+  'claude-code': 'claude',
+  codex: 'codex',
+  'gemini-cli': 'gemini'
+}
+
 export const WELCOME_BOARDS = ['start', 'about', 'design', 'ai'] as const
 export type WelcomeBoard = (typeof WELCOME_BOARDS)[number]
 
@@ -121,12 +128,12 @@ body{margin:0;display:flex;flex-direction:column;gap:${WELCOME_BOARD_GAP}px;font
 .header{display:flex;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:12px}
 .brand-name{font-size:20px;font-weight:600;letter-spacing:-0.3px}
-.step{font-family:ui-monospace,monospace;font-size:15px;color:${NIGHT.muted}}
+.step{font-size:15px;font-weight:500;letter-spacing:1.5px;color:${NIGHT.muted}}
 .hero{flex:1;display:flex;flex-direction:column;justify-content:center;gap:36px}
 .greeting{display:flex;font-size:136px;line-height:128px;font-weight:600;letter-spacing:-7px}
 .intro{display:flex;font-size:28px;line-height:36px;color:${NIGHT.muted}}
 .tags{display:flex;gap:12px}
-.tag{display:flex;padding:9px 16px;border-radius:10px;background:${NIGHT.card};border:1px solid ${NIGHT.line};font-family:ui-monospace,monospace;font-size:17px;color:#C9D3FF}
+.tag{display:flex;padding:9px 16px;border-radius:10px;background:${NIGHT.card};border:1px solid ${NIGHT.line};font-size:17px;font-weight:500;color:#C9D3FF}
 .note{display:flex;align-items:center;gap:14px;font-size:17px;color:${NIGHT.muted}}
 .note-bar{width:36px;height:3px;background:${NIGHT.blue}}
 .title{display:flex;font-size:84px;line-height:84px;font-weight:600;letter-spacing:-4px}
@@ -168,6 +175,10 @@ body{margin:0;display:flex;flex-direction:column;gap:${WELCOME_BOARD_GAP}px;font
 .agents{display:flex;gap:24px;margin-top:24px}
 .agent{display:flex;flex-direction:column;gap:28px;width:400px;box-sizing:border-box;padding:40px;border-radius:32px;background:${NIGHT.card};border:2px solid ${NIGHT.line}}
 .agent-head{display:flex;align-items:center;gap:18px}
+.terminal{display:flex;align-items:flex-start;gap:14px;height:210px;box-sizing:border-box;padding:30px 28px;border-radius:20px;background:${NIGHT.top};border:2px solid ${NIGHT.line}}
+.prompt{display:flex;font-size:30px;font-weight:600;color:${NIGHT.blueSoft}}
+.command{display:flex;font-size:30px;font-weight:500;color:${NIGHT.ink}}
+.caret{width:14px;height:32px;border-radius:3px;background:${NIGHT.blueSoft}}
 .agent-name{display:flex;font-size:36px;font-weight:600;letter-spacing:-1.5px}
 .status{display:flex;align-items:center;gap:12px}
 .dot{width:14px;height:14px;border-radius:14px}
@@ -189,7 +200,7 @@ export function welcomeDocumentHTML(text: WelcomeDocumentText): string {
   const agents = text.agents
     .map(
       (agent) =>
-        `<div id="${escape(agent.label)}" class="agent"><div id="Head" class="agent-head">${agentLogoSVG(agent.id, 56)}<span class="agent-name">${escape(agent.label)}</span></div><div id="Status" class="status"><div id="Dot" class="dot" style="background:${AGENT_DOT[agent.state]}"></div>${slot('Status text', 'agent-status', agent.status)}</div></div>`
+        `<div id="${escape(agent.label)}" class="agent"><div id="Head" class="agent-head">${agentLogoSVG(agent.id, 56)}<span class="agent-name">${escape(agent.label)}</span></div><div id="Terminal" class="terminal"><div id="Prompt" class="prompt"><span>›</span></div>${slot('Command', 'command', AGENT_COMMANDS[agent.id] ?? agent.id)}<div id="Caret" class="caret"></div></div><div id="Status" class="status"><div id="Dot" class="dot" style="background:${AGENT_DOT[agent.state]}"></div>${slot('Status text', 'agent-status', agent.status)}</div></div>`
     )
     .join('')
   const color = creatureColor(text.name)

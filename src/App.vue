@@ -35,6 +35,7 @@ import { kickSyncEngine } from '@/app/storage/sync'
 import { prepareForReload } from '@/app/tabs'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
+import BrandLoader from '@/components/brand/BrandLoader.vue'
 import PixelSky from '@/components/brand/PixelSky.vue'
 import AppBackdrop from '@/components/shell/AppBackdrop.vue'
 import AppShell from '@/components/shell/AppShell.vue'
@@ -120,6 +121,7 @@ onMounted(() => {
         aria-hidden="true"
       >
         <PixelSky />
+        <BrandLoader class="relative" />
       </div>
       <WelcomeFlow v-if="welcomeUsed" />
       <!-- A new window, a new presenter: one presentation never carries into the next. -->

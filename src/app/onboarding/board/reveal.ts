@@ -22,6 +22,7 @@ const STAGED = new Set([
   'Designs',
   'Agents',
   'Head',
+  'Terminal',
   'Status'
 ])
 /** The rows of a creature: their pixels draw one after another, fast. */

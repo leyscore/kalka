@@ -1,7 +1,9 @@
+import { until } from '@vueuse/core'
 import { ref } from 'vue'
 
 import { offerAISetupOnFirstRun, openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import { appPreferences, updateOnboarding } from '@/app/settings/preferences/store'
+import { holdBootSplash } from '@/app/shell/support/splash'
 
 /**
  * The welcome, at `/welcome`: the name, a few optional questions about the person, then their AI.
@@ -18,9 +20,15 @@ export const welcomeStep = ref<WelcomeStep>('start')
  */
 export const welcomeMounted = ref(false)
 
+/** The longest the boot splash waits for the welcome to load, at launch. */
+const WELCOME_SPLASH_HOLD_MS = 8000
+
 export function openWelcome(step: WelcomeStep = 'start'): void {
   welcomeStep.value = step
   welcomeOpen.value = true
+  // At launch the boot splash's filling K stays until the welcome can open its intro.
+  if (!welcomeMounted.value)
+    holdBootSplash(until(welcomeMounted).toBe(true), document, WELCOME_SPLASH_HOLD_MS)
 }
 
 const ORDER: readonly WelcomeStep[] = WELCOME_STEPS

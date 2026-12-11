@@ -64,7 +64,7 @@ export const welcomeScreen = tv({
 /** The welcome's opening, over everything: the night sky and the mark assembling in its middle. */
 export const welcomeIntro = tv({
   slots: {
-    cover: 'fixed inset-0 z-[60] isolate overflow-hidden bg-[#05070F]',
+    cover: 'fixed inset-0 z-[60] isolate grid place-items-center overflow-hidden bg-[#05070F]',
     root: 'fixed inset-0 z-[60] isolate grid cursor-default place-items-center overflow-hidden bg-[#05070F] text-white',
     stage: 'relative z-10 flex flex-col items-center gap-7',
     mark: 'size-[148px] overflow-visible',
