@@ -230,7 +230,9 @@ export class ArtboardTierWork {
 
 /** The layers the user works on in a view: its selection and what a gesture edits. */
 export function* activeLayers(state: EditorState): Generator<string> {
-  yield* state.selectedIds
+  // A marquee selects and lets go of artboards as it passes: each would wake a document the
+  // drag never uses, and a frame of the drag took ten times its budget. They wake at its end.
+  if (!state.marquee) yield* state.selectedIds
   if (state.editingTextId) yield state.editingTextId
   if (state.nodeEditState) yield state.nodeEditState.nodeId
   if (state.rotationPreview) yield state.rotationPreview.nodeId
