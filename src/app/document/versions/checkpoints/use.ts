@@ -11,6 +11,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { createEditorStore } from '@/app/editor/session/create'
 import { closeTab, createTab, getTabForStore, switchTab } from '@/app/tabs'
 
+import { CheckpointInterruptedError, writeVersion } from './between-frames'
 import {
   listCheckpoints,
   readCheckpoint,
@@ -76,8 +77,7 @@ export async function captureCheckpoint(
   kind: CheckpointKind,
   label: string | null = null
 ): Promise<CheckpointMeta> {
-  const { writeKalkaArchive } = await import('@kalka/core/io/formats/kalka')
-  const bytes = await writeKalkaArchive(store.graph)
+  const bytes = await writeVersion(store, kind === 'auto')
   const meta: CheckpointMeta = {
     id: randomHex(16),
     documentKey: chatDocumentId(store),
@@ -225,11 +225,17 @@ export function useAutoCheckpoints(store: EditorStore): void {
     if (!edited || !keepsCheckpoints(store)) return
     if (Date.now() - lastAt < CHECKPOINT_INTERVAL_MS) return
     edited = false
+    const previous = lastAt
     lastAt = Date.now()
     try {
       await captureCheckpoint(store, 'auto')
     } catch (error) {
-      console.warn('[Versions] Could not keep a version', error)
+      if (!(error instanceof CheckpointInterruptedError))
+        return console.warn('[Versions] Could not keep a version', error)
+      // An edit came in: the version is kept once the edits rest again.
+      edited = true
+      lastAt = previous
+      idle.start()
     }
   }
   // Opening a document replaces the graph; its first version comes with its first edits.

@@ -22,7 +22,7 @@ import { vectorElement } from '#core/io/formats/html/vectors'
 
 import { imageFilePath, imageSourceResolver, imagesByContent, pageRelativePath } from './assets'
 import { ATTR, STYLES_FILE, TOKENS_CSS_FILE } from './constants'
-import { impliedLayerType, readPageLayers } from './layers-read'
+import { impliedLayerType, readPageLayerSteps } from './layers-read'
 import { layerResidual, type Residual } from './residual'
 import { encodeValue } from './values'
 
@@ -230,9 +230,34 @@ export function artboardPositions(graph: SceneGraph, page: SceneNode): Map<strin
  * that CSS cannot hold in `data-kalka-props`. Which fields those are is found by reading the page
  * back exactly as opening it does, so what the HTML holds and what the props add always agree.
  */
-export function writePageHTML(graph: SceneGraph, page: SceneNode, context: PageWriteContext) {
+export function writePageHTML(
+  graph: SceneGraph,
+  page: SceneNode,
+  context: PageWriteContext
+): string {
+  const steps = writePageSteps(graph, page, context)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
+}
+
+/**
+ * `writePageHTML` in steps, one after each artboard projected and each read back, so a caller
+ * on the page's thread can let a frame through in between. The graph must not change between
+ * two steps: the page is checked against the layers as they are when it ends.
+ */
+export function* writePageSteps(
+  graph: SceneGraph,
+  page: SceneNode,
+  context: PageWriteContext
+): Generator<void, string> {
   const projector = new PageProjector(graph, context)
-  const layers = page.childIds.flatMap((id) => projector.project(id))
+  const layers: ReturnType<PageProjector['project']> = []
+  for (const id of page.childIds) {
+    layers.push(...projector.project(id))
+    yield
+  }
   const artboards = artboardPositions(graph, page)
 
   const scratch = new SceneGraph()
@@ -240,7 +265,7 @@ export function writePageHTML(graph: SceneGraph, page: SceneNode, context: PageW
     name: page.name
   })
   const residuals = new Map<string, Residual>()
-  readPageLayers(scratch, scratchPage, printPage(page, layers), {
+  yield* readPageLayerSteps(scratch, scratchPage, printPage(page, layers), {
     artboards,
     classRules: context.classRules,
     resolveImage: imageSourceResolver(graph.images),

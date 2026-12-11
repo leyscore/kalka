@@ -16,6 +16,7 @@
 
 ### Performance
 
+- The version kept automatically after edits no longer freezes the app while it is written: on a very large document the freeze went from six seconds to under one.
 - Selecting every artboard of a very large page is about twice as fast, and panning with all of them selected no longer drops to a third of the frame rate.
 - In the desktop app, a document opened before shows its first page at once: one picture of its artboards, kept from the last time, stands on the canvas within a fraction of a second while the file is read and decoded, can be panned and zoomed meanwhile with its artboards drawn sharp where you zoom, and gives way to the artboards once each is drawn, where you left the view and with the artboard you clicked selected, with no empty box in between. A file changed since is read as before. Settings › Rendering › Instant previews turns both off.
 - In the desktop app, artboards shown as pictures are drawn from a description of what Chromium painted rather than by the page: a large document's overview fills in off the page's thread, a picture is redrawn sharp while the zoom moves instead of after it rests, and what was described once is kept for the next time the document opens. An artboard using something the description does not cover yet, such as a filter, a blend mode or an SVG, is pictured by the page as before.
