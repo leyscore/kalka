@@ -10,6 +10,8 @@ export interface ArtboardDrawing {
   painted: boolean
   /** The element standing in for it: a snapshot `canvas` or a placeholder `div`; null when none. */
   standIn: string | null
+  /** Whether its stand-in takes part in the page's rendering; one far from the view does not. */
+  rendered: boolean
   /** Whether everything that draws it is hidden, as while a preview stands in for it. */
   hidden: boolean
   /** The text its live document draws, empty without one. */
@@ -30,6 +32,7 @@ export function artboardDrawing(page: Page, id: string): Promise<ArtboardDrawing
       live: frame !== null,
       painted: frame !== null && getComputedStyle(frame).visibility !== 'hidden',
       standIn: standIn?.localName ?? null,
+      rendered: standIn !== null && getComputedStyle(standIn).display !== 'none',
       hidden: drawn.length > 0 && drawn.every((el) => getComputedStyle(el).visibility === 'hidden'),
       text: frame?.contentDocument?.body?.textContent ?? ''
     }

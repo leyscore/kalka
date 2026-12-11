@@ -4,7 +4,7 @@ import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { createArtboardFrame, placeBox, type ArtboardFrameBox } from './frame'
 import type { ArtboardThumbnail } from './thumbnails'
-import type { ArtboardTier } from './tiers'
+import { rank, type ArtboardTier } from './tiers'
 
 /** Marks the element standing in for an artboard that has no live iframe, by its layer id. */
 export const STAND_IN_ATTR = 'data-kalka-stand-in'
@@ -308,6 +308,20 @@ export class ArtboardSlot {
       const visibility = this.replaced ? 'hidden' : ''
       if (this.standIn.style.visibility !== visibility) this.standIn.style.visibility = visibility
     }
+    this.applyReach()
+  }
+
+  /**
+   * Takes its stand-in out of the page's rendering while the artboard is far from the screen,
+   * and puts it back, pixels kept, as it comes near. Each stand-in is a layer the browser sorts
+   * again on every frame that changes the page: with thousands left in, a pan over a large page
+   * spent most of each frame sorting pictures nobody saw.
+   */
+  applyReach(): void {
+    if (!this.standIn) return
+    const away = rank(this.tier) > rank('near') && rank(this.target) > rank('near')
+    const display = away ? 'none' : ''
+    if (this.standIn.style.display !== display) this.standIn.style.display = display
   }
 
   destroy(): void {
@@ -341,6 +355,7 @@ export class ArtboardSlot {
     this.standIn = element
     this.standInKind = kind
     this.applyStyle()
+    this.applyReach()
     // After its iframe, or where the projector places the artboard next.
     if (this.frame) this.frame.after(element)
     else this.world.append(element)

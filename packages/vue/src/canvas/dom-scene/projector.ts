@@ -398,7 +398,8 @@ export class DomSceneProjector {
       // A thumbnail taken in the page drew its text without the font; one kept had it.
       if (slot.thumbnail && !slot.thumbnail.kept) slot.content++
       const doc = slot.doc
-      if (doc) void addArtboardFont(doc, face).then(() => this.fontArrived(slot, doc))
+      // Its `loadingdone` reads the boxes again once text set in it has reflowed.
+      if (doc) addArtboardFont(doc, face)
     }
   }
 
@@ -760,7 +761,7 @@ export class DomSceneProjector {
     const doc = slot.doc
     if (doc) {
       setDeviceScale(doc, this.#deviceScale)
-      for (const face of this.options.fonts?.() ?? []) void addArtboardFont(doc, face)
+      for (const face of this.options.fonts?.() ?? []) addArtboardFont(doc, face)
       setArtboardTokens(doc, this.#tokensCSS)
       if (this.#outlines) setArtboardOutlines(doc, this.#outlines(slot.id))
       doc.fonts.addEventListener('loadingdone', () => this.fontArrived(slot, doc))
