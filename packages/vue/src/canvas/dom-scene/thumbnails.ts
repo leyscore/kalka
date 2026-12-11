@@ -1,5 +1,7 @@
+import { omit } from 'es-toolkit'
+
 import type { DisplayList } from '@kalka/core/display-list'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 /**
  * Pixels a thumbnail holds at most: about 181 by 181, 128 KiB. Every artboard keeps one while it
@@ -115,7 +117,15 @@ function hex(bytes: ArrayBuffer): string {
 }
 
 /**
- * A key for what an artboard draws: a hash of its layers as the document holds them. Taken
+ * What a layer holds that the page never draws from: the file's own record of it, kept to write
+ * the file back, and glyph outlines the file drew its text with. Together they were most of a
+ * megabyte an artboard, hashed for each one a document opened.
+ */
+const UNDRAWN: (keyof SceneNode)[] = ['source', 'derivedTextGlyphs']
+
+/**
+ * A key for what an artboard draws: a hash of what its layers draw from, as the document holds
+ * them. Taken
  * before the artboard is laid out, so the same file gives the same keys each time it opens. Two
  * artboards that draw the same share a key. Null where the page has no digests.
  */
@@ -132,7 +142,7 @@ export async function thumbnailKey(
   const nodes = []
   const stack = [root]
   for (let node = stack.pop(); node; node = stack.pop()) {
-    nodes.push(node)
+    nodes.push(omit(node, UNDRAWN))
     for (let index = node.childIds.length - 1; index >= 0; index--) {
       const child = graph.getNode(node.childIds[index])
       if (child) stack.push(child)
