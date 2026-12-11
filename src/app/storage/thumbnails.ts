@@ -3,6 +3,7 @@ import type { DBSchema } from 'idb'
 import type { ThumbnailCache } from '@kalka/vue'
 
 import { domRasterize } from '@/app/document/export/dom-raster'
+import { createDisplayListSource } from '@/app/storage/display-lists'
 import {
   APP_DATABASE_NAMES,
   binaryStorage,
@@ -55,7 +56,8 @@ const thumbnailDatabase = defineAppDatabase<ThumbnailDatabase>({
  * page cannot be read back, so the web app keeps none.
  */
 export function createThumbnailCache(
-  maxEntries = THUMBNAIL_CACHE_ENTRIES
+  maxEntries = THUMBNAIL_CACHE_ENTRIES,
+  options: { lists: boolean } = { lists: true }
 ): ThumbnailCache | undefined {
   if (typeof indexedDB === 'undefined') return undefined
   const database: AppDatabase<ThumbnailDatabase> = connectAppDatabase(thumbnailDatabase)
@@ -120,7 +122,19 @@ export function createThumbnailCache(
         if (pending.length === 0) setTimeout(() => void readPending(), 0)
         pending.push({ key, resolve })
       })
-    }
+    },
+    keep(key, bitmap) {
+      // Copied now, while the bitmap is the caller's; encoded off the page's thread.
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0)
+      void canvas
+        .convertToBlob({ type: 'image/png' })
+        .then(async (blob) => put(key, new Uint8Array(await blob.arrayBuffer())))
+        .catch((error: unknown) => {
+          console.warn('[thumbnails] A thumbnail could not be kept.', error)
+        })
+    },
+    lists: options.lists ? createDisplayListSource() : undefined
   }
   if (!isTauri()) return cache
   cache.fill = async (key, graph, artboardId, scale) => {

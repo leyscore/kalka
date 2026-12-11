@@ -132,4 +132,14 @@ describe('waking during a gesture', () => {
     expect(wakesDuringGesture('far', 'visible', 1)).toBe(false)
     expect(wakesDuringGesture('dormant', 'visible', 1)).toBe(false)
   })
+
+  test('a picture with a wider limit stands in at zooms where a snapshot would not', () => {
+    const card = { x: 0, y: 0, width: 400, height: 300 }
+    const close = { ...view, zoom: 2 }
+    expect(artboardTier(card, close, null, 1)).toBe('visible')
+    const limit = { maxPixels: 4_000_000, zoom: { enter: Infinity, leave: Infinity } }
+    expect(artboardTier(card, close, null, 1, limit)).toBe('pictured')
+    // Past what the picture may hold, the artboard itself is shown.
+    expect(artboardTier(card, { ...view, zoom: 8 }, null, 1, limit)).toBe('visible')
+  })
 })

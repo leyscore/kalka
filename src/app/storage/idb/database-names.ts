@@ -10,6 +10,8 @@ export const APP_DATABASE_NAMES = {
   diagnostics: 'kalka-diagnostics',
   /** Artboard thumbnails by what they draw, so a page opened again shows at once. */
   thumbnails: 'kalka-thumbnails',
+  /** What the browser painted for each artboard, replayed without a document. */
+  displayLists: 'kalka-display-lists',
   /** Written and deleted once per page, to learn whether the engine stores Blobs. */
   blobProbe: 'kalka-blob-probe'
 } as const

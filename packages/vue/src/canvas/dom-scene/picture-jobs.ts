@@ -2,11 +2,11 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { ArtboardSlot } from './slot'
 import { snapshotScale } from './snapshot'
-import { thumbnailScale } from './thumbnails'
+import { LIST_PICTURE_MAX_PIXELS, thumbnailScale } from './thumbnails'
 import { SNAPSHOT_MAX_PIXELS, screenDistance, type TierView } from './tiers'
 
 /** Pixels all snapshots hold together at most; farther artboards keep their thumbnail. */
-const SNAPSHOT_BUDGET_PIXELS = 32 * SNAPSHOT_MAX_PIXELS
+const SNAPSHOT_BUDGET_PIXELS = 64 * SNAPSHOT_MAX_PIXELS
 
 /**
  * How far the zoom can move from the one a snapshot was taken at before it is taken again: a
@@ -18,10 +18,11 @@ export const SNAPSHOT_RESCALE = { pictured: 1.25, far: 2 } as const
 export interface PictureJob {
   slot: ArtboardSlot
   /**
-   * A snapshot for a tier, a thumbnail taken in the page, the thumbnail kept for what it draws
-   * looked up, or one drawn by the app to keep.
+   * A snapshot for a tier, a thumbnail taken in the page, the thumbnail and display list kept
+   * for what it draws looked up, its display list asked of the browser, or a thumbnail drawn by
+   * the app to keep.
    */
-  kind: 'pictured' | 'far' | 'thumbnail' | 'lookup' | 'keep'
+  kind: 'pictured' | 'far' | 'thumbnail' | 'lookup' | 'list' | 'keep'
   scale: number
   /** Whether the view shows it, or soon may: before thumbnails taken for later. */
   urgent: boolean
@@ -35,6 +36,8 @@ export interface PictureJobOptions {
   lookupsReady: boolean
   /** Whether the app can draw one to keep now. */
   keeps: boolean
+  /** Whether the browser can describe an artboard as a display list, which then draws it. */
+  lists: boolean
 }
 
 /** Which snapshot an artboard wants: one standing in on screen, one far away, or none. */
@@ -53,7 +56,8 @@ function snapshotJob(
   const box = slot.box
   if (!box) return null
   const thumbnail = slot.thumbnail?.content === slot.content ? slot.thumbnail : null
-  const scale = snapshotScale(box, view.zoom, view.pixelRatio)
+  const maxPixels = slot.drawable ? LIST_PICTURE_MAX_PIXELS : SNAPSHOT_MAX_PIXELS
+  const scale = snapshotScale(box, view.zoom, view.pixelRatio, maxPixels)
   const rescale = SNAPSHOT_RESCALE[kind]
   // Where a snapshot would hold no more than the thumbnail, the thumbnail stands in.
   if (scale <= (thumbnail?.scale ?? thumbnailScale(box)) * rescale) {
@@ -83,6 +87,10 @@ export function pictureJob(
   // A thumbnail kept for what it draws is looked for before any picture is taken.
   if (options.lookups && !slot.looked && !current) {
     return options.lookupsReady ? { slot, kind: 'lookup', scale: 0, urgent: kind !== null } : null
+  }
+  // A display list draws every picture of it off the page's thread, so it comes before them.
+  if (options.lists && slot.key && !slot.listed) {
+    return { slot, kind: 'list', scale: 0, urgent: kind !== null || !current }
   }
   const snapshot = kind ? snapshotJob(slot, kind, view, used) : null
   if (snapshot) return snapshot
@@ -118,5 +126,6 @@ export function picturePriority(
  */
 export function jobRank(job: PictureJob, priority: number): number {
   if (job.urgent) return priority
+  if (job.kind === 'list') return 5e11 + priority
   return (job.kind === 'keep' ? 1e12 : 2e12) + priority
 }

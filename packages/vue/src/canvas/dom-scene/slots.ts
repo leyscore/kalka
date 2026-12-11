@@ -16,13 +16,21 @@ import {
   snapshotScale,
   type SnapshotSource
 } from './snapshot'
-import { keptThumbnailScale, thumbnailKey, thumbnailScale, type ThumbnailCache } from './thumbnails'
+import {
+  keptThumbnailScale,
+  LIST_PICTURE_MAX_PIXELS,
+  thumbnailKey,
+  thumbnailScale,
+  type ThumbnailCache
+} from './thumbnails'
 import {
   artboardTier,
   isLive,
   rank,
+  PICTURE_STRETCH,
   wakesDuringGesture,
   type ArtboardTier,
+  type PictureLimit,
   type TierView
 } from './tiers'
 
@@ -42,8 +50,21 @@ const CAPTURES_IN_FLIGHT = 4
 const LIVE_IFRAMES = 16
 /** Kept thumbnails looked up at once at most: reading one costs the page little. */
 const LOOKUPS_IN_FLIGHT = 64
-/** Thumbnails the app draws to keep at once at most, each in a hidden window of its own. */
+/**
+ * Thumbnails the app draws to keep and display lists it asks of the browser at once at most,
+ * each in a hidden window of its own.
+ */
 const KEEPS_IN_FLIGHT = 4
+/** Pictures redrawn from their display lists at once at most while a gesture zooms. */
+const REFINES_IN_FLIGHT = 2
+/**
+ * A picture drawn from a display list stands in for an artboard on screen at any zoom, within
+ * {@link LIST_PICTURE_MAX_PIXELS}.
+ */
+const LIST_LIMIT: PictureLimit = {
+  maxPixels: LIST_PICTURE_MAX_PIXELS,
+  zoom: { enter: Infinity, leave: Infinity }
+}
 
 /** What the projector needs to know of the view to hold each artboard at its tier. */
 export interface ProjectorView extends TierView {
@@ -190,8 +211,9 @@ export class ArtboardSlots {
   /** The tier the view asks for; something reading or editing its DOM keeps it live. */
   targetTier(slot: ArtboardSlot): ArtboardTier {
     const view = this.view
+    const limit = slot.drawable ? LIST_LIMIT : undefined
     let tier: ArtboardTier =
-      view && slot.box ? artboardTier(slot.box, view, slot.tier, view.pixelRatio) : 'visible'
+      view && slot.box ? artboardTier(slot.box, view, slot.tier, view.pixelRatio, limit) : 'visible'
     const held = slot.retained > 0 || this.host.holdsLock(slot.id)
     if (tier === 'pictured' && (held || this.host.isActive(slot.id))) tier = 'visible'
     if (held && rank(tier) > rank('near')) tier = 'near'
@@ -210,8 +232,11 @@ export class ArtboardSlots {
     for (const slot of this.slots.values()) {
       let target = this.targetTier(slot)
       // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe.
+      // One with a display list is drawn again from it instead, without a document.
       const urgent =
-        !view.resting && wakesDuringGesture(slot.tier, target, this.stretch(slot, view))
+        !view.resting &&
+        !slot.drawable &&
+        wakesDuringGesture(slot.tier, target, this.stretch(slot, view))
       if (urgent) target = 'visible'
       targets.set(slot, { target, urgent })
     }
@@ -222,7 +247,37 @@ export class ArtboardSlots {
       if (isLive(target)) left = !this.keepLive(slot, target, view, budget, urgent) || left
       else left = !this.letSleep(slot, target, view, budget) || left
     }
+    this.refine(view)
     return left
+  }
+
+  /**
+   * Draws pictured artboards again from their display lists as a zoom stretches or shrinks their
+   * pictures, during the gesture: a list draws off the page's thread, so nothing waits for the
+   * view to rest and no artboard wakes.
+   */
+  private refine(view: ProjectorView): void {
+    if (view.resting || this.inFlight.size >= REFINES_IN_FLIGHT) return
+    const due: ArtboardSlot[] = []
+    for (const slot of this.slots.values()) {
+      if (slot.live || slot.target !== 'pictured' || !slot.drawable || this.inFlight.has(slot))
+        continue
+      const stretch = this.stretch(slot, view)
+      if (stretch > PICTURE_STRETCH || stretch < 1 / PICTURE_STRETCH / 2) due.push(slot)
+    }
+    due.sort((a, b) => this.priority(a, view) - this.priority(b, view))
+    for (const slot of due.slice(0, REFINES_IN_FLIGHT - this.inFlight.size)) {
+      const box = slot.box
+      if (!box) continue
+      const scale = snapshotScale(box, view.zoom, view.pixelRatio, LIST_PICTURE_MAX_PIXELS)
+      this.inFlight.add(slot)
+      void this.takeSnapshot(slot, scale)
+        .catch(() => false)
+        .finally(() => {
+          this.inFlight.delete(slot)
+          this.host.changed()
+        })
+    }
   }
 
   /**
@@ -379,6 +434,7 @@ export class ArtboardSlots {
     pool.add(slot)
     try {
       if (job.kind === 'keep') return await this.keepThumbnail(slot)
+      if (job.kind === 'list') return await this.captureList(slot)
       if (job.kind === 'lookup') return await this.lookUpThumbnail(slot)
       return job.kind === 'thumbnail'
         ? await this.takeThumbnail(slot)
@@ -390,13 +446,13 @@ export class ArtboardSlots {
 
   /** The artboards in flight for a kind of picture: those it shares a limit with. */
   private poolOf(kind: PictureJob['kind']): Set<ArtboardSlot> {
-    if (kind === 'keep') return this.keeping
+    if (kind === 'keep' || kind === 'list') return this.keeping
     return kind === 'lookup' ? this.looking : this.inFlight
   }
 
   /** Whether another picture of a kind can start now. */
   private hasRoom(kind: PictureJob['kind']): boolean {
-    if (kind === 'keep') return this.keeping.size < KEEPS_IN_FLIGHT
+    if (kind === 'keep' || kind === 'list') return this.keeping.size < KEEPS_IN_FLIGHT
     if (kind === 'lookup') return this.looking.size < LOOKUPS_IN_FLIGHT
     return this.inFlight.size < CAPTURES_IN_FLIGHT
   }
@@ -416,9 +472,74 @@ export class ArtboardSlots {
     if (slot.content !== content) return false
     slot.key = key
     slot.looked = true
-    if (!key || !(await this.showKept(slot, key, content))) return false
+    if (!key) return false
+    const [shown, list] = await Promise.all([
+      this.showKept(slot, key, content),
+      cache.lists?.get(key).catch(() => null) ?? null
+    ])
+    if (list && slot.content === content && list.unsupported.length === 0) {
+      slot.list = { content, list }
+      slot.listed = true
+      this.host.changed()
+    }
+    if (!shown) return false
     slot.kept = true
     return true
+  }
+
+  /**
+   * Has the browser describe an artboard as a display list, keeps it for its key, and draws the
+   * artboard's thumbnail from it: every picture of the artboard is then drawn from the list, off
+   * the page's thread, until an edit.
+   */
+  private async captureList(slot: ArtboardSlot): Promise<boolean> {
+    const lists = this.host.thumbnails?.lists
+    const key = slot.key
+    if (!lists?.capture || !key) return false
+    slot.listed = true
+    const content = slot.content
+    const list = await lists.capture(key, this.host.graph(), slot.id).catch(() => null)
+    // One the list does not describe whole keeps the pictures the browser takes of it.
+    if (!list || list.unsupported.length > 0) return false
+    if (this.host.destroyed() || this.slots.get(slot.id) !== slot || slot.content !== content) {
+      return false
+    }
+    slot.list = { content, list }
+    this.host.changed()
+    return this.thumbnailFromList(slot, key)
+  }
+
+  /** Draws an artboard's thumbnail from its display list, shows it and keeps it for its key. */
+  private async thumbnailFromList(slot: ArtboardSlot, key: string): Promise<boolean> {
+    const box = slot.box
+    const content = slot.content
+    if (!box) return false
+    const scale = keptThumbnailScale(box)
+    const bitmap = await this.drawList(slot, scale)
+    if (!bitmap) return false
+    if (this.host.destroyed() || this.slots.get(slot.id) !== slot || slot.content !== content) {
+      bitmap.close()
+      return false
+    }
+    slot.kept = true
+    this.host.thumbnails?.keep?.(key, bitmap)
+    slot.setThumbnail({ content, kept: true, scale, bitmap })
+    if (slot.live && slot.target === 'pictured') this.host.changed()
+    return true
+  }
+
+  /**
+   * A picture of an artboard from its display list; null without one, or when the list cannot be
+   * drawn as the browser drew it, which lets the list go.
+   */
+  private async drawList(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
+    const lists = this.host.thumbnails?.lists
+    const list = slot.drawable
+    const key = slot.key
+    if (!lists || !list || !key) return null
+    const bitmap = await lists.draw(key, list, scale, this.host.graph()).catch(() => null)
+    if (!bitmap && slot.list?.list === list) slot.list = null
+    return bitmap
   }
 
   /**
@@ -452,15 +573,22 @@ export class ArtboardSlots {
     return true
   }
 
-  private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
-    const version = slot.version
+  /** A picture of an artboard: from its display list, else a snapshot taken in the page. */
+  private async picture(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
+    const drawn = await this.drawList(slot, scale)
+    if (drawn) return drawn
     const image = snapshotImage(
       this.host.snapshotSource(slot.id),
       scale,
       this.embeddedFonts,
       this.host.ownerDocument
     )
-    const bitmap = image ? await rasterizeSnapshot(image) : null
+    return image ? rasterizeSnapshot(image) : null
+  }
+
+  private async takeSnapshot(slot: ArtboardSlot, scale: number): Promise<boolean> {
+    const version = slot.version
+    const bitmap = await this.picture(slot, scale)
     if (!bitmap) {
       // Not taken again until it changes.
       slot.failedCapture = version
@@ -486,13 +614,7 @@ export class ArtboardSlots {
     const version = slot.version
     const content = slot.content
     const scale = thumbnailScale(box)
-    const image = snapshotImage(
-      this.host.snapshotSource(slot.id),
-      scale,
-      this.embeddedFonts,
-      this.host.ownerDocument
-    )
-    const bitmap = image ? await rasterizeSnapshot(image) : null
+    const bitmap = await this.picture(slot, scale)
     if (!bitmap) {
       slot.failedCapture = version
       return false
@@ -549,7 +671,8 @@ export class ArtboardSlots {
     const options = {
       lookups: !!this.host.thumbnails,
       lookupsReady: this.host.thumbnailContext() !== null,
-      keeps: !!this.host.thumbnails?.fill
+      keeps: !!this.host.thumbnails?.fill,
+      lists: !!this.host.thumbnails?.lists?.capture
     }
     let best: PictureJob | null = null
     let bestRank = Infinity

@@ -1,3 +1,4 @@
+import type { DisplayList } from '@kalka/core/display-list'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 /**
@@ -44,6 +45,41 @@ export interface ThumbnailCache {
    * under `key`; false where it could not. Absent where the app cannot draw one, as on the web.
    */
   fill?(key: string, graph: SceneGraph, artboardId: string, scale: number): Promise<boolean>
+  /** Keeps a thumbnail the canvas drew itself under `key`; the bitmap is read before it returns. */
+  keep?(key: string, bitmap: ImageBitmap): void
+  /** Where display lists are kept and drawn, where the app has them. */
+  lists?: DisplayListSource
+}
+
+/**
+ * Pixels a picture drawn from a display list holds at most: a list draws sharp at any zoom off
+ * the page's thread, so an artboard on screen is pictured from it far past where a snapshot
+ * taken in the page stands in.
+ */
+export const LIST_PICTURE_MAX_PIXELS = 4_194_304
+
+/**
+ * Display lists of artboards, by the key {@link thumbnailKey} gives what an artboard draws: what
+ * the browser painted for it, replayed at any zoom without a document.
+ */
+export interface DisplayListSource {
+  /** The list kept for `key`, if any. */
+  get(key: string): Promise<DisplayList | null>
+  /**
+   * Has the browser lay the artboard out and describe what it painted, and keeps that under
+   * `key`; null where it could not. Absent where the app cannot, as on the web.
+   */
+  capture?(key: string, graph: SceneGraph, artboardId: string): Promise<DisplayList | null>
+  /**
+   * Draws a list at `scale` device pixels per canvas unit, off the page's thread; null when it
+   * cannot be drawn as the browser drew it, such as text in a font the app has no file for.
+   */
+  draw(
+    key: string,
+    list: DisplayList,
+    scale: number,
+    graph: SceneGraph
+  ): Promise<ImageBitmap | null>
 }
 
 /** Device pixels per canvas unit of a kept thumbnail: 384 pixels on its longest side. */
