@@ -116,7 +116,11 @@ async function testConnection() {
           }}</template>
           <template #trailing>
             <span v-if="configured">{{ settings.edit }}</span>
-            <span v-else class="font-medium text-accent">{{ ai.modelSetUp }}</span>
+            <span
+              v-else
+              class="rounded-md bg-surface/[0.08] px-2 py-0.5 text-[11px] font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)]"
+              >{{ ai.modelSetUp }}</span
+            >
             <icon-hugeicons-chevron-right class="size-3.5"
           /></template>
         </AppActionRow>

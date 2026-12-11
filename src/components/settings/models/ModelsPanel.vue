@@ -189,7 +189,7 @@ const noneReady = computed(() =>
               <template #trailing>
                 <span
                   v-if="!isReady(profile.connectionId, profile.providerID)"
-                  class="mr-1 text-[11px] font-medium text-accent"
+                  class="mr-1 rounded-md bg-surface/[0.08] px-2 py-0.5 text-[11px] font-medium text-surface shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--color-surface)_8%,transparent)]"
                   >{{ ai.modelSetUp }}</span
                 >
                 <span
