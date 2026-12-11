@@ -88,10 +88,10 @@ export interface ArtboardSlotsHost {
   /** Whether a layer inside the artboard is edited in place, which keeps it live. */
   holdsLock(artboardId: string): boolean
   /**
-   * Whether the artboard holds what the user works on, such as the selection: it stays live
+   * The artboards that hold what the user works on, such as the selection: each stays live
    * where it would be pictured, so a gesture on it draws as it goes.
    */
-  isActive(artboardId: string): boolean
+  activeArtboards(): ReadonlySet<string>
   /** Asks for an artboard's layout to be read on the next frame. */
   reflow(artboardId: string): void
   /** Asks for a frame: a feature waits on a tier change. */
@@ -117,6 +117,8 @@ export class ArtboardSlots {
   private readonly slots = new Map<string, ArtboardSlot>()
   private readonly embeddedFonts = new EmbeddedFonts()
   private view: ProjectorView | null = null
+  /** The artboards holding what the user works on, for the pass that applies tiers. */
+  private active: ReadonlySet<string> | null = null
   /** Artboards whose picture is being taken. */
   private readonly inFlight = new Set<ArtboardSlot>()
   /** Artboards whose kept thumbnail is being looked up. */
@@ -280,7 +282,7 @@ export class ArtboardSlots {
     let tier: ArtboardTier =
       view && slot.box ? artboardTier(slot.box, view, slot.tier, view.pixelRatio, limit) : 'visible'
     const held = slot.retained > 0 || this.host.holdsLock(slot.id)
-    if (tier === 'pictured' && (held || this.host.isActive(slot.id))) tier = 'visible'
+    if (tier === 'pictured' && (held || this.isActive(slot.id))) tier = 'visible'
     if (held && rank(tier) > rank('near')) tier = 'near'
     return tier
   }
@@ -290,6 +292,21 @@ export class ArtboardSlots {
    * and sleeping wait for the view to rest, a few artboards a frame. True while some are left.
    */
   apply(): boolean {
+    // Read once for the pass: with every artboard selected, asking for each artboard walked the
+    // whole selection, and a frame of a pan took three times its budget.
+    this.active = this.host.activeArtboards()
+    try {
+      return this.applyTargets()
+    } finally {
+      this.active = null
+    }
+  }
+
+  private isActive(artboardId: string): boolean {
+    return (this.active ?? this.host.activeArtboards()).has(artboardId)
+  }
+
+  private applyTargets(): boolean {
     const view = this.view
     if (!view) return false
     const budget = { wakes: WAKES_PER_FRAME, sleeps: SLEEPS_PER_FRAME }

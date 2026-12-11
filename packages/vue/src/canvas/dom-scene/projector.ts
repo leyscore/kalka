@@ -290,11 +290,13 @@ export class DomSceneProjector {
     return false
   }
 
-  private isActive(artboardId: string): boolean {
+  private activeArtboards(): ReadonlySet<string> {
+    const active = new Set<string>()
     for (const id of this.options.activeLayers?.() ?? []) {
-      if (this.artboardIdOf(id) === artboardId) return true
+      const artboard = this.artboardIdOf(id)
+      if (artboard) active.add(artboard)
     }
-    return false
+    return active
   }
 
   private wake(slot: ArtboardSlot): void {
@@ -317,7 +319,7 @@ export class DomSceneProjector {
       wake: (slot) => this.wake(slot),
       sleep: (slot) => this.sleep(slot),
       holdsLock: (id) => this.holdsLock(id),
-      isActive: (id) => this.isActive(id),
+      activeArtboards: () => this.activeArtboards(),
       reflow: (id) => this.options.onReflow?.(id),
       changed: () => this.options.onTiersChanged?.(),
       snapshotSource: (id) => ({
