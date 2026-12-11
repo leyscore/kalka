@@ -14,6 +14,9 @@ const SNAPSHOT_BUDGET_PIXELS = 64 * SNAPSHOT_MAX_PIXELS
  */
 export const SNAPSHOT_RESCALE = { pictured: 1.25, far: 2 } as const
 
+/** How far a picture drawn from a display list may be stretched on screen: not visibly. */
+const LIST_PICTURE_STRETCH = 1.03
+
 /** A picture an artboard is due. */
 export interface PictureJob {
   slot: ArtboardSlot
@@ -64,9 +67,12 @@ function snapshotJob(
     return thumbnail ? null : { slot, kind: 'thumbnail', scale, urgent: true }
   }
   const shown = slot.snapshot
+  // A list draws off the page's thread, so its picture is never left softer than the screen: one
+  // drawn while a zoom was still moving is drawn again where the zoom ends.
+  const stretch = slot.drawable ? LIST_PICTURE_STRETCH : rescale
   const current =
     shown?.version === slot.version &&
-    shown.scale * rescale >= scale &&
+    shown.scale * stretch >= scale &&
     shown.scale <= scale * rescale
   // Pictured artboards are on screen, which bounds what they hold together.
   const pixels = box.width * box.height * scale * scale

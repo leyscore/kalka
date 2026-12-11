@@ -87,4 +87,34 @@ describe('picture jobs', () => {
     expect(jobRank({ slot, kind: 'pictured', scale: 0, urgent: true }, 1e6)).toBeLessThan(later)
     expect(later).toBeLessThan(jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0))
   })
+
+  test('a list picture drawn mid-zoom is drawn again where the zoom ends', () => {
+    const slot = pictured()
+    slot.looked = true
+    slot.listed = true
+    slot.key = 'k'
+    slot.kept = true
+    slot.thumbnail = { content: 0, kept: true, scale: 0.15, bitmap }
+    slot.snapshot = { version: slot.version, scale: 0.4, pixels: 1 }
+    const options = { lookups: true, lookupsReady: true, keeps: true, lists: true }
+    const at100 = { ...view, zoom: 1 }
+    // A snapshot taken in the page is left as it is within a quarter of the scale it can hold.
+    expect(pictureJob(slot, at100, 0, options)).toBeNull()
+    // One a list draws is not: nothing waits for it, so it is drawn sharp.
+    slot.list = {
+      content: slot.content,
+      list: {
+        version: 1,
+        width: 1440,
+        height: 900,
+        ops: [],
+        fonts: [],
+        images: [],
+        unsupported: []
+      }
+    }
+    expect(pictureJob(slot, at100, 0, options)?.kind).toBe('pictured')
+    slot.snapshot = { version: slot.version, scale: 1, pixels: 1 }
+    expect(pictureJob(slot, at100, 0, options)).toBeNull()
+  })
 })
