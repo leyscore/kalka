@@ -41,7 +41,7 @@ import { isWelcomePath } from '@/app/onboarding/route'
 import { offerWelcomeOnFirstRun } from '@/app/onboarding/welcome'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { createDeferred } from '@/app/runtime/deferred'
-import { openSettings } from '@/app/settings/open'
+import { openSettings, settingsOpen } from '@/app/settings/open'
 import { settingsSectionFromPath } from '@/app/settings/route'
 import { focusNodeWhenReady, syncAddressWithTabs } from '@/app/shell/address/sync'
 import { useDocumentDrop } from '@/app/shell/document-drop'
@@ -450,7 +450,8 @@ onUnmounted(() => {
       :key="activeTab.id"
       :tab="activeTab"
     />
-    <EditorTour v-if="activeTab && activeTab.kind !== 'home'" />
+    <!-- Settings cover the editor, so the tour waits behind them and picks up where it was. -->
+    <EditorTour v-if="activeTab && activeTab.kind !== 'home' && !settingsOpen" />
     <AppConfirmationDialog
       v-model:open="accountSwitchOpen"
       :heading="collaboration.serverLaunchSwitchTitle"

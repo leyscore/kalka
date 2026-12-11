@@ -161,7 +161,7 @@ const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
               @click="editModel(profile.id)"
             >
               <template #leading>
-                <span class="flex size-8 items-center justify-center rounded-[7px] bg-panel-field"
+                <span class="flex size-8 items-center justify-center rounded-md bg-panel-field"
                   ><icon-hugeicons-sparkle class="size-4"
                 /></span>
               </template>
@@ -192,7 +192,7 @@ const { profiles, statusByConnection, refreshStatuses } = useModelSettings()
                 <span
                   v-for="capability in profile.capabilities"
                   :key="capability"
-                  class="rounded-[5px] bg-panel-field px-1.5 py-0.5 text-[11px] text-muted"
+                  class="rounded-md bg-panel-field px-1.5 py-0.5 text-[11px] text-muted"
                 >
                   {{
                     capability === 'tools'

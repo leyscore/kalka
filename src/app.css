@@ -450,7 +450,7 @@
 /* A floating panel of the app shell: frosted glass with a hairline edge, inset from the window. */
 @utility panel-float {
   border: 1px solid var(--color-glass-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background-color: var(--color-glass);
   backdrop-filter: blur(28px) saturate(var(--glass-saturate, 140%));
 }
@@ -506,6 +506,9 @@
 }
 
 @theme {
+  /* One motion for every hover, press and small state change: short, and easing out. */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
   --font-sans: 'Geist Variable', 'Helvetica Neue', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', 'Helvetica Neue', sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -704,6 +707,28 @@ html[data-theme='light'][data-effects='reduced'] {
   --color-glass-strong: rgb(255 255 255 / 0.92);
   --color-float: rgb(250 250 250 / 0.97);
   --color-shell: rgb(255 255 255 / 0.9);
+}
+
+/*
+ * A document in the dark theme is neutral grey, with no night blue left in the panels, the page
+ * behind them or the text: the design is the only color on screen, and blue means selection or
+ * Share. Home and Settings keep the brand's night sky (`data-place`, `src/app/shell/place.ts`).
+ */
+html:not([data-theme='light'])[data-place='document'] {
+  --color-canvas: #101012;
+  --color-panel: #19191c;
+  --color-panel-secondary: #151517;
+  --color-panel-selected-muted: #26272c;
+  --color-glass: rgb(25 25 28 / 0.94);
+  --color-glass-strong: rgb(30 30 34 / 0.94);
+  --color-float: rgb(31 31 35 / 0.97);
+  --color-float-border: rgb(255 255 255 / 0.08);
+  --color-label: #d9d9de;
+  --color-subtle: #c4c4cb;
+  --color-muted: #a3a3ac;
+  --color-faint: #86868f;
+  --color-ruler-text: rgb(116 116 124);
+  --backdrop-grain: 0;
 }
 
 /*

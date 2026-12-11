@@ -186,7 +186,7 @@ const ui = chatComposerTheme()
         <div
           v-for="(image, index) in images"
           :key="image.previewURL"
-          class="flex min-w-0 max-w-full items-center gap-2 rounded-[10px] border border-hairline bg-group p-1.5"
+          class="flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-hairline bg-group p-1.5"
         >
           <img
             :src="image.previewURL"

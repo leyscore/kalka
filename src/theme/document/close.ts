@@ -14,7 +14,7 @@ export const documentCloseButtonUI = { base: 'min-w-18 justify-center' }
 /** The unsaved documents a Quit would close, listed between the question and its answers. */
 export const documentCloseListStyles = tv({
   slots: {
-    list: 'mx-5 mb-4 flex max-h-40 flex-col gap-0.5 overflow-y-auto rounded-[10px] border border-hairline bg-group p-1',
-    item: 'flex min-w-0 items-center gap-2 rounded-[7px] px-2 py-1.5 text-xs text-surface'
+    list: 'mx-5 mb-4 flex max-h-40 flex-col gap-0.5 overflow-y-auto rounded-lg border border-hairline bg-group p-1',
+    item: 'flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-xs text-surface'
   }
 })()

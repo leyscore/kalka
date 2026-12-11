@@ -33,7 +33,7 @@ export const chatToolTheme = tv({
     compareAfter: 'absolute inset-y-0 right-0 h-full w-[100cqw] max-w-none object-contain',
     compareDivider: 'bg-accent shadow-[0_0_0_1px_rgb(0_0_0/0.25)]',
     compareLabel:
-      'pointer-events-none absolute top-1 rounded bg-black/55 px-1 py-px text-[9px] font-medium text-white',
+      'pointer-events-none absolute top-1 rounded bg-black/55 px-1 py-px text-[10px] font-medium text-white',
     // A run of calls reads as a constellation: one star a step, joined by a dotted line.
     steps: 'flex flex-col',
     step: 'group/step relative flex min-w-0 gap-2 pb-2 last:pb-0 data-[undone=true]:**:text-muted',

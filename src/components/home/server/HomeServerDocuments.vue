@@ -96,13 +96,13 @@ function open(document: ServerDocument) {
 }
 
 const GRID = 'grid grid-cols-1 gap-x-5 gap-y-[30px] sm:grid-cols-2 lg:grid-cols-4'
-const LIST = 'overflow-hidden rounded-[14px] bg-card'
+const LIST = 'overflow-hidden rounded-xl bg-card'
 </script>
 
 <template>
   <div
     v-if="!signedIn"
-    class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-card px-4 py-3 text-[13px] text-muted"
+    class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-[13px] text-muted"
   >
     <p>
       {{
@@ -116,7 +116,7 @@ const LIST = 'overflow-hidden rounded-[14px] bg-card'
 
   <div
     v-if="signedIn && serverDocumentsLoading && !serverDocuments.length"
-    class="rounded-[14px] bg-card px-4 py-3 text-[13px] text-muted"
+    class="rounded-xl bg-card px-4 py-3 text-[13px] text-muted"
     role="status"
   >
     {{ collaboration.serverLoadingFiles }}
@@ -171,14 +171,14 @@ const LIST = 'overflow-hidden rounded-[14px] bg-card'
 
   <p
     v-else-if="signedIn && query && serverDocuments.length"
-    class="rounded-[14px] bg-card px-4 py-8 text-center text-xs text-muted"
+    class="rounded-xl bg-card px-4 py-8 text-center text-xs text-muted"
   >
     {{ files.noMatchingFiles({ query }) }}
   </p>
 
   <div
     v-else-if="signedIn && !serverDocumentsLoading && !error"
-    class="rounded-[14px] bg-card px-4 py-3 text-[13px] text-muted"
+    class="rounded-xl bg-card px-4 py-3 text-[13px] text-muted"
   >
     {{ collaboration.serverNoDocuments({ server: serverAccount?.serverName ?? '' }) }}
   </div>

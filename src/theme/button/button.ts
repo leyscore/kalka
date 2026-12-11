@@ -31,7 +31,7 @@ const appButton = tv({
     },
     shape: {
       square: { base: 'rounded' },
-      rounded: { base: 'rounded-[7px]' },
+      rounded: { base: 'rounded-md' },
       pill: { base: 'rounded-full' }
     }
   },

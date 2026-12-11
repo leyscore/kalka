@@ -8,9 +8,9 @@ export const themePicker = tv({
   slots: {
     root: 'grid grid-cols-3 gap-3 p-4 sm:max-w-[520px]',
     option:
-      'group flex cursor-pointer flex-col gap-2 rounded-[12px] border-0 bg-transparent p-0 text-left outline-none',
+      'group flex cursor-pointer flex-col gap-2 rounded-xl border-0 bg-transparent p-0 text-left outline-none',
     window:
-      'relative aspect-[16/10] overflow-hidden rounded-[10px] shadow-[0_0_0_1px_var(--color-hairline)] transition-shadow group-hover:shadow-[0_0_0_1px_var(--color-muted)] group-focus-visible:shadow-[0_0_0_2px_var(--color-accent)] group-data-[state=checked]:shadow-[0_0_0_2px_var(--color-accent)]',
+      'relative aspect-[16/10] overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--color-hairline)] transition-shadow group-hover:shadow-[0_0_0_1px_var(--color-muted)] group-focus-visible:shadow-[0_0_0_2px_var(--color-accent)] group-data-[state=checked]:shadow-[0_0_0_2px_var(--color-accent)]',
     half: 'absolute inset-0 flex flex-col',
     bar: 'h-[14%] shrink-0',
     body: 'flex min-h-0 flex-1 gap-[6%] p-[6%]',

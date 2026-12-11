@@ -468,7 +468,7 @@ function onOpenChange(open: boolean): void {
               size="lg"
               color="primary"
               variant="solid"
-              class="h-10 rounded-[9px] px-5 text-[13px] font-semibold"
+              class="h-10 rounded-lg px-5 text-[13px] font-semibold"
               @click="finish"
             >
               {{ welcome.startDesigning }}

@@ -6,9 +6,9 @@ import { tv } from 'tailwind-variants'
  */
 export const accountCard = tv({
   slots: {
-    root: 'overflow-hidden rounded-[16px] border border-hairline bg-group',
+    root: 'overflow-hidden rounded-2xl border border-hairline bg-group',
     header: 'flex items-start gap-3.5 px-5 py-4',
-    icon: 'flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-accent/12 text-accent',
+    icon: 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent',
     heading: 'min-w-0 flex-1',
     title: 'm-0 text-[14px] font-semibold text-surface',
     description: 'm-0 mt-0.5 text-xs leading-relaxed text-muted',
@@ -20,7 +20,7 @@ export const accountCard = tv({
 
 export const accountProfile = tv({
   slots: {
-    root: 'grid overflow-hidden rounded-[16px] border border-hairline bg-group md:grid-cols-[minmax(0,1fr)_280px]',
+    root: 'grid overflow-hidden rounded-2xl border border-hairline bg-group md:grid-cols-[minmax(0,1fr)_280px]',
     person: 'flex items-start gap-4 p-5',
     avatar:
       'group relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-full border-0 bg-transparent p-0 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] outline-none focus-visible:ring-2 focus-visible:ring-accent',
@@ -32,7 +32,7 @@ export const accountProfile = tv({
     hint: 'm-0 text-[11px] leading-relaxed text-muted',
     actions: 'mt-1.5 flex flex-wrap gap-1',
     action:
-      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[8px] border-0 bg-transparent px-2 text-xs text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
+      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
     error: 'm-0 text-[11px] text-error',
     preview:
       'relative min-h-[148px] border-t border-hairline bg-canvas [background-image:radial-gradient(rgb(127_127_127/0.22)_1px,transparent_1px)] [background-size:14px_14px] md:border-t-0 md:border-l',
@@ -43,7 +43,7 @@ export const accountProfile = tv({
     /** The arrow drawn twice: white behind as its outline, the person's color inset over it. */
     pointerEdge: 'absolute inset-0 bg-white [clip-path:polygon(0_0,100%_44%,58%_56%,40%_100%)]',
     pointerFill: 'absolute inset-[2.5px] [clip-path:polygon(0_0,100%_44%,58%_56%,40%_100%)]',
-    tag: 'mt-4 -ml-1 flex max-w-[200px] items-center gap-1.5 rounded-[6px] rounded-tl-[2px] py-1 pr-2 pl-1 text-xs font-medium shadow-[0_2px_6px_rgb(0_0_0/0.18)]',
+    tag: 'mt-4 -ml-1 flex max-w-[200px] items-center gap-1.5 rounded-md rounded-tl-[2px] py-1 pr-2 pl-1 text-xs font-medium shadow-[0_2px_6px_rgb(0_0_0/0.18)]',
     tagImage: 'size-4 shrink-0 rounded-full bg-white/80 object-cover [image-rendering:pixelated]'
   }
 })

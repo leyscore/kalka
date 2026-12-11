@@ -28,7 +28,7 @@ const { settings } = useI18n()
       </SettingsSection>
       <AppActionRow data-test-id="settings-choose-tools" @click="openSettings('tools')">
         <template #leading>
-          <span class="flex size-8 items-center justify-center rounded-[8px] bg-panel-field">
+          <span class="flex size-8 items-center justify-center rounded-lg bg-panel-field">
             <icon-hugeicons-sliders-horizontal class="size-4" />
           </span>
         </template>

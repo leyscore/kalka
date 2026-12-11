@@ -1,6 +1,6 @@
 export const motionStyles = {
   overlay:
-    'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-180 data-[state=open]:ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-120 data-[state=closed]:ease-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none',
+    'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:ease-out data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:duration-150 data-[state=closed]:ease-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none',
   popup: 'animate-in fade-in zoom-in-95 motion-reduce:animate-none',
   /**
    * Popovers, menus, selects, and pickers open from their trigger with a short spring, coming into
@@ -18,7 +18,7 @@ export const drillInTransition = {
     'transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none',
   enterFromClass: 'translate-x-3 opacity-0 motion-reduce:translate-x-0',
   leaveActiveClass:
-    'transition-[opacity,translate] duration-100 ease-in motion-reduce:transition-none',
+    'transition-[opacity,translate] duration-150 ease-in motion-reduce:transition-none',
   leaveToClass: 'translate-x-3 opacity-0 motion-reduce:translate-x-0'
 } as const
 
@@ -26,7 +26,7 @@ export const drillInTransition = {
 export const swapTransition = {
   enterActiveClass: 'transition-opacity duration-150 ease-out motion-reduce:transition-none',
   enterFromClass: 'opacity-0',
-  leaveActiveClass: 'transition-opacity duration-75 ease-in motion-reduce:transition-none',
+  leaveActiveClass: 'transition-opacity duration-150 ease-in motion-reduce:transition-none',
   leaveToClass: 'opacity-0'
 } as const
 

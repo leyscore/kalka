@@ -65,7 +65,7 @@ useGlide(toolbarElement, { items: 'button', hover: true, pillClass: glidePills.h
     <ToolbarRoot
       ref="toolbarRoot"
       data-test-id="toolbar"
-      class="flex items-center gap-0.5 rounded-[14px] border border-glass-strong-border bg-glass-strong p-[5px] shadow-(--toolbar-shadow) backdrop-blur-[24px]"
+      class="flex items-center gap-0.5 rounded-xl border border-glass-strong-border bg-glass-strong p-[5px] shadow-(--toolbar-shadow) backdrop-blur-[24px]"
     >
       <template v-for="tool in tools" :key="tool.key">
         <Tip

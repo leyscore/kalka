@@ -402,7 +402,7 @@ function setDevice(id: string) {
           </IconButton>
         </PanelItemRow>
         <div
-          class="mt-1 flex h-7 items-center gap-2 rounded-[5px] bg-input px-1.5"
+          class="mt-1 flex h-7 items-center gap-2 rounded-md bg-input px-1.5"
           data-property="prototype-background"
         >
           <ColorPicker :color="prototypeBackground" @update="setBackground">

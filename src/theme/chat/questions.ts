@@ -6,7 +6,7 @@ import { tv } from 'tailwind-variants'
  */
 export const chatQuestionsTheme = tv({
   slots: {
-    root: 'mx-2.5 mb-2 flex flex-col gap-3 rounded-[14px] border border-float-border bg-float p-3 shadow-(--float-shadow) motion-safe:animate-float-in',
+    root: 'mx-2.5 mb-2 flex flex-col gap-3 rounded-xl border border-float-border bg-float p-3 shadow-(--float-shadow) motion-safe:animate-float-in',
     header: 'flex items-baseline justify-between gap-2 text-[11px] text-muted',
     heading: 'min-w-0 truncate font-medium',
     count: 'shrink-0 tabular-nums',
@@ -15,12 +15,12 @@ export const chatQuestionsTheme = tv({
       'h-[3px] flex-1 rounded-full bg-surface/10 transition-colors data-[state=current]:bg-accent data-[state=done]:bg-accent/50',
     question:
       'font-display text-[17px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance text-surface',
-    hint: '-mt-1.5 text-[11.5px] leading-snug text-muted',
+    hint: '-mt-1.5 text-xs leading-snug text-muted',
     chips: 'flex flex-wrap gap-1.5',
-    chip: 'inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full border border-hairline bg-hover px-2.5 py-[5px] text-left text-[11.5px] leading-tight text-surface transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent data-[state=on]:bg-accent/30',
+    chip: 'inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full border border-hairline bg-hover px-2.5 py-[5px] text-left text-xs leading-tight text-surface transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent data-[state=on]:bg-accent/30',
     chipCheck: 'size-3 shrink-0',
     tiles: 'grid grid-cols-2 gap-2',
-    tile: 'relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[10px] border-[1.5px] border-hairline bg-panel-field text-left transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent',
+    tile: 'relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-hairline bg-panel-field text-left transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent',
     tileImage: 'aspect-[4/3] w-full bg-canvas object-cover',
     tileBadge:
       'absolute top-1.5 right-1.5 grid size-[18px] place-items-center rounded-full bg-accent text-white',

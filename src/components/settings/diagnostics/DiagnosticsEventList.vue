@@ -106,7 +106,7 @@ const categoryOptions = computed(() => [
             </dl>
             <pre
               v-if="event.stack"
-              class="scrollbar-thin max-h-48 overflow-auto rounded-[7px] border border-hairline bg-panel-field p-2 whitespace-pre"
+              class="scrollbar-thin max-h-48 overflow-auto rounded-md border border-hairline bg-panel-field p-2 whitespace-pre"
               >{{ event.stack }}</pre>
           </div>
         </CollapsibleContent>

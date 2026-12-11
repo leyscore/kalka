@@ -16,7 +16,7 @@ const appComboboxTheme = {
       motionStyles.floating
     ],
     search:
-      'relative m-1 flex h-7 items-center rounded-[7px] border border-transparent bg-panel-field',
+      'relative m-1 flex h-7 items-center rounded-md border border-transparent bg-panel-field',
     input:
       'h-full min-w-0 flex-1 bg-transparent pr-2 pl-7 text-[11px] text-surface outline-none placeholder:text-muted',
     searchIcon: 'pointer-events-none absolute left-2 size-3 text-muted',
@@ -25,8 +25,8 @@ const appComboboxTheme = {
     groupLabel: 'px-2 pt-1.5 pb-1 text-[11px] text-muted',
     item: 'relative flex min-h-8 cursor-pointer items-center gap-2 rounded py-1 pr-2 pl-6 text-surface outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
     indicator: 'absolute left-1.5 inline-flex items-center justify-center',
-    description: 'truncate font-mono text-[9px] text-muted',
-    meta: 'shrink-0 rounded bg-accent/10 px-1 py-px text-[9px] text-primary'
+    description: 'truncate font-mono text-[10px] text-muted',
+    meta: 'shrink-0 rounded bg-accent/10 px-1 py-px text-[10px] text-primary'
   }
 }
 

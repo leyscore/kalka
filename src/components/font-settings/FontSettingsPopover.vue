@@ -110,9 +110,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div
-            class="grid gap-1.5 rounded-[10px] border border-hairline bg-group p-2.5 text-[11px]"
-          >
+          <div class="grid gap-1.5 rounded-lg border border-hairline bg-group p-2.5 text-[11px]">
             <div class="flex justify-between gap-3 text-muted">
               <span>{{ fonts.localFonts }}</span>
               <span class="text-surface">{{ accessStateLabel }}</span>
@@ -135,7 +133,7 @@ onMounted(() => {
 
           <div class="space-y-1.5">
             <div
-              class="grid grid-cols-[1fr_auto] gap-2 rounded-[10px] border border-hairline bg-group p-2.5"
+              class="grid grid-cols-[1fr_auto] gap-2 rounded-lg border border-hairline bg-group p-2.5"
             >
               <div>
                 <p class="text-[10px] font-medium text-surface">{{ fonts.systemFontAccess }}</p>
@@ -160,7 +158,7 @@ onMounted(() => {
               </AppButton>
             </div>
 
-            <div class="grid gap-2 rounded-[10px] border border-hairline bg-group p-2.5">
+            <div class="grid gap-2 rounded-lg border border-hairline bg-group p-2.5">
               <div class="grid grid-cols-[1fr_auto] gap-2">
                 <div>
                   <p class="text-[10px] font-medium text-surface">
@@ -204,7 +202,7 @@ onMounted(() => {
 
             <div
               v-if="showDownloadedFonts"
-              class="grid grid-cols-[1fr_auto] gap-2 rounded-[10px] border border-hairline bg-group p-2.5"
+              class="grid grid-cols-[1fr_auto] gap-2 rounded-lg border border-hairline bg-group p-2.5"
             >
               <div>
                 <p class="text-[10px] font-medium text-surface">{{ fonts.fallbackPacks }}</p>

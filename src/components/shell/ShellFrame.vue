@@ -48,7 +48,7 @@ function closeOnPlace(event: MouseEvent): void {
 
 <template>
   <div :class="ui.root()" data-test-id="shell-frame">
-    <PixelSky place="screen" class="-z-10" />
+    <PixelSky place="screen" calm class="-z-10" />
     <div v-if="titleBar" :class="ui.titleBar()" />
     <div :class="ui.frame()">
       <aside :class="ui.aside()" :aria-label="label">

@@ -11,6 +11,6 @@ export const panelRail = tv({
     icon: 'size-4',
     divider: 'my-1 h-px w-5 bg-hairline',
     badge:
-      'absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-issue-warning px-0.5 text-[9px] leading-none font-semibold text-white data-[severity=error]:bg-issue-error'
+      'absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-issue-warning px-0.5 text-[10px] leading-none font-semibold text-white data-[severity=error]:bg-issue-error'
   }
 })

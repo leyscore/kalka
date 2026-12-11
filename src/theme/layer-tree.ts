@@ -1,7 +1,7 @@
 const layerTreeTheme = {
   slots: {
     viewport: 'scrollbar-thin h-full overflow-y-auto px-2 pb-2',
-    row: 'group/row relative flex w-full cursor-pointer items-center gap-[7px] rounded-[7px] border-none bg-transparent pr-1.5 text-left text-xs text-subtle transition-colors duration-75',
+    row: 'group/row relative flex w-full cursor-pointer items-center gap-[7px] rounded-md border-none bg-transparent pr-1.5 text-left text-xs text-subtle transition-colors duration-150',
     disclosure:
       'flex w-4 shrink-0 cursor-pointer items-center justify-center text-current transition-transform',
     disclosurePlaceholder: 'w-4 shrink-0',

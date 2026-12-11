@@ -16,7 +16,7 @@ const toolbarTheme = {
       'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-panel text-muted shadow-sm outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus disabled:pointer-events-none',
     navigationIcon: 'size-3.5',
     action:
-      'flex size-8 cursor-pointer items-center justify-center rounded-[6px] border-none bg-transparent text-muted transition-colors outline-none select-none active:bg-hover active:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
+      'flex size-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted transition-colors outline-none select-none active:bg-hover active:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
     actionIcon: 'size-4'
   },
   variants: {
@@ -29,12 +29,12 @@ const toolbarTheme = {
     },
     mobile: {
       true: {
-        button: 'size-8 rounded-[6px] text-muted select-none',
+        button: 'size-8 rounded-md text-muted select-none',
         flyoutTrigger:
-          'h-8 w-3 rounded-[6px] text-muted select-none active:bg-hover active:text-surface'
+          'h-8 w-3 rounded-md text-muted select-none active:bg-hover active:text-surface'
       },
       false: {
-        button: 'rounded-[9px]',
+        button: 'rounded-lg',
         flyoutTrigger: 'rounded-md hover:text-surface'
       }
     },

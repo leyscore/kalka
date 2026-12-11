@@ -9,7 +9,7 @@ export const findPanel = tv({
     controls: 'flex shrink-0 flex-col gap-1.5 border-b border-border px-3 pb-2',
     fieldRow: 'flex min-w-0 items-center gap-1',
     field:
-      'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[7px] border border-transparent bg-panel-field px-2 text-xs text-surface hover:bg-panel-field-hover focus-within:border-panel-focus',
+      'flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-panel-field px-2 text-xs text-surface hover:bg-panel-field-hover focus-within:border-panel-focus',
     fieldIcon: 'size-3.5 shrink-0 text-muted',
     input:
       'h-full min-w-0 flex-1 bg-transparent text-xs text-surface outline-none placeholder:text-muted',

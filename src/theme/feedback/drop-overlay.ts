@@ -15,8 +15,8 @@ const dropOverlayTheme = {
     },
     // After `accepts`, so a field's own fill replaces the tint.
     shape: {
-      surface: { label: 'rounded-[7px] bg-float px-2 py-1 shadow-sm backdrop-blur-xl' },
-      field: { root: 'rounded-[12px] bg-float backdrop-blur-xl' }
+      surface: { label: 'rounded-md bg-float px-2 py-1 shadow-sm backdrop-blur-xl' },
+      field: { root: 'rounded-xl bg-float backdrop-blur-xl' }
     }
   },
   defaultVariants: { shape: 'surface' as const, accepts: true }

@@ -24,7 +24,7 @@ export const selectedWord = tv({
     root: 'relative mx-[0.14em] inline-block text-current',
     box: 'pointer-events-none absolute top-[0.05em] -right-[0.075em] bottom-[-0.05em] -left-[0.075em] border-2 border-white motion-safe:animate-frame-grow',
     handle: 'absolute size-2.5 border-2 border-white bg-accent',
-    size: 'absolute bottom-[-34px] left-1/2 -translate-x-1/2 rounded-[5px] bg-white px-[9px] py-1.5 font-mono text-xs leading-none font-medium tracking-normal whitespace-nowrap text-[#1236B8]',
+    size: 'absolute bottom-[-34px] left-1/2 -translate-x-1/2 rounded-md bg-white px-[9px] py-1.5 font-mono text-xs leading-none font-medium tracking-normal whitespace-nowrap text-[#1236B8]',
     cursor:
       'pointer-events-none absolute hidden font-sans text-[13px] leading-none font-medium tracking-normal motion-safe:block',
     arrow: 'block size-[22px] [&_path]:fill-current',

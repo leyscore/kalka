@@ -1,6 +1,6 @@
 const alertTheme = {
   slots: {
-    root: 'flex items-start gap-2.5 rounded-[10px] border p-3 text-xs',
+    root: 'flex items-start gap-2.5 rounded-lg border p-3 text-xs',
     icon: 'mt-0.5 size-4 shrink-0',
     content: 'min-w-0 flex-1',
     heading: 'font-medium leading-relaxed',
