@@ -677,6 +677,8 @@ export class DomSceneProjector {
   }
 
   destroy(): void {
+    // Before `destroyed`, which the graph is no longer read past.
+    this.artboards.park()
     this.destroyed = true
     this.reset()
     this.world.remove()
@@ -741,6 +743,7 @@ export class DomSceneProjector {
     slot.target = tier
     if (isLive(tier)) this.wake(slot)
     else slot.showPlaceholder(node)
+    this.artboards.adopt(slot)
     return slot
   }
 

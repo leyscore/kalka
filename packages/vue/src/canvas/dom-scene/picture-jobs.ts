@@ -91,7 +91,8 @@ export function pictureJob(
   const current = slot.thumbnail?.content === slot.content
   const kind = snapshotKind(slot)
   // A thumbnail kept for what it draws is looked for before any picture is taken.
-  if (options.lookups && !slot.looked && !current) {
+  // So is one for a thumbnail taken over from another canvas, to learn whether it still holds.
+  if (options.lookups && !slot.looked && (!current || slot.adoptedKey !== null)) {
     return options.lookupsReady ? { slot, kind: 'lookup', scale: 0, urgent: kind !== null } : null
   }
   // A display list draws every picture of it off the page's thread, so it comes before them.

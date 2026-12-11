@@ -33,7 +33,11 @@ export type { UseCanvasOptions } from '#vue/canvas/surface/use'
 export { useDomScene } from '#vue/canvas/dom-scene/use'
 export { domSceneVectorElement } from '#vue/canvas/dom-scene/vectors'
 export type { UseDomSceneOptions } from '#vue/canvas/dom-scene/use'
-export type { DisplayListSource, ThumbnailCache } from '#vue/canvas/dom-scene/thumbnails'
+export type {
+  DisplayListSource,
+  ParkedThumbnails,
+  ThumbnailCache
+} from '#vue/canvas/dom-scene/thumbnails'
 export type { ArtboardOverview } from '#vue/canvas/dom-scene/overview'
 export { DomSceneProjector } from '#vue/canvas/dom-scene/projector'
 export { rasterDocument, type RasterDocument } from '#vue/canvas/dom-scene/raster'
