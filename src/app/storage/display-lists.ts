@@ -87,7 +87,7 @@ export function createDisplayListSource(
   const renderers = new Map<SceneGraph['interVersion'], DisplayListRenderer>()
   let writes = 0
 
-  function renderer(graph: SceneGraph): DisplayListRenderer {
+  function renderer(graph: Pick<SceneGraph, 'interVersion'>): DisplayListRenderer {
     let drawer = renderers.get(graph.interVersion)
     if (!drawer) {
       drawer = new DisplayListRenderer({

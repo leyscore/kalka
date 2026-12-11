@@ -13,8 +13,16 @@ import type { EditorPreparation } from '@/app/editor/preparation/types'
 import type { PreviewArtboard } from '@/app/storage/document-previews'
 import { preparationLabel } from '@/components/preparation/presentation'
 
-const { preview, preparation } = defineProps<{
+import {
+  usePreviewSharpening,
+  type DrawPreviewArtboard,
+  type SharpArtboard
+} from './usePreviewSharpening'
+
+const { preview, preparation, draw } = defineProps<{
   preview: ShownDocumentPreview
+  /** Draws one of the preview's artboards sharp; absent where the app cannot. */
+  draw?: DrawPreviewArtboard
   /** What the document is still doing; null once it is open under the preview. */
   preparation: EditorPreparation | null
 }>()
@@ -63,6 +71,32 @@ const placement = computed(() => {
     height: `${preview.bounds.height * at.zoom}px`
   }
 })
+
+/** Pixels per canvas unit the picture holds, once it is read. */
+const pictureScale = ref(Infinity)
+function onPictureLoad(event: Event) {
+  const image = event.target
+  if (image instanceof HTMLImageElement && preview.bounds.width > 0)
+    pictureScale.value = image.naturalWidth / preview.bounds.width
+}
+
+const { sharp } = usePreviewSharpening({
+  view,
+  size,
+  artboards: () => preview.artboards,
+  pictureScale: () => pictureScale.value,
+  draw: () => draw
+})
+
+const painted = new WeakSet<HTMLCanvasElement>()
+/** Shows a sharp drawing in its canvas, once per canvas. */
+function paint(element: unknown, drawn: SharpArtboard) {
+  if (!(element instanceof HTMLCanvasElement) || painted.has(element)) return
+  painted.add(element)
+  element.width = drawn.bitmap.width
+  element.height = drawn.bitmap.height
+  element.getContext('2d')?.drawImage(drawn.bitmap, 0, 0)
+}
 
 function moveTo(next: PreviewView) {
   moved.value = next
@@ -182,6 +216,15 @@ const label = computed(() => (preparation ? preparationLabel(preparation) : null
         draggable="false"
         class="pointer-events-none absolute max-w-none select-none"
         :style="placement"
+        @load="onPictureLoad"
+      />
+      <canvas
+        v-for="[id, drawn] in sharp"
+        :key="`${id}:${drawn.scale}`"
+        :ref="(element) => paint(element, drawn)"
+        data-test-id="document-preview-sharp"
+        class="pointer-events-none absolute"
+        :style="{ ...outline(drawn.artboard), borderColor: undefined }"
       />
       <div
         v-if="hoveredOutline"

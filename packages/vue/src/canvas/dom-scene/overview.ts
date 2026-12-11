@@ -8,11 +8,17 @@ export interface OverviewArtboard {
   thumbnail: { content: number; bitmap: CanvasImageSource } | null
 }
 
-/** One picture of every artboard of a page, as an open document first shows them. */
-export interface ArtboardOverview {
+/** One picture of every artboard of a page. */
+export interface OverviewPicture {
   /** What the picture covers, in canvas units. */
   bounds: Rect
   canvas: OffscreenCanvas
+}
+
+/** A page's overview, as an open document first shows it. */
+export interface ArtboardOverview extends OverviewPicture {
+  /** The key of each artboard's display list, by artboard, for those that have one. */
+  lists: ReadonlyMap<string, string>
 }
 
 /**
@@ -23,7 +29,7 @@ export interface ArtboardOverview {
 export function composeOverview(
   artboards: Iterable<OverviewArtboard>,
   maxPixels: number
-): ArtboardOverview | null {
+): OverviewPicture | null {
   const drawn: { box: Rect; bitmap: CanvasImageSource }[] = []
   let left = Infinity
   let top = Infinity

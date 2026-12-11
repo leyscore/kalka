@@ -1,5 +1,6 @@
 import type { DBSchema } from 'idb'
 
+import type { InterVersion } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import {
@@ -28,15 +29,24 @@ export interface DocumentPreview {
   image: Blob
   /** The page's artboards, bottom first: what a click on the picture picks before layers exist. */
   artboards: PreviewArtboard[]
+  /** Which Inter the document's text is set in, to draw its artboards before it is read. */
+  inter: InterVersion
 }
 
 /** An artboard as a preview knows it: its layer's id and name, and where it lies. */
 export interface PreviewArtboard extends Rect {
   id: string
   name: string
+  /** The key of its display list, which draws it sharp at any zoom; absent where it has none. */
+  list?: string
 }
 
+/** Bumped when what a preview keeps changes: one kept before is read as none. */
+const PREVIEW_VERSION = 2
+
 interface DocumentPreviewRow extends DocumentFileIdentity, DocumentPreview {
+  /** Absent on a row kept before previews had versions. */
+  version?: number
   usedAt: number
 }
 
@@ -79,9 +89,14 @@ export async function readDocumentPreview(
     const db = await database().open()
     const row = await db.get('previews', file.path)
     if (row?.size !== file.size || row.modifiedAt !== file.modifiedAt) return null
-    // One kept before previews knew their artboards has none to pick.
-    const artboards = Array.isArray(row.artboards) ? row.artboards : []
-    return { fit: row.fit, bounds: row.bounds, image: row.image, artboards }
+    if (row.version !== PREVIEW_VERSION) return null
+    return {
+      fit: row.fit,
+      bounds: row.bounds,
+      image: row.image,
+      artboards: row.artboards,
+      inter: row.inter
+    }
   } catch {
     return null
   }
@@ -94,7 +109,7 @@ export async function keepDocumentPreview(
 ): Promise<void> {
   if (typeof indexedDB === 'undefined') return
   const db = await database().open()
-  await db.put('previews', { ...file, ...preview, usedAt: Date.now() })
+  await db.put('previews', { ...file, ...preview, version: PREVIEW_VERSION, usedAt: Date.now() })
   const excess = (await db.count('previews')) - DOCUMENT_PREVIEW_ENTRIES
   if (excess <= 0) return
   const transaction = db.transaction('previews', 'readwrite')
