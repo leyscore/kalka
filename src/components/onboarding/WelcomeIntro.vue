@@ -74,7 +74,11 @@ onMounted(play)
     data-test-id="welcome-intro"
     :style="{ transformOrigin: origin }"
     :initial="{ opacity: 1, scale: 1 }"
-    :animate="leaving ? { opacity: [1, 1, 0], scale: [1, DIVE_SCALE, DIVE_SCALE] } : { opacity: 1, scale: 1 }"
+    :animate="
+      leaving
+        ? { opacity: [1, 1, 0], scale: [1, DIVE_SCALE, DIVE_SCALE] }
+        : { opacity: 1, scale: 1 }
+    "
     :transition="{
       duration: 1.1,
       times: [0, 0.5, 1],

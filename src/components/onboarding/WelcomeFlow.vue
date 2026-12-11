@@ -604,7 +604,11 @@ watch(agents, (list) => {
               <ul :class="styles.agents()" data-test-id="welcome-agents">
                 <li v-for="agent in agents" :key="agent.id" :class="styles.agent()">
                   <span :class="styles.agentDot()" :data-state="agent.state" aria-hidden="true" />
-                  <component :is="AGENT_LOGOS[agent.id]" :class="styles.agentLogo()" aria-hidden="true" />
+                  <component
+                    :is="AGENT_LOGOS[agent.id]"
+                    :class="styles.agentLogo()"
+                    aria-hidden="true"
+                  />
                   <span :class="styles.agentName()">{{ agent.label }}</span>
                   <span :class="styles.agentStatus()">{{ agent.status }}</span>
                 </li>

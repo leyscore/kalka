@@ -1,5 +1,6 @@
 import { pixelAvatarGrid, seedIndex } from '@/app/collab/avatar'
 
+import { agentLogoSVG } from './logos'
 import {
   CREATURE_COLORS,
   CREATURE_PIXEL,
@@ -8,7 +9,6 @@ import {
   WELCOME_BOARD_HEIGHT,
   WELCOME_BOARD_WIDTH
 } from './palette'
-import { agentLogoSVG } from './logos'
 
 /** What each agent is started with in a terminal, shown on its card. */
 const AGENT_COMMANDS: Record<string, string> = {
