@@ -171,6 +171,20 @@ export class ArtboardTierWork {
   }
 
   /**
+   * A picture resolved: the next slice follows on the next task rather than when the page is
+   * idle. Starting a picture costs the page little, and a page that draws a frame after each
+   * picture is never idle, so waiting for idle started a few pictures a second at most.
+   */
+  private scheduleNext(): void {
+    if (this.destroyed || this.cancelIdle || !this.hasIdleWork) return
+    const handle = setTimeout(() => {
+      this.cancelIdle = null
+      this.runSlice()
+    }, 0)
+    this.cancelIdle = () => clearTimeout(handle)
+  }
+
+  /**
    * Runs idle work for one slice, then yields; the next slice follows at once while work is left.
    * Pictures resolve later and ask for the next slice themselves.
    */
@@ -201,8 +215,8 @@ export class ArtboardTierWork {
       if (!this.projector.needsCapture) break
       // Built now; drawn and encoded off the main thread, then the next slice is asked for.
       void this.projector.captureNext().then(
-        () => this.scheduleIdle(),
-        () => this.scheduleIdle()
+        () => this.scheduleNext(),
+        () => this.scheduleNext()
       )
     }
     if (this.cancelIdle || !this.hasIdleWork) return
