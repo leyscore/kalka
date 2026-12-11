@@ -49,6 +49,8 @@ export function useDocumentFontStatus() {
   // A face that arrives later, such as a weight loaded when the text first asks for it, settles
   // the warning it raised; the canvas's own loads do not all pass through the resolver.
   tryOnScopeDispose(fontManager.onBrowserFace(refresh))
+  // A face still downloading is no issue until its load ends without it.
+  tryOnScopeDispose(fontManager.onFaceLoading(refresh))
   useEditorEvent('graph:replaced', rebuild)
   useEditorEvent('page:changed', rebuild)
   useEditorEvent('node:created', (node) => updateNode(node.id))

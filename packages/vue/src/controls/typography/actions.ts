@@ -99,12 +99,9 @@ export function createTypographyActions({
   }
 
   const hoverText = useHoverPreview(editor, 'Preview text')
-  /** Counts hovers, so a font that loads after the pointer moved on is not shown. */
-  let hover = 0
 
   /** Ends any hover preview, so a choice starts from the document's own value. */
   function endPreview() {
-    hover++
     hoverText([], null)
   }
 
@@ -120,7 +117,6 @@ export function createTypographyActions({
    * web font to download would come seconds after the pointer moved on.
    */
   function previewFamily(family: string | null) {
-    hover++
     if (family === null || !node.value) {
       hoverText([], null)
       return
@@ -131,21 +127,22 @@ export function createTypographyActions({
 
   /** Shows text settings on the selection while they are hovered in a list; `null` takes them away. */
   function previewText(changes: Partial<SceneNode> | null) {
-    hover++
     const id = node.value?.id
     hoverText(id ? [id] : [], changes)
   }
 
-  /** Shows a weight once its font face has loaded, if it is still the one hovered. */
-  async function previewWeight(weight: number | null) {
-    const current = ++hover
+  /**
+   * Shows a weight at once, as the browser draws it from the faces it has while its own loads, the
+   * way a family previews: waiting for a web font would show it after the pointer moved on.
+   */
+  function previewWeight(weight: number | null) {
     if (weight === null || !node.value) {
       hoverText([], null)
       return
     }
     const { id, fontFamily } = node.value
-    await doLoadFont(fontFamily, weightToStyle(weight))
-    if (current === hover) hoverText([id], { fontWeight: weight })
+    hoverText([id], { fontWeight: weight })
+    void doLoadFont(fontFamily, weightToStyle(weight))
   }
 
   /**

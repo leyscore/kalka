@@ -65,6 +65,41 @@ describe('documentFontStatus', () => {
     ])
   })
 
+  test('a face still loading is no issue, and is available once it arrives', async () => {
+    const graph = new SceneGraph()
+    const manager = new FontManager()
+    manager.markLoaded('Inter', 'Regular', new ArrayBuffer(8), 'bundled')
+    let answer: (data: ArrayBuffer) => void = () => undefined
+    manager.setHostFontLoader(
+      () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          answer = resolve
+        })
+    )
+    graph.createNode('TEXT', pageId(graph), {
+      name: 'Headline',
+      text: 'Hello',
+      fontFamily: 'Abril Fatface',
+      fontWeight: 400
+    })
+    let changes = 0
+    manager.onFaceLoading(() => changes++)
+
+    const load = manager.loadFont('Abril Fatface', 'Regular')
+    await Promise.resolve()
+    const loading = documentFontStatus(graph, pageId(graph), manager)
+    expect(loading.faces.map((face) => face.status)).toEqual(['loading'])
+    expect(loading.issues).toEqual([])
+
+    answer(new ArrayBuffer(8))
+    await load
+    expect(manager.isFaceLoading('Abril Fatface', 'Regular')).toBe(false)
+    expect(changes).toBe(2)
+    expect(
+      documentFontStatus(graph, pageId(graph), manager).faces.map((face) => face.status)
+    ).toEqual(['available'])
+  })
+
   test('reports synthesized styles and style-run faces separately', () => {
     const graph = new SceneGraph()
     const manager = new FontManager()

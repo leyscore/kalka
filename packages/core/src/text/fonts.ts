@@ -100,6 +100,9 @@ export class FontManager {
   /** Families a document carries: they draw from its files alone, as a page's `@font-face` does. */
   private projectFamilies = new Set<string>()
   private unavailableFaces = new Map<string, FontUnavailableReason>()
+  /** Faces on their way, by `family|style`, with how many loads are fetching each. */
+  private loadingFaces = new Map<string, number>()
+  private loadingListeners = new Set<() => void>()
   private supplementalFamilyData = new Map<string, ArrayBuffer[]>()
   private remoteCoverage = new Map<string, Set<string>>()
   private instanceVariations = new WeakMap<ArrayBuffer, Map<string, FontVariation[] | null>>()
@@ -403,11 +406,35 @@ export class FontManager {
     // bolder or slanted as a page would be, never from another version of the family.
     if (this.projectFamilies.has(family)) return null
 
-    return (
-      (await this.loadLocalFont(family, style)) ??
-      (await this.loadCachedFont(family, style, characters)) ??
-      (await this.loadRemoteFont(family, style, characters, signal))
-    )
+    const key = `${family}|${style}`
+    this.setLoading(key, 1)
+    try {
+      return (
+        (await this.loadLocalFont(family, style)) ??
+        (await this.loadCachedFont(family, style, characters)) ??
+        (await this.loadRemoteFont(family, style, characters, signal))
+      )
+    } finally {
+      this.setLoading(key, -1)
+    }
+  }
+
+  private setLoading(key: string, change: 1 | -1): void {
+    const count = (this.loadingFaces.get(key) ?? 0) + change
+    if (count > 0) this.loadingFaces.set(key, count)
+    else this.loadingFaces.delete(key)
+    for (const listener of this.loadingListeners) listener()
+  }
+
+  /** Whether a face is still being fetched, so text drawn in a stand-in meanwhile is no issue yet. */
+  isFaceLoading(family: string, style: string): boolean {
+    return this.loadingFaces.has(`${family}|${style}`)
+  }
+
+  /** Calls `listener` each time a face starts or stops loading. */
+  onFaceLoading(listener: () => void): () => void {
+    this.loadingListeners.add(listener)
+    return () => this.loadingListeners.delete(listener)
   }
 
   async ensureNodeFont(family: string, weight: number): Promise<void> {

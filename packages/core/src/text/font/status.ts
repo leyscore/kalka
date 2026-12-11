@@ -6,7 +6,8 @@ import { fontManager, type FontManager } from '#core/text/fonts'
 import { cssFontFamily } from '#core/text/inter'
 import { collectNodeFontFaces } from '#core/text/requirements'
 
-export type FontFaceStatus = 'available' | 'substituted' | 'unresolved'
+/** `loading`: the face is on its way, drawn in a stand-in for now; it is not an issue yet. */
+export type FontFaceStatus = 'available' | 'loading' | 'substituted' | 'unresolved'
 
 export interface DocumentFontFaceStatus {
   family: string
@@ -103,6 +104,19 @@ function faceStatus(use: MutableFontFaceUse, manager: FontManager): DocumentFont
     }
   }
 
+  if (manager.isFaceLoading(use.loadedFamily, use.style)) {
+    return {
+      family: use.family,
+      style: use.style,
+      status: 'loading',
+      source: null,
+      substituteFamily: null,
+      reason: null,
+      nodeIds: [...use.nodeIds],
+      nodeNames: [...use.nodeNames]
+    }
+  }
+
   if (manager.isLoaded(use.loadedFamily)) {
     return {
       family: use.family,
@@ -133,7 +147,7 @@ function statusOfUses(uses: MutableFontFaceUse[], manager: FontManager): Documen
   const faces = uses
     .map((use) => faceStatus(use, manager))
     .sort((a, b) => a.family.localeCompare(b.family) || a.style.localeCompare(b.style))
-  const issues = faces.filter((face) => face.status !== 'available')
+  const issues = faces.filter((face) => face.status !== 'available' && face.status !== 'loading')
   return { faithful: issues.length === 0, faces, issues }
 }
 
