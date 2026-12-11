@@ -8,5 +8,7 @@
   "reloadRequired": "Ricarica Kalka per applicare questa modifica.",
   "wideGamutUnavailable": "Questo schermo o browser non può mostrare i colori Display-P3, quindi la tela li visualizza in sRGB. Il documento mantiene il suo spazio colore.",
   "urlOverride": "Il renderer della sessione corrente è controllato da un parametro URL. La preferenza salvata verrà applicata quando il parametro sarà rimosso.",
-  "experimental": "Sperimentale"
+  "experimental": "Sperimentale",
+  "instantPreviews": "Anteprime istantanee",
+  "instantPreviewsDescription": "Disegna le tavole da disegno viste da lontano partendo da ciò che il browser ha dipinto e mostra un documento già aperto mentre viene caricato. Solo nell’app desktop."
 }

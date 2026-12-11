@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  PICTURE_STRETCH,
   PICTURE_ZOOM,
   TIER_REACH,
   artboardTier,
   isLive,
   screenDistance,
+  wakesDuringGesture,
   type TierView
 } from '#vue/canvas/dom-scene/tiers'
 
@@ -112,5 +114,32 @@ describe('artboard tiers', () => {
     expect(screenDistance({ x: -300, y: -500, width: 100, height: 100 }, view)).toBe(
       Math.hypot(200, 400)
     )
+  })
+})
+
+describe('waking during a gesture', () => {
+  test('a pictured artboard a zoom in brings to its iframe wakes at once', () => {
+    expect(wakesDuringGesture('pictured', 'visible', 1)).toBe(true)
+  })
+
+  test('a pictured artboard wakes once a zoom stretches its snapshot too far', () => {
+    expect(wakesDuringGesture('pictured', 'pictured', 1.2)).toBe(false)
+    expect(wakesDuringGesture('pictured', 'pictured', PICTURE_STRETCH + 0.1)).toBe(true)
+  })
+
+  test('a pan never wakes one: artboards off screen wait for the view to rest', () => {
+    expect(wakesDuringGesture('pictured', 'near', 1)).toBe(false)
+    expect(wakesDuringGesture('far', 'visible', 1)).toBe(false)
+    expect(wakesDuringGesture('dormant', 'visible', 1)).toBe(false)
+  })
+
+  test('a picture with a wider limit stands in at zooms where a snapshot would not', () => {
+    const card = { x: 0, y: 0, width: 400, height: 300 }
+    const close = { ...view, zoom: 2 }
+    expect(artboardTier(card, close, null, 1)).toBe('visible')
+    const limit = { maxPixels: 4_000_000, zoom: { enter: Infinity, leave: Infinity } }
+    expect(artboardTier(card, close, null, 1, limit)).toBe('pictured')
+    // Past what the picture may hold, the artboard itself is shown.
+    expect(artboardTier(card, { ...view, zoom: 8 }, null, 1, limit)).toBe('visible')
   })
 })

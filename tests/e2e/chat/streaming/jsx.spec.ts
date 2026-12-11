@@ -294,8 +294,10 @@ test('draws a preview in place of an artboard that sleeps far from the view', as
     store.requestRender()
     return node.id
   })
-  // Far from the view, it has no iframe: a placeholder stands in for it.
-  await expect.poll(async () => (await artboardDrawing(chat.page, originalId)).standIn).toBe('div')
+  // Far from the view, it has no iframe: a placeholder stands in for it, then its thumbnail.
+  await expect
+    .poll(async () => (await artboardDrawing(chat.page, originalId)).standIn)
+    .toMatch(/^(div|canvas)$/)
   const stream = await installRenderStream(chat.page, {
     ...scenario,
     placement: { replace_id: originalId, x: 80, y: 80 }

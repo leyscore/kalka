@@ -7,7 +7,8 @@ import { appRuntimeConfig } from '@/app/runtime/config'
 import {
   appPreferences,
   updateCanvasBackground,
-  updateCanvasRenderingMode
+  updateCanvasRenderingMode,
+  updateInstantPreviews
 } from '@/app/settings/preferences/store'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
@@ -15,6 +16,7 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppBadge from '@/components/ui/feedback/AppBadge.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
+import { IS_TAURI } from '@/constants'
 
 const { rendering } = useI18n()
 const hasURLOverride = appRuntimeConfig.sceneRendererOverride
@@ -51,6 +53,18 @@ function setTiledRendering(enabled: boolean): void {
           :label="rendering.documentPageColor"
           data-test-id="settings-document-page-color"
           @update:model-value="setDocumentPageColor"
+        />
+      </SettingsRow>
+      <SettingsRow
+        v-if="IS_TAURI"
+        :label="rendering.instantPreviews"
+        :description="rendering.instantPreviewsDescription"
+      >
+        <AppSwitch
+          :model-value="appPreferences.rendering.instantPreviews"
+          :label="rendering.instantPreviews"
+          data-test-id="settings-instant-previews"
+          @update:model-value="updateInstantPreviews"
         />
       </SettingsRow>
       <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">

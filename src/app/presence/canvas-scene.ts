@@ -1,6 +1,6 @@
 import { shallowRef, type ShallowRef } from 'vue'
 
-import type { DomScenePreview, RevealStep } from '@kalka/vue'
+import type { ArtboardOverview, DomScenePreview, RevealStep } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -13,6 +13,14 @@ export interface CanvasScene {
   release(ids: readonly string[]): void
   /** Whether the scene shows the page as the graph has it, with nothing left to apply. */
   readonly settled: boolean
+  /** What draws the artboards, once the scene has a place on the page. */
+  readonly projector: {
+    /** Whether every artboard is drawn, by its document or a picture of what it draws now. */
+    readonly pictured: boolean
+    readonly undrawn: number
+    /** One picture of every artboard of the page; null until each has a thumbnail. */
+    overview(maxPixels: number): ArtboardOverview | null
+  } | null
 }
 
 interface SceneEffects {
@@ -67,6 +75,32 @@ export function canvasScenesSettled(store: EditorStore): boolean | null {
   const { scenes } = effectsOf(store)
   if (scenes.size === 0) return null
   return [...scenes].every((scene) => scene.settled)
+}
+
+/** Whether a DOM scene draws every artboard of this document; null when none draws it. */
+export function canvasPictured(store: EditorStore): boolean | null {
+  const { scenes } = effectsOf(store)
+  if (scenes.size === 0) return null
+  return [...scenes].some((scene) => scene.projector?.pictured)
+}
+
+/** How many artboards of this document no DOM scene draws yet; null when none draws it. */
+export function canvasUndrawn(store: EditorStore): number | null {
+  let fewest: number | null = null
+  for (const scene of effectsOf(store).scenes) {
+    const undrawn = scene.projector?.undrawn
+    if (undrawn !== undefined && (fewest === null || undrawn < fewest)) fewest = undrawn
+  }
+  return fewest
+}
+
+/** One picture of every artboard of the page a DOM scene draws, of at most `maxPixels`. */
+export function canvasOverview(store: EditorStore, maxPixels: number): ArtboardOverview | null {
+  for (const scene of effectsOf(store).scenes) {
+    const overview = scene.projector?.overview(maxPixels)
+    if (overview) return overview
+  }
+  return null
 }
 
 /** Replays an edit in every pane drawing this document. */

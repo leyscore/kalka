@@ -153,11 +153,14 @@ test('artboards far from the view sleep behind a snapshot or a placeholder and w
   })
   // A few screens away it shows a snapshot; farther, a placeholder of its fill.
   await expect.poll(async () => (await artboardDrawing(page, board.mid)).standIn).toBe('canvas')
+  // Away from the view, what stands in for an artboard is kept out of the page's rendering.
   expect(await artboardDrawing(page, board.far)).toMatchObject({
     tier: 'dormant',
     live: false,
-    standIn: 'div'
+    standIn: 'div',
+    rendered: false
   })
+  expect((await artboardDrawing(page, board.mid)).rendered).toBe(false)
 
   await wake(page, board.far)
   const far = await artboardDrawing(page, board.far)

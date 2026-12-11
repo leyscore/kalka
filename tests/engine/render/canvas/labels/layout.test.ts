@@ -6,7 +6,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 import Matrix from '@kalka/scene-graph/matrix'
 
 import { hitTestComponentLabel, hitTestFrameTitle } from '#core/canvas/labels/hit-test'
-import { labelLayout } from '#core/canvas/labels/layout'
+import { labelLayout, labelsShownAt } from '#core/canvas/labels/layout'
 import {
   frameLabelPlacement,
   labelLocalPoint,
@@ -162,4 +162,22 @@ test('a frame just outside the view whose name is inside it is still hit by its 
   expect(hitTestFrameTitle(graph, 104, 197, 1, page.id, font, undefined, { viewport })?.id).toBe(
     frame.id
   )
+})
+
+test('zoomed far out, frames show no names and the spots above them are not targets', () => {
+  const graph = new SceneGraph()
+  const page = expectDefined(graph.getPages()[0], 'page')
+  const frame = graph.createNode('FRAME', page.id, {
+    name: 'Dashboard',
+    x: 1000,
+    y: 1000,
+    width: 1440,
+    height: 900
+  })
+  // At 20 %, the name lies 10 px above the frame's corner: 50 canvas units.
+  expect(hitTestFrameTitle(graph, 1020, 950, 0.2, page.id, font)?.id).toBe(frame.id)
+  // At 5 %, nothing is drawn above it.
+  expect(hitTestFrameTitle(graph, 1080, 800, 0.05, page.id, font)).toBeNull()
+  expect(labelsShownAt('frame', 0.05)).toBe(false)
+  expect(labelsShownAt('section', 0.05)).toBe(true)
 })

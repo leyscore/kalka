@@ -1,7 +1,7 @@
 import { createHead } from '@unhead/vue/client'
 import { createApp, nextTick } from 'vue'
 
-import { createRetainedScopePlugin } from '@kalka/vue'
+import { createHeldScopePlugin, createRetainedScopePlugin } from '@kalka/vue'
 
 import './app.css'
 import { installDesignJSXSandbox } from '@/app/code/sandbox/install'
@@ -29,7 +29,12 @@ export async function boot(): Promise<void> {
   const head = createHead()
   const app = createApp(App)
   const bootErrors = observeBootErrors(app)
-  app.use(router).use(head).use(createRetainedScopePlugin()).mount('#app')
+  app
+    .use(router)
+    .use(head)
+    .use(createRetainedScopePlugin())
+    .use(createHeldScopePlugin())
+    .mount('#app')
 
   await router.isReady()
   await nextTick()

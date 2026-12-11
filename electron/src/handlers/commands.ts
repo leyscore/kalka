@@ -21,6 +21,7 @@ import {
   reportedBridgeCommand
 } from './mcp/clients'
 import { setRecentFiles } from './menu'
+import { registerPageFont, snapshotHTMLPage, type HTMLSnapshotRequest } from './page-snapshot'
 import { takePendingOpen, takePendingRooms, takePendingServers } from './pending'
 import { renderHTMLPage, type RenderHTMLRequest } from './raster'
 import { captureWebPage } from './web-capture'
@@ -245,6 +246,9 @@ const commands: Record<string, (args: never, context: CallContext) => unknown> =
     renderHTMLPage({ ...request, format: request.format === 'JPG' ? 'JPG' : 'PNG' }),
   render_html_pdf: ({ request }: { request: Omit<RenderHTMLRequest, 'format' | 'scale'> }) =>
     renderHTMLPage({ ...request, scale: 1, format: 'PDF' }),
+  snapshot_html_page: ({ request }: { request: HTMLSnapshotRequest }) => snapshotHTMLPage(request),
+  register_page_font: ({ key, data }: { key: unknown; data: unknown }) =>
+    registerPageFont(key, data),
   capture_web_page: ({ url }: { url: unknown }) => captureWebPage(url),
   build_fig_file: (input: Parameters<typeof buildFigFile>[0]) => buildFigFile(input),
   install_fonts: ({ files }: { files: InstalledFontFile[] }) => installFonts({ files })

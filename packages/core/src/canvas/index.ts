@@ -51,7 +51,13 @@ export { hasLayoutGrids, layoutGridPaints, type LayoutGridPaint } from './layout
 export { resolveFillColor } from './renderer/colors'
 export { pixelGridVisible } from './overlays/pixel-grid'
 export { computeMeasurementSegments, type MeasurementSegment } from './overlays/measurement'
-export { hasFrameTitle, labelLayout, labelViewport, type LabelLayout } from './labels/layout'
+export {
+  hasFrameTitle,
+  labelLayout,
+  labelsShownAt,
+  labelViewport,
+  type LabelLayout
+} from './labels/layout'
 export {
   hitTestIssueMarkers,
   issueMarkerLabel,

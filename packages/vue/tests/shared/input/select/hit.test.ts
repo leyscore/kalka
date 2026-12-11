@@ -10,7 +10,9 @@ let editor: Editor
 
 afterEach(() => editor.dispose())
 
-function labelHits(hits: Partial<Record<'frame' | 'section' | 'component', SceneNode>>): HitTestFns {
+function labelHits(
+  hits: Partial<Record<'frame' | 'section' | 'component', SceneNode>>
+): HitTestFns {
   return {
     hitTestInScope: () => null,
     isInsideContainerBounds: () => false,

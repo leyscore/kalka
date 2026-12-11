@@ -75,6 +75,8 @@ export type FigSessionRequest =
 
 export type FigSessionResponse =
   | { type: 'page-manifest'; pages: FigPageManifestEntry[] }
+  /** A part of the graph's layers, sent ahead of `graph`, which then carries none. */
+  | { type: 'graph-nodes'; nodes: SerializedSceneGraph['nodes'] }
   | {
       type: 'graph'
       graph?: SerializedSceneGraph

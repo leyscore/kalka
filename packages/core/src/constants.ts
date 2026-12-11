@@ -52,6 +52,11 @@ export const VALUE_FONT_SIZE = 11
 export const HANDLE_HALF_SIZE = 3
 
 export const LABEL_OFFSET_Y = 8
+/**
+ * The zoom below which frames' names are not shown: that far out, names cut to a few letters
+ * would lie over the frames in the row above.
+ */
+export const FRAME_LABEL_MIN_ZOOM = 0.1
 export const SIZE_PILL_PADDING_X = 6
 export const SIZE_PILL_PADDING_Y = 6
 export const SIZE_PILL_HEIGHT = 18

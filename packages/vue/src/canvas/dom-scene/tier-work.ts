@@ -19,13 +19,33 @@ export type TierProjector = Pick<
   | 'captureNext'
 >
 
+/**
+ * How far the zoom may move from the one the moving world was last drawn at before the browser
+ * draws it again. Chromium keeps a `will-change: transform` layer at the scale it was first
+ * drawn at, so a zoom from the whole page to 100 % blew a small bitmap up until the view rested.
+ */
+export const RERASTER_ZOOM = 1.5
+
+/** Whether the world drawn at `drawnZoom` must be drawn again to look sharp at `zoom`. */
+export function needsReraster(zoom: number, drawnZoom: number): boolean {
+  if (!(zoom > 0) || !(drawnZoom > 0)) return false
+  return Math.max(zoom / drawnZoom, drawnZoom / zoom) > RERASTER_ZOOM
+}
+
 /** How long idle work waits for an idle moment at most. */
 const IDLE_TIMEOUT_MS = 1000
+/**
+ * How long one slice of idle work runs before it yields, so input and frames come between
+ * slices. Slices follow each other while work is left and the view rests; waiting for an idle
+ * period before each piece left the page idle most of the time it took to load.
+ */
+export const SLICE_MS = 8
 
 /**
  * Drives the projector's artboard tiers from the canvas: the view each frame, whether it rests,
- * and the work that waits for an idle moment, one piece at a time: laying out artboards that
- * sleep and were never laid out, then taking the snapshots of those that sleep nearby.
+ * and the work that waits for the view to rest, in short slices: laying out artboards that
+ * sleep and were never laid out, and taking their snapshots and thumbnails, those on screen
+ * first.
  */
 export class ArtboardTierWork {
   private movedAt = Number.NEGATIVE_INFINITY
@@ -36,6 +56,8 @@ export class ArtboardTierWork {
   private destroyed = false
   private observer: ResizeObserver | null = null
   private transform = ''
+  /** The zoom the world's compositor layer was drawn at, while it is one. */
+  private layerZoom = 0
 
   constructor(
     private readonly projector: TierProjector,
@@ -80,7 +102,14 @@ export class ArtboardTierWork {
       // While the view moves, the world is one compositor layer, so a pan or zoom only moves
       // that layer. At rest it goes back to normal layers: one huge layer kept at every zoom
       // costs GPU tiles that weaker GPUs drop, leaving parts of the page undrawn.
-      world.willChange = 'transform'
+      if (!world.willChange) {
+        world.willChange = 'transform'
+        this.layerZoom = view.zoom
+      } else if (needsReraster(view.zoom, this.layerZoom)) {
+        // The layer kept the scale it was drawn at: let it go for this frame, so the browser
+        // draws the world at this zoom, and take it again on the next.
+        world.willChange = ''
+      }
       world.transform = transform
       this.transform = transform
       this.moved()
@@ -137,42 +166,73 @@ export class ArtboardTierWork {
     if (this.destroyed || this.cancelIdle || !this.hasIdleWork) return
     this.cancelIdle = whenIdle(() => {
       this.cancelIdle = null
-      if (this.destroyed) return
-      if (this.busy()) {
-        // Laying out a sleeping artboard takes a long task; during a resize it dropped frames
-        // on large documents. Counted as a move, so the retry comes once the gesture rests.
-        this.moved()
-        this.redrawAtRest()
-        return
-      }
-      if (!this.resting) {
-        // A gesture is on: try again once it rests.
-        this.redrawAtRest()
-        return
-      }
-      void this.runIdle().then(
-        () => this.scheduleIdle(),
-        () => this.scheduleIdle()
-      )
+      this.runSlice()
     }, IDLE_TIMEOUT_MS)
   }
 
-  private async runIdle(): Promise<void> {
-    const unmeasured = this.projector.nextUnmeasured()
-    if (unmeasured) {
-      // Laid out offscreen, as the canvas would lay it out had it shown it: derived, not an edit.
-      const graph = this.getGraph()
-      graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
-      this.projector.markMeasured(unmeasured)
+  /**
+   * A picture resolved: the next slice follows on the next task rather than when the page is
+   * idle. Starting a picture costs the page little, and a page that draws a frame after each
+   * picture is never idle, so waiting for idle started a few pictures a second at most.
+   */
+  private scheduleNext(): void {
+    if (this.destroyed || this.cancelIdle || !this.hasIdleWork) return
+    const handle = setTimeout(() => {
+      this.cancelIdle = null
+      this.runSlice()
+    }, 0)
+    this.cancelIdle = () => clearTimeout(handle)
+  }
+
+  /**
+   * Runs idle work for one slice, then yields; the next slice follows at once while work is left.
+   * Pictures resolve later and ask for the next slice themselves.
+   */
+  private runSlice(): void {
+    if (this.destroyed) return
+    if (this.busy()) {
+      // Laying out a sleeping artboard takes a long task; during a resize it dropped frames
+      // on large documents. Counted as a move, so the retry comes once the gesture rests.
+      this.moved()
+      this.redrawAtRest()
       return
     }
-    await this.projector.captureNext()
+    if (!this.resting) {
+      // A gesture is on: try again once it rests.
+      this.redrawAtRest()
+      return
+    }
+    const start = performance.now()
+    while (performance.now() - start < SLICE_MS) {
+      const unmeasured = this.projector.nextUnmeasured()
+      if (unmeasured) {
+        // Laid out offscreen, as the canvas would lay it out had it shown it: derived, not an edit.
+        const graph = this.getGraph()
+        graph.applyDerivedLayoutDuring(() => computeLayout(graph, unmeasured))
+        this.projector.markMeasured(unmeasured)
+        continue
+      }
+      if (!this.projector.needsCapture) break
+      // Built now; drawn and encoded off the main thread, then the next slice is asked for.
+      void this.projector.captureNext().then(
+        () => this.scheduleNext(),
+        () => this.scheduleNext()
+      )
+    }
+    if (this.cancelIdle || !this.hasIdleWork) return
+    const handle = setTimeout(() => {
+      this.cancelIdle = null
+      this.runSlice()
+    }, 0)
+    this.cancelIdle = () => clearTimeout(handle)
   }
 }
 
 /** The layers the user works on in a view: its selection and what a gesture edits. */
 export function* activeLayers(state: EditorState): Generator<string> {
-  yield* state.selectedIds
+  // A marquee selects and lets go of artboards as it passes: each would wake a document the
+  // drag never uses, and a frame of the drag took ten times its budget. They wake at its end.
+  if (!state.marquee) yield* state.selectedIds
   if (state.editingTextId) yield state.editingTextId
   if (state.nodeEditState) yield state.nodeEditState.nodeId
   if (state.rotationPreview) yield state.rotationPreview.nodeId

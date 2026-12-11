@@ -118,6 +118,11 @@
       "import": "./dist/io/formats/kalka/index.js",
       "default": "./dist/io/formats/kalka/index.js"
     },
+    "./display-list": {
+      "types": "./dist/display-list/index.d.ts",
+      "import": "./dist/display-list/index.js",
+      "default": "./dist/display-list/index.js"
+    },
     "./io/formats/raster": {
       "types": "./dist/io/formats/raster/index.d.ts",
       "import": "./dist/io/formats/raster/index.js",

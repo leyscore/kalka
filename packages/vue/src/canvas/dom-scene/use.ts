@@ -11,7 +11,7 @@ import { bindSceneEvents, redrawAfter } from './events'
 import { GhostLayer, type DomScenePreview } from './ghosts'
 import { DomLayoutEngine } from './layout'
 import { LiveEdits } from './live'
-import { DomSceneProjector } from './projector'
+import { DomSceneProjector, type DomSceneProjectorOptions } from './projector'
 import type { RevealStep } from './reveal/plan'
 import { RevealPlayer } from './reveal/play'
 import { ShaderLayers } from './shaders'
@@ -20,7 +20,7 @@ import { ArtboardTierWork, activeLayers } from './tier-work'
 import { CanvasTokens } from './tokens'
 import { ViewModes, viewModeDependencies } from './view-modes'
 
-export interface UseDomSceneOptions {
+export interface UseDomSceneOptions extends Pick<DomSceneProjectorOptions, 'thumbnails'> {
   /** The view drawn by this pane. Defaults to `editor.state`. */
   getRenderState?: () => EditorState
   vectorElement?: VectorElementRenderer
@@ -110,8 +110,7 @@ export function useDomScene(
   const redraw = () => frames.request()
   const modes = new ViewModes(() => projector, options.vectorElement, redraw)
 
-  // What the view shows: its pan, zoom and page, the graph's versions, a gesture's preview, and
-  // what agents are still writing. Each change draws one frame; nothing does while none comes.
+  // What the view shows, the graph's versions, a gesture's preview and agents' work: one frame each.
   watch(
     () => {
       const state = view()
@@ -154,7 +153,8 @@ export function useDomScene(
       tokens: () => canvasTokens.references,
       fontFallbacks: () => fontManager.fallbackFamilies(),
       onTiersChanged: () => redraw(),
-      activeLayers: () => activeLayers(view())
+      activeLayers: () => activeLayers(view()),
+      thumbnails: options.thumbnails
     })
     const p = projector
     tiers = new ArtboardTierWork(

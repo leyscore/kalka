@@ -33,6 +33,12 @@ export type { UseCanvasOptions } from '#vue/canvas/surface/use'
 export { useDomScene } from '#vue/canvas/dom-scene/use'
 export { domSceneVectorElement } from '#vue/canvas/dom-scene/vectors'
 export type { UseDomSceneOptions } from '#vue/canvas/dom-scene/use'
+export type {
+  DisplayListSource,
+  ParkedThumbnails,
+  ThumbnailCache
+} from '#vue/canvas/dom-scene/thumbnails'
+export type { ArtboardOverview } from '#vue/canvas/dom-scene/overview'
 export { DomSceneProjector } from '#vue/canvas/dom-scene/projector'
 export { rasterDocument, type RasterDocument } from '#vue/canvas/dom-scene/raster'
 export type { DomScenePreview } from '#vue/canvas/dom-scene/ghosts'
@@ -66,6 +72,11 @@ export type { MixedValue } from '#vue/controls/node-props/use'
 export { useSceneComputed } from '#vue/internal/scene-computed/use'
 export { useSelectionState } from '#vue/editor/selection-state/use'
 export { createSelectedNodeState } from '#vue/editor/selection-state/nodes'
+export { useUpdatesAfterPaint } from '#vue/lifecycle/hold/after-paint'
+export type { UpdatesAfterPaintOptions } from '#vue/lifecycle/hold/after-paint'
+export { provideUpdateHold } from '#vue/lifecycle/hold/context'
+export type { UpdateHold } from '#vue/lifecycle/hold/context'
+export { createHeldScopePlugin } from '#vue/lifecycle/hold/plugin'
 export { provideRetainedActivity, useRetainedActivity } from '#vue/lifecycle/retention/context'
 export { createRetainedScopePlugin } from '#vue/lifecycle/retention/plugin'
 export { useRetainedPopup } from '#vue/lifecycle/retention/popup'
@@ -197,6 +208,7 @@ export {
 export type { FillActions, FillCategory } from '#vue/primitives/Fill'
 export { useGradientStops } from '#vue/primitives/GradientEditor/useGradientStops'
 export { pressesGradientHandle } from '#vue/shared/input/gradient'
+export { createWheelSteps } from '#vue/shared/input/wheel'
 export { useFontPicker } from '#vue/primitives/FontPicker/useFontPicker'
 
 /** Headless structural primitives and their local contexts. */

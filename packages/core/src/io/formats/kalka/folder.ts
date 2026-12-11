@@ -25,7 +25,7 @@ import {
   TOKENS_FILE
 } from './constants'
 import { readPageLayers } from './layers-read'
-import { artboardPositions, pageWriteContext, writePageHTML } from './layers-write'
+import { artboardPositions, pageWriteContext, writePageHTML, writePageSteps } from './layers-write'
 import { parseProject, type Project, type SavedPage } from './project'
 import { decodeResidual, layerResidual, parseResidualAttribute } from './residual'
 import { readTokensFile, tokensDocument } from './tokens-file'
@@ -118,7 +118,35 @@ function settings(graph: SceneGraph): NonNullable<Project['settings']> {
  * design tokens and the CSS variables they make, the images, the fonts it carries with their
  * licences, and `project.json` tying them together. Files come sorted by path, and saving an unchanged document writes the same bytes.
  */
-export async function writeKalkaFolder(graph: SceneGraph): Promise<KalkaFile[]> {
+/** How a document is written when the caller shares its thread with a person at work. */
+export interface KalkaWriteOptions {
+  /**
+   * Awaited between two artboards of a page, so a frame can go through: a large document is
+   * otherwise written in one stretch of several seconds. It rejects to give the write up, as
+   * it must when the document changed meanwhile: a page is written from layers that hold still.
+   */
+  pause?: () => Promise<void>
+}
+
+async function pageHTML(
+  graph: SceneGraph,
+  page: SceneNode,
+  context: ReturnType<typeof pageWriteContext>,
+  pause: KalkaWriteOptions['pause']
+): Promise<string> {
+  if (!pause) return writePageHTML(graph, page, context)
+  const steps = writePageSteps(graph, page, context)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+    await pause()
+  }
+}
+
+export async function writeKalkaFolder(
+  graph: SceneGraph,
+  options: KalkaWriteOptions = {}
+): Promise<KalkaFile[]> {
   const files: KalkaFile[] = []
   const text = (path: string, content: string) =>
     files.push({ path, content: encoder.encode(content) })
@@ -126,8 +154,11 @@ export async function writeKalkaFolder(graph: SceneGraph): Promise<KalkaFile[]> 
   const context = pageWriteContext(graph)
   const pages = graph.getPages(true)
   const paths = pageFiles(pages)
+  const html: string[] = []
+  for (const page of pages) html.push(await pageHTML(graph, page, context, options.pause))
+  await options.pause?.()
   const savedPages: SavedPage[] = pages.map((page, index) => {
-    text(paths[index], writePageHTML(graph, page, context))
+    text(paths[index], html[index])
     const artboards = [...artboardPositions(graph, page)].map(([id, { x, y }]) => ({ id, x, y }))
     const saved: SavedPage = { id: page.id, name: page.name, file: paths[index] }
     if (page.internalOnly) saved.internal = true

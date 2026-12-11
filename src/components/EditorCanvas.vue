@@ -47,6 +47,12 @@ import {
 
 import { useAIChat } from '@/app/ai/chat/use'
 import { pinMeasurement } from '@/app/comments/annotations'
+import {
+  documentPreviewOf,
+  drawPreviewArtboard,
+  movePreview,
+  pickInPreview
+} from '@/app/document/preview'
 import { useEditorStore } from '@/app/editor/active-store'
 import { canvasBackgroundColor, showsKalkaCanvas } from '@/app/editor/canvas/background'
 import { useBooleanOperationsCanvasKit } from '@/app/editor/canvas/booleans'
@@ -58,7 +64,9 @@ import { workingMarks } from '@/app/presence/activity'
 import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { artboardThumbnails } from '@/app/storage/thumbnails'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
+import DocumentPreview from '@/components/preparation/canvas/DocumentPreview.vue'
 import PreparationOverlay from '@/components/preparation/canvas/Overlay.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -120,6 +128,9 @@ const shouldSuspendRender = () =>
   store.state.preparation.kind !== 'font-retry' &&
   store.state.preparation.phase !== 'preparing-render'
 
+/** What the document showed the last time it was open, drawn until its artboards are. */
+const documentPreview = documentPreviewOf(store)
+
 /** The pan and zoom of the scene's last drawn frame, which preview islands follow. */
 const drawnView = shallowRef<ViewportTransform | null>(null)
 
@@ -141,7 +152,9 @@ if (domScene) {
       })
     },
     // What agents are still writing draws over the document, in every pane.
-    previews: () => scenePreviews(store)
+    previews: () => scenePreviews(store),
+    // Tests start from a canvas that has kept nothing, as every run did before.
+    thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
   })
   onUnmounted(attachCanvasScene(store, scene))
   // Over the DOM scene, nothing on screen is drawn by Skia: the canvas element only takes input.
@@ -440,8 +453,16 @@ const cursor = computed(() =>
           :followed="followView.label.value"
           @stop="followView.stop"
         />
+        <DocumentPreview
+          v-if="documentPreview"
+          :preview="documentPreview"
+          :preparation="store.state.preparation"
+          :draw="(artboard, scale) => drawPreviewArtboard(documentPreview, artboard, scale)"
+          @move="(view) => movePreview(store, view)"
+          @pick="(id) => pickInPreview(store, id)"
+        />
         <PreparationOverlay
-          v-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
+          v-else-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
           :preparation="store.state.preparation"
         />
       </div>

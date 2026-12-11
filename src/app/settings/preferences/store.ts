@@ -140,6 +140,11 @@ export interface AppPreferences {
   rendering: {
     canvasMode: CanvasRenderingMode
     canvasBackground: CanvasBackground
+    /**
+     * Whether artboards shown as pictures are drawn from what the browser painted, and a
+     * document opened before shows its last first view while it is read.
+     */
+    instantPreviews: boolean
   }
   designCheck: DesignCheckPreferences
   onboarding: {
@@ -172,7 +177,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     renameDuplicates: false,
     defaultProperties: { shape: null, text: null }
   },
-  rendering: { canvasMode: 'retained', canvasBackground: 'kalka' },
+  rendering: { canvasMode: 'retained', canvasBackground: 'kalka', instantPreviews: true },
   // Markers on the canvas are the person's choice, from the View menu: off until they ask.
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   onboarding: {
@@ -244,7 +249,8 @@ const appPreferencesSchema = section({
     canvasBackground: v.fallback(
       v.picklist(CANVAS_BACKGROUNDS),
       defaults.rendering.canvasBackground
-    )
+    ),
+    instantPreviews: v.fallback(v.boolean(), defaults.rendering.instantPreviews)
   }),
   designCheck: section({
     showOnCanvas: v.fallback(v.boolean(), defaults.designCheck.showOnCanvas),
@@ -381,6 +387,12 @@ export function updateCanvasRenderingMode(canvasMode: CanvasRenderingMode): void
 export function updateCanvasBackground(canvasBackground: CanvasBackground): void {
   editPreferences((draft) => {
     draft.rendering.canvasBackground = canvasBackground
+  })
+}
+
+export function updateInstantPreviews(instantPreviews: boolean): void {
+  editPreferences((draft) => {
+    draft.rendering.instantPreviews = instantPreviews
   })
 }
 

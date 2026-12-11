@@ -1,6 +1,7 @@
 import type { SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import { computeBounds, computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
+import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
 import { ZOOM_DIVISOR, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN } from '#core/constants'
 import { emitNavigationTrace } from '#core/profiler'
@@ -18,6 +19,25 @@ const NAVIGABLE_FRAME_TYPES: ReadonlySet<SceneNode['type']> = new Set([
   'INSTANCE',
   'SECTION'
 ])
+
+/** Space kept around what a view is fitted to, in canvas units. */
+const FIT_PADDING = 80
+
+/** The pan and zoom that fit `bounds` in a view of `width` by `height`, no closer than `maxZoom`. */
+export function fitViewport(
+  bounds: Rect,
+  view: Size,
+  maxZoom = 1
+): { panX: number; panY: number; zoom: number } {
+  const w = bounds.width + FIT_PADDING * 2
+  const h = bounds.height + FIT_PADDING * 2
+  const zoom = Math.min(view.width / w, view.height / h, maxZoom, 256)
+  return {
+    zoom,
+    panX: (view.width - w * zoom) / 2 - bounds.x * zoom + FIT_PADDING * zoom,
+    panY: (view.height - h * zoom) / 2 - bounds.y * zoom + FIT_PADDING * zoom
+  }
+}
 
 /** How long an animated zoom (fit, zoom to selection, next frame) takes. */
 const VIEWPORT_ANIMATION_MS = 280
@@ -150,21 +170,12 @@ export function createViewportActions(ctx: EditorContext) {
     maxZoom = 1,
     motion: ViewportMotion = {}
   ) {
-    const padding = 80
-    const w = maxX - minX + padding * 2
-    const h = maxY - minY + padding * 2
-
-    const { width: viewW, height: viewH } = ctx.getViewportSize()
-    const zoom = Math.min(viewW / w, viewH / h, maxZoom, 256)
-
-    moveViewport(
-      {
-        zoom,
-        panX: (viewW - w * zoom) / 2 - minX * zoom + padding * zoom,
-        panY: (viewH - h * zoom) / 2 - minY * zoom + padding * zoom
-      },
-      motion
+    const fitted = fitViewport(
+      { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+      ctx.getViewportSize(),
+      maxZoom
     )
+    moveViewport(fitted, motion)
   }
 
   /** Put the world point (x, y) at the center of the viewport, at `zoom` (the current one by default). */

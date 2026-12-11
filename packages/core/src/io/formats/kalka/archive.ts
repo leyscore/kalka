@@ -3,7 +3,7 @@ import { unzipSync, zipSync, type Zippable } from 'fflate'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { PROJECT_FILE } from './constants'
-import { readKalkaFolder, writeKalkaFolder, type KalkaFile } from './folder'
+import { readKalkaFolder, writeKalkaFolder, type KalkaFile, type KalkaWriteOptions } from './folder'
 
 /** A fixed date for every entry, so zipping the same folder twice gives the same bytes. */
 const ENTRY_DATE = new Date(Date.UTC(2026, 0, 1))
@@ -36,8 +36,13 @@ export function unzipKalkaFiles(data: Uint8Array): Map<string, Uint8Array> {
   )
 }
 
-export async function writeKalkaArchive(graph: SceneGraph): Promise<Uint8Array> {
-  return zipKalkaFiles(await writeKalkaFolder(graph))
+export async function writeKalkaArchive(
+  graph: SceneGraph,
+  options: KalkaWriteOptions = {}
+): Promise<Uint8Array> {
+  const files = await writeKalkaFolder(graph, options)
+  await options.pause?.()
+  return zipKalkaFiles(files)
 }
 
 export function readKalkaArchive(data: Uint8Array): SceneGraph {

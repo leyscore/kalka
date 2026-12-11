@@ -237,5 +237,22 @@ export function readPageLayers(
   html: string,
   options: ReadLayersOptions
 ): void {
-  new LayerReader(graph, options).readChildren(pageBody(html).childNodes, page)
+  for (const _ of readPageLayerSteps(graph, page, html, options));
+}
+
+/**
+ * `readPageLayers` in steps, one after each of the page's top elements, so a caller on the
+ * page's thread can let a frame through between two artboards of a large page.
+ */
+export function* readPageLayerSteps(
+  graph: SceneGraph,
+  page: SceneNode,
+  html: string,
+  options: ReadLayersOptions
+): Generator<void, void> {
+  const reader = new LayerReader(graph, options)
+  for (const child of pageBody(html).childNodes) {
+    reader.readChildren([child], page)
+    yield
+  }
 }

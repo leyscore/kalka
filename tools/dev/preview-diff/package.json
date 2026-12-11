@@ -1,0 +1,22 @@
+{
+  "name": "@kalka/preview-diff-tools",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#preview-diff/*": "./src/*.ts"
+  },
+  "scripts": {
+    "test": "bun test tests"
+  },
+  "dependencies": {
+    "@kalka/core": "workspace:*",
+    "@kalka/package-artifacts-tools": "workspace:*",
+    "@kalka/scene-graph": "workspace:*",
+    "js-base64": "^3.9.3",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "@types/node": "^25.9.9"
+  }
+}
