@@ -8,5 +8,7 @@
   "reloadRequired": "Rechargez Kalka pour appliquer cette modification.",
   "wideGamutUnavailable": "Cet écran ou ce navigateur ne peut pas afficher les couleurs Display-P3 ; le canevas les prévisualise donc en sRGB. Le document conserve son espace colorimétrique.",
   "urlOverride": "Le rendu de cette session est contrôlé par un paramètre d’URL. Votre préférence enregistrée s’appliquera après sa suppression.",
-  "experimental": "Expérimental"
+  "experimental": "Expérimental",
+  "instantPreviews": "Aperçus instantanés",
+  "instantPreviewsDescription": "Dessiner les artboards vus de loin à partir de ce que le navigateur a peint, et afficher un document déjà ouvert pendant son chargement. Application de bureau uniquement."
 }

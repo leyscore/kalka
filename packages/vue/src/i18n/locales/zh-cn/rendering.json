@@ -8,5 +8,7 @@
   "reloadRequired": "重新加载 Kalka 以应用此更改。",
   "wideGamutUnavailable": "此显示器或浏览器无法显示 Display-P3 颜色，因此画布以 sRGB 预览。文档的色彩空间保持不变.",
   "urlOverride": "当前会话的渲染器由 URL 参数控制。移除该参数后将应用已保存的偏好设置。",
-  "experimental": "实验性功能"
+  "experimental": "实验性功能",
+  "instantPreviews": "即时预览",
+  "instantPreviewsDescription": "根据浏览器绘制的内容绘制缩小显示的画板，并在加载期间显示之前打开过的文档。仅限桌面应用。"
 }

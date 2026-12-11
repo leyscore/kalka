@@ -8,5 +8,7 @@
   "reloadRequired": "Recarga Kalka para aplicar este cambio.",
   "wideGamutUnavailable": "Esta pantalla o este navegador no pueden mostrar colores Display-P3, así que el lienzo los previsualiza en sRGB. El documento conserva su espacio de color.",
   "urlOverride": "El renderizador de esta sesión está controlado por un parámetro de URL. Tu preferencia guardada se aplicará al eliminarlo.",
-  "experimental": "Experimental"
+  "experimental": "Experimental",
+  "instantPreviews": "Vistas previas instantáneas",
+  "instantPreviewsDescription": "Dibuja las mesas de trabajo alejadas a partir de lo que pintó el navegador y muestra un documento ya abierto mientras se carga. Solo en la aplicación de escritorio."
 }

@@ -8,5 +8,7 @@
   "reloadRequired": "この変更を適用するには Kalka を再読み込みしてください。",
   "wideGamutUnavailable": "このディスプレイまたはブラウザーは Display-P3 の色を表示できないため、キャンバスでは sRGB でプレビューします。ドキュメントのカラースペースは保持されます。",
   "urlOverride": "現在のセッションのレンダラーは URL パラメーターで指定されています。保存した設定はパラメーターを削除すると適用されます。",
-  "experimental": "試験的機能"
+  "experimental": "試験的機能",
+  "instantPreviews": "インスタントプレビュー",
+  "instantPreviewsDescription": "縮小表示のアートボードをブラウザーが描いた内容から描画し、以前開いたドキュメントを読み込み中にも表示します。デスクトップアプリのみ。"
 }

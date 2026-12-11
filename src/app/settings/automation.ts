@@ -80,7 +80,8 @@ export const automationSettingsPatchSchema = v.strictObject({
   rendering: v.optional(
     v.strictObject({
       canvasMode: v.optional(v.picklist(CANVAS_RENDERING_MODES)),
-      canvasBackground: v.optional(v.picklist(CANVAS_BACKGROUNDS))
+      canvasBackground: v.optional(v.picklist(CANVAS_BACKGROUNDS)),
+      instantPreviews: optionalBoolean
     })
   ),
   recovery: v.optional(v.strictObject({ enabled: optionalBoolean })),
