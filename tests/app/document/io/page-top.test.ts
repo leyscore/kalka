@@ -24,7 +24,9 @@ test('opens a long page on its first screen, its width across the view', () => {
     {
       graph: editor.graph,
       state: editor.state,
-      zoomToBounds: (...bounds: number[]) => calls.push(bounds)
+      zoomToBounds: (minX, minY, maxX, maxY) => {
+        calls.push([minX, minY, maxX, maxY])
+      }
     },
     view
   )
@@ -51,7 +53,9 @@ test('fits a page shorter than the view whole', () => {
     {
       graph: editor.graph,
       state: editor.state,
-      zoomToBounds: (...bounds: number[]) => calls.push(bounds)
+      zoomToBounds: (minX, minY, maxX, maxY) => {
+        calls.push([minX, minY, maxX, maxY])
+      }
     },
     { width: 1200, height: 800 }
   )

@@ -10,6 +10,8 @@ import {
   binaryStorage,
   connectAppDatabase,
   defineAppDatabase,
+  batchedRead,
+  deleteFromCursor,
   readStoredBinary,
   type AppDatabase,
   type StoredBinary
@@ -69,12 +71,9 @@ export function createThumbnailCache(
     const excess = (await db.count('thumbnails')) - maxEntries
     if (excess <= 0) return
     const transaction = db.transaction('thumbnails', 'readwrite')
-    let cursor = await transaction.store.index('usedAt').openCursor()
+    const oldest = await transaction.store.index('usedAt').openCursor()
     // A tenth more than the excess goes, so the next writes do not prune again at once.
-    for (let left = excess + Math.ceil(maxEntries / 10); cursor && left > 0; left--) {
-      await cursor.delete()
-      cursor = await cursor.continue()
-    }
+    await deleteFromCursor(oldest, excess + Math.ceil(maxEntries / 10))
     await transaction.done
   }
 
@@ -86,28 +85,20 @@ export function createThumbnailCache(
   }
 
   /** Reads asked for in the same turn, served by one transaction: a page opens many at once. */
-  let pending: { key: string; resolve: (image: Blob | null) => void }[] = []
-
-  async function readPending(): Promise<void> {
-    const batch = pending
-    pending = []
-    try {
-      const db = await database.open()
-      const transaction = db.transaction('thumbnails')
-      const rows = await Promise.all(batch.map(({ key }) => transaction.store.get(key)))
-      const now = Date.now()
-      const stale = rows.filter((row) => row && now - row.usedAt > TOUCH_AFTER_MS)
-      for (const [index, row] of rows.entries()) {
-        const bytes = row ? await readStoredBinary(row.image) : null
-        batch[index].resolve(
-          bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/png' }) : null
-        )
-      }
-      if (stale.length > 0) void touch(stale)
-    } catch {
-      for (const { resolve } of batch) resolve(null)
+  const read = batchedRead<Blob>(async (keys) => {
+    const db = await database.open()
+    const transaction = db.transaction('thumbnails')
+    const rows = await Promise.all(keys.map((key) => transaction.store.get(key)))
+    const now = Date.now()
+    const stale = rows.filter((row) => row && now - row.usedAt > TOUCH_AFTER_MS)
+    const images: (Blob | null)[] = []
+    for (const row of rows) {
+      const bytes = row ? await readStoredBinary(row.image) : null
+      images.push(bytes ? new Blob([new Uint8Array(bytes)], { type: 'image/png' }) : null)
     }
-  }
+    if (stale.length > 0) void touch(stale)
+    return images
+  })
 
   async function touch(rows: (ThumbnailRow | undefined)[]): Promise<void> {
     const db = await database.open()
@@ -119,12 +110,7 @@ export function createThumbnailCache(
 
   const lists = createDisplayListSource()
   const cache: ThumbnailCache = {
-    get(key) {
-      return new Promise((resolve) => {
-        if (pending.length === 0) setTimeout(() => void readPending(), 0)
-        pending.push({ key, resolve })
-      })
-    },
+    get: read,
     keep(key, bitmap) {
       // Copied now, while the bitmap is the caller's; encoded off the page's thread.
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)

@@ -65,7 +65,8 @@ function editor() {
     release: (ids) => {
       for (const id of ids) held.delete(id)
     },
-    settled: true
+    settled: true,
+    projector: null
   })
   return { store, pageId, shown, held, detach }
 }
@@ -264,7 +265,8 @@ describe("an agent's new layers wait for their reveal", () => {
       release: (ids) => {
         for (const id of ids) held.delete(id)
       },
-      settled: true
+      settled: true,
+      projector: null
     })
     const finish = store.captureDocumentChange(pageId)
     const hold = holdAgentCreations(store)
