@@ -35,8 +35,6 @@ import { kickSyncEngine } from '@/app/storage/sync'
 import { prepareForReload } from '@/app/tabs'
 import UnsavedChangesDialog from '@/components/document/UnsavedChangesDialog.vue'
 import RecoveryDialog from '@/components/recovery/RecoveryDialog.vue'
-import BrandLoader from '@/components/brand/BrandLoader.vue'
-import PixelSky from '@/components/brand/PixelSky.vue'
 import AppBackdrop from '@/components/shell/AppBackdrop.vue'
 import AppShell from '@/components/shell/AppShell.vue'
 import Toaster from '@/components/shell/Toaster.vue'
@@ -114,15 +112,12 @@ onMounted(() => {
       <UnsavedChangesDialog :prompt="closePrompt" @answer="answerClosePrompt" />
       <PublishLibraryDialog v-if="publishUsed" />
       <LibraryUpdateReviewDialog v-if="libraryReviewUsed" />
-      <!-- The intro's night, held while the welcome loads, so no empty editor flashes first. -->
+      <!-- The film's first night, held while the welcome loads, so no empty editor flashes first. -->
       <div
         v-if="welcomeOpen && !welcomeMounted && animationsEnabled"
         :class="introCover"
         aria-hidden="true"
-      >
-        <PixelSky />
-        <BrandLoader class="relative" />
-      </div>
+      />
       <WelcomeFlow v-if="welcomeUsed" />
       <!-- A new window, a new presenter: one presentation never carries into the next. -->
       <PreviewWindow v-if="previewWindow" :key="previewWindow.id" :open="previewWindow" />

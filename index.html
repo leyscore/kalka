@@ -45,6 +45,9 @@
         transition: opacity 160ms ease, transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
       }
       #boot-splash[data-leaving] { opacity: 0; transform: scale(1.02); pointer-events: none; }
+      /* A fresh install: no mark, only the night the welcome's film opens with (src/theme/onboarding.ts). */
+      html[data-first-run] #boot-splash { background: #040a2e; }
+      html[data-first-run] #boot-splash > * { display: none !important; }
       /* The day: kalka.design's pixel sky, a fine grain and dot clouds that sway. */
       #boot-splash .grain {
         position: absolute;
