@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+
 ## 0.2.0-rc.4 — 2026-12-11
 
 ### Added
