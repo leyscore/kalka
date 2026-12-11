@@ -30,6 +30,14 @@ export const SNAPSHOT_MAX_PIXELS = 262_144
  */
 export const PICTURE_ZOOM = { enter: 0.25, leave: 0.3 } as const
 
+/** Up to which zoom and how many pixels a picture stands in for an artboard on screen. */
+export interface PictureLimit {
+  maxPixels: number
+  zoom: { enter: number; leave: number }
+}
+
+const SNAPSHOT_LIMIT: PictureLimit = { maxPixels: SNAPSHOT_MAX_PIXELS, zoom: PICTURE_ZOOM }
+
 /**
  * How far a zoom may stretch a pictured artboard's snapshot before its iframe wakes to draw it
  * sharp, without waiting for the view to rest.
@@ -90,12 +98,16 @@ export function artboardTier(
   bounds: Rect,
   view: TierView,
   current: ArtboardTier | null,
-  pixelRatio = 1
+  pixelRatio = 1,
+  /** What a picture of it may hold, for one drawn from a display list rather than a snapshot. */
+  picture: PictureLimit = SNAPSHOT_LIMIT
 ): ArtboardTier {
   if (view.width <= 0 || view.height <= 0 || !(view.zoom > 0)) return current ?? 'visible'
   const tier = distanceTier(bounds, view, current === 'pictured' ? 'visible' : current)
   if (tier !== 'visible') return tier
-  return pictured(bounds, view, pixelRatio, current === 'pictured') ? 'pictured' : 'visible'
+  return pictured(bounds, view, pixelRatio, current === 'pictured', picture)
+    ? 'pictured'
+    : 'visible'
 }
 
 function distanceTier(bounds: Rect, view: TierView, current: DistanceTier | null): DistanceTier {
@@ -111,11 +123,17 @@ function distanceTier(bounds: Rect, view: TierView, current: DistanceTier | null
 }
 
 /** Whether a snapshot at full resolution draws the artboard as well as its iframe does. */
-function pictured(bounds: Rect, view: TierView, pixelRatio: number, was: boolean): boolean {
-  if (view.zoom > (was ? PICTURE_ZOOM.leave : PICTURE_ZOOM.enter)) return false
+function pictured(
+  bounds: Rect,
+  view: TierView,
+  pixelRatio: number,
+  was: boolean,
+  limit: PictureLimit
+): boolean {
+  if (view.zoom > (was ? limit.zoom.leave : limit.zoom.enter)) return false
   const scale = view.zoom * pixelRatio
   // One pictured keeps its snapshot a little past the budget, so a zoom does not flip it.
-  return bounds.width * bounds.height * scale * scale <= SNAPSHOT_MAX_PIXELS * (was ? 1.5 : 1)
+  return bounds.width * bounds.height * scale * scale <= limit.maxPixels * (was ? 1.5 : 1)
 }
 
 /** How far `bounds` lie from the screen, in CSS pixels; 0 when on it. */

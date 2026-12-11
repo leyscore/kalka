@@ -95,6 +95,11 @@ Canvas is CanvasKit (Skia WASM) on a WebGL surface, not DOM.
 
 Pixel-affecting features need committed visual coverage, not only mock or geometry assertions. Add or update a Playwright canvas snapshot for changes to fills, gradients, images, blend modes, masks, boolean geometry, corners, strokes, shadows, blur, text rendering, or demo showcase scenes. Use targeted updates such as `bun run test tests/e2e/canvas/fill-modes-visual.spec.ts --update-snapshots`, then rerun the same test without `--update-snapshots`.
 
+## Display lists
+
+- `packages/core/src/display-list` turns what Chromium laid out for an artboard (`parseCapturedSnapshot`, `displayListFromSnapshot`) into a list of fills, rings, shadows, text runs, images and clips that CanvasKit replays at any scale (`drawDisplayList`, in a worker through `DisplayListRenderer`). Anything the list cannot draw as Chromium does goes in `unsupported`, and a list with any is not drawn: add a feature to the converter and the player together, and prove it with `bun tools/dev/preview-diff/src/cli.ts` (`packages/core/tests/display-list`).
+- Bump `DISPLAY_LIST_VERSION` when the meaning of a stored list changes; lists are a cache keyed by what the artboard draws and are taken again.
+
 ## Figma API
 
 `FigmaAPI` mimics Figma's Plugin API over the SceneGraph. `kalka eval`, the AI and MCP tools, and the app bind to it. Tests live under `tests/engine/figma/api/` and mirror the API surface.

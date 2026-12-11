@@ -26,7 +26,11 @@ describe('replaying an agent edit', () => {
   test('created layers appear in document order and created text types itself out', () => {
     const { graph, frame, title, button } = card()
     // Listed in any order, as edits report them.
-    const steps = planReveal(graph, { created: [button.id, frame.id, title.id], written: [] }, motion)
+    const steps = planReveal(
+      graph,
+      { created: [button.id, frame.id, title.id], written: [] },
+      motion
+    )
     expect(steps.map((step) => [step.id, step.kind])).toEqual([
       [frame.id, 'appear'],
       [title.id, 'type'],
@@ -81,7 +85,11 @@ describe('replaying an agent edit', () => {
 
   test('an edit ends when its last layer has finished appearing', () => {
     const { graph, frame, title, button } = card()
-    const steps = planReveal(graph, { created: [frame.id, title.id, button.id], written: [] }, motion)
+    const steps = planReveal(
+      graph,
+      { created: [frame.id, title.id, button.id], written: [] },
+      motion
+    )
     const end = revealEnd(steps)
     for (const step of steps) expect(step.delay + step.duration).toBeLessThanOrEqual(end)
     expect(end).toBeGreaterThan(steps.at(-1)?.delay ?? Infinity)

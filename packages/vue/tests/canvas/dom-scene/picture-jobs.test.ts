@@ -21,10 +21,12 @@ describe('picture jobs', () => {
   test('a kept thumbnail is looked for before any picture is taken', () => {
     const slot = pictured()
     expect(
-      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })?.kind
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true, lists: false })
+        ?.kind
     ).toBe('lookup')
     expect(
-      pictureJob(slot, view, 0, { lookups: false, lookupsReady: false, keeps: false })?.kind
+      pictureJob(slot, view, 0, { lookups: false, lookupsReady: false, keeps: false, lists: false })
+        ?.kind
     ).toBe('thumbnail')
   })
 
@@ -33,10 +35,15 @@ describe('picture jobs', () => {
     slot.looked = true
     slot.thumbnail = { content: 0, kept: false, scale: 0.15, bitmap }
     expect(
-      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: false })
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: false, lists: false })
     ).toBeNull()
     slot.key = 'k'
-    const keep = pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })
+    const keep = pictureJob(slot, view, 0, {
+      lookups: true,
+      lookupsReady: true,
+      keeps: true,
+      lists: false
+    })
     expect(keep?.kind).toBe('keep')
     // Kept thumbnails come after every picture the view wants, before those the page takes.
     expect(jobRank({ slot, kind: 'pictured', scale: 0, urgent: true }, 1e6)).toBeLessThan(
@@ -54,7 +61,30 @@ describe('picture jobs', () => {
     slot.edited()
     expect(slot.looked).toBe(false)
     expect(
-      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true })?.kind
+      pictureJob(slot, view, 0, { lookups: true, lookupsReady: true, keeps: true, lists: false })
+        ?.kind
     ).toBe('lookup')
+  })
+
+  test('a display list is asked of the browser once, before any snapshot or kept thumbnail', () => {
+    const slot = pictured()
+    slot.looked = true
+    slot.key = 'k'
+    const options = { lookups: true, lookupsReady: true, keeps: true, lists: true }
+    const job = pictureJob(slot, { ...view, zoom: 1 }, 0, options)
+    expect(job?.kind).toBe('list')
+    expect(job?.urgent).toBe(true)
+    // Asked once: with or without an answer, the pictures that follow are the usual ones.
+    slot.listed = true
+    expect(pictureJob(slot, { ...view, zoom: 1 }, 0, options)?.kind).toBe('pictured')
+    slot.edited()
+    expect(slot.listed).toBe(false)
+  })
+
+  test('a display list for later comes after what the view wants, before kept thumbnails', () => {
+    const slot = pictured()
+    const later = jobRank({ slot, kind: 'list', scale: 0, urgent: false }, 0)
+    expect(jobRank({ slot, kind: 'pictured', scale: 0, urgent: true }, 1e6)).toBeLessThan(later)
+    expect(later).toBeLessThan(jobRank({ slot, kind: 'keep', scale: 0, urgent: false }, 0))
   })
 })

@@ -1,3 +1,4 @@
+import type { DisplayList } from '@kalka/core/display-list'
 import type { SceneNode } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
@@ -93,6 +94,15 @@ export class ArtboardSlot {
   looked = false
   /** Whether a thumbnail for its key is kept, or was asked to be. */
   kept = false
+  /** Its display list, with the content version it describes. */
+  list: { content: number; list: DisplayList } | null = null
+  /** Whether a display list for its key was looked for or asked of the browser since its last edit. */
+  listed = false
+
+  /** The display list that draws it as it is now, if it has one. */
+  get drawable(): DisplayList | null {
+    return this.list?.content === this.content ? this.list.list : null
+  }
 
   /** An edit changed its layers: its thumbnail and key no longer show them. */
   edited(): void {
@@ -100,6 +110,7 @@ export class ArtboardSlot {
     this.key = null
     this.looked = false
     this.kept = false
+    this.listed = false
   }
   snapshot: ShownSnapshot | null = null
   /**
