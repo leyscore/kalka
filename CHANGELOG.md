@@ -4,7 +4,7 @@
 
 ### Changed
 
-- A new breakpoint fits the design to its width where the wider one would overflow: the artboard's padding and its headings get smaller, a layer wider than its column fills it, a row that no longer fits wraps, cards of one width sharing each line in as many columns as fit, and frames grow to hold what they wrap. Each change is the breakpoint's own value, which Reset to wider breakpoint undoes; a design that already fits keeps following the wider one.
+- A new breakpoint fits the design to its width where the wider one would overflow: the artboard's padding and its headings get smaller, a layer wider than its column fills it, a row that no longer fits wraps, cards of one width sharing each line in as many columns as fit, and frames grow to hold what they wrap. On a page imported from HTML or a URL, blocks placed freely one under another become a column, links and cards placed in a line or a grid become a row that wraps, and side margins kept from the page's CSS give way. Each change is the breakpoint's own value, which Reset to wider breakpoint undoes; a design that already fits keeps following the wider one.
 - Learn the basics adapts to any width: its six lessons are one grid that goes from three columns to two and one as the page narrows, and its title and shortcuts wrap.
 
 ### Fixed

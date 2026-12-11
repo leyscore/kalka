@@ -225,7 +225,12 @@ describe('fitting a breakpoint to its width', () => {
     expect(copy && responsiveOverrides(graph, copy)).toEqual([])
   })
 
-  const fill = { type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true } as const
+  const fill = {
+    type: 'SOLID',
+    color: { r: 1, g: 1, b: 1, a: 1 },
+    opacity: 1,
+    visible: true
+  } as const
 
   test('a scene placed freely keeps its layers where they are', () => {
     const { graph, desktop } = landing()
@@ -241,7 +246,14 @@ describe('fitting a breakpoint to its width', () => {
   test('a lockup scales as a whole with the heading it frames', () => {
     const { graph, desktop } = landing()
     const lockup = graph.createNode('FRAME', desktop.id, { width: 268, height: 92 })
-    const word = graph.createNode('TEXT', lockup.id, { text: 'doing.', fontSize: 92, x: 8 })
+    const word = graph.createNode('TEXT', lockup.id, {
+      text: 'doing.',
+      fontSize: 92,
+      x: 8,
+      width: 252,
+      height: 88
+    })
+    // The selection's corner handle overlaps the word, as a lockup's marks do.
     const handle = graph.createNode('FRAME', lockup.id, { width: 14, height: 14, x: 256, y: 80 })
     const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
     if (!tablet) throw new Error('No breakpoint')
@@ -250,6 +262,81 @@ describe('fitting a breakpoint to its width', () => {
     expect(copy(word)?.fontSize).toBe(69)
     expect(copy(lockup)?.width).toBe(201)
     expect([copy(handle)?.x, copy(handle)?.y, copy(handle)?.width]).toEqual([192, 60, 10.5])
+  })
+
+  test('blocks placed one under another, as an imported page has them, become a column', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const desktop = graph.createNode('FRAME', pageId, { width: 1440, height: 900 })
+    const blocks = [0, 1].map((index) =>
+      graph.createNode('FRAME', desktop.id, {
+        x: 120,
+        y: 80 + index * 400,
+        width: 1200,
+        height: 360
+      })
+    )
+    const glow = graph.createNode('FRAME', desktop.id, {
+      x: 900,
+      y: 0,
+      width: 600,
+      height: 600,
+      layoutPositioning: 'ABSOLUTE',
+      fills: [fill]
+    })
+    const tablet = createBreakpoint(graph, desktop.id, 810, 'Tablet')
+    if (!tablet) throw new Error('No breakpoint')
+    fitBreakpoint(graph, tablet.id)
+    expect(tablet).toMatchObject({
+      layoutMode: 'VERTICAL',
+      itemSpacing: 40,
+      paddingTop: 45,
+      paddingLeft: 68,
+      paddingRight: 68,
+      primaryAxisSizing: 'HUG'
+    })
+    expect(blocks.map((block) => counterpartIn(graph, block, tablet)?.layoutAlignSelf)).toEqual([
+      'STRETCH',
+      'STRETCH'
+    ])
+    expect(counterpartIn(graph, glow, tablet)?.x).toBe(900)
+  })
+
+  test('links placed in a line become a row that wraps', () => {
+    const { graph, desktop } = landing()
+    const menu = graph.createNode('FRAME', desktop.id, { width: 1248, height: 44 })
+    for (const x of [0, 300, 600, 900])
+      graph.createNode('FRAME', menu.id, { x, y: 0, width: 280, height: 44 })
+    const phone = createBreakpoint(graph, desktop.id, 390, 'Phone')
+    if (!phone) throw new Error('No breakpoint')
+    fitBreakpoint(graph, phone.id)
+    expect(counterpartIn(graph, menu, phone)).toMatchObject({
+      layoutMode: 'HORIZONTAL',
+      layoutWrap: 'WRAP',
+      itemSpacing: 20,
+      counterAxisSizing: 'HUG'
+    })
+  })
+
+  test('layers placed in a grid become a row whose lines wrap', () => {
+    const { graph, desktop } = landing()
+    const grid = graph.createNode('FRAME', desktop.id, { width: 1248, height: 172 })
+    for (const [x, y] of [
+      [0, 0],
+      [642, 0],
+      [0, 98],
+      [642, 98]
+    ])
+      graph.createNode('FRAME', grid.id, { x, y, width: 606, height: 74 })
+    const phone = createBreakpoint(graph, desktop.id, 390, 'Phone')
+    if (!phone) throw new Error('No breakpoint')
+    fitBreakpoint(graph, phone.id)
+    expect(counterpartIn(graph, grid, phone)).toMatchObject({
+      layoutMode: 'HORIZONTAL',
+      layoutWrap: 'WRAP',
+      itemSpacing: 36,
+      counterAxisSpacing: 24
+    })
   })
 })
 
