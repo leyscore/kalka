@@ -339,6 +339,7 @@ export class ArtboardSlots {
       slot.target = target
       if (isLive(target)) left = !this.keepLive(slot, target, view, budget, urgent) || left
       else left = !this.letSleep(slot, target, view, budget) || left
+      slot.applyReach()
     }
     this.refine(view)
     return left

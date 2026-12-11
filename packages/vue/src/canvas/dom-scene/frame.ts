@@ -156,18 +156,31 @@ export function setArtboardTokens(doc: Document, css: string): void {
   style.textContent = css
 }
 
+/** Where the browser reads each font file from, made once: the files live as long as the app. */
+const fontURLs = new WeakMap<ArtboardFontFace['data'], string>()
+
+function fontURL(data: ArtboardFontFace['data']): string {
+  let url = fontURLs.get(data)
+  if (!url) {
+    url = URL.createObjectURL(new Blob([data]))
+    fontURLs.set(data, url)
+  }
+  return url
+}
+
 /**
- * Adds a font to an artboard document. Resolves once it can draw: a face built from bytes fires
- * no `loadingdone`, so a caller that adds one to a laid-out document re-reads it then.
+ * Adds a font to an artboard document, by address: the browser reads the file only for an
+ * artboard whose text uses it, and its `loadingdone` then tells a laid-out document to read its
+ * boxes again. Built from its bytes, every face of every family was copied and decoded for each
+ * artboard that woke, which held a pan over a large page to a few frames a second.
  */
-export async function addArtboardFont(doc: Document, face: ArtboardFontFace): Promise<void> {
+export function addArtboardFont(doc: Document, face: ArtboardFontFace): void {
   const view = doc.defaultView
   if (!view) return
-  const fontFace = new view.FontFace(face.family, face.data, {
+  const fontFace = new view.FontFace(face.family, `url(${JSON.stringify(fontURL(face.data))})`, {
     weight: face.weight,
     style: face.style,
     ...(face.unicodeRange ? { unicodeRange: face.unicodeRange } : {})
   })
   doc.fonts.add(fontFace)
-  await fontFace.load().catch(() => doc.fonts.delete(fontFace))
 }
