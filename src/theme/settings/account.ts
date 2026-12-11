@@ -8,7 +8,7 @@ export const accountCard = tv({
   slots: {
     root: 'overflow-hidden rounded-2xl border border-hairline bg-group',
     header: 'flex items-start gap-3.5 px-5 py-4',
-    icon: 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/12 text-accent',
+    icon: 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface/[0.07] text-surface',
     heading: 'min-w-0 flex-1',
     title: 'm-0 text-[14px] font-semibold text-surface',
     description: 'm-0 mt-0.5 text-xs leading-relaxed text-muted',

@@ -11,7 +11,7 @@ export const connectAgent = tv({
     back: 'flex cursor-pointer items-center gap-1 self-start rounded-md px-1 py-0.5 text-[11px] font-semibold text-muted outline-none transition-colors hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
     list: 'flex flex-col gap-2',
     card: 'group flex w-full cursor-pointer items-center gap-3 rounded-xl bg-group p-3 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus disabled:cursor-default disabled:opacity-60 disabled:hover:bg-group',
-    mark: 'grid size-9 shrink-0 place-items-center rounded-lg bg-accent/12 text-accent',
+    mark: 'grid size-9 shrink-0 place-items-center rounded-lg bg-surface/[0.07] text-surface',
     logo: 'grid size-7 shrink-0 place-items-center text-surface',
     body: 'flex min-w-0 flex-1 flex-col gap-0.5',
     title: 'min-w-0 flex-1 text-xs font-semibold text-surface',

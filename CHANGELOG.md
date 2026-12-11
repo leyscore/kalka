@@ -18,6 +18,7 @@
 - Ask AI in the toolbar is a quiet chip that shows its / key.
 - Named agents stay in the document once they finish, idle and ready to be called again with @name, up to 24 of them; three work at the same time. The chat shows the main chat, the agents at work and the open one, lists the others behind +N, and counts the agents at work. Asking a fourth while three are working says so once instead of stacking errors.
 - Notifications are frosted glass like the other floating panels, with their color on the icon instead of a solid blue or red slab.
+- Settings' icon tiles are neutral instead of blue, and a primary button waiting for input turns quiet grey instead of a washed-out blue.
 - Zoom to fit, Zoom to selection and the next and previous frame keys glide to their view instead of jumping, unless the system asks for reduced motion.
 - Layers slide to their new place in the layers panel when they are reordered, expanded or collapsed, and the left panels and the Prototype tab fade in when they open. The rulers' band under the selection is lighter.
 - The font issues notice is a small chip in the canvas's corner instead of a yellow bar over the design: it opens to select the affected layers, retry or replace fonts, and closes until another font goes missing.
