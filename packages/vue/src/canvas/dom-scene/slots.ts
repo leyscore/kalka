@@ -256,12 +256,17 @@ export class ArtboardSlots {
 
   /** Whether every artboard is drawn: by its document, or a picture of what it draws now. */
   get pictured(): boolean {
-    if (this.slots.size === 0) return false
+    return this.slots.size > 0 && this.undrawn === 0
+  }
+
+  /** How many artboards are drawn neither by their document nor by a picture of what they draw now. */
+  get undrawn(): number {
+    let undrawn = 0
     for (const slot of this.slots.values()) {
       if (slot.ready || slot.snapshot?.version === slot.version) continue
-      if (slot.thumbnail?.content !== slot.content) return false
+      if (slot.thumbnail?.content !== slot.content) undrawn++
     }
-    return true
+    return undrawn
   }
 
   /** One picture of every artboard from its thumbnail; null until each has a current one. */

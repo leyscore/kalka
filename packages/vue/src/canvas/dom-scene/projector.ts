@@ -616,6 +616,11 @@ export class DomSceneProjector {
     return this.artboards.pictured
   }
 
+  /** How many artboards nothing draws yet, {@link ArtboardSlots.undrawn}. */
+  get undrawn(): number {
+    return this.artboards.undrawn
+  }
+
   /**
    * Whether every artboard the view holds live shows the graph: loaded with its fonts, built,
    * and its layout read. Artboards that sleep draw their stand-ins and wait for nothing.
