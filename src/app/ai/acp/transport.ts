@@ -18,6 +18,7 @@ import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagno
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import { errorSummary } from '@/app/runtime/error'
 
+import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
 import { spawnACPProcess } from './process'
 
@@ -83,6 +84,8 @@ export interface ACPConnection {
 
 interface ACPConnectionOptions {
   agentDef: ACPAgentDef
+  /** Variables the agent starts with, on top of the app's own environment. */
+  env?: Record<string, string>
   client: Client
   destroying: () => boolean
   onUnexpectedClose: () => void
@@ -91,6 +94,7 @@ interface ACPConnectionOptions {
 /** Starts the agent and initializes it; a failure stops the process and records why. */
 export async function openACPConnection({
   agentDef,
+  env,
   client,
   destroying,
   onUnexpectedClose
@@ -100,6 +104,7 @@ export async function openACPConnection({
     process = await spawnACPProcess({
       command: agentDef.command,
       args: agentDef.args,
+      env,
       logId: agentDef.id,
       destroying,
       onUnexpectedClose
@@ -330,8 +335,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       }
     }
 
+    const servers = await buildACPMCPServers({ authorizationToken: automationAuthToken })
+    const launch = agentLaunch(this.agentDef.id, servers)
     const { connection, child, initialized } = await openACPConnection({
       agentDef: this.agentDef,
+      env: launch.env,
       client,
       destroying: () => this.destroying,
       onUnexpectedClose: () => {
@@ -345,7 +353,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     try {
       sessionResult = await connection.newSession({
         cwd: this.cwd,
-        mcpServers: await buildACPMCPServers({ authorizationToken: automationAuthToken })
+        mcpServers: launch.mcpServers,
+        ...(launch.meta && { _meta: launch.meta })
       })
     } catch (e) {
       await child.kill().catch(() => undefined)

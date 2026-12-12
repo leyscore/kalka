@@ -5,6 +5,11 @@
 ### Fixed
 
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+- Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+
+### Performance
+
+- Codex and Claude Code in the AI chat run Kalka's own tools without asking before each change to the design: with Codex's Auto-review on, that review took about a third of the time a page took. Every change stays in Kalka's undo history.
 
 ## 0.2.0-rc.4 — 2026-12-11
 
