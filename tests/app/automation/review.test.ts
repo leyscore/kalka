@@ -72,4 +72,12 @@ describe('section plan nudge', () => {
     noteAgentPlan('planner', 'plan_sections', { sections: [{ name: 'Hero', height: 600 }] })
     expect(planReminder(graph, 'planner', [frame.id])).toBeNull()
   })
+
+  test('never asks a session that wrote a whole page at once', () => {
+    const graph = new SceneGraph()
+    const pageId = graph.getPages()[0].id
+    const frame = graph.createNode('FRAME', pageId, { name: 'Home' })
+    for (const name of ['Header', 'Hero', 'Footer']) graph.createNode('FRAME', frame.id, { name })
+    expect(planReminder(graph, 'whole-page', [frame.id])).toBeNull()
+  })
 })
