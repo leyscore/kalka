@@ -6,6 +6,10 @@
 
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 
+### Performance
+
+- Agents design a page in a few large steps: they write it in one or two calls, ask only what the request leaves open, and check it once it is written instead of after each section, so a page takes far fewer round trips.
+
 ## 0.2.0-rc.4 — 2026-12-11
 
 ### Added
