@@ -18,7 +18,7 @@ import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagno
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import { errorSummary } from '@/app/runtime/error'
 
-import { codexLaunch } from './codex'
+import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
 import { spawnACPProcess } from './process'
 
@@ -336,8 +336,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     }
 
     const servers = await buildACPMCPServers({ authorizationToken: automationAuthToken })
-    const launch =
-      this.agentDef.id === 'codex' ? codexLaunch(servers) : { env: {}, mcpServers: servers }
+    const launch = agentLaunch(this.agentDef.id, servers)
     const { connection, child, initialized } = await openACPConnection({
       agentDef: this.agentDef,
       env: launch.env,
@@ -354,7 +353,8 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     try {
       sessionResult = await connection.newSession({
         cwd: this.cwd,
-        mcpServers: launch.mcpServers
+        mcpServers: launch.mcpServers,
+        ...(launch.meta && { _meta: launch.meta })
       })
     } catch (e) {
       await child.kill().catch(() => undefined)

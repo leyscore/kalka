@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { CODEX_BUILT_IN_SERVER_NAME, codexLaunch } from '@/app/ai/acp/codex'
+import { CODEX_BUILT_IN_SERVER_NAME, agentLaunch } from '@/app/ai/acp/launch'
 import { builtInMCPServer } from '@/app/integrations/mcp'
 
 const CodexConfig = v.object({
@@ -17,11 +17,11 @@ const CodexConfig = v.object({
 })
 
 const external = { name: 'linear', command: '/usr/bin/linear-mcp', args: [], env: [] }
+const builtIn = builtInMCPServer({ authorizationToken: 'secret' })
 
-describe('codexLaunch', () => {
-  test("gives Codex Kalka's server through its config, with its tools approved", () => {
-    const builtIn = builtInMCPServer({ authorizationToken: 'secret' })
-    const launch = codexLaunch([builtIn, external])
+describe('Codex', () => {
+  test("gets Kalka's server through its config, with its tools approved", () => {
+    const launch = agentLaunch('codex', [builtIn, external])
 
     expect(launch.mcpServers).toEqual([external])
     const parsed = v.safeParse(
@@ -39,7 +39,21 @@ describe('codexLaunch', () => {
     expect(CODEX_BUILT_IN_SERVER_NAME).not.toBe('kalka')
   })
 
-  test('leaves the servers alone when Kalka has none of its own to send', () => {
-    expect(codexLaunch([external])).toEqual({ env: {}, mcpServers: [external] })
+  test('gets the servers as they are when Kalka sends none of its own', () => {
+    expect(agentLaunch('codex', [external])).toEqual({ env: {}, mcpServers: [external] })
   })
+})
+
+describe('Claude Code', () => {
+  test("allows Kalka's tools and nothing else", () => {
+    const launch = agentLaunch('claude-code', [builtIn, external])
+    expect(launch.mcpServers).toEqual([builtIn, external])
+    expect(launch.meta).toEqual({
+      claudeCode: { options: { allowedTools: [`mcp__${builtIn.name}__*`] } }
+    })
+  })
+})
+
+test('other agents start as before', () => {
+  expect(agentLaunch('gemini-cli', [builtIn])).toEqual({ env: {}, mcpServers: [builtIn] })
 })

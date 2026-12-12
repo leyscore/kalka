@@ -1,5 +1,7 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 
+import type { ACPAgentID } from '@kalka/core/constants'
+
 import { BUILT_IN_MCP_SERVER_NAME } from '@/app/integrations/mcp/built-in'
 
 /**
@@ -9,10 +11,14 @@ import { BUILT_IN_MCP_SERVER_NAME } from '@/app/integrations/mcp/built-in'
  */
 export const CODEX_BUILT_IN_SERVER_NAME = 'kalka_app'
 
-/** How Kalka starts Codex: the environment of its ACP adapter and the servers it sends over ACP. */
-export interface CodexLaunch {
+/**
+ * How Kalka starts an agent: the environment of its ACP program, the servers it sends over ACP,
+ * and the `_meta` of its new session.
+ */
+export interface AgentLaunch {
   env: Record<string, string>
   mcpServers: McpServer[]
+  meta?: Record<string, unknown>
 }
 
 function isBuiltIn(server: McpServer): server is Extract<McpServer, { type: 'http' }> {
@@ -27,7 +33,7 @@ function isBuiltIn(server: McpServer): server is Extract<McpServer, { type: 'htt
  * history. Only a config entry can carry `default_tools_approval_mode`; the adapter rebuilds the
  * entries it receives over ACP from their URL and headers.
  */
-export function codexLaunch(servers: McpServer[]): CodexLaunch {
+function codexLaunch(servers: McpServer[]): AgentLaunch {
   const builtIn = servers.find(isBuiltIn)
   if (!builtIn) return { env: {}, mcpServers: servers }
   const config = {
@@ -43,4 +49,26 @@ export function codexLaunch(servers: McpServer[]): CodexLaunch {
     env: { CODEX_CONFIG: JSON.stringify(config) },
     mcpServers: servers.filter((server) => server !== builtIn)
   }
+}
+
+/**
+ * Lets Claude Code run Kalka's own tools without a permission prompt or an auto mode review each,
+ * for the same reason as Codex; other servers keep the person's own rules.
+ */
+function claudeCodeLaunch(servers: McpServer[]): AgentLaunch {
+  if (!servers.some(isBuiltIn)) return { env: {}, mcpServers: servers }
+  return {
+    env: {},
+    mcpServers: servers,
+    meta: {
+      claudeCode: { options: { allowedTools: [`mcp__${BUILT_IN_MCP_SERVER_NAME}__*`] } }
+    }
+  }
+}
+
+/** How Kalka starts the agent `id` with `servers`. */
+export function agentLaunch(id: ACPAgentID, servers: McpServer[]): AgentLaunch {
+  if (id === 'codex') return codexLaunch(servers)
+  if (id === 'claude-code') return claudeCodeLaunch(servers)
+  return { env: {}, mcpServers: servers }
 }
