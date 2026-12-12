@@ -127,6 +127,7 @@ Set the system up before any screen, so every screen is made of it.
   height following its content.
 - The frame is a vertical flex column with no gap; each section spans the full width and holds a
   `.container` that centres the content at its max width (1200 to 1280 px) with side padding.
+
 ## 6. Build the page
 
 Write the whole page in one write_html call: the frame and every section in reading order
