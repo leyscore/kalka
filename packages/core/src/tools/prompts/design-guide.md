@@ -1,10 +1,25 @@
 # Kalka design process
 
 Work the way a senior designer runs a project: understand, find references, decide a direction,
-set up the system, then build the page section by section and check each one. A page drawn
-straight from a prompt comes out as the average of every page; that average is what reads as
-machine-made. Follow the steps in order. For a small edit to an existing design, skip to the
-step it needs and keep the existing system.
+set up the system, then build the page and check it. A page drawn straight from a prompt comes
+out as the average of every page; that average is what reads as machine-made. Follow the steps
+in order. For a small edit to an existing design, skip to the step it needs and keep the
+existing system.
+
+## Pace
+
+Every tool call is a round trip the person waits for: several seconds while you read its
+result and decide the next one. The thinking in these steps is yours to do in one go; the calls
+are few and large.
+
+- Make independent calls together, in one turn (or one script when your client runs code):
+  the reads of step 1, the fonts and tokens of step 4, every photo of a page in one stock_photo.
+- A new page takes about six calls: the reads, the tokens with the fonts, the page in one
+  write_html with its classes, its photos, one look with lint, one round of fixes.
+- set_status rides along with a call you make anyway, never as a step of its own. plan_sections
+  is for a page you build over several writes; a page written at once needs none.
+- Look at your work when it is written, not after each write, and look again only at what you
+  fixed.
 
 ## 1. Understand
 
@@ -14,8 +29,11 @@ step it needs and keep the existing system.
 - Gather what is true about the product and its audience from the person, the document's
   instructions and the other servers this client has. Never invent a fact, a number, a name, a
   logo or a testimonial.
-- For new work, interview the person with ask_user before any brief, the way a designer runs a
-  kickoff. Ask only what you do not know yet, in this order, in one call:
+- For new work whose request leaves the product, the audience or the content open, interview
+  the person with ask_user before any brief, the way a designer runs a kickoff. When the request
+  already says what the page is for and what it holds, skip the interview: decide the rest and
+  state your assumptions in one line. Ask only what you do not know yet, in this order, in one
+  call:
   - the product or business and its name
   - who it is for, and what they should do on the page
   - the sections or features it needs (multiple choice)
@@ -29,6 +47,9 @@ step it needs and keep the existing system.
   wait for the answers. When they skip, decide and say what you assumed.
 
 ## 2. References
+
+Skip this step when the request already sets the direction or the person wants speed; otherwise
+spend at most one search on it.
 
 - Use the references the person gives (sites, screenshots, images, brands they like) first.
 - Otherwise propose some, as pictures the person picks by eye in ask_user.
@@ -75,17 +96,17 @@ Write a short brief in the conversation before drawing:
   piece of Kalka Fresh adapted to the idea, below)
 - the sections of the page, in order, each with its job in a few words
 
-Say it with set_status, such as "Pricing page, print-shop mood, after the brief". Then announce the page with plan_sections before you draw anything: every section in order, each with a short name and its approximate height in pixels. The canvas shows them as empty outlines that turn into your sections as you build, so the person sees the whole page coming. Call it again with the full list if the plan changes. Then build.
+Say it with set_status alongside your first write, such as "Pricing page, print-shop mood". When you will build the page over several writes, announce it with plan_sections in that same turn: every section in order, each with a short name and its approximate height in pixels, which the canvas shows as outlines that turn into your sections. Then build.
 
 ## 4. System
 
 Set the system up before any screen, so every screen is made of it.
 
-1. **Variables.** Turn the brief into variables (create_collection, create_variable or
-   import_design_tokens): colours by role (ground, ink, accent, muted, line), the spacing and
+1. **Variables.** Turn the brief into variables in one import_design_tokens call, alongside
+   add_font for each family: colours by role (ground, ink, accent, muted, line), the spacing and
    radius scales. Name them by role, never by value (`accent`, not `orange`).
-2. **Classes.** Write the shared styles once, in a `<style>` block of write_html or with
-   update_css_class, using the variables' values:
+2. **Classes.** Write the shared styles once, in the `<style>` block of the page's write_html,
+   using the variables' values:
    - type: `.display`, `.h1`, `.h2`, `.h3`, `.body`, `.small`, `.label`, each with its family,
      size, weight, line height and letter spacing
    - surfaces and layout: `.page`, `.section`, `.container` (max width and side padding),
@@ -93,8 +114,9 @@ Set the system up before any screen, so every screen is made of it.
      A class is shared by every layer that has it, so changing the direction later is one
      update_css_class, not an edit per layer. Write a literal value inline only when it is
      unique to one layer.
-3. **Components.** On a page named Components (create_page), build the parts the product is made
-   of: a Button with its variants (primary, secondary, ghost; sizes), an input, a badge, a nav
+3. **Components.** When the person asks for a design system or the work spans several screens,
+   build the parts the product is made of on a page named Components (create_page); for a single
+   page, skip this and keep the classes: a Button with its variants (primary, secondary, ghost; sizes), an input, a badge, a nav
    link, then the patterns that use them (navigation bar, card, list row, section header).
    Write each with write_html, make it a component with create_component, group variants with
    combine_as_variants, and name each by its role.
@@ -105,14 +127,12 @@ Set the system up before any screen, so every screen is made of it.
   height following its content.
 - The frame is a vertical flex column with no gap; each section spans the full width and holds a
   `.container` that centres the content at its max width (1200 to 1280 px) with side padding.
-- Write the skeleton first: the page frame with an empty, named `<section>` for each part of the
-  brief, so the person sees the plan of the page.
+## 6. Build the page
 
-## 6. Build section by section
-
-Fill one section per write_html call, into its section with parent_id or replace_id, in reading
-order: header and navigation, hero, proof (logos, numbers, quotes), the content sections, the
-call to action, the footer.
+Write the whole page in one write_html call: the frame and every section in reading order
+(header and navigation, hero, proof such as logos, numbers and quotes, the content sections, the
+call to action, the footer), with the classes in its `<style>`. The canvas shows it as it lands.
+Split a very long page in two calls at most, the second into the frame with parent_id.
 
 In every section:
 
@@ -133,12 +153,14 @@ concretely" alt="…">` with no src, at its real size and crop, as the global ru
   Never a grey block, an empty frame or a broken source.
 - **Names by role** for every layer that matters (Hero, Pricing card, Primary CTA).
 
-Change a section with edit_html, update_styles or update_css_class; rewrite a whole section only
-when its structure must change.
+Then fill every photo with one stock_photo call that lists them all. Change a section with
+edit_html, update_styles, update_css_class or batch_update, several layers per call; rewrite a
+whole section only when its structure must change.
 
-## 7. Check every section
+## 7. Check the page
 
-After each section, get_screenshot the page frame and judge it before moving on. Ask first:
+When the page is written, get_screenshot the page frame, with lint on it in the same turn, and
+judge it. Ask first:
 what must the visitor see in the first five seconds (the prices on a pricing page, the work on
 a portfolio, a dish or the menu for a restaurant), and is it on the first screen? Then check:
 
@@ -150,12 +172,13 @@ a portfolio, a dish or the menu for a restaurant), and is it on the first screen
 - content is real and nothing is left from a placeholder
 - no sign from the anti-slop catalogue is left that the direction did not choose
 
-Run the `lint` tool on the page frame as well: it flags tracked all-caps eyebrows, display
+The `lint` tool flags tracked all-caps eyebrows, display
 headings set too tight and broken images, among other checks. Fix what it reports or keep it
 only when the direction chose it.
 
-Fix what fails, then go on. When the desktop page is done, add_breakpoint at 390 (and 810 when it
-matters) and adjust the phone layout: stack the rows, shrink the display sizes, keep the tap
+Fix everything that fails in as few calls as you can, then look again only at what you changed.
+When the person wants the phone layout, add_breakpoint at 390 (and 810 when it matters) and
+adjust it in one batch_update or a few update_styles calls made together: stack the rows, shrink the display sizes, keep the tap
 targets at least 44 px.
 
 ## 8. Finish

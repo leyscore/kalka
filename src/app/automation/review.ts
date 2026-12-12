@@ -78,7 +78,7 @@ export function reviewReminder(graph: SceneGraph, session: string): string | nul
   for (const id of ids) if (!graph.getNode(id)) ids.delete(id)
   if (ids.size === 0) return null
   const named = [...ids].map((id) => `"${graph.getNode(id)?.name ?? id}" (${id})`)
-  return `Not looked at since you changed it: ${named.join(', ')}. Call get_screenshot on each and judge it: does it fit its frame, is the spacing deliberate (tight inside groups, generous between), does the hierarchy read, is the contrast enough, is it aligned, is the content real? Fix what fails before you move on or finish.`
+  return `Not looked at since you changed it: ${named.join(', ')}. Once you have written everything, not after each write, call get_screenshot on each and judge it: does it fit its frame, is the spacing deliberate (tight inside groups, generous between), does the hierarchy read, is the contrast enough, is it aligned, is the content real? Fix what fails in as few calls as you can before you finish.`
 }
 
 /** Sessions that said what they are doing with `set_status`. */
@@ -103,9 +103,13 @@ export function noteAgentPlan(session: string, tool: string, args: Record<string
     planned.add(session)
 }
 
+/** A page frame written with this many sections or more was written whole, and needs no plan. */
+const WRITTEN_WHOLE_SECTIONS = 3
+
 /**
  * For a session that starts a page without announcing its sections, the nudge to announce them,
- * said once: `written` are the layers its call wrote, and a page starts with a top-level one.
+ * said once: `written` are the layers its call wrote, and a page starts with a top-level one. A
+ * page that arrived whole needs no outlines, and asking would only cost the agent a call.
  */
 export function planReminder(
   graph: SceneGraph,
@@ -114,16 +118,21 @@ export function planReminder(
 ): string | null {
   if (planned.has(session)) return null
   const startsPage = written.some((id) => {
-    const parentId = graph.getNode(id)?.parentId
-    return !!parentId && graph.getNode(parentId)?.type === 'CANVAS'
+    const node = graph.getNode(id)
+    const parentId = node?.parentId
+    return (
+      !!parentId &&
+      graph.getNode(parentId)?.type === 'CANVAS' &&
+      node.childIds.length < WRITTEN_WHOLE_SECTIONS
+    )
   })
   if (!startsPage) return null
   planned.add(session)
-  return 'You started a page without announcing its sections. Call plan_sections now with every section in order, the ones you already built included, each with a short name and its approximate height: the canvas shows those to come as outlines, so the person sees the whole page coming.'
+  return 'You started a page without announcing its sections. If more writes are to come, call plan_sections alongside the next one with every section in order, the ones you already built included, each with a short name and its approximate height: the canvas shows those to come as outlines.'
 }
 
 /** For a session that edits without saying what it is doing, the nudge to say it. */
 export function statusReminder(session: string): string | null {
   if (announced.has(session)) return null
-  return 'You have not said what you are working on. Call set_status with a few words, such as "Composing the hero, warm editorial style": it shows by your name on the canvas. Update it when your focus moves on.'
+  return 'You have not said what you are working on. Send set_status with a few words, such as "Composing the hero, warm editorial style", alongside your next call rather than as a step of its own: it shows by your name on the canvas.'
 }
