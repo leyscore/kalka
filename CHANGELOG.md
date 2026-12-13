@@ -2,9 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- What an agent writes appears in under half a second after its edit lands, with a plain fade instead of a blur, and a new edit waits at most 300 ms behind the one before.
+
 ### Fixed
 
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+
+### Performance
+
+- The desktop app is smaller: it ships only the Chromium languages Kalka is translated into, only the code grammars the chat highlights, and on the Mac no longer carries the software GPU fallback.
+- The desktop app keeps the code it compiled, so launches after the first parse less.
 
 ## 0.2.0-rc.4 — 2026-12-11
 
