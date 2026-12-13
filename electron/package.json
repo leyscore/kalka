@@ -34,6 +34,8 @@
     },
     "files": [
       "dist/**",
+      "!dist/mcp/npm/**",
+      "!dist/mcp/server.json",
       "package.json",
       "!node_modules/**"
     ],
