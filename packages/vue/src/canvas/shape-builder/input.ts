@@ -2,7 +2,7 @@ import { onScopeDispose } from 'vue'
 
 import type { Editor, ShapeBuilderSession } from '@kalka/core/editor'
 
-import { loadCanvasKit } from '#vue/canvas/surface/offscreen'
+import { loadCanvasKit } from '#vue/canvas/offscreen'
 import type { DragShapeBuilder } from '#vue/shared/input/types'
 
 interface LiveSession {

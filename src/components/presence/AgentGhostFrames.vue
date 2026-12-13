@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -29,13 +28,11 @@ import { agentGhostTheme } from '@/theme/presence/ghost'
  * While the agent only changes layers that exist, such as a button's color, nothing fills with
  * light: its announced sections stay as plain outlines and an unannounced one goes.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
-const placement = computed(() => drawn ?? view)
 
 /** A new page's usual size and the gap to the designs beside it. */
 const GHOST = { width: 1440, height: 900, gap: 80 }
@@ -152,7 +149,7 @@ const badges = computed(() =>
 )
 
 const layerStyle = computed(() => {
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return {
     transform: `translate(${panX}px, ${panY}px) scale(${zoom})`,
     '--ghost-scale': String(1 / zoom)
@@ -220,7 +217,7 @@ watch(
           :style="rectStyle(section)"
         >
           <span
-            v-if="section.name && section.height * placement.zoom >= LABEL_MIN_HEIGHT"
+            v-if="section.name && section.height * view.zoom >= LABEL_MIN_HEIGHT"
             :class="ui.label()"
           >
             {{ section.name }}

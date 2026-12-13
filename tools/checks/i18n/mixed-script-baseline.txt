@@ -270,10 +270,7 @@ ja:prototype.conditionPlaceholder
 ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
 ja:rendering.documentPageColorDescription
-ja:rendering.reloadRequired
 ja:rendering.settingsDescription
-ja:rendering.urlOverride
-ja:rendering.wideGamutUnavailable
 ja:settings.accountDescription
 ja:settings.aiAndAgents
 ja:settings.aiDescription
@@ -626,10 +623,7 @@ zh-cn:prototype.conditionPlaceholder
 zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription
 zh-cn:rendering.documentPageColorDescription
-zh-cn:rendering.reloadRequired
 zh-cn:rendering.settingsDescription
-zh-cn:rendering.urlOverride
-zh-cn:rendering.wideGamutUnavailable
 zh-cn:settings.accountDescription
 zh-cn:settings.aiAndAgents
 zh-cn:settings.aiDescription

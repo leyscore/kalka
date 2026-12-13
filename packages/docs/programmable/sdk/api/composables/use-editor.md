@@ -62,7 +62,7 @@ That is intentional — this API should fail loudly when the editor context is m
 ## Related APIs
 
 - [provideEditor](./provide-editor)
-- [useCanvas](./use-canvas)
+- [useDomScene](./use-dom-scene)
 - [useSelectionState](./use-selection-state)
 - [useEditorCommands](./use-editor-commands)
 

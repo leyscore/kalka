@@ -1,7 +1,3 @@
-export { default as CanvasRoot } from '#vue/canvas/CanvasRoot.vue'
-export { default as CanvasSurface } from '#vue/canvas/CanvasSurface.vue'
-export { useCanvasContext } from '#vue/canvas/context'
-export type { CanvasContext } from '#vue/canvas/context'
 export { default as PlayIslands } from '#vue/canvas/islands/IslandLayer.vue'
 export { default as PrototypePresenter } from '#vue/canvas/present/Presenter.vue'
 export type { PresentTargets } from '#vue/canvas/present/targets'

@@ -1,41 +1,22 @@
 import { toUint8Array } from 'js-base64'
 
-import { DEFAULT_INTER_VERSION, slotPropertyId } from '@kalka/scene-graph'
+import { DEFAULT_INTER_VERSION } from '@kalka/scene-graph'
 import type { SceneNode, SceneGraph, Fill, Stroke, InterVersion } from '@kalka/scene-graph'
 import type { RenderColorSpace, ResolvedRenderColor } from '@kalka/scene-graph/color'
-import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
-import type { SnapGuide } from '@kalka/scene-graph/snap'
+import type { Color } from '@kalka/scene-graph/primitives'
 
 /* eslint-disable max-lines -- SkiaRenderer facade owns CanvasKit state and delegates domain drawing */
-import {
-  SELECTION_COLOR,
-  COMPONENT_COLOR,
-  SLOT_COLOR,
-  CANVAS_BG_COLOR,
-  DEFAULT_FONT_SIZE,
-  COMPONENT_SET_DASH,
-  COMPONENT_SET_DASH_GAP,
-  COMPONENT_SET_BORDER_WIDTH,
-  IS_BROWSER
-} from '#core/constants'
-import type { EditorState } from '#core/editor/types'
-import { RenderProfiler } from '#core/profiler'
-import type { TextEditor } from '#core/text/editor'
+import { CANVAS_BG_COLOR, DEFAULT_FONT_SIZE, IS_BROWSER } from '#core/constants'
 import type { FontResolutionSnapshot } from '#core/text/resolver'
 
 import { createImageCache } from './images/cache'
 import { ImagePreviewCache } from './images/previews'
-import { LabelCache } from './labels/cache'
-import * as LabelHitTest from './labels/hit-test'
-import { LabelParagraphCache } from './labels/paragraph-cache'
-import { labelHitOptions } from './labels/style'
 import * as RenderColors from './renderer/colors'
 import * as RendererFonts from './renderer/fonts'
 import { destroyRenderer } from './renderer/lifecycle'
 import { installRendererDomainMethods } from './renderer/methods'
 import { initializeRendererPaints } from './renderer/paints'
 import * as RenderPipeline from './renderer/pipeline'
-import type { SceneBacking, SceneBackingBuild } from './renderer/retained-backing/types'
 import * as RendererState from './renderer/state'
 import * as RenderText from './text'
 import { createGlyphSilhouetteCache } from './text/derived'
@@ -78,24 +59,15 @@ export interface PendingFontNode {
   keys: Set<string>
 }
 
-import type { PlacedIssueMarker } from './issues/types'
-import { EffectRasterCache } from './renderer/effect-raster-cache'
-import { TiledSceneController } from './renderer/tiles'
-import type { TransientCanvasPreview } from './renderer/transient-previews'
-import type { OverlayLayerId, PresenceCursor, RenderOverlays, RulerTheme } from './renderer/types'
+import type { RenderOverlays } from './renderer/types'
 
 export class SkiaRenderer {
   ck: CanvasKit
   surface: Surface
   declare fillPaint: Paint
   diamondGradientEffect: RuntimeEffect | null = null
-  pixelGridEffect: RuntimeEffect | null = null
   declare strokePaint: Paint
-  declare selectionPaint: Paint
-  declare parentOutlinePaint: Paint
-  declare snapPaint: Paint
   declare auxFill: Paint
-  declare auxStroke: Paint
   declare opacityPaint: Paint
   declare effectLayerPaint: Paint
   imageFilterCache = new Map<string, ImageFilter | null>()
@@ -103,12 +75,6 @@ export class SkiaRenderer {
   _tmpColor = new Float32Array(4)
   _tmpRect = new Float32Array(4)
   textFont: Font | null = null
-  labelFont: Font | null = null
-  sizeFont: Font | null = null
-  /** Inter SemiBold at 11 px, which Figma sets the padding and gap values on the canvas in. */
-  valueFont: Font | null = null
-  sectionTitleFont: Font | null = null
-  componentLabelFont: Font | null = null
   fontMgr: FontMgr | null = null
   fontProvider: TypefaceFontProvider | null = null
   fontsLoaded = false
@@ -118,7 +84,6 @@ export class SkiaRenderer {
     | undefined
   pendingFontNodes = new Map<string, PendingFontNode>()
   textPictureGenerations = new Map<string, { data: Uint8Array; generation: number }>()
-  readonly transientPreviews = new Map<string, TransientCanvasPreview>()
   imageCache = createImageCache()
   viewportImageRendering = false
   imageMemoryGraph: SceneGraph | null = null
@@ -132,193 +97,35 @@ export class SkiaRenderer {
   strokeGeometryCache = new Map<string, Path[]>()
   /** Path-text glyph silhouettes (stroke-and-union, font units) keyed by blob hash + relative weight. */
   glyphSilhouetteCache = createGlyphSilhouetteCache()
-  renderingSceneBacking = false
-  scenePicture: SkPicture | null = null
-  scenePictureVersion = -1
-  scenePictureFontGeneration = -1
-  scenePicturePositionPreviewVersion = -1
-  scenePicturePageId: string | null = null
-  sceneBacking: SceneBacking | null = null
-  sceneBackingPreviewUntil = 0
-  sceneBackingNeedsCrispRender = false
-  sceneBackingAllocationFailed = false
-  sceneBackingBuild: SceneBackingBuild | null = null
-  sceneBackingAverageRecordMs = 40
-  sceneBackingAverageViewportIntervalMs = 80
-  sceneBackingLastViewportEventAt = 0
-  navigationPhase: EditorState['navigation']['phase'] = 'idle'
-  navigationGeneration = 0
-  tiledSceneEnabled = false
-  tracksSceneSettlement = true
   /** Colour space this renderer's surface presents; colours convert into it when painting. */
   presentationColorSpace: RenderColorSpace = 'srgb'
   /** The Inter of the document drawn last, which its text's `Inter` names. */
   interVersion: InterVersion = DEFAULT_INTER_VERSION
-  tiledScenePending = false
-  tiledSceneCovered = false
-  lastSceneViewport: { panX: number; panY: number; zoom: number } | null = null
   nodePictureCache = new Map<string, SkPicture | null>()
   nodePictureCacheGenerations = new Map<string, number>()
   nodePictureCacheDependencies = new Map<string, readonly string[]>()
-  effectRasterCache = new EffectRasterCache()
   subtreePictureCache = new Map<string, SubtreePictureCacheEntry>()
   subtreePictureCachePageId: string | null = null
   subtreePictureCacheSceneVersion = -1
   subtreePictureCachePositionPreviewVersion = -1
   subtreePictureCacheFontGeneration = -1
-  readonly labelCache = new LabelCache()
-  readonly labelParagraphCache = new LabelParagraphCache(undefined, undefined, {
-    onMissingGlyphs: (missing) => RendererFonts.resolveLabelFontCoverage(this, missing)
-  })
   readonly textPreparationCache = new TextPreparationCache()
-  readonly tiledScene = new TiledSceneController()
-  readonly profiler: RenderProfiler
-
-  declare rulerBgPaint: Paint
-  declare rulerTickPaint: Paint
-  declare rulerTextPaint: Paint
-  declare rulerHlPaint: Paint
-  declare rulerBadgePaint: Paint
-  declare rulerLabelPaint: Paint
-  declare penPathPaint: Paint
-  declare penLiveStrokePaint: Paint
-  declare penHandlePaint: Paint
-  declare penVertexFill: Paint
-  declare penVertexStroke: Paint
 
   panX = 0
   panY = 0
   zoom = 1
   dpr = 1
-  viewportWidth = 0
-  viewportHeight = 0
-  showRulers = true
   pageColor = CANVAS_BG_COLOR
-  rulerTheme: RulerTheme | null = null
   pageId: string | null = null
-  /** Issue markers placed in the last overlay pass; hit testing reads the same layout. */
-  issueMarkers: PlacedIssueMarker[] = []
-  /** Screen rectangles of UI floating over this canvas, which overlays such as edge pins avoid. */
-  overlayObstacles: readonly Rect[] = []
-  /** Overlays another backend draws over this canvas; the overlay pass leaves them out. */
-  delegatedOverlays: ReadonlySet<OverlayLayerId> = new Set()
 
   boundEffectLayersToViewport = false
   worldViewport = { x: 0, y: 0, w: 0, h: 0 }
-  _nodeCount = 0
-  _culledCount = 0
   _flashes: Array<{ nodeId: string; startTime: number }> = []
-  _flashPaint: Paint | null = null
   _aiActiveNodes: Set<string> = new Set()
   _aiDoneFlashes: Array<{ nodeId: string; startTime: number }> = []
 
   readonly DEFAULT_FONT_SIZE = DEFAULT_FONT_SIZE
-  readonly COMPONENT_SET_BORDER_WIDTH = COMPONENT_SET_BORDER_WIDTH
-  readonly COMPONENT_SET_DASH = COMPONENT_SET_DASH
-  readonly COMPONENT_SET_DASH_GAP = COMPONENT_SET_DASH_GAP
 
-  declare drawHoverHighlight: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    hoveredNodeId?: string | null,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare drawMeasurements: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    targetId?: string | null
-  ) => void
-  declare drawEnteredContainer: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    enteredContainerId?: string | null,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare drawSelection: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    overlays: RenderOverlays
-  ) => void
-  declare drawNodeSelection: (
-    canvas: Canvas,
-    node: SceneNode,
-    rotation: number,
-    graph: SceneGraph,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare drawSelectionLabels: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    overlays?: RenderOverlays
-  ) => void
-  declare drawParentFrameOutlines: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare drawNodeOutline: (
-    canvas: Canvas,
-    node: SceneNode,
-    rotation: number,
-    graph: SceneGraph,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare drawGroupBounds: (
-    canvas: Canvas,
-    nodes: SceneNode[],
-    graph: SceneGraph,
-    preview?: RenderOverlays['rotationPreview']
-  ) => void
-  declare getRotatedCorners: (node: SceneNode, abs: Vector) => Vector[]
-  declare drawHandle: (canvas: Canvas, x: number, y: number) => void
-  declare drawSnapGuides: (canvas: Canvas, guides?: SnapGuide[]) => void
-  declare drawMarquee: (canvas: Canvas, marquee?: Rect | null) => void
-  declare drawFlashes: (canvas: Canvas, graph: SceneGraph) => void
-  declare drawLayoutInsertIndicator: (
-    canvas: Canvas,
-    indicator?: RenderOverlays['layoutInsertIndicator']
-  ) => void
-  declare drawAutoLayoutHover: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    hover?: RenderOverlays['autoLayoutHover']
-  ) => void
-  declare drawTextEditOverlay: (canvas: Canvas, node: SceneNode, editor: TextEditor) => void
-  declare drawNodeEditOverlay: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    editState?: RenderOverlays['nodeEditState'],
-    chrome?: boolean,
-    shape?: boolean
-  ) => void
-  declare drawPenOverlay: (canvas: Canvas, penState: RenderOverlays['penState']) => void
-  declare drawPresenceCursors: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    cursors?: PresenceCursor[]
-  ) => void
-  declare drawRulers: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    guides?: RenderOverlays['guides']
-  ) => void
-  declare drawFrameTitles: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    selectedIds: ReadonlySet<string>,
-    overlays?: RenderOverlays
-  ) => void
-  declare drawSectionTitles: (canvas: Canvas, graph: SceneGraph, overlays?: RenderOverlays) => void
-  declare drawComponentLabels: (
-    canvas: Canvas,
-    graph: SceneGraph,
-    overlays?: RenderOverlays
-  ) => void
   declare renderNodeSelf: (
     canvas: Canvas,
     graph: SceneGraph,
@@ -436,40 +243,6 @@ export class SkiaRenderer {
     return rc
   }
 
-  selColor(alpha = 1) {
-    return this.ck.Color4f(SELECTION_COLOR.r, SELECTION_COLOR.g, SELECTION_COLOR.b, alpha)
-  }
-
-  compColor(alpha = 1) {
-    return this.ck.Color4f(COMPONENT_COLOR.r, COMPONENT_COLOR.g, COMPONENT_COLOR.b, alpha)
-  }
-
-  slotColor(alpha = 1) {
-    return this.ck.Color4f(SLOT_COLOR.r, SLOT_COLOR.g, SLOT_COLOR.b, alpha)
-  }
-
-  /**
-   * The outline colour for a node: pink for slots, purple for components, instances and every
-   * layer inside them, as in Figma, blue otherwise.
-   */
-  outlineColor(node: SceneNode, graph: SceneGraph) {
-    if (slotPropertyId(node)) return this.slotColor()
-    return this.isInComponent(node, graph) ? this.compColor() : this.selColor()
-  }
-
-  /** A component, instance or set, or a layer inside one; content placed in a slot is not. */
-  isInComponent(node: SceneNode, graph: SceneGraph): boolean {
-    const owner = graph.closest(
-      node.id,
-      (layer) => this.isComponentType(layer.type) || slotPropertyId(layer) !== undefined
-    )
-    return owner !== undefined && !slotPropertyId(owner)
-  }
-
-  isComponentType(type: string): boolean {
-    return type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE'
-  }
-
   isRectangularType(type: string): boolean {
     return (
       type === 'FRAME' ||
@@ -495,10 +268,9 @@ export class SkiaRenderer {
     return expand
   }
 
-  constructor(ck: CanvasKit, surface: Surface, gl?: WebGL2RenderingContext | null) {
+  constructor(ck: CanvasKit, surface: Surface) {
     this.ck = ck
     this.surface = surface
-    this.profiler = new RenderProfiler(ck, gl ?? null)
     initializeRendererPaints(this)
   }
 
@@ -531,15 +303,8 @@ export class SkiaRenderer {
   }
 
   replaceSurface(surface: Surface): void {
-    this.tiledScene.destroy()
     this.surface.delete()
     this.surface = surface
-    this.sceneBackingAllocationFailed = false
-    this.invalidateScenePicture()
-  }
-
-  invalidateScenePicture(): void {
-    RendererState.invalidateScenePicture(this)
   }
 
   invalidateAllPictures(): void {
@@ -586,97 +351,8 @@ export class SkiaRenderer {
     return RendererState.hasActiveFlashes(this)
   }
 
-  hitTestSectionTitle(
-    graph: SceneGraph,
-    canvasX: number,
-    canvasY: number,
-    preview?: RenderOverlays['rotationPreview']
-  ): SceneNode | null {
-    return LabelHitTest.hitTestSectionTitle(
-      graph,
-      canvasX,
-      canvasY,
-      this.zoom,
-      this.pageId ?? graph.rootId,
-      this.sectionTitleFont,
-      this.labelCache,
-      labelHitOptions(this, graph, preview)
-    )
-  }
-
-  hitTestComponentLabel(
-    graph: SceneGraph,
-    canvasX: number,
-    canvasY: number,
-    preview?: RenderOverlays['rotationPreview']
-  ): SceneNode | null {
-    return LabelHitTest.hitTestComponentLabel(
-      graph,
-      canvasX,
-      canvasY,
-      this.zoom,
-      this.pageId ?? graph.rootId,
-      this.componentLabelFont,
-      this.labelCache,
-      labelHitOptions(this, graph, preview)
-    )
-  }
-
-  hitTestFrameTitle(
-    graph: SceneGraph,
-    canvasX: number,
-    canvasY: number,
-    preview?: RenderOverlays['rotationPreview']
-  ): SceneNode | null {
-    return LabelHitTest.hitTestFrameTitle(
-      graph,
-      canvasX,
-      canvasY,
-      this.zoom,
-      this.pageId ?? graph.rootId,
-      this.labelFont,
-      this.labelCache,
-      labelHitOptions(this, graph, preview)
-    )
-  }
-
   renderSceneToCanvas(canvas: Canvas, graph: SceneGraph, pageId: string): void {
     RenderPipeline.renderSceneToCanvas(this, canvas, graph, pageId)
-  }
-
-  renderFromEditorState(
-    state: EditorState,
-    graph: SceneGraph,
-    textEditor: unknown,
-    viewportWidth: number,
-    viewportHeight: number,
-    showRulers = true,
-    layer: RenderPipeline.RenderLayer = 'full',
-    interactive = false
-  ): void {
-    const dpr = IS_BROWSER ? window.devicePixelRatio || 1 : 1
-    RenderPipeline.renderFromEditorState(
-      this,
-      state,
-      graph,
-      textEditor,
-      viewportWidth,
-      viewportHeight,
-      showRulers,
-      dpr,
-      layer,
-      interactive
-    )
-  }
-
-  render(
-    graph: SceneGraph,
-    selectedIds: Set<string>,
-    overlays: RenderOverlays = {},
-    sceneVersion = -1,
-    layer: RenderPipeline.RenderLayer = 'full'
-  ): void {
-    RenderPipeline.render(this, graph, selectedIds, overlays, sceneVersion, layer)
   }
 
   invalidateVectorPath(nodeId: string): void {
@@ -771,13 +447,6 @@ export class SkiaRenderer {
       graph,
       this.presentationColorSpace
     )
-  }
-
-  screenToCanvas(sx: number, sy: number): Vector {
-    return {
-      x: (sx - this.panX) / this.zoom,
-      y: (sy - this.panY) / this.zoom
-    }
   }
 
   /**

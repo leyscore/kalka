@@ -131,14 +131,11 @@ export function computeNavigationMetrics(recording: NavigationRecordingFile): Na
     const next = nextTimestamp(rendered, event.timestamp, 'render:end')
     return next === null ? [] : [next - event.timestamp]
   })
-  const crispCandidates = (
-    recording.sceneRenderer === 'tiled'
-      ? events(trace, 'tiles:coverage-complete')
-      : [
-          ...events(trace, 'backing:crisp'),
-          ...rendered.filter((event) => event.detail.backingCrisp === true)
-        ]
-  ).sort((a, b) => a.timestamp - b.timestamp)
+  const crispCandidates = [
+    ...events(trace, 'tiles:coverage-complete'),
+    ...events(trace, 'backing:crisp'),
+    ...rendered.filter((event) => event.detail.backingCrisp === true)
+  ].sort((a, b) => a.timestamp - b.timestamp)
   const crisp = crispCandidates.find((event) => event.timestamp >= finalInput)
   const schedulerEvents = events(trace, 'render:end').filter(
     (event) => event.detail.layer === 'tiled-scheduler'

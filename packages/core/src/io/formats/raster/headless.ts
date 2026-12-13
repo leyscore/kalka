@@ -26,8 +26,6 @@ async function getRenderer(): Promise<{ ck: CanvasKit; renderer: SkiaRenderer }>
   const surface = ck.MakeSurface(1, 1)
   if (!surface) throw new Error('Failed to create CanvasKit surface')
   const renderer = new SkiaRenderer(ck, surface)
-  renderer.viewportWidth = 1
-  renderer.viewportHeight = 1
   renderer.dpr = 1
   await renderer.loadFonts()
   cachedRenderer = renderer

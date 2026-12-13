@@ -106,21 +106,12 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
     cjkFallbackFamilies.length = 0
 
     let fallbackRenderCount = 0
-    let renderCount = 0
-    const originalRender = renderer.renderFromEditorState.bind(renderer)
     fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
       await fallbackGate
       fontManager.markLoaded('Noto Sans CJK SC', 'Regular', fallbackData)
       fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
       return Object.fromEntries(scripts.map((script) => [script, ['Noto Sans CJK SC']]))
     }
-    renderer.renderFromEditorState = (
-      ...args: Parameters<typeof renderer.renderFromEditorState>
-    ) => {
-      renderCount += 1
-      return originalRender(...args)
-    }
-
     const text = store.graph.createNode('TEXT', store.state.currentPageId, {
       name: 'CJK Regression',
       x: 80,
@@ -137,15 +128,7 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
     try {
       await renderer.loadFonts(() => {
         fallbackRenderCount += 1
-        renderer.renderFromEditorState(
-          store.state,
-          store.graph,
-          store.textEditor,
-          800,
-          600,
-          false,
-          'full'
-        )
+        store.requestRender()
       })
       const loadedBeforeFallback = renderer.isNodeFontLoaded(text)
       releaseFallback()
@@ -158,14 +141,12 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
         loadedBeforeFallback,
         loadedAfterFallback: renderer.isNodeFontLoaded(text),
         readiness: renderer.nodeFontReadiness(text),
-        fallbackRenderCount,
-        renderCount
+        fallbackRenderCount
       }
     } finally {
       cjkFallbackFamilies.length = 0
       cjkFallbackFamilies.push(...originalFamilies)
       fontManager.ensureFallbackPack = originalEnsureFallbackPack
-      renderer.renderFromEditorState = originalRender
     }
   })
 
@@ -173,6 +154,5 @@ test('CJK text waits for fallback fonts and repaints after they load', async ({ 
   expect(result.readiness).toBe('ready')
   expect(result.loadedAfterFallback).toBe(true)
   expect(result.fallbackRenderCount).toBe(1)
-  expect(result.renderCount).toBeGreaterThan(0)
   canvas.assertNoErrors()
 })

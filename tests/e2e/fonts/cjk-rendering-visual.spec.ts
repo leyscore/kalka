@@ -9,11 +9,11 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { mockFontsource } from '#tests/helpers/fonts/fontsource'
 import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
 
-async function openEditor(page: Page, renderer?: 'skia'): Promise<CanvasHelper> {
+async function openEditor(page: Page): Promise<CanvasHelper> {
   await trackFontModuleResources(page)
   // These tests install fixture fonts explicitly; remote arrivals must not race those fixtures.
   await mockFontsource(page, [])
-  await page.goto(`/?test&no-chrome&no-rulers${renderer ? `&renderer=${renderer}` : ''}`)
+  await page.goto('/?test&no-chrome&no-rulers')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   await page.evaluate(() => {
@@ -25,29 +25,9 @@ async function openEditor(page: Page, renderer?: 'skia'): Promise<CanvasHelper> 
     store.clearSelection()
     store.renderer?.invalidateAllPictures()
     store.requestRender()
-    store.renderer?.renderFromEditorState(
-      store.state,
-      store.graph,
-      store.textEditor,
-      window.innerWidth,
-      window.innerHeight,
-      false,
-      'full'
-    )
   })
   await canvas.waitForRender()
   return canvas
-}
-
-async function expectCanvas(canvas: CanvasHelper, name: string): Promise<void> {
-  await canvas.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      })
-  )
-  canvas.assertNoErrors()
-  expect(await canvas.screenshotCanvasRegion()).toMatchSnapshot(`${name}.png`)
 }
 
 test('international text is correct on its first visible paint', async ({ page }) => {
@@ -158,15 +138,6 @@ test('international text is correct on its first visible paint', async ({ page }
     store.clearSelection()
     store.renderer.invalidateAllPictures()
     store.requestRender()
-    store.renderer.renderFromEditorState(
-      store.state,
-      store.graph,
-      store.textEditor,
-      window.innerWidth,
-      window.innerHeight,
-      false,
-      'full'
-    )
     const pageNode = store.graph.getNode(pageId)
     const image = await store.renderExportImage(pageNode?.childIds ?? [], 2, 'PNG')
     if (!image) throw new Error('First-paint export failed')
@@ -198,176 +169,6 @@ test('international text is correct on its first visible paint', async ({ page }
     unblockedAfterFonts: true
   })
   expect(Buffer.from(image)).toMatchSnapshot('international-text-first-paint.png')
-})
-
-test('typed and tool-created text repaint with the same resolved fallbacks', async ({ page }) => {
-  // Typing goes through the CanvasKit text editor, which the DOM canvas replaces with the
-  // browser's own; this runs on `?renderer=skia`, the comparison renderer, until it is removed.
-  const canvas = await openEditor(page, 'skia')
-
-  const ids = await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-
-    const labels = ['Tool-created', 'Interactively typed']
-    for (const [index, label] of labels.entries()) {
-      store.graph.createNode('TEXT', pageId, {
-        name: `${label} label`,
-        x: 88,
-        y: 112 + index * 92,
-        width: 190,
-        height: 28,
-        text: label,
-        fontFamily: 'Inter',
-        fontSize: 16,
-        fontWeight: 600,
-        fills: [
-          { type: 'SOLID', color: { r: 0.25, g: 0.32, b: 0.45, a: 1 }, visible: true, opacity: 1 }
-        ]
-      })
-    }
-
-    const common = {
-      width: 450,
-      height: 52,
-      textLanguage: 'zh-Hans',
-      fontFamily: 'Inter',
-      fontSize: 30,
-      textAutoResize: 'NONE' as const,
-      fills: [
-        {
-          type: 'SOLID' as const,
-          color: { r: 0.04, g: 0.06, b: 0.12, a: 1 },
-          visible: true,
-          opacity: 1
-        }
-      ]
-    }
-    const tool = store.graph.createNode('TEXT', pageId, {
-      ...common,
-      name: 'Tool-created mixed script',
-      x: 300,
-      y: 104,
-      text: 'Kalka · 你好 · مرحبا'
-    })
-    const typed = store.graph.createNode('TEXT', pageId, {
-      ...common,
-      name: 'Interactively typed mixed script',
-      x: 300,
-      y: 196,
-      text: ''
-    })
-    const nodeIds = [tool.id, typed.id]
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    fontManager.blockNodesUntilFontsResolve(nodeIds)
-    store.select([typed.id])
-    store.startTextEditing(typed.id)
-    store.requestRender()
-    return { nodeIds, toolId: tool.id, typedId: typed.id }
-  })
-
-  await page.locator('textarea[aria-hidden="true"]').fill('Kalka · 你好 · مرحبا')
-  await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    store.renderer.invalidateAllPictures()
-    store.renderer.renderFromEditorState(
-      store.state,
-      store.graph,
-      store.textEditor,
-      window.innerWidth,
-      window.innerHeight,
-      false,
-      'full'
-    )
-  })
-  await canvas.waitForRender()
-  const pending = await page.evaluate(async (nodeIds) => {
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    return nodeIds.every((id) => fontManager.isNodeBlocked(id))
-  }, ids.nodeIds)
-  expect(pending).toBe(true)
-  await expectCanvas(canvas, 'interactive-font-fallback-pending')
-
-  const resolved = await page.evaluate(async ({ nodeIds, toolId, typedId }) => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const [cjk, arabic] = await Promise.all([
-      fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
-        response.arrayBuffer()
-      ),
-      fetch('/tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf').then((response) =>
-        response.arrayBuffer()
-      )
-    ])
-    fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
-    fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
-    fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
-    fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
-    store.commitTextEdit()
-    await store.loadFontsForNodes(nodeIds)
-    fontManager.unblockNodes(nodeIds)
-    for (const id of nodeIds) {
-      const node = store.graph.getNode(id)
-      if (node?.type === 'TEXT') store.graph.updateNode(id, { text: node.text })
-    }
-    store.clearSelection()
-    store.renderer.invalidateAllPictures()
-    store.requestRender()
-    store.renderer.renderFromEditorState(
-      store.state,
-      store.graph,
-      store.textEditor,
-      window.innerWidth,
-      window.innerHeight,
-      false,
-      'full'
-    )
-
-    const tool = store.graph.getNode(toolId)
-    const typed = store.graph.getNode(typedId)
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const image = await store.renderExportImage(pageNode?.childIds ?? [], 2, 'PNG')
-    if (!image) throw new Error('Interactive export failed')
-    return {
-      image: Array.from(image),
-      textsMatch: tool?.type === 'TEXT' && typed?.type === 'TEXT' && tool.text === typed.text,
-      toolReady: tool ? store.renderer.isNodeFontLoaded(tool) : false,
-      typedReady: typed ? store.renderer.isNodeFontLoaded(typed) : false,
-      unblocked: nodeIds.every((id) => !fontManager.isNodeBlocked(id))
-    }
-  }, ids)
-
-  const { image, ...state } = resolved
-  expect(state).toEqual({ textsMatch: true, toolReady: true, typedReady: true, unblocked: true })
-  expect(Buffer.from(image)).toMatchSnapshot('interactive-font-fallback-resolved.png')
 })
 
 test('substituted fonts still request fallbacks for CJK text', async ({ page }) => {
@@ -418,15 +219,6 @@ test('substituted fonts still request fallbacks for CJK text', async ({ page }) 
     while (performance.now() < deadline) {
       store.renderer.invalidateAllPictures()
       store.requestRender()
-      store.renderer.renderFromEditorState(
-        store.state,
-        store.graph,
-        store.textEditor,
-        window.innerWidth,
-        window.innerHeight,
-        false,
-        'full'
-      )
       if (
         store.renderer.nodeFontReadiness(node) === 'substituted' &&
         fontManager.getCJKFallbackFamilies().includes('Noto Sans CJK SC')

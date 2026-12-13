@@ -62,15 +62,12 @@ Renderer, layout, editor, Figma API, tools, clipboard, vector conversion, and do
 
 ## Renderer
 
-Canvas is CanvasKit (Skia WASM) on a WebGL surface, not DOM.
+The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer` has no screen: it draws raster exports, thumbnails, previews and boolean geometry onto a surface it is given, and loads on demand (`packages/vue/src/canvas/offscreen.ts`).
 
 ### Invalidation
 
 - `renderVersion` is a canvas repaint (pan, zoom, hover); `sceneVersion` is a scene-graph mutation. `requestRender()` bumps both; `requestRepaint()` bumps only `renderVersion`. UI that only cares about graph data must not watch repaint-only state.
-- `renderNow()` is only for surface recreation and font loading, where an immediate draw is required.
-- The resize observer uses a rAF throttle, not a debounce; debounce causes canvas skew.
 - Viewport culling skips off-screen nodes; unclipped parents are not culled because children may extend beyond bounds.
-- Overscan images accelerate navigation; settled scenes rasterize existing retained pictures at the live viewport size and origin. Pixel-grid alignment alone does not guarantee Skia anti-aliasing parity. Keep settlement pending until the viewport pass completes; do not add a second viewport image cache.
 
 ### Paints
 

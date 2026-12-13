@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The canvas is drawn only as DOM: the CanvasKit renderer no longer draws on screen. `@kalka/vue` drops `CanvasRoot`, `CanvasSurface`, `useCanvas`, `useCanvasContext`, `useTextEdit` and `supportsWideGamutPresentation`; draw a page with `useDomScene` and its editor feedback with `useSVGOverlay`. `@kalka/core` drops `RenderProfiler` and the frame profiling classes, and `SkiaRenderer` keeps only what raster exports, thumbnails, previews and boolean geometry use: `render`, `renderFromEditorState`, the overlay drawers and label hit tests are gone.
+
+### Changed
+
+- Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
+
 ### Fixed
 
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
