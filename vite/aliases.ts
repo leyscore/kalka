@@ -18,6 +18,8 @@ export function createKalkaAliases(rootDir: string) {
       find: /^@acemir\/cssom$/,
       replacement: resolve(rootDir, 'packages/dom-css/node_modules/@acemir/cssom/lib/index.js')
     },
+    // Only the grammars the chat highlights, not the ~250 the full `shiki` entry ships.
+    { find: /^shiki$/, replacement: resolve(rootDir, 'src/app/shell/markdown/shiki.ts') },
     { find: /^fs$/, replacement: emptyNodeModule },
     { find: /^path$/, replacement: emptyNodeModule },
     { find: '@', replacement: resolve(rootDir, 'src') },

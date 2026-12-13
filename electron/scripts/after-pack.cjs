@@ -8,7 +8,25 @@
 // - The app loads only from app.asar, and on macOS that archive must match the hash
 //   electron-builder wrote into Info.plist.
 // - Cookies on disk are encrypted with the system's keys.
+//
+// On macOS it also drops SwiftShader, Chromium's software Vulkan. Every Mac Kalka supports draws
+// with Metal, and Chromium no longer falls back to SwiftShader for WebGL unless a flag asks for it,
+// which Kalka never passes; it was 16 MB of the bundle nobody ran.
+const fs = require('node:fs')
+const path = require('node:path')
 const macSign = require('./mac-sign.cjs').default
+
+const SWIFTSHADER = ['libvk_swiftshader.dylib', 'vk_swiftshader_icd.json']
+
+function dropSwiftShader(context) {
+  const app = `${context.packager.appInfo.productFilename}.app`
+  const libraries = path.join(
+    context.appOutDir,
+    app,
+    'Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries'
+  )
+  for (const name of SWIFTSHADER) fs.rmSync(path.join(libraries, name), { force: true })
+}
 
 exports.default = async function afterPack(context) {
   const fuses = await context.packager.generateFuseConfig({
@@ -19,6 +37,7 @@ exports.default = async function afterPack(context) {
     enableEmbeddedAsarIntegrityValidation: context.electronPlatformName === 'darwin',
     onlyLoadAppFromAsar: true
   })
+  if (context.electronPlatformName === 'darwin') dropSwiftShader(context)
   await context.packager.addElectronFuses(context, fuses)
   await macSign(context)
 }
