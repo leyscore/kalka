@@ -10,7 +10,13 @@ export function settleAnimations(): number {
     try {
       const end = animation.effect?.getComputedTiming().endTime
       if (typeof end === 'number' && Number.isFinite(end)) animation.finish()
-      else animation.pause()
+      else {
+        // A pending pause takes effect on the next animation frame. Keep the time we saw
+        // when capture started, even if the document timeline advances before that frame.
+        const time = animation.currentTime
+        animation.pause()
+        if (time !== null) animation.currentTime = time
+      }
       settled++
     } catch (error) {
       // One that cannot be moved, such as one played backwards forever, stays as it is.
