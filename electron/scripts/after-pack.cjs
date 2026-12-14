@@ -19,13 +19,16 @@ const macSign = require('./mac-sign.cjs').default
 const SWIFTSHADER = ['libvk_swiftshader.dylib', 'vk_swiftshader_icd.json']
 
 function dropSwiftShader(context) {
-  const app = `${context.packager.appInfo.productFilename}.app`
-  const libraries = path.join(
-    context.appOutDir,
-    app,
-    'Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries'
-  )
-  for (const name of SWIFTSHADER) fs.rmSync(path.join(libraries, name), { force: true })
+  const out = context.appOutDir
+  if (!out || !fs.existsSync(out)) return
+  for (const app of fs.readdirSync(out).filter((name) => name.endsWith('.app'))) {
+    const libraries = path.join(
+      out,
+      app,
+      'Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries'
+    )
+    for (const name of SWIFTSHADER) fs.rmSync(path.join(libraries, name), { force: true })
+  }
 }
 
 exports.default = async function afterPack(context) {
