@@ -11,6 +11,7 @@ export type DisplayRenderRequest =
   /** A list the worker keeps under `key` until told to forget it. */
   | { type: 'list'; key: string; list: DisplayList }
   | { type: 'forget'; key: string }
+  | { type: 'forgetImages'; sources: string[] }
   | {
       type: 'draw'
       id: number

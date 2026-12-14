@@ -163,6 +163,11 @@ export class DisplayResources {
     return true
   }
 
+  forgetImage(source: string): void {
+    this.images.get(source)?.delete()
+    this.images.delete(source)
+  }
+
   hasImage(source: string): boolean {
     return this.images.has(source)
   }

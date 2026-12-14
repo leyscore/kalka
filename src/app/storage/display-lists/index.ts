@@ -11,7 +11,6 @@ import {
   type DisplayList
 } from '@kalka/core/display-list'
 import { fontManager, type BrowserFontFace } from '@kalka/core/text'
-import type { SceneGraph } from '@kalka/scene-graph'
 import { rasterDocument, type DisplayListSource } from '@kalka/vue'
 
 import {
@@ -26,6 +25,8 @@ import {
   type StoredBinary
 } from '@/app/storage/idb'
 import { isTauri } from '@/app/tauri/env'
+
+import { createDisplayRenderers, shareImageWrites } from './renderers'
 
 /** Display lists kept at most: those used longest ago go first. */
 export const DISPLAY_LIST_CACHE_ENTRIES = 4000
@@ -114,24 +115,14 @@ export function createDisplayListSource(
 ): DisplayListSource | undefined {
   if (typeof indexedDB === 'undefined' || typeof Worker === 'undefined') return undefined
   const database: AppDatabase<DisplayListDatabase> = connectAppDatabase(displayListDatabase)
-  /** A renderer for each Inter the documents use: both are named Inter, with different files. */
-  const renderers = new Map<SceneGraph['interVersion'], DisplayListRenderer>()
-  let writes = 0
-
-  function renderer(graph: Pick<SceneGraph, 'interVersion'>): DisplayListRenderer {
-    let drawer = renderers.get(graph.interVersion)
-    if (!drawer) {
-      drawer = new DisplayListRenderer({
+  const withRenderer = createDisplayRenderers(
+    () =>
+      new DisplayListRenderer({
         wasmURL: canvasKitURL(),
         textDilation: navigator.platform.includes('Mac') ? MACOS_TEXT_DILATION : 0
       })
-      renderers.set(graph.interVersion, drawer)
-    }
-    // Sent once each: the renderer knows the buffers it was given.
-    for (const face of fontManager.browserFacesFor(graph.interVersion))
-      drawer.addFont(fontFile(face))
-    return drawer
-  }
+  )
+  let writes = 0
 
   async function prune(): Promise<void> {
     const db = await database.open()
@@ -149,8 +140,6 @@ export function createDisplayListSource(
     if (++writes % PRUNE_EVERY === 0) await prune()
   }
 
-  /** The kept address of each inlined image seen, so one photo on many artboards is read once. */
-  const keptAddresses = new Map<string, Promise<string | null>>()
   let imageWrites = 0
 
   async function pruneImages(): Promise<void> {
@@ -164,25 +153,22 @@ export function createDisplayListSource(
   }
 
   /** Keeps an inlined image once, under a digest of its address; null when it cannot be read. */
-  function keepImage(source: string): Promise<string | null> {
-    let kept = keptAddresses.get(source)
-    if (!kept) {
-      kept = (async () => {
-        const bytes = new Uint8Array(await (await fetch(source)).arrayBuffer())
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
-        const address = KEPT_IMAGE + hexOf(digest)
-        const store = await binaryStorage()
-        const db = await database.open()
-        if (!(await db.getKey('images', address))) {
-          await db.put('images', { key: address, bytes: store(bytes), usedAt: Date.now() })
-          if (++imageWrites % PRUNE_EVERY === 0) await pruneImages()
-        }
-        return address
-      })().catch(() => null)
-      keptAddresses.set(source, kept)
+  const keepImage = shareImageWrites(async (source) => {
+    try {
+      const bytes = new Uint8Array(await (await fetch(source)).arrayBuffer())
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
+      const address = KEPT_IMAGE + hexOf(digest)
+      const store = await binaryStorage()
+      const db = await database.open()
+      if (!(await db.getKey('images', address))) {
+        await db.put('images', { key: address, bytes: store(bytes), usedAt: Date.now() })
+        if (++imageWrites % PRUNE_EVERY === 0) await pruneImages()
+      }
+      return address
+    } catch {
+      return null
     }
-    return kept
-  }
+  })
 
   /**
    * The list naming its inlined images by where they are kept: a photo is megabytes of address,
@@ -230,17 +216,20 @@ export function createDisplayListSource(
   const source: DisplayListSource = {
     get: read,
     async draw(key, list, scale, graph) {
-      const drawer = renderer(graph)
-      if (!(await sendImages(drawer, list))) {
-        // An image it names is gone: the list is taken again the next time.
-        void database
-          .open()
-          .then((db) => db.delete('lists', key))
-          .catch(() => undefined)
-        return null
-      }
-      const drawn = await drawer.draw(key, list, scale)
-      return drawn.bitmap
+      return withRenderer(graph.interVersion, async (drawer) => {
+        for (const face of fontManager.browserFacesFor(graph.interVersion))
+          drawer.addFont(fontFile(face))
+        if (!(await sendImages(drawer, list))) {
+          // An image it names is gone: the list is taken again the next time.
+          void database
+            .open()
+            .then((db) => db.delete('lists', key))
+            .catch(() => undefined)
+          return null
+        }
+        const drawn = await drawer.draw(key, list, scale)
+        return drawn.bitmap
+      })
     }
   }
   if (!isTauri()) return source

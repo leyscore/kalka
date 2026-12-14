@@ -35,10 +35,10 @@ async function draw(
   const width = Math.max(1, Math.round(list.width * request.scale))
   const height = Math.max(1, Math.round(list.height * request.scale))
   if (width * height > DISPLAY_RENDER_MAX_PIXELS) return { bitmap: null, missing: ['size'] }
-  await loadImages(list, resources)
   const surface = ck.MakeSurface(width, height)
   if (!surface) return { bitmap: null, missing: ['surface'] }
   try {
+    await loadImages(list, resources)
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     canvas.scale(request.scale, request.scale)
@@ -57,10 +57,17 @@ async function draw(
     })
     image.delete()
     if (!(pixels instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
-    const data = new ImageData(new Uint8ClampedArray(pixels), width, height)
+    // A clamped view shares the ordinary pixel buffer instead of copying a full artboard.
+    const rgba =
+      pixels.buffer instanceof ArrayBuffer
+        ? new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength)
+        : new Uint8ClampedArray(pixels)
+    const data = new ImageData(rgba, width, height)
     return { bitmap: await createImageBitmap(data), missing: [] }
   } finally {
     surface.delete()
+    // Inlined fallback images have no entry in the page's cache. The list owns their bytes.
+    for (const source of list.images) if (source.startsWith('data:')) resources.forgetImage(source)
   }
 }
 
@@ -82,6 +89,12 @@ async function handle(request: DisplayRenderRequest): Promise<void> {
       break
     case 'image':
       if (kit) (await kit).resources.addImage(request.source, request.bytes)
+      break
+    case 'forgetImages':
+      if (kit) {
+        const { resources } = await kit
+        for (const source of request.sources) resources.forgetImage(source)
+      }
       break
     case 'list':
       lists.set(request.key, request.list)
