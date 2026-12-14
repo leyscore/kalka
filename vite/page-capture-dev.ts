@@ -14,7 +14,7 @@ import {
   PAGE_CAPTURE_PATH,
   type CaptureBrowser
 } from './page-capture'
-import { headersOf } from './page-reader'
+import { headersOf } from './page/reader'
 
 /** Builds the page capture once, with Bun, which the development server may not run in. */
 function developmentScript(root: string): () => Promise<string> {

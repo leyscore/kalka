@@ -1,17 +1,17 @@
 // The page capture: `/api/capture?url=…` on the web app's own origin opens a web page in a headless
 // browser at a desktop width, lets its scripts build it, and copies it as Kalka Snapshot does
 // (`extension/src/page/main.ts`), for Open from a URL. The demo site's Worker serves it with
-// Cloudflare's Browser Run (`vite/page-reader-worker.ts`), the development server with Playwright's
+// Cloudflare's Browser Run (`vite/page/worker.ts`), the development server with Playwright's
 // Chromium (`vite/page-capture-dev.ts`). The app falls back on the page reader when it fails.
 //
-// It follows the page reader's rules (`vite/page-reader.ts`): only GET from the app's own pages,
+// It follows the page reader's rules (`vite/page/reader.ts`): only GET from the app's own pages,
 // only http(s) addresses on the public internet, no cookies, one page per request, and the reply,
 // at most 32 MB, is always served as plain text in a sandbox.
 
 import { fromUint8Array } from 'js-base64'
 
 import { drivePageCapture } from '../extension/src/page/protocol'
-import { failure, fromTheApp, readableAddress, SAFE_HEADERS } from './page-reader'
+import { failure, fromTheApp, readableAddress, SAFE_HEADERS } from './page/reader'
 
 export const PAGE_CAPTURE_PATH = '/api/capture'
 
