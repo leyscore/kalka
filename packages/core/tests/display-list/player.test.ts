@@ -233,3 +233,13 @@ test('forgetting an image releases the native handle and allows reloading the sa
     resources.delete()
   }
 })
+
+test('refuses a font file it cannot read', async () => {
+  const ck = await initCanvasKit()
+  const resources = new DisplayResources(ck)
+  const file = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer
+  expect(resources.addFont({ family: 'Broken', weight: 400, italic: false, data: file })).toBe(
+    false
+  )
+  resources.delete()
+})
