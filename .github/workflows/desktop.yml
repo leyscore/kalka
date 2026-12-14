@@ -94,13 +94,18 @@ jobs:
           echo "KALKA_MAC_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
           echo "KALKA_MAC_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
 
-      # Signs and notarizes on macOS when the Apple secrets exist; unsigned builds open with
-      # right-click, Open. Publishing adds the installers to the draft release for this version.
+      # Signs with Developer ID and notarizes on macOS when the Apple secrets exist (electron/AGENTS.md,
+      # Signing). Notarization takes an App Store Connect API key, or an Apple ID with an app-specific
+      # password. A release must be signed with Developer ID: installed copies take updates only from
+      # a build that meets their designated requirement, which names the Apple team.
       - name: Package the installers
         shell: bash
         env:
           CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -108,13 +113,39 @@ jobs:
           PUBLISH: ${{ inputs.publish && 'always' || 'never' }}
         run: |
           # Secrets that are not set arrive empty, which electron-builder reads as values.
-          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID GH_TOKEN; do
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID GH_TOKEN; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            if [ -n "${APPLE_API_KEY_P8:-}" ]; then
+              # notarytool reads the API key from a file; the runner is thrown away after the job.
+              export APPLE_API_KEY="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID:-key}.p8"
+              printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+              unset APPLE_API_KEY_P8 APPLE_ID APPLE_APP_SPECIFIC_PASSWORD
+            fi
+            if [ "$PUBLISH" = "always" ] && [ -z "${CSC_LINK:-}" ]; then
+              echo "::error::Publishing needs the Developer ID certificate (MAC_CERTIFICATE_P12_BASE64)."
+              exit 1
+            fi
+            if [ -n "${CSC_LINK:-}" ]; then echo "KALKA_MAC_DEVELOPER_ID=true" >> "$GITHUB_ENV"; fi
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
           if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
           cd electron
           bun run build
           bunx electron-builder --publish "$PUBLISH"
+
+      # Gatekeeper's own verdict on what users download: Developer ID, notarized, ticket stapled.
+      - name: Check the signature and notarization
+        if: runner.os == 'macOS' && env.KALKA_MAC_DEVELOPER_ID == 'true'
+        shell: bash
+        run: |
+          for app in electron/release/mac*/Kalka.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+            xcrun stapler validate "$app"
+          done
 
       - name: Upload the smoke screenshot
         if: always()

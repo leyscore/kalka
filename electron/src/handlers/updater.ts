@@ -6,7 +6,7 @@ import { app } from 'electron'
 import electronUpdater, { type ProgressInfo, type UpdateInfo } from 'electron-updater'
 
 import { emit, registerAll, type CallContext } from '../ipc'
-import { isAdhocSignature } from './signature'
+import { canSelfUpdateSignature } from './signature'
 import { markExiting } from './windows'
 
 const { autoUpdater } = electronUpdater
@@ -26,7 +26,7 @@ function canInstallUpdates(): Promise<boolean> {
     const bundle = join(dirname(app.getPath('exe')), '..', '..')
     try {
       const { stderr } = await promisify(execFile)('/usr/bin/codesign', ['-dv', bundle])
-      return !isAdhocSignature(stderr)
+      return canSelfUpdateSignature(stderr)
     } catch {
       return false
     }
