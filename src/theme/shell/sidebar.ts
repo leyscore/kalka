@@ -1,7 +1,7 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * The app's shell: the kalka.design sky behind everything, a frosted sidebar on the left with the
+ * The app's shell: a neutral ground behind everything, a frosted sidebar on the left with the
  * workspace, its places and the account, and the page itself beside it. The same frame holds Home,
  * the file lists and Settings, on the desktop app, the web editor and Kalka Cloud.
  */
@@ -14,9 +14,9 @@ export const shellFrame = tv({
       'hidden w-[236px] shrink-0 overflow-hidden transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex',
     main: 'relative flex min-h-0 min-w-0 flex-1 flex-col',
     phoneBar:
-      'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-white md:hidden',
+      'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-surface md:hidden',
     phoneMenu:
-      'flex size-10 cursor-pointer items-center justify-center rounded-xl border border-white/30 bg-white/12 text-white transition-colors outline-none hover:bg-white/22 focus-visible:ring-2 focus-visible:ring-white/70',
+      'flex size-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-surface transition-colors outline-none hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-panel-focus',
     titleBar: 'hidden'
   },
   variants: {
@@ -30,7 +30,7 @@ export const shellFrame = tv({
 })
 
 /**
- * The sidebar itself: a glass card on the sky, light or dark with the theme. Its places take no
+ * The sidebar itself: a glass card on the ground, light or dark with the theme. Its places take no
  * background of their own: a hover pill and the accent pill of the current place glide between
  * them (`glidePills.shellHover` and `glidePills.shellActive`).
  */

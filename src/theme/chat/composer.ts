@@ -4,11 +4,11 @@ import { tv } from 'tailwind-variants'
 export const chatComposerTheme = tv({
   slots: {
     about:
-      '@container flex min-w-0 items-center gap-1.5 rounded-t-xl border-b border-hairline bg-linear-to-r from-accent/20 to-accent/5 p-1.5',
+      '@container flex min-w-0 items-center gap-1.5 rounded-t-xl border-b border-hairline p-1.5',
     aboutLabel: 'hidden shrink-0 pl-1 text-[11px] text-muted @[19rem]:inline',
     aboutChips: 'flex min-w-0 flex-1 items-center gap-1 overflow-hidden',
     aboutChip:
-      'inline-flex h-[22px] max-w-40 min-w-10 items-center gap-1 rounded-md bg-accent/30 px-1.5 text-[11px] font-medium text-surface',
+      'inline-flex h-[22px] max-w-40 min-w-10 items-center gap-1 rounded-md bg-hover px-1.5 text-[11px] font-medium text-surface',
     aboutChipIcon: 'size-3 shrink-0',
     aboutChipLabel: 'truncate',
     aboutRemove:

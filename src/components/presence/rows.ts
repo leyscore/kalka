@@ -8,6 +8,8 @@ import type { AgentPresence, AgentStatus, FollowTarget } from '@/app/presence/ty
 export interface PresenceAgentRow {
   id: string
   name: string
+  /** Its own color when its owner runs several; absent, it shows in its owner's. */
+  color?: Color
   status: AgentStatus
   /** The page the agent works on, when it is working. */
   page?: string
@@ -40,6 +42,7 @@ function agentRows(
   return agents.map((agent) => ({
     id: agent.id,
     name: agent.name,
+    color: agent.color,
     status: agent.status,
     page: agent.status !== 'idle' && agent.cursor ? pageName(agent.cursor.pageId) : undefined,
     renamable

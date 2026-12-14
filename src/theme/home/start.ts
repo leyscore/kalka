@@ -1,12 +1,11 @@
 import { tv } from 'tailwind-variants'
 
 /**
- * The top of Home, on the shell's kalka.design pixel sky: the greeting, the request
- * to the agent, the sizes to start from and the ways to bring a file in. The sky is day in the
- * light theme and night in the dark one, so everything on it stays white.
+ * The top of Home, on the shell's neutral ground: the greeting, the request to the agent, the
+ * sizes to start from and the ways to bring a file in, in the theme's own text colors.
  */
 export const homeHero = {
-  root: 'relative flex shrink-0 scroll-mt-14 flex-col items-center gap-6 px-4 pt-10 pb-16 text-center text-white sm:pt-16 sm:pb-20',
+  root: 'relative flex shrink-0 scroll-mt-14 flex-col items-center gap-6 px-4 pt-10 pb-16 text-center text-surface sm:pt-16 sm:pb-20',
   title:
     'font-display text-[clamp(36px,5.4vw,64px)] leading-none font-semibold tracking-[-0.045em] text-balance',
   prompt: 'w-full max-w-[640px]',
@@ -22,27 +21,27 @@ export const homeHero = {
   })
 } as const
 
-/** The request to the agent: a frosted field on the sky with a white send button. */
+/** The request to the agent: a quiet field with a send button in the text's color. */
 export const homePrompt = tv({
   slots: {
-    root: 'flex items-center gap-1.5 rounded-2xl border border-white/30 bg-white/12 py-1.5 pr-1.5 pl-4 text-left backdrop-blur-[14px] transition-[border-color,background-color] duration-150 focus-within:border-white/55 focus-within:bg-white/16',
-    icon: 'size-5 shrink-0 text-[#DCE6FF]',
+    root: 'flex items-center gap-1.5 rounded-2xl border border-border bg-card py-1.5 pr-1.5 pl-4 text-left transition-[border-color,background-color] duration-150 focus-within:border-separator focus-within:bg-card-hover',
+    icon: 'size-5 shrink-0 text-muted',
     input:
-      'h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-white outline-none placeholder:text-[#B9C9F8]',
+      'h-11 min-w-0 flex-1 border-0 bg-transparent text-base text-surface outline-none placeholder:text-muted',
     submit:
-      'h-11 shrink-0 cursor-pointer rounded-xl bg-white px-5 text-[15px] font-semibold text-[#0E1222] transition-[background-color,scale] duration-150 outline-none hover:bg-[#DCE6FF] focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.97] disabled:cursor-default disabled:opacity-60 motion-reduce:active:scale-100'
+      'h-11 shrink-0 cursor-pointer rounded-xl bg-surface px-5 text-[15px] font-semibold text-inverted transition-[background-color,scale] duration-150 outline-none hover:bg-surface/85 focus-visible:ring-2 focus-visible:ring-panel-focus active:scale-[0.97] disabled:cursor-default disabled:opacity-60 motion-reduce:active:scale-100'
   }
 })
 
-/** The sizes under the request: frosted chips, each with its frame drawn to its proportions. */
+/** The sizes under the request: quiet chips, each with its frame drawn to its proportions. */
 export const sizeChip = tv({
   slots: {
-    root: 'flex h-[52px] cursor-pointer items-center gap-2.5 rounded-xl border border-white/25 bg-white/10 ps-2.5 pe-3.5 text-[#DCE6FF] transition-[background-color,border-color,color] duration-150 outline-none hover:border-white/45 hover:bg-white/20 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70',
+    root: 'flex h-[52px] cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-card ps-2.5 pe-3.5 text-muted transition-[background-color,border-color,color] duration-150 outline-none hover:border-separator hover:bg-card-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus',
     device: 'flex size-[26px] shrink-0 items-center justify-center',
     outline: 'rounded-[2px] border-[1.5px] border-current',
     body: 'flex flex-col items-start gap-px text-left',
-    name: 'text-[13px] font-semibold text-white',
-    detail: 'text-[11px] text-[#B9C9F8] tabular-nums'
+    name: 'text-[13px] font-semibold text-surface',
+    detail: 'text-[11px] text-muted tabular-nums'
   },
   variants: {
     custom: {
@@ -54,9 +53,9 @@ export const sizeChip = tv({
   }
 })
 
-/** The ways to bring something in, as quiet text buttons on the sky. */
+/** The ways to bring something in, as quiet text buttons. */
 export const homeAction =
-  'inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-sm font-medium text-[#DCE6FF] transition-colors outline-none hover:bg-white/12 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70'
+  'inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl px-3.5 text-sm font-medium text-label transition-colors outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus'
 
 /** The title over the files: Recent on Home, or the place a list shows. */
 export const filesHeading =
