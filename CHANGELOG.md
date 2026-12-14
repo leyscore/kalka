@@ -25,6 +25,7 @@
 - The local MCP server loads the tool catalog when a client connects or Settings requests it.
 - Reading a selection, searching for layers and writing HTML no longer start the raster engine just to run the tool.
 - The canvas limits the images it keeps between draws and releases idle preview workers after a minute.
+- An opened `.fig` file stops holding its reader in memory once every page is loaded or the document is edited: a 20 MB file now keeps 24 MB in the background instead of 155 MB.
 - An agent's or MCP client's edit costs what it writes, not the size of the page: `write_html` of a 1,333-layer screen into a document of 100,000 layers takes 0.2 s instead of 1.5 s, and building 77 such screens takes 25 s instead of 100 s (Mac mini M4). Undo records only the artboards an edit touches, the layers panel lists only those again, fonts are checked for what was written, and HTML becomes layers without the copies it made on the way.
 - Agents design a page in a few large steps: they write it in one or two calls, ask only what the request leaves open, and check it once it is written instead of after each section, so a page takes far fewer round trips.
 - The desktop app is smaller: it ships only the Chromium languages Kalka is translated into, only the code grammars the chat highlights, and on the Mac no longer carries the software GPU fallback.

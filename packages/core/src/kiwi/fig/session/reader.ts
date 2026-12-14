@@ -40,6 +40,9 @@ export function openReaderSession(
     checkpoint: () => session.checkpoint(),
     graph: session.graph,
     pages,
+    /** Every page a person can open is loaded, so the session has nothing left to load. */
+    complete: () =>
+      pages.every((page) => page.internalOnly || session.loadedPageIds.has(page.sourceId)),
     /** `onProgress` is called as the load advances, as `loadPage` calls it. */
     populate(pageId: string, onProgress?: () => void) {
       const sourceId = sourceByGraph.get(pageId)
