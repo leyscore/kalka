@@ -2,7 +2,7 @@
 // browser at a desktop width, lets its scripts build it, and copies it as Kalka Snapshot does
 // (`extension/src/page/main.ts`), for Open from a URL. The demo site's Worker serves it with
 // Cloudflare's Browser Run (`vite/page/worker.ts`), the development server with Playwright's
-// Chromium (`vite/page-capture-dev.ts`). The app falls back on the page reader when it fails.
+// Chromium (`vite/web-capture-dev.ts`). The app falls back on the page reader when it fails.
 //
 // It follows the page reader's rules (`vite/page/reader.ts`): only GET from the app's own pages,
 // only http(s) addresses on the public internet, no cookies, one page per request, and the reply,

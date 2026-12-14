@@ -28,7 +28,7 @@ export function createRunPreview(store: EditorStore, lane = LEAD_LANE) {
       start: (id: string, signal?: AbortSignal) => preview.start(id, signal, 'write_html'),
       delta: preview.delta,
       finish: preview.finish,
-      showing: preview.showingHTML
+      showing: (id: string) => preview.showingHTML(id)
     },
     start(callId: string, signal?: AbortSignal): void {
       preview.start(callId, signal)

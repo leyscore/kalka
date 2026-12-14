@@ -21,11 +21,11 @@ import {
 } from './vite/automation'
 import { copyCanvasKitAssetsPlugin } from './vite/canvaskit-assets'
 import { aiIconCollection } from './vite/icons'
-import { pageCapturePlugin } from './vite/page-capture-dev'
 import { pageReaderPlugin } from './vite/page/reader'
 import { kalkaPwaPlugin } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
 import { createDevServerOptions } from './vite/server'
+import { pageCapturePlugin } from './vite/web-capture-dev'
 
 const host = process.env.TAURI_DEV_HOST
 const automationRoute = localAutomationRoute(host)

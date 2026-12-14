@@ -10,7 +10,7 @@ import {
   PAGE_CAPTURE_PATH,
   capturePage,
   type CaptureBrowser
-} from '../page-capture'
+} from '../web-capture'
 import { PAGE_READER_PATH, readPage } from './reader'
 
 /** Where the demo build puts the page capture script among its static files. */
