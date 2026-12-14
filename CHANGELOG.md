@@ -12,6 +12,8 @@
 - Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
 
 ### Fixed
+
+- Quitting or reloading during the welcome no longer offers to recover the welcome document on the next launch.
 - HTML written onto a page as several sibling elements, such as a nav and sections, becomes one Page frame laid out like the page's body, with its `body` styles, instead of a stack of overlapping layers.
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
