@@ -13,15 +13,16 @@ import type { AgentHandle } from './registry'
 export const MAX_HELD_LAYERS = 64
 /**
  * An agent's edit waits at most this long for its previous edits to finish revealing, so edits
- * play one after another instead of over each other, and a fast agent never falls far behind.
+ * play one after another instead of over each other, and what the agent wrote is never more than
+ * a beat behind.
  * Held layers show by themselves after a few seconds, which this stays well within.
  */
-export const MAX_REVEAL_QUEUE_MS = 2000
+export const MAX_REVEAL_QUEUE_MS = 300
 /**
  * A new layer waits this long before its content fades in, which is when the outline of its
  * section settles on it, and what keeps a frame's background ahead of the blocks it holds.
  */
-export const PAINT_LEAD_MS = 240
+export const PAINT_LEAD_MS = 80
 
 /** What an edit created and which text it wrote, from what it changed on its page. */
 export function agentEditFromChange(change: DocumentChange): AgentEdit {
