@@ -258,7 +258,7 @@ export function createDisplayListSource(
   source.capture = async (key, graph, artboardId) => {
     // The page names its fonts; the desktop reads their files from where it keeps them, so
     // hundreds of pages do not each carry megabytes of fonts.
-    const page = rasterDocument(graph, [artboardId], [], document)
+    const page = rasterDocument(graph, [artboardId], [])
     if (!page) return null
     const fonts = []
     for (const face of fontManager.browserFacesFor(graph.interVersion)) {

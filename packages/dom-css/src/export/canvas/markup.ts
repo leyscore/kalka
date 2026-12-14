@@ -101,7 +101,14 @@ function markup(node: DesignNode, attrs: Map<string, string> | null, inSVG: bool
   return `${open}>${children}</${node.tagName}>`
 }
 
-/** An artboard's element as HTML, with the attributes the canvas gives the DOM it builds. */
-export function artboardMarkup(node: SceneNode, projected: DesignElement): string {
-  return markup(projected, artboardAttributes(node, projected), false)
+/**
+ * An artboard's element as HTML, with the attributes the canvas gives the DOM it builds, or
+ * `attrs` in their place on the element itself.
+ */
+export function artboardMarkup(
+  node: SceneNode,
+  projected: DesignElement,
+  attrs: Map<string, string> = artboardAttributes(node, projected)
+): string {
+  return markup(projected, attrs, false)
 }
