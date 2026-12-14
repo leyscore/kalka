@@ -15,11 +15,11 @@
 
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
-
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 
 ### Performance
 
+- The editor waits until it displays Markdown to load the parser and code highlighter.
 - The local MCP server loads the tool catalog when a client connects or Settings requests it.
 - Reading a selection, searching for layers and writing HTML no longer start the raster engine just to run the tool.
 - The canvas limits the images it keeps between draws and releases idle preview workers after a minute.
