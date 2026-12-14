@@ -175,7 +175,7 @@ function agentAtWork(store: EditorStore, lane: string): AgentHandle | null {
 }
 
 /**
- * Point the run's agent at JSX it is still streaming: the element that appeared last, with
+ * Point the run's agent at the draft it is streaming: the element that appeared last, with
  * outlines of what it builds, until the tool runs and `markRunWork` names the real layers.
  */
 export function markRunPreview(store: EditorStore, focus: PreviewFocus, lane = LEAD_LANE): void {

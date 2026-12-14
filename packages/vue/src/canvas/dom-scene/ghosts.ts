@@ -1,5 +1,6 @@
 import { sceneNodeToDesignDocument, type VectorElementRenderer } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
+import type { Rect } from '@kalka/scene-graph/primitives'
 
 import { buildNode } from './build'
 import {
@@ -13,10 +14,16 @@ import type { DomSceneProjector } from './projector'
 /** How opaque a preview draws: enough to read, still visibly not part of the document yet. */
 const GHOST_OPACITY = '0.88'
 
-/**
- * Layers that are not in the document yet, drawn over the canvas as they would look, such as
- * the JSX an agent is still writing. They live on a private graph and never enter the editor's.
- */
+/** A local HTML draft. Only its sandboxed frame ever displays the inert fragment. */
+interface HTMLDraft {
+  fragment: DocumentFragment
+  x: number
+  y: number
+  width: number
+  onLastElement?(rect: Rect): void
+}
+
+/** A speculative layer tree or a local HTML draft, both outside the editor's history. */
 export interface DomScenePreview {
   /** Stable for one stream of previews, so each update redraws in place instead of reloading. */
   key: string
@@ -25,6 +32,7 @@ export interface DomScenePreview {
   pageId: string
   /** The page children of `graph` the preview draws. */
   nodeIds: readonly string[]
+  html?: HTMLDraft
   /** A page child of the document the preview stands in for, hidden while the preview shows. */
   replaceId?: string
   /**
@@ -42,6 +50,7 @@ interface GhostFrame {
   /** The layer drawn last, or waiting for the document to load. */
   nodeId: string | null
   graph: SceneGraph | null
+  html?: HTMLDraft
 }
 
 interface Ghost {
@@ -115,15 +124,19 @@ export class GhostLayer {
   private draw(preview: DomScenePreview): void {
     const ghost = this.ghosts.get(preview.key) ?? this.createGhost(preview)
     this.ghosts.set(preview.key, ghost)
+    const unchanged = ghost.preview === preview && ghost.frames.length > 0
     ghost.preview = preview
     const order = String(this.projector.stackOrderAt(this.pageIndex(preview)))
     if (ghost.container.style.zIndex !== order) ghost.container.style.zIndex = order
+    if (unchanged) return
     const frames = ghost.frames
     // Page children keep their slot by position: a restaged preview gives them new ids.
-    while (frames.length > preview.nodeIds.length) frames.pop()?.frame.remove()
-    preview.nodeIds.forEach((nodeId, index) => {
+    const ids = preview.html ? [null] : preview.nodeIds
+    while (frames.length > ids.length) frames.pop()?.frame.remove()
+    ids.forEach((nodeId, index) => {
       const slot = frames[index] ?? this.createFrame(ghost, index)
       frames[index] = slot
+      slot.html = preview.html
       slot.nodeId = nodeId
       slot.graph = preview.graph
       this.drawSlot(slot)
@@ -171,6 +184,10 @@ export class GhostLayer {
 
   private drawSlot(slot: GhostFrame): void {
     const { graph, nodeId, doc } = slot
+    if (slot.html) {
+      if (doc && slot.frame.isConnected) drawHTML(slot.frame, doc, slot.html)
+      return
+    }
     const node = nodeId ? graph?.getNode(nodeId) : undefined
     if (!graph || !node) return
     placeArtboardFrame(slot.frame, doc, graph, node)
@@ -201,4 +218,29 @@ export class GhostLayer {
     this.hidden = wanted
     this.projector.setReplaced(wanted)
   }
+}
+
+/** The frame is already in world space, so pan and zoom need no work here. */
+function drawHTML(frame: HTMLIFrameElement, doc: Document, draft: HTMLDraft): void {
+  frame.style.left = draft.x + 'px'
+  frame.style.top = draft.y + 'px'
+  frame.style.width = draft.width + 'px'
+  if (!frame.style.height) frame.style.height = '768px'
+  doc.body.replaceChildren(draft.fragment.cloneNode(true))
+  // Use body dimensions rather than documentElement, whose minimum size is the old viewport.
+  const width = Math.max(draft.width, doc.body.scrollWidth)
+  const height = Math.max(1, doc.body.scrollHeight)
+  frame.style.width = Math.min(width, 8192) + 'px'
+  frame.style.height = Math.min(height, 16384) + 'px'
+  const elements = doc.body.querySelectorAll(':not(style)')
+  const last = elements.item(elements.length - 1)
+  if (!last || !draft.onLastElement) return
+  const box = last.getBoundingClientRect()
+  if (box.width && box.height)
+    draft.onLastElement({
+      x: draft.x + box.left,
+      y: draft.y + box.top,
+      width: box.width,
+      height: box.height
+    })
 }

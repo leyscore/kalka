@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Watch HTML and CSS take shape on the canvas as the built-in chat streams a design. The draft stays local and becomes editable in a single undo step when the call completes.
+
 ### Changed
 
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.

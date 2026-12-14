@@ -20,6 +20,12 @@ How the built-in AI chat turns a message into edits, how a reply ends, and how w
 
 The chat's agent is one presence entry per document (`presence/registry.ts`). It shows as thinking when the run starts and points at the layers each call changed, on whichever page they are. With Follow agents on, following starts with the run and ends when the agent rests and none of your other agents is at work. An agent you chose to follow keeps you with it while it rests.
 
+## While the model writes
+
+For direct providers that stream tool arguments, `preview/controller.ts` coalesces partial JSON per call. A `render` preview stages JSX on a private graph and can be shared with a room. A `write_html` preview stays local. The DOM scene displays a filtered fragment in its sandboxed preview frame. It defers images, component resolution and final parent layout to the real import. Neither preview writes to the document or undo history.
+
+An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
+
 ## A tool call
 
 `tools/index.ts` runs every call through `executeCall`:

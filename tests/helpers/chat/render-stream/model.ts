@@ -9,8 +9,7 @@ import { createStreamGate } from './gate'
 type ModelStream = Awaited<ReturnType<MockLanguageModelV4['doStream']>>
 type ModelChunk = ModelStream['stream'] extends ReadableStream<infer Chunk> ? Chunk : never
 
-export interface RenderStreamScenario {
-  jsx: string
+export type RenderStreamScenario = ({ jsx: string } | { html: string }) & {
   placement?: RenderPlacementInput
   outcome?: 'render' | 'provider-error'
   /** Markers in serialized input after which the provider pauses, in order. */
@@ -34,14 +33,16 @@ function argumentChunks(input: string, markers: string[]): string[] {
 
 /** SDK-owned provider behavior with one test-owned pause gate around argument chunks. */
 export function createRenderStreamModel(scenario: RenderStreamScenario) {
-  const input = JSON.stringify({ ...scenario.placement, jsx: scenario.jsx })
+  const toolName = 'html' in scenario ? 'write_html' : 'render'
+  const source = 'html' in scenario ? { html: scenario.html } : { jsx: scenario.jsx }
+  const input = JSON.stringify({ ...scenario.placement, ...source })
   const gate = createStreamGate<ModelChunk>((chunk) => chunk.type === 'tool-input-delta')
   const completion: ModelChunk[] =
     scenario.outcome === 'provider-error'
       ? [{ type: 'error', error: new Error('Provider rejected the request') }]
       : [
           { type: 'tool-input-end', id: 'preview-call' },
-          { type: 'tool-call', toolCallId: 'preview-call', toolName: 'render', input },
+          { type: 'tool-call', toolCallId: 'preview-call', toolName, input },
           {
             type: 'finish',
             usage: MOCK_USAGE,
@@ -50,7 +51,7 @@ export function createRenderStreamModel(scenario: RenderStreamScenario) {
         ]
   const chunks: ModelChunk[] = [
     { type: 'stream-start', warnings: [] },
-    { type: 'tool-input-start', id: 'preview-call', toolName: 'render' },
+    { type: 'tool-input-start', id: 'preview-call', toolName },
     ...argumentChunks(input, scenario.pauseAfter).map((delta): ModelChunk => ({
       type: 'tool-input-delta',
       id: 'preview-call',
