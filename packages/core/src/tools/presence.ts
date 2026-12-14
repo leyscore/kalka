@@ -23,6 +23,7 @@ export const finishWorkingOnNodes = defineTool({
   name: 'finish_working_on_nodes',
   description:
     'Tell the user you are done with layers you were building. While you work, the canvas marks the layers you write with your name; call this when a section or the whole design is finished. Pass node_ids for the sections you finished (layers inside them go too), or nothing to release everything you worked on.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -47,6 +48,7 @@ export const setStatus = defineTool({
   name: 'set_status',
   description:
     'Tell the user what you are doing now, in a few words such as "Composing the hero" or "Checking the phone layout"; the canvas shows it next to your name while you work. Call it alongside a call you make anyway, when the focus of a larger design moves on, never as a step of its own. An empty text clears it.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -72,6 +74,7 @@ export const planSections = defineTool({
   name: 'plan_sections',
   description:
     'When you build a page over several calls, announce its sections top to bottom before you draw the first one, in the same turn as your first write: each with a short name such as "Hero" or "Pricing" and its approximate height in pixels. The canvas shows them as empty outlines that turn into the real sections as you build them, so the user sees the whole page coming. Heights are estimates; the outlines follow what you really build. Call it again with the full list when the plan changes. An empty list clears it.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -105,6 +108,7 @@ export const getDesignGuide = defineTool({
   name: 'get_design_guide',
   description:
     'Read how to design in Kalka: decide on a direction, set up variables and components, compose screens from them, and review your work, plus the anti-slop catalogue of what makes a design look machine-made and the style system (global rules, colour and type direction, and the index of styles you may pick from with read_style, or not). Call it once before you design a page or screen, and again if the conversation got long.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({}),
   execute: () => ({
@@ -127,6 +131,7 @@ export const readStyle = defineTool({
   name: 'read_style',
   description:
     "Read the full guide of one style from the style index: its grid, type, spacing, colour, surfaces, hero and section patterns, imagery, signature moves, anti-patterns and self-check. Call it once the style is chosen (by you, or by the person when you offered the choice), before building the page. Skip it when no style fits the subject and you build your own direction. Without a name, it returns the style the current page was designed in, as its opening HTML comment recorded it, with that style's guide: call it before changing a page someone designed earlier.",
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     name: v.optional(
@@ -242,6 +247,7 @@ export const askUser = defineTool({
   name: 'ask_user',
   description:
     'Ask the person what you need to know before designing: the product and its name, who it is for, what the page must do, its sections, colours they like or must avoid, references. The questions appear in Kalka one at a time, with your suggested answers as buttons and a field to type their own, and the call returns their answers. A question can also show pictures, such as references from find_references, which the person picks from or answers with a picture of their own; you then see the pictures they picked or sent. Ask only what the conversation and the document do not already tell you, and offer real choices, not placeholders.',
+  requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     questions: v.pipe(

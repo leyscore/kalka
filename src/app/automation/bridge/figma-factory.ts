@@ -13,7 +13,7 @@ function useRenderer(api: FigmaAPI, store: EditorStore): void {
 
 /**
  * Loads CanvasKit for a tool call and gives it to `api`: grouping, booleans, flattening and
- * comparing images compute with Skia. Tools are where agents work, so the first call loads it.
+ * comparing images compute with Skia. HTML and inspection tools can skip this preparation.
  */
 export async function attachCanvasKit(store: EditorStore, api: FigmaAPI): Promise<void> {
   await store.loadCanvasKit()

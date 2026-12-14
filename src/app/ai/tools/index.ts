@@ -235,7 +235,7 @@ export function createAITools(
       },
       executeTool: async (def, figma, args, options) => {
         try {
-          await attachCanvasKit(store, figma)
+          if (def.requiresCanvasKit !== false) await attachCanvasKit(store, figma)
           return withUndoNote(
             await executeCall(def, figma, args, options),
             takeRunUndoNote(store, currentRun(store, lane))

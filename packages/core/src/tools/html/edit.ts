@@ -20,6 +20,7 @@ export const editHTML = defineTool({
   name: 'edit_html',
   description:
     'Change part of a layer with an exact find and replace in its HTML, as get_html returns it (inline style): copy, a color, one element, a spacing value. find must occur exactly once: include enough surrounding markup to make it unique. The layer is rewritten in place, so its layers get new ids, listed in layers. Prefer it to resending the whole section with write_html for small changes.',
+  requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'document' },
   input: v.strictObject({
     id: nodeIdInput,
