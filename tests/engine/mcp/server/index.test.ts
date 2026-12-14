@@ -118,7 +118,6 @@ function parseResult(result: { content: { type: string; text?: string }[] }): un
 // ---------------------------------------------------------------------------
 
 test('a lightweight status probe omits tools and leaves the full authorized catalog available', async () => {
-  if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
   const server = await startServer({
     httpPort: 0,
     withTcp: true,
