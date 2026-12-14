@@ -9,7 +9,11 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { finishRenderPlacement, resolveRenderPlacement } from '#core/design-jsx/placement'
+import {
+  finishRenderPlacement,
+  HTML_PAGE_WIDTH,
+  resolveRenderPlacement
+} from '#core/design-jsx/placement'
 import {
   cssClassFromDeclarations,
   documentClassSheet,
@@ -44,6 +48,22 @@ function copySubtree(
 /** The text of the `<style>` elements of written HTML. */
 function styleSheets(html: string): string {
   return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
+}
+
+/** The declarations of the `html` and `body` rules of written HTML's style sheets. */
+function bodyDeclarations(html: string): string {
+  const rules = styleSheets(html).matchAll(
+    /(?:^|[}\s])((?:html|body)(?:\s*,\s*(?:html|body))*)\s*\{([^}]*)\}/g
+  )
+  return [...rules].map((rule) => rule[2].trim().replace(/;?$/, ';').replaceAll('"', "'")).join('')
+}
+
+/**
+ * Several elements written onto a page follow one another, as in a browser's body and in the
+ * preview drawn while they stream, so they become one frame laid out like that body.
+ */
+function asOnePage(html: string): string {
+  return `<div style="width:${HTML_PAGE_WIDTH}px;${bodyDeclarations(html)}">${html}</div>`
 }
 
 /**
@@ -107,17 +127,26 @@ export const writeHTML = defineTool({
     const html = resolveHTMLImageReferences(figma.graph, placeholders.html)
     // Classes written earlier style this HTML as they will on the canvas; its own rules win.
     const classSheet = await documentClassSheet(figma.graph)
-    const imported = await htmlToSceneGraph(
-      classSheet ? `<style>${classSheet}</style>${html}` : html,
-      { pageName: 'HTML' }
-    )
-    const roots = imported.getPages().flatMap((page) => imported.getChildren(page.id))
-    if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
+    const importHTML = async (source: string) => {
+      const imported = await htmlToSceneGraph(
+        classSheet ? `<style>${classSheet}</style>${source}` : source,
+        { pageName: 'HTML' }
+      )
+      return {
+        imported,
+        roots: imported.getPages().flatMap((page) => imported.getChildren(page.id))
+      }
+    }
+    let { imported, roots } = await importHTML(html)
+    if (roots.length === 0) return { error: 'The HTML has no visible elements' }
+    const wrapped = placement.parentId === placement.pageId && roots.length > 1
+    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(html)))
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
+      if (wrapped) graph.updateNode(created.id, { name: 'Page' })
       if (index === 0 && (placement.x !== undefined || placement.y !== undefined)) {
         graph.updateNode(created.id, { x: placement.x ?? created.x, y: placement.y ?? created.y })
       }
