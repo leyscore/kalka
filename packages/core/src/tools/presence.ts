@@ -46,7 +46,7 @@ export const AGENT_STATUS_MAX_LENGTH = 80
 export const setStatus = defineTool({
   name: 'set_status',
   description:
-    'Tell the user what you are doing now, in a few words such as "Composing the hero" or "Checking the phone layout"; the canvas shows it next to your name while you work. Call it when you start each step of a larger design. An empty text clears it.',
+    'Tell the user what you are doing now, in a few words such as "Composing the hero" or "Checking the phone layout"; the canvas shows it next to your name while you work. Call it alongside a call you make anyway, when the focus of a larger design moves on, never as a step of its own. An empty text clears it.',
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -71,7 +71,7 @@ const SECTION_HEIGHT_MIN = 40
 export const planSections = defineTool({
   name: 'plan_sections',
   description:
-    'Announce the sections of the page you are about to design, top to bottom, before you draw the first one: each with a short name such as "Hero" or "Pricing" and its approximate height in pixels. The canvas shows them as empty outlines that turn into the real sections as you build them, so the user sees the whole page coming. Heights are estimates; the outlines follow what you really build. Call it again with the full list when the plan changes. An empty list clears it.',
+    'When you build a page over several calls, announce its sections top to bottom before you draw the first one, in the same turn as your first write: each with a short name such as "Hero" or "Pricing" and its approximate height in pixels. The canvas shows them as empty outlines that turn into the real sections as you build them, so the user sees the whole page coming. Heights are estimates; the outlines follow what you really build. Call it again with the full list when the plan changes. An empty list clears it.',
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
