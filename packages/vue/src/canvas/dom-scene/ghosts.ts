@@ -1,4 +1,8 @@
-import { sceneNodeToDesignDocument, type VectorElementRenderer } from '@kalka/dom-css/export'
+import {
+  HTML_DRAFT_DEFAULTS_CSS,
+  sceneNodeToDesignDocument,
+  type VectorElementRenderer
+} from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
@@ -221,7 +225,17 @@ export class GhostLayer {
 }
 
 /** The frame is already in world space, so pan and zoom need no work here. */
+/** Raw HTML keeps the browser's defaults, which the artboard frame resets for layers. */
+function markDraft(doc: Document): void {
+  if (doc.body.dataset.kalkaDraft !== undefined) return
+  const style = doc.createElement('style')
+  style.textContent = HTML_DRAFT_DEFAULTS_CSS
+  doc.head.append(style)
+  doc.body.dataset.kalkaDraft = ''
+}
+
 function drawHTML(frame: HTMLIFrameElement, doc: Document, draft: HTMLDraft): void {
+  markDraft(doc)
   frame.style.left = draft.x + 'px'
   frame.style.top = draft.y + 'px'
   frame.style.width = draft.width + 'px'
@@ -233,8 +247,8 @@ function drawHTML(frame: HTMLIFrameElement, doc: Document, draft: HTMLDraft): vo
   frame.style.width = Math.min(width, 8192) + 'px'
   frame.style.height = Math.min(height, 16384) + 'px'
   const elements = doc.body.querySelectorAll(':not(style)')
+  if (elements.length === 0 || !draft.onLastElement) return
   const last = elements.item(elements.length - 1)
-  if (!last || !draft.onLastElement) return
   const box = last.getBoundingClientRect()
   if (box.width && box.height)
     draft.onLastElement({

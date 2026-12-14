@@ -1,8 +1,10 @@
+import { noop } from '@vueuse/core'
 import type { CanvasKit, SkPicture } from 'canvaskit-wasm'
 import { uniq } from 'es-toolkit/array'
 import { watch } from 'vue'
 
 import {
+  HTML_PAGE_WIDTH,
   recordJSXPreview,
   resolveRenderPlacement,
   stageJSXPreview,
@@ -19,11 +21,13 @@ import {
   useActiveEditorStoreRef,
   type EditorStore
 } from '@/app/editor/active-store'
+import { loadFont } from '@/app/editor/fonts'
 import { hideScenePreview, showScenePreview } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
 import { appRuntimeConfig } from '@/app/runtime/config'
 
 import { createPreviewController, type PreviewArtifact } from './controller'
+import { draftCSS, draftFontFaces } from './fonts'
 import type { HTMLPreviewInput, RenderPreviewInput } from './input'
 
 interface PreviewTarget {
@@ -115,6 +119,18 @@ export function createCanvasPreview(
   const previewer = crypto.randomUUID()
 
   const isShown = () => !activeTabOnly || getActiveEditorStoreOrNull() === store
+  /** Faces a draft asked for, each loaded once; a loaded face reaches the preview's frame. */
+  const requestedFaces = new Set<string>()
+
+  function loadDraftFonts(fragment: DocumentFragment): void {
+    for (const { family, style } of draftFontFaces(draftCSS(fragment))) {
+      const key = `${family}\0${style}`
+      if (requestedFaces.has(key)) continue
+      requestedFaces.add(key)
+      // A face that cannot load leaves the fallback; the committed layers report it.
+      loadFont(family, style).catch(noop)
+    }
+  }
 
   function isCurrent(target: PreviewTarget): boolean {
     return (
@@ -263,6 +279,7 @@ export function createCanvasPreview(
     const origin = parent ? graph.getAbsolutePosition(parent.id) : { x: 0, y: 0 }
     const fragment = previewHTML(document, input.html)
     if (!fragment) return null
+    loadDraftFonts(fragment)
     const preview = {
       key: `${previewer}:${callId}`,
       graph,
@@ -274,7 +291,7 @@ export function createCanvasPreview(
       html: {
         x: origin.x + (placement.x ?? 0),
         y: origin.y + (placement.y ?? 0),
-        width: parent?.width || 1000,
+        width: parent?.width || HTML_PAGE_WIDTH,
         fragment,
         onLastElement(rect: Rect) {
           if (!isCurrent(target)) return
