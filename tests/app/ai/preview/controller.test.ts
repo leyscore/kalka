@@ -264,15 +264,22 @@ it('coalesces HTML deltas, keeps the preview during import and cleans it up on S
       return picture
     }
   })
-  preview.start('html', abort.signal, 'write_html')
-  preview.delta('html', '{"x":5,"html":"<section>')
-  preview.delta('html', 'Hello')
-  await preview.flush('html')
-  expect(seen).toEqual(['<section>Hello'])
-  expect(picture.shown).toBe(1)
-  preview.invalidate()
-  expect(preview.showingHTML('html')).toBe(true)
-  expect(picture.disposed).toBe(0)
+  jest.useFakeTimers()
+  try {
+    preview.start('html', abort.signal, 'write_html')
+    preview.delta('html', '{"x":5,"html":"<section>')
+    preview.delta('html', 'Hello')
+    jest.advanceTimersByTime(100)
+    expect(seen).toEqual(['<section>Hello'])
+    expect(picture.shown).toBe(1)
+    for (let layer = 0; layer < 100; layer++) preview.invalidate()
+    jest.advanceTimersByTime(100)
+    expect(seen).toHaveLength(1)
+    expect(preview.showingHTML('html')).toBe(true)
+    expect(picture.disposed).toBe(0)
+  } finally {
+    jest.useRealTimers()
+  }
   abort.abort()
   expect(picture.disposed).toBe(1)
   expect(preview.showingHTML('html')).toBe(false)

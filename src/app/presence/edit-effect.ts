@@ -11,13 +11,9 @@ import type { AgentHandle } from './registry'
 
 /** New layers one edit keeps hidden until its reveal; the outermost come first. */
 export const MAX_HELD_LAYERS = 64
-/**
- * An agent's edit waits at most this long for its previous edits to finish revealing, so edits
- * play one after another instead of over each other, and what the agent wrote is never more than
- * a beat behind.
- * Held layers show by themselves after a few seconds, which this stays well within.
- */
-export const MAX_REVEAL_QUEUE_MS = 300
+/** A burst of calls can overlap rather than leaving the design behind the agent. */
+export const MAX_REVEAL_QUEUE_MS = 100
+const MAX_REVEAL_MS = 480
 /**
  * A new layer waits this long before its content fades in, which is when the outline of its
  * section settles on it, and what keeps a frame's background ahead of the blocks it holds.
@@ -43,19 +39,24 @@ export function stopAgentReveals(agent: AgentHandle): void {
   revealQueues.delete(agent)
 }
 
-/**
- * When an agent's edit starts revealing: after its edits still revealing, waiting at most
- * `MAX_REVEAL_QUEUE_MS`. Records when this one ends, so the next one waits for it.
- */
+/** Fit the entire stagger, including nested blocks and queued edits, in one visual beat.
+ * Keep the fade duration intact and compress only the gaps between start times. */
 function queueReveal(
   agent: AgentHandle | null | undefined,
-  steps: readonly RevealStep[],
+  steps: RevealStep[],
   now: number
-): number {
-  if (!agent || steps.length === 0) return 0
-  const wait = Math.min(MAX_REVEAL_QUEUE_MS, Math.max(0, (revealQueues.get(agent) ?? 0) - now))
-  revealQueues.set(agent, now + wait + PAINT_LEAD_MS + revealEnd(steps))
-  return wait
+): RevealStep[] {
+  if (steps.length === 0) return steps
+  const previous = agent ? revealQueues.get(agent) : undefined
+  const wait = Math.min(MAX_REVEAL_QUEUE_MS, Math.max(0, (previous ?? now) - now))
+  const lead = wait + PAINT_LEAD_MS
+  const last = Math.max(...steps.map((step) => step.delay))
+  const fade = Math.max(...steps.map((step) => step.duration))
+  const budget = Math.max(0, MAX_REVEAL_MS - lead - fade)
+  const scale = last > budget ? budget / last : 1
+  const queued = steps.map((step) => ({ ...step, delay: lead + step.delay * scale }))
+  if (agent) revealQueues.set(agent, now + revealEnd(queued))
+  return queued
 }
 
 /**
@@ -78,7 +79,7 @@ export function paintersOrder(graph: SceneGraph, steps: readonly RevealStep[]): 
 }
 
 /**
- * Show an agent's edit as it happens: after its earlier edits have played, its new blocks load
+ * Show an agent's edit as it happens: its new blocks load
  * one by one in painter's order, top to bottom and each frame's background before what it holds,
  * each fading in. Only the canvas animates: the document already holds the whole edit, and
  * nothing here waits, so the tool's result is never delayed.
@@ -95,12 +96,7 @@ export function showAgentEdit(
       store.graph,
       planReveal(store.graph, edit, { reducedMotion, typing: false, blocks: true })
     )
-    const now = performance.now()
-    const wait = queueReveal(options.agent, planned, now)
-    const steps = planned.map((step) => ({
-      ...step,
-      delay: step.delay + wait + PAINT_LEAD_MS
-    }))
+    const steps = queueReveal(options.agent, planned, performance.now())
     revealOnCanvas(store, steps)
     // New layers the reveal leaves out, past its limit or hidden, show now.
     const revealed = new Set(steps.map((step) => step.id))

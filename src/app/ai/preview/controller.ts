@@ -70,10 +70,9 @@ export function createPreviewController<Target>(deps: PreviewDependencies<Target
   function invalidate(): void {
     for (const call of calls.values()) {
       // HTML has no graph copy to invalidate. Keep it visible during the final import.
-      if (call.parser) {
-        call.artifact?.dispose()
-        call.artifact = undefined
-      }
+      if (!call.parser) continue
+      call.artifact?.dispose()
+      call.artifact = undefined
       call.revision++
       if (!call.busy) call.schedule()
     }

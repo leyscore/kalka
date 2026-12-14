@@ -18,6 +18,16 @@ test('shows local HTML and CSS in progress, then commits one undoable edit', asy
     await stream.evaluate((s) => s.advance())
     await expect(frame.contentFrame().getByText('First')).toHaveCSS('color', 'rgb(18, 52, 86)')
     await expect(frame).toHaveCSS('left', '80px')
+    // The preview stays under the canvas controls while the agent is writing.
+    const point = await frame.contentFrame().getByText('First').boundingBox()
+    if (!point) throw new Error('No visible preview to zoom over')
+    await chat.page.mouse.move(point.x + 10, point.y + 10)
+    await chat.page.keyboard.down('Control')
+    await chat.page.mouse.wheel(0, -100)
+    await chat.page.keyboard.up('Control')
+    await expect
+      .poll(() => chat.page.evaluate(() => window.kalka?.getStore?.().state.zoom))
+      .toBeGreaterThan(1)
     expect(await documentState(chat.page)).toEqual({ children: [], undo: false })
     await stream.evaluate((s) => s.advance())
     await expect(frame.contentFrame().getByText('First draft')).toBeVisible()

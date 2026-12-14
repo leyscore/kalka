@@ -15,11 +15,10 @@ import {
 import { askInAIPanel } from '@/app/ai/questions/ask'
 import { targetNodeIds, touchedNodeIds } from '@/app/automation/agents'
 import { attachCanvasKit, makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
-import { executeAtomicEditorTool } from '@/app/automation/execution/editor'
+import { executeAtomicEditorTool, runAgentMutation } from '@/app/automation/execution/editor'
 import { recordToolCompleted, type AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import { noteAgentEdit } from '@/app/document/versions/bursts'
 import type { EditorStore } from '@/app/editor/active-store'
-import { ensureGraphFonts } from '@/app/editor/fonts'
 import { useLibraryService } from '@/app/libraries'
 import { addsLayers, workedLayers, writtenLayers } from '@/app/presence/activity'
 import { frameHeldMessage, heldByOtherAgent } from '@/app/presence/claims'
@@ -99,14 +98,7 @@ export function createAITools(
     if (isAtomicTool(def)) {
       return executeAtomicEditorTool(store, figma, def, args, { label: 'AI' })
     }
-    return store.runMutationWithLayout(
-      () => def.execute(figma, args),
-      pageId,
-      async () => {
-        const pageNode = store.graph.getNode(pageId)
-        if (pageNode) await ensureGraphFonts(store.graph, pageNode.childIds, store.renderer)
-      }
-    )
+    return runAgentMutation(store, pageId, () => def.execute(figma, args))
   }
 
   /** Refuses an edit inside a frame another agent is building, naming that agent. */

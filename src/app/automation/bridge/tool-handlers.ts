@@ -33,9 +33,9 @@ import {
   AUTOMATION_UNDO_LABEL,
   automationUndoLabel,
   executeAtomicEditorTool,
+  runAgentMutation,
   executeWithDocumentUndo
 } from '@/app/automation/execution/editor'
-import { touchedTopLayers } from '@/app/automation/execution/touched'
 import {
   noteAgentLook,
   noteAgentPlan,
@@ -46,7 +46,6 @@ import {
   statusReminder
 } from '@/app/automation/review'
 import { noteAgentEdit } from '@/app/document/versions/bursts'
-import { ensureGraphFonts } from '@/app/editor/fonts'
 import { useLibraryService } from '@/app/libraries'
 import { addsLayers, workedLayers, writtenLayers } from '@/app/presence/activity'
 import { agentEditFromChange, holdAgentCreations } from '@/app/presence/edit-effect'
@@ -208,25 +207,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
       activity = { read: [], written: targets, worked: workedLayers(store.graph, null, targets) }
     } else if (def.mutates) {
       const pageId = writtenPageId(store.graph, toolArgs) ?? figma.currentPageId
-      const mutate = async () => {
-        const touched = touchedTopLayers(store.graph)
-        try {
-          return await store.runMutationWithLayout(
-            () => def.execute(figma, toolArgs),
-            pageId,
-            async () => {
-              // The fonts of what the call wrote; of the page when it changed no layer itself,
-              // as a variable's new value does.
-              const ids = touched.stop()
-              const pageNode = store.graph.getNode(pageId)
-              const written = ids.length > 0 ? ids : (pageNode?.childIds ?? [])
-              if (written.length > 0) await ensureGraphFonts(store.graph, written, store.renderer)
-            }
-          )
-        } finally {
-          touched.stop()
-        }
-      }
+      const mutate = () => runAgentMutation(store, pageId, () => def.execute(figma, toolArgs))
       // View tools (selection, viewport, pages) leave the document and its history alone.
       if (toolChangesDocument(def)) {
         // An agent's change keeps the page as it was, so it can be put back from its list.

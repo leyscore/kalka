@@ -17,13 +17,14 @@ function topLayerOf(graph: SceneGraph, id: string): string | null {
  * a rule, so what runs after the call reads those rather than every layer of the page: fonts
  * for one new screen on a page of a hundred thousand layers took as long as the page is big.
  */
-export function touchedTopLayers(graph: SceneGraph): { stop: () => string[] } {
+export function touchedTopLayers(graph: SceneGraph): { stop: () => string[]; dispose: () => void } {
   const ids = new Set<string>()
   const unobserve = graph.observeNodeChanges({
     created: (node) => ids.add(node.id),
     before: (node) => ids.add(node.id)
   })
   return {
+    dispose: unobserve,
     stop() {
       unobserve()
       const tops = new Set<string>()

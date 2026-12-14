@@ -9,7 +9,7 @@
 ### Changed
 
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
-- What an agent writes appears in under half a second after its edit lands, with a plain fade instead of a blur, and a new edit waits at most 300 ms behind the one before.
+- Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
 
 ### Fixed
 
