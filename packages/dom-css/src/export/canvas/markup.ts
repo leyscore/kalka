@@ -88,17 +88,30 @@ export function artboardAttributes(node: SceneNode, projected: DesignElement): M
   return attrs
 }
 
-/** HTML for what `buildNode` builds as DOM: the same elements, every attribute kept. */
-function markup(node: DesignNode, attrs: Map<string, string> | null, inSVG: boolean): string {
-  if (node.type === 'text') return escapeText(node.text)
-  const svg = inSVG || node.tagName === 'svg'
-  let open = `<${node.tagName}`
-  for (const [name, value] of attrs ?? elementAttributes(node)) {
-    open += ` ${name}="${escapeAttr(value)}"`
+/**
+ * HTML for what `buildNode` builds as DOM: the same elements, every attribute kept. Pieces go to
+ * one list joined once: joining each element's children copied an image embedded as a data URL
+ * again at every level above it.
+ */
+function markup(
+  node: DesignNode,
+  attrs: Map<string, string> | null,
+  inSVG: boolean,
+  out: string[]
+): void {
+  if (node.type === 'text') {
+    out.push(escapeText(node.text))
+    return
   }
-  if (!svg && VOID_ELEMENTS.has(node.tagName.toLowerCase())) return `${open}>`
-  const children = node.children.map((child) => markup(child, null, svg)).join('')
-  return `${open}>${children}</${node.tagName}>`
+  const svg = inSVG || node.tagName === 'svg'
+  out.push(`<${node.tagName}`)
+  for (const [name, value] of attrs ?? elementAttributes(node)) {
+    out.push(` ${name}="`, escapeAttr(value), '"')
+  }
+  out.push('>')
+  if (!svg && VOID_ELEMENTS.has(node.tagName.toLowerCase())) return
+  for (const child of node.children) markup(child, null, svg, out)
+  out.push(`</${node.tagName}>`)
 }
 
 /**
@@ -110,5 +123,7 @@ export function artboardMarkup(
   projected: DesignElement,
   attrs: Map<string, string> = artboardAttributes(node, projected)
 ): string {
-  return markup(projected, attrs, false)
+  const out: string[] = []
+  markup(projected, attrs, false, out)
+  return out.join('')
 }
