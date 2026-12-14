@@ -37,7 +37,10 @@ export type MCPRuntimeResult = { ok: true } | { ok: false; error: Error }
 export interface MCPRuntimeDependencies {
   connect: (getStore: () => EditorStore, authToken: string | null) => () => void
   canConnect: () => boolean
-  readHealth: (authToken?: string | null) => Promise<AutomationHealth | null>
+  readHealth: (
+    authToken?: string | null,
+    includeTools?: boolean
+  ) => Promise<AutomationHealth | null>
   setToolDescriptors: (tools: NonNullable<AutomationHealth['tools']>) => void
   spawn: () => Promise<AutomationServerHandle | null>
   /** Diagnostics for the most recent spawn/health attempt. */
@@ -91,6 +94,7 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
    * does; the others let go of it (`./window-target`).
    */
   let bridgeTarget = true
+  let requestedTools = false
   let lifecycle: Promise<void> = Promise.resolve()
 
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -111,8 +115,9 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
 
   async function refreshOperation(): Promise<MCPRuntimeResult> {
     state.checking = true
+    requestedTools = true
     try {
-      const health = await dependencies.readHealth(server?.authToken)
+      const health = await dependencies.readHealth(server?.authToken, requestedTools)
       if (health) {
         applyHealth(health)
         return { ok: true }
@@ -152,7 +157,7 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
     let thrown: Error | null = null
     try {
       server = await dependencies.spawn()
-      const health = await dependencies.readHealth(server?.authToken)
+      const health = await dependencies.readHealth(server?.authToken, requestedTools)
       if (health) {
         state.externallyManaged = server?.managed === false
         if (activeStore && bridgeTarget && dependencies.canConnect()) {

@@ -289,11 +289,13 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
 }
 
 export async function readAutomationHealth(
-  authToken: string | null = runtimeAutomationAuthToken
+  authToken: string | null = runtimeAutomationAuthToken,
+  includeTools = false
 ): Promise<AutomationHealth | null> {
   try {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined
-    const res = await fetch(`${DEV_AUTOMATION_HTTP_URL}/health`, {
+    const path = includeTools ? '/health' : '/health?tools=0'
+    const res = await fetch(`${DEV_AUTOMATION_HTTP_URL}${path}`, {
       headers,
       signal: AbortSignal.timeout(1000)
     })

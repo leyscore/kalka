@@ -124,6 +124,28 @@ function parseResult(result: { content: { type: string; text?: string }[] }): un
 // MCP tool + session tests
 // ---------------------------------------------------------------------------
 
+test('a lightweight status probe omits tools and leaves the full authorized catalog available', async () => {
+  if (isUnix) await mkdir(SOCKET_DIR, { recursive: true })
+  const server = await startServer({
+    httpPort: 0,
+    withTcp: true,
+    socketPath: testSocketPath(),
+    authToken: TEST_AUTH_TOKEN
+  })
+  try {
+    const url = `http://127.0.0.1:${server.httpPort}/health`
+    const headers = { Authorization: `Bearer ${TEST_AUTH_TOKEN}` }
+    const brief = await readHealth(await fetch(url + '?tools=0', { headers }))
+    expect(brief.status).toBe('no_app')
+    expect(brief.tools).toBeUndefined()
+    const full = await readHealth(await fetch(url, { headers }))
+    expect(full.tools?.length).toBeGreaterThan(0)
+    expect((await readHealth(await fetch(url))).tools).toBeUndefined()
+  } finally {
+    await server.close()
+  }
+})
+
 test('MCP exposure exclusions apply to both descriptors and registered tools', async () => {
   const def = getMCPToolDefinitions().find((tool) => tool.name === 'get_page_tree')
   if (!def) throw new Error('Missing tool fixture')

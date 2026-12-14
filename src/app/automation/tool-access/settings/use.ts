@@ -1,8 +1,9 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { configurableAITools } from '@/app/ai/tools/catalog'
 import { aiToolOverrides, disabledAITools } from '@/app/ai/tools/preferences'
 import { configurableMCPTools, disabledMCPTools } from '@/app/automation/mcp/preferences'
+import { ensureMCPRuntime, refreshMCPRuntime } from '@/app/automation/mcp/runtime'
 import { openSettings } from '@/app/settings/open'
 
 import type { ToolAccessTarget } from '../types'
@@ -15,6 +16,13 @@ export function openToolAccessSettings(value: ToolAccessTarget) {
 }
 
 export function useToolAccessSettings() {
+  watch(
+    target,
+    (value) => {
+      if (value === 'mcp') void ensureMCPRuntime().then(() => refreshMCPRuntime())
+    },
+    { immediate: true }
+  )
   const tools = computed(() =>
     target.value === 'ai' ? configurableAITools : configurableMCPTools.value
   )
