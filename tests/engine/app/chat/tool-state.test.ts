@@ -75,3 +75,22 @@ describe('toolCallState', () => {
     ).toBe('error')
   })
 })
+
+describe('ACP results in a group of tools', () => {
+  const stateOf = (output: unknown) =>
+    classifyToolState({ toolName: 'Kalka: write_html', state: 'output-available', output })
+
+  test('an empty error field does not turn a successful call red', () => {
+    const result = { content: [], structuredContent: { id: '1:2' } }
+    for (const error of [null, undefined, false, '', '  ']) {
+      expect(stateOf({ result, error })).toBe('done')
+    }
+  })
+
+  test('keeps transport errors and tool failures with a successful transport visible', () => {
+    expect(stateOf({ result: null, error: { message: 'Disconnected' } })).toBe('error')
+    expect(stateOf({ result: { isError: true, content: [] }, error: null })).toBe('error')
+    expect(stateOf({ isError: true })).toBe('error')
+    expect(classifyToolState({ toolName: 'write_html', state: 'output-denied' })).toBe('error')
+  })
+})

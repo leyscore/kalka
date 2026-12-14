@@ -225,3 +225,40 @@ describe('formatConnectionError', () => {
     expect(msg).toBe('Failed to authenticate: OAuth session expired and could not be refreshed')
   })
 })
+
+test('a failed call explains a raw error when the agent sends no text', () => {
+  const mapper = createUpdateMapper('p')
+  expect(
+    mapper.map({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'tc',
+      status: 'failed',
+      rawOutput: { result: null, error: { message: 'Layer not found' } }
+    })
+  ).toEqual([
+    {
+      type: 'tool-output-error',
+      toolCallId: 'tc',
+      errorText: 'Layer not found',
+      providerExecuted: true
+    }
+  ])
+})
+
+test('an agent may finish a call in the initial event', () => {
+  const output = { result: { content: [] }, error: null }
+  const chunks = createUpdateMapper('p').map({
+    sessionUpdate: 'tool_call',
+    title: 'read',
+    toolCallId: 'tc',
+    status: 'completed',
+    rawInput: {},
+    rawOutput: output
+  })
+  expect(chunks.map((chunk) => chunk.type)).toEqual([
+    'tool-input-start',
+    'tool-input-available',
+    'tool-output-available'
+  ])
+  expect(chunks.at(-1)).toMatchObject({ output })
+})

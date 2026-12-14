@@ -3,6 +3,8 @@ import type { UIMessageChunk } from 'ai'
 
 import type { JSONObject } from '@kalka/scene-graph/primitives'
 
+import { failureDetail } from '@/app/ai/chat/tool-calls/output'
+
 type Segment = { kind: 'text' | 'reasoning'; id: string }
 
 export interface UpdateMapper {
@@ -46,6 +48,30 @@ export function createUpdateMapper(prefix: string): UpdateMapper {
     return chunks
   }
 
+  function outcome(
+    update: Extract<SessionUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>
+  ): UIMessageChunk[] {
+    const { status, toolCallId, rawOutput } = update
+    if (status !== 'completed' && status !== 'failed') return []
+    const text = textFromContent(update.content ?? undefined)
+    if (status === 'failed') {
+      const errorText = text?.trim() || failureDetail(rawOutput) || 'Tool call failed'
+      return [
+        ...close(),
+        { type: 'tool-output-error', toolCallId, errorText, providerExecuted: true }
+      ]
+    }
+    return [
+      ...close(),
+      {
+        type: 'tool-output-available',
+        toolCallId,
+        output: rawOutput ?? text,
+        providerExecuted: true
+      }
+    ]
+  }
+
   function map(update: SessionUpdate): UIMessageChunk[] {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk': {
@@ -84,33 +110,10 @@ export function createUpdateMapper(prefix: string): UpdateMapper {
             title: update.title
           })
         }
-        return chunks
+        return [...chunks, ...outcome(update)]
       }
-      case 'tool_call_update': {
-        if (update.status === 'completed') {
-          return [
-            ...close(),
-            {
-              type: 'tool-output-available',
-              toolCallId: update.toolCallId,
-              output: update.rawOutput ?? textFromContent(update.content ?? undefined),
-              providerExecuted: true
-            }
-          ]
-        }
-        if (update.status === 'failed') {
-          return [
-            ...close(),
-            {
-              type: 'tool-output-error',
-              toolCallId: update.toolCallId,
-              errorText: textFromContent(update.content ?? undefined) ?? 'Tool call failed',
-              providerExecuted: true
-            }
-          ]
-        }
-        return []
-      }
+      case 'tool_call_update':
+        return outcome(update)
       default:
         return []
     }
