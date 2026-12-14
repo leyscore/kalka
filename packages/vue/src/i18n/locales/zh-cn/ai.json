@@ -231,7 +231,7 @@
   "agentWaiting": "等待你的回复",
   "agentReady": "就绪",
   "agentNotConnected": "未连接",
-  "agentsWorking": "{count} 个智能体正在工作",
+  "otherAgentsWorking": "另有 {count} 个智能体正在工作",
   "aboutLabel": "关于",
   "aboutWholePage": "{page}，整个页面",
   "pointOnCanvas": "在画布上指定",

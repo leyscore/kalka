@@ -8,7 +8,7 @@ import type { AgentWorkMark } from '@kalka/vue'
 import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { localAgentColor, presenceOf, type AgentHandle } from './registry'
+import { ownAgentColor, peerAgentColor, presenceOf, type AgentHandle } from './registry'
 import { MAX_WORKING } from './schema'
 import type { AgentKind, AgentPresence } from './types'
 
@@ -285,21 +285,21 @@ export function workingMarks(store: EditorStore, pageId: string): readonly Agent
   ]
   const cached = activity.marks
   if (cached?.key.every((value, index) => Object.is(value, key[index]))) return cached.value
-  const own = localAgentColor(store)
   const marks: AgentWorkMark[] = []
   const add = (agent: AgentPresence, color: AgentWorkMark['color']) => {
     const working = agent.working ?? []
     // Where an agent at work builds now: the newest layer it holds, which carries its loader.
     const current = agent.status === 'idle' ? undefined : working.at(-1)
     for (const nodeId of working) {
-      // The mark reads what the agent says it is doing, from set_status, after its name.
-      const name = agent.note ? `${agent.name}: ${agent.note}` : agent.name
       if (pageOf(store.graph, nodeId) !== pageId) continue
-      marks.push(nodeId === current ? { nodeId, name, color, busy: true } : { nodeId, name, color })
+      // Its name alone: what it is doing reads in the chat, so several agents stay legible.
+      const mark: AgentWorkMark = { nodeId, agentId: agent.id, name: agent.name, color }
+      marks.push(nodeId === current ? { ...mark, busy: true } : mark)
     }
   }
-  for (const agent of presence.agents.value) add(agent, own)
-  for (const peer of presence.peers.value) for (const agent of peer.agents) add(agent, peer.color)
+  for (const agent of presence.agents.value) add(agent, ownAgentColor(store, agent))
+  for (const peer of presence.peers.value)
+    for (const agent of peer.agents) add(agent, peerAgentColor(peer, agent))
   activity.marks = { key, value: marks }
   return marks
 }

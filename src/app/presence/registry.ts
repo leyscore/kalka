@@ -10,6 +10,7 @@ import { trackAgentTask } from '@/app/presence/tasks'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { pickCallsign } from './callsigns'
+import { pickAgentColor } from './colors'
 import {
   canAnimate,
   glideViewTo,
@@ -87,6 +88,35 @@ export function localAgentColor(store: EditorStore): Color {
   return presenceOf(store).ownerColor.value ?? SOLO_AGENT_COLOR
 }
 
+/** The color one of our agents shows in: its own when it has one, else ours. */
+export function ownAgentColor(store: EditorStore, agent: Pick<AgentPresence, 'color'>): Color {
+  return agent.color ?? localAgentColor(store)
+}
+
+/** The color of our agent called `name`, or ours while none goes by it, as the chat shows it. */
+export function namedAgentColor(store: EditorStore, name: string): Color {
+  const agent = presenceOf(store).agents.value.find((entry) => entry.name === name)
+  return agent ? ownAgentColor(store, agent) : localAgentColor(store)
+}
+
+/** The color a person's agent shows in: its own when it has one, else its owner's. */
+export function peerAgentColor(peer: RemotePeer, agent: Pick<AgentPresence, 'color'>): Color {
+  return agent.color ?? peer.color
+}
+
+/** Every color on show in the document: ours, people's, and every agent's. */
+function colorsInUse(store: EditorStore): Color[] {
+  const { agents, peers } = presenceOf(store)
+  return [
+    localAgentColor(store),
+    ...agents.value.map((agent) => ownAgentColor(store, agent)),
+    ...peers.value.flatMap((peer) => [
+      peer.color,
+      ...peer.agents.map((agent) => peerAgentColor(peer, agent))
+    ])
+  ]
+}
+
 /** Someone working on a page, as page lists show them. */
 export interface PagePresenceEntry {
   /** Stable per person or agent; names can repeat, such as two people named Anonymous. */
@@ -123,7 +153,7 @@ export function presenceByPage(store: EditorStore): Map<string, PagePresenceEntr
         id: `agent:${agent.id}`,
         kind: 'agent',
         name: agent.name,
-        color: peer.color
+        color: peerAgentColor(peer, agent)
       })
   }
   for (const agent of agents.value) {
@@ -131,7 +161,7 @@ export function presenceByPage(store: EditorStore): Map<string, PagePresenceEntr
       id: `agent:${agent.id}`,
       kind: 'agent',
       name: agent.name,
-      color: localAgentColor(store)
+      color: ownAgentColor(store, agent)
     })
   }
   return byPage
@@ -146,7 +176,8 @@ function agentCursor(agent: AgentPresence, color: Color, pageId: string): Tracke
     {
       id: `agent:${agent.id}`,
       kind: 'agent',
-      name: agent.note ? `${agent.name}: ${agent.note}` : agent.name,
+      // Its name alone: what it is doing reads in the chat, not over the canvas.
+      name: agent.name,
       color,
       x,
       y,
@@ -174,9 +205,9 @@ export function refreshCursors(store: EditorStore): void {
             }
           ]
         : []),
-      ...peer.agents.flatMap((agent) => agentCursor(agent, peer.color, pageId))
+      ...peer.agents.flatMap((agent) => agentCursor(agent, peerAgentColor(peer, agent), pageId))
     ]),
-    ...agents.value.flatMap((agent) => agentCursor(agent, localAgentColor(store), pageId))
+    ...agents.value.flatMap((agent) => agentCursor(agent, ownAgentColor(store, agent), pageId))
   ])
   autoFollow(store)
   keepFollowing(store)
@@ -357,7 +388,7 @@ export interface FollowedLabel {
 }
 
 export function followedLabel(store: EditorStore): FollowedLabel | null {
-  const { agents, peers, ownerColor, following, autoFollowed } = presenceOf(store)
+  const { agents, peers, following, autoFollowed } = presenceOf(store)
   const target = following.value
   if (!target) return null
   if (target.kind === 'person') {
@@ -366,11 +397,17 @@ export function followedLabel(store: EditorStore): FollowedLabel | null {
   }
   const auto = autoFollowed === target.agentId
   const own = agents.value.find((agent) => agent.id === target.agentId)
-  if (own)
-    return { kind: 'agent', name: own.name, color: ownerColor.value ?? SOLO_AGENT_COLOR, auto }
+  if (own) return { kind: 'agent', name: own.name, color: ownAgentColor(store, own), auto }
   for (const peer of peers.value) {
     const agent = peer.agents.find((entry) => entry.id === target.agentId)
-    if (agent) return { kind: 'agent', name: agent.name, owner: peer.name, color: peer.color, auto }
+    if (agent)
+      return {
+        kind: 'agent',
+        name: agent.name,
+        owner: peer.name,
+        color: peerAgentColor(peer, agent),
+        auto
+      }
   }
   return null
 }
@@ -450,7 +487,9 @@ export function addAgent(
     name: name?.trim().slice(0, MAX_NAME_LENGTH) || pickCallsign(taken),
     kind,
     model,
-    status: 'idle'
+    status: 'idle',
+    // The first agent shows in its owner's color; the next ones each take their own.
+    ...(presence.agents.value.length > 0 && { color: pickAgentColor(colorsInUse(store)) })
   }
   presence.agents.value = [...presence.agents.value, agent]
   const current = () => presence.agents.value.find((entry) => entry.id === agent.id)

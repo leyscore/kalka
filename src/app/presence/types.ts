@@ -1,5 +1,5 @@
 import type { PlannedSection } from '@kalka/core/figma-api'
-import type { Rect } from '@kalka/scene-graph/primitives'
+import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
 export const AGENT_KINDS = ['chat', 'acp', 'harness', 'mcp'] as const
 export type AgentKind = (typeof AGENT_KINDS)[number]
@@ -34,6 +34,11 @@ export interface AgentPresence {
   name: string
   kind: AgentKind
   model?: string
+  /**
+   * Its own color when its owner runs more than one agent at once; absent, it shows in its
+   * owner's color.
+   */
+  color?: Color
   status: AgentStatus
   /**
    * What the agent says it is doing now, such as "Composing the hero", from `set_status`; shown

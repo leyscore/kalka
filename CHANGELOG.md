@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
+
 ### Fixed
 
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.

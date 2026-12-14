@@ -49,7 +49,7 @@ export const aiMessageDefaults = {
   agentWaiting: 'Waiting for you',
   agentReady: 'Ready',
   agentNotConnected: 'Not connected',
-  agentsWorking: params('{count} agents working'),
+  otherAgentsWorking: params('{count} more agents at work'),
   aboutLabel: 'About',
   aboutWholePage: params('{page}, whole page'),
   pointOnCanvas: 'Point on canvas',
