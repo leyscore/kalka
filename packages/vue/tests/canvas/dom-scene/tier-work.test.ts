@@ -4,6 +4,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import {
   ArtboardTierWork,
+  HOLD_RETRY_MS,
   REST_MS,
   RERASTER_ZOOM,
   needsReraster,
@@ -58,7 +59,12 @@ describe('artboard idle work', () => {
         redraws++
         tiers.apply()
       },
-      () => transforming
+      {
+        get transforming() {
+          return transforming
+        },
+        editingTextId: null
+      }
     )
     tiers.apply()
     idle.shift()?.()
@@ -69,6 +75,33 @@ describe('artboard idle work', () => {
     transforming = false
     idle.shift()?.()
     await Bun.sleep(0)
+    expect(work.captures).toBe(1)
+    tiers.destroy()
+  })
+})
+
+describe('artboard pictures during a text edit', () => {
+  test('wait for the edit to end, then are taken without another redraw', async () => {
+    const { work, projector: p } = projector()
+    let typing = true
+    const tiers = new ArtboardTierWork(
+      p,
+      () => new SceneGraph(),
+      () => tiers.apply(),
+      {
+        transforming: false,
+        get editingTextId() {
+          return typing ? 'text' : null
+        }
+      }
+    )
+    tiers.apply()
+    idle.shift()?.()
+    await Bun.sleep(HOLD_RETRY_MS + 50)
+    expect(work.captures).toBe(0)
+
+    typing = false
+    await Bun.sleep(HOLD_RETRY_MS + 50)
     expect(work.captures).toBe(1)
     tiers.destroy()
   })

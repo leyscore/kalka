@@ -29,6 +29,7 @@
 - Agents design a page in a few large steps: they write it in one or two calls, ask only what the request leaves open, and check it once it is written instead of after each section, so a page takes far fewer round trips.
 - The desktop app is smaller: it ships only the Chromium languages Kalka is translated into, only the code grammars the chat highlights, and on the Mac no longer carries the software GPU fallback.
 - The desktop app keeps the code it compiled, so launches after the first parse less.
+- In the desktop app, typing in a text layer no longer captures the artboard's preview again at every key: it is taken once the edit ends. Typing in an artboard of 1,500 layers drops no frames instead of one in thirteen, and lays out only the text being typed (Mac mini M4).
 
 ## 0.2.0-rc.4 — 2026-12-11
 
