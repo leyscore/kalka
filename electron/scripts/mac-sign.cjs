@@ -39,7 +39,7 @@ exports.default = async function macSign(context) {
   if (hasAppleCertificate()) {
     // electron-builder only warns when it skips notarization, and an unnotarized Developer ID
     // copy is still blocked by Gatekeeper once downloaded. An unpacked `--dir` build stays here.
-    const installers = context.targets.some((target) => target.name !== 'dir')
+    const installers = (context.targets ?? []).some((target) => target.name !== 'dir')
     if (installers && !hasNotarizationCredentials() && !process.env.KALKA_SKIP_NOTARIZE) {
       throw new Error(
         'Signing with Developer ID but no notarization credentials: set APPLE_KEYCHAIN_PROFILE ' +
