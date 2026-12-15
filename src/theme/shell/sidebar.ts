@@ -1,5 +1,8 @@
 import { tv } from 'tailwind-variants'
 
+export const shellPhoneButton =
+  'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-surface transition-colors outline-none hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-panel-focus'
+
 /**
  * The app's shell: a neutral ground behind everything, a frosted sidebar on the left with the
  * workspace, its places and the account, and the page itself beside it. The same frame holds Home,
@@ -15,8 +18,7 @@ export const shellFrame = tv({
     main: 'relative flex min-h-0 min-w-0 flex-1 flex-col',
     phoneBar:
       'flex shrink-0 items-center gap-2 px-[max(0.75rem,env(safe-area-inset-left))] pt-3 text-surface md:hidden',
-    phoneMenu:
-      'flex size-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-surface transition-colors outline-none hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-panel-focus',
+    phoneMenu: shellPhoneButton,
     titleBar: 'hidden'
   },
   variants: {

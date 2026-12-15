@@ -1,5 +1,7 @@
 import { tv } from 'tailwind-variants'
 
+import { shellPhoneButton } from '../shell/sidebar'
+
 /**
  * Settings in the app's shell: the section on a frosted panel beside the sidebar, its name and a
  * sentence about it over a column centered in the panel, and on a phone the name beside the menu
@@ -18,8 +20,7 @@ export const settingsShell = tv({
     heading:
       'm-0 font-display text-2xl font-semibold tracking-[-0.03em] text-surface max-md:sr-only',
     description: 'm-0 mt-1 text-[13px] leading-relaxed text-muted',
-    phoneTitle: 'min-w-0 flex-1 truncate font-display text-lg font-semibold text-white',
-    phoneClose:
-      'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/30 bg-white/12 text-white transition-colors outline-none hover:bg-white/22 focus-visible:ring-2 focus-visible:ring-white/70'
+    phoneTitle: 'min-w-0 flex-1 truncate font-display text-lg font-semibold',
+    phoneClose: shellPhoneButton
   }
 })
