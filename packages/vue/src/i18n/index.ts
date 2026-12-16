@@ -33,6 +33,7 @@ export {
   useUpdateMessages,
   useVariableMessages,
   useVariableTypeMessages,
+  useVersionsMessages,
   useWelcomeMessages
 } from '#vue/i18n/useI18n'
 export { i18n } from '#vue/i18n/create'

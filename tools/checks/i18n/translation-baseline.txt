@@ -124,6 +124,9 @@ de:variableTypes.text
 de:variables.autoMode
 de:variables.name
 de:variables.stylesheet
+de:versions.lookMinimal
+de:versions.stateName
+de:versions.versionName
 de:welcome.designApps
 de:welcome.designWebsites
 de:welcome.jobDesigner
@@ -198,6 +201,8 @@ es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
 es:variables.unitAuto
+es:versions.stateError
+es:versions.stateName
 es:welcome.designApps
 es:welcome.jobMarketing
 es:welcome.jobProduct
@@ -355,6 +360,10 @@ fr:variables.description
 fr:variables.mode
 fr:variables.modes
 fr:variables.unitAuto
+fr:versions.count
+fr:versions.countOne
+fr:versions.stateName
+fr:versions.versionName
 fr:welcome.designSystems
 fr:welcome.jobDesigner
 fr:welcome.jobMarketing
@@ -445,6 +454,8 @@ it:storage.providerBackblaze
 it:storage.providerR2
 it:variables.autoMode
 it:variables.unitAuto
+it:versions.lookMix
+it:versions.stateName
 it:welcome.jobDesigner
 it:welcome.jobMarketing
 it:welcome.jobProduct
@@ -551,6 +562,7 @@ pl:storage.providerR2
 pl:storage.region
 pl:variables.autoMode
 pl:variables.unitAuto
+pl:versions.stateName
 pl:welcome.jobMarketing
 pl:welcome.jobProduct
 pl:welcome.jobStudent
@@ -587,6 +599,7 @@ ru:settings.mcp
 ru:storage.providerAmazonS3
 ru:storage.providerBackblaze
 ru:storage.providerR2
+ru:versions.stateName
 ru:welcome.sourceGithub
 ru:welcome.sourceLinkedin
 ru:welcome.sourceProducthunt

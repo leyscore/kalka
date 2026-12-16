@@ -32,6 +32,7 @@ import tools from './tools.json'
 import updates from './updates.json'
 import variableTypes from './variable-types.json'
 import variables from './variables.json'
+import versions from './versions.json'
 import welcome from './welcome.json'
 
 export default {
@@ -66,6 +67,7 @@ export default {
   tools,
   updates,
   variables,
+  versions,
   variableTypes,
   welcome
 } satisfies ComponentsJSON

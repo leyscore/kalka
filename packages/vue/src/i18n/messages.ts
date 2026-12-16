@@ -36,6 +36,7 @@ import {
   variableTypeMessages
 } from '#vue/i18n/messages/variable-types'
 import { variablesMessageDefaults, variablesMessages } from '#vue/i18n/messages/variables'
+import { versionsMessageDefaults, versionsMessages } from '#vue/i18n/messages/versions'
 import { welcomeMessageDefaults, welcomeMessages } from '#vue/i18n/messages/welcome'
 
 export {
@@ -71,7 +72,8 @@ export {
   toolMessages,
   updatesMessages,
   variablesMessages,
-  variableTypeMessages
+  variableTypeMessages,
+  versionsMessages
 }
 
 export const messageDefaults = {
@@ -107,5 +109,6 @@ export const messageDefaults = {
   updates: updatesMessageDefaults,
   variables: variablesMessageDefaults,
   variableTypes: variableTypeMessageDefaults,
+  versions: versionsMessageDefaults,
   welcome: welcomeMessageDefaults
 } as const

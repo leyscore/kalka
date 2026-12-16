@@ -21,10 +21,13 @@ const MAX_SUGGESTIONS = 8
 const {
   status,
   disabled = false,
-  catalog
+  catalog,
+  placeholder
 } = defineProps<{
   status: ChatStatus
   disabled?: boolean
+  /** What the empty field says, when it asks for something other than a change. */
+  placeholder?: string
   /** The skills offered after a slash and the documents offered after an at sign. */
   catalog?: InstructionCatalog
 }>()
@@ -168,7 +171,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
             ref="textarea"
             v-model="input"
             data-test-id="chat-input"
-            :placeholder="ai.describeChange"
+            :placeholder="placeholder ?? ai.describeChange"
             :disabled="isStreaming"
             rows="2"
             :aria-label="ai.describeChange"
