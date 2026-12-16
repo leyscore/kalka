@@ -10,7 +10,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { agentHasWritten, agentIsBuilding, agentRootOnPage } from '@/app/presence/activity'
 import { flyToPlace } from '@/app/presence/fly-to-work'
 import { planGhosts, planHeight, type PlanGhost, type PlanProgress } from '@/app/presence/plan'
-import { localAgentColor, presenceOf } from '@/app/presence/registry'
+import { ownAgentColor, presenceOf } from '@/app/presence/registry'
 import type { AgentPresence } from '@/app/presence/types'
 import AgentCreature from '@/components/chat/AgentCreature.vue'
 import { agentGhostTheme } from '@/theme/presence/ghost'
@@ -131,16 +131,21 @@ const SKELETON_BARS = ['w-[46%]', 'w-[82%]', 'w-[64%]', 'w-[28%]']
 
 /** Each agent's cursor, on the section it draws now. */
 const cursors = computed(() => {
-  const color = colorToCSS(localAgentColor(store))
   return sections.value
     .filter((section) => section.state === 'next')
-    .map((section) => ({
-      id: section.agentId,
-      name: generating.value.find((agent) => agent.id === section.agentId)?.name ?? '',
-      color,
-      x: section.x + section.width * 0.42,
-      y: section.y + section.height * 0.56
-    }))
+    .flatMap((section) => {
+      const agent = generating.value.find((entry) => entry.id === section.agentId)
+      if (!agent) return []
+      return [
+        {
+          id: section.agentId,
+          name: agent.name,
+          color: colorToCSS(ownAgentColor(store, agent)),
+          x: section.x + section.width * 0.42,
+          y: section.y + section.height * 0.56
+        }
+      ]
+    })
 })
 
 /** The name over a page that is only outlines so far. */

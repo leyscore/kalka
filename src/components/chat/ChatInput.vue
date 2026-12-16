@@ -12,7 +12,7 @@ import { useAIChat } from '@/app/ai/chat/use'
 import { runAgentName } from '@/app/ai/tools/run'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
-import { localAgentColor } from '@/app/presence/registry'
+import { namedAgentColor } from '@/app/presence/registry'
 import { openSettings } from '@/app/settings/open'
 import ChatNodePreview from '@/components/chat/ChatNodePreview.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
@@ -122,7 +122,7 @@ const isAgentProvider = computed(
 const pageName = computed(() => editor.graph.getNode(editor.state.currentPageId)?.name ?? '')
 // The creature the sky shows for this conversation, so the agent looks the same in both places.
 const creatureSeed = computed(() => runAgentName(store) ?? ai.value.designAgent)
-const creatureColor = computed(() => colorToCSS(localAgentColor(store)))
+const creatureColor = computed(() => colorToCSS(namedAgentColor(store, creatureSeed.value)))
 const ui = chatComposerTheme()
 </script>
 

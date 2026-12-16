@@ -231,7 +231,7 @@
   "agentWaiting": "Te espera",
   "agentReady": "Listo",
   "agentNotConnected": "Sin conectar",
-  "agentsWorking": "{count} agentes trabajando",
+  "otherAgentsWorking": "{count} agentes más trabajando",
   "aboutLabel": "Sobre",
   "aboutWholePage": "{page}, página entera",
   "pointOnCanvas": "Señalar en el lienzo",

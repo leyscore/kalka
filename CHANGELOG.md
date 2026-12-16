@@ -5,6 +5,8 @@
 ### Changed
 
 - The Mac app is signed with Pixelers' Apple Developer ID and notarized by Apple, so it opens with a double-click, without a trip to Privacy & Security. Copies of 0.2.0-rc.4 and earlier cannot update themselves to it and need to download it once from kalka.design; from then on releases update in place.
+- Home and Settings drop the night sky for the editor's neutral grey in both themes, Home's text reads in the light theme, and switched-on buttons such as Follow agents show a grey background instead of a blue border.
+- Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
 ### Added
 
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
@@ -21,6 +23,11 @@
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+- Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+
+### Performance
+
+- Codex and Claude Code in the AI chat run Kalka's own tools without asking before each change to the design: with Codex's Auto-review on, that review took about a third of the time a page took. Every change stays in Kalka's undo history.
 
 ### Performance
 

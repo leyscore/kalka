@@ -21,7 +21,7 @@ import {
   WORKING_RELEASE_MS,
   keepWorking
 } from '@/app/presence/activity'
-import { addAgent, presenceOf, setPeers } from '@/app/presence/registry'
+import { addAgent, localAgentColor, presenceOf, setPeers } from '@/app/presence/registry'
 import { MAX_WORKING, parsePeer } from '@/app/presence/schema'
 
 let store: EditorStore
@@ -260,9 +260,9 @@ describe('the marks the canvas draws', () => {
     setPeers(store, peer ? [peer] : [])
     const marks = workingMarks(store, pageId())
     expect(marks).toEqual([
-      { nodeId: hero.frame.id, name: fern.name, color: expect.any(Object) },
+      { nodeId: hero.frame.id, agentId: fern.id, name: fern.name, color: expect.any(Object) },
       // An agent at work carries a loader where it builds now; a resting one does not.
-      { nodeId: footer.frame.id, name: 'Moss', color, busy: true }
+      { nodeId: footer.frame.id, agentId: 'peer-agent', name: 'Moss', color, busy: true }
     ])
     // The same list while nothing changed, so the overlay does not redraw for it.
     expect(workingMarks(store, pageId())).toBe(marks)
@@ -276,5 +276,34 @@ describe('the marks the canvas draws', () => {
       agents: [{ id: 'a', name: 'Moss', kind: 'chat', status: 'editing', working: tooMany }]
     })
     expect(peer?.agents[0]?.working).toBeUndefined()
+  })
+
+  test('a second agent of ours, and a peer agent with its own color, show in that color', () => {
+    const fern = addAgent(store, 'mcp')
+    const reed = addAgent(store, 'chat')
+    const hero = section('Hero')
+    const footer = section('Footer')
+    const about = section('About')
+    markWorking(store, fern, [hero.frame.id])
+    markWorking(store, reed, [footer.frame.id])
+    const own = { r: 0.84, g: 0.2, b: 0.45, a: 1 }
+    const peer = parsePeer(3, {
+      user: { name: 'Ana', color: { r: 0, g: 0.5, b: 1, a: 1 } },
+      agents: [
+        {
+          id: 'moss',
+          name: 'Moss',
+          kind: 'chat',
+          status: 'idle',
+          color: own,
+          working: [about.frame.id]
+        }
+      ]
+    })
+    setPeers(store, peer ? [peer] : [])
+    const [fernMark, reedMark, mossMark] = workingMarks(store, pageId())
+    expect(fernMark?.color).toEqual(localAgentColor(store))
+    expect(reedMark?.color).not.toEqual(fernMark?.color)
+    expect(mossMark?.color).toEqual(own)
   })
 })

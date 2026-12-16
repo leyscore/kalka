@@ -27,7 +27,12 @@ function setup() {
   return { graph, hero, dot, context }
 }
 
-const mark = (nodeId: string, name = 'Fern'): AgentWorkMark => ({ nodeId, name, color })
+const mark = (nodeId: string, name = 'Fern'): AgentWorkMark => ({
+  nodeId,
+  agentId: name.toLowerCase(),
+  name,
+  color
+})
 
 describe('layers agents are building', () => {
   test('get a dashed outline and a tag with the agent name above their top-right corner', () => {
@@ -82,5 +87,20 @@ describe('layers agents are building', () => {
     const { dot, context } = setup()
     const shapes = agentWorkLayer(context, [{ ...mark(dot.id), busy: true }])
     expect(shapes.some((shape) => shape.type === 'text')).toBe(true)
+  })
+
+  test('each agent is named once, where it works now or on its first large layer', () => {
+    const { graph, hero, dot, context } = setup()
+    const pageId = graph.getPages()[0].id
+    const side = graph.createNode('FRAME', pageId, { x: 10, y: 300, width: 200, height: 100 })
+    const names = (marks: AgentWorkMark[]) =>
+      agentWorkLayer(context, marks).flatMap((shape) => (shape.type === 'text' ? [shape.text] : []))
+    // Fern holds two large layers and is named once; Moss holds only a dot too small to name.
+    expect(names([mark(hero.id), mark(side.id), mark(dot.id, 'Moss')])).toEqual(['Fern'])
+    // At work, Fern is named on the dot it works in now, not on its large layer.
+    expect(names([mark(hero.id), { ...mark(dot.id), busy: true }, mark(side.id, 'Moss')])).toEqual([
+      'Fern',
+      'Moss'
+    ])
   })
 })
