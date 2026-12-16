@@ -463,6 +463,83 @@
     range.style.setProperty('--origin', `${origin}%`)
   }
 
+  function isRange(control) {
+    return !control.type || control.type === 'range'
+  }
+
+  /** After a change by hand: no preset is chosen any more, and the change can be sent. */
+  function markChanged(row) {
+    state.preset = null
+    row.dataset.changed = 'true'
+    ui.side.querySelectorAll('.cl-preset').forEach((button) => button.setAttribute('aria-pressed', 'false'))
+    ui.side.querySelectorAll('.cl-side-foot button').forEach((button) => { button.disabled = false })
+    applyTuning()
+  }
+
+  function controlRow(control, output, ...content) {
+    return el('div', { class: 'cl-control', 'data-type': control.type || 'range', 'data-changed': String(control.id in state.tuning) },
+      el('div', { class: 'cl-control-head' }, el('span', { class: 'cl-control-label' }, control.label), output), ...content)
+  }
+
+  function rangeRow(control) {
+    const value = state.tuning[control.id] ?? control.value
+    const output = el('span', { class: 'cl-control-value' }, formatValue(control, value))
+    const range = el('input', { class: `cl-range${control.track === 'hue' ? ' is-hue' : ''}`, type: 'range', min: String(control.min), max: String(control.max), step: String(control.step || 'any'), value: String(value), 'aria-label': control.label })
+    const row = controlRow(control, output, range)
+    paintRange(range, control, value)
+    range.addEventListener('input', () => {
+      const next = Number(range.value)
+      state.tuning[control.id] = next
+      output.textContent = formatValue(control, next)
+      paintRange(range, control, next)
+      markChanged(row)
+    })
+    // Double-click puts one slider back to the design's own value.
+    range.addEventListener('dblclick', () => {
+      delete state.tuning[control.id]
+      renderPanel()
+      applyTuning()
+    })
+    return row
+  }
+
+  /** Swatches, a switch or a list of choices: one option at a time. */
+  function optionRow(control) {
+    const chosen = state.tuning[control.id] ?? control.value
+    const option = control.options.find((candidate) => candidate.id === chosen) || control.options[0]
+    const output = el('span', { class: 'cl-control-value' }, option.label)
+    let row
+    const choose = (id) => {
+      state.tuning[control.id] = id
+      if (id === control.value) delete state.tuning[control.id]
+      const next = control.options.find((candidate) => candidate.id === id)
+      output.textContent = next ? next.label : ''
+      row.querySelectorAll('[aria-pressed], [role="switch"]').forEach((button) => {
+        if (button.getAttribute('role') === 'switch') button.setAttribute('aria-checked', String(id === control.options[1].id))
+        else button.setAttribute('aria-pressed', String(button.dataset.option === id))
+      })
+      markChanged(row)
+      if (!(control.id in state.tuning)) row.dataset.changed = 'false'
+    }
+    if (control.type === 'toggle') {
+      const [off, on] = control.options
+      const toggle = el('button', { class: 'cl-switch', role: 'switch', 'aria-checked': String(chosen === on.id), 'aria-label': control.label, onclick: () => choose(toggle.getAttribute('aria-checked') === 'true' ? off.id : on.id) }, el('span', { class: 'cl-switch-thumb' }))
+      row = el('div', { class: 'cl-control is-inline', 'data-type': 'toggle', 'data-changed': String(control.id in state.tuning) },
+        el('span', { class: 'cl-control-label' }, control.label), el('span', { class: 'cl-inline-end' }, output, toggle))
+      return row
+    }
+    if (control.type === 'swatches') {
+      const swatches = el('div', { class: 'cl-swatches', role: 'group', 'aria-label': control.label }, control.options.map((candidate) =>
+        el('button', { class: 'cl-swatch', 'data-option': candidate.id, 'aria-pressed': String(candidate.id === option.id), 'aria-label': candidate.label, title: candidate.label, style: `--swatch:${candidate.color || '#888'}`, onclick: () => choose(candidate.id) })))
+      row = controlRow(control, output, swatches)
+      return row
+    }
+    const choices = el('div', { class: 'cl-choices', role: 'group', 'aria-label': control.label }, control.options.map((candidate) =>
+      el('button', { class: 'cl-choice', 'data-option': candidate.id, 'aria-pressed': String(candidate.id === option.id), onclick: () => choose(candidate.id) }, candidate.label)))
+    row = controlRow(control, output, choices)
+    return row
+  }
+
   function settingsPanel() {
     const tuning = state.prototype.tuning
     const body = el('div', { class: 'cl-side-body cl-tuning' }, el('p', { class: 'cl-tuning-intro' }, t('settingsIntro')))
@@ -474,32 +551,7 @@
           el('button', { class: 'cl-preset', 'aria-pressed': String(state.preset === preset.id), onclick: () => choosePreset(preset) }, preset.name))))
     }
     const controls = el('div', { class: 'cl-controls' })
-    for (const control of tuning.controls) {
-      const value = state.tuning[control.id] ?? control.value
-      const output = el('span', { class: 'cl-control-value' }, formatValue(control, value))
-      const range = el('input', { class: 'cl-range', type: 'range', min: String(control.min), max: String(control.max), step: String(control.step || 'any'), value: String(value), 'aria-label': control.label })
-      const row = el('div', { class: 'cl-control', 'data-changed': String(control.id in state.tuning) },
-        el('div', { class: 'cl-control-head' }, el('span', { class: 'cl-control-label' }, control.label), output), range)
-      paintRange(range, control, value)
-      range.addEventListener('input', () => {
-        const next = Number(range.value)
-        state.tuning[control.id] = next
-        state.preset = null
-        output.textContent = formatValue(control, next)
-        row.dataset.changed = 'true'
-        paintRange(range, control, next)
-        ui.side.querySelectorAll('.cl-preset').forEach((button) => button.setAttribute('aria-pressed', 'false'))
-        ui.side.querySelectorAll('.cl-side-foot .cl-btn').forEach((button) => { button.disabled = false })
-        applyTuning()
-      })
-      // Double-click puts one slider back to the design's own value.
-      range.addEventListener('dblclick', () => {
-        delete state.tuning[control.id]
-        renderPanel()
-        applyTuning()
-      })
-      controls.append(row)
-    }
+    for (const control of tuning.controls) controls.append(isRange(control) ? rangeRow(control) : optionRow(control))
     body.append(controls)
     ui.tuningName = stored(NAME_KEY) ? null : el('input', { class: 'cl-field', placeholder: t('yourName'), 'aria-label': t('yourName'), maxlength: '80', autocomplete: 'name' })
     const foot = el('div', { class: 'cl-side-foot' },
@@ -526,6 +578,7 @@
 
   /** The CSS a control's value gives: the nearest of the steps the designer's Kalka worked out. */
   function cssFor(control, value) {
+    if (!isRange(control)) return control.options.find((option) => option.id === value)?.css || {}
     let best = control.stops[0]
     for (const stop of control.stops) if (Math.abs(stop.value - value) < Math.abs(best.value - value)) best = stop
     return best.css
@@ -556,7 +609,7 @@
     const preset = tuning.presets.find((candidate) => candidate.id === state.preset)
     const lines = tuning.controls
       .filter((control) => control.id in state.tuning)
-      .map((control) => `${control.label} : ${formatValue(control, state.tuning[control.id])}`)
+      .map((control) => `${control.label} : ${isRange(control) ? formatValue(control, state.tuning[control.id]) : control.options.find((option) => option.id === state.tuning[control.id])?.label || ''}`)
     const text = `${t('proposed')}${preset ? ` (${preset.name})` : ''}\n${lines.join('\n')}`
     const name = stored(NAME_KEY) || ui.tuningName?.value.trim() || ''
     if (!name) {

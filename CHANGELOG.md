@@ -4,7 +4,7 @@
 
 ### Added
 
-- Share a page with a client through a public link: turn on **Share › Public link** in a file on Kalka Cloud or a Kalka server, and the client opens the prototype in any browser without an account, clicks through its screens, tries the settings you share, and pins comments anywhere. Their comments reach the Comments panel with a **Client** label, ready to hand to an agent. Turning the link off ends it; turning it on again gives a new address.
+- Share a page with a client through a public link: turn on **Share › Public link** in a file on Kalka Cloud or a Kalka server, and the client opens the prototype in any browser without an account, clicks through its screens, tries the settings you share, and pins comments anywhere. Shared settings can be sliders (with a colour-wheel track for hues), colour swatches, switches or lists of choices. Their comments reach the Comments panel with a **Client** label, ready to hand to an agent. Turning the link off ends it; turning it on again gives a new address.
 - **Share › Prepare for developers** gathers what a developer needs about the page: its screens, the components and states they use, where each click goes, and the project's decisions, as a Handoff page with every screen exported as HTML. Write it next to the design, download it as a `.zip`, or, for a design in a Git repository, send it on a new branch after seeing how many files and lines it changes, and open the pull request.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
 

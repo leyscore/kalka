@@ -74,23 +74,49 @@ const cssValues = v.pipe(
 )
 
 /** The live settings a designer shares (`src/app/prototype/share/tuning.ts` in Kalka). */
+const rangeControl = v.object({
+  type: v.optional(v.literal('range'), 'range'),
+  id,
+  label,
+  min: finite,
+  max: finite,
+  step: v.pipe(finite, v.minValue(0)),
+  value: finite,
+  /** `hue` draws the track as the colour wheel the slider turns through. */
+  track: v.optional(v.picklist(['plain', 'hue']), 'plain'),
+  stops: v.pipe(v.array(v.object({ value: finite, css: cssValues })), v.minLength(1), v.maxLength(200))
+})
+
+const optionSchema = v.object({
+  id,
+  label,
+  css: cssValues,
+  /** A colour to show on a swatch: a hex, rgb() or hsl() value. */
+  color: v.optional(v.pipe(v.string(), v.maxLength(80), v.regex(/^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([0-9.,%\s/-]+\))$/i)))
+})
+
+/** Colour swatches, a switch (its two options are off and on) or a list of choices. */
+const optionControl = v.object({
+  type: v.picklist(['swatches', 'toggle', 'choice']),
+  id,
+  label,
+  value: id,
+  options: v.pipe(v.array(optionSchema), v.minLength(2), v.maxLength(24))
+})
+
 const tuningSchema = v.object({
   controls: v.pipe(
-    v.array(
-      v.object({
-        id,
-        label,
-        min: finite,
-        max: finite,
-        step: v.pipe(finite, v.minValue(0)),
-        value: finite,
-        stops: v.pipe(v.array(v.object({ value: finite, css: cssValues })), v.minLength(1), v.maxLength(200))
-      })
-    ),
+    v.array(v.union([rangeControl, optionControl])),
     v.maxLength(20)
   ),
   presets: v.pipe(
-    v.array(v.object({ id, name: label, values: v.record(v.pipe(v.string(), v.maxLength(64)), finite) })),
+    v.array(
+      v.object({
+        id,
+        name: label,
+        values: v.record(v.pipe(v.string(), v.maxLength(64)), v.union([finite, id]))
+      })
+    ),
     v.maxLength(40)
   )
 })

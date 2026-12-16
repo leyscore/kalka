@@ -69,6 +69,13 @@ const prototype = {
   }
 }
 
+// Swatches, a switch and a list of choices travel with the sliders; a swatch colour is a colour.
+const swatches = { type: 'swatches', id: 'brand', label: 'Brand', value: 'blue', options: [{ id: 'blue', label: 'Blue', color: '#2f5bea', css: { '--brand': '#2f5bea' } }, { id: 'green', label: 'Green', color: 'hsl(140 60% 40%)', css: { '--brand': 'hsl(140 60% 40%)' } }] }
+const toggle = { type: 'toggle', id: 'dark', label: 'Dark', value: 'off', options: [{ id: 'off', label: 'Off', css: {} }, { id: 'on', label: 'On', css: { '--bg': '#111' } }] }
+const choice = { type: 'choice', id: 'font', label: 'Font', value: 'a', options: [{ id: 'a', label: 'Inter', css: { '--font': 'Inter' } }, { id: 'b', label: 'Lora', css: { '--font': 'Lora' } }] }
+prototype.tuning.controls.push(swatches, toggle, choice)
+prototype.tuning.presets.push({ id: 'night', name: 'Night', values: { dark: 'on', brand: 'green' } })
+
 const root = await admin()
 const maker = await member(root.token, 'editor', 'maker')
 const reader = await member(root.token, 'viewer', 'reader')
@@ -83,6 +90,8 @@ assert.equal((await put(`/api/documents/${document.id}/client`, prototype, reade
 assert.equal((await put(`/api/documents/${document.id}/client`, { ...prototype, screens: [] }, maker.token)).status, 400)
 assert.equal((await put(`/api/documents/${document.id}/client`, { ...prototype, links: [{ screen: '1:2', node: '1:5', target: { kind: 'url', url: 'javascript:alert(1)' } }] }, maker.token)).status, 400)
 assert.equal((await put(`/api/documents/${document.id}/client`, 'not json', maker.token)).status, 400)
+const badColor = { ...swatches, options: [swatches.options[0], { ...swatches.options[1], color: 'red;background:url(x)' }] }
+assert.equal((await put(`/api/documents/${document.id}/client`, { ...prototype, tuning: { ...prototype.tuning, controls: [badColor] } }, maker.token)).status, 400)
 
 // An editor turns it on: the link has an address under /p/.
 const opened = await put(`/api/documents/${document.id}/client`, prototype, maker.token)

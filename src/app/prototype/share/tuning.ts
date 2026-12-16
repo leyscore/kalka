@@ -12,7 +12,8 @@ export interface SharedTuningStop {
   css: Record<string, string>
 }
 
-export interface SharedTuningControl {
+export interface SharedTuningRange {
+  type?: 'range'
   id: string
   label: string
   min: number
@@ -20,14 +21,36 @@ export interface SharedTuningControl {
   step: number
   /** Where the slider starts, as the design has it. */
   value: number
+  /** `hue` draws the track as the colour wheel, for a slider that turns a colour. */
+  track?: 'plain' | 'hue'
   stops: SharedTuningStop[]
 }
+
+export interface SharedTuningOption {
+  id: string
+  label: string
+  css: Record<string, string>
+  /** The colour a swatch shows: hex, rgb() or hsl(). */
+  color?: string
+}
+
+/** Colour swatches, a switch (two options: off, then on) or a list of choices. */
+export interface SharedTuningChoice {
+  type: 'swatches' | 'toggle' | 'choice'
+  id: string
+  label: string
+  /** The option the design has, by id. */
+  value: string
+  options: SharedTuningOption[]
+}
+
+export type SharedTuningControl = SharedTuningRange | SharedTuningChoice
 
 export interface SharedTuningPreset {
   id: string
   name: string
-  /** Each slider's position, by the slider's id. */
-  values: Record<string, number>
+  /** Each slider's position, or each other control's option, by the control's id. */
+  values: Record<string, number | string>
 }
 
 export interface SharedTuning {
