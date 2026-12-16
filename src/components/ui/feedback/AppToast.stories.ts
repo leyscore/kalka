@@ -63,17 +63,31 @@ export const Error: Story = {
 }
 
 export const WithAction: Story = {
-  args: { message: 'Design file moved to Trash.', actionLabel: 'Undo' }
+  args: {
+    message: 'Design file moved to Trash.',
+    actions: [{ label: 'Undo' }],
+    closeLabel: 'Close'
+  }
 }
 
 export const ErrorWithAction: Story = {
   args: {
     message: 'Your provider API key is invalid or expired. Replace it in Settings.',
     variant: 'error',
-    actionLabel: 'Open settings',
+    actions: [{ label: 'Open settings', primary: true }],
     copyable: true,
     copyLabel: 'Copy message',
     copiedLabel: 'Copied',
+    closeLabel: 'Close'
+  }
+}
+
+export const OfferWithTitle: Story = {
+  args: {
+    heading: 'Design system ready',
+    message:
+      '11 colors, 6 text sizes and 5 components are on the System page, and the site now uses them.',
+    actions: [{ label: 'Use for new designs', primary: true }, { label: 'Undo' }],
     closeLabel: 'Close'
   }
 }

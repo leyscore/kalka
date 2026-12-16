@@ -55,12 +55,11 @@
   "revertConfirm": "¿Volver a la versión guardada de «{name}»? Se perderán los cambios sin guardar.",
   "undo": "Deshacer",
   "makeDesignSystem": "Crear sistema de diseño",
-  "makeDesignSystemOffer": "«{site}» está abierto. Crea su sistema de diseño: colores, tipografía, espaciado, radios y componentes.",
-  "designSystemCreated": "Sistema de diseño listo: {colors} colores, {sizes} tamaños de texto, {components} componentes.",
+  "makeDesignSystemOffer": "Sus colores, tipografía, espaciado, radios y componentes se convierten en variables y componentes en una nueva página Sistema.",
+  "designSystemCreated": "{colors} colores, {sizes} tamaños de texto y {components} componentes están en la página Sistema, y el sitio ya los usa.",
   "designSystemEmpty": "Aquí no hay nada con lo que crear un sistema de diseño.",
-  "designSystemUseOffer": "Los agentes pueden seguir este sistema en cada nuevo diseño.",
-  "designSystemUse": "Usar este sistema a partir de ahora",
-  "designSystemUsed": "Añadido a las reglas del proyecto.",
+  "designSystemUse": "Usar en los nuevos diseños",
+  "designSystemUsed": "Los agentes ya diseñan con este sistema.",
   "designSystemRule": "Usa el sistema de diseño {name} de la página «{page}»: colores, fuentes, tamaños de texto, espaciado y radios de esquina vienen de sus variables, y botones, campos y tarjetas son sus componentes.",
   "systemPageName": "Sistema",
   "systemPageSubtitle": "Hecho a partir de las capas: cada valor de abajo es una variable o un estilo, y los componentes se usan en el sitio.",
@@ -71,5 +70,7 @@
   "systemPageRadius": "Radio de esquina",
   "systemPageShadows": "Sombras",
   "systemPageComponents": "Componentes",
-  "systemPageSample": "El veloz murciélago hindú comía feliz cardillo y kiwi"
+  "systemPageSample": "El veloz murciélago hindú comía feliz cardillo y kiwi",
+  "makeDesignSystemOfferTitle": "¿Crear el sistema de diseño de «{site}»?",
+  "designSystemCreatedTitle": "Sistema de diseño listo"
 }

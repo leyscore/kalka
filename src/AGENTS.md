@@ -81,7 +81,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 ### Feedback and forms
 
 - `AppAlert` (`src/components/ui/feedback/AppAlert.vue`, theme `src/theme/feedback/alert.ts`) for persistent contextual errors, warnings, recovery guidance, and informative results, with translated `heading`/`description` and an `actions` slot. Do not hand-roll alert markup or colored error paragraphs. Alerts announce changes without taking keyboard focus.
-- The toast service is for transient confirmations such as copying or completing an action after its view closes. Never show a toast and an alert for the same event; partial saves and actionable failures must not disappear in a toast.
+- The toast service is for transient confirmations such as copying or completing an action after its view closes. Every notification goes through it, never a feature's own floating card: in a document it stacks in the canvas corner (`toast.host`, set by `EditorWorkspace.vue`), and something to offer uses `toast.notify` with a `heading` and one `primary` action, a second action quiet (`src/app/editor/design-system/index.ts`). Never show a toast and an alert for the same event; partial saves and actionable failures must not disappear in a toast.
 - Field validation stays inline in the shared field component with `aria-invalid`, error text before hints, and first-invalid-field focus.
 - Ordinary labels such as Running/Stopped remain status text or badges. Destructive confirmation belongs in the shared confirmation dialog.
 

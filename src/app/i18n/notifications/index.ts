@@ -72,16 +72,16 @@ export const notificationMessageDefaults = {
   revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.'),
   undo: 'Undo',
   makeDesignSystem: 'Make design system',
-  makeDesignSystemOffer: params(
-    '“{site}” is open. Make its design system: colors, type, spacing, radii and components.'
-  ),
+  makeDesignSystemOfferTitle: params('Make the design system of “{site}”?'),
+  makeDesignSystemOffer:
+    'Its colors, type, spacing, corner radii and components become variables and components on a new System page.',
+  designSystemCreatedTitle: 'Design system ready',
   designSystemCreated: params(
-    'Design system ready: {colors} colors, {sizes} text sizes, {components} components.'
+    '{colors} colors, {sizes} text sizes and {components} components are on the System page, and the site now uses them.'
   ),
   designSystemEmpty: 'There is nothing here to make a design system from.',
-  designSystemUseOffer: 'Agents can follow this system in every new design.',
-  designSystemUse: 'Use this system from now on',
-  designSystemUsed: 'Added to the project rules.',
+  designSystemUse: 'Use for new designs',
+  designSystemUsed: 'Agents now design with this system.',
   designSystemRule: params(
     'Use the {name} design system on the “{page}” page: colors, fonts, text sizes, spacing and corner radii come from its variables, and buttons, fields and cards are its components.'
   ),

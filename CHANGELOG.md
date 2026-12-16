@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Notifications gather in one column in the canvas's top-right corner with the font notices, newest first, instead of one at the top center and others in the corner. An offer has a heading, a filled button for its main action and a close button, and stays until it is answered or closed for fifteen seconds of not hovering it.
 - The Mac app is signed with Pixelers' Apple Developer ID and notarized by Apple, so it opens with a double-click, without a trip to Privacy & Security. Copies of 0.2.0-rc.4 and earlier cannot update themselves to it and need to download it once from kalka.design; from then on releases update in place.
 - Home and Settings drop the night sky for the editor's neutral grey in both themes, Home's text reads in the light theme, and switched-on buttons such as Follow agents show a grey background instead of a blue border.
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.

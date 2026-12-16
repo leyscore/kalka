@@ -74,7 +74,7 @@ function replace(issue: Issue) {
   <div
     v-if="visible"
     data-test-id="font-status-banner"
-    class="ms-auto w-fit max-w-full overflow-hidden rounded-lg border border-float-border bg-float text-xs text-label shadow-(--float-shadow) backdrop-blur-[28px]"
+    class="ms-auto w-80 max-w-full overflow-hidden rounded-xl border border-float-border bg-float text-xs text-label shadow-(--float-shadow) backdrop-blur-[28px]"
     :class="expanded && 'w-full'"
   >
     <div class="flex items-center gap-1 py-1 ps-2.5 pe-1">

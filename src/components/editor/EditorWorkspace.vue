@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, defineAsyncComponent, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
 import { flowStartingPoints } from '@kalka/scene-graph'
 import { formatShortcut, useViewportKind } from '@kalka/vue'
@@ -21,6 +21,7 @@ import {
   sidePanelSizeLimits
 } from '@/app/shell/layout-storage'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
+import { toast } from '@/app/shell/ui'
 import type { Tab } from '@/app/tabs'
 import CanvasSplitRoot from '@/components/canvas/CanvasSplitRoot.vue'
 import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
@@ -44,6 +45,15 @@ import PanelRail from './PanelRail.vue'
 import WorkspacePill from './WorkspacePill.vue'
 
 const showChrome = appRuntimeConfig.showChrome
+
+// Notifications stack in the canvas corner, above the font notices, while this document is open.
+const notificationStack = useTemplateRef<HTMLElement>('notificationStack')
+onMounted(() => {
+  toast.host.value = notificationStack.value
+})
+onBeforeUnmount(() => {
+  if (toast.host.value === notificationStack.value) toast.host.value = null
+})
 /**
  * The document tab this workspace edits. WorkspaceView keys the workspace by tab, so the tab and
  * its store are fixed for its lifetime, and its editor UI stays bound to that document rather
@@ -154,12 +164,14 @@ const desktopLayout = computed(
               <!-- A file of the folder takes the canvas's place, tools included, until it is closed. -->
               <FolderFileView />
               <Toolbar v-if="!openFolderFile" />
-              <!-- Font notices sit in the canvas's corner, so one appearing never covers the design. -->
+              <!-- Every notification gathers in the canvas's corner, one column newest first over
+                   the font notices, so none appears over the design or apart from the others. -->
               <div
-                class="pointer-events-none absolute end-3 top-8 z-30 flex w-full max-w-md justify-end"
+                class="pointer-events-none absolute end-3 top-3 z-30 flex w-full max-w-md justify-end"
                 data-slot="canvas-notices"
               >
                 <div class="pointer-events-auto flex w-full flex-col items-end gap-2">
+                  <div ref="notificationStack" class="contents" data-slot="notification-stack" />
                   <FontStatusBanner />
                 </div>
               </div>

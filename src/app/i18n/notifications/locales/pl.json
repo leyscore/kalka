@@ -51,12 +51,11 @@
   "revertConfirm": "Przywrócić zapisaną wersję „{name}”? Niezapisane zmiany zostaną utracone.",
   "undo": "Cofnij",
   "makeDesignSystem": "Utwórz system projektowy",
-  "makeDesignSystemOffer": "„{site}” jest otwarta. Utwórz jej system projektowy: kolory, typografię, odstępy, promienie i komponenty.",
-  "designSystemCreated": "System projektowy gotowy: kolory: {colors}, rozmiary tekstu: {sizes}, komponenty: {components}.",
+  "makeDesignSystemOffer": "Jego kolory, typografia, odstępy, promienie i komponenty staną się zmiennymi i komponentami na nowej stronie System.",
+  "designSystemCreated": "Kolory: {colors}, rozmiary tekstu: {sizes} i komponenty: {components} są na stronie System, a strona już z nich korzysta.",
   "designSystemEmpty": "Nie ma tu nic, z czego można utworzyć system projektowy.",
-  "designSystemUseOffer": "Agenci mogą stosować ten system w każdym nowym projekcie.",
-  "designSystemUse": "Używaj tego systemu od teraz",
-  "designSystemUsed": "Dodano do reguł projektu.",
+  "designSystemUse": "Używaj w nowych projektach",
+  "designSystemUsed": "Agenci projektują teraz z tym systemem.",
   "designSystemRule": "Używaj systemu projektowego {name} ze strony „{page}”: kolory, fonty, rozmiary tekstu, odstępy i promienie narożników pochodzą z jego zmiennych, a przyciski, pola i karty to jego komponenty.",
   "systemPageName": "System",
   "systemPageSubtitle": "Utworzono z warstw: każda wartość poniżej to zmienna lub styl, a komponenty są używane na stronie.",
@@ -67,5 +66,7 @@
   "systemPageRadius": "Promień narożnika",
   "systemPageShadows": "Cienie",
   "systemPageComponents": "Komponenty",
-  "systemPageSample": "Pchnąć w tę łódź jeża lub ośm skrzyń fig"
+  "systemPageSample": "Pchnąć w tę łódź jeża lub ośm skrzyń fig",
+  "makeDesignSystemOfferTitle": "Utworzyć system projektowy „{site}”?",
+  "designSystemCreatedTitle": "System projektowy gotowy"
 }

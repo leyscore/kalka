@@ -55,12 +55,11 @@
   "revertConfirm": "Ripristinare «{name}» alla versione salvata? Le modifiche non salvate andranno perse.",
   "undo": "Annulla",
   "makeDesignSystem": "Crea design system",
-  "makeDesignSystemOffer": "«{site}» è aperto. Crea il suo design system: colori, testo, spaziature, raggi e componenti.",
-  "designSystemCreated": "Design system pronto: {colors} colori, {sizes} dimensioni di testo, {components} componenti.",
+  "makeDesignSystemOffer": "Colori, testo, spaziature, raggi e componenti diventano variabili e componenti in una nuova pagina Sistema.",
+  "designSystemCreated": "{colors} colori, {sizes} dimensioni di testo e {components} componenti sono nella pagina Sistema, e il sito ora li usa.",
   "designSystemEmpty": "Qui non c'è nulla da cui creare un design system.",
-  "designSystemUseOffer": "Gli agenti possono seguire questo sistema in ogni nuovo design.",
-  "designSystemUse": "Usa questo sistema d'ora in poi",
-  "designSystemUsed": "Aggiunto alle regole del progetto.",
+  "designSystemUse": "Usa per i nuovi design",
+  "designSystemUsed": "Gli agenti ora progettano con questo sistema.",
   "designSystemRule": "Usa il design system {name} della pagina «{page}»: colori, font, dimensioni di testo, spaziature e raggi degli angoli vengono dalle sue variabili, e pulsanti, campi e schede sono i suoi componenti.",
   "systemPageName": "Sistema",
   "systemPageSubtitle": "Creato dai livelli: ogni valore qui sotto è una variabile o uno stile, e i componenti sono usati sul sito.",
@@ -71,5 +70,7 @@
   "systemPageRadius": "Raggio degli angoli",
   "systemPageShadows": "Ombre",
   "systemPageComponents": "Componenti",
-  "systemPageSample": "Quel vituperabile xenofobo zelante assaggia il whisky ed esclama: alleluja"
+  "systemPageSample": "Quel vituperabile xenofobo zelante assaggia il whisky ed esclama: alleluja",
+  "makeDesignSystemOfferTitle": "Creare il design system di «{site}»?",
+  "designSystemCreatedTitle": "Design system pronto"
 }

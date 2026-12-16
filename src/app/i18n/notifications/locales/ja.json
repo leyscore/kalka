@@ -51,12 +51,11 @@
   "revertConfirm": "「{name}」を保存済みのバージョンに戻しますか？保存していない変更は失われます。",
   "undo": "元に戻す",
   "makeDesignSystem": "デザインシステムを作成",
-  "makeDesignSystemOffer": "「{site}」を開きました。カラー、文字、間隔、角の半径、コンポーネントからデザインシステムを作成できます。",
-  "designSystemCreated": "デザインシステムができました：カラー {colors} 色、文字サイズ {sizes} 種類、コンポーネント {components} 個。",
+  "makeDesignSystemOffer": "カラー、文字、間隔、角の半径、コンポーネントが新しいシステムページの変数とコンポーネントになります。",
+  "designSystemCreated": "カラー {colors} 色、文字サイズ {sizes} 種類、コンポーネント {components} 個がシステムページにあり、サイトはそれらを使っています。",
   "designSystemEmpty": "デザインシステムを作れる内容がありません。",
-  "designSystemUseOffer": "エージェントは新しいデザインごとにこのシステムに従えます。",
-  "designSystemUse": "今後このシステムを使う",
-  "designSystemUsed": "プロジェクトのルールに追加しました。",
+  "designSystemUse": "新しいデザインで使う",
+  "designSystemUsed": "エージェントはこのシステムでデザインします。",
   "designSystemRule": "「{page}」ページのデザインシステム {name} を使うこと：カラー、フォント、文字サイズ、間隔、角の半径はその変数から使い、ボタン、入力欄、カードはそのコンポーネントを使う。",
   "systemPageName": "システム",
   "systemPageSubtitle": "レイヤーから作成：以下の値はすべて変数またはスタイルで、コンポーネントはサイトで使われています。",
@@ -67,5 +66,7 @@
   "systemPageRadius": "角の半径",
   "systemPageShadows": "シャドウ",
   "systemPageComponents": "コンポーネント",
-  "systemPageSample": "いろはにほへと ちりぬるを わかよたれそ つねならむ"
+  "systemPageSample": "いろはにほへと ちりぬるを わかよたれそ つねならむ",
+  "makeDesignSystemOfferTitle": "「{site}」のデザインシステムを作成しますか？",
+  "designSystemCreatedTitle": "デザインシステムができました"
 }

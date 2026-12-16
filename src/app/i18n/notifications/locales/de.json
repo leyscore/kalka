@@ -55,12 +55,11 @@
   "revertConfirm": "„{name}“ auf die gespeicherte Version zurücksetzen? Nicht gespeicherte Änderungen gehen verloren.",
   "undo": "Rückgängig",
   "makeDesignSystem": "Designsystem erstellen",
-  "makeDesignSystemOffer": "„{site}“ ist geöffnet. Erstelle sein Designsystem: Farben, Schrift, Abstände, Radien und Komponenten.",
-  "designSystemCreated": "Designsystem fertig: {colors} Farben, {sizes} Schriftgrößen, {components} Komponenten.",
+  "makeDesignSystemOffer": "Seine Farben, Schriften, Abstände, Eckenradien und Komponenten werden zu Variablen und Komponenten auf einer neuen Seite „System“.",
+  "designSystemCreated": "{colors} Farben, {sizes} Schriftgrößen und {components} Komponenten liegen auf der Seite „System“, und die Website verwendet sie jetzt.",
   "designSystemEmpty": "Hier gibt es nichts, woraus sich ein Designsystem erstellen lässt.",
-  "designSystemUseOffer": "Agenten können dieses System in jedem neuen Design befolgen.",
-  "designSystemUse": "Dieses System ab jetzt verwenden",
-  "designSystemUsed": "Zu den Projektregeln hinzugefügt.",
+  "designSystemUse": "Für neue Designs verwenden",
+  "designSystemUsed": "Agenten gestalten jetzt mit diesem System.",
   "designSystemRule": "Verwende das Designsystem {name} auf der Seite „{page}“: Farben, Schriften, Schriftgrößen, Abstände und Eckenradien kommen aus seinen Variablen, und Buttons, Felder und Karten sind seine Komponenten.",
   "systemPageName": "System",
   "systemPageSubtitle": "Aus den Ebenen erstellt: Jeder Wert unten ist eine Variable oder ein Stil, und die Komponenten werden auf der Website verwendet.",
@@ -71,5 +70,7 @@
   "systemPageRadius": "Eckenradius",
   "systemPageShadows": "Schatten",
   "systemPageComponents": "Komponenten",
-  "systemPageSample": "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich"
+  "systemPageSample": "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich",
+  "makeDesignSystemOfferTitle": "Designsystem von „{site}“ erstellen?",
+  "designSystemCreatedTitle": "Designsystem fertig"
 }

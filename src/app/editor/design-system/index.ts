@@ -1,9 +1,11 @@
+import { compact } from 'es-toolkit'
+
 import { INSTRUCTIONS_DIR, RULES_FILE } from '@/app/document/instructions/layout'
 import { hasInstructions } from '@/app/document/instructions/read'
 import { joinFolderPath } from '@/app/document/io/kalka-folder'
 import type { EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { toast } from '@/app/shell/ui'
+import { toast, type ToastAction } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
 
 /** Layers a design system is read from: artboards, as an imported site's page is. */
@@ -53,12 +55,15 @@ async function addRule(folder: string, rule: string): Promise<void> {
   await writeTextFile(file, `${text.replace(/\s*$/, '')}\n- ${rule}\n`)
 }
 
-async function offerRule(store: EditorStore, name: string, page: string): Promise<void> {
-  const folder = await instructionsFolder(store)
-  if (!folder) return
+/** The offer still showing for each document, which goes once its system is made another way. */
+const offers = new WeakMap<EditorStore, number>()
+
+/** The action that makes agents design with the system, for a document that keeps rules. */
+function useForNewDesigns(folder: string, name: string, page: string): ToastAction {
   const messages = notificationMessages.get()
-  toast.info(messages.designSystemUseOffer, {
+  return {
     label: messages.designSystemUse,
+    primary: true,
     run: () => {
       void addRule(folder, messages.designSystemRule({ name, page }))
         .then(() => toast.info(notificationMessages.get().designSystemUsed))
@@ -66,7 +71,7 @@ async function offerRule(store: EditorStore, name: string, page: string): Promis
           toast.error(notificationMessages.get().operationFailed({ error: String(error) }))
         )
     }
-  })
+  }
 }
 
 /**
@@ -79,6 +84,9 @@ export async function makeDesignSystem(
   rootIds: readonly string[] = designSystemRoots(store)
 ): Promise<boolean> {
   const messages = notificationMessages.get()
+  const offer = offers.get(store)
+  if (offer !== undefined) toast.remove(offer)
+  offers.delete(store)
   const name = store.state.documentName.trim() || undefined
   const result = store.createDesignSystem(rootIds, {
     name,
@@ -105,25 +113,38 @@ export async function makeDesignSystem(
   store.zoomToSelection()
   const page = store.graph.getNode(result.pageId)?.name ?? messages.systemPageName
   const collection = store.graph.variableCollections.get(result.collectionId)?.name ?? ''
-  toast.info(
-    messages.designSystemCreated({
+  const folder = await instructionsFolder(store)
+  // One notification: what was made, the way to keep agents on it, and the way back.
+  toast.notify({
+    heading: messages.designSystemCreatedTitle,
+    message: messages.designSystemCreated({
       colors: result.counts.colors,
       sizes: result.counts.fontSizes,
       components: result.counts.components
     }),
-    { label: messages.undo, run: () => store.undoAction() }
-  )
-  await offerRule(store, collection, page)
+    actions: compact([
+      folder ? useForNewDesigns(folder, collection, page) : null,
+      { label: messages.undo, run: () => store.undoAction() }
+    ])
+  })
   return true
 }
 
 /** After a site opens from its link: offers to make its design system, which it does not do itself. */
 export function offerDesignSystem(store: EditorStore, site: string): void {
   const messages = notificationMessages.get()
-  toast.info(messages.makeDesignSystemOffer({ site }), {
-    label: messages.makeDesignSystem,
-    run: () => {
-      void makeDesignSystem(store)
-    }
+  const id = toast.notify({
+    heading: messages.makeDesignSystemOfferTitle({ site }),
+    message: messages.makeDesignSystemOffer,
+    actions: [
+      {
+        label: messages.makeDesignSystem,
+        primary: true,
+        run: () => {
+          void makeDesignSystem(store)
+        }
+      }
+    ]
   })
+  offers.set(store, id)
 }
