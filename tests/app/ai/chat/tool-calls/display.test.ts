@@ -170,3 +170,12 @@ describe('toolHasInput', () => {
     expect(toolHasInput(call({ type: 'tool-get_selection', input: undefined }))).toBe(false)
   })
 })
+
+test('the card shows the first text explanation in a wrapped MCP failure', () => {
+  const result = { isError: true, content: [{ type: 'text', text: 'Missing layer' }] }
+  expect(
+    toolErrorText(
+      call({ type: 'tool-x', state: 'output-available', output: { result, error: null } })
+    )
+  ).toBe('Missing layer')
+})

@@ -33,6 +33,7 @@ import {
   AUTOMATION_UNDO_LABEL,
   automationUndoLabel,
   executeAtomicEditorTool,
+  runAgentMutation,
   executeWithDocumentUndo
 } from '@/app/automation/execution/editor'
 import {
@@ -45,7 +46,6 @@ import {
   statusReminder
 } from '@/app/automation/review'
 import { noteAgentEdit } from '@/app/document/versions/bursts'
-import { ensureGraphFonts } from '@/app/editor/fonts'
 import { useLibraryService } from '@/app/libraries'
 import { addsLayers, workedLayers, writtenLayers } from '@/app/presence/activity'
 import { agentEditFromChange, holdAgentCreations } from '@/app/presence/edit-effect'
@@ -157,8 +157,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     const libraryService = useLibraryService()
     libraryService.bindEditor(store)
     registerComponentCatalog(store.graph, libraryService)
-    // Agents' calls compute with Skia (grouping, booleans, images); it loads with the first one.
-    await store.loadCanvasKit()
+    if (def.requiresCanvasKit !== false) await store.loadCanvasKit()
     const figma = makeFigma(store, target.pageId)
     // Set by the host hook, which TypeScript cannot see run.
     const call = { released: false }
@@ -208,15 +207,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
       activity = { read: [], written: targets, worked: workedLayers(store.graph, null, targets) }
     } else if (def.mutates) {
       const pageId = writtenPageId(store.graph, toolArgs) ?? figma.currentPageId
-      const mutate = () =>
-        store.runMutationWithLayout(
-          () => def.execute(figma, toolArgs),
-          pageId,
-          async () => {
-            const pageNode = store.graph.getNode(pageId)
-            if (pageNode) await ensureGraphFonts(store.graph, pageNode.childIds, store.renderer)
-          }
-        )
+      const mutate = () => runAgentMutation(store, pageId, () => def.execute(figma, toolArgs))
       // View tools (selection, viewport, pages) leave the document and its history alone.
       if (toolChangesDocument(def)) {
         // An agent's change keeps the page as it was, so it can be put back from its list.

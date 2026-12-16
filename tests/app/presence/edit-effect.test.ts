@@ -148,7 +148,7 @@ describe("showing an agent's edit", () => {
     expect(paintersOrder(store.graph, steps).map((step) => step.delay)).toEqual([0, 110])
   })
 
-  test("an agent's next edit replays after the one before, never over it", () => {
+  test("an agent's next edit waits only up to the queue limit", () => {
     const { store, pageId, shown } = editor()
     const agent = addAgent(store, 'mcp')
     showAgentEdit(store, agentEditFromChange(cardEdit(store, pageId).change), { agent })
@@ -159,6 +159,30 @@ describe("showing an agent's edit", () => {
     const start = Math.min(...after.map((step) => step.delay))
     // Measured from the second edit, which came a moment after the first.
     expect(start).toBeGreaterThan(Math.min(end, MAX_REVEAL_QUEUE_MS) - 50)
+    stopAgentReveals(agent)
+  })
+
+  test('even queued and deeply nested edits finish revealing within half a second', () => {
+    const { store, pageId, shown } = editor()
+    const agent = addAgent(store, 'mcp')
+    for (let edit = 0; edit < 3; edit++) {
+      const finish = store.captureDocumentChange(pageId)
+      let parent = pageId
+      for (let depth = 0; depth <= MAX_REVEALED_LAYERS; depth++) {
+        parent = store.graph.createNode('FRAME', parent, { width: 300, height: 300 }).id
+      }
+      showAgentEdit(store, agentEditFromChange(finish()), { agent })
+    }
+    expect(shown).toHaveLength(3)
+    for (const steps of shown) {
+      expect(steps).toHaveLength(MAX_REVEALED_LAYERS)
+      let previous = 0
+      for (const step of steps) {
+        expect(step.delay).toBeGreaterThan(previous)
+        expect(step.delay + step.duration).toBeLessThan(500)
+        previous = step.delay
+      }
+    }
     stopAgentReveals(agent)
   })
 

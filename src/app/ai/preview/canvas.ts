@@ -1,10 +1,18 @@
+import { noop } from '@vueuse/core'
 import type { CanvasKit, SkPicture } from 'canvaskit-wasm'
 import { uniq } from 'es-toolkit/array'
 import { watch } from 'vue'
 
-import { recordJSXPreview, stageJSXPreview, type StagedJSXPreview } from '@kalka/core/design-jsx'
+import {
+  HTML_PAGE_WIDTH,
+  recordJSXPreview,
+  resolveRenderPlacement,
+  stageJSXPreview,
+  type StagedJSXPreview
+} from '@kalka/core/design-jsx'
 import { computeContentBounds } from '@kalka/core/io'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
+import { previewHTML } from '@kalka/dom-css/import'
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
@@ -13,12 +21,14 @@ import {
   useActiveEditorStoreRef,
   type EditorStore
 } from '@/app/editor/active-store'
+import { loadFont } from '@/app/editor/fonts'
 import { hideScenePreview, showScenePreview } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
 import { appRuntimeConfig } from '@/app/runtime/config'
 
-import { createJSXPreviewController, type PreviewArtifact } from './controller'
-import type { RenderPreviewInput } from './input'
+import { createPreviewController, type PreviewArtifact } from './controller'
+import { draftCSS, draftFontFaces } from './fonts'
+import type { HTMLPreviewInput, RenderPreviewInput } from './input'
 
 interface PreviewTarget {
   graph: SceneGraph
@@ -79,7 +89,7 @@ function countNodes(tree: JSXPreviewNode): number {
   )
 }
 
-export interface CanvasJSXPreviewOptions {
+export interface CanvasPreviewOptions {
   /** Told where each shown preview is being built, so the agent can point there. */
   onFocus?: (focus: PreviewFocus) => void
   /**
@@ -99,20 +109,28 @@ export interface CanvasJSXPreviewOptions {
  * Bind speculative pictures to this editor. Previews belong to `pageId()`, the run's page:
  * the renderer shows them only while that page is on screen, so page switches hide them.
  */
-export function createCanvasJSXPreview(
+export function createCanvasPreview(
   store: EditorStore,
   pageId: () => string,
-  {
-    onFocus,
-    activeTabOnly = true,
-    domScene = appRuntimeConfig.domScene
-  }: CanvasJSXPreviewOptions = {}
+  { onFocus, activeTabOnly = true, domScene = appRuntimeConfig.domScene }: CanvasPreviewOptions = {}
 ) {
   let subscriptions: (() => void)[] = []
   /** Several previewers can draw in one document, such as a room's peers' agents. */
   const previewer = crypto.randomUUID()
 
   const isShown = () => !activeTabOnly || getActiveEditorStoreOrNull() === store
+  /** Faces a draft asked for, each loaded once; a loaded face reaches the preview's frame. */
+  const requestedFaces = new Set<string>()
+
+  function loadDraftFonts(fragment: DocumentFragment): void {
+    for (const { family, style } of draftFontFaces(draftCSS(fragment))) {
+      const key = `${family}\0${style}`
+      if (requestedFaces.has(key)) continue
+      requestedFaces.add(key)
+      // A face that cannot load leaves the fallback; the committed layers report it.
+      loadFont(family, style).catch(noop)
+    }
+  }
 
   function isCurrent(target: PreviewTarget): boolean {
     return (
@@ -248,6 +266,54 @@ export function createCanvasJSXPreview(
     }
   }
 
-  const controller = createJSXPreviewController({ capture, isCurrent, build, onIdle: unsubscribe })
+  function buildHTML(
+    target: PreviewTarget,
+    input: HTMLPreviewInput,
+    callId: string
+  ): PreviewArtifact | null {
+    if (!domScene) return null
+    const { graph, pageId } = target
+    const placement = resolveRenderPlacement(graph, input, pageId)
+    if (placement.pageId !== pageId) return null
+    const parent = placement.parentId === pageId ? undefined : graph.getNode(placement.parentId)
+    const origin = parent ? graph.getAbsolutePosition(parent.id) : { x: 0, y: 0 }
+    const fragment = previewHTML(document, input.html)
+    if (!fragment) return null
+    loadDraftFonts(fragment)
+    const preview = {
+      key: `${previewer}:${callId}`,
+      graph,
+      pageId,
+      nodeIds: [],
+      // A nested draft overlays its parent. Only a whole artboard can be hidden safely.
+      replaceId: parent ? undefined : placement.replaceId,
+      insertIndex: parent ? undefined : placement.insertIndex,
+      html: {
+        x: origin.x + (placement.x ?? 0),
+        y: origin.y + (placement.y ?? 0),
+        width: parent?.width || HTML_PAGE_WIDTH,
+        fragment,
+        onLastElement(rect: Rect) {
+          if (!isCurrent(target)) return
+          onFocus?.({
+            cursor: { x: rect.x + rect.width, y: rect.y + rect.height },
+            outline: [rect]
+          })
+        }
+      }
+    }
+    return {
+      show: () => showScenePreview(store, preview),
+      dispose: () => hideScenePreview(store, preview)
+    }
+  }
+
+  const controller = createPreviewController({
+    capture,
+    isCurrent,
+    build,
+    buildHTML,
+    onIdle: unsubscribe
+  })
   return controller
 }

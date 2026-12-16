@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ChatStatus, UIMessage } from 'ai'
 import { ScrollAreaRoot, ScrollAreaScrollbar, ScrollAreaThumb, ScrollAreaViewport } from 'reka-ui'
-import { computed, provide, ref } from 'vue'
+import { computed, onMounted, provide, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -9,6 +9,7 @@ import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import BrandSpinner from '@/components/brand/BrandSpinner.vue'
 import { CHAT_NODES_LIVE } from '@/components/chat/tool/context'
+import { preloadMarkdownContent } from '@/components/markdown/lazy'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
@@ -47,6 +48,8 @@ const emit = defineEmits<{
   reconnect: []
 }>()
 const { ai } = useI18n()
+
+onMounted(preloadMarkdownContent)
 provide(
   CHAT_NODES_LIVE,
   computed(() => nodesLive)

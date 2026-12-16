@@ -1,4 +1,5 @@
 import { type RequestOptions, request as httpRequest } from 'node:http'
+import { join } from 'node:path'
 
 import * as v from 'valibot'
 import { WebSocket } from 'ws'
@@ -13,6 +14,21 @@ import {
 import type { ToolDescriptor } from '@kalka/mcp/tools'
 import { tokensFingerprint } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
+
+import { MCP_TEST_RUNTIME_DIR } from '#tests/helpers/mcp/discovery-isolation'
+
+let socketCounter = 0
+
+/**
+ * A fresh Unix socket path for one test server, inside this process's
+ * temporary MCP runtime directory, or null on Windows where the server
+ * listens on TCP only. Never the real profile's `mcp.sock`, which a running
+ * Kalka app holds.
+ */
+export function testSocketPath(): string | null {
+  if (process.platform === 'win32') return null
+  return join(MCP_TEST_RUNTIME_DIR, `s${++socketCounter}.sock`)
+}
 
 const ToolDescriptorShape = v.looseObject({ name: v.string(), enabled: v.boolean() })
 

@@ -2,6 +2,8 @@ import { getToolName, isToolUIPart } from 'ai'
 import type { UIDataTypes, UIMessagePart, UITools } from 'ai'
 import { isValid } from 'js-base64'
 
+import { outputFailure } from './output'
+
 export type ChatMessagePart = UIMessagePart<UIDataTypes, UITools>
 export type ToolCallPart = Extract<ChatMessagePart, { toolCallId: string }>
 
@@ -89,8 +91,7 @@ export function toolNodeIds(part: ToolCallPart): string[] {
 export function toolErrorText(part: ToolCallPart): string | null {
   if (part.state === 'output-error') return part.errorText
   if (part.state !== 'output-available' || !isRecord(part.output)) return null
-  const { error } = part.output
-  return typeof error === 'string' ? error : null
+  return outputFailure(part.output)?.message ?? null
 }
 
 /** An image the tool returned for the model, such as `export_image`, as a data URL. */

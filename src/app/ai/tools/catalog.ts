@@ -1,5 +1,6 @@
 import { ALL_TOOLS, CORE_TOOLS, isToolExposed, toolChangesDocument } from '@kalka/core/tools'
 
+import { runtimeSupportsTool } from '@/app/automation/tool-access/runtime'
 import type { ToolAccessEntry } from '@/app/automation/tool-access/types'
 
 /** Preserve the compact shipped tool set as defaults, not as an availability restriction. */
@@ -25,14 +26,16 @@ const defaultNames = new Set([
 
 export const aiToolDefinitions = ALL_TOOLS.filter((tool) => isToolExposed(tool, 'ai'))
 
-export const configurableAITools: ToolAccessEntry[] = aiToolDefinitions.map((tool) => ({
-  name: tool.name,
-  description: tool.description,
-  effect: toolChangesDocument(tool) ? 'write' : 'read'
-}))
+export const configurableAITools: ToolAccessEntry[] = aiToolDefinitions
+  .filter((tool) => runtimeSupportsTool(tool.name))
+  .map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    effect: toolChangesDocument(tool) ? 'write' : 'read'
+  }))
 
 export function isAIToolEnabled(name: string, overrides: Readonly<Record<string, boolean>>) {
-  return overrides[name] ?? defaultNames.has(name)
+  return runtimeSupportsTool(name) && (overrides[name] ?? defaultNames.has(name))
 }
 
 export function enabledAIToolDefinitions(overrides: Readonly<Record<string, boolean>>) {

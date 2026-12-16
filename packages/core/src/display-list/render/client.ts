@@ -1,3 +1,6 @@
+import { imageDimensions } from '@kalka/scene-graph/images'
+
+import { ResourceCache } from '#core/cache/resource'
 import type {
   DisplayRenderRequest,
   DisplayRenderResponse
@@ -12,6 +15,8 @@ function send(worker: Worker, request: DisplayRenderRequest): void {
 
 /** Lists the worker keeps at most; the ones drawn longest ago are forgotten first. */
 const KEPT_LISTS = 2000
+/** Estimated RGBA bytes retained between batches, per worker. */
+const KEPT_IMAGE_BYTES = 64 * 1024 * 1024
 
 export interface DisplayListRendererOptions {
   /** Where the CanvasKit binary is served. */
@@ -42,7 +47,14 @@ export class DisplayListRenderer {
   private readonly fonts: DisplayFontFile[] = []
   private readonly sentFonts = new WeakSet<object>()
   /** Images the worker was given, by the address lists name them by. */
-  private readonly images = new Set<string>()
+  private readonly images = new ResourceCache<string, number>({
+    maxEntries: 256,
+    maxWeight: KEPT_IMAGE_BYTES,
+    weight: (bytes) => bytes,
+    dispose: (_, source) => this.retired.add(source)
+  })
+  // Another draw may already have looked this image up and still be waiting for another.
+  private readonly retired = new Set<string>()
   private destroyed = false
 
   constructor(private readonly options: DisplayListRendererOptions) {}
@@ -57,7 +69,7 @@ export class DisplayListRenderer {
 
   /** Whether the worker holds the image lists name `source`. */
   hasImage(source: string): boolean {
-    return this.images.has(source)
+    return this.images.get(source) !== undefined || this.retired.has(source)
   }
 
   /**
@@ -66,8 +78,11 @@ export class DisplayListRenderer {
    */
   addImage(source: string, bytes: Uint8Array): void {
     const worker = this.start()
-    if (!worker || this.images.has(source)) return
-    this.images.add(source)
+    if (!worker || this.hasImage(source)) return
+    const size = imageDimensions(bytes)
+    const weight = size ? Math.max(bytes.byteLength, size.width * size.height * 4) : Infinity
+    // Oversized or unrecognized images are still available for the entire current batch.
+    if (!Number.isSafeInteger(weight) || !this.images.set(source, weight)) this.retired.add(source)
     send(worker, { type: 'image', source, bytes })
   }
 
@@ -97,6 +112,13 @@ export class DisplayListRenderer {
         textDilation: this.options.textDilation ?? 0
       })
     })
+  }
+
+  /** Release evicted images only when every draw and its image lookups have settled. */
+  trimImages(): void {
+    if (!this.worker || this.waiting.size || !this.retired.size) return
+    send(this.worker, { type: 'forgetImages', sources: [...this.retired] })
+    this.retired.clear()
   }
 
   destroy(): void {

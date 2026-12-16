@@ -129,13 +129,14 @@ export class DisplayResources {
   /** Registers a font file, false when it cannot be read; the same buffer is registered once. */
   addFont(file: DisplayFontFile): boolean {
     if (this.registered.has(file.data)) return true
-    const bytes = file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data)
-    const copy = bytes.slice()
-    const typeface = this.ck.Typeface.MakeTypefaceFromData(copy.buffer)
+    const alias = `kalka-face-${this.aliases++}`
+    // The provider copies the file into CanvasKit's memory once, and the typeface glyphs are
+    // drawn with is the one it holds: making another from the bytes held a second copy of every
+    // font, megabytes for a fallback such as a CJK face, in memory that never shrinks.
+    this.provider.registerFont(file.data, alias)
+    const typeface = this.provider.matchFamilyStyle(alias, {}) as Typeface | null
     if (!typeface) return false
     this.registered.add(file.data)
-    const alias = `kalka-face-${this.aliases++}`
-    this.provider.registerFont(copy, alias)
     const family = file.family.toLowerCase()
     const faces = this.faces.get(family) ?? []
     const [lightest, boldest] =
@@ -161,6 +162,11 @@ export class DisplayResources {
     if (!image) return false
     this.images.set(source, image)
     return true
+  }
+
+  forgetImage(source: string): void {
+    this.images.get(source)?.delete()
+    this.images.delete(source)
   }
 
   hasImage(source: string): boolean {

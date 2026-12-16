@@ -43,6 +43,22 @@ function setup(overrides: Partial<MCPRuntimeDependencies> = {}) {
 const getStore = () => ({}) as never
 
 describe('MCP runtime service', () => {
+  test('asks for tools only when Settings needs them and refreshes them after a restart', async () => {
+    const { service, catalogs } = setup({
+      readHealth: async (_token, includeTools) => ({
+        status: 'ok',
+        tools: includeTools ? [descriptor()] : undefined
+      })
+    })
+    await service.start(getStore)
+    expect(catalogs.at(-1)).toEqual([])
+    await service.refresh()
+    expect(catalogs.at(-1)).toEqual([descriptor()])
+    await service.restart()
+    expect(catalogs.at(-1)).toEqual([descriptor()])
+    await service.stop()
+  })
+
   test('starts only after a healthy server response', async () => {
     const { calls, catalogs, service } = setup()
 

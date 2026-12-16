@@ -14,7 +14,7 @@ export {
   rewriteHTMLImageSources,
   type DataImageReplacer
 } from './images'
-export { HTML_TAG_RESET_CSS } from './tag-reset'
+export { HTML_DRAFT_DEFAULTS_CSS, HTML_TAG_RESET_CSS } from './tag-reset'
 export {
   ARTBOARD_CSP,
   ARTBOARD_CSS,

@@ -5,6 +5,7 @@ import { ALL_TOOLS, CORE_TOOLS, isToolExposed } from '@kalka/core/tools'
 import { configurableAITools, enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { aiToolOverrides, disabledAITools } from '@/app/ai/tools/preferences'
 import { configurableMCPTools, disabledMCPTools } from '@/app/automation/mcp/preferences'
+import { toolRuntime } from '@/app/automation/tool-access/runtime'
 import { useToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 
 const originalAI = aiToolOverrides.value
@@ -67,4 +68,18 @@ test('disabling all AI tools is preserved and does not change MCP access', () =>
   access.selectTarget('ai')
   access.disabled.value = configurableAITools.map((tool) => tool.name)
   expect(enabledAIToolDefinitions(aiToolOverrides.value)).toEqual([])
+})
+
+test('the packaged renderer excludes blocked scripts from both catalogs without changing preferences', () => {
+  const desktop = toolRuntime(true, 'kalka-app:')
+  const disabled = ['node_resize', 'eval']
+  expect(desktop.disabledForRuntime(disabled)).toEqual(['node_resize', 'eval', 'use_figma'])
+  expect(disabled).toEqual(['node_resize', 'eval'])
+  for (const name of ['eval', 'use_figma']) {
+    expect(desktop.runtimeSupportsTool(name)).toBe(false)
+    expect(toolRuntime(true, 'http:').runtimeSupportsTool(name)).toBe(true)
+    expect(toolRuntime(false, 'https:').runtimeSupportsTool(name)).toBe(true)
+  }
+  expect(desktop.runtimeSupportsTool('render')).toBe(true)
+  expect(desktop.runtimeSupportsTool('write_html')).toBe(true)
 })

@@ -1,26 +1,23 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { access } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { startServer, type ServerHandle } from '#mcp/server'
 import { getDiscoveryPath } from '#mcp/transport/paths'
 
-import { connectMockBrowser, readHealth, type HealthResponse } from '#tests/helpers/mcp/server'
+import {
+  connectMockBrowser,
+  readHealth,
+  type HealthResponse,
+  testSocketPath
+} from '#tests/helpers/mcp/server'
 
 // Issue #488: an MCP server spawned by the app but never claimed by one
 // (renderer crash, forced reload) used to squat its port forever with a
 // stale discovery file. appAttachTimeoutMs closes such a server automatically.
 
 const TEST_AUTH_TOKEN = 'test-auth-token'
-let testCounter = 0
-
-function testSocketPath(): string | null {
-  if (process.platform === 'win32') return null
-  return join(tmpdir(), `kalka-test-watchdog-${process.pid}-${++testCounter}.sock`)
-}
 
 async function fileExists(path: string): Promise<boolean> {
   return access(path)

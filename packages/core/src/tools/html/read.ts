@@ -27,6 +27,7 @@ export const getHTML = defineTool({
   name: 'get_html',
   description:
     'Get a layer and its children as HTML with CSS, the same code Kalka exports, each element marked with its layer id in data-kalka-node-id. style "inline" puts CSS on each element; "tailwind" uses Tailwind classes. Images are not embedded: each is a kalka-image:<hash> reference, listed in images with its type, pixel size and byte length. write_html accepts these references back as the same images; to see one, call export_image with the id of the element that shows it.',
+  requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({
     id: nodeIdInput,

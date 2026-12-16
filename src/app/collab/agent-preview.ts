@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { createCanvasJSXPreview } from '@/app/ai/preview/canvas'
+import { createCanvasPreview } from '@/app/ai/preview/canvas'
 import type { CollabRoomConnection } from '@/app/collab/room/connection'
 import type { EditorStore } from '@/app/editor/active-store'
 import { onAgentPreview, type AgentPreviewEvent } from '@/app/presence/preview-stream'
@@ -121,7 +121,7 @@ export function shareAgentPreviews(
   connection: Pick<CollabRoomConnection, 'agentPreview' | 'onPeerLeave'>,
   /** Draws remote previews; the canvas preview the chat run uses unless a test supplies one. */
   createController: (pageId: () => string) => RemotePreviewController = (pageId) =>
-    createCanvasJSXPreview(store, pageId, { activeTabOnly: false })
+    createCanvasPreview(store, pageId, { activeTabOnly: false })
 ): () => void {
   const [send, receive] = connection.agentPreview
   let page = store.state.currentPageId

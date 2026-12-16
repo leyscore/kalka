@@ -4,6 +4,7 @@ import { computeBounds, computeAbsoluteBounds } from '@kalka/scene-graph/geometr
 import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
 import { ZOOM_DIVISOR, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN } from '#core/constants'
+import type { ViewportTransform } from '#core/geometry'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorContext } from './types'
@@ -42,8 +43,6 @@ export function fitViewport(
 /** How long an animated zoom (fit, zoom to selection, next frame) takes. */
 const VIEWPORT_ANIMATION_MS = 280
 
-type Viewport = { panX: number; panY: number; zoom: number }
-
 export type ViewportMotion = { animate?: boolean }
 
 function prefersReducedMotion() {
@@ -60,7 +59,7 @@ export function createViewportActions(ctx: EditorContext) {
     animationFrame = null
   }
 
-  function applyViewport(next: Viewport) {
+  function applyViewport(next: ViewportTransform) {
     const previous = currentViewport()
     ctx.state.zoom = next.zoom
     ctx.state.panX = next.panX
@@ -73,7 +72,7 @@ export function createViewportActions(ctx: EditorContext) {
    * Glides to `target`: the zoom changes at a steady rate and the view's centre travels with it, so
    * the move reads as one camera motion. Without a frame clock, or with reduced motion, it jumps.
    */
-  function moveViewport(target: Viewport, motion: ViewportMotion = {}) {
+  function moveViewport(target: ViewportTransform, motion: ViewportMotion = {}) {
     stopViewportAnimation()
     if (!motion.animate || typeof requestAnimationFrame !== 'function' || prefersReducedMotion()) {
       applyViewport(target)

@@ -175,3 +175,23 @@ test('long sources keep the changed region instead of their beginning', () => {
   expect(before.length).toBeLessThan(head.length)
   expect(clipChangedJSX('<A />', '<B />')).toEqual(['<A />', '<B />'])
 })
+
+test('inspecting and writing HTML defers CanvasKit until a tool needs it', async () => {
+  const load = spyOn(store, 'loadCanvasKit')
+  try {
+    await execute('get_selection', {}, 'selection')
+    await execute(
+      'write_html',
+      { html: '<div style="width:100px;height:80px">Card</div>' },
+      'write'
+    )
+    const [card] = store.graph.getChildren(store.state.currentPageId)
+    expect(card).toBeDefined()
+    await execute('get_html', { id: card.id }, 'html')
+    expect(load).not.toHaveBeenCalled()
+    await execute('group_nodes', { ids: [card.id, 'missing'] }, 'group')
+    expect(load).toHaveBeenCalledTimes(1)
+  } finally {
+    load.mockRestore()
+  }
+})

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const manifest: unknown = JSON.parse(
@@ -13,11 +14,15 @@ const hook = (await import(join(import.meta.dir, '..', 'scripts', 'after-pack.cj
 const afterPack = hook.default.default
 
 /** The fuses `afterPack` flips for a platform, with packaging and signing stubbed out. */
-async function fusesFor(electronPlatformName: string): Promise<Record<string, unknown>> {
+async function fusesFor(
+  electronPlatformName: string,
+  appOutDir?: string
+): Promise<Record<string, unknown>> {
   let asked: Record<string, unknown> = {}
   let flipped = false
   await afterPack({
     electronPlatformName,
+    appOutDir,
     packager: {
       generateFuseConfig: async (options: Record<string, unknown>) => {
         asked = options
@@ -61,6 +66,29 @@ describe('Electron fuses', () => {
     } finally {
       if (named === undefined) delete process.env.CSC_NAME
       else process.env.CSC_NAME = named
+    }
+  })
+
+  test('leave SwiftShader out of the macOS bundle', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'kalka-after-pack-'))
+    const libraries = join(
+      out,
+      'Kalka.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries'
+    )
+    mkdirSync(libraries, { recursive: true })
+    for (const name of ['libvk_swiftshader.dylib', 'vk_swiftshader_icd.json', 'libffmpeg.dylib'])
+      writeFileSync(join(libraries, name), '')
+    const named = process.env.CSC_NAME
+    process.env.CSC_NAME = 'test'
+    try {
+      await fusesFor('darwin', out)
+      expect(existsSync(join(libraries, 'libvk_swiftshader.dylib'))).toBe(false)
+      expect(existsSync(join(libraries, 'vk_swiftshader_icd.json'))).toBe(false)
+      expect(existsSync(join(libraries, 'libffmpeg.dylib'))).toBe(true)
+    } finally {
+      if (named === undefined) delete process.env.CSC_NAME
+      else process.env.CSC_NAME = named
+      rmSync(out, { recursive: true, force: true })
     }
   })
 })
