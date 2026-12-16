@@ -267,7 +267,8 @@ export const collaborationMessageDefaults = {
     'Your client opens the prototype in a browser without an account, comments on it and tries your settings.',
   clientLinkSwitch: 'Public link',
   clientLinkNeedsServer: params('Save this file on {server} first to share it with a client.'),
-  clientLinkNeedsAccount: 'Needs Kalka Cloud or a Kalka server. Sign in under Settings › Server.',
+  clientLinkNeedsAccount: 'Needs Kalka Cloud or a Kalka server.',
+  clientLinkSignIn: 'Sign in to a server',
   clientLinkCopy: 'Copy link',
   clientLinkOpen: 'Open',
   clientLinkUpdate: 'Update',
@@ -278,7 +279,6 @@ export const collaborationMessageDefaults = {
     'This prototype is too large to share. Use smaller images, or fewer screens on this page.',
   clientLinkFailed: 'The client link could not be changed. Try again.',
   clientLinkPublishing: 'Sending the prototype…',
-  clientLinkCopied: 'Client link copied',
   handoffEntry: 'Prepare for developers',
   handoffEntryDescription:
     'A Handoff page with the screens, components, states and interactions, and the exported files.',
@@ -309,7 +309,6 @@ export const collaborationMessageDefaults = {
   handoffSentNoLink: params('Branch {branch} sent. Open a pull request from it on your Git host.'),
   handoffOpenPullRequest: 'Open the pull request',
   handoffFailed: params('The handoff could not be prepared. {error}'),
-  handoffWritten: 'Handoff page created in the handoff folder.',
   handoffPageTitle: params('Handoff: {name}'),
   handoffPageIntro:
     'Made by Kalka from the design. Each screen opens in a browser as designed; its HTML and CSS are a starting point, not the final code.',

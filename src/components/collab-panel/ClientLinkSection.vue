@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { selectTarget, useCollaborationMessages } from '@kalka/vue'
+import { selectTarget, useCollaborationMessages, useCommonMessages } from '@kalka/vue'
 
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { useClientLink } from '@/app/prototype/share/use'
-import { openExternalLink, toast } from '@/app/shell/ui'
+import { openSettings } from '@/app/settings/open'
+import { openExternalLink } from '@/app/shell/ui'
 import { useCollabPanelContext } from '@/components/collab-panel/context'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
@@ -17,6 +18,7 @@ import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
  */
 const collab = useCollabPanelContext()
 const messages = useCollaborationMessages()
+const common = useCommonMessages()
 const store = useActiveEditorStoreRef()
 const documentId = computed(() =>
   collab.inServerRoom && collab.state.roomId ? collab.state.roomId : null
@@ -54,16 +56,13 @@ const sentAt = computed(() => {
 const enabled = computed({
   get: () => link.enabled.value,
   set: (on: boolean) => {
-    void link.setEnabled(on).then(() => {
-      if (on && link.enabled.value) toast.info(messages.value.clientLinkCopied)
-      return undefined
-    })
+    // Turning the link on copies it; the Copy button shows it.
+    void link.setEnabled(on)
   }
 })
 
 function copy(): void {
   link.copyLink()
-  toast.info(messages.value.clientLinkCopied)
 }
 
 function openLink(): void {
@@ -74,7 +73,7 @@ function openLink(): void {
 
 <template>
   <section
-    class="mt-3 border-t border-border pt-3"
+    class="mt-3 rounded-xl bg-panel-field p-2.5"
     data-slot="client-link"
     :data-enabled="link.enabled.value || undefined"
     :aria-label="messages.clientLinkTitle"
@@ -94,6 +93,16 @@ function openLink(): void {
     <p class="mt-1 text-[11px] text-muted">
       {{ link.busy.value === 'publish' ? messages.clientLinkPublishing : hint }}
     </p>
+    <AppButton
+      v-if="!available && !collab.serverName"
+      variant="soft"
+      class="mt-2 w-full justify-center"
+      data-slot="client-link-sign-in"
+      @click="openSettings('server')"
+    >
+      <template #leading><icon-hugeicons-login-03 class="size-3" /></template>
+      {{ messages.clientLinkSignIn }}
+    </AppButton>
 
     <template v-if="link.enabled.value && link.status.value.url">
       <div class="mt-2 flex items-center gap-1.5">
@@ -116,23 +125,25 @@ function openLink(): void {
             <icon-hugeicons-check v-if="link.copied.value" class="size-3" />
             <icon-hugeicons-copy v-else class="size-3" />
           </template>
-          {{ messages.clientLinkCopy }}
+          {{ link.copied.value ? common.copied : messages.clientLinkCopy }}
         </AppButton>
       </div>
-      <div class="mt-1.5 flex items-center gap-1 text-[11px] text-muted">
-        <span class="flex min-w-0 flex-1 gap-2 truncate" data-slot="client-link-meta">
-          <span>{{ sentAt }}</span>
-          <span>{{ messages.clientLinkComments({ count: link.status.value.comments }) }}</span>
-        </span>
-        <AppButton variant="ghost" data-slot="client-link-open" @click="openLink">
+      <p class="mt-2 flex flex-wrap gap-x-3 text-[11px] text-muted" data-slot="client-link-meta">
+        <span>{{ sentAt }}</span>
+        <span>{{ messages.clientLinkComments({ count: link.status.value.comments }) }}</span>
+      </p>
+      <div class="mt-2 grid grid-cols-2 gap-1.5">
+        <AppButton variant="soft" data-slot="client-link-open" @click="openLink">
+          <template #leading><icon-hugeicons-link-square-02 class="size-3" /></template>
           {{ messages.clientLinkOpen }}
         </AppButton>
         <AppButton
-          variant="ghost"
+          variant="soft"
           :loading="link.busy.value === 'publish'"
           data-slot="client-link-update"
           @click="link.publish"
         >
+          <template #leading><icon-hugeicons-refresh-cw class="size-3" /></template>
           {{ messages.clientLinkUpdate }}
         </AppButton>
       </div>

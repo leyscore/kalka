@@ -6,7 +6,7 @@ import { useCollaborationMessages, useCommonMessages } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import type { HandoffLabels } from '@/app/handoff/markdown'
 import { useHandoff } from '@/app/handoff/use'
-import { openExternalLink, toast } from '@/app/shell/ui'
+import { openExternalLink } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
@@ -70,10 +70,8 @@ const errorText = computed(() =>
 )
 
 async function writePage(): Promise<void> {
-  if (await handoff.writePage()) {
-    toast.info(messages.value.handoffWritten)
-    open.value = false
-  }
+  // The Handoff page opens in place of the canvas: that is the confirmation.
+  if (await handoff.writePage()) open.value = false
 }
 
 async function send(): Promise<void> {

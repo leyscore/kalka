@@ -171,7 +171,6 @@ ja:collaboration.handoffPageFilesIntro
 ja:collaboration.handoffPageIntro
 ja:collaboration.handoffSentNoLink
 ja:collaboration.handoffWriteDescription
-ja:collaboration.handoffWritten
 ja:collaboration.invalidRoomLink
 ja:collaboration.joinRoomDescription
 ja:collaboration.manageBillingHint
@@ -538,7 +537,6 @@ zh-cn:collaboration.handoffPageFilesIntro
 zh-cn:collaboration.handoffPageIntro
 zh-cn:collaboration.handoffSentNoLink
 zh-cn:collaboration.handoffWriteDescription
-zh-cn:collaboration.handoffWritten
 zh-cn:collaboration.invalidRoomLink
 zh-cn:collaboration.joinRoomDescription
 zh-cn:collaboration.manageBillingHint

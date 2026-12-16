@@ -53,11 +53,11 @@ function openHandoff(): void {
         <ClientLinkSection />
         <button
           type="button"
-          class="mt-3 flex w-full items-start gap-2 rounded-lg border-t border-border px-1 pt-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-panel-focus"
+          class="mt-2 flex w-full items-center gap-2.5 rounded-xl bg-panel-field p-2.5 text-left outline-none hover:bg-panel-field-hover focus-visible:ring-1 focus-visible:ring-panel-focus"
           data-slot="handoff-entry"
           @click="openHandoff"
         >
-          <icon-hugeicons-source-code class="mt-px size-3.5 shrink-0 text-muted" />
+          <icon-hugeicons-source-code class="size-3.5 shrink-0 text-muted" />
           <span class="min-w-0 flex-1">
             <span class="block text-xs font-medium text-surface">
               {{ collab.messages.handoffEntry }}
@@ -66,7 +66,7 @@ function openHandoff(): void {
               {{ collab.messages.handoffEntryDescription }}
             </span>
           </span>
-          <icon-hugeicons-arrow-right-01 class="mt-px size-3.5 shrink-0 text-muted" />
+          <icon-hugeicons-arrow-right-01 class="size-3.5 shrink-0 text-muted" />
         </button>
       </PopoverContent>
     </PopoverPortal>
