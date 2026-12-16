@@ -16,12 +16,13 @@ const {
   documentId,
   enabledLibraries,
   frameReviews,
-  interVersion
+  interVersion,
+  projectMemory
 } = KALKA_PLUGIN_DATA
 
 /**
- * The document record's plugin data: its CSS classes, comments, frame reviews and annotation
- * categories, the libraries it
+ * The document record's plugin data: its CSS classes, comments, frame reviews, project memory and
+ * annotation categories, the libraries it
  * has enabled, Inter 4 when its text uses it rather than Figma's Inter 3.19, and the root's id,
  * which a reopen restores since Figma saves the record itself as `0:0`. The annotation categories
  * also go on the record in Figma's own field, so Figma shows them.
@@ -49,6 +50,7 @@ export function applyDocumentPluginData(
     frameReviews,
     reviews.length > 0 ? reviews : undefined
   )
+  rootPluginData = withPluginData(rootPluginData, projectMemory, root?.projectMemory ?? undefined)
   const categories = root?.annotationCategories ?? []
   rootPluginData = withPluginData(
     rootPluginData,
