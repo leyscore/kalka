@@ -47,6 +47,23 @@ test('draws active agents on their page, in their owner color', () => {
   ])
 })
 
+test('several agents at once each show in their own color, named without their note', () => {
+  const { store, pageId } = setup()
+  setOwnerColor(store, red)
+  const agents = Array.from({ length: 3 }, () => addAgent(store, 'chat'))
+  for (const [index, agent] of agents.entries())
+    agent.update({
+      status: 'editing',
+      note: 'Composing the hero',
+      cursor: { x: index, y: 0, pageId }
+    })
+  const cursors = store.state.presenceCursors
+  expect(cursors.map((cursor) => cursor.name)).toEqual(agents.map((agent) => agent.name))
+  // The first takes its owner's color; the others each take one no one else shows.
+  expect(cursors[0]?.color).toEqual(red)
+  expect(new Set(cursors.map((cursor) => JSON.stringify(cursor.color))).size).toBe(3)
+})
+
 test('hides idle agents and gives each a different callsign, Pebble first', () => {
   const { store, pageId } = setup()
   const agents = Array.from({ length: 5 }, () => addAgent(store, 'chat'))

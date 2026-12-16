@@ -6,8 +6,8 @@ export type AgentBannerState = 'ready' | 'working' | 'waiting' | 'offline'
 
 /**
  * The strip of sky at the top of the AI chat, where the agent lives: its pixel creature in a glass
- * tile, its name, and a line saying what it is doing. Stars and dot clouds keep to the right so
- * nothing moves behind the glass.
+ * tile, its name, and a line saying what it is doing; other agents at work fold into a chip. Stars
+ * and dot clouds keep to the right so nothing moves behind the glass.
  */
 export const chatSkyTheme = tv({
   slots: {
@@ -18,9 +18,17 @@ export const chatSkyTheme = tv({
     agent: 'relative flex items-center gap-[11px] px-3.5 pt-1.5 pb-4',
     tile: 'grid size-[42px] shrink-0 place-items-center rounded-xl border border-(--chat-tile-edge) glass shadow-(--chat-tile-shadow)',
     creature: 'size-[26px] motion-safe:data-[state=working]:animate-creature-bob',
-    other:
-      '-ml-5 grid size-7 shrink-0 place-items-center self-end rounded-lg border border-(--chat-tile-edge) bg-panel shadow-(--chat-tile-shadow)',
-    otherCreature: 'size-4',
+    others:
+      'ml-auto flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-full border border-(--chat-tile-edge) glass py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-surface tabular-nums hover:bg-surface/10 focus-visible:outline-2 focus-visible:outline-accent',
+    othersDots: 'flex items-center gap-0.5',
+    othersDot: 'size-1.5 rounded-full',
+    otherRow:
+      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-hover focus-visible:bg-hover focus-visible:outline-none',
+    otherTile: 'grid size-5 shrink-0 place-items-center rounded-md',
+    otherCreature: 'size-3.5 text-white',
+    otherName: 'shrink-0 font-medium text-surface',
+    otherNote: 'min-w-0 flex-1 truncate text-muted',
+    otherShow: 'size-3.5 shrink-0 text-muted',
     text: 'flex min-w-0 flex-col gap-px',
     name: 'truncate font-display text-[17px] leading-[1.15] font-semibold tracking-[-0.01em] text-surface',
     status: 'flex min-w-0 items-center gap-1.5 text-[11px] text-label',

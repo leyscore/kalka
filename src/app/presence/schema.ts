@@ -54,6 +54,7 @@ const agent = v.object({
   name,
   kind: v.picklist(AGENT_KINDS),
   model: lenient(v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH))),
+  color: lenient(color),
   status: v.picklist(AGENT_STATUSES),
   note: lenient(v.pipe(v.string(), v.maxLength(MAX_AGENT_NOTE_LENGTH))),
   plan: lenient(plan),

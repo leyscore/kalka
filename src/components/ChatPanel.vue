@@ -43,7 +43,7 @@ import {
   useReferenceLibraries
 } from '@/app/integrations/mcp/libraries'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
-import { localAgentColor, presenceOf } from '@/app/presence/registry'
+import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
 import { openSettings } from '@/app/settings/open'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { toast, type ToastAction } from '@/app/shell/ui'
@@ -396,16 +396,24 @@ const banner = computed(() => {
   const working = status.value === 'submitted' || status.value === 'streaming'
   const state = bannerState(working)
   const agents = presenceOf(store).agents.value
-  const busy = agents.filter((agent) => agent.status !== 'idle' && agent.name !== name)
-  const others = busy.map((agent) => agent.name)
-  let line = bannerLine(state, agents.find((agent) => agent.name === name)?.note)
-  const count = busy.length + (working ? 1 : 0)
-  if (state !== 'waiting' && count > 1) line = ai.value.agentsWorking({ count })
-  else if (state !== 'waiting' && busy[0]) {
-    line = `${busy[0].name}: ${busy[0].note || ai.value.agentWorking}`
-  }
-  return { name, color: colorToCSS(localAgentColor(store)), state, status: line, others }
+  // The others fold into one chip, each in its own color, so the sky keeps to this agent.
+  const others = agents
+    .filter((agent) => agent.status !== 'idle' && agent.name !== name)
+    .map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      note: agent.note ?? '',
+      color: colorToCSS(ownAgentColor(store, agent))
+    }))
+  const line = bannerLine(state, agents.find((agent) => agent.name === name)?.note)
+  const color = colorToCSS(namedAgentColor(store, name))
+  return { name, color, state, status: line, others }
 })
+/** Go to another agent at work from the banner's list, and keep it in view. */
+function showAgent(agentId: string) {
+  const tab = activeTab.value
+  if (tab && tab.kind !== 'home') follow(tab.store, { kind: 'agent', agentId })
+}
 // The offer to connect a reference library comes up with the first run and stays until closed,
 // so it never appears over an idle chat and never vanishes mid-read.
 const referenceLibraries = useReferenceLibraries()
@@ -519,6 +527,7 @@ function handleStop() {
         :state="banner.state"
         :status="banner.status"
         :others="banner.others"
+        @show="showAgent"
       />
     </ChatHistory>
     <p v-if="history.storageError.value" role="alert" class="px-3 py-2 text-xs text-red-400">

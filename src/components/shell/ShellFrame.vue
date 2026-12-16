@@ -2,13 +2,12 @@
 import { DialogTitle } from 'reka-ui'
 import { computed, ref } from 'vue'
 
-import PixelSky from '@/components/brand/PixelSky.vue'
 import AppDialogRoot from '@/components/ui/dialog/AppDialogRoot.vue'
 import { shellFrame } from '@/theme/shell/sidebar'
 
 /**
- * The frame of every page that is not a document: the kalka.design sky, the sidebar on the left
- * and the page beside it. On a phone the sidebar waits behind a menu button and opens as a drawer;
+ * The frame of every page that is not a document: the sidebar on the left and the page beside
+ * it, on the app's neutral ground. On a phone the sidebar waits behind a menu button and opens as a drawer;
  * choosing a place in it closes it.
  */
 const {
@@ -51,7 +50,6 @@ function closeOnPlace(event: MouseEvent): void {
 
 <template>
   <div :class="ui.root()" data-test-id="shell-frame">
-    <PixelSky place="screen" calm class="-z-10" />
     <div v-if="titleBar" :class="ui.titleBar()" />
     <div :class="ui.frame()">
       <aside :class="ui.aside()" :aria-label="label">

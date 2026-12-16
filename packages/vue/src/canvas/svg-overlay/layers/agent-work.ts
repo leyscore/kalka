@@ -9,9 +9,11 @@ import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 /** A layer an agent is building, marked with its name until it lets go. */
 export interface AgentWorkMark {
   nodeId: string
+  /** The agent holding the layer: each agent's name shows on one of its layers only. */
+  agentId: string
   /** The agent's callsign. */
   name: string
-  /** The agent's color: its owner's in a room. */
+  /** The agent's color: its own, or its owner's when it is the only one they run. */
   color: Color
   /**
    * The region the agent works in right now, while it is at work: its tag carries a small
@@ -51,7 +53,7 @@ export interface AgentWorkClock {
 
 /** Marks drawn per frame; an agent rarely holds more, and the rest wait for it to let go. */
 export const MAX_DRAWN_WORK_MARKS = 48
-/** Name tags drawn per frame, so a crowd of small layers does not fill the view with text. */
+/** Name tags drawn per frame, so a crowd of agents does not fill the view with text. */
 const MAX_WORK_LABELS = 12
 /** A layer smaller than this on screen keeps its outline but gets no name tag. */
 const MIN_LABELED_SIZE = 24
@@ -156,7 +158,8 @@ function nameTag(
 }
 
 /**
- * Layers agents are building: a dashed outline in the agent's color and a tag with its name.
+ * Layers agents are building: a dashed outline in the agent's color, and one tag per agent with
+ * its name, on the region it works in now or else its first layer large enough to carry it.
  * The region an agent works in now carries a pixel loader that steps a few times a second;
  * everything else is static, so it costs nothing between edits.
  */
@@ -166,8 +169,11 @@ export function agentWorkLayer(
   clock: AgentWorkClock = { now: 0, still: true }
 ): OverlayShape[] {
   const shapes: OverlayShape[] = []
+  const drawn = marks.slice(0, MAX_DRAWN_WORK_MARKS)
+  // An agent at work is tagged where it works now, however small that is, and nowhere else.
+  const tagged = new Set(drawn.filter((mark) => mark.busy).map((mark) => mark.agentId))
   let labels = 0
-  for (const mark of marks.slice(0, MAX_DRAWN_WORK_MARKS)) {
+  for (const mark of drawn) {
     const points = screenCorners(context, mark.nodeId)
     if (!points) continue
     shapes.push({
@@ -183,8 +189,8 @@ export function agentWorkLayer(
     const top = Math.min(...ys)
     const large =
       right - Math.min(...xs) >= MIN_LABELED_SIZE && Math.max(...ys) - top >= MIN_LABELED_SIZE
-    // Where an agent works now is always tagged, so its loader shows however small it is.
-    if (!mark.busy && (!large || labels >= MAX_WORK_LABELS)) continue
+    if (!mark.busy && (!large || tagged.has(mark.agentId) || labels >= MAX_WORK_LABELS)) continue
+    tagged.add(mark.agentId)
     labels++
     shapes.push(...nameTag(context, mark, right, top, clock))
   }
