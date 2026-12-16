@@ -87,9 +87,9 @@ function commit() {
         @keydown.escape.prevent="editing = null"
         @blur="commit"
       />
-      <ContextMenuRoot v-else :modal="false">
-        <ContextMenuTrigger as-child>
-          <Tip :label="preset.shared ? messages.tweaksShared : messages.tweaksPresetHint">
+      <Tip v-else :label="preset.shared ? messages.tweaksShared : messages.tweaksPresetHint">
+        <ContextMenuRoot :modal="false">
+          <ContextMenuTrigger as-child>
             <button
               type="button"
               :class="ui.chip()"
@@ -99,30 +99,30 @@ function commit() {
               <icon-hugeicons-share-08 v-if="preset.shared" class="size-3 shrink-0" />
               <span class="truncate">{{ preset.name }}</span>
             </button>
-          </Tip>
-        </ContextMenuTrigger>
-        <ContextMenuPortal>
-          <ContextMenuContent :class="menuCls.content">
-            <ContextMenuItem :class="itemCls" @select="startRename(preset)">
-              {{ messages.tweaksRenamePreset }}
-            </ContextMenuItem>
-            <ContextMenuCheckboxItem
-              :model-value="!!preset.shared"
-              :class="itemCls"
-              @update:model-value="emit('share', preset.id, $event === true)"
-            >
-              <ContextMenuItemIndicator class="absolute left-2">
-                <icon-hugeicons-check class="size-3.5" />
-              </ContextMenuItemIndicator>
-              {{ messages.tweaksShareWithClient }}
-            </ContextMenuCheckboxItem>
-            <ContextMenuSeparator :class="menuCls.separator" />
-            <ContextMenuItem :class="itemCls" @select="emit('remove', preset.id)">
-              {{ messages.tweaksDeletePreset }}
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenuPortal>
-      </ContextMenuRoot>
+          </ContextMenuTrigger>
+          <ContextMenuPortal>
+            <ContextMenuContent :class="menuCls.content">
+              <ContextMenuItem :class="itemCls" @select="startRename(preset)">
+                {{ messages.tweaksRenamePreset }}
+              </ContextMenuItem>
+              <ContextMenuCheckboxItem
+                :model-value="!!preset.shared"
+                :class="itemCls"
+                @update:model-value="emit('share', preset.id, $event === true)"
+              >
+                <ContextMenuItemIndicator class="absolute left-2">
+                  <icon-hugeicons-check class="size-3.5" />
+                </ContextMenuItemIndicator>
+                {{ messages.tweaksShareWithClient }}
+              </ContextMenuCheckboxItem>
+              <ContextMenuSeparator :class="menuCls.separator" />
+              <ContextMenuItem :class="itemCls" @select="emit('remove', preset.id)">
+                {{ messages.tweaksDeletePreset }}
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenuPortal>
+        </ContextMenuRoot>
+      </Tip>
     </template>
     <input
       v-if="editing === 'new'"
