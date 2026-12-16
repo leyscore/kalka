@@ -7,9 +7,9 @@ import type { SceneGraph } from '@kalka/scene-graph'
  * tool, a document read from disk. Such fields (comments, the project's memory) are written
  * outside the design, so nothing else redraws; a computed that reads the count follows them.
  */
-export function rootFieldRevision(field: string): (graph: SceneGraph) => { value: number } {
+export function rootFieldRevision(field: string) {
   const revisions = new WeakMap<SceneGraph, ReturnType<typeof shallowRef<number>>>()
-  return (reached) => {
+  return (reached: SceneGraph) => {
     const graph = toRaw(reached)
     let revision = revisions.get(graph)
     if (!revision) {
