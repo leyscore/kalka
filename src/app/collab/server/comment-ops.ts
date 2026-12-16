@@ -95,9 +95,15 @@ function isPlainThread(thread: CommentThread): boolean {
   return !thread.annotation && !thread.measurement
 }
 
+/** Who sent operations: a member under their name, or a client of a client link. */
+export interface CommentSender {
+  name: string
+  client?: boolean
+}
+
 function newMessage(
   messageId: string,
-  author: string,
+  sender: CommentSender,
   body: string,
   at: number,
   now: number,
@@ -105,7 +111,9 @@ function newMessage(
 ): CommentMessage {
   const message: CommentMessage = {
     id: messageId,
-    author: { kind: 'person', name: author },
+    author: sender.client
+      ? { kind: 'person', name: sender.name, client: true }
+      : { kind: 'person', name: sender.name },
     text: body.trim().slice(0, MAX_COMMENT_LENGTH),
     // Never later than now, so a clock ahead cannot pin a comment to the top for good.
     createdAt: Math.min(at, now)
@@ -117,12 +125,13 @@ function newMessage(
 function applyOne(
   threads: CommentThread[],
   op: CommentOp,
-  author: string,
+  sender: CommentSender,
   now: number
 ): CommentThread[] {
+  const author = sender.name
   if (op.op === 'add') {
     if (threads.some((thread) => thread.id === op.threadId)) return threads
-    const message = newMessage(op.messageId, author, op.text, op.createdAt, now, op.mentions)
+    const message = newMessage(op.messageId, sender, op.text, op.createdAt, now, op.mentions)
     if (!message.text) return threads
     return [
       ...threads,
@@ -135,7 +144,7 @@ function applyOne(
   let next: CommentThread | null = thread
   if (op.op === 'reply') {
     if (thread.messages.some((message) => message.id === op.messageId)) return threads
-    const message = newMessage(op.messageId, author, op.text, op.createdAt, now, op.mentions)
+    const message = newMessage(op.messageId, sender, op.text, op.createdAt, now, op.mentions)
     if (!message.text) return threads
     // A reply reopens a resolved thread, as `replyToComment` does.
     next = { ...thread, messages: [...thread.messages, message], resolved: false }
@@ -187,14 +196,24 @@ function react(
   return { ...message, reactions: next }
 }
 
-/** The threads once `author`'s operations are applied; the same array when nothing changes. */
+/**
+ * The threads once `author`'s operations are applied; the same array when nothing changes. A
+ * client of a client link only ever adds threads, which carry the Client label.
+ */
 export function applyCommentOps(
   threads: CommentThread[],
   ops: readonly CommentOp[],
-  author: string,
+  author: string | CommentSender,
   now = Date.now()
 ): CommentThread[] {
-  return ops.reduce((current, op) => applyOne(current, op, author, now), threads)
+  const sender = typeof author === 'string' ? { name: author } : author
+  const allowed = sender.client ? ops.filter((op) => op.op === 'add') : ops
+  return allowed.reduce((current, op) => applyOne(current, op, sender, now), threads)
+}
+
+/** The user id the server stamps a client link's comments with (`server/src/client-link.ts`). */
+export function isClientSender(userId: string): boolean {
+  return userId.startsWith('client:')
 }
 
 function peopleOf(message: CommentMessage, emoji: string): string[] {

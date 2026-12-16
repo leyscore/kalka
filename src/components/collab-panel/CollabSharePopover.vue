@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { showsRoomDocument } from '@/app/collab/room/status'
+import ClientLinkSection from '@/components/collab-panel/ClientLinkSection.vue'
 import ConnectedRoom from '@/components/collab-panel/ConnectedRoom.vue'
 import { useCollabPanelContext } from '@/components/collab-panel/context'
 import ShareOrJoinRoom from '@/components/collab-panel/ShareOrJoinRoom.vue'
+import HandoffDialog from '@/components/handoff/HandoffDialog.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { shareButton } from '@/theme/collaboration/share-button'
 
@@ -16,6 +18,13 @@ const connection = computed(() => {
   if (!status) return 'idle'
   return showsRoomDocument(status) ? 'connected' : 'joining'
 })
+/** Prepare for developers opens over the editor, once the Share panel has closed. */
+const handoffOpen = ref(false)
+
+function openHandoff(): void {
+  collab.popoverOpen = false
+  handoffOpen.value = true
+}
 </script>
 
 <template>
@@ -41,7 +50,26 @@ const connection = computed(() => {
       >
         <ConnectedRoom v-if="collab.state.inRoom" />
         <ShareOrJoinRoom v-else />
+        <ClientLinkSection />
+        <button
+          type="button"
+          class="mt-3 flex w-full items-start gap-2 rounded-lg border-t border-border px-1 pt-3 text-left outline-none focus-visible:ring-1 focus-visible:ring-panel-focus"
+          data-slot="handoff-entry"
+          @click="openHandoff"
+        >
+          <icon-hugeicons-source-code class="mt-px size-3.5 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1">
+            <span class="block text-xs font-medium text-surface">
+              {{ collab.messages.handoffEntry }}
+            </span>
+            <span class="block text-[11px] text-muted">
+              {{ collab.messages.handoffEntryDescription }}
+            </span>
+          </span>
+          <icon-hugeicons-arrow-right-01 class="mt-px size-3.5 shrink-0 text-muted" />
+        </button>
       </PopoverContent>
     </PopoverPortal>
   </PopoverRoot>
+  <HandoffDialog v-model:open="handoffOpen" />
 </template>

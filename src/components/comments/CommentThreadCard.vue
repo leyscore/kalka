@@ -157,6 +157,13 @@ defineExpose({ focus: () => field.value?.focus() })
         <span class="flex items-center gap-1 text-xs font-medium text-muted">
           <icon-hugeicons-ai-magic v-if="message.author.kind === 'agent'" class="size-3" />
           {{ message.author.name }}
+          <Tip v-if="message.author.client" :label="messages.clientLabelTip">
+            <span
+              class="rounded-full bg-hover px-1.5 text-[10px] leading-4 font-medium text-surface"
+              data-slot="client-label"
+              >{{ messages.clientLabel }}</span
+            >
+          </Tip>
         </span>
         <p class="whitespace-pre-wrap">{{ message.text }}</p>
         <div class="flex flex-wrap items-center gap-1" data-slot="comment-reactions">

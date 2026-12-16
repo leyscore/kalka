@@ -122,7 +122,9 @@ export const commentsMessageDefaults = {
   editResource: 'Edit link',
   saveResource: 'Save link',
   inheritedFrom: params('From {name}'),
-  handoff: 'Handoff'
+  handoff: 'Handoff',
+  clientLabel: 'Client',
+  clientLabelTip: 'Left through the client link, without a Kalka account'
 } as const
 
 export const commentsMessages = i18n('comments', commentsMessageDefaults)

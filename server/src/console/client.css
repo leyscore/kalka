@@ -1,0 +1,140 @@
+/*
+ * The page a client link opens: a prototype on a quiet grey stage, a bar above it, and a side
+ * panel for comments and shared settings. Neutral greys without outlines, as Kalka's editor is,
+ * so the design is the only colour on screen.
+ */
+@font-face { font-family: 'Geist'; src: url('/assets/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --bg: #e9e9e7; --bar: #f7f7f6; --panel: #ffffff; --chip: rgba(20, 20, 20, 0.06); --chip-hover: rgba(20, 20, 20, 0.1);
+  --text: #18181b; --sub: #55555f; --faint: #8a8a94; --line: rgba(20, 20, 20, 0.07);
+  --blue: #2f5bea; --blue-soft: rgba(47, 91, 234, 0.12); --on-blue: #ffffff; --danger: #b42318;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.08);
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #161618; --bar: #1e1e21; --panel: #232327; --chip: rgba(255, 255, 255, 0.07); --chip-hover: rgba(255, 255, 255, 0.12);
+    --text: #ededf0; --sub: #b0b0ba; --faint: #7d7d88; --line: rgba(255, 255, 255, 0.07);
+    --blue: #5b7ff2; --blue-soft: rgba(91, 127, 242, 0.18);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body, #client { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.45 'Geist', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.cl-app { display: grid; grid-template-rows: 48px 1fr; grid-template-columns: 1fr auto; height: 100%; }
+
+/* ---------- Bar ---------- */
+.cl-bar { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 0 10px 0 14px; background: var(--bar); }
+.cl-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cl-mark { width: 22px; height: 22px; border-radius: 6px; background: #2f5bea; display: grid; place-items: center; flex: none; }
+.cl-mark svg { width: 14px; height: 14px; }
+.cl-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-kind { color: var(--faint); white-space: nowrap; }
+.cl-nav { display: flex; align-items: center; gap: 2px; }
+.cl-screen { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; max-width: 280px; }
+.cl-screen:hover, .cl-screen[aria-expanded='true'] { background: var(--chip); }
+.cl-screen-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-screen svg { width: 14px; height: 14px; flex: none; opacity: .6; }
+.cl-screen-name { min-width: 0; }
+.cl-count { color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cl-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+
+.cl-icon { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--sub); }
+.cl-icon:hover:not(:disabled) { background: var(--chip); color: var(--text); }
+.cl-icon:disabled { opacity: 0.35; cursor: default; }
+.cl-icon svg, .cl-btn svg { width: 16px; height: 16px; flex: none; }
+
+.cl-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 8px; background: var(--chip); font-weight: 500; white-space: nowrap; }
+.cl-btn:hover:not(:disabled) { background: var(--chip-hover); }
+.cl-btn:disabled { opacity: 0.45; cursor: default; }
+.cl-btn[aria-pressed='true'] { background: var(--blue); color: var(--on-blue); }
+.cl-btn.primary { background: var(--blue); color: var(--on-blue); }
+.cl-btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.cl-btn.ghost { background: none; color: var(--sub); }
+.cl-btn.ghost:hover:not(:disabled) { background: var(--chip); color: var(--text); }
+.cl-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--chip-hover); font-size: 11px; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.cl-btn[aria-pressed='true'] .cl-badge { background: rgba(255, 255, 255, 0.25); }
+.cl-kbd { font-size: 11px; opacity: 0.6; }
+
+/* ---------- Screen menu ---------- */
+.cl-menu { position: fixed; z-index: 30; min-width: 220px; max-width: 320px; max-height: 60vh; overflow: auto; padding: 5px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+.cl-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 7px 9px; border-radius: 7px; text-align: left; }
+.cl-menu button:hover { background: var(--chip); }
+.cl-menu button[aria-current='true'] { font-weight: 600; }
+.cl-menu .cl-pins-count { color: var(--faint); font-size: 12px; }
+
+/* ---------- Stage ---------- */
+.cl-stage { position: relative; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 28px; }
+.cl-device { position: relative; flex: none; box-shadow: var(--shadow); border-radius: 4px; overflow: hidden; background: #fff; transform-origin: 0 0; }
+.cl-frame { display: block; border: 0; background: #fff; transform-origin: 0 0; }
+.cl-overlay { position: absolute; inset: 0; }
+.cl-commenting .cl-overlay { cursor: crosshair; }
+.cl-app:not(.cl-commenting) .cl-overlay { pointer-events: none; }
+.cl-app:not(.cl-commenting) .cl-pin { pointer-events: auto; }
+
+.cl-pin { position: absolute; width: 28px; height: 28px; margin: -28px 0 0 0; border-radius: 14px 14px 14px 3px; background: var(--blue); color: var(--on-blue); font-size: 12px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); transition: transform 0.15s ease; transform-origin: 0 100%; }
+.cl-pin:hover, .cl-pin.is-active { transform: scale(1.15); }
+.cl-pin.is-draft { background: var(--text); color: var(--bg); }
+
+.cl-composer { position: fixed; z-index: 40; width: 300px; padding: 10px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); display: grid; gap: 8px; }
+.cl-field { width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: var(--chip); outline: none; }
+.cl-field:focus { box-shadow: 0 0 0 2px var(--blue-soft); }
+textarea.cl-field { resize: none; min-height: 72px; }
+.cl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cl-hint { color: var(--faint); font-size: 12px; }
+
+.cl-tip { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); color: var(--sub); max-width: calc(100% - 32px); }
+.cl-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; padding: 9px 14px; border-radius: 10px; background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow); }
+
+/* ---------- Side panel ---------- */
+.cl-side { width: 320px; background: var(--bar); display: flex; flex-direction: column; min-height: 0; }
+.cl-side-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
+.cl-side-title { font-weight: 600; }
+.cl-side-body { flex: 1; overflow: auto; padding: 0 8px 16px; }
+.cl-empty { margin: 24px 12px; color: var(--faint); text-align: center; }
+.cl-comment { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 10px 8px; border-radius: 10px; text-align: left; width: 100%; }
+.cl-comment:hover, .cl-comment.is-active { background: var(--chip); }
+.cl-comment .cl-num { width: 24px; height: 24px; border-radius: 12px 12px 12px 3px; background: var(--blue); color: var(--on-blue); font-size: 11px; font-weight: 600; display: grid; place-items: center; }
+.cl-meta { display: flex; gap: 6px; align-items: baseline; color: var(--faint); font-size: 12px; }
+.cl-author { color: var(--text); font-weight: 600; font-size: 13px; }
+.cl-text { white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
+.cl-where { color: var(--faint); font-size: 12px; margin-top: 4px; }
+
+.cl-control { padding: 8px 8px 12px; }
+.cl-control-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.cl-control-value { color: var(--faint); font-variant-numeric: tabular-nums; }
+.cl-range { width: 100%; accent-color: var(--blue); }
+.cl-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 8px 12px; }
+.cl-preset { height: 28px; padding: 0 10px; border-radius: 14px; background: var(--chip); }
+.cl-preset:hover { background: var(--chip-hover); }
+.cl-preset[aria-pressed='true'] { background: var(--blue); color: var(--on-blue); }
+.cl-section { padding: 10px 8px 4px; color: var(--faint); font-size: 12px; font-weight: 500; }
+.cl-side-foot { display: grid; gap: 8px; padding: 12px 16px 16px; }
+
+.cl-message { margin: auto; max-width: 420px; padding: 24px; text-align: center; color: var(--sub); }
+.cl-message h1 { font-size: 17px; color: var(--text); margin: 14px 0 6px; }
+
+@media (max-width: 760px) {
+  .cl-app { grid-template-columns: 1fr; }
+  .cl-bar { grid-template-columns: auto 1fr auto; padding: 0 6px; gap: 6px; }
+  .cl-kind, .cl-name, .cl-label, .cl-kbd { display: none; }
+  .cl-screen { max-width: 46vw; }
+  .cl-stage { padding: 12px; }
+  .cl-side { position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 60vh; border-radius: 16px 16px 0 0; box-shadow: var(--shadow); z-index: 25; }
+  .cl-composer { left: 12px !important; right: 12px; width: auto; }
+  .cl-pin { width: 22px; height: 22px; margin-top: -22px; font-size: 11px; border-radius: 11px 11px 11px 3px; }
+  .cl-tip { left: 12px; right: 12px; transform: none; max-width: none; font-size: 13px; }
+  .cl-tip span { flex: 1; }
+  .cl-tip .cl-btn { flex: none; white-space: nowrap; }
+}

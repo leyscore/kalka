@@ -119,5 +119,7 @@
   "editResource": "リンクを編集",
   "saveResource": "リンクを保存",
   "inheritedFrom": "{name} から",
-  "handoff": "ハンドオフ"
+  "handoff": "ハンドオフ",
+  "clientLabel": "クライアント",
+  "clientLabelTip": "クライアント用リンクから、Kalka アカウントなしで投稿"
 }

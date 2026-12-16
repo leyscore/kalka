@@ -19,6 +19,7 @@ de:code.editorDesignLabel
 de:code.sourceDesignJSX
 de:code.sourceHTMLCSS
 de:code.sourceTailwindJSX
+de:collaboration.handoffScreens
 de:collaboration.planBusiness
 de:collaboration.planPro
 de:collaboration.serverBranchBadge
@@ -218,11 +219,13 @@ fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
 fr:code.sourceHTMLCSS
 fr:code.sourceTailwindJSX
+fr:collaboration.handoffInteractions
 fr:collaboration.planBusiness
 fr:collaboration.planPro
 fr:collaboration.serverNotifications
 fr:comments.annotations
 fr:comments.categoryInteraction
+fr:comments.clientLabel
 fr:common.ok
 fr:designCheck.scopeDocument
 fr:designCheck.scopePage

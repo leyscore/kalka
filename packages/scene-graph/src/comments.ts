@@ -30,6 +30,11 @@ export type CommentAgentState = (typeof COMMENT_AGENT_STATES)[number]
 export interface CommentAuthor {
   kind: CommentAuthorKind
   name: string
+  /**
+   * A person outside the team, who commented on a client link without an account. Kalka shows
+   * them with a Client label; files from earlier versions drop the mark and keep the comment.
+   */
+  client?: true
 }
 
 /** An emoji people reacted to a message with, and who did, each once. */
@@ -84,7 +89,8 @@ export const MAX_COMMENT_LENGTH = 4000
 
 const author = v.object({
   kind: v.picklist(COMMENT_AUTHOR_KINDS),
-  name: v.pipe(v.string(), v.maxLength(80))
+  name: v.pipe(v.string(), v.maxLength(80)),
+  client: v.optional(v.literal(true))
 })
 
 const personName = v.pipe(v.string(), v.maxLength(80))
