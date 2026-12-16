@@ -85,7 +85,7 @@ export async function makeDesignSystem(
 ): Promise<boolean> {
   const messages = notificationMessages.get()
   const offer = offers.get(store)
-  if (offer !== undefined) toast.remove(offer)
+  if (offer !== undefined) toast.forget(offer)
   offers.delete(store)
   const name = store.state.documentName.trim() || undefined
   const result = store.createDesignSystem(rootIds, {

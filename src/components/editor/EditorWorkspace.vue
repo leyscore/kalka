@@ -164,13 +164,13 @@ const desktopLayout = computed(
               <!-- A file of the folder takes the canvas's place, tools included, until it is closed. -->
               <FolderFileView />
               <Toolbar v-if="!openFolderFile" />
-              <!-- Every notification gathers in the canvas's corner, one column newest first over
-                   the font notices, so none appears over the design or apart from the others. -->
+              <!-- Every notification arrives at the top centre of the canvas, where nothing else sits,
+                   in one column over the font notices; once read it waits in the top bar's bell. -->
               <div
-                class="pointer-events-none absolute end-3 top-3 z-30 flex w-full max-w-md justify-end"
+                class="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center"
                 data-slot="canvas-notices"
               >
-                <div class="pointer-events-auto flex w-full flex-col items-end gap-2">
+                <div class="pointer-events-auto flex w-80 max-w-full flex-col items-center gap-2">
                   <div ref="notificationStack" class="contents" data-slot="notification-stack" />
                   <FontStatusBanner />
                 </div>

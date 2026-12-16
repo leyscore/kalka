@@ -1,5 +1,5 @@
 import { useEventListener } from '@vueuse/core'
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import { recordRuntimeError } from '@/app/diagnostics'
 import { isTauri } from '@/app/tauri/env'
@@ -39,6 +39,21 @@ export interface Toast {
   progressLabel?: string
 }
 
+/**
+ * A notification kept in the bell after its toast goes. Only main actions, such as an offer
+ * nobody answered yet, stay: a secondary one, such as Undo, means something only right away.
+ */
+export interface NotificationEntry {
+  id: number
+  heading?: string
+  message: string
+  variant: ToastVariant
+  actions: ToastAction[]
+  /** When it last appeared, in milliseconds since the epoch. */
+  time: number
+  read: boolean
+}
+
 export interface ToastPatch {
   message?: string
   /** `null` clears the bar, which resumes the toast's normal auto-dismissal. */
@@ -53,7 +68,7 @@ export interface ToastHandle {
   dismiss(): void
 }
 
-const TOAST_DURATION = 3000
+const TOAST_DURATION = 4000
 /** A toast offering an action, such as Undo, stays long enough to reach it. */
 const ACTION_TOAST_DURATION = 8000
 /** An offer, with a main action, stays long enough to read and decide; hovering pauses it. */
@@ -66,6 +81,10 @@ const ERROR_TOAST_DURATION = 10000
 const TOAST_STACK_LIMIT = 5
 
 const toasts = ref<Toast[]>([])
+/** Newest first. */
+const history = ref<NotificationEntry[]>([])
+const HISTORY_LIMIT = 50
+const unread = computed(() => history.value.filter((entry) => !entry.read).length)
 /**
  * Where notifications stack: the editor's canvas corner while a document is open, so they
  * gather in one column with its other notices instead of over the toolbar.
@@ -90,15 +109,55 @@ function notify({ heading, message, variant = 'default', actions = [] }: NotifyO
   if (existing) {
     existing.count += 1
     existing.actions = actions
+    record({ id: existing.id, heading, message, variant, actions })
     return existing.id
   }
   const id = ++nextId
   toasts.value.push({ id, heading, message, variant, count: 1, actions })
   trim()
+  record({ id, heading, message, variant, actions })
   return id
 }
 
+/** Puts a notification at the top of the bell's list, unread, or moves it there again. */
+function record(entry: Omit<NotificationEntry, 'time' | 'read'>) {
+  const kept = history.value.filter((item) => item.id !== entry.id)
+  const actions = entry.actions.filter((action) => action.primary)
+  history.value = [{ ...entry, actions, time: Date.now(), read: false }, ...kept].slice(
+    0,
+    HISTORY_LIMIT
+  )
+}
+
+/** Runs an action of a notification, from its toast or the bell: once done, it is not offered again. */
+function act(id: number, action: ToastAction) {
+  remove(id)
+  const entry = history.value.find((item) => item.id === id)
+  if (entry) entry.actions = []
+  action.run()
+}
+
+/** Takes a notification out of the bell too, such as an offer answered another way. */
+function forget(id: number) {
+  remove(id)
+  history.value = history.value.filter((item) => item.id !== id)
+}
+
+function markAllRead() {
+  for (const entry of history.value) entry.read = true
+}
+
+function clearHistory() {
+  history.value = []
+}
+
+/**
+ * One message at a time: a new one replaces the one showing, which stays in the bell. Work that
+ * reports progress keeps its toast until it ends, and the stack stays capped all the same.
+ */
 function trim() {
+  const latest = toasts.value.findLast((t) => !t.progress)
+  toasts.value = toasts.value.filter((t) => t.progress || t === latest)
   if (toasts.value.length > TOAST_STACK_LIMIT) {
     toasts.value.splice(0, toasts.value.length - TOAST_STACK_LIMIT)
   }
@@ -187,6 +246,12 @@ export const toast = {
   error,
   notify,
   host,
+  history,
+  unread,
+  act,
+  forget,
+  markAllRead,
+  clearHistory,
   startProgress,
   remove,
   toasts,

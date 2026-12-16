@@ -10,6 +10,7 @@ function entryAt(index = 0) {
 
 afterEach(() => {
   for (const entry of toast.toasts.value) toast.remove(entry.id)
+  toast.clearHistory()
 })
 
 describe('toast progress', () => {
@@ -55,12 +56,12 @@ describe('toast progress', () => {
     expect(toastDuration(entryAt())).toBe(toast.TOAST_DURATION)
 
     toast.error('Could not save the document')
-    expect(toastDuration(entryAt(1))).toBe(toast.ERROR_TOAST_DURATION)
+    expect(toastDuration(entryAt())).toBe(toast.ERROR_TOAST_DURATION)
   })
 
   test('ignores updates to a toast that was trimmed away', () => {
     const dropped = toast.startProgress('First download')
-    for (let index = 0; index < 5; index += 1) toast.info(`Message ${index}`)
+    for (let index = 0; index < 5; index += 1) toast.startProgress(`Download ${index}`)
 
     expect(toast.toasts.value.map((entry) => entry.message)).not.toContain('First download')
 
@@ -73,7 +74,66 @@ describe('toast progress', () => {
 describe('toast duration', () => {
   test('a toast offering an action stays longer than a plain confirmation', () => {
     toast.info('Plain')
+    const plain = toastDuration(entryAt())
     toast.info('With undo', { label: 'Undo', run: () => undefined })
-    expect(toastDuration(entryAt(1))).toBeGreaterThan(toastDuration(entryAt(0)))
+    expect(toastDuration(entryAt())).toBeGreaterThan(plain)
+  })
+})
+
+describe('notification bell', () => {
+  test('shows one message at a time and keeps the others in the bell, newest first', () => {
+    const progress = toast.startProgress('Downloading')
+    toast.info('Link copied.')
+    toast.info('Exported.')
+
+    expect(toast.toasts.value.map((entry) => entry.message)).toEqual(['Downloading', 'Exported.'])
+    expect(toast.history.value.map((entry) => entry.message)).toEqual(['Exported.', 'Link copied.'])
+    expect(toast.unread.value).toBe(2)
+
+    toast.markAllRead()
+    expect(toast.unread.value).toBe(0)
+    progress.dismiss()
+  })
+
+  test('keeps an offer answerable in the bell, but not an Undo that only means something now', () => {
+    const answers: string[] = []
+    toast.notify({
+      message: 'Design system ready.',
+      actions: [
+        { label: 'Use for new designs', primary: true, run: () => answers.push('use') },
+        { label: 'Undo', run: () => answers.push('undo') }
+      ]
+    })
+    toast.info('Something else.')
+
+    const [, offer] = toast.history.value
+    expect(offer?.actions.map((action) => action.label)).toEqual(['Use for new designs'])
+
+    if (offer?.actions[0]) toast.act(offer.id, offer.actions[0])
+    expect(answers).toEqual(['use'])
+    expect(toast.history.value[1]?.actions).toEqual([])
+  })
+
+  test('forgets an offer answered another way', () => {
+    const id = toast.notify({
+      message: 'Make the design system?',
+      actions: [{ label: 'Make', primary: true, run: () => undefined }]
+    })
+    toast.forget(id)
+
+    expect(toast.toasts.value).toEqual([])
+    expect(toast.history.value).toEqual([])
+  })
+
+  test('a repeated message moves up as one unread entry', () => {
+    toast.info('Offline.')
+    toast.markAllRead()
+    toast.info('Saved.')
+    toast.info('Saved.')
+
+    expect(toast.history.value.map((entry) => [entry.message, entry.read])).toEqual([
+      ['Saved.', false],
+      ['Offline.', true]
+    ])
   })
 })

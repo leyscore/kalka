@@ -82,6 +82,9 @@ export const notificationMessageDefaults = {
   designSystemEmpty: 'There is nothing here to make a design system from.',
   designSystemUse: 'Use for new designs',
   designSystemUsed: 'Agents now design with this system.',
+  notificationsUnread: params('Notifications, {count} unread'),
+  notificationsEmpty: 'Nothing yet. Notifications wait here once they leave the canvas.',
+  notificationsClear: 'Clear all',
   designSystemRule: params(
     'Use the {name} design system on the “{page}” page: colors, fonts, text sizes, spacing and corner radii come from its variables, and buttons, fields and cards are its components.'
   ),
