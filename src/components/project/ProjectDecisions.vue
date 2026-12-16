@@ -8,17 +8,29 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import { projectPanel } from '@/theme/panel/project'
 
 import ProjectText from './ProjectText.vue'
+import ProjectUndo from './ProjectUndo.vue'
 
 /**
  * The decision journal, newest first: what was kept, what was set aside, and why. An entry about
  * artboards shows them on a click; a why can be added afterwards.
  */
-const { decisions } = defineProps<{ decisions: readonly ProjectDecision[] }>()
+const {
+  decisions,
+  removed = false,
+  exists
+} = defineProps<{
+  decisions: readonly ProjectDecision[]
+  /** A decision was just removed and can be put back. */
+  removed?: boolean
+  /** Whether a decision's artboards are still in the document, to offer showing them. */
+  exists: (nodeIds: readonly string[]) => boolean
+}>()
 const emit = defineEmits<{
   note: [text: string]
   explain: [id: string, why: string]
   reveal: [nodeIds: string[]]
   remove: [id: string]
+  undo: []
 }>()
 
 const m = useProjectMessages()
@@ -66,6 +78,7 @@ function showsChosen(decision: ProjectDecision): boolean {
       {{ m.decisions }}
       <span v-if="decisions.length" :class="styles.count()">{{ decisions.length }}</span>
     </h4>
+    <ProjectUndo v-if="removed" :text="m.decisionRemoved" @undo="emit('undo')" />
     <p v-if="decisions.length === 0" :class="styles.hint()">{{ m.decisionsEmpty }}</p>
     <article
       v-for="decision in decisions"
@@ -101,12 +114,18 @@ function showsChosen(decision: ProjectDecision): boolean {
           @done="explaining = null"
         />
       </div>
-      <button v-else type="button" :class="styles.addWhy()" @click="startExplaining(decision.id)">
+      <button
+        v-else
+        type="button"
+        :class="[styles.pill(), styles.addWhy()]"
+        @click="startExplaining(decision.id)"
+      >
+        <icon-hugeicons-plus-sign class="size-3" />
         {{ m.addWhy }}
       </button>
       <div :class="styles.entryActions()">
         <IconButton
-          v-if="decision.nodeIds.length"
+          v-if="exists(decision.nodeIds)"
           :label="m.showArtboard"
           :class="styles.action()"
           @click="emit('reveal', decision.nodeIds)"
@@ -131,6 +150,7 @@ function showsChosen(decision: ProjectDecision): boolean {
         :placeholder="m.noteDecisionPlaceholder"
         :class="styles.composerInput()"
       />
+      <button v-if="draft.trim()" type="submit" :class="styles.pill()">{{ m.add }}</button>
     </form>
   </section>
 </template>

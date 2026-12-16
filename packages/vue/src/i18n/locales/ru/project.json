@@ -29,7 +29,6 @@
   "showArtboard": "Показать артборд",
   "removeDecision": "Убрать из журнала",
   "decisionRemoved": "Решение убрано",
-  "artboardGone": "Этого артборда больше нет в документе.",
   "sourceVersions": "Версии",
   "sourceReview": "Ревью",
   "sourceCompare": "Сравнение",
@@ -47,6 +46,7 @@
   "notAnImage": "Референсами могут быть только изображения меньше 8 МБ.",
   "folderFiles": "Файлы папки",
   "undo": "Отменить",
+  "add": "Добавить",
   "knows": "Kalka знает:",
   "knowsBrief": "бриф",
   "knowsRules": {

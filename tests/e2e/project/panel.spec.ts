@@ -42,8 +42,12 @@ test('the brief and rules are kept in the document, and a removed rule comes bac
   await rules.first().hover()
   await rules.first().getByRole('button').click()
   await expect(rules).toHaveCount(1)
-  await page.locator('[data-slot="toast"]').getByRole('button', { name: 'Undo' }).click()
+  // Undo sits in the Rules block, where the rule was, rather than in a notification.
+  const undo = panel.getByTestId('project-rules').getByTestId('project-undo')
+  await expect(undo).toContainText('Rule removed')
+  await undo.getByRole('button', { name: 'Undo' }).click()
   await expect(rules).toHaveCount(2)
+  await expect(undo).toHaveCount(0)
   await expect
     .poll(async () => (await memory(page))?.rules.map((entry) => entry.text))
     .toEqual(['Never a purple gradient', 'Buttons in capitals'])

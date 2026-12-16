@@ -9,20 +9,31 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import { projectPanel } from '@/theme/panel/project'
 
 import ProjectReferenceTile from './ProjectReferenceTile.vue'
+import ProjectUndo from './ProjectUndo.vue'
 
 /**
  * References as tiles: sites opened by their link, images dropped here, links added by hand.
  * A site shows its artboard, a link opens in the browser.
  */
-const { references, imageBytes } = defineProps<{
+const {
+  references,
+  imageBytes,
+  removed = false,
+  rejected = false
+} = defineProps<{
   references: readonly ProjectReference[]
   imageBytes: (hash: string) => Uint8Array | undefined
+  /** A reference was just removed and can be put back. */
+  removed?: boolean
+  /** A dropped file was not an image Kalka keeps. */
+  rejected?: boolean
 }>()
 const emit = defineEmits<{
   link: [typed: string, done: (accepted: boolean) => void]
   images: [files: File[]]
   open: [id: string]
   remove: [id: string]
+  undo: []
 }>()
 
 const m = useProjectMessages()
@@ -67,6 +78,7 @@ function submit(): void {
         <icon-hugeicons-plus-sign class="size-3" />
       </IconButton>
     </h4>
+    <ProjectUndo v-if="removed" :text="m.referenceRemoved" @undo="emit('undo')" />
     <form v-if="adding" :class="styles.composer()" @submit.prevent="submit">
       <icon-hugeicons-link-01 class="size-3 shrink-0" />
       <input
@@ -81,11 +93,22 @@ function submit(): void {
         @keydown.esc="adding = false"
         @input="invalid = false"
       />
+      <button v-if="typed.trim()" type="submit" :class="styles.pill()">{{ m.add }}</button>
     </form>
     <p v-if="invalid" role="alert" :class="styles.error()">{{ m.invalidLink }}</p>
-    <p v-if="references.length === 0" :class="styles.hint()">
-      {{ dragging ? m.dropImage : m.referencesEmpty }}
-    </p>
+    <p v-if="rejected" role="alert" :class="styles.error()">{{ m.notAnImage }}</p>
+    <template v-if="references.length === 0">
+      <p :class="styles.hint()">{{ dragging ? m.dropImage : m.referencesEmpty }}</p>
+      <button
+        v-if="!adding"
+        type="button"
+        :class="[styles.pill(), styles.agent()]"
+        @click="adding = true"
+      >
+        <icon-hugeicons-link-01 class="size-3" />
+        {{ m.addLink }}
+      </button>
+    </template>
     <div v-else :class="styles.grid()">
       <ProjectReferenceTile
         v-for="reference in references"

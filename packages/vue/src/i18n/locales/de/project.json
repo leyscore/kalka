@@ -29,7 +29,6 @@
   "showArtboard": "Artboard zeigen",
   "removeDecision": "Aus dem Journal entfernen",
   "decisionRemoved": "Entscheidung entfernt",
-  "artboardGone": "Dieses Artboard ist nicht mehr im Dokument.",
   "sourceVersions": "Versionen",
   "sourceReview": "Review",
   "sourceCompare": "Vergleich",
@@ -47,6 +46,7 @@
   "notAnImage": "Nur Bilder unter 8 MB können Referenzen sein.",
   "folderFiles": "Ordnerdateien",
   "undo": "Rückgängig",
+  "add": "Hinzufügen",
   "knows": "Kalka kennt:",
   "knowsBrief": "Briefing",
   "knowsRules": {

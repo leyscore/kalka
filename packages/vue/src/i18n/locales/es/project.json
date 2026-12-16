@@ -29,7 +29,6 @@
   "showArtboard": "Mostrar el artboard",
   "removeDecision": "Quitar del diario",
   "decisionRemoved": "Decisión quitada",
-  "artboardGone": "Ese artboard ya no está en el documento.",
   "sourceVersions": "Versiones",
   "sourceReview": "Revisión",
   "sourceCompare": "Comparación",
@@ -47,6 +46,7 @@
   "notAnImage": "Solo las imágenes de menos de 8 MB pueden ser referencias.",
   "folderFiles": "Archivos de la carpeta",
   "undo": "Deshacer",
+  "add": "Añadir",
   "knows": "Kalka conoce:",
   "knowsBrief": "brief",
   "knowsRules": {

@@ -50,7 +50,7 @@ const fields = computed(() => [
       v-if="aiAvailable && !hasBrief(brief)"
       type="button"
       data-test-id="project-brief-agent"
-      :class="styles.agent()"
+      :class="[styles.pill(), styles.agent()]"
       @click="emit('agent')"
     >
       <icon-hugeicons-sparkles class="size-3" />

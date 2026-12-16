@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { toRaw } from 'vue'
+import { ref, toRaw } from 'vue'
 
 import { useProjectMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { useProject } from '@/app/project/use'
 import { aiHidden } from '@/app/settings/preferences/store'
-import { toast } from '@/app/shell/ui'
 import InstructionsPanel from '@/components/instructions/InstructionsPanel.vue'
 import { projectPanel } from '@/theme/panel/project'
 
@@ -24,6 +23,8 @@ const m = useProjectMessages()
 const store = useEditorStore()
 const project = useProject(store)
 const styles = projectPanel()
+/** The last files dropped on References held one that is not an image Kalka keeps. */
+const rejected = ref(false)
 
 function imageBytes(hash: string): Uint8Array | undefined {
   return toRaw(store.graph).images.get(hash)
@@ -31,7 +32,7 @@ function imageBytes(hash: string): Uint8Array | undefined {
 
 async function addImages(files: File[]): Promise<void> {
   const added = await Promise.all(files.map((file) => project.addImage(file)))
-  if (added.includes(false)) toast.info(m.value.notAnImage)
+  rejected.value = added.includes(false)
 }
 </script>
 
@@ -49,24 +50,32 @@ async function addImages(files: File[]): Promise<void> {
     />
     <ProjectRules
       :rules="project.memory.value.rules"
+      :removed="project.removal.value?.block === 'rules'"
       @add="project.addRule"
       @edit="project.editRule"
       @remove="project.removeRule"
+      @undo="project.undoRemoval"
     />
     <ProjectDecisions
       :decisions="project.decisions.value"
+      :removed="project.removal.value?.block === 'decisions'"
+      :exists="project.exists"
       @note="project.noteDecision"
       @explain="project.explainDecision"
       @reveal="project.reveal"
       @remove="project.forgetDecision"
+      @undo="project.undoRemoval"
     />
     <ProjectReferences
       :references="project.memory.value.references"
       :image-bytes="imageBytes"
+      :removed="project.removal.value?.block === 'references'"
+      :rejected="rejected"
       @link="(typed, done) => done(project.addLink(typed))"
       @images="addImages"
       @open="project.openReference"
       @remove="project.removeReference"
+      @undo="project.undoRemoval"
     />
     <InstructionsPanel v-if="!aiHidden" embedded />
   </div>

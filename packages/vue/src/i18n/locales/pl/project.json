@@ -29,7 +29,6 @@
   "showArtboard": "Pokaż artboard",
   "removeDecision": "Usuń z dziennika",
   "decisionRemoved": "Decyzja usunięta",
-  "artboardGone": "Tego artboardu nie ma już w dokumencie.",
   "sourceVersions": "Wersje",
   "sourceReview": "Recenzja",
   "sourceCompare": "Porównanie",
@@ -47,6 +46,7 @@
   "notAnImage": "Inspiracjami mogą być tylko obrazy poniżej 8 MB.",
   "folderFiles": "Pliki folderu",
   "undo": "Cofnij",
+  "add": "Dodaj",
   "knows": "Kalka zna:",
   "knowsBrief": "brief",
   "knowsRules": {

@@ -8,13 +8,19 @@ import IconButton from '@/components/ui/button/IconButton.vue'
 import { projectPanel } from '@/theme/panel/project'
 
 import ProjectText from './ProjectText.vue'
+import ProjectUndo from './ProjectUndo.vue'
 
 /** The rules: one line each, edited in place, added from the line under them. */
-const { rules } = defineProps<{ rules: readonly ProjectRule[] }>()
+const { rules, removed = false } = defineProps<{
+  rules: readonly ProjectRule[]
+  /** A rule was just removed and can be put back. */
+  removed?: boolean
+}>()
 const emit = defineEmits<{
   add: [text: string]
   edit: [id: string, text: string]
   remove: [id: string]
+  undo: []
 }>()
 
 const m = useProjectMessages()
@@ -35,6 +41,7 @@ function add(): void {
       {{ m.rules }}
       <span v-if="rules.length" :class="styles.count()">{{ rules.length }}</span>
     </h4>
+    <ProjectUndo v-if="removed" :text="m.ruleRemoved" @undo="emit('undo')" />
     <p v-if="rules.length === 0" :class="styles.hint()">{{ m.rulesHint }}</p>
     <div v-for="rule in rules" :key="rule.id" :class="styles.row()" data-slot="project-rule">
       <span aria-hidden="true" :class="styles.bullet()" />
@@ -58,6 +65,7 @@ function add(): void {
         :placeholder="m.addRulePlaceholder"
         :class="styles.composerInput()"
       />
+      <button v-if="draft.trim()" type="submit" :class="styles.pill()">{{ m.add }}</button>
     </form>
   </section>
 </template>

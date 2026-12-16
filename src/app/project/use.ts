@@ -1,4 +1,5 @@
-import { computed, toRaw } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
+import { computed, shallowRef, toRaw } from 'vue'
 
 import {
   addProjectReference,
@@ -21,7 +22,7 @@ import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
 import type { EditorStore } from '@/app/editor/active-store'
 import { focusNodesOnTheirPage } from '@/app/editor/selection/focus'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
-import { openExternalLink, toast } from '@/app/shell/ui'
+import { openExternalLink } from '@/app/shell/ui'
 
 import BRIEF_PROMPT from './brief-prompt.md?raw'
 import { recordDecision, removeDecision, restoreDecision } from './decisions'
@@ -43,6 +44,15 @@ export function normalizeReferenceURL(typed: string): URL | null {
   }
 }
 
+/** How long a removed rule, decision or reference can be put back from where it was. */
+export const REMOVAL_UNDO_MS = 8000
+
+/** Something just removed from the panel, which its block offers to put back. */
+export interface ProjectRemoval {
+  block: 'rules' | 'decisions' | 'references'
+  undo: () => void
+}
+
 /**
  * Everything the Project panel does: it reads the memory and writes through the scene-graph
  * helpers, keeps a Kalka folder's copy in step, and offers Undo for every removal.
@@ -53,6 +63,29 @@ export function useProject(store: EditorStore) {
   const { show } = useLeftPanel()
   const graph = () => toRaw(store.graph)
   const changed = () => mirrorProjectMemory(store)
+
+  /**
+   * The last removal, offered back in its own block rather than in a notification, so the
+   * Undo sits where the item was and nothing piles up in a corner of the window.
+   */
+  const removal = shallowRef<ProjectRemoval | null>(null)
+  const { start: keepUndo, stop: dropUndo } = useTimeoutFn(
+    () => (removal.value = null),
+    REMOVAL_UNDO_MS,
+    { immediate: false }
+  )
+
+  function offerUndo(block: ProjectRemoval['block'], undo: () => void): void {
+    removal.value = { block, undo }
+    keepUndo()
+  }
+
+  function undoRemoval(): void {
+    const last = removal.value
+    removal.value = null
+    dropUndo()
+    last?.undo()
+  }
 
   /** Decisions newest first, as a journal reads. */
   const decisions = computed(() => memory.value.decisions.toSorted((a, b) => b.at - a.at))
@@ -89,12 +122,9 @@ export function useProject(store: EditorStore) {
     const removed = removeProjectRule(graph(), id)
     if (!removed) return
     changed()
-    toast.info(messages.value.ruleRemoved, {
-      label: messages.value.undo,
-      run: () => {
-        restoreProjectRule(graph(), removed.rule, removed.index)
-        changed()
-      }
+    offerUndo('rules', () => {
+      restoreProjectRule(graph(), removed.rule, removed.index)
+      changed()
     })
   }
 
@@ -116,17 +146,17 @@ export function useProject(store: EditorStore) {
   function forgetDecision(id: string): void {
     const removed = removeDecision(store, id)
     if (!removed) return
-    toast.info(messages.value.decisionRemoved, {
-      label: messages.value.undo,
-      run: () => restoreDecision(store, removed)
-    })
+    offerUndo('decisions', () => restoreDecision(store, removed))
+  }
+
+  /** Whether any of these layers is still in the document, so a link to them can be shown. */
+  function exists(nodeIds: readonly string[]): boolean {
+    return nodeIds.some((id) => store.graph.getNode(id) !== undefined)
   }
 
   /** Shows the artboard a decision or a reference is about; false when it is gone. */
   async function reveal(nodeIds: readonly string[]): Promise<boolean> {
-    const found = await focusNodesOnTheirPage(store, nodeIds)
-    if (!found) toast.info(messages.value.artboardGone)
-    return found
+    return focusNodesOnTheirPage(store, nodeIds)
   }
 
   function addLink(typed: string): boolean {
@@ -160,12 +190,9 @@ export function useProject(store: EditorStore) {
     const removed = removeProjectReference(graph(), id)
     if (!removed) return
     changed()
-    toast.info(messages.value.referenceRemoved, {
-      label: messages.value.undo,
-      run: () => {
-        restoreProjectReference(graph(), removed.reference, removed.index)
-        changed()
-      }
+    offerUndo('references', () => {
+      restoreProjectReference(graph(), removed.reference, removed.index)
+      changed()
     })
   }
 
@@ -180,6 +207,9 @@ export function useProject(store: EditorStore) {
     memory,
     knowledge,
     decisions,
+    removal,
+    undoRemoval,
+    exists,
     setBrief,
     fillBriefWithAgent,
     addRule,

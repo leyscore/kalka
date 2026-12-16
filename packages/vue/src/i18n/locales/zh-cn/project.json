@@ -29,7 +29,6 @@
   "showArtboard": "显示画板",
   "removeDecision": "从记录中移除",
   "decisionRemoved": "决定已移除",
-  "artboardGone": "该画板已不在文档中。",
   "sourceVersions": "版本",
   "sourceReview": "评审",
   "sourceCompare": "对比",
@@ -47,6 +46,7 @@
   "notAnImage": "只有小于 8 MB 的图片可以作为参考。",
   "folderFiles": "文件夹中的文件",
   "undo": "撤销",
+  "add": "添加",
   "knows": "Kalka 已了解：",
   "knowsBrief": "简报",
   "knowsRules": {

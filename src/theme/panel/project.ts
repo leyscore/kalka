@@ -22,17 +22,22 @@ export const projectPanel = tv({
     label: 'text-[11px] font-medium text-muted',
     textarea:
       'w-full resize-none bg-transparent text-xs leading-relaxed text-surface outline-none placeholder:text-faint',
-    agent:
-      'mx-2 mt-1 flex h-7 cursor-pointer items-center gap-1.5 self-start rounded-full bg-group px-2.5 text-[11px] font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+    /** A small action that reads as a button: a grey pill with an icon and a verb. */
+    pill: 'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-group px-2.5 text-[11px] font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+    agent: 'mx-2 mt-1 self-start',
     row: 'group/row flex min-h-7 items-start gap-1 rounded-md px-2 py-1.5 text-xs text-surface hover:bg-hover',
     bullet: 'mt-[7px] size-1 shrink-0 rounded-full bg-muted',
     rowText: 'min-w-0 flex-1 cursor-text leading-relaxed break-words',
     rowInput: 'min-w-0 flex-1 resize-none bg-transparent leading-relaxed text-surface outline-none',
     action:
       'size-6 shrink-0 -my-1 rounded-md opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100',
+    /** Where a new line is typed: a field like the panel's others, with its Add button. */
     composer:
-      'mx-2 mt-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted focus-within:bg-hover hover:bg-hover',
+      'mx-2 mt-1.5 flex h-8 items-center gap-1.5 rounded-md bg-panel-field ps-2 pe-1 text-xs text-muted hover:bg-panel-field-hover focus-within:ring-1 focus-within:ring-panel-focus',
     composerInput: 'min-w-0 flex-1 bg-transparent text-surface outline-none placeholder:text-muted',
+    /** What was just removed, with Undo, in place of a notification. */
+    undo: 'mx-2 mb-1 flex h-8 items-center gap-2 rounded-md bg-group ps-2.5 pe-1 text-xs text-muted',
+    undoText: 'min-w-0 flex-1 truncate',
     /** A decision of the journal. */
     entry: 'group/row relative flex flex-col gap-1 rounded-lg px-2 py-2 text-xs hover:bg-hover',
     entryHead: 'flex items-center gap-1.5 text-[11px] text-muted',
@@ -42,8 +47,7 @@ export const projectPanel = tv({
     entryKey: 'w-14 shrink-0 text-muted',
     entryValue: 'min-w-0 flex-1 break-words',
     entryAside: 'min-w-0 flex-1 break-words text-muted',
-    addWhy:
-      'cursor-pointer self-start text-left text-[11px] text-muted underline-offset-2 outline-none hover:text-surface hover:underline focus-visible:underline',
+    addWhy: 'mt-0.5 self-start',
     entryActions: 'absolute top-1.5 right-1 flex gap-0.5',
     /** References as tiles: a picture, or the site's address on the panel's grey. */
     grid: 'grid grid-cols-2 gap-1.5 px-2',

@@ -29,7 +29,6 @@
   "showArtboard": "アートボードを表示",
   "removeDecision": "記録から削除",
   "decisionRemoved": "決定を削除しました",
-  "artboardGone": "そのアートボードはもうドキュメントにありません。",
   "sourceVersions": "バージョン",
   "sourceReview": "レビュー",
   "sourceCompare": "比較",
@@ -47,6 +46,7 @@
   "notAnImage": "参考にできるのは 8 MB 未満の画像だけです。",
   "folderFiles": "フォルダーのファイル",
   "undo": "元に戻す",
+  "add": "追加",
   "knows": "Kalka が知っていること：",
   "knowsBrief": "ブリーフ",
   "knowsRules": {
