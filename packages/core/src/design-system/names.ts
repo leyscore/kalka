@@ -118,16 +118,30 @@ export function nameColor(color: Color): ColorName {
 /**
  * Names a palette, most used color first: two colors that would share a name take the nearest
  * free step of their family, so `#4F46E5` and a darker indigo read `Indigo/600` and `Indigo/700`.
+ * Within a family the steps then follow lightness, so a lighter gray never gets a darker step.
  */
 export function nameColors(colors: readonly Color[]): ColorName[] {
   const taken = new Set<string>()
-  return colors.map((color) => {
-    const { family: name, steps, lightness } = colorFamily(color)
+  const families = colors.map(colorFamily)
+  const names = families.map(({ family: name, steps, lightness }) => {
     const candidates = steps ? stepsByDistance(lightness, steps) : [null]
     const step = candidates.find((value) => !taken.has(`${name}/${value}`)) ?? candidates[0]
     taken.add(`${name}/${step}`)
     return { family: name, step }
   })
+  const members = new Map<string, number[]>()
+  names.forEach((name, index) => {
+    if (name.step === null) return
+    members.set(name.family, [...(members.get(name.family) ?? []), index])
+  })
+  for (const indices of members.values()) {
+    const steps = indices.map((index) => names[index].step).toSorted((a, b) => (a ?? 0) - (b ?? 0))
+    const lightestFirst = indices.toSorted((a, b) => families[b].lightness - families[a].lightness)
+    lightestFirst.forEach((index, order) => {
+      names[index].step = steps[order]
+    })
+  }
+  return names
 }
 
 /** The text of a color name: `Blue/600`, or `White`. */
