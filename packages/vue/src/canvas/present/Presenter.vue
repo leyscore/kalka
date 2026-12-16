@@ -99,7 +99,8 @@ const triggers = usePresentTriggers({
   scale: () => scale.value,
   view
 })
-const { onPointerMove, onPointerLeave, onPointerDown, onClick, onOutside, onMedia } = triggers
+const { onPointerMove, onPointerLeave, onPointerDown, onClick, onOutside, onBackdrop, onMedia } =
+  triggers
 
 // --- Scrolling and restarts -----------------------------------------------------------------
 
@@ -167,10 +168,12 @@ function overlayBackground(frameId: string): string {
     data-test-id="prototype-presenter"
     class="absolute inset-0 overflow-auto"
     :style="{ background }"
+    @click="onBackdrop($event, overlays.at(-1)?.frameId)"
   >
     <div
       class="flex min-h-full min-w-full items-center justify-center"
       :style="{ padding: `${PADDING}px` }"
+      @click="onBackdrop($event, overlays.at(-1)?.frameId)"
     >
       <div class="flex shrink-0 flex-col items-center">
         <div

@@ -222,6 +222,16 @@ export function usePresentTriggers(options: {
   /** A click on an overlay's background, outside the overlay, closes it when it says so. */
   function onOutside(event: MouseEvent, frameId: string) {
     if (event.target !== event.currentTarget) return
+    closeFromOutside(frameId)
+  }
+
+  /** A click around the screen, outside the device, is outside the overlay on top too. */
+  function onBackdrop(event: MouseEvent, frameId: string | undefined) {
+    if (event.target !== event.currentTarget || !frameId) return
+    closeFromOutside(frameId)
+  }
+
+  function closeFromOutside(frameId: string) {
     const frame = editor.graph.getNode(frameId)
     if (frame?.overlayBackgroundInteraction !== 'CLOSE_ON_CLICK_OUTSIDE') return
     apply(
@@ -293,6 +303,7 @@ export function usePresentTriggers(options: {
     onPointerDown,
     onClick,
     onOutside,
+    onBackdrop,
     onMedia,
     reset
   }

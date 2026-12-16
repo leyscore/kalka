@@ -187,4 +187,10 @@ test('an overlay opens over the screen, dissolving in, and a click outside close
   await overlay.click({ position: { x: 4, y: 4 } })
   await expect(overlay).toHaveCount(0)
   await expect(frame(page, homeId)).toBeVisible()
+
+  // Around the screen, outside the device, is outside the overlay too.
+  await frame(page, homeId).locator('[data-layer="Button"]').click()
+  await expect(overlay).toBeVisible()
+  await page.getByTestId('prototype-presenter').click({ position: { x: 4, y: 4 } })
+  await expect(overlay).toHaveCount(0)
 })
