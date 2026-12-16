@@ -26,7 +26,6 @@ async function drawInDesktop(
       graph,
       nodeIds,
       fontManager.browserFacesFor(graph.interVersion),
-      document,
       scale
     )
     if (!page) return null

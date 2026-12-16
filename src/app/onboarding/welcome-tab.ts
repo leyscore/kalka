@@ -1,5 +1,6 @@
 import { pixelAvatarGrid } from '@/app/collab/avatar'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
+import { keepRecoveryElsewhere } from '@/app/document/recovery/kept-elsewhere'
 import { playWelcomeCue } from '@/app/onboarding/sound'
 import { revealOnCanvas } from '@/app/presence/canvas-scene'
 import { addAgent, presenceOf } from '@/app/presence/registry'
@@ -65,6 +66,8 @@ async function build(text: WelcomeDocumentText): Promise<void> {
     for (const id of boardContent(graph, board)) graph.updateNode(id, { visible: false })
   const tab = createTab()
   const { store } = tab
+  // The welcome is drawn again on demand, so a reload or quit halfway leaves nothing to recover.
+  keepRecoveryElsewhere(store.state, true)
   await store.canvasReady
   await applyImportedDocument(store, graph)
   store.state.documentName = text.documentName

@@ -7,29 +7,29 @@ import type { DisplayColor, DisplayGradient, DisplayRadii, DisplayRect, DisplayS
  * `rgb(0, 0, 0) 0px 4px` gives three parts by spaces and a gradient's arguments split by commas.
  */
 export function splitTopLevel(value: string, separator: ',' | ' '): string[] {
+  // Parts are sliced out of the value rather than built a character at a time: a background
+  // that embeds an image as a data URL runs to megabytes, and was copied once per character.
   const parts: string[] = []
+  let start = 0
+  const push = (end: number) => {
+    const part = value.slice(start, end).trim()
+    if (part) parts.push(part)
+  }
   let depth = 0
   let quote = ''
-  let current = ''
-  for (const char of value) {
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index]
     if (quote) {
       if (char === quote) quote = ''
-      current += char
-    } else if (char === '"' || char === "'") {
-      quote = char
-      current += char
-    } else if (char === '(') {
-      depth++
-      current += char
-    } else if (char === ')') {
-      depth--
-      current += char
-    } else if (depth === 0 && char === separator) {
-      if (current.trim()) parts.push(current.trim())
-      current = ''
-    } else current += char
+    } else if (char === '"' || char === "'") quote = char
+    else if (char === '(') depth++
+    else if (char === ')') depth--
+    else if (depth === 0 && char === separator) {
+      push(index)
+      start = index + 1
+    }
   }
-  if (current.trim()) parts.push(current.trim())
+  push(value.length)
   return parts
 }
 

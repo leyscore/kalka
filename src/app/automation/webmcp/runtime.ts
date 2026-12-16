@@ -44,7 +44,7 @@ export function startWebMCP(getStore: () => EditorStore): () => void {
         execute: async (def, args, signal) => {
           signal.throwIfAborted()
           const { makeFigmaFromStore, executeAtomicEditorTool, handleTool } = await loadToolCode()
-          await target.store.loadCanvasKit()
+          if (def.mutates && def.requiresCanvasKit !== false) await target.store.loadCanvasKit()
           signal.throwIfAborted()
           if (def.mutates) {
             return {

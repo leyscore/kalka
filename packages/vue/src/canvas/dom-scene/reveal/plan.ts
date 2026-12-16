@@ -17,18 +17,18 @@ const MAX_CANDIDATES = MAX_REVEALED_LAYERS * 8
 /** At most this many text layers type themselves out per edit. */
 export const MAX_TYPED_TEXTS = 6
 /** How long one layer takes to appear. */
-export const REVEAL_DURATION_MS = 340
+export const REVEAL_DURATION_MS = 200
 /**
- * The pause between two layers starting to appear, in the order the document lists them: long
- * enough that each one reads on its own, parent before child and top to bottom.
+ * The pause between two layers starting to appear, in the order the document lists them: parent
+ * before child and top to bottom, quick enough that a page reads as one gesture.
  */
-export const REVEAL_STAGGER_MS = 110
+export const REVEAL_STAGGER_MS = 45
 /** Every layer has started to appear by then, however many there are. */
-export const MAX_REVEAL_DELAY_MS = 1800
+export const MAX_REVEAL_DELAY_MS = 450
 /** How long a character takes to type, and the bounds of one text layer's typing. */
-export const TYPE_CHAR_MS = 22
-export const MIN_TYPE_MS = 300
-export const MAX_TYPE_MS = 1400
+export const TYPE_CHAR_MS = 12
+export const MIN_TYPE_MS = 200
+export const MAX_TYPE_MS = 700
 
 export type RevealKind = 'appear' | 'type'
 

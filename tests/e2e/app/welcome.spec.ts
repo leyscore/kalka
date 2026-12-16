@@ -91,6 +91,25 @@ test('the welcome is a design tab whose frames draw the answers', async ({ page 
   await expect.poll(async () => (await pageTexts(page)).name).not.toBe('Welcome')
 })
 
+test('leaving the welcome halfway leaves no work to recover', async ({ page }) => {
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  const welcome = page.getByTestId('welcome')
+  await welcome.getByTestId('welcome-name').fill('Ada')
+  await expect.poll(async () => (await pageTexts(page)).texts).toContain('Hello, Ada')
+  await page.evaluate(async () => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    await store.persistRecoveryNow()
+  })
+
+  await page.reload()
+  await new CanvasHelper(page).waitForInit()
+  await expect(welcome).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: 'Recover unsaved work' })).toHaveCount(0)
+  await expect(page.getByTestId('home-draft')).toHaveCount(0)
+})
+
 test('Back leaves the welcome like Skip', async ({ page }) => {
   await page.goto('/')
   await new CanvasHelper(page).waitForInit()

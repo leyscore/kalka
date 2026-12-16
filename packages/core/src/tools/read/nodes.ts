@@ -47,6 +47,7 @@ export const getPageTree = defineTool({
   name: 'get_page_tree',
   description:
     'Get the node tree of the current page. Returns lightweight hierarchy: id, type, name, size, and text for TEXT nodes. Use depth, root_id, or node_types to keep large pages small. Use get_node for full properties of a specific node.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     depth: v.optional(
@@ -97,6 +98,7 @@ export const getNode = defineTool({
   name: 'get_node',
   description:
     'Get detailed properties of a node by ID. Use depth to limit child recursion (0 = node only, 1 = direct children, etc). Default: unlimited.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     id: nodeIdInput,

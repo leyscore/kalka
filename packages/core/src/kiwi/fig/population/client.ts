@@ -196,6 +196,11 @@ export function createPopulationWorkerClient(
     emitTelemetry({ event: 'stale', reason: 'graph-mutation' })
     // A load in flight can no longer apply, however long the worker keeps reporting progress.
     settlePending()
+    // Pages now load on the main thread, so the worker lets go of the reader it held for them,
+    // the largest part of its memory; a worker that also writes the archive keeps doing so.
+    releaseSubscription()
+    if (sharedWorker) port?.postMessage({ type: 'retire' })
+    else stopWorkerNow()
   }
   let unbind: (() => void) | undefined
   const releaseSubscription = () => {

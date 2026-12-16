@@ -1,9 +1,9 @@
 import { toRaw } from 'vue'
 
 /**
- * Documents whose content a Kalka server keeps, by their editor state: there is nothing to
- * recover from this device, and restoring an old copy would set the tab apart from what
- * everyone else at the same address sees.
+ * Documents with nothing to recover from this device, by their editor state: those a Kalka server
+ * keeps, where restoring an old copy would set the tab apart from what everyone else at the same
+ * address sees, and the onboarding welcome, which the app draws again rather than keeps.
  */
 const keptByServer = new WeakSet<object>()
 

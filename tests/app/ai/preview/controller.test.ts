@@ -4,7 +4,7 @@ import { noop } from '@vueuse/core'
 
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 
-import { createJSXPreviewController, type PreviewArtifact } from '@/app/ai/preview/controller'
+import { createPreviewController, type PreviewArtifact } from '@/app/ai/preview/controller'
 import { readPreviewInput, type RenderPreviewInput } from '@/app/ai/preview/input'
 
 function artifact() {
@@ -30,7 +30,7 @@ function fixture(
   let current = 1
   const artifacts: ReturnType<typeof artifact>[] = []
   const trees: JSXPreviewNode[] = []
-  const controller = createJSXPreviewController({
+  const controller = createPreviewController({
     capture: () => current,
     isCurrent: (target) => target === current,
     async build(_target, tree, input, signal) {
@@ -249,4 +249,40 @@ describe('JSX tool preview controller', () => {
       controller.clear()
     }
   })
+})
+
+it('coalesces HTML deltas, keeps the preview during import and cleans it up on Stop', async () => {
+  const seen: string[] = []
+  const picture = artifact()
+  const abort = new AbortController()
+  const preview = createPreviewController({
+    capture: () => 1,
+    isCurrent: () => true,
+    build: async () => null,
+    buildHTML(_target, input) {
+      seen.push(input.html)
+      return picture
+    }
+  })
+  jest.useFakeTimers()
+  try {
+    preview.start('html', abort.signal, 'write_html')
+    preview.delta('html', '{"x":5,"html":"<section>')
+    preview.delta('html', 'Hello')
+    jest.advanceTimersByTime(100)
+    expect(seen).toEqual(['<section>Hello'])
+    expect(picture.shown).toBe(1)
+    for (let layer = 0; layer < 100; layer++) preview.invalidate()
+    jest.advanceTimersByTime(100)
+    expect(seen).toHaveLength(1)
+    expect(preview.showingHTML('html')).toBe(true)
+    expect(picture.disposed).toBe(0)
+  } finally {
+    jest.useRealTimers()
+  }
+  abort.abort()
+  expect(picture.disposed).toBe(1)
+  expect(preview.showingHTML('html')).toBe(false)
+  await preview.flush('html')
+  expect(seen).toHaveLength(1)
 })

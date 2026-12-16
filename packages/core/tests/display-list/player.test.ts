@@ -211,3 +211,35 @@ test('sizes an image in its box as object-fit does', () => {
   expect(fitted('none', 100, 50, 40, 40)).toEqual([100, 50])
   expect(fitted('scale-down', 10, 5, 40, 40)).toEqual([10, 5])
 })
+
+test('forgetting an image releases the native handle and allows reloading the same source', async () => {
+  const ck = await initCanvasKit()
+  const resources = new DisplayResources(ck)
+  const surface = ck.MakeSurface(10, 10)
+  if (!surface) throw new Error('no surface')
+  const snapshot = surface.makeImageSnapshot()
+  try {
+    const bytes = snapshot.encodeToBytes()
+    if (!bytes) throw new Error('no image')
+    expect(resources.addImage('picture', bytes)).toBe(true)
+    const loaded = resources.image('picture')
+    resources.forgetImage('picture')
+    expect(loaded?.isDeleted()).toBe(true)
+    expect(resources.hasImage('picture')).toBe(false)
+    expect(resources.addImage('picture', bytes)).toBe(true)
+  } finally {
+    snapshot.delete()
+    surface.delete()
+    resources.delete()
+  }
+})
+
+test('refuses a font file it cannot read', async () => {
+  const ck = await initCanvasKit()
+  const resources = new DisplayResources(ck)
+  const file = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer
+  expect(resources.addFont({ family: 'Broken', weight: 400, italic: false, data: file })).toBe(
+    false
+  )
+  resources.delete()
+})

@@ -1,7 +1,7 @@
 // The page reader: `/api/page?url=…` on the web app's own origin reads a web page, a stylesheet or a
 // picture for Open from a URL, when the site does not let other sites read it. The desktop app reads
 // pages through its main process and never calls it. The demo site's Worker serves it
-// (`vite/page-reader-worker.ts`), and so does the development server (`pageReaderPlugin`).
+// (`vite/page/worker.ts`), and so does the development server (`pageReaderPlugin`).
 //
 // It is not a general proxy: only GET from the app's own pages (never a navigation), only
 // http(s) addresses on the public internet, only HTML, CSS and images, at most 8 MB, no cookies either

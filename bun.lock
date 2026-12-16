@@ -80,6 +80,7 @@
         "opentype.js": "^2.0.0",
         "partial-json": "^0.1.7",
         "reka-ui": "^2.10.5",
+        "shiki": "4.4.3",
         "svg2pdf.js": "^2.8.1",
         "tailwind-merge": "^3.7.0",
         "tailwind-variants": "^3.3.1",

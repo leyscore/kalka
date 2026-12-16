@@ -2,8 +2,11 @@ import type { FigmaAPI } from '@kalka/core/figma-api'
 import { compileScript } from '@kalka/core/tools'
 
 import type { AutomationTarget } from '@/app/automation/bridge/target'
-import { automationUndoLabel, executeWithDocumentUndo } from '@/app/automation/execution/editor'
-import { ensureGraphFonts } from '@/app/editor/fonts'
+import {
+  automationUndoLabel,
+  executeWithDocumentUndo,
+  runAgentMutation
+} from '@/app/automation/execution/editor'
 
 type FigmaFactory = (store: AutomationTarget['store'], pageId?: string) => FigmaAPI
 
@@ -18,16 +21,7 @@ export function createAutomationEvalHandler(makeFigma: FigmaFactory) {
       target.store,
       target.pageId,
       automationUndoLabel('eval'),
-      () =>
-        target.store.runMutationWithLayout(
-          () => run(figma),
-          target.pageId,
-          async () => {
-            const page = target.store.graph.getNode(target.pageId)
-            if (page)
-              await ensureGraphFonts(target.store.graph, page.childIds, target.store.renderer)
-          }
-        )
+      () => runAgentMutation(target.store, target.pageId, () => run(figma))
     )
     target.store.requestRender()
     return { ok: true, result: result ?? null }

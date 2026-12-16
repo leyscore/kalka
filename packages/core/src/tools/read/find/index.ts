@@ -109,6 +109,7 @@ export const findNodes = defineTool({
 - name and text: case-insensitive substring, or a whole-value pattern with * and ? wildcards.
 
 Returns count (all matches), the first limit nodes with id, name, type, page, and what matched.`,
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     name: v.optional(

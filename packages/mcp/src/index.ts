@@ -1,6 +1,6 @@
 #!/usr/bin/env node
+import { MCP_VERSION, startServer } from '#mcp/http'
 import { resolveMCPRoot } from '#mcp/root'
-import { MCP_VERSION, startServer } from '#mcp/server'
 import { readToolPolicyFromEnv } from '#mcp/tool/policy'
 import { resolveCORSOrigins } from '#mcp/transport/origins'
 

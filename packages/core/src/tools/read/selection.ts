@@ -11,6 +11,7 @@ export const getSelection = defineTool({
   name: 'get_selection',
   description:
     'Get the selected nodes: the place to start when the user points at layers. Returns each selected node with its direct children by default; children past the depth are counted as childCount. Use get_node or describe for deeper branches.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -37,6 +38,7 @@ export const selectNodes = defineTool({
   name: 'select_nodes',
 
   description: 'Select one or more nodes by ID.',
+  requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'view' },
   input: v.strictObject({
     ids: v.pipe(v.array(v.string()), v.minLength(1), v.description('Node IDs to select'))
