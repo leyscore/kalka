@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Pop-ups, menus, dialogs and the bottom toolbar cast a smaller, softer shadow in both themes.
 - The Mac app is signed with Pixelers' Apple Developer ID and notarized by Apple, so it opens with a double-click, without a trip to Privacy & Security. Copies of 0.2.0-rc.4 and earlier cannot update themselves to it and need to download it once from kalka.design; from then on releases update in place.
 - Home and Settings drop the night sky for the editor's neutral grey in both themes, Home's text reads in the light theme, and switched-on buttons such as Follow agents show a grey background instead of a blue border.
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
