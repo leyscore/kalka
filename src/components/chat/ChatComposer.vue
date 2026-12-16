@@ -6,12 +6,14 @@ import { computed, nextTick, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { useDictation } from '@/app/ai/dictation/use'
 import {
   matchSuggestions,
   suggestionAt,
   type InstructionCatalog,
   type SuggestionQuery
 } from '@/app/document/instructions/invoke'
+import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { chatComposerTheme } from '@/theme/chat/composer'
@@ -35,8 +37,10 @@ const emit = defineEmits<{
   paste: [event: ClipboardEvent]
   /** A slash or an at sign was just typed: the catalog is about to be shown. */
   suggest: []
+  /** Something went wrong that the field cannot show itself, such as a refused microphone. */
+  error: [message: string]
 }>()
-const { ai } = useI18n()
+const { ai, locale } = useI18n()
 const textarea = ref<HTMLTextAreaElement>()
 const input = ref('')
 const { triggerResize } = useTextareaAutosize({ element: textarea, input, maxHeight: 160 })
@@ -100,6 +104,7 @@ function handleSuggestionKey(event: KeyboardEvent): boolean {
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
+  if (handleSpaceDown(event)) return
   if (handleSuggestionKey(event)) return
   if (event.code !== 'Enter' || event.shiftKey || event.isComposing) return
   event.preventDefault()
@@ -126,6 +131,103 @@ function restoreDraft(text: string): boolean {
   triggerResize()
   return true
 }
+/** How long Space must be held in an empty field before dictation starts. */
+const HOLD_TO_TALK_MS = 350
+
+/** The text around the caret when dictation began; what is heard goes between the two. */
+let dictationBase = { before: '', after: '' }
+function placeDictation(text: string, final: boolean): void {
+  const { before, after } = dictationBase
+  const lead = before && text && !/\s$/.test(before) ? ' ' : ''
+  const trail = after && text && !/^\s/.test(after) ? ' ' : ''
+  input.value = before + lead + text + trail + after
+  triggerResize()
+  if (!final) return
+  // What was said waits in the field, the caret after it, to be read and sent by hand.
+  void nextTick(() => {
+    const caret = (before + lead + text).length
+    textarea.value?.focus()
+    textarea.value?.setSelectionRange(caret, caret)
+  })
+}
+const dictation = useDictation({
+  lang: () => navigator.language || locale.value,
+  onText: (text) => placeDictation(text, false),
+  onEnd: (text) => placeDictation(text, true),
+  onError: (failure) => {
+    placeDictation('', false)
+    const messages = {
+      unavailable: ai.value.dictationUnavailable,
+      denied: ai.value.dictationDenied,
+      'no-speech': ai.value.dictationNoSpeech,
+      failed: ai.value.dictationFailed
+    }
+    emit('error', messages[failure])
+  }
+})
+const canDictate = computed(() => dictation.available.value && !isStreaming.value)
+const dictationLabel = computed(() =>
+  dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate} · ${ai.value.dictateHint}`
+)
+const placeholder = computed(() => {
+  if (dictation.state.value === 'transcribing') return ai.value.dictationTranscribing
+  if (dictation.active.value) return ai.value.dictationListening
+  return ai.value.describeChange
+})
+
+function startDictation(): void {
+  const element = textarea.value
+  const caret = element?.selectionStart ?? input.value.length
+  const end = element?.selectionEnd ?? caret
+  dictationBase = { before: input.value.slice(0, caret), after: input.value.slice(end) }
+  pending.value = null
+  void dictation.start()
+}
+function toggleDictation(): void {
+  if (dictation.active.value) dictation.stop()
+  else startDictation()
+}
+
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+let holding = false
+/**
+ * Holding Space in an empty field talks, and letting go stops; a quick press is still a space.
+ * A field with text keeps Space for typing.
+ */
+function handleSpaceDown(event: KeyboardEvent): boolean {
+  if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey) return false
+  if (holding || holdTimer !== undefined) {
+    event.preventDefault()
+    return true
+  }
+  if (event.repeat || input.value.trim() !== '' || !canDictate.value || dictation.active.value) {
+    return false
+  }
+  event.preventDefault()
+  holdTimer = setTimeout(() => {
+    holdTimer = undefined
+    holding = true
+    startDictation()
+  }, HOLD_TO_TALK_MS)
+  return true
+}
+function handleInputKeyup(event: KeyboardEvent): void {
+  handleSpaceUp(event)
+  trackSuggestion()
+}
+function handleSpaceUp(event: KeyboardEvent): void {
+  if (event.code !== 'Space') return
+  if (holdTimer !== undefined) {
+    clearTimeout(holdTimer)
+    holdTimer = undefined
+    input.value += ' '
+    return
+  }
+  if (!holding) return
+  holding = false
+  dictation.stop()
+}
+
 defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
 </script>
 <template>
@@ -168,7 +270,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
             ref="textarea"
             v-model="input"
             data-test-id="chat-input"
-            :placeholder="ai.describeChange"
+            :placeholder="placeholder"
             :disabled="isStreaming"
             rows="2"
             :aria-label="ai.describeChange"
@@ -179,7 +281,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
             "
             @keydown="handleInputKeydown"
             @input="trackSuggestion"
-            @keyup="trackSuggestion"
+            @keyup="handleInputKeyup"
             @click="trackSuggestion"
             @blur="pending = null"
             @copy.stop
@@ -192,13 +294,25 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
 
           <template #actions>
             <IconButton
-              :label="ai.providerSettings"
+              :label="dictationLabel"
               size="sm"
-              data-test-id="provider-settings-trigger"
-              @click="emit('settings')"
+              data-test-id="chat-dictate"
+              :data-state="dictation.state.value"
+              :aria-pressed="dictation.active.value"
+              :disabled="!canDictate && !dictation.active.value"
+              :class="ui.dictate()"
+              @click="toggleDictation"
             >
-              <icon-hugeicons-settings-01 class="size-3.5" />
+              <span
+                v-if="dictation.state.value === 'listening'"
+                :class="ui.dictateWave()"
+                aria-hidden="true"
+              >
+                <span v-for="bar in 3" :key="bar" :class="ui.dictateBar()" />
+              </span>
+              <icon-hugeicons-mic-01 v-else class="size-3.5" />
             </IconButton>
+            <ChatOptionsMenu @settings="emit('settings')" />
             <IconButton
               v-if="isStreaming"
               :label="ai.stopGenerating"

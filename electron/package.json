@@ -96,6 +96,9 @@
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
       "darkModeSupport": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Kalka uses the microphone when you dictate a message to the AI chat."
+      },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": true

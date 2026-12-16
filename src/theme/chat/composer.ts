@@ -18,6 +18,12 @@ export const chatComposerTheme = tv({
       'inline-flex h-[22px] shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] whitespace-nowrap text-muted hover:bg-hover hover:text-surface disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted data-[state=on]:text-primary',
     pointIcon: 'size-3 shrink-0',
     pointLabel: 'hidden @[14rem]:inline',
+    // The microphone: a quiet icon until it listens, then a small live wave in the accent.
+    dictate:
+      'data-[state=listening]:bg-accent/15 data-[state=listening]:text-primary data-[state=starting]:text-primary data-[state=transcribing]:animate-pulse data-[state=transcribing]:text-primary',
+    dictateWave: 'flex h-3.5 items-center gap-[2px]',
+    dictateBar:
+      'h-full w-[2px] origin-center rounded-full bg-current motion-safe:animate-dictate-wave [&:nth-child(2)]:[--wave-delay:-0.3s] [&:nth-child(3)]:[--wave-delay:-0.6s]',
     send: 'size-7 rounded-lg bg-accent text-white hover:bg-accent/90 hover:text-white',
     stop: 'size-7 rounded-lg bg-hover text-surface',
     stopMark: 'size-2 rounded-[2px] bg-current'

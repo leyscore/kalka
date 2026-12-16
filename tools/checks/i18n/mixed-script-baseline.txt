@@ -45,6 +45,7 @@ ja:ai.apiType
 ja:ai.baseURL
 ja:ai.baseURLPlaceholder
 ja:ai.changePreviewHint
+ja:ai.chatAllSettings
 ja:ai.chatAuthenticationFailed
 ja:ai.chatForbidden
 ja:ai.chatMCPOutdated
@@ -72,6 +73,10 @@ ja:ai.connectionTestModelNotFound
 ja:ai.connectionTestNetworkFailed
 ja:ai.customModelID
 ja:ai.designModelNeedsKey
+ja:ai.dictateHint
+ja:ai.dictationDenied
+ja:ai.dictationUnavailable
+ja:ai.dictationWithProvider
 ja:ai.getProviderAPIKey
 ja:ai.mainModelTitle
 ja:ai.maxAgentStepsHint
@@ -402,6 +407,7 @@ zh-cn:ai.apiType
 zh-cn:ai.baseURL
 zh-cn:ai.baseURLPlaceholder
 zh-cn:ai.changePreviewHint
+zh-cn:ai.chatAllSettings
 zh-cn:ai.chatAuthenticationFailed
 zh-cn:ai.chatForbidden
 zh-cn:ai.chatMCPOutdated
@@ -429,6 +435,9 @@ zh-cn:ai.connectionTestModelNotFound
 zh-cn:ai.connectionTestNetworkFailed
 zh-cn:ai.customModelID
 zh-cn:ai.designModelNeedsKey
+zh-cn:ai.dictationDenied
+zh-cn:ai.dictationUnavailable
+zh-cn:ai.dictationWithProvider
 zh-cn:ai.getProviderAPIKey
 zh-cn:ai.mainModelTitle
 zh-cn:ai.maxAgentStepsHint
@@ -437,6 +446,8 @@ zh-cn:ai.modelIDPlaceholder
 zh-cn:ai.modelRoleDesignDescription
 zh-cn:ai.piModelHint
 zh-cn:ai.provider
+zh-cn:ai.runTokens
+zh-cn:ai.turnTokens
 zh-cn:ai.yourModelsDescription
 zh-cn:automation.addServerConnection
 zh-cn:automation.aiToolAccessDescription

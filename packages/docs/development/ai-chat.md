@@ -26,6 +26,14 @@ For direct providers that stream tool arguments, `preview/controller.ts` coalesc
 
 An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
 
+## Progress, time and tokens
+
+Every transport stamps its reply's stream with `stampRunTimes` (`chat/progress/stats.ts`), so the message metadata's `run` records when the reply started and ended. A direct model adds its tokens after each step as a `message-metadata` chunk; an ACP agent adds the turn's usage on `finish` when it reports one; Pi reports none. The metadata is saved with the conversation, and a finished reply shows its duration and tokens beside its actions.
+
+While a reply runs, `useRunProgress` (`chat/progress/live.ts`) reads the reply on screen: the clock from the moment the message was sent, its tokens, the sections it announced with `plan_sections` and which are built (`plannedSections`), and an estimate of what is left from the pace of the sections built so far (`estimate.ts`). `ChatRunProgress.vue` shows it over the composer.
+
+The chat's time limit (Settings › Chat, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
+
 ## A tool call
 
 `tools/index.ts` runs every call through `executeCall`:

@@ -136,6 +136,7 @@ const ui = chatComposerTheme()
     @submit="emit('submit', takeSubmission($event))"
     @stop="emit('stop')"
     @paste="handlePaste"
+    @error="emit('error', $event)"
     @settings="openSettings('ai')"
   >
     <template #about>

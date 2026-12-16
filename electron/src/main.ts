@@ -124,15 +124,27 @@ function lockDown(contents: WebContents): void {
   })
 }
 
-/** What the editor's page may ask for without a prompt: clipboard writes and local fonts. */
+/**
+ * What the editor's page may ask for without a prompt: clipboard writes, local fonts, and the
+ * microphone alone for dictation, never the camera. macOS still asks the person once for the
+ * microphone (`NSMicrophoneUsageDescription`).
+ */
 function grantPermissions(): void {
   const allowed = new Set(['clipboard-sanitized-write', 'local-fonts'])
-  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(allowed.has(permission))
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(allowed.has(permission) || isMicrophoneOnly(permission, details))
   )
-  session.defaultSession.setPermissionCheckHandler((_contents, permission) =>
-    allowed.has(permission)
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, _origin, details) =>
+    allowed.has(permission) || (permission === 'media' && details.mediaType === 'audio')
   )
+}
+
+function isMicrophoneOnly(permission: string, details: object): boolean {
+  if (permission !== 'media' || !('mediaTypes' in details) || !Array.isArray(details.mediaTypes)) {
+    return false
+  }
+  const types: unknown[] = details.mediaTypes
+  return types.length > 0 && types.every((type) => type === 'audio')
 }
 
 /** An editor window; the first is `main`, later ones come from File › New Window. */

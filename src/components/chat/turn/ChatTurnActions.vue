@@ -3,6 +3,8 @@ import { computed } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { compactTokens, durationParts } from '@/app/ai/chat/progress/estimate'
+import { runDuration, type RunStats } from '@/app/ai/chat/progress/stats'
 import { turnEdits } from '@/app/ai/chat/turns'
 import AppButton from '@/components/ui/button/AppButton.vue'
 
@@ -15,9 +17,12 @@ const {
   undone = 0,
   edits = 0,
   reconnect = false,
-  reconnecting = false
+  reconnecting = false,
+  stats = {}
 } = defineProps<{
   messageId: string
+  /** How long the reply ran and the tokens it used, as far as its agent said. */
+  stats?: RunStats
   canRegenerate?: boolean
   /** The reply failed before any content, so asking again is a retry. */
   empty?: boolean
@@ -33,7 +38,24 @@ const {
   reconnecting?: boolean
 }>()
 const emit = defineEmits<{ regenerate: []; revert: []; restore: []; reconnect: [] }>()
-const { ai } = useI18n()
+const { ai, locale } = useI18n()
+
+const timeLimited = computed(() => stats.timeLimit !== undefined)
+/** What the reply cost, in time and tokens, such as “2 min 14 s · 48.2k tokens”. */
+const cost = computed(() => {
+  const parts: string[] = []
+  const ms = runDuration(stats)
+  if (ms !== null) {
+    const { minutes, seconds } = durationParts(ms)
+    if (minutes === 0) parts.push(ai.value.turnDurationSeconds({ seconds }))
+    else if (seconds === 0) parts.push(ai.value.turnDurationMinutes({ minutes }))
+    else parts.push(ai.value.turnDuration({ minutes, seconds }))
+  }
+  if (stats.tokens !== undefined && stats.tokens > 0) {
+    parts.push(ai.value.turnTokens({ tokens: compactTokens(stats.tokens, locale.value) }))
+  }
+  return parts.join(' · ')
+})
 
 const turn = computed(() => turnEdits(messageId))
 const revertable = computed(() => turn.value?.revertable === true)
@@ -43,12 +65,20 @@ const partlyUndone = computed(() => undone > 0 && undone < edits)
 
 <template>
   <div
-    v-if="stopped || partlyUndone || revertable || reverted || canRegenerate"
+    v-if="stopped || timeLimited || cost || partlyUndone || revertable || reverted || canRegenerate"
     class="flex flex-wrap items-center gap-1"
     data-slot="chat-turn-actions"
   >
     <span
-      v-if="stopped"
+      v-if="timeLimited"
+      class="inline-flex items-center gap-1 px-2 text-[11px] text-muted"
+      data-slot="chat-turn-time-limited"
+    >
+      <icon-hugeicons-time-quarter-pass class="size-3" aria-hidden="true" />
+      {{ ai.turnTimeLimited({ minutes: stats.timeLimit ?? 0 }) }}
+    </span>
+    <span
+      v-else-if="stopped"
       class="inline-flex items-center gap-1 px-2 text-[11px] text-muted"
       data-slot="chat-turn-stopped"
     >
@@ -113,5 +143,13 @@ const partlyUndone = computed(() => undone > 0 && undone < edits)
       <template #leading><icon-hugeicons-refresh-cw aria-hidden="true" /></template>
       {{ empty ? ai.retryRequest : revertable ? ai.revertAndRegenerate : ai.regenerate }}
     </AppButton>
+    <span
+      v-if="cost"
+      class="ms-auto inline-flex items-center gap-1 px-2 text-[11px] text-muted tabular-nums"
+      data-slot="chat-turn-cost"
+    >
+      <icon-hugeicons-clock-01 class="size-3" aria-hidden="true" />
+      {{ cost }}
+    </span>
   </div>
 </template>

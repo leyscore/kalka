@@ -192,7 +192,6 @@ export const aiMessageDefaults = {
   baseURLPlaceholder: 'Base URL (e.g. http://localhost:11434/v1)',
   modelIDPlaceholder: 'Model ID (e.g. llama-3.3-70b)',
   provider: 'AI Provider',
-  providerSettings: 'Provider settings',
   openProviderSettings: 'Open provider settings',
   modelsTitle: 'Models',
   connectAITitle: 'Connect an AI',
@@ -427,7 +426,42 @@ export const aiMessageDefaults = {
   aiSetupOpenRouterChange: 'Use a different account',
   aiSetupUseRecommended: 'Use recommended setup',
   aiSetupRolesDescription:
-    'Choose a model for each kind of work. We picked recommended ones from what you connected; anything else you configured stays as it is.'
+    'Choose a model for each kind of work. We picked recommended ones from what you connected; anything else you configured stays as it is.',
+  runProgress: 'Progress of the reply',
+  runWorking: 'Working',
+  runTokens: params('{tokens} tokens'),
+  runElapsed: params('Running for {time}'),
+  runRemainingMinutes: params('About {minutes} min left'),
+  runRemainingSoon: 'Under a minute left',
+  runLimitLeft: params('Stops in {time}'),
+  runSectionsDone: params('{done} of {total} sections'),
+  runSectionBuilt: 'Built',
+  runSectionBuilding: 'In progress',
+  runSectionPlanned: 'To do',
+  turnDuration: params('{minutes} min {seconds} s'),
+  turnDurationMinutes: params('{minutes} min'),
+  turnDurationSeconds: params('{seconds} s'),
+  turnTokens: params('{tokens} tokens'),
+  turnTimeLimited: params('Stopped at your {minutes} min limit'),
+  runTimeLimit: 'Time limit',
+  runTimeLimitHint:
+    'Stops a reply that runs longer, for the main chat and each named agent. A change applies to replies already running.',
+  runTimeLimitOff: 'No limit',
+  runTimeLimitTwo: 'Stop after 2 min',
+  runTimeLimitTen: 'Stop after 10 min',
+  chatAllSettings: 'All AI settings…',
+  dictate: 'Dictate',
+  dictateHint: 'Click, or hold Space in an empty field',
+  dictationStop: 'Stop dictation',
+  dictationListening: 'Listening… release or click to stop',
+  dictationTranscribing: 'Transcribing…',
+  dictationUnavailable:
+    'Dictation needs Chrome, Edge or Safari, or an OpenAI connection in Settings › AI.',
+  dictationDenied: 'Kalka can’t use the microphone. Allow it in your system or browser settings.',
+  dictationNoSpeech: 'No speech heard. Try again closer to the microphone.',
+  dictationFailed: 'Dictation failed. Try again.',
+  dictationOnDevice: 'Transcribed on this device',
+  dictationWithProvider: 'Transcribed by OpenAI'
 } as const
 
 export const aiMessages = i18n('ai', aiMessageDefaults)
