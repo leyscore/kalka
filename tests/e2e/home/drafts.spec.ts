@@ -110,3 +110,32 @@ test('a kept draft is deleted from its menu, and Undo brings it back', async ({
   await expect(copy).toHaveCount(1)
   await context.close()
 })
+
+test('a draft named in its tab is on Home by that name as soon as its tab closes', async ({
+  browser,
+  baseURL
+}) => {
+  const context = await browser.newContext({ baseURL })
+  const page = await context.newPage()
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    store.createShape('RECTANGLE', 120, 120, 240, 140)
+  })
+  const tab = page.locator('[data-slot="tab-item"][data-active]')
+  await tab.dblclick()
+  const name = page.getByTestId('app-document-name-input')
+  await name.fill('Coffee landing')
+  await name.press('Enter')
+
+  // Closing a draft asks nothing and goes to Home, which lists it at once.
+  await tab.getByTestId('tabbar-close').click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  const draft = page.getByTestId('recent-files-home').getByTestId('home-draft')
+  await expect(draft).toHaveCount(1)
+  await expect(draft).toContainText('Coffee landing')
+
+  await context.close()
+})
