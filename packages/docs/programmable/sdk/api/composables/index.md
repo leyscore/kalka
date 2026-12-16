@@ -11,9 +11,8 @@ These are the main composables most `@kalka/vue` consumers will use.
 
 - [provideEditor](./provide-editor)
 - [useEditor](./use-editor)
-- [useCanvas](./use-canvas)
+- [useDomScene](./use-dom-scene)
 - [useCanvasInput](./use-canvas-input)
-- [useTextEdit](./use-text-edit)
 
 ## Selection and commands
 

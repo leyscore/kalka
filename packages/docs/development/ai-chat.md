@@ -70,6 +70,16 @@ Edit → Undo and the chat's **Revert changes** therefore end in the same state:
 
 `undoToReport` compares each reply's undone calls with what the model was last told, and the next message carries the difference as a note. The report records the message that carried it. If that message is sent again, for example when you edit it, the report is made again.
 
+## Versions and states
+
+A message sent while the composer's versions pill asks for 2 or 3 (`src/app/ai/versions/requests.ts`) does not reach the chat as is. `useVersionRequests` (`versions/use.ts`) hands it to `startVersions` (`versions/start.ts`):
+
+- `createVersionFrames` (`versions/frames.ts`) puts one artboard per version to the right of the page's content, as one undo step: empty ones that hug their content, or copies of the screen when the message is about layers, each pointing at the copy of the layer the person selected.
+- `freeHelpers` (`versions/helpers.ts`) finds the named agents free to help, within `MAX_AGENTS`; none when the Design model is an ACP or Pi agent, which cannot be a named agent.
+- `runVersionSet` (`versions/run.ts`) shares the artboards out with `assignLanes`, and sends each agent its own `versionPrompt` (`versions/prompt.ts`): the request, the versions it writes and their direction (`THEME_BRIEFS`), and the frames others write at the same time. The main chat's message goes through `submit` like any other. Versions a named agent could not take go back to the main chat once its reply ends.
+
+The set (`versions/set.ts`) is app state, not document data: when every reply has ended it is `ready`, and `VersionBar.vue` offers its choice on the canvas. `keepVersion` (`versions/keep.ts`) moves the other versions, and the screen they were copies of, to a page of set-aside versions, gives the kept one the screen's place and name, records the decision with `recordDecision`, and pushes one undo step that also takes the decision out of the journal. `keepAllVersions` records every version as kept, in one undo step too. Once chosen, a notification says what happened, with Undo. States (`startStates`) and mixes (`startMix`) are sets made the same way, started from the canvas menu or the bar through `queueVersionJob`; a job waits until the main chat is free.
+
 ## Saved conversations
 
 A reply's metadata (`chat/metadata.ts`) keeps whether you stopped it, and its edits with those undone and what the model was last told. Conversations save messages with `structuredClone`, so metadata is written from the plain message, never from the chat's reactive copy. Reopening a conversation settles any reply saved mid-way. The undo history does not survive closing a document, so a reopened reply keeps its marks but offers no Revert or Restore.

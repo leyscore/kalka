@@ -18,6 +18,7 @@ import {
   editorMessages,
   effectMessages,
   prototypeMessages,
+  projectMessages,
   filesMessages,
   findMessages,
   fontsMessages,
@@ -37,7 +38,8 @@ import {
   toolMessages,
   updatesMessages,
   variablesMessages,
-  variableTypeMessages
+  variableTypeMessages,
+  versionsMessages
 } from '#vue/i18n/messages'
 
 export function useI18nNamespace<MessagesStore extends Store>(messages: MessagesStore) {
@@ -64,6 +66,7 @@ export const useMediaMessages = () => useI18nNamespace(mediaMessages)
 export const useMenuMessages = () => useI18nNamespace(menuMessages)
 export const usePageMessages = () => useI18nNamespace(pageMessages)
 export const usePanelMessages = () => useI18nNamespace(panelMessages)
+export const useProjectMessages = () => useI18nNamespace(projectMessages)
 export const useRecoveryMessages = () => useI18nNamespace(recoveryMessages)
 export const useWelcomeMessages = () => useI18nNamespace(welcomeMessages)
 export const useRenderingMessages = () => useI18nNamespace(renderingMessages)
@@ -77,6 +80,7 @@ export const useToolMessages = () => useI18nNamespace(toolMessages)
 export const useUpdateMessages = () => useI18nNamespace(updatesMessages)
 export const useVariableMessages = () => useI18nNamespace(variablesMessages)
 export const useVariableTypeMessages = () => useI18nNamespace(variableTypeMessages)
+export const useVersionsMessages = () => useI18nNamespace(versionsMessages)
 
 /** Compatibility aggregate. New code should import the narrow domain composable. */
 export function useI18n() {

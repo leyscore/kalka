@@ -34,7 +34,6 @@ export const menuMessageDefaults = {
   themeLight: 'Light',
   themeDark: 'Dark',
   themeAuto: 'Auto',
-  profiler: 'Performance profiler',
   language: 'Language',
   settings: 'Settings…',
   documentation: 'Documentation',

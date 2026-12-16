@@ -20,6 +20,7 @@ import media from './media.json'
 import menu from './menu.json'
 import pages from './pages.json'
 import panels from './panels.json'
+import project from './project.json'
 import prototype from './prototype.json'
 import recovery from './recovery.json'
 import rename from './rename.json'
@@ -32,6 +33,7 @@ import tools from './tools.json'
 import updates from './updates.json'
 import variableTypes from './variable-types.json'
 import variables from './variables.json'
+import versions from './versions.json'
 import welcome from './welcome.json'
 
 export default {
@@ -55,6 +57,7 @@ export default {
   menu,
   pages,
   prototype,
+  project,
   panels,
   recovery,
   rendering,
@@ -66,6 +69,7 @@ export default {
   tools,
   updates,
   variables,
+  versions,
   variableTypes,
   welcome
 } satisfies ComponentsJSON

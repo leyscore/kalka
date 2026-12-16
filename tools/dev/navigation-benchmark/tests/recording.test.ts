@@ -18,22 +18,6 @@ describe('navigation recording validation', () => {
     ).toThrow()
   })
 
-  test('normalizes legacy schema-v1 renderer names', () => {
-    const recording = parseRecording({
-      schemaVersion: 1,
-      name: 'legacy',
-      source: 'synthetic',
-      recordedAt: '',
-      environment: {},
-      sceneRenderer: 'existing',
-      initialViewport: { panX: 0, panY: 0, zoom: 1 },
-      trace: [],
-      wheel: []
-    })
-
-    expect(recording.sceneRenderer).toBe('retained')
-  })
-
   test('rejects unordered samples', () => {
     expect(() =>
       parseRecording({
@@ -42,7 +26,6 @@ describe('navigation recording validation', () => {
         source: 'synthetic',
         recordedAt: '',
         environment: {},
-        sceneRenderer: 'retained',
         initialViewport: { panX: 0, panY: 0, zoom: 1 },
         trace: [],
         wheel: [

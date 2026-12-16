@@ -11,6 +11,5 @@ Use it when building custom canvas surfaces that accept image drops.
 
 ## Related APIs
 
-- [CanvasRoot](../components/canvas-root)
-- [CanvasSurface](../components/canvas-surface)
+- [useDomScene](../composables/use-dom-scene)
 - [extractImageFilesFromClipboard](./extract-image-files-from-clipboard)

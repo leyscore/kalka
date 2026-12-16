@@ -2,7 +2,6 @@
 import { useElementSize } from '@vueuse/core'
 import { computed, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import { commentPosition } from '@kalka/scene-graph'
 import { useReviewMessages } from '@kalka/vue'
 
@@ -19,16 +18,14 @@ import ReviewFindingCard from './ReviewFindingCard.vue'
  * The newest design review on the canvas: a bar at the top with its score and Fix all, and a
  * numbered pin on each finding's layer that opens it. Pins keep their size at any zoom.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
 const review = useDesignReview(store)
 const texts = useReviewMessages()
 const layer = ref<HTMLElement | null>(null)
-const placement = computed(() => drawn ?? view)
 const verdictOpen = ref(false)
 
 const onPage = computed(() => review.review.value?.anchor.pageId === view.currentPageId)
@@ -37,7 +34,7 @@ const pins = computed(() => {
   void store.state.sceneVersion
   void store.state.renderVersion
   if (!onPage.value) return []
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return review.findings.value.flatMap((finding) => {
     const status = findingStatus(finding)
     const point = commentPosition(store.graph, finding)

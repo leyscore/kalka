@@ -16,9 +16,9 @@ import CommentsPanel from './comments/CommentsPanel.vue'
 import DesignCheckPanel from './design-check/DesignCheckPanel.vue'
 import FindPanel from './find/FindPanel.vue'
 import FolderPanel from './folder/FolderPanel.vue'
-import InstructionsPanel from './instructions/InstructionsPanel.vue'
 import LayerTree from './LayerTree/LayerTree.vue'
 import PagesPanel from './PagesPanel.vue'
+import ProjectPanel from './project/ProjectPanel.vue'
 import HistoryPanel from './versions/HistoryPanel.vue'
 
 const { panels } = useI18n()
@@ -49,7 +49,7 @@ const splitterStyles = tv(splitterTheme)({ direction: 'vertical' })
         v-else-if="activePanel === 'history'"
         class="motion-safe:animate-in fade-in-0 duration-150"
       />
-      <InstructionsPanel
+      <ProjectPanel
         v-else-if="activePanel === 'instructions'"
         class="motion-safe:animate-in fade-in-0 duration-150"
       />

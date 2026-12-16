@@ -37,6 +37,7 @@ import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { currentQuestions } from '@/app/ai/questions/queue'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { runAgentName } from '@/app/ai/tools/run'
+import { useVersionRequests } from '@/app/ai/versions/use'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import {
   referenceLibrariesDismissed,
@@ -62,6 +63,7 @@ import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
 const {
@@ -212,8 +214,17 @@ async function routeMessage(message: ChatSubmission): Promise<'sent' | 'failed' 
   return (await sendToAgent(target, message)) ? 'sent' : 'failed'
 }
 
+// Several versions of one request are written side by side, by the main chat and named agents.
+const versions = useVersionRequests({
+  getStore: getActiveEditorStore,
+  sendMain: (message) => submission.submit(message),
+  ready: () => !isChatWorking(chat.value?.status ?? '') && !submission.busy.value
+})
+
 /** Puts an unsent message back only in the conversation it was written in. */
 async function submitMessage(message: ChatSubmission) {
+  if (!leadingMention(message.displayText) && !teamAgent.value && versions.intercept(message))
+    return
   const route = await routeMessage(message)
   if (route === 'sent') return
   if (route === 'failed') {
@@ -545,6 +556,7 @@ function handleStop() {
       @close="closeAgent"
     />
     <template v-if="isConfigured || messages.length">
+      <ProjectKnowledgeLine />
       <p
         v-if="history.current.value?.interrupted && status === 'ready'"
         role="status"
@@ -602,6 +614,7 @@ function handleStop() {
         ref="chatInput"
         :status="status"
         :dragging="draggingImages"
+        :versions="!teamAgent"
         :disabled="submission.busy.value || history.busy.value"
         @submit="submitMessage"
         @stop="handleStop"

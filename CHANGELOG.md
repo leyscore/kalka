@@ -2,11 +2,22 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The canvas is drawn only as DOM: the CanvasKit renderer no longer draws on screen. `@kalka/vue` drops `CanvasRoot`, `CanvasSurface`, `useCanvas`, `useCanvasContext`, `useTextEdit` and `supportsWideGamutPresentation`; draw a page with `useDomScene` and its editor feedback with `useSVGOverlay`. `@kalka/core` drops `RenderProfiler` and the frame profiling classes, and `SkiaRenderer` keeps only what raster exports, thumbnails, previews and boolean geometry use: `render`, `renderFromEditorState`, the overlay drawers and label hit tests are gone.
+
+### Changed
+
+- Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
 
 - Get a review from the chat once an agent has made a design: a second agent, on the Review model when one is set, critiques it without editing and pins numbered notes on the canvas with a score out of 10. Each note offers Fix, which hands it to the chat's agent, or Ignore, and Fix all takes the rest; both go to the project's decision journal and can be undone.
 - Compare in the toolbar shows two frames at the same width side by side, overlaid with a transparency slider, or with the areas that differ outlined. It starts with the project's reference when there is one.
+- The Project panel shows what Kalka knows about a project and lets you change it: a brief (for whom, the problem, the goal) the agent can help fill in, one-line rules, a journal of decisions with what was kept, what was set aside and why, and references (images dropped in, links, and sites opened by their link). It is saved in the document, in the browser as on the desktop, every agent reads it at the start of a conversation, and a line above the chat says what Kalka knows. Agents read and add to it with `get_project_memory` and `update_project_memory`.
+- A component's Design tab has a How to use it section (when to use it, what to avoid, accessibility) that agents read before they use it.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
+- Ask the chat for 2 or 3 versions of a design with the new versions pill beside the agent picker, or right-click a layer and choose Make 3 versions of this. Each version is written on its own artboard, side by side and in a different direction (classic, bold, minimal), in parallel when the Design model is connected directly and one after the other with Claude Code or Codex. A bar under them keeps one in a click, setting the others and the old screen aside on a Set-aside versions page and noting the choice in the project's decisions, keeps them all, or mixes picked versions into a new one; Undo brings the choice back.
+- Make a screen's states (empty, loading, error, long text) from its context menu or the versions pill: each is written on a copy of the screen beside it.
 
 ### Changed
 
@@ -15,6 +26,8 @@
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
 - Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
+- The welcome's opening film is new, rendered in 3D: night turns to day over the pixel sky, with twinkling stars and a shooting star, while Kalka's agent cursor draws the mark in space, dragging out its stem and pulling the rest closed with the pen, before the mark rises into a solid block and the camera dives through it as before.
+- The welcome is silent after its opening film: the ticks as layers land and the notes on each step and pick are gone, and so is the guide's sound switch. The film keeps its own sound.
 
 ### Fixed
 
@@ -24,6 +37,7 @@
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 - Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+- Zooming in on an artboard you left no longer shows it blurred until the zoom stops: past what its picture holds, it switches to the page itself during the zoom.
 
 ### Performance
 

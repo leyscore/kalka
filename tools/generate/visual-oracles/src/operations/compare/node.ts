@@ -134,8 +134,6 @@ async function renderOurs(html: string) {
   const surface = ck.MakeSurface(1, 1)
   if (!surface) throw new Error('Failed to create CanvasKit surface')
   const renderer = new SkiaRenderer(ck, surface)
-  renderer.viewportWidth = 1
-  renderer.viewportHeight = 1
   renderer.dpr = 1
 
   const data = renderNodesToImage(ck, renderer, graph, pageId, createdIds, {

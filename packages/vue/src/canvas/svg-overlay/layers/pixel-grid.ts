@@ -16,7 +16,7 @@ export interface PixelGridViewport {
 
 /**
  * The grid's line colour over the page, measured in Figma desktop 126: a light line on a dark page
- * and a dark one on a light page. Mirrors the Skia pixel grid, which does not export it.
+ * and a dark one on a light page. Measured in Figma desktop 126.
  */
 const DARK_PAGE_LINE: Color = { r: 1, g: 1, b: 1, a: 0.142 }
 const LIGHT_PAGE_LINE: Color = { r: 0, g: 0, b: 0, a: 0.053 }
