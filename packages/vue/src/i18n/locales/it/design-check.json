@@ -99,5 +99,15 @@
   "ruleBrokenImage": "Immagine mancante",
   "ruleBrokenImageHelp": "Questa immagine non mostra nulla. Inserisci un'immagine reale, disegna il visual o rimuovi il riquadro.",
   "ruleButtonGlow": "Pulsante luminoso",
-  "ruleButtonGlowHelp": "Un'ombra colorata sotto un pulsante sembra generata. Lascia il pulsante piatto o usa un'ombra neutra."
+  "ruleButtonGlowHelp": "Un'ombra colorata sotto un pulsante sembra generata. Lascia il pulsante piatto o usa un'ombra neutra.",
+  "ruleConsistentSpacingSystemHelp": "Spaziature e margini interni dovrebbero venire dalle variabili di spaziatura del design system.",
+  "ruleConsistentFontSize": "Dimensione del testo fuori sistema",
+  "ruleConsistentFontSizeHelp": "Le dimensioni del testo dovrebbero venire dalla scala tipografica del design system, così ogni pagina si legge allo stesso modo.",
+  "ruleConsistentRadiusSystemHelp": "I raggi degli angoli dovrebbero venire dalle variabili di raggio del design system.",
+  "useVariable": "Usa {variable}",
+  "useComponent": "Usa il componente {component}",
+  "ruleDetachedCopy": "Copia di un componente",
+  "ruleDetachedCopyHelp": "Questo frame è una copia di un componente. Un'istanza resta aggiornata quando il componente cambia.",
+  "ruleConsistentSpacingSystem": "Spaziatura fuori sistema",
+  "ruleConsistentRadiusSystem": "Raggio degli angoli fuori sistema"
 }

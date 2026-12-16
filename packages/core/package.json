@@ -103,6 +103,11 @@
       "import": "./dist/lint/index.js",
       "default": "./dist/lint/index.js"
     },
+    "./design-system": {
+      "types": "./dist/design-system/index.d.ts",
+      "import": "./dist/design-system/index.js",
+      "default": "./dist/design-system/index.js"
+    },
     "./io": {
       "types": "./dist/io/index.d.ts",
       "import": "./dist/io/index.js",

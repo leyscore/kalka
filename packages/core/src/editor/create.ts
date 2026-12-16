@@ -35,6 +35,7 @@ import { createClipboardPropertiesActions } from './clipboard/paste/properties'
 import { createColorSpaceActions } from './color-space'
 import { createComponentSyncScheduler } from './component-sync'
 import { createComponentActions } from './components'
+import { createDesignSystemActions } from './design-system'
 import { createDesignTokenActions } from './design-tokens'
 import { createFindActions } from './find'
 import { createGraphEventSubscription } from './graph-events'
@@ -306,6 +307,7 @@ export function createEditor(options?: EditorOptions) {
   const sharedStyles = createSharedStyleActions(ctx, nodes)
   const find = createFindActions(ctx, nodes)
   const designTokens = createDesignTokenActions(ctx, variables, nodes, sharedStyles)
+  const designSystem = createDesignSystemActions(ctx)
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const alignment = createAlignmentActions(ctx)
@@ -461,6 +463,7 @@ export function createEditor(options?: EditorOptions) {
     // Variables
     ...variables,
     ...designTokens,
+    ...designSystem,
 
     // Shared styles: create, edit, rename, order and delete local styles
     ...sharedStyles,

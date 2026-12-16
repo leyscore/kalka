@@ -85,6 +85,11 @@ const styles = designCheck()
           class="size-3"
           aria-hidden="true"
         />
+        <icon-hugeicons-component
+          v-else-if="row.action.kind === 'use-component'"
+          class="size-3"
+          aria-hidden="true"
+        />
         <icon-hugeicons-wand-sparkles v-else class="size-3" aria-hidden="true" />
       </button>
     </Tip>

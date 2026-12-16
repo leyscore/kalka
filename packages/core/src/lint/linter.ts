@@ -4,8 +4,11 @@ import { imageSourceURL, tagForNode } from '@kalka/dom-css/export'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 
+import { componentSignature } from '#core/design-system/components'
+
 import { presets } from './presets'
 import { allRules } from './rules'
+import { componentsKey, describeComponents, describeSystemNumbers } from './system'
 import type {
   LintConfig,
   LintVariables,
@@ -17,6 +20,9 @@ import type {
   Severity
 } from './types'
 import { getNodePath } from './utils'
+
+/** Rules that compare layers with the document's components, which are read only for them. */
+const COMPONENT_RULES = ['no-detached-instances']
 
 export class Linter {
   private rules = new Map<string, Rule>()
@@ -46,11 +52,16 @@ export class Linter {
     }
   }
 
+  /** Whether a rule that reads the document's components is on. */
+  get readsComponents(): boolean {
+    return COMPONENT_RULES.some((id) => this.rules.has(id))
+  }
+
   lintGraph(graph: SceneGraph, rootIds?: string[]): LintResult {
     const roots = rootIds && rootIds.length > 0 ? rootIds : graph.getPages().map((p) => p.id)
     const tree: LintTree = {
       nodes: new Map(),
-      variables: describeVariables(graph)
+      variables: describeVariables(graph, this.readsComponents)
     }
     for (const id of roots) this.capture(graph, tree, id, undefined)
     const messages: LintMessage[] = []
@@ -70,7 +81,7 @@ export class Linter {
   capture(graph: SceneGraph, tree: LintTree, id: string, parent?: LintNode) {
     const raw = graph.getNode(id)
     if (!raw) return
-    const fresh = this.toLintNode(graph, raw)
+    const fresh = this.toLintNode(graph, raw, tree.variables.components.length > 0)
     fresh.parent = parent
     // Layers inside keep pointing at their parent's object, so it is updated in place.
     const existing = tree.nodes.get(id)
@@ -79,8 +90,11 @@ export class Linter {
     for (const childId of raw.childIds) this.capture(graph, tree, childId, node)
   }
 
-  /** The layer as rules see it, without its parent. */
-  toLintNode(graph: SceneGraph, raw: SceneNode): LintNode {
+  /**
+   * The layer as rules see it, without its parent. `signatures` adds what a frame looks like as a
+   * component's copy, which rules need only when the document has components.
+   */
+  toLintNode(graph: SceneGraph, raw: SceneNode, signatures = false): LintNode {
     // Rules see the color a paint renders with, including a bound variable in this node's mode.
     const paintColor = (
       field: 'fills' | 'strokes',
@@ -126,6 +140,8 @@ export class Linter {
       imageSource: imageSourceURL(raw),
       styleRunCount: raw.styleRuns.length,
       boundVariables: raw.boundVariables,
+      effectStyleId: raw.effectStyleId || undefined,
+      signature: signatures && raw.type === 'FRAME' ? componentSignature(graph, raw) : undefined,
       fills: raw.fills.map((f, index) => ({
         type: f.type,
         visible: f.visible,
@@ -208,13 +224,18 @@ function lintResult(messages: LintMessage[]): LintResult {
   }
 }
 
-/** What the rules may read of the variables: their values, kinds and modes. */
-function variablesKey(graph: SceneGraph): string {
+/**
+ * What the rules may read of the variables: their values, kinds, scopes and modes, and the
+ * components when a rule reads them.
+ */
+function variablesKey(graph: SceneGraph, components: boolean): string {
   return JSON.stringify([
+    components ? componentsKey(describeComponents(graph)) : '',
     [...graph.variables.values()].map((variable) => [
       variable.id,
       variable.name,
       variable.type,
+      variable.scopes,
       variable.valuesByMode
     ]),
     [...graph.variableCollections.values()].map((collection) => [
@@ -236,7 +257,9 @@ export class PageLint {
     nodes: new Map(),
     variables: {
       counts: { COLOR: 0, FLOAT: 0, STRING: 0, BOOLEAN: 0 },
-      colorsByHex: new Map()
+      colorsByHex: new Map(),
+      numbers: { spacing: [], radius: [], fontSize: [] },
+      components: []
     }
   }
   private readonly found = new Map<string, LintMessage[]>()
@@ -256,10 +279,11 @@ export class PageLint {
   }
 
   check(): LintResult {
-    const variables = variablesKey(this.graph)
+    const components = this.linter.readsComponents
+    const variables = variablesKey(this.graph, components)
     if (variables !== this.variables) {
       this.variables = variables
-      this.tree.variables = describeVariables(this.graph)
+      this.tree.variables = describeVariables(this.graph, components)
       this.touched.clear()
       this.tree.nodes.clear()
       this.found.clear()
@@ -305,7 +329,7 @@ export class PageLint {
       const node = this.tree.nodes.get(id)
       if (!raw || !node) continue
       Object.assign(node, {
-        ...this.linter.toLintNode(this.graph, raw),
+        ...this.linter.toLintNode(this.graph, raw, this.tree.variables.components.length > 0),
         parent: node.parent
       })
       if (!this.insideInstance(node)) this.setFound(id, this.linter.lintNode(this.tree, node))
@@ -394,7 +418,7 @@ export class PageLint {
   }
 }
 
-function describeVariables(graph: SceneGraph): LintVariables {
+function describeVariables(graph: SceneGraph, components: boolean): LintVariables {
   const counts = { COLOR: 0, FLOAT: 0, STRING: 0, BOOLEAN: 0 }
   const colorsByHex = new Map<string, { id: string; name: string }>()
   for (const variable of graph.variables.values()) {
@@ -405,7 +429,12 @@ function describeVariables(graph: SceneGraph): LintVariables {
     const hex = colorToHex(color)
     if (!colorsByHex.has(hex)) colorsByHex.set(hex, { id: variable.id, name: variable.name })
   }
-  return { counts, colorsByHex }
+  return {
+    counts,
+    colorsByHex,
+    numbers: describeSystemNumbers(graph),
+    components: components ? describeComponents(graph) : []
+  }
 }
 
 export function createLinter(options?: { config?: LintConfig; preset?: string; rules?: string[] }) {

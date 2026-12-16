@@ -4,6 +4,8 @@
 
 ### Added
 
+- Make a design system from a site opened by its link: the notification after the import, or right-click on the imported artboard, adds a System page with its colors, text sizes, fonts, spacing, corner radii and shadows as variables and styles, and its buttons, fields and cards as components. The imported layers use them, Undo removes everything in one step, and a second notification adds the system to the project rules for agents.
+- The design check compares spacing, text sizes and corner radii with the document's design system and offers to use the nearest variable in one click. It also finds copies of a component that are not instances and replaces them, keeping their text.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
 
 ### Changed
@@ -16,6 +18,7 @@
 
 ### Fixed
 
+- The design check no longer asks for a shared style on a layer whose shadow already uses an effect style.
 - Quitting or reloading during the welcome no longer offers to recover the welcome document on the next launch.
 - HTML written onto a page as several sibling elements, such as a nav and sections, becomes one Page frame laid out like the page's body, with its `body` styles, instead of a stack of overlapping layers.
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.

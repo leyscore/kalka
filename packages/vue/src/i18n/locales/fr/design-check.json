@@ -99,5 +99,15 @@
   "ruleBrokenImage": "Image manquante",
   "ruleBrokenImageHelp": "Cette image n'a rien à afficher. Placez une vraie image, dessinez le visuel ou retirez le bloc.",
   "ruleButtonGlow": "Bouton lumineux",
-  "ruleButtonGlowHelp": "Une ombre colorée sous un bouton fait générée. Gardez le bouton à plat ou utilisez une ombre neutre."
+  "ruleButtonGlowHelp": "Une ombre colorée sous un bouton fait générée. Gardez le bouton à plat ou utilisez une ombre neutre.",
+  "ruleConsistentSpacingSystemHelp": "Les espacements et marges internes doivent venir des variables d’espacement du design system.",
+  "ruleConsistentFontSize": "Taille de texte hors système",
+  "ruleConsistentFontSizeHelp": "Les tailles de texte doivent venir de l’échelle typographique du design system, pour que chaque page se lise pareil.",
+  "ruleConsistentRadiusSystemHelp": "Les rayons d’angle doivent venir des variables de rayon du design system.",
+  "useVariable": "Utiliser {variable}",
+  "useComponent": "Utiliser le composant {component}",
+  "ruleDetachedCopy": "Copie d’un composant",
+  "ruleDetachedCopyHelp": "Ce cadre est une copie d’un composant. Une instance reste à jour quand le composant change.",
+  "ruleConsistentSpacingSystem": "Espacement hors système",
+  "ruleConsistentRadiusSystem": "Rayon d’angle hors système"
 }

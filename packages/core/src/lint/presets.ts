@@ -17,6 +17,7 @@ export const recommended: Preset = {
     'prefer-auto-layout': 'info',
     'consistent-spacing': 'info',
     'consistent-radius': 'info',
+    'consistent-font-size': 'info',
     'color-contrast': 'error',
     // WCAG 2.2 AA minimum; Strict and Accessibility keep the rule's 44×44 (AAA).
     'touch-target-size': { severity: 'warning', options: { minSize: 24 } },
@@ -29,7 +30,8 @@ export const recommended: Preset = {
     'no-groups': 'info',
     'effect-style-required': 'info',
     'no-mixed-styles': 'info',
-    'no-detached-instances': 'off',
+    // Copies of a local component; naming alone is too weak a sign, so Strict checks names.
+    'no-detached-instances': 'info',
     'tracked-caps-eyebrow': 'info',
     'heading-tracking': 'info',
     'broken-image': 'warning',
@@ -38,9 +40,15 @@ export const recommended: Preset = {
 }
 
 export const strict: Preset = {
-  rules: Object.fromEntries(
-    Object.keys(recommended.rules).map((id) => [id, id === 'color-contrast' ? 'error' : 'warning'])
-  )
+  rules: {
+    ...Object.fromEntries(
+      Object.keys(recommended.rules).map((id) => [
+        id,
+        id === 'color-contrast' ? 'error' : 'warning'
+      ])
+    ),
+    'no-detached-instances': { severity: 'warning', options: { byName: true } }
+  }
 }
 export const accessibility: Preset = {
   rules: {
@@ -52,6 +60,7 @@ export const accessibility: Preset = {
     'prefer-auto-layout': 'off',
     'consistent-spacing': 'off',
     'consistent-radius': 'off',
+    'consistent-font-size': 'off',
     'text-style-required': 'off',
     'no-hidden-layers': 'off',
     'no-deeply-nested': 'off',

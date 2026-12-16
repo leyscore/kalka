@@ -99,5 +99,15 @@
   "ruleBrokenImage": "Brak obrazu",
   "ruleBrokenImageHelp": "Ten obraz nic nie pokazuje. Wstaw prawdziwy obraz, narysuj grafikę lub usuń ramkę.",
   "ruleButtonGlow": "Świecący przycisk",
-  "ruleButtonGlowHelp": "Kolorowy cień pod przyciskiem wygląda na wygenerowany. Zostaw przycisk płaski albo użyj neutralnego cienia."
+  "ruleButtonGlowHelp": "Kolorowy cień pod przyciskiem wygląda na wygenerowany. Zostaw przycisk płaski albo użyj neutralnego cienia.",
+  "ruleConsistentSpacingSystemHelp": "Odstępy i marginesy wewnętrzne powinny pochodzić ze zmiennych odstępów systemu projektowego.",
+  "ruleConsistentFontSize": "Rozmiar tekstu spoza systemu",
+  "ruleConsistentFontSizeHelp": "Rozmiary tekstu powinny pochodzić ze skali typograficznej systemu projektowego, aby każda strona czytała się tak samo.",
+  "ruleConsistentRadiusSystemHelp": "Promienie narożników powinny pochodzić ze zmiennych promienia systemu projektowego.",
+  "useVariable": "Użyj {variable}",
+  "useComponent": "Użyj komponentu {component}",
+  "ruleDetachedCopy": "Kopia komponentu",
+  "ruleDetachedCopyHelp": "Ta ramka jest kopią komponentu. Instancja pozostaje aktualna, gdy komponent się zmienia.",
+  "ruleConsistentSpacingSystem": "Odstęp spoza systemu",
+  "ruleConsistentRadiusSystem": "Promień narożnika spoza systemu"
 }

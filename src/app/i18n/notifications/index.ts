@@ -69,7 +69,33 @@ export const notificationMessageDefaults = {
   noFramesToExport: 'This file has no frame to export.',
   framesPDFExportFailed: 'Could not export the frames to PDF.',
   revertNothingSaved: 'This file has not been saved yet, so there is nothing to revert to.',
-  revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.')
+  revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.'),
+  undo: 'Undo',
+  makeDesignSystem: 'Make design system',
+  makeDesignSystemOffer: params(
+    '“{site}” is open. Make its design system: colors, type, spacing, radii and components.'
+  ),
+  designSystemCreated: params(
+    'Design system ready: {colors} colors, {sizes} text sizes, {components} components.'
+  ),
+  designSystemEmpty: 'There is nothing here to make a design system from.',
+  designSystemUseOffer: 'Agents can follow this system in every new design.',
+  designSystemUse: 'Use this system from now on',
+  designSystemUsed: 'Added to the project rules.',
+  designSystemRule: params(
+    'Use the {name} design system on the “{page}” page: colors, fonts, text sizes, spacing and corner radii come from its variables, and buttons, fields and cards are its components.'
+  ),
+  systemPageName: 'System',
+  systemPageSubtitle:
+    'Made from the layers: every value below is a variable or a style, and the components are used on the site.',
+  systemPageColors: 'Colors',
+  systemPageTypeSizes: 'Text sizes',
+  systemPageFonts: 'Fonts',
+  systemPageSpacing: 'Spacing',
+  systemPageRadius: 'Corner radius',
+  systemPageShadows: 'Shadows',
+  systemPageComponents: 'Components',
+  systemPageSample: 'The quick brown fox jumps over the lazy dog'
 } as const
 
 const localeLoaders = {

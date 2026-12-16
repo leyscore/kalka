@@ -1,8 +1,9 @@
 export { default as noHardcodedColors } from './no-hardcoded-colors'
 export { default as noDefaultNames } from './no-default-names'
 export { default as preferAutoLayout } from './prefer-auto-layout'
-export { default as consistentSpacing } from './consistent-spacing'
-export { default as consistentRadius } from './consistent-radius'
+export { default as consistentSpacing } from './consistent/spacing'
+export { default as consistentRadius } from './consistent/radius'
+export { default as consistentFontSize } from './consistent/font-size'
 export { default as colorContrast } from './color-contrast'
 export { default as touchTargetSize } from './touch-target-size'
 export { default as textStyleRequired } from './text-style-required'
@@ -25,8 +26,9 @@ import type { Rule } from '#core/lint/types'
 import brokenImage from './broken-image'
 import buttonGlow from './button-glow'
 import colorContrast from './color-contrast'
-import consistentRadius from './consistent-radius'
-import consistentSpacing from './consistent-spacing'
+import consistentFontSize from './consistent/font-size'
+import consistentRadius from './consistent/radius'
+import consistentSpacing from './consistent/spacing'
 import effectStyleRequired from './effect-style-required'
 import headingTracking from './heading-tracking'
 import minTextSize from './min-text-size'
@@ -50,6 +52,7 @@ export const allRules: Record<string, Rule> = {
   'prefer-auto-layout': preferAutoLayout,
   'consistent-spacing': consistentSpacing,
   'consistent-radius': consistentRadius,
+  'consistent-font-size': consistentFontSize,
   'color-contrast': colorContrast,
   'touch-target-size': touchTargetSize,
   'text-style-required': textStyleRequired,

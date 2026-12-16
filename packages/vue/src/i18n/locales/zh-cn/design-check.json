@@ -99,5 +99,15 @@
   "ruleBrokenImage": "缺少图片",
   "ruleBrokenImageHelp": "此图片没有可显示的内容。放入真实图片、绘制视觉元素，或删除该框。",
   "ruleButtonGlow": "发光按钮",
-  "ruleButtonGlowHelp": "按钮下的彩色阴影看起来像自动生成的。保持按钮扁平，或使用中性阴影。"
+  "ruleButtonGlowHelp": "按钮下的彩色阴影看起来像自动生成的。保持按钮扁平，或使用中性阴影。",
+  "ruleConsistentSpacingSystemHelp": "间距和内边距应来自设计系统的间距变量。",
+  "ruleConsistentFontSize": "系统外的文字大小",
+  "ruleConsistentFontSizeHelp": "文字大小应来自设计系统的字号层级，这样每个页面读起来都一致。",
+  "ruleConsistentRadiusSystemHelp": "圆角应来自设计系统的圆角变量。",
+  "useVariable": "使用 {variable}",
+  "useComponent": "使用组件 {component}",
+  "ruleDetachedCopy": "组件的副本",
+  "ruleDetachedCopyHelp": "此框架是某个组件的副本。实例会随组件的更改保持同步。",
+  "ruleConsistentSpacingSystem": "系统外的间距",
+  "ruleConsistentRadiusSystem": "系统外的圆角"
 }

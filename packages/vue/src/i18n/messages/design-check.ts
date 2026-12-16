@@ -62,6 +62,15 @@ export const designCheckMessageDefaults = {
   detailSpacingRight: params('Right padding {value}'),
   detailSpacingBottom: params('Bottom padding {value}'),
   detailSpacingLeft: params('Left padding {value}'),
+  ruleConsistentSpacingSystem: 'Off-system spacing',
+  ruleConsistentRadiusSystem: 'Off-system corner radius',
+  ruleConsistentSpacingSystemHelp:
+    'Gaps and padding should come from the spacing variables of the design system.',
+  ruleConsistentFontSize: 'Off-system text size',
+  ruleConsistentFontSizeHelp:
+    'Text sizes should come from the type scale of the design system, so every page reads the same.',
+  ruleConsistentRadiusSystemHelp:
+    'Corner radius should come from the radius variables of the design system.',
   ruleConsistentRadius: 'Off-scale corner radius',
   ruleConsistentRadiusHelp: 'Corner radius should come from the radius scale or a variable.',
   ruleNoHardcodedColors: 'Unbound color',
@@ -69,6 +78,8 @@ export const designCheckMessageDefaults = {
     'This color matches a color variable. Bind it so theme and palette changes reach this layer.',
   detailStrokeColor: params('Stroke: {variable}'),
   bindVariable: params('Bind to {variable}'),
+  useVariable: params('Use {variable}'),
+  useComponent: params('Use component {component}'),
   bindAll: params('Bind all {count}'),
   fixRoundPixels: 'Round to whole pixels',
   fixUseValue: params('Change to {value}'),
@@ -104,6 +115,9 @@ export const designCheckMessageDefaults = {
   ruleNoDetachedInstances: 'Looks like a component',
   ruleNoDetachedInstancesHelp:
     'This frame looks like a reusable element. Use a component instance.',
+  ruleDetachedCopy: 'Copy of a component',
+  ruleDetachedCopyHelp:
+    'This frame is a copy of a component. An instance keeps it in step when the component changes.',
   ruleTrackedCapsEyebrow: 'Label above a heading',
   ruleTrackedCapsEyebrowHelp:
     'Small spaced capitals above a heading read as a template. Remove the label or write it as a subtitle.',
