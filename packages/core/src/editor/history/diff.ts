@@ -10,13 +10,14 @@ export interface FieldChanges<T> {
 }
 
 /**
- * Document fields changed outside the undo history: comment threads and frame reviews, which
+ * Document fields changed outside the undo history: comment threads, frame reviews and the project's memory, which
  * an edit recorded around them must neither take back nor bring back (`src/AGENTS.md`).
  */
 export const OUTSIDE_HISTORY_FIELDS: ReadonlySet<string> = new Set([
   'comments',
   'frameReviews',
-  'annotationCategories'
+  'annotationCategories',
+  'projectMemory'
 ])
 
 /** Compares two states of one record field by field; `null` when nothing differs. */
