@@ -6,10 +6,13 @@ import {
   addProjectReference,
   addProjectRule,
   cloneNodeProps,
+  componentNameIn,
   editProjectRule,
   emptyProjectMemory,
   isProjectMemoryEmpty,
+  projectMemoryMarkdown,
   projectMemoryOf,
+  projectMemorySections,
   projectMemorySchema,
   recordProjectDecision,
   removeProjectDecision,
@@ -141,5 +144,41 @@ describe('project memory', () => {
     const copy = cloneNodeProps(root, null)
     expect(copy.projectMemory).toEqual(root.projectMemory)
     expect(copy.projectMemory).not.toBe(root.projectMemory)
+  })
+})
+
+describe('project memory as Markdown', () => {
+  test('says only what is known, newest decisions kept, components by name', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const button = graph.createNode('COMPONENT', page.id, { name: 'Button' })
+    setProjectBrief(graph, { goal: 'Book a repair' })
+    addProjectRule(graph, 'Buttons in capitals')
+    recordProjectDecision(graph, { title: 'Old', chosen: 'A' }, 1)
+    recordProjectDecision(graph, { title: 'New', chosen: 'B', rejected: ['C'], why: 'Clearer' }, 2)
+    setComponentUsage(graph, button.id, { avoid: 'Two side by side' })
+    setComponentUsage(graph, 'gone', { when: 'Never shown' })
+
+    const sections = projectMemorySections(projectMemoryOf(graph), {
+      componentName: componentNameIn(graph),
+      decisions: 1
+    })
+    expect(sections.map((section) => section.title)).toEqual([
+      'Brief',
+      'Rules',
+      'Decisions',
+      'How to use the components'
+    ])
+    const text = sections.map((section) => section.text).join('\n')
+    expect(text).toContain('Book a repair')
+    expect(text).toContain('Buttons in capitals')
+    expect(text).toContain('Set aside: C')
+    expect(text).not.toContain('Old')
+    expect(text).toContain('**Button**')
+    expect(text).not.toContain('Never shown')
+  })
+
+  test('an empty memory writes nothing', () => {
+    expect(projectMemoryMarkdown(emptyProjectMemory(), { componentName: () => undefined })).toBe('')
   })
 })
