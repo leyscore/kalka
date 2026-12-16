@@ -1,5 +1,5 @@
 import { until } from '@vueuse/core'
-import { computed, ref, shallowRef, toRaw } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 
 import {
   addCommentThread,
@@ -27,6 +27,7 @@ import { activeRoom, roomForStore } from '@/app/collab/rooms'
 import { notifyCommentPosted } from '@/app/collab/server/notifications'
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { watchFrameReviews } from '@/app/comments/reviews'
+import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { presenceOf } from '@/app/presence/registry'
@@ -53,27 +54,7 @@ interface CommentsState {
 
 const states = new WeakMap<SceneGraph, ReturnType<typeof createState>>()
 
-/**
- * Counts changes to a graph's comments, wherever they come from: this view, an agent's MCP reply,
- * a document read from disk. Comment writes leave the design alone, so nothing else redraws.
- */
-const revisions = new WeakMap<SceneGraph, ReturnType<typeof shallowRef<number>>>()
-
-function revisionOf(reached: SceneGraph) {
-  const graph = toRaw(reached)
-  let revision = revisions.get(graph)
-  if (!revision) {
-    const counter = shallowRef(0)
-    revision = counter
-    revisions.set(graph, counter)
-    graph.onNodeEvents({
-      updated: (id, changes) => {
-        if (id === graph.rootId && 'comments' in changes) counter.value++
-      }
-    })
-  }
-  return revision
-}
+const revisionOf = rootFieldRevision('comments')
 
 /** Reads the count of comment changes, so a computed that reads threads follows every one. */
 export function trackComments(graph: SceneGraph): number {
