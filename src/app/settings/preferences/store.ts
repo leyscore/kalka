@@ -17,6 +17,10 @@ export const CHANGE_PREVIEW_SIZES = ['off', 'small', 'medium', 'large'] as const
 /** How large the before/after images kept for each AI edit are; `off` keeps only the JSX diff. */
 export type ChangePreviewSize = (typeof CHANGE_PREVIEW_SIZES)[number]
 
+/** How long one reply may run before the chat stops it; `off` lets it run to the end. */
+export const RUN_TIME_LIMITS = ['off', '2m', '10m'] as const
+export type RunTimeLimit = (typeof RUN_TIME_LIMITS)[number]
+
 /** What shows behind the artboards: Kalka's canvas color, or the page color the document saved. */
 export const CANVAS_BACKGROUNDS = ['kalka', 'document'] as const
 export type CanvasBackground = (typeof CANVAS_BACKGROUNDS)[number]
@@ -117,6 +121,8 @@ export interface AppPreferences {
     reasoningDisplay: ReasoningDisplay
     maxAgentSteps: number
     changePreviewSize: ChangePreviewSize
+    /** How long one reply may run, for every agent of the chat. */
+    runTimeLimit: RunTimeLimit
     /** Whether the view follows our AI agents while they work. */
     followAgents: boolean
   }
@@ -163,6 +169,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     reasoningDisplay: 'collapsed',
     maxAgentSteps: DEFAULT_AGENT_STEPS,
     changePreviewSize: 'medium',
+    runTimeLimit: 'off',
     followAgents: true
   },
   version: 1,
@@ -220,6 +227,7 @@ const appPreferencesSchema = section({
       v.picklist(CHANGE_PREVIEW_SIZES),
       defaults.chat.changePreviewSize
     ),
+    runTimeLimit: v.fallback(v.picklist(RUN_TIME_LIMITS), defaults.chat.runTimeLimit),
     followAgents: v.fallback(v.boolean(), defaults.chat.followAgents)
   }),
   version: v.fallback(v.literal(1), 1),

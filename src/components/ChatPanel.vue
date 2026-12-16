@@ -11,6 +11,11 @@ import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
+import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
+import { useRunProgress } from '@/app/ai/chat/progress/live'
+import { runStatsOf } from '@/app/ai/chat/progress/stats'
+import { runTimeLimit } from '@/app/ai/chat/progress/time-limit'
 import { queuedChatPrompt, takeQueuedChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { chatReconnectRoute, useChatReconnect } from '@/app/ai/chat/reconnect'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
@@ -58,6 +63,7 @@ import ChatHistory from '@/components/chat/ChatHistory.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatReconnectNotice from '@/components/chat/ChatReconnectNotice.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
+import ChatRunProgress from '@/components/chat/ChatRunProgress.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
@@ -450,7 +456,10 @@ const showContinue = computed(() => {
   if (status.value !== 'ready') return false
   if (messages.value.length === 0) return false
   const last = messages.value[messages.value.length - 1]
-  return last.role === 'assistant' && didHitStepLimit()
+  // A reply the time limit stopped can pick up where it was, like one that ran out of steps.
+  return (
+    last.role === 'assistant' && (didHitStepLimit() || runStatsOf(last).timeLimit !== undefined)
+  )
 })
 
 // Asking again clears the failure, and its notice goes with it.
@@ -513,6 +522,19 @@ function handleStop() {
   if (teamAgent.value) void teamAgent.value.chat.stop()
   else submission.stop()
 }
+
+/** The reply on screen as it runs: time, tokens, sections built and what is left. */
+const progress = useRunProgress(messages, status, runTimeLimit)
+// On the desktop app, the same progress on the Dock or taskbar, in the menu bar and on top.
+const desktopStatus = useDesktopRunStatus(progress, handleStop)
+// Every agent of the document stops at the chat's time limit, on screen or not.
+useRunTimeLimit(() => {
+  const main = chat.value
+  return [
+    ...(main ? [{ chat: main, stop: () => submission.stop() }] : []),
+    ...team.value.map((agent) => ({ chat: agent.chat, stop: () => void agent.chat.stop() }))
+  ]
+})
 </script>
 
 <template>
@@ -608,6 +630,13 @@ function handleStop() {
         :agent="runLocation.agent"
         :page="runLocation.page"
         @open="runLocation.open"
+      />
+      <ChatRunProgress
+        v-if="progress.running"
+        :progress="progress"
+        :floatable="desktopStatus.available"
+        :floating="desktopStatus.floating.value"
+        @float="desktopStatus.toggleFloating"
       />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"

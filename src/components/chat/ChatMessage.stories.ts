@@ -179,3 +179,33 @@ export const Reconnecting: Story = {
     await expect(canvasElement.querySelector('[data-test-id="chat-reconnect"]')).toBeDisabled()
   }
 }
+
+/** A finished reply says how long it ran and the tokens it used. */
+export const WithRunCost: Story = {
+  args: {
+    message: {
+      ...assistantMessage,
+      id: 'cost-message',
+      metadata: { run: { startedAt: 0, finishedAt: 134_000, tokens: 48_200 } }
+    },
+    canRegenerate: true
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-slot="chat-turn-cost"]')).toBeVisible()
+  }
+}
+
+/** A reply the chat's time limit stopped says so, in place of a plain Stopped. */
+export const StoppedAtTimeLimit: Story = {
+  args: {
+    message: {
+      ...stoppedMessage,
+      id: 'time-limited-message',
+      metadata: { stopped: true, run: { startedAt: 0, finishedAt: 120_400, timeLimit: 2 } }
+    }
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector('[data-slot="chat-turn-time-limited"]')).toBeVisible()
+    await expect(canvasElement.querySelector('[data-slot="chat-turn-stopped"]')).toBeNull()
+  }
+}

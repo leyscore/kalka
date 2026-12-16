@@ -50,6 +50,7 @@ import { resumableTransport } from './history/continuation'
 import { createTraceStore } from './history/idb'
 import { updateMessage } from './metadata'
 import { maxAgentSteps } from './preferences'
+import { runMetadata, stampRunTimes, usageTokens } from './progress/stats'
 import { settleMessage } from './settle'
 import { createRunRecorder } from './trace/recorder'
 import type { RunRecorder, RunRecording } from './trace/recorder'
@@ -209,6 +210,8 @@ export function createToolLoopTransport({
     ? ANTHROPIC_CACHE_CONTROL
     : undefined
   let recording: RunRecording | undefined
+  // The reply in progress hears of each step's tokens, so the chat can count them as they grow.
+  let reportTokens: ((tokens: number) => void) | null = null
   const agent = new ToolLoopAgent({
     model,
     instructions,
@@ -248,6 +251,7 @@ export function createToolLoopTransport({
       const { usage } = step
       preview.clear()
       recordStep(store, lane)
+      reportTokens?.(usageTokens(usage))
       recording?.step(step)
       recordModelStepCompleted(
         {
@@ -310,12 +314,19 @@ export function createToolLoopTransport({
       // Outside servers join the catalog before the request, so the agent can read from them.
       await externalMCPTools.sync(tools as Record<string, Tool>)
       // DirectChatTransport handles error chunks, but not a rejected underlying stream.
-      return createUIMessageStream<UIMessage>({
+      let tokens = 0
+      const stream = createUIMessageStream<UIMessage>({
         execute: async ({ writer }) => {
+          reportTokens = (stepTokens) => {
+            if (run !== started) return
+            tokens += stepTokens
+            writer.write({ type: 'message-metadata', messageMetadata: runMetadata({ tokens }) })
+          }
           writer.merge(await transport.sendMessages(options))
         },
         onError: handleError
       })
+      return stampRunTimes(stream)
     }
   })
 }

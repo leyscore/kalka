@@ -18,6 +18,7 @@ import {
   appPreferences,
   CANVAS_BACKGROUNDS,
   CHANGE_PREVIEW_SIZES,
+  RUN_TIME_LIMITS,
   CODE_SOURCES,
   DESIGN_CHECK_PRESETS,
   editPreferences,
@@ -88,6 +89,7 @@ export const automationSettingsPatchSchema = v.strictObject({
       reasoningDisplay: v.optional(v.picklist(REASONING_DISPLAYS)),
       maxAgentSteps: v.optional(agentStepLimitSchema),
       changePreviewSize: v.optional(v.picklist(CHANGE_PREVIEW_SIZES)),
+      runTimeLimit: v.optional(v.picklist(RUN_TIME_LIMITS)),
       followAgents: optionalBoolean
     })
   ),

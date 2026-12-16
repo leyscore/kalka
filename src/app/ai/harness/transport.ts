@@ -6,6 +6,8 @@ import type {
   HarnessTurnEvent
 } from '@kalka/harness'
 
+import { stampRunTimes } from '@/app/ai/chat/progress/stats'
+
 import { spawnHarnessProcess, type HarnessProcess } from './process'
 
 interface PendingRequest {
@@ -119,7 +121,7 @@ export class HarnessChatTransport implements ChatTransport<UIMessage> {
         .catch(this.fail)
     }
 
-    return new ReadableStream<UIMessageChunk>({
+    const stream = new ReadableStream<UIMessageChunk>({
       start: (controller) => {
         pending.controller = controller
         emit(pending, { type: 'start' }, { type: 'start-step' })
@@ -154,6 +156,7 @@ export class HarnessChatTransport implements ChatTransport<UIMessage> {
         cancel()
       }
     })
+    return stampRunTimes(stream)
   }
 
   async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {

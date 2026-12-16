@@ -13,6 +13,7 @@ import { countInstructionSections } from '@/app/ai/chat/instructions'
 import { undoOf, wasStopped } from '@/app/ai/chat/metadata'
 import { reasoningDisplay } from '@/app/ai/chat/preferences'
 import { visibleUserMessageText } from '@/app/ai/chat/presentation'
+import { runStatsOf } from '@/app/ai/chat/progress/stats'
 import { groupMessageParts, type MessagePartGroup } from '@/app/ai/chat/tool-calls/display'
 import AttachmentList from '@/components/chat/attachment/AttachmentList.vue'
 import ChatMarkdown from '@/components/chat/ChatMarkdown.vue'
@@ -116,6 +117,7 @@ const reverted = computed(
     undoneCalls.value.size === undo.value.edits.length
 )
 const stopped = computed(() => wasStopped(message))
+const runStats = computed(() => runStatsOf(message))
 // A request that failed once its reply had started leaves the reply without content.
 const empty = computed(() => message.parts.every((part) => part.type === 'step-start'))
 /** Tool calls of the reply, which an agent working over ACP makes without undo entries here. */
@@ -200,6 +202,7 @@ function groupKey(group: MessagePartGroup): string {
           :edits="undo?.edits.length ?? 0"
           :reconnect="reconnect"
           :reconnecting="reconnecting"
+          :stats="runStats"
           :reviewable="canRegenerate && !empty && (undo?.edits.length ?? 0) + toolCallCount > 0"
           @review="emit('review')"
           @regenerate="emit('regenerate')"

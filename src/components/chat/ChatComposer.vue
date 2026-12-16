@@ -2,16 +2,21 @@
 import { useTextareaAutosize } from '@vueuse/core'
 import type { ChatStatus } from 'ai'
 import { TooltipProvider } from 'reka-ui'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { localSpeech } from '@/app/ai/dictation/local/state'
+import type { DictationFailure } from '@/app/ai/dictation/types'
+import { useDictation } from '@/app/ai/dictation/use'
 import {
   matchSuggestions,
   suggestionAt,
   type InstructionCatalog,
   type SuggestionQuery
 } from '@/app/document/instructions/invoke'
+import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { chatComposerTheme } from '@/theme/chat/composer'
@@ -38,8 +43,9 @@ const emit = defineEmits<{
   paste: [event: ClipboardEvent]
   /** A slash or an at sign was just typed: the catalog is about to be shown. */
   suggest: []
+  /** Something went wrong that the field cannot show itself, such as a refused microphone. */
 }>()
-const { ai } = useI18n()
+const { ai, locale } = useI18n()
 const textarea = ref<HTMLTextAreaElement>()
 const input = ref('')
 const { triggerResize } = useTextareaAutosize({ element: textarea, input, maxHeight: 160 })
@@ -103,6 +109,7 @@ function handleSuggestionKey(event: KeyboardEvent): boolean {
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
+  if (handleSpaceDown(event)) return
   if (handleSuggestionKey(event)) return
   if (event.code !== 'Enter' || event.shiftKey || event.isComposing) return
   event.preventDefault()
@@ -129,6 +136,136 @@ function restoreDraft(text: string): boolean {
   triggerResize()
   return true
 }
+/** How long Space must be held in an empty field before dictation starts. */
+const HOLD_TO_TALK_MS = 350
+
+/** The text around the caret when dictation began; what is heard goes between the two. */
+let dictationBase = { before: '', after: '' }
+function placeDictation(text: string, final: boolean): void {
+  const { before, after } = dictationBase
+  const lead = before && text && !/\s$/.test(before) ? ' ' : ''
+  const trail = after && text && !/^\s/.test(after) ? ' ' : ''
+  input.value = before + lead + text + trail + after
+  triggerResize()
+  if (!final) return
+  // What was said waits in the field, the caret after it, to be read and sent by hand.
+  void nextTick(() => {
+    const caret = (before + lead + text).length
+    textarea.value?.focus()
+    textarea.value?.setSelectionRange(caret, caret)
+  })
+}
+const dictation = useDictation({
+  lang: () => navigator.language || locale.value,
+  onText: (text) => placeDictation(text, false),
+  onEnd: (text) => placeDictation(text, true),
+  onError: (failure) => {
+    placeDictation('', false)
+    dictationProblem.value = failure
+  }
+})
+/**
+ * Why dictation stopped, shown in the field itself with what to do about it, rather than as a
+ * notice somewhere else on screen. It goes once dictation starts again, or the person types.
+ */
+const dictationProblem = ref<DictationFailure | 'unavailable' | null>(null)
+const dictationProblemText = computed(() => {
+  switch (dictationProblem.value) {
+    case 'unavailable':
+      return ai.value.dictationUnavailable
+    case 'denied':
+      return ai.value.dictationDenied
+    case 'no-speech':
+      return ai.value.dictationNoSpeech
+    case 'failed':
+      return ai.value.dictationFailed
+    case 'model':
+      return ai.value.dictationModelFailed
+    default:
+      return null
+  }
+})
+watch(input, () => (dictationProblem.value = null))
+
+/** The first use downloads the model on this device; the field says so, with how far it got. */
+const preparingSpeech = computed(() => dictation.state.value === 'preparing')
+// macOS reports no progress for its own model, so the field shows no bar for it.
+const preparingSystem = computed(() => dictation.engine.value === 'system')
+const preparingText = computed(() => {
+  if (preparingSystem.value) return ai.value.dictationSystemModelDownloading
+  if (localSpeech.status === 'loading') return ai.value.dictationModelLoading
+  if (localSpeech.totalMB === 0) return ai.value.dictationModelDownloadingStart
+  return ai.value.dictationModelDownloading({
+    done: Math.round(localSpeech.progress * localSpeech.totalMB),
+    total: localSpeech.totalMB
+  })
+})
+// Without a way to dictate, the microphone still answers a click, with what would make it work.
+const canDictate = computed(() => !isStreaming.value)
+const dictationLabel = computed(() =>
+  dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate}. ${ai.value.dictateHint}`
+)
+const fieldPlaceholder = computed(() => {
+  const state = dictation.state.value
+  if (state === 'transcribing') return ai.value.dictationTranscribing
+  if (state === 'listening') return ai.value.dictationListening
+  return placeholder ?? ai.value.describeChange
+})
+
+function startDictation(): void {
+  const element = textarea.value
+  const caret = element?.selectionStart ?? input.value.length
+  const end = element?.selectionEnd ?? caret
+  dictationBase = { before: input.value.slice(0, caret), after: input.value.slice(end) }
+  pending.value = null
+  dictationProblem.value = null
+  void dictation.start()
+}
+function toggleDictation(): void {
+  if (dictation.active.value) dictation.stop()
+  else startDictation()
+}
+
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+let holding = false
+/**
+ * Holding Space in an empty field talks, and letting go stops; a quick press is still a space.
+ * A field with text keeps Space for typing.
+ */
+function handleSpaceDown(event: KeyboardEvent): boolean {
+  if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey) return false
+  if (holding || holdTimer !== undefined) {
+    event.preventDefault()
+    return true
+  }
+  if (event.repeat || input.value.trim() !== '' || !canDictate.value || dictation.active.value) {
+    return false
+  }
+  event.preventDefault()
+  holdTimer = setTimeout(() => {
+    holdTimer = undefined
+    holding = true
+    startDictation()
+  }, HOLD_TO_TALK_MS)
+  return true
+}
+function handleInputKeyup(event: KeyboardEvent): void {
+  handleSpaceUp(event)
+  trackSuggestion()
+}
+function handleSpaceUp(event: KeyboardEvent): void {
+  if (event.code !== 'Space') return
+  if (holdTimer !== undefined) {
+    clearTimeout(holdTimer)
+    holdTimer = undefined
+    input.value += ' '
+    return
+  }
+  if (!holding) return
+  holding = false
+  dictation.stop()
+}
+
 defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
 </script>
 <template>
@@ -164,14 +301,86 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
           </li>
         </ul>
         <InputGroup :disabled="isStreaming">
-          <template v-if="$slots.about" #header><slot name="about" /></template>
+          <template v-if="$slots.about || dictationProblemText || preparingSpeech" #header>
+            <slot name="about" />
+            <div
+              v-if="preparingSpeech"
+              :class="ui.dictateProblem()"
+              role="status"
+              data-test-id="chat-dictation-preparing"
+            >
+              <icon-hugeicons-download-04 :class="ui.dictatePrepareIcon()" aria-hidden="true" />
+              <span :class="ui.dictateProblemText()">
+                {{ preparingText }}
+                <span :class="ui.dictatePrepareHint()">{{ ai.dictationModelHint }}</span>
+              </span>
+              <span
+                v-if="!preparingSystem"
+                :class="ui.dictatePrepareBar()"
+                role="progressbar"
+                :aria-valuenow="Math.round(localSpeech.progress * 100)"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <span
+                  :class="ui.dictatePrepareFill()"
+                  :style="{ width: `${Math.round(localSpeech.progress * 100)}%` }"
+                />
+              </span>
+              <IconButton
+                :label="ai.dictationCancelDownload"
+                :class="ui.dictateProblemClose()"
+                data-test-id="chat-dictation-cancel-download"
+                @click="dictation.cancel()"
+              >
+                <icon-hugeicons-cancel-01 aria-hidden="true" />
+              </IconButton>
+            </div>
+            <div
+              v-if="dictationProblemText"
+              :class="ui.dictateProblem()"
+              role="alert"
+              data-test-id="chat-dictation-problem"
+            >
+              <icon-hugeicons-mic-off-01 :class="ui.dictateProblemIcon()" aria-hidden="true" />
+              <span :class="ui.dictateProblemText()">{{ dictationProblemText }}</span>
+              <AppButton
+                v-if="dictationProblem === 'unavailable'"
+                size="xs"
+                variant="soft"
+                :class="ui.dictateProblemAction()"
+                data-test-id="chat-dictation-settings"
+                @click="emit('settings')"
+              >
+                {{ ai.dictationOpenSettings }}
+              </AppButton>
+              <AppButton
+                v-else
+                size="xs"
+                variant="soft"
+                :class="ui.dictateProblemAction()"
+                data-test-id="chat-dictation-retry"
+                @click="startDictation"
+              >
+                {{ ai.dictationRetry }}
+              </AppButton>
+              <IconButton
+                :label="ai.dictationDismiss"
+                :class="ui.dictateProblemClose()"
+                data-test-id="chat-dictation-dismiss"
+                @click="dictationProblem = null"
+              >
+                <icon-hugeicons-cancel-01 aria-hidden="true" />
+              </IconButton>
+            </div>
+          </template>
           <template v-if="$slots.attachment" #attachment><slot name="attachment" /></template>
 
           <textarea
             ref="textarea"
             v-model="input"
             data-test-id="chat-input"
-            :placeholder="placeholder ?? ai.describeChange"
+            :placeholder="fieldPlaceholder"
             :disabled="isStreaming"
             rows="2"
             :aria-label="ai.describeChange"
@@ -182,7 +391,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
             "
             @keydown="handleInputKeydown"
             @input="trackSuggestion"
-            @keyup="trackSuggestion"
+            @keyup="handleInputKeyup"
             @click="trackSuggestion"
             @blur="pending = null"
             @copy.stop
@@ -195,13 +404,25 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
 
           <template #actions>
             <IconButton
-              :label="ai.providerSettings"
+              :label="dictationLabel"
               size="sm"
-              data-test-id="provider-settings-trigger"
-              @click="emit('settings')"
+              data-test-id="chat-dictate"
+              :data-state="dictation.state.value"
+              :aria-pressed="dictation.active.value"
+              :disabled="!canDictate && !dictation.active.value"
+              :class="ui.dictate()"
+              @click="toggleDictation"
             >
-              <icon-hugeicons-settings-01 class="size-3.5" />
+              <span
+                v-if="dictation.state.value === 'listening'"
+                :class="ui.dictateWave()"
+                aria-hidden="true"
+              >
+                <span v-for="bar in 3" :key="bar" :class="ui.dictateBar()" />
+              </span>
+              <icon-hugeicons-mic-01 v-else class="size-3.5" />
             </IconButton>
+            <ChatOptionsMenu @settings="emit('settings')" />
             <IconButton
               v-if="isStreaming"
               :label="ai.stopGenerating"

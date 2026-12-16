@@ -1,3 +1,5 @@
 dist/
 .dev/
 release/
+native/bin/
+native/whisper.cpp/

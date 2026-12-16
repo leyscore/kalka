@@ -26,6 +26,22 @@ For direct providers that stream tool arguments, `preview/controller.ts` coalesc
 
 An HTML draft stays visible through import. A call with a visible draft skips the creation hold and second reveal. Stop, request failure, a tab change or a replaced graph disposes the draft. The ordinary tool execution owns validation and undo, including when a provider sends no deltas or the input exceeds the preview limits.
 
+## Progress, time and tokens
+
+Every transport stamps its reply's stream with `stampRunTimes` (`chat/progress/stats.ts`), so the message metadata's `run` records when the reply started and ended. A direct model adds its tokens after each step as a `message-metadata` chunk; an ACP agent adds the turn's usage on `finish` when it reports one; Pi reports none. The metadata is saved with the conversation, and a finished reply shows its duration and tokens beside its actions.
+
+While a reply runs, `useRunProgress` (`chat/progress/live.ts`) reads the reply on screen: the clock from the moment the message was sent, its tokens, the sections it announced with `plan_sections` and which are built (`plannedSections`), and an estimate of what is left from the pace of the sections built so far (`estimate.ts`). `ChatRunProgress.vue` shows it over the composer.
+
+The chat's time limit (Settings › Chat, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
+
+On the desktop app, `useDesktopRunStatus` (`chat/progress/desktop.ts`) sends the same progress to the main process each second as ready-made words (`agentStatus.update`), and `null` once the reply ends. The main process (`electron/src/handlers/agent-status`) fills the Dock or taskbar icon's bar with the share of sections built, shows a star in the menu bar or notification area while a reply runs (with its clock on macOS, a tooltip elsewhere, and a menu to show Kalka, float the progress, or stop the reply), and opens the floating progress, `agent-progress.html`, a small window over the others. The floating window is opt-in, from the progress card's button or the icon's menu, and lasts until it is closed; Stop there reaches the editor as `agent-status:stop`, which stops the reply as the chat's Stop would.
+
+## Dictation
+
+`useDictation` (`src/app/ai/dictation/use.ts`) picks an engine in `chooseDictationEngine`: the browser's on-device recognizer when it has the language, then a model already on the computer (`system.ts`), then Kalka's own Whisper (`local/`), then an OpenAI connection, then the browser's speech service. The local model, `onnx-community/whisper-base`, runs with Transformers.js in a worker (`local/worker.ts`), on WebGPU when there is one and WebAssembly otherwise. It downloads from the Hugging Face Hub on first use and stays in the browser cache; the composer shows the download's progress. The ONNX runtime's WebAssembly comes from the app's own assets (the `#onnx-wasm` alias in `vite/aliases.ts`), never a CDN, since the desktop app's content policy refuses outside scripts. A download that brings nothing for 20 seconds gives up, and the composer offers to try again.
+
+The desktop app asks its main process what the computer already has (`electron/src/handlers/speech/`): the speech model macOS 26 ships, through the `kalka-speech` helper (`electron/native/speech/main.swift`), and the best Whisper model another dictation app downloaded in whisper.cpp's format (MacWhisper, VoiceInk, Buzz, Handy, OpenWhispr; `installed.ts`), run with a bundled `whisper-cli`. `electron/scripts/build-speech.ts` builds both helpers before packaging (Xcode 26 for the first, git and CMake for the second) and leaves out one that cannot build. The recording reaches them as a 16 kHz WAV file in a temporary folder, removed right after.
+
 ## A tool call
 
 `tools/index.ts` runs every call through `executeCall`:

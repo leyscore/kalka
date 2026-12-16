@@ -68,10 +68,11 @@ export default defineConfig(async ({ command }) => {
       target: viteBuildTarget(),
       chunkSizeWarningLimit: 2500,
       rolldownOptions: {
-        // The desktop Software Update window is its own page.
+        // The desktop Software Update window and the floating agent progress are pages of their own.
         input: {
           main: resolve(__dirname, 'index.html'),
-          updater: resolve(__dirname, 'updater.html')
+          updater: resolve(__dirname, 'updater.html'),
+          'agent-progress': resolve(__dirname, 'agent-progress.html')
         }
       }
     },

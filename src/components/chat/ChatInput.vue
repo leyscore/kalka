@@ -242,7 +242,10 @@ const placeholder = computed(() =>
     <template #model>
       <div class="@container flex min-w-0 items-center gap-1 pr-1">
         <ChatProfileSelect :seed="creatureSeed" :color="creatureColor" />
-        <ChatThinkingSelect v-if="!isAgentProvider" />
+        <!-- A narrow panel keeps the agent and the field's buttons; the effort comes back as it widens. -->
+        <div v-if="!isAgentProvider" class="hidden min-w-0 @[7.5rem]:flex">
+          <ChatThinkingSelect />
+        </div>
       </div>
     </template>
   </ChatComposer>
