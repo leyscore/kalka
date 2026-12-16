@@ -74,16 +74,16 @@ describe('project memory', () => {
       graph,
       {
         title: 'Versions of Home',
-        chosen: 'Version B · Bold',
-        rejected: ['Version A · Classic', 'Version A · Classic', ' '],
+        chosen: 'Version B, Bold',
+        rejected: ['Version A, Classic', 'Version A, Classic', ' '],
         nodeIds: ['1:2'],
         source: 'versions'
       },
       1000
     )
     expect(decision).toMatchObject({
-      chosen: 'Version B · Bold',
-      rejected: ['Version A · Classic'],
+      chosen: 'Version B, Bold',
+      rejected: ['Version A, Classic'],
       nodeIds: ['1:2'],
       source: 'versions',
       at: 1000

@@ -75,10 +75,10 @@ function showsChosen(decision: ProjectDecision): boolean {
     >
       <div :class="styles.entryHead()">
         <span :class="styles.entrySource()">{{ SOURCE_LABELS[decision.source] }}</span>
-        <time :datetime="new Date(decision.at).toISOString()">
-          {{ day.format(decision.at) }}
-        </time>
-        <span v-if="decision.by">· {{ decision.by }}</span>
+        <span>
+          <template v-if="decision.by">{{ decision.by }}, </template>
+          <time :datetime="new Date(decision.at).toISOString()">{{ day.format(decision.at) }}</time>
+        </span>
       </div>
       <div :class="styles.entryTitle()">{{ decision.title }}</div>
       <div v-if="showsChosen(decision)" :class="styles.entryLine()">

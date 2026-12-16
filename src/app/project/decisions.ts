@@ -22,8 +22,8 @@ import { mirrorProjectMemory } from './folder'
  * ```ts
  * recordDecision(store, {
  *   title: 'Versions of “Home”',
- *   chosen: 'Version B · Bold',
- *   rejected: ['Version A · Classic', 'Version C · Clean'],
+ *   chosen: 'Version B, Bold',
+ *   rejected: ['Version A, Classic', 'Version C, Clean'],
  *   nodeIds: [keptArtboardId],
  *   source: 'versions'
  * })
