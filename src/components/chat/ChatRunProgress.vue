@@ -81,7 +81,7 @@ const stateLabels = computed<Record<SectionState, string>>(() => ({
       <span :class="ui.activity()" data-slot="chat-run-activity">
         {{ activity }}
         <span v-if="progress.currentSection" :class="ui.section()">
-          · {{ progress.currentSection }}</span
+          {{ progress.currentSection }}</span
         >
       </span>
       <span :class="ui.figures()">
@@ -94,7 +94,6 @@ const stateLabels = computed<Record<SectionState, string>>(() => ({
           >{{ clock }}</span
         >
         <template v-if="tokens">
-          <span :class="ui.dot()" aria-hidden="true">·</span>
           <span data-slot="chat-run-tokens">{{ tokens }}</span>
         </template>
       </span>
@@ -118,7 +117,7 @@ const stateLabels = computed<Record<SectionState, string>>(() => ({
           </span>
           <span :class="ui.count()">
             {{ ai.runSectionsDone({ done, total: sections.length }) }}
-            <template v-if="remaining"> · {{ remaining }}</template>
+            <span v-if="remaining" :class="ui.remaining()">{{ remaining }}</span>
           </span>
           <icon-hugeicons-chevron-down :class="ui.chevron()" :data-open="open" aria-hidden="true" />
         </button>

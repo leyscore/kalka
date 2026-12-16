@@ -167,7 +167,7 @@ const dictation = useDictation({
 })
 const canDictate = computed(() => dictation.available.value && !isStreaming.value)
 const dictationLabel = computed(() =>
-  dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate} · ${ai.value.dictateHint}`
+  dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate}. ${ai.value.dictateHint}`
 )
 const placeholder = computed(() => {
   if (dictation.state.value === 'transcribing') return ai.value.dictationTranscribing

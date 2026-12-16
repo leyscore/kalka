@@ -41,7 +41,7 @@ const emit = defineEmits<{ regenerate: []; revert: []; restore: []; reconnect: [
 const { ai, locale } = useI18n()
 
 const timeLimited = computed(() => stats.timeLimit !== undefined)
-/** What the reply cost, in time and tokens, such as “2 min 14 s · 48.2k tokens”. */
+/** What the reply cost, in time and tokens, such as “2 min 14 s” and “48.2k tokens”. */
 const cost = computed(() => {
   const parts: string[] = []
   const ms = runDuration(stats)
@@ -54,7 +54,7 @@ const cost = computed(() => {
   if (stats.tokens !== undefined && stats.tokens > 0) {
     parts.push(ai.value.turnTokens({ tokens: compactTokens(stats.tokens, locale.value) }))
   }
-  return parts.join(' · ')
+  return parts.length > 0 ? parts : null
 })
 
 const turn = computed(() => turnEdits(messageId))
@@ -149,7 +149,9 @@ const partlyUndone = computed(() => undone > 0 && undone < edits)
       data-slot="chat-turn-cost"
     >
       <icon-hugeicons-clock-01 class="size-3" aria-hidden="true" />
-      {{ cost }}
+      <span v-for="(part, index) in cost" :key="index" :class="{ 'ms-1.5': index > 0 }">{{
+        part
+      }}</span>
     </span>
   </div>
 </template>

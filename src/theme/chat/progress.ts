@@ -10,9 +10,8 @@ export const chatProgressTheme = tv({
     head: 'flex min-w-0 items-center gap-2',
     star: 'size-3 shrink-0 bg-link mask-sky-star motion-safe:animate-star-glow',
     activity: 'min-w-0 flex-1 truncate font-medium text-surface',
-    section: 'font-normal text-muted',
-    figures: 'flex shrink-0 items-center gap-1.5 tabular-nums',
-    dot: 'text-muted/60',
+    section: 'ms-1.5 font-normal text-muted',
+    figures: 'flex shrink-0 items-center gap-2.5 tabular-nums',
     limit: 'data-[soon=true]:text-warning-text',
     sections: 'mt-1.5 flex min-w-0 items-center gap-2',
     toggle:
@@ -21,6 +20,7 @@ export const chatProgressTheme = tv({
     segment:
       'h-full flex-1 rounded-full bg-link/20 transition-colors duration-300 data-[state=current]:bg-link/50 data-[state=done]:bg-link motion-safe:data-[state=current]:animate-pulse',
     count: 'truncate',
+    remaining: 'ms-2.5',
     chevron:
       'ml-auto size-3 shrink-0 transition-transform motion-reduce:transition-none data-[open=true]:rotate-180',
     list: 'mt-1.5 flex flex-col gap-0.5 border-t border-hairline pt-1.5',
