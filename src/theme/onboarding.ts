@@ -6,9 +6,9 @@ import { tv } from 'tailwind-variants'
  */
 export const welcomeScreen = tv({
   slots: {
-    root: 'fixed inset-0 z-[45] grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] bg-canvas p-3 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
+    root: 'fixed inset-0 z-[45] grid data-[leaving=true]:bg-transparent grid-cols-[minmax(0,2fr)_minmax(0,1fr)] bg-canvas p-3 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
     column:
-      'flex min-h-0 flex-col gap-7 overflow-y-auto px-[clamp(24px,5vw,72px)] pt-10 pb-6 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none [&_h2]:outline-none',
+      'flex min-h-0 flex-col gap-[clamp(16px,3.2vh,28px)] overflow-y-auto px-[clamp(24px,5vw,72px)] pt-[clamp(20px,5vh,40px)] pb-6 animate-in fade-in duration-500 ease-out motion-reduce:animate-none [&_h2]:outline-none',
     top: 'flex items-center gap-4',
     progress: 'flex w-28 items-center gap-1.5',
     progressStep:
@@ -18,6 +18,8 @@ export const welcomeScreen = tv({
     heading: 'flex flex-col gap-3',
     title:
       'font-display text-[clamp(28px,2.7vw,38px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
+    /** Said again by the scene beside it, so short windows can do without it. */
+    shortIntro: '[@media(max-height:780px)]:hidden',
     intro: 'max-w-[460px] text-[15px] leading-relaxed text-pretty text-muted',
     field: 'flex flex-col gap-2',
     label: 'text-[13px] font-medium text-surface',
@@ -25,11 +27,11 @@ export const welcomeScreen = tv({
       'h-12 w-full rounded-xl bg-surface/[0.04] px-4 text-base text-surface shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-shadow outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
     hint: 'text-xs leading-relaxed text-muted',
     group: 'flex flex-col gap-3',
-    tiles: 'grid max-w-[560px] grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2',
-    tile: 'relative flex h-[84px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl bg-surface/[0.04] text-[13px] font-medium text-muted shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-colors outline-none hover:bg-surface/[0.07] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/10 data-[selected=true]:text-surface data-[selected=true]:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
-    tileIcon: 'size-6',
+    tiles: 'grid max-w-[560px] grid-cols-2 gap-2',
+    tile: 'relative flex h-11 min-w-0 cursor-pointer items-center gap-2 rounded-xl px-3 text-left leading-tight bg-surface/[0.04] text-[13px] font-medium text-muted shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-colors outline-none hover:bg-surface/[0.07] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/10 data-[selected=true]:text-surface data-[selected=true]:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
+    tileIcon: 'size-[18px] shrink-0',
     check: 'grid size-5 shrink-0 place-items-center rounded-full bg-accent text-white',
-    tileCheck: 'absolute top-2 right-2',
+    tileCheck: 'size-[18px]',
     chips: 'flex flex-wrap gap-2',
     chip: 'h-9 cursor-pointer rounded-full bg-surface/[0.06] px-4 text-[13px] text-surface transition-colors outline-none hover:bg-surface/10 focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent data-[selected=true]:text-white',
     options: 'flex max-w-[560px] flex-col gap-2.5',
@@ -55,13 +57,8 @@ export const welcomeScreen = tv({
     key: 'rounded-md bg-surface/10 px-2.5 py-1 text-xs font-medium text-surface shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)]',
     link: 'w-fit cursor-pointer text-[13px] text-link underline-offset-4 outline-none hover:underline focus-visible:underline',
     /** The form's dark side, spreading over the whole window for the ready screen. */
-    cover: 'absolute inset-0 z-20 grid place-items-center bg-canvas',
-    done: 'flex flex-col items-center justify-center gap-6 text-center animate-in fade-in zoom-in-95 delay-300 duration-500 fill-mode-backwards motion-reduce:animate-none [&_h2]:outline-none',
     columnLeave: 'relative z-30 transition-opacity duration-300 motion-reduce:transition-none',
     columnGone: 'opacity-0',
-    doneMark: 'size-14',
-    doneTitle:
-      'font-display text-[clamp(28px,2.7vw,38px)] leading-[1.05] font-bold tracking-[-0.025em] text-surface',
     nav: 'flex max-w-[560px] items-center gap-2 pt-2 data-[bottom=true]:mt-auto',
     back: 'grid size-10 cursor-pointer place-items-center rounded-full bg-surface/[0.07] text-surface transition-colors outline-none hover:bg-surface/[0.12] focus-visible:ring-2 focus-visible:ring-accent/50',
     later:
@@ -110,5 +107,24 @@ export const welcomeIntro = tv({
     cover: 'fixed inset-0 z-[60] bg-[#171B3E]',
     root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#171B3E] will-change-transform',
     film: 'absolute inset-0 size-full object-cover'
+  }
+})
+
+/** The welcome's last screen: a dark wedge between two sides in the panels' tone. */
+export const welcomeReady = tv({
+  slots: {
+    root: 'absolute inset-0 z-20 overflow-hidden bg-canvas [&_h2]:outline-none',
+    side: 'absolute inset-0 bg-panel data-[side=left]:[clip-path:polygon(0_0,50%_100%,0_100%)] data-[side=right]:[clip-path:polygon(100%_0,100%_100%,50%_100%)]',
+    line: 'absolute top-0 h-px overflow-hidden bg-surface/20 shadow-[0_0_6px_color-mix(in_srgb,var(--color-surface)_25%,transparent)] data-[side=left]:left-0 data-[side=left]:origin-left data-[side=right]:right-0 data-[side=right]:origin-right',
+    light:
+      'absolute inset-0 bg-linear-to-r from-transparent via-surface to-transparent bg-size-[30%_100%] bg-no-repeat motion-reduce:hidden',
+    content:
+      'absolute top-[30%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-6 text-center',
+    mark: 'size-14',
+    title:
+      'font-display text-[clamp(30px,3.3vw,44px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
+    text: 'max-w-[380px] text-[15px] leading-relaxed text-pretty text-muted',
+    start:
+      'h-10 cursor-pointer rounded-full bg-surface px-5 text-sm font-semibold whitespace-nowrap text-canvas transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas'
   }
 })

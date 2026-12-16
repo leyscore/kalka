@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { motion } from 'motion-v'
 import { DialogContent, DialogDescription, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type Component } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch,
+  type Component,
+  type ComponentPublicInstance
+} from 'vue'
 import IconClaudeCode from '~icons/ai/claudecode-color'
 import IconCodex from '~icons/ai/codex-color'
 import IconGeminiCLI from '~icons/ai/geminicli-color'
@@ -45,13 +53,12 @@ import {
   type OnboardingTeamSize
 } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
-import { resolvedAppTheme } from '@/app/shell/theme'
-import BrandMark from '@/components/brand/BrandMark.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
 import WelcomeScene from './scene/WelcomeScene.vue'
 import WelcomeIntro from './WelcomeIntro.vue'
+import WelcomeReady from './WelcomeReady.vue'
 import WelcomeStepClaude from './WelcomeStepClaude.vue'
 
 const { welcome, locale } = useI18n()
@@ -303,12 +310,15 @@ watch(welcomeOpen, (open) => {
 
 // Each new step starts at its title, for keyboards and screen readers alike.
 const column = useTemplateRef<HTMLElement>('column')
-const readyScreen = useTemplateRef<HTMLElement>('readyScreen')
+const readyScreen = useTemplateRef<ComponentPublicInstance>('readyScreen')
+/** Set once Start is pressed: the screen opens and the app shows through. */
+const leaving = ref(false)
 watch(welcomeStep, async (step) => {
   if (step === 'voice') void voiceStep.look()
   if (step === 'start') return
   await nextTick()
-  const shown = step === 'ready' ? readyScreen.value : column.value
+  const shown =
+    step === 'ready' ? (readyScreen.value?.$el as HTMLElement | undefined) : column.value
   shown?.querySelector<HTMLElement>('h2')?.focus()
 })
 
@@ -326,6 +336,7 @@ watch(
   welcomeOpen,
   (open) => {
     intro.value = open && animationsEnabled.value
+    if (open) leaving.value = false
     if (open && agentDiscovery.supported) void agentDiscovery.refresh()
     if (open && welcomeStep.value === 'voice') void voiceStep.look()
   },
@@ -338,11 +349,13 @@ watch(
   <DialogRoot :open="welcomeOpen" :modal="false" @update:open="onOpenChange">
     <DialogContent
       :class="ui.root()"
+      :data-leaving="leaving"
       data-test-id="welcome"
       @open-auto-focus="focusName"
       @interact-outside.prevent
     >
       <WelcomeScene
+        v-show="!leaving"
         :step="sceneStep"
         :name="shownName"
         :agent="sceneAgent"
@@ -421,7 +434,9 @@ watch(
                   name.trim() ? welcome.aboutGreeting({ name: name.trim() }) : welcome.aboutTitle
                 }}
               </DialogTitle>
-              <DialogDescription :class="ui.intro()">{{ welcome.aboutIntro }}</DialogDescription>
+              <DialogDescription :class="ui.intro({ class: ui.shortIntro() })">
+                {{ welcome.aboutIntro }}
+              </DialogDescription>
             </div>
             <div :class="ui.group()" role="group" aria-labelledby="welcome-job">
               <span id="welcome-job" :class="ui.label()">{{ welcome.jobLabel }}</span>
@@ -438,8 +453,8 @@ watch(
                   <span v-if="profile.job === job.id" :class="ui.check({ class: ui.tileCheck() })">
                     <icon-hugeicons-tick-02 class="size-3" />
                   </span>
-                  <component :is="job.icon" :class="ui.tileIcon()" aria-hidden="true" />
-                  {{ job.label }}
+                  <component :is="job.icon" v-else :class="ui.tileIcon()" aria-hidden="true" />
+                  <span>{{ job.label }}</span>
                 </button>
               </div>
             </div>
@@ -661,33 +676,15 @@ watch(
           </div>
         </div>
       </Transition>
-      <!-- The last screen is the app's own canvas, with the mark and one way in: the form's dark
-           side spreads over the whole window from where it stands, as its words fade to these. -->
-      <motion.div
+      <!-- The last screen spreads from where the form stands; starting opens it onto the app. -->
+      <WelcomeReady
         v-if="welcomeStep === 'ready'"
-        :class="ui.cover()"
-        :initial="animationsEnabled ? { clipPath: 'inset(0 0 0 66.6%)' } : false"
-        :animate="{ clipPath: 'inset(0 0 0 0%)' }"
-        :transition="{ duration: 0.75, ease: [0.65, 0, 0.35, 1] }"
-      >
-        <div ref="readyScreen" :class="ui.done()">
-          <BrandMark
-            variant="app-icon"
-            :appearance="resolvedAppTheme"
-            decorative
-            :class="ui.doneMark()"
-          />
-          <DialogTitle tabindex="-1" :class="ui.doneTitle()">
-            {{ name.trim() ? welcome.readyTitleNamed({ name: name.trim() }) : welcome.readyTitle }}
-          </DialogTitle>
-          <DialogDescription v-if="downloading" :class="ui.intro()">
-            {{ welcome.readyIntroDownloading }}
-          </DialogDescription>
-          <button type="button" :class="ui.primary()" data-test-id="welcome-finish" @click="finish">
-            {{ welcome.startDesigning }}
-          </button>
-        </div>
-      </motion.div>
+        ref="readyScreen"
+        :name="name.trim()"
+        :downloading
+        @opening="leaving = true"
+        @start="finish"
+      />
     </DialogContent>
   </DialogRoot>
 </template>
