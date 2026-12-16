@@ -39,7 +39,7 @@
   "summaryAgents": "Agents",
   "summaryVoice": "Stimme",
   "summaryNone": "Noch nicht",
-  "summaryVoiceWeb": "Kalkas eigenes Modell, im Browser",
+  "summaryVoiceWeb": "Bereit, halte im Chat die Leertaste gedrückt",
   "sceneHome": "Startseite",
   "sceneComment": "Hallo {name}. Ich behalte deine Rolle im Kopf, um dir die passenden Werkzeuge vorzuschlagen.",
   "sceneNow": "gerade eben",

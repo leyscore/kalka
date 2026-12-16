@@ -39,7 +39,7 @@
   "summaryAgents": "エージェント",
   "summaryVoice": "音声",
   "summaryNone": "まだです",
-  "summaryVoiceWeb": "Kalka 独自のモデル（ブラウザ）",
+  "summaryVoiceWeb": "準備完了。チャットでスペースキーを長押し",
   "sceneHome": "ホーム",
   "sceneComment": "こんにちは、{name} さん。役割に合ったツールを提案できるよう覚えておきます。",
   "sceneNow": "たった今",

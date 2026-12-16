@@ -39,7 +39,7 @@
   "summaryAgents": "Агенты",
   "summaryVoice": "Голос",
   "summaryNone": "Пока нет",
-  "summaryVoiceWeb": "Собственная модель Kalka, в браузере",
+  "summaryVoiceWeb": "Готово, удерживайте пробел в чате",
   "sceneHome": "Главная",
   "sceneComment": "Привет, {name}. Я учту вашу роль, чтобы предлагать нужные инструменты.",
   "sceneNow": "только что",

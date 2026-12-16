@@ -349,7 +349,6 @@ ja:welcome.promptPlaceholder
 ja:welcome.promptPlaceholderSetup
 ja:welcome.statusOff
 ja:welcome.statusStarting
-ja:welcome.summaryVoiceWeb
 ja:welcome.toolGetHTML
 ja:welcome.toolUpdateStyles
 ja:welcome.toolWriteHTML
@@ -711,7 +710,6 @@ zh-cn:welcome.promptPlaceholder
 zh-cn:welcome.promptPlaceholderSetup
 zh-cn:welcome.statusOff
 zh-cn:welcome.statusStarting
-zh-cn:welcome.summaryVoiceWeb
 zh-cn:welcome.toolGetHTML
 zh-cn:welcome.toolUpdateStyles
 zh-cn:welcome.toolWriteHTML

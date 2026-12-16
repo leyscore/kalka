@@ -51,7 +51,7 @@ export const welcomeMessageDefaults = {
   summaryAgents: 'Agents',
   summaryVoice: 'Voice',
   summaryNone: 'Not yet',
-  summaryVoiceWeb: 'Kalka’s own model, in the browser',
+  summaryVoiceWeb: 'Ready, hold Space in the chat',
   sceneHome: 'Home',
   sceneComment: params('Hi {name}. I will keep your role in mind to suggest the right tools.'),
   sceneNow: 'just now',

@@ -44,6 +44,7 @@ import {
 } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { IS_TAURI } from '@/constants'
 import { welcomeScreen } from '@/theme/onboarding'
 
 import WelcomeScene from './scene/WelcomeScene.vue'
@@ -601,7 +602,9 @@ watch(
                   />
                   {{ connectedAgents.map((agent) => agent.label).join(', ') }}
                 </template>
-                <template v-else>{{ welcome.summaryNone }}</template>
+                <template v-else>{{
+                  IS_TAURI ? welcome.summaryNone : welcome.agentDesktop
+                }}</template>
               </dd>
             </div>
             <div :class="ui.summaryRow()">

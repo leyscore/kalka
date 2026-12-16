@@ -39,7 +39,7 @@
   "summaryAgents": "智能体",
   "summaryVoice": "语音",
   "summaryNone": "暂未设置",
-  "summaryVoiceWeb": "Kalka 自带模型（浏览器中）",
+  "summaryVoiceWeb": "已就绪，在聊天中按住空格键",
   "sceneHome": "首页",
   "sceneComment": "你好，{name}。我会记住你的角色，为你推荐合适的工具。",
   "sceneNow": "刚刚",
