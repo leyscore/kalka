@@ -347,6 +347,7 @@ ja:welcome.privacy
 ja:welcome.promptConnect
 ja:welcome.promptPlaceholder
 ja:welcome.promptPlaceholderSetup
+ja:welcome.sceneReply
 ja:welcome.statusOff
 ja:welcome.statusStarting
 ja:welcome.toolGetHTML
@@ -708,6 +709,7 @@ zh-cn:welcome.privacy
 zh-cn:welcome.promptConnect
 zh-cn:welcome.promptPlaceholder
 zh-cn:welcome.promptPlaceholderSetup
+zh-cn:welcome.sceneReply
 zh-cn:welcome.statusOff
 zh-cn:welcome.statusStarting
 zh-cn:welcome.toolGetHTML

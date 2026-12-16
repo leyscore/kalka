@@ -79,50 +79,13 @@ export const welcomeScreen = tv({
  */
 export const welcomeScene = tv({
   slots: {
-    root: 'relative isolate min-h-0 overflow-hidden rounded-2xl max-md:hidden',
+    root: 'relative isolate min-h-0 overflow-hidden rounded-2xl bg-linear-to-b from-[#071B6B] via-[#2F5BEA] to-[#CFDCFC] max-md:hidden',
     brand:
       'absolute top-5 left-6 z-10 flex items-center gap-2 text-[15px] font-semibold text-white',
     brandMark: 'h-5 w-auto',
-    stage:
-      'absolute top-1/2 left-1/2 aspect-[6/5] w-[min(90%,640px)] -translate-x-1/2 -translate-y-1/2',
-    board: 'absolute top-[4%] left-[6%] flex w-[62%] flex-col gap-1.5',
-    boardName: 'text-[11px] text-white/70',
-    page: 'flex aspect-[4/3.3] flex-col gap-3 overflow-hidden rounded-[10px] bg-[#fbfaf7] px-[6%] py-[5%] shadow-[0_24px_60px_rgb(2_8_42/0.35)] [&_i]:block',
-    pageNav: 'flex items-center justify-between',
-    pageLogo: 'h-2.5 w-14 rounded-sm bg-[#1a1a1a]',
-    pageLinks: 'flex gap-2.5 [&_i]:h-1.5 [&_i]:w-7 [&_i]:rounded-full [&_i]:bg-[#d4d4d0]',
-    pageTitle:
-      'h-4 rounded bg-[#1a1a1a] data-[line="1"]:w-[88%] data-[line="2"]:w-[60%] [[data-view=draw]_&]:data-[line="2"]:w-[38%]',
-    pageText: 'h-1.5 w-[70%] rounded-full bg-[#c9c9c4]',
-    pageButtons:
-      'flex gap-2 [&_i]:h-6 [&_i]:rounded-full [&_i:first-child]:w-[72px] [&_i:first-child]:bg-accent [&_i:last-child]:w-[58px] [&_i:last-child]:shadow-[inset_0_0_0_1px_#cfcfca]',
-    pageHero: 'min-h-0 flex-1 rounded-lg bg-linear-to-br from-[#dfe6ff] to-[#f3e9dc]',
-    cursor: 'absolute flex flex-col items-start gap-0.5 drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)]',
-    arrow:
-      'ml-0.5 mt-0.5 size-[15px] [filter:drop-shadow(0_0_0.8px_#fff)_drop-shadow(0_0_0.8px_#fff)_drop-shadow(0_0_0.6px_#fff)]',
-    arrowFill: 'block size-full bg-(--cursor) [clip-path:polygon(0_0,97%_48%,54%_59%,34%_100%)]',
-    tag: 'ml-3 flex items-center gap-1 rounded-[7px] bg-(--cursor) px-[7px] py-1 text-[11px] leading-none font-medium whitespace-nowrap text-white',
-    agentCursor: 'top-[22%] left-[50%]',
-    personCursor: 'top-[54%] left-[18%]',
-    code: 'absolute top-[66%] left-[44%] rounded-xl bg-[#0d1846]/90 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-[#c9d1f0] shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_20px_50px_rgb(2_8_42/0.45)]',
-    codeTag: 'text-[#8fa6ff]',
-    codeAttr: 'text-[#f2b632]',
-    codeValue: 'text-[#9be3b0]',
-    comment:
-      'absolute top-[40%] left-[46%] flex w-[46%] flex-col gap-2 rounded-xl border border-border bg-panel p-3 shadow-[0_20px_50px_rgb(2_8_42/0.5)] animate-in fade-in zoom-in-95 duration-300 motion-reduce:animate-none',
-    commentHead: 'flex items-center gap-2',
-    commentAvatar: 'grid size-[22px] place-items-center rounded-full bg-[#0d1846]',
-    commentName: 'text-[12.5px] font-semibold text-surface',
-    commentTime: 'text-[11px] text-muted',
-    commentText: 'text-[12.5px] leading-snug text-surface/85',
-    commentJob: 'w-fit rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-link',
-    chat: 'absolute top-[30%] right-0 flex w-[56%] flex-col overflow-hidden rounded-xl border border-border bg-panel shadow-[0_24px_60px_rgb(2_8_42/0.55)] animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none',
-    messages: 'flex flex-col gap-2.5 px-3 py-3',
-    userMessage:
-      'max-w-[85%] self-end rounded-xl bg-surface/[0.08] px-3 py-2 text-[12.5px] text-surface',
-    agentMessage: 'flex items-start gap-2 text-[12.5px] leading-snug text-surface/85',
-    run: 'h-1 overflow-hidden rounded-full bg-surface/10',
-    runBar: 'block h-full w-1/2 rounded-full bg-linear-to-r from-accent to-link'
+    panel:
+      'absolute bottom-0 left-1/2 flex h-[62%] w-[min(440px,84%)] -translate-x-1/2 flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-panel shadow-[0_30px_80px_rgb(2_8_42/0.45)] animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none',
+    messages: 'flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-3 py-4'
   }
 })
 

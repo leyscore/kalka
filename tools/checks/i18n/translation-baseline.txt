@@ -432,7 +432,6 @@ it:welcome.jobDesigner
 it:welcome.jobMarketing
 it:welcome.jobProduct
 it:welcome.presetTablet
-it:welcome.sceneHome
 it:welcome.voiceProgress
 it:welcome.voiceSize
 ja:code.editorDesignLabel

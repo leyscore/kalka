@@ -24,11 +24,8 @@ test('the welcome asks about the person step by step and keeps the answers', asy
 
   // The AI step lists the agents Kalka works with; the browser can only point to the app.
   await expect(welcome.getByTestId('welcome-agents')).toContainText('Claude Code')
+  // The browser dictates with its own model, so the voice step is the desktop app's only.
   await welcome.getByTestId('welcome-later').click()
-
-  // The browser dictates with its own model: nothing to download, just how to try it.
-  await expect(welcome.getByTestId('welcome-models')).toHaveCount(0)
-  await welcome.getByTestId('welcome-next').click()
 
   await expect(welcome.getByTestId('welcome-summary')).toContainText('Designer')
   await welcome.getByTestId('welcome-finish').click()

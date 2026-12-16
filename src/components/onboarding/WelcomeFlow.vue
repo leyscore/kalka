@@ -13,7 +13,6 @@ import IconFounder from '~icons/hugeicons/rocket-01'
 import IconDeveloper from '~icons/hugeicons/source-code'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
-import { colorToCSS } from '@kalka/scene-graph/color'
 import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
@@ -58,7 +57,6 @@ const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
 const name = ref(identity.hasChosenName.value ? identity.name.value : '')
 const profile = computed(() => appPreferences.value.onboarding.profile)
 const shownName = computed(() => name.value.trim() || identity.guestName)
-const personColor = computed(() => colorToCSS(identity.color))
 
 const stepIndex = computed(() => welcomeStepIndex(welcomeStep.value))
 /** The step the progress shows: the MCP screen belongs to the AI step. */
@@ -230,7 +228,6 @@ const voiceSummary = computed(() => {
   if (downloadText.value) return downloadText.value
   if (current.kind === 'system') return welcome.value.voiceSystemName
   if (current.kind === 'installed') return `${current.model}, ${current.app}`
-  if (current.kind === 'web') return welcome.value.summaryVoiceWeb
   return welcome.value.summaryNone
 })
 
@@ -329,13 +326,7 @@ watch(
       @open-auto-focus="focusName"
       @interact-outside.prevent
     >
-      <WelcomeScene
-        :step="welcomeStep"
-        :name="shownName"
-        :color="personColor"
-        :agent="sceneAgent"
-        :job="jobLabel"
-      />
+      <WelcomeScene :step="welcomeStep" :name="shownName" :agent="sceneAgent" :job="jobLabel" />
 
       <div ref="column" :key="welcomeStep" :class="ui.column()">
         <div :class="ui.top()">
@@ -607,7 +598,7 @@ watch(
                 }}</template>
               </dd>
             </div>
-            <div :class="ui.summaryRow()">
+            <div v-if="IS_TAURI" :class="ui.summaryRow()">
               <dt :class="ui.summaryLabel()">{{ welcome.summaryVoice }}</dt>
               <dd :class="ui.summaryValue()">
                 <span v-if="downloading && download" :class="ui.progressBar()">
@@ -673,7 +664,9 @@ watch(
               :class="ui.primary()"
               :data-alone="welcomeStep === 'about' || welcomeStep === 'claude'"
               data-test-id="welcome-next"
-              @click="welcomeStep === 'claude' ? (welcomeStep = 'voice') : next()"
+              @click="
+                welcomeStep === 'claude' ? (welcomeStep = nextWelcomeStep('ai') ?? 'ready') : next()
+              "
             >
               {{ welcome.continue }}
             </button>
