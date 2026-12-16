@@ -2,14 +2,17 @@ import { aiModelSettings } from '@/app/ai/models/store'
 import type { AIModelConnection } from '@/app/ai/models/types'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
 
+import { localSpeechSupported } from './local/state'
+
 /**
  * How dictation turns speech into text, in the order it is preferred: the browser's on-device
- * model, then the OpenAI connection the person set up, then the browser's own service. The
- * desktop app has no browser service (Electron ships the API without a server behind it), so it
- * transcribes with OpenAI or not at all.
+ * model, then Kalka's own Whisper on this device (downloaded once), then the OpenAI connection
+ * the person set up, then the browser's own service. Nothing needs an account: the local model
+ * works in the desktop app and every browser that runs WebAssembly.
  */
 export type DictationEngine =
   | { kind: 'on-device'; recognizer: SpeechRecognizerConstructor }
+  | { kind: 'local' }
   | { kind: 'browser'; recognizer: SpeechRecognizerConstructor }
   | { kind: 'provider'; connection: AIModelConnection }
 
@@ -43,11 +46,14 @@ async function recognizesOnDevice(
 export async function chooseDictationEngine(
   lang: string,
   recognizer = speechRecognizer(),
-  connection = transcriptionConnection()
+  connection = transcriptionConnection(),
+  // A failed download does not rule the model out: trying again downloads it again.
+  local = localSpeechSupported()
 ): Promise<DictationEngine | null> {
   if (recognizer && (await recognizesOnDevice(recognizer, lang))) {
     return { kind: 'on-device', recognizer }
   }
+  if (local) return { kind: 'local' }
   if (connection) return { kind: 'provider', connection }
   if (recognizer) return { kind: 'browser', recognizer }
   return null
@@ -55,5 +61,5 @@ export async function chooseDictationEngine(
 
 /** Whether dictation could start at all, without asking the browser anything. */
 export function canDictate(): boolean {
-  return speechRecognizer() !== null || transcriptionConnection() !== null
+  return speechRecognizer() !== null || localSpeechSupported() || transcriptionConnection() !== null
 }

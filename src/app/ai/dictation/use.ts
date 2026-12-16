@@ -1,11 +1,14 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
 import { canDictate, chooseDictationEngine, type DictationEngine } from './engine'
-import { startRecordedDictation } from './recorder'
+import { whisperLanguage } from './local/protocol'
+import { localSpeech } from './local/state'
+import { providerTranscriber, startRecordedDictation } from './recorder'
 import { startSpeechDictation } from './speech'
 import type { DictationFailure, DictationSession } from './types'
 
-export type DictationState = 'idle' | 'starting' | 'listening' | 'transcribing'
+/** `preparing`: the model on this device is loading, or downloading the first time. */
+export type DictationState = 'idle' | 'starting' | 'preparing' | 'listening' | 'transcribing'
 
 export interface DictationOptions {
   /** The language spoken, as a BCP 47 tag such as `fr-FR`. */
@@ -63,10 +66,37 @@ export function useDictation(options: DictationOptions) {
         options.onError(failure)
       }
     }
-    if (chosen.kind === 'provider') {
-      session = await startRecordedDictation(chosen.connection, lang, callbacks, () => {
-        if (current === generation) state.value = 'transcribing'
-      })
+    const transcribing = () => {
+      if (current === generation) state.value = 'transcribing'
+    }
+    if (chosen.kind === 'local') {
+      if (localSpeech.status !== 'ready') {
+        state.value = 'preparing'
+        try {
+          await (await import('./local/model')).prepareLocalSpeech()
+        } catch {
+          if (current !== generation) return
+          finish()
+          options.onError('model')
+          return
+        }
+        if (current !== generation) return
+        state.value = 'starting'
+      }
+      const language = whisperLanguage(lang)
+      // The model's runtime loads only for dictation, not with the chat.
+      const { transcribeLocally } = await import('./local/model')
+      session = await startRecordedDictation(
+        (audio) => transcribeLocally(audio, language),
+        callbacks,
+        transcribing
+      )
+    } else if (chosen.kind === 'provider') {
+      session = await startRecordedDictation(
+        providerTranscriber(chosen.connection, lang),
+        callbacks,
+        transcribing
+      )
     } else {
       session = startSpeechDictation(
         chosen.recognizer,
@@ -81,7 +111,7 @@ export function useDictation(options: DictationOptions) {
 
   /** Ends listening and keeps what was said; a recording is transcribed first. */
   function stop(): void {
-    if (state.value === 'starting') {
+    if (state.value === 'starting' || state.value === 'preparing') {
       cancel()
       return
     }

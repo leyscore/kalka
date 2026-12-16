@@ -23,20 +23,29 @@ function recognizer(
 }
 
 test('the browser’s on-device model comes first, so the audio stays on the computer', async () => {
-  const engine = await chooseDictationEngine('fr-FR', recognizer('available'), openai)
+  const engine = await chooseDictationEngine('fr-FR', recognizer('available'), openai, true)
   expect(engine?.kind).toBe('on-device')
 })
 
-test('an OpenAI connection transcribes when nothing can on the device', async () => {
-  expect((await chooseDictationEngine('fr-FR', recognizer('downloadable'), openai))?.kind).toBe(
-    'provider'
-  )
-  expect((await chooseDictationEngine('fr-FR', null, openai))?.kind).toBe('provider')
+test('without the browser’s on-device model, Kalka’s own model on the computer comes next, before any account', async () => {
+  expect(
+    (await chooseDictationEngine('fr-FR', recognizer('downloadable'), openai, true))?.kind
+  ).toBe('local')
+  expect((await chooseDictationEngine('fr-FR', null, null, true))?.kind).toBe('local')
+})
+
+test('an OpenAI connection transcribes only when the model on the computer cannot', async () => {
+  expect(
+    (await chooseDictationEngine('fr-FR', recognizer('downloadable'), openai, false))?.kind
+  ).toBe('provider')
+  expect((await chooseDictationEngine('fr-FR', null, openai, false))?.kind).toBe('provider')
 })
 
 test('the browser’s own service is the last resort, and nothing at all means no dictation', async () => {
-  expect((await chooseDictationEngine('en-US', recognizer(null), null))?.kind).toBe('browser')
-  expect(await chooseDictationEngine('en-US', null, null)).toBeNull()
+  expect((await chooseDictationEngine('en-US', recognizer(null), null, false))?.kind).toBe(
+    'browser'
+  )
+  expect(await chooseDictationEngine('en-US', null, null, false)).toBeNull()
 })
 
 test('only an OpenAI connection can transcribe', () => {

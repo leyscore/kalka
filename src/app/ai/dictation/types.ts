@@ -1,5 +1,5 @@
 /** Why dictation ended without text. */
-export type DictationFailure = 'denied' | 'no-speech' | 'failed'
+export type DictationFailure = 'denied' | 'no-speech' | 'failed' | 'model'
 
 export interface DictationCallbacks {
   /** Everything heard so far, tentative words included; it replaces what came before. */

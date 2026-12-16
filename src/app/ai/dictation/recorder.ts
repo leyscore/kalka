@@ -16,13 +16,15 @@ export const MAX_RECORDING_MS = 120_000
 // Audio goes in one request, through the desktop bridge in the app.
 const desktopFetch = createTauriFetch({ timeoutMs: 60_000 })
 
+/** Turns a whole recording into text, on this device or through a provider. */
+export type Transcriber = (audio: Blob) => Promise<string>
+
 /**
- * Dictation through the OpenAI connection: the microphone records until stopped, then the
- * recording is transcribed in one request, in `lang` when the person's language is known.
+ * Dictation from a recording: the microphone records until stopped, then `transcribe` turns the
+ * whole recording into text at once.
  */
 export async function startRecordedDictation(
-  connection: AIModelConnection,
-  lang: string,
+  transcribe: Transcriber,
   callbacks: DictationCallbacks,
   onTranscribing: () => void
 ): Promise<DictationSession> {
@@ -56,7 +58,7 @@ export async function startRecordedDictation(
       return
     }
     onTranscribing()
-    void transcribeRecording(connection, audio, lang).then(
+    void transcribe(audio).then(
       (text) => (text ? callbacks.onEnd(text) : callbacks.onError('no-speech')),
       (failure: unknown) => callbacks.onError(failureOf(failure))
     )
@@ -89,6 +91,11 @@ function providerSettings(connection: AIModelConnection, apiKey: string) {
   if (connection.customBaseURL) settings.baseURL = connection.customBaseURL
   if (isTauri()) settings.fetch = desktopFetch
   return settings
+}
+
+/** Transcription through the OpenAI connection, in `lang` when the person's language is known. */
+export function providerTranscriber(connection: AIModelConnection, lang: string): Transcriber {
+  return (audio) => transcribeRecording(connection, audio, lang)
 }
 
 async function transcribeRecording(

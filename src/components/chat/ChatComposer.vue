@@ -6,6 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { localSpeech } from '@/app/ai/dictation/local/state'
 import type { DictationFailure } from '@/app/ai/dictation/types'
 import { useDictation } from '@/app/ai/dictation/use'
 import {
@@ -175,19 +176,33 @@ const dictationProblemText = computed(() => {
       return ai.value.dictationNoSpeech
     case 'failed':
       return ai.value.dictationFailed
+    case 'model':
+      return ai.value.dictationModelFailed
     default:
       return null
   }
 })
 watch(input, () => (dictationProblem.value = null))
+
+/** The first use downloads the model on this device; the field says so, with how far it got. */
+const preparingSpeech = computed(() => dictation.state.value === 'preparing')
+const preparingText = computed(() => {
+  if (localSpeech.status === 'loading') return ai.value.dictationModelLoading
+  if (localSpeech.totalMB === 0) return ai.value.dictationModelDownloadingStart
+  return ai.value.dictationModelDownloading({
+    done: Math.round(localSpeech.progress * localSpeech.totalMB),
+    total: localSpeech.totalMB
+  })
+})
 // Without a way to dictate, the microphone still answers a click, with what would make it work.
 const canDictate = computed(() => !isStreaming.value)
 const dictationLabel = computed(() =>
   dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate}. ${ai.value.dictateHint}`
 )
 const placeholder = computed(() => {
-  if (dictation.state.value === 'transcribing') return ai.value.dictationTranscribing
-  if (dictation.active.value) return ai.value.dictationListening
+  const state = dictation.state.value
+  if (state === 'transcribing') return ai.value.dictationTranscribing
+  if (state === 'listening') return ai.value.dictationListening
   return ai.value.describeChange
 })
 
@@ -280,8 +295,40 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
           </li>
         </ul>
         <InputGroup :disabled="isStreaming">
-          <template v-if="$slots.about || dictationProblemText" #header>
+          <template v-if="$slots.about || dictationProblemText || preparingSpeech" #header>
             <slot name="about" />
+            <div
+              v-if="preparingSpeech"
+              :class="ui.dictateProblem()"
+              role="status"
+              data-test-id="chat-dictation-preparing"
+            >
+              <icon-hugeicons-download-04 :class="ui.dictatePrepareIcon()" aria-hidden="true" />
+              <span :class="ui.dictateProblemText()">
+                {{ preparingText }}
+                <span :class="ui.dictatePrepareHint()">{{ ai.dictationModelHint }}</span>
+              </span>
+              <span
+                :class="ui.dictatePrepareBar()"
+                role="progressbar"
+                :aria-valuenow="Math.round(localSpeech.progress * 100)"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <span
+                  :class="ui.dictatePrepareFill()"
+                  :style="{ width: `${Math.round(localSpeech.progress * 100)}%` }"
+                />
+              </span>
+              <IconButton
+                :label="ai.dictationCancelDownload"
+                :class="ui.dictateProblemClose()"
+                data-test-id="chat-dictation-cancel-download"
+                @click="dictation.cancel()"
+              >
+                <icon-hugeicons-cancel-01 aria-hidden="true" />
+              </IconButton>
+            </div>
             <div
               v-if="dictationProblemText"
               :class="ui.dictateProblem()"
