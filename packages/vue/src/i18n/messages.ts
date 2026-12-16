@@ -21,10 +21,12 @@ import { mediaMessageDefaults, mediaMessages } from '#vue/i18n/messages/media'
 import { menuMessageDefaults, menuMessages } from '#vue/i18n/messages/menu'
 import { pageMessageDefaults, pageMessages } from '#vue/i18n/messages/pages'
 import { panelMessageDefaults, panelMessages } from '#vue/i18n/messages/panels'
+import { projectMessageDefaults, projectMessages } from '#vue/i18n/messages/project'
 import { prototypeMessageDefaults, prototypeMessages } from '#vue/i18n/messages/prototype'
 import { recoveryMessageDefaults, recoveryMessages } from '#vue/i18n/messages/recovery'
 import { renameMessageDefaults, renameMessages } from '#vue/i18n/messages/rename'
 import { renderingMessageDefaults, renderingMessages } from '#vue/i18n/messages/rendering'
+import { reviewMessageDefaults, reviewMessages } from '#vue/i18n/messages/review'
 import { settingsMessageDefaults, settingsMessages } from '#vue/i18n/messages/settings'
 import { shortcutsMessageDefaults, shortcutsMessages } from '#vue/i18n/messages/shortcuts'
 import { storageMessageDefaults, storageMessages } from '#vue/i18n/messages/storage'
@@ -35,6 +37,7 @@ import {
   variableTypeMessages
 } from '#vue/i18n/messages/variable-types'
 import { variablesMessageDefaults, variablesMessages } from '#vue/i18n/messages/variables'
+import { versionsMessageDefaults, versionsMessages } from '#vue/i18n/messages/versions'
 import { welcomeMessageDefaults, welcomeMessages } from '#vue/i18n/messages/welcome'
 
 export {
@@ -51,6 +54,7 @@ export {
   editorMessages,
   effectMessages,
   prototypeMessages,
+  projectMessages,
   filesMessages,
   findMessages,
   fontsMessages,
@@ -62,6 +66,7 @@ export {
   welcomeMessages,
   renderingMessages,
   renameMessages,
+  reviewMessages,
   commentsMessages,
   settingsMessages,
   shortcutsMessages,
@@ -69,7 +74,8 @@ export {
   toolMessages,
   updatesMessages,
   variablesMessages,
-  variableTypeMessages
+  variableTypeMessages,
+  versionsMessages
 }
 
 export const messageDefaults = {
@@ -86,6 +92,7 @@ export const messageDefaults = {
   editor: editorMessageDefaults,
   effects: effectMessageDefaults,
   prototype: prototypeMessageDefaults,
+  project: projectMessageDefaults,
   files: filesMessageDefaults,
   find: findMessageDefaults,
   fonts: fontsMessageDefaults,
@@ -96,6 +103,7 @@ export const messageDefaults = {
   recovery: recoveryMessageDefaults,
   rendering: renderingMessageDefaults,
   rename: renameMessageDefaults,
+  review: reviewMessageDefaults,
   comments: commentsMessageDefaults,
   settings: settingsMessageDefaults,
   shortcuts: shortcutsMessageDefaults,
@@ -104,5 +112,6 @@ export const messageDefaults = {
   updates: updatesMessageDefaults,
   variables: variablesMessageDefaults,
   variableTypes: variableTypeMessageDefaults,
+  versions: versionsMessageDefaults,
   welcome: welcomeMessageDefaults
 } as const

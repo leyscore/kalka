@@ -3,13 +3,13 @@ import { useEventListener, useTimeoutFn } from '@vueuse/core'
 import { motion } from 'motion-v'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
-import { welcomeSound } from '@/app/onboarding/sound'
 import introFilm from '@/assets/onboarding/intro.mp4'
 import { welcomeIntro } from '@/theme/onboarding'
 
 /**
- * The welcome's opening film: the night opens onto the pixel sky and the mark is born from its
- * dots, with its own sound. The welcome's layers load behind it. Once the film is over and the
+ * The welcome's opening film, rendered in Blender: dawn breaks over the pixel sky and Kalka's
+ * agent cursor draws the mark in space, which rises into a solid block on the sound's hit, with
+ * its own sound. The welcome's layers load behind it. Once the film is over and the
  * canvas is ready, the camera dives through the mark into the canvas. A click or a key skips it.
  */
 const { ready } = defineProps<{
@@ -55,7 +55,7 @@ function onLeft(): void {
 async function play(): Promise<void> {
   const element = video.value
   if (!element) return
-  element.muted = !welcomeSound.value
+  element.muted = false
   try {
     await element.play()
   } catch {

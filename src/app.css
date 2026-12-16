@@ -224,6 +224,21 @@
   animation: kalka-star-glow var(--glow-duration, 4.5s) ease-in-out var(--glow-delay, 0s) infinite;
 }
 
+/* The microphone listening: three bars that rise and fall out of step. */
+@keyframes kalka-dictate-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@utility animate-dictate-wave {
+  animation: kalka-dictate-wave 0.9s ease-in-out var(--wave-delay, 0s) infinite;
+}
+
 @utility animate-sky-twinkle {
   animation: kalka-sky-twinkle var(--twinkle-duration, 4s) ease-in-out var(--twinkle-delay, 0s)
     infinite;

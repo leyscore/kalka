@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import { changePreviewSize, maxAgentSteps, reasoningDisplay } from '@/app/ai/chat/preferences'
+import { runTimeLimit } from '@/app/ai/chat/progress/time-limit'
 import { AGENT_STEP_LIMIT_MIN, AGENT_STEP_LIMIT_MAX } from '@/app/ai/chat/step-limit'
 import { openToolAccessSettings } from '@/app/automation/tool-access/settings/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -28,6 +29,11 @@ const previewOptions = computed(() => [
   { value: 'small' as const, label: ai.value.changePreviewSmall },
   { value: 'medium' as const, label: ai.value.changePreviewMedium },
   { value: 'large' as const, label: ai.value.changePreviewLarge }
+])
+const timeLimitOptions = computed(() => [
+  { value: 'off' as const, label: ai.value.runTimeLimitOff },
+  { value: '2m' as const, label: ai.value.runTimeLimitTwo },
+  { value: '10m' as const, label: ai.value.runTimeLimitTen }
 ])
 /** Inside a disclosure that already names it, the section drops its own title. */
 const { untitled = false } = defineProps<{ untitled?: boolean }>()
@@ -55,6 +61,19 @@ const { untitled = false } = defineProps<{ untitled?: boolean }>()
           :label="ai.changePreview"
           :options="previewOptions"
           :ui="{ trigger: 'w-full sm:w-52' }"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="ai.runTimeLimit"
+        :description="ai.runTimeLimitHint"
+        class="max-sm:flex-col max-sm:items-stretch"
+      >
+        <AppSelect
+          v-model="runTimeLimit"
+          :label="ai.runTimeLimit"
+          :options="timeLimitOptions"
+          :ui="{ trigger: 'w-full sm:w-52' }"
+          data-test-id="settings-run-time-limit"
         />
       </SettingsRow>
       <SettingsRow

@@ -19,6 +19,7 @@ import BreakpointsSection from './properties/BreakpointsSection.vue'
 import BehaviourPanel from './properties/component-properties/behaviour/BehaviourPanel.vue'
 import ComponentPropertiesSection from './properties/component-properties/ComponentPropertiesSection.vue'
 import ComponentPropertyListSection from './properties/component-properties/ComponentPropertyListSection.vue'
+import ComponentUsageSection from './properties/component-properties/ComponentUsageSection.vue'
 import ComponentCreateMenu from './properties/component-properties/create/ComponentCreateMenu.vue'
 import InstanceActions from './properties/component-properties/instance-actions/InstanceActions.vue'
 import InstanceUpdateAction from './properties/component-properties/instance-update/InstanceUpdateAction.vue'
@@ -48,6 +49,7 @@ import SelectionActionsControl from './properties/SelectionActionsControl.vue'
 import ShaderSection from './properties/ShaderSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
 import LocalStylesSection from './properties/styles/LocalStylesSection.vue'
+import TweaksSection from './properties/tweaks/TweaksSection.vue'
 import MultiTextSection from './properties/typography/MultiTextSection.vue'
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
@@ -67,6 +69,11 @@ const isComponentType = computed(() => {
 const canAddVariant = computed(
   () => !!node.value && getNodeEditCapability(store.graph, node.value.id).editable
 )
+/** A variant shares its set's usage: it is the same component in another state. */
+function usageComponentId(selected: { id: string; parentId: string | null }): string {
+  const parent = selected.parentId ? store.graph.getNode(selected.parentId) : undefined
+  return parent?.type === 'COMPONENT_SET' ? parent.id : selected.id
+}
 const selectedIcon = computed(() => (node.value ? sceneNodeIcon(node.value) : undefined))
 function openSelectedInstanceReview() {
   const instance = node.value
@@ -86,6 +93,12 @@ const LAYOUT_GUIDE_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INST
 const supportsLayoutGuides = useSceneComputed(() => {
   const nodes = store.getSelectedNodes()
   return nodes.length > 0 && nodes.every((selected) => LAYOUT_GUIDE_TYPES.has(selected.type))
+})
+/** A top-level frame of a page: a screen, which live tweaks restyle as a whole. */
+const isArtboard = computed(() => {
+  const selected = node.value
+  if (selected?.type !== 'FRAME' || !selected.parentId || readIcon(selected)) return false
+  return store.graph.getNode(selected.parentId)?.type === 'CANVAS'
 })
 const { panels } = useI18n()
 /** A file open read-only shows its properties but turns their controls off. */
@@ -203,6 +216,12 @@ const viewOnly = useDocumentViewOnly()
         <ComponentPropertyListSection />
         <SlotAuthoringSection />
         <BehaviourPanel v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'" />
+        <ComponentUsageSection
+          v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'"
+          :component-id="usageComponentId(node)"
+        />
+
+        <TweaksSection v-if="isArtboard && node" :key="node.id" :artboard-id="node.id" />
 
         <!-- Presets size artboards; an icon is a glyph. -->
         <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />

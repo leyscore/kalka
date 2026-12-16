@@ -312,6 +312,7 @@ export function cloneNodeProps(
     comments: structuredClone(src.comments),
     frameReviews: structuredClone(src.frameReviews),
     annotationCategories: structuredClone(src.annotationCategories),
+    projectMemory: src.projectMemory ? structuredClone(src.projectMemory) : null,
     devResources: src.devResources.map((resource) => ({ ...resource })),
     ...copyPrototypeFields(src)
   }

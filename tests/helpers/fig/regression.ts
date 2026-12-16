@@ -64,6 +64,8 @@ function fieldsFingerprint(
     const empty = typeof value === 'object' && value !== null && Object.keys(value).length === 0
     if (key === 'style' && empty && typeof this === 'object' && this !== null && layers.has(this))
       return undefined
+    // Only a document's root holds the project's memory; an unset one stays out for the same reason.
+    if (key === 'projectMemory' && value === null) return undefined
     if (typeof value === 'string' && GENERATED_ID.test(value) && !order.has(value)) {
       if (!outside.has(value)) outside.set(value, `@${outside.size}`)
       return outside.get(value)

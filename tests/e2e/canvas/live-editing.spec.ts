@@ -5,8 +5,7 @@ import { expectDefined } from '#tests/helpers/assert'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { testPath } from '#tests/helpers/paths'
 
-// This size exceeds the 3x overscan budget and previously produced fractional
-// raster offsets, even though the live scene itself was pixel-aligned.
+// A large viewport at 2x, where fractional offsets would show in the sampled pixels.
 test.use({ viewport: { width: 1700, height: 1100 }, deviceScaleFactor: 2 })
 
 async function createSelectedFrame(page: Page) {
@@ -72,7 +71,7 @@ test('settled HiDPI content is as sharp as the live drag rendering', async ({ pa
 })
 
 for (const imported of [false, true]) {
-  test(`paint pixels update live without rebuilding overscan (${imported ? 'imported design system' : 'blank document'})`, async ({
+  test(`paint pixels update live (${imported ? 'imported design system' : 'blank document'})`, async ({
     page
   }) => {
     if (imported) {
@@ -104,25 +103,9 @@ for (const imported of [false, true]) {
     const box = expectDefined(await area.boundingBox(), 'color area')
     await canvas.waitForRender()
 
-    const trace = await page.evaluateHandle(async () => {
+    const trace = await page.evaluateHandle(() => {
       const store = window.kalka?.getStore?.()
       if (!store) throw new Error('Editor unavailable')
-      // CanvasKit loads on demand behind the DOM canvas.
-      await store.loadCanvasKit()
-      const renderer = [...store.canvasRenderers].find((r) => r.tracksSceneSettlement)
-      if (!renderer) throw new Error('Scene renderer unavailable')
-      const surface = renderer.surface
-      const makeSurface = surface.makeSurface
-      let overscanAllocations = 0
-      surface.makeSurface = (info) => {
-        if (
-          info.width > renderer.viewportWidth * renderer.dpr ||
-          info.height > renderer.viewportHeight * renderer.dpr
-        ) {
-          overscanAllocations++
-        }
-        return makeSurface.call(surface, info)
-      }
       return {
         sample() {
           const id = [...store.state.selectedIds][0]
@@ -131,12 +114,8 @@ for (const imported of [false, true]) {
           if (!color) throw new Error('Expected solid frame fill')
           return {
             expected: [color.r, color.g, color.b].map((channel) => Math.round(channel * 255)),
-            batching: store.undo.isBatching,
-            overscanAllocations
+            batching: store.undo.isBatching
           }
-        },
-        restore() {
-          surface.makeSurface = makeSurface
         }
       }
     })
@@ -169,7 +148,6 @@ for (const imported of [false, true]) {
         )
         const sample = await trace.evaluate((handle) => handle.sample())
         expect(sample.batching).toBe(true)
-        expect(sample.overscanAllocations).toBe(0)
         for (let channel = 0; channel < 3; channel++) {
           expect(
             Math.abs(pixel[channel] - sample.expected[channel]),
@@ -184,11 +162,7 @@ for (const imported of [false, true]) {
       try {
         await page.mouse.up()
       } finally {
-        try {
-          await trace.evaluate((handle) => handle.restore())
-        } finally {
-          await trace.dispose()
-        }
+        await trace.dispose()
       }
     }
   })

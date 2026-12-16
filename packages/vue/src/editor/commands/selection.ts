@@ -1,6 +1,6 @@
 import { readIcon, type SceneNode } from '@kalka/scene-graph'
 
-import { withCanvasKit } from '#vue/canvas/surface/offscreen'
+import { withCanvasKit } from '#vue/canvas/offscreen'
 
 import type { ComponentCommandId } from './components'
 import type { EditorCommandMapOptions } from './context'

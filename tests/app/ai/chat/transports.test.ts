@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import { createToolLoopTransport, offeredInToolset } from '@/app/ai/chat/transports'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { createEditorStore } from '@/app/editor/session/create'
 
@@ -94,4 +94,23 @@ test('OpenRouter receives the level as its own reasoning option', async () => {
   } finally {
     store.dispose()
   }
+})
+
+test('an agent with a narrow job is offered only what its toolset allows', () => {
+  const reviewer = {
+    readOnly: true,
+    also: ['add_review_note'],
+    never: ['get_comments']
+  }
+  // Without a toolset, Settings decides.
+  expect(offeredInToolset('render', true, undefined)).toBe(true)
+  expect(offeredInToolset('add_review_note', false, undefined)).toBe(false)
+  // Read-only: tools that change the document are left out, reading tools stay.
+  expect(offeredInToolset('render', true, reviewer)).toBe(false)
+  expect(offeredInToolset('get_screenshot', true, reviewer)).toBe(true)
+  // Named tools are offered even when Settings leaves them off, and `never` wins.
+  expect(offeredInToolset('add_review_note', false, reviewer)).toBe(true)
+  expect(offeredInToolset('get_comments', true, reviewer)).toBe(false)
+  // A tool Settings turned off stays off.
+  expect(offeredInToolset('get_node', false, reviewer)).toBe(false)
 })

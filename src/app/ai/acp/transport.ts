@@ -13,6 +13,7 @@ import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
 import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
@@ -149,13 +150,18 @@ export function promptStream(
       const mapper = createUpdateMapper(String(Date.now()))
       let closed = false
 
-      function finish(reason: 'stop' | 'other' | 'error', errorText?: string) {
+      function finish(reason: 'stop' | 'other' | 'error', errorText?: string, tokens?: number) {
         if (closed) return
         closed = true
         if (errorText) controller.enqueue({ type: 'error', errorText })
         for (const chunk of mapper.close()) controller.enqueue(chunk)
         controller.enqueue({ type: 'finish-step' })
-        controller.enqueue({ type: 'finish', finishReason: reason })
+        controller.enqueue({
+          type: 'finish',
+          finishReason: reason,
+          // Agents that report the turn's usage do so only as it ends.
+          ...(tokens === undefined ? {} : { messageMetadata: runMetadata({ tokens }) })
+        })
         session.onUpdate = null
         controller.close()
       }
@@ -178,7 +184,13 @@ export function promptStream(
           sessionId,
           prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
         })
-        .then((result) => finish(result.stopReason === 'end_turn' ? 'stop' : 'other'))
+        .then((result) =>
+          finish(
+            result.stopReason === 'end_turn' ? 'stop' : 'other',
+            undefined,
+            result.usage ? usageTokens(result.usage) : undefined
+          )
+        )
         .catch((e: unknown) => {
           recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(e) })
           finish('error', describeFailure(e))
@@ -291,10 +303,12 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const images = this.session.readsImages ? imageBlocks(lastUserMessage) : []
     const prompt: ContentBlock[] = [{ type: 'text', text: promptText }, ...images]
 
-    return promptStream(this.session, prompt, abortSignal, (e) => {
-      this.onError?.(e)
-      return formatConnectionError(e, this.agentDef)
-    })
+    return stampRunTimes(
+      promptStream(this.session, prompt, abortSignal, (e) => {
+        this.onError?.(e)
+        return formatConnectionError(e, this.agentDef)
+      })
+    )
   }
 
   async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {
