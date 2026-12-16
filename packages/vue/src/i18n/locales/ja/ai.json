@@ -403,10 +403,13 @@
   "dictationStop": "音声入力を停止",
   "dictationListening": "聞き取り中… 離すかクリックで停止",
   "dictationTranscribing": "文字起こし中…",
-  "dictationUnavailable": "音声入力には Chrome、Edge、Safari、または 設定 › AI の OpenAI 接続が必要です。",
+  "dictationUnavailable": "ここで音声入力するには OpenAI を接続してください。話した内容をテキストにします。",
   "dictationDenied": "Kalka はマイクを使用できません。システムまたはブラウザーの設定で許可してください。",
-  "dictationNoSpeech": "音声が聞き取れませんでした。マイクに近づいてもう一度お試しください。",
-  "dictationFailed": "音声入力に失敗しました。もう一度お試しください。",
+  "dictationNoSpeech": "音声が聞き取れませんでした。マイクに少し近づいて話してください。",
+  "dictationFailed": "音声入力が途中で止まりました。",
+  "dictationRetry": "もう一度",
+  "dictationOpenSettings": "OpenAI を接続",
+  "dictationDismiss": "閉じる",
   "dictationOnDevice": "このデバイスで文字起こし",
   "dictationWithProvider": "OpenAI で文字起こし"
 }

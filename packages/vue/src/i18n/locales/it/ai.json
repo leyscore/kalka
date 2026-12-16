@@ -403,10 +403,13 @@
   "dictationStop": "Interrompi dettatura",
   "dictationListening": "In ascolto… rilascia o fai clic per fermare",
   "dictationTranscribing": "Trascrizione…",
-  "dictationUnavailable": "La dettatura richiede Chrome, Edge o Safari, oppure una connessione OpenAI in Impostazioni › IA.",
+  "dictationUnavailable": "Per dettare qui, collega OpenAI. Trasforma in testo ciò che dici.",
   "dictationDenied": "Kalka non può usare il microfono. Consentilo nelle impostazioni di sistema o del browser.",
-  "dictationNoSpeech": "Nessuna voce rilevata. Riprova più vicino al microfono.",
-  "dictationFailed": "Dettatura non riuscita. Riprova.",
+  "dictationNoSpeech": "Nessuna voce rilevata. Parla un po’ più vicino al microfono.",
+  "dictationFailed": "La dettatura si è interrotta prima della fine.",
+  "dictationRetry": "Riprova",
+  "dictationOpenSettings": "Collega OpenAI",
+  "dictationDismiss": "Chiudi",
   "dictationOnDevice": "Trascritto su questo dispositivo",
   "dictationWithProvider": "Trascritto da OpenAI"
 }

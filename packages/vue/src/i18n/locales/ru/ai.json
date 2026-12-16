@@ -403,10 +403,13 @@
   "dictationStop": "Остановить диктовку",
   "dictationListening": "Слушаю… отпустите или нажмите, чтобы остановить",
   "dictationTranscribing": "Распознавание…",
-  "dictationUnavailable": "Для диктовки нужен Chrome, Edge или Safari либо подключение OpenAI в Настройки › ИИ.",
+  "dictationUnavailable": "Чтобы диктовать здесь, подключите OpenAI. Он превращает речь в текст.",
   "dictationDenied": "Kalka не может использовать микрофон. Разрешите это в настройках системы или браузера.",
-  "dictationNoSpeech": "Речь не услышана. Попробуйте ближе к микрофону.",
-  "dictationFailed": "Не удалось продиктовать. Попробуйте ещё раз.",
+  "dictationNoSpeech": "Речь не услышана. Говорите чуть ближе к микрофону.",
+  "dictationFailed": "Диктовка прервалась раньше времени.",
+  "dictationRetry": "Ещё раз",
+  "dictationOpenSettings": "Подключить OpenAI",
+  "dictationDismiss": "Закрыть",
   "dictationOnDevice": "Распознано на этом устройстве",
   "dictationWithProvider": "Распознано OpenAI"
 }

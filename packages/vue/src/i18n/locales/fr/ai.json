@@ -403,10 +403,13 @@
   "dictationStop": "Arrêter la dictée",
   "dictationListening": "J’écoute… relâchez ou cliquez pour arrêter",
   "dictationTranscribing": "Transcription…",
-  "dictationUnavailable": "La dictée a besoin de Chrome, Edge ou Safari, ou d’une connexion OpenAI dans Réglages › IA.",
+  "dictationUnavailable": "Pour dicter ici, connectez OpenAI. Il transforme ce que vous dites en texte.",
   "dictationDenied": "Kalka n’a pas accès au micro. Autorisez-le dans les réglages du système ou du navigateur.",
-  "dictationNoSpeech": "Aucune parole entendue. Réessayez plus près du micro.",
-  "dictationFailed": "La dictée a échoué. Réessayez.",
+  "dictationNoSpeech": "Aucune voix entendue. Parlez un peu plus près du micro.",
+  "dictationFailed": "La dictée s’est arrêtée avant la fin.",
+  "dictationRetry": "Réessayer",
+  "dictationOpenSettings": "Connecter OpenAI",
+  "dictationDismiss": "Fermer",
   "dictationOnDevice": "Transcrit sur cet appareil",
   "dictationWithProvider": "Transcrit par OpenAI"
 }

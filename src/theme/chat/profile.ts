@@ -11,7 +11,7 @@ export const chatProfileTheme = tv({
     triggerTile:
       'grid size-5 shrink-0 place-items-center rounded-md border border-hairline bg-hover',
     triggerCreature: 'size-3',
-    triggerName: 'min-w-0 truncate text-[11px] font-medium text-surface',
+    triggerName: 'hidden min-w-0 truncate text-[11px] font-medium text-surface @[7.5rem]:inline',
     triggerMeta: 'hidden min-w-0 truncate text-[10px] text-muted @[18rem]:inline',
     triggerValue: 'min-w-0 truncate',
     triggerChevron: 'size-2.5 shrink-0',

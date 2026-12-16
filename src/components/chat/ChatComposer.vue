@@ -2,10 +2,11 @@
 import { useTextareaAutosize } from '@vueuse/core'
 import type { ChatStatus } from 'ai'
 import { TooltipProvider } from 'reka-ui'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import type { DictationFailure } from '@/app/ai/dictation/types'
 import { useDictation } from '@/app/ai/dictation/use'
 import {
   matchSuggestions,
@@ -14,6 +15,7 @@ import {
   type SuggestionQuery
 } from '@/app/document/instructions/invoke'
 import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { chatComposerTheme } from '@/theme/chat/composer'
@@ -38,7 +40,6 @@ const emit = defineEmits<{
   /** A slash or an at sign was just typed: the catalog is about to be shown. */
   suggest: []
   /** Something went wrong that the field cannot show itself, such as a refused microphone. */
-  error: [message: string]
 }>()
 const { ai, locale } = useI18n()
 const textarea = ref<HTMLTextAreaElement>()
@@ -156,16 +157,31 @@ const dictation = useDictation({
   onEnd: (text) => placeDictation(text, true),
   onError: (failure) => {
     placeDictation('', false)
-    const messages = {
-      unavailable: ai.value.dictationUnavailable,
-      denied: ai.value.dictationDenied,
-      'no-speech': ai.value.dictationNoSpeech,
-      failed: ai.value.dictationFailed
-    }
-    emit('error', messages[failure])
+    dictationProblem.value = failure
   }
 })
-const canDictate = computed(() => dictation.available.value && !isStreaming.value)
+/**
+ * Why dictation stopped, shown in the field itself with what to do about it, rather than as a
+ * notice somewhere else on screen. It goes once dictation starts again, or the person types.
+ */
+const dictationProblem = ref<DictationFailure | 'unavailable' | null>(null)
+const dictationProblemText = computed(() => {
+  switch (dictationProblem.value) {
+    case 'unavailable':
+      return ai.value.dictationUnavailable
+    case 'denied':
+      return ai.value.dictationDenied
+    case 'no-speech':
+      return ai.value.dictationNoSpeech
+    case 'failed':
+      return ai.value.dictationFailed
+    default:
+      return null
+  }
+})
+watch(input, () => (dictationProblem.value = null))
+// Without a way to dictate, the microphone still answers a click, with what would make it work.
+const canDictate = computed(() => !isStreaming.value)
 const dictationLabel = computed(() =>
   dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate}. ${ai.value.dictateHint}`
 )
@@ -181,6 +197,7 @@ function startDictation(): void {
   const end = element?.selectionEnd ?? caret
   dictationBase = { before: input.value.slice(0, caret), after: input.value.slice(end) }
   pending.value = null
+  dictationProblem.value = null
   void dictation.start()
 }
 function toggleDictation(): void {
@@ -263,7 +280,46 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
           </li>
         </ul>
         <InputGroup :disabled="isStreaming">
-          <template v-if="$slots.about" #header><slot name="about" /></template>
+          <template v-if="$slots.about || dictationProblemText" #header>
+            <slot name="about" />
+            <div
+              v-if="dictationProblemText"
+              :class="ui.dictateProblem()"
+              role="alert"
+              data-test-id="chat-dictation-problem"
+            >
+              <icon-hugeicons-mic-off-01 :class="ui.dictateProblemIcon()" aria-hidden="true" />
+              <span :class="ui.dictateProblemText()">{{ dictationProblemText }}</span>
+              <AppButton
+                v-if="dictationProblem === 'unavailable'"
+                size="xs"
+                variant="soft"
+                :class="ui.dictateProblemAction()"
+                data-test-id="chat-dictation-settings"
+                @click="emit('settings')"
+              >
+                {{ ai.dictationOpenSettings }}
+              </AppButton>
+              <AppButton
+                v-else
+                size="xs"
+                variant="soft"
+                :class="ui.dictateProblemAction()"
+                data-test-id="chat-dictation-retry"
+                @click="startDictation"
+              >
+                {{ ai.dictationRetry }}
+              </AppButton>
+              <IconButton
+                :label="ai.dictationDismiss"
+                :class="ui.dictateProblemClose()"
+                data-test-id="chat-dictation-dismiss"
+                @click="dictationProblem = null"
+              >
+                <icon-hugeicons-cancel-01 aria-hidden="true" />
+              </IconButton>
+            </div>
+          </template>
           <template v-if="$slots.attachment" #attachment><slot name="attachment" /></template>
 
           <textarea

@@ -21,6 +21,13 @@ export const chatComposerTheme = tv({
     // The microphone: a quiet icon until it listens, then a small live wave in the accent.
     dictate:
       'data-[state=listening]:bg-accent/15 data-[state=listening]:text-primary data-[state=starting]:text-primary data-[state=transcribing]:animate-pulse data-[state=transcribing]:text-primary',
+    // Why dictation stopped: the reason on one line, what to do under it, and a close in the corner.
+    dictateProblem:
+      'grid w-full min-w-0 basis-full grid-cols-[auto_1fr_auto] items-start gap-x-2 gap-y-1.5 rounded-lg bg-group py-1.5 ps-2.5 pe-1 text-[11px] leading-snug text-muted',
+    dictateProblemIcon: 'mt-px size-3.5 shrink-0 text-warning-text',
+    dictateProblemText: 'min-w-0 self-center text-surface',
+    dictateProblemAction: 'col-start-2 justify-self-start',
+    dictateProblemClose: 'col-start-3 row-start-1 -my-0.5',
     dictateWave: 'flex h-3.5 items-center gap-[2px]',
     dictateBar:
       'h-full w-[2px] origin-center rounded-full bg-current motion-safe:animate-dictate-wave [&:nth-child(2)]:[--wave-delay:-0.3s] [&:nth-child(3)]:[--wave-delay:-0.6s]',

@@ -458,11 +458,13 @@ export const aiMessageDefaults = {
   dictationStop: 'Stop dictation',
   dictationListening: 'Listening… release or click to stop',
   dictationTranscribing: 'Transcribing…',
-  dictationUnavailable:
-    'Dictation needs Chrome, Edge or Safari, or an OpenAI connection in Settings › AI.',
+  dictationUnavailable: 'To dictate here, connect OpenAI. It turns what you say into text.',
   dictationDenied: 'Kalka can’t use the microphone. Allow it in your system or browser settings.',
-  dictationNoSpeech: 'No speech heard. Try again closer to the microphone.',
-  dictationFailed: 'Dictation failed. Try again.',
+  dictationNoSpeech: 'No speech heard. Speak a little closer to the microphone.',
+  dictationFailed: 'Dictation stopped before it could finish.',
+  dictationRetry: 'Try again',
+  dictationOpenSettings: 'Connect OpenAI',
+  dictationDismiss: 'Dismiss',
   dictationOnDevice: 'Transcribed on this device',
   dictationWithProvider: 'Transcribed by OpenAI'
 } as const

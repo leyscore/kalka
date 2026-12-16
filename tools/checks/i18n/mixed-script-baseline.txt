@@ -75,6 +75,7 @@ ja:ai.customModelID
 ja:ai.designModelNeedsKey
 ja:ai.dictateHint
 ja:ai.dictationDenied
+ja:ai.dictationOpenSettings
 ja:ai.dictationUnavailable
 ja:ai.dictationWithProvider
 ja:ai.getProviderAPIKey
@@ -437,6 +438,7 @@ zh-cn:ai.connectionTestNetworkFailed
 zh-cn:ai.customModelID
 zh-cn:ai.designModelNeedsKey
 zh-cn:ai.dictationDenied
+zh-cn:ai.dictationOpenSettings
 zh-cn:ai.dictationUnavailable
 zh-cn:ai.dictationWithProvider
 zh-cn:ai.getProviderAPIKey

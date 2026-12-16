@@ -403,10 +403,13 @@
   "dictationStop": "停止听写",
   "dictationListening": "正在聆听… 松开或点击即可停止",
   "dictationTranscribing": "正在转写…",
-  "dictationUnavailable": "听写需要 Chrome、Edge 或 Safari，或在 设置 › AI 中连接 OpenAI。",
+  "dictationUnavailable": "要在这里听写，请连接 OpenAI。它会把你说的话转成文字。",
   "dictationDenied": "Kalka 无法使用麦克风。请在系统或浏览器设置中允许。",
-  "dictationNoSpeech": "没有听到语音。请靠近麦克风再试一次。",
-  "dictationFailed": "听写失败。请重试。",
+  "dictationNoSpeech": "没有听到声音。请靠近麦克风一些再说。",
+  "dictationFailed": "听写在完成前停止了。",
+  "dictationRetry": "重试",
+  "dictationOpenSettings": "连接 OpenAI",
+  "dictationDismiss": "关闭",
   "dictationOnDevice": "在此设备上转写",
   "dictationWithProvider": "由 OpenAI 转写"
 }
