@@ -183,7 +183,6 @@ export function useAppMenu() {
     'keep-tool-selected': 'keepToolSelected',
     'rename-duplicated-layers': 'renameDuplicatedLayers',
     'nudge-amount': 'nudgeAmount',
-    profiler: 'profiler',
     'toggle-ui': 'toggleUI',
     'reset-panel-widths': 'resetPanelWidths',
     'toggle-preview': 'togglePreview',
@@ -306,8 +305,7 @@ export function useAppMenu() {
     return appMenuChecked(item.id, {
       state: store.state,
       theme: theme.value,
-      designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas,
-      profilerVisible: store.renderer?.profiler.hudVisible ?? false
+      designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas
     })
   }
 
@@ -320,8 +318,6 @@ export function useAppMenu() {
           const handle = store.getSourceIdentity().handle
           if (value && handle) void requestWriteAccess(handle)
         }
-      case 'profiler':
-        return () => store.toggleProfiler()
       case 'view-rulers':
         return (value: boolean) => {
           if (store.state.showRulers !== value) itemAction(item)?.()

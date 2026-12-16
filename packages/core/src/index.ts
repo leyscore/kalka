@@ -141,16 +141,6 @@ export type {
 } from './rpc'
 export { SkiaRenderer, type RenderOverlays } from './canvas'
 export { LabelCache, type CachedSection, type CachedComponent } from './canvas/labels/cache'
-export {
-  RenderProfiler,
-  FrameStats,
-  GPUTimer,
-  DrawCallCounter,
-  PhaseTimer,
-  CaptureStack,
-  toSpeedscopeJSON
-} from './profiler'
-export type { FrameCapture, NodeProfile } from './profiler'
 export { computeLayout, computeAllLayouts, setTextMeasurer } from './layout'
 export type { TextMeasurer } from './layout'
 export { getCanvasKit, type CanvasKitOptions } from './canvaskit'

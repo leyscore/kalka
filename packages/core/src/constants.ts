@@ -158,10 +158,6 @@ export const AI_DONE_COLOR = { r: 0.16, g: 0.73, b: 0.36 }
 export const AI_PULSE_PERIOD_MS = 1500
 export const AI_DONE_DURATION_MS = 800
 
-export const TEXT_SELECTION_COLOR = { r: 0.184, g: 0.357, b: 0.918, a: 0.3 }
-export const TEXT_CARET_COLOR = BLACK
-export const TEXT_CARET_WIDTH = 1
-
 export type ACPAgentID = 'claude-code' | 'codex' | 'gemini-cli'
 
 export interface ACPAgentDef {

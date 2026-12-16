@@ -1,6 +1,5 @@
 import { createDefaultEditorState, type EditorState } from '@kalka/core/editor'
 import type { DocumentColorSpace } from '@kalka/scene-graph'
-import type { PresentationColorSpace } from '@kalka/vue'
 
 import type { EditorPreparation } from '@/app/editor/preparation/types'
 import { storedDefaultProperties } from '@/app/editor/selection/default-properties'
@@ -34,7 +33,6 @@ export function createInitialAppEditorState(pageId: string): AppEditorState {
     renameNodeId: null,
     numberFieldFocused: false,
     preparation: null,
-    canvasPresentation: null,
     documentColorSpace: 'srgb'
   }
 }
@@ -59,8 +57,6 @@ export type AppEditorState = EditorState & {
   renameNodeId: string | null
   numberFieldFocused: boolean
   preparation: EditorPreparation | null
-  /** Color space the canvas is presenting, reported by the surface. */
-  canvasPresentation: PresentationColorSpace | null
   /** Mirror of the document's color space, kept reactive for UI. */
   documentColorSpace: DocumentColorSpace
 }

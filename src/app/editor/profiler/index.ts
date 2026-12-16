@@ -1,6 +1,4 @@
-import type { Editor } from '@kalka/core/editor'
-
-export function createProfilerActions(editor: Editor) {
+export function createProfilerActions() {
   function activeCanvas() {
     return (
       document.querySelector<HTMLCanvasElement>(
@@ -27,13 +25,5 @@ export function createProfilerActions(editor: Editor) {
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
   }
 
-  function toggleProfiler() {
-    const visible = !(editor.renderer?.profiler.hudVisible ?? false)
-    for (const renderer of editor.canvasRenderers) {
-      renderer.profiler.setVisible(visible)
-    }
-    editor.requestRepaint()
-  }
-
-  return { viewportScreenCenter, viewportCanvasCenter, toggleProfiler }
+  return { viewportScreenCenter, viewportCanvasCenter }
 }

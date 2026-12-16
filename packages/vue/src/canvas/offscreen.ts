@@ -45,7 +45,7 @@ export function createOffscreenCanvasKit(
     const ck = await getCanvasKit()
     const surface = disposed ? null : ck.MakeSurface(1, 1)
     if (!surface) return null
-    const created = new Renderer(ck, surface, null)
+    const created = new Renderer(ck, surface)
     renderer = created
     editor.setCanvasKit(ck, created)
     await created.loadFonts()

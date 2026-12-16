@@ -1,21 +1,6 @@
 # Renderer lifecycle and ownership
 
-> Kalka draws the canvas with the DOM. CanvasKit now renders raster exports, thumbnails and boolean geometry, not the canvas on screen; this page documents that renderer.
-
-The CanvasKit renderer keeps hot drawing loops direct, but its retained and tiled paths follow explicit lifecycle contracts. Preserve these contracts when changing renderer structure or cache policy.
-
-## Navigation and settlement
-
-The default renderer presents a committed retained backing while navigation is active. It must not rebuild that backing during pan, zoom, momentum, or settling, because reconstruction can collide with direction reversals and block input delivery. Once navigation becomes idle, it builds exact content incrementally and atomically replaces the committed backing.
-
-The tiled renderer is opt-in. It also presents retained fallback pixels while navigation is active and defers tile rasterization and presentation until idle. Visible exact coverage is the settlement boundary; overscan remains background work.
-
-Generation rules:
-
-- Navigation generations cancel obsolete queued tile work.
-- Content generations invalidate affected pictures and tiles.
-- Page, scene, position-preview, and font versions all participate in retained-cache validity.
-- A stale build or raster result must be deleted rather than installed.
+Kalka draws the canvas with the DOM. The CanvasKit renderer (`SkiaRenderer`) has no screen: it renders raster exports, thumbnails, previews and boolean geometry on a surface it is given, and loads only when a feature needs it. This page documents its resource ownership.
 
 ## CanvasKit ownership
 
@@ -23,26 +8,19 @@ CanvasKit objects are native/WASM resources and are not reclaimed reliably by Ja
 
 | Resource | Created by | Owner after success | Released by |
 | --- | --- | --- | --- |
-| Scene picture | Scene recorder | Renderer scene-picture state | Replacement, invalidation, renderer destruction |
-| Retained backing image | Completed backing build | Retained backing state | Replacement, invalidation, renderer destruction |
-| Retained build surface | Backing builder | Retained build state | Commit, cancellation, invalidation, renderer destruction |
+| Node picture | Shape recorder | Node picture cache | Node invalidation, font generation change, renderer destruction |
 | Subtree picture | Subtree recorder | Subtree picture cache | Scope change, node invalidation, renderer destruction |
-| Chunk picture | Chunk recorder | `RenderChunkPictureCache` | Chunk invalidation or cache clear |
-| Tile image | `renderTile()` | Caller until installation, then `TileImageCache` | Stale-result discard, replacement, eviction, cache clear |
-| Tile surface | `TileSurfacePool` | Surface pool | Pool clear |
-| Effect raster image | Effect rasterizer | Effect raster cache | Node invalidation, eviction, cache clear |
 | CanvasKit path arrays | Geometry builder | Owning geometry cache | Node invalidation or renderer destruction |
+| Image filters and mask filters | Effect builders | Filter caches | Renderer destruction |
+| Surface | Caller | Renderer | `replaceSurface()` or renderer destruction |
 
-Do not introduce generic disposal wrappers into per-node or per-tile hot loops. Prefer narrow domain operations with obvious transfer points, and use `try/finally` around recorder, surface, paint-effect, and transform lifetimes.
+Do not introduce generic disposal wrappers into per-node hot loops. Prefer narrow domain operations with obvious transfer points, and use `try/finally` around recorder, surface, paint-effect, and transform lifetimes.
 
 ## Performance-preserving refactors
 
-Safe structural refactors may split modules, name state records, extract telemetry, and document transitions. They must not change:
+Safe structural refactors may split modules, name state records, and document transitions. They must not change:
 
-- Frame budgets, cache limits, tile size, quantized levels, or overscan policy.
-- Visible-before-overscan priority.
 - Direct CanvasKit calls and preallocated temporary buffers in hot loops.
 - Atomic isolation for masks, opacity, blend modes, and blur scopes.
-- Exact settlement acknowledgement.
 
-Validate structural changes with the `gold-preview.fig` reversal and mutation-plus-reversal benchmarks, focused renderer tests, and committed canvas snapshots. Compare production builds rather than relying on synchronous microbenchmarks.
+Validate structural changes with focused renderer tests and the raster export snapshots.

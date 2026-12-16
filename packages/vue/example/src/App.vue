@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 import { createEditor, type Tool } from '@kalka/core/editor'
 import {
   KalkaProvider,
-  CanvasRoot,
-  CanvasSurface,
+  domSceneVectorElement,
+  useDomScene,
   LayerTree,
   ToolbarRoot,
   ToolbarItem,
@@ -11,6 +13,9 @@ import {
 } from '@kalka/vue'
 
 const editor = createEditor()
+const scene = ref<HTMLElement | null>(null)
+// The browser lays out and paints the page as real DOM inside `scene`.
+useDomScene(scene, editor, { vectorElement: domSceneVectorElement(editor) })
 const pages = () => editor.graph.getPages()
 const currentPageId = () => editor.state.currentPageId
 
@@ -69,9 +74,7 @@ const TOOL_LIST: Tool[] = [
           </LayerTree>
         </div>
 
-        <CanvasRoot>
-          <CanvasSurface class="canvas-area" style="width: 100%; height: 100%; display: block" />
-        </CanvasRoot>
+        <div ref="scene" class="canvas-area" style="position: relative; overflow: hidden" />
 
         <div class="panel right">
           <NodeProperties v-slot="{ node, update }">

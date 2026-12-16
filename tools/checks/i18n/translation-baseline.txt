@@ -181,7 +181,6 @@ es:prototype.smartAnimate
 es:prototype.url
 es:prototype.variable
 es:prototype.vertical
-es:rendering.experimental
 es:settings.general
 es:settings.mcp
 es:shortcuts.categoryZoom
