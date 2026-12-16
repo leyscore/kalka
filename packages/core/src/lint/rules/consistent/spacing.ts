@@ -14,7 +14,7 @@ export default defineRule({
     if (node.layoutMode === 'NONE') return
     const config = context.getConfig() as { base?: number } | undefined
     const base = config?.base ?? 4
-    const system = context.variables.numbers.spacing
+    const system = context.variables.numbers?.spacing ?? []
     const valid = (value: number) => SPACING_SCALE.includes(value) || isMultipleOf(value, base)
     const values = [
       ['itemSpacing', node.itemSpacing],

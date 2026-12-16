@@ -13,7 +13,7 @@ export default defineRule({
   },
   match: ['TEXT'],
   check(node, context) {
-    const system = context.variables.numbers.fontSize
+    const system = context.variables.numbers?.fontSize ?? []
     if (system.length === 0 || node.boundVariables.fontSize || node.fontSize <= 0) return
     const fontSize = node.fontSize
     const match = systemMatch(fontSize, system)

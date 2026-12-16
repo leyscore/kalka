@@ -5,7 +5,8 @@ import { componentSignature } from '#core/design-system/components'
 import type { LintFix, LintVariables, SystemComponent, SystemNumber } from './types'
 import { nearestValue } from './utils'
 
-type NumberKind = keyof LintVariables['numbers']
+type SystemNumbers = NonNullable<LintVariables['numbers']>
+type NumberKind = keyof SystemNumbers
 
 const SCOPE_KINDS: ReadonlyArray<readonly [string, NumberKind]> = [
   ['GAP', 'spacing'],
@@ -29,7 +30,7 @@ function numberKinds(variable: Variable): NumberKind[] {
   return NAME_KINDS.filter(([pattern]) => pattern.test(variable.name)).map(([, kind]) => kind)
 }
 
-export function describeSystemNumbers(graph: SceneGraph): LintVariables['numbers'] {
+export function describeSystemNumbers(graph: SceneGraph): SystemNumbers {
   const numbers: Record<NumberKind, SystemNumber[]> = { spacing: [], radius: [], fontSize: [] }
   for (const variable of graph.variables.values()) {
     if (variable.type !== 'FLOAT') continue

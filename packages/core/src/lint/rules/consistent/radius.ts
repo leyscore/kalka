@@ -17,7 +17,7 @@ export default defineRule({
     const radius = node.cornerRadius
     if (radius <= 0) return
     const pill = radius >= Math.min(node.width, node.height) / 2
-    const system = context.variables.numbers.radius
+    const system = context.variables.numbers?.radius ?? []
     if (system.length > 0) {
       if (node.boundVariables.cornerRadius) return
       // A pill matches the system's full radius whatever number draws it.

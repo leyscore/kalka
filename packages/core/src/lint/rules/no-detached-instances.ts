@@ -28,7 +28,7 @@ export default defineRule({
   check(node, context) {
     if (node.componentId || inComponentTree(node)) return
     const component = node.signature
-      ? context.variables.components.find((entry) => entry.signature === node.signature)
+      ? context.variables.components?.find((entry) => entry.signature === node.signature)
       : undefined
     if (component) {
       context.report({

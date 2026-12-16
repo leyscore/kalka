@@ -177,11 +177,12 @@ export interface LintVariables {
   colorsByHex: ReadonlyMap<string, { id: string; name: string }>
   /**
    * The system's number variables by what they are for, from their scopes or, without scopes,
-   * their names. Empty lists mean the document has no system for that kind of value.
+   * their names. Empty or missing lists mean the document has no system for that kind of value;
+   * contexts built by hand, as rule tests do, may leave them out.
    */
-  numbers: Readonly<Record<'spacing' | 'radius' | 'fontSize', readonly SystemNumber[]>>
+  numbers?: Readonly<Record<'spacing' | 'radius' | 'fontSize', readonly SystemNumber[]>>
   /** Local components, when a rule that finds detached copies is on. */
-  components: readonly SystemComponent[]
+  components?: readonly SystemComponent[]
 }
 
 export interface RuleContext {

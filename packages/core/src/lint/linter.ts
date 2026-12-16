@@ -81,7 +81,7 @@ export class Linter {
   capture(graph: SceneGraph, tree: LintTree, id: string, parent?: LintNode) {
     const raw = graph.getNode(id)
     if (!raw) return
-    const fresh = this.toLintNode(graph, raw, tree.variables.components.length > 0)
+    const fresh = this.toLintNode(graph, raw, (tree.variables.components?.length ?? 0) > 0)
     fresh.parent = parent
     // Layers inside keep pointing at their parent's object, so it is updated in place.
     const existing = tree.nodes.get(id)
@@ -329,7 +329,11 @@ export class PageLint {
       const node = this.tree.nodes.get(id)
       if (!raw || !node) continue
       Object.assign(node, {
-        ...this.linter.toLintNode(this.graph, raw, this.tree.variables.components.length > 0),
+        ...this.linter.toLintNode(
+          this.graph,
+          raw,
+          (this.tree.variables.components?.length ?? 0) > 0
+        ),
         parent: node.parent
       })
       if (!this.insideInstance(node)) this.setFound(id, this.linter.lintNode(this.tree, node))
