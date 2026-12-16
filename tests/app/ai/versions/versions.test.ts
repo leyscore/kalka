@@ -176,13 +176,17 @@ test('keeping a version sets the others and the old screen aside, and Undo bring
   expect(projectMemoryOf(store.graph).decisions).toHaveLength(1)
 })
 
-test('keeping every version settles the set where it is', () => {
+test('keeping every version settles the set where it is, and Undo brings the choice back', () => {
   const frames = createVersionFrames(store, page(), plans(2))
   const set = versionSet(frames, null)
-  keepAllVersions(store, set, labels)
+  expect(keepAllVersions(store, set, labels)).toBe(true)
   expect(findVersionSet(store, set.id)?.status).toBe('decided')
   expect(frames.every((frame) => store.graph.getNode(frame.id)?.parentId === page())).toBe(true)
   expect(projectMemoryOf(store.graph).decisions.at(-1)?.nodeIds).toEqual(
     frames.map((frame) => frame.id)
   )
+
+  store.undoAction()
+  expect(findVersionSet(store, set.id)?.status).toBe('ready')
+  expect(projectMemoryOf(store.graph).decisions).toHaveLength(0)
 })

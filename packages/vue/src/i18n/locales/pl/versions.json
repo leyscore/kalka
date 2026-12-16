@@ -20,6 +20,7 @@
   "stateLongText": "Długi tekst",
   "writing": "Piszę wersje: {count}…",
   "writingStates": "Piszę stany…",
+  "choose": "Wybierz jedną",
   "keep": "Zostaw {letter}",
   "keepFull": "Zostaw {name} i odłóż pozostałe",
   "keepAll": "Zostaw wszystkie",
@@ -32,13 +33,10 @@
   "dismiss": "Zamknij",
   "kept": "Zostawiono {name}. Pozostałe są na stronie „{page}”.",
   "keptAll": "Zostawiono wszystkie wersje.",
-  "statesDone": "Napisane stany: {count}.",
   "undo": "Cofnij",
   "discardedPage": "Odłożone wersje",
   "decisionTitle": "Wersje „{request}”",
   "decisionOriginal": "{name} (poprzedni ekran)",
   "decisionKeptAll": "Zostawiono wszystkie wersje do dalszej pracy.",
-  "handedBack": "Zrób też {names}",
-  "needsScreen": "Zaznacz ekran lub warstwę w nim, aby utworzyć jego stany.",
-  "busy": "Poczekaj, aż agent skończy, zanim zrobisz wersje."
+  "handedBack": "Dalej: {names}"
 }

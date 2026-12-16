@@ -97,11 +97,11 @@ export function keepVersion(
   return true
 }
 
-/** Keeps every version: the set is settled where it is, and the journal says so. */
-export function keepAllVersions(store: EditorStore, set: VersionSet, labels: KeepLabels): void {
+/** Keeps every version: the set is settled where it is, and the journal says so. One undo step. */
+export function keepAllVersions(store: EditorStore, set: VersionSet, labels: KeepLabels): boolean {
   const frames = liveFrames(store, set)
-  if (frames.length === 0) return
-  recordDecision(store, {
+  if (frames.length === 0) return false
+  let decision: ProjectDecision | null = recordDecision(store, {
     title: labels.decisionTitle(set.request),
     chosen: frames.map((frame) => frame.label).join(', '),
     why: labels.keptAll,
@@ -109,4 +109,16 @@ export function keepAllVersions(store: EditorStore, set: VersionSet, labels: Kee
     source: 'versions'
   })
   updateVersionSet(store, set.id, { status: 'decided' })
+  store.pushUndoStep({
+    label: 'Keep all versions',
+    forward: () => {
+      updateVersionSet(store, set.id, { status: 'decided' })
+      if (decision) restoreDecision(store, decision)
+    },
+    inverse: () => {
+      updateVersionSet(store, set.id, { status: 'ready' })
+      if (decision) decision = removeDecision(store, decision.id) ?? decision
+    }
+  })
+  return true
 }

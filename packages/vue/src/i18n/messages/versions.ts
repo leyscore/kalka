@@ -24,6 +24,7 @@ export const versionsMessageDefaults = {
   stateLongText: 'Long text',
   writing: params('Writing {count} versions…'),
   writingStates: 'Writing the states…',
+  choose: 'Pick one',
   keep: params('Keep {letter}'),
   keepFull: params('Keep {name} and set the others aside'),
   keepAll: 'Keep all',
@@ -36,15 +37,12 @@ export const versionsMessageDefaults = {
   dismiss: 'Close',
   kept: params('{name} kept. The others are on the page “{page}”.'),
   keptAll: 'Every version kept.',
-  statesDone: params('{count} states written.'),
   undo: 'Undo',
   discardedPage: 'Set-aside versions',
   decisionTitle: params('Versions of “{request}”'),
   decisionOriginal: params('{name} (the screen before)'),
   decisionKeptAll: 'Kept every version, to work on them further.',
-  handedBack: params('Also make {names}'),
-  needsScreen: 'Select a screen, or a layer in one, to make its states.',
-  busy: 'Wait for the agent to finish before making versions.'
+  handedBack: params('Next: {names}')
 } as const
 
 export const versionsMessages = i18n('versions', versionsMessageDefaults)

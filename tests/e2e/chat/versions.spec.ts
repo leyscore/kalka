@@ -96,6 +96,9 @@ test('three versions are written side by side and one is kept in a click', async
   })
   expect(pages).toContainEqual(['Set-aside versions', 2])
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  const done = page.locator('[data-slot="version-done"]')
+  await expect(done).toContainText('Version B (Bold) kept')
+  await done.locator('[data-slot="version-undo"]').click()
+  await expect(done).toBeHidden()
   await expect(bar).toBeVisible()
 })

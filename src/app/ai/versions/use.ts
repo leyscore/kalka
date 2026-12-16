@@ -4,11 +4,10 @@ import { useVersionsMessages } from '@kalka/vue'
 
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import type { EditorStore } from '@/app/editor/active-store'
-import { toast } from '@/app/shell/ui'
 
 import { queuedVersionJob, takeVersionJob, versionCount } from './requests'
 import { startMix, startStates, startVersions, type VersionNames } from './start'
-import { SCREEN_STATES, type ScreenState, type VersionLook } from './themes'
+import type { ScreenState, VersionLook } from './themes'
 
 const LOOK_KEYS = {
   classic: 'lookClassic',
@@ -58,26 +57,17 @@ export function useVersionRequests(options: {
   }
 
   async function runJob(store: EditorStore): Promise<void> {
-    if (!options.ready()) {
-      toast.info(t.value.busy)
-      takeVersionJob(store)
-      return
-    }
     const job = takeVersionJob(store)
-    if (job?.kind === 'states') {
-      if (await startStates(store, job.screenId, start)) {
-        toast.info(t.value.statesDone({ count: SCREEN_STATES.length }))
-      } else toast.info(t.value.needsScreen)
-    } else if (job?.kind === 'mix') {
-      await startMix(store, job.setId, job.frameIds, job.wish, start)
-    }
+    if (job?.kind === 'states') await startStates(store, job.screenId, start)
+    else if (job?.kind === 'mix') await startMix(store, job.setId, job.frameIds, job.wish, start)
   }
 
   watch(
-    queuedVersionJob(),
-    (job) => {
-      // A job waits for its own document's chat, which may open later.
-      if (job && job.store === options.getStore()) void runJob(job.store)
+    [queuedVersionJob(), options.ready],
+    ([job, ready]) => {
+      // A job waits for its own document's chat, which may open later, and for the agent to be
+      // free, so nothing asked is lost and nothing interrupts a reply.
+      if (job && ready && job.store === options.getStore()) void runJob(job.store)
     },
     { immediate: true }
   )

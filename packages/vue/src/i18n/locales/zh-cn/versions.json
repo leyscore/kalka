@@ -20,6 +20,7 @@
   "stateLongText": "长文本",
   "writing": "正在生成 {count} 个版本…",
   "writingStates": "正在生成状态…",
+  "choose": "选一个",
   "keep": "保留 {letter}",
   "keepFull": "保留 {name}，收起其他版本",
   "keepAll": "全部保留",
@@ -32,13 +33,10 @@
   "dismiss": "关闭",
   "kept": "已保留 {name}。其他版本在页面“{page}”。",
   "keptAll": "已保留所有版本。",
-  "statesDone": "已生成 {count} 个状态。",
   "undo": "撤销",
   "discardedPage": "收起的版本",
   "decisionTitle": "“{request}”的版本",
   "decisionOriginal": "{name}（之前的画面）",
   "decisionKeptAll": "保留所有版本，以便继续修改。",
-  "handedBack": "也生成 {names}",
-  "needsScreen": "请选择一个画面或其中的图层来生成状态。",
-  "busy": "请等智能体完成后再生成版本。"
+  "handedBack": "接下来：{names}"
 }

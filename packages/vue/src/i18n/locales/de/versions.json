@@ -20,6 +20,7 @@
   "stateLongText": "Langer Text",
   "writing": "{count} Versionen werden geschrieben…",
   "writingStates": "Zustände werden geschrieben…",
+  "choose": "Eine wählen",
   "keep": "{letter} behalten",
   "keepFull": "{name} behalten und die anderen beiseitelegen",
   "keepAll": "Alle behalten",
@@ -32,13 +33,10 @@
   "dismiss": "Schließen",
   "kept": "{name} behalten. Die anderen sind auf der Seite „{page}“.",
   "keptAll": "Alle Versionen behalten.",
-  "statesDone": "{count} Zustände geschrieben.",
   "undo": "Rückgängig",
   "discardedPage": "Beiseitegelegte Versionen",
   "decisionTitle": "Versionen von „{request}“",
   "decisionOriginal": "{name} (der Screen vorher)",
   "decisionKeptAll": "Alle Versionen behalten, um sie weiter zu bearbeiten.",
-  "handedBack": "Erstelle auch {names}",
-  "needsScreen": "Wähle einen Screen oder eine Ebene darin, um seine Zustände zu erstellen.",
-  "busy": "Warte, bis der Agent fertig ist, bevor du Versionen erstellst."
+  "handedBack": "Als Nächstes: {names}"
 }

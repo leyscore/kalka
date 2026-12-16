@@ -20,6 +20,7 @@
   "stateLongText": "Texte long",
   "writing": "Écriture de {count} versions…",
   "writingStates": "Écriture des états…",
+  "choose": "Choisis-en une",
   "keep": "Garder {letter}",
   "keepFull": "Garder {name} et ranger les autres",
   "keepAll": "Tout garder",
@@ -32,13 +33,10 @@
   "dismiss": "Fermer",
   "kept": "{name} gardée. Les autres sont sur la page « {page} ».",
   "keptAll": "Toutes les versions sont gardées.",
-  "statesDone": "{count} états écrits.",
   "undo": "Annuler",
   "discardedPage": "Versions écartées",
   "decisionTitle": "Versions de « {request} »",
   "decisionOriginal": "{name} (l'écran d'avant)",
   "decisionKeptAll": "Toutes les versions gardées, pour les retravailler.",
-  "handedBack": "Fais aussi {names}",
-  "needsScreen": "Sélectionne un écran, ou un calque dedans, pour créer ses états.",
-  "busy": "Attends que l'agent ait fini avant de faire des versions."
+  "handedBack": "Ensuite : {names}"
 }

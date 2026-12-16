@@ -20,6 +20,7 @@
   "stateLongText": "Texto largo",
   "writing": "Escribiendo {count} versiones…",
   "writingStates": "Escribiendo los estados…",
+  "choose": "Elige una",
   "keep": "Quedarse con {letter}",
   "keepFull": "Quedarse con {name} y apartar las demás",
   "keepAll": "Quedarse con todas",
@@ -32,13 +33,10 @@
   "dismiss": "Cerrar",
   "kept": "Te quedas con {name}. Las demás están en la página «{page}».",
   "keptAll": "Todas las versiones conservadas.",
-  "statesDone": "{count} estados escritos.",
   "undo": "Deshacer",
   "discardedPage": "Versiones apartadas",
   "decisionTitle": "Versiones de «{request}»",
   "decisionOriginal": "{name} (la pantalla anterior)",
   "decisionKeptAll": "Todas las versiones conservadas para seguir trabajándolas.",
-  "handedBack": "Haz también {names}",
-  "needsScreen": "Selecciona una pantalla, o una capa dentro de ella, para crear sus estados.",
-  "busy": "Espera a que el agente termine antes de hacer versiones."
+  "handedBack": "A continuación: {names}"
 }

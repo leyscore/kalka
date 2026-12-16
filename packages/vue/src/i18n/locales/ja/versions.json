@@ -20,6 +20,7 @@
   "stateLongText": "長いテキスト",
   "writing": "{count} 案を作成中…",
   "writingStates": "状態を作成中…",
+  "choose": "1つ選ぶ",
   "keep": "{letter} を残す",
   "keepFull": "{name} を残して他を片付ける",
   "keepAll": "すべて残す",
@@ -32,13 +33,10 @@
   "dismiss": "閉じる",
   "kept": "{name} を残しました。他はページ「{page}」にあります。",
   "keptAll": "すべての案を残しました。",
-  "statesDone": "{count} 個の状態を作成しました。",
   "undo": "元に戻す",
   "discardedPage": "片付けた案",
   "decisionTitle": "「{request}」の案",
   "decisionOriginal": "{name}（元の画面）",
   "decisionKeptAll": "さらに作り込むため、すべての案を残しました。",
-  "handedBack": "{names} も作成",
-  "needsScreen": "状態を作るには、画面かその中のレイヤーを選択してください。",
-  "busy": "案を作る前に、エージェントの作業が終わるのを待ってください。"
+  "handedBack": "続いて：{names}"
 }

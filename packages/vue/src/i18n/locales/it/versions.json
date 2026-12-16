@@ -20,6 +20,7 @@
   "stateLongText": "Testo lungo",
   "writing": "Scrittura di {count} versioni…",
   "writingStates": "Scrittura degli stati…",
+  "choose": "Scegline una",
   "keep": "Tieni {letter}",
   "keepFull": "Tieni {name} e metti da parte le altre",
   "keepAll": "Tieni tutte",
@@ -32,13 +33,10 @@
   "dismiss": "Chiudi",
   "kept": "{name} tenuta. Le altre sono nella pagina «{page}».",
   "keptAll": "Tutte le versioni tenute.",
-  "statesDone": "{count} stati scritti.",
   "undo": "Annulla",
   "discardedPage": "Versioni messe da parte",
   "decisionTitle": "Versioni di «{request}»",
   "decisionOriginal": "{name} (la schermata di prima)",
   "decisionKeptAll": "Tenute tutte le versioni, per lavorarci ancora.",
-  "handedBack": "Crea anche {names}",
-  "needsScreen": "Seleziona una schermata, o un livello al suo interno, per crearne gli stati.",
-  "busy": "Aspetta che l'agente finisca prima di creare versioni."
+  "handedBack": "Poi: {names}"
 }

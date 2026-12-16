@@ -31,6 +31,13 @@ export const versionBarTheme = tv({
       'pointer-events-auto absolute flex -translate-x-1/2 translate-y-4 items-center gap-1 rounded-full p-1 text-xs animate-in fade-in-0 slide-in-from-top-1'
     ],
     status: 'flex items-center gap-2 px-2.5 py-1 text-muted',
+    lead: 'pr-1 pl-2.5 whitespace-nowrap text-muted',
+    /** A version pointed at from its "Keep" button. */
+    outline:
+      'pointer-events-none absolute rounded-[2px] ring-2 ring-primary animate-in fade-in-0 duration-100',
+    secondary: 'ring-1 ring-hairline ring-inset',
+    doneIcon: 'ml-2 size-3.5 shrink-0 text-primary',
+    doneText: 'max-w-[32rem] truncate pr-1 text-surface',
     spinner: 'size-3.5 animate-spin',
     button:
       'flex h-7 items-center gap-1.5 rounded-full px-3 whitespace-nowrap outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-40',
