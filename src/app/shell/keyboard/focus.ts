@@ -16,6 +16,20 @@ export function isEditing(event: Event) {
   return event.composedPath().some(isEditableTarget)
 }
 
+/** Focused controls whose arrow keys change their own value or choice: a slider, a stepper, a list, a menu, tabs. */
+const ARROW_KEY_CONTROLS =
+  'select, [role="slider"], [role="spinbutton"], [role="listbox"], [role="menu"], [role="menubar"], [role="radiogroup"], [role="tablist"], [role="tree"], [role="grid"]'
+
+/**
+ * Whether a focused control takes the arrow keys for itself, so they must not also nudge the
+ * selected layers.
+ */
+export function ownsArrowKeys(event: Event): boolean {
+  return event
+    .composedPath()
+    .some((target) => target instanceof Element && target.matches(ARROW_KEY_CONTROLS))
+}
+
 export function hasDocumentTextSelection(): boolean {
   const selection = window.getSelection()
   return selection !== null && !selection.isCollapsed && selection.toString().length > 0

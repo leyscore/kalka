@@ -118,3 +118,18 @@ test('color swatches and dark mode are one click each', async ({ page }) => {
     'true'
   )
 })
+
+test('arrow keys on a focused slider change the tweak, not the selected screen', async ({
+  page
+}) => {
+  const frame = await screen(page)
+  const section = page.getByTestId('tweaks-section')
+  await section.getByRole('button', { name: 'Create tweaks' }).click()
+  const spacing = section.getByRole('slider', { name: 'Spacing' })
+  await spacing.focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Shift+ArrowUp')
+  await expect.poll(() => padding(page, frame)).toBeGreaterThan(32)
+  const x = await page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.x, frame)
+  expect(x).toBe(100)
+})
