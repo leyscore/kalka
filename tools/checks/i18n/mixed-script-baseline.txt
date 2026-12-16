@@ -310,6 +310,7 @@ ja:variables.copyAsTailwindTheme
 ja:variables.cssName
 ja:variables.expression
 ja:variables.expressionHint
+ja:versions.mixPlaceholder
 ja:welcome.aboutIntro
 ja:welcome.aiTitle
 ja:welcome.claudeIntro
@@ -664,6 +665,7 @@ zh-cn:variables.copyAsTailwindTheme
 zh-cn:variables.cssName
 zh-cn:variables.expression
 zh-cn:variables.expressionHint
+zh-cn:versions.mixPlaceholder
 zh-cn:welcome.aboutIntro
 zh-cn:welcome.aiTitle
 zh-cn:welcome.claudeIntro

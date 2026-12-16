@@ -5,6 +5,8 @@
 ### Added
 
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
+- Ask the chat for 2 or 3 versions of a design with the new versions pill beside the agent picker, or right-click a layer and choose Make 3 versions of this. Each version is written on its own artboard, side by side and in a different direction (classic, bold, minimal), in parallel when the Design model is connected directly and one after the other with Claude Code or Codex. A bar under them keeps one in a click, setting the others and the old screen aside on a Set-aside versions page and noting the choice in the project's decisions, keeps them all, or mixes picked versions into a new one; Undo brings the choice back.
+- Make a screen's states (empty, loading, error, long text) from its context menu or the versions pill: each is written on a copy of the screen beside it.
 
 ### Changed
 

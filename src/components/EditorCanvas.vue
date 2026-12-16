@@ -82,6 +82,7 @@ import FrameReviewBadges from './comments/FrameReviewBadges.vue'
 import PresenterComments from './comments/PresenterComments.vue'
 import NumberField from './inputs/NumberField.vue'
 import AgentGhostFrames from './presence/AgentGhostFrames.vue'
+import VersionBar from './versions/VersionBar.vue'
 
 const { paneId } = defineProps<{
   paneId?: string
@@ -400,6 +401,7 @@ const cursor = computed(() =>
         />
         <AgentGhostFrames v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <FrameReviewBadges v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
+        <VersionBar v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <AnnotationLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <CommentLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <AppDropOverlay :visible="isDraggingOver" />
