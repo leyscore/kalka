@@ -5,7 +5,7 @@ import type { RunProgress } from '@/app/ai/chat/progress/live'
 
 import ChatRunProgress from './ChatRunProgress.vue'
 
-type Args = { progress: RunProgress }
+type Args = { progress: RunProgress; floatable?: boolean; floating?: boolean }
 
 const sections = (done: number) =>
   ['Hero', 'Logos', 'Features', 'Pricing', 'Footer'].map((name, index) => ({
@@ -69,4 +69,9 @@ export const WithoutSections: Story = {
 /** The time limit is near: the countdown turns to a warning. */
 export const NearTheLimit: Story = {
   args: { progress: { ...building, elapsed: 98_000, limitLeft: 22_000, remaining: 40_000 } }
+}
+
+/** The desktop app adds a button that floats the progress over other windows. */
+export const OnDesktop: Story = {
+  args: { progress: building, floatable: true }
 }

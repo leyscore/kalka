@@ -34,6 +34,8 @@ While a reply runs, `useRunProgress` (`chat/progress/live.ts`) reads the reply o
 
 The chat's time limit (Settings › Chat, or the composer's gear) is a preference, `chat.runTimeLimit`. `useRunTimeLimit` (`chat/progress/enforce.ts`) holds the main chat and each named agent to it every second, stops a reply that passes it as Stop would, and marks the reply with `run.timeLimit` once it ends, so the transcript says why and offers Continue.
 
+On the desktop app, `useDesktopRunStatus` (`chat/progress/desktop.ts`) sends the same progress to the main process each second as ready-made words (`agentStatus.update`), and `null` once the reply ends. The main process (`electron/src/handlers/agent-status`) fills the Dock or taskbar icon's bar with the share of sections built, shows a star in the menu bar or notification area while a reply runs (with its clock on macOS, a tooltip elsewhere, and a menu to show Kalka, float the progress, or stop the reply), and opens the floating progress, `agent-progress.html`, a small window over the others. The floating window is opt-in, from the progress card's button or the icon's menu, and lasts until it is closed; Stop there reaches the editor as `agent-status:stop`, which stops the reply as the chat's Stop would.
+
 ## A tool call
 
 `tools/index.ts` runs every call through `executeCall`:

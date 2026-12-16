@@ -1,6 +1,7 @@
 import { app } from 'electron'
 
 import { emit } from '../ipc'
+import { registerAgentStatusHandlers } from './agent-status'
 import { registerCommandHandlers } from './commands'
 import { registerDialogHandlers } from './dialog'
 import { registerFsHandlers } from './fs'
@@ -38,6 +39,7 @@ export function registerHandlers(host: WindowHost): void {
   registerOAuthHandlers()
   registerGitHandlers()
   registerUpdaterHandlers()
+  registerAgentStatusHandlers(host)
   // Only an editor takes documents and links, the one in front; another window, such as
   // Software Update, would drop them.
   setOpenTarget({

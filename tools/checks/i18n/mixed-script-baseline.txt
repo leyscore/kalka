@@ -85,6 +85,7 @@ ja:ai.modelIDPlaceholder
 ja:ai.modelRoleDesignDescription
 ja:ai.piModelHint
 ja:ai.provider
+ja:ai.runShowApp
 ja:ai.yourModelsDescription
 ja:automation.addServerConnection
 ja:automation.aiToolAccessDescription
@@ -446,6 +447,7 @@ zh-cn:ai.modelIDPlaceholder
 zh-cn:ai.modelRoleDesignDescription
 zh-cn:ai.piModelHint
 zh-cn:ai.provider
+zh-cn:ai.runShowApp
 zh-cn:ai.runTokens
 zh-cn:ai.turnTokens
 zh-cn:ai.yourModelsDescription

@@ -3,65 +3,28 @@ import { computed, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { clockFace, compactTokens } from '@/app/ai/chat/progress/estimate'
+import { useRunProgressLabels, type SectionState } from '@/app/ai/chat/progress/labels'
 import type { RunProgress } from '@/app/ai/chat/progress/live'
-import type { ToolPhase } from '@/app/ai/chat/tool-calls/phase'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { chatProgressTheme } from '@/theme/chat/progress'
 
-/** Under this much time before the limit, the countdown turns to a warning. */
-const LIMIT_SOON_MS = 30_000
-
-const { progress } = defineProps<{ progress: RunProgress }>()
-const { ai, locale } = useI18n()
+const {
+  progress,
+  floatable = false,
+  floating = false
+} = defineProps<{
+  progress: RunProgress
+  /** Whether the progress can float over other windows: the desktop app only. */
+  floatable?: boolean
+  floating?: boolean
+}>()
+const emit = defineEmits<{ float: [] }>()
+const { ai } = useI18n()
 const ui = chatProgressTheme()
 const open = ref(false)
 
-const phaseNames = computed<Record<ToolPhase, string>>(() => ({
-  ask: ai.value.stepAsk,
-  references: ai.value.stepReferences,
-  style: ai.value.stepStyle,
-  check: ai.value.stepCheck,
-  read: ai.value.stepRead,
-  build: ai.value.stepBuild
-}))
-const activity = computed(() =>
-  progress.phase ? phaseNames.value[progress.phase] : ai.value.runWorking
-)
-const tokens = computed(() =>
-  progress.tokens === null
-    ? null
-    : ai.value.runTokens({ tokens: compactTokens(progress.tokens, locale.value) })
-)
-const remaining = computed(() => {
-  const ms = progress.remaining
-  if (ms === null) return null
-  if (ms < 60_000) return ai.value.runRemainingSoon
-  return ai.value.runRemainingMinutes({ minutes: Math.round(ms / 60_000) })
-})
-
-const clock = computed(() => {
-  const elapsed = clockFace(progress.elapsed)
-  if (progress.limitLeft === null) return elapsed
-  return `${elapsed} / ${clockFace(progress.elapsed + progress.limitLeft)}`
-})
-const clockLabel = computed(() => {
-  const elapsed = ai.value.runElapsed({ time: clockFace(progress.elapsed) })
-  if (progress.limitLeft === null) return elapsed
-  return `${elapsed}, ${ai.value.runLimitLeft({ time: clockFace(progress.limitLeft) })}`
-})
-
-type SectionState = 'done' | 'current' | 'planned'
-const sections = computed(() => {
-  const list = progress.sections ?? []
-  const current = list.findIndex((section) => !section.done)
-  return list.map((section, index) => {
-    let state: SectionState = 'planned'
-    if (section.done) state = 'done'
-    else if (index === current) state = 'current'
-    return { key: `${index}:${section.name}`, name: section.name, state }
-  })
-})
-const done = computed(() => sections.value.filter((section) => section.state === 'done').length)
+const { activity, tokens, remaining, clock, clockLabel, sections, done, soon } =
+  useRunProgressLabels(() => progress)
 const stateLabels = computed<Record<SectionState, string>>(() => ({
   done: ai.value.runSectionBuilt,
   current: ai.value.runSectionBuilding,
@@ -88,7 +51,7 @@ const stateLabels = computed<Record<SectionState, string>>(() => ({
         <!-- With a time limit the clock reads against it, such as 1:38 / 2:00. -->
         <span
           :class="ui.limit()"
-          :data-soon="progress.limitLeft !== null && progress.limitLeft < LIMIT_SOON_MS"
+          :data-soon="soon"
           :aria-label="clockLabel"
           data-slot="chat-run-elapsed"
           >{{ clock }}</span
@@ -96,6 +59,18 @@ const stateLabels = computed<Record<SectionState, string>>(() => ({
         <template v-if="tokens">
           <span data-slot="chat-run-tokens">{{ tokens }}</span>
         </template>
+        <IconButton
+          v-if="floatable"
+          :label="floating ? ai.runUnfloat : ai.runFloat"
+          :active="floating"
+          :aria-pressed="floating"
+          :class="ui.float()"
+          data-test-id="chat-run-float"
+          @click="emit('float')"
+        >
+          <icon-hugeicons-picture-in-picture-on v-if="floating" aria-hidden="true" />
+          <icon-hugeicons-picture-in-picture v-else aria-hidden="true" />
+        </IconButton>
       </span>
     </div>
     <template v-if="sections.length">

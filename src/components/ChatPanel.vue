@@ -11,6 +11,7 @@ import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
 import { runStatsOf } from '@/app/ai/chat/progress/stats'
@@ -511,6 +512,8 @@ function handleStop() {
 
 /** The reply on screen as it runs: time, tokens, sections built and what is left. */
 const progress = useRunProgress(messages, status, runTimeLimit)
+// On the desktop app, the same progress on the Dock or taskbar, in the menu bar and on top.
+const desktopStatus = useDesktopRunStatus(progress, handleStop)
 // Every agent of the document stops at the chat's time limit, on screen or not.
 useRunTimeLimit(() => {
   const main = chat.value
@@ -613,7 +616,13 @@ useRunTimeLimit(() => {
         :page="runLocation.page"
         @open="runLocation.open"
       />
-      <ChatRunProgress v-if="progress.running" :progress="progress" />
+      <ChatRunProgress
+        v-if="progress.running"
+        :progress="progress"
+        :floatable="desktopStatus.available"
+        :floating="desktopStatus.floating.value"
+        @float="desktopStatus.toggleFloating"
+      />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"
         ref="chatInput"
