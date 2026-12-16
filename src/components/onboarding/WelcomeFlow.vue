@@ -330,7 +330,12 @@ watch(
 
       <div ref="column" :key="welcomeStep" :class="ui.column()">
         <div :class="ui.top()">
-          <div :class="ui.progress()" role="img" :aria-label="progress">
+          <div
+            v-if="WELCOME_QUESTIONS > 1"
+            :class="ui.progress()"
+            role="img"
+            :aria-label="progress"
+          >
             <span
               v-for="index in WELCOME_QUESTIONS"
               :key="index"
@@ -338,7 +343,9 @@ watch(
               :data-done="index <= progressStep"
             />
           </div>
-          <span :class="ui.progressText()" aria-hidden="true">{{ progress }}</span>
+          <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
+            progress
+          }}</span>
           <Tip :label="welcomeSound ? welcome.soundOff : welcome.soundOn">
             <button
               type="button"
@@ -391,7 +398,7 @@ watch(
               data-alone="true"
               data-test-id="welcome-next"
             >
-              {{ welcome.continue }}
+              {{ nextWelcomeStep('start') ? welcome.continue : welcome.startDesigning }}
             </button>
           </div>
         </form>
