@@ -20,6 +20,8 @@ export interface CanvasScene {
     readonly undrawn: number
     /** One picture of every artboard of the page; null until each has a thumbnail. */
     overview(maxPixels: number): ArtboardOverview | null
+    /** The element drawing a layer, while its artboard is live. */
+    elementOf(id: string): Element | undefined
   } | null
 }
 
@@ -119,4 +121,17 @@ export function holdOnCanvas(store: EditorStore, ids: readonly string[]): void {
 export function releaseOnCanvas(store: EditorStore, ids: readonly string[]): void {
   if (ids.length === 0) return
   for (const scene of effectsOf(store).scenes) scene.release(ids)
+}
+
+/**
+ * Plays an animation once on the layers' elements in every pane drawing this document, as a
+ * preview: the canvas shows designs at rest and never carries the animations' keyframes.
+ */
+export function animateOnCanvas(
+  store: EditorStore,
+  steps: readonly { id: string; keyframes: Keyframe[]; options: KeyframeAnimationOptions }[]
+): void {
+  for (const scene of effectsOf(store).scenes)
+    for (const step of steps)
+      scene.projector?.elementOf(step.id)?.animate(step.keyframes, step.options)
 }

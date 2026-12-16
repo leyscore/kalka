@@ -18,6 +18,7 @@ import {
   useCommentsMessages,
   useI18n,
   useMenuModel,
+  usePrototypeMessages,
   useSelectionState,
   useVersionsMessages,
   editorCommandMetadata,
@@ -35,6 +36,8 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
+import { openDataFillDialog } from '@/app/editor/sample-data/data'
+import { fillSelectionFromBrief, fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
@@ -53,6 +56,7 @@ const contextMenu = useCanvasContextMenu(canvasMenu, hasSelection, editor, canva
 
 const selectedGuide = computed(() => store.state.guides.selected)
 const commentMessages = useCommentsMessages()
+const prototypeMessages = usePrototypeMessages()
 const versionMessages = useVersionsMessages()
 
 /** Versions of the selection: the chat opens with it attached and three versions asked for. */
@@ -248,6 +252,55 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
           reviewTarget.ready ? commentMessages.moveToDraft : commentMessages.markReady
         }}</span>
       </ContextMenuItem>
+      <ContextMenuSub v-if="hasSelection">
+        <ContextMenuSubTrigger data-test-id="context-fill-examples" :class="cls.item">
+          <span class="min-w-0 flex-1 truncate">{{ prototypeMessages.fillWithExamples }}</span>
+          <IconChevronRight class="size-3.5 text-muted" />
+        </ContextMenuSubTrigger>
+        <ContextMenuPortal>
+          <ContextMenuSubContent :class="cls.submenu">
+            <ContextMenuItem
+              data-test-id="context-fill-realistic"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'realistic')"
+            >
+              <span>{{ prototypeMessages.fillRealistic }}</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              data-test-id="context-fill-hard"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'hard')"
+            >
+              <span>{{ prototypeMessages.fillHard }}</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              data-test-id="context-fill-empty"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'empty')"
+            >
+              <span>{{ prototypeMessages.fillEmpty }}</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator :class="cls.sep" />
+            <ContextMenuItem
+              data-test-id="context-fill-data"
+              :class="cls.item"
+              @select="openDataFillDialog(store)"
+            >
+              <span>{{ prototypeMessages.fillWithData }}</span>
+            </ContextMenuItem>
+            <template v-if="!aiHidden">
+              <ContextMenuSeparator :class="cls.sep" />
+              <ContextMenuItem
+                data-test-id="context-fill-brief"
+                :class="cls.item"
+                @select="fillSelectionFromBrief(store)"
+              >
+                <span>{{ prototypeMessages.fillFromBrief }}</span>
+              </ContextMenuItem>
+            </template>
+          </ContextMenuSubContent>
+        </ContextMenuPortal>
+      </ContextMenuSub>
 
       <template v-for="(item, i) in contextMenu" :key="`menu-${i}`">
         <ContextMenuSeparator v-if="item.separator" :class="cls.sep" />

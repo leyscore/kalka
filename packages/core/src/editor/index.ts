@@ -26,6 +26,31 @@ export { defaultPropertiesOf, type DefaultLayerProperties } from './shapes/defau
 export { resolvePasteTarget } from './clipboard/paste/target'
 export { playIslandRoots } from './play/islands'
 export { resolvePlayState, type InstanceState } from './play/states'
+export {
+  applyPersona,
+  darkModes,
+  PERSONA_PHONE,
+  personaAvailable,
+  personaVariables,
+  PLAY_PERSONAS,
+  type PlayPersona
+} from './play/persona'
+export {
+  applySampleFill,
+  classifySampleText,
+  dataTarget,
+  matchDataColumns,
+  MAX_DATA_ROWS,
+  parseDataTable,
+  planSampleFill,
+  type DataField,
+  type DataTable,
+  type DataTarget,
+  type SampleFillOptions,
+  type SampleFillPlan,
+  type SampleKind,
+  type SampleScenario
+} from './sample-data'
 export type { PlayState } from './play/actions'
 export * from './play/prototype'
 export type { PrototypeLinkDrag } from './play/connections'

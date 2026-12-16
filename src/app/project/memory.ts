@@ -1,13 +1,13 @@
-import { computed, shallowRef, toRaw } from 'vue'
+import { computed, toRaw } from 'vue'
 
 import {
   hasBrief,
   hasComponentUsage,
   projectMemoryOf,
-  type ProjectMemory,
-  type SceneGraph
+  type ProjectMemory
 } from '@kalka/scene-graph'
 
+import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
 
 /**
@@ -16,28 +16,7 @@ import type { EditorStore } from '@/app/editor/active-store'
  * works in the browser as on the desktop, with or without a Kalka folder.
  */
 
-/**
- * Counts changes to a graph's memory, wherever they come from: the Project panel, the versions
- * kept, an agent's tool, a document read from disk. Writes leave the design alone, so nothing else
- * redraws.
- */
-const revisions = new WeakMap<SceneGraph, ReturnType<typeof shallowRef<number>>>()
-
-function revisionOf(reached: SceneGraph) {
-  const graph = toRaw(reached)
-  let revision = revisions.get(graph)
-  if (!revision) {
-    const counter = shallowRef(0)
-    revision = counter
-    revisions.set(graph, counter)
-    graph.onNodeEvents({
-      updated: (id, changes) => {
-        if (id === graph.rootId && 'projectMemory' in changes) counter.value++
-      }
-    })
-  }
-  return revision
-}
+const revisionOf = rootFieldRevision('projectMemory')
 
 /** The memory of the store's document, read again whenever it changes or the document does. */
 export function readProjectMemory(store: EditorStore): ProjectMemory {

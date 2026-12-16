@@ -90,6 +90,7 @@ de:project.linkPlaceholder
 de:project.sourceAgent
 de:project.sourceReview
 de:prototype.animation
+de:prototype.animationZoom
 de:prototype.design
 de:prototype.easeIn
 de:prototype.easeInAndOut
@@ -101,6 +102,7 @@ de:prototype.easing
 de:prototype.flowName
 de:prototype.flows
 de:prototype.horizontal
+de:prototype.layerAnimation
 de:prototype.linear
 de:prototype.name
 de:prototype.overlay
@@ -196,6 +198,8 @@ es:panels.variables
 es:project.brief
 es:project.knowsBrief
 es:project.linkPlaceholder
+es:prototype.animationParallax
+es:prototype.animationZoom
 es:prototype.horizontal
 es:prototype.manual
 es:prototype.smartAnimate
@@ -349,6 +353,10 @@ fr:project.sourceAgent
 fr:project.sourceVersions
 fr:prototype.action
 fr:prototype.animation
+fr:prototype.animationCascade
+fr:prototype.animationDirection
+fr:prototype.animationDistance
+fr:prototype.animationZoom
 fr:prototype.collection
 fr:prototype.description
 fr:prototype.design
@@ -356,7 +364,9 @@ fr:prototype.destination
 fr:prototype.direction
 fr:prototype.horizontal
 fr:prototype.interactions
+fr:prototype.layerAnimation
 fr:prototype.mode
+fr:prototype.personaMobile
 fr:prototype.position
 fr:prototype.prototypeTab
 fr:prototype.smartAnimate
@@ -460,6 +470,7 @@ it:panels.shader
 it:project.brief
 it:project.knowsBrief
 it:project.linkPlaceholder
+it:prototype.animationZoom
 it:prototype.design
 it:prototype.easeIn
 it:prototype.easeInAndOut
@@ -469,6 +480,7 @@ it:prototype.easeOut
 it:prototype.easeOutBack
 it:prototype.overflow
 it:prototype.overlay
+it:prototype.personaMobile
 it:prototype.smartAnimate
 it:prototype.sticky
 it:prototype.url
@@ -584,12 +596,14 @@ pl:project.briefProblem
 pl:project.knowsBrief
 pl:project.linkPlaceholder
 pl:project.sourceAgent
+pl:prototype.animationZoom
 pl:prototype.easeIn
 pl:prototype.easeInAndOut
 pl:prototype.easeInAndOutBack
 pl:prototype.easeInBack
 pl:prototype.easeOut
 pl:prototype.easeOutBack
+pl:prototype.personaMobile
 pl:prototype.smartAnimate
 pl:prototype.url
 pl:review.score

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, useTemplateRef, watch } from 'vue'
 
-import { shownFrames } from '@kalka/core/editor'
+import { PERSONA_PHONE, shownFrames, type PlayPersona } from '@kalka/core/editor'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { useEditor } from '#vue/editor/context'
@@ -26,12 +26,15 @@ const {
   pageId,
   startId,
   revision,
+  persona,
   view = window
 } = defineProps<{
   pageId: string
   startId: string
   /** Changing it restarts the presentation, as Figma's Restart. */
   revision: number
+  /** Who the prototype is seen as: a new user, a busy one, in dark mode or on a phone. */
+  persona?: PlayPersona
   /**
    * The window it is drawn in, when not the editor's own: a presentation in a window of its own
    * hears that window's keys and measures, animates and settles by its frames.
@@ -39,6 +42,11 @@ const {
   view?: Window
 }>()
 const editor = useEditor()
+
+/** A device narrow enough to be a phone. */
+function isPhone(width: number | undefined): boolean {
+  return width !== undefined && width <= 500
+}
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
 const scroller = useTemplateRef<HTMLElement>('scroller')
@@ -51,7 +59,12 @@ const stage = usePresentStage({
   screenRootId: () => screen.value.rootId,
   viewport,
   scaler,
-  view
+  view,
+  // On a phone the page has no phone of its own to show on, the persona brings one.
+  device: () =>
+    persona === 'mobile' && !isPhone(editor.graph.getNode(pageId)?.prototypeDevice?.size.x)
+      ? PERSONA_PHONE
+      : null
 })
 const { background, box, hasDevice, body, scale, device } = stage
 
@@ -199,6 +212,8 @@ function overlayBackground(frameId: string): string {
                   :revision="revision"
                   :variants="present.variants[leaving.shown.rootId]"
                   :variables="present.variables"
+                  :persona="persona"
+                  :width="persona === 'mobile' ? box.width : undefined"
                   class="absolute top-0 left-0"
                   :style="{ zIndex: leaving.onTop ? 2 : 0 }"
                 />
@@ -209,6 +224,8 @@ function overlayBackground(frameId: string): string {
                   :revision="revision"
                   :variants="present.variants[screen.rootId]"
                   :variables="present.variables"
+                  :persona="persona"
+                  :width="persona === 'mobile' ? box.width : undefined"
                   class="absolute top-0 left-0"
                   :style="{ zIndex: 1 }"
                   @media="onMedia(screen.key, $event)"
@@ -228,6 +245,8 @@ function overlayBackground(frameId: string): string {
                   :revision="revision"
                   :variants="present.variants[overlay.frameId]"
                   :variables="present.variables"
+                  :persona="persona"
+                  :width="persona === 'mobile' ? box.width : undefined"
                   class="absolute"
                   :style="overlayStyle(overlay)"
                   @media="onMedia(overlay.key, $event)"
