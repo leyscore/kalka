@@ -64,11 +64,9 @@ function withFindings(count: number) {
 
 describe('what a review looks at', () => {
   test('the frames holding the selection come first', () => {
-    const { store, old, hero } = document()
+    const { store, old, landing, hero } = document()
     store.select([hero.id, old.id])
-    expect(reviewTargets(store).sort()).toEqual(
-      [store.graph.getNode(hero.id)?.parentId, old.id].sort()
-    )
+    expect(reviewTargets(store).sort()).toEqual([landing.id, old.id].sort())
   })
 
   test('without a selection, the frames agents wrote last', () => {
