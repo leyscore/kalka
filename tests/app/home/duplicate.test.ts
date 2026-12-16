@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { getRecoveryStore } from '@/app/document/recovery/store'
 import { listDrafts } from '@/app/home/drafts'
 import { duplicateDraft, duplicatePath } from '@/app/home/duplicate'
+import { closeTab, getTabsSnapshot } from '@/app/tabs'
 
-afterEach(async () => {
+async function forgetDocuments() {
+  for (const tab of getTabsSnapshot()) await closeTab(tab.id, 'discard')
   await getRecoveryStore().clear()
-})
+}
+
+// Files that run earlier can leave a tab open, and its recovery snapshot would show up here.
+beforeEach(forgetDocuments)
+afterEach(forgetDocuments)
 
 describe('Duplicate on Home', () => {
   test('a kept draft gets a second draft named "<name> copy" with the same content', async () => {
