@@ -1,3 +1,4 @@
+import { compact, omit, uniq } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { SceneGraph } from './index'
@@ -269,8 +270,8 @@ export function removeProjectRule(
 ): { rule: ProjectRule; index: number } | null {
   const memory = projectMemoryOf(graph)
   const index = memory.rules.findIndex((rule) => rule.id === ruleId)
+  if (index === -1) return null
   const rule = memory.rules[index]
-  if (!rule) return null
   updateProjectMemory(graph, (current) => ({
     ...current,
     rules: current.rules.filter((candidate) => candidate.id !== ruleId)
@@ -309,7 +310,7 @@ export function recordProjectDecision(
     id: newId(),
     title: input.title.trim() || input.chosen.trim(),
     chosen: input.chosen.trim(),
-    rejected: [...new Set((input.rejected ?? []).map((item) => item.trim()).filter(Boolean))],
+    rejected: uniq(compact((input.rejected ?? []).map((item) => item.trim()))),
     why: input.why?.trim() || undefined,
     nodeIds: input.nodeIds ?? [],
     source: input.source ?? 'person',
@@ -386,8 +387,8 @@ export function removeProjectReference(
 ): { reference: ProjectReference; index: number } | null {
   const memory = projectMemoryOf(graph)
   const index = memory.references.findIndex((reference) => reference.id === referenceId)
+  if (index === -1) return null
   const reference = memory.references[index]
-  if (!reference) return null
   updateProjectMemory(graph, (current) => ({
     ...current,
     references: current.references.filter((candidate) => candidate.id !== referenceId)
@@ -422,9 +423,102 @@ export function setComponentUsage(
 ): void {
   updateProjectMemory(graph, (memory) => {
     const next = { ...componentUsageOf(graph, componentId), ...usage }
-    const components = { ...memory.components }
-    if (hasComponentUsage(next)) components[componentId] = next
-    else delete components[componentId]
+    const components = hasComponentUsage(next)
+      ? { ...memory.components, [componentId]: next }
+      : omit(memory.components, [componentId])
     return { ...memory, components }
   })
+}
+
+/** Decisions an agent is told about: the latest ones, which are the ones that still hold. */
+export const AGENT_DECISIONS = 20
+
+/** A component's name by id, when it is still in the document. */
+export function componentNameIn(graph: SceneGraph) {
+  return (id: string): string | undefined => {
+    const node = graph.getNode(id)
+    return node && (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET')
+      ? node.name
+      : undefined
+  }
+}
+
+export interface ProjectMarkdownOptions {
+  /** A component's name by id, for its usage; usages of components no longer there are left out. */
+  componentName: (id: string) => string | undefined
+  /** How many of the latest decisions to write; all of them when absent. */
+  decisions?: number
+}
+
+function day(at: number): string {
+  return new Date(at).toISOString().slice(0, 10)
+}
+
+export interface ProjectMemorySection {
+  /** `Brief`, `Rules`, `Decisions`, `References`, `How to use the components`. */
+  title: string
+  text: string
+}
+
+/**
+ * The memory as Markdown sections, the same for an agent and for the file a Kalka folder keeps
+ * beside its instructions: the brief, the rules, the decisions newest last, the references and
+ * how each component is used. Sections with nothing to say are left out.
+ */
+export function projectMemorySections(
+  memory: ProjectMemory,
+  options: ProjectMarkdownOptions
+): ProjectMemorySection[] {
+  const sections: ProjectMemorySection[] = []
+  const { brief } = memory
+  if (hasBrief(brief)) {
+    const lines = compact([
+      brief.audience.trim() && `- Who it is for: ${brief.audience.trim()}`,
+      brief.problem.trim() && `- The problem it solves: ${brief.problem.trim()}`,
+      brief.goal.trim() && `- What it should make them do: ${brief.goal.trim()}`
+    ])
+    sections.push({ title: 'Brief', text: lines.join('\n') })
+  }
+  if (memory.rules.length > 0) {
+    sections.push({ title: 'Rules', text: memory.rules.map((rule) => `- ${rule.text}`).join('\n') })
+  }
+  const decisions =
+    options.decisions === undefined ? memory.decisions : memory.decisions.slice(-options.decisions)
+  if (decisions.length > 0) {
+    const entries = decisions.map((decision) => {
+      const lines = [`**${day(decision.at)} · ${decision.title}**`, `- Kept: ${decision.chosen}`]
+      if (decision.rejected.length > 0) lines.push(`- Set aside: ${decision.rejected.join(', ')}`)
+      if (decision.why) lines.push(`- Why: ${decision.why}`)
+      return lines.join('\n')
+    })
+    sections.push({ title: 'Decisions', text: entries.join('\n\n') })
+  }
+  if (memory.references.length > 0) {
+    const lines = memory.references.map((reference) =>
+      reference.url ? `- ${reference.title}: ${reference.url}` : `- ${reference.title}`
+    )
+    sections.push({ title: 'References', text: lines.join('\n') })
+  }
+  const components = Object.entries(memory.components).flatMap(([id, usage]) => {
+    const name = options.componentName(id)
+    if (!name || !hasComponentUsage(usage)) return []
+    const lines = [`**${name}**`]
+    if (usage.when.trim()) lines.push(`- Use it: ${usage.when.trim()}`)
+    if (usage.avoid.trim()) lines.push(`- Avoid: ${usage.avoid.trim()}`)
+    if (usage.accessibility.trim()) lines.push(`- Accessibility: ${usage.accessibility.trim()}`)
+    return [lines.join('\n')]
+  })
+  if (components.length > 0)
+    sections.push({ title: 'How to use the components', text: components.join('\n\n') })
+  return sections
+}
+
+/** The sections as one Markdown file; empty when the memory says nothing. */
+export function projectMemoryMarkdown(
+  memory: ProjectMemory,
+  options: ProjectMarkdownOptions
+): string {
+  return projectMemorySections(memory, options)
+    .map((section) => `## ${section.title}\n${section.text}`)
+    .join('\n\n')
 }
