@@ -11,6 +11,8 @@
 - Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
 
+- The Project panel shows what Kalka knows about a project and lets you change it: a brief (for whom, the problem, the goal) the agent can help fill in, one-line rules, a journal of decisions with what was kept, what was set aside and why, and references (images dropped in, links, and sites opened by their link). It is saved in the document, in the browser as on the desktop, every agent reads it at the start of a conversation, and a line above the chat says what Kalka knows. Agents read and add to it with `get_project_memory` and `update_project_memory`.
+- A component's Design tab has a How to use it section (when to use it, what to avoid, accessibility) that agents read before they use it.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
 
 ### Changed

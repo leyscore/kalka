@@ -266,6 +266,12 @@ ja:panels.versionsRemoteHint
 ja:panels.versionsUntracked
 ja:panels.xAxis
 ja:panels.yAxis
+ja:project.decisionsEmpty
+ja:project.intro
+ja:project.invalidLink
+ja:project.knows
+ja:project.knowsNothing
+ja:project.notAnImage
 ja:prototype.conditionPlaceholder
 ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
@@ -619,6 +625,12 @@ zh-cn:panels.versionsRemoteHint
 zh-cn:panels.versionsUntracked
 zh-cn:panels.xAxis
 zh-cn:panels.yAxis
+zh-cn:project.decisionsEmpty
+zh-cn:project.intro
+zh-cn:project.invalidLink
+zh-cn:project.knows
+zh-cn:project.knowsNothing
+zh-cn:project.notAnImage
 zh-cn:prototype.conditionPlaceholder
 zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription

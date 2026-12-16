@@ -7,7 +7,7 @@ import { tv } from 'tailwind-variants'
  */
 export const instructionsPanel = tv({
   slots: {
-    root: 'flex min-h-0 flex-1 flex-col overflow-y-auto pb-3',
+    root: 'flex min-h-0 flex-1 flex-col overflow-y-auto pb-3 data-embedded:flex-none data-embedded:overflow-visible',
     title: 'shrink-0 px-4 pt-3 pb-2 text-[11px] font-semibold text-muted',
     group: 'flex flex-col px-2 pb-3',
     heading:
