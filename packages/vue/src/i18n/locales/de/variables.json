@@ -123,7 +123,7 @@
   "tweaksIntro": "Ändere Abstände, Ecken, Schrift und Farben des ganzen Screens mit ein paar Reglern.",
   "tweaksCreate": "Regler erstellen",
   "tweaksNothing": "Auf diesem Screen gibt es nichts zu regeln: Füge zuerst Abstände, Ecken, Text oder Farben hinzu.",
-  "tweaksCollection": "Feinschliff · {artboard}",
+  "tweaksCollection": "Feinschliff für {artboard}",
   "tweakSpacing": "Abstände",
   "tweakRadius": "Ecken",
   "tweakHeadings": "Überschriften",

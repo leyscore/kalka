@@ -123,7 +123,7 @@
   "tweaksIntro": "Cambia el espaciado, las esquinas, el texto y los colores de toda la pantalla con unos pocos controles.",
   "tweaksCreate": "Crear ajustes",
   "tweaksNothing": "No hay nada que ajustar en esta pantalla: añade primero espaciados, esquinas, texto o colores.",
-  "tweaksCollection": "Ajustes · {artboard}",
+  "tweaksCollection": "Ajustes de {artboard}",
   "tweakSpacing": "Espaciado",
   "tweakRadius": "Esquinas",
   "tweakHeadings": "Títulos",

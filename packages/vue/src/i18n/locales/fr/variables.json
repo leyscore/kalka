@@ -123,7 +123,7 @@
   "tweaksIntro": "Changez l’espacement, les arrondis, le texte et les couleurs de tout l’écran avec quelques curseurs.",
   "tweaksCreate": "Créer les réglages",
   "tweaksNothing": "Rien à régler sur cet écran : ajoutez d’abord des espacements, des arrondis, du texte ou des couleurs.",
-  "tweaksCollection": "Réglages · {artboard}",
+  "tweaksCollection": "Réglages de {artboard}",
   "tweakSpacing": "Espacement",
   "tweakRadius": "Arrondi",
   "tweakHeadings": "Titres",

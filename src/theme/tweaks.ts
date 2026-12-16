@@ -1,38 +1,50 @@
 import { tv } from 'tailwind-variants'
 
-/** A tweak slider row: its name, a slider that rests at the design's own value, and the value. */
+/**
+ * A tweak as one pill bar that fills up to its value, as the K of Kalka fills with blue: the name
+ * and the value sit inside it, a tick marks the design's own value, and the fill turns blue once the
+ * tweak moves, so a changed tweak reads at a glance. Dragging anywhere on the bar sets it.
+ */
 export const tweakSlider = tv({
   slots: {
-    root: 'flex h-7 items-center gap-2',
-    label: 'w-[76px] shrink-0 truncate text-[11px] text-muted',
-    slider: 'relative flex h-4 min-w-0 flex-1 touch-none items-center select-none',
-    track: 'relative h-1 grow rounded-full bg-hover',
-    // The range runs from the design's own value to the slider, so a change reads at a glance.
-    range: 'absolute inset-y-0 rounded-full bg-accent',
-    origin: 'pointer-events-none absolute top-1/2 h-2 w-px -translate-1/2 bg-muted/60',
+    root: 'group/tweak',
+    slider:
+      'relative flex h-7 w-full cursor-ew-resize touch-none items-center overflow-hidden rounded-full bg-hover select-none transition-colors hover:bg-active',
+    track: 'absolute inset-0',
+    // The fill: Kalka's liquid blue, light enough for the name to stay readable on it.
+    range: 'absolute inset-y-0 left-0 border-r-2 transition-colors',
+    origin: 'pointer-events-none absolute inset-y-2 w-px -translate-x-1/2 bg-surface/35',
     thumb:
-      'block size-3 cursor-grab rounded-full border border-border bg-white shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-panel-focus active:cursor-grabbing',
-    value: 'w-10 shrink-0 text-right font-mono text-[11px] tabular-nums'
+      'block h-7 w-2 rounded-full opacity-0 outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-panel-focus',
+    label: 'pointer-events-none relative z-[1] truncate pl-3 text-[11px] font-medium text-surface',
+    value:
+      'pointer-events-none relative z-[1] ml-auto shrink-0 pr-3 font-mono text-[11px] tabular-nums'
   },
   variants: {
     changed: {
-      true: { value: 'text-surface' },
-      false: { value: 'text-muted' }
+      true: { range: 'border-[#7FA2F5] bg-accent/45', value: 'text-surface' },
+      false: { range: 'border-surface/25 bg-surface/6', value: 'text-muted' }
     },
     hue: {
-      // The accent slider shows the hues it turns through instead of a range.
-      true: { track: 'h-1.5', range: 'hidden' }
+      // The accent shows the hues it turns through, softly, under its name.
+      true: {
+        track: 'opacity-60',
+        label: '[text-shadow:0_1px_2px_rgb(0_0_0/0.45)]',
+        value: '[text-shadow:0_1px_2px_rgb(0_0_0/0.45)]',
+        range: 'hidden',
+        thumb: 'h-5 w-1 bg-white opacity-100 shadow-[0_0_0_1px_rgb(18_18_20/0.3)]'
+      }
     }
   },
   defaultVariants: { changed: false }
 })
 
-/** Saved presets as chips under the sliders. */
+/** Saved presets as chips under the sliders; the one in use is filled in Kalka's blue. */
 export const tweakPresets = tv({
   slots: {
-    root: 'mt-2 flex flex-wrap items-center gap-1',
+    root: 'mt-3 flex flex-wrap items-center gap-1',
     label: 'mr-1 text-[11px] text-muted',
-    chip: 'inline-flex h-6 max-w-full items-center gap-1 truncate rounded-full bg-hover px-2.5 text-[11px] text-surface outline-none hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:bg-accent data-[active=true]:text-white',
+    chip: 'inline-flex h-6 max-w-full items-center gap-1 truncate rounded-full bg-hover px-2.5 text-[11px] text-surface outline-none hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:bg-linear-to-b data-[active=true]:from-[#4b74f0] data-[active=true]:to-[#2448c4] data-[active=true]:text-white data-[active=true]:shadow-[inset_0_1px_0_rgb(255_255_255/0.35)]',
     add: 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] text-muted outline-none hover:bg-hover hover:text-surface focus-visible:ring-2 focus-visible:ring-panel-focus',
     input:
       'h-6 w-28 rounded-full bg-input px-2.5 text-[11px] text-surface outline-none ring-2 ring-panel-focus'

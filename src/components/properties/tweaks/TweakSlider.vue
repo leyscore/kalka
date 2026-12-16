@@ -9,7 +9,7 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 import { tweakSlider } from '@/theme/tweaks'
 
 /**
- * One live tweak: a slider that rests at the design's own value, marked on the track. Every step
+ * One live tweak: a bar that fills up to its value; a tick marks the design's own value. Every step
  * of a drag restyles the canvas with `update`; `commit` ends the drag; a double click goes back.
  */
 const { kind, label, hint, modelValue, accent } = defineProps<{
@@ -41,11 +41,8 @@ function at(value: number) {
 }
 
 const originStyle = computed(() => ({ left: `${at(range.value.neutral)}%` }))
-const rangeStyle = computed(() => {
-  const from = at(range.value.neutral)
-  const to = at(modelValue)
-  return { left: `${Math.min(from, to)}%`, width: `${Math.abs(to - from)}%` }
-})
+/** The fill rises from the start of the bar to the value, like the blue filling Kalka's K. */
+const rangeStyle = computed(() => ({ width: `${at(modelValue)}%` }))
 /** The accent's hues around the circle, centred on its own color. */
 const HUE_STOPS = [-180, -120, -60, 0, 60, 120, 180]
 const hueStyle = computed(() => {
@@ -69,7 +66,6 @@ const display = computed(() => {
 
 <template>
   <div :class="ui.root()" :data-tweak="kind">
-    <span :class="ui.label()">{{ label }}</span>
     <Tip :label="hint">
       <SliderRoot
         v-model="position"
@@ -83,10 +79,11 @@ const display = computed(() => {
         <SliderTrack :class="ui.track()" :style="hueStyle">
           <span :class="ui.range()" :style="rangeStyle" aria-hidden="true" />
         </SliderTrack>
-        <span :class="ui.origin()" :style="originStyle" aria-hidden="true" />
+        <span v-if="!isHue" :class="ui.origin()" :style="originStyle" aria-hidden="true" />
+        <span :class="ui.label()">{{ label }}</span>
+        <span :class="ui.value()">{{ display }}</span>
         <SliderThumb :class="ui.thumb()" :aria-label="label" />
       </SliderRoot>
     </Tip>
-    <span :class="ui.value()">{{ display }}</span>
   </div>
 </template>

@@ -123,7 +123,7 @@
   "tweaksIntro": "いくつかのスライダーで、画面全体の余白、角丸、文字、色を変更できます。",
   "tweaksCreate": "チューニングを作成",
   "tweaksNothing": "この画面には調整できるものがありません。先に余白、角丸、テキスト、色を追加してください。",
-  "tweaksCollection": "チューニング · {artboard}",
+  "tweaksCollection": "{artboard}のチューニング",
   "tweakSpacing": "余白",
   "tweakRadius": "角丸",
   "tweakHeadings": "見出し",

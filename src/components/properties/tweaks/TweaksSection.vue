@@ -138,7 +138,7 @@ const changed = computed(() =>
       </DropdownMenuRoot>
     </template>
 
-    <div v-if="tweaks" class="flex flex-col pt-1">
+    <div v-if="tweaks" class="flex flex-col gap-1 pt-1">
       <TweakSlider
         v-for="control in visible"
         :key="control.kind"

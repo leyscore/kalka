@@ -123,7 +123,7 @@
   "tweaksIntro": "用几个滑块调整整个画面的间距、圆角、文字和颜色。",
   "tweaksCreate": "创建微调",
   "tweaksNothing": "此画面没有可调整的内容：请先添加间距、圆角、文字或颜色。",
-  "tweaksCollection": "微调 · {artboard}",
+  "tweaksCollection": "{artboard} 微调",
   "tweakSpacing": "间距",
   "tweakRadius": "圆角",
   "tweakHeadings": "标题",

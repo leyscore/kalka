@@ -134,7 +134,7 @@ export const variablesMessageDefaults = {
   tweaksCreate: 'Create tweaks',
   tweaksNothing:
     'Nothing on this screen can be tweaked: add spacing, corners, text or colors first.',
-  tweaksCollection: params('Tweaks · {artboard}'),
+  tweaksCollection: params('{artboard} tweaks'),
   tweakSpacing: 'Spacing',
   tweakRadius: 'Corners',
   tweakHeadings: 'Headings',

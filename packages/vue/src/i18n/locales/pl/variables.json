@@ -123,7 +123,7 @@
   "tweaksIntro": "Zmieniaj odstępy, narożniki, tekst i kolory całego ekranu kilkoma suwakami.",
   "tweaksCreate": "Utwórz suwaki",
   "tweaksNothing": "Na tym ekranie nie ma czego dostroić: najpierw dodaj odstępy, narożniki, tekst lub kolory.",
-  "tweaksCollection": "Dostrajanie · {artboard}",
+  "tweaksCollection": "Dostrajanie: {artboard}",
   "tweakSpacing": "Odstępy",
   "tweakRadius": "Narożniki",
   "tweakHeadings": "Nagłówki",

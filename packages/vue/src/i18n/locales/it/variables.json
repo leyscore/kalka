@@ -123,7 +123,7 @@
   "tweaksIntro": "Cambia spaziature, angoli, testo e colori di tutta la schermata con pochi cursori.",
   "tweaksCreate": "Crea regolazioni",
   "tweaksNothing": "Niente da regolare in questa schermata: aggiungi prima spaziature, angoli, testo o colori.",
-  "tweaksCollection": "Regolazioni · {artboard}",
+  "tweaksCollection": "Regolazioni di {artboard}",
   "tweakSpacing": "Spaziatura",
   "tweakRadius": "Angoli",
   "tweakHeadings": "Titoli",

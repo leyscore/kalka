@@ -66,7 +66,7 @@ describe('live tweaks', () => {
       'accent'
     ])
     const found = findArtboardTweaks(graph, artboard.id)
-    expect(found?.collection.name).toBe('Tweaks · Home')
+    expect(found?.collection.name).toBe('Home tweaks')
     const spacing = found?.tweaks.controls.find((control) => control.kind === 'spacing')
     // 16 and 24, the 24 shared by the artboard's padding and the card's.
     expect(spacing?.targets.map((target) => target.base)).toEqual([16, 24])

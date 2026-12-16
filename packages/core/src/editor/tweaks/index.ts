@@ -29,13 +29,13 @@ type NodeActions = ReturnType<typeof createNodeActions>
 
 /** The words tweak variables are named with, in the person's language. */
 export interface TweakNames {
-  /** The collection's name for an artboard, such as `Tweaks · Home`. */
+  /** The collection's name for an artboard, such as `Home tweaks`. */
   collection: (artboardName: string) => string
   kinds: Readonly<Record<TweakKind, string>>
 }
 
 export const DEFAULT_TWEAK_NAMES: TweakNames = {
-  collection: (artboard) => `Tweaks · ${artboard}`,
+  collection: (artboard) => `${artboard} tweaks`,
   kinds: {
     spacing: 'Spacing',
     radius: 'Radius',
