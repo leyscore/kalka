@@ -259,6 +259,7 @@
   "noChatsFound": "Aucune discussion trouvée.",
   "chatActions": "Actions de la discussion",
   "continueChat": "Continuer",
+  "continueChatPrompt": "Reprends là où tu t’es arrêté",
   "chatSettings": "Discussion",
   "reasoningDisplay": "Affichage du raisonnement",
   "reasoningCollapsed": "Replié par défaut",

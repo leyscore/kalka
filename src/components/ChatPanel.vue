@@ -600,7 +600,7 @@ useRunTimeLimit(() => {
         @continue="
           submission.submit({
             modelText: 'Continue where you left off',
-            displayText: 'Continue where you left off',
+            displayText: ai.continueChatPrompt,
             images: [],
             nodes: []
           })

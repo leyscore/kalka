@@ -69,3 +69,26 @@ test('without a limit a reply runs to its end, and an ended reply is left as it 
   expect(state.stops).toBe(0)
   expect(runStatsOf(state.messages.at(-1)).timeLimit).toBeUndefined()
 })
+
+test('time spent answering the agent’s questions does not count against the limit', () => {
+  runTimeLimit.value = '2m'
+  let now = 0
+  let waited = 0
+  const { state, entry } = runningChat()
+  const check = createRunTimeLimiter(
+    () => [entry],
+    () => now,
+    () => waited
+  )
+
+  check()
+  // A minute of work, then the person reads and answers questions for two minutes.
+  now = 180_000
+  waited = 120_000
+  check()
+  expect(state.stops).toBe(0)
+
+  now = 241_000
+  check()
+  expect(state.stops).toBe(1)
+})

@@ -259,6 +259,7 @@
   "noChatsFound": "No se encontraron conversaciones.",
   "chatActions": "Acciones de la conversación",
   "continueChat": "Continuar",
+  "continueChatPrompt": "Continúa donde lo dejaste",
   "chatSettings": "Chat",
   "reasoningDisplay": "Visualización del razonamiento",
   "reasoningCollapsed": "Contraído por defecto",

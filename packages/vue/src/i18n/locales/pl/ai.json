@@ -259,6 +259,7 @@
   "noChatsFound": "Nie znaleziono rozmów.",
   "chatActions": "Działania rozmowy",
   "continueChat": "Kontynuuj",
+  "continueChatPrompt": "Kontynuuj od miejsca, w którym przerwano",
   "chatSettings": "Czat",
   "reasoningDisplay": "Wyświetlanie rozumowania",
   "reasoningCollapsed": "Domyślnie zwinięte",

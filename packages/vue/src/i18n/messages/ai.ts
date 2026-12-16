@@ -15,6 +15,7 @@ export const aiMessageDefaults = {
   reasoningWhileThinking: 'Expand while thinking',
   reasoningExpanded: 'Expanded by default',
   continueChat: 'Continue',
+  continueChatPrompt: 'Continue where you left off',
   searchChats: 'Search conversations…',
   chatScope: 'Conversation scope',
   thisDocument: 'This document',
