@@ -33,6 +33,7 @@
   "nothingToReview": "Wählen Sie einen Rahmen zum Prüfen aus oder lassen Sie zuerst einen Agenten einen erstellen.",
   "reviewBusy": "Es arbeiten bereits {max} Agenten. Versuchen Sie es erneut, wenn einer fertig ist.",
   "reviewNeedsModel": "Für die Prüfung braucht es ein per API-Schlüssel verbundenes Modell unter Einstellungen › KI & Agenten.",
+  "openAISettings": "Einstellungen öffnen",
   "sentToAgent": "An den Agenten gesendet",
   "noteIgnored": "Anmerkung ignoriert",
   "undo": "Rückgängig",

@@ -13,6 +13,7 @@ import { useReviewMessages } from '@kalka/vue'
 import { MAX_AGENTS } from '@/app/ai/chat/team'
 import { trackComments } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
+import { openSettings } from '@/app/settings/open'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { toast } from '@/app/shell/ui'
 
@@ -56,7 +57,11 @@ export async function requestReview(
   if (!('error' in result)) return
   if (result.error === 'nothing') toast.info(texts.nothingToReview)
   else if (result.error === 'busy') toast.info(texts.reviewBusy({ max: MAX_AGENTS }))
-  else toast.error(texts.reviewNeedsModel)
+  else
+    toast.error(texts.reviewNeedsModel, {
+      label: texts.openAISettings,
+      run: () => openSettings('ai')
+    })
 }
 
 /** The finding open beside its pin, per document. */
