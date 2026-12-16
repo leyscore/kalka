@@ -54,7 +54,7 @@ export function referenceFrames(graph: SceneGraph): string[] {
 export function comparableFrames(store: EditorStore): string[] {
   return store.graph
     .getChildren(store.state.currentPageId)
-    .filter((node) => FRAME_TYPES.has(node.type) && node.visible !== false)
+    .filter((node) => FRAME_TYPES.has(node.type) && node.visible)
     .map((node) => node.id)
 }
 

@@ -117,11 +117,10 @@ export function useDesignReview(store: EditorStore) {
 
   function fix(targets: readonly ReviewFindingThread[]): void {
     if (targets.length === 0) return
-    const first = targets[0]
     const done = fixFindings(store, targets, {
       request:
-        targets.length === 1 && first
-          ? texts.value.fixOneRequest({ number: first.review.number })
+        targets.length === 1
+          ? texts.value.fixOneRequest({ number: targets[0].review.number })
           : texts.value.fixAllRequest(targets.length),
       title: texts.value.decisionTitle({ name: frameName() }),
       chosen: targets
