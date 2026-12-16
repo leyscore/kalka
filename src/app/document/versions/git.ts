@@ -53,6 +53,15 @@ export async function commitVersion(documentPath: string, message: string): Prom
   await call('git.commit', documentPath, message)
 }
 
+/** Records the given files alone as one version, whatever else changed in the repository. */
+export async function commitFiles(
+  documentPath: string,
+  message: string,
+  paths: readonly string[]
+): Promise<void> {
+  await call('git.commit', documentPath, message, [...paths])
+}
+
 /** The trailer a version names an agent with, one line per agent. */
 export const AGENT_TRAILER = 'Kalka-Agent'
 

@@ -11,6 +11,8 @@
 - Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
 
+- Share a page with a client through a public link: turn on **Share › Public link** in a file on Kalka Cloud or a Kalka server, and the client opens the prototype in any browser without an account, clicks through its screens, tries the settings you share, and pins comments anywhere. Shared settings can be sliders (with a colour-wheel track for hues), colour swatches, switches or lists of choices. Their comments reach the Comments panel with a **Client** label, ready to hand to an agent. Turning the link off ends it; turning it on again gives a new address.
+- **Share › Prepare for developers** gathers what a developer needs about the page: its screens, the components and states they use, where each click goes, and the project's decisions, as a Handoff page with every screen exported as HTML. Write it next to the design, download it as a `.zip`, or, for a design in a Git repository, send it on a new branch after seeing how many files and lines it changes, and open the pull request.
 - While an agent works, a strip over the chat's field shows what it is on, how long it has run, its tokens, and the page's sections as a bar that fills, opening on a checklist with ✓ for each section built and an estimate of the time left. A finished reply keeps its duration and tokens beside its actions; tokens show for built-in AI and for ACP agents that report them.
 - On the desktop app, an agent's progress shows outside the window too: a bar on the Dock or taskbar icon, a star in the menu bar or notification area with the clock and a menu to show Kalka or stop the reply, and, on request, a small floating window that stays over other apps.
 - A time limit for replies in the chat's gear and in Settings › Chat: stop after 2 minutes, 10 minutes, or never (the default). It applies to the main chat and each named agent; a reply it stops says so and offers Continue.
@@ -26,6 +28,7 @@
 
 ### Changed
 
+- Pop-ups, menus, dialogs and the bottom toolbar cast a smaller, softer shadow in both themes.
 - The Mac app is signed with Pixelers' Apple Developer ID and notarized by Apple, so it opens with a double-click, without a trip to Privacy & Security. Copies of 0.2.0-rc.4 and earlier cannot update themselves to it and need to download it once from kalka.design; from then on releases update in place.
 - Home and Settings drop the night sky for the editor's neutral grey in both themes, Home's text reads in the light theme, and switched-on buttons such as Follow agents show a grey background instead of a blue border.
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.

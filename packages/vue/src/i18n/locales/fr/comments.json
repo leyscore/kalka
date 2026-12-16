@@ -120,5 +120,7 @@
   "editResource": "Modifier le lien",
   "saveResource": "Enregistrer le lien",
   "inheritedFrom": "De {name}",
-  "handoff": "Transmission aux devs"
+  "handoff": "Transmission aux devs",
+  "clientLabel": "Client",
+  "clientLabelTip": "Laissé via le lien client, sans compte Kalka"
 }

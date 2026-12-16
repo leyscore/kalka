@@ -165,6 +165,7 @@ ja:collaboration.aiCreditsFree
 ja:collaboration.aiCreditsHint
 ja:collaboration.billingElsewhere
 ja:collaboration.buyAICredits
+ja:collaboration.clientLinkNeedsAccount
 ja:collaboration.featureAICredits
 ja:collaboration.featureEverythingPro
 ja:collaboration.featureRemoteMcp
@@ -172,6 +173,13 @@ ja:collaboration.featureScim
 ja:collaboration.featureSso
 ja:collaboration.featureStorage
 ja:collaboration.freeFeatures
+ja:collaboration.handoffDescription
+ja:collaboration.handoffDownload
+ja:collaboration.handoffDownloadDescription
+ja:collaboration.handoffPageFilesIntro
+ja:collaboration.handoffPageIntro
+ja:collaboration.handoffSentNoLink
+ja:collaboration.handoffWriteDescription
 ja:collaboration.invalidRoomLink
 ja:collaboration.joinRoomDescription
 ja:collaboration.manageBillingHint
@@ -193,6 +201,7 @@ ja:collaboration.unreachableDescription
 ja:collaboration.usageAICredits
 ja:collaboration.usageRemoteMcp
 ja:commands.paletteDescription
+ja:comments.clientLabelTip
 ja:comments.empty
 ja:comments.invalidURL
 ja:comments.noAnnotations
@@ -538,6 +547,7 @@ zh-cn:collaboration.aiCreditsFree
 zh-cn:collaboration.aiCreditsHint
 zh-cn:collaboration.billingElsewhere
 zh-cn:collaboration.buyAICredits
+zh-cn:collaboration.clientLinkNeedsAccount
 zh-cn:collaboration.featureAICredits
 zh-cn:collaboration.featureEverythingPro
 zh-cn:collaboration.featureRemoteMcp
@@ -545,6 +555,13 @@ zh-cn:collaboration.featureScim
 zh-cn:collaboration.featureSso
 zh-cn:collaboration.featureStorage
 zh-cn:collaboration.freeFeatures
+zh-cn:collaboration.handoffDescription
+zh-cn:collaboration.handoffDownload
+zh-cn:collaboration.handoffDownloadDescription
+zh-cn:collaboration.handoffPageFilesIntro
+zh-cn:collaboration.handoffPageIntro
+zh-cn:collaboration.handoffSentNoLink
+zh-cn:collaboration.handoffWriteDescription
 zh-cn:collaboration.invalidRoomLink
 zh-cn:collaboration.joinRoomDescription
 zh-cn:collaboration.manageBillingHint
@@ -566,6 +583,7 @@ zh-cn:collaboration.unreachableDescription
 zh-cn:collaboration.usageAICredits
 zh-cn:collaboration.usageRemoteMcp
 zh-cn:commands.paletteDescription
+zh-cn:comments.clientLabelTip
 zh-cn:comments.empty
 zh-cn:comments.invalidURL
 zh-cn:comments.noAnnotations

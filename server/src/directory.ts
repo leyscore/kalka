@@ -5,6 +5,7 @@ import type { EnterpriseHost } from './ee/types'
 import { enterpriseHost, serverUrl } from './enterprise'
 import { challengeOf, hashPassword, hashToken, randomId, randomToken, sameSecret, verifyPassword } from './crypto'
 import { withStoredSettings, type DocumentInfo, type Env, type LinkRole, type Role, type TrashedDocument, type User } from './env'
+import { CLIENT_LINK_SCHEMA } from './client-link'
 import { roomName } from './names'
 import type { RelayAgent } from './agents/relay'
 import {
@@ -132,6 +133,25 @@ function toDocument(row: DocumentRow): DocumentInfo {
   }
 }
 
+interface ClientLinkRow {
+  document_id: string
+  token: string
+  created_by: string
+  created_at: number
+  updated_at: number
+}
+
+/** A document's client link: its token, and when its prototype was last sent. */
+export interface ClientLinkInfo {
+  token: string
+  createdAt: number
+  updatedAt: number
+}
+
+function toClientLink(row: ClientLinkRow): ClientLinkInfo {
+  return { token: row.token, createdAt: row.created_at, updatedAt: row.updated_at }
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
@@ -217,6 +237,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(NOTIFICATION_SCHEMA)
     this.sql.exec(AGENT_SCHEMA)
     this.sql.exec(USAGE_SCHEMA)
+    this.sql.exec(CLIENT_LINK_SCHEMA)
     // Columns added after the first release; existing servers gain them here.
     for (const column of [
       'ALTER TABLE documents ADD COLUMN live INTEGER NOT NULL DEFAULT 0',
@@ -663,6 +684,43 @@ export class Directory extends DurableObject<Env> {
     return this.getDocument(id)
   }
 
+  /** The document's client link, or null when it has none. */
+  clientLink(documentId: string): ClientLinkInfo | null {
+    const row = this.one<ClientLinkRow>('SELECT * FROM client_links WHERE document_id = ?', documentId)
+    return row ? toClientLink(row) : null
+  }
+
+  /** Turns the document's client link on, keeping its address when it had one; refreshed now. */
+  openClientLink(documentId: string, by: string): ClientLinkInfo | null {
+    if (!this.getDocument(documentId)) return null
+    const now = Date.now()
+    this.sql.exec(
+      `INSERT INTO client_links (document_id, token, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(document_id) DO UPDATE SET updated_at = excluded.updated_at`,
+      documentId,
+      randomId(),
+      by,
+      now,
+      now
+    )
+    return this.clientLink(documentId)
+  }
+
+  /** Turns the link off: its address stops working, and a later link gets a new one. */
+  closeClientLink(documentId: string): boolean {
+    return this.sql.exec('DELETE FROM client_links WHERE document_id = ?', documentId).rowsWritten > 0
+  }
+
+  /** The document a client link opens, while the link is on and the document out of the trash. */
+  clientLinkDocument(token: string): { documentId: string; name: string } | null {
+    const row = this.one<{ id: string; name: string }>(
+      `SELECT documents.id, documents.name FROM client_links JOIN documents ON documents.id = client_links.document_id
+       WHERE client_links.token = ? AND documents.deleted_at IS NULL`,
+      token
+    )
+    return row ? { documentId: row.id, name: row.name } : null
+  }
+
   /** Moves a document to the trash; its content stays, so it can be restored for a while. */
   deleteDocument(id: string, by?: string): boolean {
     const document = this.getDocument(id)
@@ -697,7 +755,9 @@ export class Directory extends DurableObject<Env> {
 
   /** Forgets a document in the trash; the caller erases its room. */
   purgeDocument(id: string): boolean {
-    return this.sql.exec('DELETE FROM documents WHERE id = ? AND deleted_at IS NOT NULL', id).rowsWritten > 0
+    const purged = this.sql.exec('DELETE FROM documents WHERE id = ? AND deleted_at IS NOT NULL', id).rowsWritten > 0
+    if (purged) this.closeClientLink(id)
+    return purged
   }
 
   /** Documents whose time in the trash is over. */
