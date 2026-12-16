@@ -9,17 +9,6 @@ import {
   FLASH_RELEASE_MS
 } from '#core/constants'
 
-export function invalidateScenePicture(r: SkiaRenderer): void {
-  r.scenePicture?.delete()
-  r.scenePicture = null
-  r.scenePictureVersion = -1
-  r.scenePictureFontGeneration = -1
-  r.sceneBacking?.image.delete()
-  r.sceneBacking = null
-  r.sceneBackingBuild?.surface.delete()
-  r.sceneBackingBuild = null
-}
-
 export function clearSubtreePictureCache(r: SkiaRenderer): void {
   for (const entry of r.subtreePictureCache.values()) entry.picture.delete()
   r.subtreePictureCache.clear()
@@ -31,13 +20,10 @@ export function clearSubtreePictureCache(r: SkiaRenderer): void {
 
 export function invalidateAllPictures(r: SkiaRenderer): void {
   r.textPreparationCache.clear()
-  invalidateScenePicture(r)
-  r.tiledScene.invalidateStructure()
   for (const pic of r.nodePictureCache.values()) pic?.delete()
   r.nodePictureCache.clear()
   r.nodePictureCacheGenerations.clear()
   r.nodePictureCacheDependencies.clear()
-  r.effectRasterCache.clear()
   clearSubtreePictureCache(r)
 }
 
@@ -49,8 +35,6 @@ export function invalidateNodePicture(
   r.textPreparationCache.deleteNode(nodeId, {
     keepShaping: changedKeys !== undefined && !changesShaping(changedKeys)
   })
-  r.effectRasterCache.delete(nodeId)
-  r.effectRasterCache.deleteDependencies(nodeId)
   for (const [ownerId, dependencyIds] of r.nodePictureCacheDependencies) {
     if (!dependencyIds.includes(nodeId)) continue
     r.nodePictureCache.get(ownerId)?.delete()

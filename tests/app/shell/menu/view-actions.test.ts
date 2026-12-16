@@ -54,8 +54,7 @@ describe("Figma's View › Outlines, Mask outlines and Frame outlines", () => {
         outlineHiddenLayers: true
       },
       theme: 'dark',
-      designIssuesOnCanvas: false,
-      profilerVisible: false
+      designIssuesOnCanvas: false
     })
     expect(checks['view-outlines-all']).toBe(true)
     expect(checks['view-outlines-selection']).toBe(false)

@@ -14,6 +14,7 @@ export {
   useEditorMessages,
   useEffectMessages,
   usePrototypeMessages,
+  useProjectMessages,
   useFileMessages,
   useFindMessages,
   useFontMessages,

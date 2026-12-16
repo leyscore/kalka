@@ -134,8 +134,6 @@ export const welcomeMessageDefaults = {
   agentDesktop: 'In the desktop app',
   cardJob: 'Your role',
   cardTeam: 'Your team',
-  soundOn: 'Turn sounds on',
-  soundOff: 'Turn sounds off',
   aiTitle: 'Bring your AI',
   aiLater: 'Later',
   aiIntro:

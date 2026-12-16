@@ -2,7 +2,6 @@
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 import { computed, ref } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import { useVersionsMessages } from '@kalka/vue'
 
 import { framesBounds } from '@/app/ai/versions/frames'
@@ -25,15 +24,13 @@ import { versionBarTheme } from '@/theme/chat/versions'
  * keep them all, or mix some into a new one. Pointing at a "Keep" button outlines its version.
  * Once chosen, the notification centre says what happened, with a way back.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
 const t = useVersionsMessages()
 const ui = versionBarTheme()
-const placement = computed(() => drawn ?? view)
 
 interface Bar {
   set: VersionSet
@@ -44,7 +41,7 @@ interface Bar {
 
 const bars = computed<Bar[]>(() => {
   void store.state.sceneVersion
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return versionSetsOf(store).value.flatMap((set) => {
     if (set.status === 'decided' || set.pageId !== view.currentPageId) return []
     const frames = liveFrames(store, set)
@@ -81,7 +78,7 @@ const outline = computed(() => {
   if (!pointed.value) return null
   const box = framesBounds(store.graph, [pointed.value])
   if (!box) return null
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return {
     left: `${box.x * zoom + panX}px`,
     top: `${box.y * zoom + panY}px`,

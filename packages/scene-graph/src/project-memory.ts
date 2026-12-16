@@ -486,7 +486,7 @@ export function projectMemorySections(
     options.decisions === undefined ? memory.decisions : memory.decisions.slice(-options.decisions)
   if (decisions.length > 0) {
     const entries = decisions.map((decision) => {
-      const lines = [`**${day(decision.at)} · ${decision.title}**`, `- Kept: ${decision.chosen}`]
+      const lines = [`**${decision.title}** (${day(decision.at)})`, `- Kept: ${decision.chosen}`]
       if (decision.rejected.length > 0) lines.push(`- Set aside: ${decision.rejected.join(', ')}`)
       if (decision.why) lines.push(`- Why: ${decision.why}`)
       return lines.join('\n')

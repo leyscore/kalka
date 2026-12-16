@@ -62,6 +62,7 @@ import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
 const {
@@ -553,6 +554,7 @@ function handleStop() {
       @close="closeAgent"
     />
     <template v-if="isConfigured || messages.length">
+      <ProjectKnowledgeLine />
       <p
         v-if="history.current.value?.interrupted && status === 'ready'"
         role="status"
