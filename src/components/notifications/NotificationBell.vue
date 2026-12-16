@@ -89,7 +89,7 @@ function run(entry: NotificationEntry, action: ToastAction) {
         >
           {{ messages.notificationsEmpty }}
         </p>
-        <ul v-else class="flex max-h-[min(28rem,70vh)] flex-col overflow-y-auto">
+        <ul v-else class="flex max-h-[min(28rem,70vh)] flex-col gap-1 overflow-y-auto">
           <li
             v-for="entry in toast.history.value"
             :key="entry.id"
