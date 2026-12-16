@@ -36,8 +36,10 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
+import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
 import { openDataFillDialog } from '@/app/editor/sample-data/data'
 import { fillSelectionFromBrief, fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
+import { useNotificationMessages } from '@/app/i18n/notifications'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
@@ -56,6 +58,20 @@ const contextMenu = useCanvasContextMenu(canvasMenu, hasSelection, editor, canva
 
 const selectedGuide = computed(() => store.state.guides.selected)
 const commentMessages = useCommentsMessages()
+const notifications = useNotificationMessages()
+
+/** Artboards, such as a site opened from its link, can be read into a design system. */
+const designSystemSource = computed(() => {
+  void store.state.sceneVersion
+  const ids = [...selectedIds.value]
+  return canMakeDesignSystem(store, ids) ? ids : null
+})
+
+function makeSystem() {
+  const ids = designSystemSource.value
+  if (ids) void makeDesignSystem(store, ids)
+}
+
 const prototypeMessages = usePrototypeMessages()
 const versionMessages = useVersionsMessages()
 
@@ -251,6 +267,14 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         <span>{{
           reviewTarget.ready ? commentMessages.moveToDraft : commentMessages.markReady
         }}</span>
+      </ContextMenuItem>
+      <ContextMenuItem
+        v-if="designSystemSource"
+        data-test-id="context-design-system"
+        :class="cls.item"
+        @select="makeSystem"
+      >
+        <span>{{ notifications.makeDesignSystem }}</span>
       </ContextMenuItem>
       <ContextMenuSub v-if="hasSelection">
         <ContextMenuSubTrigger data-test-id="context-fill-examples" :class="cls.item">

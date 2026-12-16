@@ -99,5 +99,15 @@
   "ruleBrokenImage": "画像がありません",
   "ruleBrokenImageHelp": "この画像には表示するものがありません。実際の画像を配置するか、ビジュアルを描くか、枠を削除してください。",
   "ruleButtonGlow": "光るボタン",
-  "ruleButtonGlowHelp": "ボタンの下の色付きの影は自動生成されたように見えます。ボタンはフラットにするか、ニュートラルな影を使ってください。"
+  "ruleButtonGlowHelp": "ボタンの下の色付きの影は自動生成されたように見えます。ボタンはフラットにするか、ニュートラルな影を使ってください。",
+  "ruleConsistentSpacingSystemHelp": "間隔とパディングはデザインシステムの間隔変数から使いましょう。",
+  "ruleConsistentFontSize": "システム外の文字サイズ",
+  "ruleConsistentFontSizeHelp": "文字サイズはデザインシステムのタイプスケールから使うと、どのページも同じように読めます。",
+  "ruleConsistentRadiusSystemHelp": "角の半径はデザインシステムの半径変数から使いましょう。",
+  "useVariable": "{variable} を使う",
+  "useComponent": "コンポーネント {component} を使う",
+  "ruleDetachedCopy": "コンポーネントのコピー",
+  "ruleDetachedCopyHelp": "このフレームはコンポーネントのコピーです。インスタンスならコンポーネントの変更に追従します。",
+  "ruleConsistentSpacingSystem": "システム外の間隔",
+  "ruleConsistentRadiusSystem": "システム外の角の半径"
 }

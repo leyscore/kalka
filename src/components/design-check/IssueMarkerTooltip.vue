@@ -13,7 +13,7 @@ import type { PlacedIssueMarker } from '@kalka/core/canvas'
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { issueDetail, ruleTitle } from '@/app/editor/design-check/format'
+import { isSystemIssue, issueDetail, ruleTitle } from '@/app/editor/design-check/format'
 import { compareIssueSeverity, type DesignIssue } from '@/app/editor/design-check/issues'
 import { sceneNodeIcon } from '@/app/editor/icons'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
@@ -72,7 +72,7 @@ const items = computed(() =>
     return {
       id: issue.id,
       severity: issue.severity,
-      title: ruleTitle(issue.ruleId, messages.value),
+      title: ruleTitle(issue.ruleId, messages.value, isSystemIssue(issue)),
       detail: compact([layer, detail]).join(' · ')
     }
   })

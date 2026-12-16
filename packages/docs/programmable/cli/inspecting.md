@@ -182,6 +182,24 @@ kalka lint design.fig --fix -o fixed.fig
 
 Use `--json` for machine-readable output; each message carries its `fix` and `suggestions` as data. `--fix` applies the safe fixes — binding colors to the color variable they match and rounding geometry to whole pixels — and writes the result to the `.fig` file given with `-o`.
 
+### Checks against a design system
+
+Once a document has a design system, such as the one Kalka makes from an imported site, the check reads it from the document:
+
+- `consistent-spacing`, `consistent-radius` and `consistent-font-size` compare gaps, padding, corner radii and text sizes with the number variables scoped to gap, corner radius and font size. A value equal to a variable gets a safe fix that binds it; any other value gets the suggestion **Use** the nearest variable, which changes the value and binds it. Without such variables, spacing and radius fall back to the 4 px scale and text sizes are not checked.
+- `no-detached-instances` reports a frame that has the structure and classes of a component in the document, with the suggestion to replace it with an instance. Its text and colors become overrides, so the content stays as it was. The `strict` preset also reports frames named like a component (`byName`).
+
+## Design Systems from a Site
+
+After a site opens from a link, a notification offers **Make design system**; right-clicking an imported artboard offers the same. It adds a **System** page in one undo step:
+
+- a variable collection named after the site: the colors the layers really use, grouped and named by hue and lightness (`Color/Indigo/600`), text sizes (`Font size/base`, `lg`, `xl`…), fonts, spacing, and corner radii, each scoped so the property pickers offer it;
+- effect styles for the shadows;
+- components for the site's buttons, fields and cards, with every copy on the imported artboard replaced by an instance;
+- the imported layers bound to those variables, so changing a variable changes the site.
+
+When the document's folder has agent instructions, a second notification offers **Use this system from now on**, which adds a rule to `instructions/rules.md` so agents design new pages with the system's variables and components. The design check then reports what a new page uses outside it. In the editor, `createDesignSystem(rootIds)` does the same from code and returns `null` when the layers hold nothing to extract.
+
 ## JSON Output
 
 All commands support `--json` for machine-readable output — pipe into `jq`, feed to CI scripts, or process with other tools:

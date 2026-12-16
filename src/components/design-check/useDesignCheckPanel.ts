@@ -17,6 +17,7 @@ import {
   issueDetail,
   issueAction,
   issueSwatch,
+  isSystemIssue,
   ruleHelp,
   ruleTitle
 } from '@/app/editor/design-check/format'
@@ -194,11 +195,12 @@ export function useDesignCheckPanel(options: {
       const fixes = groupRows.flatMap(({ issue, missing }) =>
         issue.fix && !missing ? [{ nodeId: issue.nodeId, fix: issue.fix }] : []
       )
+      const system = group.issues.some(isSystemIssue)
       const view: IssueGroupView = {
         ruleId: group.ruleId,
         severity: group.severity,
-        title: ruleTitle(group.ruleId, messages.value),
-        help: ruleHelp(group.ruleId, messages.value),
+        title: ruleTitle(group.ruleId, messages.value, system),
+        help: ruleHelp(group.ruleId, messages.value, system),
         rows: groupRows,
         fixes,
         bindsOnly: fixes.every(({ fix }) => fix.kind === 'bind-variable')

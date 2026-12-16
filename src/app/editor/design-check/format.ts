@@ -23,6 +23,7 @@ const RULE_COPY: Partial<Record<string, RuleCopy>> = {
   'min-text-size': { title: 'ruleMinTextSize', help: 'ruleMinTextSizeHelp' },
   'consistent-spacing': { title: 'ruleConsistentSpacing', help: 'ruleConsistentSpacingHelp' },
   'consistent-radius': { title: 'ruleConsistentRadius', help: 'ruleConsistentRadiusHelp' },
+  'consistent-font-size': { title: 'ruleConsistentFontSize', help: 'ruleConsistentFontSizeHelp' },
   'no-hardcoded-colors': { title: 'ruleNoHardcodedColors', help: 'ruleNoHardcodedColorsHelp' },
   'no-default-names': { title: 'ruleNoDefaultNames', help: 'ruleNoDefaultNamesHelp' },
   'prefer-auto-layout': { title: 'rulePreferAutoLayout', help: 'rulePreferAutoLayoutHelp' },
@@ -77,15 +78,47 @@ export function shortVariableName(name: string): string {
   return segments.length > 2 ? segments.slice(-2).join('/') : name
 }
 
-/** Rules without copy, such as custom rules, fall back to their id and raw message. */
-export function ruleTitle(ruleId: string, messages: Messages): string {
-  const copy = RULE_COPY[ruleId]
+/**
+ * How rules read once the document has a design system: its variables are the scale, and a
+ * frame that copies a component is named for what it is.
+ */
+const SYSTEM_RULE_COPY: Partial<Record<string, RuleCopy>> = {
+  'consistent-spacing': {
+    title: 'ruleConsistentSpacingSystem',
+    help: 'ruleConsistentSpacingSystemHelp'
+  },
+  'consistent-radius': {
+    title: 'ruleConsistentRadiusSystem',
+    help: 'ruleConsistentRadiusSystemHelp'
+  },
+  'no-detached-instances': { title: 'ruleDetachedCopy', help: 'ruleDetachedCopyHelp' }
+}
+
+function copyFor(ruleId: string, system: boolean): RuleCopy | undefined {
+  return (system ? SYSTEM_RULE_COPY[ruleId] : undefined) ?? RULE_COPY[ruleId]
+}
+
+/**
+ * Rules without copy, such as custom rules, fall back to their id and raw message. `system` is
+ * whether the rule's findings were checked against the document's design system.
+ */
+export function ruleTitle(ruleId: string, messages: Messages, system = false): string {
+  const copy = copyFor(ruleId, system)
   return copy ? messages[copy.title] : ruleId
 }
 
-export function ruleHelp(ruleId: string, messages: Messages): string | null {
-  const copy = RULE_COPY[ruleId]
+export function ruleHelp(ruleId: string, messages: Messages, system = false): string | null {
+  const copy = copyFor(ruleId, system)
   return copy ? messages[copy.help] : null
+}
+
+/** Whether a finding was checked against the design system rather than a built-in scale. */
+export function isSystemIssue(issue: DesignIssue): boolean {
+  return (
+    issue.data?.system === 1 ||
+    typeof issue.data?.variableName === 'string' ||
+    typeof issue.data?.componentName === 'string'
+  )
 }
 
 /** The value that makes this finding different from others of the same rule. */
@@ -106,7 +139,10 @@ export function issueDetail(issue: DesignIssue, messages: Messages): string | nu
     }
     case 'min-text-size':
     case 'heading-tracking':
+    case 'consistent-font-size':
       return px(numberAt(issue, 'fontSize')) || null
+    case 'no-detached-instances':
+      return stringAt(issue, 'componentName') ?? null
     case 'broken-image':
       return stringAt(issue, 'source') ?? null
     case 'consistent-radius':
@@ -179,8 +215,14 @@ export interface IssueAction {
 
 function fixLabel(fix: LintFix, messages: Messages): string {
   if (fix.kind === 'bind-variable') {
+    // A variable of another value changes the layer: the label says which value it takes.
+    if (fix.value !== undefined && fix.value < FULL_RADIUS)
+      return messages.useVariable({
+        variable: `${shortVariableName(fix.variableName)} (${formatNumber(fix.value)} px)`
+      })
     return messages.bindVariable({ variable: fix.variableName })
   }
+  if (fix.kind === 'use-component') return messages.useComponent({ component: fix.componentName })
   if (fix.kind === 'convert-to-frame') return messages.fixConvertToFrame
   if (fix.kind === 'delete') return messages.fixDeleteLayer
   const changes = Object.entries(fix.changes)

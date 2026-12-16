@@ -13,6 +13,7 @@ import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut
 import { useTabsHost } from '@/app/tabs/placement'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
 import FolderFileBar from '@/components/folder/FolderFileBar.vue'
+import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import AppMenu from '@/components/shell/AppMenu.vue'
 import TabBar from '@/components/TabBar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -111,6 +112,7 @@ const { toggleAgent } = useLeftPanel()
       >
         <icon-hugeicons-play class="size-3.5" />
       </IconButton>
+      <NotificationBell :button-class="styles.action()" />
       <!-- Sized by its content: on its own the panel stretches to push Share to the far edge. -->
       <div class="flex shrink-0">
         <CollabPanel />

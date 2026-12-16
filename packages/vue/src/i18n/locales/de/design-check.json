@@ -99,5 +99,15 @@
   "ruleBrokenImage": "Fehlendes Bild",
   "ruleBrokenImageHelp": "Dieses Bild zeigt nichts an. Setze ein echtes Bild ein, zeichne das Motiv oder entferne den Rahmen.",
   "ruleButtonGlow": "Leuchtender Button",
-  "ruleButtonGlowHelp": "Ein farbiger Schatten unter einem Button wirkt generiert. Lass den Button flach oder nimm einen neutralen Schatten."
+  "ruleButtonGlowHelp": "Ein farbiger Schatten unter einem Button wirkt generiert. Lass den Button flach oder nimm einen neutralen Schatten.",
+  "ruleConsistentSpacingSystemHelp": "Abstände und Innenabstände sollten aus den Abstandsvariablen des Designsystems kommen.",
+  "ruleConsistentFontSize": "Schriftgröße außerhalb des Systems",
+  "ruleConsistentFontSizeHelp": "Schriftgrößen sollten aus der Typoskala des Designsystems kommen, damit jede Seite gleich wirkt.",
+  "ruleConsistentRadiusSystemHelp": "Eckenradien sollten aus den Radiusvariablen des Designsystems kommen.",
+  "useVariable": "{variable} verwenden",
+  "useComponent": "Komponente {component} verwenden",
+  "ruleDetachedCopy": "Kopie einer Komponente",
+  "ruleDetachedCopyHelp": "Dieser Rahmen ist eine Kopie einer Komponente. Eine Instanz bleibt aktuell, wenn sich die Komponente ändert.",
+  "ruleConsistentSpacingSystem": "Abstand außerhalb des Systems",
+  "ruleConsistentRadiusSystem": "Eckenradius außerhalb des Systems"
 }

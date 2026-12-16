@@ -99,5 +99,15 @@
   "ruleBrokenImage": "Imagen ausente",
   "ruleBrokenImageHelp": "Esta imagen no muestra nada. Coloca una imagen real, dibuja el visual o quita el bloque.",
   "ruleButtonGlow": "Botón con resplandor",
-  "ruleButtonGlowHelp": "Una sombra de color bajo un botón parece generada. Deja el botón plano o usa una sombra neutra."
+  "ruleButtonGlowHelp": "Una sombra de color bajo un botón parece generada. Deja el botón plano o usa una sombra neutra.",
+  "ruleConsistentSpacingSystemHelp": "Los espacios y rellenos deben venir de las variables de espaciado del sistema de diseño.",
+  "ruleConsistentFontSize": "Tamaño de texto fuera del sistema",
+  "ruleConsistentFontSizeHelp": "Los tamaños de texto deben venir de la escala tipográfica del sistema de diseño, para que todas las páginas se lean igual.",
+  "ruleConsistentRadiusSystemHelp": "Los radios de esquina deben venir de las variables de radio del sistema de diseño.",
+  "useVariable": "Usar {variable}",
+  "useComponent": "Usar el componente {component}",
+  "ruleDetachedCopy": "Copia de un componente",
+  "ruleDetachedCopyHelp": "Este marco es una copia de un componente. Una instancia se mantiene al día cuando el componente cambia.",
+  "ruleConsistentSpacingSystem": "Espaciado fuera del sistema",
+  "ruleConsistentRadiusSystem": "Radio de esquina fuera del sistema"
 }

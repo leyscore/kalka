@@ -4,6 +4,8 @@
 
 ### Breaking changes
 
+- Make a design system from a site opened by its link: the notification after the import, or right-click on the imported artboard, adds a System page with its colors, text sizes, fonts, spacing, corner radii and shadows as variables and styles, and its buttons, fields and cards as components. The imported layers use them, Undo removes everything in one step, and a second notification adds the system to the project rules for agents.
+- The design check compares spacing, text sizes and corner radii with the document's design system and offers to use the nearest variable in one click. It also finds copies of a component that are not instances and replaces them, keeping their text.
 - Right-click a list, a card or a screen and choose Fill with examples to replace its placeholder text with names, prices, ratings, dates, reviews and descriptions that read like a real product, in the design's language. Hard cases tries very long names, 999+ counts and zero ratings, Empty list keeps one item, From the brief asks the AI chat, and Your own data… takes pasted CSV or JSON, a file or an API address (with an optional Authorization header), matches columns to texts by name and content, and adds or hides items so each row gets one. One Undo restores the text.
 - In a prototype preview, View as shows the screens as a new user (empty lists), a loaded user, in dark mode when the file has a dark variable mode, or on a phone, without changing the file.
 - The Prototype tab has an Animation section for the selection: Appear, Slide in from any side, Zoom, Blur in, Turn in, Cascade, Infinite scroll and Parallax, previewed on hover, tuned with Duration, Delay, Distance, Bounce (a spring) and Smoothness, replayed on the canvas, and exported as plain CSS keyframes in HTML, code and `.kalka` files. A Hover and press section makes a layer grow, lift or brighten under the pointer and push in when clicked, in the preview and on exported pages.
@@ -12,6 +14,7 @@
 
 ### Changed
 
+- Notifications arrive one at a time at the top center of the canvas, above the font notices, then wait in a bell left of Share. The bell shows how many are unread and lists them newest first, with the offers still open, such as Make design system, as buttons. An offer has a heading, a filled button for its main action and a close button, and stays fifteen seconds while not hovered.
 - Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
 
@@ -43,6 +46,7 @@
 
 ### Fixed
 
+- The design check no longer asks for a shared style on a layer whose shadow already uses an effect style.
 - Quitting or reloading during the welcome no longer offers to recover the welcome document on the next launch.
 - HTML written onto a page as several sibling elements, such as a nav and sections, becomes one Page frame laid out like the page's body, with its `body` styles, instead of a stack of overlapping layers.
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.

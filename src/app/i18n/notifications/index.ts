@@ -69,7 +69,36 @@ export const notificationMessageDefaults = {
   noFramesToExport: 'This file has no frame to export.',
   framesPDFExportFailed: 'Could not export the frames to PDF.',
   revertNothingSaved: 'This file has not been saved yet, so there is nothing to revert to.',
-  revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.')
+  revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.'),
+  undo: 'Undo',
+  makeDesignSystem: 'Make design system',
+  makeDesignSystemOfferTitle: params('Make the design system of “{site}”?'),
+  makeDesignSystemOffer:
+    'Its colors, type, spacing, corner radii and components become variables and components on a new System page.',
+  designSystemCreatedTitle: 'Design system ready',
+  designSystemCreated: params(
+    '{colors} colors, {sizes} text sizes and {components} components are on the System page, and the site now uses them.'
+  ),
+  designSystemEmpty: 'There is nothing here to make a design system from.',
+  designSystemUse: 'Use for new designs',
+  designSystemUsed: 'Agents now design with this system.',
+  notificationsUnread: params('Notifications, {count} unread'),
+  notificationsEmpty: 'Nothing yet. Notifications wait here once they leave the canvas.',
+  notificationsClear: 'Clear all',
+  designSystemRule: params(
+    'Use the {name} design system on the “{page}” page: colors, fonts, text sizes, spacing and corner radii come from its variables, and buttons, fields and cards are its components.'
+  ),
+  systemPageName: 'System',
+  systemPageSubtitle:
+    'Made from the layers: every value below is a variable or a style, and the components are used on the site.',
+  systemPageColors: 'Colors',
+  systemPageTypeSizes: 'Text sizes',
+  systemPageFonts: 'Fonts',
+  systemPageSpacing: 'Spacing',
+  systemPageRadius: 'Corner radius',
+  systemPageShadows: 'Shadows',
+  systemPageComponents: 'Components',
+  systemPageSample: 'The quick brown fox jumps over the lazy dog'
 } as const
 
 const localeLoaders = {

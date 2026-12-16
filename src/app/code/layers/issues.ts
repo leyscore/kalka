@@ -1,5 +1,10 @@
 import type { CodeSource } from '@/app/code/templates'
-import { issueDetail, ruleTitle, type DesignCheckMessages } from '@/app/editor/design-check/format'
+import {
+  isSystemIssue,
+  issueDetail,
+  ruleTitle,
+  type DesignCheckMessages
+} from '@/app/editor/design-check/format'
 import type { DesignIssue } from '@/app/editor/design-check/issues'
 
 /** A design issue on a layer, shown on the code that produces the layer. */
@@ -65,7 +70,7 @@ export function codeLayerIssues(
     .filter((issue) => issue.severity !== 'info')
     .map((issue) => {
       const detail = issueDetail(issue, messages)
-      const title = ruleTitle(issue.ruleId, messages)
+      const title = ruleTitle(issue.ruleId, messages, isSystemIssue(issue))
       return {
         nodeId: issue.nodeId,
         severity: issue.severity,

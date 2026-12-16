@@ -17,7 +17,15 @@ export function toastProgressState(progress?: ProgressAmount | null): ToastProgr
   return progressPercent(progress) === null ? 'indeterminate' : 'determinate'
 }
 
+/** A button of a toast: the main action is filled, the others are quiet. */
+export interface ToastActionProps {
+  label: string
+  primary?: boolean
+}
+
 export interface ToastProps {
+  /** A few words over the message, for notifications that offer something. */
+  heading?: string
   message: string
   variant?: ToastVariant
   /** Number of times this message repeated while it stayed visible. */
@@ -26,8 +34,8 @@ export interface ToastProps {
   progress?: ProgressAmount | null
   /** Measurement text beside the bar, formatted by the producing domain. */
   progressLabel?: string
-  /** Renders an inline action that emits `action` when pressed. */
-  actionLabel?: string
+  /** Buttons under the message; pressing one emits `action` with its index. */
+  actions?: readonly ToastActionProps[]
   /** Milliseconds before auto-dismissal; 0 keeps a reported-progress toast open. */
   duration?: number
   copyable?: boolean
