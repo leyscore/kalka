@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { motion } from 'motion-v'
 import { DialogContent, DialogDescription, DialogRoot, DialogTitle } from 'reka-ui'
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type Component } from 'vue'
 import IconClaudeCode from '~icons/ai/claudecode-color'
@@ -29,7 +30,8 @@ import {
   welcomeMounted,
   welcomeOpen,
   welcomeStep,
-  welcomeStepIndex
+  welcomeStepIndex,
+  type WelcomeStep
 } from '@/app/onboarding/welcome'
 import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import {
@@ -58,6 +60,11 @@ const ui = welcomeScreen()
 const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
 const name = ref(identity.hasChosenName.value ? identity.name.value : '')
 const profile = computed(() => appPreferences.value.onboarding.profile)
+/** The step the illustration plays: the last question's, while the ready screen covers it. */
+const sceneStep = ref<WelcomeStep>(welcomeStep.value === 'ready' ? 'start' : welcomeStep.value)
+watch(welcomeStep, (step) => {
+  if (step !== 'ready') sceneStep.value = step
+})
 const shownName = computed(() => name.value.trim() || identity.guestName)
 
 const stepIndex = computed(() => welcomeStepIndex(welcomeStep.value))
@@ -296,11 +303,13 @@ watch(welcomeOpen, (open) => {
 
 // Each new step starts at its title, for keyboards and screen readers alike.
 const column = useTemplateRef<HTMLElement>('column')
+const readyScreen = useTemplateRef<HTMLElement>('readyScreen')
 watch(welcomeStep, async (step) => {
   if (step === 'voice') void voiceStep.look()
   if (step === 'start') return
   await nextTick()
-  column.value?.querySelector<HTMLElement>('h2')?.focus()
+  const shown = step === 'ready' ? readyScreen.value : column.value
+  shown?.querySelector<HTMLElement>('h2')?.focus()
 })
 
 function onOpenChange(open: boolean): void {
@@ -333,38 +342,23 @@ watch(
       @open-auto-focus="focusName"
       @interact-outside.prevent
     >
-      <!-- The last screen is the app's own canvas, with the mark and one way in. -->
-      <div v-if="welcomeStep === 'ready'" :class="ui.done()">
-        <BrandMark
-          variant="app-icon"
-          :appearance="resolvedAppTheme"
-          decorative
-          :class="ui.doneMark()"
-        />
-        <DialogTitle tabindex="-1" :class="ui.doneTitle()">
-          {{ name.trim() ? welcome.readyTitleNamed({ name: name.trim() }) : welcome.readyTitle }}
-        </DialogTitle>
-        <DialogDescription v-if="downloading" :class="ui.intro()">
-          {{ welcome.readyIntroDownloading }}
-        </DialogDescription>
-        <button type="button" :class="ui.primary()" data-test-id="welcome-finish" @click="finish">
-          {{ welcome.startDesigning }}
-        </button>
-      </div>
+      <WelcomeScene
+        :step="sceneStep"
+        :name="shownName"
+        :agent="sceneAgent"
+        :agents="agents.map((agent) => ({ name: agent.label, logo: agent.logo }))"
+        :job="jobLabel"
+        :team="teamLabel"
+        :team-size="profile.teamSize"
+        :source="sourceLabel"
+      />
 
-      <template v-else>
-        <WelcomeScene
-          :step="welcomeStep"
-          :name="shownName"
-          :agent="sceneAgent"
-          :agents="agents.map((agent) => ({ name: agent.label, logo: agent.logo }))"
-          :job="jobLabel"
-          :team="teamLabel"
-          :team-size="profile.teamSize"
-          :source="sourceLabel"
-        />
-
-        <div ref="column" :key="welcomeStep" :class="ui.column()">
+      <Transition
+        :leave-active-class="welcomeStep === 'ready' ? ui.columnLeave() : undefined"
+        :leave-to-class="welcomeStep === 'ready' ? ui.columnGone() : undefined"
+        :css="welcomeStep === 'ready'"
+      >
+        <div v-if="welcomeStep !== 'ready'" ref="column" :key="welcomeStep" :class="ui.column()">
           <div :class="ui.top()">
             <div
               v-if="WELCOME_QUESTIONS > 1"
@@ -666,7 +660,34 @@ watch(
             </template>
           </div>
         </div>
-      </template>
+      </Transition>
+      <!-- The last screen is the app's own canvas, with the mark and one way in: the form's dark
+           side spreads over the whole window from where it stands, as its words fade to these. -->
+      <motion.div
+        v-if="welcomeStep === 'ready'"
+        :class="ui.cover()"
+        :initial="animationsEnabled ? { clipPath: 'inset(0 0 0 66.6%)' } : false"
+        :animate="{ clipPath: 'inset(0 0 0 0%)' }"
+        :transition="{ duration: 0.75, ease: [0.65, 0, 0.35, 1] }"
+      >
+        <div ref="readyScreen" :class="ui.done()">
+          <BrandMark
+            variant="app-icon"
+            :appearance="resolvedAppTheme"
+            decorative
+            :class="ui.doneMark()"
+          />
+          <DialogTitle tabindex="-1" :class="ui.doneTitle()">
+            {{ name.trim() ? welcome.readyTitleNamed({ name: name.trim() }) : welcome.readyTitle }}
+          </DialogTitle>
+          <DialogDescription v-if="downloading" :class="ui.intro()">
+            {{ welcome.readyIntroDownloading }}
+          </DialogDescription>
+          <button type="button" :class="ui.primary()" data-test-id="welcome-finish" @click="finish">
+            {{ welcome.startDesigning }}
+          </button>
+        </div>
+      </motion.div>
     </DialogContent>
   </DialogRoot>
 </template>

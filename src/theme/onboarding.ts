@@ -6,18 +6,18 @@ import { tv } from 'tailwind-variants'
  */
 export const welcomeScreen = tv({
   slots: {
-    root: 'fixed inset-0 z-[45] grid grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] bg-canvas p-3 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
+    root: 'fixed inset-0 z-[45] grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] bg-canvas p-3 text-surface outline-none animate-in fade-in duration-300 max-md:grid-cols-1 motion-reduce:animate-none',
     column:
       'flex min-h-0 flex-col gap-7 overflow-y-auto px-[clamp(24px,5vw,72px)] pt-10 pb-6 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none [&_h2]:outline-none',
     top: 'flex items-center gap-4',
-    progress: 'flex w-40 items-center gap-1.5',
+    progress: 'flex w-28 items-center gap-1.5',
     progressStep:
       'h-[3px] flex-1 rounded-full bg-surface/15 transition-colors duration-300 data-[done=true]:bg-accent motion-reduce:transition-none',
-    progressText: 'text-xs text-muted tabular-nums',
-    skip: 'ml-auto h-8 cursor-pointer rounded-full px-3 text-xs text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    progressText: 'text-xs whitespace-nowrap text-muted tabular-nums',
+    skip: 'ml-auto h-8 cursor-pointer rounded-full px-3 text-xs whitespace-nowrap text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
     heading: 'flex flex-col gap-3',
     title:
-      'font-display text-[clamp(30px,3.3vw,42px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
+      'font-display text-[clamp(28px,2.7vw,38px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
     intro: 'max-w-[460px] text-[15px] leading-relaxed text-pretty text-muted',
     field: 'flex flex-col gap-2',
     label: 'text-[13px] font-medium text-surface',
@@ -54,10 +54,14 @@ export const welcomeScreen = tv({
       'flex max-w-[560px] items-center gap-3 rounded-xl bg-surface/[0.04] px-4 py-3.5 text-[13px] text-muted shadow-[inset_0_0_0_1.5px_var(--color-hairline)]',
     key: 'rounded-md bg-surface/10 px-2.5 py-1 text-xs font-medium text-surface shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)]',
     link: 'w-fit cursor-pointer text-[13px] text-link underline-offset-4 outline-none hover:underline focus-visible:underline',
-    done: 'col-span-full flex flex-col items-center justify-center gap-6 text-center animate-in fade-in zoom-in-95 duration-500 motion-reduce:animate-none [&_h2]:outline-none',
+    /** The form's dark side, spreading over the whole window for the ready screen. */
+    cover: 'absolute inset-0 z-20 grid place-items-center bg-canvas',
+    done: 'flex flex-col items-center justify-center gap-6 text-center animate-in fade-in zoom-in-95 delay-300 duration-500 fill-mode-backwards motion-reduce:animate-none [&_h2]:outline-none',
+    columnLeave: 'relative z-30 transition-opacity duration-300 motion-reduce:transition-none',
+    columnGone: 'opacity-0',
     doneMark: 'size-14',
     doneTitle:
-      'font-display text-[clamp(30px,3.3vw,42px)] leading-[1.05] font-bold tracking-[-0.025em] text-surface',
+      'font-display text-[clamp(28px,2.7vw,38px)] leading-[1.05] font-bold tracking-[-0.025em] text-surface',
     nav: 'flex max-w-[560px] items-center gap-2 pt-2 data-[bottom=true]:mt-auto',
     back: 'grid size-10 cursor-pointer place-items-center rounded-full bg-surface/[0.07] text-surface transition-colors outline-none hover:bg-surface/[0.12] focus-visible:ring-2 focus-visible:ring-accent/50',
     later:
@@ -79,7 +83,7 @@ export const welcomeScene = tv({
       'absolute top-5 left-6 z-10 flex items-center gap-2 text-[15px] font-semibold text-white',
     brandMark: 'h-5 w-auto',
     window:
-      'absolute top-[11%] left-[4%] flex h-[92%] w-[1100px] overflow-hidden rounded-tl-2xl border border-r-0 border-b-0 border-border bg-canvas shadow-[0_30px_80px_rgb(2_8_42/0.45)] animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none',
+      'absolute top-[11%] left-[4%] flex h-[92%] w-[1240px] overflow-hidden rounded-tl-2xl border border-r-0 border-b-0 border-border bg-canvas shadow-[0_30px_80px_rgb(2_8_42/0.45)] animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none',
     panel: 'flex w-[340px] shrink-0 flex-col border-r border-border bg-panel',
     messages: 'flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-3 py-4',
     canvas: 'flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden px-8 pt-8',

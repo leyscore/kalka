@@ -26,7 +26,8 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   // The chat dictates on its own in the browser: there is no voice step after the agents.
   await welcome.getByTestId('welcome-later').click()
 
-  await expect(welcome.getByRole('heading', { level: 2 })).toHaveText('All set, Ada')
+  // The last question fades out as the ready screen covers it.
+  await expect(welcome.getByRole('heading', { name: 'All set, Ada' })).toBeVisible()
   await welcome.getByTestId('welcome-finish').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)

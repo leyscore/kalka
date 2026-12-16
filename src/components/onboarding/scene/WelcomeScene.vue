@@ -375,7 +375,7 @@ const focus = computed<{ x: number; y: number; zoom: number } | null>(() => {
   return null
 })
 /** Where the canvas's middle is, in the stage's own pixels. */
-const CAMERA_CENTER = { x: 200, y: 300 }
+const CAMERA_CENTER = { x: 260, y: 300 }
 const camera = computed(() => {
   const at = focus.value
   if (!at) return 'translate(0px, 0px) scale(1)'
