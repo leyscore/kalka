@@ -80,9 +80,9 @@ test('three versions are written side by side and one is kept in a click', async
       .map((node) => [node.name, node.childIds.length] as const)
   })
   expect(names).toEqual([
-    ['Version A · Classic', 1],
-    ['Version B · Bold', 1],
-    ['Version C · Minimal', 1]
+    ['Version A (Classic)', 1],
+    ['Version B (Bold)', 1],
+    ['Version C (Minimal)', 1]
   ])
 
   await bar.getByRole('button', { name: 'Keep B' }).click()

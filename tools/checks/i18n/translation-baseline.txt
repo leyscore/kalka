@@ -477,7 +477,6 @@ ja:shortcuts.categoryAI
 ja:storage.providerAmazonS3
 ja:storage.providerBackblaze
 ja:storage.providerR2
-ja:versions.stateName
 ja:welcome.sourceGithub
 ja:welcome.sourceLinkedin
 ja:welcome.sourceProducthunt
@@ -612,7 +611,6 @@ zh-cn:shortcuts.categoryAI
 zh-cn:storage.providerAmazonS3
 zh-cn:storage.providerBackblaze
 zh-cn:storage.providerR2
-zh-cn:versions.stateName
 zh-cn:welcome.sourceGithub
 zh-cn:welcome.sourceLinkedin
 zh-cn:welcome.sourceProducthunt

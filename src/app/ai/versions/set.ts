@@ -11,7 +11,7 @@ export interface VersionFrame {
   /** A, B, C for versions; empty for states, which are not chosen between. */
   letter: string
   theme: VersionTheme
-  /** What the artboard is called, as the person reads it: "Version B · Bold". */
+  /** What the artboard is called, as the person reads it: "Version B (Bold)". */
   label: string
   /**
    * The layer the version changes: the artboard itself, or in a copy of a screen the copy of
