@@ -7,18 +7,18 @@ import { holdBootSplash } from '@/app/shell/support/splash'
 import { IS_TAURI } from '@/constants'
 
 /**
- * The welcome, at `/welcome`: the name, a few optional questions about the person, their AI,
- * their voice on the desktop app, then a summary. Connecting an agent over MCP is a screen reached from the AI step.
+ * The welcome, at `/welcome`: the name, a few optional questions about the person and how they
+ * found Kalka, their AI, their voice on the desktop app, then a last screen to start. Connecting
+ * an agent over MCP is a screen reached from the AI step.
  */
-const ALL_STEPS = ['start', 'about', 'ai', 'voice', 'ready'] as const
+const ALL_STEPS = ['start', 'about', 'source', 'ai', 'voice', 'ready'] as const
 export type WelcomeStep = (typeof ALL_STEPS)[number] | 'claude'
-/**
- * In the browser the welcome only asks for a name: agents connect in the desktop app, and the
- * chat dictates with its own model there.
- */
-export const WELCOME_STEPS: readonly WelcomeStep[] = IS_TAURI ? ALL_STEPS : ['start']
-/** The steps that ask something, which the progress counts; the summary is not one. */
-export const WELCOME_QUESTIONS = Math.max(1, WELCOME_STEPS.length - 1)
+/** In the browser the chat dictates with its own model, so there is no voice to set up. */
+export const WELCOME_STEPS: readonly WelcomeStep[] = IS_TAURI
+  ? ALL_STEPS
+  : ALL_STEPS.filter((step) => step !== 'voice')
+/** The steps that ask something, which the progress counts; the last screen is not one. */
+export const WELCOME_QUESTIONS = WELCOME_STEPS.length - 1
 
 export const welcomeOpen = ref(false)
 export const welcomeStep = ref<WelcomeStep>('start')

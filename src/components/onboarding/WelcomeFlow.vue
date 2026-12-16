@@ -16,7 +16,6 @@ import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
-import { downloadedShare } from '@/app/ai/dictation/download'
 import type { SpeechModelID } from '@/app/ai/dictation/system'
 import { aiModelSettings } from '@/app/ai/models/store'
 import { useCollabIdentity } from '@/app/collab/identity'
@@ -32,17 +31,21 @@ import {
   welcomeStep,
   welcomeStepIndex
 } from '@/app/onboarding/welcome'
+import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import {
   appPreferences,
   ONBOARDING_JOBS,
   ONBOARDING_TEAM_SIZES,
   updateOnboardingProfile,
   type OnboardingJob,
+  ONBOARDING_SOURCES,
+  type OnboardingSource,
   type OnboardingTeamSize
 } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
+import { resolvedAppTheme } from '@/app/shell/theme'
+import BrandMark from '@/components/brand/BrandMark.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { IS_TAURI } from '@/constants'
 import { welcomeScreen } from '@/theme/onboarding'
 
 import WelcomeScene from './scene/WelcomeScene.vue'
@@ -101,6 +104,27 @@ const teamSizes = computed(() => {
   }
   return ONBOARDING_TEAM_SIZES.map((id) => ({ id, label: labels[id] }))
 })
+const sources = computed(() => {
+  const w = welcome.value
+  const labels: Record<OnboardingSource, string> = {
+    search: w.sourceSearch,
+    x: w.sourceX,
+    linkedin: w.sourceLinkedin,
+    youtube: w.sourceYoutube,
+    github: w.sourceGithub,
+    producthunt: w.sourceProducthunt,
+    friend: w.sourceFriend,
+    ai: w.sourceAi,
+    other: w.sourceOther
+  }
+  return ONBOARDING_SOURCES.map((id) => ({ id, label: labels[id] }))
+})
+const sourceLabel = computed(
+  () => sources.value.find((source) => source.id === profile.value.source)?.label ?? null
+)
+const teamLabel = computed(
+  () => teamSizes.value.find((size) => size.id === profile.value.teamSize)?.label ?? null
+)
 const jobLabel = computed(() => jobs.value.find((job) => job.id === profile.value.job)?.label)
 
 /** A second click on the chosen answer takes it back: every answer stays optional. */
@@ -109,6 +133,9 @@ function pickJob(job: OnboardingJob): void {
 }
 function pickTeamSize(teamSize: OnboardingTeamSize): void {
   updateOnboardingProfile({ teamSize: profile.value.teamSize === teamSize ? null : teamSize })
+}
+function pickSource(source: OnboardingSource): void {
+  updateOnboardingProfile({ source: profile.value.source === source ? null : source })
 }
 
 // ---- Agents
@@ -159,7 +186,7 @@ const sceneAgent = computed(() => {
   const agent =
     connectedAgents.value[0] ??
     agents.value.find((item) => item.state === 'ready' || item.state === 'setup')
-  return agent ? { name: agent.label, logo: agent.logo } : { name: 'Kalka', logo: null }
+  return agent ? { name: agent.label, logo: agent.logo } : { name: DEFAULT_CALLSIGN, logo: null }
 })
 
 // ---- Voice
@@ -211,22 +238,6 @@ const voiceIntro = computed(() => {
   }[voice.value.kind]
 })
 const downloading = computed(() => download.value?.status === 'downloading')
-const downloadText = computed(() => {
-  const current = download.value
-  if (!current) return null
-  if (current.status === 'failed') return welcome.value.voiceFailed
-  return welcome.value.voiceProgress({
-    model: MODEL_NAMES[current.id],
-    percent: Math.round(downloadedShare(current) * 100)
-  })
-})
-const voiceSummary = computed(() => {
-  const current = voice.value
-  if (downloadText.value) return downloadText.value
-  if (current.kind === 'system') return welcome.value.voiceSystemName
-  if (current.kind === 'installed') return `${current.model}, ${current.app}`
-  return welcome.value.summaryNone
-})
 
 /** Arrow keys move the choice among the models, as in any radio group. */
 function moveChoice(offset: number): void {
@@ -322,347 +333,340 @@ watch(
       @open-auto-focus="focusName"
       @interact-outside.prevent
     >
-      <WelcomeScene :step="welcomeStep" :name="shownName" :agent="sceneAgent" :job="jobLabel" />
+      <!-- The last screen is the app's own canvas, with the mark and one way in. -->
+      <div v-if="welcomeStep === 'ready'" :class="ui.done()">
+        <BrandMark
+          variant="app-icon"
+          :appearance="resolvedAppTheme"
+          decorative
+          :class="ui.doneMark()"
+        />
+        <DialogTitle tabindex="-1" :class="ui.doneTitle()">
+          {{ name.trim() ? welcome.readyTitleNamed({ name: name.trim() }) : welcome.readyTitle }}
+        </DialogTitle>
+        <DialogDescription v-if="downloading" :class="ui.intro()">
+          {{ welcome.readyIntroDownloading }}
+        </DialogDescription>
+        <button type="button" :class="ui.primary()" data-test-id="welcome-finish" @click="finish">
+          {{ welcome.startDesigning }}
+        </button>
+      </div>
 
-      <div ref="column" :key="welcomeStep" :class="ui.column()">
-        <div :class="ui.top()">
-          <div
-            v-if="WELCOME_QUESTIONS > 1"
-            :class="ui.progress()"
-            role="img"
-            :aria-label="progress"
-          >
-            <span
-              v-for="index in WELCOME_QUESTIONS"
-              :key="index"
-              :class="ui.progressStep()"
-              :data-done="index <= progressStep"
-            />
-          </div>
-          <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
-            progress
-          }}</span>
-          <button
-            v-if="welcomeStep !== 'ready'"
-            type="button"
-            :class="ui.skip()"
-            data-test-id="welcome-skip"
-            @click="finish"
-          >
-            {{ welcome.skipSetup }}
-          </button>
-        </div>
+      <template v-else>
+        <WelcomeScene
+          :step="welcomeStep"
+          :name="shownName"
+          :agent="sceneAgent"
+          :agents="agents.map((agent) => ({ name: agent.label, logo: agent.logo }))"
+          :job="jobLabel"
+          :team="teamLabel"
+          :team-size="profile.teamSize"
+          :source="sourceLabel"
+        />
 
-        <form v-if="welcomeStep === 'start'" class="contents" @submit.prevent="next">
-          <div :class="ui.heading()">
-            <DialogTitle :class="ui.title()">{{ welcome.heroTitle }}</DialogTitle>
-            <DialogDescription :class="ui.intro()">{{ welcome.intro }}</DialogDescription>
-          </div>
-          <div :class="ui.field()">
-            <label for="welcome-name" :class="ui.label()">{{ welcome.nameLabel }}</label>
-            <input
-              id="welcome-name"
-              ref="nameInput"
-              v-model="name"
-              type="text"
-              name="given-name"
-              autocomplete="given-name"
-              maxlength="40"
-              :placeholder="welcome.namePlaceholder"
-              :class="ui.input()"
-              data-test-id="welcome-name"
-            />
-            <p :class="ui.hint()">{{ welcome.nameHint }}</p>
-          </div>
-          <div :class="ui.nav()">
-            <button
-              type="submit"
-              :class="ui.primary()"
-              data-alone="true"
-              data-test-id="welcome-next"
+        <div ref="column" :key="welcomeStep" :class="ui.column()">
+          <div :class="ui.top()">
+            <div
+              v-if="WELCOME_QUESTIONS > 1"
+              :class="ui.progress()"
+              role="img"
+              :aria-label="progress"
             >
-              {{ nextWelcomeStep('start') ? welcome.continue : welcome.startDesigning }}
+              <span
+                v-for="index in WELCOME_QUESTIONS"
+                :key="index"
+                :class="ui.progressStep()"
+                :data-done="index <= progressStep"
+              />
+            </div>
+            <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
+              progress
+            }}</span>
+            <button type="button" :class="ui.skip()" data-test-id="welcome-skip" @click="finish">
+              {{ welcome.skipSetup }}
             </button>
           </div>
-        </form>
 
-        <template v-else-if="welcomeStep === 'about'">
-          <div :class="ui.heading()">
-            <DialogTitle tabindex="-1" :class="ui.title()">
-              {{ name.trim() ? welcome.aboutGreeting({ name: name.trim() }) : welcome.aboutTitle }}
-            </DialogTitle>
-            <DialogDescription :class="ui.intro()">{{ welcome.aboutIntro }}</DialogDescription>
-          </div>
-          <div :class="ui.group()" role="group" aria-labelledby="welcome-job">
-            <span id="welcome-job" :class="ui.label()">{{ welcome.jobLabel }}</span>
-            <div :class="ui.tiles()">
+          <form v-if="welcomeStep === 'start'" class="contents" @submit.prevent="next">
+            <div :class="ui.heading()">
+              <DialogTitle :class="ui.title()">{{ welcome.heroTitle }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.intro }}</DialogDescription>
+            </div>
+            <div :class="ui.field()">
+              <label for="welcome-name" :class="ui.label()">{{ welcome.nameLabel }}</label>
+              <input
+                id="welcome-name"
+                ref="nameInput"
+                v-model="name"
+                type="text"
+                name="given-name"
+                autocomplete="given-name"
+                maxlength="40"
+                :placeholder="welcome.namePlaceholder"
+                :class="ui.input()"
+                data-test-id="welcome-name"
+              />
+              <p :class="ui.hint()">{{ welcome.nameHint }}</p>
+            </div>
+            <div :class="ui.nav()">
               <button
-                v-for="job in jobs"
-                :key="job.id"
-                type="button"
-                :class="ui.tile()"
-                :data-selected="profile.job === job.id"
-                :aria-pressed="profile.job === job.id"
-                @click="pickJob(job.id)"
+                type="submit"
+                :class="ui.primary()"
+                data-alone="true"
+                data-test-id="welcome-next"
               >
-                <span v-if="profile.job === job.id" :class="ui.check({ class: ui.tileCheck() })">
-                  <icon-hugeicons-tick-02 class="size-3" />
-                </span>
-                <component :is="job.icon" :class="ui.tileIcon()" aria-hidden="true" />
-                {{ job.label }}
+                {{ nextWelcomeStep('start') ? welcome.continue : welcome.startDesigning }}
               </button>
             </div>
-          </div>
-          <div :class="ui.group()" role="group" aria-labelledby="welcome-team">
-            <span id="welcome-team" :class="ui.label()">{{ welcome.teamSizeLabel }}</span>
-            <div :class="ui.chips()">
+          </form>
+
+          <template v-else-if="welcomeStep === 'about'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">
+                {{
+                  name.trim() ? welcome.aboutGreeting({ name: name.trim() }) : welcome.aboutTitle
+                }}
+              </DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.aboutIntro }}</DialogDescription>
+            </div>
+            <div :class="ui.group()" role="group" aria-labelledby="welcome-job">
+              <span id="welcome-job" :class="ui.label()">{{ welcome.jobLabel }}</span>
+              <div :class="ui.tiles()">
+                <button
+                  v-for="job in jobs"
+                  :key="job.id"
+                  type="button"
+                  :class="ui.tile()"
+                  :data-selected="profile.job === job.id"
+                  :aria-pressed="profile.job === job.id"
+                  @click="pickJob(job.id)"
+                >
+                  <span v-if="profile.job === job.id" :class="ui.check({ class: ui.tileCheck() })">
+                    <icon-hugeicons-tick-02 class="size-3" />
+                  </span>
+                  <component :is="job.icon" :class="ui.tileIcon()" aria-hidden="true" />
+                  {{ job.label }}
+                </button>
+              </div>
+            </div>
+            <div :class="ui.group()" role="group" aria-labelledby="welcome-team">
+              <span id="welcome-team" :class="ui.label()">{{ welcome.teamSizeLabel }}</span>
+              <div :class="ui.chips()">
+                <button
+                  v-for="size in teamSizes"
+                  :key="size.id"
+                  type="button"
+                  :class="ui.chip()"
+                  :data-selected="profile.teamSize === size.id"
+                  :aria-pressed="profile.teamSize === size.id"
+                  @click="pickTeamSize(size.id)"
+                >
+                  {{ size.label }}
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="welcomeStep === 'source'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.sourceLabel }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.sourceIntro }}</DialogDescription>
+            </div>
+            <div
+              :class="ui.chips()"
+              role="group"
+              :aria-label="welcome.sourceLabel"
+              data-test-id="welcome-sources"
+            >
               <button
-                v-for="size in teamSizes"
-                :key="size.id"
+                v-for="source in sources"
+                :key="source.id"
                 type="button"
                 :class="ui.chip()"
-                :data-selected="profile.teamSize === size.id"
-                :aria-pressed="profile.teamSize === size.id"
-                @click="pickTeamSize(size.id)"
+                :data-selected="profile.source === source.id"
+                :aria-pressed="profile.source === source.id"
+                @click="pickSource(source.id)"
               >
-                {{ size.label }}
+                {{ source.label }}
               </button>
             </div>
-          </div>
-        </template>
+          </template>
 
-        <template v-else-if="welcomeStep === 'ai'">
-          <div :class="ui.heading()">
-            <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.aiTitle }}</DialogTitle>
-            <DialogDescription :class="ui.intro()">{{ welcome.aiIntro }}</DialogDescription>
-          </div>
-          <ul :class="ui.options()" data-test-id="welcome-agents">
-            <li
-              v-for="agent in agents"
-              :key="agent.id"
-              :class="ui.option()"
-              :data-selected="agent.state === 'connected'"
-              :data-dim="agent.state === 'missing'"
-            >
-              <component
-                :is="agent.logo"
-                v-if="agent.logo"
-                :class="ui.optionLogo()"
-                aria-hidden="true"
-              />
-              <span :class="ui.optionText()">
-                <span :class="ui.optionTitle()">{{ agent.label }}</span>
-                <span :class="ui.optionHint()">{{ agent.status }}</span>
-              </span>
-              <span v-if="agent.state === 'connected'" :class="ui.check()">
-                <icon-hugeicons-tick-02 class="size-3" />
-              </span>
-              <button
-                v-else-if="agent.state === 'ready' || agent.state === 'setup'"
-                type="button"
-                :class="ui.connect()"
-                data-test-id="welcome-connect"
-                @click="connectAgentFromWelcome"
+          <template v-else-if="welcomeStep === 'ai'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.aiTitle }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.aiIntro }}</DialogDescription>
+            </div>
+            <ul :class="ui.options()" data-test-id="welcome-agents">
+              <li
+                v-for="agent in agents"
+                :key="agent.id"
+                :class="ui.option()"
+                :data-selected="agent.state === 'connected'"
+                :data-dim="agent.state === 'missing'"
               >
-                {{ welcome.agentConnect }}
-              </button>
-            </li>
-          </ul>
-          <button type="button" :class="ui.link()" data-test-id="welcome-mcp" @click="showMCP">
-            {{ welcome.connectMCP }}
-          </button>
-        </template>
+                <component
+                  :is="agent.logo"
+                  v-if="agent.logo"
+                  :class="ui.optionLogo()"
+                  aria-hidden="true"
+                />
+                <span :class="ui.optionText()">
+                  <span :class="ui.optionTitle()">{{ agent.label }}</span>
+                  <span :class="ui.optionHint()">{{ agent.status }}</span>
+                </span>
+                <span v-if="agent.state === 'connected'" :class="ui.check()">
+                  <icon-hugeicons-tick-02 class="size-3" />
+                </span>
+                <button
+                  v-else-if="agent.state === 'ready' || agent.state === 'setup'"
+                  type="button"
+                  :class="ui.connect()"
+                  data-test-id="welcome-connect"
+                  @click="connectAgentFromWelcome"
+                >
+                  {{ welcome.agentConnect }}
+                </button>
+              </li>
+            </ul>
+            <button type="button" :class="ui.link()" data-test-id="welcome-mcp" @click="showMCP">
+              {{ welcome.connectMCP }}
+            </button>
+          </template>
 
-        <template v-else-if="welcomeStep === 'claude'">
-          <div :class="ui.heading()">
-            <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.claudeTitle }}</DialogTitle>
-            <DialogDescription :class="ui.intro()">{{ welcome.claudeIntro }}</DialogDescription>
-          </div>
-          <div :class="ui.claude()"><WelcomeStepClaude /></div>
-        </template>
+          <template v-else-if="welcomeStep === 'claude'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.claudeTitle }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.claudeIntro }}</DialogDescription>
+            </div>
+            <div :class="ui.claude()"><WelcomeStepClaude /></div>
+          </template>
 
-        <template v-else-if="welcomeStep === 'voice'">
-          <div :class="ui.heading()">
-            <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.voiceTitle }}</DialogTitle>
-            <DialogDescription :class="ui.intro()">{{ voiceIntro }}</DialogDescription>
-          </div>
+          <template v-else-if="welcomeStep === 'voice'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.voiceTitle }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ voiceIntro }}</DialogDescription>
+            </div>
 
-          <div
-            v-if="voice.kind === 'choose'"
-            role="radiogroup"
-            :aria-label="welcome.voiceTitle"
-            :class="ui.options()"
-            data-test-id="welcome-models"
-            @keydown.down.prevent="moveChoice(1)"
-            @keydown.right.prevent="moveChoice(1)"
-            @keydown.up.prevent="moveChoice(-1)"
-            @keydown.left.prevent="moveChoice(-1)"
-          >
-            <button
-              v-for="model in models"
-              :key="model.id"
-              type="button"
-              role="radio"
-              :aria-checked="chosen === model.id"
-              :tabindex="chosen === model.id ? 0 : -1"
-              :class="ui.option()"
-              :data-selected="chosen === model.id"
-              @click="chosen = model.id"
+            <div
+              v-if="voice.kind === 'choose'"
+              role="radiogroup"
+              :aria-label="welcome.voiceTitle"
+              :class="ui.options()"
+              data-test-id="welcome-models"
+              @keydown.down.prevent="moveChoice(1)"
+              @keydown.right.prevent="moveChoice(1)"
+              @keydown.up.prevent="moveChoice(-1)"
+              @keydown.left.prevent="moveChoice(-1)"
             >
-              <span :class="ui.radio()" :data-selected="chosen === model.id">
-                <icon-hugeicons-tick-02 v-if="chosen === model.id" class="size-3" />
-              </span>
+              <button
+                v-for="model in models"
+                :key="model.id"
+                type="button"
+                role="radio"
+                :aria-checked="chosen === model.id"
+                :tabindex="chosen === model.id ? 0 : -1"
+                :class="ui.option()"
+                :data-selected="chosen === model.id"
+                @click="chosen = model.id"
+              >
+                <span :class="ui.radio()" :data-selected="chosen === model.id">
+                  <icon-hugeicons-tick-02 v-if="chosen === model.id" class="size-3" />
+                </span>
+                <span :class="ui.optionText()">
+                  <span :class="ui.optionTitle()">
+                    {{ model.name }}
+                    <span v-if="model.recommended" :class="ui.badge()">{{
+                      welcome.voiceRecommended
+                    }}</span>
+                  </span>
+                  <span :class="ui.optionHint()">{{ model.hint }}</span>
+                </span>
+                <span :class="ui.optionMeta()">{{ model.size }}</span>
+              </button>
+            </div>
+
+            <div
+              v-else-if="voice.kind === 'system' || voice.kind === 'installed'"
+              :class="ui.found()"
+              data-test-id="welcome-voice-found"
+            >
+              <span :class="ui.foundIcon()"><icon-hugeicons-mic-01 class="size-4" /></span>
               <span :class="ui.optionText()">
                 <span :class="ui.optionTitle()">
-                  {{ model.name }}
-                  <span v-if="model.recommended" :class="ui.badge()">{{
-                    welcome.voiceRecommended
-                  }}</span>
+                  {{ voice.kind === 'system' ? welcome.voiceSystemName : voice.model }}
                 </span>
-                <span :class="ui.optionHint()">{{ model.hint }}</span>
-              </span>
-              <span :class="ui.optionMeta()">{{ model.size }}</span>
-            </button>
-          </div>
-
-          <div
-            v-else-if="voice.kind === 'system' || voice.kind === 'installed'"
-            :class="ui.found()"
-            data-test-id="welcome-voice-found"
-          >
-            <span :class="ui.foundIcon()"><icon-hugeicons-mic-01 class="size-4" /></span>
-            <span :class="ui.optionText()">
-              <span :class="ui.optionTitle()">
-                {{ voice.kind === 'system' ? welcome.voiceSystemName : voice.model }}
-              </span>
-              <span :class="ui.optionHint()">
-                {{
-                  voice.kind === 'installed'
-                    ? welcome.voiceInstalledFrom({ app: voice.app })
-                    : voice.installed
-                      ? welcome.voiceSystemReady
-                      : welcome.voiceSystemDownload
-                }}
-              </span>
-            </span>
-            <span :class="ui.foundCheck()"><icon-hugeicons-tick-02 class="size-3" /></span>
-          </div>
-
-          <p v-if="voice.kind !== 'choose'" :class="ui.tryIt()">
-            <kbd :class="ui.key()">{{ welcome.spaceKey }}</kbd>
-            {{ welcome.voiceTry }}
-          </p>
-        </template>
-
-        <template v-else>
-          <div :class="ui.heading()">
-            <DialogTitle tabindex="-1" :class="ui.title()">
-              {{
-                name.trim() ? welcome.readyTitleNamed({ name: name.trim() }) : welcome.readyTitle
-              }}
-            </DialogTitle>
-            <DialogDescription :class="ui.intro()">
-              {{ downloading ? welcome.readyIntroDownloading : welcome.readyIntro }}
-            </DialogDescription>
-          </div>
-          <dl :class="ui.summary()" data-test-id="welcome-summary">
-            <div :class="ui.summaryRow()">
-              <dt :class="ui.summaryLabel()">{{ welcome.summaryYou }}</dt>
-              <dd :class="ui.summaryValue()">{{ jobLabel ?? welcome.summaryNone }}</dd>
-            </div>
-            <div :class="ui.summaryRow()">
-              <dt :class="ui.summaryLabel()">{{ welcome.summaryAgents }}</dt>
-              <dd :class="ui.summaryValue()">
-                <template v-if="connectedAgents.length > 0">
-                  <component
-                    :is="agent.logo"
-                    v-for="agent in connectedAgents"
-                    :key="agent.id"
-                    class="size-4"
-                    aria-hidden="true"
-                  />
-                  {{ connectedAgents.map((agent) => agent.label).join(', ') }}
-                </template>
-                <template v-else>{{
-                  IS_TAURI ? welcome.summaryNone : welcome.agentDesktop
-                }}</template>
-              </dd>
-            </div>
-            <div v-if="IS_TAURI" :class="ui.summaryRow()">
-              <dt :class="ui.summaryLabel()">{{ welcome.summaryVoice }}</dt>
-              <dd :class="ui.summaryValue()">
-                <span v-if="downloading && download" :class="ui.progressBar()">
-                  <span
-                    :class="ui.progressFill()"
-                    :style="{ width: `${downloadedShare(download) * 100}%` }"
-                  />
+                <span :class="ui.optionHint()">
+                  {{
+                    voice.kind === 'installed'
+                      ? welcome.voiceInstalledFrom({ app: voice.app })
+                      : voice.installed
+                        ? welcome.voiceSystemReady
+                        : welcome.voiceSystemDownload
+                  }}
                 </span>
-                {{ voiceSummary }}
-              </dd>
+              </span>
+              <span :class="ui.foundCheck()"><icon-hugeicons-tick-02 class="size-3" /></span>
             </div>
-          </dl>
-        </template>
 
-        <div v-if="welcomeStep !== 'start'" :class="ui.nav()">
-          <Tip :label="welcome.back">
-            <button
-              type="button"
-              :class="ui.back()"
-              :aria-label="welcome.back"
-              data-test-id="welcome-back"
-              @click="welcomeStep === 'claude' ? (welcomeStep = 'ai') : back()"
-            >
-              <icon-hugeicons-arrow-left-01 class="size-4" />
-            </button>
-          </Tip>
-          <template v-if="welcomeStep === 'voice' && voice.kind === 'choose'">
-            <button type="button" :class="ui.later()" data-test-id="welcome-later" @click="next">
-              {{ welcome.aiLater }}
-            </button>
-            <button
-              type="button"
-              :class="ui.primary()"
-              data-test-id="welcome-download"
-              @click="downloadAndNext"
-            >
-              {{ welcome.voiceDownload({ model: MODEL_NAMES[chosen ?? 'parakeet'] }) }}
-            </button>
+            <p v-if="voice.kind !== 'choose'" :class="ui.tryIt()">
+              <kbd :class="ui.key()">{{ welcome.spaceKey }}</kbd>
+              {{ welcome.voiceTry }}
+            </p>
           </template>
-          <template v-else-if="welcomeStep === 'ready'">
-            <button
-              type="button"
-              :class="ui.primary()"
-              data-alone="true"
-              data-test-id="welcome-finish"
-              @click="finish"
-            >
-              {{ welcome.startDesigning }}
-            </button>
-          </template>
-          <template v-else>
-            <button
-              v-if="welcomeStep === 'ai' || welcomeStep === 'voice'"
-              type="button"
-              :class="ui.later()"
-              data-test-id="welcome-later"
-              @click="next"
-            >
-              {{ welcome.aiLater }}
-            </button>
-            <button
-              type="button"
-              :class="ui.primary()"
-              :data-alone="welcomeStep === 'about' || welcomeStep === 'claude'"
-              data-test-id="welcome-next"
-              @click="
-                welcomeStep === 'claude' ? (welcomeStep = nextWelcomeStep('ai') ?? 'ready') : next()
-              "
-            >
-              {{ welcome.continue }}
-            </button>
-          </template>
+
+          <div v-if="welcomeStep !== 'start'" :class="ui.nav()" data-bottom="true">
+            <Tip :label="welcome.back">
+              <button
+                type="button"
+                :class="ui.back()"
+                :aria-label="welcome.back"
+                data-test-id="welcome-back"
+                @click="welcomeStep === 'claude' ? (welcomeStep = 'ai') : back()"
+              >
+                <icon-hugeicons-arrow-left-01 class="size-4" />
+              </button>
+            </Tip>
+            <template v-if="welcomeStep === 'voice' && voice.kind === 'choose'">
+              <button type="button" :class="ui.later()" data-test-id="welcome-later" @click="next">
+                {{ welcome.aiLater }}
+              </button>
+              <button
+                type="button"
+                :class="ui.primary()"
+                data-test-id="welcome-download"
+                @click="downloadAndNext"
+              >
+                {{ welcome.voiceDownload({ model: MODEL_NAMES[chosen ?? 'parakeet'] }) }}
+              </button>
+            </template>
+            <template v-else>
+              <button
+                v-if="welcomeStep === 'ai' || welcomeStep === 'voice'"
+                type="button"
+                :class="ui.later()"
+                data-test-id="welcome-later"
+                @click="next"
+              >
+                {{ welcome.aiLater }}
+              </button>
+              <button
+                type="button"
+                :class="ui.primary()"
+                :data-alone="welcomeStep !== 'ai' && welcomeStep !== 'voice'"
+                data-test-id="welcome-next"
+                @click="
+                  welcomeStep === 'claude'
+                    ? (welcomeStep = nextWelcomeStep('ai') ?? 'ready')
+                    : next()
+                "
+              >
+                {{ welcome.continue }}
+              </button>
+            </template>
+          </div>
         </div>
-      </div>
+      </template>
     </DialogContent>
   </DialogRoot>
 </template>

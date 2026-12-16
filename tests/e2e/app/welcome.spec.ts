@@ -5,7 +5,9 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 // A fresh install, without `?test`, so the welcome shows as it does for a new person.
 test.use({ storageState: { cookies: [], origins: [] } })
 
-test('in the browser the welcome only asks for a name and keeps it', async ({ page }) => {
+test('in the browser the welcome asks for a name, a role and a source, then ends ready', async ({
+  page
+}) => {
   await page.goto('/')
   await new CanvasHelper(page).waitForInit()
   const welcome = page.getByTestId('welcome')
@@ -13,9 +15,19 @@ test('in the browser the welcome only asks for a name and keeps it', async ({ pa
   await expect(page).toHaveURL(/\/welcome$/)
 
   await welcome.getByTestId('welcome-name').fill('Ada')
-  // Agents connect in the desktop app and the chat dictates on its own: nothing else to ask.
-  await expect(welcome.getByTestId('welcome-next')).toHaveText('Start designing')
   await welcome.getByTestId('welcome-next').click()
+  await expect(welcome.getByRole('heading', { level: 2 })).toHaveText('Nice to meet you, Ada')
+  await welcome.getByRole('button', { name: 'Designer', exact: true }).click()
+  await welcome.getByTestId('welcome-next').click()
+
+  await welcome.getByTestId('welcome-sources').getByRole('button', { name: 'GitHub' }).click()
+  await welcome.getByTestId('welcome-next').click()
+  await expect(welcome.getByTestId('welcome-agents')).toBeVisible()
+  // The chat dictates on its own in the browser: there is no voice step after the agents.
+  await welcome.getByTestId('welcome-later').click()
+
+  await expect(welcome.getByRole('heading', { level: 2 })).toHaveText('All set, Ada')
+  await welcome.getByTestId('welcome-finish').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
 

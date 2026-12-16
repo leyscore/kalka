@@ -22,8 +22,8 @@ export const welcomeScreen = tv({
     field: 'flex flex-col gap-2',
     label: 'text-[13px] font-medium text-surface',
     input:
-      'h-12 w-full max-w-[460px] rounded-xl bg-surface/[0.04] px-4 text-base text-surface shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-shadow outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
-    hint: 'max-w-[460px] text-xs leading-relaxed text-muted',
+      'h-12 w-full rounded-xl bg-surface/[0.04] px-4 text-base text-surface shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-shadow outline-none placeholder:text-muted focus:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
+    hint: 'text-xs leading-relaxed text-muted',
     group: 'flex flex-col gap-3',
     tiles: 'grid max-w-[560px] grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2',
     tile: 'relative flex h-[84px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl bg-surface/[0.04] text-[13px] font-medium text-muted shadow-[inset_0_0_0_1.5px_var(--color-hairline)] transition-colors outline-none hover:bg-surface/[0.07] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50 data-[selected=true]:bg-accent/10 data-[selected=true]:text-surface data-[selected=true]:shadow-[inset_0_0_0_1.5px_var(--color-accent)]',
@@ -54,14 +54,11 @@ export const welcomeScreen = tv({
       'flex max-w-[560px] items-center gap-3 rounded-xl bg-surface/[0.04] px-4 py-3.5 text-[13px] text-muted shadow-[inset_0_0_0_1.5px_var(--color-hairline)]',
     key: 'rounded-md bg-surface/10 px-2.5 py-1 text-xs font-medium text-surface shadow-[inset_0_-2px_0_rgb(0_0_0/0.35)]',
     link: 'w-fit cursor-pointer text-[13px] text-link underline-offset-4 outline-none hover:underline focus-visible:underline',
-    summary: 'flex max-w-[560px] flex-col',
-    summaryRow:
-      'flex items-center justify-between gap-4 border-t border-hairline py-3.5 text-sm text-surface',
-    summaryLabel: 'text-[13px] text-muted',
-    summaryValue: 'flex items-center gap-2',
-    progressBar: 'h-1 w-14 overflow-hidden rounded-full bg-surface/15',
-    progressFill: 'block h-full rounded-full bg-accent transition-[width] duration-500',
-    nav: 'mt-auto flex items-center gap-2 pt-4',
+    done: 'col-span-full flex flex-col items-center justify-center gap-6 text-center animate-in fade-in zoom-in-95 duration-500 motion-reduce:animate-none [&_h2]:outline-none',
+    doneMark: 'size-14',
+    doneTitle:
+      'font-display text-[clamp(30px,3.3vw,42px)] leading-[1.05] font-bold tracking-[-0.025em] text-surface',
+    nav: 'flex max-w-[560px] items-center gap-2 pt-2 data-[bottom=true]:mt-auto',
     back: 'grid size-10 cursor-pointer place-items-center rounded-full bg-surface/[0.07] text-surface transition-colors outline-none hover:bg-surface/[0.12] focus-visible:ring-2 focus-visible:ring-accent/50',
     later:
       'ml-auto h-10 cursor-pointer rounded-full px-4 text-sm text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
@@ -81,9 +78,25 @@ export const welcomeScene = tv({
     brand:
       'absolute top-5 left-6 z-10 flex items-center gap-2 text-[15px] font-semibold text-white',
     brandMark: 'h-5 w-auto',
-    panel:
-      'absolute bottom-0 left-1/2 flex h-[62%] w-[min(440px,84%)] -translate-x-1/2 flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-panel shadow-[0_30px_80px_rgb(2_8_42/0.45)] animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none',
-    messages: 'flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-3 py-4'
+    window:
+      'absolute top-[11%] left-[4%] flex h-[92%] w-[1100px] overflow-hidden rounded-tl-2xl border border-r-0 border-b-0 border-border bg-canvas shadow-[0_30px_80px_rgb(2_8_42/0.45)] animate-in fade-in slide-in-from-bottom-2 duration-500 motion-reduce:animate-none',
+    panel: 'flex w-[340px] shrink-0 flex-col border-r border-border bg-panel',
+    messages: 'flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-hidden px-3 py-4',
+    canvas: 'flex min-w-0 flex-1 flex-col gap-1.5 overflow-hidden px-8 pt-8',
+    frameName: 'text-[11px] text-muted',
+    /** The demo board at half its size, as a zoomed-out canvas shows it. */
+    stage:
+      'relative w-fit shrink-0 origin-top-left transition-transform duration-[1400ms] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none',
+    /** The demo board at less than half its size, as a zoomed-out canvas shows it. */
+    page: 'w-fit overflow-hidden rounded-sm shadow-[0_1px_3px_rgb(0_0_0/0.25)] [zoom:0.4]',
+    cursors: 'pointer-events-none absolute inset-0',
+    cursor:
+      'absolute top-0 left-0 flex flex-col items-start gap-0.5 drop-shadow-[0_6px_14px_rgb(0_0_0/0.25)] transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+    arrow:
+      'ml-0.5 mt-0.5 size-[15px] [filter:drop-shadow(0_0_0.8px_#fff)_drop-shadow(0_0_0.8px_#fff)_drop-shadow(0_0_0.6px_#fff)]',
+    arrowFill: 'block size-full bg-(--cursor) [clip-path:polygon(0_0,97%_48%,54%_59%,34%_100%)]',
+    tag: 'ml-3 flex items-center gap-1 rounded-[7px] bg-(--cursor) px-[7px] py-1 text-[11px] leading-none font-medium whitespace-nowrap text-white',
+    canvasTop: 'flex items-center gap-3'
   }
 })
 
