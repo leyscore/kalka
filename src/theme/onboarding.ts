@@ -64,8 +64,8 @@ export const welcomeScreen = tv({
 /** The welcome's opening film, over everything, on the night its first frame opens with. */
 export const welcomeIntro = tv({
   slots: {
-    cover: 'fixed inset-0 z-[60] bg-[#040A2E]',
-    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#040A2E] will-change-transform',
+    cover: 'fixed inset-0 z-[60] bg-[#171B3E]',
+    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#171B3E] will-change-transform',
     film: 'absolute inset-0 size-full object-cover'
   }
 })

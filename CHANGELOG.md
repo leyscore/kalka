@@ -13,6 +13,7 @@
 - Several agents working at once each show in their own color, with one name tag each on the canvas, and the chat's banner folds the others into a chip that lists what each is doing and follows one on click.
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
 - Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
+- The welcome's opening film is new, rendered in 3D: night turns to day over the pixel sky, with twinkling stars and a shooting star, while Kalka's agent cursor draws the mark in space, dragging out its stem and pulling the rest closed with the pen, before the mark rises into a solid block and the camera dives through it as before.
 
 ### Fixed
 
