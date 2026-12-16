@@ -1,6 +1,5 @@
 import { expect, mock, test } from 'bun:test'
 
-import { EffectRasterCache } from '#core/canvas/renderer/effect-raster-cache'
 import { invalidateAllPictures, invalidateNodePicture } from '#core/canvas/renderer/state'
 import { TextPreparationCache } from '#core/canvas/text/preparation-cache'
 
@@ -10,38 +9,26 @@ function deletable() {
   return { delete: mock() }
 }
 
-test('full picture invalidation resets tiled font-dependent resources', () => {
-  const scenePicture = deletable()
-  const backingImage = deletable()
+test('full picture invalidation deletes every cached picture', () => {
   const nodePicture = deletable()
   const subtreePicture = deletable()
   const textPreparationCache = new TextPreparationCache()
   textPreparationCache.clear = mock()
   const renderer = asRenderer({
     textPreparationCache,
-    scenePicture,
-    scenePictureVersion: 1,
-    scenePictureFontGeneration: 1,
-    sceneBacking: { image: backingImage },
-    sceneBackingBuild: null,
     nodePictureCache: new Map([['node', nodePicture]]),
     nodePictureCacheGenerations: new Map([['node', 1]]),
     nodePictureCacheDependencies: new Map([['node', []]]),
-    effectRasterCache: new EffectRasterCache(),
     subtreePictureCache: new Map([['subtree', { picture: subtreePicture }]]),
     subtreePictureCachePageId: 'page',
     subtreePictureCacheSceneVersion: 1,
     subtreePictureCachePositionPreviewVersion: 1,
-    subtreePictureCacheFontGeneration: 1,
-    tiledScene: { invalidateStructure: mock() }
+    subtreePictureCacheFontGeneration: 1
   })
 
   invalidateAllPictures(renderer)
 
   expect(textPreparationCache.clear).toHaveBeenCalledTimes(1)
-  expect(renderer.tiledScene.invalidateStructure).toHaveBeenCalledTimes(1)
-  expect(scenePicture.delete).toHaveBeenCalledTimes(1)
-  expect(backingImage.delete).toHaveBeenCalledTimes(1)
   expect(nodePicture.delete).toHaveBeenCalledTimes(1)
   expect(subtreePicture.delete).toHaveBeenCalledTimes(1)
 })
@@ -65,7 +52,6 @@ test('node picture invalidation removes pictures that depend on a changed child'
       ['parent', ['child']],
       ['child', []]
     ]),
-    effectRasterCache: new EffectRasterCache(),
     subtreePictureCache: new Map()
   })
 

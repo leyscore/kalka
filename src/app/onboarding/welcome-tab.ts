@@ -1,7 +1,6 @@
 import { pixelAvatarGrid } from '@/app/collab/avatar'
 import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { keepRecoveryElsewhere } from '@/app/document/recovery/kept-elsewhere'
-import { playWelcomeCue } from '@/app/onboarding/sound'
 import { revealOnCanvas } from '@/app/presence/canvas-scene'
 import { addAgent, presenceOf } from '@/app/presence/registry'
 import { agentAnimationsEnabled } from '@/app/shell/motion'
@@ -138,7 +137,6 @@ function drawWelcomeBoard(doc: WelcomeDocument, board: WelcomeBoard): void {
       const cursor = pointAt(id)
       if (!cursor) return
       agent.update({ cursor })
-      playWelcomeCue('tick')
     })
   }
   const end = steps.reduce((last, step) => Math.max(last, step.delay + step.duration), 0)

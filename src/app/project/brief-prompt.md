@@ -1,0 +1,1 @@
+Help me write this project's brief. Ask me three short questions, one at a time: who the design is for, the problem it solves for them, and what it should make them do. After my answers, save them with update_project_memory (brief), then tell me in one line what you wrote.

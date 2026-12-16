@@ -5,13 +5,14 @@ import { motionStyles } from '../motion/styles'
 export const chatProfileTheme = tv({
   slots: {
     trigger:
-      'min-w-0 max-w-full gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-[10px] text-muted',
+      'min-w-8 max-w-full gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-[10px] text-muted',
     triggerIcon: 'size-3 shrink-0',
     // The agent's creature in a small glass tile, as in the sky at the top of the chat.
     triggerTile:
       'grid size-5 shrink-0 place-items-center rounded-md border border-hairline bg-hover',
     triggerCreature: 'size-3',
-    triggerName: 'min-w-0 truncate text-[11px] font-medium text-surface',
+    // In a narrow composer the creature and the chevron stay, and the name gives way first.
+    triggerName: 'hidden min-w-0 truncate text-[11px] font-medium text-surface @[10rem]:inline',
     triggerMeta: 'hidden min-w-0 truncate text-[10px] text-muted @[18rem]:inline',
     triggerValue: 'min-w-0 truncate',
     triggerChevron: 'size-2.5 shrink-0',

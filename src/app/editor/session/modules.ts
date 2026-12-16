@@ -69,7 +69,7 @@ export function createEditorStoreModules(
   const documentIO = createDocumentIOActions(editor, state, viewportSize, preparationController)
   const documentExport = createDocumentExportActions(editor, state, io, documentIO.downloadBlob)
   const mobileClipboard = createMobileClipboardActions(editor)
-  const profiler = createProfilerActions(editor)
+  const profiler = createProfilerActions()
   const designCheck = createDesignCheck(editor, state)
 
   return {

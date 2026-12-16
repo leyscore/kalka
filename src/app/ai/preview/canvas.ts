@@ -1,11 +1,9 @@
 import { noop } from '@vueuse/core'
-import type { CanvasKit, SkPicture } from 'canvaskit-wasm'
 import { uniq } from 'es-toolkit/array'
 import { watch } from 'vue'
 
 import {
   HTML_PAGE_WIDTH,
-  recordJSXPreview,
   resolveRenderPlacement,
   stageJSXPreview,
   type StagedJSXPreview
@@ -24,7 +22,6 @@ import {
 import { loadFont } from '@/app/editor/fonts'
 import { hideScenePreview, showScenePreview } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
-import { appRuntimeConfig } from '@/app/runtime/config'
 
 import { createPreviewController, type PreviewArtifact } from './controller'
 import { draftCSS, draftFontFaces } from './fonts'
@@ -98,11 +95,6 @@ export interface CanvasPreviewOptions {
    * the document's canvas is drawn, which is also true of several documents on one page.
    */
   activeTabOnly?: boolean
-  /**
-   * Draw previews as DOM over the DOM scene rather than as Skia pictures. Defaults to what the
-   * editor draws with.
-   */
-  domScene?: boolean
 }
 
 /**
@@ -112,7 +104,7 @@ export interface CanvasPreviewOptions {
 export function createCanvasPreview(
   store: EditorStore,
   pageId: () => string,
-  { onFocus, activeTabOnly = true, domScene = appRuntimeConfig.domScene }: CanvasPreviewOptions = {}
+  { onFocus, activeTabOnly = true }: CanvasPreviewOptions = {}
 ) {
   let subscriptions: (() => void)[] = []
   /** Several previewers can draw in one document, such as a room's peers' agents. */
@@ -146,8 +138,7 @@ export function createCanvasPreview(
   }
 
   function capture(): PreviewTarget | null {
-    // The DOM scene draws previews itself; Skia pictures need the canvas's renderer.
-    if (!isShown() || (!domScene && !store.renderer)) return null
+    if (!isShown()) return null
     if (subscriptions.length === 0) {
       subscriptions = [
         store.onEditorEvent('graph:replaced', () => controller.clear()),
@@ -212,58 +203,7 @@ export function createCanvasPreview(
     if (countNodes(tree) > MAX_RENDERED_PREVIEW_NODES) return null
     const staged = await stageJSXPreview(target.graph, tree, input, target.pageId, signal)
     if (!staged) return null
-    if (domScene) return domArtifact(target, staged, callId)
-    // Native Skia objects cannot cross CanvasKit instances, even within the same editor.
-    const pictures = new Map<CanvasKit, SkPicture>()
-    function deletePictures() {
-      for (const picture of pictures.values()) picture.delete()
-      pictures.clear()
-    }
-    try {
-      for (const renderer of store.canvasRenderers) {
-        if (pictures.has(renderer.ck)) continue
-        const picture = await recordJSXPreview(renderer.ck, staged, signal)
-        if (!picture) {
-          deletePictures()
-          return null
-        }
-        pictures.set(renderer.ck, picture)
-      }
-    } catch (error) {
-      deletePictures()
-      throw error
-    }
-    if (pictures.size === 0) return null
-    const focus = previewFocus(staged)
-    const id = crypto.randomUUID()
-    const attached = new Set<EditorStore['canvasRenderers'][number]>()
-    let disposed = false
-    return {
-      show() {
-        if (disposed || !isCurrent(target)) return
-        for (const canvasRenderer of store.canvasRenderers) {
-          const picture = pictures.get(canvasRenderer.ck)
-          if (!picture) continue
-          canvasRenderer.transientPreviews.set(id, {
-            ...target,
-            picture,
-            replaceId: staged.replaceId,
-            insertIndex: staged.insertIndex
-          })
-          attached.add(canvasRenderer)
-        }
-        store.requestRepaint()
-        if (focus) onFocus?.(focus)
-      },
-      dispose() {
-        if (disposed) return
-        disposed = true
-        for (const canvasRenderer of attached) canvasRenderer.transientPreviews.delete(id)
-        deletePictures()
-        if (attached.size > 0) store.requestRepaint()
-        attached.clear()
-      }
-    }
+    return domArtifact(target, staged, callId)
   }
 
   function buildHTML(
@@ -271,7 +211,6 @@ export function createCanvasPreview(
     input: HTMLPreviewInput,
     callId: string
   ): PreviewArtifact | null {
-    if (!domScene) return null
     const { graph, pageId } = target
     const placement = resolveRenderPlacement(graph, input, pageId)
     if (placement.pageId !== pageId) return null

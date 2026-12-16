@@ -5,7 +5,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n } from '@kalka/vue'
+import { useI18n, useReviewMessages } from '@kalka/vue'
 
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
@@ -37,6 +37,7 @@ import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { currentQuestions } from '@/app/ai/questions/queue'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { runAgentName } from '@/app/ai/tools/run'
+import { useVersionRequests } from '@/app/ai/versions/use'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import {
   referenceLibrariesDismissed,
@@ -44,6 +45,7 @@ import {
 } from '@/app/integrations/mcp/libraries'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
+import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { toast, type ToastAction } from '@/app/shell/ui'
@@ -61,6 +63,7 @@ import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
 const {
@@ -73,6 +76,7 @@ const {
   markTransportDirty
 } = useAIChat()
 const { ai } = useI18n()
+const reviewTexts = useReviewMessages()
 const runLocation = useChatRunLocation()
 
 const chat = shallowRef<Chat<UIMessage> | null>(null)
@@ -210,8 +214,17 @@ async function routeMessage(message: ChatSubmission): Promise<'sent' | 'failed' 
   return (await sendToAgent(target, message)) ? 'sent' : 'failed'
 }
 
+// Several versions of one request are written side by side, by the main chat and named agents.
+const versions = useVersionRequests({
+  getStore: getActiveEditorStore,
+  sendMain: (message) => submission.submit(message),
+  ready: () => !isChatWorking(chat.value?.status ?? '') && !submission.busy.value
+})
+
 /** Puts an unsent message back only in the conversation it was written in. */
 async function submitMessage(message: ChatSubmission) {
+  if (!leadingMention(message.displayText) && !teamAgent.value && versions.intercept(message))
+    return
   const route = await routeMessage(message)
   if (route === 'sent') return
   if (route === 'failed') {
@@ -543,6 +556,7 @@ function handleStop() {
       @close="closeAgent"
     />
     <template v-if="isConfigured || messages.length">
+      <ProjectKnowledgeLine />
       <p
         v-if="history.current.value?.interrupted && status === 'ready'"
         role="status"
@@ -561,6 +575,7 @@ function handleStop() {
         @regenerate="submission.regenerate()"
         @reconnect="startReconnect"
         @revert="(messageId) => submission.revert(messageId)"
+        @review="requestReview(getActiveEditorStore(), reviewTexts)"
         @restore="(messageId) => submission.restore(messageId)"
         @edit="(messageId, text) => submission.resend(messageId, text)"
         @continue="
@@ -599,6 +614,7 @@ function handleStop() {
         ref="chatInput"
         :status="status"
         :dragging="draggingImages"
+        :versions="!teamAgent"
         :disabled="submission.busy.value || history.busy.value"
         @submit="submitMessage"
         @stop="handleStop"

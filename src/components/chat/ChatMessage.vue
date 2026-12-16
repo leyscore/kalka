@@ -50,6 +50,7 @@ const emit = defineEmits<{
   regenerate: []
   revert: []
   restore: []
+  review: []
   edit: [text: string]
   reconnect: []
 }>()
@@ -117,6 +118,12 @@ const reverted = computed(
 const stopped = computed(() => wasStopped(message))
 // A request that failed once its reply had started leaves the reply without content.
 const empty = computed(() => message.parts.every((part) => part.type === 'step-start'))
+/** Tool calls of the reply, which an agent working over ACP makes without undo entries here. */
+const toolCallCount = computed(
+  () =>
+    message.parts.filter((part) => part.type.startsWith('tool-') || part.type === 'dynamic-tool')
+      .length
+)
 const groups = computed(() => groupMessageParts(message.parts.map((part) => ({ ...part }))))
 
 function groupKey(group: MessagePartGroup): string {
@@ -193,6 +200,8 @@ function groupKey(group: MessagePartGroup): string {
           :edits="undo?.edits.length ?? 0"
           :reconnect="reconnect"
           :reconnecting="reconnecting"
+          :reviewable="canRegenerate && !empty && (undo?.edits.length ?? 0) + toolCallCount > 0"
+          @review="emit('review')"
           @regenerate="emit('regenerate')"
           @reconnect="emit('reconnect')"
           @revert="emit('revert')"

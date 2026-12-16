@@ -13,8 +13,7 @@ function source(overrides: Partial<MenuCheckSource['state']> = {}): MenuCheckSou
       ...overrides
     },
     theme: 'dark',
-    designIssuesOnCanvas: false,
-    profilerVisible: false
+    designIssuesOnCanvas: false
   }
 }
 

@@ -30,6 +30,8 @@ export function settleAgentComments(
     (thread) =>
       !thread.resolved &&
       thread.agent !== undefined &&
+      // A review's verdict is settled by the review itself (`src/app/review/run.ts`).
+      thread.review?.kind !== 'verdict' &&
       // Asked as @agent or by the callsign the agent answers under, such as @Wren.
       (thread.agent.name === BUILT_IN_AGENT_MENTION || thread.agent.name === outcome.agentName) &&
       thread.agent.state === 'working'

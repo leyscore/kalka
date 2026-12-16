@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useI18n, useProjectMessages } from '@kalka/vue'
 
 import { openFolderFile } from '@/app/document/folder/view'
 import { INSTRUCTIONS_DIR } from '@/app/document/instructions/layout'
@@ -16,7 +16,14 @@ import { useGlide } from '@/components/ui/motion/useGlide'
 import { glidePills } from '@/theme/motion/glide'
 import { instructionsPanel } from '@/theme/panel/instructions'
 
+/**
+ * `embedded`: shown inside the Project panel, under the brief, rules, decisions and references,
+ * which scroll it with them; the folder's own instruction files are listed only when the
+ * document is a folder.
+ */
+const { embedded = false } = defineProps<{ embedded?: boolean }>()
 const { panels, common } = useI18n()
+const projectMessages = useProjectMessages()
 const store = useEditorStore()
 const {
   state,
@@ -87,8 +94,13 @@ function withoutExtension(file: string): string {
 </script>
 
 <template>
-  <div ref="list" :class="styles.root()" data-test-id="instructions-panel">
-    <h3 :class="styles.title()">{{ panels.instructions }}</h3>
+  <div
+    ref="list"
+    :class="styles.root()"
+    :data-embedded="embedded || undefined"
+    data-test-id="instructions-panel"
+  >
+    <h3 v-if="!embedded" :class="styles.title()">{{ panels.instructions }}</h3>
 
     <section :class="styles.group()" data-test-id="instructions-skills">
       <h4 :class="styles.heading()">
@@ -183,9 +195,13 @@ function withoutExtension(file: string): string {
       </template>
     </section>
 
-    <section :class="styles.group()" data-test-id="instructions-rules">
+    <section
+      v-if="!embedded || state !== 'none'"
+      :class="styles.group()"
+      data-test-id="instructions-rules"
+    >
       <h4 :class="styles.heading()">
-        {{ panels.instructionsRules }}
+        {{ embedded ? projectMessages.folderFiles : panels.instructionsRules }}
         <span v-if="listing.standing.length" :class="styles.count()">
           {{ listing.standing.length }}
         </span>

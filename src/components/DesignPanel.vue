@@ -19,6 +19,7 @@ import BreakpointsSection from './properties/BreakpointsSection.vue'
 import BehaviourPanel from './properties/component-properties/behaviour/BehaviourPanel.vue'
 import ComponentPropertiesSection from './properties/component-properties/ComponentPropertiesSection.vue'
 import ComponentPropertyListSection from './properties/component-properties/ComponentPropertyListSection.vue'
+import ComponentUsageSection from './properties/component-properties/ComponentUsageSection.vue'
 import ComponentCreateMenu from './properties/component-properties/create/ComponentCreateMenu.vue'
 import InstanceActions from './properties/component-properties/instance-actions/InstanceActions.vue'
 import InstanceUpdateAction from './properties/component-properties/instance-update/InstanceUpdateAction.vue'
@@ -68,6 +69,11 @@ const isComponentType = computed(() => {
 const canAddVariant = computed(
   () => !!node.value && getNodeEditCapability(store.graph, node.value.id).editable
 )
+/** A variant shares its set's usage: it is the same component in another state. */
+function usageComponentId(selected: { id: string; parentId: string | null }): string {
+  const parent = selected.parentId ? store.graph.getNode(selected.parentId) : undefined
+  return parent?.type === 'COMPONENT_SET' ? parent.id : selected.id
+}
 const selectedIcon = computed(() => (node.value ? sceneNodeIcon(node.value) : undefined))
 function openSelectedInstanceReview() {
   const instance = node.value
@@ -210,6 +216,10 @@ const viewOnly = useDocumentViewOnly()
         <ComponentPropertyListSection />
         <SlotAuthoringSection />
         <BehaviourPanel v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'" />
+        <ComponentUsageSection
+          v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'"
+          :component-id="usageComponentId(node)"
+        />
 
         <TweaksSection v-if="isArtboard && node" :key="node.id" :artboard-id="node.id" />
 
