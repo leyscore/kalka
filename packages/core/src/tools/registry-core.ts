@@ -40,6 +40,7 @@ import {
   readStyle,
   setStatus
 } from './presence'
+import { getProjectMemory, updateProjectMemory } from './project'
 import { addFont, diffJSX, findNodes, getJSX, getNode, getSelection, searchFonts } from './read'
 import { findReferences } from './references'
 import type { ToolDef } from './schema'
@@ -111,5 +112,8 @@ export const CORE_TOOLS: ToolDef[] = [
   replyToComment,
   resolveComment,
   getFrameReviews,
-  setFrameReview
+  setFrameReview,
+  // Project memory
+  getProjectMemory,
+  updateProjectMemory
 ]

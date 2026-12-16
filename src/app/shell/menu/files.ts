@@ -31,8 +31,9 @@ import {
   webPageFileName
 } from '@/app/document/io/web/page'
 import { offerDocumentPreview } from '@/app/document/preview'
-import type { EditorStore } from '@/app/editor/active-store'
+import { getActiveEditorStoreOrNull, type EditorStore } from '@/app/editor/active-store'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { rememberImportedSite } from '@/app/project/references'
 import { rememberRecentFile } from '@/app/recent-files'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
@@ -207,6 +208,8 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
       : await inlineWebPage(new TextDecoder().decode(bytes), finalURL, remoteFetch, signal)
     const file = new File([page], webPageFileName(finalURL), { type: 'text/html' })
     await openFileInNewTab(file, undefined, sourcePath)
+    const store = getActiveEditorStoreOrNull()
+    if (store) rememberImportedSite(store, finalURL)
     return
   }
   assertSupportedDesignFile(name)
