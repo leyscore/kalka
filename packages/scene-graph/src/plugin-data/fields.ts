@@ -13,6 +13,7 @@ import { iconSchema, iconTintSchema } from '../icons/schema'
 import type { Rect } from '../primitives'
 import { projectMemorySchema } from '../project-memory'
 import { shaderLayerSchema } from '../shader'
+import { tweaksSchema } from '../tweaks/model'
 import {
   MODE_ATTRIBUTE_PATTERN,
   TOKEN_UNITS,
@@ -230,6 +231,11 @@ export const KALKA_PLUGIN_DATA = {
   ),
   /** Unit and CSS expressions, on each VARIABLE. */
   token: jsonPluginDataField('token', 'format', token),
+  /**
+   * An artboard's live tweaks, on the VARIABLE_SET whose variables they drive: the sliders, the
+   * values they started from, and saved presets.
+   */
+  tweaks: jsonPluginDataField('tweaks', 'content', tweaksSchema),
   /** Mode conditions by mode id, on each VARIABLE_SET. */
   modeConditions: jsonPluginDataField('modeConditions', 'format', v.record(v.string(), cssText)),
   /** The attribute that switches manual modes, on each VARIABLE_SET. */
