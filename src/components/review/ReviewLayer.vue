@@ -91,7 +91,7 @@ function toggle(id: string) {
           <span class="font-medium">{{ texts.reviewerName }}</span>
           <span class="text-muted">{{ texts.reviewing }}</span>
           <span v-if="review.findings.value.length" class="text-muted tabular-nums">
-            · {{ texts.notes(review.findings.value.length) }}
+            {{ texts.notes(review.findings.value.length) }}
           </span>
         </template>
         <template v-else-if="review.stopped.value">

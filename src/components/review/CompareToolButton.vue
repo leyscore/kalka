@@ -40,7 +40,7 @@ function toggle() {
 </script>
 
 <template>
-  <Tip :label="`${label} · ${texts.compareHint}`">
+  <Tip :label="texts.compareHint">
     <ToolButton
       data-slot="compare-tool"
       data-test-id="toolbar-compare"

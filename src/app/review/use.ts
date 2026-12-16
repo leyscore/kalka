@@ -127,7 +127,7 @@ export function useDesignReview(store: EditorStore) {
         .map((finding) =>
           texts.value.decisionFixed({ number: finding.review.number, fix: finding.review.fix })
         )
-        .join(' · ')
+        .join('; ')
     })
     if (!done) return
     openFinding.value = null

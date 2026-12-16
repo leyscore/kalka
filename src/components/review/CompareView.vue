@@ -54,7 +54,7 @@ const counterparts = computed(() => {
     .filter((id) => id !== current.left)
     .map((id) => ({
       value: id,
-      label: references.value.has(id) ? `${nameOf(id)} · ${texts.value.reference}` : nameOf(id)
+      label: references.value.has(id) ? `${nameOf(id)} (${texts.value.reference})` : nameOf(id)
     }))
 })
 
@@ -179,15 +179,14 @@ function heightShare(height: number): string {
     </div>
 
     <p
-      class="mt-2 text-center text-[11px] text-muted tabular-nums"
+      class="mt-2 flex justify-center gap-3 text-[11px] text-muted tabular-nums"
       role="status"
       data-slot="compare-status"
     >
-      <template v-if="pair && state.mode === 'diff'">
+      <span v-if="pair && state.mode === 'diff'">
         {{ pair.areas.length > 0 ? texts.areasDiffer(pair.areas.length) : texts.noDifferences }}
-        ·
-      </template>
-      <template v-if="pair">{{ texts.sameWidth({ width: pair.width }) }}</template>
+      </span>
+      <span v-if="pair">{{ texts.sameWidth({ width: pair.width }) }}</span>
     </p>
 
     <div class="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-24" data-slot="compare-scroll">
