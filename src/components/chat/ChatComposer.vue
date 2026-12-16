@@ -186,7 +186,10 @@ watch(input, () => (dictationProblem.value = null))
 
 /** The first use downloads the model on this device; the field says so, with how far it got. */
 const preparingSpeech = computed(() => dictation.state.value === 'preparing')
+// macOS reports no progress for its own model, so the field shows no bar for it.
+const preparingSystem = computed(() => dictation.engine.value === 'system')
 const preparingText = computed(() => {
+  if (preparingSystem.value) return ai.value.dictationSystemModelDownloading
   if (localSpeech.status === 'loading') return ai.value.dictationModelLoading
   if (localSpeech.totalMB === 0) return ai.value.dictationModelDownloadingStart
   return ai.value.dictationModelDownloading({
@@ -309,6 +312,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
                 <span :class="ui.dictatePrepareHint()">{{ ai.dictationModelHint }}</span>
               </span>
               <span
+                v-if="!preparingSystem"
                 :class="ui.dictatePrepareBar()"
                 role="progressbar"
                 :aria-valuenow="Math.round(localSpeech.progress * 100)"

@@ -11,6 +11,7 @@ import { buildMenu, refreshWindowMenu } from './menu'
 import { registerOAuthHandlers } from './oauth'
 import { setOpenTarget } from './pending'
 import { registerShellHandlers } from './shell'
+import { registerSpeechHandlers } from './speech'
 import { registerSystemHandlers } from './system'
 import { registerUpdaterHandlers } from './updater'
 import {
@@ -40,6 +41,7 @@ export function registerHandlers(host: WindowHost): void {
   registerGitHandlers()
   registerUpdaterHandlers()
   registerAgentStatusHandlers(host)
+  registerSpeechHandlers()
   // Only an editor takes documents and links, the one in front; another window, such as
   // Software Update, would drop them.
   setOpenTarget({

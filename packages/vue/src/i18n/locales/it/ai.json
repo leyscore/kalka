@@ -405,6 +405,7 @@
   "dictationTranscribing": "Trascrizione…",
   "dictationUnavailable": "Questo browser non può dettare. Collega OpenAI per dettare comunque.",
   "dictationModelDownloadingStart": "Download del modello vocale…",
+  "dictationSystemModelDownloading": "Download del modello vocale di macOS…",
   "dictationModelDownloading": "Download del modello vocale, {done} di {total} MB",
   "dictationModelLoading": "Preparazione della dettatura…",
   "dictationModelHint": "Solo la prima volta. Resta su questo computer e ciò che dici non lo lascia mai.",

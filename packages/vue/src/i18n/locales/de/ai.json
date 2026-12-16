@@ -405,6 +405,7 @@
   "dictationTranscribing": "Wird transkribiert…",
   "dictationUnavailable": "Dieser Browser kann nicht diktieren. Verbinde OpenAI, um trotzdem zu diktieren.",
   "dictationModelDownloadingStart": "Sprachmodell wird geladen…",
+  "dictationSystemModelDownloading": "macOS-Sprachmodell wird geladen…",
   "dictationModelDownloading": "Sprachmodell wird geladen, {done} von {total} MB",
   "dictationModelLoading": "Diktat wird vorbereitet…",
   "dictationModelHint": "Nur beim ersten Mal. Es bleibt auf diesem Computer, und was du sagst, verlässt ihn nie.",

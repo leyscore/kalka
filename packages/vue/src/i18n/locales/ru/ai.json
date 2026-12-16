@@ -405,6 +405,7 @@
   "dictationTranscribing": "Распознавание…",
   "dictationUnavailable": "Этот браузер не умеет диктовать. Подключите OpenAI, чтобы диктовать всё равно.",
   "dictationModelDownloadingStart": "Загрузка голосовой модели…",
+  "dictationSystemModelDownloading": "Загрузка голосовой модели macOS…",
   "dictationModelDownloading": "Загрузка голосовой модели: {done} из {total} МБ",
   "dictationModelLoading": "Подготовка диктовки…",
   "dictationModelHint": "Только в первый раз. Модель остаётся на этом компьютере, а ваша речь никуда не уходит.",

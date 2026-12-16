@@ -405,6 +405,7 @@
   "dictationTranscribing": "正在转写…",
   "dictationUnavailable": "此浏览器无法听写。连接 OpenAI 后仍可听写。",
   "dictationModelDownloadingStart": "正在下载语音模型…",
+  "dictationSystemModelDownloading": "正在下载 macOS 语音模型…",
   "dictationModelDownloading": "正在下载语音模型，{done} / {total} MB",
   "dictationModelLoading": "正在准备听写…",
   "dictationModelHint": "仅首次需要。模型保存在这台电脑上，你说的话不会离开它。",

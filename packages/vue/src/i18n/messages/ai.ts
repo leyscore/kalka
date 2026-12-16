@@ -460,6 +460,7 @@ export const aiMessageDefaults = {
   dictationTranscribing: 'Transcribing…',
   dictationUnavailable: 'This browser can’t run dictation. Connect OpenAI to dictate anyway.',
   dictationModelDownloadingStart: 'Downloading the voice model…',
+  dictationSystemModelDownloading: 'Downloading macOS’s voice model…',
   dictationModelDownloading: params('Downloading the voice model, {done} of {total} MB'),
   dictationModelLoading: 'Getting dictation ready…',
   dictationModelHint:

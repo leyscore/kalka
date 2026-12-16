@@ -405,6 +405,7 @@
   "dictationTranscribing": "Transkrypcja…",
   "dictationUnavailable": "Ta przeglądarka nie obsługuje dyktowania. Połącz OpenAI, aby dyktować mimo to.",
   "dictationModelDownloadingStart": "Pobieranie modelu głosu…",
+  "dictationSystemModelDownloading": "Pobieranie modelu głosu macOS…",
   "dictationModelDownloading": "Pobieranie modelu głosu, {done} z {total} MB",
   "dictationModelLoading": "Przygotowywanie dyktowania…",
   "dictationModelHint": "Tylko za pierwszym razem. Zostaje na tym komputerze, a to, co mówisz, nigdy go nie opuszcza.",

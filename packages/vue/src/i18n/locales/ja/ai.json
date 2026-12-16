@@ -405,6 +405,7 @@
   "dictationTranscribing": "文字起こし中…",
   "dictationUnavailable": "このブラウザーでは音声入力できません。OpenAI を接続すれば使えます。",
   "dictationModelDownloadingStart": "音声モデルをダウンロード中…",
+  "dictationSystemModelDownloading": "macOS の音声モデルをダウンロード中…",
   "dictationModelDownloading": "音声モデルをダウンロード中（{done} / {total} MB）",
   "dictationModelLoading": "音声入力を準備中…",
   "dictationModelHint": "初回のみです。モデルはこのコンピューターに保存され、話した内容は外部に送信されません。",

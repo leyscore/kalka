@@ -5,6 +5,7 @@ import { whisperLanguage } from './local/protocol'
 import { localSpeech } from './local/state'
 import { providerTranscriber, startRecordedDictation } from './recorder'
 import { startSpeechDictation } from './speech'
+import { prepareSystemSpeech, transcribeOnComputer } from './system'
 import type { DictationFailure, DictationSession } from './types'
 
 /** `preparing`: the model on this device is loading, or downloading the first time. */
@@ -69,7 +70,32 @@ export function useDictation(options: DictationOptions) {
     const transcribing = () => {
       if (current === generation) state.value = 'transcribing'
     }
-    if (chosen.kind === 'local') {
+    if (chosen.kind === 'system') {
+      if (!chosen.installed) {
+        state.value = 'preparing'
+        try {
+          await prepareSystemSpeech(lang)
+        } catch {
+          if (current !== generation) return
+          finish()
+          options.onError('model')
+          return
+        }
+        if (current !== generation) return
+        state.value = 'starting'
+      }
+      session = await startRecordedDictation(
+        (audio) => transcribeOnComputer('system', audio, lang),
+        callbacks,
+        transcribing
+      )
+    } else if (chosen.kind === 'installed') {
+      session = await startRecordedDictation(
+        (audio) => transcribeOnComputer('installed', audio, lang),
+        callbacks,
+        transcribing
+      )
+    } else if (chosen.kind === 'local') {
       if (localSpeech.status !== 'ready') {
         state.value = 'preparing'
         try {

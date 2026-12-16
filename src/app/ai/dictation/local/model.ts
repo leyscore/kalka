@@ -1,7 +1,8 @@
 import mjsURL from '#onnx-wasm/ort-wasm-simd-threaded.asyncify.mjs?url'
 import wasmURL from '#onnx-wasm/ort-wasm-simd-threaded.asyncify.wasm?url'
 
-import { SAMPLE_RATE, type WorkerReply, type WorkerRequest } from './protocol'
+import { decodeSpeech } from '../audio'
+import { type WorkerReply, type WorkerRequest } from './protocol'
 import { downloaded, localSpeech } from './state'
 
 /** A download that brings nothing for this long has stalled, as behind a proxy that holds it. */
@@ -79,25 +80,6 @@ export function prepareLocalSpeech(): Promise<void> {
     })
   })
   return ready
-}
-
-/** Speech as Whisper hears it: one channel at 16 kHz. */
-export async function decodeSpeech(audio: Blob): Promise<Float32Array> {
-  const context = new AudioContext({ sampleRate: SAMPLE_RATE })
-  try {
-    const buffer = await context.decodeAudioData(await audio.arrayBuffer())
-    if (buffer.numberOfChannels === 1) return buffer.getChannelData(0)
-    const mixed = new Float32Array(buffer.length)
-    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-      const samples = buffer.getChannelData(channel)
-      for (let index = 0; index < samples.length; index++) {
-        mixed[index] += samples[index] / buffer.numberOfChannels
-      }
-    }
-    return mixed
-  } finally {
-    void context.close()
-  }
 }
 
 /** Transcribes a recording on this device; the audio never leaves it. */

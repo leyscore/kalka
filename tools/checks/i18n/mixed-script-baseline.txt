@@ -77,6 +77,7 @@ ja:ai.dictateHint
 ja:ai.dictationDenied
 ja:ai.dictationModelDownloading
 ja:ai.dictationOpenSettings
+ja:ai.dictationSystemModelDownloading
 ja:ai.dictationUnavailable
 ja:ai.dictationWithProvider
 ja:ai.getProviderAPIKey
@@ -441,6 +442,7 @@ zh-cn:ai.designModelNeedsKey
 zh-cn:ai.dictationDenied
 zh-cn:ai.dictationModelDownloading
 zh-cn:ai.dictationOpenSettings
+zh-cn:ai.dictationSystemModelDownloading
 zh-cn:ai.dictationUnavailable
 zh-cn:ai.dictationWithProvider
 zh-cn:ai.getProviderAPIKey

@@ -405,6 +405,7 @@
   "dictationTranscribing": "Transcription…",
   "dictationUnavailable": "Ce navigateur ne peut pas dicter. Connectez OpenAI pour dicter quand même.",
   "dictationModelDownloadingStart": "Téléchargement du modèle vocal…",
+  "dictationSystemModelDownloading": "Téléchargement du modèle vocal de macOS…",
   "dictationModelDownloading": "Téléchargement du modèle vocal, {done} sur {total} Mo",
   "dictationModelLoading": "Préparation de la dictée…",
   "dictationModelHint": "Seulement la première fois. Il reste sur cet ordinateur, et ce que vous dites n’en sort jamais.",
