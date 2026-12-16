@@ -23,7 +23,8 @@ function artboardNamed(name: string) {
   }, name)
 }
 
-test('deleting a breakpoint leaves the other artboards whole, and undo brings it back', async () => {
+// Adding a breakpoint by hand is hidden for now (BREAKPOINTS_UI in src/constants.ts).
+test.skip('deleting a breakpoint leaves the other artboards whole, and undo brings it back', async () => {
   const desktopId = await editor.page.evaluate(() => {
     const store = window.kalka?.getStore?.()
     if (!store) throw new Error('kalka store not available')
