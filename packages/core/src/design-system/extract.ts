@@ -3,15 +3,16 @@ import { groupBy, orderBy } from 'es-toolkit/array'
 import type { Color, Effect, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorDistance, colorToHex } from '@kalka/scene-graph/color'
 
+import type { TweakBinding } from '#core/editor/tweaks/plan'
+
 import { componentKind, componentSignature, type ComponentKind } from './components'
 import { colorNameText, nameColors, radiusNames, sizeNamesAround, uniqueNames } from './names'
 
-/** A layer field that a token's value came from, and is bound to it. */
-export interface TokenUse {
-  nodeId: string
-  /** A binding path: `fills/0/color`, `itemSpacing`, `fontSize`. */
-  field: string
-}
+/**
+ * A layer field that a token's value came from, and is bound to it; `field` is a binding path:
+ * `fills/0/color`, `itemSpacing`, `fontSize`. The same shape as a tweak's binding.
+ */
+export type TokenUse = TweakBinding
 
 export interface PlannedColor {
   name: string
