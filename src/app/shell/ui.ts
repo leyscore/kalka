@@ -155,7 +155,6 @@ function error(message: string, action?: ToastAction): number {
   return notify({ message, variant: 'error', actions: action ? [action] : [] })
 }
 
-
 function remove(id: number) {
   toasts.value = toasts.value.filter((t) => t.id !== id)
 }
