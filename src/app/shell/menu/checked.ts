@@ -18,7 +18,6 @@ export interface MenuCheckSource {
   }
   theme: string
   designIssuesOnCanvas: boolean
-  profilerVisible: boolean
 }
 
 /** Whether a check item of the app menu is checked; undefined for an item that is not one. */
@@ -27,8 +26,6 @@ export function appMenuChecked(id: string, source: MenuCheckSource): boolean | u
   switch (id) {
     case 'autosave':
       return state.autosaveEnabled
-    case 'profiler':
-      return source.profilerVisible
     case 'view-rulers':
       return state.showRulers
     case 'view-pixel-grid':

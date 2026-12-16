@@ -2,7 +2,7 @@
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n, useSelectionState } from '@kalka/vue'
+import { useI18n, useSelectionState, useVersionsMessages } from '@kalka/vue'
 
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { MAX_IMAGE_ATTACHMENTS } from '@/app/ai/attachment/image/types'
@@ -10,6 +10,7 @@ import { selectionAskPending, takeSelectionAsk } from '@/app/ai/chat/ask-selecti
 import type { ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useAIChat } from '@/app/ai/chat/use'
 import { runAgentName } from '@/app/ai/tools/run'
+import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
 import { namedAgentColor } from '@/app/presence/registry'
@@ -17,6 +18,7 @@ import { openSettings } from '@/app/settings/open'
 import ChatNodePreview from '@/components/chat/ChatNodePreview.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
 import ChatThinkingSelect from '@/components/chat/ChatThinkingSelect.vue'
+import ChatVersionsSelect from '@/components/chat/ChatVersionsSelect.vue'
 import { useAttachmentDrafts } from '@/components/chat/input/useAttachments'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
@@ -29,16 +31,20 @@ const { providerID } = useAIChat()
 const { editor, selectedIds } = useSelectionState()
 const store = useEditorStore()
 const { ai } = useI18n()
+const versionTexts = useVersionsMessages()
 
 const {
   status,
   disabled = false,
-  dragging = false
+  dragging = false,
+  versions: offersVersions = false
 } = defineProps<{
   status: 'ready' | 'submitted' | 'streaming' | 'error'
   disabled?: boolean
   /** Whether images are being dragged over the chat, which shows where they will go. */
   dragging?: boolean
+  /** Whether the message goes to the main chat, which can write several versions of it. */
+  versions?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -124,6 +130,11 @@ const pageName = computed(() => editor.graph.getNode(editor.state.currentPageId)
 const creatureSeed = computed(() => runAgentName(store) ?? ai.value.designAgent)
 const creatureColor = computed(() => colorToCSS(namedAgentColor(store, creatureSeed.value)))
 const ui = chatComposerTheme()
+const placeholder = computed(() =>
+  offersVersions && versionCount.value > 1
+    ? versionTexts.value.placeholder({ count: versionCount.value })
+    : undefined
+)
 </script>
 
 <template>
@@ -132,6 +143,7 @@ const ui = chatComposerTheme()
     :status="status"
     :disabled="disabled"
     :catalog="catalog"
+    :placeholder="placeholder"
     @suggest="refreshCatalog"
     @submit="emit('submit', takeSubmission($event))"
     @stop="emit('stop')"
@@ -164,6 +176,7 @@ const ui = chatComposerTheme()
             </button>
           </span>
         </span>
+        <ChatVersionsSelect v-if="offersVersions" :disabled="isStreaming" />
         <Tip as-child :label="ai.addSelectionContext">
           <button
             type="button"
@@ -227,7 +240,7 @@ const ui = chatComposerTheme()
       </IconButton>
     </template>
     <template #model>
-      <div class="@container flex min-w-0 items-center">
+      <div class="@container flex min-w-0 items-center gap-1 pr-1">
         <ChatProfileSelect :seed="creatureSeed" :color="creatureColor" />
         <!-- A narrow panel keeps the agent and the field's buttons; the effort comes back as it widens. -->
         <div v-if="!isAgentProvider" class="hidden min-w-0 @[7.5rem]:flex">

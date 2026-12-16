@@ -134,8 +134,6 @@
   "agentLooking": "Suche auf diesem Computer…",
   "agentMissing": "Nicht installiert",
   "agentDesktop": "In der Desktop-App",
-  "soundOn": "Töne einschalten",
-  "soundOff": "Töne ausschalten",
   "aiLater": "Später",
   "tourStep": "{current} von {total}",
   "tourNext": "Weiter",

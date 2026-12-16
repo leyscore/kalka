@@ -31,6 +31,15 @@ export * from './play/prototype'
 export type { PrototypeLinkDrag } from './play/connections'
 export type { Editor } from './create'
 export type { VariableTokenFields } from './variables'
+export {
+  DEFAULT_TWEAK_NAMES,
+  HEADING_FONT_SIZE,
+  planTweaks,
+  tweakCSSValues,
+  type PlannedTweak,
+  type TweakCreation,
+  type TweakNames
+} from './tweaks'
 export type { TokenImportResult } from '#core/io/formats/design-tokens'
 export { reapplyInstanceComponentProperties } from './components/properties'
 export { INSTANCE_OVERRIDE_GROUPS, type InstanceOverrideGroup } from './components/overrides'

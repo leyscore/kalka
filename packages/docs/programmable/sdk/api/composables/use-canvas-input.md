@@ -20,7 +20,7 @@ It handles interaction concerns like:
 
 ## Usage
 
-This composable is typically paired with `useCanvas()` and hit-test helpers from the renderer.
+This composable is typically paired with `useDomScene()` and the label hit tests of `useSVGOverlay()`.
 
 ```ts
 useCanvasInput(
@@ -35,14 +35,15 @@ useCanvasInput(
 ## Basic example
 
 ```ts
-const canvas = useCanvas(canvasRef, editor)
+useDomScene(sceneRef, editor)
+const overlay = useSVGOverlay(overlayRef, editor)
 
 useCanvasInput(
   canvasRef,
   editor,
-  canvas.hitTestSectionTitle,
-  canvas.hitTestComponentLabel,
-  canvas.hitTestFrameTitle,
+  overlay.hitTestSectionTitle,
+  overlay.hitTestComponentLabel,
+  overlay.hitTestFrameTitle,
 )
 ```
 
@@ -69,5 +70,5 @@ This composable is lower-level than most panel logic. It is best suited for edit
 
 ## Related APIs
 
-- [useCanvas](./use-canvas)
+- [useDomScene](./use-dom-scene)
 - [useEditor](./use-editor)

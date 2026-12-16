@@ -10,6 +10,7 @@ import type { CanvasGuide } from './guides'
 import type { HTMLTag } from './html-element'
 import type { InstanceOverrideState } from './instance-overrides'
 import type { Color, Matrix, Rect, Vector } from './primitives'
+import type { ProjectMemory } from './project-memory'
 import type {
   OverflowDirection,
   OverlayBackgroundInteraction,
@@ -628,6 +629,11 @@ export interface SceneNode {
   frameReviews: FrameReview[]
   /** Annotation categories the document defines next to Figma's; only its root holds any. */
   annotationCategories: AnnotationCategoryDefinition[]
+  /**
+   * What the project's agents know: brief, rules, decisions, references and how components are
+   * used (`project-memory.ts`); only the document's root holds one, null when it says nothing.
+   */
+  projectMemory: ProjectMemory | null
   /** Links for developers on the layer, as Figma's dev resources. */
   devResources: DevResource[]
   /**

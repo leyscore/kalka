@@ -17,7 +17,6 @@ import {
   ANIMATION_PREFERENCES,
   appPreferences,
   CANVAS_BACKGROUNDS,
-  CANVAS_RENDERING_MODES,
   CHANGE_PREVIEW_SIZES,
   RUN_TIME_LIMITS,
   CODE_SOURCES,
@@ -80,7 +79,6 @@ export const automationSettingsPatchSchema = v.strictObject({
   ),
   rendering: v.optional(
     v.strictObject({
-      canvasMode: v.optional(v.picklist(CANVAS_RENDERING_MODES)),
       canvasBackground: v.optional(v.picklist(CANVAS_BACKGROUNDS)),
       instantPreviews: optionalBoolean
     })

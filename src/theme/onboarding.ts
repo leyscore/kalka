@@ -14,9 +14,7 @@ export const welcomeScreen = tv({
     progressStep:
       'h-[3px] flex-1 rounded-full bg-surface/15 transition-colors duration-300 data-[done=true]:bg-accent motion-reduce:transition-none',
     progressText: 'text-xs text-muted tabular-nums',
-    sound:
-      'ml-auto grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors outline-none hover:bg-surface/[0.06] hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
-    skip: 'h-8 cursor-pointer rounded-full px-3 text-xs text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
+    skip: 'ml-auto h-8 cursor-pointer rounded-full px-3 text-xs text-muted transition-colors outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent/50',
     heading: 'flex flex-col gap-3',
     title:
       'font-display text-[clamp(30px,3.3vw,42px)] leading-[1.05] font-bold tracking-[-0.025em] text-balance text-surface',
@@ -92,8 +90,8 @@ export const welcomeScene = tv({
 /** The welcome's opening film, over everything, on the night its first frame opens with. */
 export const welcomeIntro = tv({
   slots: {
-    cover: 'fixed inset-0 z-[60] bg-[#040A2E]',
-    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#040A2E] will-change-transform',
+    cover: 'fixed inset-0 z-[60] bg-[#171B3E]',
+    root: 'fixed inset-0 z-[60] isolate cursor-default overflow-hidden bg-[#171B3E] will-change-transform',
     film: 'absolute inset-0 size-full object-cover'
   }
 })

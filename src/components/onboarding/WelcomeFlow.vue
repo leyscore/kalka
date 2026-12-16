@@ -20,7 +20,6 @@ import { downloadedShare } from '@/app/ai/dictation/download'
 import type { SpeechModelID } from '@/app/ai/dictation/system'
 import { aiModelSettings } from '@/app/ai/models/store'
 import { useCollabIdentity } from '@/app/collab/identity'
-import { playWelcomeCue, welcomeSound } from '@/app/onboarding/sound'
 import { useWelcomeVoice } from '@/app/onboarding/voice'
 import {
   closeWelcome,
@@ -107,11 +106,9 @@ const jobLabel = computed(() => jobs.value.find((job) => job.id === profile.valu
 /** A second click on the chosen answer takes it back: every answer stays optional. */
 function pickJob(job: OnboardingJob): void {
   updateOnboardingProfile({ job: profile.value.job === job ? null : job })
-  playWelcomeCue('pick')
 }
 function pickTeamSize(teamSize: OnboardingTeamSize): void {
   updateOnboardingProfile({ teamSize: profile.value.teamSize === teamSize ? null : teamSize })
-  playWelcomeCue('pick')
 }
 
 // ---- Agents
@@ -289,7 +286,6 @@ watch(welcomeOpen, (open) => {
 // Each new step starts at its title, for keyboards and screen readers alike.
 const column = useTemplateRef<HTMLElement>('column')
 watch(welcomeStep, async (step) => {
-  playWelcomeCue('step')
   if (step === 'voice') void voiceStep.look()
   if (step === 'start') return
   await nextTick()
@@ -346,19 +342,6 @@ watch(
           <span v-if="WELCOME_QUESTIONS > 1" :class="ui.progressText()" aria-hidden="true">{{
             progress
           }}</span>
-          <Tip :label="welcomeSound ? welcome.soundOff : welcome.soundOn">
-            <button
-              type="button"
-              :class="ui.sound()"
-              :aria-label="welcomeSound ? welcome.soundOff : welcome.soundOn"
-              :aria-pressed="welcomeSound"
-              data-test-id="welcome-sound"
-              @click="welcomeSound = !welcomeSound"
-            >
-              <icon-hugeicons-volume-high v-if="welcomeSound" class="size-4" />
-              <icon-hugeicons-volume-off v-else class="size-4" />
-            </button>
-          </Tip>
           <button
             v-if="welcomeStep !== 'ready'"
             type="button"

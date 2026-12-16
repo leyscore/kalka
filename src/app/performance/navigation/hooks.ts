@@ -11,29 +11,9 @@ export interface NavigationBenchmarkHooks {
 
 let recorder: NavigationRecorder | null = null
 
-/** The Skia renderers drawing a page whose settlement they track. */
-function skiaRenderers(store: EditorStore) {
-  return store.canvasRenderers.filter(
-    (renderer) => renderer.tracksSceneSettlement && renderer.pageId !== null
-  )
-}
-
-/**
- * Whether the canvas shows the current view at full quality: on the DOM canvas, every pane's
- * scene with nothing left to apply; on Skia, every renderer's tiles covered or its backing crisp.
- */
+/** Whether the canvas shows the current view: every pane's scene with nothing left to apply. */
 function rendererSettled(store: EditorStore): boolean {
-  const scenes = canvasScenesSettled(store)
-  if (scenes !== null) return scenes
-  const renderers = skiaRenderers(store)
-  return (
-    renderers.length > 0 &&
-    renderers.every((renderer) =>
-      renderer.tiledSceneEnabled
-        ? renderer.tiledSceneCovered && !renderer.tiledScenePending
-        : !renderer.sceneBackingNeedsCrispRender
-    )
-  )
+  return canvasScenesSettled(store) === true
 }
 
 export function createNavigationBenchmarkHooks(store: EditorStore): NavigationBenchmarkHooks {
@@ -42,20 +22,11 @@ export function createNavigationBenchmarkHooks(store: EditorStore): NavigationBe
       if (recorder) throw new Error('A navigation recording is already active')
       const canvas = document.querySelector<HTMLCanvasElement>('[data-test-id="canvas-element"]')
       if (!canvas) throw new Error('Canvas element not found')
-      recorder = startNavigationRecorder(
-        canvas,
-        name,
-        {
-          panX: store.state.panX,
-          panY: store.state.panY,
-          zoom: store.state.zoom
-        },
-        store.canvasRenderers.some(
-          (renderer) => renderer.tracksSceneSettlement && renderer.tiledSceneEnabled
-        )
-          ? 'tiled'
-          : 'retained'
-      )
+      recorder = startNavigationRecorder(canvas, name, {
+        panX: store.state.panX,
+        panY: store.state.panY,
+        zoom: store.state.zoom
+      })
     },
     async waitForSettlement(timeoutMs = 30_000) {
       await new Promise<void>((resolve, reject) => {
@@ -70,19 +41,12 @@ export function createNavigationBenchmarkHooks(store: EditorStore): NavigationBe
           else reject(error ?? new Error('Navigation settlement failed'))
         }
         const timeout = setTimeout(() => {
-          const state = skiaRenderers(store).map((renderer) => ({
-            tiled: renderer.tiledSceneEnabled,
-            covered: renderer.tiledSceneCovered,
-            pending: renderer.tiledScenePending,
-            backingCrisp: !renderer.sceneBackingNeedsCrispRender
-          }))
           finish(
             'reject',
             new Error(
               `Navigation renderer did not settle within ${timeoutMs} ms: ${JSON.stringify({
                 navigationPhase: store.state.navigation.phase,
-                domScene: canvasScenesSettled(store),
-                renderers: state
+                domScene: canvasScenesSettled(store)
               })}`
             )
           )

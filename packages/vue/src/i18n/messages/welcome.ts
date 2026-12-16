@@ -150,8 +150,6 @@ export const welcomeMessageDefaults = {
   agentLooking: 'Looking on this computer\u2026',
   agentMissing: 'Not installed',
   agentDesktop: 'In the desktop app',
-  soundOn: 'Turn sounds on',
-  soundOff: 'Turn sounds off',
   aiLater: 'Later',
   tourStep: params('{current} of {total}'),
   tourNext: 'Next',

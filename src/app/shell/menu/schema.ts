@@ -318,7 +318,6 @@ export const APP_MENU_SCHEMA = [
       { id: 'toggle-preview', label: 'Preview', shortcut: 'MOD+ALT+↩' },
       { id: 'preview-window', label: 'Preview in New Window' },
       { type: 'separator' },
-      { id: 'profiler', label: 'Profiler', checkbox: true, target: 'browser' },
       {
         id: 'dev-tools',
         label: 'Developer Tools',

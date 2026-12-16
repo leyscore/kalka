@@ -134,8 +134,6 @@
   "agentLooking": "Поиск на этом компьютере…",
   "agentMissing": "Не установлен",
   "agentDesktop": "В настольном приложении",
-  "soundOn": "Включить звуки",
-  "soundOff": "Выключить звуки",
   "aiLater": "Позже",
   "tourStep": "{current} из {total}",
   "tourNext": "Далее",

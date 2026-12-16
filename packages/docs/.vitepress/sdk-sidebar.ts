@@ -1,8 +1,6 @@
 import type { DefaultTheme } from 'vitepress'
 
 const SDK_COMPONENT_PAGES = [
-  { text: 'CanvasRoot', slug: 'canvas-root' },
-  { text: 'CanvasSurface', slug: 'canvas-surface' },
   { text: 'LayerTreeRoot', slug: 'layer-tree-root' },
   { text: 'LayerTreeItem', slug: 'layer-tree-item' },
   { text: 'ToolbarRoot', slug: 'toolbar-root' },
@@ -34,9 +32,8 @@ const SDK_COMPONENT_PAGES = [
 const SDK_COMPOSABLE_PAGES = [
   { text: 'provideEditor', slug: 'provide-editor' },
   { text: 'useEditor', slug: 'use-editor' },
-  { text: 'useCanvas', slug: 'use-canvas' },
+  { text: 'useDomScene', slug: 'use-dom-scene' },
   { text: 'useCanvasInput', slug: 'use-canvas-input' },
-  { text: 'useTextEdit', slug: 'use-text-edit' },
   { text: 'useSelectionState', slug: 'use-selection-state' },
   { text: 'useSelectionCapabilities', slug: 'use-selection-capabilities' },
   { text: 'useEditorCommands', slug: 'use-editor-commands' },
@@ -74,7 +71,6 @@ const SDK_ADVANCED_PAGES = [
   { text: 'useCanvasDrop', slug: 'use-canvas-drop' },
   { text: 'extractImageFilesFromClipboard', slug: 'extract-image-files-from-clipboard' },
   { text: 'toolCursor', slug: 'tool-cursor' },
-  { text: 'useCanvasContext', slug: 'use-canvas-context' },
   { text: 'useLayerTree', slug: 'use-layer-tree' },
   { text: 'useToolbar', slug: 'use-toolbar' },
   { text: 'usePropertyList', slug: 'use-property-list' },

@@ -134,8 +134,6 @@
   "agentLooking": "正在这台电脑上查找…",
   "agentMissing": "未安装",
   "agentDesktop": "在桌面应用中",
-  "soundOn": "打开声音",
-  "soundOff": "关闭声音",
   "aiLater": "稍后",
   "tourStep": "{current}/{total}",
   "tourNext": "下一步",

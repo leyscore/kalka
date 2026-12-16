@@ -134,8 +134,6 @@
   "agentLooking": "Buscando en este equipo…",
   "agentMissing": "No instalado",
   "agentDesktop": "En la app de escritorio",
-  "soundOn": "Activar los sonidos",
-  "soundOff": "Desactivar los sonidos",
   "aiLater": "Más tarde",
   "tourStep": "{current} de {total}",
   "tourNext": "Siguiente",

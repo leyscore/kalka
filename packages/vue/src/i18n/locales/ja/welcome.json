@@ -134,8 +134,6 @@
   "agentLooking": "このコンピューターを検索中…",
   "agentMissing": "未インストール",
   "agentDesktop": "デスクトップアプリで利用",
-  "soundOn": "サウンドをオンにする",
-  "soundOff": "サウンドをオフにする",
   "aiLater": "後で",
   "tourStep": "{current}/{total}",
   "tourNext": "次へ",

@@ -25,23 +25,9 @@ export async function setupCanvas(page: Page) {
 export async function previewKey(page: Page) {
   return page.evaluate(() => {
     const ghosts = [...document.querySelectorAll<HTMLIFrameElement>('iframe[data-kalka-ghost]')]
-    if (ghosts.length > 0) {
-      return ghosts
-        .map(
-          (frame) => `${frame.dataset.kalkaGhost}=${frame.contentDocument?.body?.innerHTML ?? ''}`
-        )
-        .join(',')
-    }
-    return (
-      window.kalka
-        ?.getStore?.()
-        .canvasRenderers.flatMap((renderer) =>
-          [...renderer.transientPreviews]
-            .filter(([, preview]) => preview.pageId === renderer.pageId)
-            .map(([key]) => key)
-        )
-        .join(',') ?? ''
-    )
+    return ghosts
+      .map((frame) => `${frame.dataset.kalkaGhost}=${frame.contentDocument?.body?.innerHTML ?? ''}`)
+      .join(',')
   })
 }
 

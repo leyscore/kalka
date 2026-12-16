@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import {
   annotationPropertyValue,
   ANNOTATION_PROPERTY_CSS,
@@ -23,16 +22,14 @@ import { useLeftPanel } from '@/app/shell/left-panel/use'
  * beside the layer with its note and the properties it pins, and a labelled line for each
  * measurement. Both follow their layers; clicking a callout opens it in the Code tab.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
 const comments = useComments(store)
 const messages = useCommentsMessages()
 const { show } = useLeftPanel()
-const placement = computed(() => drawn ?? view)
 
 /** Room between a layer's corner and its callouts. */
 const CALLOUT_GAP = 8
@@ -40,7 +37,7 @@ const CALLOUT_GAP = 8
 const TICK = 4
 
 function toScreen(point: Vector) {
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return { left: point.x * zoom + panX, top: point.y * zoom + panY }
 }
 

@@ -10,7 +10,6 @@ import {
   type ComponentPublicInstance
 } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import type { CommentAnchor, CommentThread } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 import { useCommentsMessages } from '@kalka/vue'
@@ -27,10 +26,8 @@ import CommentThreadCard from './CommentThreadCard.vue'
  * Comments on the canvas: pins where threads are, the click that places a new one while comment
  * mode is on, and the open thread beside its pin. Pins keep their size at any zoom.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  /** The pan and zoom of the canvas's last drawn frame, which pins follow so they do not lead it. */
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
@@ -38,10 +35,9 @@ const comments = useComments(store)
 const inbox = useCommentInbox(store, comments)
 const messages = useCommentsMessages()
 const layer = ref<HTMLElement | null>(null)
-const placement = computed(() => drawn ?? view)
 
 function toScreen(point: Vector) {
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   return { left: point.x * zoom + panX, top: point.y * zoom + panY }
 }
 
@@ -66,7 +62,7 @@ function anchorPoint(anchor: CommentAnchor) {
 }
 
 const pins = computed(() => {
-  void placement.value
+  void view
   // Pins sit on layers, so they follow every move of the scene, the live drag included.
   void store.state.sceneVersion
   void store.state.renderVersion
