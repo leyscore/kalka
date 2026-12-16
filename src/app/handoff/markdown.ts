@@ -52,17 +52,17 @@ export function handoffMarkdown(
   lines.push(`## ${labels.screens}`, '')
   if (summary.screens.length === 0) lines.push(labels.none, '')
   for (const screen of summary.screens)
-    lines.push(`- [${cell(screen.name)}](${screen.file}) · ${screen.width} × ${screen.height}`)
+    lines.push(`- [${cell(screen.name)}](${screen.file}), ${screen.width} × ${screen.height}`)
   if (summary.screens.length > 0) lines.push('')
 
   lines.push(`## ${labels.components}`, '')
   if (summary.components.length === 0) lines.push(labels.none, '')
   for (const component of summary.components) {
-    lines.push(`- **${cell(component.name)}** · ${labels.uses({ count: component.uses })}`)
+    lines.push(`- **${cell(component.name)}**, ${labels.uses({ count: component.uses })}`)
     if (component.states.length > 0)
-      lines.push(`  - ${labels.states} : ${component.states.map(cell).join(' · ')}`)
+      lines.push(`  - ${labels.states} : ${component.states.map(cell).join(', ')}`)
     const unused = component.allStates.filter((state) => !component.states.includes(state))
-    if (unused.length > 0) lines.push(`  - ${labels.allStates} : ${unused.map(cell).join(' · ')}`)
+    if (unused.length > 0) lines.push(`  - ${labels.allStates} : ${unused.map(cell).join(', ')}`)
   }
   if (summary.components.length > 0) lines.push('')
 

@@ -262,7 +262,7 @@
   "handoffPullRequest": "Utwórz gałąź i pull request",
   "handoffPullRequestDescription": "Przekazanie trafia na osobną gałąź; zobaczysz zmiany przed wysłaniem.",
   "handoffNoRemote": "Połącz wersje tego projektu z repozytorium online (panel Wersje), aby wysłać pull request.",
-  "handoffPreview": "Nowa gałąź {branch} · plików: {files} · +{added} −{removed} wierszy",
+  "handoffPreview": "Nowa gałąź {branch}, plików: {files}, +{added} −{removed} wierszy",
   "handoffNothingChanged": "Przekazanie jest już aktualne w tym repozytorium.",
   "handoffSend": "Wyślij",
   "handoffCancel": "Anuluj",

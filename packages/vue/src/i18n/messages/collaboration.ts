@@ -301,7 +301,7 @@ export const collaborationMessageDefaults = {
     'The handoff goes on a branch of its own; you look at the changes before anything is sent.',
   handoffNoRemote:
     'Connect this design’s versions to a repository online (Versions panel) to send a pull request.',
-  handoffPreview: params('New branch {branch} · {files} files · +{added} −{removed} lines'),
+  handoffPreview: params('New branch {branch}: {files} files, +{added} −{removed} lines'),
   handoffNothingChanged: 'The handoff is already up to date in this repository.',
   handoffSend: 'Send',
   handoffCancel: 'Cancel',

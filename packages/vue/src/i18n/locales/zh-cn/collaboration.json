@@ -262,7 +262,7 @@
   "handoffPullRequest": "创建分支和拉取请求",
   "handoffPullRequestDescription": "交接内容放在单独的分支上；发送前你可以先查看更改。",
   "handoffNoRemote": "要发送拉取请求，请先在“版本”面板中将此设计连接到在线仓库。",
-  "handoffPreview": "新分支 {branch} · {files} 个文件 · +{added} −{removed} 行",
+  "handoffPreview": "新分支 {branch}：{files} 个文件，+{added} −{removed} 行",
   "handoffNothingChanged": "此仓库中的交接内容已是最新。",
   "handoffSend": "发送",
   "handoffCancel": "取消",

@@ -262,7 +262,7 @@
   "handoffPullRequest": "Crear una rama y una pull request",
   "handoffPullRequestDescription": "La entrega va en una rama propia; ves los cambios antes de enviar nada.",
   "handoffNoRemote": "Conecta las versiones de este diseño a un repositorio en línea (panel Versiones) para enviar una pull request.",
-  "handoffPreview": "Nueva rama {branch} · {files} archivos · +{added} −{removed} líneas",
+  "handoffPreview": "Nueva rama {branch}: {files} archivos, +{added} −{removed} líneas",
   "handoffNothingChanged": "La entrega ya está al día en este repositorio.",
   "handoffSend": "Enviar",
   "handoffCancel": "Cancelar",

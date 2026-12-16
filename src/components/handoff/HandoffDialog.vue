@@ -166,8 +166,8 @@ function interactionTarget(target: { kind: string; id?: string; url?: string }, 
             >
               <span class="text-muted">{{ interaction.screen }} ›</span>
               {{ interaction.layer }}
-              <span class="text-muted">
-                · {{ interactionTarget(interaction.target, interaction.targetName) }}
+              <span class="ml-1.5 text-muted">
+                {{ interactionTarget(interaction.target, interaction.targetName) }}
               </span>
             </li>
           </ul>

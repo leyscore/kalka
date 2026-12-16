@@ -262,7 +262,7 @@
   "handoffPullRequest": "Crea un branch e una pull request",
   "handoffPullRequestDescription": "La consegna va su un branch dedicato; vedi le modifiche prima di inviare.",
   "handoffNoRemote": "Collega le versioni di questo design a un repository online (pannello Versioni) per inviare una pull request.",
-  "handoffPreview": "Nuovo branch {branch} · {files} file · +{added} −{removed} righe",
+  "handoffPreview": "Nuovo branch {branch}: {files} file, +{added} −{removed} righe",
   "handoffNothingChanged": "La consegna è già aggiornata in questo repository.",
   "handoffSend": "Invia",
   "handoffCancel": "Annulla",

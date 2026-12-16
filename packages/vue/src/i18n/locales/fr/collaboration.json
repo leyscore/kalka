@@ -262,7 +262,7 @@
   "handoffPullRequest": "Créer une branche et une PR",
   "handoffPullRequestDescription": "La passation part sur une branche à elle ; vous voyez les changements avant tout envoi.",
   "handoffNoRemote": "Reliez les versions de ce design à un dépôt en ligne (panneau Versions) pour envoyer une PR.",
-  "handoffPreview": "Nouvelle branche {branch} · {files} fichiers · +{added} −{removed} lignes",
+  "handoffPreview": "Nouvelle branche {branch} : {files} fichiers, +{added} −{removed} lignes",
   "handoffNothingChanged": "La passation est déjà à jour dans ce dépôt.",
   "handoffSend": "Envoyer",
   "handoffCancel": "Annuler",

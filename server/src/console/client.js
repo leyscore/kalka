@@ -205,7 +205,7 @@
     ui.frame.width = String(screen.width)
     ui.frame.height = String(screen.height)
     ui.frame.srcdoc = screen.html
-    document.title = `${screen.name} · ${root.dataset.name || t('prototype')}`
+    document.title = `${screen.name} – ${root.dataset.name || t('prototype')}`
     fit()
     drawPins()
     history.replaceState(null, '', `#${encodeURIComponent(id)}`)

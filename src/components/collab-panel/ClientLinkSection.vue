@@ -120,8 +120,9 @@ function openLink(): void {
         </AppButton>
       </div>
       <div class="mt-1.5 flex items-center gap-1 text-[11px] text-muted">
-        <span class="min-w-0 flex-1 truncate" data-slot="client-link-meta">
-          {{ sentAt }} · {{ messages.clientLinkComments({ count: link.status.value.comments }) }}
+        <span class="flex min-w-0 flex-1 gap-2 truncate" data-slot="client-link-meta">
+          <span>{{ sentAt }}</span>
+          <span>{{ messages.clientLinkComments({ count: link.status.value.comments }) }}</span>
         </span>
         <AppButton variant="ghost" data-slot="client-link-open" @click="openLink">
           {{ messages.clientLinkOpen }}

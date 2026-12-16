@@ -262,7 +262,7 @@
   "handoffPullRequest": "Branch und Pull Request erstellen",
   "handoffPullRequestDescription": "Die Übergabe kommt in einen eigenen Branch; Sie sehen die Änderungen, bevor etwas gesendet wird.",
   "handoffNoRemote": "Verbinden Sie die Versionen dieses Designs mit einem Online-Repository (Bereich Versionen), um einen Pull Request zu senden.",
-  "handoffPreview": "Neuer Branch {branch} · {files} Dateien · +{added} −{removed} Zeilen",
+  "handoffPreview": "Neuer Branch {branch}: {files} Dateien, +{added} −{removed} Zeilen",
   "handoffNothingChanged": "Die Übergabe ist in diesem Repository bereits aktuell.",
   "handoffSend": "Senden",
   "handoffCancel": "Abbrechen",

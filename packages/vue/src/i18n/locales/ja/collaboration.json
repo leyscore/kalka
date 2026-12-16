@@ -262,7 +262,7 @@
   "handoffPullRequest": "ブランチとプルリクエストを作成",
   "handoffPullRequestDescription": "引き継ぎは専用のブランチに入ります。送信前に変更内容を確認できます。",
   "handoffNoRemote": "プルリクエストを送るには、このデザインのバージョンをオンラインのリポジトリに接続してください（バージョンパネル）。",
-  "handoffPreview": "新しいブランチ {branch} · {files} ファイル · +{added} −{removed} 行",
+  "handoffPreview": "新しいブランチ {branch}：{files} ファイル、+{added} −{removed} 行",
   "handoffNothingChanged": "引き継ぎはこのリポジトリで既に最新です。",
   "handoffSend": "送信",
   "handoffCancel": "キャンセル",
