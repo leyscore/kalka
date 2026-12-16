@@ -7,8 +7,10 @@
   'use strict'
 
   const root = document.getElementById('client')
-  const token = location.pathname.split('/')[2] || ''
-  const base = `/p/${token}`
+  // Under a prefix too, as a Kalka Cloud workspace serves it at `/w/<workspace>/p/<token>`.
+  const at = location.pathname.lastIndexOf('/p/')
+  const token = location.pathname.slice(at + 3).split('/')[0] || ''
+  const base = `${location.pathname.slice(0, Math.max(at, 0))}/p/${token}`
   const NAME_KEY = 'kalka-client-name'
   const VISITOR_KEY = 'kalka-client-visitor'
   const TIP_KEY = 'kalka-client-tip'
