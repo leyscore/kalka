@@ -46,11 +46,12 @@ const { fonts } = useI18n()
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2 ps-5.5">
-      <ul class="flex min-w-0 flex-1 flex-wrap gap-1.5">
+      <!-- The fonts get a row of their own: beside the buttons, a long name broke word by word. -->
+      <ul class="flex w-full min-w-0 flex-wrap gap-1.5">
         <li
           v-for="family in families"
           :key="family"
-          class="rounded-md bg-input px-2 py-0.5 text-[13px]"
+          class="max-w-full truncate rounded-md bg-input px-2 py-0.5 text-[13px] whitespace-nowrap"
           :style="{ fontFamily: `'${family}', var(--font-sans)` }"
         >
           {{ family }}
