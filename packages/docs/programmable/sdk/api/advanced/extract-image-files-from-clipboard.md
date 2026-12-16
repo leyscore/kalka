@@ -12,4 +12,4 @@ Use it when implementing paste-from-clipboard workflows; pass the files to `plac
 ## Related APIs
 
 - [useCanvasDrop](./use-canvas-drop)
-- [useCanvas](../composables/use-canvas)
+- [useDomScene](../composables/use-dom-scene)

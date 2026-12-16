@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- The canvas is drawn only as DOM: the CanvasKit renderer no longer draws on screen. `@kalka/vue` drops `CanvasRoot`, `CanvasSurface`, `useCanvas`, `useCanvasContext`, `useTextEdit` and `supportsWideGamutPresentation`; draw a page with `useDomScene` and its editor feedback with `useSVGOverlay`. `@kalka/core` drops `RenderProfiler` and the frame profiling classes, and `SkiaRenderer` keeps only what raster exports, thumbnails, previews and boolean geometry use: `render`, `renderFromEditorState`, the overlay drawers and label hit tests are gone.
+
+### Changed
+
+- Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
 
+- The Project panel shows what Kalka knows about a project and lets you change it: a brief (for whom, the problem, the goal) the agent can help fill in, one-line rules, a journal of decisions with what was kept, what was set aside and why, and references (images dropped in, links, and sites opened by their link). It is saved in the document, in the browser as on the desktop, every agent reads it at the start of a conversation, and a line above the chat says what Kalka knows. Agents read and add to it with `get_project_memory` and `update_project_memory`.
+- A component's Design tab has a How to use it section (when to use it, what to avoid, accessibility) that agents read before they use it.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
 
 ### Changed
@@ -14,6 +23,7 @@
 - A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
 - Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
 - The welcome's opening film is new, rendered in 3D: night turns to day over the pixel sky, with twinkling stars and a shooting star, while Kalka's agent cursor draws the mark in space, dragging out its stem and pulling the rest closed with the pen, before the mark rises into a solid block and the camera dives through it as before.
+- The welcome is silent after its opening film: the ticks as layers land and the notes on each step and pick are gone, and so is the guide's sound switch. The film keeps its own sound.
 
 ### Fixed
 
@@ -23,6 +33,7 @@
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 - Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+- Zooming in on an artboard you left no longer shows it blurred until the zoom stops: past what its picture holds, it switches to the page itself during the zoom.
 
 ### Performance
 

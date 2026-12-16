@@ -73,8 +73,7 @@ export function useEditorMenu() {
     menuChecks({
       state: store.state,
       theme: theme.value,
-      designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas,
-      profilerVisible: store.renderer?.profiler.hudVisible ?? false
+      designIssuesOnCanvas: appPreferences.value.designCheck.showOnCanvas
     })
   )
   const { runCommand } = useEditorCommands()

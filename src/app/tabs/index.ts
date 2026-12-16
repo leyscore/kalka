@@ -48,7 +48,6 @@ import {
   loadCachedRecentFileThumbnail,
   rememberRecentStorageDocument
 } from '@/app/recent-files'
-import { appRuntimeConfig } from '@/app/runtime/config'
 import { createDeferred } from '@/app/runtime/deferred'
 import { toast } from '@/app/shell/ui'
 import { getLocalCanvasStore } from '@/app/storage/local-store'
@@ -270,7 +269,7 @@ function reusableTabStore(): { store: EditorStore; created: boolean } {
 
 /** A `.fig` file holds its layers' geometry, so its first page is laid out as the canvas shows it. */
 function figOnCanvas(): ApplyImportedDocumentOptions {
-  return { laidOutOnCanvas: appRuntimeConfig.domScene }
+  return { laidOutOnCanvas: true }
 }
 
 async function readFigForTab(file: File, signal?: AbortSignal): Promise<SceneGraph> {

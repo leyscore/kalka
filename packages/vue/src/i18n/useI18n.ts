@@ -18,6 +18,7 @@ import {
   editorMessages,
   effectMessages,
   prototypeMessages,
+  projectMessages,
   filesMessages,
   findMessages,
   fontsMessages,
@@ -63,6 +64,7 @@ export const useMediaMessages = () => useI18nNamespace(mediaMessages)
 export const useMenuMessages = () => useI18nNamespace(menuMessages)
 export const usePageMessages = () => useI18nNamespace(pageMessages)
 export const usePanelMessages = () => useI18nNamespace(panelMessages)
+export const useProjectMessages = () => useI18nNamespace(projectMessages)
 export const useRecoveryMessages = () => useI18nNamespace(recoveryMessages)
 export const useWelcomeMessages = () => useI18nNamespace(welcomeMessages)
 export const useRenderingMessages = () => useI18nNamespace(renderingMessages)

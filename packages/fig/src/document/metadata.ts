@@ -20,6 +20,7 @@ export function applyDocumentMetadata(graph: SceneGraph, document: NodeChange | 
   root.cssClasses = readNodeChangePluginData(document, KALKA_PLUGIN_DATA.cssClasses) ?? []
   root.comments = readNodeChangePluginData(document, KALKA_PLUGIN_DATA.comments) ?? []
   root.frameReviews = readNodeChangePluginData(document, KALKA_PLUGIN_DATA.frameReviews) ?? []
+  root.projectMemory = readNodeChangePluginData(document, KALKA_PLUGIN_DATA.projectMemory) ?? null
   // A file Figma wrote lists its own categories next to the presets on the record itself.
   root.annotationCategories =
     readNodeChangePluginData(document, KALKA_PLUGIN_DATA.annotationCategories) ??

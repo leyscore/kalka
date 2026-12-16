@@ -2,7 +2,6 @@
 import { isEqual } from 'es-toolkit'
 import { computed } from 'vue'
 
-import type { ViewportTransform } from '@kalka/core/geometry'
 import { documentFrameReviews, type FrameReviewStatus } from '@kalka/scene-graph'
 import { useCommentsMessages } from '@kalka/vue'
 
@@ -12,14 +11,12 @@ import { useEditorStore } from '@/app/editor/active-store'
  * Dev status above the top-right corner of frames and sections: ready for development, with who
  * approved it, changed since and needing review again, or completed.
  */
-const { view, drawn } = defineProps<{
+const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
-  drawn?: ViewportTransform | null
 }>()
 
 const store = useEditorStore()
 const messages = useCommentsMessages()
-const placement = computed(() => drawn ?? view)
 
 interface Badge {
   id: string
@@ -38,7 +35,7 @@ function badgeLabel(status: FrameReviewStatus, by: string): string {
 /** Kept while unchanged, so an edit elsewhere in the scene does not re-render the badges. */
 const badges = computed<Badge[]>((previous) => {
   void store.state.sceneVersion
-  const { panX, panY, zoom } = placement.value
+  const { panX, panY, zoom } = view
   const next = documentFrameReviews(store.graph).flatMap((review) => {
     const node = store.graph.getNode(review.nodeId)
     const page = store.graph.closest(review.nodeId, (candidate) => candidate.type === 'CANVAS')

@@ -46,17 +46,20 @@ export const PICTURE_STRETCH = 1.5
 
 /**
  * Whether an artboard wakes during a gesture rather than once the view rests: one pictured on
- * screen that a zoom in brought past where its snapshot stands in for it, or stretched its
+ * screen that a zoom in brought past where its picture stands in for it, or stretched its
  * snapshot past {@link PICTURE_STRETCH}. Waiting left a small bitmap blown up for the whole
- * zoom. A pan changes neither, so it never wakes one.
+ * zoom. A pan changes neither, so it never wakes one. One `drawn` from a display list is drawn
+ * again from it while it stays pictured, so only a zoom past what its list stands in for wakes it.
  */
 export function wakesDuringGesture(
   current: ArtboardTier,
   target: ArtboardTier,
-  stretch: number
+  stretch: number,
+  drawn = false
 ): boolean {
   if (current !== 'pictured') return false
-  return target === 'visible' || (target === 'pictured' && stretch > PICTURE_STRETCH)
+  if (target === 'visible') return true
+  return target === 'pictured' && !drawn && stretch > PICTURE_STRETCH
 }
 
 /** The screen the canvas shows: its pan and zoom, and its size in CSS pixels. */

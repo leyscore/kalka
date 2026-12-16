@@ -3,7 +3,6 @@ import { useEventListener, useTimeoutFn } from '@vueuse/core'
 import { motion } from 'motion-v'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
-import { welcomeSound } from '@/app/onboarding/sound'
 import introFilm from '@/assets/onboarding/intro.mp4'
 import { welcomeIntro } from '@/theme/onboarding'
 
@@ -56,7 +55,7 @@ function onLeft(): void {
 async function play(): Promise<void> {
   const element = video.value
   if (!element) return
-  element.muted = !welcomeSound.value
+  element.muted = false
   try {
     await element.play()
   } catch {

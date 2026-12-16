@@ -12,6 +12,7 @@ import {
   useCommentsMessages,
   useDesignCheckMessages,
   useI18n,
+  useProjectMessages,
   useShortcutsMessages
 } from '@kalka/vue'
 
@@ -34,6 +35,7 @@ import { panelRail } from '@/theme/panel/rail'
 
 const { panels, settings, menu, locale } = useI18n()
 const checkMessages = useDesignCheckMessages()
+const projectMessages = useProjectMessages()
 const store = useEditorStore()
 const { activePanel, show, toggleAgent } = useLeftPanel()
 
@@ -126,13 +128,13 @@ useGlide(root, { items: 'button', hover: true, pillClass: glidePills.selectedHov
         <icon-hugeicons-sparkle :class="rail.icon()" />
       </button>
     </Tip>
-    <!-- What the agent is told: under it, in the same group. -->
-    <Tip v-if="!aiHidden" :label="panels.instructions" side="right">
+    <!-- What Kalka knows about the project, which every agent reads: under the agent, in its group. -->
+    <Tip :label="projectMessages.title" side="right">
       <button
         type="button"
         role="tab"
         data-test-id="left-panel-instructions-tab"
-        :aria-label="panels.instructions"
+        :aria-label="projectMessages.title"
         :aria-selected="isActive('instructions')"
         :data-state="isActive('instructions') ? 'active' : 'inactive'"
         :data-active="isActive('instructions') || undefined"

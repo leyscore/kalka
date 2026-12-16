@@ -83,6 +83,10 @@ de:panels.shader
 de:panels.slots
 de:panels.textCaseOriginal
 de:panels.versionsBranches
+de:project.briefProblem
+de:project.linkPlaceholder
+de:project.sourceAgent
+de:project.sourceReview
 de:prototype.animation
 de:prototype.design
 de:prototype.easeIn
@@ -175,13 +179,15 @@ es:panels.shader
 es:panels.slots
 es:panels.textCaseOriginal
 es:panels.variables
+es:project.brief
+es:project.knowsBrief
+es:project.linkPlaceholder
 es:prototype.horizontal
 es:prototype.manual
 es:prototype.smartAnimate
 es:prototype.url
 es:prototype.variable
 es:prototype.vertical
-es:rendering.experimental
 es:settings.general
 es:settings.mcp
 es:shortcuts.categoryZoom
@@ -307,6 +313,12 @@ fr:panels.variables
 fr:panels.versions
 fr:panels.versionsBranches
 fr:panels.versionsBurst
+fr:project.brief
+fr:project.image
+fr:project.knowsBrief
+fr:project.linkPlaceholder
+fr:project.sourceAgent
+fr:project.sourceVersions
 fr:prototype.action
 fr:prototype.animation
 fr:prototype.collection
@@ -404,6 +416,9 @@ it:panels.htmlTag
 it:panels.htmlTagDefault
 it:panels.layout
 it:panels.shader
+it:project.brief
+it:project.knowsBrief
+it:project.linkPlaceholder
 it:prototype.design
 it:prototype.easeIn
 it:prototype.easeInAndOut
@@ -458,6 +473,7 @@ ja:panels.colorFormatRgb
 ja:panels.framePresetCategoryFigmaCommunity
 ja:panels.html
 ja:panels.htmlClassesPlaceholder
+ja:project.linkPlaceholder
 ja:prototype.url
 ja:settings.groupAI
 ja:settings.mcp
@@ -512,6 +528,11 @@ pl:panels.htmlClassesPlaceholder
 pl:panels.htmlTagDefault
 pl:panels.kerning
 pl:panels.shader
+pl:project.brief
+pl:project.briefProblem
+pl:project.knowsBrief
+pl:project.linkPlaceholder
+pl:project.sourceAgent
 pl:prototype.easeIn
 pl:prototype.easeInAndOut
 pl:prototype.easeInAndOutBack
@@ -559,6 +580,7 @@ ru:panels.colorFormatRgb
 ru:panels.framePresetCategoryFigmaCommunity
 ru:panels.html
 ru:panels.htmlClassesPlaceholder
+ru:project.linkPlaceholder
 ru:prototype.smartAnimate
 ru:prototype.url
 ru:settings.mcp
@@ -590,6 +612,7 @@ zh-cn:panels.framePresetCategoryFigmaCommunity
 zh-cn:panels.html
 zh-cn:panels.htmlClassesPlaceholder
 zh-cn:panels.maskTypeAlpha
+zh-cn:project.linkPlaceholder
 zh-cn:prototype.url
 zh-cn:settings.groupAI
 zh-cn:settings.mcp
