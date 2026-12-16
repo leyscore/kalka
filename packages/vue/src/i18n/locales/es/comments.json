@@ -120,5 +120,7 @@
   "editResource": "Editar enlace",
   "saveResource": "Guardar enlace",
   "inheritedFrom": "De {name}",
-  "handoff": "Entrega"
+  "handoff": "Entrega",
+  "clientLabel": "Cliente",
+  "clientLabelTip": "Dejado desde el enlace del cliente, sin cuenta de Kalka"
 }

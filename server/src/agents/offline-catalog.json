@@ -3016,6 +3016,167 @@
       }
     },
     {
+      "name": "get_project_memory",
+      "description": "Read what this project's people told Kalka about it: the brief (who it is for, the problem, the goal), the rules every design here must respect, the latest decisions (what was kept, what was set aside, why), the references, and how each component is meant to be used. Read it before you design in a document you did not start, and respect every rule.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Get project memory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "update_project_memory",
+      "description": "Write to the project's memory what the person told you that should last beyond this conversation: the brief, a rule (\"never a purple gradient\"), a decision they took and why, or how a component is meant to be used. Only what the person said or confirmed; never invent rules. Each rule is one short line.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brief": {
+            "type": "object",
+            "properties": {
+              "audience": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Who the design is for"
+              },
+              "problem": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The problem it solves for them"
+              },
+              "goal": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "What it should make them do"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "add_rules": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "One rule, one line"
+            },
+            "maxItems": 20,
+            "description": "Rules to add"
+          },
+          "decision": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "What was decided about"
+              },
+              "chosen": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "What was kept"
+              },
+              "rejected": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2000,
+                  "description": "What was set aside"
+                }
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "Why, in the person’s words"
+              },
+              "node_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "title",
+              "chosen"
+            ],
+            "additionalProperties": false
+          },
+          "component_usage": {
+            "type": "object",
+            "properties": {
+              "component_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "When to use it"
+              },
+              "avoid": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "When not to"
+              },
+              "accessibility": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "What it needs to stay accessible"
+              }
+            },
+            "required": [
+              "component_id"
+            ],
+            "additionalProperties": false
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Update project memory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
       "name": "get_page_tree",
       "description": "Get the node tree of the current page. Returns lightweight hierarchy: id, type, name, size, and text for TEXT nodes. Use depth, root_id, or node_types to keep large pages small. Use get_node for full properties of a specific node.",
       "inputSchema": {
@@ -8816,6 +8977,124 @@
       },
       "annotations": {
         "title": "Design to component map",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "add_review_note",
+      "description": "While reviewing a design you were asked to review: pin one problem on the layer it is about, numbered on the canvas. Say what is wrong and who it hurts in one or two sentences, and give one concrete fix with values (\"raise the heading from 24 to 40 px\"). Worst problems first; three to eight notes, not a list of nits. Changes nothing in the design.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The review id you were given when asked to review"
+          },
+          "layer_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The layer the problem is on"
+          },
+          "severity": {
+            "enum": [
+              "blocking",
+              "important",
+              "minor"
+            ],
+            "type": "string",
+            "description": "blocking: the task fails; important: worth fixing; minor: polish"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "What is wrong"
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "The concrete fix"
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [
+          "review_id",
+          "layer_id",
+          "severity",
+          "problem",
+          "fix"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Add review note",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "finish_review",
+      "description": "End a review you were asked to do, once its notes are pinned: a score out of 10, honest (most real designs land between 5 and 8), and the verdict in two or three sentences: what works and must be kept, then the main pattern behind the problems.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The review id you were given when asked to review"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [
+          "review_id",
+          "score",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Finish review",
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false

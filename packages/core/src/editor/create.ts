@@ -58,6 +58,7 @@ import { createStructureActions } from './structure'
 import { createTextActions } from './text'
 import { createPendingTextLayout } from './text/pending-layout'
 import { createThumbnailActions } from './thumbnail'
+import { createTweakActions } from './tweaks'
 import type {
   EditorContext,
   EditorEventName,
@@ -308,6 +309,7 @@ export function createEditor(options?: EditorOptions) {
   const find = createFindActions(ctx, nodes)
   const sampleData = createSampleDataActions(ctx, nodes)
   const designTokens = createDesignTokenActions(ctx, variables, nodes, sharedStyles)
+  const tweaks = createTweakActions(ctx, variables, nodes)
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const alignment = createAlignmentActions(ctx)
@@ -364,7 +366,6 @@ export function createEditor(options?: EditorOptions) {
     state.layoutInsertIndicator = null
     state.dropTargetId = null
     pages.clearPageViewports()
-    for (const renderer of _renderers) renderer.tiledScene.invalidateStructure()
     emitEditorEvent('graph:replaced', _graph)
     if (previousPageId !== state.currentPageId) {
       emitEditorEvent('page:changed', state.currentPageId, previousPageId)
@@ -463,6 +464,7 @@ export function createEditor(options?: EditorOptions) {
     // Variables
     ...variables,
     ...designTokens,
+    ...tweaks,
 
     // Shared styles: create, edit, rename, order and delete local styles
     ...sharedStyles,

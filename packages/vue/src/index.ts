@@ -18,9 +18,6 @@ export { createEditor, EDITOR_TOOLS, TOOL_SHORTCUTS } from '@kalka/core/editor'
 export { provideEditor, useEditor, EDITOR_KEY } from '#vue/editor/context'
 
 /** Canvas and input integration composables. */
-export { supportsWideGamutPresentation } from '#vue/canvas/surface/color-space'
-export type { PresentationColorSpace } from '#vue/canvas/surface/color-space'
-export { useCanvas } from '#vue/canvas/surface/use'
 export {
   createOffscreenCanvasKit,
   loadCanvasKit,
@@ -28,8 +25,7 @@ export {
   useViewportSize,
   withCanvasKit,
   type OffscreenCanvasKit
-} from '#vue/canvas/surface/offscreen'
-export type { UseCanvasOptions } from '#vue/canvas/surface/use'
+} from '#vue/canvas/offscreen'
 export { useDomScene } from '#vue/canvas/dom-scene/use'
 export { domSceneVectorElement } from '#vue/canvas/dom-scene/vectors'
 export type { UseDomSceneOptions } from '#vue/canvas/dom-scene/use'
@@ -56,7 +52,6 @@ export { useCanvasIssueMarkers } from '#vue/canvas/issues/use'
 export type { CanvasIssueMarkerOptions } from '#vue/canvas/issues/use'
 export type { CanvasLabelEdit, CanvasLabelKind } from '#vue/canvas/labels/edit'
 export { useCanvasVirtualReference } from '#vue/canvas/overlays/useCanvasVirtualReference'
-export { useTextEdit } from '#vue/canvas/text-edit/use'
 export {
   useCanvasDrop,
   extractImageFilesFromClipboard,
@@ -212,14 +207,8 @@ export { createWheelSteps } from '#vue/shared/input/wheel'
 export { useFontPicker } from '#vue/primitives/FontPicker/useFontPicker'
 
 /** Headless structural primitives and their local contexts. */
-export {
-  CanvasRoot,
-  CanvasSurface,
-  PlayIslands,
-  PrototypePresenter,
-  useCanvasContext
-} from '#vue/canvas'
-export type { CanvasContext, PresentTargets } from '#vue/canvas'
+export { PlayIslands, PrototypePresenter } from '#vue/canvas'
+export type { PresentTargets } from '#vue/canvas'
 export { ColorInputRoot, ColorPickerRoot } from '#vue/primitives/ColorPicker'
 export {
   ChannelSliderRoot,

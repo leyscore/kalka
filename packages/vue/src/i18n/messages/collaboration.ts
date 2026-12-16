@@ -261,7 +261,69 @@ export const collaborationMessageDefaults = {
     'This link signs you in as {next}. You are signed in as {current}, and new files would go to the other account. Switch only if you opened your own link.'
   ),
   serverLaunchSwitchConfirm: 'Switch account',
-  serverLaunchSwitchKeep: 'Keep my account'
+  serverLaunchSwitchKeep: 'Keep my account',
+  clientLinkTitle: 'Client link',
+  clientLinkDescription:
+    'Your client opens the prototype in a browser without an account, comments on it and tries your settings.',
+  clientLinkSwitch: 'Public link',
+  clientLinkNeedsServer: params('Save this file on {server} first to share it with a client.'),
+  clientLinkNeedsAccount: 'Needs Kalka Cloud or a Kalka server.',
+  clientLinkSignIn: 'Sign in to a server',
+  clientLinkCopy: 'Copy link',
+  clientLinkOpen: 'Open',
+  clientLinkUpdate: 'Update',
+  clientLinkUpdated: params('Sent {time}'),
+  clientLinkComments: params('Client comments: {count}'),
+  clientLinkEmpty: 'This page has no frame to share. Add a frame, then try again.',
+  clientLinkTooLarge:
+    'This prototype is too large to share. Use smaller images, or fewer screens on this page.',
+  clientLinkFailed: 'The client link could not be changed. Try again.',
+  clientLinkPublishing: 'Sending the prototype…',
+  handoffEntry: 'Prepare for developers',
+  handoffEntryDescription:
+    'A Handoff page with the screens, components, states and interactions, and the exported files.',
+  handoffTitle: 'Prepare for developers',
+  handoffDescription:
+    'Everything a developer needs for this page, in one place they can read without Kalka.',
+  handoffScreens: 'Screens',
+  handoffComponents: 'Components',
+  handoffStates: 'States',
+  handoffInteractions: 'Interactions',
+  handoffEmptyPage: 'This page has no frame. Add the screens to hand off, then come back.',
+  handoffWrite: 'Create the Handoff page',
+  handoffWriteDescription: 'Written in the handoff folder next to your design, and opened here.',
+  handoffDownload: 'Download the handoff (.zip)',
+  handoffDownloadDescription:
+    'The Handoff page and each screen as HTML, with its images and fonts.',
+  handoffDownloadAction: 'Download',
+  handoffPullRequest: 'Create a branch and a pull request',
+  handoffPullRequestDescription:
+    'The handoff goes on a branch of its own; you look at the changes before anything is sent.',
+  handoffNoRemote:
+    'Connect this design’s versions to a repository online (Versions panel) to send a pull request.',
+  handoffPreview: params('New branch {branch}: {files} files, +{added} −{removed} lines'),
+  handoffNothingChanged: 'The handoff is already up to date in this repository.',
+  handoffSend: 'Send',
+  handoffCancel: 'Cancel',
+  handoffSent: params('Branch {branch} sent. Your browser opens the pull request to finish.'),
+  handoffSentNoLink: params('Branch {branch} sent. Open a pull request from it on your Git host.'),
+  handoffOpenPullRequest: 'Open the pull request',
+  handoffFailed: params('The handoff could not be prepared. {error}'),
+  handoffPageTitle: params('Handoff: {name}'),
+  handoffPageIntro:
+    'Made by Kalka from the design. Each screen opens in a browser as designed; its HTML and CSS are a starting point, not the final code.',
+  handoffPageStates: 'States used',
+  handoffPageAllStates: 'Other states',
+  handoffPageUses: params('used {count}×'),
+  handoffPageGoesBack: 'goes back',
+  handoffPageOpens: params('opens {url}'),
+  handoffPageGoesTo: params('goes to {screen}'),
+  handoffPageProject: 'Project brief, rules and decisions',
+  handoffPageFiles: 'Files',
+  handoffPageFilesIntro:
+    '`screens/` holds each screen as a standalone HTML page, with its images and fonts in the folder beside it.',
+  handoffPageNone: 'None on this page.',
+  handoffCommit: params('Handoff: {name}')
 } as const
 
 export const collaborationMessages = i18n('collaboration', collaborationMessageDefaults)

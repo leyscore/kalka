@@ -1,5 +1,11 @@
 import * as v from 'valibot'
 
+import {
+  CLIENT_TOKEN,
+  ClientCommentRequest,
+  ClientPrototype,
+  MAX_PROTOTYPE_BYTES
+} from './client-link'
 import { sameSecret, isRoomId } from './crypto'
 import { failed } from './directory'
 import {
@@ -44,7 +50,7 @@ import {
 import { dav, DAV_PREFIX, type DavHooks } from './dav'
 import { canSendMail, sendMail, tryMail } from './mail'
 import { FONTS } from './assets/fonts'
-import { consolePage } from './page'
+import { clientPage, consolePage } from './page'
 import { agentRoute, remoteAgentsEnabled } from './agents/routes'
 import { directoryName } from './names'
 import { MAX_NAMES } from './notifications'
@@ -240,6 +246,67 @@ async function serverInfo(env: Env, request: Request) {
   }
 }
 
+/** Whether the document has a client link, its address, when it was sent and what clients wrote. */
+async function clientLinkStatus(env: Env, request: Request, documentId: string) {
+  const link = await directoryOf(env).clientLink(documentId)
+  if (!link) return { enabled: false, url: null, updatedAt: null, comments: 0 }
+  const comments = await roomOf(env, documentId).clientComments()
+  return {
+    enabled: true,
+    url: `${publicUrl(env, request)}/p/${link.token}`,
+    updatedAt: link.updatedAt,
+    comments: comments.length
+  }
+}
+
+/** The page a client link opens, its prototype and its comments; no account needed. */
+async function clientRoute(env: Env, request: Request, token: string, rest: string): Promise<Response> {
+  const method = request.method
+  const found = CLIENT_TOKEN.test(token) ? await directoryOf(env).clientLinkDocument(token) : null
+  if (!found) {
+    if (rest === '') return new Response(clientPage(serverName(env), null), { status: 404, headers: CLIENT_PAGE_HEADERS })
+    throw new HttpError(404, 'This link is off or no longer exists.')
+  }
+  const room = roomOf(env, found.documentId)
+  if (rest === '' && method === 'GET') {
+    return new Response(clientPage(serverName(env), found.name), { headers: CLIENT_PAGE_HEADERS })
+  }
+  if (rest === '/prototype' && method === 'GET') {
+    const data = await room.clientPrototype()
+    if (!data) throw new HttpError(404, 'This link has no prototype yet.')
+    return new Response(data, {
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS_HEADERS }
+    })
+  }
+  if (rest === '/comments' && method === 'GET') {
+    const visitor = new URL(request.url).searchParams.get('visitor') ?? undefined
+    return json(await room.clientComments(visitor))
+  }
+  if (rest === '/comments' && method === 'POST') {
+    const ip = clientIp(request, env)
+    await limit(env, [
+      [`client-comment:${ip}`, 30, 10 * MINUTE],
+      [`client-link:${token}`, 300, 60 * MINUTE]
+    ])
+    const comment = await room.addClientComment(await body(request, ClientCommentRequest))
+    if (!comment) throw new HttpError(409, 'This prototype cannot take more comments.')
+    return json(comment, 201)
+  }
+  throw new HttpError(404, 'Not found.')
+}
+
+/**
+ * The client page draws screens the designer's Kalka made, in sandboxed frames without scripts;
+ * their images and fonts are inline. Its own script and style are inline too.
+ */
+const CLIENT_PAGE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Content-Security-Policy':
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex'
+}
+
 async function documentRoute(
   env: Env,
   request: Request,
@@ -295,6 +362,37 @@ async function documentRoute(
     const document = await directory.getDocument(documentId)
     if (!document) throw new HttpError(404, 'No such document.')
     return json(document)
+  }
+  // The client link: a prototype of the file anyone opens without an account, and comments on it.
+  if (rest === '/client' && method === 'GET') {
+    await requireUser(env, request)
+    if (!(await directory.getDocument(documentId))) throw new HttpError(404, 'No such document.')
+    return json(await clientLinkStatus(env, request, documentId))
+  }
+  if (rest === '/client' && method === 'PUT') {
+    const { user } = await requireDocumentEditor()
+    const text = await request.text()
+    if (text.length > MAX_PROTOTYPE_BYTES) throw new HttpError(413, 'This prototype is too large to share.')
+    const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), ClientPrototype), text)
+    if (!parsed.success) throw new HttpError(400, parsed.issues[0]?.message ?? 'Invalid prototype.')
+    const prototype = parsed.output
+    const first = !(await directory.clientLink(documentId))
+    await roomOf(env, documentId).putClientPrototype(
+      new TextEncoder().encode(text).buffer as ArrayBuffer,
+      prototype.pageId,
+      prototype.screens.map((screen) => screen.id)
+    )
+    await directory.openClientLink(documentId, user.id)
+    await log(user, first ? 'document.client_link_opened' : 'document.client_link_updated', { screens: prototype.screens.length })
+    return json(await clientLinkStatus(env, request, documentId))
+  }
+  if (rest === '/client' && method === 'DELETE') {
+    const { user } = await requireDocumentEditor()
+    if (await directory.closeClientLink(documentId)) {
+      await roomOf(env, documentId).clearClientLink()
+      await log(user, 'document.client_link_closed')
+    }
+    return json(await clientLinkStatus(env, request, documentId))
   }
   // A comment was posted: the people it mentions or answers are notified, viewers' comments too.
   if (rest === '/notify' && method === 'POST') {
@@ -849,6 +947,8 @@ export default {
       }
       const agents = await agentRoute(env, request, path)
       if (agents) return agents
+      const clientMatch = /^\/p\/([^/]+)(\/prototype|\/comments)?$/.exec(path)
+      if (clientMatch?.[1]) return await clientRoute(env, request, clientMatch[1], clientMatch[2] ?? '')
       if (path.startsWith('/api/')) return await api(env, request, path)
       const roomMatch = /^\/rooms\/([^/]+)$/.exec(path)
       if (roomMatch?.[1]) return await room(env, request, roomMatch[1])

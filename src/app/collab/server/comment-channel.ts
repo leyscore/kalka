@@ -8,7 +8,9 @@ import {
   decodeQueuedComments,
   diffCommentOps,
   encodeCommentOps,
-  type CommentOp
+  isClientSender,
+  type CommentOp,
+  type CommentSender
 } from '@/app/collab/server/comment-ops'
 import type { YNodes } from '@/app/collab/shared-tree/fields'
 import type { ServerRoomTransport } from '@/app/collab/transport/server'
@@ -21,7 +23,7 @@ import type { EditorStore } from '@/app/editor/active-store'
 
 /** Comments not in the room's document yet, with whose they are. */
 interface PendingComments {
-  author: string
+  author: CommentSender
   ops: CommentOp[]
 }
 
@@ -102,7 +104,7 @@ export function bindServerComments({
     const ops = diffCommentOps(withPending(roomComments()), documentComments(store.graph))
     if (ops.length === 0) return false
     sendComment(encodeCommentOps(ops), SERVER_PEER)
-    pending.push({ author: personName(), ops })
+    pending.push({ author: { name: personName() }, ops })
     return true
   }
 
@@ -126,7 +128,10 @@ export function bindServerComments({
     if (peerId !== SERVER_PEER) return
     const queued = decodeQueuedComments(data)
     if (!queued) return
-    const entry = { author: queued.name, ops: queued.ops }
+    const entry = {
+      author: { name: queued.name, client: isClientSender(queued.userId) },
+      ops: queued.ops
+    }
     if (canEdit()) {
       waiting.set(queued.id, entry)
       flush()

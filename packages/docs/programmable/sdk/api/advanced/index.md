@@ -36,7 +36,6 @@ These APIs are public, but they are more specialized than the main component and
 
 ## Primitive context helpers
 
-- [useCanvasContext](./use-canvas-context)
 - [useLayerTree](./use-layer-tree)
 - [useToolbar](./use-toolbar)
 - [usePropertyList](./use-property-list)

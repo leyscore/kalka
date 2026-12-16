@@ -9,6 +9,7 @@ import {
 import type { SceneGraph } from './index'
 import type { Vector } from './primitives'
 import { randomHex } from './random'
+import { designReviewSchema, type DesignReviewMark } from './review/model'
 
 /**
  * Comments: threads people pin on a layer or a point of a page, which agents can be asked to act
@@ -30,6 +31,11 @@ export type CommentAgentState = (typeof COMMENT_AGENT_STATES)[number]
 export interface CommentAuthor {
   kind: CommentAuthorKind
   name: string
+  /**
+   * A person outside the team, who commented on a client link without an account. Kalka shows
+   * them with a Client label; files from earlier versions drop the mark and keep the comment.
+   */
+  client?: true
 }
 
 /** An emoji people reacted to a message with, and who did, each once. */
@@ -77,6 +83,8 @@ export interface CommentThread {
   annotation?: CommentAnnotation
   /** A distance kept on the canvas from its layer, never resolved. */
   measurement?: CommentMeasurement
+  /** Part of a design review a second agent wrote: its verdict, or one numbered finding. */
+  review?: DesignReviewMark
 }
 
 /** How long a message may be; a comment is a note, not a document. */
@@ -84,7 +92,8 @@ export const MAX_COMMENT_LENGTH = 4000
 
 const author = v.object({
   kind: v.picklist(COMMENT_AUTHOR_KINDS),
-  name: v.pipe(v.string(), v.maxLength(80))
+  name: v.pipe(v.string(), v.maxLength(80)),
+  client: v.optional(v.literal(true))
 })
 
 const personName = v.pipe(v.string(), v.maxLength(80))
@@ -120,7 +129,8 @@ const threadSchema = v.object({
     v.object({ name: v.pipe(v.string(), v.maxLength(80)), state: v.picklist(COMMENT_AGENT_STATES) })
   ),
   annotation: v.optional(annotationSchema),
-  measurement: v.optional(measurementSchema)
+  measurement: v.optional(measurementSchema),
+  review: v.optional(designReviewSchema)
 })
 
 /** Stored threads, from a file: a malformed thread is dropped, and a repeated id kept once. */

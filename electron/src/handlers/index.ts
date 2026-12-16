@@ -1,6 +1,7 @@
 import { app } from 'electron'
 
 import { emit } from '../ipc'
+import { registerAgentStatusHandlers } from './agent-status'
 import { registerCommandHandlers } from './commands'
 import { registerDialogHandlers } from './dialog'
 import { registerFsHandlers } from './fs'
@@ -10,6 +11,7 @@ import { buildMenu, refreshWindowMenu } from './menu'
 import { registerOAuthHandlers } from './oauth'
 import { setOpenTarget } from './pending'
 import { registerShellHandlers } from './shell'
+import { registerSpeechHandlers } from './speech'
 import { registerSystemHandlers } from './system'
 import { registerUpdaterHandlers } from './updater'
 import {
@@ -38,6 +40,8 @@ export function registerHandlers(host: WindowHost): void {
   registerOAuthHandlers()
   registerGitHandlers()
   registerUpdaterHandlers()
+  registerAgentStatusHandlers(host)
+  registerSpeechHandlers()
   // Only an editor takes documents and links, the one in front; another window, such as
   // Software Update, would drop them.
   setOpenTarget({

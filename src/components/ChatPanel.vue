@@ -5,12 +5,17 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n } from '@kalka/vue'
+import { useI18n, useReviewMessages } from '@kalka/vue'
 
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
 import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
+import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
+import { useRunProgress } from '@/app/ai/chat/progress/live'
+import { runStatsOf } from '@/app/ai/chat/progress/stats'
+import { runTimeLimit } from '@/app/ai/chat/progress/time-limit'
 import { queuedChatPrompt, takeQueuedChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { chatReconnectRoute, useChatReconnect } from '@/app/ai/chat/reconnect'
 import { useChatRunLocation } from '@/app/ai/chat/run-location'
@@ -37,6 +42,7 @@ import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { currentQuestions } from '@/app/ai/questions/queue'
 import { didHitStepLimit } from '@/app/ai/tools'
 import { runAgentName } from '@/app/ai/tools/run'
+import { useVersionRequests } from '@/app/ai/versions/use'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import {
   referenceLibrariesDismissed,
@@ -44,6 +50,7 @@ import {
 } from '@/app/integrations/mcp/libraries'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
+import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { toast, type ToastAction } from '@/app/shell/ui'
@@ -56,11 +63,13 @@ import ChatHistory from '@/components/chat/ChatHistory.vue'
 import ChatInput from '@/components/chat/ChatInput.vue'
 import ChatReconnectNotice from '@/components/chat/ChatReconnectNotice.vue'
 import ChatRunLocation from '@/components/chat/ChatRunLocation.vue'
+import ChatRunProgress from '@/components/chat/ChatRunProgress.vue'
 import ChatTranscript from '@/components/chat/ChatTranscript.vue'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import ReferenceLibraries from '@/components/chat/connect/ReferenceLibraries.vue'
 import FollowAgentsToggle from '@/components/chat/FollowAgentsToggle.vue'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
+import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
 const {
@@ -73,6 +82,7 @@ const {
   markTransportDirty
 } = useAIChat()
 const { ai } = useI18n()
+const reviewTexts = useReviewMessages()
 const runLocation = useChatRunLocation()
 
 const chat = shallowRef<Chat<UIMessage> | null>(null)
@@ -210,8 +220,17 @@ async function routeMessage(message: ChatSubmission): Promise<'sent' | 'failed' 
   return (await sendToAgent(target, message)) ? 'sent' : 'failed'
 }
 
+// Several versions of one request are written side by side, by the main chat and named agents.
+const versions = useVersionRequests({
+  getStore: getActiveEditorStore,
+  sendMain: (message) => submission.submit(message),
+  ready: () => !isChatWorking(chat.value?.status ?? '') && !submission.busy.value
+})
+
 /** Puts an unsent message back only in the conversation it was written in. */
 async function submitMessage(message: ChatSubmission) {
+  if (!leadingMention(message.displayText) && !teamAgent.value && versions.intercept(message))
+    return
   const route = await routeMessage(message)
   if (route === 'sent') return
   if (route === 'failed') {
@@ -437,7 +456,10 @@ const showContinue = computed(() => {
   if (status.value !== 'ready') return false
   if (messages.value.length === 0) return false
   const last = messages.value[messages.value.length - 1]
-  return last.role === 'assistant' && didHitStepLimit()
+  // A reply the time limit stopped can pick up where it was, like one that ran out of steps.
+  return (
+    last.role === 'assistant' && (didHitStepLimit() || runStatsOf(last).timeLimit !== undefined)
+  )
 })
 
 // Asking again clears the failure, and its notice goes with it.
@@ -500,6 +522,19 @@ function handleStop() {
   if (teamAgent.value) void teamAgent.value.chat.stop()
   else submission.stop()
 }
+
+/** The reply on screen as it runs: time, tokens, sections built and what is left. */
+const progress = useRunProgress(messages, status, runTimeLimit)
+// On the desktop app, the same progress on the Dock or taskbar, in the menu bar and on top.
+const desktopStatus = useDesktopRunStatus(progress, handleStop)
+// Every agent of the document stops at the chat's time limit, on screen or not.
+useRunTimeLimit(() => {
+  const main = chat.value
+  return [
+    ...(main ? [{ chat: main, stop: () => submission.stop() }] : []),
+    ...team.value.map((agent) => ({ chat: agent.chat, stop: () => void agent.chat.stop() }))
+  ]
+})
 </script>
 
 <template>
@@ -543,6 +578,7 @@ function handleStop() {
       @close="closeAgent"
     />
     <template v-if="isConfigured || messages.length">
+      <ProjectKnowledgeLine />
       <p
         v-if="history.current.value?.interrupted && status === 'ready'"
         role="status"
@@ -561,6 +597,7 @@ function handleStop() {
         @regenerate="submission.regenerate()"
         @reconnect="startReconnect"
         @revert="(messageId) => submission.revert(messageId)"
+        @review="requestReview(getActiveEditorStore(), reviewTexts)"
         @restore="(messageId) => submission.restore(messageId)"
         @edit="(messageId, text) => submission.resend(messageId, text)"
         @continue="
@@ -594,11 +631,19 @@ function handleStop() {
         :page="runLocation.page"
         @open="runLocation.open"
       />
+      <ChatRunProgress
+        v-if="progress.running"
+        :progress="progress"
+        :floatable="desktopStatus.available"
+        :floating="desktopStatus.floating.value"
+        @float="desktopStatus.toggleFloating"
+      />
       <ChatInput
         v-if="isConfigured && !agentHistoryReadOnly && !history.readOnly.value"
         ref="chatInput"
         :status="status"
         :dragging="draggingImages"
+        :versions="!teamAgent"
         :disabled="submission.busy.value || history.busy.value"
         @submit="submitMessage"
         @stop="handleStop"

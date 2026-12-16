@@ -121,5 +121,7 @@
   "editResource": "Изменить ссылку",
   "saveResource": "Сохранить ссылку",
   "inheritedFrom": "Из {name}",
-  "handoff": "Передача в разработку"
+  "handoff": "Передача в разработку",
+  "clientLabel": "Клиент",
+  "clientLabelTip": "Оставлен по ссылке для клиента, без аккаунта Kalka"
 }

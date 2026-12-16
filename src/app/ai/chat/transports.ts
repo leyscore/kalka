@@ -14,6 +14,7 @@ import { ref } from 'vue'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import type { ACPAgentID, AIProviderID } from '@kalka/core/constants'
+import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
 
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
@@ -49,6 +50,7 @@ import { resumableTransport } from './history/continuation'
 import { createTraceStore } from './history/idb'
 import { updateMessage } from './metadata'
 import { maxAgentSteps } from './preferences'
+import { runMetadata, stampRunTimes, usageTokens } from './progress/stats'
 import { settleMessage } from './settle'
 import { createRunRecorder } from './trace/recorder'
 import type { RunRecorder, RunRecording } from './trace/recorder'
@@ -82,6 +84,37 @@ export type ToolLoopTransportOptions = {
   lane?: string
   /** The system prompt; a named agent's adds who it is and who else is at work. */
   instructions?: string
+  /**
+   * Narrows what the agent may call, as a reviewer that looks without editing: only tools that
+   * leave the document alone, plus the ones named in `also` even if Settings leaves them off.
+   */
+  toolset?: AgentToolset
+}
+
+/**
+ * A narrower tool set for an agent with one job; see {@link ToolLoopTransportOptions}. `never`
+ * names tools it must not have even when they leave the design alone, such as the ones that move
+ * the person's view or take comment requests meant for another agent.
+ */
+export type AgentToolset = {
+  readOnly: boolean
+  also: readonly string[]
+  never: readonly string[]
+}
+
+/** Whether a tool is offered to an agent restricted to `toolset`. */
+export function offeredInToolset(
+  name: string,
+  enabled: boolean,
+  toolset: AgentToolset | undefined
+): boolean {
+  if (!toolset) return enabled
+  if (toolset.never.includes(name)) return false
+  if (toolset.also.includes(name)) return true
+  if (!enabled) return false
+  if (!toolset.readOnly) return true
+  const def = ALL_TOOLS.find((tool) => tool.name === name)
+  return def !== undefined && !toolChangesDocument(def)
 }
 
 const ANTHROPIC_CACHE_CONTROL = {
@@ -153,7 +186,8 @@ export function createToolLoopTransport({
   diagnosticContext = {},
   recorder,
   lane = LEAD_LANE,
-  instructions = SYSTEM_PROMPT
+  instructions = SYSTEM_PROMPT,
+  toolset
 }: ToolLoopTransportOptions) {
   // The reply in progress; a transport sends one message at a time.
   let run = currentRun(store, lane)
@@ -176,6 +210,8 @@ export function createToolLoopTransport({
     ? ANTHROPIC_CACHE_CONTROL
     : undefined
   let recording: RunRecording | undefined
+  // The reply in progress hears of each step's tokens, so the chat can count them as they grow.
+  let reportTokens: ((tokens: number) => void) | null = null
   const agent = new ToolLoopAgent({
     model,
     instructions,
@@ -191,8 +227,10 @@ export function createToolLoopTransport({
       // Keep the full catalog for validating history; offer only enabled tools to this request,
       // and the tools of the outside servers connected in Settings › MCP.
       const offered = Object.fromEntries(
-        Object.entries(tools).filter(
-          ([name]) => enabledNames.has(name) || name.startsWith(EXTERNAL_MCP_TOOL_PREFIX)
+        Object.entries(tools).filter(([name]) =>
+          name.startsWith(EXTERNAL_MCP_TOOL_PREFIX)
+            ? !toolset
+            : offeredInToolset(name, enabledNames.has(name), toolset)
         )
       )
       recording?.offer(offered)
@@ -213,6 +251,7 @@ export function createToolLoopTransport({
       const { usage } = step
       preview.clear()
       recordStep(store, lane)
+      reportTokens?.(usageTokens(usage))
       recording?.step(step)
       recordModelStepCompleted(
         {
@@ -275,12 +314,19 @@ export function createToolLoopTransport({
       // Outside servers join the catalog before the request, so the agent can read from them.
       await externalMCPTools.sync(tools as Record<string, Tool>)
       // DirectChatTransport handles error chunks, but not a rejected underlying stream.
-      return createUIMessageStream<UIMessage>({
+      let tokens = 0
+      const stream = createUIMessageStream<UIMessage>({
         execute: async ({ writer }) => {
+          reportTokens = (stepTokens) => {
+            if (run !== started) return
+            tokens += stepTokens
+            writer.write({ type: 'message-metadata', messageMetadata: runMetadata({ tokens }) })
+          }
           writer.merge(await transport.sendMessages(options))
         },
         onError: handleError
       })
+      return stampRunTimes(stream)
     }
   })
 }

@@ -17,8 +17,8 @@ import {
   ANIMATION_PREFERENCES,
   appPreferences,
   CANVAS_BACKGROUNDS,
-  CANVAS_RENDERING_MODES,
   CHANGE_PREVIEW_SIZES,
+  RUN_TIME_LIMITS,
   CODE_SOURCES,
   DESIGN_CHECK_PRESETS,
   editPreferences,
@@ -79,7 +79,6 @@ export const automationSettingsPatchSchema = v.strictObject({
   ),
   rendering: v.optional(
     v.strictObject({
-      canvasMode: v.optional(v.picklist(CANVAS_RENDERING_MODES)),
       canvasBackground: v.optional(v.picklist(CANVAS_BACKGROUNDS)),
       instantPreviews: optionalBoolean
     })
@@ -90,6 +89,7 @@ export const automationSettingsPatchSchema = v.strictObject({
       reasoningDisplay: v.optional(v.picklist(REASONING_DISPLAYS)),
       maxAgentSteps: v.optional(agentStepLimitSchema),
       changePreviewSize: v.optional(v.picklist(CHANGE_PREVIEW_SIZES)),
+      runTimeLimit: v.optional(v.picklist(RUN_TIME_LIMITS)),
       followAgents: optionalBoolean
     })
   ),

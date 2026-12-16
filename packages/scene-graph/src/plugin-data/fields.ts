@@ -11,7 +11,9 @@ import { frameReviewsSchema } from '../frame-reviews'
 import { HTML_TAGS, htmlClassesSchema } from '../html-element'
 import { iconSchema, iconTintSchema } from '../icons/schema'
 import type { Rect } from '../primitives'
+import { projectMemorySchema } from '../project-memory'
 import { shaderLayerSchema } from '../shader'
+import { tweaksSchema } from '../tweaks/model'
 import {
   MODE_ATTRIBUTE_PATTERN,
   TOKEN_UNITS,
@@ -193,6 +195,8 @@ export const KALKA_PLUGIN_DATA = {
   ),
   /** Which of the document's frames are ready for development, on its root. */
   frameReviews: jsonPluginDataField('frameReviews', 'bookkeeping', frameReviewsSchema),
+  /** What the project's agents know (brief, rules, decisions, references), on its root. */
+  projectMemory: jsonPluginDataField('projectMemory', 'bookkeeping', projectMemorySchema),
   /** The document's own annotation categories, on its root. */
   annotationCategories: jsonPluginDataField(
     'annotationCategories',
@@ -227,6 +231,11 @@ export const KALKA_PLUGIN_DATA = {
   ),
   /** Unit and CSS expressions, on each VARIABLE. */
   token: jsonPluginDataField('token', 'format', token),
+  /**
+   * An artboard's live tweaks, on the VARIABLE_SET whose variables they drive: the sliders, the
+   * values they started from, and saved presets.
+   */
+  tweaks: jsonPluginDataField('tweaks', 'content', tweaksSchema),
   /** Mode conditions by mode id, on each VARIABLE_SET. */
   modeConditions: jsonPluginDataField('modeConditions', 'format', v.record(v.string(), cssText)),
   /** The attribute that switches manual modes, on each VARIABLE_SET. */

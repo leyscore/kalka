@@ -8,6 +8,12 @@ export const SUMMARY_FILE = 'summary.md'
 export const RULES_FILE = 'rules.md'
 export const SKILLS_DIR = 'skills'
 export const DOCUMENTS_DIR = 'documents'
+/**
+ * A copy of the project's memory (brief, rules, decisions) that Kalka writes for Git and for the
+ * agents that read the folder. The memory itself is in the document, so the copy is never read
+ * back as an instruction.
+ */
+export const PROJECT_MEMORY_FILE = 'project.md'
 
 const READABLE = /\.(md|txt)$/i
 

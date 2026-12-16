@@ -121,5 +121,7 @@
   "editResource": "Edytuj link",
   "saveResource": "Zapisz link",
   "inheritedFrom": "Z {name}",
-  "handoff": "Przekazanie"
+  "handoff": "Przekazanie",
+  "clientLabel": "Klient",
+  "clientLabelTip": "Dodany przez link dla klienta, bez konta Kalka"
 }

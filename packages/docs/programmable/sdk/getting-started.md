@@ -1,6 +1,6 @@
 ---
 title: SDK Getting Started
-description: Set up @kalka/vue with createEditor, provideEditor, and a canvas.
+description: Set up @kalka/vue with createEditor, provideEditor, and the DOM scene.
 ---
 
 # SDK Getting Started
@@ -15,7 +15,7 @@ The SDK lives in the monorepo and is published as `@kalka/vue`. The current deve
 
 ```ts
 import { createEditor } from '@kalka/core/editor'
-import { provideEditor, useCanvas } from '@kalka/vue'
+import { provideEditor, useDomScene } from '@kalka/vue'
 ```
 
 ## Mental model
@@ -75,22 +75,24 @@ provideEditor(props.editor)
 
 You can think of this as the provider layer for the editor tree. The docs prefer `provideEditor()` directly because that is the current real API surface.
 
-### 3. Attach a canvas
+### 3. Attach the scene
+
+The page is real DOM: each artboard is a sandboxed iframe the browser lays out and paints. `useDomScene` draws the editor's current page inside an element you give it.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { useCanvas, useEditor } from '@kalka/vue'
+import { domSceneVectorElement, useDomScene, useEditor } from '@kalka/vue'
 
-const canvasRef = ref<HTMLCanvasElement | null>(null)
+const sceneRef = ref<HTMLElement | null>(null)
 const editor = useEditor()
 
-useCanvas(canvasRef, editor)
+useDomScene(sceneRef, editor, { vectorElement: domSceneVectorElement(editor) })
 </script>
 
 <template>
-  <canvas ref="canvasRef" class="size-full" />
+  <div ref="sceneRef" class="relative size-full overflow-hidden" />
 </template>
 ```
 
@@ -111,22 +113,23 @@ const commands = useEditorCommands()
 <script setup lang="ts">
 import { ref } from 'vue'
 
-import { useCanvas, useEditor, useSelectionState } from '@kalka/vue'
+import { domSceneVectorElement, useDomScene, useEditor, useSelectionState } from '@kalka/vue'
 
-const canvasRef = ref<HTMLCanvasElement | null>(null)
+const sceneRef = ref<HTMLElement | null>(null)
 const editor = useEditor()
 const { selectedCount } = useSelectionState()
 
-useCanvas(canvasRef, editor, {
-  onReady: () => {
-    console.log('Canvas ready')
+useDomScene(sceneRef, editor, {
+  vectorElement: domSceneVectorElement(editor),
+  onPresented: () => {
+    console.log('Page shown')
   },
 })
 </script>
 
 <template>
   <div class="grid h-full grid-rows-[1fr_auto]">
-    <canvas ref="canvasRef" class="size-full" />
+    <div ref="sceneRef" class="relative size-full overflow-hidden" />
     <div class="border-t px-3 py-2 text-xs text-muted">
       Selected: {{ selectedCount }}
     </div>
@@ -150,5 +153,5 @@ These changes describe the current development version; use them when upgrading 
 - [Architecture](./architecture)
 - [API Reference](./api/)
 - [useEditor](./api/composables/use-editor)
-- [useCanvas](./api/composables/use-canvas)
+- [useDomScene](./api/composables/use-dom-scene)
 - [useI18n](./api/composables/use-i18n)

@@ -20,12 +20,15 @@ import {
   useMenuModel,
   usePrototypeMessages,
   useSelectionState,
+  useVersionsMessages,
   editorCommandMetadata,
   formatShortcut
 } from '@kalka/vue'
 import type { EditorCommandId } from '@kalka/vue'
 
 import { askAboutSelection } from '@/app/ai/chat/ask-selection'
+import { screenOf } from '@/app/ai/versions/frames'
+import { queueVersionJob, versionCount } from '@/app/ai/versions/requests'
 import { annotateSelection } from '@/app/comments/annotations'
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, startCommentOn } from '@/app/comments/service'
@@ -54,6 +57,25 @@ const contextMenu = useCanvasContextMenu(canvasMenu, hasSelection, editor, canva
 const selectedGuide = computed(() => store.state.guides.selected)
 const commentMessages = useCommentsMessages()
 const prototypeMessages = usePrototypeMessages()
+const versionMessages = useVersionsMessages()
+
+/** Versions of the selection: the chat opens with it attached and three versions asked for. */
+function makeVersions() {
+  versionCount.value = 3
+  askAboutSelection()
+}
+
+/** The screen the selection is in, whose states can be made. */
+const statesScreen = computed(() => {
+  void store.state.sceneVersion
+  const [first] = selectedIds.value
+  return first ? screenOf(store.graph, first) : undefined
+})
+
+function makeStates() {
+  const screen = statesScreen.value
+  if (screen) queueVersionJob({ kind: 'states', store, screenId: screen.id })
+}
 
 /**
  * The frame or section holding the selection, the nearest one that can take a dev status, which
@@ -129,6 +151,21 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         >
           <span>{{ commentMessages.askAgent }}</span
           ><AppShortcutText>/</AppShortcutText>
+        </ContextMenuItem>
+        <ContextMenuItem
+          data-test-id="context-make-versions"
+          :class="cls.item"
+          @select="makeVersions"
+        >
+          <span>{{ versionMessages.makeThree }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="statesScreen"
+          data-test-id="context-make-states"
+          :class="cls.item"
+          @select="makeStates"
+        >
+          <span>{{ versionMessages.makeStates }}</span>
         </ContextMenuItem>
         <ContextMenuSeparator :class="cls.sep" />
       </template>

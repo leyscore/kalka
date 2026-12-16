@@ -8,6 +8,7 @@ import {
   decodeQueuedComments,
   diffCommentOps,
   encodeCommentOps,
+  isClientSender,
   type CommentOp
 } from '@/app/collab/server/comment-ops'
 
@@ -129,5 +130,29 @@ describe('viewer comment operations', () => {
       ops: [{ op: 'resolve', threadId: 'a', resolved: true }]
     })
     expect(decodeQueuedComments(Uint8Array.of(9, 1, 2))).toBeNull()
+  })
+})
+
+describe('comments from a client link', () => {
+  test('a client only starts threads, and its messages say so', () => {
+    const ops: CommentOp[] = [
+      {
+        op: 'add',
+        threadId: 'c',
+        messageId: 'c-m1',
+        anchor: { pageId: 'page', nodeId: 'screen', x: 4, y: 8 },
+        text: 'Bigger logo please',
+        createdAt: 3
+      },
+      { op: 'resolve', threadId: 'a', resolved: true }
+    ]
+    const after = applyCommentOps([thread('a', 'Ada')], ops, { name: 'Zoé', client: true }, NOW)
+    expect(after.find((item) => item.id === 'a')?.resolved).toBe(false)
+    expect(after.find((item) => item.id === 'c')?.messages[0]?.author).toMatchObject({
+      name: 'Zoé',
+      client: true
+    })
+    expect(isClientSender('client:abcdefabcdefabcd')).toBe(true)
+    expect(isClientSender('user-1')).toBe(false)
   })
 })

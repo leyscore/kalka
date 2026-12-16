@@ -1,4 +1,15 @@
+import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
+
+/**
+ * The ONNX runtime's WebAssembly files, served by the app itself: Transformers.js would otherwise
+ * fetch them from a CDN, which the desktop app's content policy refuses and offline cannot reach.
+ */
+function onnxRuntimeDist(rootDir: string): string {
+  // Next to Transformers.js, whether the install hoists packages or keeps each one's own.
+  const transformers = realpathSync(resolve(rootDir, 'node_modules/@huggingface/transformers'))
+  return resolve(transformers, '../../onnxruntime-web/dist')
+}
 
 export function createKalkaAliases(rootDir: string) {
   const emptyNodeModule = resolve(rootDir, 'vite/empty-node-module.ts')
@@ -22,6 +33,7 @@ export function createKalkaAliases(rootDir: string) {
     { find: /^shiki$/, replacement: resolve(rootDir, 'src/app/shell/markdown/shiki.ts') },
     { find: /^fs$/, replacement: emptyNodeModule },
     { find: /^path$/, replacement: emptyNodeModule },
+    { find: '#onnx-wasm', replacement: onnxRuntimeDist(rootDir) },
     { find: '@', replacement: resolve(rootDir, 'src') },
     { find: '#vue', replacement: resolve(rootDir, 'packages/vue/src') },
     { find: '#core', replacement: resolve(rootDir, 'packages/core/src') },

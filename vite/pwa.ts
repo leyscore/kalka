@@ -7,6 +7,9 @@ export function kalkaPwaPlugin() {
     workbox: {
       maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
       globPatterns: ['**/*.{js,css,html,wasm,png,svg,ico,ttf,webmanifest}'],
+      // The speech model's runtime (~28 MB each) loads only when someone dictates without
+      // a provider, so the browser caches it on that first use instead of every install.
+      globIgnores: ['**/ort-wasm-*'],
       navigateFallback: '/index.html',
       // OAuth callbacks are standalone pages that relay a redirect, not app routes. Kalka
       // Cloud serves the editor at its root next to its own pages and API, which the cached

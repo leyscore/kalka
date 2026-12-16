@@ -327,8 +327,14 @@ const noNonUIImportsInSharedUI = createImportRule(
   }
 )
 
-// The editor's root and router, plus the desktop Software Update window's page entry.
-const VIEW_ENTRYPOINTS = new Set(['src/App.vue', 'src/main.ts', 'src/router.ts', 'src/updater.ts'])
+// The editor's root and router, plus the desktop app's Software Update and floating progress pages.
+const VIEW_ENTRYPOINTS = new Set([
+  'src/App.vue',
+  'src/main.ts',
+  'src/router.ts',
+  'src/updater.ts',
+  'src/agent-progress.ts'
+])
 
 const noViewsImportedOutsideEntry = createImportRule(
   'kalka/no-views-imported-outside-entry',

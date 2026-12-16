@@ -1,6 +1,14 @@
 import { DurableObject } from 'cloudflare:workers'
 
 import { COMMENT_SCHEMA, CommentQueue, decodeAcks, encodeQueuedComment, type QueuedComment } from './comments'
+import {
+  CLIENT_ROOM_SCHEMA,
+  clientCommentOps,
+  clientUserId,
+  MAX_CLIENT_COMMENTS,
+  type ClientComment,
+  type ClientCommentRequest
+} from './client-link'
 import { randomId } from './crypto'
 import type { Env, Role } from './env'
 import { DEFAULT_VERSION_POLICY, staleAutoVersions, type VersionPolicy } from './versions'
@@ -114,6 +122,7 @@ export class DocumentRoom extends DurableObject<Env> {
     super(ctx, env)
     this.sql = ctx.storage.sql
     this.sql.exec(SCHEMA)
+    this.sql.exec(CLIENT_ROOM_SCHEMA)
     this.comments = new CommentQueue(this.sql)
   }
 
@@ -239,7 +248,7 @@ export class DocumentRoom extends DurableObject<Env> {
     if (namespace === YJS_UPDATE && !target) this.store(payload)
   }
 
-  private writeParts(table: 'log' | 'snapshot' | 'file' | 'pending' | 'base', data: Uint8Array, seq?: number) {
+  private writeParts(table: 'log' | 'snapshot' | 'file' | 'pending' | 'base' | 'client_prototype', data: Uint8Array, seq?: number) {
     const count = Math.max(1, Math.ceil(data.length / PART_BYTES))
     for (let part = 0; part < count; part++) {
       const chunk = data.subarray(part * PART_BYTES, (part + 1) * PART_BYTES)
@@ -375,7 +384,7 @@ export class DocumentRoom extends DurableObject<Env> {
     if (version) for (const { ws } of this.sockets()) ws.send(this.pendingFrame(version))
   }
 
-  private readParts(table: 'file' | 'pending' | 'base'): ArrayBuffer | null {
+  private readParts(table: 'file' | 'pending' | 'base' | 'client_prototype'): ArrayBuffer | null {
     const parts = this.sql
       .exec(`SELECT data FROM ${table} ORDER BY part`)
       .toArray()
@@ -579,11 +588,95 @@ export class DocumentRoom extends DurableObject<Env> {
     }
   }
 
+  // ---------- The client link: a prototype copy and what clients wrote on it ----------
+
+  /** Keeps the prototype a client link serves, as JSON, replacing the one before. */
+  putClientPrototype(data: ArrayBuffer, pageId: string, screenIds: string[]): void {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM client_prototype')
+      this.writeParts('client_prototype', new Uint8Array(data))
+      // What a client's comment is pinned to, without reading the whole copy again.
+      this.setMeta('clientPage', pageId)
+      this.setMeta('clientScreens', JSON.stringify(screenIds))
+    })
+  }
+
+  clientPrototype(): ArrayBuffer | null {
+    return this.readParts('client_prototype')
+  }
+
+  /** The link is off: its prototype goes, and what clients wrote stays only in the document. */
+  clearClientLink(): void {
+    this.sql.exec('DELETE FROM client_prototype')
+    this.sql.exec('DELETE FROM client_comments')
+    this.sql.exec("DELETE FROM meta WHERE key IN ('clientPage', 'clientScreens')")
+  }
+
+  /** What clients wrote on the link, oldest first; `visitor`'s own are marked. */
+  clientComments(visitor?: string): ClientComment[] {
+    return this.sql
+      .exec('SELECT * FROM client_comments ORDER BY created_at, id')
+      .toArray()
+      .map((row) => {
+        const comment: ClientComment = {
+          id: String(row.id),
+          createdAt: Number(row.created_at),
+          name: String(row.name),
+          screenId: String(row.screen_id),
+          x: Number(row.x),
+          y: Number(row.y),
+          text: String(row.text)
+        }
+        if (visitor && row.visitor === visitor) comment.mine = true
+        return comment
+      })
+  }
+
+  /**
+   * A client's comment: kept for the link's page, and queued for the editors as a viewer's
+   * comment is, stamped as a client's, so their Kalka writes it into the document. Null once
+   * the link holds as many as it keeps.
+   */
+  addClientComment(request: ClientCommentRequest): ClientComment | null {
+    const pageId = this.meta('clientPage')
+    const screens: unknown = JSON.parse(this.meta('clientScreens') ?? '[]')
+    if (!pageId || !Array.isArray(screens) || !screens.includes(request.screenId)) return null
+    const row = this.sql.exec('SELECT COUNT(*) AS count FROM client_comments').toArray()[0]
+    if (Number(row?.count ?? 0) >= MAX_CLIENT_COMMENTS) return null
+    const comment: ClientComment = {
+      id: randomId(16),
+      createdAt: Date.now(),
+      name: request.name,
+      screenId: request.screenId,
+      x: request.x,
+      y: request.y,
+      text: request.text
+    }
+    const queued = this.comments.add(clientUserId(request.visitor), request.name, clientCommentOps(comment, pageId))
+    if (!queued) return null
+    this.sql.exec(
+      'INSERT INTO client_comments (id, created_at, visitor, name, screen_id, x, y, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      comment.id,
+      comment.createdAt,
+      request.visitor,
+      comment.name,
+      comment.screenId,
+      comment.x,
+      comment.y,
+      comment.text
+    )
+    // Everyone in the room gets it now; whoever opens the file later gets it on load.
+    const frame = this.commentFrame(queued)
+    for (const { ws } of this.sockets()) ws.send(frame)
+    return { ...comment, mine: true }
+  }
+
   /** Closes every connection and erases the document. */
   async destroy(): Promise<void> {
     this.closeAll()
     await this.ctx.storage.deleteAll()
     this.sql.exec(SCHEMA)
     this.sql.exec(COMMENT_SCHEMA)
+    this.sql.exec(CLIENT_ROOM_SCHEMA)
   }
 }

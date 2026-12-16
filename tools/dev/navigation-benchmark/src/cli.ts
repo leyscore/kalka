@@ -163,13 +163,7 @@ try {
     if (replayAfterMutation) {
       await page.waitForFunction((sceneVersion) => {
         const store = window.kalka?.getStore?.()
-        return (
-          store != null &&
-          store.state.sceneVersion > sceneVersion &&
-          store.canvasRenderers.some(
-            (renderer) => renderer.tracksSceneSettlement && renderer.tiledScenePending
-          )
-        )
+        return store != null && store.state.sceneVersion > sceneVersion
       }, previousSceneVersion)
       await replay(page, input, mode)
     }
