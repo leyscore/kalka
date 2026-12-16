@@ -45,6 +45,7 @@
 
 ### Fixed
 
+- Unsaved work is offered back after a reload or crash a second after the last edit, where the last three seconds of edits were lost.
 - The design check no longer asks for a shared style on a layer whose shadow already uses an effect style.
 - Quitting or reloading during the welcome no longer offers to recover the welcome document on the next launch.
 - HTML written onto a page as several sibling elements, such as a nav and sections, becomes one Page frame laid out like the page's body, with its `body` styles, instead of a stack of overlapping layers.
