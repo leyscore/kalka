@@ -21,6 +21,7 @@
   "writing": "Scrittura di {count} versioni…",
   "writingStates": "Scrittura degli stati…",
   "choose": "Scegline una",
+  "nothingWritten": "L'agente non ha scritto nulla in queste versioni. Richiedilo nella chat.",
   "keep": "Tieni {letter}",
   "keepFull": "Tieni {name} e metti da parte le altre",
   "keepAll": "Tieni tutte",

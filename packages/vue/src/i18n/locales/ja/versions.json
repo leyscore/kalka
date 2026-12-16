@@ -21,6 +21,7 @@
   "writing": "{count} 案を作成中…",
   "writingStates": "状態を作成中…",
   "choose": "1つ選ぶ",
+  "nothingWritten": "エージェントはこれらのバージョンに何も書きませんでした。チャットでもう一度依頼してください。",
   "keep": "{letter} を残す",
   "keepFull": "{name} を残して他を片付ける",
   "keepAll": "すべて残す",

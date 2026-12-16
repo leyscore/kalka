@@ -25,6 +25,7 @@ export const versionsMessageDefaults = {
   writing: params('Writing {count} versions…'),
   writingStates: 'Writing the states…',
   choose: 'Pick one',
+  nothingWritten: 'The agent wrote nothing into these versions. Ask again in the chat.',
   keep: params('Keep {letter}'),
   keepFull: params('Keep {name} and set the others aside'),
   keepAll: 'Keep all',

@@ -21,6 +21,7 @@
   "writing": "{count} Versionen werden geschrieben…",
   "writingStates": "Zustände werden geschrieben…",
   "choose": "Eine wählen",
+  "nothingWritten": "Der Agent hat in diese Versionen nichts geschrieben. Frag im Chat noch einmal.",
   "keep": "{letter} behalten",
   "keepFull": "{name} behalten und die anderen beiseitelegen",
   "keepAll": "Alle behalten",

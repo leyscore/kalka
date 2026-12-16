@@ -6,8 +6,8 @@ import { expect, test } from '#tests/helpers/chat/fixture'
  * A main chat that writes what it is asked: for each version named in the request it fills the
  * version's frame with a heading, as an agent's write_html would.
  */
-async function injectVersionWriter(page: Page): Promise<void> {
-  await page.evaluate(() => {
+async function injectVersionWriter(page: Page, writes = true): Promise<void> {
+  await page.evaluate((fill) => {
     const api = window.kalka
     const setChatTransport = api?.setChatTransport
     if (!setChatTransport || !api.getStore) throw new Error('Transport override not available')
@@ -23,7 +23,8 @@ async function injectVersionWriter(page: Page): Promise<void> {
         const text = lastUser?.parts.find((part) => part.type === 'text')?.text ?? ''
         const mine = text.split('Other agents are making')[0] ?? ''
         const store = getStore()
-        for (const match of mine.matchAll(/^- "([^"]+)" \(frame ([^),\s]+)/gm)) {
+        const named = fill ? [...mine.matchAll(/^- "([^"]+)" \(frame ([^),\s]+)/gm)] : []
+        for (const match of named) {
           const [, label, frameId] = match
           if (!frameId) continue
           store.graph.createNode('TEXT', frameId, {
@@ -50,7 +51,7 @@ async function injectVersionWriter(page: Page): Promise<void> {
         return null
       }
     }))
-  })
+  }, writes)
 }
 
 test('three versions are written side by side and one is kept in a click', async ({
@@ -99,4 +100,21 @@ test('three versions are written side by side and one is kept in a click', async
   await expect(page.locator('.select-text', { hasText: 'Version B (Bold) kept' })).toBeVisible()
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await expect(bar).toBeVisible()
+})
+
+test('versions the agent leaves empty are not offered to keep', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  await page.route('https://openrouter.ai/**', (route) => route.abort())
+  await injectVersionWriter(page, false)
+
+  await page.getByTestId('chat-versions-selector').click()
+  await page.getByTestId('chat-versions-3').click()
+  await chat.submit('A pricing page')
+
+  const bar = page.locator('[data-slot="version-bar"][data-status="ready"]')
+  await expect(bar).toBeVisible({ timeout: 20_000 })
+  await expect(bar.locator('[data-slot="version-empty"]')).toBeVisible()
+  await expect(bar.locator('[data-slot="version-keep"]')).toHaveCount(0)
 })
