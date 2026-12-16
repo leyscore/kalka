@@ -234,6 +234,7 @@
   "clientLinkDescription": "クライアントはアカウントなしでブラウザからプロトタイプを開き、コメントしたり設定を試したりできます。",
   "clientLinkSwitch": "公開リンク",
   "clientLinkNeedsServer": "クライアントと共有するには、まずこのファイルを {server} に保存してください。",
+  "clientLinkLeaveRoomFirst": "ルームを退出してから、このファイルを {server} に保存するとクライアントと共有できます。",
   "clientLinkNeedsAccount": "Kalka Cloud または Kalka サーバーが必要です。",
   "clientLinkSignIn": "サーバーにサインイン",
   "clientLinkCopy": "リンクをコピー",

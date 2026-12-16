@@ -267,6 +267,9 @@ export const collaborationMessageDefaults = {
     'Your client opens the prototype in a browser without an account, comments on it and tries your settings.',
   clientLinkSwitch: 'Public link',
   clientLinkNeedsServer: params('Save this file on {server} first to share it with a client.'),
+  clientLinkLeaveRoomFirst: params(
+    'Leave the room, then save this file on {server} to share it with a client.'
+  ),
   clientLinkNeedsAccount: 'Needs Kalka Cloud or a Kalka server.',
   clientLinkSignIn: 'Sign in to a server',
   clientLinkCopy: 'Copy link',

@@ -234,6 +234,7 @@
   "clientLinkDescription": "客户无需账号即可在浏览器中打开原型、发表评论并试用你的设置。",
   "clientLinkSwitch": "公开链接",
   "clientLinkNeedsServer": "请先将此文件保存到 {server}，再与客户共享。",
+  "clientLinkLeaveRoomFirst": "请先离开房间，再将此文件保存到 {server}，即可与客户共享。",
   "clientLinkNeedsAccount": "需要 Kalka Cloud 或 Kalka 服务器。",
   "clientLinkSignIn": "登录服务器",
   "clientLinkCopy": "复制链接",

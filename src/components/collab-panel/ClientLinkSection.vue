@@ -29,7 +29,13 @@ const link = useClientLink(documentId, store, open)
 const available = computed(() => documentId.value !== null && !collab.viewOnly)
 const hint = computed(() => {
   if (available.value) return messages.value.clientLinkDescription
-  if (collab.serverName) return messages.value.clientLinkNeedsServer({ server: collab.serverName })
+  if (collab.serverName) {
+    // A file shared in a room of its own goes to the server once its room is left.
+    const server = collab.serverName
+    return collab.state.inRoom && !collab.inServerRoom
+      ? messages.value.clientLinkLeaveRoomFirst({ server })
+      : messages.value.clientLinkNeedsServer({ server })
+  }
   return messages.value.clientLinkNeedsAccount
 })
 const problem = computed(() => {

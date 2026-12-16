@@ -13,9 +13,12 @@ import {
   MAX_CLIENT_PROTOTYPE_BYTES,
   type ClientLinkStatus
 } from '@/app/collab/server/client-link'
+import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
 
 import { buildClientPrototype } from './prototype'
+
+const commentRevisionOf = rootFieldRevision('comments')
 
 /** Why sending the prototype failed, for the panel to say in words. */
 export type ClientLinkProblem = 'empty' | 'too-large' | 'failed' | null
@@ -78,6 +81,15 @@ export function useClientLink(
     },
     { immediate: true }
   )
+
+  // A client's comment reaches the document while the panel is open: its count follows.
+  const commentsRevision = computed(() =>
+    store.value ? commentRevisionOf(store.value.graph).value : null
+  )
+  watch(commentsRevision, () => {
+    const id = documentId.value
+    if (id && open.value && status.value.enabled) void refresh(id)
+  })
 
   /** Sends the page as it is now; turns the link on when it was off. Returns the link's address. */
   async function publish(): Promise<string | null> {

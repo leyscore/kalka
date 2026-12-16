@@ -135,7 +135,9 @@ const statusText = computed(() =>
       </template>
     </p>
     <span v-else />
+    <!-- A file saved on a server stays in its room; leaving would detach it from the server. -->
     <AppButton
+      v-if="!collab.inServerRoom"
       color="neutral"
       variant="ghost"
       class="ml-auto shrink-0"
