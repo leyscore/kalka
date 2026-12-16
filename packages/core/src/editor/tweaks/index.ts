@@ -1,15 +1,17 @@
 import {
   COLOR_TWEAK_KINDS,
+  STRING_TWEAK_KINDS,
   TWEAK_KINDS,
   TWEAK_RANGES,
   clampTweakValue,
+  composedTweakValue,
   findArtboardTweaks,
-  tweakTargetValue,
   withTweaks,
-  type Color,
   type TweakControl,
   type TweakKind,
   type TweakPreset,
+  type TweakTarget,
+  type TweakValue,
   type Tweaks,
   type VariableCollection
 } from '@kalka/scene-graph'
@@ -43,7 +45,10 @@ export const DEFAULT_TWEAK_NAMES: TweakNames = {
     text: 'Text',
     contrast: 'Contrast',
     shadow: 'Shadow',
-    accent: 'Accent'
+    accent: 'Accent',
+    color: 'Color',
+    dark: 'Surface',
+    font: 'Font'
   }
 }
 
@@ -86,20 +91,49 @@ export function createTweakActions(
     return findArtboardTweaks(ctx.graph, artboardId)?.tweaks
   }
 
-  /** Writes a control's position into its variables; the caller records the tweaks. */
-  function applyControl(
+  /**
+   * Writes tweaks into their variables: each variable shows its base turned by every tweak that
+   * drives it, so dark mode and contrast, or a swatch and the accent, add up. The caller records
+   * the tweaks.
+   */
+  function applyTweaks(
     collection: VariableCollection,
-    control: TweakControl,
+    tweaks: Tweaks,
+    controls: readonly TweakControl[],
     coalesceKey?: string
   ) {
-    variables.updateVariableValues(
-      control.targets.map((target) => ({
-        id: target.variableId,
-        modeId: collection.defaultModeId,
-        value: tweakTargetValue(control.kind, target.base, control.value)
-      })),
-      coalesceKey
-    )
+    const ids = new Set(controls.flatMap((control) => control.targets.map((t) => t.variableId)))
+    const updates = []
+    for (const id of ids) {
+      const value = composedTweakValue(tweaks.controls, id)
+      if (value !== undefined) updates.push({ id, modeId: collection.defaultModeId, value })
+    }
+    if (updates.length > 0) variables.updateVariableValues(updates, coalesceKey)
+  }
+
+  /** Tweaks driving another's variables: dark mode the contrast's, the swatches the accent's. */
+  function shareTargets(tweaks: Tweaks) {
+    const find = (kind: TweakKind) => tweaks.controls.find((control) => control.kind === kind)
+    const join = (into: TweakControl, from: TweakControl) => {
+      for (const target of from.targets) {
+        if (!into.targets.some((known) => known.variableId === target.variableId))
+          into.targets.push(structuredClone(target))
+      }
+    }
+    const contrast = find('contrast')
+    const dark = find('dark')
+    if (contrast && dark) join(dark, contrast)
+    const accent = find('accent')
+    if (!accent) return
+    let color = find('color')
+    if (!color) {
+      color = { kind: 'color', value: TWEAK_RANGES.color.neutral, targets: [] }
+      tweaks.controls.push(color)
+    }
+    join(color, accent)
+    // The design's main accent is its most vivid color, which the plan puts first.
+    const main = accent.targets[0]?.base
+    if (!color.anchor && main && typeof main === 'object') color.anchor = structuredClone(main)
   }
 
   /**
@@ -140,13 +174,16 @@ export function createTweakActions(
         }
         for (const value of planned.values) {
           const name = `${names.kinds[planned.kind]}/${value.key}`
-          const variableId = ensureVariable(collection, control, name, value.value)
+          const variableId = ensureVariable(collection, control, name, value.value, value.role)
           for (const binding of value.bindings) {
             nodes.bindVariable(binding.nodeId, binding.field, variableId)
           }
         }
       }
+      shareTargets(tweaks)
       tweaks.controls = orderControls(tweaks.controls)
+      // New variables start at their base; this brings them to the tweaks' current positions.
+      applyTweaks(collection, tweaks, tweaks.controls)
       writeTweaks(collection.id, tweaks)
       ctx.requestRender()
       return { collectionId: collection.id, kinds: tweaks.controls.map((c) => c.kind) }
@@ -158,24 +195,26 @@ export function createTweakActions(
     collection: VariableCollection,
     control: TweakControl,
     name: string,
-    base: number | Color
+    base: TweakValue,
+    role?: TweakTarget['role']
   ): string {
     const known = control.targets.find(
       (target) => ctx.graph.variables.get(target.variableId)?.name === name
     )
     if (known) return known.variableId
-    const color = COLOR_TWEAK_KINDS.has(control.kind)
-    const variable = ctx.graph.createVariable(
-      name,
-      color ? 'COLOR' : 'FLOAT',
-      collection.id,
-      tweakTargetValue(control.kind, base, control.value)
-    )
-    if (!color) variable.unit = 'px'
+    let type: 'COLOR' | 'STRING' | 'FLOAT' = 'FLOAT'
+    if (COLOR_TWEAK_KINDS.has(control.kind)) type = 'COLOR'
+    else if (STRING_TWEAK_KINDS.has(control.kind)) type = 'STRING'
+    const variable = ctx.graph.createVariable(name, type, collection.id, structuredClone(base))
+    if (type === 'FLOAT') variable.unit = 'px'
     variable.scopes = [...TWEAK_SCOPES[control.kind]]
     variable.hiddenFromPublishing = true
     variables.addVariable(variable)
-    control.targets.push({ variableId: variable.id, base: structuredClone(base) })
+    control.targets.push({
+      variableId: variable.id,
+      base: structuredClone(base),
+      ...(role ? { role } : {})
+    })
     return variable.id
   }
 
@@ -195,7 +234,7 @@ export function createTweakActions(
         const changed = tweaks.controls.find((candidate) => candidate.kind === kind)
         if (!changed) return
         changed.value = next
-        applyControl(found.collection, changed, coalesceKey)
+        applyTweaks(found.collection, tweaks, [changed], coalesceKey)
         writeTweaks(found.collection.id, tweaks, coalesceKey)
       },
       coalesceKey
@@ -212,6 +251,7 @@ export function createTweakActions(
     if (!found) return
     ctx.undo.runBatch(label, () => {
       const tweaks = structuredClone(found.tweaks)
+      const moved: TweakControl[] = []
       for (const control of tweaks.controls) {
         const value = control.hidden
           ? TWEAK_RANGES[control.kind].neutral
@@ -221,8 +261,9 @@ export function createTweakActions(
             )
         if (value === control.value) continue
         control.value = value
-        applyControl(found.collection, control)
+        moved.push(control)
       }
+      applyTweaks(found.collection, tweaks, moved)
       writeTweaks(found.collection.id, tweaks)
     })
   }
@@ -299,7 +340,7 @@ export function createTweakActions(
       const neutral = TWEAK_RANGES[kind].neutral
       if (hidden && control.value !== neutral) {
         control.value = neutral
-        applyControl(found.collection, control)
+        applyTweaks(found.collection, tweaks, [control])
       }
       control.hidden = hidden || undefined
       writeTweaks(found.collection.id, tweaks)

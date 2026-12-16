@@ -14,7 +14,10 @@ export function useTweakLabels() {
     text: messages.value.tweakText,
     contrast: messages.value.tweakContrast,
     shadow: messages.value.tweakShadow,
-    accent: messages.value.tweakAccent
+    accent: messages.value.tweakAccent,
+    color: messages.value.tweakColor,
+    dark: messages.value.tweakDark,
+    font: messages.value.tweakFont
   }))
   const names = computed<TweakNames>(() => ({
     collection: (artboard) => messages.value.tweaksCollection({ artboard }),

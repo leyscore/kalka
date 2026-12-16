@@ -1,12 +1,24 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createEditor, tweakCSSValues } from '@kalka/core/editor'
-import { SceneGraph, findArtboardTweaks, tweakTargetValue } from '@kalka/scene-graph'
+import {
+  SceneGraph,
+  TWEAK_FONTS,
+  findArtboardTweaks,
+  tweakTargetValue
+} from '@kalka/scene-graph'
+import { colorToHex8 } from '@kalka/scene-graph/color'
 
 import { readKalkaFolder, writeKalkaFolder } from '#core/io/formats/kalka'
 
 const violet = { r: 0.43, g: 0.16, b: 0.85, a: 1 }
 const ink = { r: 0.2, g: 0.2, b: 0.22, a: 1 }
+
+/** A tweak variable's color: tweak collections have one mode. */
+function colorOf(graph: SceneGraph, variableId: string) {
+  const value = Object.values(graph.variables.get(variableId)?.valuesByMode ?? {})[0]
+  return value && typeof value === 'object' && 'r' in value ? value : undefined
+}
 
 function solid(color: typeof violet) {
   return [{ type: 'SOLID' as const, color, opacity: 1, visible: true }]
@@ -23,7 +35,8 @@ function landing() {
     paddingTop: 24,
     paddingBottom: 24,
     itemSpacing: 16,
-    cornerRadius: 12
+    cornerRadius: 12,
+    fills: solid({ r: 1, g: 1, b: 1, a: 1 })
   })
   const card = graph.createNode('FRAME', artboard.id, {
     name: 'Card',
@@ -61,9 +74,12 @@ describe('live tweaks', () => {
       'radius',
       'headings',
       'text',
+      'font',
       'contrast',
       'shadow',
-      'accent'
+      'color',
+      'accent',
+      'dark'
     ])
     const found = findArtboardTweaks(graph, artboard.id)
     expect(found?.collection.name).toBe('Home tweaks')
@@ -151,5 +167,61 @@ describe('live tweaks', () => {
     expect(found?.tweaks.controls.find((control) => control.kind === 'spacing')?.value).toBe(1.5)
     expect(found?.tweaks.presets.map((preset) => preset.name)).toEqual(['Airy'])
     expect(read.getNode(artboard.id)?.paddingTop).toBe(36)
+  })
+  test('dark mode flips the page and its text, and contrast still applies on top', () => {
+    const { graph, editor, artboard, title } = landing()
+    editor.createTweaks(artboard.id)
+    const color = (id: string, field: string) => {
+      const variableId = graph.getNode(id)?.boundVariables[field]
+      return variableId ? colorOf(graph, variableId) : undefined
+    }
+    const page = color(artboard.id, 'fills/0/color')
+    const ink = color(title.id, 'fills/0/color')
+    editor.setTweakValue(artboard.id, 'dark', 1)
+    const darkPage = color(artboard.id, 'fills/0/color')
+    const lightInk = color(title.id, 'fills/0/color')
+    expect(darkPage && darkPage.r < 0.2).toBe(true)
+    expect(lightInk && lightInk.r > 0.6).toBe(true)
+    editor.setTweakValue(artboard.id, 'contrast', 1.5)
+    const stronger = color(title.id, 'fills/0/color')
+    expect(stronger && lightInk && stronger.r > lightInk.r).toBe(true)
+    editor.setTweakValue(artboard.id, 'contrast', 1)
+    editor.setTweakValue(artboard.id, 'dark', 0)
+    expect(color(artboard.id, 'fills/0/color')).toEqual(page)
+    expect(color(title.id, 'fills/0/color')).toEqual(ink)
+  })
+
+  test('a swatch sets the accent to its exact color, and the accent slider turns from there', () => {
+    const { graph, editor, artboard, card } = landing()
+    editor.createTweaks(artboard.id)
+    const fill = () => {
+      const variableId = graph.getNode(card.id)?.boundVariables['fills/0/color']
+      const resolved = variableId ? colorOf(graph, variableId) : undefined
+      return resolved ? colorToHex8(resolved).slice(0, 7).toLowerCase() : undefined
+    }
+    editor.setTweakValue(artboard.id, 'color', 1)
+    expect(fill()).toBe('#2f5bea')
+    editor.setTweakValue(artboard.id, 'accent', 120)
+    expect(fill()).not.toBe('#2f5bea')
+    editor.undo.undo()
+    expect(fill()).toBe('#2f5bea')
+    editor.setTweakValue(artboard.id, 'color', 0)
+    expect(fill()).toBe(colorToHex8(violet).slice(0, 7).toLowerCase())
+  })
+
+  test('a font choice sets the headings and body families, and presets keep it', () => {
+    const { graph, editor, artboard, title, body } = landing()
+    editor.createTweaks(artboard.id)
+    const family = (id: string) => graph.getNode(id)?.fontFamily
+    const before = family(title.id)
+    editor.setTweakValue(artboard.id, 'font', 4)
+    expect(family(title.id)).toBe(TWEAK_FONTS[3]?.headings)
+    expect(family(body.id)).toBe(TWEAK_FONTS[3]?.text)
+    const preset = editor.saveTweakPreset(artboard.id, 'Classic')
+    editor.resetTweaks(artboard.id)
+    expect(family(title.id)).toBe(before)
+    if (preset) editor.applyTweakPreset(artboard.id, preset)
+    expect(family(title.id)).toBe(TWEAK_FONTS[3]?.headings)
+    expect(tweakCSSValues(graph, artboard.id, 'font', 2)).toBeDefined()
   })
 })

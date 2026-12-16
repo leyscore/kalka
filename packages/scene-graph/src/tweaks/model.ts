@@ -16,11 +16,67 @@ export const TWEAK_KINDS = [
   'radius',
   'headings',
   'text',
+  'font',
   'contrast',
   'shadow',
-  'accent'
+  'color',
+  'accent',
+  'dark'
 ] as const
 export type TweakKind = (typeof TWEAK_KINDS)[number]
+
+/**
+ * How a tweak is set: a slider for an amount, color swatches, an on/off switch, or a list of
+ * choices. Swatches, switches and choices hold the index of what is picked, 0 being the design's
+ * own look.
+ */
+export type TweakControlType = 'range' | 'swatches' | 'toggle' | 'choice'
+
+export const TWEAK_CONTROL_TYPES: Readonly<Record<TweakKind, TweakControlType>> = {
+  spacing: 'range',
+  radius: 'range',
+  headings: 'range',
+  text: 'range',
+  font: 'choice',
+  contrast: 'range',
+  shadow: 'range',
+  color: 'swatches',
+  accent: 'range',
+  dark: 'toggle'
+}
+
+/** The accent colors the swatches offer after the design's own, as hex. */
+export const TWEAK_SWATCHES = [
+  '#2f5bea',
+  '#7c3aed',
+  '#e93d82',
+  '#e5484d',
+  '#f76b15',
+  '#30a46c',
+  '#27272a'
+] as const
+
+/** A font pairing the font choice offers: one family for headings, one for body text. */
+export interface TweakFont {
+  headings: string
+  text: string
+}
+
+/** The pairings after the design's own fonts, all free on Google Fonts. */
+export const TWEAK_FONTS: readonly TweakFont[] = [
+  { headings: 'Inter', text: 'Inter' },
+  { headings: 'Fraunces', text: 'Inter' },
+  { headings: 'Space Grotesk', text: 'Space Grotesk' },
+  { headings: 'Playfair Display', text: 'Lora' },
+  { headings: 'JetBrains Mono', text: 'Inter' }
+]
+
+/**
+ * Tweaks that share variables: dark mode turns the same grey text variables contrast pushes, and
+ * the color swatches set the same variables the accent turns. A shared variable takes each of its
+ * tweaks in this order, so the accent turns the swatch's color and contrast works in dark mode.
+ */
+export const TWEAK_APPLY_ORDER: readonly TweakKind[] = ['dark', 'contrast', 'color', 'accent']
 
 export interface TweakRange {
   min: number
@@ -38,16 +94,29 @@ export const TWEAK_RANGES: Readonly<Record<TweakKind, TweakRange>> = {
   text: { min: 0.8, max: 1.3, step: 0.02, neutral: 1 },
   contrast: { min: 0.4, max: 1.6, step: 0.02, neutral: 1 },
   shadow: { min: 0, max: 3, step: 0.05, neutral: 1 },
-  accent: { min: -180, max: 180, step: 1, neutral: 0 }
+  accent: { min: -180, max: 180, step: 1, neutral: 0 },
+  font: { min: 0, max: TWEAK_FONTS.length, step: 1, neutral: 0 },
+  color: { min: 0, max: TWEAK_SWATCHES.length, step: 1, neutral: 0 },
+  dark: { min: 0, max: 1, step: 1, neutral: 0 }
 }
 
-/** Kinds that drive colors; the others drive lengths. */
-export const COLOR_TWEAK_KINDS: ReadonlySet<TweakKind> = new Set(['contrast', 'accent'])
+/** Kinds that drive colors and kinds that drive font families; the others drive lengths. */
+export const COLOR_TWEAK_KINDS: ReadonlySet<TweakKind> = new Set([
+  'contrast',
+  'accent',
+  'color',
+  'dark'
+])
+export const STRING_TWEAK_KINDS: ReadonlySet<TweakKind> = new Set(['font'])
 
-/** One variable a slider drives and the value it held when the slider was neutral. */
+export type TweakValue = number | Color | string
+
+/** One variable a tweak drives and the value it held when the tweak was neutral. */
 export interface TweakTarget {
   variableId: string
-  base: number | Color
+  base: TweakValue
+  /** For the font choice: whether the variable holds the headings' family or the body's. */
+  role?: 'headings' | 'text'
 }
 
 export interface TweakControl {
@@ -57,6 +126,8 @@ export interface TweakControl {
   targets: TweakTarget[]
   /** Left out of the panel by the person; its variables are back at their base. */
   hidden?: boolean
+  /** For the color swatches: the design's main accent, which takes a swatch's exact color. */
+  anchor?: Color
 }
 
 /** A saved set of slider positions. */
@@ -81,14 +152,16 @@ const colorSchema = v.object({ r: unit, g: unit, b: unit, a: unit })
 
 const tweakTarget = v.object({
   variableId: v.pipe(v.string(), v.nonEmpty()),
-  base: v.union([finite, colorSchema])
+  base: v.union([finite, colorSchema, v.pipe(v.string(), v.maxLength(200))]),
+  role: v.optional(v.picklist(['headings', 'text']))
 })
 
 const tweakControl = v.object({
   kind: v.picklist(TWEAK_KINDS),
   value: finite,
   targets: v.array(tweakTarget),
-  hidden: v.optional(v.boolean())
+  hidden: v.optional(v.boolean()),
+  anchor: v.optional(colorSchema)
 })
 
 const tweakPreset = v.object({
@@ -138,13 +211,16 @@ function round(value: number, precision: number): number {
   return Math.round(value * factor) / factor
 }
 
-function shiftColor(base: Color, change: (l: number, h: number) => { l: number; h: number }) {
+function shiftColor(
+  base: Color,
+  change: (lch: { l: number; c: number; h: number }) => { l: number; c: number; h: number }
+) {
   const oklch = toOklch({ mode: 'rgb', r: base.r, g: base.g, b: base.b, alpha: base.a })
-  const { l, h } = change(oklch.l, oklch.h ?? 0)
+  const { l, c, h } = change({ l: oklch.l, c: oklch.c, h: oklch.h ?? 0 })
   const moved = clampToRGB({
     mode: 'oklch',
     l: Math.min(1, Math.max(0, l)),
-    c: oklch.c,
+    c: Math.max(0, c),
     h: ((h % 360) + 360) % 360,
     alpha: base.a
   })
@@ -152,24 +228,116 @@ function shiftColor(base: Color, change: (l: number, h: number) => { l: number; 
   return normalizeColor({ r: rgb.r, g: rgb.g, b: rgb.b, a: base.a })
 }
 
+/** A swatch's hex as a color. */
+function swatchRGB(hex: string): Color {
+  const { r, g, b } = toRGB(hex) ?? { r: 0, g: 0, b: 0 }
+  return { r, g, b, a: 1 }
+}
+
+/** A color's OKLCH lightness, chroma and hue, a grey's hue as 0. */
+export function tweakColorLCH(color: Color): { l: number; c: number; h: number } {
+  const value = toOklch({ mode: 'rgb', r: color.r, g: color.g, b: color.b })
+  return { l: value.l, c: value.c, h: value.h ?? 0 }
+}
+
 /**
- * The value a target takes at a slider position. Lengths scale with the factor; contrast pushes
- * a color's lightness away from mid grey; the accent turns its hue. At the neutral position every
- * target gets its base back exactly.
+ * Moves a color of the accent's family to a swatch: the main accent becomes the swatch exactly,
+ * and its tints and shades keep their distance to it, a pale badge staying pale.
+ */
+function towardSwatch(base: Color, anchor: Color | undefined, swatch: Color): Color {
+  if (!anchor) return { ...swatch, a: base.a }
+  const from = tweakColorLCH(anchor)
+  const to = tweakColorLCH(swatch)
+  return shiftColor(base, ({ l, c, h }) => {
+    const weight = from.c > 0 ? Math.min(1, c / from.c) : 1
+    return {
+      l: l + (to.l - from.l) * weight,
+      c: from.c > 0 ? (c * to.c) / from.c : to.c,
+      h: h + (to.h - from.h)
+    }
+  })
+}
+
+/**
+ * Dark mode's lightness: white turns to a deep grey rather than black, dark text turns light, and
+ * the curve keeps muted greys readable on the dark page.
+ */
+function darkLightness(l: number): number {
+  return 0.14 + 0.84 * Math.max(0, 1 - l) ** 0.7
+}
+
+/** What a tweak needs besides its value: the swatches' anchor, the font role. */
+export interface TweakContext {
+  anchor?: Color
+  role?: 'headings' | 'text'
+}
+
+/**
+ * The value a target takes at a tweak's position. Lengths scale with the factor; contrast pushes
+ * a color's lightness away from mid grey; the accent turns its hue; a swatch recolors the accent;
+ * dark mode flips greys from light to dark; a font choice names its family. At the neutral
+ * position every target gets its base back exactly.
  */
 export function tweakTargetValue(
   kind: TweakKind,
-  base: number | Color,
-  value: number
-): number | Color {
+  base: TweakValue,
+  value: number,
+  context: TweakContext = {}
+): TweakValue {
   const neutral = TWEAK_RANGES[kind].neutral
-  if (value === neutral) return typeof base === 'number' ? base : { ...base }
+  if (value === neutral) return typeof base === 'object' ? { ...base } : base
+  if (typeof base === 'string') {
+    const font = TWEAK_FONTS.at(Math.round(value) - 1)
+    return font ? font[context.role ?? 'text'] : base
+  }
   if (typeof base === 'number') {
     const scaled = Math.max(0, base * value)
     // Type sizes take half pixels; other lengths a hundredth.
     return kind === 'headings' || kind === 'text' ? round(scaled * 2, 0) / 2 : round(scaled, 2)
   }
-  if (kind === 'contrast') return shiftColor(base, (l, h) => ({ l: 0.5 + (l - 0.5) * value, h }))
-  if (kind === 'accent') return shiftColor(base, (l, h) => ({ l, h: h + value }))
+  if (kind === 'contrast')
+    return shiftColor(base, ({ l, c, h }) => ({ l: 0.5 + (l - 0.5) * value, c, h }))
+  if (kind === 'accent') return shiftColor(base, ({ l, c, h }) => ({ l, c, h: h + value }))
+  if (kind === 'dark') return shiftColor(base, ({ l, c, h }) => ({ l: darkLightness(l), c, h }))
+  if (kind === 'color') {
+    const swatch = TWEAK_SWATCHES.at(Math.round(value) - 1)
+    return swatch ? towardSwatch(base, context.anchor, swatchRGB(swatch)) : { ...base }
+  }
   return { ...base }
+}
+
+/** The hex color a swatch shows; 0 is the design's own accent. */
+export function tweakSwatchColor(index: number, anchor?: Color): Color | undefined {
+  if (index === 0) return anchor
+  const swatch = TWEAK_SWATCHES.at(index - 1)
+  return swatch ? swatchRGB(swatch) : undefined
+}
+
+/**
+ * What a variable shows under every tweak that drives it, taken in `TWEAK_APPLY_ORDER`: its base,
+ * turned by each tweak at that tweak's position.
+ */
+export function composedTweakValue(
+  controls: readonly TweakControl[],
+  variableId: string
+): TweakValue | undefined {
+  const owners = controls.filter((control) =>
+    control.targets.some((target) => target.variableId === variableId)
+  )
+  const first = owners[0]?.targets.find((target) => target.variableId === variableId)
+  if (!first) return undefined
+  const rank = (kind: TweakKind) => {
+    const index = TWEAK_APPLY_ORDER.indexOf(kind)
+    return index === -1 ? -1 : index
+  }
+  let value: TweakValue = typeof first.base === 'object' ? { ...first.base } : first.base
+  for (const control of [...owners].sort((a, b) => rank(a.kind) - rank(b.kind))) {
+    const target = control.targets.find((candidate) => candidate.variableId === variableId)
+    const position = control.hidden ? TWEAK_RANGES[control.kind].neutral : control.value
+    value = tweakTargetValue(control.kind, value, position, {
+      anchor: control.anchor,
+      role: target?.role
+    })
+  }
+  return value
 }

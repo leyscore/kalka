@@ -5,7 +5,7 @@
 ### Added
 
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
-- Tweaks restyle a whole screen with a few sliders: select an artboard and choose Create tweaks in the Design tab to get Spacing, Corners, Headings, Text size, Contrast, Shadow and Accent, each bound to the screen's own variables so the canvas follows as you drag and exports keep the values. Save positions as presets, mark one to share with a client, hide sliders you don't need, and undo any drag in one step.
+- Tweaks restyle a whole screen with a few sliders: select an artboard and choose Create tweaks in the Design tab to get sliders for Spacing, Corners, Headings, Text size, Contrast, Shadow and Accent, color swatches, a Dark mode switch and a Font list, each bound to the screen's own variables so the canvas follows as you drag and exports keep the values. Save positions as presets, mark one to share with a client, hide tweaks you don't need, and undo any change in one step.
 
 ### Changed
 

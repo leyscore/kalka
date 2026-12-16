@@ -120,6 +120,7 @@ de:variableTypes.text
 de:variables.autoMode
 de:variables.name
 de:variables.stylesheet
+de:variables.tweakOriginal
 de:variables.tweaksPresetDefault
 de:variables.tweaksPresets
 de:welcome.designApps
@@ -193,6 +194,8 @@ es:storage.providerBackblaze
 es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
+es:variables.tweakColor
+es:variables.tweakOriginal
 es:variables.tweaksPresetDefault
 es:variables.tweaksPresets
 es:variables.unitAuto
@@ -347,6 +350,7 @@ fr:variables.description
 fr:variables.mode
 fr:variables.modes
 fr:variables.tweakAccent
+fr:variables.tweakOriginal
 fr:variables.tweaksPresetDefault
 fr:variables.tweaksPresets
 fr:variables.unitAuto
@@ -436,6 +440,7 @@ it:storage.providerAmazonS3
 it:storage.providerBackblaze
 it:storage.providerR2
 it:variables.autoMode
+it:variables.tweakFont
 it:variables.tweaksPresetDefault
 it:variables.unitAuto
 it:welcome.jobDesigner

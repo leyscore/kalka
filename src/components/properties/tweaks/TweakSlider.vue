@@ -50,7 +50,7 @@ const hueStyle = computed(() => {
   if (!base) return undefined
   const stops = HUE_STOPS.map((turn) => {
     const color = tweakTargetValue('accent', base, turn)
-    return typeof color === 'number' ? '' : colorToCSS({ ...color, a: 1 })
+    return typeof color !== 'object' ? '' : colorToCSS({ ...color, a: 1 })
   })
   return { background: `linear-gradient(to right, ${stops.join(', ')})` }
 })

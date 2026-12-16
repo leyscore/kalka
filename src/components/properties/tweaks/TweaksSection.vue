@@ -12,7 +12,14 @@ import {
 } from 'reka-ui'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-import { TWEAK_RANGES, type Color, type TweakKind } from '@kalka/scene-graph'
+import {
+  TWEAK_CONTROL_TYPES,
+  TWEAK_FONTS,
+  TWEAK_RANGES,
+  tweakSwatchColor,
+  type Color,
+  type TweakKind
+} from '@kalka/scene-graph'
 import { useSceneComputed } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
@@ -22,8 +29,11 @@ import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
+import TweakChoice from './TweakChoice.vue'
 import TweakPresets from './TweakPresets.vue'
 import TweakSlider from './TweakSlider.vue'
+import TweakSwatches from './TweakSwatches.vue'
+import TweakToggle from './TweakToggle.vue'
 import { useTweakLabels } from './useTweakLabels'
 
 /**
@@ -51,11 +61,27 @@ function create() {
   nothing.value = !store.createTweaks(artboardId, names.value)
 }
 
-/** The accent's main color, which its slider's track turns through. */
-const accentBase = computed<Color | undefined>(() => {
+/** The design's own main accent, which the swatches start from. */
+const accentAnchor = computed<Color | undefined>(() => {
+  const color = controls.value.find((control) => control.kind === 'color')
+  if (color?.anchor) return color.anchor
   const base = controls.value.find((control) => control.kind === 'accent')?.targets[0]?.base
   return typeof base === 'object' ? base : undefined
 })
+/** The accent as the swatches set it, which the accent slider's track turns through. */
+const accentBase = computed<Color | undefined>(() => {
+  const swatch = controls.value.find((control) => control.kind === 'color')?.value ?? 0
+  return tweakSwatchColor(swatch, accentAnchor.value) ?? accentAnchor.value
+})
+
+/** The font pairings, each named by its families and drawn in its headings' font. */
+const fontOptions = computed(() => [
+  { name: messages.value.tweakOriginal },
+  ...TWEAK_FONTS.map((font) => ({
+    name: font.headings === font.text ? font.headings : `${font.headings} + ${font.text}`,
+    font: font.headings
+  }))
+])
 
 // One drag is one undo step, and the canvas treats it as an interactive edit while it lasts.
 let gesture = 0
@@ -70,6 +96,12 @@ function commit() {
   endInteraction = undefined
 }
 onBeforeUnmount(commit)
+
+/** A pick is one step: one undo entry, no drag to wait for. */
+function pick(kind: TweakKind, value: number) {
+  commit()
+  store.setTweakValue(artboardId, kind, value)
+}
 
 function reset(kind: TweakKind) {
   commit()
@@ -139,18 +171,42 @@ const changed = computed(() =>
     </template>
 
     <div v-if="tweaks" class="flex flex-col gap-1 pt-1">
-      <TweakSlider
-        v-for="control in visible"
-        :key="control.kind"
-        :kind="control.kind"
-        :label="kinds[control.kind]"
-        :hint="messages.tweakResetHint"
-        :model-value="control.value"
-        :accent="control.kind === 'accent' ? accentBase : undefined"
-        @update:model-value="update(control.kind, $event)"
-        @commit="commit"
-        @reset="reset(control.kind)"
-      />
+      <template v-for="control in visible" :key="control.kind">
+        <TweakSwatches
+          v-if="TWEAK_CONTROL_TYPES[control.kind] === 'swatches'"
+          :label="kinds[control.kind]"
+          :original-label="messages.tweakOriginal"
+          :model-value="control.value"
+          :anchor="accentAnchor"
+          @update:model-value="pick(control.kind, $event)"
+        />
+        <TweakToggle
+          v-else-if="TWEAK_CONTROL_TYPES[control.kind] === 'toggle'"
+          :kind="control.kind"
+          :label="kinds[control.kind]"
+          :model-value="control.value"
+          @update:model-value="pick(control.kind, $event)"
+        />
+        <TweakChoice
+          v-else-if="TWEAK_CONTROL_TYPES[control.kind] === 'choice'"
+          :kind="control.kind"
+          :label="kinds[control.kind]"
+          :options="fontOptions"
+          :model-value="control.value"
+          @update:model-value="pick(control.kind, $event)"
+        />
+        <TweakSlider
+          v-else
+          :kind="control.kind"
+          :label="kinds[control.kind]"
+          :hint="messages.tweakResetHint"
+          :model-value="control.value"
+          :accent="control.kind === 'accent' ? accentBase : undefined"
+          @update:model-value="update(control.kind, $event)"
+          @commit="commit"
+          @reset="reset(control.kind)"
+        />
+      </template>
       <TweakPresets
         :presets="tweaks.presets"
         :active-id="activePreset"
