@@ -132,10 +132,18 @@ describe('waking during a gesture', () => {
     expect(wakesDuringGesture('pictured', 'visible', 16, true)).toBe(true)
   })
 
-  test('a pan never wakes one: artboards off screen wait for the view to rest', () => {
+  test('artboards off screen wait for the view to rest', () => {
     expect(wakesDuringGesture('pictured', 'near', 1)).toBe(false)
+    expect(wakesDuringGesture('far', 'near', null)).toBe(false)
+    expect(wakesDuringGesture('dormant', 'far', null)).toBe(false)
+  })
+
+  test('a pan that brings a blurry sleeping artboard on screen wakes it, a sharp one waits', () => {
     expect(wakesDuringGesture('far', 'visible', 1)).toBe(false)
-    expect(wakesDuringGesture('dormant', 'visible', 1)).toBe(false)
+    expect(wakesDuringGesture('far', 'visible', PICTURE_STRETCH + 0.1)).toBe(true)
+    expect(wakesDuringGesture('dormant', 'visible', 6)).toBe(true)
+    // Nothing but the fill of its placeholder to show.
+    expect(wakesDuringGesture('dormant', 'visible', null)).toBe(true)
   })
 
   test('a picture with a wider limit stands in at zooms where a snapshot would not', () => {

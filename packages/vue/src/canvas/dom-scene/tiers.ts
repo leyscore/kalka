@@ -47,19 +47,23 @@ export const PICTURE_STRETCH = 1.5
 /**
  * Whether an artboard wakes during a gesture rather than once the view rests: one pictured on
  * screen that a zoom in brought past where its picture stands in for it, or stretched its
- * snapshot past {@link PICTURE_STRETCH}. Waiting left a small bitmap blown up for the whole
- * zoom. A pan changes neither, so it never wakes one. One `drawn` from a display list is drawn
- * again from it while it stays pictured, so only a zoom past what its list stands in for wakes it.
+ * snapshot past {@link PICTURE_STRETCH}; or one asleep that a pan or zoom brings on screen
+ * showing a picture blown up past that, or no picture at all (`stretch` null). Waiting left a
+ * blurry bitmap for the whole gesture: a long scroll never rests. One `drawn` from a display list
+ * is drawn again from it while it stays pictured, so only a zoom past what its list stands in for
+ * wakes it. One asleep off screen, or on screen with a sharp enough picture, waits for the rest.
  */
 export function wakesDuringGesture(
   current: ArtboardTier,
   target: ArtboardTier,
-  stretch: number,
+  stretch: number | null,
   drawn = false
 ): boolean {
+  if (current === 'far' || current === 'dormant')
+    return target === 'visible' && (stretch === null || stretch > PICTURE_STRETCH)
   if (current !== 'pictured') return false
   if (target === 'visible') return true
-  return target === 'pictured' && !drawn && stretch > PICTURE_STRETCH
+  return target === 'pictured' && !drawn && (stretch ?? 1) > PICTURE_STRETCH
 }
 
 /** The screen the canvas shows: its pan and zoom, and its size in CSS pixels. */
