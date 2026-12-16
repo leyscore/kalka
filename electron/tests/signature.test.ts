@@ -1,24 +1,36 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isAdhocSignature } from '../src/handlers/signature'
+import { canSelfUpdateSignature } from '../src/handlers/signature'
 
-describe('isAdhocSignature', () => {
-  test('recognizes the ad-hoc signature of an unsigned build', () => {
+describe('canSelfUpdateSignature', () => {
+  test('refuses the ad-hoc signature of an unsigned build', () => {
     const output = [
       'Executable=/Applications/Kalka.app/Contents/MacOS/Kalka',
       'Identifier=design.kalka.app',
       'CodeDirectory v=20400 size=297 flags=0x2(adhoc) hashes=3+3 location=embedded',
-      'Signature=adhoc'
+      'Signature=adhoc',
+      'TeamIdentifier=not set'
     ].join('\n')
-    expect(isAdhocSignature(output)).toBe(true)
+    expect(canSelfUpdateSignature(output)).toBe(false)
   })
 
-  test('accepts a build signed with a certificate', () => {
+  test('refuses a self-signed build, which a Developer ID release cannot satisfy', () => {
     const output = [
       'Identifier=design.kalka.app',
-      'Authority=Developer ID Application: Example (TEAM123456)',
-      'Signature size=9000'
+      'CodeDirectory v=20500 size=297 flags=0x10000(runtime) hashes=3+3 location=embedded',
+      'Signature size=1650',
+      'TeamIdentifier=not set'
     ].join('\n')
-    expect(isAdhocSignature(output)).toBe(false)
+    expect(canSelfUpdateSignature(output)).toBe(false)
+  })
+
+  test('accepts a build signed with Developer ID', () => {
+    const output = [
+      'Identifier=design.kalka.app',
+      'CodeDirectory v=20500 size=297 flags=0x10000(runtime) hashes=3+3 location=embedded',
+      'Signature size=9000',
+      'TeamIdentifier=ABCDE12345'
+    ].join('\n')
+    expect(canSelfUpdateSignature(output)).toBe(true)
   })
 })
