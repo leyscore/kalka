@@ -325,11 +325,10 @@ export class ArtboardSlots {
     for (const slot of this.slots.values()) {
       let target = this.targetTier(slot)
       // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe.
-      // One with a display list is drawn again from it instead, without a document.
+      // One with a display list is drawn again from it instead, while the list stands in.
       const urgent =
         !view.resting &&
-        !slot.drawable &&
-        wakesDuringGesture(slot.tier, target, this.stretch(slot, view))
+        wakesDuringGesture(slot.tier, target, this.stretch(slot, view), !!slot.drawable)
       if (urgent) target = 'visible'
       targets.set(slot, { target, urgent })
     }
