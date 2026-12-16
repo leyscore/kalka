@@ -54,11 +54,21 @@ test('only an OpenAI connection can transcribe', () => {
 })
 
 const nothingHere = () =>
-  Promise.resolve({ system: { available: false, installed: false }, installed: null })
+  Promise.resolve({
+    system: { available: false, installed: false },
+    installed: null,
+    catalog: [],
+    download: null
+  })
 
 test('a model already on the computer comes before Kalka’s download: macOS’s own, then another app’s', async () => {
   const macOS = () =>
-    Promise.resolve({ system: { available: true, installed: false }, installed: null })
+    Promise.resolve({
+      system: { available: true, installed: false },
+      installed: null,
+      catalog: [],
+      download: null
+    })
   expect(await chooseDictationEngine('fr-FR', null, openai, true, macOS)).toEqual({
     kind: 'system',
     installed: false
@@ -66,7 +76,9 @@ test('a model already on the computer comes before Kalka’s download: macOS’s
   const macWhisper = () =>
     Promise.resolve({
       system: { available: false, installed: false },
-      installed: { app: 'MacWhisper', model: 'large-v3-turbo' }
+      installed: { app: 'MacWhisper', model: 'large-v3-turbo' },
+      catalog: [],
+      download: null
     })
   expect(await chooseDictationEngine('fr-FR', null, openai, true, macWhisper)).toEqual({
     kind: 'installed',
@@ -80,7 +92,12 @@ test('a model already on the computer comes before Kalka’s download: macOS’s
 
 test('the browser’s on-device model still comes before the computer’s', async () => {
   const macOS = () =>
-    Promise.resolve({ system: { available: true, installed: true }, installed: null })
+    Promise.resolve({
+      system: { available: true, installed: true },
+      installed: null,
+      catalog: [],
+      download: null
+    })
   expect(
     (await chooseDictationEngine('fr-FR', recognizer('available'), null, true, macOS))?.kind
   ).toBe('on-device')

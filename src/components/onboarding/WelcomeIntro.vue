@@ -19,8 +19,12 @@ const { ready } = defineProps<{
 const emit = defineEmits<{ reveal: []; done: [] }>()
 const styles = welcomeIntro()
 
-/** The film lasts 4.5 s; past this, it counts as over even if it stalled. */
-const FILM_MS = 4600
+/** The film as rendered lasts 4.5 s. */
+const FILM_SECONDS = 4.5
+/** Past the film's own length, once it plays, it counts as over even if it stalled. */
+const STALL_MS = 600
+/** If the film never starts, the welcome does not wait for it longer than this. */
+const NEVER_STARTED_MS = 8000
 /** The film's frame, and the middle of the mark's stem in it, where the dive goes through. */
 const FILM = { width: 1920, height: 1080, stemX: 814, stemY: 540 }
 /** Close enough that the white stem fills any window. */
@@ -33,7 +37,22 @@ function finish(): void {
   over.value = true
 }
 
-useTimeoutFn(finish, FILM_MS)
+/** The film's length as the video reports it, or its rendered length until it knows. */
+function filmLength(): number {
+  const seconds = video.value?.duration ?? Number.NaN
+  return (Number.isFinite(seconds) ? seconds : FILM_SECONDS) * 1000
+}
+
+// The film plays to its end before the welcome shows: the clock starts when it does, not when
+// the page mounts, since loading it can take a moment.
+const stalled = useTimeoutFn(finish, () => filmLength() + STALL_MS, {
+  immediate: false
+})
+const neverStarted = useTimeoutFn(finish, NEVER_STARTED_MS)
+function started(): void {
+  neverStarted.stop()
+  stalled.start()
+}
 useEventListener(window, 'keydown', finish)
 
 /** Where the stem sits on screen, with the film covering the window as `object-cover` lays it. */
@@ -97,6 +116,7 @@ onMounted(play)
       playsinline
       preload="auto"
       aria-hidden="true"
+      @playing="started"
       @ended="finish"
       @error="finish"
     />

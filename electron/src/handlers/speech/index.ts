@@ -5,11 +5,20 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { app } from 'electron'
+import { app, net } from 'electron'
 import * as v from 'valibot'
 
 import { registerAll } from '../../ipc'
-import { bestInstalledModel } from './installed'
+import { CATALOG, CATALOG_IDS, catalogFor, type CatalogModelID } from './catalog'
+import { cancelDownload, downloadState, startDownload, type DownloadState } from './download'
+import {
+  installedModels,
+  isParakeet,
+  modelFolders,
+  speaksLanguage,
+  type InstalledModel
+} from './installed'
+import { parakeetText } from './output'
 import { pcmWav } from './wav'
 
 /**
@@ -33,14 +42,38 @@ const Transcription = v.object({
 export interface SpeechStatus {
   /** macOS's own model: whether it knows the language, and whether it is downloaded. */
   system: v.InferOutput<typeof SystemStatus>
-  /** The best model another app left on this computer, named for the person. */
+  /** The best model on this computer, Kalka's own or another app's, named for the person. */
   installed: { app: string; model: string } | null
+  /** The models Kalka offers to download for the language, the recommended one first. */
+  catalog: CatalogModelID[]
+  /** The download under way or just ended, if any. */
+  download: DownloadState | null
+}
+
+/** Where Kalka keeps the models it downloads; read first, like another app's folder. */
+const OWN_APP = 'Kalka'
+function ownModels(): string {
+  return join(app.getPath('userData'), 'speech-models')
+}
+
+/** The best model for `language` that a bundled tool can run. */
+async function bestModel(language: string): Promise<InstalledModel | null> {
+  const models = await installedModels([{ app: OWN_APP, path: ownModels() }, ...modelFolders()])
+  return (
+    models.find(
+      (model) =>
+        speaksLanguage(model.name, language) &&
+        nativeHelper(isParakeet(model.name) ? 'parakeet-cli' : 'whisper-cli') !== null
+    ) ?? null
+  )
 }
 
 const NO_SYSTEM = { available: false, installed: false }
 
 /** A helper the build puts in the app's resources (`scripts/build-speech.ts`). */
-export function nativeHelper(name: 'kalka-speech' | 'whisper-cli'): string | null {
+export function nativeHelper(
+  name: 'kalka-speech' | 'whisper-cli' | 'parakeet-cli'
+): string | null {
   const file = process.platform === 'win32' ? `${name}.exe` : name
   const path = app.isPackaged
     ? join(process.resourcesPath, 'native', file)
@@ -91,12 +124,27 @@ export function speechHandlers() {
   return {
     /** What this computer already has for `language`. */
     async status(_context: unknown, language: unknown): Promise<SpeechStatus> {
-      if (!v.is(LOCALE, language)) return { system: NO_SYSTEM, installed: null }
-      const [system, model] = await Promise.all([
-        systemStatus(language),
-        nativeHelper('whisper-cli') ? bestInstalledModel(language) : Promise.resolve(null)
-      ])
-      return { system, installed: model && { app: model.app, model: model.name } }
+      if (!v.is(LOCALE, language))
+        return { system: NO_SYSTEM, installed: null, catalog: [], download: downloadState() }
+      const [system, model] = await Promise.all([systemStatus(language), bestModel(language)])
+      // A model is offered only when the tool that runs it ships with this build.
+      const catalog = catalogFor(language).filter((id) =>
+        nativeHelper(CATALOG[id].engine === 'parakeet' ? 'parakeet-cli' : 'whisper-cli')
+      )
+      return {
+        system,
+        installed: model && { app: model.app, model: model.name },
+        catalog,
+        download: downloadState()
+      }
+    },
+    /** Downloads one of the offered models in the background; `status` reports its progress. */
+    download(_context: unknown, id: unknown): DownloadState {
+      const model = v.parse(v.picklist(CATALOG_IDS), id)
+      return startDownload(model, ownModels(), (url, init) => net.fetch(url, init))
+    },
+    cancelDownload(): void {
+      cancelDownload()
     },
     /** Asks macOS to download its model for the language, ahead of the first dictation. */
     async prepare(_context: unknown, language: unknown): Promise<boolean> {
@@ -116,8 +164,18 @@ export function speechHandlers() {
           run(nativeHelper('kalka-speech'), ['transcribe', language, file], TRANSCRIBE_TIMEOUT_MS)
         )
       }
-      const model = await bestInstalledModel(language)
+      const model = await bestModel(language)
       if (!model) throw new Error('No installed model')
+      if (isParakeet(model.name)) {
+        // Parakeet finds the language itself; it prints timestamps before each line it hears.
+        return withRecording(samples, (file) =>
+          run(
+            nativeHelper('parakeet-cli'),
+            ['-m', model.path, '-f', file],
+            TRANSCRIBE_TIMEOUT_MS
+          ).then(parakeetText)
+        )
+      }
       return withRecording(samples, (file) =>
         run(
           nativeHelper('whisper-cli'),

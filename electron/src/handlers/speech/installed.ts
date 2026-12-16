@@ -2,6 +2,8 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { parakeetSpeaks } from './catalog'
+
 /**
  * Whisper models other dictation apps already downloaded, in whisper.cpp's format
  * (`ggml-<model>.bin`), which Kalka's bundled whisper.cpp runs as they are. Reusing one spares
@@ -67,9 +69,15 @@ export function modelFolders(
   ]
 }
 
+/** Parakeet models run with `parakeet-cli`; every other model here is Whisper's. */
+export function isParakeet(name: string): boolean {
+  return name.includes('parakeet')
+}
+
 /** How well a Whisper model transcribes, from its name: larger and newer is better. */
 export function modelRank(name: string): number {
   const ranks: [RegExp, number][] = [
+    [/parakeet/u, 7],
     [/large-v3-turbo|turbo/u, 6],
     [/large-v3/u, 5],
     [/large/u, 4],
@@ -83,6 +91,7 @@ export function modelRank(name: string): number {
 
 /** Whether a model understands `language`: the `.en` models know English only. */
 export function speaksLanguage(name: string, language: string): boolean {
+  if (isParakeet(name)) return parakeetSpeaks(language)
   return !/\.en(?:[-_.]|$)/u.test(name) || language.toLowerCase().startsWith('en')
 }
 

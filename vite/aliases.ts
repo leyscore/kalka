@@ -34,6 +34,8 @@ export function createKalkaAliases(rootDir: string) {
     { find: /^fs$/, replacement: emptyNodeModule },
     { find: /^path$/, replacement: emptyNodeModule },
     { find: '#onnx-wasm', replacement: onnxRuntimeDist(rootDir) },
+    // Learn the basics, the demo document, which the welcome draws on its canvas.
+    { find: '#demo-document', replacement: resolve(rootDir, 'assets/demo/learn-the-basics') },
     { find: '@', replacement: resolve(rootDir, 'src') },
     { find: '#vue', replacement: resolve(rootDir, 'packages/vue/src') },
     { find: '#core', replacement: resolve(rootDir, 'packages/core/src') },
