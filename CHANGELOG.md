@@ -14,6 +14,7 @@
 
 ### Changed
 
+- An agent's page shows as a still dashed outline beside the designs until its first layer lands, with no animated placeholder bars, cursor or "next section" outline under the page while it builds, fills or checks it.
 - Notifications arrive one at a time at the top center of the canvas, above the font notices, then wait in a bell left of Share. The bell shows how many are unread and lists them newest first, with the offers still open, such as Make design system, as buttons. An offer has a heading, a filled button for its main action and a close button, and stays fifteen seconds while not hovered.
 - Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
 ### Added
