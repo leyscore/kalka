@@ -9,10 +9,37 @@
 ### Changed
 
 - Settings no longer offer Progressive rendering, the View menu no longer has Profiler, and the `?renderer=skia`, `tiled` and `retained` addresses open the DOM canvas: all three only applied to the CanvasKit canvas, which is gone.
+### Added
+
+- Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
+
+### Changed
+
+- A draft's recovery snapshot waits longer in a large document: the next one comes after twenty times what the last took to build, a minute for a hundred thousand layers, instead of every ten seconds while edits keep coming. A document that builds in under half a second is snapshot as often as before.
+- Agent edits fade in without blur. Even for deeply nested layers, the animation lasts under half a second including up to 100 ms of queueing.
 
 ### Fixed
 
+- Quitting or reloading during the welcome no longer offers to recover the welcome document on the next launch.
+- HTML written onto a page as several sibling elements, such as a nav and sections, becomes one Page frame laid out like the page's body, with its `body` styles, instead of a stack of overlapping layers.
+- The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.
+- Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+
+### Performance
+
+- The editor waits until it displays Markdown to load the parser and code highlighter.
+- The local MCP server loads the tool catalog when a client connects or Settings requests it.
+- Reading a selection, searching for layers and writing HTML no longer start the raster engine just to run the tool.
+- The canvas limits the images it keeps between draws and releases idle preview workers after a minute.
+- An opened `.fig` file stops holding its reader in memory once every page is loaded or the document is edited: a 20 MB file now keeps 24 MB in the background instead of 155 MB.
+- Zooming out over a document of photos no longer copies each embedded image again for every artboard pictured: on a 20 MB `.fig`, the page allocates about 1 GB during the zoom instead of 5 GB, and its memory peaks at 1.5 GB instead of 2.6 GB (Mac mini M4).
+- In the desktop app, the hidden windows that read an artboard's layout no longer paint it: during a zoom out over a 20 MB `.fig`, the graphics process peaks at about 350 MB instead of 1.7 GB, and the whole app at 3 GB instead of 4.1 GB (Mac mini M4).
+- An agent's or MCP client's edit costs what it writes, not the size of the page: `write_html` of a 1,333-layer screen into a document of 100,000 layers takes 0.2 s instead of 1.5 s, and building 77 such screens takes 25 s instead of 100 s (Mac mini M4). Undo records only the artboards an edit touches, the layers panel lists only those again, fonts are checked for what was written, and HTML becomes layers without the copies it made on the way.
+- Agents design a page in a few large steps: they write it in one or two calls, ask only what the request leaves open, and check it once it is written instead of after each section, so a page takes far fewer round trips.
+- The desktop app is smaller: it ships only the Chromium languages Kalka is translated into, only the code grammars the chat highlights, and on the Mac no longer carries the software GPU fallback.
+- The desktop app keeps the code it compiled, so launches after the first parse less.
+- In the desktop app, typing in a text layer no longer captures the artboard's preview again at every key: it is taken once the edit ends. Typing in an artboard of 1,500 layers drops no frames instead of one in thirteen, and lays out only the text being typed (Mac mini M4).
 
 ## 0.2.0-rc.4 — 2026-12-11
 

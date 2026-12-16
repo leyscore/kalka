@@ -20,7 +20,7 @@ import { confirmCoreTool, decideUnsaved, type DecisionSession } from '#mcp/tool/
 import { withFileOutputHint, withoutOutputPath, writesFiles } from '#mcp/tool/file-output'
 import { clientCan, type ClientRequestKind } from '#mcp/tool/interaction/client'
 import { createToolDescriptors, getMCPToolDefinitions } from '#mcp/tool/manifest'
-import type { ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
+import type { MCPAgentSession, ToolDescriptor, ToolPolicy } from '#mcp/tool/metadata'
 import {
   NAME_LAYERS_DESCRIPTION,
   NAME_LAYERS_TOOL,
@@ -85,17 +85,7 @@ function withTarget<T extends object>(body: T, res: RPCResponse): T & { target?:
   return res.target ? { ...body, target: res.target } : body
 }
 
-/** Who sends a session's tool calls: any MCP client, or an ACP or Pi harness chat in the app. */
-export const MCP_AGENT_KINDS = ['mcp', 'acp', 'harness'] as const
-export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
-
-/** The session tool calls come from, so the app can show the client as an agent at work. */
-export interface MCPAgentSession {
-  id: string
-  kind: MCPAgentKind
-  /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */
-  remote?: boolean
-}
+export { MCP_AGENT_KINDS, type MCPAgentKind, type MCPAgentSession } from '#mcp/tool/metadata'
 
 /**
  * Tools a remote agent is not offered. `use_figma` runs any Plugin API script, which agent

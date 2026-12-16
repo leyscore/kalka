@@ -9,7 +9,11 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { finishRenderPlacement, resolveRenderPlacement } from '#core/design-jsx/placement'
+import {
+  finishRenderPlacement,
+  HTML_PAGE_WIDTH,
+  resolveRenderPlacement
+} from '#core/design-jsx/placement'
 import {
   cssClassFromDeclarations,
   documentClassSheet,
@@ -22,7 +26,10 @@ import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html
 import { insertIndexInput, toolNumber } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
 
-/** Recreates an imported subtree in the document, under `parentId`. */
+/**
+ * Recreates an imported subtree in the document, under `parentId`. The imported graph is dropped
+ * once written, so its values move to the document as they are, without a copy.
+ */
 function copySubtree(
   from: SceneGraph,
   node: SceneNode,
@@ -30,7 +37,7 @@ function copySubtree(
   parentId: string
 ): SceneNode {
   const { id: _id, childIds, parentId: _parentId, ...props } = node
-  const created = to.createNode(node.type, parentId, { ...structuredClone(props), childIds: [] })
+  const created = to.createNode(node.type, parentId, { ...props, childIds: [] })
   for (const childId of childIds) {
     const child = from.getNode(childId)
     if (child) copySubtree(from, child, to, created.id)
@@ -41,6 +48,22 @@ function copySubtree(
 /** The text of the `<style>` elements of written HTML. */
 function styleSheets(html: string): string {
   return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
+}
+
+/** The declarations of the `html` and `body` rules of written HTML's style sheets. */
+function bodyDeclarations(html: string): string {
+  const rules = styleSheets(html).matchAll(
+    /(?:^|[}\s])((?:html|body)(?:\s*,\s*(?:html|body))*)\s*\{([^}]*)\}/g
+  )
+  return [...rules].map((rule) => rule[2].trim().replace(/;?$/, ';').replaceAll('"', "'")).join('')
+}
+
+/**
+ * Several elements written onto a page follow one another, as in a browser's body and in the
+ * preview drawn while they stream, so they become one frame laid out like that body.
+ */
+function asOnePage(html: string): string {
+  return `<div style="width:${HTML_PAGE_WIDTH}px;${bodyDeclarations(html)}">${html}</div>`
 }
 
 /**
@@ -76,7 +99,8 @@ async function registerClasses(
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
-    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Write one visual group per call, such as one section of a page into its parent, so the user watches the design build.',
+    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Write as much as you can per call, a whole page or screen with its <style> when you can: every call is a round trip the user waits for, and the canvas shows the layers as they land.',
+  requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'document' },
   input: v.strictObject({
     html: v.pipe(
@@ -103,17 +127,26 @@ export const writeHTML = defineTool({
     const html = resolveHTMLImageReferences(figma.graph, placeholders.html)
     // Classes written earlier style this HTML as they will on the canvas; its own rules win.
     const classSheet = await documentClassSheet(figma.graph)
-    const imported = await htmlToSceneGraph(
-      classSheet ? `<style>${classSheet}</style>${html}` : html,
-      { pageName: 'HTML' }
-    )
-    const roots = imported.getPages().flatMap((page) => imported.getChildren(page.id))
-    if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
+    const importHTML = async (source: string) => {
+      const imported = await htmlToSceneGraph(
+        classSheet ? `<style>${classSheet}</style>${source}` : source,
+        { pageName: 'HTML' }
+      )
+      return {
+        imported,
+        roots: imported.getPages().flatMap((page) => imported.getChildren(page.id))
+      }
+    }
+    let { imported, roots } = await importHTML(html)
+    if (roots.length === 0) return { error: 'The HTML has no visible elements' }
+    const wrapped = placement.parentId === placement.pageId && roots.length > 1
+    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(html)))
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
+      if (wrapped) graph.updateNode(created.id, { name: 'Page' })
       if (index === 0 && (placement.x !== undefined || placement.y !== undefined)) {
         graph.updateNode(created.id, { x: placement.x ?? created.x, y: placement.y ?? created.y })
       }

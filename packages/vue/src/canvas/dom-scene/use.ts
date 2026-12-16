@@ -157,12 +157,7 @@ export function useDomScene(
       thumbnails: options.thumbnails
     })
     const p = projector
-    tiers = new ArtboardTierWork(
-      p,
-      () => editor.graph,
-      redraw,
-      () => editor.state.transforming
-    )
+    tiers = new ArtboardTierWork(p, () => editor.graph, redraw, editor.state)
     tiers.observe(element)
     const canvasTokens = new CanvasTokens(
       () => editor.graph,

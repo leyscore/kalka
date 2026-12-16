@@ -7,6 +7,7 @@ import type { DiscoveryInfo } from '@kalka/mcp/discovery'
 import { parseToolDescriptor, serializeDisabledTools, type ToolDescriptor } from '@kalka/mcp/tools'
 import { randomHex } from '@kalka/scene-graph/random'
 
+import { disabledForRuntime } from '@/app/automation/tool-access/runtime'
 import { APP_VERSION } from '@/app/runtime/version'
 import { decodeTauriStderr } from '@/app/shell/ui'
 import { resolvePlatformCommand } from '@/app/tauri/command'
@@ -289,11 +290,13 @@ function parseAutomationHealth(value: unknown): AutomationHealth | null {
 }
 
 export async function readAutomationHealth(
-  authToken: string | null = runtimeAutomationAuthToken
+  authToken: string | null = runtimeAutomationAuthToken,
+  includeTools = false
 ): Promise<AutomationHealth | null> {
   try {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : undefined
-    const res = await fetch(`${DEV_AUTOMATION_HTTP_URL}/health`, {
+    const path = includeTools ? '/health' : '/health?tools=0'
+    const res = await fetch(`${DEV_AUTOMATION_HTTP_URL}${path}`, {
       headers,
       signal: AbortSignal.timeout(1000)
     })
@@ -486,7 +489,7 @@ async function startMCPIfNeeded(timing: MCPStartupTiming): Promise<AutomationSer
       KALKA_MCP_TCP: '1',
       KALKA_MCP_ROOT: mcpRoot,
       KALKA_MCP_APP_TIMEOUT_MS: String(MCP_APP_ATTACH_TIMEOUT_MS),
-      KALKA_MCP_DISABLED_TOOLS: serializeDisabledTools(disabledMCPTools.value),
+      KALKA_MCP_DISABLED_TOOLS: serializeDisabledTools(disabledForRuntime(disabledMCPTools.value)),
       KALKA_MCP_SCOPE: mcpScope()
     }
   })

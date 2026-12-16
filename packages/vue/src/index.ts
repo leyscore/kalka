@@ -245,6 +245,7 @@ export type {
 } from '#vue/primitives/GradientEditor'
 export {
   buildLayerTreeModel,
+  createLayerTreeIndex,
   indexLayerNodes,
   layerSelectionForTarget,
   LayerTreeItem,

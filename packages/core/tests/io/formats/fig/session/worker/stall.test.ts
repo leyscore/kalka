@@ -9,17 +9,19 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-function workerClient() {
+function workerClient(stopWorker?: () => void) {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
   let request: FigSessionPopulateRequest | undefined
   let terminated = false
+  const posted: string[] = []
   const port = {
     onmessage: null as ((event: MessageEvent<FigSessionResponse>) => void) | null,
     start: () => undefined,
     close: () => undefined,
-    postMessage(message: FigSessionPopulateRequest) {
-      request = message
+    postMessage(message: FigSessionPopulateRequest | { type: 'retire' }) {
+      posted.push(message.type)
+      if (message.type === 'populate') request = message
     }
   }
   const worker = {
@@ -30,14 +32,14 @@ function workerClient() {
     onerror: null,
     onmessage: null
   }
-  const client = createPopulationWorkerClient(graph, worker, port)
+  const client = createPopulationWorkerClient(graph, worker, port, stopWorker)
   const send = (data: FigSessionResponse) =>
     port.onmessage?.(new MessageEvent<FigSessionResponse>('message', { data }))
   const sent = () => {
     if (!request) throw new Error('Missing request')
     return request
   }
-  return { client, graph, page, send, sent, terminated: () => terminated }
+  return { client, graph, page, posted, send, sent, terminated: () => terminated }
 }
 
 /**
@@ -90,4 +92,25 @@ test('an edit during a page load that keeps reporting progress ends the wait at 
   send({ type: 'population-progress', requestId: sent().requestId })
   expect(await pending).toBeNull()
   client.terminate()
+})
+
+/**
+ * After an edit pages load on the main thread, so the reader the worker keeps for them, most of
+ * its memory, goes at once: a worker that also writes the archive only drops the reader.
+ */
+test('an edit lets the worker drop its reader', async () => {
+  const owned = workerClient()
+  owned.graph.createNode('RECTANGLE', owned.page.id)
+  expect(owned.terminated()).toBe(true)
+  expect(await owned.client.populate(owned.page.id)).toBeNull()
+
+  let stopped = false
+  const shared = workerClient(() => {
+    stopped = true
+  })
+  shared.graph.createNode('RECTANGLE', shared.page.id)
+  shared.graph.createNode('RECTANGLE', shared.page.id)
+  expect(shared.posted).toEqual(['retire'])
+  expect(stopped).toBe(false)
+  expect(shared.terminated()).toBe(false)
 })

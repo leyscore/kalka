@@ -35,10 +35,10 @@ async function draw(
   const width = Math.max(1, Math.round(list.width * request.scale))
   const height = Math.max(1, Math.round(list.height * request.scale))
   if (width * height > DISPLAY_RENDER_MAX_PIXELS) return { bitmap: null, missing: ['size'] }
-  await loadImages(list, resources)
   const surface = ck.MakeSurface(width, height)
   if (!surface) return { bitmap: null, missing: ['surface'] }
   try {
+    await loadImages(list, resources)
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
     canvas.scale(request.scale, request.scale)
@@ -47,20 +47,39 @@ async function draw(
       textDilation: request.textDilation
     })
     if (missing.length > 0) return { bitmap: null, missing }
-    const image = surface.makeImageSnapshot()
-    const pixels = image.readPixels(0, 0, {
-      width,
-      height,
-      colorType: ck.ColorType.RGBA_8888,
-      alphaType: ck.AlphaType.Unpremul,
-      colorSpace: ck.ColorSpace.SRGB
-    })
-    image.delete()
-    if (!(pixels instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
-    const data = new ImageData(new Uint8ClampedArray(pixels), width, height)
-    return { bitmap: await createImageBitmap(data), missing: [] }
+    // The pixels are read straight into CanvasKit's memory and handed to the bitmap from there:
+    // read into a new buffer, each picture left megabytes of garbage in the worker, which held
+    // hundreds of megabytes while pictures were drawn.
+    const pixels = ck.Malloc(Uint8Array, width * height * 4)
+    try {
+      const read = canvas.readPixels(
+        0,
+        0,
+        {
+          width,
+          height,
+          colorType: ck.ColorType.RGBA_8888,
+          alphaType: ck.AlphaType.Unpremul,
+          colorSpace: ck.ColorSpace.SRGB
+        },
+        pixels,
+        width * 4
+      )
+      if (!(read instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
+      // CanvasKit's memory is an ordinary buffer: a view of it is handed over without a copy.
+      const rgba =
+        read.buffer instanceof ArrayBuffer
+          ? new Uint8ClampedArray(read.buffer, read.byteOffset, read.byteLength)
+          : new Uint8ClampedArray(read)
+      const data = new ImageData(rgba, width, height)
+      return { bitmap: await createImageBitmap(data), missing: [] }
+    } finally {
+      ck.Free(pixels)
+    }
   } finally {
     surface.delete()
+    // Inlined fallback images have no entry in the page's cache. The list owns their bytes.
+    for (const source of list.images) if (source.startsWith('data:')) resources.forgetImage(source)
   }
 }
 
@@ -82,6 +101,12 @@ async function handle(request: DisplayRenderRequest): Promise<void> {
       break
     case 'image':
       if (kit) (await kit).resources.addImage(request.source, request.bytes)
+      break
+    case 'forgetImages':
+      if (kit) {
+        const { resources } = await kit
+        for (const source of request.sources) resources.forgetImage(source)
+      }
       break
     case 'list':
       lists.set(request.key, request.list)

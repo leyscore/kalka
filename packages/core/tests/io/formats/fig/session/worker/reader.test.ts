@@ -92,6 +92,18 @@ test.each(['first-page', 'none'] as const)(
       expect(result.type).toBe('population-result')
       if (result.type === 'population-result')
         expect(result.delta.created.some(([, node]) => node.text === 'Second')).toBe(true)
+      if (populate === 'first-page') {
+        // Every page is loaded now, so the worker let go of its reader.
+        channel.port1.postMessage({
+          type: 'populate',
+          requestId: 'after-all',
+          baseRevision: 0,
+          pageId: page.id
+        })
+        const retired = await next('population-error')
+        if (retired.type !== 'population-error') throw new Error('Missing population error')
+        expect(retired.error).toContain('no retained reader')
+      }
       channel.port1.postMessage({ type: 'dispose' })
       await next('disposed')
     } finally {

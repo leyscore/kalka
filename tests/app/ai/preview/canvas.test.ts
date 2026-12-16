@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createCanvasJSXPreview, previewFocus } from '@/app/ai/preview/canvas'
+import { createCanvasPreview, previewFocus } from '@/app/ai/preview/canvas'
 import { createEditorStore } from '@/app/editor/session'
 import { scenePreviews } from '@/app/presence/canvas-scene'
 import { MAX_OUTLINE } from '@/app/presence/schema'
@@ -61,7 +61,7 @@ describe('streamed JSX on the DOM scene', () => {
     stores.push(store)
     const pageId = store.state.currentPageId
     const focused: unknown[] = []
-    const preview = createCanvasJSXPreview(store, () => pageId, {
+    const preview = createCanvasPreview(store, () => pageId, {
       activeTabOnly: false,
       onFocus: (focus) => focused.push(focus)
     })

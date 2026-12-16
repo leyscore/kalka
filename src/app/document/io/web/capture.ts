@@ -7,7 +7,7 @@ import { isTauri } from '@/app/tauri/env'
 // at a desktop width, runs it, and copies its body with the styles it computed, as Kalka Snapshot
 // copies a page (`extension/src/page/main.ts`). The desktop app does it in a hidden window of its
 // own (`electron/src/handlers/web-capture.ts`), the web app through its origin's page capture
-// (`vite/page-capture.ts`). Where neither can, the page opens from its server's HTML instead
+// (`vite/web-capture.ts`). Where neither can, the page opens from its server's HTML instead
 // (`inlineWebPage`).
 
 /** The web app's page capture, on its own origin. */

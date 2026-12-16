@@ -5,11 +5,11 @@ import {
   ARTBOARD_CSP,
   ARTBOARD_CSS,
   artboardAttributes,
+  artboardMarkup,
   sceneNodeToDesignDocument
 } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { buildNode, patchAttributes } from './build'
 import { artboardOrigin, type ArtboardFontFace } from './frame'
 
 /** A standalone page that draws some layers exactly as their artboards do, for a raster export. */
@@ -29,15 +29,15 @@ export function fontFaceCSS(face: ArtboardFontFace): string {
 
 /**
  * Lays `nodeIds` out on one page sized to what they draw, shadows and strokes included, each at
- * its place relative to the others. Layers are built by the same projection and DOM builder as
- * the canvas, fonts and images are inlined, and the artboard CSP keeps the page off the network.
+ * its place relative to the others. Layers are projected as the canvas projects them and written
+ * as the HTML it builds as DOM, without a document of their own that would wait for the garbage
+ * collector; fonts and images are inlined, and the artboard CSP keeps the page off the network.
  * Only fonts the layers name are embedded.
  */
 export function rasterDocument(
   graph: SceneGraph,
   nodeIds: readonly string[],
   fonts: readonly ArtboardFontFace[],
-  ownerDocument: Document = document,
   /** Device pixels to a CSS pixel the page is captured at; hairline strokes draw for it. */
   scale?: number
 ): RasterDocument | null {
@@ -46,7 +46,7 @@ export function rasterDocument(
   const width = Math.max(1, Math.ceil(bounds.maxX - bounds.minX))
   const height = Math.max(1, Math.ceil(bounds.maxY - bounds.minY))
 
-  const doc = ownerDocument.implementation.createHTMLDocument('')
+  let body = ''
   for (const id of nodeIds) {
     const node = graph.getNode(id)
     const projected = sceneNodeToDesignDocument(graph, id, {
@@ -57,26 +57,16 @@ export function rasterDocument(
       hairlineScale: scale
     }).children.at(0)
     if (!node || projected?.type !== 'element') continue
-    const built = buildNode(doc, projected)
-    if (!(built instanceof Element)) continue
     // As in its artboard: a layer that hugs its content keeps its own width.
     const attrs = artboardAttributes(node, projected)
     const style = attrs.get('style') ?? ''
     // A nested layer is placed by its parent; here its box below places it instead.
     attrs.set('style', `${style}position:relative;left:0;top:0;right:auto;bottom:auto;margin:0;`)
-    patchAttributes(built, attrs)
     // The box its artboard iframe would be, placed relative to the export's bounds.
     const position = artboardOrigin(graph, node)
-    const box = doc.createElement('div')
-    box.setAttribute(
-      'style',
-      `position:absolute;left:${position.x - bounds.minX}px;top:${position.y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px`
-    )
-    box.append(built)
-    doc.body.append(box)
+    body += `<div style="position:absolute;left:${position.x - bounds.minX}px;top:${position.y - bounds.minY}px;width:${Math.max(1, node.width)}px;height:${Math.max(1, node.height)}px">${artboardMarkup(node, projected, attrs)}</div>`
   }
 
-  const body = doc.body.innerHTML
   const usedFonts = fonts.filter((face) => body.includes(face.family))
   const css = ARTBOARD_CSS + usedFonts.map(fontFaceCSS).join('')
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}"><style>${css}</style></head><body style="position:relative;width:${width}px;height:${height}px">${body}</body></html>`

@@ -44,7 +44,9 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
-      stream: true
+      stream: true,
+      // V8 keeps the code it compiled from the app's scripts, so a second launch skips most parsing.
+      codeCache: true
     }
   }
 ])
@@ -150,6 +152,8 @@ function createWindow(label: string): BrowserWindow {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: false,
+      // Cache every script on first run, not only those V8 judged hot after a few runs.
+      v8CacheOptions: 'bypassHeatCheck',
       // Agents edit through the MCP server while the window is hidden or behind others; throttled
       // timers there would stall their tool calls past the server's timeout.
       backgroundThrottling: false
