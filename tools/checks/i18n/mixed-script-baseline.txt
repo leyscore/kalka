@@ -268,6 +268,11 @@ ja:panels.xAxis
 ja:panels.yAxis
 ja:prototype.animationCustom
 ja:prototype.conditionPlaceholder
+ja:prototype.dataHint
+ja:prototype.dataPaste
+ja:prototype.dataToken
+ja:prototype.dataURL
+ja:prototype.dataUnreadable
 ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
 ja:rendering.documentPageColorDescription
@@ -625,6 +630,11 @@ zh-cn:panels.xAxis
 zh-cn:panels.yAxis
 zh-cn:prototype.animationCustom
 zh-cn:prototype.conditionPlaceholder
+zh-cn:prototype.dataHint
+zh-cn:prototype.dataPaste
+zh-cn:prototype.dataToken
+zh-cn:prototype.dataURL
+zh-cn:prototype.dataUnreadable
 zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription
 zh-cn:rendering.documentPageColorDescription

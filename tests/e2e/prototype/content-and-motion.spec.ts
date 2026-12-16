@@ -115,3 +115,43 @@ test('the preview shows the prototype as a new user, without changing the file',
   await expect(presented).not.toContainText('John Doe')
   expect(await nodeText(page, cards[0]?.author ?? '')).toBe('John Doe')
 })
+
+test('the canvas menu fills a list with pasted data, a row per card, adding the cards it lacks', async () => {
+  const { page } = editor
+  const { list, cards } = await createList(page)
+
+  const box = await editor.canvas.canvas.boundingBox()
+  if (!box) throw new Error('canvas bounds')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-fill-examples').click()
+  await page.getByTestId('context-fill-data').click()
+
+  await page
+    .getByTestId('data-fill-source')
+    .fill('seller,price\nAda Byron,19\nLin Chen,25.5\nSam Roe,80\nMia Park,12')
+  await expect(page.getByTestId('data-fill-summary')).toHaveText('4 rows, 2 columns')
+  await page.getByTestId('data-fill-apply').click()
+
+  await expect.poll(() => nodeText(page, cards[0]?.author ?? '')).toBe('Ada Byron')
+  const texts = await page.evaluate((id) => {
+    const graph = window.kalka?.getStore?.().graph
+    return graph?.getChildren(id).map((card) => graph.getChildren(card.id).map((node) => node.text))
+  }, list)
+  expect(texts).toEqual([
+    ['Ada Byron', '$19.00', 'Buy'],
+    ['Lin Chen', '$25.50', 'Buy'],
+    ['Sam Roe', '$80.00', 'Buy'],
+    ['Mia Park', '$12.00', 'Buy']
+  ])
+
+  // The notification's Undo takes the whole fill back, the cards it added included.
+  await page
+    .locator('[data-slot="toast"]')
+    .filter({ hasText: 'with your data' })
+    .getByRole('button', { name: 'Undo' })
+    .click()
+  await expect.poll(() => nodeText(page, cards[0]?.author ?? '')).toBe('John Doe')
+  expect(
+    await page.evaluate((id) => window.kalka?.getStore?.().graph.getChildren(id).length, list)
+  ).toBe(3)
+})

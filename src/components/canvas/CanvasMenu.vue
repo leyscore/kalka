@@ -33,6 +33,7 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
+import { openDataFillDialog } from '@/app/editor/sample-data/data'
 import { fillSelectionFromBrief, fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
@@ -241,6 +242,14 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
               @select="fillSelectionWithExamples(store, 'empty')"
             >
               <span>{{ prototypeMessages.fillEmpty }}</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator :class="cls.sep" />
+            <ContextMenuItem
+              data-test-id="context-fill-data"
+              :class="cls.item"
+              @select="openDataFillDialog(store)"
+            >
+              <span>{{ prototypeMessages.fillWithData }}</span>
             </ContextMenuItem>
             <template v-if="!aiHidden">
               <ContextMenuSeparator :class="cls.sep" />

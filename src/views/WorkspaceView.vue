@@ -65,6 +65,7 @@ import { tabsInTopBar } from '@/app/tabs/placement'
 import { isTauri } from '@/app/tauri/env'
 import { teamPageFromPath } from '@/app/team/route'
 import AboutDialog from '@/components/about/AboutDialog.vue'
+import DataFillDialog from '@/components/canvas/DataFillDialog.vue'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import KeyboardShortcutsDialog from '@/components/keyboard-shortcuts/KeyboardShortcutsDialog.vue'
@@ -439,6 +440,7 @@ onUnmounted(() => {
     <OffsetPathDialog />
     <SimplifyVectorDialog />
     <TextLinkDialog />
+    <DataFillDialog />
     <CommandPalette />
     <KeyboardShortcutsDialog />
     <AboutDialog v-if="!IS_TAURI" />

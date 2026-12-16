@@ -20,7 +20,6 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { animateOnCanvas } from '@/app/presence/canvas-scene'
 import { animationsEnabled } from '@/app/shell/motion'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import { animationSection } from '@/theme/prototype/animation'
 
@@ -132,16 +131,6 @@ const durationRange = computed(() =>
 
 <template>
   <PanelSection :label="m.layerAnimation" :empty="!shown" data-test-id="prototype-animation">
-    <template #actions>
-      <IconButton
-        v-if="shown"
-        :label="m.removeAnimation"
-        data-test-id="prototype-animation-remove"
-        @click="apply(null, 'Remove animation')"
-      >
-        <icon-hugeicons-minus class="size-3.5" />
-      </IconButton>
-    </template>
     <div :class="ui.grid()" role="radiogroup" :aria-label="m.layerAnimation">
       <button
         v-for="preset in LAYER_ANIMATION_PRESETS"
@@ -156,11 +145,21 @@ const durationRange = computed(() =>
         @focus="preview($event, preset)"
         @click="choose(preset)"
       >
-        <span :class="ui.stage()" aria-hidden="true">
-          <template v-if="preset === 'cascade' || preset === 'marquee'">
-            <span v-for="part in 3" :key="part" data-animation-part :class="ui.bar()" />
+        <span :class="ui.stage()" :data-preset="preset" aria-hidden="true">
+          <template v-if="preset === 'cascade'">
+            <span v-for="part in 3" :key="part" data-animation-part :class="ui.item()" />
           </template>
-          <span v-else data-animation-part :class="ui.shape()" />
+          <span v-else-if="preset === 'marquee'" data-animation-part :class="ui.strip()">
+            <span v-for="part in 6" :key="part" :class="ui.chip()" />
+          </span>
+          <template v-else-if="preset === 'parallax'">
+            <span :class="ui.backdrop()" />
+            <span data-animation-part :class="ui.shape()" />
+          </template>
+          <template v-else>
+            <span :class="ui.ghost()" />
+            <span data-animation-part :class="ui.shape()" />
+          </template>
         </span>
         <span :class="ui.label()">{{ m[PRESET_LABELS[preset]] }}</span>
       </button>
@@ -215,6 +214,16 @@ const durationRange = computed(() =>
         >
           <icon-hugeicons-rotate-ccw class="size-3" />
           {{ m.replayAnimation }}
+        </AppButton>
+        <AppButton
+          size="xs"
+          variant="soft"
+          class="ml-auto"
+          data-test-id="prototype-animation-remove"
+          @click="apply(null, 'Remove animation')"
+        >
+          <icon-hugeicons-delete-02 class="size-3" />
+          {{ m.removeAnimation }}
         </AppButton>
       </div>
       <p :class="ui.hint()">

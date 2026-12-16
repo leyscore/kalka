@@ -77,7 +77,7 @@ function pick<T>(items: readonly T[], index: number): T {
 }
 
 /** A layer's shape for telling list items apart from other children. */
-function signature(graph: SceneGraph, node: SceneNode): string {
+export function signature(graph: SceneGraph, node: SceneNode): string {
   return `${node.type}[${graph
     .getChildren(node.id)
     .map((child) => child.type)
@@ -85,7 +85,7 @@ function signature(graph: SceneGraph, node: SceneNode): string {
 }
 
 /** Children that repeat the same structure: the items of a list, a grid or a table. */
-function repeatedItems(graph: SceneGraph, parent: SceneNode): SceneNode[][] {
+export function repeatedItems(graph: SceneGraph, parent: SceneNode): SceneNode[][] {
   const groups = new Map<string, SceneNode[]>()
   for (const child of graph.getChildren(parent.id)) {
     if (!child.visible || child.type === 'TEXT' || child.childIds.length === 0) continue
@@ -232,7 +232,10 @@ function formatNumber(value: number, style: NumberStyle): string {
 }
 
 /** The text with its first number replaced, written the way the design writes numbers. */
-function withNumber(text: string, next: (value: number, style: NumberStyle) => number | string) {
+export function withNumber(
+  text: string,
+  next: (value: number, style: NumberStyle) => number | string
+) {
   const match = NUMBER_TOKEN.exec(text)
   if (!match) return text
   const style = numberStyle(match[0])
@@ -308,7 +311,7 @@ function dateFor(writer: Writer, record: number, occurrence: number): Date {
   return new Date(writer.now.getTime() - days * 86_400_000)
 }
 
-function writeDate(text: string, date: Date, locale: string): string {
+export function writeDate(text: string, date: Date, locale: string): string {
   const separator = /[/.-]/.exec(text)?.[0]
   if (separator && NUMBER_TOKEN.test(text) && !/\p{L}/u.test(text)) {
     const parts = new Intl.DateTimeFormat(locale, {
