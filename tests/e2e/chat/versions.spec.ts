@@ -6,52 +6,58 @@ import { expect, test } from '#tests/helpers/chat/fixture'
  * A main chat that writes what it is asked: for each version named in the request it fills the
  * version's frame with a heading, as an agent's write_html would.
  */
-async function injectVersionWriter(page: Page, writes = true): Promise<void> {
-  await page.evaluate((fill) => {
-    const api = window.kalka
-    const setChatTransport = api?.setChatTransport
-    if (!setChatTransport || !api.getStore) throw new Error('Transport override not available')
-    const getStore = api.getStore
-    let counter = 0
-    setChatTransport(() => ({
-      async sendMessages({
-        messages
-      }: {
-        messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }>
-      }) {
-        const lastUser = [...messages].reverse().find((message) => message.role === 'user')
-        const text = lastUser?.parts.find((part) => part.type === 'text')?.text ?? ''
-        const mine = text.split('Other agents are making')[0] ?? ''
-        const store = getStore()
-        const named = fill ? [...mine.matchAll(/^- "([^"]+)" \(frame ([^),\s]+)/gm)] : []
-        for (const match of named) {
-          const [, label, frameId] = match
-          if (!frameId) continue
-          store.graph.createNode('TEXT', frameId, {
-            name: 'Heading',
-            text: `${label} heading`,
-            width: 400,
-            height: 40
+async function injectVersionWriter(page: Page, writes = true, delay = 0): Promise<void> {
+  await page.evaluate(
+    ([fill, wait]) => {
+      const api = window.kalka
+      const setChatTransport = api?.setChatTransport
+      if (!setChatTransport || !api.getStore) throw new Error('Transport override not available')
+      const getStore = api.getStore
+      let counter = 0
+      setChatTransport(() => ({
+        async sendMessages({
+          messages
+        }: {
+          messages: Array<{ role: string; parts: Array<{ type: string; text?: string }> }>
+        }) {
+          const lastUser = [...messages].reverse().find((message) => message.role === 'user')
+          const text = lastUser?.parts.find((part) => part.type === 'text')?.text ?? ''
+          const mine = text.split('Other agents are making')[0] ?? ''
+          await new Promise((resolve) => {
+            setTimeout(resolve, wait)
           })
-        }
-        store.requestRender()
-        const messageId = `version-${++counter}`
-        return new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: 'start', messageId })
-            controller.enqueue({ type: 'text-start', id: 't' })
-            controller.enqueue({ type: 'text-delta', id: 't', delta: 'Written.' })
-            controller.enqueue({ type: 'text-end', id: 't' })
-            controller.enqueue({ type: 'finish', finishReason: 'stop' })
-            controller.close()
+          const store = getStore()
+          const named = fill ? [...mine.matchAll(/^- "([^"]+)" \(frame ([^),\s]+)/gm)] : []
+          for (const match of named) {
+            const [, label, frameId] = match
+            if (!frameId) continue
+            store.graph.createNode('TEXT', frameId, {
+              name: 'Heading',
+              text: `${label} heading`,
+              width: 400,
+              height: 40
+            })
           }
-        })
-      },
-      async reconnectToStream() {
-        return null
-      }
-    }))
-  }, writes)
+          store.requestRender()
+          const messageId = `version-${++counter}`
+          return new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'start', messageId })
+              controller.enqueue({ type: 'text-start', id: 't' })
+              controller.enqueue({ type: 'text-delta', id: 't', delta: 'Written.' })
+              controller.enqueue({ type: 'text-end', id: 't' })
+              controller.enqueue({ type: 'finish', finishReason: 'stop' })
+              controller.close()
+            }
+          })
+        },
+        async reconnectToStream() {
+          return null
+        }
+      }))
+    },
+    [writes, delay] as const
+  )
 }
 
 test('three versions are written side by side and one is kept in a click', async ({
@@ -117,4 +123,22 @@ test('versions the agent leaves empty are not offered to keep', async ({
   await expect(bar).toBeVisible({ timeout: 20_000 })
   await expect(bar.locator('[data-slot="version-empty"]')).toBeVisible()
   await expect(bar.locator('[data-slot="version-keep"]')).toHaveCount(0)
+})
+
+test('the request shows as written while the versions are made', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  await page.route('https://openrouter.ai/**', (route) => route.abort())
+  await injectVersionWriter(page, true, 3000)
+
+  await page.getByTestId('chat-versions-selector').click()
+  await page.getByTestId('chat-versions-3').click()
+  await chat.submit('A pricing page')
+
+  // While the agent works, its message reads as the person wrote it, never as the prompt it got.
+  const panel = page.getByTestId('chat-panel')
+  await expect(panel.getByText('A pricing page', { exact: true }).first()).toBeVisible()
+  await expect(panel.getByText(/versions of this request side by side/)).toHaveCount(0)
+  await expect(page.locator('[data-slot="version-bar"][data-status="working"]')).toBeVisible()
 })
