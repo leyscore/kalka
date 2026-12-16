@@ -6,7 +6,7 @@
 
 - Right-click a list, a card or a screen and choose Fill with examples to replace its placeholder text with names, prices, ratings, dates, reviews and descriptions that read like a real product, in the design's language. Hard cases tries very long names, 999+ counts and zero ratings, Empty list keeps one item, From the brief asks the AI chat, and Your own data… takes pasted CSV or JSON, a file or an API address (with an optional Authorization header), matches columns to texts by name and content, and adds or hides items so each row gets one. One Undo restores the text.
 - In a prototype preview, View as shows the screens as a new user (empty lists), a loaded user, in dark mode when the file has a dark variable mode, or on a phone, without changing the file.
-- The Prototype tab has an Animation section for the selection: Appear, Slide in, Cascade, Infinite scroll and Parallax, previewed on hover, tuned with Duration, Delay and Smoothness, replayed on the canvas, and exported as plain CSS keyframes in HTML, code and `.kalka` files.
+- The Prototype tab has an Animation section for the selection: Appear, Slide in from any side, Zoom, Blur in, Turn in, Cascade, Infinite scroll and Parallax, previewed on hover, tuned with Duration, Delay, Distance, Bounce (a spring) and Smoothness, replayed on the canvas, and exported as plain CSS keyframes in HTML, code and `.kalka` files. A Hover and press section makes a layer grow, lift or brighten under the pointer and push in when clicked, in the preview and on exported pages.
 - Watch HTML and CSS take shape on the canvas as the built-in chat streams a design, in the fonts and browser styles it will keep. The draft stays local and becomes editable in a single undo step when the call completes.
 
 ### Changed

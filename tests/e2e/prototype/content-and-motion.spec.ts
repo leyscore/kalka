@@ -155,3 +155,40 @@ test('the canvas menu fills a list with pasted data, a row per card, adding the 
     await page.evaluate((id) => window.kalka?.getStore?.().graph.getChildren(id).length, list)
   ).toBe(3)
 })
+
+test('a slide takes a direction, and a hover effect plays in the preview', async () => {
+  const { page } = editor
+  // An earlier test leaves its preview open; the Prototype tab is the editor's.
+  await page.evaluate(() => window.kalka?.getStore?.().stopPlay())
+  const { screen, list } = await createList(page)
+
+  await page.getByRole('tab', { name: 'Prototype' }).click()
+  const section = page.getByTestId('prototype-animation')
+  await section.getByRole('radio', { name: 'Slide in' }).click()
+  await section
+    .locator('[data-property="animation-direction"]')
+    .getByRole('button', { name: 'Left' })
+    .click()
+  await expect.poll(async () => (await nodeStyle(page, list))?.['--kalka-from-x']).toBe('24px')
+
+  const effects = page.getByTestId('prototype-hover-press')
+  await effects.locator('[data-property="hover-effect"]').click()
+  await page.getByRole('option', { name: 'Grow' }).click()
+  await expect
+    .poll(() =>
+      page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.htmlClasses, list)
+    )
+    .toContain('kalka-hover-grow')
+
+  await page.evaluate((id) => {
+    const store = window.kalka?.getStore?.()
+    store?.updateNodeWithUndo(id, {
+      prototypeStartingPoint: { name: 'Flow 1', description: '', position: 'a0' }
+    })
+    store?.startPlay({ startId: id })
+  }, screen)
+  const grows = page.locator(`[data-present-frame="${screen}"] .kalka-hover-grow`)
+  await expect(grows).toHaveCount(1)
+  await grows.hover()
+  await expect.poll(() => grows.evaluate((element) => getComputedStyle(element).scale)).toBe('1.04')
+})

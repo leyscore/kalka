@@ -8,6 +8,8 @@ import {
   layerAnimationOf,
   layerAnimationReplay,
   layerAnimationStyles,
+  layerInteractionClasses,
+  layerInteractionOf,
   sceneNodeToDesignDocument
 } from '@kalka/dom-css/export'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -96,5 +98,44 @@ describe('layer animations', () => {
       expect(page).not.toContain('@keyframes kalka-slide')
     }
     expect(animationKeyframesCSS('color: red')).toBe('')
+  })
+})
+
+describe('slide direction, bounce, hover and press', () => {
+  test('a slide from the left with a bounce reads back as set and replays from there', () => {
+    const { graph, hero } = setup()
+    const animation = {
+      ...defaultLayerAnimation('slide'),
+      direction: 'right' as const,
+      distance: 60,
+      bounce: 0.5
+    }
+    write(graph, layerAnimationStyles(graph, hero, animation))
+    const node = graph.getNode(hero.id)
+    expect(node?.style).toMatchObject({ '--kalka-from-x': '-60px', '--kalka-bounce': '0.5' })
+    expect(node?.style.animation).toStartWith('kalka-slide 600ms linear(0, ')
+    expect(node && layerAnimationOf(graph, node)).toEqual({ ...animation, smoothness: 0.7 })
+    const [step] = node ? layerAnimationReplay(graph, node, animation) : []
+    expect(step?.keyframes[0]).toMatchObject({ translate: '-60px 0' })
+  })
+
+  test('a slide up by the default distance needs no variables', () => {
+    const { graph, hero } = setup()
+    write(graph, layerAnimationStyles(graph, hero, defaultLayerAnimation('slide')))
+    expect(Object.keys(graph.getNode(hero.id)?.style ?? {})).toEqual(['animation'])
+  })
+
+  test('hover and press are classes the exported page styles', () => {
+    const { graph, hero } = setup()
+    const htmlClasses = layerInteractionClasses(['card'], { hover: 'grow', press: 'shrink' })
+    graph.updateNode(hero.id, { htmlClasses })
+    expect(htmlClasses).toEqual(['card', 'kalka-hover-grow', 'kalka-press-shrink'])
+    const node = graph.getNode(hero.id)
+    expect(node && layerInteractionOf(node)).toEqual({ hover: 'grow', press: 'shrink' })
+    expect(layerInteractionClasses(htmlClasses, { hover: 'none', press: 'none' })).toEqual(['card'])
+    const css = animationKeyframesCSS('<div class="card kalka-hover-grow kalka-press-shrink">')
+    expect(css).toContain('.kalka-hover-grow:hover{scale:1.04}')
+    expect(css).toContain('.kalka-press-shrink:active{scale:0.96}')
+    expect(css).not.toContain('kalka-hover-lift')
   })
 })

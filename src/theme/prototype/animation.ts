@@ -13,9 +13,9 @@ export const animationSection = tv({
     /** The strip of the infinite scroll thumbnail, twice as wide as its stage, as the CSS is. */
     strip: 'flex w-24 shrink-0 gap-1 pl-1',
     chip: 'size-3 shrink-0 rounded-[2px] bg-current opacity-70',
-    /** Where the shape comes from: larger and faint for Appear, lower for Slide up. */
+    /** Where the shape comes from: larger and faint for Appear, lower for Slide in. */
     ghost:
-      'absolute size-4 rounded-[3px] border border-current opacity-30 in-data-[preset=appear]:size-6 in-data-[preset=slide]:translate-y-2',
+      'absolute size-4 rounded-[3px] border border-current opacity-30 in-data-[preset=appear]:size-6 in-data-[preset=slide]:translate-y-2 in-data-[preset=zoom]:size-7 in-data-[preset=zoom]:border-dashed in-data-[preset=blur]:blur-[2px] in-data-[preset=rotate]:-rotate-12',
     /** The far layer behind the parallax thumbnail's shape. */
     backdrop: 'absolute inset-x-1.5 inset-y-1 rounded-[3px] bg-current opacity-20',
     label: 'w-full truncate text-center',

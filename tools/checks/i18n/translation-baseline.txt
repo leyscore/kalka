@@ -84,6 +84,7 @@ de:panels.slots
 de:panels.textCaseOriginal
 de:panels.versionsBranches
 de:prototype.animation
+de:prototype.animationZoom
 de:prototype.design
 de:prototype.easeIn
 de:prototype.easeInAndOut
@@ -177,6 +178,7 @@ es:panels.slots
 es:panels.textCaseOriginal
 es:panels.variables
 es:prototype.animationParallax
+es:prototype.animationZoom
 es:prototype.horizontal
 es:prototype.manual
 es:prototype.smartAnimate
@@ -312,6 +314,9 @@ fr:panels.versionsBurst
 fr:prototype.action
 fr:prototype.animation
 fr:prototype.animationCascade
+fr:prototype.animationDirection
+fr:prototype.animationDistance
+fr:prototype.animationZoom
 fr:prototype.collection
 fr:prototype.description
 fr:prototype.design
@@ -409,6 +414,7 @@ it:panels.htmlTag
 it:panels.htmlTagDefault
 it:panels.layout
 it:panels.shader
+it:prototype.animationZoom
 it:prototype.design
 it:prototype.easeIn
 it:prototype.easeInAndOut
@@ -518,6 +524,7 @@ pl:panels.htmlClassesPlaceholder
 pl:panels.htmlTagDefault
 pl:panels.kerning
 pl:panels.shader
+pl:prototype.animationZoom
 pl:prototype.easeIn
 pl:prototype.easeInAndOut
 pl:prototype.easeInAndOutBack

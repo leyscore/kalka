@@ -11,8 +11,10 @@ import {
   layerAnimationOf,
   layerAnimationReplay,
   layerAnimationStyles,
+  SLIDE_DIRECTIONS,
   type LayerAnimation,
-  type LayerAnimationPreset
+  type LayerAnimationPreset,
+  type SlideDirection
 } from '@kalka/dom-css/export'
 import { usePrototypeMessages, useSceneComputed } from '@kalka/vue'
 
@@ -20,7 +22,9 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { animateOnCanvas } from '@/app/presence/canvas-scene'
 import { animationsEnabled } from '@/app/shell/motion'
 import AppButton from '@/components/ui/button/AppButton.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { animationSection } from '@/theme/prototype/animation'
 
 import AnimationSlider from './AnimationSlider.vue'
@@ -39,6 +43,9 @@ const ui = animationSection()
 const PRESET_LABELS = {
   appear: 'animationAppear',
   slide: 'animationSlide',
+  zoom: 'animationZoom',
+  blur: 'animationBlur',
+  rotate: 'animationRotate',
   cascade: 'animationCascade',
   marquee: 'animationMarquee',
   parallax: 'animationParallax'
@@ -54,12 +61,15 @@ const custom = useSceneComputed(() => {
 })
 
 /** What a slider shows while it is dragged, before the change is committed. */
-const draft = reactive<Partial<Pick<LayerAnimation, 'duration' | 'delay' | 'smoothness'>>>({})
+type SliderSetting = 'duration' | 'delay' | 'smoothness' | 'bounce' | 'distance'
+const draft = reactive<Partial<Pick<LayerAnimation, SliderSetting>>>({})
 /** Empties the draft; a key left as undefined would still hide the saved value. */
 function clearDraft() {
   delete draft.duration
   delete draft.delay
   delete draft.smoothness
+  delete draft.bounce
+  delete draft.distance
 }
 watch(() => nodeId, clearDraft)
 const shown = computed(() => (saved.value ? { ...saved.value, ...draft } : null))
@@ -85,17 +95,49 @@ function apply(next: LayerAnimation | null, label: string) {
 function choose(preset: LayerAnimationPreset) {
   const current = saved.value
   if (current?.preset === preset) return replay(current)
-  // Another preset keeps the delay and smoothness already set; the duration is the preset's own.
+  // Another preset keeps the feel already set; the duration is the preset's own.
   const fresh = defaultLayerAnimation(preset)
   apply(
     current
-      ? { ...fresh, delay: current.delay, smoothness: current.smoothness || fresh.smoothness }
+      ? {
+          ...fresh,
+          delay: current.delay,
+          smoothness: current.smoothness || fresh.smoothness,
+          bounce: current.bounce,
+          direction: current.direction,
+          distance: current.distance
+        }
       : fresh,
     'Animate layer'
   )
 }
 
-function commit(field: 'duration' | 'delay' | 'smoothness', value: number) {
+const DIRECTION_LABELS = {
+  up: 'directionUp',
+  down: 'directionDown',
+  left: 'directionLeft',
+  right: 'directionRight'
+} as const satisfies Record<SlideDirection, string>
+
+const directionOptions = computed(() =>
+  SLIDE_DIRECTIONS.map((direction) => ({
+    value: direction,
+    label: m.value[DIRECTION_LABELS[direction]]
+  }))
+)
+
+function isDirection(value: string): value is SlideDirection {
+  return SLIDE_DIRECTIONS.some((direction) => direction === value)
+}
+
+function chooseDirection(value: string) {
+  if (saved.value && isDirection(value) && value !== saved.value.direction)
+    apply({ ...saved.value, direction: value }, 'Change animation')
+}
+
+const pixels = (value: number) => `${Math.round(value)} px`
+
+function commit(field: SliderSetting, value: number) {
   if (saved.value) apply({ ...saved.value, [field]: value }, 'Change animation')
 }
 
@@ -191,8 +233,63 @@ const durationRange = computed(() =>
           @update:model-value="draft.delay = $event"
           @commit="commit('delay', $event)"
         />
+        <template v-if="settings.direction">
+          <div :class="ui.row()">
+            <span :class="ui.rowLabel()">{{ m.animationDirection }}</span>
+            <SegmentedControl
+              :model-value="shown.direction"
+              :options="directionOptions"
+              :label="m.animationDirection"
+              class="min-w-0 flex-1"
+              data-property="animation-direction"
+              @update:model-value="chooseDirection"
+            >
+              <template #option="{ option }">
+                <Tip :label="option.label">
+                  <span class="flex items-center justify-center">
+                    <icon-hugeicons-arrow-up-02 v-if="option.value === 'up'" class="size-3.5" />
+                    <icon-hugeicons-arrow-down-02
+                      v-else-if="option.value === 'down'"
+                      class="size-3.5"
+                    />
+                    <icon-hugeicons-arrow-left-02
+                      v-else-if="option.value === 'left'"
+                      class="size-3.5"
+                    />
+                    <icon-hugeicons-arrow-right-02 v-else class="size-3.5" />
+                  </span>
+                </Tip>
+              </template>
+            </SegmentedControl>
+          </div>
+          <AnimationSlider
+            :label="m.animationDistance"
+            :model-value="shown.distance"
+            :min="4"
+            :max="200"
+            :step="4"
+            :format="pixels"
+            :reset-to="defaultLayerAnimation(shown.preset).distance"
+            data-property="animation-distance"
+            @update:model-value="draft.distance = $event"
+            @commit="commit('distance', $event)"
+          />
+        </template>
         <AnimationSlider
-          v-if="settings.smoothness"
+          v-if="settings.bounce"
+          :label="m.animationBounce"
+          :model-value="shown.bounce"
+          :min="0"
+          :max="1"
+          :step="0.05"
+          :format="percent"
+          :reset-to="0"
+          data-property="animation-bounce"
+          @update:model-value="draft.bounce = $event"
+          @commit="commit('bounce', $event)"
+        />
+        <AnimationSlider
+          v-if="settings.smoothness && shown.bounce === 0"
           :label="m.animationSmoothness"
           :model-value="shown.smoothness"
           :min="0"

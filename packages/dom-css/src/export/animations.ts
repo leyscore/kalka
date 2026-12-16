@@ -5,9 +5,14 @@
 
 import type { CSSDeclarations, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import { ALL_INTERACTION_CSS, interactionCSS } from './interactions'
+
 export const LAYER_ANIMATION_PRESETS = [
   'appear',
   'slide',
+  'zoom',
+  'blur',
+  'rotate',
   'cascade',
   'marquee',
   'parallax'
@@ -33,7 +38,23 @@ export interface LayerAnimation {
   delay: number
   /** 0 moves at an even pace, 1 starts fast and settles softly. */
   smoothness: number
+  /** 0 settles without overshooting; up to 1, it springs past its place and back. */
+  bounce: number
+  /** Where a slide, and a cascade's items, move towards. */
+  direction: SlideDirection
+  /** How far, in pixels, a slide travels. */
+  distance: number
 }
+
+export const SLIDE_DIRECTIONS = ['up', 'down', 'left', 'right'] as const
+export type SlideDirection = (typeof SLIDE_DIRECTIONS)[number]
+
+const DEFAULT_DISTANCE = 24
+/** Where a slide starts from, as CSS variables its keyframes read, when not the default. */
+const FROM_X = '--kalka-from-x'
+const FROM_Y = '--kalka-from-y'
+/** The bounce a spring easing was made from, so it reads back as set. */
+const BOUNCE_PROPERTY = '--kalka-bounce'
 
 /** What each preset changes, and the settings it starts from. */
 interface PresetDefinition {
@@ -58,7 +79,25 @@ const PRESETS: Record<Exclude<LayerAnimationPreset, 'cascade'>, PresetDefinition
   },
   slide: {
     keyframes: 'kalka-slide',
-    from: { opacity: 0, translate: '0 24px' },
+    from: { opacity: 0, translate: `var(${FROM_X}, 0) var(${FROM_Y}, ${DEFAULT_DISTANCE}px)` },
+    duration: 600,
+    smoothness: 0.7
+  },
+  zoom: {
+    keyframes: 'kalka-zoom',
+    from: { opacity: 0, scale: '0.8' },
+    duration: 500,
+    smoothness: 0.8
+  },
+  blur: {
+    keyframes: 'kalka-blur',
+    from: { opacity: 0, filter: 'blur(12px)' },
+    duration: 700,
+    smoothness: 0.6
+  },
+  rotate: {
+    keyframes: 'kalka-rotate',
+    from: { opacity: 0, rotate: '-8deg', scale: '0.94' },
     duration: 600,
     smoothness: 0.7
   },
@@ -85,6 +124,7 @@ export const CASCADE_STEP_MS = 80
 /** Marks the layer whose children cascade, with the step between them. */
 const CASCADE_PROPERTY = '--kalka-cascade'
 const ANIMATION_PROPERTY = /^animation(-|$)/
+const ANIMATION_VARIABLES = new Set([CASCADE_PROPERTY, FROM_X, FROM_Y, BOUNCE_PROPERTY])
 
 function keyframeCSS(frame: AnimationKeyframe): string {
   return Object.entries(frame)
@@ -100,30 +140,57 @@ const KEYFRAME_RULES: Record<string, string> = Object.fromEntries(
   ])
 )
 
-const KEYFRAME_NAME = /\bkalka-(appear|slide|marquee|parallax)\b/g
+const KEYFRAME_NAME = /\bkalka-(appear|slide|zoom|blur|rotate|marquee|parallax)\b/g
 
-/** The `@keyframes` rules the CSS or HTML given plays, for a page to carry them. */
+/**
+ * The `@keyframes` rules the CSS or HTML given plays, and the rules of the hover and press effects
+ * it uses, for a page to carry them.
+ */
 export function animationKeyframesCSS(source: string): string {
   const names = new Set([...source.matchAll(KEYFRAME_NAME)].map((match) => match[0]))
-  return [...names]
+  const keyframes = [...names]
     .toSorted()
     .map((name) => KEYFRAME_RULES[name] ?? '')
     .join('')
+  return keyframes + interactionCSS(source)
 }
 
-/** Every preset's `@keyframes`, for a page that plays any layer, such as the presenter. */
-export const ALL_ANIMATION_KEYFRAMES_CSS = Object.values(KEYFRAME_RULES).join('')
+/** Every preset's `@keyframes` and effect rules, for a page that plays any layer, such as the presenter. */
+export const ALL_ANIMATION_KEYFRAMES_CSS =
+  Object.values(KEYFRAME_RULES).join('') + ALL_INTERACTION_CSS
 
 const round = (value: number) => Math.round(value * 100) / 100
 
-/** The easing curve for a smoothness from 0 to 1. */
-export function animationEasing(smoothness: number): string {
-  const t = Math.min(1, Math.max(0, smoothness))
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+/**
+ * A spring as a CSS `linear()` easing: a damped oscillation that settles by the end of the
+ * duration, overshooting more the higher the bounce.
+ */
+function springEasing(bounce: number): string {
+  const damping = 1 - 0.75 * clamp(bounce)
+  const frequency = 6.9 / damping
+  const damped = frequency * Math.sqrt(1 - damping * damping)
+  const points = Array.from({ length: 33 }, (_, index) => {
+    const t = index / 32
+    const decay = Math.exp(-damping * frequency * t)
+    const value =
+      1 - decay * (Math.cos(damped * t) + ((damping * frequency) / damped) * Math.sin(damped * t))
+    return index === 32 ? 1 : Math.round(value * 1000) / 1000
+  })
+  return `linear(${points.join(', ')})`
+}
+
+/** The easing curve for a smoothness from 0 to 1, or a spring when it bounces. */
+export function animationEasing(smoothness: number, bounce = 0): string {
+  if (bounce > 0) return springEasing(bounce)
+  const t = clamp(smoothness)
   if (t === 0) return 'linear'
   return `cubic-bezier(${round(0.25 - 0.09 * t)}, ${round(t)}, ${round(1 - 0.7 * t)}, 1)`
 }
 
 function smoothnessOf(easing: string): number {
+  if (easing.startsWith('linear(')) return 0.7
   if (easing === 'linear') return 0
   const match = /^cubic-bezier\(\s*[\d.]+\s*,\s*([\d.]+)/.exec(easing)
   return match ? Math.min(1, Math.max(0, Number(match[1]))) : 0.7
@@ -136,23 +203,71 @@ export function defaultLayerAnimation(preset: LayerAnimationPreset): LayerAnimat
     preset,
     duration: preset === 'cascade' ? 500 : definition.duration,
     delay: 0,
-    smoothness: definition.smoothness
+    smoothness: definition.smoothness,
+    bounce: 0,
+    direction: 'up',
+    distance: DEFAULT_DISTANCE
   }
 }
 
-/** A preset's keyframes for Web Animations, from where it starts to the layer at rest. */
-export function animationPresetKeyframes(preset: LayerAnimationPreset): AnimationKeyframe[] {
+/** Where a slide starts, as `translate` takes it: below the layer to slide up. */
+function slideOffset(direction: SlideDirection, distance: number): { x: string; y: string } {
+  const d = `${Math.round(distance)}px`
+  const back = `${-Math.round(distance)}px`
+  if (direction === 'down') return { x: '0', y: back }
+  if (direction === 'left') return { x: d, y: '0' }
+  if (direction === 'right') return { x: back, y: '0' }
+  return { x: '0', y: d }
+}
+
+function slides(preset: LayerAnimationPreset): boolean {
+  return preset === 'slide' || preset === 'cascade'
+}
+
+/** The CSS variables a slide starting elsewhere than 24px below needs, and its bounce. */
+function animationVariables(animation: LayerAnimation): CSSDeclarations {
+  const variables: CSSDeclarations = {}
+  if (slides(animation.preset)) {
+    const offset = slideOffset(animation.direction, animation.distance)
+    if (offset.x !== '0') variables[FROM_X] = offset.x
+    if (offset.y !== `${DEFAULT_DISTANCE}px`) variables[FROM_Y] = offset.y
+  }
+  if (animation.bounce > 0) variables[BOUNCE_PROPERTY] = String(round(animation.bounce))
+  return variables
+}
+
+/** Direction and distance read back from a slide's variables. */
+function slideOf(style: CSSDeclarations): Pick<LayerAnimation, 'direction' | 'distance'> {
+  const x = Number.parseFloat(style[FROM_X] ?? '0') || 0
+  const y = Number.parseFloat(style[FROM_Y] ?? `${DEFAULT_DISTANCE}`) || 0
+  if (x !== 0) return { direction: x > 0 ? 'left' : 'right', distance: Math.abs(x) }
+  return { direction: y < 0 ? 'down' : 'up', distance: Math.abs(y) }
+}
+
+/**
+ * A preset's keyframes for Web Animations, from where it starts to the layer at rest, with a
+ * slide's direction and distance written out, since an element replaying it has no variables.
+ */
+export function animationPresetKeyframes(
+  preset: LayerAnimationPreset,
+  animation?: Pick<LayerAnimation, 'direction' | 'distance'>
+): AnimationKeyframe[] {
   const definition = preset === 'cascade' ? PRESETS.slide : PRESETS[preset]
-  return [definition.from, definition.to ?? {}]
+  if (!slides(preset)) return [definition.from, definition.to ?? {}]
+  const offset = slideOffset(animation?.direction ?? 'up', animation?.distance ?? DEFAULT_DISTANCE)
+  return [{ ...definition.from, translate: `${offset.x} ${offset.y}` }, {}]
 }
 
 /** Whether a preset's setting means something: a parallax has no duration, a loop no easing. */
 export function animationSettings(preset: LayerAnimationPreset) {
   const definition = preset === 'cascade' ? PRESETS.slide : PRESETS[preset]
+  const timed = !definition.scroll && !definition.loop
   return {
     duration: !definition.scroll,
-    delay: !definition.scroll && !definition.loop,
-    smoothness: !definition.scroll && !definition.loop
+    delay: timed,
+    smoothness: timed,
+    bounce: timed,
+    direction: slides(preset)
   }
 }
 
@@ -160,11 +275,12 @@ function animationValue(animation: LayerAnimation, keyframes: string, delay: num
   const preset = animation.preset === 'cascade' ? PRESETS.slide : PRESETS[animation.preset]
   if (preset.scroll) return `${keyframes} linear both`
   if (preset.loop) return `${keyframes} ${Math.round(animation.duration)}ms linear infinite`
-  const easing = animationEasing(animation.smoothness)
+  const easing = animationEasing(animation.smoothness, animation.bounce)
   return `${keyframes} ${Math.round(animation.duration)}ms ${easing} ${Math.round(delay)}ms both`
 }
 
-const VALUE = /^(kalka-[a-z]+)\s+(?:(\d+)ms\s+)?(linear|cubic-bezier\([^)]*\))\s*(?:(\d+)ms\s+)?/
+const VALUE =
+  /^(kalka-[a-z]+)\s+(?:(\d+)ms\s+)?(linear\([^)]*\)|linear|cubic-bezier\([^)]*\))\s*(?:(\d+)ms\s+)?/
 
 interface ParsedValue {
   keyframes: string
@@ -194,7 +310,7 @@ function presetOfKeyframes(keyframes: string): Exclude<LayerAnimationPreset, 'ca
 function withoutAnimation(style: CSSDeclarations): CSSDeclarations {
   return Object.fromEntries(
     Object.entries(style).filter(
-      ([property]) => !ANIMATION_PROPERTY.test(property) && property !== CASCADE_PROPERTY
+      ([property]) => !ANIMATION_PROPERTY.test(property) && !ANIMATION_VARIABLES.has(property)
     )
   )
 }
@@ -214,7 +330,9 @@ export function layerAnimationOf(graph: SceneGraph, node: SceneNode): LayerAnima
       preset: 'cascade',
       duration: parsed?.duration ?? 500,
       delay: parsed?.delay ?? 0,
-      smoothness: parsed ? smoothnessOf(parsed.easing) : PRESETS.slide.smoothness
+      smoothness: parsed ? smoothnessOf(parsed.easing) : PRESETS.slide.smoothness,
+      bounce: bounceOf(first?.style ?? {}),
+      ...slideOf(first?.style ?? {})
     }
   }
   const parsed = parseValue(node.style.animation)
@@ -224,8 +342,14 @@ export function layerAnimationOf(graph: SceneGraph, node: SceneNode): LayerAnima
     preset,
     duration: parsed.duration ?? PRESETS[preset].duration,
     delay: parsed.delay,
-    smoothness: smoothnessOf(parsed.easing)
+    smoothness: smoothnessOf(parsed.easing),
+    bounce: bounceOf(node.style),
+    ...slideOf(preset === 'slide' ? node.style : {})
   }
+}
+
+function bounceOf(style: CSSDeclarations): number {
+  return clamp(Number.parseFloat(style[BOUNCE_PROPERTY] ?? '0') || 0)
 }
 
 /**
@@ -254,6 +378,7 @@ export function layerAnimationStyles(
       .forEach((child, index) =>
         styles.set(child.id, {
           ...withoutAnimation(child.style),
+          ...animationVariables(animation),
           animation: animationValue(
             animation,
             PRESETS.slide.keyframes,
@@ -266,6 +391,7 @@ export function layerAnimationStyles(
   const preset = PRESETS[animation.preset]
   const style: CSSDeclarations = {
     ...base,
+    ...animationVariables(animation),
     animation: animationValue(animation, preset.keyframes, animation.delay)
   }
   if (preset.scroll) style['animation-timeline'] = 'view()'
@@ -283,11 +409,14 @@ export function layerAnimationReplay(
   animation: LayerAnimation
 ): { id: string; keyframes: AnimationKeyframe[]; options: AnimationReplayTiming }[] {
   const definition = animation.preset === 'cascade' ? PRESETS.slide : PRESETS[animation.preset]
-  const keyframes = animationPresetKeyframes(animation.preset)
+  const keyframes = animationPresetKeyframes(animation.preset, animation)
   const timing = (delay: number): AnimationReplayTiming => ({
     duration: definition.loop ? Math.min(animation.duration, 4000) : animation.duration,
     delay: definition.scroll ? 0 : delay,
-    easing: animationEasing(definition.loop || definition.scroll ? 0 : animation.smoothness),
+    easing:
+      definition.loop || definition.scroll
+        ? 'linear'
+        : animationEasing(animation.smoothness, animation.bounce),
     fill: 'backwards'
   })
   if (animation.preset !== 'cascade')

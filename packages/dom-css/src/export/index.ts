@@ -62,11 +62,22 @@ export {
   layerAnimationOf,
   layerAnimationReplay,
   layerAnimationStyles,
+  SLIDE_DIRECTIONS,
   type AnimationKeyframe,
   type AnimationReplayTiming,
   type LayerAnimation,
-  type LayerAnimationPreset
+  type LayerAnimationPreset,
+  type SlideDirection
 } from './animations'
+export {
+  HOVER_EFFECTS,
+  layerInteractionClasses,
+  layerInteractionOf,
+  PRESS_EFFECTS,
+  type HoverEffect,
+  type LayerInteraction,
+  type PressEffect
+} from './interactions'
 export { serializeHTML } from './html'
 export { characterStyleToCSS, LIST_INDENT, textRunChildren } from './text-runs'
 export * from '../tokens'
