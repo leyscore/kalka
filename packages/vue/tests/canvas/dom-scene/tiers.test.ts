@@ -25,6 +25,13 @@ describe('artboard tiers', () => {
     expect(artboardTier(artboardAt(6), view, null)).toBe('dormant')
   })
 
+  test('a narrow canvas still keeps the page next to the one in view awake', () => {
+    // The side panels leave the canvas 500 pixels wide: the next page starts 900 pixels away.
+    const narrow = { ...view, width: 500 }
+    const next = { x: 1400, y: 100, width: 1440, height: 4000 }
+    expect(artboardTier(next, narrow, null)).toBe('near')
+  })
+
   test('an artboard straddling the screen edge is visible', () => {
     expect(artboardTier({ x: -50, y: -50, width: 100, height: 100 }, view, null)).toBe('visible')
   })

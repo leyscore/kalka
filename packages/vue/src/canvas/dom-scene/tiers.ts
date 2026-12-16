@@ -79,14 +79,21 @@ export const TIER_REACH = {
   leave: { visible: 0.25, near: 1.5, far: 4 }
 } as const satisfies Record<'enter' | 'leave', Record<Exclude<DistanceTier, 'dormant'>, number>>
 
+/**
+ * The smallest screen tiers reach by, in CSS pixels. With the side panels open the canvas can be
+ * a few hundred pixels wide, and a reach of one such screen put the page next to the one in view
+ * to sleep: scrolling back showed its blurry snapshot while it woke.
+ */
+export const MIN_REACH_SCREEN = { width: 1000, height: 800 } as const
+
 /** Whether `bounds`, in canvas units, overlaps the screen grown by `reach` screens on each side. */
 function within(bounds: Rect, view: TierView, reach: number): boolean {
   const left = bounds.x * view.zoom + view.panX
   const top = bounds.y * view.zoom + view.panY
   const right = left + bounds.width * view.zoom
   const bottom = top + bounds.height * view.zoom
-  const marginX = view.width * reach
-  const marginY = view.height * reach
+  const marginX = Math.max(view.width, MIN_REACH_SCREEN.width) * reach
+  const marginY = Math.max(view.height, MIN_REACH_SCREEN.height) * reach
   return (
     right >= -marginX &&
     left <= view.width + marginX &&
