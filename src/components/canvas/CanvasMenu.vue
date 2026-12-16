@@ -18,13 +18,17 @@ import {
   useCommentsMessages,
   useI18n,
   useMenuModel,
+  usePrototypeMessages,
   useSelectionState,
+  useVersionsMessages,
   editorCommandMetadata,
   formatShortcut
 } from '@kalka/vue'
 import type { EditorCommandId } from '@kalka/vue'
 
 import { askAboutSelection } from '@/app/ai/chat/ask-selection'
+import { screenOf } from '@/app/ai/versions/frames'
+import { queueVersionJob, versionCount } from '@/app/ai/versions/requests'
 import { annotateSelection } from '@/app/comments/annotations'
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, startCommentOn } from '@/app/comments/service'
@@ -33,6 +37,8 @@ import { createCanvasMenuActions } from '@/app/editor/canvas/menu/actions'
 import { useCanvasContextMenu } from '@/app/editor/canvas/menu/context'
 import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canvas/menu/model'
 import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
+import { openDataFillDialog } from '@/app/editor/sample-data/data'
+import { fillSelectionFromBrief, fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { useNotificationMessages } from '@/app/i18n/notifications'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
@@ -64,6 +70,27 @@ const designSystemSource = computed(() => {
 function makeSystem() {
   const ids = designSystemSource.value
   if (ids) void makeDesignSystem(store, ids)
+}
+
+const prototypeMessages = usePrototypeMessages()
+const versionMessages = useVersionsMessages()
+
+/** Versions of the selection: the chat opens with it attached and three versions asked for. */
+function makeVersions() {
+  versionCount.value = 3
+  askAboutSelection()
+}
+
+/** The screen the selection is in, whose states can be made. */
+const statesScreen = computed(() => {
+  void store.state.sceneVersion
+  const [first] = selectedIds.value
+  return first ? screenOf(store.graph, first) : undefined
+})
+
+function makeStates() {
+  const screen = statesScreen.value
+  if (screen) queueVersionJob({ kind: 'states', store, screenId: screen.id })
 }
 
 /**
@@ -140,6 +167,21 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         >
           <span>{{ commentMessages.askAgent }}</span
           ><AppShortcutText>/</AppShortcutText>
+        </ContextMenuItem>
+        <ContextMenuItem
+          data-test-id="context-make-versions"
+          :class="cls.item"
+          @select="makeVersions"
+        >
+          <span>{{ versionMessages.makeThree }}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          v-if="statesScreen"
+          data-test-id="context-make-states"
+          :class="cls.item"
+          @select="makeStates"
+        >
+          <span>{{ versionMessages.makeStates }}</span>
         </ContextMenuItem>
         <ContextMenuSeparator :class="cls.sep" />
       </template>
@@ -234,6 +276,55 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
       >
         <span>{{ notifications.makeDesignSystem }}</span>
       </ContextMenuItem>
+      <ContextMenuSub v-if="hasSelection">
+        <ContextMenuSubTrigger data-test-id="context-fill-examples" :class="cls.item">
+          <span class="min-w-0 flex-1 truncate">{{ prototypeMessages.fillWithExamples }}</span>
+          <IconChevronRight class="size-3.5 text-muted" />
+        </ContextMenuSubTrigger>
+        <ContextMenuPortal>
+          <ContextMenuSubContent :class="cls.submenu">
+            <ContextMenuItem
+              data-test-id="context-fill-realistic"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'realistic')"
+            >
+              <span>{{ prototypeMessages.fillRealistic }}</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              data-test-id="context-fill-hard"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'hard')"
+            >
+              <span>{{ prototypeMessages.fillHard }}</span>
+            </ContextMenuItem>
+            <ContextMenuItem
+              data-test-id="context-fill-empty"
+              :class="cls.item"
+              @select="fillSelectionWithExamples(store, 'empty')"
+            >
+              <span>{{ prototypeMessages.fillEmpty }}</span>
+            </ContextMenuItem>
+            <ContextMenuSeparator :class="cls.sep" />
+            <ContextMenuItem
+              data-test-id="context-fill-data"
+              :class="cls.item"
+              @select="openDataFillDialog(store)"
+            >
+              <span>{{ prototypeMessages.fillWithData }}</span>
+            </ContextMenuItem>
+            <template v-if="!aiHidden">
+              <ContextMenuSeparator :class="cls.sep" />
+              <ContextMenuItem
+                data-test-id="context-fill-brief"
+                :class="cls.item"
+                @select="fillSelectionFromBrief(store)"
+              >
+                <span>{{ prototypeMessages.fillFromBrief }}</span>
+              </ContextMenuItem>
+            </template>
+          </ContextMenuSubContent>
+        </ContextMenuPortal>
+      </ContextMenuSub>
 
       <template v-for="(item, i) in contextMenu" :key="`menu-${i}`">
         <ContextMenuSeparator v-if="item.separator" :class="cls.sep" />

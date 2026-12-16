@@ -5,7 +5,7 @@ import { aiHidden } from '@/app/settings/preferences/store'
 
 /**
  * `file` is the layers of the document; `folder` is its files on the computer; `history` is the
- * versions it keeps in Git; `instructions` is what its agents are told; `comments` is the threads
+ * versions it keeps in Git; `instructions` is the Project panel, what Kalka knows about it and what its agents are told; `comments` is the threads
  * pinned on its design.
  */
 export type DocumentPanel = 'file' | 'assets' | 'folder' | 'history' | 'instructions' | 'comments'

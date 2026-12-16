@@ -223,6 +223,12 @@ async function revealTask(task: AgentTask) {
                 <span class="sr-only">{{ messages.unread }}</span>
               </span>
               <span class="font-medium text-surface">{{ thread.messages[0]?.author.name }}</span>
+              <span
+                v-if="thread.messages[0]?.author.client"
+                class="rounded-full bg-hover px-1.5 text-[10px] leading-4 font-medium text-surface"
+                data-slot="client-label"
+                >{{ messages.clientLabel }}</span
+              >
               <span class="flex-1" />
               {{ messages.pageLabel({ page: pageName(thread.anchor.pageId) }) }}
             </span>

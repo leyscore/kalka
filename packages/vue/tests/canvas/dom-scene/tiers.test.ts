@@ -127,6 +127,11 @@ describe('waking during a gesture', () => {
     expect(wakesDuringGesture('pictured', 'pictured', PICTURE_STRETCH + 0.1)).toBe(true)
   })
 
+  test('one drawn from a display list is drawn again while pictured, and wakes past that', () => {
+    expect(wakesDuringGesture('pictured', 'pictured', PICTURE_STRETCH + 0.1, true)).toBe(false)
+    expect(wakesDuringGesture('pictured', 'visible', 16, true)).toBe(true)
+  })
+
   test('a pan never wakes one: artboards off screen wait for the view to rest', () => {
     expect(wakesDuringGesture('pictured', 'near', 1)).toBe(false)
     expect(wakesDuringGesture('far', 'visible', 1)).toBe(false)

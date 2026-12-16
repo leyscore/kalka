@@ -1,6 +1,11 @@
 import { isEqual } from 'es-toolkit'
 
-import { cssClassDeclarations, cssClassStylesheet, HTML_TAG_RESET_CSS } from '@kalka/dom-css/export'
+import {
+  ALL_ANIMATION_KEYFRAMES_CSS,
+  cssClassDeclarations,
+  cssClassStylesheet,
+  HTML_TAG_RESET_CSS
+} from '@kalka/dom-css/export'
 import { cssClassFromRule, parseClassRules, type ClassRule } from '@kalka/dom-css/import'
 import {
   cssClassKind,
@@ -20,6 +25,9 @@ const STYLES_HEADER = `/*
 
 /* Layers written as an h1, a list or a button draw as their own CSS says. */
 ${HTML_TAG_RESET_CSS}
+
+/* The animations a layer's \`animation\` names, set from the Prototype tab. */
+${ALL_ANIMATION_KEYFRAMES_CSS}
 `
 
 /** `styles.css`: the shared rules, then one rule per class in the document's order. */

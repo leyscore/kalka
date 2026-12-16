@@ -17,7 +17,9 @@ const {
   mode,
   shortcut,
   flows = [],
-  flowId = null
+  flowId = null,
+  personas = [],
+  persona = 'default'
 } = defineProps<{
   documentName: string
   mode: 'collapsed' | 'preview'
@@ -27,6 +29,10 @@ const {
   flows?: { value: string; label: string }[]
   /** The flow presented now, if it started at one. */
   flowId?: string | null
+  /** Who the prototype can be seen as; none when previewing without a prototype. */
+  personas?: { value: string; label: string; disabled?: boolean }[]
+  /** Who it is seen as now. */
+  persona?: string
 }>()
 const emit = defineEmits<{
   showUi: []
@@ -34,6 +40,7 @@ const emit = defineEmits<{
   leave: []
   flow: [startId: string]
   window: []
+  persona: [persona: string]
 }>()
 const { editor } = useI18n()
 const prototype = usePrototypeMessages()
@@ -70,6 +77,19 @@ const prototype = usePrototypeMessages()
         :placeholder="prototype.flows"
         data-property="preview-flow"
         @update:model-value="(value) => value && emit('flow', value)"
+      />
+      <AppSelect
+        v-if="personas.length > 0"
+        :model-value="persona"
+        :options="personas"
+        :label="prototype.viewAs"
+        :display-label="
+          persona === 'default'
+            ? prototype.viewAs
+            : personas.find((option) => option.value === persona)?.label
+        "
+        data-property="preview-persona"
+        @update:model-value="(value) => value && emit('persona', value)"
       />
       <AppButton size="xs" variant="soft" data-property="preview-reset" @click="emit('reset')">
         <icon-hugeicons-rotate-ccw class="size-3" />

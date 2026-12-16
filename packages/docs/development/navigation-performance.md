@@ -1,23 +1,17 @@
 # Navigation performance benchmark
 
-> Kalka draws the canvas with the DOM. CanvasKit now renders raster exports, thumbnails and boolean geometry, not the canvas on screen; this page documents that renderer.
-
 The navigation benchmark measures the complete wheel/trackpad-to-render pipeline. It is intentionally separate from the synchronous microbenchmark in `tests/e2e/viewport/zoom-pan.spec.ts`: accepting JavaScript calls quickly does not prove smooth navigation.
-
-## Renderer lifecycle and ownership
-
-The benchmark validates the retained and tiled renderer contracts documented in [Renderer lifecycle and ownership](./renderer-lifecycle.md). Structural renderer changes must preserve those generation, settlement, and CanvasKit ownership rules.
 
 ## What it captures
 
 Every run writes `recording.json`, `metrics.json`, and `environment.json`. When tracing is enabled, it also writes `trace.json.gz`:
 
 - `trace.json.gz` (when tracing is enabled): Chromium tracing data for Perfetto or Chrome tracing tools.
-- `recording.json`: wheel samples plus Kalka input, viewport, render, and retained-backing events.
-- `metrics.json`: frame pacing, input latency, zoom-anchor drift, viewport jumps, exact active-renderer settlement, and tiled scheduler throughput/cancellation when enabled.
+- `recording.json`: wheel samples plus Kalka input, viewport, and navigation events.
+- `metrics.json`: frame pacing, input latency, zoom-anchor drift, and viewport jumps.
 - `environment.json`: browser, runtime, replay mode, and source gesture information.
 
-Kalka emits User Timing marks under `kalka:*`, including wheel receipt/flush, viewport mutation, render start/end, backing preview/build, crisp-backing completion, and exact tiled coverage. The recording also runs a continuous `requestAnimationFrame` heartbeat and observes browser Long Tasks, so display stalls remain visible even when Kalka does not render.
+Kalka emits User Timing marks under `kalka:*`, including wheel receipt/flush, viewport mutation, and navigation phase changes. The recording also runs a continuous `requestAnimationFrame` heartbeat and observes browser Long Tasks, so display stalls remain visible even when Kalka does not render.
 
 ## Record a physical macOS trackpad gesture
 
@@ -116,10 +110,8 @@ The report includes:
 - Wheel-to-viewport and wheel-to-render-end latency.
 - Maximum zoom focal-point drift in screen pixels.
 - Maximum presented viewport displacement between rendered frames.
-- Final input to exact active-renderer settlement: crisp retained backing for the existing renderer or exact visible tile coverage for tiled mode.
-- Tiled scheduler frame count, maximum jobs per frame, maximum measured job submission, over-budget jobs, deadline overrun, and cancelled obsolete jobs.
 
-The runner contains no warmup or settlement sleeps. `waitForSettlement()` requires an idle navigation lifecycle and renderer-owned exact coverage: on the DOM canvas, every artboard document loaded with its fonts, no projection left to patch, no layout left to read back, and no reveal playing; on Skia, a crisp backing or exact tile coverage. Its timeout rejects the benchmark and reports renderer state.
+The runner contains no warmup or settlement sleeps. `waitForSettlement()` requires an idle navigation lifecycle and a settled DOM scene: every artboard document loaded with its fonts, no projection left to patch, no layout left to read back, and no reveal playing. Its timeout rejects the benchmark and reports renderer state.
 
 ### Benchmark content mutation and cancellation
 
@@ -127,7 +119,7 @@ Use the exact imported node ID plus a deterministic property mutation to measure
 
 ```sh
 bun run benchmark:navigation \
-  --url 'http://localhost:1420/?renderer=tiled' \
+  --url 'http://localhost:1420/' \
   --gesture tests/fixtures/navigation/gestures/synthetic-repeated-pinch-reversal.json \
   --mode dom \
   --scenario current-document \
@@ -138,11 +130,11 @@ bun run benchmark:navigation \
   --output artifacts/navigation-benchmark/gold-preview-mutation
 ```
 
-Add `--replay-after-mutation` to wait until refresh is observably pending and then replay the gesture before exact settlement. This measures generation cancellation and final-viewport prioritization without a fixed delay.
+Add `--replay-after-mutation` to wait until the mutation reaches the scene and then replay the gesture before it settles.
 
-Mutation-only and combined runs record their mutation parameters in `environment.json`. For tiled runs, inspect `scheduler.cancelledJobs`, `maximumJobsPerFrame`, `maximumJobRenderMs`, `overBudgetJobs`, and `maximumDeadlineOverrunMs`.
+Mutation-only and combined runs record their mutation parameters in `environment.json`.
 
-Averages alone are not acceptance criteria. Inspect p95/p99, maximum stalls, contiguous missed frames, motion discontinuities, and crisp-settlement latency.
+Averages alone are not acceptance criteria. Inspect p95/p99, maximum stalls, contiguous missed frames, and motion discontinuities.
 
 ## Required fixture matrix
 

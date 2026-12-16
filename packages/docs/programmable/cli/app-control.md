@@ -83,7 +83,6 @@ kalka settings set ai.thinkingLevel high
 | `editing.snapping.geometry` | `true`, `false` |
 | `editing.snapping.objects` | `true`, `false` |
 | `editing.snapping.pixelGrid` | `true`, `false` |
-| `rendering.canvasMode` | `retained`, `tiled` (applies after a reload) |
 | `rendering.canvasBackground` | `kalka`, `document` (Kalka's canvas color or the page color the document saved) |
 | `recovery.enabled` | `true`, `false` |
 | `chat.reasoningDisplay` | `collapsed`, `while-thinking`, `expanded` |

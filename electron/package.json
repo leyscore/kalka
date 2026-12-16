@@ -8,8 +8,9 @@
     "build:render-host": "bun build src/render-host.ts --target=node --format=esm --outfile=dist/render-host.js --external electron",
     "start": "bun run build && electron .",
     "dev": "bun scripts/dev.ts",
-    "package": "bun run build && electron-builder --publish never",
-    "package:dir": "bun run build && electron-builder --dir --publish never",
+    "build:speech": "bun scripts/build-speech.ts",
+    "package": "bun run build && bun run build:speech && electron-builder --publish never",
+    "package:dir": "bun run build && bun run build:speech && electron-builder --dir --publish never",
     "smoke": "bun scripts/smoke.ts"
   },
   "devDependencies": {
@@ -45,6 +46,15 @@
         "to": "renderer",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "native/bin",
+        "to": "native",
+        "filter": [
+          "kalka-speech",
+          "whisper-cli",
+          "whisper-cli.exe"
         ]
       }
     ],
@@ -96,6 +106,10 @@
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
       "darkModeSupport": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Kalka uses the microphone when you dictate a message to the AI chat.",
+        "NSSpeechRecognitionUsageDescription": "Kalka uses the speech model built into macOS to turn your dictation into text, on this Mac."
+      },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "notarize": true

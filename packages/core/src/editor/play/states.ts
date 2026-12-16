@@ -109,7 +109,9 @@ export function resolvePlayState(
   source: SceneGraph,
   rootId: string,
   states: ReadonlyMap<string, InstanceState>,
-  variables?: PresentVariables
+  variables?: PresentVariables,
+  /** Changes the copy before it is laid out, such as a persona's content. */
+  prepare?: (graph: SceneGraph) => void
 ): SceneGraph {
   // The root's page context with every variant its instances can switch to, reading the
   // document's own variables and images, since a state never changes them.
@@ -124,6 +126,7 @@ export function resolvePlayState(
     if (instance?.type === 'INSTANCE') applyState(graph, rootId, instance, state)
   }
   if (variables) for (const id of applyPresentVariables(graph, rootId, variables)) reflow(graph, id)
+  prepare?.(graph)
   computeAllLayouts(graph, rootId)
   return graph
 }

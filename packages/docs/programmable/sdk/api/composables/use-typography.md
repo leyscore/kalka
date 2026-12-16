@@ -74,5 +74,4 @@ typography.setFontFeature('LIGA', false)
 
 ## Related APIs
 
-- [useTextEdit](./use-text-edit)
 - [useSelectionState](./use-selection-state)

@@ -1,11 +1,16 @@
 import * as v from 'valibot'
 
 import {
+  addReviewFinding,
   annotationPropertyValue,
   canHaveDevStatus,
   documentComments,
   documentFrameReviews,
   findCommentThread,
+  findDesignReview,
+  finishDesignReview,
+  REVIEW_MAX_SCORE,
+  REVIEW_SEVERITIES,
   replyToComment as addReply,
   measurementSpan,
   setCommentAgentState,
@@ -199,5 +204,57 @@ export const setFrameReview = defineTool({
     const next = ready ? (status ?? 'ready') : null
     setFrameDevStatus(figma.graph, id, next, `${name} (asked)`)
     return { id, status: next ?? 'draft' }
+  }
+})
+
+const reviewId = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.description('The review id you were given when asked to review')
+)
+
+export const addReviewNote = defineTool({
+  name: 'add_review_note',
+  description:
+    'While reviewing a design you were asked to review: pin one problem on the layer it is about, numbered on the canvas. Say what is wrong and who it hurts in one or two sentences, and give one concrete fix with values ("raise the heading from 24 to 40 px"). Worst problems first; three to eight notes, not a list of nits. Changes nothing in the design.',
+  execution: { kind: 'sync', mutation: 'none' },
+  exposure: { webmcp: false },
+  input: v.strictObject({
+    review_id: reviewId,
+    layer_id: v.pipe(v.string(), v.minLength(1), v.description('The layer the problem is on')),
+    severity: v.pipe(
+      v.picklist(REVIEW_SEVERITIES),
+      v.description('blocking: the task fails; important: worth fixing; minor: polish')
+    ),
+    problem: v.pipe(v.string(), v.minLength(1), v.maxLength(600), v.description('What is wrong')),
+    fix: v.pipe(v.string(), v.minLength(1), v.maxLength(600), v.description('The concrete fix'))
+  }),
+  execute: (figma, { review_id, layer_id, severity, problem, fix }) => {
+    const name = figma.commentAuthorName ?? DEFAULT_COMMENT_AGENT_NAME
+    const added = addReviewFinding(
+      figma.graph,
+      review_id,
+      { nodeId: layer_id, severity, problem, fix },
+      { kind: 'agent', name }
+    )
+    if ('error' in added) return { error: added.error }
+    return { number: added.review.number, thread_id: added.id }
+  }
+})
+
+export const finishReview = defineTool({
+  name: 'finish_review',
+  description: `End a review you were asked to do, once its notes are pinned: a score out of ${REVIEW_MAX_SCORE}, honest (most real designs land between 5 and 8), and the verdict in two or three sentences: what works and must be kept, then the main pattern behind the problems.`,
+  execution: { kind: 'sync', mutation: 'none' },
+  exposure: { webmcp: false },
+  input: v.strictObject({
+    review_id: reviewId,
+    score: v.pipe(v.number(), v.minValue(0), v.maxValue(REVIEW_MAX_SCORE)),
+    summary: v.pipe(v.string(), v.minLength(1), v.maxLength(1200))
+  }),
+  execute: (figma, { review_id, score, summary }) => {
+    if (!findDesignReview(figma.graph, review_id)) return { error: `No review "${review_id}".` }
+    const done = finishDesignReview(figma.graph, review_id, { score, summary })
+    return { review_id, score: done?.review.score ?? score }
   }
 })

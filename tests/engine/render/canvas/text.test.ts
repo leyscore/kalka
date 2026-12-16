@@ -481,8 +481,6 @@ describe('renderText headless visual', () => {
 
     const surface = expectDefined(ck.MakeSurface(200, 50), 'CanvasKit surface')
     const renderer = new SkiaRendererClass(ck, surface)
-    renderer.viewportWidth = 200
-    renderer.viewportHeight = 50
     renderer.dpr = 1
     renderer.fontsLoaded = true
     renderer.fontProvider = fontProvider
@@ -558,8 +556,6 @@ describe('renderText headless visual', () => {
 
     const surface = expectDefined(ck.MakeSurface(220, 80), 'CanvasKit surface')
     const renderer = new SkiaRendererClass(ck, surface)
-    renderer.viewportWidth = 220
-    renderer.viewportHeight = 80
     renderer.dpr = 1
     renderer.fontsLoaded = true
     renderer.fontProvider = fontProvider
@@ -631,8 +627,6 @@ describe('renderText headless visual', () => {
 
     const surface = expectDefined(ck.MakeSurface(220, 60), 'CanvasKit surface')
     const renderer = new SkiaRendererClass(ck, surface)
-    renderer.viewportWidth = 220
-    renderer.viewportHeight = 60
     renderer.dpr = 1
     renderer.fontsLoaded = true
     renderer.fontProvider = fontProvider

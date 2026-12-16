@@ -5,6 +5,7 @@ test('expand while thinking auto-collapses but preserves manual opening', async 
   configuredChat: chat,
   page
 }) => {
+  await page.getByTestId('chat-options-trigger').click()
   await page.getByTestId('provider-settings-trigger').click()
   // Chat options wait folded under Kalka AI.
   await page.getByTestId('settings-chat-options').getByRole('button').first().click()
@@ -69,6 +70,7 @@ test('reasoning preferences use AI settings and persist across reload', async ({
   configuredChat: chat,
   page
 }) => {
+  await page.getByTestId('chat-options-trigger').click()
   await page.getByTestId('provider-settings-trigger').click()
   // Chat options wait folded under Kalka AI.
   await page.getByTestId('settings-chat-options').getByRole('button').first().click()
@@ -92,6 +94,7 @@ test('reasoning preferences use AI settings and persist across reload', async ({
   await expect(page.locator('[data-slot="chat-reasoning-content"]')).toBeHidden()
   await page.reload()
   await chat.chatTab.click()
+  await page.getByTestId('chat-options-trigger').click()
   await page.getByTestId('provider-settings-trigger').click()
   // Chat options wait folded under Kalka AI.
   await page.getByTestId('settings-chat-options').getByRole('button').first().click()

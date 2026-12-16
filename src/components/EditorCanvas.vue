@@ -7,7 +7,7 @@ import {
   PopoverPortal,
   PopoverRoot
 } from 'reka-ui'
-import { computed, onUnmounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
+import { computed, onUnmounted, ref, useTemplateRef, watch, type Component } from 'vue'
 import IconLucideAlignHorizontalSpaceBetween from '~icons/hugeicons/align-horizontal-space-between'
 import IconLucideAlignVerticalSpaceBetween from '~icons/hugeicons/align-vertical-space-between'
 import IconLucidePanelBottom from '~icons/hugeicons/panel-bottom'
@@ -24,7 +24,6 @@ import {
   SECTION_TITLE_GAP,
   SECTION_TITLE_HEIGHT
 } from '@kalka/core/constants'
-import type { ViewportTransform } from '@kalka/core/geometry'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import {
   autoLayoutValueAnchor,
@@ -32,7 +31,6 @@ import {
   PrototypePresenter,
   domSceneVectorElement,
   toolCursor,
-  useCanvas,
   useCanvasDrop,
   useCanvasInput,
   useCanvasIssueMarkers,
@@ -40,7 +38,6 @@ import {
   useDomScene,
   useSVGOverlay,
   useViewportSize,
-  useTextEdit,
   type AutoLayoutValueField,
   type PresentTargets
 } from '@kalka/vue'
@@ -82,16 +79,17 @@ import FrameReviewBadges from './comments/FrameReviewBadges.vue'
 import PresenterComments from './comments/PresenterComments.vue'
 import NumberField from './inputs/NumberField.vue'
 import AgentGhostFrames from './presence/AgentGhostFrames.vue'
+import CompareView from './review/CompareView.vue'
+import ReviewLayer from './review/ReviewLayer.vue'
+import VersionBar from './versions/VersionBar.vue'
 
 const { paneId } = defineProps<{
   paneId?: string
 }>()
 
 const store = useEditorStore()
-const sceneCanvasRef = ref<HTMLCanvasElement | null>(null)
 const domSceneRef = ref<HTMLElement | null>(null)
 const svgOverlayRef = ref<HTMLElement | null>(null)
-const domScene = appRuntimeConfig.domScene
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 
 const isActivePane = computed(() => !paneId || store.activePaneId.value === paneId)
@@ -110,11 +108,10 @@ function updatePaneCursor(cx: number, cy: number) {
 const getRenderState = paneId ? () => store.getPaneRenderState(paneId) : undefined
 /** This pane's view: its pan, zoom, page, and whether it previews. */
 const paneView = computed(() => (paneId ? store.getPaneRenderState(paneId) : store.state))
-/** What the DOM scene shows behind the artboards; Skia draws the page color itself. */
+/** What the DOM scene shows behind the artboards. */
 const pageBackground = computed(() =>
   showsKalkaCanvas.value ? 'var(--color-design-canvas)' : colorToCSS(store.state.pageColor)
 )
-/** The color behind the artboards, which agents' loading clouds sit on before a layer does. */
 const onViewportResize = (width: number, height: number) => {
   if (paneId) store.resizePane(paneId, width, height)
   if (isActivePane.value) store.setViewportSize(width, height)
@@ -123,97 +120,53 @@ const onViewportResize = (width: number, height: number) => {
 const { updateCursor } = useCanvasCollaborationAwareness(store)
 const { selectAtContextPoint } = createCanvasContextSelection(canvasRef, store)
 
-const shouldSuspendRender = () =>
-  store.state.preparation !== null &&
-  store.state.preparation.kind !== 'font-retry' &&
-  store.state.preparation.phase !== 'preparing-render'
-
 /** What the document showed the last time it was open, drawn until its artboards are. */
 const documentPreview = documentPreviewOf(store)
 
-/** The pan and zoom of the scene's last drawn frame, which preview islands follow. */
-const drawnView = shallowRef<ViewportTransform | null>(null)
-
-if (domScene) {
-  let presented = false
-  const scene = useDomScene(domSceneRef, store, {
-    getRenderState,
-    vectorElement: domSceneVectorElement(store),
-    onPresented: ({ sceneVersion }) => {
-      store.preparationController.acknowledgePresentation(sceneVersion)
-      if (presented) return
-      presented = true
-      // Ready once the page shows and the overlay's labels have their font.
-      void svgOverlay?.fontsReady.then(() => {
-        store.markCanvasReady()
-        // Tests and the navigation benchmark wait for this, as they did for the Skia surface.
-        if (canvasRef.value) canvasRef.value.dataset.ready = '1'
-        return undefined
-      })
-    },
-    // What agents are still writing draws over the document, in every pane.
-    previews: () => scenePreviews(store),
-    // Tests start from a canvas that has kept nothing, as every run did before.
-    thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
-  })
-  onUnmounted(attachCanvasScene(store, scene))
-  // Over the DOM scene, nothing on screen is drawn by Skia: the canvas element only takes input.
-  // CanvasKit loads when a feature needs it, such as a boolean operation, which draws its saved
-  // geometry until then and its computed outline once it has loaded.
-  onUnmounted(store.onCanvasKitReady(() => scene.redrawBooleanOperations()))
-  useBooleanOperationsCanvasKit(store)
-  // Browser tests load it with the canvas, as every editor did before it loaded on demand: the
-  // headless test browser crashes now and then when it reloads a page that never loaded it.
-  if (appRuntimeConfig.test) void store.loadCanvasKit()
-  useViewportSize(canvasRef, onViewportResize)
-} else {
-  useCanvas(sceneCanvasRef, store, {
-    layer: 'scene',
-    onFrame: (view) => {
-      drawnView.value = view
-    },
-    sceneRenderer: appRuntimeConfig.sceneRenderer,
-    onReady: store.markCanvasReady,
-    shouldSuspendRender,
-    showRulers: false,
-    getRenderState,
-    onViewportResize,
-    onPresented: ({ sceneVersion }) =>
-      store.preparationController.acknowledgePresentation(sceneVersion),
-    onPresentation: (colorSpace) => {
-      store.state.canvasPresentation = colorSpace
-    }
-  })
-}
 // Where floating UI sits over the canvas, read again only when it may have moved.
 const overlayObstacles = useCanvasOverlayObstacles(canvasRef)
-const canvasHitTests = domScene
-  ? null
-  : useCanvas(canvasRef, store, {
-      layer: 'overlays',
-      get showRulers() {
-        return appRuntimeConfig.showRulers && store.state.showRulers && paneView.value.play === null
-      },
-      getOverlayObstacles: overlayObstacles,
-      shouldSuspendRender,
-      getRenderState,
-      onViewportResize
+// Editor chrome over the DOM scene: selection, labels, rulers and every other overlay.
+const svgOverlay = useSVGOverlay(svgOverlayRef, store, {
+  getRenderState,
+  showRulers: () =>
+    appRuntimeConfig.showRulers && store.state.showRulers && paneView.value.play === null,
+  getOverlayObstacles: overlayObstacles,
+  getCanvasColor: canvasBackgroundColor,
+  // Layers agents are still building, with their names.
+  getAgentWork: (pageId) => workingMarks(store, pageId)
+})
+
+let presented = false
+const scene = useDomScene(domSceneRef, store, {
+  getRenderState,
+  vectorElement: domSceneVectorElement(store),
+  onPresented: ({ sceneVersion }) => {
+    store.preparationController.acknowledgePresentation(sceneVersion)
+    if (presented) return
+    presented = true
+    // Ready once the page shows and the overlay's labels have their font.
+    void svgOverlay.fontsReady.then(() => {
+      store.markCanvasReady()
+      // Tests and the navigation benchmark wait for this.
+      if (canvasRef.value) canvasRef.value.dataset.ready = '1'
+      return undefined
     })
-// Editor chrome over the DOM scene: everything but the text caret moves from the overlay canvas.
-const svgOverlay = domScene
-  ? useSVGOverlay(svgOverlayRef, store, {
-      getRenderState,
-      showRulers: () =>
-        appRuntimeConfig.showRulers && store.state.showRulers && paneView.value.play === null,
-      getOverlayObstacles: overlayObstacles,
-      getCanvasColor: canvasBackgroundColor,
-      // Layers agents are still building, with their names.
-      getAgentWork: (pageId) => workingMarks(store, pageId)
-    })
-  : null
-// Over the DOM scene, names are hit tested where the SVG overlay drew them.
-const labelHits = svgOverlay ?? canvasHitTests
-if (!labelHits) throw new Error('The canvas has neither an SVG overlay nor a Skia overlay')
+  },
+  // What agents are still writing draws over the document, in every pane.
+  previews: () => scenePreviews(store),
+  // Tests start from a canvas that has kept nothing, as every run did before.
+  thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
+})
+onUnmounted(attachCanvasScene(store, scene))
+// Nothing on screen is drawn by Skia: the canvas element only takes input. CanvasKit loads when
+// a feature needs it, such as a boolean operation, which draws its saved geometry until then and
+// its computed outline once it has loaded.
+onUnmounted(store.onCanvasKitReady(() => scene.redrawBooleanOperations()))
+useBooleanOperationsCanvasKit(store)
+// Browser tests load it with the canvas, as every editor did before it loaded on demand: the
+// headless test browser crashes now and then when it reloads a page that never loaded it.
+if (appRuntimeConfig.test) void store.loadCanvasKit()
+useViewportSize(canvasRef, onViewportResize)
 
 const {
   cursorOverride,
@@ -229,9 +182,9 @@ const {
 } = useCanvasInput(
   canvasRef,
   store,
-  labelHits.hitTestSectionTitle,
-  labelHits.hitTestComponentLabel,
-  labelHits.hitTestFrameTitle,
+  svgOverlay.hitTestSectionTitle,
+  svgOverlay.hitTestComponentLabel,
+  svgOverlay.hitTestFrameTitle,
   updatePaneCursor,
   activatePane,
   () => isActivePane.value,
@@ -243,9 +196,8 @@ watch(isActivePane, (active) => {
 })
 onUnmounted(cleanupInteractions)
 
-const hitTestDrawnIssueMarker = svgOverlay
-  ? (x: number, y: number) => hitTestIssueMarkers(svgOverlay.issueMarkers(), x, y)
-  : (x: number, y: number) => canvasHitTests?.hitTestIssueMarker(x, y) ?? null
+const hitTestDrawnIssueMarker = (x: number, y: number) =>
+  hitTestIssueMarkers(svgOverlay.issueMarkers(), x, y)
 
 const { activeTab: propertiesTab } = useAIChat()
 const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanvasIssueMarkers(
@@ -265,8 +217,6 @@ const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanva
   }
 )
 
-// Over the DOM scene, text is edited in the page itself; the hidden textarea is the canvas's.
-if (!domScene) useTextEdit(canvasRef, store, { isEnabled: () => isActivePane.value })
 const libraryService = useLibraryService()
 const { isDraggingOver } = useCanvasDrop(canvasRef, store, activatePane, {
   resolveLibraryAsset: (asset) => libraryService.materializeEnabledAsset(store, asset)
@@ -347,7 +297,6 @@ const cursor = computed(() =>
         @dragenter.capture="activatePane"
       >
         <div
-          v-if="domScene"
           ref="domSceneRef"
           :data-pane-id="paneId"
           data-test-id="dom-scene"
@@ -356,19 +305,10 @@ const cursor = computed(() =>
           :style="{ background: pageBackground }"
         />
         <div
-          v-if="domScene"
           ref="svgOverlayRef"
           :data-pane-id="paneId"
           data-test-id="svg-overlay"
           class="pointer-events-none absolute inset-0 overflow-hidden"
-        />
-        <canvas
-          v-else
-          ref="sceneCanvasRef"
-          :data-pane-id="paneId"
-          data-test-id="scene-canvas-element"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 size-full outline-none"
         />
         <canvas
           ref="canvasRef"
@@ -378,12 +318,7 @@ const cursor = computed(() =>
           :style="{ cursor }"
           class="absolute inset-0 block size-full touch-none outline-none"
         />
-        <PlayIslands
-          v-if="!paneView.play?.present"
-          :view="paneView"
-          :drawn="drawnView"
-          :canvas="canvasRef"
-        />
+        <PlayIslands v-if="!paneView.play?.present" :view="paneView" :canvas="canvasRef" />
         <PrototypePresenter
           v-if="paneView.play?.present"
           class="z-10"
@@ -391,6 +326,7 @@ const cursor = computed(() =>
           :start-id="paneView.play.present.startId"
           ref="presenter"
           :revision="paneView.play.revision"
+          :persona="paneView.play.persona"
         />
         <PresenterComments
           v-if="paneView.play?.present"
@@ -398,10 +334,13 @@ const cursor = computed(() =>
           :presenter="presenterRef"
           :page-id="paneView.currentPageId"
         />
-        <AgentGhostFrames v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
-        <FrameReviewBadges v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
-        <AnnotationLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
-        <CommentLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
+        <AgentGhostFrames v-if="!paneView.play" :view="paneView" />
+        <FrameReviewBadges v-if="!paneView.play" :view="paneView" />
+        <VersionBar v-if="!paneView.play" :view="paneView" />
+        <AnnotationLayer v-if="!paneView.play" :view="paneView" />
+        <ReviewLayer v-if="!paneView.play" :view="paneView" />
+        <CompareView v-if="!paneView.play" />
+        <CommentLayer v-if="!paneView.play" :view="paneView" />
         <AppDropOverlay :visible="isDraggingOver" />
         <IssueMarkerTooltip :marker="hoveredIssueMarker" :canvas="canvasRef" />
         <CanvasLabelEditor

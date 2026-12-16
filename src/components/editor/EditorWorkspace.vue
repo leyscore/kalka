@@ -4,8 +4,9 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
+import { personaAvailable, PLAY_PERSONAS, type PlayPersona } from '@kalka/core/editor'
 import { flowStartingPoints } from '@kalka/scene-graph'
-import { formatShortcut, useViewportKind } from '@kalka/vue'
+import { formatShortcut, usePrototypeMessages, useViewportKind } from '@kalka/vue'
 
 import { openFolderFile } from '@/app/document/folder/view'
 import { useAutoCheckpoints } from '@/app/document/versions/checkpoints/use'
@@ -100,6 +101,33 @@ const presentedFlows = computed(() => {
     ({ node, startingPoint }) => ({ value: node.id, label: startingPoint.name || node.name })
   )
 })
+const prototypeMessages = usePrototypeMessages()
+const PERSONA_LABELS = {
+  default: 'personaDefault',
+  new: 'personaNew',
+  loaded: 'personaLoaded',
+  dark: 'personaDark',
+  mobile: 'personaMobile'
+} as const satisfies Record<PlayPersona, string>
+/** Who a presented prototype can be seen as; dark mode needs a dark mode in the document. */
+const presentedPersonas = computed(() => {
+  void store.state.sceneVersion
+  if (!store.state.play?.present) return []
+  const m = prototypeMessages.value
+  return PLAY_PERSONAS.map((persona) => {
+    const available = personaAvailable(store.graph, persona)
+    return {
+      value: persona,
+      label: available ? m[PERSONA_LABELS[persona]] : m.personaDarkUnavailable,
+      disabled: !available
+    }
+  })
+})
+
+function isPersona(value: string): value is PlayPersona {
+  return PLAY_PERSONAS.some((persona) => persona === value)
+}
+
 // Until a room's document arrives there is nothing to edit, so its screen replaces the editor.
 const { pending: roomPending } = useRoomActions()
 const desktopLayout = computed(
@@ -231,6 +259,9 @@ const desktopLayout = computed(
         @leave="store.stopPlay()"
         @flow="store.presentFrom"
         @window="presentInWindow(store)"
+        :personas="presentedPersonas"
+        :persona="store.state.play?.persona ?? 'default'"
+        @persona="(value) => isPersona(value) && store.setPlayPersona(value)"
       />
       <WorkspacePill
         v-else-if="!isMobile"

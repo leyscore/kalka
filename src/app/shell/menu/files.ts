@@ -34,6 +34,7 @@ import { offerDocumentPreview } from '@/app/document/preview'
 import { getActiveEditorStoreOrNull, type EditorStore } from '@/app/editor/active-store'
 import { offerDesignSystem } from '@/app/editor/design-system'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { rememberImportedSite } from '@/app/project/references'
 import { rememberRecentFile } from '@/app/recent-files'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
@@ -211,7 +212,10 @@ export async function openBrowserFileFromURL(url: URL, init?: RequestInit): Prom
     await openFileInNewTab(file, undefined, sourcePath)
     // A site opened from its link is where a design system most often starts.
     const store = getActiveEditorStoreOrNull()
-    if (store) offerDesignSystem(store, fileName.replace(/\.html$/, ''))
+    if (store) {
+      rememberImportedSite(store, finalURL)
+      offerDesignSystem(store, fileName.replace(/\.html$/, ''))
+    }
     return
   }
   assertSupportedDesignFile(name)

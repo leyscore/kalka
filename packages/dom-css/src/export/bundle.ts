@@ -6,6 +6,7 @@ import { documentCSSClasses, normalizeFontFamily } from '@kalka/scene-graph'
 
 import { tokenStylesheet, type TokenStylesheetFormat } from '../tokens/stylesheet'
 import type { DesignDocument, DesignElement, DesignNode } from '../types'
+import { animationKeyframesCSS } from './animations'
 import { cssClassStylesheet, withClassRules } from './classes'
 import { escapeText, mergeClassNames, serializeHTML, splitWhitespace } from './html'
 import { imageFileCollector, relativeURL, replaceDataImages, replaceHTMLDataImages } from './images'
@@ -395,6 +396,8 @@ async function exportStandaloneHTML(
     body = serializeHTML(shared.document, serialize)
     css += shared.css + mediaCSS(shared.media)
   }
+  // Layers that play a preset animation need its keyframes.
+  css += animationKeyframesCSS(body + css)
   if (placed)
     body = options.pretty
       ? `<div class="${STAGE_CLASS}">${childIndent(BODY_DEPTH + 1)}${body}${childIndent(BODY_DEPTH)}</div>`
@@ -504,7 +507,8 @@ function fragmentBundle(
   const html = serializeHTML(resets ? markedRoots(shared.document) : shared.document, serialize)
   const reset = resets ? scopedTagResetCSS(`.${FRAGMENT_ROOT_CLASS}`) : ''
   const resetFile = reset && options.reset === 'file'
-  const pageCSS = cssText(`${resetFile ? '' : reset}${shared.css}`, options.pretty)
+  const keyframes = animationKeyframesCSS(html + shared.css)
+  const pageCSS = cssText(`${resetFile ? '' : reset}${shared.css}${keyframes}`, options.pretty)
   const separator = options.pretty ? '\n' : ''
   const page = pageCSS ? `${styleTag(pageCSS)}${separator}${html}` : html
   const images = imageFileCollector(options.assetBasePath)

@@ -90,4 +90,4 @@ export {
   searchReferences,
   type VisualReference
 } from './references'
-export { claimWaitingComments } from './comments'
+export { addReviewNote, claimWaitingComments, finishReview } from './comments'

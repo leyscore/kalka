@@ -50,6 +50,7 @@ import { createPageActions } from './pages'
 import { createPlayActions } from './play/actions'
 import { createPrototypeActions } from './play/connections'
 import { createResponsiveSync } from './responsive-sync'
+import { createSampleDataActions } from './sample-data'
 import { createSelectionActions } from './selection'
 import { createShapeActions } from './shapes'
 import { createSharedStyleActions } from './shared-styles'
@@ -58,6 +59,7 @@ import { createStructureActions } from './structure'
 import { createTextActions } from './text'
 import { createPendingTextLayout } from './text/pending-layout'
 import { createThumbnailActions } from './thumbnail'
+import { createTweakActions } from './tweaks'
 import type {
   EditorContext,
   EditorEventName,
@@ -306,8 +308,10 @@ export function createEditor(options?: EditorOptions) {
   const variables = createVariableActions(ctx)
   const sharedStyles = createSharedStyleActions(ctx, nodes)
   const find = createFindActions(ctx, nodes)
+  const sampleData = createSampleDataActions(ctx, nodes)
   const designTokens = createDesignTokenActions(ctx, variables, nodes, sharedStyles)
   const designSystem = createDesignSystemActions(ctx)
+  const tweaks = createTweakActions(ctx, variables, nodes)
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
   const alignment = createAlignmentActions(ctx)
@@ -364,7 +368,6 @@ export function createEditor(options?: EditorOptions) {
     state.layoutInsertIndicator = null
     state.dropTargetId = null
     pages.clearPageViewports()
-    for (const renderer of _renderers) renderer.tiledScene.invalidateStructure()
     emitEditorEvent('graph:replaced', _graph)
     if (previousPageId !== state.currentPageId) {
       emitEditorEvent('page:changed', state.currentPageId, previousPageId)
@@ -464,12 +467,16 @@ export function createEditor(options?: EditorOptions) {
     ...variables,
     ...designTokens,
     ...designSystem,
+    ...tweaks,
 
     // Shared styles: create, edit, rename, order and delete local styles
     ...sharedStyles,
 
     // Find and replace
     ...find,
+
+    // Fill with examples
+    ...sampleData,
 
     // Text editing
     ...text,

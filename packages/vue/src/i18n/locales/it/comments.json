@@ -120,5 +120,7 @@
   "editResource": "Modifica link",
   "saveResource": "Salva link",
   "inheritedFrom": "Da {name}",
-  "handoff": "Consegna"
+  "handoff": "Consegna",
+  "clientLabel": "Cliente",
+  "clientLabelTip": "Lasciato dal link per il cliente, senza account Kalka"
 }

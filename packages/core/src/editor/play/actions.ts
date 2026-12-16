@@ -2,6 +2,7 @@ import { pageHasPrototype } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 
+import type { PlayPersona } from './persona'
 import { presentationStart } from './prototype'
 
 /**
@@ -11,6 +12,8 @@ import { presentationStart } from './prototype'
 export interface PlayState {
   revision: number
   present: { startId: string } | null
+  /** Who the prototype is seen as; absent is as designed. */
+  persona?: PlayPersona
 }
 
 export function createPlayActions(ctx: EditorContext) {
@@ -54,11 +57,18 @@ export function createPlayActions(ctx: EditorContext) {
   function presentFrom(startId: string): void {
     const play = ctx.state.play
     if (!play?.present || !ctx.graph.getNode(startId)) return
-    ctx.state.play = { revision: play.revision + 1, present: { startId } }
+    ctx.state.play = { ...play, revision: play.revision + 1, present: { startId } }
+  }
+
+  /** See the prototype as someone else, such as a new user or on a phone; it starts again. */
+  function setPlayPersona(persona: PlayPersona): void {
+    const play = ctx.state.play
+    if (!play || (play.persona ?? 'default') === persona) return
+    ctx.state.play = { ...play, revision: play.revision + 1, persona }
   }
 
   // Another document's layers start from their designed state, not from the old islands'.
   ctx.onEditorEvent('graph:replaced', resetPlay)
 
-  return { startPlay, stopPlay, togglePlay, resetPlay, presentFrom }
+  return { startPlay, stopPlay, togglePlay, resetPlay, presentFrom, setPlayPersona }
 }

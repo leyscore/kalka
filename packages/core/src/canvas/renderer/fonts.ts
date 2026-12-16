@@ -2,15 +2,10 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
 import {
-  COMPONENT_LABEL_FONT_SIZE,
   DEFAULT_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
-  LABEL_FONT_SIZE,
   SECTION_TITLE_FONT_FAMILY,
-  SECTION_TITLE_FONT_SIZE,
-  SECTION_TITLE_FONT_URL,
-  SIZE_FONT_SIZE,
-  VALUE_FONT_SIZE
+  SECTION_TITLE_FONT_URL
 } from '#core/constants'
 import { withTextMeasurer } from '#core/layout/text-measurement'
 import { fontManager } from '#core/text/fonts'
@@ -75,11 +70,7 @@ function settleFontDemand(
   snapshot: FontResolutionSnapshot,
   nodeIds: readonly string[]
 ): void {
-  const generation = r.fontGeneration
   syncFontGeneration(r)
-  // Tiles are keyed by the scene version, which a font arriving does not change: drop them, as
-  // loading the renderer's fonts does, or text drawn while the face loaded stays on the canvas.
-  if (r.fontGeneration !== generation) r.tiledScene.invalidateStructure()
   for (const nodeId of nodeIds) {
     const pending = r.pendingFontNodes.get(nodeId)
     if (pending) {
@@ -100,15 +91,6 @@ export function getFontProvider(r: SkiaRenderer) {
 function registerSectionTitleFont(r: SkiaRenderer, data: ArrayBuffer) {
   r.fontProvider?.registerFont(data, SECTION_TITLE_FONT_FAMILY)
   fontManager.registerFontInBrowser(SECTION_TITLE_FONT_FAMILY, 'SemiBold', data)
-  const typeface = r.ck.Typeface.MakeFreeTypeFaceFromData(data)
-  if (!typeface) return
-  try {
-    r.valueFont?.delete()
-    r.valueFont = new r.ck.Font(typeface, VALUE_FONT_SIZE)
-  } finally {
-    // The font holds its own reference to the face.
-    typeface.delete()
-  }
 }
 
 export async function loadFonts(
@@ -137,16 +119,7 @@ export async function loadFonts(
     const typeface = r.ck.Typeface.MakeFreeTypeFaceFromData(fontData)
     if (typeface) {
       r.textFont?.delete()
-      r.labelFont?.delete()
-      r.sizeFont?.delete()
-      r.sectionTitleFont?.delete()
-      r.componentLabelFont?.delete()
       r.textFont = new r.ck.Font(typeface, DEFAULT_FONT_SIZE)
-      r.labelFont = new r.ck.Font(typeface, LABEL_FONT_SIZE)
-      r.sizeFont = new r.ck.Font(typeface, SIZE_FONT_SIZE)
-      r.sectionTitleFont = new r.ck.Font(typeface, SECTION_TITLE_FONT_SIZE)
-      r.componentLabelFont = new r.ck.Font(typeface, COMPONENT_LABEL_FONT_SIZE)
-      r.profiler.setTypeface(typeface)
     }
     r.fontMgr = r.ck.FontMgr.FromData(fontData) ?? null
   }
