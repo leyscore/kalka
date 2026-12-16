@@ -12,12 +12,8 @@ import { MCP_AGENT_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
 
 import { createServerIdentity } from '#mcp/server/identity'
 import { createPendingRequests } from '#mcp/server/pending-requests'
-import {
-  MCP_AGENT_KINDS,
-  type MCPAgentKind,
-  type MCPAgentSession,
-  type MCPToolSettled
-} from '#mcp/tool/registration'
+import { MCP_AGENT_KINDS, type MCPAgentKind, type MCPAgentSession } from '#mcp/tool/metadata'
+import type { MCPToolSettled } from '#mcp/tool/registration'
 
 export type MCPTransport = {
   handleRequest: (request: Request) => Promise<Response>
@@ -43,7 +39,7 @@ type MCPSessionManagerOptions = {
     session: MCPAgentSession,
     streams: boolean,
     onToolSettled: MCPToolSettled
-  ) => void
+  ) => void | Promise<void>
   /** Told when a session ends, so the app stops showing its agent. */
   onSessionClosed?: (sessionId: string) => void
 }
@@ -222,7 +218,7 @@ export function createMCPSessionManager({
       // Connect the SDK before exposing its transport; the client's InitializeRequest is
       // processed later by handleRequest, so connect() alone does not make a valid session.
       try {
-        registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
+        await registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
         await server.connect(transport)
       } catch (e) {
         await closeSession({ transport, server })

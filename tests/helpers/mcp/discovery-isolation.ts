@@ -4,29 +4,38 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 /**
- * Test preload: isolate the MCP discovery file so `bun test` runs never
- * clobber the real `~/Library/Application Support/Kalka/mcp.json`.
+ * Test preload: isolate the MCP runtime files so `bun test` runs never touch
+ * the real `~/Library/Application Support/Kalka/` (or its Linux/Windows
+ * equivalent), where a running Kalka desktop app keeps them.
  *
- * Deleting that file while the Kalka desktop app is running breaks every
- * MCP client: the discovery file is the only place the server's auth token is
- * published, so stdio bridges fall back to a null token and every /rpc call
- * returns 401 (surfacing as a spurious "auth issue"). The engine tests in
- * tests/engine/mcp/** call startServer()/handle.close() which writes and then
- * removes the discovery file — without isolation they did so at the real
- * platform path.
+ * Discovery file: deleting the real `mcp.json` while the app is running breaks
+ * every MCP client, because it is the only place the server's auth token is
+ * published. The engine tests in tests/engine/mcp/** call
+ * startServer()/handle.close(), which write and then remove it.
  *
- * Honored via KALKA_MCP_DISCOVERY_PATH in getDiscoveryPath()
- * (packages/mcp/src/transport/paths.ts). Per-process temp path so parallel
- * bun workers don't collide. A crypto.randomUUID() suffix guarantees that
- * PID reuse after a crash cannot reuse a stale discovery dir from a prior
- * process that happened to recycle the same PID. An operator-provided value
- * is respected.
+ * Socket: a server started without an explicit `socketPath` binds the
+ * platform `mcp.sock`, which fails with EADDRINUSE while the app holds it.
+ * Tests pass `testSocketPath()` from tests/helpers/mcp/server.ts; this
+ * default catches any that do not.
+ *
+ * Honored via KALKA_MCP_DISCOVERY_PATH and KALKA_MCP_SOCKET in
+ * packages/mcp/src/transport/paths.ts. Per-process temp directory so
+ * parallel bun workers don't collide; a random suffix guarantees that PID
+ * reuse after a crash cannot reuse a stale directory. The name stays short
+ * because macOS limits a Unix socket path to 104 bytes. Operator-provided
+ * values are respected.
  */
-const tmpDiscoveryDir = join(tmpdir(), `kalka-mcp-test-${process.pid}-${randomUUID()}`)
+export const MCP_TEST_RUNTIME_DIR = join(
+  tmpdir(),
+  `kalka-mcp-test-${process.pid}-${randomUUID().slice(0, 8)}`
+)
 let ownsDiscoveryPath = false
 if (!process.env.KALKA_MCP_DISCOVERY_PATH) {
-  process.env.KALKA_MCP_DISCOVERY_PATH = join(tmpDiscoveryDir, 'mcp.json')
+  process.env.KALKA_MCP_DISCOVERY_PATH = join(MCP_TEST_RUNTIME_DIR, 'mcp.json')
   ownsDiscoveryPath = true
+}
+if (!process.env.KALKA_MCP_SOCKET) {
+  process.env.KALKA_MCP_SOCKET = join(MCP_TEST_RUNTIME_DIR, 'mcp.sock')
 }
 
 /**

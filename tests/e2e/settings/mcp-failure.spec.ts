@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 
+// The app asks for health with and without the tool catalog (`/health?tools=0`).
+const HEALTH = /\/health(\?.*)?$/
+
 async function openMCPPage(page: Page) {
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
@@ -15,7 +18,7 @@ test('MCP startup failures are explained and translated instead of one generic m
   page
 }) => {
   // The health probe is the first thing to fail when the server cannot serve the app.
-  await page.route('**/health', (route) => route.abort())
+  await page.route(HEALTH, (route) => route.abort())
   await openMCPPage(page)
 
   // Starting the app already attempted the server; the alert carries its own
@@ -42,7 +45,7 @@ test('MCP startup failures are explained and translated instead of one generic m
 test('technical details stay collapsed inside the alert and can be copied', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   // An unreachable health endpoint keeps the failure stable while Settings mounts.
-  await page.route('**/health', (route) => route.abort())
+  await page.route(HEALTH, (route) => route.abort())
   const alert = page.getByTestId('settings-mcp-failure')
   await openMCPPage(page)
   await expect(alert).toBeVisible()

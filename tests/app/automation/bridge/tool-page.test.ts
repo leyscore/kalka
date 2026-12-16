@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { BUILTIN_IO_FORMATS, IORegistry, parseFigFile } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -59,6 +59,7 @@ describe('automation tools on a page that has not been shown', () => {
   test('find_nodes sees the layers of the target page', async () => {
     const { store, pageId } = await storeWithUnshownPage()
     const shown = store.state.currentPageId
+    const load = spyOn(store, 'loadCanvasKit')
 
     const response = (await handleTargetCommand(target(store, pageId), 'tool', {
       name: 'find_nodes',
@@ -66,6 +67,8 @@ describe('automation tools on a page that has not been shown', () => {
     })) as { result: { count: number } }
 
     expect(response.result.count).toBe(1)
+    expect(load).not.toHaveBeenCalled()
+    load.mockRestore()
     expect(store.state.currentPageId).toBe(shown)
   })
 

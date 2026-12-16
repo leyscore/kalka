@@ -17,6 +17,16 @@ const RESET_DECLARATIONS =
 export const HTML_TAG_RESET_CSS = `:where(${TAG_LIST}){${RESET_DECLARATIONS}}`
 
 /**
+ * Gives the browser's defaults back to raw HTML drawn in an artboard frame, under a body marked
+ * `data-kalka-draft`: an agent's `h1` is bold there, as it is once written as layers. Still at
+ * zero specificity, after the reset, so the draft's own rules win.
+ */
+export const HTML_DRAFT_DEFAULTS_CSS = `:where(body[data-kalka-draft] :is(${TAG_LIST})){${RESET_DECLARATIONS.replace(
+  /:[^;]+/g,
+  ':revert'
+)}}`
+
+/**
  * The reset for HTML pasted into someone else's page: it reaches only the elements under the
  * exported roots, which `selector` matches, and leaves the rest of that page's headings alone.
  */

@@ -155,12 +155,17 @@ export function createToolLoopTransport({
   lane = LEAD_LANE,
   instructions = SYSTEM_PROMPT
 }: ToolLoopTransportOptions) {
-  const tools = createAITools(store, diagnosticContext, lane)
   // The reply in progress; a transport sends one message at a time.
   let run = currentRun(store, lane)
   // While JSX streams, the chat's agent moves through the elements as they appear, here and
   // on the screens of everyone else in the room.
   const preview = createRunPreview(store, lane)
+  const tools = createAITools(store, diagnosticContext, lane, preview.html)
+  const htmlTool = tools.write_html
+  htmlTool.onInputStart = ({ toolCallId, abortSignal }) =>
+    preview.html.start(toolCallId, abortSignal)
+  htmlTool.onInputDelta = ({ toolCallId, inputTextDelta }) =>
+    preview.html.delta(toolCallId, inputTextDelta)
   const renderTool = tools.render
   renderTool.onInputStart = ({ toolCallId, abortSignal }) => preview.start(toolCallId, abortSignal)
   renderTool.onInputDelta = ({ toolCallId, inputTextDelta }) =>
@@ -260,6 +265,7 @@ export function createToolLoopTransport({
       recording = startedRecording
       // Stopping a reply ends the run without onFinish.
       const stop = () => {
+        if (run === started) preview.clear()
         endRun(store, started, lane)
         startedRecording?.end('stopped')
       }

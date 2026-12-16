@@ -43,3 +43,15 @@ export function parseToolDescriptor(value: unknown): ToolDescriptor | null {
   const parsed = v.safeParse(toolDescriptorSchema, value)
   return parsed.success ? parsed.output : null
 }
+
+/** Who sends a session's tool calls: any MCP client, or an ACP or Pi harness chat in the app. */
+export const MCP_AGENT_KINDS = ['mcp', 'acp', 'harness'] as const
+export type MCPAgentKind = (typeof MCP_AGENT_KINDS)[number]
+
+/** The session tool calls come from, so the app can show the client as an agent at work. */
+export interface MCPAgentSession {
+  id: string
+  kind: MCPAgentKind
+  /** The client reaches Kalka through a Kalka server's relay, from outside this computer. */
+  remote?: boolean
+}

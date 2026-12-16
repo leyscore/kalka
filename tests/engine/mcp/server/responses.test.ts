@@ -23,6 +23,7 @@ import {
   MOCK_DOCUMENT,
   connectMockBrowser,
   tcpRequest,
+  testSocketPath,
   waitForBrowserRegistration,
   type MockBrowser
 } from '#tests/helpers/mcp/server'
@@ -73,7 +74,7 @@ async function connect(scope: MCPToolScope = 'document'): Promise<Context> {
   const handle = await startServer({
     httpPort: 0,
     withTcp: true,
-    socketPath: null,
+    socketPath: testSocketPath(),
     authToken: AUTH_TOKEN,
     scope,
     mcpRoot: null
@@ -291,7 +292,7 @@ describe('asking the client during a call', () => {
     const handle = await startServer({
       httpPort: 0,
       withTcp: true,
-      socketPath: null,
+      socketPath: testSocketPath(),
       authToken: ASKING_TOKEN,
       mcpRoot: null
     })

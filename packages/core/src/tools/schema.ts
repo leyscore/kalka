@@ -40,6 +40,8 @@ interface ToolMetadata {
   name: string
   description: string
   execution: ToolExecution
+  /** Hosts prepare CanvasKit unless the tool explicitly works without geometry or raster services. */
+  requiresCanvasKit?: boolean
   /** Interface inclusion defaults to true; execution support and user permissions remain separate. */
   exposure: ToolExposure
   /** Arguments an interface leaves out of the tool's input; inclusion defaults to true. */

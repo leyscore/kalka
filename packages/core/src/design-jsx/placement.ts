@@ -4,6 +4,9 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 
+/** How wide HTML written onto a page is laid out, in its preview and once written. */
+export const HTML_PAGE_WIDTH = 1000
+
 /** Placement fields shared by the render tool and its speculative preview. */
 export interface RenderPlacementInput {
   parent_id?: string

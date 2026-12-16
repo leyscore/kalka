@@ -8,7 +8,7 @@ These rules hold for every page. The style index below lists the styles Kalka kn
 2. **Style.** Choose with the style index, or choose none when no style speaks the subject's world: a forced style is worse than a direction of your own. Record the choice in an HTML comment on the first line of the page: `<!-- style: Bento | reason: four product capabilities of equal weight | palette: #f6f5f2 / #1b1a17 / #2f6b4f -->`, or `<!-- style: own direction | reason: … | palette: … -->`.
 3. **Palette.** Build it with the colour procedure below. Write the tokens as CSS variables before any section.
 4. **Page type.** Note what this page type needs (pricing needs a comparable table; a restaurant needs hours and the menu above the fold of section 2; an app screen needs one real workflow moment).
-5. **Build** section by section with the style's grid, scale and patterns. Never repeat a section skeleton twice in a row.
+5. **Build** the page in as few writes as you can, every section with the style's grid, scale and patterns. Never repeat a section skeleton twice in a row.
 6. **Check** with a screenshot at 1440 and 390, the lint, and the style's self-check. Fix before you finish.
 7. **Template check.** Swap the product name for a competitor's in the same category. If the headline, the hero visual and the section titles still fit, they are generic: rewrite them with this product's own nouns, data and workflow until the swap breaks them.
 

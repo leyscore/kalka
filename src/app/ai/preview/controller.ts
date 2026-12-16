@@ -2,9 +2,15 @@ import { noop, useDebounceFn, useEventListener } from '@vueuse/core'
 
 import { createStreamingJSXParser, type JSXPreviewNode } from '@kalka/design-jsx'
 
-import { readPreviewInput, type RenderPreviewInput } from './input'
+import {
+  readHTMLPreviewInput,
+  readPreviewInput,
+  type HTMLPreviewInput,
+  type RenderPreviewInput
+} from './input'
 
 const PREVIEW_INTERVAL_MS = 120
+const HTML_INTERVAL_MS = 80
 const MAX_INPUT_LENGTH = 256_000
 const MAX_PREVIEW_CALLS = 4
 
@@ -17,6 +23,7 @@ interface PreviewDependencies<Target> {
   onIdle?(): void
   capture(): Target | null
   isCurrent(target: Target): boolean
+  buildHTML?(target: Target, input: HTMLPreviewInput, callId: string): PreviewArtifact | null
   build(
     target: Target,
     tree: JSXPreviewNode,
@@ -31,7 +38,7 @@ interface PreviewCall<Target> {
   target: Target
   input: string
   jsx: string
-  parser: ReturnType<typeof createStreamingJSXParser>
+  parser: ReturnType<typeof createStreamingJSXParser> | null
   revision: number
   busy: boolean
   /** Coalesces deltas into at most one preview per interval. */
@@ -42,7 +49,7 @@ interface PreviewCall<Target> {
 }
 
 /** Owns one bounded set of speculative tool calls. Never waits for rendering in a model callback. */
-export function createJSXPreviewController<Target>(deps: PreviewDependencies<Target>) {
+export function createPreviewController<Target>(deps: PreviewDependencies<Target>) {
   const calls = new Map<string, PreviewCall<Target>>()
 
   function finish(id: string): void {
@@ -62,6 +69,8 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
   /** The document changed under the previews: drop what they show and rebuild, keeping the calls. */
   function invalidate(): void {
     for (const call of calls.values()) {
+      // HTML has no graph copy to invalidate. Keep it visible during the final import.
+      if (!call.parser) continue
       call.artifact?.dispose()
       call.artifact = undefined
       call.revision++
@@ -69,20 +78,21 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
     }
   }
 
-  function start(id: string, signal?: AbortSignal): void {
+  function start(id: string, signal?: AbortSignal, tool: 'render' | 'write_html' = 'render'): void {
     finish(id)
     if (signal?.aborted || calls.size >= MAX_PREVIEW_CALLS) return
     const target = deps.capture()
     if (!target) return
     // Trailing with a cap: a lone delta still flushes, and a burst flushes once per interval.
-    const scheduledFlush = useDebounceFn(() => flush(id), PREVIEW_INTERVAL_MS, {
-      maxWait: PREVIEW_INTERVAL_MS
+    const interval = tool === 'write_html' ? HTML_INTERVAL_MS : PREVIEW_INTERVAL_MS
+    const scheduledFlush = useDebounceFn(() => flush(id), interval, {
+      maxWait: interval
     })
     calls.set(id, {
       target,
       input: '',
       jsx: '',
-      parser: createStreamingJSXParser(),
+      parser: tool === 'render' ? createStreamingJSXParser() : null,
       revision: 0,
       busy: false,
       schedule: () => void scheduledFlush(),
@@ -112,20 +122,27 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
       finish(id)
       return
     }
-    const input = readPreviewInput(call.input)
-    if (!input) return
     const revision = call.revision
     call.busy = true
     try {
-      // Partial JSON decoders may revise an incomplete escape; reset only when not append-only.
-      if (!input.jsx.startsWith(call.jsx)) {
-        call.parser.reset()
-        call.jsx = ''
+      let artifact: PreviewArtifact | null
+      if (call.parser) {
+        const input = readPreviewInput(call.input)
+        if (!input) return
+        // Partial JSON decoders may revise an incomplete escape.
+        if (!input.jsx.startsWith(call.jsx)) {
+          call.parser.reset()
+          call.jsx = ''
+        }
+        const snapshot = call.parser.append(input.jsx.slice(call.jsx.length))
+        call.jsx = input.jsx
+        if (!snapshot.tree) return
+        artifact = await deps.build(call.target, snapshot.tree, input, call.abort.signal, id)
+      } else {
+        const input = readHTMLPreviewInput(call.input)
+        if (!input || !deps.buildHTML) return
+        artifact = deps.buildHTML(call.target, input, id)
       }
-      const snapshot = call.parser.append(input.jsx.slice(call.jsx.length))
-      call.jsx = input.jsx
-      if (!snapshot.tree) return
-      const artifact = await deps.build(call.target, snapshot.tree, input, call.abort.signal, id)
       if (!artifact) return
       // A newer revision still shows this artifact; `finally` renders the newer one next.
       if (calls.get(id) !== call || call.abort.signal.aborted || !deps.isCurrent(call.target)) {
@@ -137,12 +154,23 @@ export function createJSXPreviewController<Target>(deps: PreviewDependencies<Tar
       artifact.show()
     } catch {
       // Disable this speculative call; authoritative execution still reports any actual error.
-      finish(id)
+      if (calls.get(id) === call) finish(id)
     } finally {
       call.busy = false
       if (calls.get(id) === call && revision !== call.revision) call.schedule()
     }
   }
 
-  return { start, delta, finish, clear, invalidate, flush }
+  return {
+    start,
+    delta,
+    finish,
+    clear,
+    invalidate,
+    flush,
+    showingHTML(id: string) {
+      const call = calls.get(id)
+      return !!call?.artifact && !call.parser
+    }
+  }
 }

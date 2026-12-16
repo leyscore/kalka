@@ -17,6 +17,13 @@ describe('computed CSS values', () => {
     ])
   })
 
+  test('splits a background that embeds a large image into its layers', () => {
+    const image = `url("data:image/png;base64,${'A'.repeat(8_000_000)}")`
+    const layers = splitTopLevel(`linear-gradient(red, blue), ${image}`, ',')
+    expect(layers).toHaveLength(2)
+    expect(layers[1]).toBe(image)
+  })
+
   test('reads shadows as the browser computes them, color first', () => {
     expect(
       boxShadows('rgba(0, 0, 0, 0.5) 0px 4px 16px 2px, rgb(255, 0, 0) 1px 1px 0px 0px inset')

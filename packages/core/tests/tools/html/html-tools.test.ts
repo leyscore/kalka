@@ -47,6 +47,33 @@ describe('HTML tools', () => {
     expect(texts.join(' ')).not.toContain('steal')
   })
 
+  it('write_html puts several elements written onto a page in one frame laid out like a body', async () => {
+    const { graph, figma } = setup()
+    const page = graph.getPages()[0].id
+    const result = (await tool('write_html').execute(figma, {
+      x: 40,
+      y: 60,
+      html: '<style>body{background:#eeeeee}.hero{padding:40px}</style><nav>Halden</nav><section class="hero"><h1>Slow coffee</h1></section><section class="hero"><h2>Visit</h2></section>'
+    })) as { layers: { id: string; name: string }[] }
+    expect(result.layers).toHaveLength(1)
+    const frame = expectDefined(graph.getNode(result.layers[0].id), 'page frame')
+    expect(frame).toMatchObject({ name: 'Page', parentId: page, x: 40, y: 60 })
+    expect(frame.childIds).toHaveLength(3)
+    expect(frame.fills[0]).toMatchObject({ type: 'SOLID' })
+  })
+
+  it('write_html keeps several elements written into a frame as its children', async () => {
+    const { graph, figma } = setup()
+    const page = graph.getPages()[0].id
+    const parent = graph.createNode('FRAME', page, { name: 'Desktop', width: 1440, height: 900 })
+    const result = (await tool('write_html').execute(figma, {
+      parent_id: parent.id,
+      html: '<header>Top</header><footer>Bottom</footer>'
+    })) as { layers: { id: string }[] }
+    expect(result.layers).toHaveLength(2)
+    expect(graph.getNode(parent.id)?.childIds).toEqual(result.layers.map((layer) => layer.id))
+  })
+
   it('write_html keeps the inline CSS no field holds', async () => {
     const { graph, figma } = setup()
     const page = graph.getPages()[0].id

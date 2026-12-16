@@ -1,4 +1,4 @@
-// The demo site's daily cap on page captures (`vite/page-reader-worker.ts`): each capture holds a
+// The demo site's daily cap on page captures (`vite/page/worker.ts`): each capture holds a
 // browser from Cloudflare's Browser Run, whose time is billed past what the plan includes. Past
 // the cap, `/api/capture` answers busy and Open from a URL falls back on the page reader.
 
