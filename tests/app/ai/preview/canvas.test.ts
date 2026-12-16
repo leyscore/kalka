@@ -63,7 +63,6 @@ describe('streamed JSX on the DOM scene', () => {
     const focused: unknown[] = []
     const preview = createCanvasPreview(store, () => pageId, {
       activeTabOnly: false,
-      domScene: true,
       onFocus: (focus) => focused.push(focus)
     })
 

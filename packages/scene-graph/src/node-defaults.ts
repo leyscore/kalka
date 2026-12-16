@@ -80,6 +80,7 @@ export function createDefaultNode(
     comments: [],
     frameReviews: [],
     annotationCategories: [],
+    projectMemory: null,
     devResources: [],
     style: {},
     responsiveSource: null,

@@ -21,11 +21,9 @@ export type ChangePreviewSize = (typeof CHANGE_PREVIEW_SIZES)[number]
 export const RUN_TIME_LIMITS = ['off', '2m', '10m'] as const
 export type RunTimeLimit = (typeof RUN_TIME_LIMITS)[number]
 
-export const CANVAS_RENDERING_MODES = ['retained', 'tiled'] as const
 /** What shows behind the artboards: Kalka's canvas color, or the page color the document saved. */
 export const CANVAS_BACKGROUNDS = ['kalka', 'document'] as const
 export type CanvasBackground = (typeof CANVAS_BACKGROUNDS)[number]
-export type CanvasRenderingMode = (typeof CANVAS_RENDERING_MODES)[number]
 
 export const DESIGN_CHECK_PRESETS = ['recommended', 'strict', 'accessibility'] as const
 export type DesignCheckPreset = (typeof DESIGN_CHECK_PRESETS)[number]
@@ -144,7 +142,6 @@ export interface AppPreferences {
     defaultProperties: DefaultPropertiesCSS
   }
   rendering: {
-    canvasMode: CanvasRenderingMode
     canvasBackground: CanvasBackground
     /**
      * Whether artboards shown as pictures are drawn from what the browser painted, and a
@@ -184,7 +181,7 @@ export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
     renameDuplicates: false,
     defaultProperties: { shape: null, text: null }
   },
-  rendering: { canvasMode: 'retained', canvasBackground: 'kalka', instantPreviews: true },
+  rendering: { canvasBackground: 'kalka', instantPreviews: true },
   // Markers on the canvas are the person's choice, from the View menu: off until they ask.
   designCheck: { showOnCanvas: false, preset: 'recommended', disabledRules: [] },
   onboarding: {
@@ -253,7 +250,6 @@ const appPreferencesSchema = section({
     })
   }),
   rendering: section({
-    canvasMode: v.fallback(v.picklist(CANVAS_RENDERING_MODES), defaults.rendering.canvasMode),
     canvasBackground: v.fallback(
       v.picklist(CANVAS_BACKGROUNDS),
       defaults.rendering.canvasBackground
@@ -383,12 +379,6 @@ export function updateOnboardingProfile(changes: Partial<OnboardingProfile>): vo
 export function updateDefaultCodeSource(defaultSource: DefaultCodeSource): void {
   editPreferences((draft) => {
     draft.code.defaultSource = defaultSource
-  })
-}
-
-export function updateCanvasRenderingMode(canvasMode: CanvasRenderingMode): void {
-  editPreferences((draft) => {
-    draft.rendering.canvasMode = canvasMode
   })
 }
 

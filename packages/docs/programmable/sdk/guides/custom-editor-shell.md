@@ -1,6 +1,6 @@
 ---
 title: Custom Editor Shell
-description: Build your own editor shell with provideEditor, CanvasRoot, menus, panels, and toolbars.
+description: Build your own editor shell with provideEditor, useDomScene, menus, panels, and toolbars.
 ---
 
 # Custom Editor Shell
@@ -33,13 +33,13 @@ A practical shell often looks like this:
 
 ```vue
 <script setup lang="ts">
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 import {
   provideEditor,
-  CanvasRoot,
-  CanvasSurface,
+  domSceneVectorElement,
+  useDomScene,
   ToolbarRoot,
   PageListRoot,
 } from '@kalka/vue'
@@ -54,6 +54,9 @@ const editor = createEditor({
   getViewportSize: () => ({ width: 1440, height: 900 }),
 })
 provideEditor(editor)
+
+const sceneRef = ref<HTMLElement | null>(null)
+useDomScene(sceneRef, editor, { vectorElement: domSceneVectorElement(editor) })
 </script>
 
 <template>
@@ -86,11 +89,7 @@ provideEditor(editor)
       </PageListRoot>
     </aside>
 
-    <main>
-      <CanvasRoot>
-        <CanvasSurface class="size-full" />
-      </CanvasRoot>
-    </main>
+    <main ref="sceneRef" class="relative overflow-hidden" />
 
     <aside class="border-l">
       Properties panel here
@@ -110,7 +109,7 @@ The fixed viewport dimensions above keep the example short. In a resizable shell
 ## Related APIs
 
 - [provideEditor](../api/composables/provide-editor)
-- [useCanvas](../api/composables/use-canvas)
+- [useDomScene](../api/composables/use-dom-scene)
 - [ToolbarRoot](../api/components/toolbar-root)
 - [PageListRoot](../api/components/page-list-root)
 - [LayerTreeRoot](../api/components/layer-tree-root)

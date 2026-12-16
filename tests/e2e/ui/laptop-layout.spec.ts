@@ -142,7 +142,7 @@ for (const locale of LOCALES) {
                     value: JSON.stringify({
                       version: 1,
                       onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' },
-                      rendering: { canvasMode: 'retained', canvasBackground: 'document' }
+                      rendering: { canvasBackground: 'document' }
                     })
                   },
                   { name: 'kalka:editor-layout', value: NARROW_SAVED_LAYOUT }

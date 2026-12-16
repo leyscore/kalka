@@ -469,6 +469,39 @@ export function createVariableActions(ctx: EditorContext) {
     })
   }
 
+  /**
+   * Sets several variables' values in one undo step and one refresh, as a slider driving many
+   * variables does on every frame of a drag. Calls that share a `coalesceKey` undo together.
+   */
+  function updateVariableValues(
+    updates: readonly { id: string; modeId: string; value: VariableValue }[],
+    coalesceKey?: string
+  ) {
+    const changes = updates.flatMap(({ id, modeId, value }) => {
+      const variable = ctx.graph.variables.get(id)
+      if (!variable) return []
+      const previous = modeEntry(variable, modeId)
+      const next: ModeEntry = { value: structuredClone(value), expression: undefined }
+      return [{ id, modeId, previous, next }]
+    })
+    if (changes.length === 0) return
+    const scope: BindingScope = { variables: changes.map((change) => change.id) }
+    const apply = (entry: 'previous' | 'next') => {
+      for (const change of changes) {
+        const target = ctx.graph.variables.get(change.id)
+        if (target) setModeEntry(target, change.modeId, change[entry])
+      }
+      refreshVariables(scope)
+    }
+    apply('next')
+    ctx.undo.push({
+      label: 'Update variable values',
+      forward: () => apply('next'),
+      inverse: () => apply('previous'),
+      coalesceKey
+    })
+  }
+
   /** Change token fields in one undo step; a field set to `undefined` is cleared. */
   function updateVariableToken(id: string, patch: Partial<VariableTokenFields>) {
     const variable = ctx.graph.variables.get(id)
@@ -569,6 +602,7 @@ export function createVariableActions(ctx: EditorContext) {
     removeVariable,
     renameVariable,
     updateVariableValue,
+    updateVariableValues,
     addMode,
     removeMode,
     renameMode,

@@ -44,6 +44,7 @@ const emit = defineEmits<{
   regenerate: []
   revert: [messageId: string]
   restore: [messageId: string]
+  review: []
   edit: [messageId: string, text: string]
   reconnect: []
 }>()
@@ -115,6 +116,7 @@ const { arrivedState, resumeFollowing } = useScrollFollowing(
           @regenerate="emit('regenerate')"
           @reconnect="emit('reconnect')"
           @revert="emit('revert', msg.id)"
+          @review="emit('review')"
           @restore="emit('restore', msg.id)"
           @edit="(text) => emit('edit', msg.id, text)"
         />

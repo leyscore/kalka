@@ -24,11 +24,6 @@ import { drawVectorMultiStyleFills, paintFills } from './fills'
 import { drawLayoutGrids } from './layout-grids'
 import { renderMaskedChildIds } from './masks'
 import type { SkiaRenderer, RenderOverlays } from './renderer'
-import {
-  canCacheEffectRaster,
-  effectRasterScale,
-  effectRasterScaleMatches
-} from './renderer/effect-raster-cache'
 import { makeSmoothRRectPath, nodeHasRadius, nodeHasSmoothCorners } from './shapes'
 import { drawStrokeOutline } from './stroke-outline'
 import {
@@ -326,13 +321,10 @@ export function renderNode(
   const node = graph.getNode(nodeId)
   if (!node || !drawsNode(node, overlays)) return
 
-  r._nodeCount++
-
   const absX = parentAbsX + node.x
   const absY = parentAbsY + node.y
 
   if (isCulled(r, graph, node, absX, absY, hasTransformedAncestor, overlays.rotationPreview)) {
-    r._culledCount++
     return
   }
 
@@ -488,16 +480,6 @@ export function renderComponentSet(
   })
 }
 
-function canRasterCacheEffects(node: SceneNode): boolean {
-  const visibleEffects = node.effects.filter((effect) => effect.visible)
-  return (
-    visibleEffects.length > 0 &&
-    visibleEffects.every(
-      (effect) => effect.type === 'DROP_SHADOW' || effect.type === 'INNER_SHADOW'
-    )
-  )
-}
-
 export function renderShape(
   r: SkiaRenderer,
   canvas: Canvas,
@@ -510,83 +492,10 @@ export function renderShape(
     return
   }
 
-  const canRasterCache = r.renderingSceneBacking && canRasterCacheEffects(node)
-  const targetScale = effectRasterScale(r.zoom * r.dpr)
-  const cachedRaster = canRasterCache ? r.effectRasterCache.get(node.id) : null
-  if (
-    cachedRaster &&
-    (cachedRaster.fontGeneration !== r.fontGeneration ||
-      !effectRasterScaleMatches(cachedRaster.scale, targetScale))
-  ) {
-    r.effectRasterCache.delete(node.id)
-  } else if (cachedRaster) {
-    canvas.drawImageRectOptions(
-      cachedRaster.image,
-      r.ck.LTRBRect(0, 0, cachedRaster.image.width(), cachedRaster.image.height()),
-      r.ck.LTRBRect(
-        cachedRaster.left,
-        cachedRaster.top,
-        cachedRaster.left + cachedRaster.width,
-        cachedRaster.top + cachedRaster.height
-      ),
-      r.ck.FilterMode.Linear,
-      r.ck.MipmapMode.None,
-      null
-    )
-    return
-  }
-
   const margin = Math.max(
     r.effectOverflow(node),
     arrowCapOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
   )
-  const width = node.width + margin * 2
-  const height = node.height + margin * 2
-  const scale = targetScale
-  if (canRasterCache && canCacheEffectRaster(width, height, scale)) {
-    const surface = r.surface.makeSurface({
-      width: Math.ceil(width * scale),
-      height: Math.ceil(height * scale),
-      colorType: r.ck.ColorType.RGBA_8888,
-      alphaType: r.ck.AlphaType.Premul,
-      colorSpace: r.ck.ColorSpace.SRGB
-    })
-    const rasterCanvas = surface.getCanvas()
-    try {
-      rasterCanvas.clear(r.ck.TRANSPARENT)
-      rasterCanvas.scale(scale, scale)
-      rasterCanvas.translate(margin, margin)
-      r.renderShapeUncached(rasterCanvas, node, graph)
-      surface.flush()
-      const image = surface.makeImageSnapshot()
-      const retained = r.effectRasterCache.set(node.id, {
-        image,
-        left: -margin,
-        top: -margin,
-        width,
-        height,
-        scale,
-        pixels: image.width() * image.height(),
-        fontGeneration: r.fontGeneration,
-        dependencyIds: node.childIds.slice(0, 1)
-      })
-      try {
-        canvas.drawImageRectOptions(
-          image,
-          r.ck.LTRBRect(0, 0, image.width(), image.height()),
-          r.ck.LTRBRect(-margin, -margin, node.width + margin, node.height + margin),
-          r.ck.FilterMode.Linear,
-          r.ck.MipmapMode.None,
-          null
-        )
-      } finally {
-        if (!retained) image.delete()
-      }
-      return
-    } finally {
-      surface.delete()
-    }
-  }
 
   const cached = r.nodePictureCache.get(node.id)
   const cachedGeneration = r.nodePictureCacheGenerations.get(node.id)

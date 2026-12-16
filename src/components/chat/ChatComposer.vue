@@ -26,10 +26,13 @@ const MAX_SUGGESTIONS = 8
 const {
   status,
   disabled = false,
-  catalog
+  catalog,
+  placeholder
 } = defineProps<{
   status: ChatStatus
   disabled?: boolean
+  /** What the empty field says, when it asks for something other than a change. */
+  placeholder?: string
   /** The skills offered after a slash and the documents offered after an at sign. */
   catalog?: InstructionCatalog
 }>()
@@ -202,11 +205,11 @@ const canDictate = computed(() => !isStreaming.value)
 const dictationLabel = computed(() =>
   dictation.active.value ? ai.value.dictationStop : `${ai.value.dictate}. ${ai.value.dictateHint}`
 )
-const placeholder = computed(() => {
+const fieldPlaceholder = computed(() => {
   const state = dictation.state.value
   if (state === 'transcribing') return ai.value.dictationTranscribing
   if (state === 'listening') return ai.value.dictationListening
-  return ai.value.describeChange
+  return placeholder ?? ai.value.describeChange
 })
 
 function startDictation(): void {
@@ -377,7 +380,7 @@ defineExpose({ restoreDraft, focus: () => textarea.value?.focus() })
             ref="textarea"
             v-model="input"
             data-test-id="chat-input"
-            :placeholder="placeholder"
+            :placeholder="fieldPlaceholder"
             :disabled="isStreaming"
             rows="2"
             :aria-label="ai.describeChange"

@@ -19,6 +19,7 @@ import { aiHidden } from '@/app/settings/preferences/store'
 import { useActionToast } from '@/app/shell/toast/action'
 import CommentToolButton from '@/components/comments/CommentToolButton.vue'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
+import CompareToolButton from '@/components/review/CompareToolButton.vue'
 import { useToolbarActions } from '@/components/Toolbar/actions'
 import AskAIButton from '@/components/Toolbar/AskAIButton.vue'
 import DesktopToolbar from '@/components/Toolbar/DesktopToolbar.vue'
@@ -121,6 +122,7 @@ function onActionTap(item: ToolbarActionItem) {
       <template #end>
         <InsertIconButton v-if="!viewOnly" :ui="toolbarUI" />
         <CommentToolButton v-if="mayComment(store)" :ui="toolbarUI" />
+        <CompareToolButton :ui="toolbarUI" />
         <AskAIButton v-if="!viewOnly && !aiHidden" />
       </template>
     </DesktopToolbar>

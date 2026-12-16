@@ -15,9 +15,7 @@ type EmittedGraphEventName = keyof SceneGraphEvents
 export type GraphEventRenderer = Pick<
   SkiaRenderer,
   'invalidateVectorPath' | 'invalidateNodePicture'
-> & {
-  tiledScene: Pick<SkiaRenderer['tiledScene'], 'invalidateNode' | 'invalidateStructure'>
-}
+>
 
 type GraphEventOptions = {
   getGraph: () => SceneGraph
@@ -36,13 +34,6 @@ const GEOMETRY_CACHE_KEYS = new Set<keyof SceneNode>([
   'vectorNetwork',
   'fillGeometry',
   'strokeGeometry'
-])
-
-const TILED_CHUNK_TOPOLOGY_KEYS = new Set<keyof SceneNode>([
-  'type',
-  'visible',
-  'isMask',
-  'maskType'
 ])
 
 const NODE_PICTURE_STABLE_PREVIEW_KEYS = new Set<keyof SceneNode>([...TRANSFORM_FIELDS, 'parentId'])
@@ -65,7 +56,6 @@ export function rendererInvalidationForChanges(
 }
 
 function invalidateRenderersForChange(
-  graph: SceneGraph,
   renderers: Iterable<GraphEventRenderer>,
   id: string,
   changes: Partial<SceneNode>,
@@ -76,11 +66,6 @@ function invalidateRenderersForChange(
     if (invalidation.geometryCache) renderer.invalidateVectorPath(id)
     if (invalidation.nodePicture)
       renderer.invalidateNodePicture(id, Object.keys(changes) as (keyof SceneNode)[])
-    if (Object.keys(changes).some((key) => TILED_CHUNK_TOPOLOGY_KEYS.has(key as keyof SceneNode))) {
-      renderer.tiledScene.invalidateStructure()
-    } else {
-      renderer.tiledScene.invalidateNode(id, graph)
-    }
   }
 }
 
@@ -108,7 +93,7 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
 
   function onNodeUpdated(id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) {
     const graph = options.getGraph()
-    invalidateRenderersForChange(graph, options.getRenderers(), id, changes, true)
+    invalidateRenderersForChange(options.getRenderers(), id, changes, true)
     options.emitEditorEvent('node:updated', id, changes, previous)
     options.responsive?.onUpdated(id, changes, previous)
     options.scheduleComponentSync(id)
@@ -117,20 +102,13 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
 
   function onNodePreviewUpdated(id: string, changes: Partial<SceneNode>) {
     const { nodePicture } = rendererInvalidationForChanges(changes, { preview: true })
-    invalidateRenderersForChange(
-      options.getGraph(),
-      options.getRenderers(),
-      id,
-      changes,
-      nodePicture
-    )
+    invalidateRenderersForChange(options.getRenderers(), id, changes, nodePicture)
     options.emitEditorEvent('node:previewUpdated', id, changes)
   }
 
   function onNodeStructureChanged(nodeId: string) {
     for (const renderer of options.getRenderers()) {
       renderer.invalidateNodePicture(nodeId)
-      renderer.tiledScene.invalidateStructure()
     }
     options.scheduleComponentSync(nodeId)
     requestRenderFor(options.getGraph())

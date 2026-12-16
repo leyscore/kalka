@@ -2,6 +2,8 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { shallowRef, type ShallowRef } from 'vue'
 
+import type { AgentToolset } from '@/app/ai/chat/transports'
+import type { AIModelRole } from '@/app/ai/models/types'
 import { BUILT_IN_AGENT_MENTION } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
 
@@ -84,7 +86,23 @@ export type JoinTeamResult = { agent: TeamAgent } | { error: 'full' } | { error:
 export async function joinTeam(
   store: EditorStore,
   name: string,
-  { onError }: { onError: (error: unknown) => void }
+  {
+    onError,
+    role = 'design',
+    instructions,
+    toolset
+  }: {
+    onError: (error: unknown) => void
+    /**
+     * The model it talks to: the Design model, or another role's, such as Review, when the
+     * person assigned one; a role reached otherwise falls back to the Design model.
+     */
+    role?: AIModelRole
+    /** Its job, added to the instructions every named agent has. */
+    instructions?: string
+    /** What it may call, when its job is narrower than designing. */
+    toolset?: AgentToolset
+  }
 ): Promise<JoinTeamResult> {
   const existing = findTeamAgent(store, name)
   if (existing) return { agent: existing }
@@ -99,7 +117,11 @@ export async function joinTeam(
       import('@/app/comments/agent-run'),
       import('@/app/ai/chat/system-prompt')
     ])
-  const runtime = await createAIModelRuntime('design')
+  const preferred = role === 'design' ? null : await createAIModelRuntime(role).catch(() => null)
+  const runtime =
+    preferred?.kind === 'direct' && preferred.role.profile.capabilities.includes('tools')
+      ? preferred
+      : await createAIModelRuntime('design')
   if (runtime?.kind !== 'direct') return { error: 'unsupported' }
   // Another call may have added the same agent while the model loaded.
   const raced = findTeamAgent(store, name)
@@ -111,7 +133,10 @@ export async function joinTeam(
     ...transports.directModelOptions(runtime),
     onError,
     lane: name,
-    instructions: teamInstructions(systemPrompt, name)
+    instructions: [teamInstructions(systemPrompt, name), instructions]
+      .filter((part) => part !== undefined)
+      .join('\n\n'),
+    toolset
   })
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
     transport,

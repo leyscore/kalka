@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 
-import { computeHandleVisibleVertices } from '@kalka/core/canvas/overlays'
 import { createEditor, type Editor } from '@kalka/core/editor'
 import { regenerateFillGeometry } from '@kalka/core/vector'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -11,6 +10,8 @@ import Matrix from '@kalka/scene-graph/matrix'
 import { createVectorEditHistoryActions } from '@/app/editor/vector/history'
 import { createVectorEditLifecycle } from '@/app/editor/vector/lifecycle'
 import type { VectorEditState } from '@/app/editor/vector/types'
+
+import { handleVisibleVertices } from '#vue/canvas/svg-overlay/layers/vector-edit'
 
 import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
 import { asDouble } from '#tests/helpers/doubles'
@@ -89,7 +90,7 @@ describe('vector edit graph ownership', () => {
     const segments = [
       { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
     ]
-    expect(computeHandleVisibleVertices(new Set([0]), new Set([99, -1, 2]), segments)).toEqual(
+    expect(handleVisibleVertices(new Set([0]), new Set([99, -1, 2]), segments)).toEqual(
       new Set([0, 1])
     )
   })

@@ -24,4 +24,4 @@ const { isMobile, isDesktop } = useViewportKind()
 
 ## Related APIs
 
-- [useCanvas](../composables/use-canvas)
+- [useDomScene](../composables/use-dom-scene)
