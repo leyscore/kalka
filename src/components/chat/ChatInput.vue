@@ -240,7 +240,7 @@ const placeholder = computed(() =>
       </IconButton>
     </template>
     <template #model>
-      <div class="@container flex min-w-0 items-center">
+      <div class="@container flex min-w-0 items-center gap-1 pr-1">
         <ChatProfileSelect :seed="creatureSeed" :color="creatureColor" />
         <ChatThinkingSelect v-if="!isAgentProvider" />
       </div>
