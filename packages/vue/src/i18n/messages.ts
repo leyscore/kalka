@@ -25,6 +25,7 @@ import { prototypeMessageDefaults, prototypeMessages } from '#vue/i18n/messages/
 import { recoveryMessageDefaults, recoveryMessages } from '#vue/i18n/messages/recovery'
 import { renameMessageDefaults, renameMessages } from '#vue/i18n/messages/rename'
 import { renderingMessageDefaults, renderingMessages } from '#vue/i18n/messages/rendering'
+import { reviewMessageDefaults, reviewMessages } from '#vue/i18n/messages/review'
 import { settingsMessageDefaults, settingsMessages } from '#vue/i18n/messages/settings'
 import { shortcutsMessageDefaults, shortcutsMessages } from '#vue/i18n/messages/shortcuts'
 import { storageMessageDefaults, storageMessages } from '#vue/i18n/messages/storage'
@@ -62,6 +63,7 @@ export {
   welcomeMessages,
   renderingMessages,
   renameMessages,
+  reviewMessages,
   commentsMessages,
   settingsMessages,
   shortcutsMessages,
@@ -96,6 +98,7 @@ export const messageDefaults = {
   recovery: recoveryMessageDefaults,
   rendering: renderingMessageDefaults,
   rename: renameMessageDefaults,
+  review: reviewMessageDefaults,
   comments: commentsMessageDefaults,
   settings: settingsMessageDefaults,
   shortcuts: shortcutsMessageDefaults,

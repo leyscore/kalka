@@ -24,6 +24,7 @@ import prototype from './prototype.json'
 import recovery from './recovery.json'
 import rename from './rename.json'
 import rendering from './rendering.json'
+import review from './review.json'
 import settings from './settings.json'
 import shortcuts from './shortcuts.json'
 import storage from './storage.json'
@@ -57,6 +58,7 @@ export default {
   panels,
   recovery,
   rendering,
+  review,
   rename,
   settings,
   shortcuts,

@@ -25,6 +25,7 @@ export {
   useRenderingMessages,
   useRenameMessages,
   useCommentsMessages,
+  useReviewMessages,
   useSettingsMessages,
   useShortcutsMessages,
   useStorageMessages,

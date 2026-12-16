@@ -8827,6 +8827,124 @@
       }
     },
     {
+      "name": "add_review_note",
+      "description": "While reviewing a design you were asked to review: pin one problem on the layer it is about, numbered on the canvas. Say what is wrong and who it hurts in one or two sentences, and give one concrete fix with values (\"raise the heading from 24 to 40 px\"). Worst problems first; three to eight notes, not a list of nits. Changes nothing in the design.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The review id you were given when asked to review"
+          },
+          "layer_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The layer the problem is on"
+          },
+          "severity": {
+            "enum": [
+              "blocking",
+              "important",
+              "minor"
+            ],
+            "type": "string",
+            "description": "blocking: the task fails; important: worth fixing; minor: polish"
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "What is wrong"
+          },
+          "fix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "The concrete fix"
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [
+          "review_id",
+          "layer_id",
+          "severity",
+          "problem",
+          "fix"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Add review note",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
+      "name": "finish_review",
+      "description": "End a review you were asked to do, once its notes are pinned: a score out of 10, honest (most real designs land between 5 and 8), and the verdict in two or three sentences: what works and must be kept, then the main pattern behind the problems.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "review_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The review id you were given when asked to review"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "document_id": {
+            "type": "string",
+            "description": "Optional Kalka document/tab ID to target"
+          },
+          "page_id": {
+            "type": "string",
+            "description": "Optional page ID to target within the document"
+          }
+        },
+        "required": [
+          "review_id",
+          "score",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "annotations": {
+        "title": "Finish review",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "kalka/capabilities": [
+          "document:read"
+        ]
+      }
+    },
+    {
       "name": "list_documents",
       "description": "List open Kalka documents/tabs with their IDs, file paths, current pages, and pages.",
       "inputSchema": {

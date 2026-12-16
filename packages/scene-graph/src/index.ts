@@ -1053,6 +1053,7 @@ export class SceneGraph {
 export * from './annotations'
 export * from './class-styles'
 export * from './comments'
+export * from './review'
 export * from './dev-resources'
 export * from './frame-reviews'
 export * from './project-memory'

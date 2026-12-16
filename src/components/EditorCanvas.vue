@@ -82,6 +82,8 @@ import FrameReviewBadges from './comments/FrameReviewBadges.vue'
 import PresenterComments from './comments/PresenterComments.vue'
 import NumberField from './inputs/NumberField.vue'
 import AgentGhostFrames from './presence/AgentGhostFrames.vue'
+import CompareView from './review/CompareView.vue'
+import ReviewLayer from './review/ReviewLayer.vue'
 
 const { paneId } = defineProps<{
   paneId?: string
@@ -401,6 +403,8 @@ const cursor = computed(() =>
         <AgentGhostFrames v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <FrameReviewBadges v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <AnnotationLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
+        <ReviewLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
+        <CompareView v-if="!paneView.play" />
         <CommentLayer v-if="!paneView.play" :view="paneView" :drawn="drawnView" />
         <AppDropOverlay :visible="isDraggingOver" />
         <IssueMarkerTooltip :marker="hoveredIssueMarker" :canvas="canvasRef" />

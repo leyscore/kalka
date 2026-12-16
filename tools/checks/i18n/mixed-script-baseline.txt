@@ -274,6 +274,8 @@ ja:rendering.reloadRequired
 ja:rendering.settingsDescription
 ja:rendering.urlOverride
 ja:rendering.wideGamutUnavailable
+ja:review.reviewNeedsModel
+ja:review.sameWidth
 ja:settings.accountDescription
 ja:settings.aiAndAgents
 ja:settings.aiDescription
@@ -630,6 +632,8 @@ zh-cn:rendering.reloadRequired
 zh-cn:rendering.settingsDescription
 zh-cn:rendering.urlOverride
 zh-cn:rendering.wideGamutUnavailable
+zh-cn:review.reviewNeedsModel
+zh-cn:review.sameWidth
 zh-cn:settings.accountDescription
 zh-cn:settings.aiAndAgents
 zh-cn:settings.aiDescription
