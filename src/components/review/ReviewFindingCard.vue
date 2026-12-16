@@ -60,7 +60,12 @@ const reply = computed(() => (finding.messages.length > 1 ? finding.messages.at(
       {{ reply.text }}
     </p>
     <footer v-if="status === 'open'" class="mt-3 flex justify-end gap-1.5">
-      <AppButton size="sm" data-test-id="review-finding-ignore" @click="emit('ignore')">
+      <AppButton
+        size="sm"
+        variant="soft"
+        data-test-id="review-finding-ignore"
+        @click="emit('ignore')"
+      >
         {{ texts.ignore }}
       </AppButton>
       <AppButton

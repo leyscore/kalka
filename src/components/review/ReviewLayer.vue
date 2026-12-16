@@ -80,11 +80,18 @@ function toggle(id: string) {
   >
     <div
       v-if="review.review.value && onPage"
-      class="pointer-events-auto absolute top-3 left-1/2 flex max-w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col rounded-xl border border-glass-strong-border bg-glass-strong text-xs text-surface shadow-(--toolbar-shadow) backdrop-blur-[24px]"
+      class="pointer-events-auto absolute bottom-20 left-1/2 flex max-w-[min(32rem,calc(100%-1.5rem))] -translate-x-1/2 flex-col rounded-xl border border-glass-strong-border bg-glass-strong text-xs text-surface shadow-(--toolbar-shadow) backdrop-blur-[24px]"
       data-slot="review-bar"
       :data-state="review.working.value ? 'working' : review.stopped.value ? 'stopped' : 'done'"
       role="status"
     >
+      <p
+        v-if="verdictOpen && verdict && !review.working.value"
+        class="border-b border-hairline px-3 py-2 leading-relaxed text-subtle"
+        data-slot="review-verdict"
+      >
+        {{ verdict }}
+      </p>
       <div class="flex items-center gap-2 py-1.5 pr-1.5 pl-2">
         <template v-if="review.working.value">
           <BrandSpinner />
@@ -97,7 +104,7 @@ function toggle(id: string) {
         <template v-else-if="review.stopped.value">
           <icon-hugeicons-alert-circle class="size-3.5 text-muted" aria-hidden="true" />
           <span class="text-muted">{{ texts.reviewStopped }}</span>
-          <AppButton size="xs" data-test-id="review-retry" @click="review.retry()">
+          <AppButton size="xs" variant="soft" data-test-id="review-retry" @click="review.retry()">
             {{ texts.retryReview }}
           </AppButton>
         </template>
@@ -119,7 +126,7 @@ function toggle(id: string) {
             <span class="text-muted tabular-nums">{{
               texts.notes(review.findings.value.length)
             }}</span>
-            <icon-hugeicons-chevron-down
+            <icon-hugeicons-chevron-up
               class="size-3 text-muted transition-transform data-[open]:rotate-180"
               :data-open="verdictOpen || undefined"
               aria-hidden="true"
@@ -142,13 +149,6 @@ function toggle(id: string) {
           <icon-hugeicons-cancel-01 class="size-3.5" />
         </IconButton>
       </div>
-      <p
-        v-if="verdictOpen && verdict && !review.working.value"
-        class="border-t border-hairline px-3 py-2 leading-relaxed text-subtle"
-        data-slot="review-verdict"
-      >
-        {{ verdict }}
-      </p>
     </div>
 
     <button

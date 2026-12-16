@@ -123,73 +123,7 @@ function heightShare(height: number): string {
     role="dialog"
     :aria-label="texts.compare"
   >
-    <div
-      class="mx-auto mt-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-glass-strong-border bg-glass-strong p-1.5 text-xs text-surface shadow-(--toolbar-shadow) backdrop-blur-[24px]"
-      data-slot="compare-bar"
-    >
-      <SegmentedControl
-        :model-value="state.mode"
-        :options="modes"
-        :label="texts.compare"
-        data-test-id="compare-mode"
-        @update:model-value="updateCompare(store, { mode: $event as CompareMode })"
-      />
-      <label
-        v-if="state.mode === 'overlay'"
-        class="flex items-center gap-2 px-1 text-muted"
-        data-slot="compare-opacity"
-      >
-        {{ texts.opacity }}
-        <input
-          type="range"
-          min="0"
-          max="100"
-          class="w-28 accent-accent"
-          :value="Math.round(state.opacity * 100)"
-          @input="
-            updateCompare(store, {
-              opacity: Number(($event.target as HTMLInputElement).value) / 100
-            })
-          "
-        />
-      </label>
-      <span class="mx-1 h-5 w-px bg-separator" aria-hidden="true" />
-      <span class="max-w-40 truncate font-medium">{{ nameOf(state.left) }}</span>
-      <IconButton
-        :label="texts.swap"
-        data-test-id="compare-swap"
-        @click="updateCompare(store, { left: state.right, right: state.left })"
-      >
-        <icon-hugeicons-arrow-left-right class="size-3.5" />
-      </IconButton>
-      <AppSelect
-        :model-value="state.right"
-        :options="counterparts"
-        :label="texts.compareWith"
-        data-test-id="compare-with"
-        @update:model-value="updateCompare(store, { right: $event })"
-      />
-      <IconButton
-        :label="texts.closeCompare"
-        data-test-id="compare-close"
-        @click="closeCompare(store)"
-      >
-        <icon-hugeicons-cancel-01 class="size-3.5" />
-      </IconButton>
-    </div>
-
-    <p
-      class="mt-2 flex justify-center gap-3 text-[11px] text-muted tabular-nums"
-      role="status"
-      data-slot="compare-status"
-    >
-      <span v-if="pair && state.mode === 'diff'">
-        {{ pair.areas.length > 0 ? texts.areasDiffer(pair.areas.length) : texts.noDifferences }}
-      </span>
-      <span v-if="pair">{{ texts.sameWidth({ width: pair.width }) }}</span>
-    </p>
-
-    <div class="min-h-0 flex-1 overflow-auto px-6 pt-3 pb-24" data-slot="compare-scroll">
+    <div class="min-h-0 flex-1 overflow-auto px-6 pt-6 pb-4" data-slot="compare-scroll">
       <div v-if="!pair && !failed" class="flex h-full items-center justify-center gap-2 text-muted">
         <BrandSpinner />
         {{ texts.rendering }}
@@ -248,6 +182,72 @@ function heightShare(height: number): string {
           />
         </template>
       </div>
+    </div>
+    <p
+      class="mb-2 flex shrink-0 justify-center gap-3 text-[11px] text-muted tabular-nums"
+      role="status"
+      data-slot="compare-status"
+    >
+      <span v-if="pair && state.mode === 'diff'">
+        {{ pair.areas.length > 0 ? texts.areasDiffer(pair.areas.length) : texts.noDifferences }}
+      </span>
+      <span v-if="pair">{{ texts.sameWidth({ width: pair.width }) }}</span>
+    </p>
+
+    <div
+      class="mx-auto mb-3 flex max-w-[calc(100%-1.5rem)] shrink-0 flex-nowrap items-center gap-2 rounded-xl border border-glass-strong-border bg-glass-strong p-1.5 text-xs text-surface shadow-(--toolbar-shadow) backdrop-blur-[24px]"
+      data-slot="compare-bar"
+    >
+      <SegmentedControl
+        :model-value="state.mode"
+        :options="modes"
+        :label="texts.compare"
+        data-test-id="compare-mode"
+        @update:model-value="updateCompare(store, { mode: $event as CompareMode })"
+      />
+      <label
+        v-if="state.mode === 'overlay'"
+        class="flex items-center gap-2 px-1 text-muted"
+        data-slot="compare-opacity"
+      >
+        {{ texts.opacity }}
+        <input
+          type="range"
+          min="0"
+          max="100"
+          class="w-28 accent-accent"
+          :value="Math.round(state.opacity * 100)"
+          @input="
+            updateCompare(store, {
+              opacity: Number(($event.target as HTMLInputElement).value) / 100
+            })
+          "
+        />
+      </label>
+      <span class="mx-1 h-5 w-px bg-separator" aria-hidden="true" />
+      <span class="max-w-40 truncate font-medium">{{ nameOf(state.left) }}</span>
+      <IconButton
+        :label="texts.swap"
+        data-test-id="compare-swap"
+        @click="updateCompare(store, { left: state.right, right: state.left })"
+      >
+        <icon-hugeicons-arrow-left-right class="size-3.5" />
+      </IconButton>
+      <AppSelect
+        :model-value="state.right"
+        :options="counterparts"
+        :label="texts.compareWith"
+        :ui="{ trigger: 'w-44' }"
+        data-test-id="compare-with"
+        @update:model-value="updateCompare(store, { right: $event })"
+      />
+      <IconButton
+        :label="texts.closeCompare"
+        data-test-id="compare-close"
+        @click="closeCompare(store)"
+      >
+        <icon-hugeicons-cancel-01 class="size-3.5" />
+      </IconButton>
     </div>
   </div>
 </template>
