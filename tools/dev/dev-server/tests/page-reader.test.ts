@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { isPrivateHost, readPage } from '#vite-config/page-reader'
+import { isPrivateHost, readPage } from '#vite-config/page/reader'
 
 const FROM_APP = { 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors' }
 

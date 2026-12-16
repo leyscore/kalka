@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import { markdownRenderKey, type MarkdownSurface } from '@/app/shell/markdown/state'
-import MarkdownContent from '@/components/markdown/MarkdownContent.vue'
+import { MarkdownContent } from '@/components/markdown/lazy'
 
 const {
   content,

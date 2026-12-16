@@ -1,16 +1,16 @@
 import { useEventListener } from '@vueuse/core'
 
-import { createCanvasJSXPreview } from '@/app/ai/preview/canvas'
+import { createCanvasPreview } from '@/app/ai/preview/canvas'
 import { LEAD_LANE, markRunPreview, runAgentId, runPageId } from '@/app/ai/tools/run'
 import type { EditorStore } from '@/app/editor/active-store'
 import { publishAgentPreview } from '@/app/presence/preview-stream'
 
 /**
- * The chat run's preview of streamed `render` input: drawn on this canvas, with the run's agent
- * pointing at what it builds, and published so a room shows it to everyone else as it streams.
+ * Shows streamed render and write_html calls on this canvas, with the agent pointing at the
+ * newest element. Only render input is published to the room.
  */
 export function createRunPreview(store: EditorStore, lane = LEAD_LANE) {
-  const preview = createCanvasJSXPreview(store, () => runPageId(store, lane), {
+  const preview = createCanvasPreview(store, () => runPageId(store, lane), {
     onFocus: (focus) => markRunPreview(store, focus, lane)
   })
 
@@ -23,6 +23,13 @@ export function createRunPreview(store: EditorStore, lane = LEAD_LANE) {
   }
 
   return {
+    // Only render JSX belongs on the collaboration channel. HTML stays on this device.
+    html: {
+      start: (id: string, signal?: AbortSignal) => preview.start(id, signal, 'write_html'),
+      delta: preview.delta,
+      finish: preview.finish,
+      showing: (id: string) => preview.showingHTML(id)
+    },
     start(callId: string, signal?: AbortSignal): void {
       preview.start(callId, signal)
       const agentId = runAgentId(store, lane)

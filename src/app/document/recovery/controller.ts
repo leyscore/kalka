@@ -33,6 +33,26 @@ export interface DocumentRecoveryController {
   disposeRecovery(): void
 }
 
+/** A snapshot waits this long after the last edit, and at most `SNAPSHOT_MAX_WAIT_MS`. */
+const SNAPSHOT_DEBOUNCE_MS = 3000
+const SNAPSHOT_MAX_WAIT_MS = 10_000
+/**
+ * How many times the time the last snapshot took to build the next one waits after it. Building
+ * one holds the app still, three seconds for a hundred thousand layers, so while an agent
+ * writes screen after screen snapshots take a twentieth of the time at most. A document that
+ * builds in under half a second is snapshot as often as before.
+ */
+const SNAPSHOT_COST_RATIO = 20
+
+/**
+ * How long the next snapshot waits, given when the last one was built, how long that took, and
+ * the time now, all in milliseconds; zero for the first one.
+ */
+export function snapshotDelay(lastBuiltAt: number, lastBuildMs: number, now: number): number {
+  if (lastBuiltAt === 0) return 0
+  return Math.max(0, lastBuiltAt + lastBuildMs * SNAPSHOT_COST_RATIO - now)
+}
+
 export function createDocumentRecovery({
   state,
   version: currentVersion,
@@ -53,12 +73,18 @@ export function createDocumentRecovery({
   let writing: Promise<void> | null = null
   let cleanup: Promise<void> = Promise.resolve()
   let disposed = false
+  let lastBuildMs = 0
+  let lastBuiltAt = 0
+  let deferred: ReturnType<typeof setTimeout> | null = null
 
   async function runWrites(generation: number): Promise<void> {
     if (disposed || generation !== lifecycleGeneration || !isEnabled()) return
     if (isAutosaved() || requestedVersion === protectedVersion) return
     const version = requestedVersion
+    const started = performance.now()
     const bytes = await buildFigFile()
+    lastBuiltAt = performance.now()
+    lastBuildMs = lastBuiltAt - started
     if (generation !== lifecycleGeneration || isAutosaved() || !isEnabled()) return
     await store.write({
       id,
@@ -86,13 +112,28 @@ export function createDocumentRecovery({
     await writing
   }
 
-  const stopVersionWatch: WatchHandle = watchDebounced(
-    currentVersion,
-    () => {
-      void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
-    },
-    { debounce: 3000, maxWait: 10000 }
-  )
+  function snapshot(): void {
+    void persistNow().catch((error) => console.warn('[Recovery] Snapshot failed:', error))
+  }
+
+  /** Snapshots now, or once the last snapshot's cost has been spread over long enough. */
+  function snapshotWhenAffordable(): void {
+    if (deferred !== null) return
+    const wait = snapshotDelay(lastBuiltAt, lastBuildMs, performance.now())
+    if (wait === 0) {
+      snapshot()
+      return
+    }
+    deferred = setTimeout(() => {
+      deferred = null
+      snapshot()
+    }, wait)
+  }
+
+  const stopVersionWatch: WatchHandle = watchDebounced(currentVersion, snapshotWhenAffordable, {
+    debounce: SNAPSHOT_DEBOUNCE_MS,
+    maxWait: SNAPSHOT_MAX_WAIT_MS
+  })
 
   const stopEnabledWatch: WatchHandle = watch(
     isEnabled,
@@ -168,6 +209,8 @@ export function createDocumentRecovery({
       lifecycleGeneration++
       stopVersionWatch()
       stopEnabledWatch()
+      if (deferred !== null) clearTimeout(deferred)
+      deferred = null
     }
   }
 }

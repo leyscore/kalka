@@ -3,6 +3,8 @@ import { ref } from 'vue'
 
 import type { MCPToolScope, ToolDescriptor } from '@kalka/mcp/tools'
 
+import { runtimeSupportsTool } from '@/app/automation/tool-access/runtime'
+
 const DISABLED_TOOLS_STORAGE_KEY = 'kalka:mcp:disabled-tools'
 const ROOT_DIRECTORY_STORAGE_KEY = 'kalka:mcp:root-directory'
 const AUTHENTICATION_ENABLED_STORAGE_KEY = 'kalka:mcp:authentication-enabled'
@@ -21,5 +23,7 @@ export function mcpScope(): MCPToolScope {
 }
 
 export function setMCPToolDescriptors(tools: ToolDescriptor[]): void {
-  configurableMCPTools.value = tools.filter((tool) => tool.availability !== 'eval')
+  configurableMCPTools.value = tools.filter(
+    (tool) => tool.availability !== 'eval' && runtimeSupportsTool(tool.name)
+  )
 }

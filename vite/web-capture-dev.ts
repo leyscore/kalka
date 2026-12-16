@@ -1,4 +1,4 @@
-// Serves the page capture (`vite/page-capture.ts`) from the development server, with Playwright's
+// Serves the page capture (`vite/web-capture.ts`) from the development server, with Playwright's
 // Chromium, as the demo site's Worker serves it with Cloudflare's Browser Run.
 
 import { spawnSync } from 'node:child_process'
@@ -8,13 +8,13 @@ import { join } from 'node:path'
 
 import type { Plugin } from 'vite'
 
+import { headersOf } from './page/reader'
 import {
   CAPTURE_VIEWPORT,
   capturePage,
   PAGE_CAPTURE_PATH,
   type CaptureBrowser
-} from './page-capture'
-import { headersOf } from './page-reader'
+} from './web-capture'
 
 /** Builds the page capture once, with Bun, which the development server may not run in. */
 function developmentScript(root: string): () => Promise<string> {

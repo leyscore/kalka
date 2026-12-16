@@ -7,6 +7,7 @@ export {
 } from './renderer'
 export {
   finishRenderPlacement,
+  HTML_PAGE_WIDTH,
   resolveRenderPlacement,
   type RenderPlacement,
   type RenderPlacementInput

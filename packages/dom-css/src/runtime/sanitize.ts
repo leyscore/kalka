@@ -27,12 +27,18 @@ const URL_ATTRIBUTES = new Set(['action', 'formaction', 'href', 'poster', 'src',
 const SCRIPT_URL =
   /^(?:javascript|vbscript):|^data:(?!image\/(?:png|jpe?g|gif|webp|avif|svg\+xml)[;,])/i
 
-/** A URL as browsers read it: control characters and whitespace inside the scheme are ignored. */
+/** How much of a URL {@link SCRIPT_URL} reads: its scheme and a data URL's type. */
+const URL_HEAD = 64
+
+/**
+ * The start of a URL as browsers read it: control characters and whitespace inside the scheme
+ * are ignored. Only the start, as an image embedded as a data URL runs to megabytes.
+ */
 function normalizedURL(value: string): string {
   let url = ''
-  for (const char of value) {
-    const code = char.charCodeAt(0)
-    if (code > 0x20 && (code < 0x7f || code > 0x9f)) url += char
+  for (let index = 0; index < value.length && url.length < URL_HEAD; index++) {
+    const code = value.charCodeAt(index)
+    if (code > 0x20 && (code < 0x7f || code > 0x9f)) url += value[index]
   }
   return url
 }

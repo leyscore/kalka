@@ -73,3 +73,12 @@ describe("the chat run's preview", () => {
     expect(events).toEqual([])
   })
 })
+
+test('never publishes HTML arguments to the room', () => {
+  const { store, events, preview } = recordedRun()
+  startRun(store, 10)
+  preview.html.start('local')
+  preview.html.delta('local', '{"html":"<div>Local only')
+  preview.html.finish('local')
+  expect(events).toEqual([])
+})

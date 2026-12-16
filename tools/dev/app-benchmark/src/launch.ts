@@ -128,12 +128,20 @@ export async function waitForMount(page: Page): Promise<void> {
   )
 }
 
-/** The home screen has rendered: New design is there, under the boot splash if it still shows. */
+/**
+ * The home screen has rendered: New design is there, under the boot splash if it still shows. A
+ * launch whose profile kept a draft from the run before offers to recover it first; the bench
+ * declines, as the measured documents are opened afresh.
+ */
 export async function waitForHomeRendered(page: Page): Promise<void> {
-  await page
-    .getByRole('button', { name: /^New design/ })
-    .first()
-    .waitFor({ timeout: TIMEOUT_MS })
+  const newDesign = page.getByRole('button', { name: /^New design/ }).first()
+  const recovery = page.getByRole('alertdialog', { name: 'Recover unsaved work' })
+  await newDesign.or(recovery).waitFor({ timeout: TIMEOUT_MS })
+  if (await recovery.isVisible()) {
+    await recovery.getByRole('button', { name: 'Close' }).click()
+    await recovery.waitFor({ state: 'hidden', timeout: TIMEOUT_MS })
+  }
+  await newDesign.waitFor({ timeout: TIMEOUT_MS })
 }
 
 /** The boot splash, which fades once the first screen is painted, is gone. */

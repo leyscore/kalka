@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 
 import { app, type BrowserWindow } from 'electron'
 
-import { hiddenWindow, loadSettled } from './raster'
+import { hiddenWindow } from './raster'
 
 /** The widest list of computed styles a snapshot may ask for. */
 const MAX_STYLES = 200
@@ -69,24 +69,6 @@ async function captureSnapshot(window: BrowserWindow, styles: string[]): Promise
 }
 
 /**
- * A snapshot of a page file, laid out in a window of its own that is never shown. Null when the
- * request is not one this reads.
- */
-export async function snapshotPage(request: PageSnapshotRequest): Promise<unknown> {
-  if (!validStyles(request.styles)) return null
-  const width = Math.max(1, Math.round(Number(request.width) || 0))
-  const height = Math.max(1, Math.round(Number(request.height) || 0))
-  const window = hiddenWindow(width, height)
-  try {
-    await loadSettled(window, request.file, width, height)
-    return await captureSnapshot(window, request.styles)
-  } finally {
-    if (window.webContents.debugger.isAttached()) window.webContents.debugger.detach()
-    window.destroy()
-  }
-}
-
-/**
  * Lays the page out, then waits for the fonts and images that asked for: fonts load once text
  * is laid out with them, so waiting before would wait for nothing.
  */
@@ -94,6 +76,44 @@ const LAID_OUT = `(document.body && document.body.offsetHeight, document.fonts.r
   .then(() => Promise.all(Array.from(document.images, (image) => image.decode().catch(() => null))))
   .then(() => document.fonts.ready)
   .then(() => null)`
+
+/**
+ * A hidden window that lays pages out without painting them. An offscreen window paints sixty
+ * frames a second and hands each to the main process; a snapshot reads none, yet the windows
+ * held hundreds of megabytes of tiles each and the main process over a gigabyte of frames
+ * while a document's artboards were read.
+ */
+function layoutWindow(width: number, height: number): BrowserWindow {
+  const window = hiddenWindow(width, height, false)
+  window.webContents.stopPainting()
+  return window
+}
+
+/** Loads a page in a layout window, which a navigation may set painting again. */
+async function loadUnpainted(window: BrowserWindow, file: string): Promise<void> {
+  await window.loadFile(file)
+  window.webContents.stopPainting()
+}
+
+/**
+ * A snapshot of a page file, laid out in a window of its own that is never shown. Null when the
+ * request is not one this reads.
+ */
+export async function snapshotPage(request: PageSnapshotRequest): Promise<unknown> {
+  if (!validStyles(request.styles)) return null
+  const width = Math.max(1, Math.round(Number(request.width) || 0))
+  const height = Math.max(1, Math.round(Number(request.height) || 0))
+  const window = layoutWindow(width, height)
+  try {
+    await loadUnpainted(window, request.file)
+    await window.webContents.insertCSS('html{scrollbar-width:none}')
+    await window.webContents.executeJavaScript(LAID_OUT)
+    return await captureSnapshot(window, request.styles)
+  } finally {
+    if (window.webContents.debugger.isAttached()) window.webContents.debugger.detach()
+    window.destroy()
+  }
+}
 
 /** The fonts directive of a page's own policy, which names where its fonts may come from. */
 const FONT_POLICY = /(<meta http-equiv="Content-Security-Policy" content="[^"]*font-src )/
@@ -182,7 +202,7 @@ async function acquire(): Promise<PooledWindow> {
   }
   if (pool.length < POOL_SIZE) {
     const slot: PooledWindow = {
-      window: hiddenWindow(800, 600),
+      window: layoutWindow(800, 600),
       file: join(await folder(), `page-${pool.length}.html`),
       busy: true
     }
@@ -222,7 +242,7 @@ export async function snapshotHTMLPage(request: HTMLSnapshotRequest): Promise<un
     const { window } = slot
     await writeFile(slot.file, withFontFiles(request.html))
     window.setContentSize(width, height)
-    await window.loadFile(slot.file)
+    await loadUnpainted(window, slot.file)
     await window.webContents.insertCSS(`html{scrollbar-width:none}${faces}`)
     await window.webContents.executeJavaScript(LAID_OUT)
     return await captureSnapshot(window, request.styles)

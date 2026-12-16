@@ -32,6 +32,9 @@ export function needsReraster(zoom: number, drawnZoom: number): boolean {
   return Math.max(zoom / drawnZoom, drawnZoom / zoom) > RERASTER_ZOOM
 }
 
+/** How often pictures held for an edit look again whether it ended, when nothing else asks. */
+export const HOLD_RETRY_MS = 500
+
 /** How long idle work waits for an idle moment at most. */
 const IDLE_TIMEOUT_MS = 1000
 /**
@@ -63,8 +66,16 @@ export class ArtboardTierWork {
     private readonly projector: TierProjector,
     private readonly getGraph: () => SceneGraph,
     private readonly redraw: () => void,
-    /** True while a gesture edits layers, such as a move or resize: idle work waits for its end. */
-    private readonly busy: () => boolean = () => false
+    /**
+     * What the user is doing. Idle work waits while a gesture edits layers, such as a move or
+     * resize. Pictures also wait while text is typed into a layer: they, a display list the
+     * desktop captures in another window among them, would be taken again for each character
+     * and thrown away at the next.
+     */
+    private readonly editing: Pick<EditorState, 'transforming' | 'editingTextId'> = {
+      transforming: false,
+      editingTextId: null
+    }
   ) {}
 
   /** Follows the size of the canvas's element. */
@@ -190,7 +201,7 @@ export class ArtboardTierWork {
    */
   private runSlice(): void {
     if (this.destroyed) return
-    if (this.busy()) {
+    if (this.editing.transforming) {
       // Laying out a sleeping artboard takes a long task; during a resize it dropped frames
       // on large documents. Counted as a move, so the retry comes once the gesture rests.
       this.moved()
@@ -203,6 +214,7 @@ export class ArtboardTierWork {
       return
     }
     const start = performance.now()
+    let held = false
     while (performance.now() - start < SLICE_MS) {
       const unmeasured = this.projector.nextUnmeasured()
       if (unmeasured) {
@@ -213,6 +225,10 @@ export class ArtboardTierWork {
         continue
       }
       if (!this.projector.needsCapture) break
+      if (this.editing.editingTextId !== null) {
+        held = true
+        break
+      }
       // Built now; drawn and encoded off the main thread, then the next slice is asked for.
       void this.projector.captureNext().then(
         () => this.scheduleNext(),
@@ -220,10 +236,13 @@ export class ArtboardTierWork {
       )
     }
     if (this.cancelIdle || !this.hasIdleWork) return
-    const handle = setTimeout(() => {
-      this.cancelIdle = null
-      this.runSlice()
-    }, 0)
+    const handle = setTimeout(
+      () => {
+        this.cancelIdle = null
+        this.runSlice()
+      },
+      held && this.projector.nextUnmeasured() === null ? HOLD_RETRY_MS : 0
+    )
     this.cancelIdle = () => clearTimeout(handle)
   }
 }

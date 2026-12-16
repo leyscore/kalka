@@ -4,14 +4,14 @@
 
 import { launch } from '@cloudflare/playwright'
 
-import { takeCapture, type CountStore } from './capture-quota'
+import { takeCapture, type CountStore } from '../capture-quota'
 import {
   CaptureBusyError,
   PAGE_CAPTURE_PATH,
   capturePage,
   type CaptureBrowser
-} from './page-capture'
-import { PAGE_READER_PATH, readPage } from './page-reader'
+} from '../web-capture'
+import { PAGE_READER_PATH, readPage } from './reader'
 
 /** Where the demo build puts the page capture script among its static files. */
 const PAGE_CAPTURE_SCRIPT = '/_kalka/page-capture.js'

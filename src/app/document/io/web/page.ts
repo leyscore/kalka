@@ -164,7 +164,7 @@ export async function inlineWebPage(
   return `<!doctype html>\n${page.documentElement.outerHTML}`
 }
 
-/** The web app's page reader, on its own origin (`vite/page-reader.ts`). */
+/** The web app's page reader, on its own origin (`vite/page/reader.ts`). */
 const PAGE_READER_PATH = '/api/page'
 
 /** A page reader's refusal, by its reason. */

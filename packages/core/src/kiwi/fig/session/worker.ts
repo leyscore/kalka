@@ -38,6 +38,9 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
     baseRevision: request.baseRevision,
     ...result
   })
+  // With every page loaded the reader has nothing left to do; letting it go frees most of the
+  // worker's memory. A later request for a hidden page falls back to the main thread.
+  if (session.complete()) session = undefined
 }
 
 type ArchiveRequest = Extract<
@@ -143,10 +146,9 @@ self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
     const archiveInfo = opened.session.archiveRecordInfo()
     archive = createFigArchiveOperations(archiveBytes, () => archiveInfo)
     respond({ type: 'page-manifest', pages: opened.pages })
-    session =
-      request.options?.populate === 'first-page' || request.options?.populate === 'none'
-        ? opened
-        : undefined
+    const lazy = request.options?.populate === 'first-page' || request.options?.populate === 'none'
+    // A document already whole, such as one with a single page, keeps no reader.
+    session = lazy && !opened.complete() ? opened : undefined
     sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo).catch(
       (error: unknown) => {
         respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
