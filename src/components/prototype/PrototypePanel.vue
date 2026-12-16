@@ -25,6 +25,7 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
 
+import AnimationSection from './AnimationSection.vue'
 import InteractionRow from './InteractionRow.vue'
 import {
   overflowOptions,
@@ -300,6 +301,8 @@ function setDevice(id: string) {
           @remove="removeInteraction(index)"
         />
       </PanelSection>
+
+      <AnimationSection :node-id="node.id" />
 
       <PanelSection v-if="isFrame || inFrame" :label="m.scrollBehavior">
         <AppSelect

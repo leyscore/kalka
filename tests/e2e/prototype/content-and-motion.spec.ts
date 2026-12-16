@@ -1,0 +1,117 @@
+import type { Page } from '@playwright/test'
+
+import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+
+const editor = useEditorSetupWithClear('/?test&no-rulers')
+
+/** A screen holding a list of three cards, each with an author, a price and a button. */
+async function createList(page: Page) {
+  return page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const graph = store.graph
+    const white = [
+      { type: 'SOLID' as const, color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }
+    ]
+    const screen = graph.createNode('FRAME', store.state.currentPageId, {
+      name: 'Shop',
+      width: 480,
+      height: 600,
+      fills: white,
+      layoutMode: 'VERTICAL',
+      itemSpacing: 12
+    })
+    const list = graph.createNode('FRAME', screen.id, {
+      name: 'Products',
+      layoutMode: 'VERTICAL',
+      itemSpacing: 8,
+      width: 440,
+      height: 300
+    })
+    const cards = [0, 1, 2].map((index) => {
+      const card = graph.createNode('FRAME', list.id, {
+        name: `Card ${index}`,
+        layoutMode: 'HORIZONTAL',
+        width: 440,
+        height: 60
+      })
+      const author = graph.createNode('TEXT', card.id, { name: 'Seller', text: 'John Doe' })
+      graph.createNode('TEXT', card.id, { text: '$49.00' })
+      graph.createNode('TEXT', card.id, { text: 'Buy' })
+      return { card: card.id, author: author.id }
+    })
+    store.select([list.id])
+    store.zoomToFit()
+    return { screen: screen.id, list: list.id, cards }
+  })
+}
+
+function nodeText(page: Page, id: string) {
+  return page.evaluate((nodeId) => window.kalka?.getStore?.().graph.getNode(nodeId)?.text, id)
+}
+
+function nodeStyle(page: Page, id: string) {
+  return page.evaluate((nodeId) => window.kalka?.getStore?.().graph.getNode(nodeId)?.style, id)
+}
+
+test('the canvas menu fills a list with examples, which undo takes back', async () => {
+  const { page } = editor
+  const { list, cards } = await createList(page)
+  const author = cards[0]?.author ?? ''
+
+  await page.evaluate((id) => window.kalka?.getStore?.().select([id]), list)
+  const box = await editor.canvas.canvas.boundingBox()
+  if (!box) throw new Error('canvas bounds')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-fill-examples').click()
+  await page.getByTestId('context-fill-realistic').click()
+
+  await expect.poll(() => nodeText(page, author)).not.toBe('John Doe')
+  const authors = await Promise.all(cards.map((card) => nodeText(page, card.author)))
+  expect(new Set(authors).size).toBe(3)
+
+  await editor.canvas.canvas.focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => nodeText(page, author)).toBe('John Doe')
+})
+
+test('the Prototype tab animates a layer with a preset, and removes it', async () => {
+  const { page } = editor
+  const { list } = await createList(page)
+
+  await page.getByRole('tab', { name: 'Prototype' }).click()
+  const section = page.getByTestId('prototype-animation')
+  await section.getByRole('radio', { name: 'Cascade' }).click()
+  await expect.poll(async () => (await nodeStyle(page, list))?.['--kalka-cascade']).toBeTruthy()
+  await expect(section.locator('[data-property="animation-duration"]')).toBeVisible()
+  await expect(section).toContainText('500 ms')
+  await expect(section).not.toContainText('undefined')
+  await expect(section).not.toContainText('NaN')
+
+  await section.getByRole('radio', { name: 'Appear' }).click()
+  await expect
+    .poll(async () => (await nodeStyle(page, list))?.animation ?? '')
+    .toContain('kalka-appear')
+
+  await section.getByRole('button', { name: 'Remove animation' }).click()
+  await expect.poll(async () => (await nodeStyle(page, list))?.animation).toBeUndefined()
+})
+
+test('the preview shows the prototype as a new user, without changing the file', async () => {
+  const { page } = editor
+  const { screen, cards } = await createList(page)
+  await page.evaluate((id) => {
+    const store = window.kalka?.getStore?.()
+    store?.updateNodeWithUndo(id, {
+      prototypeStartingPoint: { name: 'Flow 1', description: '', position: 'a0' }
+    })
+    store?.startPlay({ startId: id })
+  }, screen)
+
+  const presented = page.locator(`[data-present-frame="${screen}"]`)
+  await expect(presented).toContainText('John Doe')
+  await page.locator('[data-property="preview-persona"]').click()
+  await page.getByRole('option', { name: 'New user' }).click()
+  await expect(presented).not.toContainText('John Doe')
+  expect(await nodeText(page, cards[0]?.author ?? '')).toBe('John Doe')
+})

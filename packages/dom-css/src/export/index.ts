@@ -49,6 +49,24 @@ export {
   sceneNodesToTailwindJSXWithLayers,
   type TailwindJSXWithLayers
 } from './tailwind-jsx'
+export {
+  ALL_ANIMATION_KEYFRAMES_CSS,
+  animationEasing,
+  animationKeyframesCSS,
+  animationPresetKeyframes,
+  animationSettings,
+  CASCADE_STEP_MS,
+  defaultLayerAnimation,
+  hasCustomAnimation,
+  LAYER_ANIMATION_PRESETS,
+  layerAnimationOf,
+  layerAnimationReplay,
+  layerAnimationStyles,
+  type AnimationKeyframe,
+  type AnimationReplayTiming,
+  type LayerAnimation,
+  type LayerAnimationPreset
+} from './animations'
 export { serializeHTML } from './html'
 export { characterStyleToCSS, LIST_INDENT, textRunChildren } from './text-runs'
 export * from '../tokens'

@@ -266,6 +266,7 @@ ja:panels.versionsRemoteHint
 ja:panels.versionsUntracked
 ja:panels.xAxis
 ja:panels.yAxis
+ja:prototype.animationCustom
 ja:prototype.conditionPlaceholder
 ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
@@ -622,6 +623,7 @@ zh-cn:panels.versionsRemoteHint
 zh-cn:panels.versionsUntracked
 zh-cn:panels.xAxis
 zh-cn:panels.yAxis
+zh-cn:prototype.animationCustom
 zh-cn:prototype.conditionPlaceholder
 zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription

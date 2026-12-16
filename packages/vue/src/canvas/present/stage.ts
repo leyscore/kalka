@@ -1,6 +1,7 @@
 import { useElementSize } from '@vueuse/core'
 import { computed, type Ref } from 'vue'
 
+import type { PrototypeDevice } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
 
 import { useEditor } from '#vue/editor/context'
@@ -24,6 +25,8 @@ export function usePresentStage(options: {
   scaler: Readonly<Ref<HTMLElement | null>>
   /** The window the stage is drawn in, whose resize observer measures it. */
   view: Window
+  /** A device to show the screen on instead of the page's, such as a persona's phone. */
+  device?: () => PrototypeDevice | null
 }) {
   const editor = useEditor()
   const { width: viewWidth, height: viewHeight } = useElementSize(
@@ -46,9 +49,11 @@ export function usePresentStage(options: {
     return { width: node?.width ?? 0, height: node?.height ?? 0 }
   }
 
+  const pageDevice = computed(() => options.device?.() ?? page.value?.prototypeDevice ?? null)
+
   /** The screen's box: the device's screen, or the presented frame without one. */
   const box = computed(() => {
-    const device = page.value?.prototypeDevice
+    const device = pageDevice.value
     if (device) {
       const turned = device.rotation === 'CCW_90'
       return {
@@ -58,8 +63,8 @@ export function usePresentStage(options: {
     }
     return frameSize(options.screenRootId())
   })
-  const hasDevice = computed(() => !!page.value?.prototypeDevice)
-  const body = computed(() => deviceBody(page.value?.prototypeDevice))
+  const hasDevice = computed(() => !!pageDevice.value)
+  const body = computed(() => deviceBody(pageDevice.value))
 
   /**
    * Fit the box, in its device's body, to the window, never larger than 100%; a frame without a

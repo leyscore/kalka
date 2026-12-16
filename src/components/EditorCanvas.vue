@@ -391,6 +391,7 @@ const cursor = computed(() =>
           :start-id="paneView.play.present.startId"
           ref="presenter"
           :revision="paneView.play.revision"
+          :persona="paneView.play.persona"
         />
         <PresenterComments
           v-if="paneView.play?.present"

@@ -49,6 +49,7 @@ import { createPageActions } from './pages'
 import { createPlayActions } from './play/actions'
 import { createPrototypeActions } from './play/connections'
 import { createResponsiveSync } from './responsive-sync'
+import { createSampleDataActions } from './sample-data'
 import { createSelectionActions } from './selection'
 import { createShapeActions } from './shapes'
 import { createSharedStyleActions } from './shared-styles'
@@ -305,6 +306,7 @@ export function createEditor(options?: EditorOptions) {
   const variables = createVariableActions(ctx)
   const sharedStyles = createSharedStyleActions(ctx, nodes)
   const find = createFindActions(ctx, nodes)
+  const sampleData = createSampleDataActions(ctx, nodes)
   const designTokens = createDesignTokenActions(ctx, variables, nodes, sharedStyles)
   const vectorize = createVectorizeActions(ctx)
   const icons = createIconActions(ctx)
@@ -467,6 +469,9 @@ export function createEditor(options?: EditorOptions) {
 
     // Find and replace
     ...find,
+
+    // Fill with examples
+    ...sampleData,
 
     // Text editing
     ...text,

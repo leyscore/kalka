@@ -152,7 +152,36 @@ export const prototypeMessageDefaults = {
   seconds: 'Seconds',
   expressionSyntax: 'This expression is incomplete or not valid.',
   expressionUnknown: params('No variable named {name}.'),
-  flowName: params('Flow {count}')
+  flowName: params('Flow {count}'),
+  fillWithExamples: 'Fill with examples',
+  fillRealistic: 'Realistic examples',
+  fillHard: 'Hard cases',
+  fillEmpty: 'Empty list',
+  fillFromBrief: 'Fill from the brief with the agent',
+  fillNothing: 'Nothing to fill here. Select a list, a card or a screen with text.',
+  filledWithExamples: params('Filled {count} layers with examples'),
+  viewAs: 'View as…',
+  personaDefault: 'As designed',
+  personaNew: 'New user',
+  personaLoaded: 'Busy user',
+  personaDark: 'Dark mode',
+  personaMobile: 'Mobile',
+  personaDarkUnavailable: 'Dark mode (none in this file)',
+  layerAnimation: 'Animation',
+  animationAppear: 'Appear',
+  animationSlide: 'Slide up',
+  animationCascade: 'Cascade',
+  animationMarquee: 'Infinite scroll',
+  animationParallax: 'Parallax',
+  animationDelay: 'Delay',
+  animationSmoothness: 'Smoothness',
+  replayAnimation: 'Replay',
+  removeAnimation: 'Remove animation',
+  animationHint: 'Plays when the screen appears, in the preview and on the exported page.',
+  animationScrollHint: 'Moves as the page scrolls, in the preview and on the exported page.',
+  animationLoopHint:
+    'Loops forever. Repeat the content once inside the layer so the loop has no gap.',
+  animationCustom: 'This layer plays its own CSS animation. Pick a preset to replace it.'
 } as const
 
 export const prototypeMessages = i18n('prototype', prototypeMessageDefaults)

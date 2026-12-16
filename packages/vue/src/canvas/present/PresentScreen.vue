@@ -1,14 +1,27 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { resolvePlayState, type InstanceState, type PresentVariables } from '@kalka/core/editor'
-import { behaviourControls, controlRoles, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
+import {
+  applyPersona,
+  personaVariables,
+  resolvePlayState,
+  type InstanceState,
+  type PlayPersona,
+  type PresentVariables
+} from '@kalka/core/editor'
+import {
+  ALL_ANIMATION_KEYFRAMES_CSS,
+  behaviourControls,
+  controlRoles,
+  sceneNodeToDesignDocument
+} from '@kalka/dom-css/export'
 import { findLayerByPath, layerPath, type SceneGraph } from '@kalka/scene-graph'
 
 import { renderNode } from '#vue/canvas/islands/render'
 import { useShadowContainer } from '#vue/canvas/islands/shadow'
 import { createIslandState, instanceStates } from '#vue/canvas/islands/state'
 import { useEditor } from '#vue/editor/context'
+import { locale } from '#vue/i18n/locale'
 
 import { usePresentVideos, type PresentMediaEvent } from './media'
 
@@ -18,7 +31,7 @@ import { usePresentVideos, type PresentMediaEvent } from './media'
  * the prototype changed them to. Layers carry their layer path, which the presenter's triggers
  * and smart animate read.
  */
-const { rootId, revision, variants, variables } = defineProps<{
+const { rootId, revision, variants, variables, persona, width } = defineProps<{
   rootId: string
   /** Changing it starts every control again as designed. */
   revision: number
@@ -26,6 +39,10 @@ const { rootId, revision, variants, variables } = defineProps<{
   variants?: Readonly<Record<string, Record<string, string>>>
   /** Variables and modes the prototype set, which bound layers show. */
   variables?: PresentVariables
+  /** Who the prototype is seen as; the screen shows their content and modes. */
+  persona?: PlayPersona
+  /** The width a phone shows the screen at, for the mobile persona. */
+  width?: number
 }>()
 const emit = defineEmits<{
   /** A video of this frame played through a time, or ended. */
@@ -33,7 +50,8 @@ const emit = defineEmits<{
 }>()
 const editor = useEditor()
 
-const SCREEN_CSS = ':host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}'
+// Layers that play a preset animation play it when their screen shows.
+const SCREEN_CSS = `:host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}${ALL_ANIMATION_KEYFRAMES_CSS}`
 const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), SCREEN_CSS)
 const videos = usePresentVideos((event) => emit('media', event))
 
@@ -56,7 +74,13 @@ const projection = computed(() => {
       ...states.get(path),
       variants: { ...states.get(path)?.variants, ...values }
     })
-  const graph = resolvePlayState(editor.graph, rootId, states, variables)
+  const graph = resolvePlayState(
+    editor.graph,
+    rootId,
+    states,
+    personaVariables(editor.graph, variables, persona),
+    (copy) => applyPersona(copy, rootId, persona, { locale: locale.get(), width })
+  )
   const [root] = sceneNodeToDesignDocument(graph, rootId).children
   return { graph, root }
 })

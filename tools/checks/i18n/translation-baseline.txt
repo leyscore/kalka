@@ -95,6 +95,7 @@ de:prototype.easing
 de:prototype.flowName
 de:prototype.flows
 de:prototype.horizontal
+de:prototype.layerAnimation
 de:prototype.linear
 de:prototype.name
 de:prototype.overlay
@@ -175,6 +176,7 @@ es:panels.shader
 es:panels.slots
 es:panels.textCaseOriginal
 es:panels.variables
+es:prototype.animationParallax
 es:prototype.horizontal
 es:prototype.manual
 es:prototype.smartAnimate
@@ -309,6 +311,7 @@ fr:panels.versionsBranches
 fr:panels.versionsBurst
 fr:prototype.action
 fr:prototype.animation
+fr:prototype.animationCascade
 fr:prototype.collection
 fr:prototype.description
 fr:prototype.design
@@ -316,7 +319,9 @@ fr:prototype.destination
 fr:prototype.direction
 fr:prototype.horizontal
 fr:prototype.interactions
+fr:prototype.layerAnimation
 fr:prototype.mode
+fr:prototype.personaMobile
 fr:prototype.position
 fr:prototype.prototypeTab
 fr:prototype.smartAnimate
@@ -413,6 +418,7 @@ it:prototype.easeOut
 it:prototype.easeOutBack
 it:prototype.overflow
 it:prototype.overlay
+it:prototype.personaMobile
 it:prototype.smartAnimate
 it:prototype.sticky
 it:prototype.url
@@ -518,6 +524,7 @@ pl:prototype.easeInAndOutBack
 pl:prototype.easeInBack
 pl:prototype.easeOut
 pl:prototype.easeOutBack
+pl:prototype.personaMobile
 pl:prototype.smartAnimate
 pl:prototype.url
 pl:settings.groupAI
