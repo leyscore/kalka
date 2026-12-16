@@ -8,6 +8,7 @@ import {
   documentComments,
   findCommentThread,
   isHandoffThread,
+  isReviewThread,
   mentionedAgent,
   moveCommentThread,
   replyToComment,
@@ -72,6 +73,11 @@ function revisionOf(reached: SceneGraph) {
     })
   }
   return revision
+}
+
+/** Reads the count of comment changes, so a computed that reads threads follows every one. */
+export function trackComments(graph: SceneGraph): number {
+  return revisionOf(graph).value ?? 0
 }
 
 function createState() {
@@ -248,8 +254,10 @@ export function useComments(store: EditorStore) {
     void revisionOf(store.graph).value
     return documentComments(store.graph)
   })
-  /** Conversations; annotations and measurements are listed and drawn apart from them. */
-  const threads = computed(() => allThreads.value.filter((thread) => !isHandoffThread(thread)))
+  /** Conversations; annotations, measurements and reviews are listed and drawn apart from them. */
+  const threads = computed(() =>
+    allThreads.value.filter((thread) => !isHandoffThread(thread) && !isReviewThread(thread))
+  )
   const handoffThreads = computed(() => allThreads.value.filter(isHandoffThread))
   const pageThreads = computed(() =>
     threads.value.filter((thread) => thread.anchor.pageId === store.state.currentPageId)

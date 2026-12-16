@@ -5,7 +5,7 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { useI18n } from '@kalka/vue'
+import { useI18n, useReviewMessages } from '@kalka/vue'
 
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
@@ -45,6 +45,7 @@ import {
 } from '@/app/integrations/mcp/libraries'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
+import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { toast, type ToastAction } from '@/app/shell/ui'
@@ -75,6 +76,7 @@ const {
   markTransportDirty
 } = useAIChat()
 const { ai } = useI18n()
+const reviewTexts = useReviewMessages()
 const runLocation = useChatRunLocation()
 
 const chat = shallowRef<Chat<UIMessage> | null>(null)
@@ -573,6 +575,7 @@ function handleStop() {
         @regenerate="submission.regenerate()"
         @reconnect="startReconnect"
         @revert="(messageId) => submission.revert(messageId)"
+        @review="requestReview(getActiveEditorStore(), reviewTexts)"
         @restore="(messageId) => submission.restore(messageId)"
         @edit="(messageId, text) => submission.resend(messageId, text)"
         @continue="

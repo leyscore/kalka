@@ -277,6 +277,8 @@ ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
 ja:rendering.documentPageColorDescription
 ja:rendering.settingsDescription
+ja:review.reviewNeedsModel
+ja:review.sameWidth
 ja:settings.accountDescription
 ja:settings.aiAndAgents
 ja:settings.aiDescription
@@ -637,6 +639,8 @@ zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription
 zh-cn:rendering.documentPageColorDescription
 zh-cn:rendering.settingsDescription
+zh-cn:review.reviewNeedsModel
+zh-cn:review.sameWidth
 zh-cn:settings.accountDescription
 zh-cn:settings.aiAndAgents
 zh-cn:settings.aiDescription

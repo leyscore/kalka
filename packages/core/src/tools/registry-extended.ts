@@ -11,6 +11,7 @@ import {
   useFigma
 } from './analyze'
 import { designToComponentMap, designToTokens, importDesignTokens } from './codegen'
+import { addReviewNote, finishReview } from './comments'
 import {
   createComponent,
   createInstance,
@@ -228,5 +229,8 @@ export const EXTENDED_TOOLS: ToolDef[] = [
   // Codegen
   designToTokens,
   importDesignTokens,
-  designToComponentMap
+  designToComponentMap,
+  // Design review, for an agent asked to review
+  addReviewNote,
+  finishReview
 ]

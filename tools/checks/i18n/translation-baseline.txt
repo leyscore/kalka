@@ -107,6 +107,7 @@ de:prototype.sticky
 de:prototype.url
 de:prototype.variable
 de:prototype.video
+de:review.score
 de:settings.mcp
 de:shortcuts.categoryText
 de:shortcuts.categoryZoom
@@ -191,6 +192,7 @@ es:prototype.smartAnimate
 es:prototype.url
 es:prototype.variable
 es:prototype.vertical
+es:review.score
 es:settings.general
 es:settings.mcp
 es:shortcuts.categoryZoom
@@ -340,6 +342,8 @@ fr:prototype.smartAnimate
 fr:prototype.url
 fr:prototype.variable
 fr:prototype.vertical
+fr:review.important
+fr:review.score
 fr:settings.animations
 fr:settings.diagnostics
 fr:settings.mcp
@@ -442,6 +446,8 @@ it:prototype.sticky
 it:prototype.url
 it:prototype.video
 it:rendering.settingsTitle
+it:review.rendering
+it:review.score
 it:settings.account
 it:settings.mcp
 it:settings.media
@@ -486,6 +492,7 @@ ja:panels.html
 ja:panels.htmlClassesPlaceholder
 ja:project.linkPlaceholder
 ja:prototype.url
+ja:review.score
 ja:settings.groupAI
 ja:settings.mcp
 ja:settings.navKalkaAI
@@ -552,6 +559,7 @@ pl:prototype.easeOut
 pl:prototype.easeOutBack
 pl:prototype.smartAnimate
 pl:prototype.url
+pl:review.score
 pl:settings.groupAI
 pl:settings.mcp
 pl:settings.media
@@ -595,6 +603,7 @@ ru:panels.htmlClassesPlaceholder
 ru:project.linkPlaceholder
 ru:prototype.smartAnimate
 ru:prototype.url
+ru:review.score
 ru:settings.mcp
 ru:storage.providerAmazonS3
 ru:storage.providerBackblaze
@@ -627,6 +636,7 @@ zh-cn:panels.htmlClassesPlaceholder
 zh-cn:panels.maskTypeAlpha
 zh-cn:project.linkPlaceholder
 zh-cn:prototype.url
+zh-cn:review.score
 zh-cn:settings.groupAI
 zh-cn:settings.mcp
 zh-cn:settings.navKalkaAI

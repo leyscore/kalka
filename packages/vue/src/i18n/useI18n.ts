@@ -31,6 +31,7 @@ import {
   renderingMessages,
   renameMessages,
   commentsMessages,
+  reviewMessages,
   settingsMessages,
   shortcutsMessages,
   storageMessages,
@@ -71,6 +72,7 @@ export const useWelcomeMessages = () => useI18nNamespace(welcomeMessages)
 export const useRenderingMessages = () => useI18nNamespace(renderingMessages)
 export const useRenameMessages = () => useI18nNamespace(renameMessages)
 export const useCommentsMessages = () => useI18nNamespace(commentsMessages)
+export const useReviewMessages = () => useI18nNamespace(reviewMessages)
 export const useSettingsMessages = () => useI18nNamespace(settingsMessages)
 export const useShortcutsMessages = () => useI18nNamespace(shortcutsMessages)
 export const useStorageMessages = () => useI18nNamespace(storageMessages)
