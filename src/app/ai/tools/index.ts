@@ -193,7 +193,7 @@ export function createAITools(
           {
             written: writtenLayers(change),
             worked: workedLayers(store.graph, change, targetNodeIds(store, args)),
-            created: addsLayers(change)
+            created: addsLayers(store.graph, change)
           },
           lane
         )

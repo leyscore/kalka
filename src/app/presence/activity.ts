@@ -125,11 +125,19 @@ export function agentIsBuilding(store: EditorStore, agentId: string): boolean {
 }
 
 /**
- * Whether an edit added layers to the page, rather than changing ones already there. Rewriting a
- * layer in place, as `edit_html` does, creates layers and removes those they replace: a change.
+ * Whether an edit added a section to a page, or a page of its own, rather than changing what is
+ * there. Rewriting a layer in place, as `edit_html` does, creates layers and removes those they
+ * replace: a change. So is a layer added deeper in, such as a photo dropped into a card: the
+ * outline of the next section stays away while the agent fills or fixes what it built.
  */
-export function addsLayers(change: DocumentChange | null): boolean {
-  return !!change && change.created.length > 0 && change.deleted.length === 0
+export function addsLayers(graph: SceneGraph, change: DocumentChange | null): boolean {
+  if (!change || change.created.length === 0 || change.deleted.length > 0) return false
+  return change.created.some((node) => {
+    const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+    if (!parent || parent.type === 'CANVAS') return true
+    const grandparent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+    return !grandparent || grandparent.type === 'CANVAS'
+  })
 }
 
 /**

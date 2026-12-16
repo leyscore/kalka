@@ -86,20 +86,27 @@ describe("each layer's agent activity", () => {
     expect(agentIsBuilding(store, fern.id)).toBe(true)
   })
 
-  test('counts an edit as building only when it adds layers and replaces none', () => {
+  test('counts an edit as building only when it adds a section and replaces none', () => {
     const { frame, button } = section()
     const finish = store.captureDocumentChange(pageId())
     store.graph.createNode('FRAME', frame.id, { name: 'Card' })
-    expect(addsLayers(finish())).toBe(true)
+    expect(addsLayers(store.graph, finish())).toBe(true)
+    const page = store.captureDocumentChange(pageId())
+    store.graph.createNode('FRAME', pageId(), { name: 'Pricing page' })
+    expect(addsLayers(store.graph, page())).toBe(true)
+    // A photo dropped into a card fills what is built: no next section is being drawn.
+    const photo = store.captureDocumentChange(pageId())
+    store.graph.createNode('RECTANGLE', button.id, { name: 'Photo' })
+    expect(addsLayers(store.graph, photo())).toBe(false)
     // A layer rewritten in place: the new one takes the place of the old.
     const rewrite = store.captureDocumentChange(pageId())
     store.graph.deleteNode(button.id)
     store.graph.createNode('FRAME', frame.id, { name: 'Button' })
-    expect(addsLayers(rewrite())).toBe(false)
+    expect(addsLayers(store.graph, rewrite())).toBe(false)
     const recolor = store.captureDocumentChange(pageId())
     store.graph.updateNode(frame.id, { name: 'Renamed' })
-    expect(addsLayers(recolor())).toBe(false)
-    expect(addsLayers(null)).toBe(false)
+    expect(addsLayers(store.graph, recolor())).toBe(false)
+    expect(addsLayers(store.graph, null)).toBe(false)
   })
 
   test('is presence only: it never enters the document or its history', () => {

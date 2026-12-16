@@ -226,7 +226,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
                 read: [],
                 written: writtenLayers(change),
                 worked: workedLayers(store.graph, change, targetNodeIds(store, toolArgs)),
-                created: addsLayers(change)
+                created: addsLayers(store.graph, change)
               }
             }
           )
