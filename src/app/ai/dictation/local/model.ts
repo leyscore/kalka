@@ -1,5 +1,5 @@
-import mjsURL from '#onnx-wasm/ort-wasm-simd-threaded.jsep.mjs?url'
-import wasmURL from '#onnx-wasm/ort-wasm-simd-threaded.jsep.wasm?url'
+import mjsURL from '#onnx-wasm/ort-wasm-simd-threaded.asyncify.mjs?url'
+import wasmURL from '#onnx-wasm/ort-wasm-simd-threaded.asyncify.wasm?url'
 
 import { SAMPLE_RATE, type WorkerReply, type WorkerRequest } from './protocol'
 import { downloaded, localSpeech } from './state'
