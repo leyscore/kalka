@@ -54,6 +54,8 @@
         "filter": [
           "kalka-speech",
           "whisper-cli",
+          "parakeet-cli",
+          "parakeet-cli.exe",
           "whisper-cli.exe"
         ]
       }

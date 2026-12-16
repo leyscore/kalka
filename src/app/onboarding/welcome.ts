@@ -6,10 +6,12 @@ import { appPreferences, updateOnboarding } from '@/app/settings/preferences/sto
 import { holdBootSplash } from '@/app/shell/support/splash'
 
 /**
- * The welcome, at `/welcome`: the name, a few optional questions about the person, then their AI.
- * Connecting an agent over MCP is a wider screen reached from the AI step or from Home.
+ * The welcome, at `/welcome`: the name, a few optional questions about the person, their AI,
+ * their voice, then a summary. Connecting an agent over MCP is a screen reached from the AI step.
  */
-export const WELCOME_STEPS = ['start', 'about', 'design', 'ai'] as const
+export const WELCOME_STEPS = ['start', 'about', 'ai', 'voice', 'ready'] as const
+/** The steps that ask something, which the progress counts; the summary is not one. */
+export const WELCOME_QUESTIONS = WELCOME_STEPS.length - 1
 export type WelcomeStep = (typeof WELCOME_STEPS)[number] | 'claude'
 
 export const welcomeOpen = ref(false)
@@ -67,9 +69,8 @@ export function setWelcomeAside(): void {
   welcomeOpen.value = false
 }
 
-/** Leaves the welcome for the guided setup that connects the agent already on this computer. */
-export function closeWelcomeForAIChat(): void {
-  closeWelcome()
+/** Opens the short setup that connects an agent on this computer, over the welcome. */
+export function connectAgentFromWelcome(): void {
   openAISetup('connect')
 }
 

@@ -6,6 +6,8 @@
  *   It needs Xcode 26.
  * - `whisper-cli`, from whisper.cpp at a pinned release, everywhere: the Whisper models other
  *   dictation apps downloaded (`src/handlers/speech/installed.ts`). It needs git and CMake.
+ * - `parakeet-cli`, from the same build: the Parakeet model Kalka offers to download
+ *   (`src/handlers/speech/catalog.ts`).
  *
  * A helper that cannot build is left out with a warning: the chat then dictates with its own
  * model, which needs neither.
@@ -84,20 +86,21 @@ async function buildWhisper(): Promise<void> {
       ...(process.platform === 'darwin' ? ['-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'] : []),
       ...(process.platform === 'win32' ? ['-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'] : [])
     ])
-  const built =
-    configured &&
-    run('cmake', ['--build', build, '--config', 'Release', '--target', 'whisper-cli', '--parallel'])
-  const file = process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli'
-  const binary = [join(build, 'bin', file), join(build, 'bin', 'Release', file)].find((path) =>
-    existsSync(path)
-  )
-  if (built && binary) {
-    await copyFile(binary, join(outdir, file))
-    console.log(`Built ${join(outdir, file)}`)
-  } else {
-    console.warn(
-      'whisper-cli was not built (it needs git and CMake): models from other apps go unused.'
+  // whisper-cli runs Whisper models, parakeet-cli the Parakeet model Kalka offers to download.
+  for (const target of ['whisper-cli', 'parakeet-cli']) {
+    const built =
+      configured &&
+      run('cmake', ['--build', build, '--config', 'Release', '--target', target, '--parallel'])
+    const file = process.platform === 'win32' ? `${target}.exe` : target
+    const binary = [join(build, 'bin', file), join(build, 'bin', 'Release', file)].find((path) =>
+      existsSync(path)
     )
+    if (built && binary) {
+      await copyFile(binary, join(outdir, file))
+      console.log(`Built ${join(outdir, file)}`)
+    } else {
+      console.warn(`${target} was not built (it needs git and CMake): its models go unused.`)
+    }
   }
 }
 
