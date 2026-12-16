@@ -126,7 +126,39 @@ export const variablesMessageDefaults = {
   applyVariableMode: 'Apply variable mode',
   autoMode: params('Auto ({mode})'),
   layerModeLabel: params('Change the mode of {collection}'),
-  importAction: 'Import'
+  importAction: 'Import',
+
+  tweaks: 'Tweaks',
+  tweaksIntro:
+    'Change the spacing, corners, type and colors of the whole screen with a few sliders.',
+  tweaksCreate: 'Create tweaks',
+  tweaksNothing:
+    'Nothing on this screen can be tweaked: add spacing, corners, text or colors first.',
+  tweaksCollection: params('Tweaks · {artboard}'),
+  tweakSpacing: 'Spacing',
+  tweakRadius: 'Corners',
+  tweakHeadings: 'Headings',
+  tweakText: 'Text size',
+  tweakContrast: 'Contrast',
+  tweakShadow: 'Shadow',
+  tweakAccent: 'Accent',
+  tweakResetHint: 'Double-click to reset',
+  tweaksPresets: 'Presets',
+  tweaksSavePreset: 'Save',
+  tweaksSavePresetHint: 'Save these settings as a preset',
+  tweaksPresetName: 'Preset name',
+  tweaksPresetDefault: params('Preset {count}'),
+  tweaksPresetHint: 'Click to apply, right-click for options',
+  tweaksRenamePreset: 'Rename',
+  tweaksDeletePreset: 'Delete',
+  tweaksShareWithClient: 'Share with client',
+  tweaksShared: 'Shared with client',
+  tweaksMore: 'More tweak options',
+  tweaksResetAll: 'Reset all sliders',
+  tweaksChoose: 'Choose which sliders appear',
+  tweaksNotOnScreen: 'Nothing to tweak on this screen',
+  tweaksRefresh: 'Include new layers',
+  tweaksRemove: 'Remove tweaks'
 } as const
 
 export const variablesMessages = i18n('variables', variablesMessageDefaults)

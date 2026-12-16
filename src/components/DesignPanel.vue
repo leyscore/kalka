@@ -48,6 +48,7 @@ import SelectionActionsControl from './properties/SelectionActionsControl.vue'
 import ShaderSection from './properties/ShaderSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
 import LocalStylesSection from './properties/styles/LocalStylesSection.vue'
+import TweaksSection from './properties/tweaks/TweaksSection.vue'
 import MultiTextSection from './properties/typography/MultiTextSection.vue'
 import TypographySection from './properties/TypographySection.vue'
 import VariablesSection from './properties/VariablesSection.vue'
@@ -86,6 +87,12 @@ const LAYOUT_GUIDE_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INST
 const supportsLayoutGuides = useSceneComputed(() => {
   const nodes = store.getSelectedNodes()
   return nodes.length > 0 && nodes.every((selected) => LAYOUT_GUIDE_TYPES.has(selected.type))
+})
+/** A top-level frame of a page: a screen, which live tweaks restyle as a whole. */
+const isArtboard = computed(() => {
+  const selected = node.value
+  if (selected?.type !== 'FRAME' || !selected.parentId || readIcon(selected)) return false
+  return store.graph.getNode(selected.parentId)?.type === 'CANVAS'
 })
 const { panels } = useI18n()
 /** A file open read-only shows its properties but turns their controls off. */
@@ -203,6 +210,8 @@ const viewOnly = useDocumentViewOnly()
         <ComponentPropertyListSection />
         <SlotAuthoringSection />
         <BehaviourPanel v-if="node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'" />
+
+        <TweaksSection v-if="isArtboard && node" :key="node.id" :artboard-id="node.id" />
 
         <!-- Presets size artboards; an icon is a glyph. -->
         <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />
