@@ -1,6 +1,11 @@
 import { toRaw } from 'vue'
 
-import { projectMemoryOf } from '@kalka/scene-graph'
+import {
+  AGENT_DECISIONS,
+  componentNameIn,
+  projectMemoryOf,
+  projectMemorySections
+} from '@kalka/scene-graph'
 
 import { withLibrary } from '@/app/document/instructions/catalog'
 import { findInvocations, type InstructionCatalog } from '@/app/document/instructions/invoke'
@@ -15,8 +20,6 @@ import {
 import { isStarterText } from '@/app/document/instructions/starter'
 import { skillBody, usedSkills } from '@/app/document/instructions/starter-skills'
 import type { EditorStore } from '@/app/editor/active-store'
-import { componentNameIn } from '@/app/project/folder'
-import { AGENT_DECISIONS, projectMemorySections } from '@/app/project/markdown'
 import { isTauri } from '@/app/tauri/env'
 
 /** Enough for the rules, two skills with the catalogue they rely on, and a brief. */
@@ -66,6 +69,15 @@ export function describeCatalog(catalog: InstructionCatalog): string {
   return lines.join('\n')
 }
 
+/** The Project panel's brief, rules, decisions and component usage, as instruction sections. */
+function projectMemoryInstructions(store: EditorStore): InstructionSection[] {
+  const graph = toRaw(store.graph)
+  return projectMemorySections(projectMemoryOf(graph), {
+    componentName: componentNameIn(graph),
+    decisions: AGENT_DECISIONS
+  }).map((section) => ({ title: `Project ${section.title.toLowerCase()}`, text: section.text }))
+}
+
 /**
  * What the document's folder tells its agent for one request. A conversation's first request
  * carries the project's memory (brief, rules, latest decisions, how components are used), the
@@ -88,14 +100,7 @@ export async function readProjectInstructions(
       : libraryCatalog.value
     const sections: InstructionSection[] = []
     // What the Project panel holds comes first: it is the person's own word on the project.
-    if (first) {
-      const graph = toRaw(store.graph)
-      for (const section of projectMemorySections(projectMemoryOf(graph), {
-        componentName: componentNameIn(graph),
-        decisions: AGENT_DECISIONS
-      }))
-        sections.push({ title: `Project ${section.title.toLowerCase()}`, text: section.text })
-    }
+    if (first) sections.push(...projectMemoryInstructions(store))
     if (folder && first) {
       for (const file of await readStandingInstructions(folder)) {
         // A file still as Kalka wrote it is a form nobody filled in: it says nothing yet.

@@ -1,13 +1,16 @@
 import { toRaw } from 'vue'
 
-import { projectMemoryOf, type SceneGraph } from '@kalka/scene-graph'
+import {
+  componentNameIn,
+  projectMemoryMarkdown,
+  projectMemoryOf,
+  type SceneGraph
+} from '@kalka/scene-graph'
 
 import { INSTRUCTIONS_DIR, PROJECT_MEMORY_FILE } from '@/app/document/instructions/layout'
 import { isKalkaFolderPath, joinFolderPath } from '@/app/document/io/kalka-folder'
 import type { EditorStore } from '@/app/editor/active-store'
 import { isTauri } from '@/app/tauri/env'
-
-import { projectMemoryMarkdown } from './markdown'
 
 const HEADER = `<!-- Written by Kalka from the Project panel. Edit it there: changes made here are replaced. -->`
 
@@ -15,16 +18,6 @@ const HEADER = `<!-- Written by Kalka from the Project panel. Edit it there: cha
 const MIRROR_DELAY = 800
 
 const pending = new WeakMap<EditorStore, ReturnType<typeof setTimeout>>()
-
-/** A component's name by id, when it is still in the document. */
-export function componentNameIn(graph: SceneGraph) {
-  return (id: string): string | undefined => {
-    const node = graph.getNode(id)
-    return node && (node.type === 'COMPONENT' || node.type === 'COMPONENT_SET')
-      ? node.name
-      : undefined
-  }
-}
 
 /**
  * Keeps `instructions/project.md` of a Kalka folder in step with the memory, so Git and the
@@ -59,7 +52,8 @@ async function writeMirror(folder: string, graph: SceneGraph): Promise<void> {
     }
     await mkdir(root, { recursive: true })
     await writeTextFile(file, `${HEADER}\n\n# Project\n\n${text}\n`)
-  } catch {
+  } catch (error) {
     // The copy is a convenience; the memory is saved with the document either way.
+    console.warn('Could not write the project memory to the folder', error)
   }
 }
