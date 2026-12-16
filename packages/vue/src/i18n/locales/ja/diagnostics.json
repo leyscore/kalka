@@ -41,6 +41,7 @@
   "durationMs": "{ms} ms",
   "runtimeError": "エラー: {name}",
   "preparationDocumentOpen": "ドキュメントを開く",
+  "preparingDocument": "ドキュメントを準備中",
   "preparationDocumentReload": "ドキュメントを再読み込み",
   "preparationRecoveryRestore": "復元したドキュメントを開く",
   "preparationStorageOpen": "クラウドストレージから開く",
