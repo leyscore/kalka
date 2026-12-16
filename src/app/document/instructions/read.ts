@@ -5,6 +5,7 @@ import {
   DOCUMENTS_DIR,
   INSTRUCTIONS_DIR,
   isReadableInstruction,
+  PROJECT_MEMORY_FILE,
   RULES_FILE,
   SKILLS_DIR,
   skillName,
@@ -16,7 +17,10 @@ export interface InstructionFile {
   text: string
 }
 
-/** A folder's instruction files. A README explains the folder to the person and is left out. */
+/**
+ * A folder's instruction files. A README explains the folder to the person and the copy of the
+ * project's memory repeats what the document holds; both are left out.
+ */
 async function names(directory: string): Promise<string[]> {
   const { exists, readDir } = await import('@tauri-apps/plugin-fs')
   if (!(await exists(directory))) return []
@@ -24,6 +28,7 @@ async function names(directory: string): Promise<string[]> {
   return entries
     .filter((entry) => entry.isFile && isReadableInstruction(entry.name))
     .filter((entry) => entry.name.toLowerCase() !== 'readme.md')
+    .filter((entry) => entry.name !== PROJECT_MEMORY_FILE)
     .map((entry) => entry.name)
     .toSorted((a, b) => a.localeCompare(b))
 }

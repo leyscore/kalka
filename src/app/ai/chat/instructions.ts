@@ -1,3 +1,7 @@
+import { toRaw } from 'vue'
+
+import { projectMemoryOf } from '@kalka/scene-graph'
+
 import { withLibrary } from '@/app/document/instructions/catalog'
 import { findInvocations, type InstructionCatalog } from '@/app/document/instructions/invoke'
 import { libraryCatalog, librarySkills, skillLibrary } from '@/app/document/instructions/library'
@@ -11,6 +15,8 @@ import {
 import { isStarterText } from '@/app/document/instructions/starter'
 import { skillBody, usedSkills } from '@/app/document/instructions/starter-skills'
 import type { EditorStore } from '@/app/editor/active-store'
+import { componentNameIn } from '@/app/project/folder'
+import { AGENT_DECISIONS, projectMemorySections } from '@/app/project/markdown'
 import { isTauri } from '@/app/tauri/env'
 
 /** Enough for the rules, two skills with the catalogue they rely on, and a brief. */
@@ -62,7 +68,8 @@ export function describeCatalog(catalog: InstructionCatalog): string {
 
 /**
  * What the document's folder tells its agent for one request. A conversation's first request
- * carries the summary, the rules and the list of what can be asked for; every request carries
+ * carries the project's memory (brief, rules, latest decisions, how components are used), the
+ * folder's summary and rules, and the list of what can be asked for; every request carries
  * the skills it names with `/` and the documents it names with `@`. A document without an
  * instructions folder, in a browser or not saved as a folder, has the skills Kalka comes with.
  */
@@ -80,6 +87,15 @@ export async function readProjectInstructions(
       ? withLibrary(libraryCatalog.value, await readInstructionCatalog(folder))
       : libraryCatalog.value
     const sections: InstructionSection[] = []
+    // What the Project panel holds comes first: it is the person's own word on the project.
+    if (first) {
+      const graph = toRaw(store.graph)
+      for (const section of projectMemorySections(projectMemoryOf(graph), {
+        componentName: componentNameIn(graph),
+        decisions: AGENT_DECISIONS
+      }))
+        sections.push({ title: `Project ${section.title.toLowerCase()}`, text: section.text })
+    }
     if (folder && first) {
       for (const file of await readStandingInstructions(folder)) {
         // A file still as Kalka wrote it is a form nobody filled in: it says nothing yet.
