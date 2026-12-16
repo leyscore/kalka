@@ -9,6 +9,8 @@ export type TauriChild = {
 type ACPProcessOptions = {
   command: string
   args: string[]
+  /** Variables the agent starts with, on top of the app's own environment. */
+  env?: Record<string, string>
   logId: string
   destroying: () => boolean
   onUnexpectedClose: () => void
@@ -17,6 +19,7 @@ type ACPProcessOptions = {
 export async function spawnACPProcess({
   command: commandName,
   args,
+  env = {},
   logId,
   destroying,
   onUnexpectedClose
@@ -25,7 +28,7 @@ export async function spawnACPProcess({
   const resolved = resolvePlatformCommand(commandName, args)
   const command = Command.create(resolved.command, resolved.args, {
     encoding: 'raw',
-    env: {}
+    env
   })
 
   const stdoutChunks: Uint8Array[] = []

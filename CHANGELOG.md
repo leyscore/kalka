@@ -18,6 +18,11 @@
 - The packaged desktop app stops offering agents the two script tools its content policy blocks. Design JSX remains available.
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
+- Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+
+### Performance
+
+- Codex and Claude Code in the AI chat run Kalka's own tools without asking before each change to the design: with Codex's Auto-review on, that review took about a third of the time a page took. Every change stays in Kalka's undo history.
 
 ### Performance
 
