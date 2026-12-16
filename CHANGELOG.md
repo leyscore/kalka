@@ -22,6 +22,7 @@
 - Chat counts successful agent calls with an empty error field correctly and shows the reason for failed calls when the agent supplies it.
 - On the Mac, typing a letter such as I in the agent chat, a text field or a text layer no longer also runs that key's menu command.
 - Codex in the AI chat reaches Kalka's own tools even when its Codex already has the hosted Kalka connector under the name `kalka`.
+- Zooming in on an artboard you left no longer shows it blurred until the zoom stops: past what its picture holds, it switches to the page itself during the zoom.
 
 ### Performance
 
