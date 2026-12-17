@@ -65,4 +65,23 @@ test('tokens count what the model read and wrote, preferring its own total', () 
   expect(usageTokens({ inputTokens: 100, outputTokens: 20, totalTokens: 150 })).toBe(150)
   expect(usageTokens({ inputTokens: 100, outputTokens: 20 })).toBe(120)
   expect(usageTokens({ inputTokens: null, outputTokens: undefined })).toBe(0)
+  // An ACP turn counts its cache reads in the total; they are left out.
+  expect(
+    usageTokens({
+      inputTokens: 2_000,
+      outputTokens: 30_000,
+      cachedReadTokens: 1_500_000,
+      cachedWriteTokens: 70_000,
+      totalTokens: 1_602_000
+    })
+  ).toBe(102_000)
+  // The AI SDK counts cache reads inside its input tokens.
+  expect(
+    usageTokens({
+      inputTokens: 50_000,
+      outputTokens: 1_000,
+      totalTokens: 51_000,
+      inputTokenDetails: { cacheReadTokens: 45_000 }
+    })
+  ).toBe(6_000)
 })
