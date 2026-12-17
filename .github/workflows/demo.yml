@@ -42,6 +42,16 @@ jobs:
           # binding) and injects the page capture script the Worker reads from the static files;
           # CAPTURE_COUNTS counts the day's captures against the cap in vite/capture-quota.ts.
           printf '/ /demo 302\n' > dist/_redirects
+          # Workers serve static files up to 25 MiB, and the dictation runtime's asyncify build
+          # is larger: serve that one file from jsDelivr, at the version the app was built with.
+          ort_version=$(grep -o '"onnxruntime-web@[^"]*"' bun.lock | head -1 | sed -E 's/"onnxruntime-web@(.*)"/\1/')
+          for big in $(find dist/assets -name 'ort-wasm-*.wasm' -size +24M); do
+            name=$(basename "$big")
+            original=$(echo "$name" | sed -E 's/-[A-Za-z0-9_]{8}\.wasm$/.wasm/')
+            rm "$big"
+            printf '/assets/%s https://cdn.jsdelivr.net/npm/onnxruntime-web@%s/dist/%s 302\n' "$name" "$ort_version" "$original" >> dist/_redirects
+          done
+          cat dist/_redirects
           bun extension/scripts/page-capture.ts dist/_kalka/page-capture.js
           cat > wrangler.demo.jsonc <<'EOF'
           {
