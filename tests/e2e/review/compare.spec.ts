@@ -78,3 +78,31 @@ test('with nothing selected, compares the first frame of a page of versions', as
   await expect(view.locator('img')).toHaveCount(2)
   await expect(view.locator('[data-slot="compare-bar"]')).toContainText('Mockup')
 })
+
+test('opens on a document that replaced the one the tab started with, as an opened file does', async ({
+  page
+}) => {
+  await page.goto('/?test')
+  await new CanvasHelper(page).waitForInit()
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Store not available')
+    const Graph = store.graph.constructor as new () => typeof store.graph
+    store.replaceGraph(new Graph())
+    const pageId = store.state.currentPageId
+    const ids = ['A', 'B', 'C'].map(
+      (letter, index) =>
+        store.graph.createNode('FRAME', pageId, {
+          name: `Version ${letter}`,
+          x: index * 400,
+          width: 320,
+          height: 240
+        }).id
+    )
+    store.select([ids[1] ?? ''])
+  })
+  await page.getByTestId('toolbar-compare').click()
+  const view = page.locator('[data-slot="compare-view"]')
+  await expect(view.locator('img')).toHaveCount(2)
+  await expect(view.locator('[data-slot="compare-bar"]')).toContainText('Version B')
+})
