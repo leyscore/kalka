@@ -234,6 +234,7 @@
   "clientLinkDescription": "Ihr Kunde öffnet den Prototyp ohne Konto im Browser, kommentiert ihn und probiert Ihre Einstellungen aus.",
   "clientLinkSwitch": "Öffentlicher Link",
   "clientLinkNeedsServer": "Speichern Sie diese Datei zuerst auf {server}, um sie mit einem Kunden zu teilen.",
+  "clientLinkLeaveRoomFirst": "Verlassen Sie den Raum und speichern Sie diese Datei dann auf {server}, um sie mit einem Kunden zu teilen.",
   "clientLinkNeedsAccount": "Erfordert Kalka Cloud oder einen Kalka-Server.",
   "clientLinkSignIn": "Bei einem Server anmelden",
   "clientLinkCopy": "Link kopieren",

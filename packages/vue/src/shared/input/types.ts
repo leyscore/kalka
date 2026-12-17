@@ -118,6 +118,8 @@ export interface DragDraw {
   line?: boolean
   /** Lands a coordinate on the pixel grid while Snap to pixel grid is on. */
   snap: (value: number) => number
+  /** Lands the edges a drag moves on nearby layers, guides and the grid, as resizing does. */
+  snapEdges: (rect: Rect, handle: HandlePosition, disable: boolean) => Rect
   nodeId: string
   update: (changes: Partial<SceneNode>) => void
   commit: () => void

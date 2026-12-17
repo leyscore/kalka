@@ -38,6 +38,19 @@ test('dragging layers reorders scene nodes', async ({ page }) => {
 
   // The list runs front to back, as in Figma: dropped above Layer A, Layer C goes in front of it.
   expect(order).toEqual([ids.first, ids.third, ids.second])
+  // Every layer still paints: moving a layer must not leave its artboard blank.
+  await expect
+    .poll(() =>
+      page.evaluate((wanted) => {
+        const drawn = [...document.querySelectorAll('iframe')].flatMap((frame) => [
+          ...(frame.contentDocument?.querySelectorAll('[data-kalka-id]') ?? [])
+        ])
+        return wanted.filter((id) =>
+          drawn.some((element) => element.getAttribute('data-kalka-id') === id)
+        )
+      }, order)
+    )
+    .toEqual(order)
   canvas.assertNoErrors()
 })
 

@@ -9,6 +9,7 @@ import {
   type PlannedStepSection,
   type ToolPhase
 } from '@/app/ai/chat/tool-calls/phase'
+import { questionWaitMs } from '@/app/ai/questions/queue'
 import type { RunTimeLimit } from '@/app/settings/preferences/store'
 
 import { estimateRemaining } from './estimate'
@@ -62,6 +63,8 @@ export function useRunProgress(
   limit: MaybeRefOrGetter<RunTimeLimit>
 ): ComputedRef<RunProgress> {
   const startedAt = ref<number | null>(null)
+  /** How long questions had waited for the person when the reply started. */
+  const waitedAtStart = ref(0)
   const now = ref(Date.now())
   const ticker = useIntervalFn(() => (now.value = Date.now()), TICK_MS, { immediate: false })
   watch(
@@ -69,6 +72,7 @@ export function useRunProgress(
     (running) => {
       now.value = Date.now()
       if (running) {
+        if (startedAt.value === null) waitedAtStart.value = questionWaitMs(now.value)
         startedAt.value ??= now.value
         ticker.resume()
       } else {
@@ -83,7 +87,9 @@ export function useRunProgress(
     const reply = running ? runningReply(toValue(messages)) : undefined
     const stats = runStatsOf(reply)
     // The local clock started as the message was sent; the reply's own stamp comes a moment later.
-    const start = startedAt.value ?? stats.startedAt ?? now.value
+    // It stops while the agent waits for the person's answers, as the time limit does.
+    const waiting = running ? questionWaitMs(now.value) - waitedAtStart.value : 0
+    const start = (startedAt.value ?? stats.startedAt ?? now.value) + waiting
     const elapsed = running ? Math.max(0, now.value - start) : 0
     const parts = replyToolParts(reply)
     const sections = plannedSections(parts)

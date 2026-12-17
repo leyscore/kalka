@@ -41,6 +41,7 @@
   "durationMs": "{ms} ms",
   "runtimeError": "Błąd: {name}",
   "preparationDocumentOpen": "Otwórz dokument",
+  "preparingDocument": "Przygotowywanie dokumentu",
   "preparationDocumentReload": "Wczytaj dokument ponownie",
   "preparationRecoveryRestore": "Przywróć odzyskany dokument",
   "preparationStorageOpen": "Otwórz z magazynu w chmurze",

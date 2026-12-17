@@ -61,6 +61,8 @@ export class ArtboardTierWork {
   private transform = ''
   /** The zoom the world's compositor layer was drawn at, while it is one. */
   private layerZoom = 0
+  /** The zoom of the view last followed. */
+  private lastZoom = 0
 
   constructor(
     private readonly projector: TierProjector,
@@ -116,13 +118,19 @@ export class ArtboardTierWork {
       if (!world.willChange) {
         world.willChange = 'transform'
         this.layerZoom = view.zoom
-      } else if (needsReraster(view.zoom, this.layerZoom)) {
+      } else if (
+        needsReraster(view.zoom, this.layerZoom) ||
+        // The zoom stopped, as when a scroll follows it, at a scale the layer was not drawn at:
+        // drawn again now, so the scroll does not move a blown-up bitmap until the view rests.
+        (view.zoom === this.lastZoom && view.zoom !== this.layerZoom)
+      ) {
         // The layer kept the scale it was drawn at: let it go for this frame, so the browser
         // draws the world at this zoom, and take it again on the next.
         world.willChange = ''
       }
       world.transform = transform
       this.transform = transform
+      this.lastZoom = view.zoom
       this.moved()
       this.redrawAtRest()
     } else if (world.willChange) {

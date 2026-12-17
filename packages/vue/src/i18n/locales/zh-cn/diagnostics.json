@@ -41,6 +41,7 @@
   "durationMs": "{ms} 毫秒",
   "runtimeError": "错误：{name}",
   "preparationDocumentOpen": "打开文档",
+  "preparingDocument": "正在准备文档",
   "preparationDocumentReload": "重新加载文档",
   "preparationRecoveryRestore": "恢复已找回的文档",
   "preparationStorageOpen": "从云存储打开",

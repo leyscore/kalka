@@ -41,6 +41,7 @@
   "durationMs": "{ms} мс",
   "runtimeError": "Ошибка: {name}",
   "preparationDocumentOpen": "Открытие документа",
+  "preparingDocument": "Подготовка документа",
   "preparationDocumentReload": "Перезагрузка документа",
   "preparationRecoveryRestore": "Восстановление документа",
   "preparationStorageOpen": "Открытие из облачного хранилища",

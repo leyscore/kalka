@@ -7,6 +7,8 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { autoLayoutInsertIndex } from '#vue/shared/input/auto-layout'
 import { findDrawParent } from '#vue/shared/input/drop-target'
+import { snapMovingEdges } from '#vue/shared/input/resize/snap'
+import { optionalEditorState } from '#vue/shared/input/snap'
 import { TOOL_TO_NODE } from '#vue/shared/input/types'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
 
@@ -39,6 +41,18 @@ function startDraw(
   const local = toLocal(cx, cy)
   const start = { x: snap(local.x), y: snap(local.y) }
   const nodeId = create(start.x, start.y, parentId)
+  // The corner where drawing starts lands on nearby edges too.
+  if (type !== 'TEXT') {
+    const landed = snapMovingEdges(
+      nodeId,
+      'nw',
+      { x: start.x, y: start.y, width: 0, height: 0 },
+      editor,
+      false
+    )
+    start.x = landed.x
+    start.y = landed.y
+  }
   if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
   editor.select([nodeId])
   setDrag(
@@ -84,7 +98,13 @@ function lineGeometry(d: DragDraw, dx: number, dy: number, shiftKey: boolean): P
   return { x: d.startX, y: d.startY, width: Math.hypot(dx, dy), height: 0, rotation: angle }
 }
 
-export function handleDrawMove(d: DragDraw, cx: number, cy: number, shiftKey: boolean) {
+export function handleDrawMove(
+  d: DragDraw,
+  cx: number,
+  cy: number,
+  shiftKey: boolean,
+  disableSnapping = false
+) {
   const point = d.toLocal(cx, cy)
   let w = d.snap(point.x) - d.startX
   let h = d.snap(point.y) - d.startY
@@ -99,12 +119,15 @@ export function handleDrawMove(d: DragDraw, cx: number, cy: number, shiftKey: bo
     h = Math.sign(h) * size
   }
 
-  d.update({
+  const rect = {
     x: w < 0 ? d.startX + w : d.startX,
     y: h < 0 ? d.startY + h : d.startY,
     width: Math.abs(w),
     height: Math.abs(h)
-  })
+  }
+  // The corner under the pointer lands on nearby edges, as in Figma; a square keeps its sides.
+  const handle = `${h < 0 ? 'n' : 's'}${w < 0 ? 'w' : 'e'}` as const
+  d.update(shiftKey ? rect : d.snapEdges(rect, handle, disableSnapping))
 }
 
 /** Gives a layer made by a click its default size; returns whether it was only clicked. */
@@ -157,9 +180,12 @@ function createDraw(
   const preview = editor.beginNodePreview('Draw dimensions')
   let finished = false
 
+  const clearGuides = () => optionalEditorState(editor)?.snapGuides.splice(0)
+
   function cancel() {
     if (finished) return
     finished = true
+    clearGuides()
     preview.cancel()
     // Never replay an old document's creation undo against a replacement graph.
     if (editor.graph === graph) editor.undo.rollbackBatch()
@@ -172,6 +198,7 @@ function createDraw(
       return
     }
     finished = true
+    clearGuides()
     const node = graph.getNode(nodeId)
     try {
       const clicked = node ? settleDrawnSize(preview, node) : false
@@ -207,6 +234,7 @@ function createDraw(
     toLocal,
     line,
     snap,
+    snapEdges: (rect, handle, disable) => snapMovingEdges(nodeId, handle, rect, editor, disable),
     nodeId,
     update: (changes) => {
       if (!finished) preview.update(nodeId, changes)

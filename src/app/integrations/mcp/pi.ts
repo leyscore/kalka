@@ -1,6 +1,6 @@
-import { AUTOMATION_HTTP_PORT, MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER } from '@kalka/core/constants'
 
-import { getAutomationAuthToken } from '@/app/automation/mcp/spawn'
+import { getAutomationAuthToken, getMCPServerURL } from '@/app/automation/mcp/spawn'
 
 import { BUILT_IN_MCP_SERVER_NAME } from './built-in'
 import { mcpConnectionHeaders } from './headers'
@@ -52,7 +52,7 @@ export async function buildPiMCPServers(options?: {
   return {
     ...Object.fromEntries(entries),
     [BUILT_IN_MCP_SERVER_NAME]: {
-      url: `http://127.0.0.1:${AUTOMATION_HTTP_PORT}/mcp`,
+      url: getMCPServerURL(),
       // The Pi harness chat's tool calls show as its agent rather than an outside MCP client.
       headers: {
         [MCP_AGENT_HEADER]: 'harness',

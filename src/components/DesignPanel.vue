@@ -13,6 +13,7 @@ import { openLibraryReview, useLibraryService } from '@/app/libraries'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelHeader from '@/components/ui/panel/PanelHeader.vue'
+import { BREAKPOINTS_UI } from '@/constants'
 
 import AppearanceSection from './properties/AppearanceSection.vue'
 import BreakpointsSection from './properties/BreakpointsSection.vue'
@@ -225,7 +226,7 @@ const viewOnly = useDocumentViewOnly()
 
         <!-- Presets size artboards; an icon is a glyph. -->
         <FramePresetSelect v-if="node.type === 'FRAME' && !readIcon(node)" />
-        <BreakpointsSection />
+        <BreakpointsSection v-if="BREAKPOINTS_UI" />
 
         <IconSection />
         <ScaleToolSection />

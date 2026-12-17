@@ -14,6 +14,27 @@ export interface PendingQuestions {
 
 const queue = shallowRef<PendingQuestions[]>([])
 
+/** Time questions waited for the person before the current wait, and when that wait began. */
+let waitedBefore = 0
+let waitingSince: number | null = null
+
+function setQueue(next: PendingQuestions[], now = Date.now()): void {
+  queue.value = next
+  if (next.length > 0 && waitingSince === null) waitingSince = now
+  else if (next.length === 0 && waitingSince !== null) {
+    waitedBefore += now - waitingSince
+    waitingSince = null
+  }
+}
+
+/**
+ * How long, in all, questions have waited for the person: a reply's clock and time limit leave
+ * that time out, since the agent does nothing while the person answers.
+ */
+export function questionWaitMs(now = Date.now()): number {
+  return waitedBefore + (waitingSince === null ? 0 : Math.max(0, now - waitingSince))
+}
+
 /** The questions the AI panel shows now; others wait their turn. */
 export const currentQuestions = computed(() => queue.value[0] ?? null)
 
@@ -29,7 +50,7 @@ export function askUserInPanel(
 ): Promise<AgentAnswer[] | null> {
   if (session) dropSessionQuestions(session)
   return new Promise((resolve) => {
-    queue.value = [...queue.value, { agent, session, questions, resolve }]
+    setQueue([...queue.value, { agent, session, questions, resolve }])
   })
 }
 
@@ -37,14 +58,14 @@ export function askUserInPanel(
 export function dropSessionQuestions(session: string): void {
   const dropped = queue.value.filter((entry) => entry.session === session)
   if (!dropped.length) return
-  queue.value = queue.value.filter((entry) => entry.session !== session)
+  setQueue(queue.value.filter((entry) => entry.session !== session))
   for (const entry of dropped) entry.resolve(null)
 }
 
 function settle(answers: AgentAnswer[] | null): void {
   const entry = queue.value.at(0)
   if (!entry) return
-  queue.value = queue.value.slice(1)
+  setQueue(queue.value.slice(1))
   entry.resolve(answers)
 }
 

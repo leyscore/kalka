@@ -5,11 +5,15 @@ import { computed, ref } from 'vue'
 import { useVersionsMessages } from '@kalka/vue'
 
 import { framesBounds } from '@/app/ai/versions/frames'
-import { keepAllVersions, keepVersion, type KeepLabels } from '@/app/ai/versions/keep'
+import {
+  dismissVersionSet,
+  keepAllVersions,
+  keepVersion,
+  type KeepLabels
+} from '@/app/ai/versions/keep'
 import { queueVersionJob } from '@/app/ai/versions/requests'
 import {
   liveFrames,
-  updateVersionSet,
   versionSetsOf,
   type VersionFrame,
   type VersionSet
@@ -44,10 +48,16 @@ const bars = computed<Bar[]>(() => {
   const { panX, panY, zoom } = view
   return versionSetsOf(store).value.flatMap((set) => {
     if (set.status === 'decided' || set.pageId !== view.currentPageId) return []
-    const frames = liveFrames(store, set)
+    const live = liveFrames(store, set)
+    // A version the agent left empty cannot be kept; once writing ends with none written, the bar
+    // says so instead of offering to keep blank frames.
+    const frames =
+      set.status === 'working'
+        ? live
+        : live.filter((frame) => (store.graph.getNode(frame.id)?.childIds.length ?? 0) > 0)
     const box = framesBounds(
       store.graph,
-      frames.map((frame) => frame.id)
+      live.map((frame) => frame.id)
     )
     if (!box) return []
     return [
@@ -102,7 +112,7 @@ function keepAll(set: VersionSet) {
 }
 
 function dismiss(set: VersionSet) {
-  updateVersionSet(store, set.id, { status: 'decided' })
+  dismissVersionSet(store, set)
 }
 
 /** The mix being described: the versions picked and what is taken from them. */
@@ -170,6 +180,21 @@ function handleMixKey(event: KeyboardEvent, set: VersionSet) {
               : t.writing({ count: bar.set.frames.length })
           }}
         </span>
+      </template>
+      <template v-else-if="bar.frames.length === 0">
+        <span :class="ui.status()" role="status" data-slot="version-empty">{{
+          t.nothingWritten
+        }}</span>
+        <Tip :label="t.dismiss">
+          <button
+            type="button"
+            :class="ui.close()"
+            :aria-label="t.dismiss"
+            @click="dismiss(bar.set)"
+          >
+            <icon-hugeicons-cancel-01 :class="ui.closeIcon()" aria-hidden="true" />
+          </button>
+        </Tip>
       </template>
       <template v-else>
         <span :class="ui.lead()">{{ t.choose }}</span>

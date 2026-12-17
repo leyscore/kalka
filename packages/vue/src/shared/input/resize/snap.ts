@@ -28,10 +28,10 @@ function movesBottom(handle: HandlePosition): boolean {
   return handle === 'sw' || handle === 's' || handle === 'se'
 }
 
-function resizeTargets(drag: DragResize, editor: Editor): SceneNode[] {
-  const node = editor.graph.getNode(drag.nodeId)
+function resizeTargets(nodeId: string, editor: Editor): SceneNode[] {
+  const node = editor.graph.getNode(nodeId)
   const parentId = node?.parentId ?? editor.state.currentPageId
-  return snapTargetsIn(parentId, editor, (candidate) => candidate.id === drag.nodeId)
+  return snapTargetsIn(parentId, editor, (candidate) => candidate.id === nodeId)
 }
 
 function activeEdgeBounds(handle: HandlePosition, rect: Rect): Rect {
@@ -77,13 +77,27 @@ export function applyResizeSnap(
   editor: Editor,
   disableSnapping: boolean
 ): Rect {
+  return snapMovingEdges(drag.nodeId, drag.handle, rect, editor, disableSnapping)
+}
+
+/**
+ * Lands the edges of `nodeId` that `handle` moves on nearby layers, guides and the pixel grid,
+ * showing the guides it snapped to; `rect` is in its parent's axes. Resizing and drawing share it.
+ */
+export function snapMovingEdges(
+  nodeId: string,
+  handle: HandlePosition,
+  rect: Rect,
+  editor: Editor,
+  disableSnapping: boolean
+): Rect {
   const state = optionalEditorState(editor)
   if (disableSnapping || !state) {
     if (state) state.snapGuides = []
     return rect
   }
 
-  const node = editor.graph.getNode(drag.nodeId)
+  const node = editor.graph.getNode(nodeId)
   if (!node) return rect
   // The current candidate model is axis-aligned. Do not apply a world-axis
   // correction as a local width/height delta for rotated nodes or ancestors.
@@ -93,20 +107,20 @@ export function applyResizeSnap(
   }
   const candidate = { ...node, ...rect }
   const worldBounds = getAxisAlignedWorldBounds(candidate, editor.graph)
-  const activeBounds = activeEdgeBounds(drag.handle, worldBounds)
+  const activeBounds = activeEdgeBounds(handle, worldBounds)
   const snap = resolveObjectPixelSnap(
-    new Set([drag.nodeId]),
+    new Set([nodeId]),
     activeBounds,
-    resizeTargets(drag, editor),
+    resizeTargets(nodeId, editor),
     editor,
     explicitSnapTargets(node.parentId, editor)
   )
-  const horizontal = movesLeft(drag.handle) || movesRight(drag.handle)
-  const vertical = movesTop(drag.handle) || movesBottom(drag.handle)
+  const horizontal = movesLeft(handle) || movesRight(handle)
+  const vertical = movesTop(handle) || movesBottom(handle)
   const localCorrection = worldDeltaToParentLocal(snap.correction, node.parentId, editor)
   const dx = horizontal ? localCorrection.x : 0
   const dy = vertical ? localCorrection.y : 0
 
   state.snapGuides = snap.guides
-  return applyEdgeDelta(drag.handle, rect, dx, dy)
+  return applyEdgeDelta(handle, rect, dx, dy)
 }

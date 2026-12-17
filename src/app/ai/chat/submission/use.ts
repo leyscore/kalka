@@ -13,7 +13,7 @@ import {
 } from '@/app/ai/attachment/presentation/store'
 import { appendProjectInstructions } from '@/app/ai/chat/context'
 import { readProjectInstructions } from '@/app/ai/chat/instructions'
-import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { sendShowing, setVisibleMessageText } from '@/app/ai/chat/presentation'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
 import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
 import { chatToResend } from '@/app/ai/chat/submission/resend'
@@ -54,15 +54,10 @@ export function useChatSubmission(options: SubmissionOptions) {
     submission: ChatSubmission,
     dispatch: () => void
   ): Promise<void> {
-    const previousIds = new Set(currentChat.messages.map((message) => message.id))
     dispatch()
     await withTurn(currentChat, () =>
-      currentChat.sendMessage({ text: submission.modelText }).catch(() => undefined)
+      sendShowing(currentChat, submission.modelText, submission.displayText).catch(() => undefined)
     )
-    const message = currentChat.messages.find(
-      (candidate) => candidate.role === 'user' && !previousIds.has(candidate.id)
-    )
-    if (message) setVisibleMessageText(message.id, submission.displayText)
   }
 
   /**

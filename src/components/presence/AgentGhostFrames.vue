@@ -1,32 +1,25 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 
-import { colorToCSS } from '@kalka/scene-graph/color'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import { currentQuestions } from '@/app/ai/questions/queue'
 import { useEditorStore } from '@/app/editor/active-store'
-import { agentHasWritten, agentIsBuilding, agentRootOnPage } from '@/app/presence/activity'
+import { agentHasWritten } from '@/app/presence/activity'
 import { flyToPlace } from '@/app/presence/fly-to-work'
-import { planGhosts, planHeight, type PlanGhost, type PlanProgress } from '@/app/presence/plan'
-import { ownAgentColor, presenceOf } from '@/app/presence/registry'
+import { planGhosts, planHeight, type PlanGhost } from '@/app/presence/plan'
+import { presenceOf } from '@/app/presence/registry'
 import type { AgentPresence } from '@/app/presence/types'
-import AgentCreature from '@/components/chat/AgentCreature.vue'
 import { agentGhostTheme } from '@/theme/presence/ghost'
 
 /**
- * Where an agent's work will land, before it exists: outlines beside the page's designs, with the
- * agent's name and what it says it is doing, from the moment it says what it builds. Not while it
- * reads the document or waits on the person's answers: nothing is being generated yet. Display
- * only, and the one sign of loading on the canvas, so nothing else plays over a section.
- *
- * An agent that announced its sections with `plan_sections` shows them: dashed outlines stacked
- * where the page will be, each turning into the real section as it is built. One that announced
- * nothing gets a single outline, the size of a page before its first layer and then under what it
- * builds: never a made-up structure. The outline being built shows placeholder bars filling with
- * light and the agent's cursor on it, which glides to the next outline as each section lands.
- * While the agent only changes layers that exist, such as a button's color, nothing fills with
- * light: its announced sections stay as plain outlines and an unannounced one goes.
+ * Where an agent's work will land, before it exists: plain dashed outlines beside the page's
+ * designs, with the agent's name and what it says it is doing, from the moment it says what it
+ * builds until it writes its first layer. Not while it reads the document or waits on the
+ * person's answers. An agent that announced its sections with `plan_sections` shows them stacked;
+ * one that announced nothing gets one outline the size of a page, never a made-up structure.
+ * Nothing animates, and nothing is drawn under a page the agent writes into: the page arriving
+ * is the sign of progress. Display only.
  */
 const { view } = defineProps<{
   view: { panX: number; panY: number; zoom: number; currentPageId: string }
@@ -88,62 +81,14 @@ function startOf(agent: AgentPresence): Rect {
   }
 }
 
-/** What `agent` built so far on this page, once it wrote there. */
-function progressOf(agent: AgentPresence): PlanProgress | null {
-  void store.state.sceneVersion
-  const root = store.graph.getNode(agentRootOnPage(store, agent.id, view.currentPageId) ?? '')
-  if (!root) return null
-  let built = 0
-  let bottom = 0
-  for (const id of root.childIds) {
-    const child = store.graph.getNode(id)
-    if (!child?.visible) continue
-    built++
-    bottom = Math.max(bottom, child.y + child.height)
-  }
-  return {
-    root: { x: root.x, y: root.y, width: root.width, height: root.height },
-    built,
-    // Never over what is drawn: a page taller than its last section pushes the outline under it.
-    nextY: root.y + (built > 0 ? Math.max(bottom, root.height) : 0)
-  }
-}
-
-/** Every section announced and not built, in world units. */
+/**
+ * Where each waiting agent's page will be: the sections it announced, or one outline the size of
+ * a page. Nothing is drawn under a page once the agent writes into it, and nothing animates:
+ * the page arriving is the sign of progress.
+ */
 const sections = computed<PlanGhost[]>(() =>
-  generating.value.flatMap((agent) => {
-    const progress = progressOf(agent)
-    const waits = waiting.value.includes(agent)
-    if (!progress && !waits) return []
-    // With no plan, the outline shows before the first layer and then while the agent holds some.
-    if (!agent.plan?.length && !waits && !(agent.working?.length ?? 0)) return []
-    // While it only retouches what exists, no section is being drawn under the page.
-    const retouching = !agentIsBuilding(store, agent.id)
-    return planGhosts(agent, { progress, start: startOf(agent), retouching })
-  })
+  waiting.value.flatMap((agent) => planGhosts(agent, startOf(agent)))
 )
-
-/** Bars of the placeholder in the section being drawn: widths only, never a guessed layout. */
-const SKELETON_BARS = ['w-[46%]', 'w-[82%]', 'w-[64%]', 'w-[28%]']
-
-/** Each agent's cursor, on the section it draws now. */
-const cursors = computed(() => {
-  return sections.value
-    .filter((section) => section.state === 'next')
-    .flatMap((section) => {
-      const agent = generating.value.find((entry) => entry.id === section.agentId)
-      if (!agent) return []
-      return [
-        {
-          id: section.agentId,
-          name: agent.name,
-          color: colorToCSS(ownAgentColor(store, agent)),
-          x: section.x + section.width * 0.42,
-          y: section.y + section.height * 0.56
-        }
-      ]
-    })
-})
 
 /** The name over a page that is only outlines so far. */
 const badges = computed(() =>
@@ -173,26 +118,6 @@ function rectStyle(rect: Rect) {
   }
 }
 
-/** An outline leaves by moving onto the section that was just built in its place. */
-function onSectionLeave(el: Element): void {
-  if (!(el instanceof HTMLElement)) return
-  const root = store.graph.getNode(
-    agentRootOnPage(store, el.dataset.agent ?? '', view.currentPageId) ?? ''
-  )
-  const visible = (root?.childIds ?? []).flatMap((id) => {
-    const child = store.graph.getNode(id)
-    return child?.visible ? [child] : []
-  })
-  const made = visible.at(Number(el.dataset.index))
-  if (!root || !made) return
-  // Read the box so the move starts from where the outline is.
-  void el.offsetWidth
-  Object.assign(
-    el.style,
-    rectStyle({ x: root.x + made.x, y: root.y + made.y, width: made.width, height: made.height })
-  )
-}
-
 // The view goes to the outlines when a request waits on them, so the person watches the page arrive.
 watch(
   () => waiting.value.at(0)?.id,
@@ -206,11 +131,7 @@ watch(
 <template>
   <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
     <div :class="ui.layer()" :style="layerStyle">
-      <TransitionGroup
-        :enter-from-class="ui.enter()"
-        :leave-to-class="ui.leave()"
-        @leave="onSectionLeave"
-      >
+      <TransitionGroup :enter-from-class="ui.enter()" :leave-to-class="ui.leave()">
         <div
           v-for="section in sections"
           :key="section.key"
@@ -218,7 +139,6 @@ watch(
           data-slot="agent-ghost-section"
           :data-agent="section.agentId"
           :data-index="section.index"
-          :data-state="section.state"
           :style="rectStyle(section)"
         >
           <span
@@ -227,47 +147,8 @@ watch(
           >
             {{ section.name }}
           </span>
-          <div
-            v-if="section.state === 'next'"
-            :class="ui.skeleton()"
-            data-slot="agent-ghost-skeleton"
-          >
-            <div :class="ui.skeletonText()">
-              <span v-for="bar in SKELETON_BARS" :key="bar" :class="[ui.bar(), bar]" />
-            </div>
-            <span :class="ui.block()" />
-          </div>
         </div>
       </TransitionGroup>
-      <div
-        v-for="cursor in cursors"
-        :key="cursor.id"
-        :class="ui.cursor()"
-        data-slot="agent-ghost-cursor"
-        :style="{ left: `${cursor.x}px`, top: `${cursor.y}px` }"
-      >
-        <span :class="ui.cursorBob()">
-          <svg :class="ui.cursorArrow()" viewBox="0 0 16 16">
-            <path
-              d="M2 1.5 13 7 8 8.5 6.2 13.5Z"
-              :fill="cursor.color"
-              stroke="#fff"
-              stroke-width="1.2"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span :class="ui.cursorPill()" :style="{ background: cursor.color }">
-            <span :class="ui.cursorTile()">
-              <AgentCreature
-                :seed="cursor.name"
-                :class="ui.cursorCreature()"
-                :style="{ color: cursor.color }"
-              />
-            </span>
-            {{ cursor.name }}
-          </span>
-        </span>
-      </div>
       <span
         v-for="badge in badges"
         :key="badge.id"

@@ -324,11 +324,12 @@ export class ArtboardSlots {
     const targets = new Map<ArtboardSlot, { target: ArtboardTier; urgent: boolean }>()
     for (const slot of this.slots.values()) {
       let target = this.targetTier(slot)
-      // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe.
-      // One with a display list is drawn again from it instead, while the list stands in.
+      // A zoom in on a pictured artboard draws it sharp as it goes, from its iframe, and so does
+      // a pan that brings a blurry sleeping one on screen. One with a display list is drawn
+      // again from it instead, while the list stands in.
       const urgent =
         !view.resting &&
-        wakesDuringGesture(slot.tier, target, this.stretch(slot, view), !!slot.drawable)
+        wakesDuringGesture(slot.tier, target, this.shownStretch(slot, view), !!slot.drawable)
       if (urgent) target = 'visible'
       targets.set(slot, { target, urgent })
     }
@@ -395,8 +396,13 @@ export class ArtboardSlots {
 
   /** How many times the view's zoom blows up the picture a slot shows; 1 without one. */
   private stretch(slot: ArtboardSlot, view: ProjectorView): number {
+    return this.shownStretch(slot, view) ?? 1
+  }
+
+  /** How far the view blows up the picture shown for the slot; null when it shows none. */
+  private shownStretch(slot: ArtboardSlot, view: ProjectorView): number | null {
     const scale = slot.shownScale
-    if (scale === null) return 1
+    if (scale === null) return null
     return (view.zoom * view.pixelRatio) / scale
   }
 

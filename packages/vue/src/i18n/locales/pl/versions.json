@@ -21,6 +21,7 @@
   "writing": "Piszę wersje: {count}…",
   "writingStates": "Piszę stany…",
   "choose": "Wybierz jedną",
+  "nothingWritten": "Agent nic nie napisał w tych wersjach. Poproś ponownie na czacie.",
   "keep": "Zostaw {letter}",
   "keepFull": "Zostaw {name} i odłóż pozostałe",
   "keepAll": "Zostaw wszystkie",

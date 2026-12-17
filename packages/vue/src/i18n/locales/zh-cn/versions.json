@@ -21,6 +21,7 @@
   "writing": "正在生成 {count} 个版本…",
   "writingStates": "正在生成状态…",
   "choose": "选一个",
+  "nothingWritten": "智能体没有在这些版本中写入任何内容。请在聊天中再次提出。",
   "keep": "保留 {letter}",
   "keepFull": "保留 {name}，收起其他版本",
   "keepAll": "全部保留",

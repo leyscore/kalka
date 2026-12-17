@@ -171,6 +171,30 @@ test('artboards far from the view sleep behind a snapshot or a placeholder and w
   editor.canvas.assertNoErrors()
 })
 
+test('a scroll that brings a sleeping artboard on screen draws it before the scroll stops', async () => {
+  const { page } = editor
+  const board = await createBoard(page)
+  // Pan onto the far stack and keep moving a pixel at a time, faster than the view rests.
+  await page.evaluate((id) => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const position = store.graph.getAbsolutePosition(id)
+    store.state.panX = 40 - position.x
+    store.state.panY = 40 - position.y
+    store.requestRepaint()
+    let step = 0
+    const timer = setInterval(() => {
+      store.state.panX += step++ % 2 === 0 ? 1 : -1
+      store.requestRepaint()
+    }, 30)
+    setTimeout(() => clearInterval(timer), 4000)
+  }, board.far)
+  // It had only a placeholder of its fill: it wakes while the view still moves.
+  await expect
+    .poll(async () => (await artboardDrawing(page, board.far)).painted, { timeout: 3000 })
+    .toBe(true)
+})
+
 /** The height the browser draws an artboard's own element at, in its live document. */
 function drawnHeight(page: Page, id: string) {
   return page.evaluate((artboardId) => {
