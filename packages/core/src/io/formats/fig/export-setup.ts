@@ -9,6 +9,7 @@ import {
   exportPageSettings,
   figImageEntries,
   importCanvasGuides,
+  mergePluginData,
   stringToGuid,
   type FigNodeChangeExportRuntime
 } from '@kalka/fig/node-change'
@@ -332,6 +333,8 @@ function buildCanvasEntries(
     )
     applyImportedCanvasFields(page, canvasNc)
     exportPageSettings(page, canvasNc)
+    // What Kalka keeps on a page (its design style, versions waiting for a choice) saves with it.
+    if (page.pluginData.length > 0) canvasNc.pluginData = mergePluginData(page.pluginData)
     if (page.internalOnly) canvasNc.internalOnly = true
     canvasEntries.push({ page, canvasGuid, canvasNc })
   }

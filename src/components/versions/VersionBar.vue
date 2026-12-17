@@ -5,11 +5,15 @@ import { computed, ref } from 'vue'
 import { useVersionsMessages } from '@kalka/vue'
 
 import { framesBounds } from '@/app/ai/versions/frames'
-import { keepAllVersions, keepVersion, type KeepLabels } from '@/app/ai/versions/keep'
+import {
+  dismissVersionSet,
+  keepAllVersions,
+  keepVersion,
+  type KeepLabels
+} from '@/app/ai/versions/keep'
 import { queueVersionJob } from '@/app/ai/versions/requests'
 import {
   liveFrames,
-  updateVersionSet,
   versionSetsOf,
   type VersionFrame,
   type VersionSet
@@ -108,7 +112,7 @@ function keepAll(set: VersionSet) {
 }
 
 function dismiss(set: VersionSet) {
-  updateVersionSet(store, set.id, { status: 'decided' })
+  dismissVersionSet(store, set)
 }
 
 /** The mix being described: the versions picked and what is taken from them. */

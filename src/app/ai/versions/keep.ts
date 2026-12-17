@@ -122,3 +122,30 @@ export function keepAllVersions(store: EditorStore, set: VersionSet, labels: Kee
   })
   return true
 }
+
+/**
+ * Puts a set away without a choice, as the bar's close button does: versions the agent left
+ * empty are taken off the canvas, the written ones stay as ordinary artboards. One undo step.
+ */
+export function dismissVersionSet(store: EditorStore, set: VersionSet): void {
+  const graph = store.graph
+  const empty = liveFrames(store, set).filter(
+    (frame) => (graph.getNode(frame.id)?.childIds.length ?? 0) === 0
+  )
+  const finish = empty.length > 0 ? store.captureDocumentChange(set.pageId) : null
+  for (const frame of empty) graph.deleteNode(frame.id)
+  const change = finish?.()
+  updateVersionSet(store, set.id, { status: 'decided' })
+  store.pushUndoStep({
+    label: 'Dismiss versions',
+    forward: () => {
+      if (change) store.restoreDocumentChange(change, 'after')
+      updateVersionSet(store, set.id, { status: 'decided' })
+    },
+    inverse: () => {
+      if (change) store.restoreDocumentChange(change, 'before')
+      updateVersionSet(store, set.id, { status: 'ready' })
+    }
+  })
+  store.requestRender()
+}
