@@ -70,12 +70,24 @@ function merge(
   return { ...existing, run: { ...run, ...stats } }
 }
 
-/** A step's or a turn's token count: what the model read plus what it wrote. */
+/**
+ * A step's or a turn's token count: what the model read for the first time plus what it wrote.
+ * An agent sends its whole conversation again on every model call of a turn, so a turn of thirty
+ * tool calls reads the same prompt, tool list and page thirty times. Providers serve those repeats
+ * from their prompt cache at a fraction of the price, and counting them made a page look like
+ * millions of tokens, so cache reads are left out.
+ */
 export function usageTokens(usage: {
   inputTokens?: number | null
   outputTokens?: number | null
   totalTokens?: number | null
+  cachedReadTokens?: number | null
+  inputTokenDetails?: { cacheReadTokens?: number | null }
 }): number {
-  if (typeof usage.totalTokens === 'number') return usage.totalTokens
-  return (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0)
+  const total =
+    typeof usage.totalTokens === 'number'
+      ? usage.totalTokens
+      : (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0)
+  const cacheRead = usage.cachedReadTokens ?? usage.inputTokenDetails?.cacheReadTokens ?? 0
+  return Math.max(usage.outputTokens ?? 0, total - cacheRead)
 }
