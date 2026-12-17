@@ -65,28 +65,50 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY=false bun run package:dir
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run --auto-servernum bun run smoke; else bun run smoke; fi
 
-      # Without an Apple certificate, macOS builds are signed with one self-signed certificate kept
-      # as a secret, so each release meets the previous one's designated requirement and
-      # Squirrel.Mac installs it (electron/scripts/mac-sign.cjs). The runner is thrown away, so
-      # trusting the certificate here touches no one's machine.
-      - name: Load the self-signed certificate
+      # macOS builds are signed from a keychain made here: with the Developer ID Application
+      # certificate when MAC_CERTIFICATE_P12_BASE64 exists, which electron-builder then finds by
+      # CSC_NAME in CSC_KEYCHAIN (its own CSC_LINK import unlocks its keychain with the
+      # certificate's password and fails); otherwise with one self-signed certificate kept as a
+      # secret, so each release meets the previous one's designated requirement and Squirrel.Mac
+      # installs it (electron/scripts/mac-sign.cjs). The runner is thrown away, so nothing here
+      # touches anyone's machine.
+      - name: Load the signing certificate
         if: runner.os == 'macOS'
         shell: bash
         env:
-          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          DEVELOPER_ID_P12: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           SELF_SIGN_P12: ${{ secrets.MAC_SELF_SIGN_P12_BASE64 }}
           SELF_SIGN_PASSWORD: ${{ secrets.MAC_SELF_SIGN_PASSWORD }}
         run: |
-          if [ -n "$CSC_LINK" ] || [ -z "$SELF_SIGN_P12" ]; then exit 0; fi
+          if [ -z "$DEVELOPER_ID_P12" ] && [ -z "$SELF_SIGN_P12" ]; then exit 0; fi
           keychain="$RUNNER_TEMP/kalka-sign.keychain-db"
           password="$(openssl rand -hex 16)"
-          echo "$SELF_SIGN_P12" | base64 --decode > "$RUNNER_TEMP/self-sign.p12"
           security create-keychain -p "$password" "$keychain"
           security set-keychain-settings "$keychain"
           security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          if [ -n "$DEVELOPER_ID_P12" ]; then
+            printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+            curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/developer-id-ca.cer"
+            security import "$RUNNER_TEMP/developer-id-ca.cer" -k "$keychain"
+            security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+            rm "$RUNNER_TEMP/developer-id.p12"
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+            identity="$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application: / { print $2; exit }')"
+            if [ -z "$identity" ]; then
+              echo "::error::MAC_CERTIFICATE_P12_BASE64 holds no valid Developer ID Application identity."
+              security find-identity -v -p codesigning "$keychain" | sed 's/"[^"]*"/"…"/'
+              exit 1
+            fi
+            echo "CSC_NAME=$identity" >> "$GITHUB_ENV"
+            echo "CSC_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+            echo "KALKA_MAC_DEVELOPER_ID=true" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "$SELF_SIGN_P12" | base64 --decode > "$RUNNER_TEMP/self-sign.p12"
           security import "$RUNNER_TEMP/self-sign.p12" -k "$keychain" -P "$SELF_SIGN_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           openssl pkcs12 -in "$RUNNER_TEMP/self-sign.p12" -passin env:SELF_SIGN_PASSWORD -nokeys -clcerts -out "$RUNNER_TEMP/self-sign.pem"
           sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$keychain" "$RUNNER_TEMP/self-sign.pem"
           rm "$RUNNER_TEMP/self-sign.p12"
@@ -101,8 +123,6 @@ jobs:
       - name: Package the installers
         shell: bash
         env:
-          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -113,7 +133,7 @@ jobs:
           PUBLISH: ${{ inputs.publish && 'always' || 'never' }}
         run: |
           # Secrets that are not set arrive empty, which electron-builder reads as values.
-          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID GH_TOKEN; do
+          for name in APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID GH_TOKEN; do
             if [ -z "${!name}" ]; then unset "$name"; fi
           done
           if [ "$RUNNER_OS" = "macOS" ]; then
@@ -123,15 +143,14 @@ jobs:
               printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
               unset APPLE_API_KEY_P8 APPLE_ID APPLE_APP_SPECIFIC_PASSWORD
             fi
-            if [ "$PUBLISH" = "always" ] && [ -z "${CSC_LINK:-}" ]; then
+            if [ "$PUBLISH" = "always" ] && [ "${KALKA_MAC_DEVELOPER_ID:-}" != "true" ]; then
               echo "::error::Publishing needs the Developer ID certificate (MAC_CERTIFICATE_P12_BASE64)."
               exit 1
             fi
-            if [ -n "${CSC_LINK:-}" ]; then echo "KALKA_MAC_DEVELOPER_ID=true" >> "$GITHUB_ENV"; fi
           else
-            unset CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            unset APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
           fi
-          if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          if [ "${KALKA_MAC_DEVELOPER_ID:-}" != "true" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
           cd electron
           bun run build
           bunx electron-builder --publish "$PUBLISH"
