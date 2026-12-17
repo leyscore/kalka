@@ -30,15 +30,21 @@ export const MAX_COMPARE_WIDTH = 1440
 
 const FRAME_TYPES = new Set(['FRAME', 'COMPONENT', 'COMPONENT_SET', 'SECTION', 'INSTANCE'])
 
-const states = new WeakMap<SceneGraph, ShallowRef<CompareState | null>>()
+const states = new WeakMap<EditorStore, ShallowRef<CompareState | null>>()
 
-/** The comparison open in a document, or null. */
+/**
+ * The comparison open in an editor, or null. It is kept per editor, not per document graph: a
+ * file opened in the tab replaces the graph, which is not reactive, so a view that read the old
+ * graph's comparison never saw the one the toolbar opened. A replaced document closes it.
+ */
 export function compareStateOf(store: EditorStore): ShallowRef<CompareState | null> {
-  const graph = toRaw(store.graph)
-  let state = states.get(graph)
+  const editor = toRaw(store)
+  let state = states.get(editor)
   if (!state) {
-    state = shallowRef<CompareState | null>(null)
-    states.set(graph, state)
+    const created = shallowRef<CompareState | null>(null)
+    store.onEditorEvent('graph:replaced', () => (created.value = null))
+    states.set(editor, created)
+    state = created
   }
   return state
 }
