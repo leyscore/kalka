@@ -81,7 +81,10 @@ const projection = computed(() => {
     personaVariables(editor.graph, variables, persona),
     (copy) => applyPersona(copy, rootId, persona, { locale: locale.get(), width })
   )
-  const [root] = sceneNodeToDesignDocument(graph, rootId).children
+  // The screen's shadow root has no variables stylesheet, so variables are written as the values
+  // this copy resolved them to, in the modes the prototype and the persona chose: a `var()` would
+  // be left undefined, and a dark button bound to a colour would lose its fill.
+  const [root] = sceneNodeToDesignDocument(graph, rootId, { tokens: false }).children
   return { graph, root }
 })
 

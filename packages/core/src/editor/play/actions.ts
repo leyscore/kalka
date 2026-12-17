@@ -60,11 +60,23 @@ export function createPlayActions(ctx: EditorContext) {
     ctx.state.play = { ...play, revision: play.revision + 1, present: { startId } }
   }
 
-  /** See the prototype as someone else, such as a new user or on a phone; it starts again. */
+  /**
+   * See the prototype as someone else, such as a new user or on a phone; it starts again. A
+   * canvas previewed without a prototype is presented from then on, from the selected screen or
+   * the page's first, since only a presented screen can be seen as someone else.
+   */
   function setPlayPersona(persona: PlayPersona): void {
     const play = ctx.state.play
     if (!play || (play.persona ?? 'default') === persona) return
-    ctx.state.play = { ...play, revision: play.revision + 1, persona }
+    const startId =
+      play.present?.startId ??
+      presentationStart(ctx.graph, ctx.state.currentPageId, ctx.state.selectedIds)
+    ctx.state.play = {
+      ...play,
+      revision: play.revision + 1,
+      persona,
+      present: startId ? { startId } : null
+    }
   }
 
   // Another document's layers start from their designed state, not from the old islands'.

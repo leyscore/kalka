@@ -58,6 +58,13 @@ describe('presenting a prototype', () => {
     expect(editor.state.play?.present).toEqual({ startId: home.id })
   })
 
+  test('seeing a canvas preview as someone presents its first screen', () => {
+    const { editor, home } = screens()
+    editor.startPlay()
+    editor.setPlayPersona('mobile')
+    expect(editor.state.play).toMatchObject({ persona: 'mobile', present: { startId: home.id } })
+  })
+
   test('the top-most layer with the trigger runs; others let it through', () => {
     const { graph, home, details, button } = screens()
     graph.updateNode(home.id, { reactions: [createPrototypeReaction(details.id)] })

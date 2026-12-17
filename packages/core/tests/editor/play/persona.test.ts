@@ -56,6 +56,22 @@ describe('personas', () => {
     expect(copy.getNode(screen.id)?.width).toBe(393)
   })
 
+  test('on a phone a desktop screen narrows its paddings and wraps its text', () => {
+    const { graph, screen } = setup()
+    graph.updateNode(screen.id, { layoutMode: 'VERTICAL', paddingLeft: 80, paddingRight: 80 })
+    const title = graph.createNode('TEXT', screen.id, {
+      text: 'A long headline',
+      width: 1120,
+      textAutoResize: 'HEIGHT'
+    })
+    const copy = resolvePlayState(graph, screen.id, new Map(), undefined, (shown) =>
+      applyPersona(shown, screen.id, 'mobile', { width: 393 })
+    )
+    expect(copy.getNode(screen.id)?.paddingLeft).toBe(20)
+    expect(copy.getNode(title.id)?.width).toBeLessThanOrEqual(353)
+    expect(graph.getNode(title.id)?.width).toBe(1120)
+  })
+
   test('changing who it is seen as starts the presentation again', () => {
     const { editor, screen } = setup()
     editor.startPlay({ startId: screen.id })
