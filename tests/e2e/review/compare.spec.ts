@@ -87,7 +87,8 @@ test('opens on a document that replaced the one the tab started with, as an open
   await page.evaluate(() => {
     const store = window.kalka?.getStore?.()
     if (!store) throw new Error('Store not available')
-    const Graph = store.graph.constructor as new () => typeof store.graph
+    const first = store.graph
+    const Graph = first.constructor as new () => typeof first
     store.replaceGraph(new Graph())
     const pageId = store.state.currentPageId
     const ids = ['A', 'B', 'C'].map(
