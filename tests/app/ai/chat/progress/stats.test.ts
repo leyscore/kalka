@@ -71,7 +71,6 @@ test('tokens count what the model read and wrote, preferring its own total', () 
       inputTokens: 2_000,
       outputTokens: 30_000,
       cachedReadTokens: 1_500_000,
-      cachedWriteTokens: 70_000,
       totalTokens: 1_602_000
     })
   ).toBe(102_000)
