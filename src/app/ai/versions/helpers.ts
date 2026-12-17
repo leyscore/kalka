@@ -1,4 +1,4 @@
-import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { sendShowing } from '@/app/ai/chat/presentation'
 import {
   isChatWorking,
   joinTeam,
@@ -46,11 +46,7 @@ export async function sendToHelper(
   if ('error' in joined) return false
   const chat = joined.agent.chat
   if (isChatWorking(chat.status)) return false
-  const before = new Set(chat.messages.map((message) => message.id))
-  const sent = chat.sendMessage({ text })
-  const shown = chat.messages.find((message) => message.role === 'user' && !before.has(message.id))
-  if (shown) setVisibleMessageText(shown.id, displayText)
-  await sent.catch(() => undefined)
+  await sendShowing(chat, text, displayText).catch(() => undefined)
   // A reply that failed wrote nothing to count on: its versions go back to the main chat, and an
   // agent that joined only for them leaves again rather than stay with an error.
   if (chat.status !== 'error') return true

@@ -234,6 +234,7 @@
   "clientLinkDescription": "Клиент открывает прототип в браузере без аккаунта, комментирует его и пробует ваши настройки.",
   "clientLinkSwitch": "Публичная ссылка",
   "clientLinkNeedsServer": "Сначала сохраните этот файл на {server}, чтобы поделиться им с клиентом.",
+  "clientLinkLeaveRoomFirst": "Выйдите из комнаты, затем сохраните файл на {server}, чтобы поделиться им с клиентом.",
   "clientLinkNeedsAccount": "Нужен Kalka Cloud или сервер Kalka.",
   "clientLinkSignIn": "Войти на сервер",
   "clientLinkCopy": "Копировать ссылку",

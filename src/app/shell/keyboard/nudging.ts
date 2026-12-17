@@ -2,7 +2,7 @@ import { useEventListener } from '@vueuse/core'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { appPreferences } from '@/app/settings/preferences/store'
-import { isEditing } from '@/app/shell/keyboard/focus'
+import { isEditing, ownsArrowKeys } from '@/app/shell/keyboard/focus'
 import { isReservedModShortcut } from '@/app/shell/keyboard/reserved'
 
 const NUDGE_DELTAS: Partial<Record<string, [number, number]>> = {
@@ -14,7 +14,7 @@ const NUDGE_DELTAS: Partial<Record<string, [number, number]>> = {
 
 export function bindNudgeKeys(store: EditorStore) {
   useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-    if (isEditing(e) || store.state.editingTextId) return
+    if (isEditing(e) || ownsArrowKeys(e) || store.state.editingTextId) return
     if (isReservedModShortcut(e)) e.preventDefault()
     if (e.metaKey || e.ctrlKey || e.altKey) return
 

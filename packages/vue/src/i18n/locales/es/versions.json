@@ -21,6 +21,7 @@
   "writing": "Escribiendo {count} versiones…",
   "writingStates": "Escribiendo los estados…",
   "choose": "Elige una",
+  "nothingWritten": "El agente no escribió nada en estas versiones. Vuelve a pedirlo en el chat.",
   "keep": "Quedarse con {letter}",
   "keepFull": "Quedarse con {name} y apartar las demás",
   "keepAll": "Quedarse con todas",

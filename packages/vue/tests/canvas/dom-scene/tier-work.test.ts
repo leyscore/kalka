@@ -78,6 +78,43 @@ describe('artboard idle work', () => {
     expect(work.captures).toBe(1)
     tiers.destroy()
   })
+
+  test('a scroll right after a zoom draws the layer again at the zoom it stopped at', () => {
+    const style = { willChange: '', transform: '' }
+    const world = { style, ownerDocument: { defaultView: null } }
+    const stub: TierProjector = {
+      get world(): HTMLElement {
+        return Reflect.get<object, string>({ world }, 'world')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      needsCapture: false,
+      captureNext: async () => false
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    const changes: string[] = []
+    // Zoom from 84 % to 120 %, less than 1.5×, then scroll without resting.
+    for (const [panY, zoom] of [
+      [0, 0.84],
+      [0, 1],
+      [0, 1.2],
+      [-100, 1.2],
+      [-200, 1.2],
+      [-300, 1.2]
+    ] as const) {
+      tiers.follow({ panX: 0, panY, zoom })
+      changes.push(style.willChange)
+    }
+    // Let go once at the zoom it stopped at, then kept: the scroll moves a sharp layer.
+    expect(changes).toEqual(['transform', 'transform', 'transform', '', 'transform', 'transform'])
+    tiers.destroy()
+  })
 })
 
 describe('artboard pictures during a text edit', () => {
@@ -103,6 +140,43 @@ describe('artboard pictures during a text edit', () => {
     typing = false
     await Bun.sleep(HOLD_RETRY_MS + 50)
     expect(work.captures).toBe(1)
+    tiers.destroy()
+  })
+
+  test('a scroll right after a zoom draws the layer again at the zoom it stopped at', () => {
+    const style = { willChange: '', transform: '' }
+    const world = { style, ownerDocument: { defaultView: null } }
+    const stub: TierProjector = {
+      get world(): HTMLElement {
+        return Reflect.get<object, string>({ world }, 'world')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      needsCapture: false,
+      captureNext: async () => false
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    const changes: string[] = []
+    // Zoom from 84 % to 120 %, less than 1.5×, then scroll without resting.
+    for (const [panY, zoom] of [
+      [0, 0.84],
+      [0, 1],
+      [0, 1.2],
+      [-100, 1.2],
+      [-200, 1.2],
+      [-300, 1.2]
+    ] as const) {
+      tiers.follow({ panX: 0, panY, zoom })
+      changes.push(style.willChange)
+    }
+    // Let go once at the zoom it stopped at, then kept: the scroll moves a sharp layer.
+    expect(changes).toEqual(['transform', 'transform', 'transform', '', 'transform', 'transform'])
     tiers.destroy()
   })
 })
@@ -148,6 +222,43 @@ describe('artboard idle work in slices', () => {
     expect(left).toBe(4)
     tiers.destroy()
   })
+
+  test('a scroll right after a zoom draws the layer again at the zoom it stopped at', () => {
+    const style = { willChange: '', transform: '' }
+    const world = { style, ownerDocument: { defaultView: null } }
+    const stub: TierProjector = {
+      get world(): HTMLElement {
+        return Reflect.get<object, string>({ world }, 'world')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      needsCapture: false,
+      captureNext: async () => false
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    const changes: string[] = []
+    // Zoom from 84 % to 120 %, less than 1.5×, then scroll without resting.
+    for (const [panY, zoom] of [
+      [0, 0.84],
+      [0, 1],
+      [0, 1.2],
+      [-100, 1.2],
+      [-200, 1.2],
+      [-300, 1.2]
+    ] as const) {
+      tiers.follow({ panX: 0, panY, zoom })
+      changes.push(style.willChange)
+    }
+    // Let go once at the zoom it stopped at, then kept: the scroll moves a sharp layer.
+    expect(changes).toEqual(['transform', 'transform', 'transform', '', 'transform', 'transform'])
+    tiers.destroy()
+  })
 })
 
 describe('the moving world layer', () => {
@@ -181,12 +292,13 @@ describe('the moving world layer', () => {
       () => undefined
     )
     const changes: string[] = []
-    for (const zoom of [0.07, 0.08, 0.1, 0.12, 0.2, 0.35, 0.6, 1]) {
+    for (const zoom of [0.07, 0.07, 0.08, 0.1, 0.12, 0.2, 0.35, 0.6, 1]) {
       tiers.follow({ panX: 0, panY: 0, zoom })
       changes.push(style.willChange)
     }
     // Promoted at 0.07; dropped for one frame each time the zoom drifts past 1.5×, then taken again.
     expect(changes).toEqual([
+      'transform',
       'transform',
       'transform',
       'transform',
@@ -196,6 +308,43 @@ describe('the moving world layer', () => {
       'transform',
       ''
     ])
+    tiers.destroy()
+  })
+
+  test('a scroll right after a zoom draws the layer again at the zoom it stopped at', () => {
+    const style = { willChange: '', transform: '' }
+    const world = { style, ownerDocument: { defaultView: null } }
+    const stub: TierProjector = {
+      get world(): HTMLElement {
+        return Reflect.get<object, string>({ world }, 'world')
+      },
+      setView: () => undefined,
+      applyTiers: () => false,
+      nextUnmeasured: () => null,
+      markMeasured: () => undefined,
+      needsCapture: false,
+      captureNext: async () => false
+    }
+    const tiers = new ArtboardTierWork(
+      stub,
+      () => new SceneGraph(),
+      () => undefined
+    )
+    const changes: string[] = []
+    // Zoom from 84 % to 120 %, less than 1.5×, then scroll without resting.
+    for (const [panY, zoom] of [
+      [0, 0.84],
+      [0, 1],
+      [0, 1.2],
+      [-100, 1.2],
+      [-200, 1.2],
+      [-300, 1.2]
+    ] as const) {
+      tiers.follow({ panX: 0, panY, zoom })
+      changes.push(style.willChange)
+    }
+    // Let go once at the zoom it stopped at, then kept: the scroll moves a sharp layer.
+    expect(changes).toEqual(['transform', 'transform', 'transform', '', 'transform', 'transform'])
     tiers.destroy()
   })
 })

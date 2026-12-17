@@ -46,9 +46,9 @@ test('an outline shows where an agent will work until it touches its first layer
       agent: { session: 'fresh-session', kind: 'mcp', client: 'codex' }
     })
   )
-  // Its page is outlined beside the designs, next to the outline under what the first one builds.
+  // Its page is outlined beside the designs; nothing is drawn under what the first one wrote.
   await expect(badge).toContainText('Composing the hero')
-  await expect(ghost).toHaveCount(2)
+  await expect(ghost).toHaveCount(1)
 
   await page.evaluate(() =>
     window.kalka?.test?.automation?.('tool', {
@@ -61,6 +61,7 @@ test('an outline shows where an agent will work until it touches its first layer
   )
   // Its work is now where it wrote, not in a page of its own.
   await expect(badge).toHaveCount(0)
+  await expect(ghost).toHaveCount(0)
 })
 
 test('what an agent says it works on is listed as its tasks, and leads back to where it worked', async ({

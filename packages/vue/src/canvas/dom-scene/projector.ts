@@ -118,6 +118,21 @@ export interface DomSceneProjectorOptions {
  *
  * The browser lays out and draws; this class never computes a position itself.
  */
+/**
+ * Puts an artboard's element before `before`. Moving an iframe the usual way unloads its document,
+ * which would leave the artboard blank, so an element already in the world moves with
+ * `moveBefore`, which keeps it loaded, or stays where it is: the stacking order draws it in place.
+ */
+function placeInWorld(world: HTMLElement, element: HTMLElement, before: ChildNode | null): void {
+  if (element.parentNode !== world) {
+    if (before) before.before(element)
+    else world.append(element)
+    return
+  }
+  if ('moveBefore' in world && typeof world.moveBefore === 'function')
+    world.moveBefore(element, before)
+}
+
 export class DomSceneProjector {
   readonly world: HTMLElement
   private readonly artboards: ArtboardSlots
@@ -718,7 +733,8 @@ export class DomSceneProjector {
     }
 
     // Later layers draw above earlier ones, as on the canvas. The stacking order says so too,
-    // so a preview can draw between two artboards without moving their frames.
+    // so a preview can draw between two artboards without moving their frames, and an artboard
+    // already on the canvas keeps its place when it moves in the layers.
     let previous: Element | null = null
     for (const [index, node] of wanted.entries()) {
       let slot = this.artboards.get(node.id)
@@ -730,7 +746,7 @@ export class DomSceneProjector {
       }
       for (const element of slot.elements) {
         const expected: ChildNode | null = previous ? previous.nextSibling : this.world.firstChild
-        if (expected !== element) this.world.insertBefore(element, expected)
+        if (expected !== element) placeInWorld(this.world, element, expected)
         previous = element
       }
       slot.setOrder(String(artboardStackOrder(index)))

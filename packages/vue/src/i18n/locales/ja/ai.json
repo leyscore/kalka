@@ -259,6 +259,7 @@
   "noChatsFound": "会話が見つかりません。",
   "chatActions": "会話の操作",
   "continueChat": "続ける",
+  "continueChatPrompt": "中断したところから続けてください",
   "chatSettings": "チャット",
   "reasoningDisplay": "推論の表示",
   "reasoningCollapsed": "既定で折りたたむ",

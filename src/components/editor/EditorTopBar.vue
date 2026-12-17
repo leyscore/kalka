@@ -17,7 +17,7 @@ import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import AppMenu from '@/components/shell/AppMenu.vue'
 import TabBar from '@/components/TabBar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { IS_TAURI } from '@/constants'
+import { BREAKPOINTS_UI, IS_TAURI } from '@/constants'
 import { editorTopBar } from '@/theme/editor-top-bar'
 
 import BreakpointSwitcher from './BreakpointSwitcher.vue'
@@ -66,7 +66,7 @@ const { toggleAgent } = useLeftPanel()
     <!-- The middle says what has the canvas's place: the design's screens, or a file of the folder. -->
     <div :class="styles.middle()">
       <FolderFileBar v-if="openFolderFile" />
-      <BreakpointSwitcher v-else />
+      <BreakpointSwitcher v-else-if="BREAKPOINTS_UI" />
     </div>
     <div :class="styles.end()">
       <IconButton

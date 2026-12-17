@@ -161,3 +161,9 @@ export const AUTO_LAYOUT_BREAK_THRESHOLD = 8
 export const HANDLE_HIT_RADIUS = 6
 
 export const ACP_PERMISSION_TIMEOUT_MS = 60_000
+
+/**
+ * Adding breakpoints by hand is held back until a new one reflows its content to its width;
+ * breakpoints an agent or an import made still show on the canvas as artboards.
+ */
+export const BREAKPOINTS_UI = false

@@ -10,7 +10,7 @@ import { useI18n, useReviewMessages } from '@kalka/vue'
 import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
 import { needsReconnect } from '@/app/ai/chat/failure'
 import { chatDocumentId } from '@/app/ai/chat/history/document'
-import { setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { sendShowing } from '@/app/ai/chat/presentation'
 import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
@@ -193,10 +193,7 @@ async function sendToAgent(name: string, message: ChatSubmission): Promise<boole
   const { chat: agentChat, name: agentName } = joined.agent
   selectedAgent.value = agentName
   flyToNextCreation(store)
-  const before = new Set(agentChat.messages.map((entry) => entry.id))
-  const sent = agentChat.sendMessage({ text: message.modelText })
-  const shown = agentChat.messages.find((entry) => entry.role === 'user' && !before.has(entry.id))
-  if (shown) setVisibleMessageText(shown.id, message.displayText)
+  const sent = sendShowing(agentChat, message.modelText, message.displayText)
   for (const image of message.images) revokeImagePreviewURL(image.previewURL)
   await sent.catch(() => undefined)
   return true
@@ -603,7 +600,7 @@ useRunTimeLimit(() => {
         @continue="
           submission.submit({
             modelText: 'Continue where you left off',
-            displayText: 'Continue where you left off',
+            displayText: ai.continueChatPrompt,
             images: [],
             nodes: []
           })

@@ -4,6 +4,7 @@ import type { UIMessage } from 'ai'
 import { watch } from 'vue'
 
 import { updateMessage, withMetadata } from '@/app/ai/chat/metadata'
+import { questionWaitMs } from '@/app/ai/questions/queue'
 
 import { isRunning } from './live'
 import { runMetadata, runStatsOf, type RunStats } from './stats'
@@ -27,7 +28,7 @@ export function withRunStats(message: UIMessage, stats: RunStats): UIMessage {
  * Stops every reply that runs past the chat's time limit, the main chat's and each named
  * agent's alike, as Stop would, then marks the stopped reply with the limit so the transcript
  * says why it ended. A reply is timed from when it was sent; changing the limit applies to
- * replies already running.
+ * replies already running. Time the person spends answering an agent's questions does not count.
  */
 export function useRunTimeLimit(chats: () => readonly LimitedChat[]): void {
   const check = createRunTimeLimiter(chats)
@@ -42,9 +43,11 @@ export function useRunTimeLimit(chats: () => readonly LimitedChat[]): void {
  */
 export function createRunTimeLimiter(
   chats: () => readonly LimitedChat[],
-  clock: () => number = Date.now
+  clock: () => number = Date.now,
+  waited: (now: number) => number = questionWaitMs
 ): () => void {
   const startedAt = new WeakMap<Chat<UIMessage>, number>()
+  const waitedAtStart = new WeakMap<Chat<UIMessage>, number>()
   const limited = new WeakMap<Chat<UIMessage>, number>()
 
   return function check(): void {
@@ -56,11 +59,15 @@ export function createRunTimeLimiter(
         if (limit !== undefined) markLimited(chat, limit, now)
         limited.delete(chat)
         startedAt.delete(chat)
+        waitedAtStart.delete(chat)
         continue
       }
       const start = startedAt.get(chat) ?? now
       startedAt.set(chat, start)
-      if (minutes === null || limited.has(chat) || now - start < minutes * 60_000) continue
+      const waitedBefore = waitedAtStart.get(chat) ?? waited(now)
+      waitedAtStart.set(chat, waitedBefore)
+      const working = now - start - (waited(now) - waitedBefore)
+      if (minutes === null || limited.has(chat) || working < minutes * 60_000) continue
       limited.set(chat, minutes)
       stop()
     }

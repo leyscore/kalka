@@ -32,6 +32,7 @@ export const reviewMessageDefaults = {
   nothingToReview: 'Select a frame to review, or ask an agent to make one first.',
   reviewBusy: params('{max} agents are already at work. Try again when one has finished.'),
   reviewNeedsModel: 'A review needs a model connected with an API key in Settings › AI & agents.',
+  openAISettings: 'Open settings',
   sentToAgent: 'Sent to the agent',
   noteIgnored: 'Note ignored',
   undo: 'Undo',

@@ -1,8 +1,9 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { compact } from 'es-toolkit'
 
-import { AUTOMATION_HTTP_PORT, MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER } from '@kalka/core/constants'
 
+import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 import { call } from '@/app/platform/tauri/bridge'
 
 import { BUILT_IN_MCP_SERVER_NAME } from './built-in'
@@ -18,7 +19,7 @@ export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
   return {
     type: 'http',
     name: BUILT_IN_MCP_SERVER_NAME,
-    url: `http://127.0.0.1:${AUTOMATION_HTTP_PORT}/mcp`,
+    url: getMCPServerURL(),
     // An ACP chat's tool calls show as an ACP agent rather than an outside MCP client.
     headers: [
       { name: MCP_AGENT_HEADER, value: 'acp' },

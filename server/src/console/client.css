@@ -147,6 +147,7 @@ textarea.cl-field { resize: none; min-height: 72px; }
 .cl-side-foot .cl-btn svg { width: 15px; height: 15px; }
 
 .cl-message { margin: auto; max-width: 420px; padding: 24px; text-align: center; color: var(--sub); }
+.cl-message .cl-mark { margin: 0 auto; }
 .cl-message h1 { font-size: 17px; color: var(--text); margin: 14px 0 6px; }
 
 @media (max-width: 760px) {

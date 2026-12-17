@@ -84,3 +84,26 @@ test('a document discarded from the recovery dialog can be put back', async ({
   ).toHaveCount(1)
   await context.close()
 })
+
+test('a reload a moment after an edit still offers it back', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL })
+  const page = await context.newPage()
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const id = store.createShape('RECTANGLE', 120, 120, 240, 140)
+    store.updateNode(id, { name: 'Rectangle drawn just before a reload' })
+  })
+
+  // As when a dev server or the user reloads while still at work.
+  await page.waitForTimeout(1500)
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.reload()
+  await expect(page.getByRole('alertdialog', { name: 'Recover unsaved work' })).toBeVisible()
+  await page.getByRole('button', { name: 'Restore' }).click()
+  await expect(page.getByText('Rectangle drawn just before a reload')).toBeVisible()
+
+  await context.close()
+})

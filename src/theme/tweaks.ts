@@ -47,9 +47,9 @@ export const tweakPicker = tv({
   slots: {
     root: 'flex h-7 w-full items-center gap-2 rounded-full bg-hover pr-1.5 pl-3 transition-colors hover:bg-active',
     label: 'min-w-0 flex-1 truncate text-left text-[11px] font-medium text-surface',
-    swatches: 'flex shrink-0 items-center gap-[3px]',
+    swatches: 'flex shrink-0 items-center gap-0.5',
     swatch:
-      'relative size-3.5 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] outline-none transition-transform hover:scale-115 focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:shadow-[0_0_0_1.5px_var(--color-panel),0_0_0_3px_var(--color-surface)]',
+      'relative size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] outline-none transition-transform hover:scale-115 focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:shadow-[0_0_0_1.5px_var(--color-panel),0_0_0_3px_var(--color-surface)]',
     switch:
       'relative h-4 w-7 shrink-0 rounded-full bg-surface/20 transition-colors data-[on=true]:bg-linear-to-b data-[on=true]:from-[#4b74f0] data-[on=true]:to-[#2448c4]',
     knob: 'absolute top-0.5 left-0.5 size-3 rounded-full bg-white shadow-sm transition-transform data-[on=true]:translate-x-3',

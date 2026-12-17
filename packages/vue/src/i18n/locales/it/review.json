@@ -33,6 +33,7 @@
   "nothingToReview": "Seleziona un frame da rivedere, oppure chiedi prima a un agente di crearne uno.",
   "reviewBusy": "Ci sono già {max} agenti al lavoro. Riprova quando uno ha finito.",
   "reviewNeedsModel": "La revisione richiede un modello collegato con una chiave API in Impostazioni › IA e agenti.",
+  "openAISettings": "Apri impostazioni",
   "sentToAgent": "Inviato all’agente",
   "noteIgnored": "Nota ignorata",
   "undo": "Annulla",

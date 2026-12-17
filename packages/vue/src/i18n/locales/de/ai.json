@@ -259,6 +259,7 @@
   "noChatsFound": "Keine Unterhaltungen gefunden.",
   "chatActions": "Unterhaltungsaktionen",
   "continueChat": "Fortfahren",
+  "continueChatPrompt": "Mach dort weiter, wo du aufgehört hast",
   "chatSettings": "Chat",
   "reasoningDisplay": "Anzeige der Überlegungen",
   "reasoningCollapsed": "Standardmäßig eingeklappt",

@@ -259,6 +259,7 @@
   "noChatsFound": "Чаты не найдены.",
   "chatActions": "Действия с чатом",
   "continueChat": "Продолжить",
+  "continueChatPrompt": "Продолжи с того места, где остановился",
   "chatSettings": "Чат",
   "reasoningDisplay": "Отображение рассуждений",
   "reasoningCollapsed": "Свёрнуто по умолчанию",

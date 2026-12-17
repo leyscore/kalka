@@ -259,6 +259,7 @@
   "noChatsFound": "未找到对话。",
   "chatActions": "对话操作",
   "continueChat": "继续",
+  "continueChatPrompt": "从上次停下的地方继续",
   "chatSettings": "聊天",
   "reasoningDisplay": "推理显示",
   "reasoningCollapsed": "默认折叠",

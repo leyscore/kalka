@@ -41,6 +41,7 @@
   "durationMs": "{ms} ms",
   "runtimeError": "Error: {name}",
   "preparationDocumentOpen": "Abrir documento",
+  "preparingDocument": "Preparando el documento",
   "preparationDocumentReload": "Recargar documento",
   "preparationRecoveryRestore": "Restaurar documento recuperado",
   "preparationStorageOpen": "Abrir desde el almacenamiento en la nube",

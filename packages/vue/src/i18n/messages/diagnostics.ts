@@ -27,6 +27,7 @@ export const diagnosticsMessageDefaults = {
   durationMs: params('{ms} ms'),
   runtimeError: params('Error: {name}'),
   preparationDocumentOpen: 'Open document',
+  preparingDocument: 'Preparing document',
   preparationDocumentReload: 'Reload document',
   preparationRecoveryRestore: 'Restore recovered document',
   preparationStorageOpen: 'Open from cloud storage',

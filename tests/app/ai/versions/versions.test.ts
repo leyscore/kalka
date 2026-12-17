@@ -1,12 +1,24 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 
+import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
 import { projectMemoryOf, SceneGraph } from '@kalka/scene-graph'
 
 import { createVersionFrames, screenOf } from '@/app/ai/versions/frames'
-import { keepAllVersions, keepVersion, type KeepLabels } from '@/app/ai/versions/keep'
+import {
+  dismissVersionSet,
+  keepAllVersions,
+  keepVersion,
+  type KeepLabels
+} from '@/app/ai/versions/keep'
 import { versionPrompt } from '@/app/ai/versions/prompt'
 import { assignLanes } from '@/app/ai/versions/run'
-import { addVersionSet, findVersionSet, type VersionSet } from '@/app/ai/versions/set'
+import {
+  addVersionSet,
+  findVersionSet,
+  updateVersionSet,
+  versionSetsOf,
+  type VersionSet
+} from '@/app/ai/versions/set'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 
 let store: EditorStore
@@ -17,6 +29,10 @@ const labels: KeepLabels = {
   original: (name) => `${name} (before)`,
   keptAll: 'Kept all'
 }
+
+beforeAll(async () => {
+  await initCodec()
+})
 
 beforeEach(() => {
   store = createEditorStore(new SceneGraph())
@@ -189,4 +205,53 @@ test('keeping every version settles the set where it is, and Undo brings the cho
   store.undoAction()
   expect(findVersionSet(store, set.id)?.status).toBe('ready')
   expect(projectMemoryOf(store.graph).decisions).toHaveLength(0)
+})
+
+test('a set waiting for a choice comes back when the document is reopened', async () => {
+  const frames = createVersionFrames(store, page(), plans(3))
+  const set = versionSet(frames, null)
+  updateVersionSet(store, set.id, { status: 'working' })
+
+  const reopened = await parseFigFile((await exportFigFile(store.graph)).buffer as ArrayBuffer)
+  const next = createEditorStore(reopened)
+  try {
+    const restored = versionSetsOf(next).value
+    expect(restored.map((entry) => entry.id)).toEqual([set.id])
+    // Nothing is writing after a reopen, so the set is ready to choose from.
+    expect(restored[0]?.status).toBe('ready')
+    expect(restored[0]?.frames.map((frame) => frame.id)).toEqual(frames.map((frame) => frame.id))
+  } finally {
+    next.preparationController.dispose()
+  }
+})
+
+test('a decided set is not kept in the document', async () => {
+  const frames = createVersionFrames(store, page(), plans(2))
+  const set = versionSet(frames, null)
+  keepAllVersions(store, set, labels)
+
+  const reopened = await parseFigFile((await exportFigFile(store.graph)).buffer as ArrayBuffer)
+  const next = createEditorStore(reopened)
+  try {
+    expect(versionSetsOf(next).value).toHaveLength(0)
+  } finally {
+    next.preparationController.dispose()
+  }
+})
+
+test('closing a set takes the versions left empty off the canvas, and Undo puts them back', () => {
+  const frames = createVersionFrames(store, page(), plans(3))
+  const set = versionSet(frames, null)
+  const written = nth(frames, 0)
+  store.graph.createNode('FRAME', written.id, { name: 'Hero', width: 100, height: 100 })
+
+  dismissVersionSet(store, set)
+  expect(store.graph.getNode(written.id)?.parentId).toBe(page())
+  expect(store.graph.getNode(nth(frames, 1).id)).toBeUndefined()
+  expect(store.graph.getNode(nth(frames, 2).id)).toBeUndefined()
+  expect(findVersionSet(store, set.id)?.status).toBe('decided')
+
+  store.undoAction()
+  expect(store.graph.getNode(nth(frames, 1).id)?.parentId).toBe(page())
+  expect(findVersionSet(store, set.id)?.status).toBe('ready')
 })

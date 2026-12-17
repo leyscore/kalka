@@ -34,7 +34,7 @@ export interface DocumentRecoveryController {
 }
 
 /** A snapshot waits this long after the last edit, and at most `SNAPSHOT_MAX_WAIT_MS`. */
-const SNAPSHOT_DEBOUNCE_MS = 3000
+const SNAPSHOT_DEBOUNCE_MS = 1000
 const SNAPSHOT_MAX_WAIT_MS = 10_000
 /**
  * How many times the time the last snapshot took to build the next one waits after it. Building

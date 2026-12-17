@@ -20,7 +20,7 @@ import { recordToolCompleted, type AIDiagnosticContext } from '@/app/diagnostics
 import { noteAgentEdit } from '@/app/document/versions/bursts'
 import type { EditorStore } from '@/app/editor/active-store'
 import { useLibraryService } from '@/app/libraries'
-import { addsLayers, workedLayers, writtenLayers } from '@/app/presence/activity'
+import { workedLayers, writtenLayers } from '@/app/presence/activity'
 import { frameHeldMessage, heldByOtherAgent } from '@/app/presence/claims'
 import { agentEditFromChange, holdAgentCreations } from '@/app/presence/edit-effect'
 import { documentEditLock } from '@/app/runtime/mutex'
@@ -192,8 +192,7 @@ export function createAITools(
           store,
           {
             written: writtenLayers(change),
-            worked: workedLayers(store.graph, change, targetNodeIds(store, args)),
-            created: addsLayers(change)
+            worked: workedLayers(store.graph, change, targetNodeIds(store, args))
           },
           lane
         )

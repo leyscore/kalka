@@ -50,6 +50,31 @@ describe('draw creation previews', () => {
     }
   })
 
+  test('lands both corners on the edges of the frame it is drawn in, as resizing does', () => {
+    const editor = createEditor()
+    try {
+      editor.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: true }
+      editor.state.zoom = 1
+      const frame = editor.createShape('FRAME', 0, 0, 400, 300)
+      editor.setTool('RECTANGLE')
+      const state: { drag: DragState | null } = { drag: null }
+      // Three pixels in from the top left corner, ending three pixels short of the right edge.
+      startShapeDraw(3, 3, editor, (drag) => {
+        state.drag = drag
+      })
+      const drag = state.drag
+      if (drag?.type !== 'draw') throw new Error('Expected drawing interaction')
+      handleDrawMove(drag, 397, 120, false)
+      drag.commit()
+      const node = editor.graph.getNode(drag.nodeId)
+      expect(node?.parentId).toBe(frame)
+      expect(node).toMatchObject({ x: 0, y: 0, width: 400 })
+      expect(editor.state.snapGuides).toEqual([])
+    } finally {
+      editor.dispose()
+    }
+  })
+
   test('graph replacement discards pending draw batches without replaying or deleting history', () => {
     const editor = createEditor()
     try {
