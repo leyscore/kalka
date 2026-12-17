@@ -45,6 +45,7 @@
 
 ### Fixed
 
+- Typing in the text of an imported page no longer shows the site's own focus outline around it.
 - A page saved as `.fig` keeps the design style its agent chose, so `read_style` reads it back after the document is reopened.
 - Unsaved work is offered back after a reload or crash a second after the last edit, where the last three seconds of edits were lost.
 - The design check no longer asks for a shared style on a layer whose shadow already uses an effect style.
