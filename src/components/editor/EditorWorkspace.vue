@@ -4,7 +4,12 @@ import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 
-import { personaAvailable, PLAY_PERSONAS, type PlayPersona } from '@kalka/core/editor'
+import {
+  personaAvailable,
+  PLAY_PERSONAS,
+  presentationStart,
+  type PlayPersona
+} from '@kalka/core/editor'
 import { flowStartingPoints } from '@kalka/scene-graph'
 import { formatShortcut, usePrototypeMessages, useViewportKind } from '@kalka/vue'
 
@@ -43,6 +48,7 @@ import splitterTheme from '@/theme/splitter'
 
 import EditorTopBar from './EditorTopBar.vue'
 import PanelRail from './PanelRail.vue'
+import { useSteadyCanvas } from './useSteadyCanvas'
 import WorkspacePill from './WorkspacePill.vue'
 
 const showChrome = appRuntimeConfig.showChrome
@@ -93,6 +99,7 @@ onPanelWidthsReset(([layers, , properties]) => {
 const horizontalSplitterStyles = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
 /** One canvas previewing takes the whole window, in the canvas-only layout; split view keeps panels. */
 const playingAlone = computed(() => store.state.play !== null && store.visiblePaneCount.value <= 1)
+useSteadyCanvas(store, playingAlone)
 /** The flows of the page presented, to pick another one from the preview pill. */
 const presentedFlows = computed(() => {
   void store.state.sceneVersion
@@ -109,10 +116,16 @@ const PERSONA_LABELS = {
   dark: 'personaDark',
   mobile: 'personaMobile'
 } as const satisfies Record<PlayPersona, string>
-/** Who a presented prototype can be seen as; dark mode needs a dark mode in the document. */
+/**
+ * Who a previewed page can be seen as, once it has a screen to present: picking someone presents
+ * it. Dark mode needs a dark mode in the document.
+ */
 const presentedPersonas = computed(() => {
   void store.state.sceneVersion
-  if (!store.state.play?.present) return []
+  const play = store.state.play
+  if (!play) return []
+  const pageId = store.state.currentPageId
+  if (!play.present && !presentationStart(store.graph, pageId, store.state.selectedIds)) return []
   const m = prototypeMessages.value
   return PLAY_PERSONAS.map((persona) => {
     const available = personaAvailable(store.graph, persona)

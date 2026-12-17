@@ -192,3 +192,35 @@ test('a slide takes a direction, and a hover effect plays in the preview', async
   await grows.hover()
   await expect.poll(() => grows.evaluate((element) => getComputedStyle(element).scale)).toBe('1.04')
 })
+
+test('the preview paints a fill bound to a colour variable', async () => {
+  const { page } = editor
+  const { screen } = await createList(page)
+  const button = await page.evaluate((id) => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const graph = store.graph
+    const colors = graph.createCollection('Colors')
+    const ink = graph.createVariable('ink', 'COLOR', colors.id, { r: 0.1, g: 0.1, b: 0.1, a: 1 })
+    const button = graph.createNode('FRAME', id, {
+      name: 'Order',
+      width: 160,
+      height: 48,
+      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.1, b: 0.1, a: 1 }, opacity: 1, visible: true }]
+    })
+    graph.bindVariable(button.id, 'fills/0/color', ink.id)
+    store.updateNodeWithUndo(id, {
+      prototypeStartingPoint: { name: 'Flow 1', description: '', position: 'a0' }
+    })
+    store.startPlay({ startId: id })
+    return button.id
+  }, screen)
+  expect(button).toBeTruthy()
+  const presented = page.locator(`[data-present-frame="${screen}"]`)
+  await expect(presented).toContainText('John Doe')
+  const background = await presented.evaluate((host) => {
+    const element = host.shadowRoot?.querySelector('[data-layer="Order"]') ?? null
+    return element ? getComputedStyle(element).backgroundColor : null
+  })
+  expect(background).toBe('rgb(26, 26, 26)')
+})

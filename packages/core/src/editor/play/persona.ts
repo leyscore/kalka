@@ -69,8 +69,46 @@ export function applyPersona(
       planSampleFill(graph, [rootId], { scenario, seed: 1, locale: options.locale })
     )
   }
-  if (persona === 'mobile' && options.width) {
-    const root = graph.getNode(rootId)
-    if (root && root.width > options.width) graph.updateNode(rootId, { width: options.width })
+  if (persona === 'mobile' && options.width) fitToWidth(graph, rootId, options.width)
+}
+
+/** The side padding a layer keeps on a phone, at most: a desktop's 80 px leaves no room. */
+const PHONE_PADDING = 20
+
+/**
+ * Narrows a screen to a phone's width, as a site reflows on one: the screen and every layer
+ * wider than the room its parent leaves take that room, side paddings shrink, rows of layers
+ * that no longer fit wrap, and text wraps at its new width instead of running off the screen.
+ */
+function fitToWidth(graph: SceneGraph, rootId: string, width: number): void {
+  const root = graph.getNode(rootId)
+  if (!root || root.width <= width) return
+  const narrow = (id: string, room: number) => {
+    const node = graph.getNode(id)
+    if (!node || room <= 0) return
+    if (node.width > room) {
+      graph.updateNode(id, { width: room })
+      if (node.type === 'TEXT' && node.textAutoResize !== 'NONE')
+        graph.updateNode(id, { textAutoResize: 'HEIGHT' })
+      if (node.layoutMode === 'HORIZONTAL') graph.updateNode(id, { layoutWrap: 'WRAP' })
+      shrinkPadding(graph, id)
+    }
+    const shrunk = graph.getNode(id)
+    if (!shrunk) return
+    const inner = shrunk.width - shrunk.paddingLeft - shrunk.paddingRight
+    for (const child of graph.getChildren(id)) {
+      const flows = shrunk.layoutMode !== 'NONE' && child.layoutPositioning !== 'ABSOLUTE'
+      narrow(child.id, flows ? inner : shrunk.width - Math.max(0, child.x))
+    }
   }
+  narrow(rootId, width)
+}
+
+function shrinkPadding(graph: SceneGraph, id: string): void {
+  const node = graph.getNode(id)
+  if (!node) return
+  const left = Math.min(node.paddingLeft, PHONE_PADDING)
+  const right = Math.min(node.paddingRight, PHONE_PADDING)
+  if (left !== node.paddingLeft || right !== node.paddingRight)
+    graph.updateNode(id, { paddingLeft: left, paddingRight: right })
 }

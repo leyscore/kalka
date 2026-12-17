@@ -58,3 +58,23 @@ test('compares the selected frame with its neighbour in three modes', async ({ p
   await page.keyboard.press('Escape')
   await expect(view).toHaveCount(0)
 })
+
+test('with nothing selected, compares the first frame of a page of versions', async ({ page }) => {
+  await twoCards(page)
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Store not available')
+    store.graph.createNode('FRAME', store.state.currentPageId, {
+      name: 'Third',
+      x: 800,
+      y: 40,
+      width: 320,
+      height: 240
+    })
+    store.select([])
+  })
+  await page.getByTestId('toolbar-compare').click()
+  const view = page.locator('[data-slot="compare-view"]')
+  await expect(view.locator('img')).toHaveCount(2)
+  await expect(view.locator('[data-slot="compare-bar"]')).toContainText('Mockup')
+})

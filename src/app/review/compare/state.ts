@@ -92,11 +92,22 @@ export function counterpartOf(store: EditorStore, frameId: string): string | nul
 
 export type OpenCompareResult = 'opened' | 'select' | 'alone'
 
-/** Opens Compare on the selected frame and its counterpart. */
+/** The page's first frame in reading order: top to bottom, then left to right. */
+function firstFrame(store: EditorStore, frames: readonly string[]): string | null {
+  const graph = store.graph
+  const placed = frames.map((id) => ({ id, at: graph.getAbsolutePosition(id) }))
+  placed.sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
+  return placed[0]?.id ?? null
+}
+
+/**
+ * Opens Compare on the selected frame and its counterpart. With nothing selected it starts from
+ * the page's first frame, such as version A of a set, and the bar picks the other side: a page
+ * of versions opens on the first two instead of asking for a selection first.
+ */
 export function openCompare(store: EditorStore, mode: CompareMode = 'side'): OpenCompareResult {
-  // With two frames on the page, there is no question which to compare.
   const frames = comparableFrames(store)
-  const left = selectedFrame(store) ?? (frames.length === 2 ? (frames[0] ?? null) : null)
+  const left = selectedFrame(store) ?? (frames.length >= 2 ? firstFrame(store, frames) : null)
   if (!left) return 'select'
   const right = counterpartOf(store, left)
   if (!right) return 'alone'
