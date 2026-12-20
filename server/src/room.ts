@@ -10,6 +10,8 @@ import {
   type ClientCommentRequest
 } from './client-link'
 import { randomId } from './crypto'
+import { GitHubError, pullFolder, pushFolder, type GitSyncResult } from './git'
+import { MAX_FILE_BYTES } from './http'
 import type { Env, Role } from './env'
 import { DEFAULT_VERSION_POLICY, staleAutoVersions, type VersionPolicy } from './versions'
 import {
@@ -39,6 +41,14 @@ const COMPACT_AFTER_UPDATES = 300
 const COMPACT_AFTER_BYTES = 8 * 1024 * 1024
 const COMPACT_RETRY_MS = 60_000
 const TOUCH_EVERY_MS = 60_000
+/**
+ * A push to Git waits for saves to quiet down: Kalka saves every half minute while someone edits,
+ * and one commit per pause reads better than one per save. It never waits past the second delay.
+ */
+const GIT_PUSH_QUIET_MS = 2 * 60_000
+const GIT_PUSH_MAX_WAIT_MS = 10 * 60_000
+
+export type GitSyncKind = 'push' | 'pull'
 
 /** Close codes: the person may no longer open the room, or must reopen it with a new role. */
 export const CLOSE_REVOKED = 4401
@@ -390,6 +400,82 @@ export class DocumentRoom extends DurableObject<Env> {
       .toArray()
       .map((row) => row.data as ArrayBuffer)
     return parts.length ? joinParts(parts).buffer as ArrayBuffer : null
+  }
+
+  /**
+   * Asks for a sync with the document's Git folder from an alarm: a push after saves quiet down,
+   * a pull at once (GitHub said the branch changed).
+   */
+  async scheduleGitSync(kind: GitSyncKind, documentId: string, directory: string): Promise<void> {
+    this.setMeta('document', documentId)
+    this.setMeta('directory', directory)
+    const now = Date.now()
+    let at = now
+    if (kind === 'pull') this.setMeta('gitPullDue', now)
+    else {
+      if (!this.meta('gitPushSince')) this.setMeta('gitPushSince', now)
+      at = Math.min(now + GIT_PUSH_QUIET_MS, this.numberMeta('gitPushSince') + GIT_PUSH_MAX_WAIT_MS)
+    }
+    // A pull waiting to run goes first; a push never pushes it back.
+    if (kind === 'push' && this.meta('gitPullDue') !== undefined && (await this.ctx.storage.getAlarm()) !== null) return
+    await this.ctx.storage.setAlarm(at)
+  }
+
+  async alarm(): Promise<void> {
+    const documentId = this.meta('document')
+    if (!documentId) return
+    const pull = this.meta('gitPullDue') !== undefined
+    const push = this.meta('gitPushSince') !== undefined
+    this.sql.exec("DELETE FROM meta WHERE key IN ('gitPullDue', 'gitPushSince')")
+    if (pull) await this.gitSync('pull', documentId)
+    if (push) await this.gitSync('push', documentId)
+  }
+
+  /**
+   * Syncs the document with its Git folder now and records how it went. A pull keeps the file as
+   * it was as a version, then hands the folder to Kalka as a version to apply, as a restore does.
+   */
+  async gitSync(kind: GitSyncKind, documentId: string, directory?: string): Promise<GitSyncResult> {
+    this.setMeta('document', documentId)
+    if (directory) this.setMeta('directory', directory)
+    const stub = this.directory()
+    const context = await stub.gitContext(documentId)
+    if (!context) return { status: 'failed', commit: null, message: 'This file is not linked to GitHub.' }
+    if (!context.access) {
+      const message = 'Set a GitHub token in the server settings first.'
+      await stub.recordGitSync(documentId, { error: message })
+      return { status: 'failed', commit: null, message }
+    }
+    const file = this.readParts('file')
+    try {
+      if (kind === 'push') {
+        if (!file) return { status: 'unchanged', commit: context.link.commit }
+        const result = await pushFolder(context.access, context.link, new Uint8Array(file), `Update ${context.name} from Kalka`)
+        if (result.status === 'conflict') {
+          await stub.recordGitSync(documentId, { error: result.message ?? 'GitHub has changes to pull first.' })
+          return { status: result.status, commit: result.commit, message: result.message }
+        }
+        await stub.recordGitSync(documentId, { commit: result.commit, fingerprint: result.fingerprint, error: null })
+        return { status: result.status, commit: result.commit }
+      }
+      const result = await pullFolder(context.access, context.link, file ? new Uint8Array(file) : null, MAX_FILE_BYTES)
+      if (result.status === 'failed') {
+        await stub.recordGitSync(documentId, { error: result.message ?? 'Nothing to pull.' })
+        return { status: result.status, commit: result.commit, message: result.message }
+      }
+      if (result.status === 'pulled' && result.archive) {
+        const short = (result.commit ?? '').slice(0, 7)
+        this.keepVersion('restore', `Before pulling ${short} from GitHub`, 'GitHub')
+        this.putFile(result.archive.buffer as ArrayBuffer, documentId, undefined, true)
+        await stub.setPending(documentId, 'GitHub')
+      }
+      await stub.recordGitSync(documentId, { commit: result.commit, fingerprint: result.fingerprint, error: null })
+      return { status: result.status, commit: result.commit }
+    } catch (error) {
+      const message = error instanceof GitHubError || error instanceof Error ? error.message : 'The sync with GitHub failed.'
+      await stub.recordGitSync(documentId, { error: message })
+      return { status: 'failed', commit: null, message }
+    }
   }
 
   getFile(): ArrayBuffer | null {

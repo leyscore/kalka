@@ -268,6 +268,7 @@
     } else {
       items.push(el('div', { class: 'head', 'data-link-role': doc.linkRole }, el('span', {}, sharing)))
     }
+    if (canEdit()) items.push(el('button', { type: 'button', role: 'menuitem', onclick: () => { closePop(); gitDialog(doc) } }, icon('share-01'), 'GitHub…'))
     if (canEdit()) {
       items.push(el('button', { type: 'button', role: 'menuitem', onclick: () => { closePop(); renameFile(doc) } }, icon('edit-02'), 'Rename'),
         el('hr'),
@@ -278,6 +279,61 @@
         } }, icon('delete-02'), 'Delete'))
     }
     menu(anchor, items)
+  }
+
+  /** The file's link to a GitHub folder: link it, pull or push now, or unlink it. */
+  async function gitDialog(doc) {
+    let status
+    try { status = await api('GET', '/api/documents/' + doc.id + '/git') } catch (e) { toast(e.message); return }
+    const owner = isAdmin() || (me && doc.createdBy === me.id)
+    const error = el('p', { class: 'error', role: 'alert' })
+    const cancel = el('button', { type: 'button', class: 'btn ghost', onclick: closeDialog }, 'Close')
+    const run = (button, task) => async () => {
+      error.textContent = ''
+      button.disabled = true
+      try { await task() } catch (e) { error.textContent = e.message; button.disabled = false }
+    }
+    const link = status.link
+    if (!link) {
+      if (!status.configured) {
+        dialog('GitHub', 'An administrator sets a GitHub token in the server settings first.', [], isAdmin() ? [cancel, el('a', { class: 'btn', href: '#/server/github', onclick: closeDialog }, 'Open settings')] : [cancel])
+        return
+      }
+      if (!owner) { dialog('GitHub', 'Only whoever made this file, or an administrator, can link it to GitHub.', [], [cancel]); return }
+      const field = (label, placeholder, value) => el('label', { class: 'label', style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, label,
+        el('input', { class: 'field', placeholder, value: value || '', autocomplete: 'off', spellcheck: 'false' }))
+      const repo = field('Repository', 'owner/name')
+      const branch = field('Branch', 'main', 'main')
+      const path = field('Folder', 'design (empty for the repository’s root)')
+      const value = (node) => node.querySelector('input').value
+      const submit = el('button', { type: 'button', class: 'btn' }, 'Link')
+      submit.onclick = run(submit, async () => {
+        const next = await api('PUT', '/api/documents/' + doc.id + '/git', { repo: value(repo), branch: value(branch), path: value(path) })
+        closeDialog()
+        toast(next.link && next.link.error ? next.link.error : 'Linked to ' + next.link.repo)
+        gitDialog(doc)
+      })
+      dialog('Link to GitHub', 'Kalka commits this file as a folder of HTML, CSS and JSON. A folder already there replaces the file, which keeps its current state as a version.', [repo, branch, path, error], [cancel, submit])
+      return
+    }
+    const where = link.repo + (link.path ? '/' + link.path : '') + ' on ' + link.branch
+    const state = link.error
+      ? el('span', { class: 'pill warn dot' }, link.error)
+      : el('span', { style: { color: 'var(--sub)' } }, link.syncedAt ? 'In sync with ' + (link.commit || '').slice(0, 7) + ', ' + when(link.syncedAt).toLowerCase() + '.' : 'Not synced yet.')
+    const sync = (kind, label) => {
+      const button = el('button', { type: 'button', class: 'btn soft' }, label)
+      button.onclick = run(button, async () => {
+        const result = await api('POST', '/api/documents/' + doc.id + '/git/' + kind)
+        closeDialog()
+        toast(result.message || (result.status === 'unchanged' ? 'Already in sync' : result.status === 'pulled' ? 'Pulled: Kalka applies it when the file is open' : 'Pushed'))
+        route()
+      })
+      return button
+    }
+    const unlink = el('button', { type: 'button', class: 'btn ghost danger' }, 'Unlink')
+    unlink.onclick = run(unlink, async () => { await api('DELETE', '/api/documents/' + doc.id + '/git'); closeDialog(); toast('Unlinked'); route() })
+    dialog('GitHub', where, [state, status.webhook ? null : el('p', { style: { margin: 0, color: 'var(--sub)' } }, 'No webhook is set up: pull to take what people pushed.'), error],
+      [owner ? unlink : null, cancel, sync('pull', 'Pull'), sync('push', 'Push')])
   }
 
   function renameFile(doc) {
@@ -649,6 +705,17 @@
     ], draft, settings.emailReady ? el('span', { class: 'pill ok dot' }, 'SET UP') : el('span', { class: 'pill' }, 'NOT SET UP'))
   }
 
+  function gitHubSection(settings) {
+    const draft = {}
+    const ready = settings.secretsSet.includes('KALKA_GITHUB_TOKEN')
+    return section('GitHub', 'A file linked to a folder of a GitHub repository is committed there after Kalka saves it, and takes back what people push to that folder. Link a file from its menu on the Files page.', [
+      textRow(settings, draft, 'KALKA_GITHUB_TOKEN', 'Token', { secret: true, note: 'A fine-grained token with Contents read and write on the repositories that files will be linked to.' }),
+      textRow(settings, draft, 'KALKA_GITHUB_WEBHOOK_SECRET', 'Webhook secret', { secret: true, note: 'Optional. Without a webhook, people pull GitHub’s changes from the file’s menu.' }),
+      copyRow('Webhook URL', settings.publicUrl + '/api/git/webhook', 'In the repository’s settings, add a webhook to this URL with the same secret, content type application/json, for push events.'),
+      textRow(settings, draft, 'KALKA_GITHUB_API', 'API address', { placeholder: 'https://api.github.com', note: 'Only for GitHub Enterprise Server: https://github.example.com/api/v3' })
+    ], draft, ready ? el('span', { class: 'pill ok dot' }, 'SET UP') : el('span', { class: 'pill' }, 'NOT SET UP'))
+  }
+
   function licenseSection(settings) {
     const draft = {}
     const license = settings.license
@@ -693,9 +760,9 @@
 
   async function viewServer(focus) {
     const settings = await api('GET', '/api/settings')
-    const jump = el('div', { class: 'seg sky', role: 'navigation', 'aria-label': 'Sections', style: { alignSelf: 'flex-start' } }, [['general', 'General'], ['single-sign-on', 'Single sign-on'], ['email', 'Email'], ['license', 'License']].map(([id, label]) =>
+    const jump = el('div', { class: 'seg sky', role: 'navigation', 'aria-label': 'Sections', style: { alignSelf: 'flex-start' } }, [['general', 'General'], ['single-sign-on', 'Single sign-on'], ['email', 'Email'], ['github', 'GitHub'], ['license', 'License']].map(([id, label]) =>
       el('button', { type: 'button', onclick: () => { const node = document.getElementById('section-' + id); if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }, label)))
-    frame('server', 'Kalka Server ' + server.version, 'Server', serverTabs('settings'), [jump, generalSection(settings), ssoSection(settings), emailSection(settings), licenseSection(settings)])
+    frame('server', 'Kalka Server ' + server.version, 'Server', serverTabs('settings'), [jump, generalSection(settings), ssoSection(settings), emailSection(settings), gitHubSection(settings), licenseSection(settings)])
     if (focus) { const node = document.getElementById('section-' + focus); if (node) node.scrollIntoView({ block: 'start' }) }
   }
 
@@ -723,6 +790,10 @@
     'document.link_role_changed': ['changed how a file is shared', 'link-01'],
     'document.branched': ['made a branch of a file', 'copy-01'],
     'document.merged': ['merged a branch into a file', 'arrow-right-01'],
+    'document.git_linked': ['linked a file to GitHub', 'share-01'],
+    'document.git_unlinked': ['unlinked a file from GitHub', 'share-01'],
+    'document.git_pushed': ['pushed a file to GitHub', 'share-01'],
+    'document.git_pulled': ['pulled a file from GitHub', 'share-01'],
     'document.uploaded': ['uploaded a new version', 'share-01'],
     'settings.changed': ['changed settings', 'settings-02'],
     'app_password.created': ['created an app password', 'key-01'],
