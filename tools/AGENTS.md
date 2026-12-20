@@ -8,7 +8,7 @@ Private tooling lives under `tools/<role>/<domain>/{src,tests}`; Steiger enforce
 | `generate/` | Write generated files or artifacts, idempotently                                                                       | `brand`, `demo`, `tauri-menu`, `authoring-reference`, `visual-oracles`                                |
 | `release/`  | Build, verify, and publish packages (desktop installers come from electron-builder)                                    | `package-artifacts`, `release-packages`                                                               |
 | `ci/`       | Consumed by workflows: path classification and gate policy, container images, the review-guidance bot                  | `policy`, `images`, `pr-review-guidance`                                                              |
-| `dev/`      | Test running and benchmarks for humans                                                                                 | `unit-tests`, `navigation-benchmark`, `app-benchmark`, `dev-server`, `preview-diff`                   |
+| `dev/`      | Test running and benchmarks for humans                                                                                 | `unit-tests`, `navigation-benchmark`, `app-benchmark`, `engine-bench`, `dev-server`, `preview-diff`   |
 
 - Nothing under `generate/` or `release/` runs from `bun run check` except through a check entrypoint; `generate/authoring-reference` keeps its `check.ts` beside `generate.ts` until it splits.
 - Resolve the workspace with `resolveWorkspaceRoot` from `@kalka/package-artifacts-tools`, not parent-directory traversal. Keep sibling imports relative.
@@ -24,6 +24,7 @@ Private tooling lives under `tools/<role>/<domain>/{src,tests}`; Steiger enforce
 - Required checks must also run on `merge_group`, the merge queue's event; read base and head from `merge_group.base_sha`/`head_sha` there (`ci.yml`, `pr-title.yml`).
 - A passing pull request run records the tree it tested as the `CI verified tree` status on the PR head; a merge queue commit with that exact tree is classified `verified` and runs only the always-on checks. Any other tree, including a group with other PRs ahead, gets the full run (`tools/ci/policy/src/verified-tree/`).
 - `e2e-baselines.yml` and `fig-baselines.yml` are manual `workflow_dispatch` writers, not gates: the first reruns the given Playwright specs on Linux (`kalka`, `kalka-webkit`, or both) on one worker with `--update-snapshots=changed` (`update=false` only compares) and uploads the rewritten `*-linux.png` files, the second writes `.fig` import baselines and the `fig-import` page captures that need `material3.fig`. Their artifacts unpack at the repository root and last one day; review and commit them by hand (`tests/AGENTS.md`, Browser runs).
+- `engine-bench.yml` is a manual `workflow_dispatch` report, not a gate: it runs `bun run bench:engine` on the dispatched branch against a base ref checked out beside it and writes the comparison to the job summary (`packages/docs/development/engine-bench.md`).
 - LFS objects live in this private repository: jobs that pull them keep the checkout's credentials, and `.github/actions/setup-bun` caches them by pointer so the metered LFS bandwidth is spent only when a fixture changes.
 
 ## Releases
