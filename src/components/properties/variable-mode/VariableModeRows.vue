@@ -1,14 +1,26 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import { useI18n } from '@kalka/vue'
 
+import { useEditorStore } from '@/app/editor/active-store'
+import { themeCollections } from '@/app/editor/themes'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
+import { selectedThemeFrame } from '../theme/use'
 import { useLayerVariableModes } from './use'
 
 // One row per collection the selected layers set a mode for; "Auto" gives the layer back the
-// mode around it.
+// mode around it. A frame's theme is set in its Theme section, so it is not repeated here.
 const { variables } = useI18n()
-const { rows, setMode } = useLayerVariableModes()
+const store = useEditorStore()
+const { rows: allRows, setMode } = useLayerVariableModes()
+const rows = computed(() => {
+  void store.state.sceneVersion
+  if (!selectedThemeFrame(store)) return allRows.value
+  const themes = new Set(themeCollections(store).map((collection) => collection.id))
+  return allRows.value.filter((row) => !themes.has(row.collection.id))
+})
 </script>
 
 <template>

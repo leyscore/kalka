@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  changeShaderPreset,
   createShaderLayer,
+  SHADER_PRESETS,
   parseShaderLayer,
   SHADER_PRESET_INFO,
   shaderParameter
@@ -25,5 +27,32 @@ describe('shader layers', () => {
     expect(parseShaderLayer(JSON.stringify(layer))).toEqual(layer)
     expect(parseShaderLayer('{"preset":"unknown","colors":[],"speed":1,"params":{}}')).toBeNull()
     expect(parseShaderLayer('not json')).toBeNull()
+  })
+
+  test('every preset starts with colors it can draw', () => {
+    for (const preset of SHADER_PRESETS) {
+      const info = SHADER_PRESET_INFO[preset]
+      const { colors } = createShaderLayer(preset)
+      expect(colors.length).toBeGreaterThanOrEqual(info.minColors)
+      expect(colors.length).toBeLessThanOrEqual(info.maxColors)
+    }
+  })
+
+  test('changing preset keeps the speed and the colors that still fit', () => {
+    const mesh = { ...createShaderLayer('mesh-gradient'), speed: 1.2 }
+    const warp = changeShaderPreset(mesh, 'warp')
+    expect(warp.speed).toBe(1.2)
+    expect(warp.colors).toEqual(mesh.colors)
+    expect(warp.params).toEqual(createShaderLayer('warp').params)
+  })
+
+  test('gradient colors never become a background: the preset starts from its own', () => {
+    const mesh = createShaderLayer('mesh-gradient')
+    expect(changeShaderPreset(mesh, 'metaballs').colors).toEqual(
+      createShaderLayer('metaballs').colors
+    )
+    const swirl = createShaderLayer('swirl')
+    const dithering = changeShaderPreset(swirl, 'dithering')
+    expect(dithering.colors).toEqual(swirl.colors.slice(0, 2))
   })
 })
