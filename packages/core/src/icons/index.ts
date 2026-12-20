@@ -6,6 +6,7 @@ export {
   type IconProvider,
   type IconSearchOptions
 } from './provider'
+export { iconSubject, indexIconSet, matchIconByName, matchIconSet } from './match'
 export {
   detachIcon,
   iconColor,

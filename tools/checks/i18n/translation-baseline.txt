@@ -71,6 +71,7 @@ de:panels.html
 de:panels.htmlClassesPlaceholder
 de:panels.htmlTag
 de:panels.htmlTagDefault
+de:panels.iconsSection
 de:panels.instructionsSkills
 de:panels.kerning
 de:panels.layout
@@ -82,6 +83,10 @@ de:panels.position
 de:panels.radialGradient
 de:panels.radius
 de:panels.shader
+de:panels.shaderAmplitude
+de:panels.shaderDithering
+de:panels.shaderMetaballs
+de:panels.shaderRadius
 de:panels.slots
 de:panels.textCaseOriginal
 de:panels.versionsBranches
@@ -129,6 +134,10 @@ de:variableTypes.text
 de:variables.autoMode
 de:variables.name
 de:variables.stylesheet
+de:variables.theme
+de:variables.themeAuto
+de:variables.themeName
+de:variables.themeNumbered
 de:variables.tweakOriginal
 de:variables.tweaksPresetDefault
 de:variables.tweaksPresets
@@ -215,6 +224,7 @@ es:storage.providerBackblaze
 es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
+es:variables.themeAuto
 es:variables.tweakColor
 es:variables.tweakOriginal
 es:variables.tweaksPresetDefault
@@ -335,6 +345,7 @@ fr:panels.radialGradient
 fr:panels.rotation
 fr:panels.saturation
 fr:panels.shader
+fr:panels.shaderAmplitude
 fr:panels.shaderGrain
 fr:panels.shaderProportion
 fr:panels.slotDescription
@@ -393,6 +404,7 @@ fr:variables.condition
 fr:variables.description
 fr:variables.mode
 fr:variables.modes
+fr:variables.themeAuto
 fr:variables.tweakAccent
 fr:variables.tweakOriginal
 fr:variables.tweaksPresetDefault
@@ -496,6 +508,7 @@ it:storage.providerAmazonS3
 it:storage.providerBackblaze
 it:storage.providerR2
 it:variables.autoMode
+it:variables.themeAuto
 it:variables.tweakFont
 it:variables.tweaksPresetDefault
 it:variables.unitAuto
@@ -615,6 +628,7 @@ pl:storage.providerBackblaze
 pl:storage.providerR2
 pl:storage.region
 pl:variables.autoMode
+pl:variables.themeAuto
 pl:variables.tweaksPresetDefault
 pl:variables.unitAuto
 pl:versions.stateName

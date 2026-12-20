@@ -235,4 +235,54 @@ describe('editing an icon', () => {
     editor.undo.undo()
     expect(readIcon(getNodeOrThrow(editor.graph, id))).toMatchObject({ name: 'test:square' })
   })
+
+  test('a whole icon set is swapped in one undo step, unmatched icons kept and named', async () => {
+    const bodies: Record<string, string> = {
+      'one:trash-2': BODIES['test:square'],
+      'one:search': BODIES['test:square'],
+      'one:sparkle': BODIES['test:square'],
+      'two:trash': BODIES['test:lines'],
+      'two:magnifying-glass': BODIES['test:lines']
+    }
+    const sets: IconProvider = {
+      ...provider,
+      browse: async (prefix) => Object.keys(bodies).filter((name) => name.startsWith(`${prefix}:`)),
+      search: async (query, options) => ({
+        icons: query === 'search' && options?.prefix === 'two' ? ['two:magnifying-glass'] : [],
+        total: 1,
+        collections: {}
+      }),
+      async icons(names, size) {
+        const found = new Map()
+        for (const name of names) {
+          const parsed = parseIconName(name)
+          const body = bodies[name]
+          if (parsed && body)
+            found.set(name, buildIconData({ body }, parsed.prefix, parsed.iconName, 24, 24, size))
+        }
+        return found
+      }
+    }
+    const editor = createEditor({
+      getViewportSize: () => ({ width: 1000, height: 800 }),
+      icons: sets
+    })
+    const containerId = editor.createShape('FRAME', 0, 0, 400, 400)
+    const ids: string[] = []
+    for (const name of ['one:trash-2', 'one:search', 'one:sparkle']) {
+      editor.select([containerId])
+      ids.push((await editor.insertIcon(name)) ?? '')
+    }
+    const name = (id: string) => readIcon(getNodeOrThrow(editor.graph, id))?.name
+
+    const result = await editor.swapIconSet([containerId], 'two')
+    expect(result).toEqual({ swapped: 2, missing: ['one:sparkle'] })
+    expect(ids.map(name)).toEqual(['two:trash', 'two:magnifying-glass', 'one:sparkle'])
+
+    editor.undo.undo()
+    expect(ids.map(name)).toEqual(['one:trash-2', 'one:search', 'one:sparkle'])
+    editor.undo.redo()
+    expect(ids.map(name)).toEqual(['two:trash', 'two:magnifying-glass', 'one:sparkle'])
+  })
 })
+
