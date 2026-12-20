@@ -3,14 +3,49 @@ import { createKeybindingsHandler, type KeyBindingMap } from 'tinykeys'
 const LATIN_LETTER = /^[a-z]$/i
 
 /**
- * The `KeyboardEvent.code` a shortcut should read for a key: the letter the keyboard layout
- * types, not the key's position on a US keyboard. Ctrl+Z on AZERTY presses the key at `KeyW`
- * and types `z`, so it is `KeyZ` here, as Dvorak's and QWERTZ's Z are. A key that types no
- * Latin letter, on a Cyrillic or Greek layout or with Option on a Mac, keeps its physical code,
- * so those layouts still reach every shortcut.
+ * Where a US keyboard has each sign the shortcuts bind, unshifted or with Shift. Another layout
+ * puts them elsewhere: AZERTY types - on the 6 and / with Shift on the colon key, QWERTZ types +
+ * without Shift. A sign outside this list, such as ) or &, keeps its key's position.
+ */
+const US_SIGN_CODES: Readonly<Partial<Record<string, string>>> = {
+  '-': 'Minus',
+  _: 'Minus',
+  '=': 'Equal',
+  '+': 'Equal',
+  '[': 'BracketLeft',
+  '{': 'BracketLeft',
+  ']': 'BracketRight',
+  '}': 'BracketRight',
+  '\\': 'Backslash',
+  '|': 'Backslash',
+  ';': 'Semicolon',
+  ':': 'Semicolon',
+  "'": 'Quote',
+  '"': 'Quote',
+  ',': 'Comma',
+  '<': 'Comma',
+  '.': 'Period',
+  '>': 'Period',
+  '/': 'Slash',
+  '?': 'Slash',
+  '`': 'Backquote',
+  '~': 'Backquote',
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, digit) => [String(digit), `Digit${digit}`]))
+}
+
+/**
+ * The `KeyboardEvent.code` a shortcut should read for a key: what the keyboard layout types, not
+ * the key's position on a US keyboard. Ctrl+Z on AZERTY presses the key at `KeyW` and types `z`,
+ * so it is `KeyZ` here, as Dvorak's and QWERTZ's Z are, and AZERTY's minus, on the 6, is `Minus`.
+ * A key that types no Latin letter or listed sign, on a Cyrillic or Greek layout or with Option
+ * on a Mac, keeps its physical code, so those layouts still reach every shortcut. A sign typed
+ * with AltGr, such as AZERTY's [ on Windows, keeps it too: AltGr reads as Ctrl+Alt there, and
+ * typing a bracket must not run a Ctrl+Alt shortcut.
  */
 export function shortcutCode(event: KeyboardEvent): string {
-  return LATIN_LETTER.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code
+  if (LATIN_LETTER.test(event.key)) return `Key${event.key.toUpperCase()}`
+  const sign = US_SIGN_CODES[event.key]
+  return sign && !event.getModifierState('AltGraph') ? sign : event.code
 }
 
 /** The event as shortcuts should read it: the same event, with `code` following the layout. */

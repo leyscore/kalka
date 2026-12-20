@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from '
 import {
   clampNumberValue,
   evaluateNumberExpression,
+  normalizeDecimalComma,
   normalizeNumberValue,
   stepNumberValue
 } from '#vue/controls/number-expression'
@@ -154,8 +155,9 @@ function startEdit() {
 function setDraft(value: string) {
   if (value !== draftValue.value && !requestMutation('edit')) return
   draftValue.value = value
-  const absoluteNumber = /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(value)
-  if (absoluteNumber) updateValue(Number(value))
+  const number = normalizeDecimalComma(value)
+  const absoluteNumber = /^\s*(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i.test(number)
+  if (absoluteNumber) updateValue(Number(number))
 }
 
 function onInput(event: Event) {

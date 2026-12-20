@@ -47,3 +47,37 @@ for (const [layout, code] of [
     await expect.poll(rectangleCount).toBe(0)
   })
 }
+
+test('the minus of a QWERTZ keyboard zooms out without opening the shortcuts', async () => {
+  const zoom = () => editor.page.evaluate(() => window.kalka?.getStore?.().state.zoom)
+  await editor.page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    store.state.zoom = 1
+  })
+  await expect.poll(zoom).toBe(1)
+  // QWERTZ types - on the key a US keyboard has / on.
+  await pressWithLayout('-', 'Slash')
+  await expect.poll(zoom).toBeLessThan(1)
+  await expect(editor.page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+})
+
+test('a size typed with a decimal comma keeps its decimals', async () => {
+  const id = await editor.page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const id = store.createShape('RECTANGLE', 100, 100, 180, 120)
+    store.select([id])
+    return id
+  })
+  const section = editor.page.getByRole('region', { name: 'Layout', exact: true })
+  const width = section.getByRole('spinbutton', { name: 'Width' }).first()
+  await width.focus()
+  await width.fill('12,5')
+  await width.press('Enter')
+  await expect
+    .poll(() =>
+      editor.page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.width, id)
+    )
+    .toBe(12.5)
+})

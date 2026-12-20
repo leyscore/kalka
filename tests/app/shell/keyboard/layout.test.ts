@@ -6,13 +6,14 @@ import { shortcutCode, withLayoutCode } from '@/app/shell/keyboard/layout'
 
 import { asDouble } from '#tests/helpers/doubles'
 
-type Press = { key: string; code: string; shift?: boolean; alt?: boolean }
+type Press = { key: string; code: string; shift?: boolean; alt?: boolean; altGraph?: boolean }
 
 /** A key pressed with the platform's shortcut modifier, as tinykeys reads it. */
-function press({ key, code, shift = false, alt = false }: Press) {
+function press({ key, code, shift = false, alt = false, altGraph = false }: Press) {
   const held = new Set(['Control', 'Meta'].filter((name) => name === modifier()))
   if (shift) held.add('Shift')
   if (alt) held.add('Alt')
+  if (altGraph) held.add('AltGraph')
   const event = {
     key,
     code,
@@ -65,9 +66,26 @@ describe('shortcuts and keyboard layouts', () => {
     expect(shortcutCode(press({ key: 'ç', code: 'KeyC', alt: true }).keyboardEvent)).toBe('KeyC')
   })
 
-  test('keys that are not letters keep their code', () => {
-    expect(shortcutCode(press({ key: '&', code: 'Digit1' }).keyboardEvent)).toBe('Digit1')
-    expect(shortcutCode(press({ key: 'Enter', code: 'Enter' }).keyboardEvent)).toBe('Enter')
+  test('signs follow the layout: AZERTY zooms out with its minus, on the 6', () => {
+    const code = (pressed: Press) => shortcutCode(press(pressed).keyboardEvent)
+    expect(code({ key: '-', code: 'Digit6' })).toBe('Minus')
+    expect(code({ key: '+', code: 'Equal', shift: true })).toBe('Equal')
+    expect(code({ key: '+', code: 'BracketRight' })).toBe('Equal')
+    expect(code({ key: '/', code: 'Period', shift: true })).toBe('Slash')
+    expect(code({ key: ',', code: 'KeyM' })).toBe('Comma')
+    expect(code({ key: 'm', code: 'Semicolon' })).toBe('KeyM')
+  })
+
+  test('the digit row keeps working without Shift on AZERTY', () => {
+    const code = (pressed: Press) => shortcutCode(press(pressed).keyboardEvent)
+    expect(code({ key: '&', code: 'Digit1' })).toBe('Digit1')
+    expect(code({ key: '1', code: 'Digit1', shift: true })).toBe('Digit1')
+    expect(code({ key: 'Enter', code: 'Enter' })).toBe('Enter')
+  })
+
+  test('a sign typed with AltGr keeps its key, so typing [ runs no Ctrl+Alt shortcut', () => {
+    const event = press({ key: '[', code: 'Digit5', alt: true, altGraph: true }).keyboardEvent
+    expect(shortcutCode(event)).toBe('Digit5')
   })
 
   test('a shortcut still stops the real event', () => {
