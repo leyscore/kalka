@@ -11,6 +11,7 @@ const KICKOFF: AgentQuestion[] = [
   {
     question: 'What is the business, and what is it called?',
     options: ['A specialty coffee roaster', 'A bakery', 'A neighbourhood café'],
+    recommended: 'A neighbourhood café',
     placeholder: 'Name and what it sells'
   },
   {

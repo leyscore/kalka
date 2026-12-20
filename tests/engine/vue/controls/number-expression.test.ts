@@ -64,6 +64,24 @@ describe('evaluateNumberExpression', () => {
     })
   })
 
+  test('reads a decimal comma as a point, as European keyboards type it', () => {
+    expect(evaluateNumberExpression('12,5', { current: 0 })).toEqual({
+      ok: true,
+      value: 12.5,
+      kind: 'absolute'
+    })
+    expect(evaluateNumberExpression('*1,5', { current: 10 })).toEqual({
+      ok: true,
+      value: 15,
+      kind: 'relative'
+    })
+    expect(evaluateNumberExpression(',5', { current: 0 })).toEqual({
+      ok: true,
+      value: 0.5,
+      kind: 'absolute'
+    })
+  })
+
   test('rejects empty, malformed, and non-finite expressions', () => {
     expect(evaluateNumberExpression(' ', { current: 20 })).toEqual({
       ok: false,

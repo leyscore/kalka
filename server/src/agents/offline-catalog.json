@@ -1,7 +1,7 @@
 {
   "serverInfo": {
     "name": "kalka",
-    "version": "0.2.0-rc.4"
+    "version": "0.2.0"
   },
   "instructions": "Kalka is a design editor whose canvas is real HTML and CSS: every layer is an element the user can export without rewriting it.\n\nDesign with the real content the person gives you or points you to, such as product specs, docs, brand guidelines or real data, rather than placeholders.\n\nBefore you design a page or screen, call get_design_guide and follow it. Ask the person with ask_user only what the request leaves open; when it already says what the page is for and what it holds, decide the rest and say your assumptions in one line.\n\nEvery tool call is a round trip the person waits for, several seconds with the model reading its result, so do the most you can per call and make independent calls together. Start with get_selection or get_page_tree to see what exists. Build layouts with write_html (flexbox and real CSS): a whole page in one call, or two for a very long one, with its shared classes in a <style> block of the same call; the canvas shows it as it lands. Adjust with update_styles, update_css_class or batch_update, several layers per call.\n\nWrite results list under review the artboards you changed and have not looked at. Look once you have written everything, not after each write: one get_screenshot per artboard, fix what looks wrong in as few calls as you can, and look again only at what you fixed. Call set_status with a few words alongside a call you make anyway, not as a step of its own, and call finish_working_on_nodes when you are done so the marks go away.\n\nGive layers the semantics the exported page needs: write_html keeps the tags and class attributes you write, and set_html_element changes a layer's tag (h1, nav, a, button) or classes without changing its look.\n\nShare styles through classes: a <style> rule for one class in write_html becomes a document class, update_css_class creates or changes one for every layer that has it, and get_css_classes lists them.\n\nFor responsive pages, add_breakpoint gives a top-level artboard narrower copies (810 for tablet, 390 for phone); change layers inside a breakpoint to make what differs there, which the HTML export writes as @media rules.",
   "capabilities": {
@@ -2708,7 +2708,7 @@
     },
     {
       "name": "ask_user",
-      "description": "Ask the person what you need to know before designing: the product and its name, who it is for, what the page must do, its sections, colours they like or must avoid, references. The questions appear in Kalka one at a time, with your suggested answers as buttons and a field to type their own, and the call returns their answers. A question can also show pictures, such as references from find_references, which the person picks from or answers with a picture of their own; you then see the pictures they picked or sent. Ask only what the conversation and the document do not already tell you, and offer real choices, not placeholders.",
+      "description": "Ask the person what you need to know before designing: the product and its name, who it is for, what the page must do, its sections, colours they like or must avoid, references. The questions appear in Kalka one at a time, with your suggested answers as buttons and a field to type their own, and the call returns their answers. Mark the option you would choose as recommended, so the person can agree in one click. A question can also show pictures, such as references from find_references, which the person picks from or answers with a picture of their own; you then see the pictures they picked or sent. Ask only what the conversation and the document do not already tell you, and offer real choices, not placeholders.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2730,6 +2730,11 @@
                   },
                   "maxItems": 8,
                   "description": "Two to six likely answers, shown as buttons the person picks in one click. Make them concrete and different from each other; the person can always type their own instead."
+                },
+                "recommended": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The option you would pick if the person has no preference, copied exactly from options. Kalka shows it first and marks it as recommended, so the person can agree in one click. Recommend one whenever an option fits the request better than the others."
                 },
                 "multiple": {
                   "type": "boolean",

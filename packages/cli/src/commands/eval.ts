@@ -11,7 +11,7 @@ import {
   loadDocument,
   measureTextHeadlessly,
   populateWholeDocument,
-  writeFigDocument
+  saveDocument
 } from '#cli/headless'
 import { useBrowserLayout } from '#cli/render/layout'
 
@@ -92,7 +92,7 @@ export default defineCommand({
       const outPath = args.output ? args.output : file
       // A script's edits that nothing read yet are laid out before saving, as Figma saves them.
       flushPendingLayout(graph)
-      await writeFigDocument(graph, outPath)
+      await saveDocument(graph, outPath)
       if (!args.quiet) {
         console.error(`Written to ${outPath}`)
       }
