@@ -14,6 +14,7 @@ import {
 
 import { getActiveEditorStoreOrNull } from '@/app/editor/active-store'
 import { usePagePaletteGroup } from '@/app/editor/pages/palette'
+import { shortcutCode } from '@/app/shell/keyboard/layout'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDialogRoot from '@/components/ui/dialog/AppDialogRoot.vue'
@@ -48,7 +49,8 @@ if (IS_BROWSER) {
     const hasPlatformModifier = isMac
       ? event.metaKey && !event.ctrlKey
       : event.ctrlKey && !event.metaKey
-    if (!hasPlatformModifier || event.altKey || event.shiftKey || event.code !== 'KeyK') return
+    if (!hasPlatformModifier || event.altKey || event.shiftKey || shortcutCode(event) !== 'KeyK')
+      return
     // In the text being edited, ⌘K creates a link, as in Figma.
     if (getActiveEditorStoreOrNull()?.state.editingTextId) return
     event.preventDefault()

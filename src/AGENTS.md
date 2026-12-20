@@ -62,7 +62,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 - Use Reka UI primitives and typed Tailwind Variants themes under `src/theme/**`; merge per-instance `ui` slot overrides, expose `class` for single-root components, and do not add one-off class props. Use `UI` casing in type names. App wrappers around SDK primitives use shared UI helpers rather than scattered raw classes.
 - Tailwind 4 and `tw-animate-css`; no static inline styling or component `<style>` blocks. Dynamic `:style` bindings are allowed for runtime geometry and CSS variables.
 - Bind visual state through semantic `data-*` attributes. Steiger rejects template-time `use*UI()`, visual-state utility branches, and raw SVG app icons.
-- `Tip`, not native `title`; Hugeicons components through Iconify (`icon-hugeicons-*`, `~icons/hugeicons/*`), not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts.
+- `Tip`, not native `title`; Hugeicons components through Iconify (`icon-hugeicons-*`, `~icons/hugeicons/*`), not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts, read through `shortcutCode` or `layoutKeys` so a letter follows the keyboard layout (Ctrl+Z on AZERTY) (`src/app/shell/keyboard/layout.ts`).
 - App dialogs compose the Reka-backed components under `src/components/ui/dialog/` and the typed theme in `src/theme/dialog.ts`. Do not repeat portal, overlay, content, header, or footer infrastructure in feature dialogs.
 - SDK property primitives, binding fields, commands, and i18n: `packages/vue/AGENTS.md`.
 
