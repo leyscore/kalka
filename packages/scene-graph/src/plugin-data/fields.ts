@@ -8,7 +8,7 @@ import { commentThreadsSchema } from '../comments'
 import { isExportFormatId, type ExportFormatId } from '../export-format'
 import { clampExportScale } from '../export-scale'
 import { frameReviewsSchema } from '../frame-reviews'
-import { HTML_TAGS, htmlClassesSchema } from '../html-element'
+import { HTML_TAGS, htmlClassesSchema, keptHTMLSchema } from '../html-element'
 import { iconSchema, iconTintSchema } from '../icons/schema'
 import type { Rect } from '../primitives'
 import { projectMemorySchema } from '../project-memory'
@@ -174,6 +174,8 @@ export const KALKA_PLUGIN_DATA = {
   htmlTag: textPluginDataField('htmlTag', 'format', HTML_TAGS),
   /** The class names a layer's element carries. */
   htmlClasses: jsonPluginDataField('htmlClasses', 'format', htmlClassesSchema),
+  /** Markup a layer's element holds that Kalka does not edit, such as scripts and comments. */
+  keptHTML: jsonPluginDataField('keptHTML', 'format', keptHTMLSchema),
   /** The CSS a layer keeps beside its fields, such as `width: 50%`, which Figma has no notion of. */
   style: jsonPluginDataField('style', 'format', v.record(v.string(), v.string())),
   /** The document's CSS classes, on its root, which Figma has no notion of. */

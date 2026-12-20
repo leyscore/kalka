@@ -50,6 +50,15 @@ function subtree(graph: SceneGraph, root: SceneNode): SceneNode[] {
  * to a layer, on its page or another one such as a component's, becomes its place in the
  * document's traversal order instead.
  */
+/**
+ * Fields added after the baselines were taken, left out while unset so those still hold: the
+ * project's memory, which only a document's root holds, and markup kept beside layers.
+ */
+function unsetNewField(key: string, value: unknown): boolean {
+  if (key === 'projectMemory') return value === null
+  return key === 'keptHTML' && Array.isArray(value) && value.length === 0
+}
+
 function fieldsFingerprint(
   nodes: readonly SceneNode[],
   order: ReadonlyMap<string, string>
@@ -64,8 +73,7 @@ function fieldsFingerprint(
     const empty = typeof value === 'object' && value !== null && Object.keys(value).length === 0
     if (key === 'style' && empty && typeof this === 'object' && this !== null && layers.has(this))
       return undefined
-    // Only a document's root holds the project's memory; an unset one stays out for the same reason.
-    if (key === 'projectMemory' && value === null) return undefined
+    if (unsetNewField(key, value)) return undefined
     if (typeof value === 'string' && GENERATED_ID.test(value) && !order.has(value)) {
       if (!outside.has(value)) outside.set(value, `@${outside.size}`)
       return outside.get(value)
