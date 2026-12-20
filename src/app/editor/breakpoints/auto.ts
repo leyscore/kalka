@@ -6,6 +6,7 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
+import type { Rect } from '@kalka/scene-graph/primitives'
 import { panelMessages } from '@kalka/vue'
 
 import { executeWithDocumentUndo } from '@/app/automation/execution/editor'
@@ -39,14 +40,7 @@ export function needsResponsiveVersions(graph: SceneGraph, node: SceneNode): boo
   )
 }
 
-interface Box {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-function overlaps(a: Box, b: Box): boolean {
+function overlaps(a: Rect, b: Rect): boolean {
   return (
     a.x < b.x + b.width + GAP / 2 &&
     b.x < a.x + a.width + GAP / 2 &&
