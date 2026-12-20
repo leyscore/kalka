@@ -69,6 +69,7 @@ import DataFillDialog from '@/components/canvas/DataFillDialog.vue'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import KeyboardShortcutsDialog from '@/components/keyboard-shortcuts/KeyboardShortcutsDialog.vue'
+import FlowMapDialog from '@/components/prototype/FlowMapDialog.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
 import AppBanners from '@/components/shell/AppBanners.vue'
 import TabBar from '@/components/TabBar.vue'
@@ -441,6 +442,7 @@ onUnmounted(() => {
     <SimplifyVectorDialog />
     <TextLinkDialog />
     <DataFillDialog />
+    <FlowMapDialog />
     <CommandPalette />
     <KeyboardShortcutsDialog />
     <AboutDialog v-if="!IS_TAURI" />

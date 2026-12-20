@@ -213,5 +213,23 @@
   "animationHint": "Se reproduce cuando aparece la pantalla, en la vista previa y en la página exportada.",
   "animationScrollHint": "Se mueve al desplazarse, en la vista previa y en la página exportada.",
   "animationLoopHint": "Se repite sin fin. Repite el contenido una vez dentro de la capa para que el bucle no tenga huecos.",
-  "animationCustom": "Esta capa reproduce su propia animación CSS. Elige un ajuste predefinido para sustituirla."
+  "animationCustom": "Esta capa reproduce su propia animación CSS. Elige un ajuste predefinido para sustituirla.",
+  "autoPrototype": "A partir de las pantallas",
+  "autoPrototypeHint": "Los botones y enlaces cuyo texto nombra otra pantalla llevan a ella. Los logotipos llevan al inicio.",
+  "linkScreens": "Enlazar pantallas",
+  "flowMap": "Mapa de flujos",
+  "exportPrototypeHTML": "Exportar como HTML",
+  "flowMapHeading": "Mapa de flujos",
+  "flowMapDescription": "Todas las pantallas de la página, según los clics desde el inicio.",
+  "flowMapStart": "Inicio",
+  "flowMapClicks": {
+    "one": "A {count} clic",
+    "many": "A {count} clics"
+  },
+  "flowMapUnreached": "Nada lleva aquí todavía",
+  "flowMapEmpty": "Esta página aún no tiene pantallas.",
+  "flowMapNoLinks": "Ninguna pantalla lleva todavía a otra. Enlaza las pantallas para dibujar el mapa.",
+  "flowMapPresent": "Presentar desde aquí",
+  "flowMapShow": "Mostrar en el lienzo",
+  "flowMapOverlay": "Se abre sobre la pantalla"
 }

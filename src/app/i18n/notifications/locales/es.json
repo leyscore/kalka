@@ -75,5 +75,14 @@
   "systemPageComponents": "Componentes",
   "systemPageSample": "El veloz murciélago hindú comía feliz cardillo y kiwi",
   "makeDesignSystemOfferTitle": "¿Crear el sistema de diseño de «{site}»?",
-  "designSystemCreatedTitle": "Sistema de diseño listo"
+  "designSystemCreatedTitle": "Sistema de diseño listo",
+  "responsiveAddedTitle": "Versiones de tableta y teléfono añadidas",
+  "responsiveAdded": "«{name}» tiene ahora al lado sus versiones de tableta y teléfono.",
+  "responsiveAddedMany": "{count} pantallas tienen ahora sus versiones de tableta y teléfono.",
+  "screensLinkedTitle": "Prototipo listo",
+  "screensLinked": "{count} botones y enlaces llevan ahora a otras pantallas. Pruébalos en la vista previa.",
+  "screensLinkedNone": "Ningún botón ni enlace nombra todavía otra pantalla, no hay nada que enlazar.",
+  "responsiveAndPrototypeTitle": "Versiones responsive y prototipo listos",
+  "flowStarted": "Un flujo empieza ahora en la pantalla de inicio, la vista previa arranca ahí.",
+  "openFlowMap": "Ver el mapa de flujos"
 }

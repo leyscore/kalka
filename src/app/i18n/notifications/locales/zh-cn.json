@@ -71,5 +71,14 @@
   "systemPageComponents": "组件",
   "systemPageSample": "敏捷的棕色狐狸跳过了那只懒狗",
   "makeDesignSystemOfferTitle": "为“{site}”创建设计系统？",
-  "designSystemCreatedTitle": "设计系统已就绪"
+  "designSystemCreatedTitle": "设计系统已就绪",
+  "responsiveAddedTitle": "已添加平板和手机版本",
+  "responsiveAdded": "“{name}”旁边现在有它的平板和手机版本。",
+  "responsiveAddedMany": "{count} 个画面现在有了平板和手机版本。",
+  "screensLinkedTitle": "原型已就绪",
+  "screensLinked": "{count} 个按钮和链接现在会跳转到其他画面。可在预览中试用。",
+  "screensLinkedNone": "还没有按钮或链接指向其他画面，没有可连接的内容。",
+  "responsiveAndPrototypeTitle": "响应式版本和原型已就绪",
+  "flowStarted": "流程现在从首页开始，预览会从那里播放。",
+  "openFlowMap": "查看流程图"
 }

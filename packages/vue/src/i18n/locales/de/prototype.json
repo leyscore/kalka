@@ -213,5 +213,23 @@
   "animationHint": "Spielt, wenn der Screen erscheint, in der Vorschau und auf der exportierten Seite.",
   "animationScrollHint": "Bewegt sich beim Scrollen, in der Vorschau und auf der exportierten Seite.",
   "animationLoopHint": "Läuft endlos. Wiederhole den Inhalt einmal in der Ebene, damit die Schleife keine Lücke hat.",
-  "animationCustom": "Diese Ebene spielt ihre eigene CSS-Animation. Wähle eine Vorlage, um sie zu ersetzen."
+  "animationCustom": "Diese Ebene spielt ihre eigene CSS-Animation. Wähle eine Vorlage, um sie zu ersetzen.",
+  "autoPrototype": "Aus den Screens",
+  "autoPrototypeHint": "Buttons und Links, deren Text einen anderen Screen nennt, führen dorthin. Logos führen zur Startseite.",
+  "linkScreens": "Screens verknüpfen",
+  "flowMap": "Flow-Karte",
+  "exportPrototypeHTML": "Als HTML exportieren",
+  "flowMapHeading": "Flow-Karte",
+  "flowMapDescription": "Alle Screens der Seite, nach Klicks vom Start aus.",
+  "flowMapStart": "Start",
+  "flowMapClicks": {
+    "one": "{count} Klick entfernt",
+    "many": "{count} Klicks entfernt"
+  },
+  "flowMapUnreached": "Noch führt nichts hierher",
+  "flowMapEmpty": "Diese Seite hat noch keinen Screen.",
+  "flowMapNoLinks": "Noch führt kein Screen zu einem anderen. Verknüpfe die Screens, um die Karte zu zeichnen.",
+  "flowMapPresent": "Von hier präsentieren",
+  "flowMapShow": "Auf der Arbeitsfläche zeigen",
+  "flowMapOverlay": "Öffnet sich über dem Screen"
 }

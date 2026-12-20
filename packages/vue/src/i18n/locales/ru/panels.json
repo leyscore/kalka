@@ -31,7 +31,7 @@
   "breakpoints": "Брейкпоинты",
   "breakpointTablet": "Планшет",
   "breakpointPhone": "Телефон",
-  "breakpointOf": "Брейкпоинт {name} · {width}px",
+  "breakpointOf": "Брейкпоинт {name} ({width}px)",
   "breakpointOwnValues": {
     "one": "{count} своё значение здесь",
     "few": "{count} своих значения здесь",
@@ -820,5 +820,6 @@
   "componentPlayground": "Песочница",
   "componentPlaygroundHint": "Попробуйте свойства компонента, не меняя файл.",
   "resetPlayground": "Сбросить",
-  "componentHiddenFromPublishing": "Скрывать при публикации"
+  "componentHiddenFromPublishing": "Скрывать при публикации",
+  "breakpointAddBoth": "Планшет и телефон"
 }

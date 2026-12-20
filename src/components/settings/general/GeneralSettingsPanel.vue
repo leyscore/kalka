@@ -7,6 +7,8 @@ import { recoveryEnabled, setRecoveryEnabled } from '@/app/document/recovery/pre
 import { setSnappingPreference } from '@/app/settings/preferences/apply'
 import {
   appPreferences,
+  updateAutoPrototype,
+  updateAutoResponsive,
   updateReduceAgentAnimations,
   updateWorkflowFocus
 } from '@/app/settings/preferences/store'
@@ -49,6 +51,16 @@ const reduceAgentAnimations = computed({
 const workflowFocus = computed({
   get: () => appPreferences.value.workflow.focus,
   set: updateWorkflowFocus
+})
+
+const autoResponsive = computed({
+  get: () => appPreferences.value.workflow.autoResponsive,
+  set: updateAutoResponsive
+})
+
+const autoPrototype = computed({
+  get: () => appPreferences.value.workflow.autoPrototype,
+  set: updateAutoPrototype
 })
 
 const workflowFocusDescription = computed(() => {
@@ -130,6 +142,34 @@ const snapToPixelGrid = computed({
           </span>
           <WorkflowFocusRule v-model="workflowFocus" />
         </div>
+      </SettingsGroup>
+      <SettingsGroup>
+        <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+          <span>
+            <span class="block text-[13px] text-surface">{{ settings.autoResponsive }}</span>
+            <span class="mt-0.5 block text-xs text-muted">{{
+              settings.autoResponsiveDescription
+            }}</span>
+          </span>
+          <AppSwitch
+            v-model="autoResponsive"
+            :label="settings.autoResponsive"
+            data-test-id="settings-auto-responsive"
+          />
+        </label>
+        <label class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+          <span>
+            <span class="block text-[13px] text-surface">{{ settings.autoPrototype }}</span>
+            <span class="mt-0.5 block text-xs text-muted">{{
+              settings.autoPrototypeDescription
+            }}</span>
+          </span>
+          <AppSwitch
+            v-model="autoPrototype"
+            :label="settings.autoPrototype"
+            data-test-id="settings-auto-prototype"
+          />
+        </label>
       </SettingsGroup>
     </SettingsSection>
 

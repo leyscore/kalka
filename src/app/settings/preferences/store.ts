@@ -111,6 +111,10 @@ export interface NudgePreferences {
 export interface AppPreferences {
   workflow: {
     focus: WorkflowFocus
+    /** An agent's new desktop screens get their tablet and phone versions as it finishes them. */
+    autoResponsive: boolean
+    /** Screens an agent builds are linked into a prototype from their buttons and links. */
+    autoPrototype: boolean
   }
   appearance: {
     animations: AnimationPreference
@@ -163,7 +167,7 @@ export interface AppPreferences {
 }
 
 export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
-  workflow: { focus: 'balanced' },
+  workflow: { focus: 'balanced', autoResponsive: true, autoPrototype: true },
   appearance: { animations: 'system', reduceAgentAnimations: false },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -211,7 +215,9 @@ const cssDeclarationsSchema = v.record(v.string(), v.string())
 /** Stored preferences, read field by field so one bad value keeps the rest. */
 const appPreferencesSchema = section({
   workflow: section({
-    focus: v.fallback(v.picklist(WORKFLOW_FOCUSES), defaults.workflow.focus)
+    focus: v.fallback(v.picklist(WORKFLOW_FOCUSES), defaults.workflow.focus),
+    autoResponsive: v.fallback(v.boolean(), defaults.workflow.autoResponsive),
+    autoPrototype: v.fallback(v.boolean(), defaults.workflow.autoPrototype)
   }),
   appearance: section({
     animations: v.fallback(v.picklist(ANIMATION_PREFERENCES), defaults.appearance.animations),
@@ -351,6 +357,18 @@ export const aiHidden = computed(() => appPreferences.value.workflow.focus === '
 export function updateWorkflowFocus(focus: WorkflowFocus): void {
   editPreferences((draft) => {
     draft.workflow.focus = focus
+  })
+}
+
+export function updateAutoResponsive(enabled: boolean): void {
+  editPreferences((draft) => {
+    draft.workflow.autoResponsive = enabled
+  })
+}
+
+export function updateAutoPrototype(enabled: boolean): void {
+  editPreferences((draft) => {
+    draft.workflow.autoPrototype = enabled
   })
 }
 

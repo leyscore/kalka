@@ -84,5 +84,9 @@
   "nudgeAmount": "Entità dello spostamento",
   "nudgeAmountDescription": "Di quanto i tasti freccia spostano i livelli, e con Maiusc premuto.",
   "smallNudge": "Spostamento piccolo",
-  "bigNudge": "Spostamento grande"
+  "bigNudge": "Spostamento grande",
+  "autoResponsive": "Versioni tablet e telefono",
+  "autoResponsiveDescription": "Quando un agente finisce una schermata desktop, aggiungere accanto le versioni tablet e telefono.",
+  "autoPrototype": "Prototipo dalle schermate",
+  "autoPrototypeDescription": "Quando un agente finisce delle schermate, pulsanti e link portano alle schermate che nominano."
 }

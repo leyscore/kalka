@@ -71,5 +71,14 @@
   "systemPageComponents": "Компоненты",
   "systemPageSample": "Съешь же ещё этих мягких французских булок да выпей чаю",
   "makeDesignSystemOfferTitle": "Создать дизайн-систему «{site}»?",
-  "designSystemCreatedTitle": "Дизайн-система готова"
+  "designSystemCreatedTitle": "Дизайн-система готова",
+  "responsiveAddedTitle": "Добавлены версии для планшета и телефона",
+  "responsiveAdded": "Рядом с «{name}» теперь есть версии для планшета и телефона.",
+  "responsiveAddedMany": "У экранов ({count}) теперь есть версии для планшета и телефона.",
+  "screensLinkedTitle": "Прототип готов",
+  "screensLinked": "Кнопки и ссылки ({count}) теперь ведут на другие экраны. Попробуйте их в просмотре.",
+  "screensLinkedNone": "Пока ни одна кнопка или ссылка не называет другой экран, связывать нечего.",
+  "responsiveAndPrototypeTitle": "Адаптивные версии и прототип готовы",
+  "flowStarted": "Сценарий теперь начинается с главного экрана, просмотр стартует оттуда.",
+  "openFlowMap": "Открыть карту сценариев"
 }

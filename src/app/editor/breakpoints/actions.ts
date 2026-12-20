@@ -1,5 +1,6 @@
 import {
   createBreakpoint,
+  fitBreakpoint,
   responsiveOverrides,
   responsiveParent,
   type SceneNode
@@ -29,6 +30,8 @@ export async function addBreakpoint(
   await executeWithDocumentUndo(store, pageId, 'Add breakpoint', async () => {
     created = createBreakpoint(store.graph, primaryId, width, name)
     store.runLayoutForNode(pageId)
+    // A first fit to the width, which the designer refines from there.
+    if (created) fitBreakpoint(store.graph, created.id, () => store.runLayoutForNode(pageId))
   })
   if (created) {
     store.select([created.id])

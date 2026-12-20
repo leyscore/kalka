@@ -10,6 +10,7 @@ import {
   type ActionContext
 } from '@kalka/core/editor'
 import {
+  createBreakpoint,
   createNodeAction,
   createPrototypeReaction,
   layerPath,
@@ -71,6 +72,36 @@ describe('presenting a prototype', () => {
     const found = reactionFor(graph, [button.id, home.id], 'ON_CLICK')
     expect(found?.nodeId).toBe(home.id)
     expect(reactionFor(graph, [button.id, home.id], 'ON_HOVER')).toBeNull()
+  })
+
+  test('a breakpoint screen navigates to the same breakpoint of its destination', () => {
+    const editor = createEditor()
+    const graph = editor.graph
+    const pageId = editor.state.currentPageId
+    const home = graph.createNode('FRAME', pageId, { name: 'Home', width: 1440, height: 900 })
+    const pricing = graph.createNode('FRAME', pageId, { name: 'Pricing', x: 2000, width: 1440 })
+    const link = graph.createNode('TEXT', home.id, { text: 'Pricing' })
+    graph.updateNode(link.id, { reactions: [createPrototypeReaction(pricing.id)] })
+    const homePhone = createBreakpoint(graph, home.id, 390, 'Home phone')
+    const pricingPhone = createBreakpoint(graph, pricing.id, 390, 'Pricing phone')
+    if (!homePhone || !pricingPhone) throw new Error('No breakpoints')
+    const phoneLink = homePhone.childIds[0]
+    const state = startPresentation(pageId, homePhone.id)
+    const result = runAction(
+      graph,
+      state,
+      createNodeAction(pricing.id),
+      context(graph, homePhone.id, phoneLink)
+    )
+    expect(result?.state.screenId).toBe(pricingPhone.id)
+    // From the desktop screen, the desktop destination.
+    const desktop = runAction(
+      graph,
+      startPresentation(pageId, home.id),
+      createNodeAction(pricing.id),
+      context(graph, home.id, link.id)
+    )
+    expect(desktop?.state.screenId).toBe(pricing.id)
   })
 
   test('navigate, overlays and back', () => {

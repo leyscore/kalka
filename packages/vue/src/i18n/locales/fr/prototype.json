@@ -213,5 +213,23 @@
   "animationHint": "Se joue quand l’écran apparaît, dans l’aperçu et sur la page exportée.",
   "animationScrollHint": "Bouge pendant le défilement, dans l’aperçu et sur la page exportée.",
   "animationLoopHint": "Tourne en boucle. Répétez le contenu une fois dans le calque pour que la boucle n’ait pas de trou.",
-  "animationCustom": "Ce calque joue sa propre animation CSS. Choisissez un préréglage pour la remplacer."
+  "animationCustom": "Ce calque joue sa propre animation CSS. Choisissez un préréglage pour la remplacer.",
+  "autoPrototype": "À partir des écrans",
+  "autoPrototypeHint": "Chaque bouton ou lien qui porte le nom d’un autre écran y mène. Les logos ramènent à l’accueil.",
+  "linkScreens": "Relier les écrans",
+  "flowMap": "Carte des parcours",
+  "exportPrototypeHTML": "Exporter en HTML",
+  "flowMapHeading": "Carte des parcours",
+  "flowMapDescription": "Tous les écrans de la page, selon le nombre de clics depuis le départ.",
+  "flowMapStart": "Départ",
+  "flowMapClicks": {
+    "one": "À {count} clic",
+    "many": "À {count} clics"
+  },
+  "flowMapUnreached": "Rien ne mène encore ici",
+  "flowMapEmpty": "Cette page n’a pas encore d’écran.",
+  "flowMapNoLinks": "Aucun écran ne mène encore à un autre. Reliez les écrans pour dessiner la carte.",
+  "flowMapPresent": "Présenter depuis ici",
+  "flowMapShow": "Voir sur le canvas",
+  "flowMapOverlay": "S’ouvre par-dessus l’écran"
 }

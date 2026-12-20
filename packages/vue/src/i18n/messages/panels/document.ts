@@ -30,7 +30,8 @@ export const panelDocumentMessages = {
   breakpoints: 'Breakpoints',
   breakpointTablet: 'Tablet',
   breakpointPhone: 'Phone',
-  breakpointOf: params('{name} breakpoint · {width}px'),
+  breakpointAddBoth: 'Tablet and phone',
+  breakpointOf: params('{name} breakpoint ({width}px)'),
   breakpointOwnValues: count({
     one: '{count} value of its own here',
     many: '{count} values of its own here'

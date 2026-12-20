@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- When an agent finishes a desktop screen, Kalka adds its tablet and phone versions beside it, with smaller type and padding, a phone navigation that keeps its logo and button, and cards stacked into a column; when it finishes several screens, the buttons and links that name another screen (in English, French, German, Spanish, Italian or Russian) and the logos lead there, and the first screen starts a flow. One notification offers Undo and the flow map; both can be turned off in Settings › Preferences.
+- The Prototype tab, with nothing selected, links the page's screens in one click, opens a flow map of its screens by clicks from the start with where each button leads, and exports the prototype as one HTML file that plays offline in any browser, on the phone or tablet version that fits the window. A phone version in a preview now follows links to the phone version of the next screen.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes

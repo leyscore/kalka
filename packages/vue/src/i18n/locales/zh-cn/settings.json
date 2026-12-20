@@ -84,5 +84,9 @@
   "nudgeAmount": "微移量",
   "nudgeAmountDescription": "方向键移动图层的距离，以及按住 Shift 时的距离。",
   "smallNudge": "小微移",
-  "bigNudge": "大微移"
+  "bigNudge": "大微移",
+  "autoResponsive": "平板和手机版本",
+  "autoResponsiveDescription": "智能体完成桌面画面后，在旁边添加平板和手机版本。",
+  "autoPrototype": "根据画面生成原型",
+  "autoPrototypeDescription": "智能体完成画面后，按钮和链接会跳转到它们所指的画面。"
 }

@@ -29,7 +29,7 @@
   "breakpoints": "ブレークポイント",
   "breakpointTablet": "タブレット",
   "breakpointPhone": "スマートフォン",
-  "breakpointOf": "{name} ブレークポイント · {width}px",
+  "breakpointOf": "{name} ブレークポイント ({width}px)",
   "breakpointOwnValues": {
     "many": "ここだけの値 {count} 件"
   },
@@ -802,5 +802,6 @@
   "componentPlayground": "プレイグラウンド",
   "componentPlaygroundHint": "ファイルを変更せずにコンポーネントのプロパティを試せます。",
   "resetPlayground": "リセット",
-  "componentHiddenFromPublishing": "公開時に非表示"
+  "componentHiddenFromPublishing": "公開時に非表示",
+  "breakpointAddBoth": "タブレットとスマートフォン"
 }

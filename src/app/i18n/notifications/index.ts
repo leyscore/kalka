@@ -71,6 +71,21 @@ export const notificationMessageDefaults = {
   revertNothingSaved: 'This file has not been saved yet, so there is nothing to revert to.',
   revertConfirm: params('Revert “{name}” to its saved version? Your unsaved changes will be lost.'),
   undo: 'Undo',
+  responsiveAddedTitle: 'Tablet and phone versions added',
+  responsiveAdded: params(
+    '“{name}” now has a tablet and a phone version beside it, each still yours to edit.'
+  ),
+  responsiveAddedMany: params(
+    '{count} screens now have a tablet and a phone version beside them, each still yours to edit.'
+  ),
+  screensLinkedTitle: 'Prototype ready',
+  screensLinked: params(
+    '{count} buttons and links now lead to other screens. Try them in Preview.'
+  ),
+  screensLinkedNone: 'No button or link names another screen yet, so there is nothing to link.',
+  responsiveAndPrototypeTitle: 'Responsive versions and prototype ready',
+  flowStarted: 'A flow now starts at the home screen, so Preview plays from there.',
+  openFlowMap: 'See the flow map',
   makeDesignSystem: 'Make design system',
   makeDesignSystemOfferTitle: params('Make the design system of “{site}”?'),
   makeDesignSystemOffer:

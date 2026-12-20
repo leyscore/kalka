@@ -31,7 +31,7 @@
   "breakpoints": "Punkty przerwania",
   "breakpointTablet": "Tablet",
   "breakpointPhone": "Telefon",
-  "breakpointOf": "Punkt przerwania {name} · {width}px",
+  "breakpointOf": "Punkt przerwania {name} ({width}px)",
   "breakpointOwnValues": {
     "one": "{count} własna wartość tutaj",
     "few": "{count} własne wartości tutaj",
@@ -820,5 +820,6 @@
   "componentPlayground": "Piaskownica",
   "componentPlaygroundHint": "Wypróbuj właściwości komponentu bez zmieniania pliku.",
   "resetPlayground": "Resetuj",
-  "componentHiddenFromPublishing": "Ukryj przy publikowaniu"
+  "componentHiddenFromPublishing": "Ukryj przy publikowaniu",
+  "breakpointAddBoth": "Tablet i telefon"
 }

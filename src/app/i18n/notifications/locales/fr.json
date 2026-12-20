@@ -75,5 +75,14 @@
   "systemPageComponents": "Composants",
   "systemPageSample": "Portez ce vieux whisky au juge blond qui fume",
   "makeDesignSystemOfferTitle": "Faire le design system de « {site} » ?",
-  "designSystemCreatedTitle": "Design system prêt"
+  "designSystemCreatedTitle": "Design system prêt",
+  "responsiveAddedTitle": "Versions tablette et téléphone ajoutées",
+  "responsiveAdded": "« {name} » a maintenant ses versions tablette et téléphone à côté.",
+  "responsiveAddedMany": "{count} écrans ont maintenant leurs versions tablette et téléphone.",
+  "screensLinkedTitle": "Prototype prêt",
+  "screensLinked": "{count} boutons et liens mènent maintenant aux autres écrans. Essayez-les dans l’aperçu.",
+  "screensLinkedNone": "Aucun bouton ni lien ne nomme encore un autre écran, il n’y a rien à relier.",
+  "responsiveAndPrototypeTitle": "Versions responsive et prototype prêts",
+  "flowStarted": "Un parcours part maintenant de l’écran d’accueil, l’aperçu commence là.",
+  "openFlowMap": "Voir la carte des parcours"
 }

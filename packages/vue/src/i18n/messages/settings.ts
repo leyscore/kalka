@@ -19,6 +19,12 @@ export const settingsMessageDefaults = {
   workflowFocusAI: 'AI-centered',
   workflowFocusAIDescription:
     'The agent comes first. A document opens on the chat, ready for a prompt.',
+  autoResponsive: 'Tablet and phone versions',
+  autoResponsiveDescription:
+    'When an agent finishes a desktop screen, add its tablet and phone versions beside it.',
+  autoPrototype: 'Prototype from the screens',
+  autoPrototypeDescription:
+    'When an agent finishes screens, buttons and links lead to the screens they name.',
   title: 'Settings',
   description: 'Manage integrations and app preferences.',
   general: 'General',

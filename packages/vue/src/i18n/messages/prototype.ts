@@ -1,4 +1,4 @@
-import { params } from '@nanostores/i18n'
+import { count, params } from '@nanostores/i18n'
 
 import { i18n } from '#vue/i18n/create'
 
@@ -153,6 +153,22 @@ export const prototypeMessageDefaults = {
   expressionSyntax: 'This expression is incomplete or not valid.',
   expressionUnknown: params('No variable named {name}.'),
   flowName: params('Flow {count}'),
+  autoPrototype: 'From the screens',
+  autoPrototypeHint:
+    'Buttons and links whose words name another screen lead there. Logos lead home.',
+  linkScreens: 'Link screens',
+  flowMap: 'Flow map',
+  exportPrototypeHTML: 'Export as HTML',
+  flowMapHeading: 'Flow map',
+  flowMapDescription: 'Every screen of the page, by how many clicks it is from the start.',
+  flowMapStart: 'Start',
+  flowMapClicks: count({ one: '{count} click away', many: '{count} clicks away' }),
+  flowMapUnreached: 'Nothing leads here yet',
+  flowMapEmpty: 'This page has no screen yet.',
+  flowMapNoLinks: 'No screen leads to another yet. Link screens to draw the map.',
+  flowMapPresent: 'Present from here',
+  flowMapShow: 'Show on canvas',
+  flowMapOverlay: 'Opens over the screen',
   fillWithExamples: 'Fill with examples',
   fillRealistic: 'Realistic examples',
   fillHard: 'Hard cases',

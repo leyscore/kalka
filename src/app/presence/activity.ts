@@ -6,6 +6,7 @@ import type { AgentWorkMark } from '@kalka/vue'
 
 import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
+import { afterAgentWork } from '@/app/editor/agent-work/finished'
 
 import { ownAgentColor, peerAgentColor, presenceOf, type AgentHandle } from './registry'
 import { MAX_WORKING } from './schema'
@@ -229,6 +230,8 @@ export function finishWorking(
     working.filter((id) => !releasedSet.has(id))
   )
   keepWorking(store, agent)
+  // Finished screens may get their tablet and phone versions and their prototype links.
+  void afterAgentWork(store, released)
   return released
 }
 

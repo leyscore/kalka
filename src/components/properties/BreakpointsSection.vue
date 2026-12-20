@@ -16,6 +16,7 @@ import {
   resetBreakpointValues,
   type BreakpointPreset
 } from '@/app/editor/breakpoints/actions'
+import { addResponsiveVersions } from '@/app/editor/breakpoints/auto'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
@@ -84,6 +85,15 @@ function add(preset: BreakpointPreset): void {
     void addBreakpoint(store, primary.value.id, preset.width, presetNames.value[preset.key])
 }
 
+async function addBoth(): Promise<void> {
+  const current = primary.value
+  if (!current) return
+  const created = await addResponsiveVersions(store, [current.id])
+  if (created.length === 0) return
+  // The desktop stays selected; the view takes in the whole group.
+  store.revealNodes([current.id, ...created.map((artboard) => artboard.id)])
+}
+
 function reset(): void {
   if (node.value) resetBreakpointValues(store, node.value)
 }
@@ -105,6 +115,16 @@ function reset(): void {
           <span class="truncate">{{ breakpoint.root.name }}</span>
           <span class="text-muted tabular-nums">{{ breakpoint.width }}px</span>
         </div>
+        <AppButton
+          v-if="missingPresets.length > 1"
+          size="xs"
+          variant="soft"
+          data-test-id="breakpoint-add-both"
+          @click="addBoth"
+        >
+          <icon-hugeicons-smart-phone-01 class="size-3" />
+          {{ panels.breakpointAddBoth }}
+        </AppButton>
         <div v-if="missingPresets.length > 0" class="flex gap-1.5">
           <AppButton
             v-for="preset in missingPresets"

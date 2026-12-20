@@ -30,7 +30,7 @@
   "breakpoints": "Breakpoint",
   "breakpointTablet": "Tablet",
   "breakpointPhone": "Telefono",
-  "breakpointOf": "Breakpoint {name} · {width}px",
+  "breakpointOf": "Breakpoint {name} ({width}px)",
   "breakpointOwnValues": {
     "one": "{count} valore proprio qui",
     "many": "{count} valori propri qui"
@@ -811,5 +811,6 @@
   "componentPlayground": "Area di prova",
   "componentPlaygroundHint": "Prova le proprietà del componente senza modificare il file.",
   "resetPlayground": "Ripristina",
-  "componentHiddenFromPublishing": "Nascondi durante la pubblicazione"
+  "componentHiddenFromPublishing": "Nascondi durante la pubblicazione",
+  "breakpointAddBoth": "Tablet e telefono"
 }
