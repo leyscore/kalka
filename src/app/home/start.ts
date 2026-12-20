@@ -1,3 +1,4 @@
+import { offerStartPrompt } from '@/app/ai/chat/prompt-bar'
 import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { isConfigured } from '@/app/ai/chat/storage'
 import { useAIChat } from '@/app/ai/chat/use'
@@ -41,7 +42,8 @@ export async function startWithFrame(name: string, width: number, height: number
 }
 
 export function startBlank(): void {
-  createDocumentInCurrentTab()
+  const { store } = createDocumentInCurrentTab()
+  offerStartPrompt(store)
   offerTourOnFirstDocument()
 }
 

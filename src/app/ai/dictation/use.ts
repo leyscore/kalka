@@ -1,11 +1,9 @@
 import { computed, onScopeDispose, shallowRef } from 'vue'
 
-import { canDictate, chooseDictationEngine, type DictationEngine } from './engine'
-import { whisperLanguage } from './local/protocol'
-import { localSpeech } from './local/state'
-import { providerTranscriber, startRecordedDictation } from './recorder'
+import { canDictate, type DictationEngine } from './engine'
+import { prepareDictation, type DictationRunner } from './prepare'
+import { startRecordedDictation } from './recorder'
 import { startSpeechDictation } from './speech'
-import { prepareSystemSpeech, transcribeOnComputer } from './system'
 import type { DictationFailure, DictationSession } from './types'
 
 /** `preparing`: the model on this device is loading, or downloading the first time. */
@@ -44,14 +42,27 @@ export function useDictation(options: DictationOptions) {
     const current = ++generation
     state.value = 'starting'
     const lang = options.lang()
-    const chosen = await chooseDictationEngine(lang)
+    let runner: DictationRunner | null
+    try {
+      runner = await prepareDictation(lang, (kind) => {
+        if (current !== generation) return
+        engine.value = kind
+        state.value = 'preparing'
+      })
+    } catch {
+      if (current !== generation) return
+      finish()
+      options.onError('model')
+      return
+    }
     if (current !== generation) return
-    if (!chosen) {
+    if (!runner) {
       finish()
       options.onError('unavailable')
       return
     }
-    engine.value = chosen.kind
+    state.value = 'starting'
+    engine.value = runner.engine
     const callbacks = {
       onText: (text: string) => {
         if (current === generation) options.onText(text)
@@ -70,67 +81,10 @@ export function useDictation(options: DictationOptions) {
     const transcribing = () => {
       if (current === generation) state.value = 'transcribing'
     }
-    if (chosen.kind === 'system') {
-      if (!chosen.installed) {
-        state.value = 'preparing'
-        try {
-          await prepareSystemSpeech(lang)
-        } catch {
-          if (current !== generation) return
-          finish()
-          options.onError('model')
-          return
-        }
-        if (current !== generation) return
-        state.value = 'starting'
-      }
-      session = await startRecordedDictation(
-        (audio) => transcribeOnComputer('system', audio, lang),
-        callbacks,
-        transcribing
-      )
-    } else if (chosen.kind === 'installed') {
-      session = await startRecordedDictation(
-        (audio) => transcribeOnComputer('installed', audio, lang),
-        callbacks,
-        transcribing
-      )
-    } else if (chosen.kind === 'local') {
-      if (localSpeech.status !== 'ready') {
-        state.value = 'preparing'
-        try {
-          await (await import('./local/model')).prepareLocalSpeech()
-        } catch {
-          if (current !== generation) return
-          finish()
-          options.onError('model')
-          return
-        }
-        if (current !== generation) return
-        state.value = 'starting'
-      }
-      const language = whisperLanguage(lang)
-      // The model's runtime loads only for dictation, not with the chat.
-      const { transcribeLocally } = await import('./local/model')
-      session = await startRecordedDictation(
-        (audio) => transcribeLocally(audio, language),
-        callbacks,
-        transcribing
-      )
-    } else if (chosen.kind === 'provider') {
-      session = await startRecordedDictation(
-        providerTranscriber(chosen.connection, lang),
-        callbacks,
-        transcribing
-      )
-    } else {
-      session = startSpeechDictation(
-        chosen.recognizer,
-        lang,
-        chosen.kind === 'on-device',
-        callbacks
-      )
-    }
+    session =
+      runner.kind === 'recorded'
+        ? await startRecordedDictation(runner.transcribe, callbacks, transcribing)
+        : startSpeechDictation(runner.recognizer, lang, runner.onDevice, callbacks)
     // A failure while starting, such as a refused microphone, already ended the session.
     if (current === generation && isStarting()) state.value = 'listening'
   }

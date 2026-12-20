@@ -314,6 +314,7 @@ export const APP_MENU_SCHEMA = [
       { id: 'about-kalka', label: 'About Kalka', target: 'browser' },
       { type: 'separator' },
       { id: 'toggle-ui', label: 'Toggle UI', shortcut: 'MOD+\\' },
+      { id: 'toggle-islands', label: 'Full-Screen Canvas', shortcut: 'MOD+SHIFT+\\' },
       { id: 'reset-panel-widths', label: 'Reset Panel Widths' },
       { id: 'toggle-preview', label: 'Preview', shortcut: 'MOD+ALT+↩' },
       { id: 'preview-window', label: 'Preview in New Window' },

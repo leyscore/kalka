@@ -8,7 +8,7 @@ import {
 } from 'reka-ui'
 import { onDeactivated, ref, watch } from 'vue'
 
-import { useRetainedPopup } from '@kalka/vue'
+import { normalizeDecimalComma, useRetainedPopup } from '@kalka/vue'
 
 import { useInputUI } from '@/components/ui/input/input'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
@@ -44,7 +44,7 @@ const menuCls = useMenuUI({ content: 'min-w-[7rem]' })
 const itemCls = menuItem({ justify: 'between' })
 
 function commit() {
-  const parsed = Number.parseFloat(text.value.replace(/[^0-9.]/g, ''))
+  const parsed = Number.parseFloat(normalizeDecimalComma(text.value).replace(/[^0-9.]/g, ''))
   if (portalActive.value && Number.isFinite(parsed) && parsed > 0) modelValue.value = clamp(parsed)
   // Reformat from the resulting value: normalizes "9" -> "9x", reverts invalid
   // input, and reflects clamping (e.g. "9999999" -> "1024x").

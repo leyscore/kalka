@@ -3,7 +3,7 @@ const toolbarTheme = {
     button:
       'relative flex size-9 cursor-pointer items-center justify-center border-none bg-transparent text-label transition-[background-color,color,box-shadow,scale] duration-150 outline-none focus-visible:ring-1 focus-visible:ring-panel-focus active:scale-[0.94] motion-reduce:active:scale-100',
     icon: 'size-4',
-    flyoutGroup: 'flex items-center',
+    flyoutGroup: 'flex items-center group-data-[orientation=vertical]/toolbar:flex-col',
     flyoutTrigger:
       'flex h-9 w-3.5 cursor-pointer items-center justify-center border-none bg-transparent text-faint transition-colors outline-none data-[state=open]:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
     flyoutTriggerIcon: 'size-2.5',
@@ -35,7 +35,8 @@ const toolbarTheme = {
       },
       false: {
         button: 'rounded-lg',
-        flyoutTrigger: 'rounded-md hover:text-surface'
+        flyoutTrigger:
+          'rounded-md hover:text-surface group-data-[orientation=vertical]/toolbar:h-3.5 group-data-[orientation=vertical]/toolbar:w-9'
       }
     },
     disabled: {

@@ -184,6 +184,15 @@ const questionSchema = v.strictObject({
       )
     )
   ),
+  recommended: v.optional(
+    v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.description(
+        'The option you would pick if the person has no preference, copied exactly from options. Kalka shows it first and marks it as recommended, so the person can agree in one click. Recommend one whenever an option fits the request better than the others.'
+      )
+    )
+  ),
   multiple: v.optional(
     v.pipe(v.boolean(), v.description('Let the person pick several options, such as sections.'))
   ),
@@ -246,7 +255,7 @@ function answersWithPictures(answers: AgentAnswer[]) {
 export const askUser = defineTool({
   name: 'ask_user',
   description:
-    'Ask the person what you need to know before designing: the product and its name, who it is for, what the page must do, its sections, colours they like or must avoid, references. The questions appear in Kalka one at a time, with your suggested answers as buttons and a field to type their own, and the call returns their answers. A question can also show pictures, such as references from find_references, which the person picks from or answers with a picture of their own; you then see the pictures they picked or sent. Ask only what the conversation and the document do not already tell you, and offer real choices, not placeholders.',
+    'Ask the person what you need to know before designing: the product and its name, who it is for, what the page must do, its sections, colours they like or must avoid, references. The questions appear in Kalka one at a time, with your suggested answers as buttons and a field to type their own, and the call returns their answers. Mark the option you would choose as recommended, so the person can agree in one click. A question can also show pictures, such as references from find_references, which the person picks from or answers with a picture of their own; you then see the pictures they picked or sent. Ask only what the conversation and the document do not already tell you, and offer real choices, not placeholders.',
   requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'none' },
   input: v.strictObject({

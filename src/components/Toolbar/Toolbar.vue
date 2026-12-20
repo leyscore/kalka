@@ -17,6 +17,8 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { toolIcons } from '@/app/editor/icons'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useActionToast } from '@/app/shell/toast/action'
+import { setToolbarEdge, toolbarEdge } from '@/app/shell/workspace/layout'
+import BriefToolButton from '@/components/brief/BriefToolButton.vue'
 import CommentToolButton from '@/components/comments/CommentToolButton.vue'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
 import CompareToolButton from '@/components/review/CompareToolButton.vue'
@@ -31,7 +33,7 @@ const store = useEditorStore()
 const { isMobile } = useViewportKind()
 const { getCommand } = useEditorCommands()
 const { showActionToast } = useActionToast()
-const { menu, tools: toolTexts } = useI18n()
+const { menu, editor, tools: toolTexts } = useI18n()
 
 const toolLabels = computed<Record<Tool, string>>(() => ({
   SELECT: toolTexts.value.move,
@@ -117,12 +119,16 @@ function onActionTap(item: ToolbarActionItem) {
       :tool-shortcuts="toolShortcuts"
       :ui="toolbarUI"
       :tools-idle="commentsPlacing"
+      :edge="toolbarEdge"
+      :move-label="editor.moveToolbar"
       @set-tool="pickTool(actions.setTool, $event)"
+      @move="setToolbarEdge"
     >
       <template #end>
         <InsertIconButton v-if="!viewOnly" :ui="toolbarUI" />
         <CommentToolButton v-if="mayComment(store)" :ui="toolbarUI" />
         <CompareToolButton :ui="toolbarUI" />
+        <BriefToolButton v-if="!viewOnly && !aiHidden" :ui="toolbarUI" />
         <AskAIButton v-if="!viewOnly && !aiHidden" />
       </template>
     </DesktopToolbar>

@@ -1,11 +1,10 @@
-import { tinykeys } from 'tinykeys'
 import type { KeyBindingMap } from 'tinykeys'
 import { onScopeDispose } from 'vue'
 
 import { editorCommandMetadata, shortcutPlatform } from '@kalka/vue'
 import type { EditorCommandId } from '@kalka/vue'
 
-import { askAboutSelection } from '@/app/ai/chat/ask-selection'
+import { promptAtSelection } from '@/app/ai/chat/prompt-bar'
 import { annotateSelection } from '@/app/comments/annotations'
 import {
   leaveComments,
@@ -29,6 +28,7 @@ import { openSettings } from '@/app/settings/open'
 import { setSnappingPreference } from '@/app/settings/preferences/apply'
 import { isButtonActivation, isCanvasKey, isEditing } from '@/app/shell/keyboard/focus'
 import { markShortcutUsed, toggleShortcutsHelp } from '@/app/shell/keyboard/help'
+import { layoutKeys } from '@/app/shell/keyboard/layout'
 import { bindSpaceHandTool } from '@/app/shell/keyboard/space-tool'
 import { textShortcutDefinitions } from '@/app/shell/keyboard/text-shortcuts'
 import type {
@@ -38,6 +38,7 @@ import type {
 import { joinOrToggleAI, vectorShortcutDefinitions } from '@/app/shell/keyboard/vector-shortcuts'
 import { showAdjacentPage } from '@/app/shell/menu/editor-actions'
 import { appMenuTinykeysShortcut } from '@/app/shell/menu/shortcut'
+import { toggleIslands } from '@/app/shell/workspace/islands'
 import { reopenClosedTab } from '@/app/tabs/reopen'
 
 type ShortcutAction = (options: KeyboardShortcutRunOptions) => void
@@ -252,7 +253,7 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
     {
       id: 'ask-about-selection',
       keys: 'Slash',
-      run: () => askAboutSelection()
+      run: () => promptAtSelection()
     },
     {
       id: 'toggle-comment-mode',
@@ -325,6 +326,13 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
       viewing: true,
       keys: menuKeys('toggle-ui', '$mod+Backslash'),
       run: ({ actions }) => actions.toggleUI(),
+      whileEditingText: true
+    },
+    {
+      id: 'toggle-islands',
+      viewing: true,
+      keys: '$mod+Shift+Backslash',
+      run: ({ store }) => toggleIslands(store),
       whileEditingText: true
     },
     { id: 'toggle-ai', keys: '$mod+KeyJ', run: joinOrToggleAI },
@@ -565,7 +573,7 @@ export function registerKeyboardShortcuts(options: KeyboardShortcutOptions) {
     })
   }
 
-  const unsubscribeEditor = tinykeys(
+  const unsubscribeEditor = layoutKeys(
     window,
     Object.fromEntries(
       Object.entries(bindings).map(([keys, handler]) => [
@@ -581,7 +589,7 @@ export function registerKeyboardShortcuts(options: KeyboardShortcutOptions) {
     { capture: true }
   )
 
-  const unsubscribeGlobal = tinykeys(window, globalBindings, { capture: true })
+  const unsubscribeGlobal = layoutKeys(window, globalBindings, { capture: true })
 
   onScopeDispose(() => {
     unsubscribeEditor()

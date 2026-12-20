@@ -12,6 +12,7 @@ import {
   referenceFrames
 } from '@/app/review/compare/state'
 import { toast } from '@/app/shell/ui'
+import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import type { ToolbarUI } from '@/components/Toolbar/types'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -19,6 +20,7 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 /** Compare in the toolbar: the selected frame against the project's reference or its neighbour. */
 const { ui } = defineProps<{ ui?: ToolbarUI }>()
 const store = useEditorStore()
+const popoverSide = useToolbarPopoverSide()
 const texts = useReviewMessages()
 const active = computed(() => compareStateOf(store).value !== null)
 const label = computed(() => {
@@ -40,7 +42,7 @@ function toggle() {
 </script>
 
 <template>
-  <Tip :label="texts.compareHint">
+  <Tip :side="popoverSide" :label="texts.compareHint">
     <ToolButton
       data-slot="compare-tool"
       data-test-id="toolbar-compare"
