@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- When an agent finishes, each screen it wrote carries a tag in its color, such as "Fern finished", until you select the screen or click the tag. Beside the agent button, a pill shows what waits on you (questions to answer and finished screens to review) and opens on a list that goes to each one.
+- Agents can recommend one of the answers they offer when they ask you something: it comes first, marked Recommended, so agreeing takes one click. `ask_user` takes a `recommended` option.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes

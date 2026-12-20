@@ -14,6 +14,7 @@ import { useTabsHost } from '@/app/tabs/placement'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
 import FolderFileBar from '@/components/folder/FolderFileBar.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import AgentInbox from '@/components/presence/AgentInbox.vue'
 import AppMenu from '@/components/shell/AppMenu.vue'
 import TabBar from '@/components/TabBar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -69,6 +70,7 @@ const { toggleAgent } = useLeftPanel()
       <BreakpointSwitcher v-else-if="BREAKPOINTS_UI" />
     </div>
     <div :class="styles.end()">
+      <AgentInbox v-if="!aiHidden" />
       <IconButton
         v-if="!aiHidden"
         :label="panels.ai"

@@ -42,6 +42,17 @@ watch(
 const questions = computed(() => currentQuestions.value?.questions ?? [])
 const question = computed(() => questions.value[step.value] ?? null)
 const isLast = computed(() => step.value === questions.value.length - 1)
+/** The option the agent would pick, when it is one of the options it offers. */
+const recommended = computed(() => {
+  const option = question.value?.recommended
+  return option && question.value?.options?.includes(option) ? option : null
+})
+/** The recommended option comes first, so agreeing with the agent is the first click. */
+const options = computed(() => {
+  const all = question.value?.options ?? []
+  const first = recommended.value
+  return first ? [first, ...all.filter((option) => option !== first)] : all
+})
 const heading = computed(() => {
   const agent = currentQuestions.value?.agent
   return agent ? ai.value.questionsFrom({ agent }) : ai.value.questionsFromAgent
@@ -179,14 +190,16 @@ async function next(): Promise<void> {
       />
     </div>
     <p :class="ui.question()">{{ question.question }}</p>
-    <div v-if="question.options?.length" :class="ui.chips()" role="group">
+    <div v-if="options.length" :class="ui.chips()" role="group">
       <button
-        v-for="option in question.options"
+        v-for="option in options"
         :key="option"
         type="button"
         :class="ui.chip()"
         :aria-pressed="isPicked(option)"
         :data-state="isPicked(option) ? 'on' : 'off'"
+        :data-recommended="option === recommended || undefined"
+        :aria-description="option === recommended ? ai.questionRecommended : undefined"
         data-test-id="agent-question-option"
         @click="pick(option)"
       >
@@ -195,7 +208,10 @@ async function next(): Promise<void> {
           :class="ui.chipCheck()"
           aria-hidden="true"
         />
-        {{ option }}
+        <span :class="ui.chipLabel()">{{ option }}</span>
+        <span v-if="option === recommended" :class="ui.chipTag()" aria-hidden="true">
+          {{ ai.questionRecommended }}
+        </span>
       </button>
     </div>
     <template v-if="question.images?.length">
