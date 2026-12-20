@@ -712,13 +712,13 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** The document a client link opens, while the link is on and the document out of the trash. */
-  clientLinkDocument(token: string): { documentId: string; name: string } | null {
-    const row = this.one<{ id: string; name: string }>(
-      `SELECT documents.id, documents.name FROM client_links JOIN documents ON documents.id = client_links.document_id
+  clientLinkDocument(token: string): { documentId: string; name: string; updatedAt: number } | null {
+    const row = this.one<{ id: string; name: string; updated_at: number }>(
+      `SELECT documents.id, documents.name, client_links.updated_at FROM client_links JOIN documents ON documents.id = client_links.document_id
        WHERE client_links.token = ? AND documents.deleted_at IS NULL`,
       token
     )
-    return row ? { documentId: row.id, name: row.name } : null
+    return row ? { documentId: row.id, name: row.name, updatedAt: row.updated_at } : null
   }
 
   /** Moves a document to the trash; its content stays, so it can be restored for a while. */

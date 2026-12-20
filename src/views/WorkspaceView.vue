@@ -67,6 +67,7 @@ import { teamPageFromPath } from '@/app/team/route'
 import AboutDialog from '@/components/about/AboutDialog.vue'
 import DataFillDialog from '@/components/canvas/DataFillDialog.vue'
 import CommandPalette from '@/components/commands/CommandPalette.vue'
+import FrameAutomationsDialog from '@/components/handoff/FrameAutomationsDialog.vue'
 import HomeWorkspace from '@/components/home/HomeWorkspace.vue'
 import KeyboardShortcutsDialog from '@/components/keyboard-shortcuts/KeyboardShortcutsDialog.vue'
 import RenameSelectionDialog from '@/components/selection/RenameSelectionDialog.vue'
@@ -441,6 +442,7 @@ onUnmounted(() => {
     <SimplifyVectorDialog />
     <TextLinkDialog />
     <DataFillDialog />
+    <FrameAutomationsDialog />
     <CommandPalette />
     <KeyboardShortcutsDialog />
     <AboutDialog v-if="!IS_TAURI" />

@@ -29,6 +29,7 @@ import {
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { toast } from '@/app/shell/ui'
 import type { Tab } from '@/app/tabs'
+import BriefRecorder from '@/components/brief/BriefRecorder.vue'
 import CanvasSplitRoot from '@/components/canvas/CanvasSplitRoot.vue'
 import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
 import { useRoomActions } from '@/components/collab-room/useRoomActions'
@@ -205,6 +206,7 @@ const desktopLayout = computed(
               <!-- A file of the folder takes the canvas's place, tools included, until it is closed. -->
               <FolderFileView />
               <Toolbar v-if="!openFolderFile" />
+              <BriefRecorder v-if="!openFolderFile" />
               <!-- Every notification arrives at the top centre of the canvas, where nothing else sits,
                    in one column over the font notices; once read it waits in the top bar's bell. -->
               <div

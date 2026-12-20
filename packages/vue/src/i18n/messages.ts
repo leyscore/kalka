@@ -1,5 +1,6 @@
 import { aiMessageDefaults, aiMessages } from '#vue/i18n/messages/ai'
 import { automationMessageDefaults, automationMessages } from '#vue/i18n/messages/automation'
+import { briefMessageDefaults, briefMessages } from '#vue/i18n/messages/brief'
 import { codeMessageDefaults, codeMessages } from '#vue/i18n/messages/code'
 import {
   collaborationMessageDefaults,
@@ -43,6 +44,7 @@ import { welcomeMessageDefaults, welcomeMessages } from '#vue/i18n/messages/welc
 export {
   aiMessages,
   automationMessages,
+  briefMessages,
   codeMessages,
   collaborationMessages,
   commandMessages,
@@ -81,6 +83,7 @@ export {
 export const messageDefaults = {
   ai: aiMessageDefaults,
   automation: automationMessageDefaults,
+  brief: briefMessageDefaults,
   code: codeMessageDefaults,
   collaboration: collaborationMessageDefaults,
   commands: commandMessageDefaults,

@@ -16,6 +16,10 @@ de:automation.serverType
 de:automation.status
 de:automation.transportHTTP
 de:automation.version
+de:brief.momentLabel
+de:brief.sizeLeaderboard
+de:brief.sizeSkyscraper
+de:brief.sizeStory
 de:code.editorDesignLabel
 de:code.sourceDesignJSX
 de:code.sourceHTMLCSS
@@ -157,6 +161,7 @@ es:ai.turnTokens
 es:automation.authenticationBearer
 es:automation.remoteActivityEntry
 es:automation.statusError
+es:brief.recordBrief
 es:code.editorDesignLabel
 es:code.sourceDesignJSX
 es:code.sourceHTMLCSS
@@ -249,6 +254,9 @@ fr:ai.turnTokens
 fr:automation.port
 fr:automation.remoteActivityEntry
 fr:automation.version
+fr:brief.momentLabel
+fr:brief.recordBrief
+fr:brief.sizeStory
 fr:code.editorDesignLabel
 fr:code.sourceDesignJSX
 fr:code.sourceHTMLCSS
@@ -420,6 +428,8 @@ it:ai.turnDurationSeconds
 it:automation.authenticationBearer
 it:automation.remoteActivityEntry
 it:automation.serverType
+it:brief.recordBrief
+it:brief.sizeLeaderboard
 it:code.editorDesignLabel
 it:code.sourceDesignJSX
 it:code.sourceHTMLCSS
@@ -556,6 +566,8 @@ pl:ai.turnDurationSeconds
 pl:automation.authenticationBearer
 pl:automation.port
 pl:automation.remoteActivityEntry
+pl:brief.momentLabel
+pl:brief.recordBrief
 pl:code.editorDesignLabel
 pl:code.sourceDesignJSX
 pl:code.sourceHTMLCSS

@@ -1,51 +1,25 @@
 import { useClipboard } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
-import { presentationStart } from '@kalka/core/editor'
-import { renderNodesToHTML } from '@kalka/core/io'
-import type { SceneGraph } from '@kalka/scene-graph'
-
 import { withServerSession } from '@/app/collab/server/account'
 import { ServerRequestError } from '@/app/collab/server/api'
 import {
   CLIENT_LINK_OFF,
   clientLinkAPI,
-  MAX_CLIENT_PROTOTYPE_BYTES,
   type ClientLinkStatus
 } from '@/app/collab/server/client-link'
 import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { buildClientPrototype } from './prototype'
+import {
+  clientLinkEmbedCode,
+  clientLinkEmbedURL,
+  isClientLinkLive,
+  setClientLinkLive
+} from './live'
+import { sendClientPrototype, type ClientLinkProblem } from './send'
 
 const commentRevisionOf = rootFieldRevision('comments')
-
-/** Why sending the prototype failed, for the panel to say in words. */
-export type ClientLinkProblem = 'empty' | 'too-large' | 'failed' | null
-
-/** One screen as a standalone page, its images and the fonts it uses inline, its layers marked. */
-async function renderScreen(graph: SceneGraph, screenId: string): Promise<string> {
-  const { html } = await renderNodesToHTML(graph, [screenId], {
-    html: 'standalone',
-    assets: 'inline',
-    fonts: 'used',
-    sourceIds: true
-  })
-  return html
-}
-
-/** The page shown, as the prototype a client link serves, as JSON; null for a page with no screen. */
-export async function clientPrototypeJSON(store: EditorStore): Promise<string | null> {
-  const pageId = store.state.currentPageId
-  const prototype = await buildClientPrototype({
-    graph: store.graph,
-    pageId,
-    name: store.state.documentName,
-    start: presentationStart(store.graph, pageId, []),
-    render: renderScreen
-  })
-  return prototype ? JSON.stringify(prototype) : null
-}
 
 /**
  * The client link of the server file a tab shows, for the Share panel: whether it is on, its
@@ -99,25 +73,13 @@ export function useClientLink(
     busy.value = 'publish'
     problem.value = null
     try {
-      const json = await clientPrototypeJSON(current)
-      if (!json) {
-        problem.value = 'empty'
+      const sent = await sendClientPrototype(id, current)
+      if (!sent.ok) {
+        problem.value = sent.problem
         return null
       }
-      if (new Blob([json]).size > MAX_CLIENT_PROTOTYPE_BYTES) {
-        problem.value = 'too-large'
-        return null
-      }
-      const next = await withServerSession((url, token) =>
-        clientLinkAPI.publish(url, token, id, json)
-      )
-      if (documentId.value === id) status.value = next
-      return next.url
-    } catch (error) {
-      console.error('[Kalka server] Could not share the prototype', error)
-      problem.value =
-        error instanceof ServerRequestError && error.status === 413 ? 'too-large' : 'failed'
-      return null
+      if (documentId.value === id) status.value = sent.status
+      return sent.status.url
     } finally {
       busy.value = null
     }
@@ -126,6 +88,7 @@ export function useClientLink(
   async function close(): Promise<void> {
     const id = documentId.value
     if (!id || busy.value) return
+    setClientLinkLive(id, false)
     busy.value = 'close'
     problem.value = null
     try {
@@ -151,6 +114,31 @@ export function useClientLink(
     if (status.value.url) void copy(status.value.url)
   }
 
+  const embed = useClipboard({ copiedDuring: 2000 })
+  const embedCopied = ref<'code' | 'link' | null>(null)
+  watch(embed.copied, (on) => {
+    if (!on) embedCopied.value = null
+  })
+  /** Copies what a site pastes to show the link, which follows the file: its code, or its address. */
+  function copyEmbed(kind: 'code' | 'link'): void {
+    const url = status.value.url
+    if (!url) return
+    embedCopied.value = kind
+    void embed.copy(kind === 'code' ? clientLinkEmbedCode(url) : clientLinkEmbedURL(url))
+  }
+
+  /** Whether the link follows the file by itself while it is open. */
+  const live = computed({
+    get: () => status.value.enabled && isClientLinkLive(documentId.value),
+    set: (on: boolean) => {
+      const id = documentId.value
+      if (!id) return
+      setClientLinkLive(id, on)
+      // Turned on: what changed since the last update goes out now.
+      if (on) void publish()
+    }
+  })
+
   return {
     status,
     enabled: computed(() => status.value.enabled),
@@ -159,6 +147,10 @@ export function useClientLink(
     copied,
     publish,
     setEnabled,
-    copyLink
+    copyLink,
+    live,
+    copyEmbedCode: () => copyEmbed('code'),
+    copyEmbedLink: () => copyEmbed('link'),
+    embedCopied
   }
 }

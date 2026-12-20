@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Brief: record a walkthrough from the toolbar. Talk while you click layers; each thing you say is kept with the layers shown at that moment, you fix the transcript in a review card, and the agent gets the brief moment by moment.
+- Automations when a frame is marked ready: ad sizes, translations, a brand check or your own instruction. Set them up from the frame's right-click menu or the Code panel; the agent makes them as drafts beside the frame and never touches the frame itself.
+- Client links can follow the file: turn on "Follow the file" and every change is sent to the link, and the open page updates by itself. Copy an embed code or embed link to put the prototype in Notion, a site or a doc.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes
