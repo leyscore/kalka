@@ -155,6 +155,8 @@ ja:automation.transportHTTP
 ja:automation.webmcpDescription
 ja:automation.webmcpSetup
 ja:automation.webmcpUnsupported
+ja:brief.failedDenied
+ja:brief.failedUnavailable
 ja:code.copyJSXReference
 ja:code.editorHTMLCSSLabel
 ja:code.noSelectionDesignJSX
@@ -165,6 +167,7 @@ ja:collaboration.aiCreditsFree
 ja:collaboration.aiCreditsHint
 ja:collaboration.billingElsewhere
 ja:collaboration.buyAICredits
+ja:collaboration.clientLinkEmbedHint
 ja:collaboration.clientLinkNeedsAccount
 ja:collaboration.featureAICredits
 ja:collaboration.featureEverythingPro
@@ -547,6 +550,8 @@ zh-cn:automation.transportHTTP
 zh-cn:automation.webmcpDescription
 zh-cn:automation.webmcpSetup
 zh-cn:automation.webmcpUnsupported
+zh-cn:brief.failedDenied
+zh-cn:brief.failedUnavailable
 zh-cn:code.copyJSXReference
 zh-cn:code.editorHTMLCSSLabel
 zh-cn:code.noSelectionDesignJSX
@@ -557,6 +562,7 @@ zh-cn:collaboration.aiCreditsFree
 zh-cn:collaboration.aiCreditsHint
 zh-cn:collaboration.billingElsewhere
 zh-cn:collaboration.buyAICredits
+zh-cn:collaboration.clientLinkEmbedHint
 zh-cn:collaboration.clientLinkNeedsAccount
 zh-cn:collaboration.featureAICredits
 zh-cn:collaboration.featureEverythingPro

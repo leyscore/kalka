@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import { formatShortcut, useI18n } from '@kalka/vue'
 
@@ -10,10 +10,12 @@ import { aiHidden } from '@/app/settings/preferences/store'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { useDocumentNameRename } from '@/app/shell/menu/document-name'
 import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
+import { propertiesPinned, setPropertiesPinned } from '@/app/shell/workspace/layout'
 import { useTabsHost } from '@/app/tabs/placement'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
 import FolderFileBar from '@/components/folder/FolderFileBar.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import AgentInbox from '@/components/presence/AgentInbox.vue'
 import AppMenu from '@/components/shell/AppMenu.vue'
 import TabBar from '@/components/TabBar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -21,15 +23,18 @@ import { BREAKPOINTS_UI, IS_TAURI } from '@/constants'
 import { editorTopBar } from '@/theme/editor-top-bar'
 
 import BreakpointSwitcher from './BreakpointSwitcher.vue'
+import WorkspaceLayoutMenu from './WorkspaceLayoutMenu.vue'
 import ZoomDropdown from './ZoomDropdown.vue'
 
+/** Over the full-screen canvas the bar breaks into islands, and offers to keep the properties open. */
+const { islands = false } = defineProps<{ islands?: boolean }>()
 const store = useEditorStore()
 const { editor, menu, panels } = useI18n()
 const { activeTab, isConfigured } = useAIChat()
 // The tabs live here, so the editor has a single bar. In the desktop app that bar is also the
 // window's title bar: it moves the window and keeps clear of the window controls.
 useTabsHost()
-const styles = editorTopBar({ titleBar: IS_TAURI })
+const styles = computed(() => editorTopBar({ titleBar: IS_TAURI, islands }))
 
 const { rename, editingName, startRename, commitRename } = useDocumentNameRename(store)
 const nameInput = useTemplateRef<HTMLInputElement>('nameInput')
@@ -69,6 +74,7 @@ const { toggleAgent } = useLeftPanel()
       <BreakpointSwitcher v-else-if="BREAKPOINTS_UI" />
     </div>
     <div :class="styles.end()">
+      <AgentInbox v-if="!aiHidden" />
       <IconButton
         v-if="!aiHidden"
         :label="panels.ai"
@@ -98,6 +104,7 @@ const { toggleAgent } = useLeftPanel()
       >
         <icon-hugeicons-panel-left class="size-[15px]" />
       </IconButton>
+      <WorkspaceLayoutMenu :button-class="styles.action()" />
       <IconButton
         v-if="!openFolderFile"
         :label="
@@ -111,6 +118,17 @@ const { toggleAgent } = useLeftPanel()
         @click="store.startPlay()"
       >
         <icon-hugeicons-play class="size-3.5" />
+      </IconButton>
+      <IconButton
+        v-if="islands"
+        :label="editor.keepPropertiesOpen"
+        side="bottom"
+        data-test-id="islands-keep-properties"
+        :active="propertiesPinned"
+        :class="styles.action()"
+        @click="setPropertiesPinned(!propertiesPinned)"
+      >
+        <icon-hugeicons-pin class="size-3.5" />
       </IconButton>
       <NotificationBell :button-class="styles.action()" />
       <!-- Sized by its content: on its own the panel stretches to push Share to the far edge. -->

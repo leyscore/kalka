@@ -6,6 +6,7 @@ import { enterpriseHost, serverUrl } from './enterprise'
 import { challengeOf, hashPassword, hashToken, randomId, randomToken, sameSecret, verifyPassword } from './crypto'
 import { withStoredSettings, type DocumentInfo, type Env, type LinkRole, type Role, type TrashedDocument, type User } from './env'
 import { CLIENT_LINK_SCHEMA } from './client-link'
+import { GIT_LINK_SCHEMA, gitAccess, toGitLink, type GitAccess, type GitLink, type GitLinkRow } from './git'
 import { roomName } from './names'
 import type { RelayAgent } from './agents/relay'
 import {
@@ -238,6 +239,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(AGENT_SCHEMA)
     this.sql.exec(USAGE_SCHEMA)
     this.sql.exec(CLIENT_LINK_SCHEMA)
+    this.sql.exec(GIT_LINK_SCHEMA)
     // Columns added after the first release; existing servers gain them here.
     for (const column of [
       'ALTER TABLE documents ADD COLUMN live INTEGER NOT NULL DEFAULT 0',
@@ -712,13 +714,13 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** The document a client link opens, while the link is on and the document out of the trash. */
-  clientLinkDocument(token: string): { documentId: string; name: string } | null {
-    const row = this.one<{ id: string; name: string }>(
-      `SELECT documents.id, documents.name FROM client_links JOIN documents ON documents.id = client_links.document_id
+  clientLinkDocument(token: string): { documentId: string; name: string; updatedAt: number } | null {
+    const row = this.one<{ id: string; name: string; updated_at: number }>(
+      `SELECT documents.id, documents.name, client_links.updated_at FROM client_links JOIN documents ON documents.id = client_links.document_id
        WHERE client_links.token = ? AND documents.deleted_at IS NULL`,
       token
     )
-    return row ? { documentId: row.id, name: row.name } : null
+    return row ? { documentId: row.id, name: row.name, updatedAt: row.updated_at } : null
   }
 
   /** Moves a document to the trash; its content stays, so it can be restored for a while. */
@@ -756,8 +758,69 @@ export class Directory extends DurableObject<Env> {
   /** Forgets a document in the trash; the caller erases its room. */
   purgeDocument(id: string): boolean {
     const purged = this.sql.exec('DELETE FROM documents WHERE id = ? AND deleted_at IS NOT NULL', id).rowsWritten > 0
-    if (purged) this.closeClientLink(id)
+    if (purged) {
+      this.closeClientLink(id)
+      this.removeGitLink(id)
+    }
     return purged
+  }
+
+  // ---------- Git: documents linked to a folder of a GitHub repository (git.ts) ----------
+
+  gitLink(documentId: string): GitLink | null {
+    const row = this.one<GitLinkRow>('SELECT * FROM git_links WHERE document_id = ?', documentId)
+    return row ? toGitLink(row) : null
+  }
+
+  /** Links a document to a folder, or moves its link; it syncs from scratch afterwards. */
+  setGitLink(documentId: string, target: { repo: string; branch: string; path: string }, by: string): GitLink | null {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO git_links (document_id, repo, branch, path, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      documentId,
+      target.repo,
+      target.branch,
+      target.path,
+      by,
+      Date.now()
+    )
+    return this.gitLink(documentId)
+  }
+
+  removeGitLink(documentId: string): boolean {
+    return this.sql.exec('DELETE FROM git_links WHERE document_id = ?', documentId).rowsWritten > 0
+  }
+
+  /** The documents linked to a branch, for a push GitHub tells the server about. */
+  gitLinksFor(repo: string, branch: string): GitLink[] {
+    return this.all<GitLinkRow>(
+      `SELECT g.* FROM git_links g JOIN documents d ON d.id = g.document_id
+       WHERE g.repo = ? COLLATE NOCASE AND g.branch = ? AND d.deleted_at IS NULL`,
+      repo,
+      branch
+    ).map(toGitLink)
+  }
+
+  /** What the last sync did: the commit and folder it matched, or why it failed. */
+  recordGitSync(documentId: string, result: { commit?: string | null; fingerprint?: string | null; error: string | null }): void {
+    if (result.error !== null) {
+      this.sql.exec('UPDATE git_links SET error = ? WHERE document_id = ?', result.error.slice(0, 500), documentId)
+      return
+    }
+    this.sql.exec(
+      'UPDATE git_links SET commit_sha = ?, fingerprint = ?, synced_at = ?, error = NULL WHERE document_id = ?',
+      result.commit ?? null,
+      result.fingerprint ?? null,
+      Date.now(),
+      documentId
+    )
+  }
+
+  /** What a room needs to sync on its own, from an alarm: the link, the token and the file's name. */
+  gitContext(documentId: string): { link: GitLink; access: GitAccess | null; name: string } | null {
+    const link = this.gitLink(documentId)
+    const document = this.getDocument(documentId)
+    if (!link || !document) return null
+    return { link, access: gitAccess(withStoredSettings(this.env, this.getSettings())), name: document.name }
   }
 
   /** Documents whose time in the trash is over. */

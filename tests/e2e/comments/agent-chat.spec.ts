@@ -4,7 +4,7 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 /**
- * The document's own agent and the canvas: / asks it about the selection, and a comment that
+ * The document's own agent and the canvas: the context menu asks it about the selection, and a comment that
  * mentions @agent is sent to it, with its answer landing in the thread.
  */
 
@@ -24,19 +24,27 @@ async function selectCard(page: Page): Promise<string> {
   })
 }
 
-test('/ opens the agent with the selection attached and the field ready', async ({
+test('the context menu asks the agent with a field under the selection', async ({
   configuredChat: chat
 }) => {
   await selectCard(chat.page)
-  // From the canvas, not the conversation's own field.
-  await chat.page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  const view = await chat.page.evaluate(() => {
+    const state = window.kalka?.getStore?.()?.state
+    return state ? { panX: state.panX, panY: state.panY, zoom: state.zoom } : null
   })
-  await chat.page.keyboard.press('/')
+  if (!view) throw new Error('No editor')
+  const box = await chat.page.getByTestId('canvas-element').boundingBox()
+  if (!box) throw new Error('No canvas')
+  await chat.page.mouse.click(
+    box.x + 120 * view.zoom + view.panX,
+    box.y + 100 * view.zoom + view.panY,
+    { button: 'right' }
+  )
+  await chat.page.getByTestId('context-ask-agent').click()
 
-  await expect(chat.input).toBeVisible()
-  await expect(chat.input).toBeFocused()
-  await expect(chat.page.locator('[data-slot="chat-context-chip"]')).toBeVisible()
+  const prompt = chat.page.locator('[data-slot="selection-prompt"]')
+  await expect(prompt.locator('[data-slot="prompt-bar-input"]')).toBeFocused()
+  await expect(prompt.locator('[data-slot="selection-prompt-chip"]')).toHaveText('Pricing card')
 })
 
 test('a comment mentioning @agent is sent to it, and its answer lands in the thread', async ({

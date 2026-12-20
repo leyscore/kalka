@@ -481,6 +481,18 @@
   );
 }
 
+/*
+ * Clear of the window controls as a title bar is, without moving the window: islands over the
+ * full-screen canvas leave the canvas between them to the canvas, and each moves the window itself.
+ */
+@utility title-bar-clear {
+  padding-left: max(0.5rem, env(titlebar-area-x, 0px));
+  padding-right: max(
+    0.5rem,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+}
+
 /* What takes clicks inside a title bar: tabs, buttons and menus. */
 @utility no-drag {
   -webkit-app-region: no-drag;

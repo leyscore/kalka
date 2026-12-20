@@ -51,6 +51,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 - Effects policy lives in `src/app/shell/effects/`: without a GPU or with the system's reduced transparency the root takes `data-effects="reduced"`, and `src/app.css` drops backdrop blur and makes glass nearly opaque; new blurred surfaces need no rule of their own, but never animate a blur or put one over moving content (`tests/app/shell/effects/detect.test.ts`).
 - Canvas shortcuts stop while a dialog, menu, or listbox is open. A dialog that edits the document listens for undo and redo on its own content with `useDocumentShortcuts`, so keys in menus it portals never reach it; there is one history, the editor's (`src/app/shell/keyboard/document.ts`, `src/components/variables/VariablesDialog.vue`).
 - The address bar follows the active tab and history entries remember their tab: switching tabs, joining a room or renaming a server document writes the address, and back, forward or a typed address switch to that tab or open it. Only `src/app/shell/address/` writes document routes (`tests/app/shell/address/path.test.ts`, `tests/e2e/collab/rooms.spec.ts`).
+- How the editor sits around the canvas (the toolbar's edge, each side panel docked, floating or hidden, the full-screen canvas in islands) is one stored layout in `src/app/shell/workspace/layout.ts`, read through its schema and changed only through its setters; UI that floats over the canvas marks itself `data-canvas-obstacle` (`tests/app/shell/workspace/layout.test.ts`, `tests/e2e/panels/workspace-layout.spec.ts`).
 - Keep the app manifest in `vite/pwa.ts`; use `BrandMark` for in-app branding; never symlink web assets to desktop icons (`tools/AGENTS.md`, Brand assets).
 
 ## UI
@@ -62,7 +63,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 - Use Reka UI primitives and typed Tailwind Variants themes under `src/theme/**`; merge per-instance `ui` slot overrides, expose `class` for single-root components, and do not add one-off class props. Use `UI` casing in type names. App wrappers around SDK primitives use shared UI helpers rather than scattered raw classes.
 - Tailwind 4 and `tw-animate-css`; no static inline styling or component `<style>` blocks. Dynamic `:style` bindings are allowed for runtime geometry and CSS variables.
 - Bind visual state through semantic `data-*` attributes. Steiger rejects template-time `use*UI()`, visual-state utility branches, and raw SVG app icons.
-- `Tip`, not native `title`; Hugeicons components through Iconify (`icon-hugeicons-*`, `~icons/hugeicons/*`), not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts.
+- `Tip`, not native `title`; Hugeicons components through Iconify (`icon-hugeicons-*`, `~icons/hugeicons/*`), not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts, read through `shortcutCode` or `layoutKeys` so a letter follows the keyboard layout (Ctrl+Z on AZERTY) (`src/app/shell/keyboard/layout.ts`).
 - App dialogs compose the Reka-backed components under `src/components/ui/dialog/` and the typed theme in `src/theme/dialog.ts`. Do not repeat portal, overlay, content, header, or footer infrastructure in feature dialogs.
 - SDK property primitives, binding fields, commands, and i18n: `packages/vue/AGENTS.md`.
 

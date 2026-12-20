@@ -97,11 +97,19 @@ function evaluateArithmetic(source: string): NumberExpressionResult {
   }
 }
 
+/**
+ * The expression with decimal commas read as points: French, German and most European keyboards
+ * type 12,5 for 12.5, and their numeric keypads type a comma.
+ */
+export function normalizeDecimalComma(expression: string): string {
+  return expression.replace(/,(?=\d)/g, '.')
+}
+
 export function evaluateNumberExpression(
   expression: string,
   { current, max = Infinity, mixed = false }: NumberExpressionOptions
 ): NumberExpressionResult {
-  const source = expression.trim()
+  const source = normalizeDecimalComma(expression).trim()
   if (!source) return { ok: false, error: 'empty' }
 
   if (source.endsWith('%')) {

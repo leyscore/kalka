@@ -48,6 +48,7 @@ import {
   type User
 } from './env'
 import { dav, DAV_PREFIX, type DavHooks } from './dav'
+import { gitAccess, parseLinkTarget, validWebhook } from './git'
 import { canSendMail, sendMail, tryMail } from './mail'
 import { FONTS } from './assets/fonts'
 import { clientPage, consolePage } from './page'
@@ -102,6 +103,16 @@ const DocumentRequest = v.object({ name: v.pipe(v.string(), v.maxLength(200)) })
 const DocumentPatchRequest = v.object({
   name: v.optional(v.pipe(v.string(), v.maxLength(200))),
   linkRole: v.optional(v.picklist(LINK_ROLES))
+})
+const GitLinkRequest = v.object({
+  repo: v.pipe(v.string(), v.maxLength(200)),
+  branch: v.optional(v.pipe(v.string(), v.maxLength(200)), ''),
+  path: v.optional(v.pipe(v.string(), v.maxLength(300)), '')
+})
+const GitHubPush = v.object({
+  ref: v.string(),
+  after: v.optional(v.string()),
+  repository: v.object({ full_name: v.string() })
 })
 const MergeRequest = v.object({ force: v.optional(v.boolean()) })
 const BranchUpdateRequest = v.object({ savedAt: v.number() })
@@ -265,11 +276,28 @@ async function clientRoute(env: Env, request: Request, token: string, rest: stri
   const found = CLIENT_TOKEN.test(token) ? await directoryOf(env).clientLinkDocument(token) : null
   if (!found) {
     if (rest === '') return new Response(clientPage(serverName(env), null), { status: 404, headers: CLIENT_PAGE_HEADERS })
+    if (rest === '/embed') {
+      return new Response(clientPage(serverName(env), null, { embed: true }), {
+        status: 404,
+        headers: CLIENT_EMBED_HEADERS
+      })
+    }
     throw new HttpError(404, 'This link is off or no longer exists.')
   }
   const room = roomOf(env, found.documentId)
   if (rest === '' && method === 'GET') {
     return new Response(clientPage(serverName(env), found.name), { headers: CLIENT_PAGE_HEADERS })
+  }
+  if (rest === '/embed' && method === 'GET') {
+    return new Response(clientPage(serverName(env), found.name, { embed: true }), {
+      headers: CLIENT_EMBED_HEADERS
+    })
+  }
+  // When the prototype was last sent: an open page asks now and then, and redraws when it moved.
+  if (rest === '/version' && method === 'GET') {
+    return new Response(JSON.stringify({ updatedAt: found.updatedAt }), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS_HEADERS }
+    })
   }
   if (rest === '/prototype' && method === 'GET') {
     const data = await room.clientPrototype()
@@ -305,6 +333,27 @@ const CLIENT_PAGE_HEADERS = {
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex'
+}
+
+/** Whether the server can reach GitHub, the document's link and the webhook's address. */
+async function gitStatus(env: Env, request: Request, documentId: string) {
+  return {
+    configured: gitAccess(env) !== null,
+    webhook: setting(env, 'KALKA_GITHUB_WEBHOOK_SECRET') ? `${publicUrl(env, request)}/api/git/webhook` : null,
+    link: await directoryOf(env).gitLink(documentId)
+  }
+}
+
+/**
+ * The same page drawn to be embedded: any site may frame it, as Notion's embed block, a docs
+ * page or a site does. It holds no comment form, so a framing page cannot trick a click into one.
+ */
+const CLIENT_EMBED_HEADERS = {
+  ...CLIENT_PAGE_HEADERS,
+  'Content-Security-Policy': CLIENT_PAGE_HEADERS['Content-Security-Policy'].replace(
+    "frame-ancestors 'none'",
+    'frame-ancestors *'
+  )
 }
 
 async function documentRoute(
@@ -427,7 +476,49 @@ async function documentRoute(
     const data = await request.arrayBuffer()
     if (data.byteLength > MAX_FILE_BYTES) throw new HttpError(413, 'This file is too large.')
     await roomOf(env, documentId).putFile(data, documentId, directoryName(tenantOf(env)), false, versionPolicy(env))
+    // Linked to a folder on GitHub: the room commits it there once saves quiet down.
+    if (await directory.gitLink(documentId)) await roomOf(env, documentId).scheduleGitSync('push', documentId, directoryName(tenantOf(env)))
     return json({ saved: true })
+  }
+  // GitHub: the document's Kalka folder, committed to a repository's branch after Kalka saves
+  // and taken back when someone pushes to it (git.ts).
+  if (rest === '/git' && method === 'GET') {
+    await requireUser(env, request)
+    if (!(await directory.getDocument(documentId))) throw new HttpError(404, 'No such document.')
+    return json(await gitStatus(env, request, documentId))
+  }
+  if (rest === '/git' && method === 'PUT') {
+    const { user, document } = await requireDocumentEditor()
+    if (!canChooseLinkRole(user, document)) {
+      throw new HttpError(403, 'Only the person who made this file, or an administrator, can link it to GitHub.')
+    }
+    if (!gitAccess(env)) throw new HttpError(409, 'An administrator must set a GitHub token in the server settings first.')
+    const target = parseLinkTarget(await body(request, GitLinkRequest))
+    if (typeof target === 'string') throw new HttpError(400, target)
+    await directory.setGitLink(documentId, target, user.id)
+    await log(user, 'document.git_linked', { repo: target.repo, branch: target.branch, path: target.path })
+    // A folder already on GitHub wins: the file takes it, its current state kept as a version.
+    // Otherwise the file is committed there.
+    const room = roomOf(env, documentId)
+    const pulled = await room.gitSync('pull', documentId, directoryName(tenantOf(env)))
+    if (pulled.status === 'failed' && document.hasFile) await room.gitSync('push', documentId)
+    return json(await gitStatus(env, request, documentId))
+  }
+  if (rest === '/git' && method === 'DELETE') {
+    const { user, document } = await requireDocumentEditor()
+    if (!canChooseLinkRole(user, document)) {
+      throw new HttpError(403, 'Only the person who made this file, or an administrator, can unlink it from GitHub.')
+    }
+    if (await directory.removeGitLink(documentId)) await log(user, 'document.git_unlinked')
+    return json(await gitStatus(env, request, documentId))
+  }
+  if ((rest === '/git/pull' || rest === '/git/push') && method === 'POST') {
+    const { user } = await requireDocumentEditor()
+    if (!(await directory.gitLink(documentId))) throw new HttpError(404, 'This file is not linked to GitHub.')
+    const kind = rest === '/git/pull' ? 'pull' : 'push'
+    const result = await roomOf(env, documentId).gitSync(kind, documentId, directoryName(tenantOf(env)))
+    if (result.status === 'pushed' || result.status === 'pulled') await log(user, `document.git_${result.status}`, { commit: result.commit })
+    return json({ ...result, ...(await gitStatus(env, request, documentId)) })
   }
   // Branches: a copy of the file to change apart, merged back into it later.
   if (rest === '/branches' && method === 'GET') {
@@ -873,6 +964,30 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
     return json({ deleted: true })
   }
 
+  // GitHub tells the server a branch changed: each file linked to it takes the new folder.
+  if (path === '/api/git/webhook' && method === 'POST') {
+    const secret = setting(env, 'KALKA_GITHUB_WEBHOOK_SECRET')
+    if (!secret) throw new HttpError(404, 'Set a GitHub webhook secret in the server settings first.')
+    const data = await request.arrayBuffer()
+    if (!(await validWebhook(secret, data, request.headers.get('X-Hub-Signature-256')))) {
+      throw new HttpError(401, 'The signature does not match the webhook secret.')
+    }
+    const event = request.headers.get('X-GitHub-Event')
+    if (event === 'ping') return json({ ok: true })
+    if (event !== 'push') return json({ ignored: event })
+    const parsed = v.safeParse(v.pipe(v.string(), v.parseJson(), GitHubPush), new TextDecoder().decode(data))
+    if (!parsed.success || !parsed.output.ref.startsWith('refs/heads/')) return json({ ignored: 'push' })
+    const push = parsed.output
+    const branch = push.ref.slice('refs/heads/'.length)
+    const links = (await directory.gitLinksFor(push.repository.full_name, branch))
+      // The server's own commits come back too: those it already matches are skipped.
+      .filter((link) => link.commit !== push.after)
+    for (const link of links) {
+      await roomOf(env, link.documentId).scheduleGitSync('pull', link.documentId, directoryName(tenantOf(env)))
+    }
+    return json({ scheduled: links.length }, 202)
+  }
+
   if (path === '/api/documents' && method === 'GET') {
     await requireUser(env, request)
     return json(await directory.listDocuments())
@@ -884,7 +999,7 @@ async function api(env: Env, request: Request, path: string): Promise<Response> 
     await log(user, 'document.created', document.id, { name: document.name })
     return json(document, 201)
   }
-  const documentMatch = /^\/api\/documents\/([^/]+)(\/[a-z]+(?:\/[A-Za-z0-9]+\/[a-z]+)?)?$/.exec(path)
+  const documentMatch = /^\/api\/documents\/([^/]+)(\/[a-z]+(?:\/[A-Za-z0-9]+(?:\/[a-z]+)?)?)?$/.exec(path)
   if (documentMatch?.[1]) {
     return documentRoute(env, request, documentMatch[1], documentMatch[2] ?? '')
   }
@@ -947,7 +1062,7 @@ export default {
       }
       const agents = await agentRoute(env, request, path)
       if (agents) return agents
-      const clientMatch = /^\/p\/([^/]+)(\/prototype|\/comments)?$/.exec(path)
+      const clientMatch = /^\/p\/([^/]+)(\/prototype|\/comments|\/embed|\/version)?$/.exec(path)
       if (clientMatch?.[1]) return await clientRoute(env, request, clientMatch[1], clientMatch[2] ?? '')
       if (path.startsWith('/api/')) return await api(env, request, path)
       const roomMatch = /^\/rooms\/([^/]+)$/.exec(path)

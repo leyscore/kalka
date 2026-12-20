@@ -15,6 +15,7 @@ import { tauriSystemClipboard } from '@/app/editor/clipboard/system/tauri'
 import type { SystemClipboard } from '@/app/editor/clipboard/system/types'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { hasDocumentTextSelection, isEditing } from '@/app/shell/keyboard/focus'
+import { shortcutCode } from '@/app/shell/keyboard/layout'
 import { toast } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
 
@@ -95,7 +96,8 @@ export function bindEditorClipboard(store: EditorStore) {
     window,
     'keydown',
     (e: KeyboardEvent) => {
-      overSelection = e.code === 'KeyV' && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey
+      overSelection =
+        shortcutCode(e) === 'KeyV' && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey
     },
     { capture: true }
   )
