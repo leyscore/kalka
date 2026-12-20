@@ -1,8 +1,9 @@
-import { createKeybindingsHandler, type KeyBindingMap } from 'tinykeys'
+import type { KeyBindingMap } from 'tinykeys'
 
 import { editorCommandMetadata, useEditorCommands, type EditorCommandId } from '@kalka/vue'
 
 import { isEditing } from '@/app/shell/keyboard/focus'
+import { createLayoutKeybindingsHandler } from '@/app/shell/keyboard/layout'
 
 const DOCUMENT_COMMANDS = ['edit.undo', 'edit.redo'] as const satisfies EditorCommandId[]
 
@@ -24,6 +25,6 @@ export function useDocumentShortcuts(): (event: KeyboardEvent) => void {
       }
     }
   }
-  const handler = createKeybindingsHandler(bindings)
+  const handler = createLayoutKeybindingsHandler(bindings)
   return (event) => handler(event)
 }

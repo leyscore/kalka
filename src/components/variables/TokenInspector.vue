@@ -24,7 +24,7 @@ import {
   type VariableValue
 } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
-import { useI18n } from '@kalka/vue'
+import { normalizeDecimalComma, useI18n } from '@kalka/vue'
 
 import type { AliasCandidate, TokenRow } from '@/app/editor/tokens/model'
 import { SCOPES_BY_TYPE } from '@/app/editor/tokens/scopes'
@@ -189,7 +189,7 @@ function commitDescription() {
 function commitValue(modeId: string) {
   const text = String(draft.values[modeId] ?? '')
   if (variable.value.type === 'FLOAT') {
-    const number = Number(text)
+    const number = Number(normalizeDecimalComma(text))
     if (text.trim() && Number.isFinite(number))
       emit('updateValue', modeId, tokenNumberFromUnit(number, numberUnit.value))
     else resetDraft(variable.value)
