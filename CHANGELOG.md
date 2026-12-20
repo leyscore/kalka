@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes
