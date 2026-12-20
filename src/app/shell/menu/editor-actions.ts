@@ -19,6 +19,7 @@ import { resetPanelWidths } from '@/app/shell/layout-storage'
 import { createTextMenuActions } from '@/app/shell/menu/text-actions'
 import { createVectorMenuActions } from '@/app/shell/menu/vector-actions'
 import { createViewMenuActions } from '@/app/shell/menu/view-actions'
+import { toggleIslands } from '@/app/shell/workspace/islands'
 
 type TextFormatUpdates = {
   fontWeight?: number
@@ -128,6 +129,7 @@ export function createSharedEditorMenuActions(
     'toggle-ui': () => {
       store.state.showUI = !store.state.showUI
     },
+    'toggle-islands': () => toggleIslands(store),
     'toggle-preview': () => store.togglePlay(),
     'preview-window': () => presentInWindow(store),
     'collapse-layers': () => store.collapseLayers(),

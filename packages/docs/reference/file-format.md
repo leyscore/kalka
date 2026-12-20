@@ -5,6 +5,8 @@ description: Technical reference for Kalka .fig and .pen document formats, Kiwi 
 
 # File Format
 
+This page covers `.fig` and `.pen`. Kalka's own format, the Kalka folder and the `.kalka` file that zips it, is specified in [Kalka Folder Format](./kalka-folder.md).
+
 ::: warning Figma round-trip limitations
 Complex Figma documents can lose visual fidelity when saved by Kalka and reopened in Figma, even without edits. Component content, colors, and text may differ or appear missing. This is an existing compatibility limitation; preserving the layer count does not guarantee the same appearance.
 

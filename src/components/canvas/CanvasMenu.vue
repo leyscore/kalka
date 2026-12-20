@@ -28,6 +28,7 @@ import {
 import type { EditorCommandId } from '@kalka/vue'
 
 import { askAboutSelection } from '@/app/ai/chat/ask-selection'
+import { promptAtSelection } from '@/app/ai/chat/prompt-bar'
 import { screenOf } from '@/app/ai/versions/frames'
 import { queueVersionJob, versionCount } from '@/app/ai/versions/requests'
 import { annotateSelection } from '@/app/comments/annotations'
@@ -168,7 +169,7 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         <ContextMenuItem
           data-test-id="context-ask-agent"
           :class="cls.item"
-          @select="askAboutSelection()"
+          @select="promptAtSelection()"
         >
           <span>{{ commentMessages.askAgent }}</span
           ><AppShortcutText>/</AppShortcutText>

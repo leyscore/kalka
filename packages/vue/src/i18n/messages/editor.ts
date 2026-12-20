@@ -14,7 +14,28 @@ export const editorMessageDefaults = {
   startPreviewWindow: 'Preview in a new window',
   previewWindowBlocked:
     'The browser blocked the preview window. Allow pop-ups for this site, then try again.',
-  previewWindowTitle: params('{name} (preview)')
+  previewWindowTitle: params('{name} (preview)'),
+  workspaceLayout: 'Layout',
+  toolbarPosition: 'Toolbar',
+  edgeBottom: 'Bottom',
+  edgeTop: 'Top',
+  edgeLeft: 'Left',
+  edgeRight: 'Right',
+  leftPanel: 'Left panel',
+  rightPanel: 'Right panel',
+  panelDocked: 'Docked',
+  panelFloating: 'Floating',
+  panelHidden: 'Hidden',
+  moveToolbar: 'Drag to move the toolbar',
+  movePanel: 'Drag to move',
+  dockPanel: 'Dock',
+  floatPanel: 'Float',
+  hidePanel: 'Hide',
+  resizePanel: 'Drag to resize',
+  resetLayout: 'Reset layout',
+  islandsHint: params('{shortcut} brings back the full interface'),
+  properties: 'Properties',
+  keepPropertiesOpen: 'Keep the properties open'
 } as const
 
 export const editorMessages = i18n('editor', editorMessageDefaults)

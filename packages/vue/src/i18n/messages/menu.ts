@@ -69,6 +69,7 @@ export const menuMessageDefaults = {
   front: 'Front',
   back: 'Back',
   toggleUI: 'Toggle UI',
+  fullScreenCanvas: 'Full-screen canvas',
   mainMenu: 'Main menu',
   togglePreview: 'Preview',
   previewWindow: 'Preview in New Window',

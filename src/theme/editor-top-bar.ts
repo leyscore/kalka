@@ -16,15 +16,49 @@ export const editorTopBar = tv({
     agentStatus: 'absolute top-1 right-1 size-1.5 rounded-full bg-faint data-connected:bg-success'
   },
   variants: {
+    // Over the full-screen canvas the bar is three islands, its middle centred, and the canvas
+    // takes the clicks between them.
+    islands: {
+      true: {
+        root: 'pointer-events-none absolute inset-x-0 top-0 z-30 h-auto grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] pt-2',
+        start:
+          'pointer-events-auto h-10 max-w-full justify-self-start rounded-xl border border-glass-strong-border bg-glass-strong px-1 shadow-(--toolbar-shadow) backdrop-blur-[24px]',
+        middle:
+          'pointer-events-auto h-10 rounded-xl border border-glass-strong-border bg-glass-strong px-1 shadow-(--toolbar-shadow) backdrop-blur-[24px] empty:hidden',
+        end: 'pointer-events-auto h-10 justify-self-end rounded-xl border border-glass-strong-border bg-glass-strong px-1 shadow-(--toolbar-shadow) backdrop-blur-[24px]'
+      }
+    },
     // In the desktop app the bar is the window's title bar (`title-bar` in `src/app.css`): its
     // empty stretches move the window, its controls take their clicks, and it stands in from the
     // window's edge by the workspace's padding, which the room left for the window controls counts.
     titleBar: {
-      true: {
+      true: {}
+    }
+  },
+  compoundVariants: [
+    {
+      titleBar: true,
+      islands: false,
+      class: {
         root: '[--title-bar-inset:0.5rem] title-bar',
         middle: 'no-drag',
         end: 'no-drag'
       }
+    },
+    // Each island moves the window from its empty space; the canvas between them never does.
+    {
+      titleBar: true,
+      islands: true,
+      class: {
+        root: 'title-bar-clear',
+        start: '[-webkit-app-region:drag]',
+        middle: 'no-drag',
+        end: 'no-drag'
+      }
     }
+  ],
+  defaultVariants: {
+    islands: false,
+    titleBar: false
   }
 })

@@ -78,6 +78,7 @@ Most settings can be changed in the console, under Settings. Each one can also b
 | `KALKA_MCP_WEEKLY_SCOPE` | `server` makes that weekly limit one pool for all members together. Default: one for each member. |
 | `KALKA_TRUSTED_PROXIES` | Docker only: how many reverse proxies stand in front of the server, so rate limits see each client's address. See [Run with Docker](#run-with-docker). Ignored on Cloudflare, which gives the address itself. |
 | `KALKA_SMTP_HOST`, `KALKA_SMTP_PORT`, `KALKA_SMTP_SECURE`, `KALKA_SMTP_USER`, `KALKA_SMTP_PASSWORD`, `KALKA_SMTP_FROM` | Email for invitations, password resets and seat warnings. `KALKA_SMTP_SECURE` is `starttls` (port 587, the default), `tls` (port 465) or `none`. |
+| `KALKA_GITHUB_TOKEN`, `KALKA_GITHUB_WEBHOOK_SECRET`, `KALKA_GITHUB_API` | Files linked to GitHub. See [GitHub](#github). |
 | `KALKA_LICENSE_KEY` | License for single sign-on. See below. |
 | `KALKA_OIDC_*` | Single sign-on. See below. |
 | `KALKA_READ_ONLY` | `true` makes everyone a viewer: files open, export and take comments, and nothing else changes. Environment only; meant for a host that runs many tenants and sets it per request. |
@@ -114,6 +115,16 @@ The server's files are also one folder at `https://<your server>/dav/`, where ea
 rclone config create kalka webdav url https://kalka.example.com/dav/ vendor other user you@example.com pass "$(rclone obscure 'app-password-here')"
 rclone copy kalka: ./kalka-backup
 ```
+
+## GitHub
+
+A file can be linked to a folder of a GitHub repository, so a file edited in the browser lands in Git as a [Kalka folder](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/kalka-folder.md) does on the desktop: pages as HTML, `styles.css`, tokens as JSON. It is part of the free server and goes through GitHub's REST API; no Git runs on the server.
+
+- **Setting it up**: in the console, Server › GitHub, give a token that can write the repositories' contents (a fine-grained token with Contents read and write, or a classic token with `repo`). Optionally, add a webhook in the repository's settings to `https://<your server>/api/git/webhook`, content type `application/json`, push events, with the secret you set as the webhook secret. `KALKA_GITHUB_API` points the server at GitHub Enterprise Server (`https://github.example.com/api/v3`).
+- **Linking a file**: on the Files page, a file's menu › GitHub…, then the repository (`owner/name`), the branch and the folder. Whoever made the file, or an administrator, links and unlinks it. If the folder already holds a Kalka folder, the file takes it, and keeps what it was as a version; otherwise the file is committed there.
+- **Pushing**: after Kalka saves the file, the server commits it once saves have been quiet for two minutes, and at least every ten minutes of editing. A commit sends only the files that changed and deletes only the files Kalka writes (`project.json`, `styles.css`, `pages/`, `design-system/`, `assets/images/`, `fonts/`) that the file no longer has; the rest of the repository and of the folder stays as it is. Commits are made with the token's account.
+- **Pulling**: when the webhook says the branch changed, or when someone chooses Pull in the file's menu, the folder becomes a new version of the file, which Kalka applies as it does an upload; the file as it was is kept as a version first. While GitHub has changes the server has not pulled, it does not push, so a push never undoes a commit.
+- **Limits**: a folder is read file by file, each file one request to GitHub. On Cloudflare's free plan a Worker makes at most 50 requests per invocation, which caps a folder at a few dozen changed files per sync; the paid plan allows 1,000.
 
 ## Single sign-on
 

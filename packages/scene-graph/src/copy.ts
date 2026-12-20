@@ -308,6 +308,7 @@ export function cloneNodeProps(
     gridPosition: src.gridPosition ? { ...src.gridPosition } : null,
     shader: src.shader ? structuredClone(src.shader) : null,
     htmlClasses: [...src.htmlClasses],
+    keptHTML: src.keptHTML.map((kept) => ({ ...kept })),
     cssClasses: structuredClone(src.cssClasses),
     comments: structuredClone(src.comments),
     frameReviews: structuredClone(src.frameReviews),

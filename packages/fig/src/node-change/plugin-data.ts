@@ -28,8 +28,16 @@ import {
   referencesVariable
 } from './variable/bindings'
 
-const { boundVariables, exportSettings, htmlClasses, htmlTag, librarySource, style, textPathBox } =
-  KALKA_PLUGIN_DATA
+const {
+  boundVariables,
+  exportSettings,
+  htmlClasses,
+  htmlTag,
+  keptHTML,
+  librarySource,
+  style,
+  textPathBox
+} = KALKA_PLUGIN_DATA
 
 const NATIVE_EXPORT_FORMATS: Record<string, ExportFormatId> = {
   PNG: 'png',
@@ -157,10 +165,13 @@ export function extractLibrarySource(nc: NodeChange): SceneNode['librarySource']
 }
 
 /** The HTML tag and classes a layer is exported with, which Figma has no fields for. */
-export function extractHTMLElement(nc: NodeChange): Pick<SceneNode, 'htmlTag' | 'htmlClasses'> {
+export function extractHTMLElement(
+  nc: NodeChange
+): Pick<SceneNode, 'htmlTag' | 'htmlClasses' | 'keptHTML'> {
   return {
     htmlTag: readNodeChangePluginData(nc, htmlTag) ?? null,
-    htmlClasses: readNodeChangePluginData(nc, htmlClasses) ?? []
+    htmlClasses: readNodeChangePluginData(nc, htmlClasses) ?? [],
+    keptHTML: readNodeChangePluginData(nc, keptHTML) ?? []
   }
 }
 
@@ -168,6 +179,8 @@ export function applyHTMLElementPluginData(node: SceneNode): void {
   node.pluginData = withPluginData(node.pluginData, htmlTag, node.htmlTag ?? undefined)
   const classes = node.htmlClasses.length > 0 ? node.htmlClasses : undefined
   node.pluginData = withPluginData(node.pluginData, htmlClasses, classes)
+  const kept = node.keptHTML.length > 0 ? node.keptHTML : undefined
+  node.pluginData = withPluginData(node.pluginData, keptHTML, kept)
 }
 
 /** The CSS a layer keeps beside its fields, which a Figma file holds only as plugin data. */

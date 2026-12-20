@@ -4,11 +4,10 @@ import { basename, extname, resolve } from 'node:path'
 import { defineCommand } from 'citty'
 
 import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
-import { writeKalkaFolder } from '@kalka/core/io/formats/kalka'
 
 import { requireFile } from '#cli/app/client'
 import { ok, printError, printWarnings } from '#cli/format'
-import { loadDocument, populateWholeDocument, writeFolderFiles } from '#cli/headless'
+import { loadDocument, populateWholeDocument, saveKalkaFolder } from '#cli/headless'
 import { useBrowserLayout } from '#cli/render/layout'
 
 const io = new IORegistry(BUILTIN_IO_FORMATS)
@@ -60,7 +59,7 @@ export default defineCommand({
     await populateWholeDocument(graph)
     const output = args.output ? resolve(args.output) : defaultOutput(file, format)
     if (format === FOLDER_FORMAT) {
-      await writeFolderFiles(output, await writeKalkaFolder(graph))
+      await saveKalkaFolder(output, graph)
     } else {
       const result = await io.writeDocument(format, graph)
       await writeFile(output, result.data as Uint8Array)

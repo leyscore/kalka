@@ -103,6 +103,15 @@ export function agentHasWritten(store: EditorStore, agentId: string): boolean {
   return false
 }
 
+/** The layers `agentId` wrote at or after `since` that are still remembered, in the order last touched. */
+export function layersWrittenSince(store: EditorStore, agentId: string, since: number): string[] {
+  const ids: string[] = []
+  for (const [nodeId, entry] of activityOf(store).layers) {
+    if (entry.write?.agentId === agentId && entry.write.at >= since) ids.push(nodeId)
+  }
+  return ids
+}
+
 /**
  * The top-level layer of `pageId` that `agentId` wrote in last, such as the page it is
  * building; null when it wrote nothing there that is still remembered.

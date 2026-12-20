@@ -1,0 +1,50 @@
+import { tv } from 'tailwind-variants'
+
+import { floatingSurface } from '@/theme/overlay'
+
+/**
+ * The field that asks the agent on the canvas, under the selection or on a new document: the
+ * text on top, then what it is about, who answers, the microphone and send. While it listens the
+ * edge turns green and a live wave with a timer takes the place of what it is about.
+ */
+export const promptBarTheme = tv({
+  slots: {
+    root: [
+      floatingSurface,
+      'pointer-events-auto flex w-full flex-col gap-1 rounded-2xl p-1.5 transition-shadow duration-150',
+      'data-[listening=true]:shadow-[0_0_0_1.5px_var(--color-success),var(--float-shadow)]'
+    ],
+    field:
+      'block max-h-40 min-h-9 w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 pb-0.5 text-[13px] leading-relaxed text-surface outline-none placeholder:text-muted',
+    row: '@container flex min-w-0 items-center gap-1',
+    context: 'flex min-w-0 flex-1 items-center gap-1 overflow-hidden',
+    chip: 'inline-flex h-6 max-w-44 min-w-0 items-center gap-1 rounded-md bg-hover px-1.5 text-[11px] font-medium text-surface',
+    chipIcon: 'size-3 shrink-0 text-muted',
+    chipLabel: 'truncate',
+    listening: 'flex min-w-0 flex-1 items-center gap-2 px-1.5 text-success',
+    wave: 'flex h-5 min-w-0 flex-1 items-center gap-[2px] overflow-hidden',
+    waveBar:
+      'w-[2px] shrink-0 rounded-full bg-current transition-[height] duration-75 motion-reduce:transition-none',
+    idleBar:
+      'h-3.5 w-[2px] shrink-0 origin-center rounded-full bg-current motion-safe:animate-dictate-wave',
+    timer: 'shrink-0 text-[11px] font-medium tabular-nums',
+    notice:
+      'flex min-w-0 items-center gap-1.5 px-2 pb-0.5 text-[11px] text-muted data-[kind=problem]:text-surface',
+    noticeIcon: 'size-3.5 shrink-0 text-link data-[kind=problem]:text-warning-text',
+    noticeText: 'min-w-0 flex-1',
+    dictate:
+      'data-[dictation=listening]:bg-success/15 data-[dictation=listening]:text-success data-[dictation=preparing]:animate-pulse data-[dictation=transcribing]:animate-pulse data-[dictation=transcribing]:text-primary',
+    send: 'size-7 rounded-lg bg-accent text-white hover:bg-accent/90 hover:text-white disabled:opacity-40',
+    // Under the selection: a fixed width, placed by the layer.
+    anchored:
+      'absolute w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2 animate-in fade-in-0 slide-in-from-top-1 duration-150',
+    layer: 'pointer-events-none absolute inset-0 z-20 overflow-hidden',
+    // On a new, empty document: centred on the canvas, a little larger.
+    start:
+      'pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 px-6',
+    startTitle: 'text-lg font-semibold text-surface',
+    startBar: 'w-full max-w-xl animate-in fade-in-0 zoom-in-95 duration-200',
+    startBlank:
+      'pointer-events-auto rounded-md px-2 py-1 text-[11px] text-muted hover:bg-hover hover:text-surface'
+  }
+})

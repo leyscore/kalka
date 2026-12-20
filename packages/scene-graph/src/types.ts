@@ -7,7 +7,7 @@ import type { DevResource } from './dev-resources'
 import type { ExportFormatId } from './export-format'
 import type { FrameReview } from './frame-reviews'
 import type { CanvasGuide } from './guides'
-import type { HTMLTag } from './html-element'
+import type { HTMLTag, KeptHTML } from './html-element'
 import type { InstanceOverrideState } from './instance-overrides'
 import type { Color, Matrix, Rect, Vector } from './primitives'
 import type { ProjectMemory } from './project-memory'
@@ -621,6 +621,11 @@ export interface SceneNode {
   htmlTag: HTMLTag | null
   /** Class names the layer's element carries for the developer's CSS and scripts. */
   htmlClasses: string[]
+  /**
+   * Markup among the element's children that Kalka does not edit (scripts, styles, comments,
+   * custom elements), kept to write back in place; on a page, also what its `<head>` adds.
+   */
+  keptHTML: KeptHTML[]
   /** The document's CSS classes, in stylesheet order; only the document's root holds any. */
   cssClasses: CSSClass[]
   /** The document's comment threads; only the document's root holds any. */
