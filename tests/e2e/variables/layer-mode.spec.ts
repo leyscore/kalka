@@ -42,18 +42,19 @@ test('a frame switches the layers inside it to another variable mode', async ({ 
   await page.getByRole('menuitem', { name: 'Dark' }).click()
   await expect.poll(state).toEqual({ modes: [expect.any(String)], red: 0 })
 
-  const select = appearance.getByRole('combobox', { name: 'Change the mode of Theme' })
-  await expect(select).toHaveText('Dark')
+  // A frame's theme mode is set in its Theme section, which shows the mode now applied.
+  const theme = page.getByRole('region', { name: 'Theme', exact: true })
+  const dark = theme.getByRole('button', { name: 'Dark', exact: true })
+  await expect(dark).toHaveAttribute('aria-pressed', 'true')
 
   // One undo step gives the frame back the mode around it.
   await appearance.getByRole('heading', { name: 'Appearance' }).click()
   await page.keyboard.press('ControlOrMeta+z')
   await expect.poll(state).toEqual({ modes: [], red: 1 })
-  await expect(select).toBeHidden()
+  await expect(dark).not.toHaveAttribute('aria-pressed', 'true')
 
   await page.keyboard.press('ControlOrMeta+Shift+KeyZ')
   await expect.poll(state).toEqual({ modes: [expect.any(String)], red: 0 })
-  await select.click()
-  await page.getByRole('option', { name: 'Auto (Light)' }).click()
+  await theme.getByRole('button', { name: 'Auto', exact: true }).click()
   await expect.poll(state).toEqual({ modes: [], red: 1 })
 })
