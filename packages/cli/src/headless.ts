@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, extname, join, relative, sep } from 'node:path'
 
 import { SkiaRenderer } from '@kalka/core/canvas'
 import { BUILTIN_IO_FORMATS, IORegistry, initCanvasKit } from '@kalka/core/io'
@@ -7,6 +7,7 @@ import { populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig
 import {
   keepUnchangedKalkaFiles,
   readKalkaFolder,
+  writeKalkaArchive,
   writeKalkaFolder,
   type KalkaFile
 } from '@kalka/core/io/formats/kalka'
@@ -106,14 +107,31 @@ export function measureTextHeadlessly(): Promise<void> {
 
 /** `--write` and `--output` for commands that change a headless document. */
 export const documentWriteOptions = {
-  write: { type: 'boolean', alias: 'w', description: 'Write changes back to the input file' },
-  output: { type: 'string', alias: 'o', description: 'Write to a different file', required: false }
+  write: {
+    type: 'boolean',
+    alias: 'w',
+    description: 'Write changes back to the input file or Kalka folder'
+  },
+  output: {
+    type: 'string',
+    alias: 'o',
+    description: 'Write to a different file: .fig, .kalka, or a folder for a Kalka folder',
+    required: false
+  }
 } as const
 
-/** Save a headless document as `.fig`, as `eval --write` and `diff apply --write` do. */
-export async function writeFigDocument(graph: SceneGraph, filePath: string): Promise<void> {
+/**
+ * Saves a document where `--write` or `--output` points, in the format the path names: a Kalka
+ * folder for a folder or a path without an extension, a `.kalka` file, or a `.fig` otherwise.
+ */
+export async function saveDocument(graph: SceneGraph, path: string): Promise<void> {
+  if ((await isFolder(path)) || extname(path) === '') return saveKalkaFolder(path, graph)
+  if (extname(path).toLowerCase() === '.kalka') {
+    await writeFile(path, await writeKalkaArchive(graph))
+    return
+  }
   const result = await io.writeDocument('fig', graph)
-  await writeFile(filePath, result.data as Uint8Array)
+  await writeFile(path, result.data as Uint8Array)
 }
 
 export async function populateDocumentPage(graph: SceneGraph, pageId: string): Promise<boolean> {
