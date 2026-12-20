@@ -5,6 +5,7 @@
 ### Changed
 
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
+
 ### Fixed
 
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
