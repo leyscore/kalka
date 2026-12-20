@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Arrange the editor around the canvas: drag the toolbar by its grip to any edge of the canvas, where it stands vertical on the sides, and make each side panel docked, a floating card you move and resize, or hidden, from the Layout menu in the top bar. **View › Full-screen canvas** (Ctrl+Shift+\\ or ⌘⇧\\) puts the canvas edge to edge with the editor in islands over it: the rail on the left opens its panel as a card, the properties open while something is selected, and a pin keeps them open. The layout is remembered across documents and windows.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes

@@ -5,6 +5,7 @@ import { usePanelMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
+import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import type { ToolbarUI } from '@/components/Toolbar/types'
 
@@ -13,6 +14,7 @@ import IconPicker from './IconPicker.vue'
 /** The toolbar's icon picker, also opened by the Insert Icon command. */
 const { ui, mobile = false } = defineProps<{ ui?: ToolbarUI; mobile?: boolean }>()
 const store = useEditorStore()
+const popoverSide = useToolbarPopoverSide()
 const panels = usePanelMessages()
 
 function insert(name: string) {
@@ -25,7 +27,7 @@ function insert(name: string) {
     v-model:open="store.state.iconPickerOpen"
     :heading="panels.insertIcon"
     :tooltip="panels.insertIcon"
-    side="top"
+    :side="popoverSide"
     align="center"
     @select="insert"
   >

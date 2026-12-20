@@ -7,6 +7,7 @@ import { useCommentsMessages } from '@kalka/vue'
 import { useCommentInbox } from '@/app/comments/inbox'
 import { commentPlacing, toggleCommentPlacing, useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
+import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import type { ToolbarUI } from '@/components/Toolbar/types'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -15,6 +16,7 @@ import Tip from '@/components/ui/overlay/Tip.vue'
 const { ui, mobile = false } = defineProps<{ ui?: ToolbarUI; mobile?: boolean }>()
 
 const store = useEditorStore()
+const popoverSide = useToolbarPopoverSide()
 const messages = useCommentsMessages()
 const active = computed(() => commentPlacing(store))
 /** Unread threads show as a dot on the button, so they are seen without opening the panel. */
@@ -23,7 +25,7 @@ const unreadCount = computed(() => inbox.unread.value.length)
 </script>
 
 <template>
-  <Tip :label="`${messages.tool} (C)`">
+  <Tip :side="popoverSide" :label="`${messages.tool} (C)`">
     <ToolButton
       data-slot="comment-tool"
       :icon="IconComment"
