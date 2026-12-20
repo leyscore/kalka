@@ -428,5 +428,13 @@
   "dictationOpenSettings": "连接 OpenAI",
   "dictationDismiss": "关闭",
   "dictationOnDevice": "在此设备上转写",
-  "dictationWithProvider": "由 OpenAI 转写"
+  "dictationWithProvider": "由 OpenAI 转写",
+  "promptBarLabel": "就所选内容询问智能体",
+  "promptBarPlaceholder": "这里要改什么？",
+  "promptBarLayers": "{count} 个图层",
+  "promptBarOpenChat": "在聊天中继续",
+  "startPromptTitle": "我们要设计什么？",
+  "startPromptPlaceholder": "描述一个页面、界面或组件",
+  "startPromptBlank": "从空白画布开始",
+  "promptBarListening": "正在听…"
 }

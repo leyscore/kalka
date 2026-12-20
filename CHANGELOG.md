@@ -4,6 +4,9 @@
 
 ### Added
 
+- Ask the agent right under the selection: /, Ask AI in the toolbar or Ask the agent about this in the context menu opens a field just below the selected layers, with the model that answers and the microphone. Enter sends the request about those layers without leaving the canvas, where the agent's work shows as it lands; Continue in the chat takes the draft to the conversation. With nothing selected, / still opens the chat.
+- Dictating in that field shows a live wave of your voice, a timer and a green edge while it listens.
+- A design started with + or New design opens on a field that asks what to make: one sentence starts it with the agent, and Start from an empty canvas or Escape puts it away.
 - When an agent finishes, each screen it wrote carries a tag in its color, such as "Fern finished", until you select the screen or click the tag. Beside the agent button, a pill shows what waits on you (questions to answer and finished screens to review) and opens on a list that goes to each one.
 - Agents can recommend one of the answers they offer when they ask you something: it comes first, marked Recommended, so agreeing takes one click. `ask_user` takes a `recommended` option.
 - Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.

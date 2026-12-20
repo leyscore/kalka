@@ -428,5 +428,13 @@
   "dictationOpenSettings": "Подключить OpenAI",
   "dictationDismiss": "Закрыть",
   "dictationOnDevice": "Распознано на этом устройстве",
-  "dictationWithProvider": "Распознано OpenAI"
+  "dictationWithProvider": "Распознано OpenAI",
+  "promptBarLabel": "Спросить агента о выделенном",
+  "promptBarPlaceholder": "Что здесь изменить?",
+  "promptBarLayers": "Слоёв: {count}",
+  "promptBarOpenChat": "Продолжить в чате",
+  "startPromptTitle": "Что будем делать?",
+  "startPromptPlaceholder": "Опишите страницу, экран или компонент",
+  "startPromptBlank": "Начать с пустого холста",
+  "promptBarListening": "Слушаю…"
 }

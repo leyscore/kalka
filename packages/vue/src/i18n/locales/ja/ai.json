@@ -428,5 +428,13 @@
   "dictationOpenSettings": "OpenAI を接続",
   "dictationDismiss": "閉じる",
   "dictationOnDevice": "このデバイスで文字起こし",
-  "dictationWithProvider": "OpenAI で文字起こし"
+  "dictationWithProvider": "OpenAI で文字起こし",
+  "promptBarLabel": "選択範囲についてエージェントに聞く",
+  "promptBarPlaceholder": "ここで何を変えますか？",
+  "promptBarLayers": "{count} 個のレイヤー",
+  "promptBarOpenChat": "チャットで続ける",
+  "startPromptTitle": "何をデザインしますか？",
+  "startPromptPlaceholder": "ページ、画面、コンポーネントを説明してください",
+  "startPromptBlank": "空のキャンバスから始める",
+  "promptBarListening": "聞いています…"
 }
