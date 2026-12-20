@@ -29,7 +29,7 @@ export function prepareGraphTransfer(input: GraphTransferInput) {
   const { source, target, parentId } = input
   if (!target.getNode(parentId)) throw new Error(`Missing transfer parent ${parentId}`)
   const reserved = new Set([
-    ...target.nodes.keys(),
+    ...target.nodeIds(),
     ...target.variables.keys(),
     ...target.variableCollections.keys()
   ])

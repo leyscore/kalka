@@ -44,14 +44,14 @@ describe('instance cycles', () => {
 
   test('creating or swapping to an instance that would contain itself does nothing', () => {
     const { graph, icon, button, card, footer, action } = setup()
-    const before = graph.nodes.size
+    const before = graph.nodeCount
     expect(graph.createInstance(card.id, footer.id)).toBeNull()
     expect(graph.createInstance(button.id, icon.id)).toBeNull()
-    expect(graph.nodes.size).toBe(before)
+    expect(graph.nodeCount).toBe(before)
 
     graph.swapInstanceComponent(action.id, card.id)
     expect(action.componentId).toBe(button.id)
-    expect(graph.nodes.size).toBe(before)
+    expect(graph.nodeCount).toBe(before)
   })
 
   test('a layer holding an instance cannot move into that instance’s component', () => {

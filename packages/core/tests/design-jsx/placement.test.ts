@@ -73,13 +73,13 @@ async function compareToFinal(
   input: RenderPlacementInput
 ) {
   const { graph, figma } = setup
-  const original = structuredClone([...graph.nodes])
+  const original = structuredClone([...graph.nodeEntries()])
   const tree = expectDefined(createStreamingJSXParser().append(jsx).tree, 'preview tree')
   const staged = expectDefined(
     await stageJSXPreview(graph, tree, input, figma.currentPageId),
     'staged preview'
   )
-  expect([...graph.nodes]).toEqual(original)
+  expect([...graph.nodeEntries()]).toEqual(original)
   const expected = staged.nodeIds.map((id) => layoutTree(staged.graph, id))
   await getTool('render').execute(figma, { ...input, jsx })
   const page = getNodeOrThrow(graph, figma.currentPageId)
@@ -172,11 +172,11 @@ describe('shared render/preview placement', () => {
 
   it('rejects nonexistent targets before mutating the document', async () => {
     const setup = await fixture()
-    const before = structuredClone([...setup.graph.nodes])
+    const before = structuredClone([...setup.graph.nodeEntries()])
     await expect(
       getTool('render').execute(setup.figma, { jsx: '<Rect/>', replace_id: 'missing' })
     ).rejects.toThrow('replacement target')
-    expect([...setup.graph.nodes]).toEqual(before)
+    expect([...setup.graph.nodeEntries()]).toEqual(before)
   })
 })
 

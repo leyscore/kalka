@@ -200,7 +200,7 @@ function pageNamed(graph: SceneGraph, name: string): SceneNode {
 }
 
 function layerNamed(graph: SceneGraph, name: string): SceneNode {
-  const layer = [...graph.nodes.values()].find((node) => node.name === name)
+  const layer = [...graph.getAllNodes()].find((node) => node.name === name)
   if (!layer) throw new Error(`Missing layer ${name}`)
   return layer
 }

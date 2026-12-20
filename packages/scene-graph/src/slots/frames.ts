@@ -18,16 +18,16 @@ export function ownsSlotContent(
   propertyId = slotPropertyId(node)
 ): boolean {
   if (!propertyId) return false
-  let owner = node.parentId ? graph.nodes.get(node.parentId) : undefined
+  let owner = node.parentId ? graph.getNode(node.parentId) : undefined
   while (owner && owner.type !== 'INSTANCE')
-    owner = owner.parentId ? graph.nodes.get(owner.parentId) : undefined
+    owner = owner.parentId ? graph.getNode(owner.parentId) : undefined
   return !!owner && Object.hasOwn(owner.componentPropertyAssignments, propertyId)
 }
 
 /** The name of a slot property as the instance's component (or the component's set) defines it. */
 function slotName(graph: SceneGraph, instance: SceneNode, propertyId: string) {
   const component = instanceMainComponent(graph, instance)
-  const set = component?.parentId ? graph.nodes.get(component.parentId) : undefined
+  const set = component?.parentId ? graph.getNode(component.parentId) : undefined
   return [component, set]
     .flatMap((node) => node?.componentPropertyDefinitions ?? [])
     .find((definition) => definition.id === propertyId && definition.type === 'SLOT')?.name
@@ -38,7 +38,7 @@ export function instanceSlotFrames(graph: SceneGraph, instance: SceneNode): Scen
   const frames: SceneNode[] = []
   const visit = (node: SceneNode): void => {
     for (const childId of node.childIds) {
-      const child = graph.nodes.get(childId)
+      const child = graph.getNode(childId)
       if (!child) continue
       if (slotPropertyId(child)) frames.push(child)
       else if (child.type !== 'INSTANCE') visit(child)
@@ -70,7 +70,7 @@ function nestedInstances(graph: SceneGraph, owner: SceneNode): SceneNode[] {
   const found: SceneNode[] = []
   const visit = (node: SceneNode): void => {
     for (const childId of node.childIds) {
-      const child = graph.nodes.get(childId)
+      const child = graph.getNode(childId)
       if (!child || slotPropertyId(child)) continue
       if (child.type === 'INSTANCE') found.push(child)
       else visit(child)

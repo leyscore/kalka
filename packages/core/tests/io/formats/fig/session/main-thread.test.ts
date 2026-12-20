@@ -90,7 +90,7 @@ test('edited export loads missing visible pages on an isolated graph', async () 
   // A second save leaves the document as it was.
   const loaded = snapshotNodes(graph)
   await exportFigFile(graph)
-  expect(new Map(graph.nodes)).toEqual(loaded)
+  expect(graph.copyNodeMap()).toEqual(loaded)
   const reopened = await parseFigFile(bytes.slice().buffer as ArrayBuffer)
   const reopenedPages = reopened.getPages()
   expect(reopened.getChildren(reopenedPages[0].id)[0].text).toBe('Edited')

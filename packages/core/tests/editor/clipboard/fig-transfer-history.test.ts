@@ -31,7 +31,7 @@ for (const failObserver of [false, true]) {
         height: 40
       })
       editor.select([target.id])
-      const before = [...editor.graph.nodes.keys()]
+      const before = [...editor.graph.nodeIds()]
       let unsubscribe: (() => void) | undefined
       if (failObserver)
         unsubscribe = editor.graph.onNodeEvents({
@@ -53,7 +53,7 @@ for (const failObserver of [false, true]) {
       expect(editor.graph.getNode(target.id) === undefined).toBe(replaceSelection)
       const position = { x: placed.x, y: placed.y }
       editor.undo.undo()
-      expect(new Set(editor.graph.nodes.keys())).toEqual(new Set(before))
+      expect(new Set(editor.graph.nodeIds())).toEqual(new Set(before))
       expect(editor.graph.variables.size).toBe(0)
       expect(editor.graph.variableCollections.size).toBe(0)
       editor.undo.redo()

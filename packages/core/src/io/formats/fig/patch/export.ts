@@ -114,7 +114,7 @@ function addVariableUsers(
 ): void {
   for (const node of layersUsingVariables(graph, changes.changedVariables)) add(node.id)
   if (!changes.collectionsChanged) return
-  for (const node of graph.nodes.values())
+  for (const node of graph.getAllNodes())
     if (Object.keys(node.variableModes).length > 0) add(node.id)
 }
 
@@ -179,7 +179,7 @@ function planRecords(
   stylePositions(graph, records, orderKeys)
   const removed: GUID[] = []
   for (const [guid, nodeId] of archived.byGuid)
-    if (!graph.nodes.has(nodeId)) removed.push(stringToGuid(guid))
+    if (!graph.hasNode(nodeId)) removed.push(stringToGuid(guid))
   return { records, orderKeys, removed, replaceVariables }
 }
 

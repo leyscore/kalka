@@ -35,7 +35,7 @@ describe('placeIcon', () => {
     const bytes = await exportFigFile(graph)
     const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
     const vector = expectDefined(
-      [...reopened.nodes.values()].find((node) => node.type === 'VECTOR'),
+      [...reopened.getAllNodes()].find((node) => node.type === 'VECTOR'),
       'reopened icon vector'
     )
 
@@ -101,7 +101,7 @@ describe('icon identity', () => {
     expect(vectors.map(readIconTint)).toEqual([['fill'], []])
 
     const reopened = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const icon = [...reopened.nodes.values()].find((node) => readIcon(node))
+    const icon = [...reopened.getAllNodes()].find((node) => readIcon(node))
     expect(icon && readIcon(icon)).toMatchObject({ name: 'test:icon' })
   })
 

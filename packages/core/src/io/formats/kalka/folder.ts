@@ -108,7 +108,7 @@ function settings(graph: SceneGraph): NonNullable<Project['settings']> {
   }
   if (graph.enabledLibraries.size > 0) saved.libraries = encodeValue(graph.enabledLibraries)
   if (graph.interVersion !== DEFAULT_INTER_VERSION) saved.interVersion = graph.interVersion
-  if (graph.thumbnailNodeId && graph.nodes.has(graph.thumbnailNodeId))
+  if (graph.thumbnailNodeId && graph.hasNode(graph.thumbnailNodeId))
     saved.thumbnail = graph.thumbnailNodeId
   return saved
 }

@@ -42,7 +42,7 @@ export function graphDifferences(a: SceneGraph, b: SceneGraph): string[] {
       if (!sameAsWritten(node[key], other[key])) differences.push(`${node.id}.${key}`)
     }
   }
-  if (a.nodes.size !== b.nodes.size) differences.push(`nodes ${a.nodes.size} ≠ ${b.nodes.size}`)
+  if (a.nodeCount !== b.nodeCount) differences.push(`nodes ${a.nodeCount} ≠ ${b.nodeCount}`)
   for (const [id, variable] of a.variables) {
     const other = b.variables.get(id)
     if (!other) differences.push(`variable ${id} missing`)

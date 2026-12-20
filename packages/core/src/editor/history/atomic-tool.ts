@@ -10,6 +10,7 @@ import type { FigmaAPI } from '#core/figma-api'
 import { isAtomicTool, type ToolDef } from '#core/tools/schema'
 
 import { diffFields, OUTSIDE_HISTORY_FIELDS, type FieldChanges } from './diff'
+import { liveNodes } from './lookup'
 
 // Capture property changes across pages. Component synchronization remains editor-owned.
 const MAX_TRANSACTION_NODES = 10_000
@@ -18,7 +19,7 @@ type MutationEditor = Pick<Editor, 'graph' | 'runLayoutForNode' | 'requestRender
 
 function changes<T extends object>(
   before: Map<string, T>,
-  after: Map<string, T>
+  after: Pick<ReadonlyMap<string, T>, 'get' | 'size'>
 ): FieldChanges<T>[] {
   const result: FieldChanges<T>[] = []
   for (const [id, previous] of before) {
@@ -49,7 +50,7 @@ export function executeAtomicTool(
     throw new Error('The target document is no longer open')
   }
   const graph = figma.graph
-  if (graph.nodes.size + graph.variables.size > MAX_TRANSACTION_NODES) {
+  if (graph.nodeCount + graph.variables.size > MAX_TRANSACTION_NODES) {
     throw new Error('Document too large for atomic agent editing (maximum 10000 nodes)')
   }
   const checkpoint = captureGraphCheckpoint(graph)
@@ -100,9 +101,9 @@ export function executeAtomicTool(
       editor,
       pageId,
       variableChanges.length > 0,
-      changes(nodes, graph.nodes).map((change) => change.id)
+      changes(nodes, liveNodes(graph)).map((change) => change.id)
     )
-    const nodeChanges = changes(nodes, graph.nodes)
+    const nodeChanges = changes(nodes, liveNodes(graph))
     const contentChanged =
       variableChanges.length > 0 ||
       nodeChanges.some((change) => Object.keys(change.after).some((key) => key !== 'source'))

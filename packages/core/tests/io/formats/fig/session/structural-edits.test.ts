@@ -23,7 +23,7 @@ for (const mutation of ['delete', 'reorder', 'add'] as const) {
     if (mutation === 'delete') session.graph.deleteNode(live.childIds[0])
     else if (mutation === 'reorder') session.graph.insertChildAt(live.childIds[1], live.id, 0)
     else session.graph.createNode('ELLIPSE', live.id, { name: 'C' })
-    const before = structuredClone([...session.graph.nodes])
+    const before = structuredClone([...session.graph.nodeEntries()])
     session.loadPage(session.pages[1].id)
     expect(session.loadedPageIds.has(session.pages[1].id)).toBe(true)
     const after = session.graph.getNode(live.id)

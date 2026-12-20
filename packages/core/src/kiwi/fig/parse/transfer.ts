@@ -135,7 +135,7 @@ export function serializeSceneGraph(graph: SceneGraph): SerializedSceneGraph {
   const defaults = new Map<NodeType, NodeDefaults>()
   return {
     rootId: graph.rootId,
-    nodes: [...graph.nodes.values()].map((node) => serializeNode(node, defaults)),
+    nodes: [...graph.getAllNodes()].map((node) => serializeNode(node, defaults)),
     images: [...graph.images],
     variables: [...graph.variables],
     variableCollections: [...graph.variableCollections],
@@ -183,9 +183,11 @@ export function serializedSceneGraphTransferList(data: SerializedSceneGraph): Tr
 export function cloneSceneGraphForFigExport(graph: SceneGraph): SceneGraph {
   const cloned = new SceneGraph()
   cloned.rootId = graph.rootId
-  cloned.nodes = new Map(
-    [...graph.nodes].map(([id, node]) => [id, { ...node, childIds: [...node.childIds] }])
-  )
+  const nodes = new Map<string, SceneNode>()
+  graph.forEachNode((node, id) => {
+    nodes.set(id, { ...node, childIds: [...node.childIds] })
+  })
+  cloned.replaceNodes(nodes)
   cloned.images = new Map(graph.images)
   cloned.variables = new Map(graph.variables)
   cloned.variableCollections = new Map(graph.variableCollections)
@@ -240,7 +242,7 @@ export function deserializeSceneGraph(
   const graph = new SceneGraph()
   graph.rootId = data.rootId
   earlier.read(data.nodes)
-  graph.nodes = earlier.nodes
+  graph.replaceNodes(earlier.nodes)
   graph.images = new Map(data.images)
   graph.variables = new Map(data.variables)
   graph.variableCollections = new Map(data.variableCollections)

@@ -47,7 +47,7 @@ function cloneIntoGraph(
 ): SceneGraph {
   const graph = new SceneGraph()
   graph.rootId = source.rootId
-  graph.nodes = new Map()
+  graph.replaceNodes(new Map())
   graph.images = new Map()
   graph.variables = new Map()
   graph.variableCollections = new Map()
@@ -75,7 +75,7 @@ function cloneIntoGraph(
     const node = source.getNode(id)
     if (!node) continue
     const copy = structuredClone(node)
-    graph.nodes.set(id, copy)
+    graph.setNodeRaw(copy)
     // Syncing and swapping find an instance through its component's index.
     if (copy.type === 'INSTANCE' && copy.componentId) {
       const instances = graph.instanceIndex.get(copy.componentId) ?? new Set<string>()
@@ -139,7 +139,7 @@ function copyReferencedTables(source: SceneGraph, graph: SceneGraph): void {
 function collectReferencedResources(source: SceneGraph, graph: SceneGraph) {
   const imageHashes = new Set<string>()
   const variableIds = new Set<string>()
-  for (const node of graph.nodes.values()) {
+  for (const node of graph.getAllNodes()) {
     for (const fill of node.fills) {
       if (fill.type === 'IMAGE' && fill.imageHash) imageHashes.add(fill.imageHash)
     }
@@ -292,7 +292,7 @@ function pageNodeIds(source: SceneGraph, pageId: string): Set<string> {
 
 function rootNodeIds(source: SceneGraph): Set<string> {
   const ids = new Set<string>()
-  for (const node of source.nodes.values()) {
+  for (const node of source.getAllNodes()) {
     ids.add(node.id)
   }
   return ids
