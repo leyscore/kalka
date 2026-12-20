@@ -157,6 +157,7 @@ ja:automation.webmcpSetup
 ja:automation.webmcpUnsupported
 ja:brief.failedDenied
 ja:brief.failedUnavailable
+ja:brief.needsAgent
 ja:code.copyJSXReference
 ja:code.editorHTMLCSSLabel
 ja:code.noSelectionDesignJSX
@@ -553,6 +554,7 @@ zh-cn:automation.webmcpSetup
 zh-cn:automation.webmcpUnsupported
 zh-cn:brief.failedDenied
 zh-cn:brief.failedUnavailable
+zh-cn:brief.needsAgent
 zh-cn:code.copyJSXReference
 zh-cn:code.editorHTMLCSSLabel
 zh-cn:code.noSelectionDesignJSX
