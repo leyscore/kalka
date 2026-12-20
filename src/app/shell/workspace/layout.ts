@@ -2,6 +2,8 @@ import { useLocalStorage } from '@vueuse/core'
 import * as v from 'valibot'
 import { computed, toRaw } from 'vue'
 
+import type { Rect } from '@kalka/scene-graph/primitives'
+
 /** The edge of the canvas the desktop toolbar sits on. */
 export const TOOLBAR_EDGES = ['bottom', 'top', 'left', 'right'] as const
 export type ToolbarEdge = (typeof TOOLBAR_EDGES)[number]
@@ -16,12 +18,7 @@ export type WorkspaceSide = 'left' | 'right'
  * A floating panel's box in CSS pixels: `x` from the canvas area's edge on the panel's own side
  * (the left edge for the left panel, the right edge for the right one), `y` from its top.
  */
-export interface FloatingBox {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export type FloatingBox = Rect
 
 export interface WorkspaceLayout {
   toolbar: ToolbarEdge
