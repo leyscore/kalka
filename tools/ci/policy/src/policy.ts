@@ -27,7 +27,8 @@ export const CODE_JOBS = [
   'storybook',
   'desktop',
   'unit-tests',
-  'fig-regression'
+  'fig-regression',
+  'openpencil-heritage'
 ] as const
 export const DOCS_JOB = 'documentation'
 export const ALWAYS_JOBS = ['commit-messages'] as const

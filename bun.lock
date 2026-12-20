@@ -539,6 +539,12 @@
         "@kalka/package-artifacts-tools": "workspace:*",
       },
     },
+    "tools/checks/openpencil-heritage": {
+      "name": "@kalka/openpencil-heritage-tools",
+      "dependencies": {
+        "@kalka/package-artifacts-tools": "workspace:*",
+      },
+    },
     "tools/checks/package-quality": {
       "name": "@kalka/package-quality-tools",
       "dependencies": {
@@ -1510,6 +1516,8 @@
     "@kalka/mcp": ["@kalka/mcp@workspace:packages/mcp"],
 
     "@kalka/navigation-benchmark-tools": ["@kalka/navigation-benchmark-tools@workspace:tools/dev/navigation-benchmark"],
+
+    "@kalka/openpencil-heritage-tools": ["@kalka/openpencil-heritage-tools@workspace:tools/checks/openpencil-heritage"],
 
     "@kalka/package-artifacts-tools": ["@kalka/package-artifacts-tools@workspace:tools/release/package-artifacts"],
 
