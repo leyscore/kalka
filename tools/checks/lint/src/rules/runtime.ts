@@ -298,6 +298,40 @@ const noDirectGraphEmitterSubscriptions = {
   }
 } satisfies RuleDefinition
 
+const GRAPH_NAME = /graph$/i
+
+function memberName(node: TSESTree.Node): string | undefined {
+  if (node.type === 'Identifier') return node.name
+  if (node.type === 'MemberExpression' && node.property.type === 'Identifier') {
+    return node.property.name
+  }
+  return undefined
+}
+
+const noDirectGraphNodes = {
+  meta: {
+    docs: {
+      description: 'Disallow reaching into SceneGraph.nodes outside the scene-graph package'
+    }
+  },
+  create(context) {
+    if (normalizedFilename(context).includes('/packages/scene-graph/')) return {}
+
+    return {
+      MemberExpression(node) {
+        if (node.property.type !== 'Identifier' || node.property.name !== 'nodes') return
+        const owner = memberName(node.object)
+        if (!owner || !GRAPH_NAME.test(owner)) return
+        context.report({
+          node,
+          message:
+            'Use the SceneGraph node methods (getNode, hasNode, nodeCount, getAllNodes, forEachNode, nodeIds) instead of graph.nodes.'
+        })
+      }
+    }
+  }
+} satisfies RuleDefinition
+
 const noOnUnmountedInCompositionRoots = {
   meta: {
     docs: {
@@ -461,6 +495,7 @@ export {
   noCoreBrowserGlobals,
   noZoomInSceneDrawing,
   noDirectGraphEmitterSubscriptions,
+  noDirectGraphNodes,
   noOnUnmountedInCompositionRoots,
   noComposableStateWrappers,
   preferVueUseIntervals,
