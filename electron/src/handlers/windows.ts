@@ -366,9 +366,12 @@ export function windowHandlers(host: WindowHost) {
     ) {
       if (windowByLabel(label)) throw new Error(`A window labelled ${label} already exists`)
       // Secondary windows (Software Update) have no tab bar to stand in for a title bar, so
-      // they keep the native frame (`./title-bar`).
+      // they keep the native frame (`./title-bar`). Like the editor, one shows once its page has
+      // painted, on its page's own background, never as a blank white window first.
       const window = new BrowserWindow({
         title: options.title,
+        show: false,
+        backgroundColor: secondaryWindowBackground(nativeTheme.shouldUseDarkColors),
         width: options.width,
         height: options.height,
         minWidth: options.minWidth,
@@ -386,10 +389,18 @@ export function windowHandlers(host: WindowHost) {
       })
       if (process.platform !== 'darwin') window.setMenuBarVisibility(false)
       track(window, label)
+      window.once('ready-to-show', () => {
+        if (options.focus ?? true) window.show()
+        else window.showInactive()
+      })
       void window.loadURL(host.pageURL(options.url ?? ''))
-      if (options.focus ?? true) window.focus()
     }
   }
+}
+
+/** The page background of a secondary window, as `updater.html` paints it before its app mounts. */
+export function secondaryWindowBackground(dark: boolean): string {
+  return dark ? '#1e1e1e' : '#f3f4f6'
 }
 
 export function registerWindowHandlers(host: WindowHost): void {

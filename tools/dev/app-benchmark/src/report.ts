@@ -80,8 +80,10 @@ function startupSection(startup: StartupResult): string {
       [
         'Median of launches',
         'First window',
+        'First paint',
         'App mounted',
         'Home rendered',
+        'Interactive',
         'Splash gone',
         'Empty document ready (from click)'
       ],
@@ -89,8 +91,10 @@ function startupSection(startup: StartupResult): string {
         [
           'ms',
           median.firstWindowMs,
+          median.firstPaintMs,
           median.mountedMs,
           median.homeMs,
+          median.interactiveMs,
           median.splashGoneMs,
           median.emptyDocumentMs
         ]

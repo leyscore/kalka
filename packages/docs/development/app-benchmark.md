@@ -54,11 +54,15 @@ What the emulation can and cannot do:
 Measured from the moment Playwright launches the binary:
 
 - **First window**: the window exists.
+- **First paint**: the page painted its first frame, the boot splash; the window shows then (`ready-to-show`), so this is the first image a person sees. Target: under 500 ms.
 - **App mounted**: Vue mounted the app into `#app`.
 - **Home rendered**: the home screen's New design button is in the page, under the splash.
-- **Splash gone**: the boot splash left. It fades for 160 ms once the first screen is painted with its fonts (`src/app/shell/support/splash.ts`), so this is when a person can use the home screen.
+- **Interactive**: the splash started to fade, as the page timed it (`kalka:splash-leaving`): the home screen shows through and takes clicks. Target: under 1 s.
+- **Splash gone**: the boot splash left the page, 160 ms of fade after Interactive (`src/app/shell/support/splash.ts`), as the bench's polling saw it; under a software compositor that polling can lag the page by a few hundred milliseconds.
 - **Empty document ready**: from clicking New design to an editor whose canvas settled.
 - **Launch with a document**: launching with `gold-preview.fig` as an argument, as the Finder does, until its canvas settled.
+
+The page marks its own boot with `performance.mark`, so a DevTools or `--trace-startup` trace shows the same steps: `kalka:main` (the support gate starts), `kalka:boot-loaded` (the app's code is loaded and evaluated), `kalka:mounted`, `kalka:splash-ready` (the first screen and its fonts are ready), `kalka:splash-leaving` and `kalka:splash-removed`.
 
 The last launch also reloads the home screen under a trace and reports how long the renderer's main thread was busy, module evaluation and compilation, and WebAssembly compilation; whether `canvaskit.wasm` was fetched at home or after an empty document; and how many windows exist at idle (hidden raster windows would count).
 

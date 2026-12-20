@@ -28,8 +28,13 @@
 
 ### Fixed
 
+- The desktop Software Update window opens on its own background instead of blank white.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
+
+### Performance
+
+- The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 
 ## 0.2.0 — 2026-12-18
 

@@ -25,6 +25,7 @@ import { pageReaderPlugin } from './vite/page/reader'
 import { kalkaPwaPlugin } from './vite/pwa'
 import { rawMarkdownPlugin } from './vite/raw-markdown'
 import { createDevServerOptions } from './vite/server'
+import { startupChunkPlugin } from './vite/startup-chunk'
 import { pageCapturePlugin } from './vite/web-capture-dev'
 
 const host = process.env.TAURI_DEV_HOST
@@ -60,7 +61,8 @@ export default defineConfig(async ({ command }) => {
       pageReaderPlugin(),
       pageCapturePlugin(),
       vue(),
-      kalkaPwaPlugin()
+      kalkaPwaPlugin(),
+      startupChunkPlugin()
     ],
     clearScreen: false,
     build: {
