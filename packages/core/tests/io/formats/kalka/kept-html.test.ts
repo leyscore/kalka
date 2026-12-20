@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { readKalkaFolder, writeKalkaFolder, type KalkaFile } from '#core/io/formats/kalka'
 
