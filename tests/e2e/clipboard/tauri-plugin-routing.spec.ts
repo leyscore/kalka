@@ -15,6 +15,8 @@ async function createTauriEditorPage(page: Page) {
   await page.getByTestId('home-new-document').click()
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
+  // A new design opens on a field asking the agent what to make; these tests draw by hand.
+  await page.locator('[data-slot="new-document-prompt-blank"]').click()
   return { canvas, clipboard }
 }
 
