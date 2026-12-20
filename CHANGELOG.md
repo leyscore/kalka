@@ -5,9 +5,11 @@
 ### Added
 
 - Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.
+- The CLI is published on npm as `kalka` (`npx kalka`, `npm install -g kalka`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
 
 ### Changed
 
+- A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
 ### Fixed

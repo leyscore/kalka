@@ -7,7 +7,7 @@ import { ALL_TOOLS, isToolExposed, toolChangesDocument, type ToolDef } from '@ka
 
 import { appTargetOptions } from '#cli/app/target'
 import { bold, dim, entity, fmtList, kv, printError, warn } from '#cli/format'
-import { documentWriteOptions, writeFigDocument } from '#cli/headless'
+import { documentWriteOptions, saveDocument } from '#cli/headless'
 import { readTextSource } from '#cli/input'
 import { runToolData } from '#cli/tool-data'
 
@@ -150,7 +150,7 @@ const call = defineCommand({
       const outPath = args.output || (args.write ? args.file : undefined)
       if (!graph || !toolChangesDocument(def)) return
       if (outPath) {
-        await writeFigDocument(graph, outPath)
+        await saveDocument(graph, outPath)
         if (!args.json) console.error(dim(`Written to ${outPath}`))
       } else if (!args.json) {
         console.error(warn('Changes were not saved; pass --write or --output'))

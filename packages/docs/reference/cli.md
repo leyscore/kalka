@@ -5,7 +5,11 @@ description: Complete reference for all kalka commands, options, and flags.
 
 # CLI Reference
 
-Document commands accept a `.fig` file as a positional argument. When omitted, the CLI connects to the running desktop app via RPC. `documents`, `undo`, `redo`, and `settings` always act on the running app.
+Install it with `npm install -g kalka` (or run `npx kalka`); it needs Node 20 or later and no other Kalka package.
+
+Document commands accept a `.fig` or `.kalka` file or a [Kalka folder](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/kalka-folder.md) as a positional argument. When omitted, the CLI connects to the running desktop app via RPC. `documents`, `undo`, `redo`, and `settings` always act on the running app.
+
+Commands that change a document (`eval`, `tool`, `diff apply`) save it with `--write`, in place, or `--output <path>`, in the format the path names: a folder (or a path without an extension) as a Kalka folder, `.kalka`, or `.fig`. A Kalka folder is saved file by file and keeps every file whose content did not change, so `git diff` shows only what the command did.
 
 ## info
 
