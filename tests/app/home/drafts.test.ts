@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { getRecoveryStore } from '@/app/document/recovery/store'
+import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
+import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery/store'
 import { createEditorStore } from '@/app/editor/session'
 import { deleteDraft, listDrafts, restoreDeletedDraft } from '@/app/home/drafts'
 import { closeTab, createTab, getTabsSnapshot } from '@/app/tabs'
@@ -11,8 +12,16 @@ async function forgetDocuments() {
 }
 
 // Files that run earlier can leave a tab open, and its recovery snapshot would show up here.
-beforeEach(forgetDocuments)
-afterEach(forgetDocuments)
+// Their documents can also still be waiting to snapshot: each test gets a recovery store of
+// its own, which those documents, holding the store they were made with, never write to.
+beforeEach(async () => {
+  await forgetDocuments()
+  resetRecoveryStoreForTests(createMemoryRecoveryStore())
+})
+afterEach(async () => {
+  await forgetDocuments()
+  resetRecoveryStoreForTests()
+})
 
 const bytes = new Uint8Array([1, 2, 3])
 
@@ -57,7 +66,11 @@ describe('drafts on Home', () => {
   })
 
   test('deleting a kept draft removes its recovery data, and undo puts it back', async () => {
-    await getRecoveryStore().write({ id: 'kept', documentName: 'Kept', figBytes: bytes })
+    await getRecoveryStore().write({
+      id: 'kept',
+      documentName: 'Kept',
+      figBytes: bytes
+    })
     const [draft] = await listDrafts()
     if (!draft) throw new Error('No draft')
 
