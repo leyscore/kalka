@@ -450,6 +450,7 @@ export type {
 export {
   clampNumberValue,
   evaluateNumberExpression,
+  normalizeDecimalComma,
   normalizeNumberValue,
   stepNumberValue
 } from '#vue/controls/number-expression'
