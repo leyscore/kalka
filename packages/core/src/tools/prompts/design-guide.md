@@ -141,7 +141,9 @@ Build the page so the person watches it grow instead of an empty canvas:
    lands on the canvas as soon as it is written. Write the next section right away; look at the
    page only once every section is in.
 
-A screen that is one panel, such as a dialog or a card, is a single write_html.
+An app screen is built the same way, one placeholder per region in reading order (sidebar,
+header, main view, side panel, player or tab bar), placed where the region sits. Only a dialog,
+a card or another single small panel is one write_html.
 
 In every section:
 
