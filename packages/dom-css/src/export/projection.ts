@@ -3,6 +3,7 @@ import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { drawsImage, readIcon, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { lineEndCaps } from '@kalka/scene-graph/arrow-caps'
+import { isGenericFontFamily } from '@kalka/scene-graph/css'
 import { writeLayerStyle, type FieldCSS, type WriteContext } from '@kalka/scene-graph/css-model'
 
 import { DesignTokens, type CSSModes } from '../tokens/references'
@@ -319,13 +320,10 @@ function withFontFallbacks(
   if (!style || !family || fallbacks.length === 0) return style
   const named = family.split(',').map((name) => name.trim().replace(/^(["'])(.*)\1$/, '$2'))
   const families = uniq([...named, ...fallbacks]).map((name) =>
-    GENERIC_FONT_FAMILY.test(name) ? name : JSON.stringify(name)
+    isGenericFontFamily(name) ? name : JSON.stringify(name)
   )
   return { ...style, 'font-family': families.join(', ') }
 }
-
-const GENERIC_FONT_FAMILY =
-  /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|fangsong|ui-[a-z-]+)$/
 
 function sceneNodeToDesignNode(
   context: ProjectionContext,

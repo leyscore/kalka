@@ -1,5 +1,6 @@
 import { DEFAULT_INTER_VERSION } from '@kalka/scene-graph'
 import type { InterVersion, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { isGenericFontFamily } from '@kalka/scene-graph/css'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import { transformTextCase } from '#core/text/case'
@@ -23,6 +24,8 @@ export function collectNodeFontFaces(
   const family = node.fontFamily || DEFAULT_FONT_FAMILY
   const faces = new Map<string, { family: string; style: string }>()
   const add = (nodeFamily: string, style: string) => {
+    // The browser draws a keyword family such as system-ui itself; there is no face to load.
+    if (isGenericFontFamily(nodeFamily)) return
     const faceFamily = fontFamilyKey(nodeFamily, interVersion)
     faces.set(`${faceFamily}\0${style}`, { family: faceFamily, style })
   }
