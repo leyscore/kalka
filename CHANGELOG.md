@@ -4,6 +4,9 @@
 
 ### Added
 
+- Ten more live shaders for frames and shapes, from Paper Shaders: Swirl, Noise bands, Metaballs, Light rays, Smoke ring, Glowing border, Neural noise, Waves, Spiral and Dithering, each with its own settings and starting in Kalka's colors. In the presets that draw on a background, the first color is the background.
+- Change the icon set of a whole page or selection in one step: the Icons section lists the sets in use and switches every icon to Lucide, Phosphor, Tabler or any other Iconify set, keeping each icon's size, place and color. Icons with no counterpart stay as they were and are counted, and Undo brings every icon back.
+- Switch themes in one click: with nothing selected the Theme section shows a theme on the whole file, and with a frame selected it sets the frame's own theme or gives it back the file's. Create theme adds a theme from the file's named colors, with Make it dark to start from their mirrored lightness; in a file without one it starts a Theme collection from a few named colors, with a dark theme made from them.
 - Brief: record a walkthrough from the toolbar. Talk while you click layers; each thing you say is kept with the layers shown at that moment, you fix the transcript in a review card, and the agent gets the brief moment by moment.
 - Automations when a frame is marked ready: ad sizes, translations, a brand check or your own instruction. Set them up from the frame's right-click menu or the Code panel; the agent makes them as drafts beside the frame and never touches the frame itself.
 - Client links can follow the file: turn on "Follow the file" and every change is sent to the link, and the open page updates by itself. Copy an embed code or embed link to put the prototype in Notion, a site or a doc.

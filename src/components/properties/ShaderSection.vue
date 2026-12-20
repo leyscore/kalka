@@ -2,11 +2,14 @@
 import { computed } from 'vue'
 
 import {
+  changeShaderPreset,
   createShaderLayer,
   SHADER_PRESET_INFO,
   SHADER_PRESETS,
+  shaderCount,
   shaderParameter,
   type Color,
+  type ShaderParameter,
   type ShaderLayer,
   type ShaderPreset
 } from '@kalka/scene-graph'
@@ -42,7 +45,17 @@ const layer = computed(() => {
 const presetLabels = computed<Record<ShaderPreset, string>>(() => ({
   'mesh-gradient': panels.value.shaderMeshGradient,
   'grain-gradient': panels.value.shaderGrainGradient,
-  warp: panels.value.shaderWarp
+  warp: panels.value.shaderWarp,
+  swirl: panels.value.shaderSwirlPreset,
+  'simplex-noise': panels.value.shaderSimplexNoise,
+  metaballs: panels.value.shaderMetaballs,
+  'god-rays': panels.value.shaderGodRays,
+  'smoke-ring': panels.value.shaderSmokeRing,
+  'pulsing-border': panels.value.shaderPulsingBorder,
+  'neuro-noise': panels.value.shaderNeuroNoise,
+  waves: panels.value.shaderWaves,
+  spiral: panels.value.shaderSpiral,
+  dithering: panels.value.shaderDithering
 }))
 const presetOptions = computed(() =>
   SHADER_PRESETS.map((value) => ({ value, label: presetLabels.value[value] }))
@@ -54,15 +67,40 @@ const parameterLabels = computed<Record<string, string>>(() => ({
   softness: panels.value.shaderSoftness,
   intensity: panels.value.shaderIntensity,
   noise: panels.value.shaderNoise,
-  proportion: panels.value.shaderProportion
+  proportion: panels.value.shaderProportion,
+  bands: panels.value.shaderBands,
+  twist: panels.value.shaderTwist,
+  steps: panels.value.shaderSteps,
+  count: panels.value.shaderCount,
+  size: panels.value.shaderSize,
+  density: panels.value.shaderDensity,
+  bloom: panels.value.shaderBloom,
+  spotty: panels.value.shaderSpotty,
+  radius: panels.value.shaderRadius,
+  thickness: panels.value.shaderThickness,
+  roundness: panels.value.shaderRoundness,
+  brightness: panels.value.shaderBrightness,
+  contrast: panels.value.shaderContrast,
+  frequency: panels.value.shaderFrequency,
+  amplitude: panels.value.shaderAmplitude,
+  spacing: panels.value.shaderSpacing,
+  strokeWidth: panels.value.shaderStrokeWidth,
+  pixelSize: panels.value.shaderPixelSize
 }))
 const parameters = computed(() =>
   layer.value ? SHADER_PRESET_INFO[layer.value.preset].parameters : []
 )
+const presetInfo = computed(() => (layer.value ? SHADER_PRESET_INFO[layer.value.preset] : null))
 const canAddColor = computed(
   () =>
-    !!layer.value && layer.value.colors.length < SHADER_PRESET_INFO[layer.value.preset].maxColors
+    !!layer.value && !!presetInfo.value && layer.value.colors.length < presetInfo.value.maxColors
 )
+const canRemoveColor = computed(
+  () =>
+    !!layer.value && !!presetInfo.value && layer.value.colors.length > presetInfo.value.minColors
+)
+/** The first color is drawn as the background in presets that have one. */
+const isBackground = (index: number) => index === 0 && !!presetInfo.value?.background
 
 function commit(next: ShaderLayer | null, label: string): void {
   if (node.value) store.updateNodeWithUndo(node.value.id, { shader: next }, label)
@@ -77,17 +115,8 @@ function withChanges(changes: Partial<ShaderLayer>): ShaderLayer | null {
   return layer.value ? { ...layer.value, ...changes } : null
 }
 
-/** The layer a preset makes from `current`: the colors and speed carry over, the parameters do not. */
-function withPreset(current: ShaderLayer, preset: ShaderPreset): ShaderLayer {
-  return {
-    ...createShaderLayer(preset),
-    colors: current.colors.slice(0, SHADER_PRESET_INFO[preset].maxColors),
-    speed: current.speed
-  }
-}
-
 function setPreset(preset: ShaderPreset): void {
-  if (layer.value) commit(withPreset(layer.value, preset), 'Change shader')
+  if (layer.value) commit(changeShaderPreset(layer.value, preset), 'Change shader')
 }
 
 const hoverShader = useHoverPreview(store, 'Preview shader')
@@ -103,20 +132,43 @@ function previewPreset(preset: ShaderPreset | null): void {
   }
   previewBase ??= layer.value
   if (node.value && previewBase) {
-    hoverShader([node.value.id], { shader: withPreset(previewBase, preset) })
+    hoverShader([node.value.id], { shader: changeShaderPreset(previewBase, preset) })
   }
 }
 
-function scrubParameter(name: string, percent: number): void {
-  const next = withChanges({ params: { ...layer.value?.params, [name]: percent / 100 } })
+/** How a parameter shows in its field: a count as its whole number, anything else in percent. */
+function field(parameter: ShaderParameter) {
+  const range = parameter.count
+  return range
+    ? {
+        min: range[0],
+        max: range[1],
+        suffix: undefined,
+        shown: (current: ShaderLayer) => shaderCount(current, parameter.name) ?? range[0],
+        stored: (value: number) => (value - range[0]) / (range[1] - range[0])
+      }
+    : {
+        min: 0,
+        max: 100,
+        suffix: '%',
+        shown: (current: ShaderLayer) => Math.round(shaderParameter(current, parameter.name) * 100),
+        stored: (value: number) => value / 100
+      }
+}
+
+function scrubParameter(parameter: ShaderParameter, value: number): void {
+  const stored = field(parameter).stored(value)
+  const next = withChanges({ params: { ...layer.value?.params, [parameter.name]: stored } })
   if (next) preview(next)
 }
 
-function commitParameter(name: string, percent: number, previous: number): void {
+function commitParameter(parameter: ShaderParameter, value: number, previous: number): void {
   const current = layer.value
   if (!current) return
-  preview({ ...current, params: { ...current.params, [name]: previous / 100 } })
-  commit({ ...current, params: { ...current.params, [name]: percent / 100 } }, 'Shader setting')
+  const { stored } = field(parameter)
+  const { name } = parameter
+  preview({ ...current, params: { ...current.params, [name]: stored(previous) } })
+  commit({ ...current, params: { ...current.params, [name]: stored(value) } }, 'Shader setting')
 }
 
 function scrubSpeed(percent: number): void {
@@ -149,7 +201,7 @@ function addColor(): void {
 
 function removeColor(index: number): void {
   const current = layer.value
-  if (!current || current.colors.length <= 1) return
+  if (!current || !canRemoveColor.value) return
   commit(
     { ...current, colors: current.colors.filter((_, at) => at !== index) },
     'Remove shader color'
@@ -194,6 +246,7 @@ function removeColor(index: number): void {
             v-for="(color, index) in layer.colors"
             :key="index"
             class="flex items-center gap-1.5"
+            :data-shader-color="isBackground(index) ? 'background' : 'blend'"
           >
             <ColorInput
               class="min-w-0 flex-1"
@@ -201,8 +254,11 @@ function removeColor(index: number): void {
               editable
               @update="setColor(index, $event)"
             />
+            <span v-if="isBackground(index)" class="shrink-0 text-[11px] text-muted">
+              {{ panels.shaderBackground }}
+            </span>
             <IconButton
-              v-if="layer.colors.length > 1"
+              v-else-if="canRemoveColor"
               :label="panels.removeShaderColor"
               @click="removeColor(index)"
             >
@@ -227,13 +283,13 @@ function removeColor(index: number): void {
           :label="parameterLabels[parameter.name] ?? parameter.name"
         >
           <NumberField
-            suffix="%"
-            :min="0"
-            :max="100"
-            :model-value="Math.round(shaderParameter(layer, parameter.name) * 100)"
+            :suffix="field(parameter).suffix"
+            :min="field(parameter).min"
+            :max="field(parameter).max"
+            :model-value="field(parameter).shown(layer)"
             :data-property="`shader-${parameter.name}`"
-            @update:model-value="scrubParameter(parameter.name, $event)"
-            @commit="(value, previous) => commitParameter(parameter.name, value, previous)"
+            @update:model-value="scrubParameter(parameter, $event)"
+            @commit="(value, previous) => commitParameter(parameter, value, previous)"
           />
         </PanelFieldGroup>
         <PanelFieldGroup :label="panels.shaderSpeed">

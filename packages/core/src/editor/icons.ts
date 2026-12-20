@@ -1,3 +1,5 @@
+import { uniq } from 'es-toolkit'
+
 import { readIcon, type SceneNode } from '@kalka/scene-graph'
 import { BLACK } from '@kalka/scene-graph/constants'
 import type { Color, Vector } from '@kalka/scene-graph/primitives'
@@ -7,6 +9,7 @@ import { acceptingParent } from '#core/editor/components/slots'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 import { pushCreatedSubtreesUndo } from '#core/editor/undo'
+import { matchIconSet } from '#core/icons/match'
 import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
 import type { IconData } from '#core/icons/types'
 
@@ -26,22 +29,36 @@ export function createIconActions(ctx: EditorContext) {
 
   /** Runs `change` on the icon `frameId`, undoably, putting back the subtree it had before. */
   function changeIcon(label: string, frameId: string, change: () => void): void {
-    const frame = ctx.graph.getNode(frameId)
-    const parentId = frame?.parentId
-    if (!frame || !parentId) return
-    const index = ctx.graph.getNode(parentId)?.childIds.indexOf(frameId) ?? -1
-    const before = snapshotSubtree(ctx.graph, frameId)
+    changeIcons(label, [frameId], change)
+  }
+
+  /** Runs `change` on the icons `frameIds` as one undo step that puts back their subtrees. */
+  function changeIcons(label: string, frameIds: readonly string[], change: () => void): void {
+    const places = frameIds.flatMap((frameId) => {
+      const parentId = ctx.graph.getNode(frameId)?.parentId
+      if (!parentId) return []
+      const index = ctx.graph.getNode(parentId)?.childIds.indexOf(frameId) ?? -1
+      return [{ frameId, parentId, index, before: snapshotSubtree(ctx.graph, frameId) }]
+    })
+    if (places.length === 0) return
     change()
-    const after = snapshotSubtree(ctx.graph, frameId)
-    const show = (snapshot: Map<string, SceneNode>) => () => {
-      const root = snapshot.get(frameId)
-      if (!root) return
-      if (ctx.graph.getNode(frameId)) ctx.graph.deleteNode(frameId)
-      restoreSubtree(ctx.graph, root, parentId, snapshot)
-      if (index !== -1) ctx.graph.insertChildAt(frameId, parentId, index)
+    const after = places.map((place) => snapshotSubtree(ctx.graph, place.frameId))
+    const show = (snapshots: Map<string, SceneNode>[]) => () => {
+      places.forEach(({ frameId, parentId, index }, at) => {
+        const snapshot = snapshots[at]
+        const root = snapshot.get(frameId)
+        if (!root) return
+        if (ctx.graph.getNode(frameId)) ctx.graph.deleteNode(frameId)
+        restoreSubtree(ctx.graph, root, parentId, snapshot)
+        if (index !== -1) ctx.graph.insertChildAt(frameId, parentId, index)
+      })
       ctx.requestRender()
     }
-    ctx.undo.push({ label, forward: show(after), inverse: show(before) })
+    ctx.undo.push({
+      label,
+      forward: show(after),
+      inverse: show(places.map((place) => place.before))
+    })
     ctx.requestRender()
   }
 
@@ -125,6 +142,67 @@ export function createIconActions(ctx: EditorContext) {
     if (icon) await drawIcon('Reset icon', frameId, icon.name)
   }
 
+  /** The icons inside `rootIds`, the roots included, each once. */
+  function iconsWithin(rootIds: readonly string[]): SceneNode[] {
+    const found = new Map<string, SceneNode>()
+    const visit = (id: string) => {
+      const node = ctx.graph.getNode(id)
+      if (!node || found.has(id)) return
+      // An icon is a frame of paths; nothing inside it is another icon.
+      if (readIcon(node)) found.set(id, node)
+      else for (const childId of node.childIds) visit(childId)
+    }
+    for (const id of rootIds) visit(id)
+    return [...found.values()]
+  }
+
+  /**
+   * Redraws every icon inside `rootIds` from the set `prefix`, such as Lucide icons as Phosphor
+   * ones, keeping each icon's size, position, and color, as one undo step. Icons the set has no
+   * counterpart for stay as they are and are named in `missing`.
+   */
+  async function swapIconSet(
+    rootIds: readonly string[],
+    prefix: string
+  ): Promise<{ swapped: number; missing: string[] }> {
+    const graph = ctx.graph
+    const frames = iconsWithin(rootIds).filter(
+      (frame) => readIcon(frame)?.name.split(':')[0] !== prefix
+    )
+    const names = uniq(frames.flatMap((frame) => readIcon(frame)?.name ?? []))
+    if (names.length === 0) return { swapped: 0, missing: [] }
+    const matches = await matchIconSet(ctx.icons, names, prefix)
+    const sizes = uniq(frames.map((frame) => Math.min(frame.width, frame.height)))
+    const drawn = new Map<number, Map<string, IconData>>()
+    await Promise.all(
+      sizes.map(async (size) => {
+        drawn.set(size, await ctx.icons.icons(uniq([...matches.values()]), size))
+      })
+    )
+    // The document may have been replaced while the icons loaded.
+    if (ctx.graph !== graph) return { swapped: 0, missing: [] }
+    const plan = frames.flatMap((frame) => {
+      const name = readIcon(frame)?.name
+      const target = name ? matches.get(name) : undefined
+      const icon = target ? drawn.get(Math.min(frame.width, frame.height))?.get(target) : undefined
+      return icon && icon.paths.length > 0 && graph.getNode(frame.id) === frame
+        ? [{ frameId: frame.id, icon }]
+        : []
+    })
+    const swappedIds = new Set(plan.map((step) => step.frameId))
+    changeIcons(
+      'Swap icon set',
+      plan.map((step) => step.frameId),
+      () => {
+        for (const { frameId, icon } of plan) swapIcon(graph, frameId, icon)
+      }
+    )
+    const missing = uniq(
+      frames.flatMap((frame) => (swappedIds.has(frame.id) ? [] : (readIcon(frame)?.name ?? [])))
+    )
+    return { swapped: plan.length, missing }
+  }
+
   /** Makes the icon `frameId` plain artwork that keeps its paths; see `detachIcon`. */
   function detachIconFrame(frameId: string) {
     const frame = ctx.graph.getNode(frameId)
@@ -155,6 +233,7 @@ export function createIconActions(ctx: EditorContext) {
     iconProvider: ctx.icons,
     insertIcon,
     swapIconGlyph,
+    swapIconSet,
     resetIcon,
     detachIcon: detachIconFrame,
     setIconColor

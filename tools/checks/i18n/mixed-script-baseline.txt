@@ -339,6 +339,7 @@ ja:variables.conditionCustom
 ja:variables.conditionHint
 ja:variables.copyAsCSS
 ja:variables.copyAsTailwindTheme
+ja:variables.createFirstThemeDescription
 ja:variables.cssName
 ja:variables.expression
 ja:variables.expressionHint
@@ -730,6 +731,7 @@ zh-cn:variables.conditionCustom
 zh-cn:variables.conditionHint
 zh-cn:variables.copyAsCSS
 zh-cn:variables.copyAsTailwindTheme
+zh-cn:variables.createFirstThemeDescription
 zh-cn:variables.cssName
 zh-cn:variables.expression
 zh-cn:variables.expressionHint
