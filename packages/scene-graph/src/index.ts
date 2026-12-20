@@ -291,7 +291,7 @@ export class SceneGraph {
     return this.nodes.size
   }
   /** Calls `fn` for each node in insertion order; returning `false` stops the walk. */
-  forEachNode(fn: (node: SceneNode, id: string) => boolean | void): void {
+  forEachNode(fn: (node: SceneNode, id: string) => unknown): void {
     for (const [id, node] of this.nodes) if (fn(node, id) === false) return
   }
   /** Node ids in insertion order, without copying them into an array. */

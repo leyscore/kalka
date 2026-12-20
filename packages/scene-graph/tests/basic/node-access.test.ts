@@ -62,8 +62,10 @@ describe('node access', () => {
     const node = graph.getNode(a)
     if (!node) throw new Error('missing node')
     const events: string[] = []
-    graph.emitter.on('node:created', (created) => events.push(created.id))
-    graph.emitter.on('node:deleted', (id) => events.push(id))
+    graph.onNodeEvents({
+      created: (created) => events.push(created.id),
+      deleted: (id) => events.push(id)
+    })
 
     expect(graph.deleteNodeRaw(a)).toBe(true)
     expect(graph.hasNode(a)).toBe(false)
