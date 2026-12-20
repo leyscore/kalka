@@ -79,7 +79,8 @@ const {
   chatFailure,
   clearChatFailure,
   providerID,
-  markTransportDirty
+  markTransportDirty,
+  warmAgent
 } = useAIChat()
 const { ai } = useI18n()
 const reviewTexts = useReviewMessages()
@@ -281,6 +282,8 @@ watch(queuedChatPrompt(), (prompt) => {
 void history.initialize().then(
   () => {
     historyReady = true
+    // A connected agent starts while the person writes; the direct models need no warm-up.
+    warmAgent()
     return sendQueuedPrompt()
   },
   () => {

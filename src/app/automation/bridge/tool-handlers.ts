@@ -13,6 +13,7 @@ import {
 import type { JSONObject } from '@kalka/scene-graph/primitives'
 import type { AgentEdit } from '@kalka/vue'
 
+import { claimReplyHTML } from '@/app/ai/acp/reply-html'
 import { askInAIPanel } from '@/app/ai/questions/ask'
 import {
   agentFinished,
@@ -81,21 +82,39 @@ function rewrittenTexts(
   })
 }
 
+/**
+ * The arguments a call runs with. An MCP server that shares only the selection marks its calls,
+ * and they stay inside it. A connected agent's write_html may name HTML it wrote in its reply,
+ * drawn as it streamed; `streamed` ends that drawing once the layers are written.
+ */
+function callArguments(
+  target: AutomationTarget,
+  toolName: string,
+  args: unknown
+): { toolArgs: Record<string, unknown>; streamed: { done(): void } | null } | { error: string } {
+  const requestedArgs = (args as { args?: Record<string, unknown> }).args ?? {}
+  const streamed = toolName === 'write_html' ? claimReplyHTML(requestedArgs) : null
+  if (streamed && 'error' in streamed) return streamed
+  const callArgs = streamed?.args ?? requestedArgs
+  const toolArgs =
+    (args as { scope?: unknown }).scope === 'selection'
+      ? limitToSelection(target.store, toolName, callArgs)
+      : callArgs
+  return { toolArgs, streamed }
+}
+
 export function createAutomationToolHandler(makeFigma: FigmaFactory) {
   return async function handleTool(target: AutomationTarget, args: unknown): Promise<unknown> {
     const toolName = (args as { name?: string }).name
-    const requestedArgs = (args as { args?: Record<string, unknown> }).args ?? {}
     if (!toolName) throw new Error('Missing "name" in args')
-    // An MCP server that shares only the selection marks its calls, and they stay inside it.
-    const toolArgs =
-      (args as { scope?: unknown }).scope === 'selection'
-        ? limitToSelection(target.store, toolName, requestedArgs)
-        : requestedArgs
+    const call = callArguments(target, toolName, args)
+    if ('error' in call) return { ok: true, result: { error: call.error } }
+    const { toolArgs, streamed } = call
 
     // A call from an MCP session shows as that session's agent, working where the call works.
     const session = readAgentSession((args as { agent?: unknown }).agent)
     const reply = session ? agentStarted(target.store, session, target.pageId) : 0
-    const response = await runTool(target, toolName, toolArgs, session)
+    const response = await runTool(target, toolName, toolArgs, session, streamed)
     let result = response.result
     if (session) {
       const graph = target.store.graph
@@ -148,7 +167,23 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     target: AutomationTarget,
     toolName: string,
     toolArgs: Record<string, unknown>,
-    session: AgentSession | null
+    session: AgentSession | null,
+    /** The layers were drawn as they streamed: they show at once, with no reveal of their own. */
+    streamed: { done(): void } | null = null
+  ): Promise<ToolResponse> {
+    try {
+      return await runToolCall(target, toolName, toolArgs, session, streamed !== null)
+    } finally {
+      streamed?.done()
+    }
+  }
+
+  async function runToolCall(
+    target: AutomationTarget,
+    toolName: string,
+    toolArgs: Record<string, unknown>,
+    session: AgentSession | null,
+    previewed: boolean
   ): Promise<ToolResponse> {
     const store = target.store
     const fromAgent = session !== null
@@ -176,7 +211,15 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
       figma.setAgentPlan = (sections) => setSessionPlan(store, session, sections)
       figma.commentAuthorName = sessionAgentName(store, session)
     }
-    const response = await executeTool(target, def, figma, toolArgs, figma.commentAuthorName)
+    const response = await executeTool(
+      target,
+      def,
+      figma,
+      toolArgs,
+      figma.commentAuthorName,
+      previewed
+    )
+    if (previewed) response.edit = undefined
     // Letting go of layers is not reading them.
     if (call.released) response.activity = { read: [], written: [], worked: [] }
     // An agent's edit shows through its reveal and its work marks; anyone else's flashes.
@@ -190,7 +233,8 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     figma: FigmaAPI,
     toolArgs: Record<string, unknown>,
     /** The calling agent's name; undefined for a call that is not an agent's. */
-    agentName: string | undefined
+    agentName: string | undefined,
+    previewed = false
   ): Promise<ToolResponse> {
     const fromAgent = agentName !== undefined
     const store = target.store
@@ -213,7 +257,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
         // An agent's change keeps the page as it was, so it can be put back from its list.
         if (agentName) noteAgentEdit(store, agentName, pageId)
         // An agent's new layers stay hidden until the edit's reveal plays them in.
-        const hold = fromAgent ? holdAgentCreations(store) : null
+        const hold = fromAgent && !previewed ? holdAgentCreations(store) : null
         try {
           result = await executeWithDocumentUndo(
             store,
