@@ -282,6 +282,46 @@ export class SceneGraph {
   getNode(id: string): SceneNode | undefined {
     return this.nodes.get(id)
   }
+  /** Whether the graph holds a node with this id. */
+  hasNode(id: string): boolean {
+    return this.nodes.has(id)
+  }
+  /** How many nodes the graph holds, the document root and its pages included. */
+  get nodeCount(): number {
+    return this.nodes.size
+  }
+  /** Calls `fn` for each node in insertion order; returning `false` stops the walk. */
+  forEachNode(fn: (node: SceneNode, id: string) => boolean | void): void {
+    for (const [id, node] of this.nodes) if (fn(node, id) === false) return
+  }
+  /** Node ids in insertion order, without copying them into an array. */
+  nodeIds(): IterableIterator<string> {
+    return this.nodes.keys()
+  }
+  /** `[id, node]` pairs in insertion order, without copying them into an array. */
+  nodeEntries(): IterableIterator<[string, SceneNode]> {
+    return this.nodes.entries()
+  }
+  /** A new map with the same node objects, for code that compares or restores the graph later. */
+  copyNodeMap(): Map<string, SceneNode> {
+    return new Map(this.nodes)
+  }
+  /**
+   * Stores `node` under its id as is: no event, no style sync, no instance index. Only for
+   * restoring snapshots, loading files and building fixtures; edits go through `createNode`.
+   */
+  setNodeRaw(node: SceneNode): void {
+    this.nodes.set(node.id, node)
+  }
+  /** Drops a node without events or touching its parent; the raw counterpart of `deleteNode`. */
+  deleteNodeRaw(id: string): boolean {
+    return this.nodes.delete(id)
+  }
+  /** Replaces every node at once, as a snapshot restore or a library revision load does. */
+  replaceNodes(nodes: Map<string, SceneNode>): void {
+    this.nodes = nodes
+    this.absPosCache.clear()
+  }
   onNodeEvents(handlers: SceneGraphEventHandlers): () => void {
     return bindNodeEvents(this.emitter, handlers)
   }
