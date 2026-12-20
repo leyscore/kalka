@@ -67,6 +67,13 @@ const enabled = computed({
   }
 })
 
+const live = computed({
+  get: () => link.live.value,
+  set: (on: boolean) => {
+    link.live.value = on
+  }
+})
+
 function copy(): void {
   link.copyLink()
 }
@@ -153,6 +160,37 @@ function openLink(): void {
           {{ messages.clientLinkUpdate }}
         </AppButton>
       </div>
+      <div
+        class="mt-2.5 flex items-start justify-between gap-3 border-t border-border/60 pt-2.5"
+        data-slot="client-link-live"
+      >
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <span class="text-xs font-medium text-surface">{{ messages.clientLinkLive }}</span>
+          <span class="text-[11px] text-muted">{{ messages.clientLinkLiveHint }}</span>
+        </div>
+        <AppSwitch
+          v-model="live"
+          :label="messages.clientLinkLive"
+          data-slot="client-link-live-switch"
+        />
+      </div>
+      <div class="mt-2 grid grid-cols-2 gap-1.5">
+        <AppButton variant="soft" data-slot="client-link-embed" @click="link.copyEmbedCode">
+          <template #leading>
+            <icon-hugeicons-check v-if="link.embedCopied.value === 'code'" class="size-3" />
+            <icon-hugeicons-source-code v-else class="size-3" />
+          </template>
+          {{ link.embedCopied.value === 'code' ? common.copied : messages.clientLinkEmbed }}
+        </AppButton>
+        <AppButton variant="soft" data-slot="client-link-embed-url" @click="link.copyEmbedLink">
+          <template #leading>
+            <icon-hugeicons-check v-if="link.embedCopied.value === 'link'" class="size-3" />
+            <icon-hugeicons-link-04 v-else class="size-3" />
+          </template>
+          {{ link.embedCopied.value === 'link' ? common.copied : messages.clientLinkEmbedLink }}
+        </AppButton>
+      </div>
+      <p class="mt-1.5 text-[11px] text-muted">{{ messages.clientLinkEmbedHint }}</p>
     </template>
 
     <p

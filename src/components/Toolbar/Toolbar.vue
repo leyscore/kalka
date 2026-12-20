@@ -18,6 +18,7 @@ import { toolIcons } from '@/app/editor/icons'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useActionToast } from '@/app/shell/toast/action'
 import { setToolbarEdge, toolbarEdge } from '@/app/shell/workspace/layout'
+import BriefToolButton from '@/components/brief/BriefToolButton.vue'
 import CommentToolButton from '@/components/comments/CommentToolButton.vue'
 import InsertIconButton from '@/components/icon-picker/InsertIconButton.vue'
 import CompareToolButton from '@/components/review/CompareToolButton.vue'
@@ -127,6 +128,7 @@ function onActionTap(item: ToolbarActionItem) {
         <InsertIconButton v-if="!viewOnly" :ui="toolbarUI" />
         <CommentToolButton v-if="mayComment(store)" :ui="toolbarUI" />
         <CompareToolButton :ui="toolbarUI" />
+        <BriefToolButton v-if="!viewOnly && !aiHidden" :ui="toolbarUI" />
         <AskAIButton v-if="!viewOnly && !aiHidden" />
       </template>
     </DesktopToolbar>

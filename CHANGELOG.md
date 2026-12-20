@@ -4,6 +4,9 @@
 
 ### Added
 
+- Brief: record a walkthrough from the toolbar. Talk while you click layers; each thing you say is kept with the layers shown at that moment, you fix the transcript in a review card, and the agent gets the brief moment by moment.
+- Automations when a frame is marked ready: ad sizes, translations, a brand check or your own instruction. Set them up from the frame's right-click menu or the Code panel; the agent makes them as drafts beside the frame and never touches the frame itself.
+- Client links can follow the file: turn on "Follow the file" and every change is sent to the link, and the open page updates by itself. Copy an embed code or embed link to put the prototype in Notion, a site or a doc.
 - Arrange the editor around the canvas: drag the toolbar by its grip to any edge of the canvas, where it stands vertical on the sides, and make each side panel docked, a floating card you move and resize, or hidden, from the Layout menu in the top bar. **View › Full-screen canvas** (Ctrl+Shift+\\ or ⌘⇧\\) puts the canvas edge to edge with the editor in islands over it: the rail on the left opens its panel as a card, the properties open while something is selected, and a pin keeps them open. The layout is remembered across documents and windows.
 - Ask the agent right under the selection: /, Ask AI in the toolbar or Ask the agent about this in the context menu opens a field just below the selected layers, with the model that answers and the microphone. Enter sends the request about those layers without leaving the canvas, where the agent's work shows as it lands; Continue in the chat takes the draft to the conversation. With nothing selected, / still opens the chat.
 - Dictating in that field shows a live wave of your voice, a timer and a green edge while it listens.

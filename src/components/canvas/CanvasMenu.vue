@@ -21,6 +21,7 @@ import {
   usePrototypeMessages,
   useSelectionState,
   useVersionsMessages,
+  useBriefMessages,
   editorCommandMetadata,
   formatShortcut
 } from '@kalka/vue'
@@ -40,6 +41,8 @@ import { canvasMenuItemClass, canvasMenuShortcutClass } from '@/app/editor/canva
 import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
 import { openDataFillDialog } from '@/app/editor/sample-data/data'
 import { fillSelectionFromBrief, fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
+import { runFrameAutomations } from '@/app/frame-automations/run'
+import { openFrameAutomations } from '@/app/frame-automations/settings'
 import { useNotificationMessages } from '@/app/i18n/notifications'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
@@ -75,6 +78,7 @@ function makeSystem() {
 
 const prototypeMessages = usePrototypeMessages()
 const versionMessages = useVersionsMessages()
+const briefMessages = useBriefMessages()
 
 /** Versions of the selection: the chat opens with it attached and three versions asked for. */
 function makeVersions() {
@@ -116,6 +120,7 @@ function toggleReady() {
   editHandoff(store, 'Change dev status', () =>
     setFrameReady(store.graph, target.id, target.ready ? null : currentPersonName())
   )
+  if (!target.ready) runFrameAutomations(store, target.id)
 }
 
 /** Opens a new comment on the first selected layer, at its top-right corner. */
@@ -268,6 +273,14 @@ function contextCommandTestId(id: EditorCommandId | undefined): string | undefin
         <span>{{
           reviewTarget.ready ? commentMessages.moveToDraft : commentMessages.markReady
         }}</span>
+      </ContextMenuItem>
+      <ContextMenuItem
+        v-if="reviewTarget"
+        data-test-id="context-frame-automations"
+        :class="cls.item"
+        @select="openFrameAutomations(reviewTarget.id)"
+      >
+        <span>{{ briefMessages.automationsMenu }}</span>
       </ContextMenuItem>
       <ContextMenuItem
         v-if="designSystemSource"
