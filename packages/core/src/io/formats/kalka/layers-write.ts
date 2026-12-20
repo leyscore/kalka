@@ -13,6 +13,7 @@ import {
   documentCSSClasses,
   PROJECT_FONTS_STYLESHEET,
   SceneGraph,
+  type KeptHTML,
   type SceneNode,
   type Vector
 } from '@kalka/scene-graph'
@@ -92,6 +93,8 @@ function layerAttributes(node: SceneNode, element: DesignElement): Record<string
 class PageProjector {
   /** Each layer's element, to add its props once they are known. */
   readonly elements = new Map<string, DesignElement>()
+  /** The markup each element writes back among its children, as the layer kept it. */
+  readonly kept = new Map<DesignElement, readonly KeptHTML[]>()
 
   constructor(
     private readonly graph: SceneGraph,
@@ -132,6 +135,7 @@ class PageProjector {
     element.attrs = layerAttributes(layer, element)
     element.inlineStyle = undefined
     this.elements.set(layer.id, element)
+    if (layer.keptHTML.length > 0) this.kept.set(element, layer.keptHTML)
     // An SVG drawing has no room for child layers: they follow it in an inert template.
     if (element.tagName !== 'svg' || layer.type === 'TEXT' || layer.childIds.length === 0)
       return [element]
@@ -166,8 +170,12 @@ function openTag(element: DesignElement): string {
 
 const VOID_ELEMENTS = new Set(['img', 'br', 'hr', 'input'])
 
+/** The markup an element writes back among its children, by the layer it follows. */
+type KeptMarkup = ReadonlyMap<DesignElement, readonly KeptHTML[]>
+
 /** Whether an element's children are layers, each printed on its own line. */
-function holdsLayers(element: DesignElement): boolean {
+function holdsLayers(element: DesignElement, kept: KeptMarkup): boolean {
+  if (kept.has(element)) return true
   return element.children.some(
     (child) =>
       child.type === 'element' &&
@@ -175,7 +183,35 @@ function holdsLayers(element: DesignElement): boolean {
   )
 }
 
-function printNode(node: DesignNode, depth: number, lines: string[]): void {
+/**
+ * Children with the kept markup among them: each piece after the layer it followed, before
+ * them all when it came first, and at the end when that layer is gone.
+ */
+function printChildren(
+  children: readonly DesignNode[],
+  kept: readonly KeptHTML[],
+  depth: number,
+  lines: string[],
+  markup: KeptMarkup
+): void {
+  const indent = '  '.repeat(depth)
+  const layerOf = (child: DesignNode) =>
+    child.type === 'element' ? child.sourceSceneNode?.id : undefined
+  const ids = new Set(children.flatMap((child) => layerOf(child) ?? []))
+  const keptAfter = (id: string | null) => {
+    for (const piece of kept) if (piece.after === id) lines.push(`${indent}${piece.html}`)
+  }
+  keptAfter(null)
+  for (const child of children) {
+    printNode(child, depth, lines, markup)
+    const id = layerOf(child)
+    if (id) keptAfter(id)
+  }
+  for (const piece of kept)
+    if (piece.after !== null && !ids.has(piece.after)) lines.push(`${indent}${piece.html}`)
+}
+
+function printNode(node: DesignNode, depth: number, lines: string[], kept: KeptMarkup): void {
   if (node.type === 'text') return
   const indent = '  '.repeat(depth)
   const open = openTag(node)
@@ -184,17 +220,22 @@ function printNode(node: DesignNode, depth: number, lines: string[]): void {
     return
   }
   // Text runs and SVG drawings stay on one line: whitespace in them is content.
-  if (!holdsLayers(node)) {
+  if (!holdsLayers(node, kept)) {
     const content = serializeHTML({ type: 'document', children: node.children })
     lines.push(`${indent}${open}${content}</${node.tagName}>`)
     return
   }
   lines.push(`${indent}${open}`)
-  for (const child of node.children) printNode(child, depth + 1, lines)
+  printChildren(node.children, kept.get(node) ?? [], depth + 1, lines, kept)
   lines.push(`${indent}</${node.tagName}>`)
 }
 
-function printPage(page: SceneNode, layers: readonly DesignNode[], fonts = false): string {
+function printPage(
+  page: SceneNode,
+  layers: readonly DesignNode[],
+  kept: KeptMarkup,
+  fonts = false
+): string {
   // A page opened as it is, in a browser, draws its text with the document's own fonts.
   const fontLink = fonts
     ? [`  <link rel="stylesheet" href="${pageRelativePath(PROJECT_FONTS_STYLESHEET)}">`]
@@ -208,10 +249,12 @@ function printPage(page: SceneNode, layers: readonly DesignNode[], fonts = false
     ...fontLink,
     `  <link rel="stylesheet" href="${pageRelativePath(TOKENS_CSS_FILE)}">`,
     `  <link rel="stylesheet" href="${pageRelativePath(STYLES_FILE)}">`,
+    ...page.keptHTML.filter((piece) => piece.inHead).map((piece) => `  ${piece.html}`),
     '</head>',
     `<body${attribute(ATTR.page, page.id)}>`
   ]
-  for (const layer of layers) printNode(layer, 1, lines)
+  const body = page.keptHTML.filter((piece) => !piece.inHead)
+  printChildren(layers, body, 1, lines, kept)
   lines.push('</body>', '</html>', '')
   return lines.join('\n')
 }
@@ -265,7 +308,7 @@ export function* writePageSteps(
     name: page.name
   })
   const residuals = new Map<string, Residual>()
-  yield* readPageLayerSteps(scratch, scratchPage, printPage(page, layers), {
+  yield* readPageLayerSteps(scratch, scratchPage, printPage(page, layers, projector.kept), {
     artboards,
     classRules: context.classRules,
     resolveImage: imageSourceResolver(graph.images),
@@ -286,5 +329,5 @@ export function* writePageSteps(
     const element = projector.elements.get(id)
     if (element) element.attrs[ATTR.props] = JSON.stringify(encodeValue(residual))
   }
-  return printPage(page, layers, graph.fonts.size > 0)
+  return printPage(page, layers, projector.kept, graph.fonts.size > 0)
 }

@@ -50,7 +50,8 @@ export const referenceSidebar = (
       { text: 'Scene Graph', link: '/reference/scene-graph' },
       { text: labels.figmaMatrix, link: `${prefix}/reference/figma-compatibility` },
       ...(!prefix ? [{ text: 'DOM/CSS Mapping', link: '/reference/dom-css-mapping' }] : []),
-      { text: 'File Format', link: '/reference/file-format' }
+      { text: 'File Format', link: '/reference/file-format' },
+      { text: 'Kalka Folder Format', link: '/reference/kalka-folder' }
     ]
   }
 ]

@@ -109,3 +109,24 @@ export const htmlClassesSchema: v.GenericSchema<unknown, string[]> = v.pipe(
   v.array(v.string()),
   v.transform((classes) => parseHTMLClasses(classes))
 )
+
+/**
+ * HTML a layer's element holds that Kalka does not edit, such as a `<script>`, a `<style>`, a
+ * comment or a custom element, kept as written so saving gives it back in its place.
+ */
+export interface KeptHTML {
+  /** The markup, as written. */
+  html: string
+  /** The child layer it follows, or null when it comes before them all. */
+  after: string | null
+  /** On a page: markup in the page's `<head>` rather than its body. */
+  inHead?: boolean
+}
+
+export const keptHTMLSchema: v.GenericSchema<unknown, KeptHTML[]> = v.array(
+  v.object({
+    html: v.string(),
+    after: v.nullable(v.string()),
+    inHead: v.optional(v.boolean())
+  })
+)
