@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes
