@@ -1,6 +1,7 @@
 import CanvasKitInit, { type Canvas, type CanvasKit } from 'canvaskit-wasm'
 
 import { drawDisplayList } from '#core/display-list/player'
+import type { DrawnDisplayList } from '#core/display-list/render/client'
 import { GpuTarget } from '#core/display-list/render/gpu'
 import {
   DISPLAY_RENDER_MAX_PIXELS,
@@ -31,18 +32,13 @@ async function loadImages(list: DisplayList, resources: DisplayResources): Promi
   }
 }
 
-interface Drawn {
-  bitmap: ImageBitmap | null
-  missing: string[]
-}
-
 /** Copies what a CPU surface drew into a bitmap, through CanvasKit's own memory. */
 async function readBack(
   ck: CanvasKit,
   canvas: Canvas,
   width: number,
   height: number
-): Promise<Drawn> {
+): Promise<DrawnDisplayList> {
   // The pixels are read straight into CanvasKit's memory and handed to the bitmap from there:
   // read into a new buffer, each picture left megabytes of garbage in the worker, which held
   // hundreds of megabytes while pictures were drawn.
@@ -73,7 +69,9 @@ async function readBack(
   }
 }
 
-async function draw(request: Extract<DisplayRenderRequest, { type: 'draw' }>): Promise<Drawn> {
+async function draw(
+  request: Extract<DisplayRenderRequest, { type: 'draw' }>
+): Promise<DrawnDisplayList> {
   const list = lists.get(request.key)
   if (!kit || !list) return { bitmap: null, missing: ['list'] }
   const { ck, resources, gpu } = await kit
