@@ -45,6 +45,9 @@ function copySubtree(
   return created
 }
 
+/** How many children of each written layer the result lists. */
+const MAX_LISTED_CHILDREN = 24
+
 /** The text of the `<style>` elements of written HTML. */
 function styleSheets(html: string): string {
   return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
@@ -99,7 +102,7 @@ async function registerClasses(
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
-    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Write as much as you can per call, a whole page or screen with its <style> when you can: every call is a round trip the user waits for, and the canvas shows the layers as they land.',
+    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Build a new page or screen so the person sees it grow: first its frame with the shared classes in <style> and one empty, named placeholder per section at about its height (the result lists the frame\'s children with their ids), then one call per section with replace_id set to its placeholder, top to bottom. A small component or a single section is one call.',
   requiresCanvasKit: false,
   execution: { kind: 'async', mutation: 'document' },
   input: v.strictObject({
@@ -164,12 +167,26 @@ export const writeHTML = defineTool({
       results.flatMap((result) => graph.getNode(result.id) ?? [])
     )
     const reply: {
-      layers: { id: string; name: string; type: string }[]
+      layers: {
+        id: string
+        name: string
+        type: string
+        children?: { id: string; name: string }[]
+      }[]
       class_css_not_kept?: Record<string, Record<string, string>>
       note?: string
       missing_components?: string[]
       style_recorded?: DesignStyle
-    } = { layers: results.map(({ id, name, type }) => ({ id, name, type })) }
+    } = {
+      layers: results.map(({ id, name, type }) => {
+        // A skeleton's placeholders, so the next calls can fill each with replace_id.
+        const children = graph
+          .getChildren(id)
+          .slice(0, MAX_LISTED_CHILDREN)
+          .map((child) => ({ id: child.id, name: child.name }))
+        return children.length > 0 ? { id, name, type, children } : { id, name, type }
+      })
+    }
     const style = styleComment(written.html)
     if (style) {
       recordDesignStyle(graph, placement.pageId, style)

@@ -9,11 +9,14 @@
 
 ### Changed
 
+- Agents build a new page section by section: the frame with a placeholder per section first, then each section, so the page grows on the canvas instead of appearing at once after a minute. Claude Code, Codex and Gemini in the chat write their HTML in their reply, and the canvas draws it as it streams, as with the built-in agent. A connected agent also starts as the chat opens, so the first message no longer waits about half a minute for it.
+- `batch_update` takes CSS `styles` for each layer, so an agent fixes many layers in one call.
 - A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
 ### Fixed
 
+- Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
 

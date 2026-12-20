@@ -1,6 +1,9 @@
 import * as v from 'valibot'
 
+import { declarationChanges } from '#core/editor/css-writes'
 import type { FigmaNodeProxy } from '#core/figma-api'
+import { findPageId } from '#core/io/subgraph'
+import { computeAllLayouts } from '#core/layout'
 import { toolNumber } from '#core/tools/input'
 import { defineTool, nodeNotFound } from '#core/tools/schema'
 
@@ -22,7 +25,9 @@ const batchPropsSchema = v.strictObject({
   corner_radius: v.optional(nonNegative()),
   opacity: v.optional(toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1)))),
   auto_resize: v.optional(v.picklist(['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'])),
-  direction: v.optional(v.picklist(['HORIZONTAL', 'VERTICAL']))
+  direction: v.optional(v.picklist(['HORIZONTAL', 'VERTICAL'])),
+  /** CSS declarations, as update_styles takes them, so many layers' fixes are one call. */
+  styles: v.optional(v.record(v.string(), v.string()))
 })
 type BatchProps = v.InferOutput<typeof batchPropsSchema>
 
@@ -75,13 +80,14 @@ export const batchUpdate = defineTool({
   description:
     'Execute multiple modifications in one call, all or nothing: if any operation names a missing node or an invalid prop, nothing changes. ' +
     `Each operation is {id, props} where props can include: ${Object.keys(batchPropsSchema.entries).join(', ')}. ` +
+    'styles takes CSS declarations in kebab-case as update_styles does ({"font-family":"Inter","color":"#121214"}), so fixes to many layers are one call. ' +
     'Runs all updates with one layout recompute.',
   execution: { kind: 'sync', mutation: 'properties' },
   input: v.strictObject({
     operations: v.pipe(
       v.string(),
       v.description(
-        'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}}]'
+        'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}},{"id":"0:7","props":{"styles":{"font-size":"14px","white-space":"nowrap"}}}]'
       )
     )
   }),
@@ -98,11 +104,24 @@ export const batchUpdate = defineTool({
     }
 
     const results: Array<{ id: string; updated: string[] }> = []
+    const styledPages = new Set<string>()
     for (const { node, props } of targets) {
-      applyBatchProps(node, props)
-      const updated = Object.keys(props)
+      const { styles, ...rest } = props
+      applyBatchProps(node, rest)
+      const updated = Object.keys(rest)
+      if (styles) {
+        const graphNode = figma.graph.getNode(node.id)
+        const changes = graphNode ? declarationChanges(figma.graph, graphNode, styles) : {}
+        if (Object.keys(changes).length > 0) {
+          figma.graph.updateNode(node.id, changes)
+          const pageId = findPageId(figma.graph, node.id)
+          if (pageId) styledPages.add(pageId)
+        }
+        updated.push(...Object.keys(changes))
+      }
       if (updated.length > 0) results.push({ id: node.id, updated })
     }
+    for (const pageId of styledPages) computeAllLayouts(figma.graph, pageId)
 
     const out: Record<string, unknown> = { updated: results.length }
     if (results.length > 0) out.results = results
