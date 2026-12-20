@@ -7,6 +7,7 @@ import { useI18n } from '@kalka/vue'
 import { dismissStartPrompt, sendStartPrompt, startPromptOffered } from '@/app/ai/chat/prompt-bar'
 import { queuedChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { useEditorStore } from '@/app/editor/active-store'
+import { tourStop } from '@/app/onboarding/tour'
 import { presenceOf } from '@/app/presence/registry'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { promptBarTheme } from '@/theme/chat/prompt-bar'
@@ -18,7 +19,8 @@ import PromptBar from './PromptBar.vue'
  * A design started from scratch opens on a question instead of a blank screen: one sentence
  * starts it, with the agent's conversation opening to make it. Choosing the empty canvas or Escape
  * puts it away for this document; it never shows over a document that has layers, while an agent
- * is at work, or when AI is turned off.
+ * is at work, or when AI is turned off. It waits for the first-run tour to end, whose card sits
+ * where its buttons are.
  */
 const store = useEditorStore()
 const { ai } = useI18n()
@@ -39,7 +41,8 @@ const wanted = computed(
     startPromptOffered(store) &&
     !store.state.preparation &&
     queuedChatPrompt().value?.store !== store &&
-    presenceOf(store).agents.value.length === 0
+    presenceOf(store).agents.value.length === 0 &&
+    !tourStop.value
 )
 // Once the page has a layer the document has started: the field does not come back on undo.
 watch(empty, (now) => {

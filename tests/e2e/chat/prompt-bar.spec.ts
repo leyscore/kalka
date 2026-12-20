@@ -123,3 +123,24 @@ test('the empty canvas choice puts the field away for that document', async ({
   await start.locator('[data-slot="new-document-prompt-blank"]').click()
   await expect(start).toHaveCount(0)
 })
+
+test('the field waits for the first-run tour to end, whose card sits where its buttons are', async ({
+  configuredChat: chat
+}) => {
+  const page = chat.page
+  await page.evaluate(async () => {
+    const path = '/src/app/onboarding/tour.ts'
+    const tour = await import(path)
+    tour.startTour()
+  })
+  await page.getByTestId('tabbar-new').click()
+  const tour = page.getByTestId('editor-tour')
+  await expect(tour).toBeVisible()
+  const start = page.locator('[data-slot="new-document-prompt"]')
+  await expect(start).toHaveCount(0)
+
+  await tour.getByRole('button', { name: 'Skip tour' }).click()
+  await expect(start).toBeVisible()
+  await start.locator('[data-slot="new-document-prompt-blank"]').click()
+  await expect(start).toHaveCount(0)
+})
