@@ -13,7 +13,9 @@ const STRUCTURAL_FIELDS = new Set<string>([
   'childIds',
   'visible',
   'locked',
-  'internalOnly'
+  'internalOnly',
+  // Kept markup is written as itself, among the element's children.
+  'keptHTML'
 ])
 
 /**
