@@ -79,6 +79,8 @@ import FrameReviewBadges from './comments/FrameReviewBadges.vue'
 import PresenterComments from './comments/PresenterComments.vue'
 import NumberField from './inputs/NumberField.vue'
 import AgentGhostFrames from './presence/AgentGhostFrames.vue'
+import NewDocumentPrompt from './prompt-bar/NewDocumentPrompt.vue'
+import SelectionPromptBar from './prompt-bar/SelectionPromptBar.vue'
 import CompareView from './review/CompareView.vue'
 import ReviewLayer from './review/ReviewLayer.vue'
 import VersionBar from './versions/VersionBar.vue'
@@ -337,6 +339,8 @@ const cursor = computed(() =>
         <AgentGhostFrames v-if="!paneView.play" :view="paneView" />
         <FrameReviewBadges v-if="!paneView.play" :view="paneView" />
         <VersionBar v-if="!paneView.play" :view="paneView" />
+        <SelectionPromptBar v-if="!paneView.play && isActivePane" :view="paneView" />
+        <NewDocumentPrompt v-if="!paneView.play && isActivePane && !documentPreview" />
         <AnnotationLayer v-if="!paneView.play" :view="paneView" />
         <ReviewLayer v-if="!paneView.play" :view="paneView" />
         <CompareView v-if="!paneView.play" />

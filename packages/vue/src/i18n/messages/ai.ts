@@ -475,7 +475,15 @@ export const aiMessageDefaults = {
   dictationOpenSettings: 'Connect OpenAI',
   dictationDismiss: 'Dismiss',
   dictationOnDevice: 'Transcribed on this device',
-  dictationWithProvider: 'Transcribed by OpenAI'
+  dictationWithProvider: 'Transcribed by OpenAI',
+  promptBarLabel: 'Ask the agent about the selection',
+  promptBarPlaceholder: 'What should change here?',
+  promptBarLayers: params('{count} layers'),
+  promptBarOpenChat: 'Continue in the chat',
+  promptBarListening: 'Listening…',
+  startPromptTitle: 'What are we designing?',
+  startPromptPlaceholder: 'Describe a page, a screen or a component',
+  startPromptBlank: 'Start from an empty canvas'
 } as const
 
 export const aiMessages = i18n('ai', aiMessageDefaults)

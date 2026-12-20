@@ -419,5 +419,13 @@
   "dictationOpenSettings": "Collega OpenAI",
   "dictationDismiss": "Chiudi",
   "dictationOnDevice": "Trascritto su questo dispositivo",
-  "dictationWithProvider": "Trascritto da OpenAI"
+  "dictationWithProvider": "Trascritto da OpenAI",
+  "promptBarLabel": "Chiedi all’agente della selezione",
+  "promptBarPlaceholder": "Cosa cambiamo qui?",
+  "promptBarLayers": "{count} livelli",
+  "promptBarOpenChat": "Continua nella chat",
+  "startPromptTitle": "Cosa progettiamo?",
+  "startPromptPlaceholder": "Descrivi una pagina, una schermata o un componente",
+  "startPromptBlank": "Inizia da una tela vuota",
+  "promptBarListening": "In ascolto…"
 }

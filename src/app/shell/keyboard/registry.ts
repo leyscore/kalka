@@ -5,7 +5,7 @@ import { onScopeDispose } from 'vue'
 import { editorCommandMetadata, shortcutPlatform } from '@kalka/vue'
 import type { EditorCommandId } from '@kalka/vue'
 
-import { askAboutSelection } from '@/app/ai/chat/ask-selection'
+import { promptAtSelection } from '@/app/ai/chat/prompt-bar'
 import { annotateSelection } from '@/app/comments/annotations'
 import {
   leaveComments,
@@ -252,7 +252,7 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
     {
       id: 'ask-about-selection',
       keys: 'Slash',
-      run: () => askAboutSelection()
+      run: () => promptAtSelection()
     },
     {
       id: 'toggle-comment-mode',

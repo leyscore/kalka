@@ -5,6 +5,7 @@ import { defineAsyncComponent } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { queuedChatPrompt } from '@/app/ai/chat/queued-prompt'
 import { findState } from '@/app/editor/find/state'
 import { latch } from '@/app/shell/latch'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
@@ -26,7 +27,8 @@ const { activePanel } = useLeftPanel()
 const findOpen = findState.open
 // The chat, its model SDKs and markdown load when the agent first opens, then stay mounted.
 const ChatPanel = defineAsyncComponent(() => import('./ChatPanel.vue'))
-const chatUsed = latch(() => activePanel.value === 'ai')
+// A request sent from the canvas, such as the field under the selection, mounts it out of sight.
+const chatUsed = latch(() => activePanel.value === 'ai' || queuedChatPrompt().value !== null)
 const splitterStyles = tv(splitterTheme)({ direction: 'vertical' })
 </script>
 
