@@ -48,13 +48,33 @@ export function shortcutCode(event: KeyboardEvent): string {
   return sign && !event.getModifierState('AltGraph') ? sign : event.code
 }
 
+/** Signs a US keyboard types without Shift; digits are left out, as AZERTY types them with it. */
+const US_UNSHIFTED_SIGNS = new Set(['-', '=', '[', ']', '\\', ';', "'", ',', '.', '/', '`'])
+
+/**
+ * Whether Shift only served to type the sign: AZERTY types / with Shift on the colon key and
+ * QWERTZ with Shift on the 7, where a US keyboard needs none. Such a press runs the shortcut of
+ * the sign alone, so / asks the agent there too. With Ctrl, ⌘ or Alt held, Shift still counts.
+ */
+function shiftOnlyTypesSign(event: KeyboardEvent): boolean {
+  return (
+    event.getModifierState('Shift') &&
+    US_UNSHIFTED_SIGNS.has(event.key) &&
+    !['Control', 'Meta', 'Alt', 'AltGraph'].some((name) => event.getModifierState(name))
+  )
+}
+
 /** The event as shortcuts should read it: the same event, with `code` following the layout. */
 export function withLayoutCode(event: KeyboardEvent): KeyboardEvent {
   const code = shortcutCode(event)
-  if (code === event.code) return event
+  const dropShift = shiftOnlyTypesSign(event)
+  if (code === event.code && !dropShift) return event
   return new Proxy(event, {
     get(target, property) {
       if (property === 'code') return code
+      if (dropShift && property === 'shiftKey') return false
+      if (dropShift && property === 'getModifierState')
+        return (name: string) => name !== 'Shift' && target.getModifierState(name)
       const value: unknown = Reflect.get(target, property, target)
       return typeof value === 'function' ? value.bind(target) : value
     }
