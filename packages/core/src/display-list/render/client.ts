@@ -23,6 +23,8 @@ export interface DisplayListRendererOptions {
   wasmURL: string
   /** Device pixels dark glyphs are thickened by, as the platform's browser thickens them. */
   textDilation?: number
+  /** Draws on the CPU even where the worker has WebGL; for comparing the two. */
+  cpuOnly?: boolean
   /** Makes the worker; the one bundled with this module when absent. */
   createWorker?: () => Worker
 }
@@ -147,7 +149,8 @@ export class DisplayListRenderer {
     })
     send(worker, {
       type: 'init',
-      wasmURL: this.options.wasmURL
+      wasmURL: this.options.wasmURL,
+      gpu: !this.options.cpuOnly
     })
     for (const file of this.fonts) {
       send(worker, { type: 'font', file })

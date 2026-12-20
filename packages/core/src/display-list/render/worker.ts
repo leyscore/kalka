@@ -1,6 +1,7 @@
-import CanvasKitInit, { type CanvasKit } from 'canvaskit-wasm'
+import CanvasKitInit, { type Canvas, type CanvasKit } from 'canvaskit-wasm'
 
 import { drawDisplayList } from '#core/display-list/player'
+import { GpuTarget } from '#core/display-list/render/gpu'
 import {
   DISPLAY_RENDER_MAX_PIXELS,
   type DisplayRenderRequest,
@@ -9,7 +10,11 @@ import {
 import { DisplayResources } from '#core/display-list/resources'
 import type { DisplayList } from '#core/display-list/types'
 
-let kit: Promise<{ ck: CanvasKit; resources: DisplayResources }> | null = null
+let kit: Promise<{
+  ck: CanvasKit
+  resources: DisplayResources
+  gpu: GpuTarget | null
+}> | null = null
 const lists = new Map<string, DisplayList>()
 
 /** Fetches the images a list names that are inlined in their address, the only ones a worker reaches. */
@@ -26,16 +31,59 @@ async function loadImages(list: DisplayList, resources: DisplayResources): Promi
   }
 }
 
-async function draw(
-  request: Extract<DisplayRenderRequest, { type: 'draw' }>
-): Promise<{ bitmap: ImageBitmap | null; missing: string[] }> {
+interface Drawn {
+  bitmap: ImageBitmap | null
+  missing: string[]
+}
+
+/** Copies what a CPU surface drew into a bitmap, through CanvasKit's own memory. */
+async function readBack(
+  ck: CanvasKit,
+  canvas: Canvas,
+  width: number,
+  height: number
+): Promise<Drawn> {
+  // The pixels are read straight into CanvasKit's memory and handed to the bitmap from there:
+  // read into a new buffer, each picture left megabytes of garbage in the worker, which held
+  // hundreds of megabytes while pictures were drawn.
+  const pixels = ck.Malloc(Uint8Array, width * height * 4)
+  try {
+    const read = canvas.readPixels(
+      0,
+      0,
+      {
+        width,
+        height,
+        colorType: ck.ColorType.RGBA_8888,
+        alphaType: ck.AlphaType.Unpremul,
+        colorSpace: ck.ColorSpace.SRGB
+      },
+      pixels,
+      width * 4
+    )
+    if (!(read instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
+    // CanvasKit's memory is an ordinary buffer: a view of it is handed over without a copy.
+    const rgba =
+      read.buffer instanceof ArrayBuffer
+        ? new Uint8ClampedArray(read.buffer, read.byteOffset, read.byteLength)
+        : new Uint8ClampedArray(read)
+    return { bitmap: await createImageBitmap(new ImageData(rgba, width, height)), missing: [] }
+  } finally {
+    ck.Free(pixels)
+  }
+}
+
+async function draw(request: Extract<DisplayRenderRequest, { type: 'draw' }>): Promise<Drawn> {
   const list = lists.get(request.key)
   if (!kit || !list) return { bitmap: null, missing: ['list'] }
-  const { ck, resources } = await kit
+  const { ck, resources, gpu } = await kit
   const width = Math.max(1, Math.round(list.width * request.scale))
   const height = Math.max(1, Math.round(list.height * request.scale))
   if (width * height > DISPLAY_RENDER_MAX_PIXELS) return { bitmap: null, missing: ['size'] }
-  const surface = ck.MakeSurface(width, height)
+  // On the GPU when the worker has WebGL; on the CPU when it has none, lost it, or the picture
+  // is larger than it draws.
+  const onGpu = gpu?.usable ? gpu.surface(width, height) : null
+  const surface = onGpu ?? ck.MakeSurface(width, height)
   if (!surface) return { bitmap: null, missing: ['surface'] }
   try {
     await loadImages(list, resources)
@@ -47,35 +95,9 @@ async function draw(
       textDilation: request.textDilation
     })
     if (missing.length > 0) return { bitmap: null, missing }
-    // The pixels are read straight into CanvasKit's memory and handed to the bitmap from there:
-    // read into a new buffer, each picture left megabytes of garbage in the worker, which held
-    // hundreds of megabytes while pictures were drawn.
-    const pixels = ck.Malloc(Uint8Array, width * height * 4)
-    try {
-      const read = canvas.readPixels(
-        0,
-        0,
-        {
-          width,
-          height,
-          colorType: ck.ColorType.RGBA_8888,
-          alphaType: ck.AlphaType.Unpremul,
-          colorSpace: ck.ColorSpace.SRGB
-        },
-        pixels,
-        width * 4
-      )
-      if (!(read instanceof Uint8Array)) return { bitmap: null, missing: ['pixels'] }
-      // CanvasKit's memory is an ordinary buffer: a view of it is handed over without a copy.
-      const rgba =
-        read.buffer instanceof ArrayBuffer
-          ? new Uint8ClampedArray(read.buffer, read.byteOffset, read.byteLength)
-          : new Uint8ClampedArray(read)
-      const data = new ImageData(rgba, width, height)
-      return { bitmap: await createImageBitmap(data), missing: [] }
-    } finally {
-      ck.Free(pixels)
-    }
+    if (!onGpu || !gpu) return await readBack(ck, canvas, width, height)
+    const bitmap = gpu.take(onGpu)
+    return bitmap ? { bitmap, missing: [] } : { bitmap: null, missing: ['gpu'] }
   } finally {
     surface.delete()
     // Inlined fallback images have no entry in the page's cache. The list owns their bytes.
@@ -89,10 +111,11 @@ let queue: Promise<void> = Promise.resolve()
 async function handle(request: DisplayRenderRequest): Promise<void> {
   switch (request.type) {
     case 'init': {
-      const { wasmURL } = request
+      const { wasmURL, gpu } = request
       kit ??= CanvasKitInit({ locateFile: () => wasmURL }).then((ck) => ({
         ck,
-        resources: new DisplayResources(ck)
+        resources: new DisplayResources(ck),
+        gpu: gpu === false ? null : GpuTarget.start(ck)
       }))
       break
     }
