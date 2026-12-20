@@ -59,7 +59,7 @@ export function run(
   operation: Operation,
   input: Uint8Array,
   level?: number
-): Uint8Array | undefined {
+): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
   if (!engine) return undefined
   const ptr = engine.engine_alloc(input.length)

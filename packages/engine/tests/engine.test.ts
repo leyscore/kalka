@@ -5,7 +5,7 @@ import { deflateSync, inflateSync } from 'fflate'
 
 import { deflateRaw, engineAvailable, inflateRaw, setEngineEnabled, sha1 } from '../src'
 
-function randomBytes(length: number, seed: number): Uint8Array {
+function randomBytes(length: number, seed: number): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(length)
   let state = seed
   for (let index = 0; index < length; index++) {
@@ -36,8 +36,8 @@ describe('@kalka/engine', () => {
   test('fflate inflates what the engine deflates', () => {
     for (const sample of samples) {
       const deflated = deflateRaw(sample)
-      expect(deflated).toBeDefined()
-      expect(inflateSync(deflated ?? new Uint8Array())).toEqual(sample)
+      if (!deflated) throw new Error('Expected the engine to deflate')
+      expect(new Uint8Array(inflateSync(deflated))).toEqual(sample)
     }
   })
 
