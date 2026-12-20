@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import { readKalkaArchive, writeKalkaFolder } from '@kalka/core/io/formats/kalka'
+import {
+  keepUnchangedKalkaFiles,
+  readKalkaArchive,
+  writeKalkaFolder
+} from '@kalka/core/io/formats/kalka'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
   finishInterruptedFolderSave,
   canHoldKalkaFolder,
   readKalkaFolderAsFile,
+  readKalkaFolderBeforeSave,
   writeKalkaFolderFiles
 } from '@/app/document/io/kalka-folder'
 
@@ -35,6 +40,30 @@ describe('Kalka folders on desktop', () => {
     expect(file.name).toBe('doc.kalka')
     const opened = readKalkaArchive(new Uint8Array(await file.arrayBuffer()))
     expect([...opened.getAllNodes()].map((node) => node.name)).toContain('Artboard')
+  })
+
+  test('a save keeps a page edited by hand that the document did not change', async () => {
+    const files = await memoryFileSystem()
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    graph.createNode('FRAME', page.id, { name: 'Artboard', width: 320, height: 200 })
+    await writeKalkaFolderFiles('/work/doc', await writeKalkaFolder(graph))
+    const pagePath = [...files.keys()].find((path) => path.startsWith('/work/doc/pages/'))
+    if (!pagePath) throw new Error('No page')
+    const edited = text(files, pagePath).replace('<body', '<!-- by hand -->\n<body')
+    files.set(pagePath, new TextEncoder().encode(edited))
+
+    const opened = readKalkaArchive(
+      new Uint8Array(await (await readKalkaFolderAsFile('/work/doc')).arrayBuffer())
+    )
+    const written = await writeKalkaFolder(opened)
+    const previous = await readKalkaFolderBeforeSave('/work/doc', written)
+    const project = files.get('/work/doc/project.json')
+    await writeKalkaFolderFiles('/work/doc', keepUnchangedKalkaFiles(opened, written, previous))
+
+    expect(text(files, pagePath)).toBe(edited)
+    // An unchanged file is left in place, not written again.
+    expect(files.get('/work/doc/project.json')).toBe(project)
   })
 
   test('a save cut short before it is complete leaves the last save as it was', async () => {
