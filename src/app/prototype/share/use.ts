@@ -2,8 +2,6 @@ import { useClipboard } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
 import { presentationStart } from '@kalka/core/editor'
-import { renderNodesToHTML } from '@kalka/core/io'
-import type { SceneGraph } from '@kalka/scene-graph'
 
 import { withServerSession } from '@/app/collab/server/account'
 import { ServerRequestError } from '@/app/collab/server/api'
@@ -16,23 +14,12 @@ import {
 import { rootFieldRevision } from '@/app/document/root-revision'
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { buildClientPrototype } from './prototype'
+import { buildClientPrototype, renderPrototypeScreen } from './prototype'
 
 const commentRevisionOf = rootFieldRevision('comments')
 
 /** Why sending the prototype failed, for the panel to say in words. */
 export type ClientLinkProblem = 'empty' | 'too-large' | 'failed' | null
-
-/** One screen as a standalone page, its images and the fonts it uses inline, its layers marked. */
-async function renderScreen(graph: SceneGraph, screenId: string): Promise<string> {
-  const { html } = await renderNodesToHTML(graph, [screenId], {
-    html: 'standalone',
-    assets: 'inline',
-    fonts: 'used',
-    sourceIds: true
-  })
-  return html
-}
 
 /** The page shown, as the prototype a client link serves, as JSON; null for a page with no screen. */
 export async function clientPrototypeJSON(store: EditorStore): Promise<string | null> {
@@ -42,7 +29,7 @@ export async function clientPrototypeJSON(store: EditorStore): Promise<string | 
     pageId,
     name: store.state.documentName,
     start: presentationStart(store.graph, pageId, []),
-    render: renderScreen
+    render: renderPrototypeScreen
   })
   return prototype ? JSON.stringify(prototype) : null
 }

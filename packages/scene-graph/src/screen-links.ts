@@ -189,11 +189,9 @@ export interface SuggestedLink {
   label: string
 }
 
+/** A box a button draws: some visible fill or outline. */
 function hasFill(node: SceneNode): boolean {
-  return (
-    node.fills.some((fill) => fill.visible && fill.opacity > 0) ||
-    node.strokes.some((stroke) => stroke.visible && stroke.opacity > 0)
-  )
+  return [...node.fills, ...node.strokes].some((paint) => paint.visible && paint.opacity > 0)
 }
 
 /** The button a label sits in, a few levels up and inside its screen; the label otherwise. */

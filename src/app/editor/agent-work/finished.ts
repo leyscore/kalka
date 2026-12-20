@@ -9,7 +9,7 @@ import { appPreferences } from '@/app/settings/preferences/store'
 import { toast } from '@/app/shell/ui'
 
 /**
- * What Kalka does when an agent finishes screens, as Kite does: a new desktop screen gets its
+ * What Kalka does when an agent finishes screens: a new desktop screen gets its
  * tablet and phone versions beside it, and the page's screens are linked into a prototype from
  * their buttons and links. Each is a preference (Settings, Workflow), one undo step, and said in
  * one notification that can take it back.

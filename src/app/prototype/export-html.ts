@@ -1,30 +1,23 @@
 import { strToU8 } from 'fflate'
 
 import { presentationStart, sameBreakpoint } from '@kalka/core/editor'
-import { renderNodesToHTML } from '@kalka/core/io'
 import { responsiveArtboards, responsivePrimaryOf, type SceneGraph } from '@kalka/scene-graph'
 
 import { saveExportedFile } from '@/app/document/export/files'
 import { downloadBlob } from '@/app/document/io/browser'
 import type { EditorStore } from '@/app/editor/active-store'
 
-import { buildClientPrototype, type ClientPrototype } from './share/prototype'
+import {
+  buildClientPrototype,
+  renderPrototypeScreen,
+  type ClientPrototype
+} from './share/prototype'
 
 /**
  * The page's prototype as one HTML file that opens in any browser, offline: every screen as it
  * exports, and a few lines of script that follow the same links a client link plays, with Back.
  * A breakpoint screen's links go to the same breakpoint of the screen they name.
  */
-
-async function renderScreen(graph: SceneGraph, screenId: string): Promise<string> {
-  const { html } = await renderNodesToHTML(graph, [screenId], {
-    html: 'standalone',
-    assets: 'inline',
-    fonts: 'used',
-    sourceIds: true
-  })
-  return html
-}
 
 /** Links from a breakpoint screen lead to the destination's breakpoint of the same width. */
 function atSameWidth(graph: SceneGraph, prototype: ClientPrototype): ClientPrototype {
@@ -162,7 +155,7 @@ export async function exportPrototypeHTML(store: EditorStore): Promise<boolean> 
     pageId,
     name,
     start: presentationStart(store.graph, pageId, []),
-    render: renderScreen
+    render: renderPrototypeScreen
   })
   if (!built) return false
   const linked = atSameWidth(store.graph, built)
