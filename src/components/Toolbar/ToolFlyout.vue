@@ -24,6 +24,7 @@ import {
 } from '@kalka/vue'
 import type { Tool } from '@kalka/vue'
 
+import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import type { ToolbarUI, ToolIconMap, ToolLabels } from '@/components/Toolbar/types'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
@@ -54,6 +55,7 @@ const {
 }>()
 
 const toolbar = tv(toolbarTheme)
+const popoverSide = useToolbarPopoverSide()
 const { editor } = useI18n()
 const triggerActive = computed(() => !idle && isToolbarToolActive(tool, activeTool))
 const styles = computed(() => toolbar({ active: triggerActive.value, mobile }))
@@ -101,7 +103,7 @@ function flyoutItemClass() {
 
       <DropdownMenuPortal>
         <DropdownMenuContent
-          side="top"
+          :side="popoverSide"
           :side-offset="8"
           align="start"
           :class="styles.flyoutContent({ class: ui?.flyoutContent })"

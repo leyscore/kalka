@@ -38,6 +38,7 @@ import type {
 import { joinOrToggleAI, vectorShortcutDefinitions } from '@/app/shell/keyboard/vector-shortcuts'
 import { showAdjacentPage } from '@/app/shell/menu/editor-actions'
 import { appMenuTinykeysShortcut } from '@/app/shell/menu/shortcut'
+import { toggleIslands } from '@/app/shell/workspace/islands'
 import { reopenClosedTab } from '@/app/tabs/reopen'
 
 type ShortcutAction = (options: KeyboardShortcutRunOptions) => void
@@ -325,6 +326,13 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
       viewing: true,
       keys: menuKeys('toggle-ui', '$mod+Backslash'),
       run: ({ actions }) => actions.toggleUI(),
+      whileEditingText: true
+    },
+    {
+      id: 'toggle-islands',
+      viewing: true,
+      keys: '$mod+Shift+Backslash',
+      run: ({ store }) => toggleIslands(store),
       whileEditingText: true
     },
     { id: 'toggle-ai', keys: '$mod+KeyJ', run: joinOrToggleAI },

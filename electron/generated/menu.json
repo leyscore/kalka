@@ -553,6 +553,11 @@
         "accelerator": "CmdOrCtrl+\\"
       },
       {
+        "id": "toggle-islands",
+        "label": "Full-Screen Canvas",
+        "accelerator": "CmdOrCtrl+Shift+\\"
+      },
+      {
         "id": "reset-panel-widths",
         "label": "Reset Panel Widths"
       },

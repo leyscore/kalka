@@ -2,7 +2,14 @@
 import { useElementSize } from '@vueuse/core'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  useTemplateRef,
+  watch
+} from 'vue'
 
 import {
   personaAvailable,
@@ -11,7 +18,7 @@ import {
   type PlayPersona
 } from '@kalka/core/editor'
 import { flowStartingPoints } from '@kalka/scene-graph'
-import { formatShortcut, usePrototypeMessages, useViewportKind } from '@kalka/vue'
+import { formatShortcut, useI18n, usePrototypeMessages, useViewportKind } from '@kalka/vue'
 
 import { openFolderFile } from '@/app/document/folder/view'
 import { useAutoCheckpoints } from '@/app/document/versions/checkpoints/use'
@@ -26,8 +33,11 @@ import {
   saveEditorLayout,
   sidePanelSizeLimits
 } from '@/app/shell/layout-storage'
+import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { appMenuShortcut } from '@/app/shell/menu/shortcut'
 import { toast } from '@/app/shell/ui'
+import { leftIslandOpen } from '@/app/shell/workspace/islands'
+import { islandsOn, propertiesPinned, workspaceLayout } from '@/app/shell/workspace/layout'
 import type { Tab } from '@/app/tabs'
 import CanvasSplitRoot from '@/components/canvas/CanvasSplitRoot.vue'
 import ActiveRoomOverlay from '@/components/collab-room/ActiveRoomOverlay.vue'
@@ -44,9 +54,18 @@ import AppBanners from '@/components/shell/AppBanners.vue'
 import Toolbar from '@/components/Toolbar/Toolbar.vue'
 import CheckpointPreviewBanner from '@/components/versions/CheckpointPreviewBanner.vue'
 import { IS_TAURI } from '@/constants'
+import {
+  ISLAND_GAP,
+  ISLAND_LEFT_WIDTH,
+  ISLAND_RAIL_WIDTH,
+  ISLAND_RIGHT_WIDTH,
+  ISLAND_TOP,
+  islandLayout
+} from '@/theme/panel/island'
 import splitterTheme from '@/theme/splitter'
 
 import EditorTopBar from './EditorTopBar.vue'
+import FloatingPanel from './FloatingPanel.vue'
 import PanelRail from './PanelRail.vue'
 import { useSteadyCanvas } from './useSteadyCanvas'
 import WorkspacePill from './WorkspacePill.vue'
@@ -55,6 +74,10 @@ const showChrome = appRuntimeConfig.showChrome
 
 // Notifications stack in the canvas corner, above the font notices, while this document is open.
 const notificationStack = useTemplateRef<HTMLElement>('notificationStack')
+// The canvas's place moves between the docked layout and the islands, and the stack with it.
+watch(notificationStack, (stack) => {
+  if (stack) toast.host.value = stack
+})
 onMounted(() => {
   toast.host.value = notificationStack.value
 })
@@ -146,11 +169,110 @@ const { pending: roomPending } = useRoomActions()
 const desktopLayout = computed(
   () => !isMobile.value && showChrome && store.state.showUI && !playingAlone.value
 )
+
+// Each side panel sits in its column, floats over the canvas as a card, or is out of sight; the
+// canvas takes the columns of the panels not docked.
+const { editor } = useI18n()
+const leftPlacement = computed(() => workspaceLayout.value.left)
+const rightPlacement = computed(() => workspaceLayout.value.right)
+/** Widths are kept for the three columns together, so a layout missing a panel is not stored. */
+function saveDockedLayout(layout: number[]) {
+  if (layout.length === 3) saveEditorLayout(layout)
+}
+const toolbarEdge = computed(() => workspaceLayout.value.toolbar)
+
+// Over the full-screen canvas the left panel opens as a card when something asks for the agent,
+// code or the design check, as the rail's own buttons open it.
+const islands = computed(() => desktopLayout.value && islandsOn.value)
+const islandStyles = islandLayout()
+const { activePanel } = useLeftPanel()
+watch(activePanel, (panel) => {
+  if (islandsOn.value && (panel === 'ai' || panel === 'code' || panel === 'lint')) {
+    leftIslandOpen.value = true
+  }
+})
+/** The properties show while something is selected, or all the time once pinned. */
+const propertiesShown = computed(() => propertiesPinned.value || store.state.selectedIds.size > 0)
+const TOOLBAR_CLEARANCE = 12
+const islandInsets = computed(() => {
+  const railEdge = 2 * ISLAND_GAP + ISLAND_RAIL_WIDTH
+  const left = railEdge + (leftIslandOpen.value ? ISLAND_LEFT_WIDTH + ISLAND_GAP : 0)
+  const right = propertiesShown.value ? ISLAND_RIGHT_WIDTH + 2 * ISLAND_GAP : ISLAND_GAP
+  return {
+    '--island-top': `${ISLAND_TOP}px`,
+    '--island-left': `${railEdge}px`,
+    '--island-left-width': `${ISLAND_LEFT_WIDTH}px`,
+    '--island-right-width': `${ISLAND_RIGHT_WIDTH}px`,
+    '--toolbar-inset-top': `${ISLAND_TOP + TOOLBAR_CLEARANCE}px`,
+    '--toolbar-inset-left': `${left + TOOLBAR_CLEARANCE}px`,
+    '--toolbar-inset-right': `${right + TOOLBAR_CLEARANCE}px`
+  }
+})
 </script>
 
 <template>
   <div v-if="roomPending" :key="'room-' + tab.id" class="relative flex flex-1 overflow-hidden">
     <ActiveRoomOverlay />
+  </div>
+
+  <div
+    v-else-if="islands"
+    :key="'islands-' + tab.id"
+    data-test-id="editor-islands"
+    :class="islandStyles.root()"
+    :style="islandInsets"
+  >
+    <div class="@container/canvas relative flex min-w-0 flex-1" :inert="store.state.variablesOpen">
+      <CanvasSplitRoot />
+      <ActiveRoomOverlay />
+      <FolderFileView />
+      <Toolbar v-if="!openFolderFile" />
+      <div
+        class="pointer-events-none absolute inset-x-3 top-16 z-30 flex justify-center data-[toolbar-edge=top]:top-[124px]"
+        data-slot="canvas-notices"
+        :data-toolbar-edge="toolbarEdge"
+      >
+        <div class="pointer-events-auto flex w-80 max-w-full flex-col items-center gap-2">
+          <div ref="notificationStack" class="contents" data-slot="notification-stack" />
+          <FontStatusBanner />
+        </div>
+      </div>
+      <LibraryUpdatesNotice />
+    </div>
+    <div data-canvas-obstacle data-test-id="island-rail" :class="islandStyles.rail()">
+      <PanelRail />
+    </div>
+    <section
+      v-if="leftIslandOpen"
+      data-canvas-obstacle
+      data-side="left"
+      data-test-id="island-left"
+      :aria-label="editor.leftPanel"
+      :class="islandStyles.card()"
+    >
+      <LayersPanel />
+    </section>
+    <section
+      v-if="propertiesShown"
+      data-canvas-obstacle
+      data-side="right"
+      data-test-id="island-properties"
+      :aria-label="editor.properties"
+      :class="islandStyles.card()"
+    >
+      <PropertiesPanel />
+    </section>
+    <EditorTopBar islands />
+    <div :class="islandStyles.banners()">
+      <CheckpointPreviewBanner :store="store" class="panel-float rounded-lg" />
+      <AppBanners v-if="IS_TAURI" />
+    </div>
+    <VariablesPage
+      v-if="variablesUsed"
+      v-show="store.state.variablesOpen"
+      :open="store.state.variablesOpen"
+      class="absolute inset-0 z-40"
+    />
   </div>
 
   <div
@@ -174,11 +296,13 @@ const desktopLayout = computed(
           direction="horizontal"
           class="min-w-0 flex-1 overflow-hidden"
           :inert="store.state.variablesOpen"
-          @layout="saveEditorLayout"
+          @layout="saveDockedLayout"
         >
           <SplitterPanel
+            v-if="leftPlacement === 'docked'"
             id="layers"
             ref="layersPanel"
+            :order="1"
             :default-size="initialEditorLayout[0]"
             :min-size="layersLimits.minSize"
             :max-size="layersLimits.maxSize"
@@ -187,6 +311,7 @@ const desktopLayout = computed(
             <LayersPanel />
           </SplitterPanel>
           <SplitterResizeHandle
+            v-if="leftPlacement === 'docked'"
             data-test-id="left-splitter-handle"
             :class="horizontalSplitterStyles.handle()"
           >
@@ -194,6 +319,7 @@ const desktopLayout = computed(
           </SplitterResizeHandle>
           <SplitterPanel
             id="canvas"
+            :order="2"
             :default-size="initialEditorLayout[1]"
             :min-size="30"
             class="flex overflow-hidden rounded-xl"
@@ -208,8 +334,9 @@ const desktopLayout = computed(
               <!-- Every notification arrives at the top centre of the canvas, where nothing else sits,
                    in one column over the font notices; once read it waits in the top bar's bell. -->
               <div
-                class="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center"
+                class="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center data-[toolbar-edge=top]:top-[76px]"
                 data-slot="canvas-notices"
+                :data-toolbar-edge="toolbarEdge"
               >
                 <div class="pointer-events-auto flex w-80 max-w-full flex-col items-center gap-2">
                   <div ref="notificationStack" class="contents" data-slot="notification-stack" />
@@ -219,12 +346,17 @@ const desktopLayout = computed(
               <LibraryUpdatesNotice />
             </div>
           </SplitterPanel>
-          <SplitterResizeHandle :class="horizontalSplitterStyles.handle()">
+          <SplitterResizeHandle
+            v-if="rightPlacement === 'docked'"
+            :class="horizontalSplitterStyles.handle()"
+          >
             <div :class="horizontalSplitterStyles.divider()" />
           </SplitterResizeHandle>
           <SplitterPanel
+            v-if="rightPlacement === 'docked'"
             id="properties"
             ref="propertiesPanel"
+            :order="3"
             :default-size="initialEditorLayout[2]"
             :min-size="propertiesLimits.minSize"
             :max-size="propertiesLimits.maxSize"
@@ -233,6 +365,20 @@ const desktopLayout = computed(
             <PropertiesPanel />
           </SplitterPanel>
         </SplitterGroup>
+        <FloatingPanel
+          v-if="leftPlacement === 'floating' && !store.state.variablesOpen"
+          side="left"
+          :heading="editor.leftPanel"
+        >
+          <LayersPanel />
+        </FloatingPanel>
+        <FloatingPanel
+          v-if="rightPlacement === 'floating' && !store.state.variablesOpen"
+          side="right"
+          :heading="editor.properties"
+        >
+          <PropertiesPanel />
+        </FloatingPanel>
         <VariablesPage
           v-if="variablesUsed"
           v-show="store.state.variablesOpen"
