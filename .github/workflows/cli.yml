@@ -1,0 +1,73 @@
+name: CLI
+
+# Every published release ships the command line as the `kalka` npm package, bundled by
+# `packages/cli/scripts/build-npm.ts` so it needs no other Kalka package. Run it by hand with a tag
+# to publish that release again: a manual run builds the branch it runs on, which must carry the
+# tag's version. npm trusts this workflow file by name (trusted publishing); until that is set up
+# for the package, an `NPM_TOKEN` repository secret publishes instead.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, such as v0.2.1
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cli
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the CLI
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.release.tag_name || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          cache-scope: cli
+
+      # npm trusted publishing needs npm 11.5.1 or later, which Node 24 ships.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Bundle the CLI
+        run: |
+          bun run build:packages
+          bun run --cwd packages/cli build:npm
+          version="$(jq -r .version packages/cli/dist-npm/package.json)"
+          if [ "v$version" != "$TAG" ]; then echo "packages/cli is $version, not $TAG" >&2; exit 1; fi
+
+      - name: Check the package runs on Node
+        working-directory: packages/cli/dist-npm
+        run: |
+          npm pack --silent
+          npm install --global ./*.tgz
+          kalka --version
+          rm ./*.tgz
+
+      - name: Publish to npm
+        working-directory: packages/cli/dist-npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          name="$(jq -r .name package.json)"
+          version="$(jq -r .version package.json)"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm"
+          else
+            npm publish --provenance --access public --tag latest
+          fi
