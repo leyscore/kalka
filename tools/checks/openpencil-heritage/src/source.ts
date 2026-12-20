@@ -12,7 +12,7 @@ async function git(cwd: string, args: string[]): Promise<Uint8Array> {
 
 async function readAll(root: string, paths: string[]): Promise<SourceFile[]> {
   return Promise.all(
-    paths.map(async (path) => ({ path, text: await readFile(join(root, path), 'utf8') }))
+    paths.map(async (path) => ({ path, source: await readFile(join(root, path), 'utf8') }))
   )
 }
 
@@ -56,7 +56,7 @@ export async function readCommit(repoRoot: string, ref: string): Promise<SourceF
     const headerEnd = output.indexOf(10, offset)
     const size = Number(decoder.decode(output.subarray(offset, headerEnd)).split(' ')[2])
     const start = headerEnd + 1
-    files.push({ path: blob.path, text: decoder.decode(output.subarray(start, start + size)) })
+    files.push({ path: blob.path, source: decoder.decode(output.subarray(start, start + size)) })
     offset = start + size + 1
   }
   return files

@@ -12,8 +12,8 @@ import {
 import { formatReport } from '../src/report'
 
 const upstream = upstreamLines([
-  { path: 'packages/core/src/a.ts', text: 'export const answer = 42\n}\nconst inherited = true' },
-  { path: 'README.md', text: 'export const fromDocs = 1' }
+  { path: 'packages/core/src/a.ts', source: 'export const answer = 42\n}\nconst inherited = true' },
+  { path: 'README.md', source: 'export const fromDocs = 1' }
 ])
 
 describe('significantLines', () => {
@@ -54,10 +54,10 @@ describe('measureHeritage', () => {
       [
         {
           path: 'packages/fig/src/moved.ts',
-          text: 'export const answer = 42\nexport const mine = 7'
+          source: 'export const answer = 42\nexport const mine = 7'
         },
-        { path: 'packages/fig/tests/a.test.ts', text: 'const inherited = true' },
-        { path: 'packages/fig/src/notes.md', text: 'export const answer = 42' }
+        { path: 'packages/fig/tests/a.test.ts', source: 'const inherited = true' },
+        { path: 'packages/fig/src/notes.md', source: 'export const answer = 42' }
       ],
       upstream,
       'abc'

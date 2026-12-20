@@ -19,7 +19,7 @@ export type LineKind = 'code' | 'tests'
 
 export interface SourceFile {
   path: string
-  text: string
+  source: string
 }
 
 export interface LineCount {
@@ -74,7 +74,7 @@ export function upstreamLines(files: Iterable<SourceFile>): Set<string> {
   const lines = new Set<string>()
   for (const file of files) {
     if (!isSourcePath(file.path)) continue
-    for (const line of significantLines(file.text)) lines.add(line)
+    for (const line of significantLines(file.source)) lines.add(line)
   }
   return lines
 }
@@ -95,7 +95,7 @@ export function measureHeritage(
   const groups = new Map<string, GroupReport>()
   for (const file of files) {
     if (!isSourcePath(file.path)) continue
-    const lines = significantLines(file.text)
+    const lines = significantLines(file.source)
     if (lines.length === 0) continue
     const inherited = lines.filter((line) => upstream.has(line)).length
     const kind = lineKind(file.path)
