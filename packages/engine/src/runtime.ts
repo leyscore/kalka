@@ -30,7 +30,8 @@ function isEngineExports(value: WebAssembly.Exports): value is WebAssembly.Expor
 function load(): EngineExports | null {
   if (instance !== undefined) return instance
   try {
-    const module = new WebAssembly.Module(toUint8Array(ENGINE_WASM_BASE64))
+    const bytes = new Uint8Array(toUint8Array(ENGINE_WASM_BASE64))
+    const module = new WebAssembly.Module(bytes)
     const exports = new WebAssembly.Instance(module, {}).exports
     instance = isEngineExports(exports) ? exports : null
   } catch {
