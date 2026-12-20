@@ -1,8 +1,11 @@
 import {
   createPrototypeReaction,
+  devStatusTargetsOf,
   flowStartingPoints,
+  frameReview,
   startScreen,
-  suggestScreenLinks
+  suggestScreenLinks,
+  type SceneGraph
 } from '@kalka/scene-graph'
 import { orderKeyBetween } from '@kalka/scene-graph/order-keys'
 import { prototypeMessages } from '@kalka/vue'
@@ -26,11 +29,29 @@ export interface LinkedScreens {
   flow: boolean
 }
 
-/** Links the page's screens as one undo step; nothing changes when nothing is found. */
-export function linkScreens(store: EditorStore, pageId = store.state.currentPageId): LinkedScreens {
+/** Whether `id` sits in a frame marked ready for development or completed, itself included. */
+function inApprovedFrame(graph: SceneGraph, id: string): boolean {
+  return devStatusTargetsOf(graph, id).some((target) => {
+    const status = frameReview(graph, target)?.status
+    return status === 'ready' || status === 'completed'
+  })
+}
+
+/**
+ * Links the page's screens as one undo step; nothing changes when nothing is found. With
+ * `keepApproved`, layers in a frame marked ready or completed are left as they are, since any
+ * change would send that frame back to review: Kalka links on its own only what no one approved.
+ */
+export function linkScreens(
+  store: EditorStore,
+  pageId = store.state.currentPageId,
+  { keepApproved = false }: { keepApproved?: boolean } = {}
+): LinkedScreens {
   const { graph } = store
-  const suggested = suggestScreenLinks(graph, pageId)
-  const start = flowStartingPoints(graph, pageId).length === 0 ? startScreen(graph, pageId) : null
+  const approved = (id: string) => keepApproved && inApprovedFrame(graph, id)
+  const suggested = suggestScreenLinks(graph, pageId).filter((link) => !approved(link.sourceId))
+  const home = flowStartingPoints(graph, pageId).length === 0 ? startScreen(graph, pageId) : null
+  const start = home && !approved(home.id) ? home : null
   const flowStart = start && (suggested.length > 0 || hasLinks(store, pageId)) ? start : null
   if (suggested.length === 0 && !flowStart) return { links: 0, flow: false }
   store.undo.runBatch('Link screens', () => {

@@ -70,7 +70,7 @@ export async function afterAgentWork(
     const pageId = screens[0].parentId
     const linked =
       autoPrototype && pageId && pageScreens(store.graph, pageId).length > 1
-        ? linkScreens(store, pageId)
+        ? linkScreens(store, pageId, { keepApproved: true })
         : { links: 0, flow: false }
     if (linked.links > 0 || linked.flow) steps++
     if (steps === 0) return
