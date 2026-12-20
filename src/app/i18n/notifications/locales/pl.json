@@ -71,5 +71,14 @@
   "systemPageComponents": "Komponenty",
   "systemPageSample": "Pchnąć w tę łódź jeża lub ośm skrzyń fig",
   "makeDesignSystemOfferTitle": "Utworzyć system projektowy „{site}”?",
-  "designSystemCreatedTitle": "System projektowy gotowy"
+  "designSystemCreatedTitle": "System projektowy gotowy",
+  "responsiveAddedTitle": "Dodano wersje na tablet i telefon",
+  "responsiveAdded": "„{name}” ma teraz obok swoje wersje na tablet i telefon.",
+  "responsiveAddedMany": "Ekrany ({count}) mają teraz swoje wersje na tablet i telefon.",
+  "screensLinkedTitle": "Prototyp gotowy",
+  "screensLinked": "Przyciski i linki ({count}) prowadzą teraz do innych ekranów. Wypróbuj je w podglądzie.",
+  "screensLinkedNone": "Żaden przycisk ani link nie nazywa jeszcze innego ekranu, nie ma czego łączyć.",
+  "responsiveAndPrototypeTitle": "Wersje responsywne i prototyp gotowe",
+  "flowStarted": "Przepływ zaczyna się teraz od ekranu głównego, stamtąd rusza podgląd.",
+  "openFlowMap": "Zobacz mapę przepływów"
 }

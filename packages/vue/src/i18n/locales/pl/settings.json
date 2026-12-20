@@ -84,5 +84,9 @@
   "nudgeAmount": "Wielkość przesunięcia",
   "nudgeAmountDescription": "O ile klawisze strzałek przesuwają warstwy, także z wciśniętym Shift.",
   "smallNudge": "Małe przesunięcie",
-  "bigNudge": "Duże przesunięcie"
+  "bigNudge": "Duże przesunięcie",
+  "autoResponsive": "Wersje na tablet i telefon",
+  "autoResponsiveDescription": "Gdy agent skończy ekran desktopowy, dodaj obok jego wersje na tablet i telefon.",
+  "autoPrototype": "Prototyp z ekranów",
+  "autoPrototypeDescription": "Gdy agent skończy ekrany, przyciski i linki prowadzą do ekranów, które nazywają."
 }

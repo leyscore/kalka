@@ -108,6 +108,7 @@ de:prototype.easeInBack
 de:prototype.easeOut
 de:prototype.easeOutBack
 de:prototype.easing
+de:prototype.flowMapStart
 de:prototype.flowName
 de:prototype.flows
 de:prototype.horizontal
@@ -627,6 +628,7 @@ pl:prototype.easeInAndOutBack
 pl:prototype.easeInBack
 pl:prototype.easeOut
 pl:prototype.easeOutBack
+pl:prototype.flowMapStart
 pl:prototype.personaMobile
 pl:prototype.smartAnimate
 pl:prototype.url

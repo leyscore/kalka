@@ -59,7 +59,7 @@
   "breakpoints": "Puntos de corte",
   "breakpointTablet": "Tableta",
   "breakpointPhone": "Móvil",
-  "breakpointOf": "Punto de corte {name} · {width}px",
+  "breakpointOf": "Punto de corte {name} ({width}px)",
   "breakpointOwnValues": {
     "one": "{count} valor propio aquí",
     "many": "{count} valores propios aquí"
@@ -861,5 +861,6 @@
   "componentPlayground": "Zona de pruebas",
   "componentPlaygroundHint": "Prueba las propiedades del componente sin cambiar el archivo.",
   "resetPlayground": "Restablecer",
-  "componentHiddenFromPublishing": "Ocultar al publicar"
+  "componentHiddenFromPublishing": "Ocultar al publicar",
+  "breakpointAddBoth": "Tableta y teléfono"
 }

@@ -84,5 +84,9 @@
   "nudgeAmount": "Quantité de déplacement",
   "nudgeAmountDescription": "La distance dont les flèches déplacent les calques, et avec Maj enfoncée.",
   "smallNudge": "Petit déplacement",
-  "bigNudge": "Grand déplacement"
+  "bigNudge": "Grand déplacement",
+  "autoResponsive": "Versions tablette et téléphone",
+  "autoResponsiveDescription": "Quand un agent termine un écran desktop, ajouter ses versions tablette et téléphone à côté.",
+  "autoPrototype": "Prototype à partir des écrans",
+  "autoPrototypeDescription": "Quand un agent termine des écrans, les boutons et les liens mènent aux écrans qu’ils nomment."
 }

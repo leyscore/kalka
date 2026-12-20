@@ -75,5 +75,14 @@
   "systemPageComponents": "Komponenten",
   "systemPageSample": "Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich",
   "makeDesignSystemOfferTitle": "Designsystem von „{site}“ erstellen?",
-  "designSystemCreatedTitle": "Designsystem fertig"
+  "designSystemCreatedTitle": "Designsystem fertig",
+  "responsiveAddedTitle": "Tablet- und Telefonversionen hinzugefügt",
+  "responsiveAdded": "„{name}“ hat jetzt daneben seine Tablet- und Telefonversion.",
+  "responsiveAddedMany": "{count} Screens haben jetzt ihre Tablet- und Telefonversion.",
+  "screensLinkedTitle": "Prototyp bereit",
+  "screensLinked": "{count} Buttons und Links führen jetzt zu anderen Screens. Probiere sie in der Vorschau aus.",
+  "screensLinkedNone": "Noch nennt kein Button und kein Link einen anderen Screen, es gibt nichts zu verknüpfen.",
+  "responsiveAndPrototypeTitle": "Responsive Versionen und Prototyp bereit",
+  "flowStarted": "Ein Flow beginnt jetzt beim Startscreen, dort startet die Vorschau.",
+  "openFlowMap": "Flow-Karte ansehen"
 }

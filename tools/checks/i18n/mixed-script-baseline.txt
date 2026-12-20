@@ -300,6 +300,7 @@ ja:prototype.dataPaste
 ja:prototype.dataToken
 ja:prototype.dataURL
 ja:prototype.dataUnreadable
+ja:prototype.exportPrototypeHTML
 ja:prototype.valuePlaceholder
 ja:recovery.dialogDescription
 ja:rendering.documentPageColorDescription
@@ -688,12 +689,14 @@ zh-cn:project.knows
 zh-cn:project.knowsNothing
 zh-cn:project.notAnImage
 zh-cn:prototype.animationCustom
+zh-cn:prototype.autoPrototypeHint
 zh-cn:prototype.conditionPlaceholder
 zh-cn:prototype.dataHint
 zh-cn:prototype.dataPaste
 zh-cn:prototype.dataToken
 zh-cn:prototype.dataURL
 zh-cn:prototype.dataUnreadable
+zh-cn:prototype.exportPrototypeHTML
 zh-cn:prototype.valuePlaceholder
 zh-cn:recovery.dialogDescription
 zh-cn:rendering.documentPageColorDescription

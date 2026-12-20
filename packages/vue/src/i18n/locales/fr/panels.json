@@ -59,7 +59,7 @@
   "breakpoints": "Breakpoints",
   "breakpointTablet": "Tablette",
   "breakpointPhone": "Mobile",
-  "breakpointOf": "Breakpoint {name} · {width}px",
+  "breakpointOf": "Breakpoint {name} ({width}px)",
   "breakpointOwnValues": {
     "one": "{count} valeur propre ici",
     "many": "{count} valeurs propres ici"
@@ -861,5 +861,6 @@
   "componentPlayground": "Bac à sable",
   "componentPlaygroundHint": "Essayez les propriétés du composant sans modifier le fichier.",
   "resetPlayground": "Réinitialiser",
-  "componentHiddenFromPublishing": "Masquer à la publication"
+  "componentHiddenFromPublishing": "Masquer à la publication",
+  "breakpointAddBoth": "Tablette et téléphone"
 }

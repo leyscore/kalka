@@ -84,5 +84,9 @@
   "nudgeAmount": "Verschiebeweite",
   "nudgeAmountDescription": "Wie weit die Pfeiltasten Ebenen verschieben, und mit gedrückter Umschalttaste.",
   "smallNudge": "Kleine Verschiebung",
-  "bigNudge": "Große Verschiebung"
+  "bigNudge": "Große Verschiebung",
+  "autoResponsive": "Tablet- und Telefonversionen",
+  "autoResponsiveDescription": "Wenn ein Agent einen Desktop-Screen fertigstellt, daneben seine Tablet- und Telefonversion hinzufügen.",
+  "autoPrototype": "Prototyp aus den Screens",
+  "autoPrototypeDescription": "Wenn ein Agent Screens fertigstellt, führen Buttons und Links zu den Screens, die sie nennen."
 }

@@ -1,5 +1,6 @@
 import { uniq } from 'es-toolkit'
 
+import { renderNodesToHTML } from '@kalka/core/io'
 import type { PrototypeAction, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { sharedTuning, type SharedTuning } from './tuning'
@@ -160,4 +161,15 @@ export async function buildClientPrototype({
     fonts: uniq(fonts).join('\n'),
     tuning: sharedTuning(graph)
   }
+}
+
+/** One screen as a standalone page, its images and the fonts it uses inline, its layers marked. */
+export async function renderPrototypeScreen(graph: SceneGraph, screenId: string): Promise<string> {
+  const { html } = await renderNodesToHTML(graph, [screenId], {
+    html: 'standalone',
+    assets: 'inline',
+    fonts: 'used',
+    sourceIds: true
+  })
+  return html
 }

@@ -84,5 +84,9 @@
   "nudgeAmount": "微調整量",
   "nudgeAmountDescription": "矢印キーでレイヤーを動かす距離と、Shift を押したときの距離。",
   "smallNudge": "小さい微調整",
-  "bigNudge": "大きい微調整"
+  "bigNudge": "大きい微調整",
+  "autoResponsive": "タブレット版とスマートフォン版",
+  "autoResponsiveDescription": "エージェントがデスクトップ画面を作り終えたら、横にタブレット版とスマートフォン版を追加します。",
+  "autoPrototype": "画面からプロトタイプを作成",
+  "autoPrototypeDescription": "エージェントが画面を作り終えたら、ボタンとリンクがその名前の画面へ移動するようにします。"
 }

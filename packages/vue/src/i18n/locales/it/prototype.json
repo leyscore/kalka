@@ -213,5 +213,23 @@
   "animationHint": "Si avvia quando appare la schermata, nell’anteprima e nella pagina esportata.",
   "animationScrollHint": "Si muove durante lo scorrimento, nell’anteprima e nella pagina esportata.",
   "animationLoopHint": "Si ripete all’infinito. Ripeti il contenuto una volta nel livello perché il ciclo non abbia vuoti.",
-  "animationCustom": "Questo livello riproduce una propria animazione CSS. Scegli un preset per sostituirla."
+  "animationCustom": "Questo livello riproduce una propria animazione CSS. Scegli un preset per sostituirla.",
+  "autoPrototype": "Dalle schermate",
+  "autoPrototypeHint": "Pulsanti e link il cui testo nomina un’altra schermata portano lì. I loghi portano alla home.",
+  "linkScreens": "Collega le schermate",
+  "flowMap": "Mappa dei flussi",
+  "exportPrototypeHTML": "Esporta come HTML",
+  "flowMapHeading": "Mappa dei flussi",
+  "flowMapDescription": "Tutte le schermate della pagina, in base ai clic dall’inizio.",
+  "flowMapStart": "Inizio",
+  "flowMapClicks": {
+    "one": "A {count} clic",
+    "many": "A {count} clic"
+  },
+  "flowMapUnreached": "Ancora niente porta qui",
+  "flowMapEmpty": "Questa pagina non ha ancora schermate.",
+  "flowMapNoLinks": "Nessuna schermata porta ancora a un’altra. Collega le schermate per disegnare la mappa.",
+  "flowMapPresent": "Presenta da qui",
+  "flowMapShow": "Mostra sulla tela",
+  "flowMapOverlay": "Si apre sopra la schermata"
 }

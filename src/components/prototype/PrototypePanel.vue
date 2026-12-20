@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { countBy } from 'es-toolkit'
-import { computed, reactive, useId } from 'vue'
+import { computed, reactive, ref, useId } from 'vue'
 
 import {
   createPrototypeReaction,
@@ -16,7 +16,11 @@ import { orderKeyBetween } from '@kalka/scene-graph/order-keys'
 import { usePrototypeMessages, useSceneComputed, useSelectionState } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import { linkScreensAndTell } from '@/app/prototype/auto-link'
+import { exportPrototypeHTML } from '@/app/prototype/export-html'
+import { openFlowMap } from '@/app/prototype/flow-map'
 import ColorPicker from '@/components/ColorPicker/ColorPicker.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
@@ -169,6 +173,18 @@ function commitStartingPoint(field: 'name' | 'description') {
   drafts[field] = undefined
   if (current && value !== undefined)
     update({ prototypeStartingPoint: { ...current, [field]: value } }, 'Edit starting point')
+}
+
+const exporting = ref(false)
+
+async function exportHTML() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    await exportPrototypeHTML(store)
+  } finally {
+    exporting.value = false
+  }
 }
 
 function present(startId: string) {
@@ -370,6 +386,41 @@ function setDevice(id: string) {
     </template>
 
     <template v-else-if="selectedCount === 0">
+      <PanelSection :label="m.autoPrototype" data-test-id="prototype-auto">
+        <p class="text-[11px] text-muted">{{ m.autoPrototypeHint }}</p>
+        <div class="mt-2 flex flex-col gap-1.5">
+          <AppButton
+            size="xs"
+            variant="soft"
+            :disabled="frames.length < 2"
+            data-test-id="prototype-link-screens"
+            @click="linkScreensAndTell(store)"
+          >
+            <icon-hugeicons-link-01 class="size-3" />
+            {{ m.linkScreens }}
+          </AppButton>
+          <AppButton
+            size="xs"
+            variant="ghost"
+            :disabled="frames.length === 0"
+            data-test-id="prototype-flow-map"
+            @click="openFlowMap"
+          >
+            <icon-hugeicons-flowchart-01 class="size-3" />
+            {{ m.flowMap }}
+          </AppButton>
+          <AppButton
+            size="xs"
+            variant="ghost"
+            :disabled="frames.length === 0 || exporting"
+            data-test-id="prototype-export-html"
+            @click="exportHTML"
+          >
+            <icon-hugeicons-download-01 class="size-3" />
+            {{ m.exportPrototypeHTML }}
+          </AppButton>
+        </div>
+      </PanelSection>
       <PanelSection :label="m.flows" :empty="flows.length === 0">
         <p v-if="flows.length === 0" class="text-[11px] text-muted">{{ m.noFlows }}</p>
         <div

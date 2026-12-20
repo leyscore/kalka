@@ -213,5 +213,23 @@
   "animationHint": "画面出现时播放，适用于预览和导出的页面。",
   "animationScrollHint": "随页面滚动而移动，适用于预览和导出的页面。",
   "animationLoopHint": "无限循环。在图层内将内容重复一次，循环就不会出现空隙。",
-  "animationCustom": "此图层播放自己的 CSS 动画。选择一个预设即可替换。"
+  "animationCustom": "此图层播放自己的 CSS 动画。选择一个预设即可替换。",
+  "autoPrototype": "根据画面",
+  "autoPrototypeHint": "文字指向其他画面的按钮和链接会跳转过去。Logo 回到首页。",
+  "linkScreens": "连接画面",
+  "flowMap": "流程图",
+  "exportPrototypeHTML": "导出为 HTML",
+  "flowMapHeading": "流程图",
+  "flowMapDescription": "页面的所有画面，按距离起点的点击次数排列。",
+  "flowMapStart": "起点",
+  "flowMapClicks": {
+    "one": "{count} 次点击",
+    "many": "{count} 次点击"
+  },
+  "flowMapUnreached": "还没有入口通向这里",
+  "flowMapEmpty": "此页面还没有画面。",
+  "flowMapNoLinks": "还没有画面通向其他画面。连接画面后即可绘制流程图。",
+  "flowMapPresent": "从这里演示",
+  "flowMapShow": "在画布上显示",
+  "flowMapOverlay": "在画面上方打开"
 }
