@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Shortcuts follow the letters of the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and the key marked W no longer undoes. Layouts without Latin letters, such as Cyrillic, keep the US key positions.
+
 ## 0.2.0 — 2026-12-18
 
 ### Breaking changes
