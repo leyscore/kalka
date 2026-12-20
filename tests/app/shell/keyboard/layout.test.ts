@@ -88,6 +88,30 @@ describe('shortcuts and keyboard layouts', () => {
     expect(shortcutCode(event)).toBe('Digit5')
   })
 
+  test('/ asks the agent on layouts that need Shift to type it', () => {
+    const typed = (key: string, code: string, held: string[]) =>
+      withLayoutCode(
+        asDouble<KeyboardEvent>({
+          key,
+          code,
+          getModifierState: (name: string) => held.includes(name)
+        })
+      )
+    const asks = (event: KeyboardEvent) => matchKeyBindingPress(event, parseKeybinding('Slash')[0])
+    // AZERTY: Shift and the colon key; QWERTZ: Shift and the 7; US: the slash key alone.
+    expect(asks(typed('/', 'Period', ['Shift']))).toBe(true)
+    expect(asks(typed('/', 'Digit7', ['Shift']))).toBe(true)
+    expect(asks(typed('/', 'Slash', []))).toBe(true)
+    // US Shift+/ types ?, which is not /.
+    expect(asks(typed('?', 'Slash', ['Shift']))).toBe(false)
+  })
+
+  test('Shift still counts with the shortcut modifier held', () => {
+    expect(runs({ key: '/', code: 'Period', shift: true })).toEqual([])
+    const event = withLayoutCode(press({ key: '/', code: 'Period', shift: true }).keyboardEvent)
+    expect(matchKeyBindingPress(event, parseKeybinding('$mod+Shift+Slash')[0])).toBe(true)
+  })
+
   test('a shortcut still stops the real event', () => {
     const { event, keyboardEvent } = press({ key: 'z', code: 'KeyW' })
     withLayoutCode(keyboardEvent).preventDefault()

@@ -121,7 +121,6 @@ const onViewportResize = (width: number, height: number) => {
 }
 
 const { updateCursor } = useCanvasCollaborationAwareness(store)
-const { selectAtContextPoint } = createCanvasContextSelection(canvasRef, store)
 
 /** What the document showed the last time it was open, drawn until its artboards are. */
 const documentPreview = documentPreviewOf(store)
@@ -138,6 +137,14 @@ const svgOverlay = useSVGOverlay(svgOverlayRef, store, {
   // Layers agents are still building, with their names.
   getAgentWork: (pageId) => workingMarks(store, pageId)
 })
+const { selectAtContextPoint } = createCanvasContextSelection(
+  canvasRef,
+  store,
+  (cx, cy) =>
+    svgOverlay.hitTestComponentLabel(cx, cy) ??
+    svgOverlay.hitTestSectionTitle(cx, cy) ??
+    svgOverlay.hitTestFrameTitle(cx, cy)
+)
 
 let presented = false
 const scene = useDomScene(domSceneRef, store, {

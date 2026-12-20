@@ -49,6 +49,7 @@
   "runNow": "在此画框上运行",
   "runningTitle": "“{name}”的自动化",
   "runningMessage": "智能体正在画框旁边生成草稿。",
+  "needsAgent": "请先连接 AI 服务商，然后在自动化中选择“在此画框上运行”。",
   "sizeSquare": "方形帖子",
   "sizePortrait": "竖版帖子",
   "sizeStory": "快拍",

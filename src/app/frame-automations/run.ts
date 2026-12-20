@@ -1,6 +1,7 @@
 import { briefMessages } from '@kalka/vue'
 
 import { queueChatPrompt } from '@/app/ai/chat/queued-prompt'
+import { isConfigured } from '@/app/ai/chat/storage'
 import type { EditorStore } from '@/app/editor/active-store'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { toast } from '@/app/shell/ui'
@@ -67,7 +68,9 @@ function runSummary(settings: FrameAutomations, frameName: string): string {
 
 /**
  * Hands the frame to the document's agent with the automations that are on; nothing happens when
- * none is. Returns whether a run was queued.
+ * none is. Without an AI provider no agent can run them: the chat opens on connecting one and a
+ * notice says how to run them after, rather than promising drafts that never come. Returns
+ * whether a run was queued.
  */
 export function runFrameAutomations(
   store: EditorStore,
@@ -77,6 +80,11 @@ export function runFrameAutomations(
   const frame = store.graph.getNode(frameId)
   const tasks = automationTasks(settings)
   if (!frame || tasks.length === 0) return false
+  if (!isConfigured.value) {
+    useLeftPanel().show('ai')
+    toast.info(briefMessages.get().needsAgent)
+    return false
+  }
   const subject = JSON.stringify({ id: frame.id, type: frame.type, name: frame.name })
   const prompt = `${AUTOMATION_INSTRUCTIONS.trim()}\n\nThe ready frame: ${subject}\n\n${tasks
     .map((task, index) => `${index + 1}. ${task}`)

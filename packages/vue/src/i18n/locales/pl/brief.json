@@ -53,6 +53,7 @@
   "runNow": "Uruchom na tej ramce",
   "runningTitle": "Automatyzacje dla „{name}”",
   "runningMessage": "Agent tworzy szkice obok ramki.",
+  "needsAgent": "Połącz dostawcę AI, a potem wybierz Uruchom na tej ramce w Automatyzacjach.",
   "sizeSquare": "Kwadratowy post",
   "sizePortrait": "Pionowy post",
   "sizeStory": "Relacja",

@@ -1,12 +1,17 @@
 import type { Ref } from 'vue'
 
 import { hitTestGuides } from '@kalka/core/canvas'
+import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
+/** The layer whose name label, as the overlay draws it, is at a canvas point. */
+export type CanvasLabelHit = (cx: number, cy: number) => SceneNode | null
+
 export function createCanvasContextSelection(
   canvasRef: Ref<HTMLCanvasElement | null>,
-  store: EditorStore
+  store: EditorStore,
+  labelAt: CanvasLabelHit = () => null
 ) {
   function selectAtContextPoint(event: MouseEvent) {
     const canvas = canvasRef.value
@@ -36,6 +41,13 @@ export function createCanvasContextSelection(
     // As in Figma, a right-click on the selection keeps it, even over a layer inside it, so its
     // menu acts on what was selected.
     if (insideSelection(cx, cy)) return
+    // A frame's, section's or component's name above it stands for that layer, as a left click
+    // on it selects it: the menu acts on the frame, not on nothing.
+    const labelled = labelAt(cx, cy)
+    if (labelled) {
+      store.select([labelled.id])
+      return
+    }
     store.selectAtPoint(cx, cy)
   }
 
