@@ -51,6 +51,7 @@
   "runNow": "Lancer sur ce cadre",
   "runningTitle": "Automatisations sur « {name} »",
   "runningMessage": "L’agent crée les brouillons à côté du cadre.",
+  "needsAgent": "Connectez un fournisseur d’IA, puis choisissez Lancer sur ce cadre dans Automatisations.",
   "sizeSquare": "Post carré",
   "sizePortrait": "Post portrait",
   "sizeStory": "Story",

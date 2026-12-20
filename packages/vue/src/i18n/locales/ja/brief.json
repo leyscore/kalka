@@ -49,6 +49,7 @@
   "runNow": "このフレームで実行",
   "runningTitle": "「{name}」の自動処理",
   "runningMessage": "エージェントがフレームの横に下書きを作成しています。",
+  "needsAgent": "AI プロバイダーを接続してから、自動処理で「このフレームで実行」を選んでください。",
   "sizeSquare": "正方形の投稿",
   "sizePortrait": "縦長の投稿",
   "sizeStory": "ストーリー",
