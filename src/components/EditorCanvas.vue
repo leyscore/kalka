@@ -78,6 +78,7 @@ import CommentLayer from './comments/CommentLayer.vue'
 import FrameReviewBadges from './comments/FrameReviewBadges.vue'
 import PresenterComments from './comments/PresenterComments.vue'
 import NumberField from './inputs/NumberField.vue'
+import AgentDoneBadges from './presence/AgentDoneBadges.vue'
 import AgentGhostFrames from './presence/AgentGhostFrames.vue'
 import CompareView from './review/CompareView.vue'
 import ReviewLayer from './review/ReviewLayer.vue'
@@ -336,6 +337,7 @@ const cursor = computed(() =>
         />
         <AgentGhostFrames v-if="!paneView.play" :view="paneView" />
         <FrameReviewBadges v-if="!paneView.play" :view="paneView" />
+        <AgentDoneBadges v-if="!paneView.play" :view="paneView" />
         <VersionBar v-if="!paneView.play" :view="paneView" />
         <AnnotationLayer v-if="!paneView.play" :view="paneView" />
         <ReviewLayer v-if="!paneView.play" :view="paneView" />

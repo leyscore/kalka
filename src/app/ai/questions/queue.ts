@@ -35,6 +35,9 @@ export function questionWaitMs(now = Date.now()): number {
   return waitedBefore + (waitingSince === null ? 0 : Math.max(0, now - waitingSince))
 }
 
+/** Every agent's questions waiting for the person, in the order the AI panel shows them. */
+export const pendingQuestions = computed<readonly PendingQuestions[]>(() => queue.value)
+
 /** The questions the AI panel shows now; others wait their turn. */
 export const currentQuestions = computed(() => queue.value[0] ?? null)
 
