@@ -54,6 +54,51 @@ export async function listFolderFiles(folder: string, prefix = ''): Promise<stri
   return paths
 }
 
+/** Files a Kalka document reads, as opposed to a README or its agents' instructions beside it. */
+function isDocumentFile(path: string): boolean {
+  return (
+    !path.includes('/') ||
+    [...OWNED_FOLDERS, 'design-system', 'assets'].some((dir) => path.startsWith(`${dir}/`))
+  )
+}
+
+/** Images are named by their content: one already in the folder holds the same bytes. */
+function namedByContent(path: string): boolean {
+  return path.startsWith('assets/images/')
+}
+
+/**
+ * The files of a Kalka folder as they are before a save, for the save to keep those it does not
+ * change. An image the save writes too is named by its content, so its bytes come from the save
+ * rather than the disk. A folder not made yet is empty.
+ */
+export async function readKalkaFolderBeforeSave(
+  folder: string,
+  saving: readonly KalkaFile[]
+): Promise<Map<string, Uint8Array>> {
+  const { exists, readFile } = await import('@tauri-apps/plugin-fs')
+  const files = new Map<string, Uint8Array>()
+  if (!(await exists(folder))) return files
+  const images = new Map(
+    saving.filter((file) => namedByContent(file.path)).map((file) => [file.path, file.content])
+  )
+  for (const path of await listFolderFiles(folder)) {
+    if (!isDocumentFile(path)) continue
+    files.set(path, images.get(path) ?? (await readFile(joinFolderPath(folder, path))))
+  }
+  return files
+}
+
+/** Whether a file of a save is in the folder already, byte for byte, so it needs no writing. */
+async function alreadySaved(folder: string, file: KalkaFile): Promise<boolean> {
+  const { exists, readFile } = await import('@tauri-apps/plugin-fs')
+  const path = joinFolderPath(folder, file.path)
+  if (!(await exists(path))) return false
+  if (namedByContent(file.path)) return true
+  const saved = await readFile(path)
+  return saved.length === file.content.length && saved.every((byte, i) => byte === file.content[i])
+}
+
 /**
  * A Kalka folder as one `.kalka` file, so it opens through the same path as a `.kalka` file
  * does. The files are stored, not compressed: the archive never leaves memory.
@@ -83,8 +128,8 @@ const STAGING_MANIFEST = '.complete'
 const StagedSave = v.object({ files: v.array(v.string()) })
 
 /**
- * Saves a document into its folder without ever leaving it half saved. Every file goes into a
- * hidden staging folder first; once all are there, a manifest says so and each is moved into
+ * Saves a document into its folder without ever leaving it half saved. Every file that differs
+ * from the one in the folder goes into a hidden staging folder first; once all are there, a manifest says so and each is moved into
  * place, then the pages, images and fonts an earlier save left that this one no longer has go, and the
  * instructions folder is added when there is none yet. A crash before the manifest leaves the
  * last save as it was; a crash after it is finished when the folder next opens. Other files in
@@ -102,7 +147,10 @@ export async function writeKalkaFolderFiles(
   await mkdir(staging, { recursive: true })
   for (const path of folders)
     if (path) await mkdir(joinFolderPath(staging, path), { recursive: true })
-  for (const file of files) await writeFile(joinFolderPath(staging, file.path), file.content)
+  // A file already in the folder as it is stays untouched, so its date and Git's view of it hold.
+  for (const file of files)
+    if (!(await alreadySaved(folder, file)))
+      await writeFile(joinFolderPath(staging, file.path), file.content)
   const manifest = { files: files.map((file) => file.path) }
   await writeFile(
     joinFolderPath(staging, STAGING_MANIFEST),

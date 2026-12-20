@@ -1,13 +1,22 @@
 import type { Editor, EditorState } from '@kalka/core/editor'
 import { exportFigFile } from '@kalka/core/io/formats/fig'
-import { writeKalkaArchive, writeKalkaFolder } from '@kalka/core/io/formats/kalka'
+import {
+  keepUnchangedKalkaFiles,
+  writeKalkaArchive,
+  writeKalkaFolder
+} from '@kalka/core/io/formats/kalka'
 import { figmaLosses } from '@kalka/fig'
 import { loadCanvasKit } from '@kalka/vue'
 
 import { createAutosave } from '@/app/document/autosave'
 import { domRasterize } from '@/app/document/export/dom-raster'
 import { createDocumentChanges } from '@/app/document/io/changes'
-import { canHoldKalkaFolder, folderName, isKalkaFolderPath } from '@/app/document/io/kalka-folder'
+import {
+  canHoldKalkaFolder,
+  folderName,
+  isKalkaFolderPath,
+  readKalkaFolderBeforeSave
+} from '@/app/document/io/kalka-folder'
 import {
   documentNameFromFigPath,
   downloadNameFromPath,
@@ -91,11 +100,22 @@ export function createDocumentSourceActions({
     return saved
   }
 
+  /**
+   * A Kalka folder's files for a save into it: what did not change keeps the bytes the folder has,
+   * hand edits included, so Git shows only the save's own changes.
+   */
+  async function buildFolderFiles() {
+    const folder = getFilePath()
+    const written = await writeKalkaFolder(editor.graph)
+    if (!folder || !IS_TAURI) return written
+    const previous = await readKalkaFolderBeforeSave(folder, written)
+    return keepUnchangedKalkaFiles(editor.graph, written, previous)
+  }
+
   /** The document as its source saves it: a `.fig`, a `.kalka`, or a Kalka folder's files. */
   async function buildDocumentFile(): Promise<DocumentPayload> {
     const format = getSourceFormat()
-    if (format === 'kalka-folder')
-      return { kind: 'folder', files: await writeKalkaFolder(editor.graph) }
+    if (format === 'kalka-folder') return { kind: 'folder', files: await buildFolderFiles() }
     if (format === 'kalka') return writeKalkaArchive(editor.graph)
     // The desktop app draws the thumbnail with the browser, as the canvas; CanvasKit otherwise,
     // loaded for it.

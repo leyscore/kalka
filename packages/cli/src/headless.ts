@@ -4,7 +4,12 @@ import { dirname, join, relative, sep } from 'node:path'
 import { SkiaRenderer } from '@kalka/core/canvas'
 import { BUILTIN_IO_FORMATS, IORegistry, initCanvasKit } from '@kalka/core/io'
 import { populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
-import { readKalkaFolder, type KalkaFile } from '@kalka/core/io/formats/kalka'
+import {
+  keepUnchangedKalkaFiles,
+  readKalkaFolder,
+  writeKalkaFolder,
+  type KalkaFile
+} from '@kalka/core/io/formats/kalka'
 import { computeAllLayouts, installTextMeasurer } from '@kalka/core/layout'
 import type { SceneGraph } from '@kalka/scene-graph'
 
@@ -33,6 +38,30 @@ export async function writeFolderFiles(folder: string, files: readonly KalkaFile
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, file.content)
   }
+}
+
+async function isFolder(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Saves a document as a Kalka folder. Over a folder that exists, what the document did not change
+ * keeps the bytes it has, hand edits included, and a file already as written is not touched.
+ */
+export async function saveKalkaFolder(folder: string, graph: SceneGraph): Promise<void> {
+  const written = await writeKalkaFolder(graph)
+  if (!(await isFolder(folder))) return writeFolderFiles(folder, written)
+  const previous = await readFolderFiles(folder)
+  const files = keepUnchangedKalkaFiles(graph, written, previous)
+  const changed = files.filter((file) => {
+    const old = previous.get(file.path)
+    return !old || Buffer.compare(old, file.content) !== 0
+  })
+  await writeFolderFiles(folder, changed)
 }
 
 export async function loadDocument(filePath: string): Promise<SceneGraph> {
