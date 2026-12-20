@@ -79,30 +79,30 @@ test('materialization does not share editable paint payloads with interpreted oc
 test('rejects an invalid late descendant without creating a partial tree', () => {
   const { occurrence, graph, page, components } = setup()
   occurrence.children[2].properties.type = 'DOCUMENT'
-  const count = graph.nodes.size
+  const count = graph.nodeCount
   expect(() => materializeInstance(graph, page.id, occurrence, components)).toThrow(
     'Cannot materialize DOCUMENT'
   )
-  expect(graph.nodes.size).toBe(count)
+  expect(graph.nodeCount).toBe(count)
 })
 
 test('rejects cyclic occurrence input before mutating the destination', () => {
   const { occurrence, graph, page, components } = setup()
   occurrence.children.push(occurrence)
-  const count = graph.nodes.size
+  const count = graph.nodeCount
   expect(() => materializeInstance(graph, page.id, occurrence, components)).toThrow(
     'Repeated or cyclic'
   )
-  expect(graph.nodes.size).toBe(count)
+  expect(graph.nodeCount).toBe(count)
 })
 
 test('rejects missing components before creating occurrence nodes', () => {
   const { occurrence, graph, page } = setup()
-  const count = graph.nodes.size
+  const count = graph.nodeCount
   expect(() => materializeInstance(graph, page.id, occurrence, new Map())).toThrow(
     'Missing materialized component'
   )
-  expect(graph.nodes.size).toBe(count)
+  expect(graph.nodeCount).toBe(count)
 })
 
 // Figma keeps an instance whose main component was deleted, with its saved reference.

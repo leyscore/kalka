@@ -31,7 +31,7 @@ const TEST_SESSION = 7_777
  * come from one process-wide counter, so two documents built in turn differ only in them.
  */
 function canonical(graph: SceneGraph): string {
-  const json = JSON.stringify([...graph.nodes.values()], (_key, value: unknown) => {
+  const json = JSON.stringify([...graph.getAllNodes()], (_key, value: unknown) => {
     if (value instanceof Map) return [...value]
     if (value instanceof Set) return [...value]
     if (value instanceof Uint8Array) return [...value]

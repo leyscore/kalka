@@ -112,7 +112,7 @@ test('reads a saved NaN or Infinity as a missing value, except where Figma saves
     }
   ]
   const { graph } = materializeDocument(records)
-  const card = [...graph.nodes.values()].find((node) => node.name === 'Card')
+  const card = [...graph.getAllNodes()].find((node) => node.name === 'Card')
   expect({
     width: card?.width,
     height: card?.height,
