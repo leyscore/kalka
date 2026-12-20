@@ -3,19 +3,27 @@
  * package loads it synchronously everywhere (app, workers, web build, CLI) without fetching a
  * file. `--check` rebuilds and fails when the committed module differs from the build.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { fromUint8Array } from 'js-base64'
 
-const root = join(import.meta.dir, '../../..')
+/** The workspace root, found by its lockfile rather than by counting directories. */
+function workspaceRoot(): string {
+  for (let dir = import.meta.dir; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'bun.lock'))) return dir
+    if (dirname(dir) === dir) throw new Error(`No workspace root above ${import.meta.dir}`)
+  }
+}
+
+const root = workspaceRoot()
 const crate = join(root, 'crates/kalka-engine')
 const target = join(
   root,
   'crates/kalka-engine/target/wasm32-unknown-unknown/release/kalka_engine.wasm'
 )
-const output = join(import.meta.dir, '../src/wasm.generated.ts')
+const output = join(root, 'packages/engine/src/wasm.generated.ts')
 
 /** Paths in panic locations made the same on every machine, so the build is reproducible. */
 function remapPaths(): string {
