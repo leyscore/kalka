@@ -15,7 +15,15 @@ const navy: Color = { r: 0.03, g: 0.14, b: 0.35, a: 1 }
 function wideCard() {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
-  page.source.fig.rawNodeFields.backgroundColor = { ...navy }
+  graph.setNodeFieldsRaw(page.id, {
+    source: {
+      ...page.source,
+      fig: {
+        ...page.source.fig,
+        rawNodeFields: { ...page.source.fig.rawNodeFields, backgroundColor: { ...navy } }
+      }
+    }
+  })
   const frame = graph.createNode('FRAME', page.id, { name: 'Card', width: 1024, height: 256 })
   return { graph, page, frame }
 }

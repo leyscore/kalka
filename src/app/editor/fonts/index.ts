@@ -192,7 +192,7 @@ function clearTextPictures(graph: SceneGraph, nodeIds: string[]): void {
   const clear = (id: string) => {
     const node = graph.getNode(id)
     if (!node) return
-    if (node.type === 'TEXT') node.textPicture = null
+    if (node.type === 'TEXT') graph.setNodeFieldsRaw(id, { textPicture: null })
     for (const childId of node.childIds) clear(childId)
   }
   for (const id of nodeIds) clear(id)

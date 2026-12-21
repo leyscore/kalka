@@ -495,7 +495,7 @@ describe('flattenTree', () => {
     const frame = graph.createNode('FRAME', page)
     const leaf = graph.createNode('RECTANGLE', frame.id)
     // Repeated entries isolate traversal from node creation and layout costs.
-    frame.childIds = Array.from({ length: 1_000_000 }, () => leaf.id)
+    graph.setNodeFieldsRaw(frame.id, { childIds: Array.from({ length: 1_000_000 }, () => leaf.id) })
     const sibling = graph.createNode('RECTANGLE', page)
 
     const result = graph.flattenTree(page)
@@ -526,7 +526,7 @@ describe('flattenTree', () => {
     const outer = graph.createNode('FRAME', page)
     const inner = graph.createNode('FRAME', outer.id)
     const leaf = graph.createNode('RECTANGLE', inner.id)
-    inner.childIds.push(outer.id, inner.id, inner.id)
+    graph.setNodeFieldsRaw(inner.id, { childIds: [...inner.childIds, outer.id, inner.id, inner.id] })
 
     expect(graph.flattenTree(page).map(({ node, depth }) => [node.id, depth])).toEqual([
       [outer.id, 0],
@@ -541,7 +541,7 @@ describe('flattenTree', () => {
     let parent = graph.createNode('FRAME', page)
     for (let index = 0; index < 40; index++) {
       const child = graph.createNode('FRAME', parent.id)
-      parent.childIds.push(child.id)
+      graph.setNodeFieldsRaw(parent.id, { childIds: [...parent.childIds, child.id] })
       parent = child
     }
     graph.createNode('RECTANGLE', parent.id)
