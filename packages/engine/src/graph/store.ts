@@ -1,4 +1,4 @@
-import { engineExports, type EngineExports } from '../runtime'
+import { engineExports, type EngineExports, lengthPrefixed, run } from '../runtime'
 import { type GraphKeys, type GraphValue, ValueReader, ValueWriter } from './value'
 
 /** The fields the store keeps in number columns, in column order, as the engine lists them. */
@@ -92,6 +92,8 @@ export class GraphStore {
   private readonly keys: EngineKeys
   private readonly writer: ValueWriter
   private handle: number
+  /** The blobs of the file the layers came from, which their values name by index. */
+  blobs: readonly Uint8Array[] = []
 
   private constructor(private readonly engine: EngineExports) {
     this.keys = keysFor(engine)
@@ -163,7 +165,7 @@ export class GraphStore {
   get(slot: number, field: string): GraphValue {
     const status = this.engine.engine_graph_get(this.handle, slot, this.key(field))
     const bytes = takeResult(this.engine, status)
-    return status === 2 ? undefined : new ValueReader(bytes, this.keys).read()
+    return status === 2 ? undefined : new ValueReader(bytes, this.keys, this.blobs).read()
   }
 
   set(slot: number, field: string, value: GraphValue): void {
@@ -190,7 +192,7 @@ export class GraphStore {
   /** Every field the layer sets itself, number columns left out. */
   ownFields(slot: number): Record<string, GraphValue> {
     const bytes = takeResult(this.engine, this.engine.engine_graph_own_fields(this.handle, slot))
-    const reader = new ValueReader(bytes, this.keys)
+    const reader = new ValueReader(bytes, this.keys, this.blobs)
     const fields: Record<string, GraphValue> = {}
     while (reader.at < bytes.length) fields[this.keys.name(reader.varint())] = reader.read()
     return fields
@@ -223,6 +225,33 @@ export class GraphStore {
 
   slots(): number[] {
     return slotList(takeResult(this.engine, this.engine.engine_graph_slots(this.handle)))
+  }
+
+  /**
+   * Converts records of a decompressed `.fig` message into layers of this store, `count` of
+   * them from `first`: one layer per record, its id the record's GUID, its fields as
+   * `convertFigRecords` gives them but `source`, and no parent. Each record's slot, in record
+   * order; undefined for a record without a GUID or whose GUID a layer already has. `blobs`
+   * become the store's, which the layers' outlines and glyphs name.
+   */
+  loadFig(
+    schema: Uint8Array,
+    message: Uint8Array,
+    blobs: readonly Uint8Array[],
+    range = { first: 0, count: 0xffff_ffff }
+  ): Array<number | undefined> {
+    const bounds = new Uint8Array(8)
+    const view = new DataView(bounds.buffer)
+    view.setUint32(0, range.first, true)
+    view.setUint32(4, Math.min(range.count, 0xffff_ffff), true)
+    const answer = run(
+      'engine_graph_load_fig',
+      [...lengthPrefixed(schema), ...lengthPrefixed(bounds), message],
+      this.handle
+    )
+    if (!answer) throw new Error('The engine is not available')
+    this.blobs = blobs
+    return slotList(answer).map((slot) => (slot === NONE ? undefined : slot))
   }
 
   /** Bytes the layers take in the engine's memory. */

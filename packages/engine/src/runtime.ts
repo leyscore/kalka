@@ -39,6 +39,7 @@ export interface EngineExports {
   engine_graph_len(handle: number): number
   engine_graph_slots(handle: number): number
   engine_graph_byte_size(handle: number): number
+  engine_graph_load_fig(handle: number, ptr: number, len: number): number
 }
 
 type Operation =
@@ -47,6 +48,7 @@ type Operation =
   | 'engine_sha1'
   | 'engine_kiwi_compact'
   | 'engine_fig_convert'
+  | 'engine_graph_load_fig'
 
 let instance: EngineExports | null | undefined
 let enabled = true
@@ -95,6 +97,7 @@ export function engineAvailable(): boolean {
 export function run(
   operation: Operation,
   input: Uint8Array | readonly Uint8Array[],
+  /** The level for `engine_deflate_raw`, the store handle for `engine_graph_load_fig`. */
   level?: number
 ): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
@@ -110,10 +113,12 @@ export function run(
       new Uint8Array(engine.memory.buffer, offset, part.length).set(part)
       offset += part.length
     }
-    status =
-      operation === 'engine_deflate_raw'
-        ? engine.engine_deflate_raw(ptr, length, level ?? 6)
-        : engine[operation](ptr, length)
+    // The deflate level and the store's handle ride in the same extra argument.
+    if (operation === 'engine_deflate_raw')
+      status = engine.engine_deflate_raw(ptr, length, level ?? 6)
+    else if (operation === 'engine_graph_load_fig')
+      status = engine.engine_graph_load_fig(level ?? 0, ptr, length)
+    else status = engine[operation](ptr, length)
   } finally {
     engine.engine_free(ptr, length)
   }
@@ -125,4 +130,11 @@ export function run(
   engine.engine_result_free()
   if (status !== 0) throw new Error(new TextDecoder().decode(result))
   return result
+}
+
+/** A request part preceded by its length, a little-endian u32, as the engine reads parts. */
+export function lengthPrefixed(part: Uint8Array): Uint8Array[] {
+  const length = new Uint8Array(4)
+  new DataView(length.buffer).setUint32(0, part.length, true)
+  return [length, part]
 }

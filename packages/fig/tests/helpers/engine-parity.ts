@@ -2,7 +2,7 @@ import { parseFigBuffer } from '#fig/archive'
 import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
-import { convertFigRecords } from '@kalka/engine'
+import { convertFigRecords, GraphStore } from '@kalka/engine'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -234,38 +234,85 @@ export interface EngineMismatch {
   engine: unknown
 }
 
-/**
- * Converts every record of a `.fig` file with both conversions and lists where the engine's
- * fields differ, at most `limit` of them.
- */
-export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[] {
+/** Reads one converted field of the record at an index, or says the engine skipped it. */
+type ConvertedField = (index: number, field: string) => { skipped: boolean; value?: unknown }
+
+/** The engine's answer read as JSON, asked for in parts. */
+function jsonConversion(file: Uint8Array): ConvertedField {
   const { schema, message } = canvasParts(file)
   const parsed = parseFigBuffer(file.slice().buffer)
-  const mismatches: EngineMismatch[] = []
   let converted: Array<Record<string, unknown>> = []
   let first = 0
-  for (const [index, record] of parsed.nodeChanges.entries()) {
+  return (index, field) => {
     // Asked for in parts, as the app will: a large file's answer is too long for one string.
-    if (index === first + converted.length) {
+    if (index < first || index >= first + converted.length) {
       first = index
       const part = convertFigRecords(schema, message, parsed.blobs, { first, count: PART_SIZE })
       if (!part) throw new Error('The engine is not available')
       if (part.length === 0) throw new Error(`The engine converted no record from ${first}`)
       converted = part
     }
-    const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
-    const actual = converted[index - first]
-    for (const field of ENGINE_FIELDS) {
-      if (same(expected[field], actual[field])) continue
-      mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
-      if (mismatches.length >= limit) return mismatches
-    }
+    return { skipped: false, value: converted[index - first][field] }
   }
-  const extra = convertFigRecords(schema, message, parsed.blobs, {
-    first: parsed.nodeChanges.length,
-    count: 1
-  })
-  if (extra?.length)
-    throw new Error(`The engine converted more than ${parsed.nodeChanges.length} records`)
-  return mismatches
+}
+
+/**
+ * The engine's conversion written straight into a graph store. A record whose id is missing
+ * or already taken gets no layer, as the JavaScript reader keeps the first one too.
+ */
+function storeConversion(file: Uint8Array, store: GraphStore): ConvertedField {
+  const { schema, message } = canvasParts(file)
+  const parsed = parseFigBuffer(file.slice().buffer)
+  const slots: Array<number | undefined> = []
+  for (let first = 0; first < parsed.nodeChanges.length; first += PART_SIZE)
+    slots.push(...store.loadFig(schema, message, parsed.blobs, { first, count: PART_SIZE }))
+  if (slots.length !== parsed.nodeChanges.length)
+    throw new Error(`The engine converted ${slots.length} of ${parsed.nodeChanges.length} records`)
+  return (index, field) => {
+    const slot = slots[index]
+    return slot === undefined
+      ? { skipped: true }
+      : { skipped: false, value: store.get(slot, field) }
+  }
+}
+
+/**
+ * Converts every record of a `.fig` file with both conversions and lists where the engine's
+ * fields differ, at most `limit` of them. With `into: 'store'` the engine writes the layers
+ * into a graph store, without the raw `source` fields, and the fields are read back from it.
+ */
+export function engineMismatches(
+  file: Uint8Array,
+  limit = 20,
+  into: 'json' | 'store' = 'json'
+): EngineMismatch[] {
+  const parsed = parseFigBuffer(file.slice().buffer)
+  const store = into === 'store' ? GraphStore.create() : undefined
+  if (into === 'store' && !store) throw new Error('The engine is not available')
+  try {
+    const read = store ? storeConversion(file, store) : jsonConversion(file)
+    const fields = store ? ENGINE_FIELDS.filter((field) => field !== 'source') : ENGINE_FIELDS
+    const mismatches: EngineMismatch[] = []
+    for (const [index, record] of parsed.nodeChanges.entries()) {
+      const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
+      for (const field of fields) {
+        const actual = read(index, field)
+        if (actual.skipped) break
+        if (same(expected[field], actual.value)) continue
+        mismatches.push({ record: index, field, javascript: expected[field], engine: actual.value })
+        if (mismatches.length >= limit) return mismatches
+      }
+    }
+    if (!store) checkNoExtraRecord(file, parsed.nodeChanges.length)
+    return mismatches
+  } finally {
+    store?.dispose()
+  }
+}
+
+/** Checks the engine finds no record past the last one the JavaScript reader found. */
+function checkNoExtraRecord(file: Uint8Array, count: number): void {
+  const { schema, message } = canvasParts(file)
+  const extra = convertFigRecords(schema, message, [], { first: count, count: 1 })
+  if (extra?.length) throw new Error(`The engine converted more than ${count} records`)
 }
