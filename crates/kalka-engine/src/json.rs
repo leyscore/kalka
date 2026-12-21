@@ -106,6 +106,14 @@ impl Json {
         self
     }
 
+    /// A blob of the message, by its index: `"\u0000blob:3"`, which the reader turns back into
+    /// the same bytes it decoded, so the answer never copies them.
+    pub fn blob(&mut self, index: usize) -> &mut Self {
+        self.separate();
+        let _ = write!(self.out, "\"\\u0000blob:{index}\"");
+        self
+    }
+
     /// A Kiwi value as the JavaScript codec decodes it.
     pub fn value(&mut self, value: &Value) -> &mut Self {
         match value.shape() {

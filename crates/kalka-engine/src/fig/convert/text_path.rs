@@ -9,6 +9,7 @@ use super::basics::Place;
 use super::derived_text::Glyph;
 use super::plugin_data::kalka_value;
 use super::record::Record;
+use super::vector::Network;
 use crate::json::Json;
 use crate::json_parse::{self, JsonValue};
 
@@ -17,6 +18,8 @@ use crate::json_parse::{self, JsonValue};
 /// right and down by as much, so it stays where it was.
 pub struct PathTextBox {
     text_path_box: [f64; 4],
+    /// How far the box grew left and up, which the layer's outlines move by.
+    pub shift: [f64; 2],
 }
 
 impl PathTextBox {
@@ -49,41 +52,6 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-fn read_u32(blob: &[u8], offset: usize) -> Option<u32> {
-    let bytes = blob.get(offset..offset.checked_add(4)?)?;
-    Some(u32::from_le_bytes(bytes.try_into().ok()?))
-}
-
-/// Whether `decodeVectorNetworkBlob` reads the blob without running past its end: its
-/// vertices, segments and regions with their loops.
-fn decodes_as_network(blob: &[u8]) -> bool {
-    let read = || -> Option<()> {
-        let vertices = read_u32(blob, 0)? as usize;
-        let segments = read_u32(blob, 4)? as usize;
-        let regions = read_u32(blob, 8)?;
-        let mut offset = 12usize
-            .checked_add(vertices.checked_mul(12)?)?
-            .checked_add(segments.checked_mul(28)?)?;
-        if offset > blob.len() {
-            return None;
-        }
-        for _ in 0..regions {
-            read_u32(blob, offset)?;
-            let loops = read_u32(blob, offset + 4)?;
-            offset += 8;
-            for _ in 0..loops {
-                let count = read_u32(blob, offset)? as usize;
-                offset = offset.checked_add(4)?.checked_add(count.checked_mul(4)?)?;
-                if offset > blob.len() {
-                    return None;
-                }
-            }
-        }
-        Some(())
-    };
-    read().is_some()
-}
-
 /// Whether the record has a path its text follows, as `convertTextPathData` finds one.
 fn has_text_path(record: &Record, blobs: &[&[u8]]) -> bool {
     if record.text("type") != Some("TEXT_PATH") {
@@ -98,7 +66,9 @@ fn has_text_path(record: &Record, blobs: &[&[u8]]) -> bool {
         .get("vectorNetworkBlob")
         .and_then(|index| index.number())
         .and_then(|index| blobs.get(index as usize));
-    positive(size("x")) && positive(size("y")) && blob.is_some_and(|blob| decodes_as_network(blob))
+    positive(size("x"))
+        && positive(size("y"))
+        && blob.is_some_and(|blob| Network::parse(blob).is_some())
 }
 
 /// `geometryBlobBounds` of the fill and stroke geometry, as `resolveGeometryPaths` keeps it:
@@ -205,6 +175,7 @@ pub fn expand(
     let bottom = js_max(0.0, max_y - height + pad(max_y > height));
 
     let mut text_path_box = [0.0, 0.0, width, height];
+    let mut shift = [0.0, 0.0];
     if !(left == 0.0 && top == 0.0 && right == 0.0 && bottom == 0.0) {
         place.x -= left;
         place.y -= top;
@@ -212,6 +183,7 @@ pub fn expand(
         place.height = height + top + bottom;
         if left != 0.0 || top != 0.0 {
             text_path_box = [left, top, width, height];
+            shift = [left, top];
             for glyph in glyphs.iter_mut() {
                 glyph.x += left;
                 glyph.y += top;
@@ -222,5 +194,8 @@ pub fn expand(
     if let Some([x, y, width, height]) = saved_box(record) {
         text_path_box = [x + text_path_box[0], y + text_path_box[1], width, height];
     }
-    Some(PathTextBox { text_path_box })
+    Some(PathTextBox {
+        text_path_box,
+        shift,
+    })
 }

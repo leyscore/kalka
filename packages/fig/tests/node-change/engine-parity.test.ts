@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
+import { encodePathCommandsBlob } from '#fig/node-change/path/commands'
+import { encodeVectorNetworkBlob } from '#fig/node-change/vector/network'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
 import { engineMismatches } from '../helpers/engine-parity'
@@ -197,6 +200,116 @@ const RECORDS: NodeChange[] = [
   }
 ] as NodeChange[]
 
+const triangle = encodeVectorNetworkBlob(
+  {
+    vertices: [
+      { x: 0, y: 0, handleMirroring: 'ANGLE_AND_LENGTH', strokeJoin: 'ROUND', cornerRadius: 4 },
+      { x: 10, y: 0.1, strokeCap: 'ARROW_LINES' },
+      { x: 5, y: 20 }
+    ],
+    segments: [
+      { start: 0, end: 1, tangentStart: { x: 1, y: 0.3 }, tangentEnd: { x: 0, y: -2 } },
+      { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
+      { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+    ],
+    regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+  },
+  new Map([
+    ['ANGLE_AND_LENGTH|ROUND|4', 1],
+    ['NONE|ARROW_LINES||', 3]
+  ]),
+  [2]
+)
+const twoRegions = encodeVectorNetworkBlob({
+  vertices: [{ x: 0, y: 0 }],
+  segments: [{ start: 0, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
+  regions: [
+    { windingRule: 'EVENODD', loops: [[0], []] },
+    { windingRule: 'NONZERO', loops: [] }
+  ]
+})
+const outline = encodePathCommandsBlob([
+  { type: 'M', x: 0, y: 0 },
+  { type: 'L', x: 10, y: 0 },
+  { type: 'Z' }
+])
+const VECTOR_BLOBS = [triangle, outline, new Uint8Array(), triangle.subarray(0, 30), twoRegions]
+const brush = {
+  type: 'SCATTER',
+  id: 'brush-1',
+  gap: 2,
+  wiggle: 0.5,
+  sizeJitter: 0,
+  angularJitter: 1e-7,
+  rotation: -3,
+  reverse: true,
+  seed: 42,
+  extra: 'dropped'
+}
+
+/** Vector networks, outlines and stroke shapes, read from the message's blobs. */
+const VECTOR_RECORDS: NodeChange[] = [
+  {
+    guid: guid(30),
+    type: 'VECTOR',
+    size: { x: 20, y: 20 },
+    vectorData: {
+      vectorNetworkBlob: 0,
+      normalizedSize: { x: 10, y: 20 },
+      styleOverrideTable: [
+        { styleID: 1, handleMirroring: 'ANGLE_AND_LENGTH', strokeJoin: 'ROUND', cornerRadius: 4 },
+        { styleID: 2, fillPaints: [{ type: 'SOLID', visible: true }] },
+        { styleID: 3, strokeCap: 'ARROW_LINES' },
+        { styleID: 3, strokeCap: 'ROUND', strokeJoin: 'BEVEL' }
+      ]
+    },
+    fillGeometry: [{ windingRule: 'ODD', commandsBlob: 1, styleID: 2 }],
+    strokeGeometry: [
+      { windingRule: 'NONZERO', commandsBlob: 1 },
+      { commandsBlob: 2 },
+      { commandsBlob: 99 }
+    ],
+    dashPattern: [4, 2],
+    miterLimit: 10,
+    borderTopWeight: 2,
+    borderLeftWeight: Number.NaN,
+    borderStrokeWeightsIndependent: true,
+    variableWidthPoints: [
+      { position: 0.5, ascent: 1 },
+      { position: Number.NaN },
+      { descent: 0.25 }
+    ],
+    pluginData: [kalka('strokeBrush', JSON.stringify(brush))]
+  },
+  {
+    guid: guid(31),
+    type: 'ELLIPSE',
+    arcData: { startingAngle: 1, innerRadius: Number.NaN },
+    strokeJoin: 'BEVEL',
+    strokeCap: 'SQUARE',
+    vectorData: { vectorNetworkBlob: 3, normalizedSize: { x: 1, y: 1 } },
+    pluginData: [kalka('strokeBrush', JSON.stringify({ ...brush, gap: '2' }))]
+  },
+  {
+    guid: guid(32),
+    type: 'VECTOR',
+    vectorData: { vectorNetworkBlob: 4, normalizedSize: { x: 0, y: 5 } },
+    fillGeometry: [
+      { windingRule: 'NONZERO', commandsBlob: 1 },
+      { windingRule: 'ODD', commandsBlob: 1 }
+    ],
+    pluginData: [kalka('strokeBrush', '{not json')]
+  },
+  {
+    guid: guid(33),
+    type: 'VECTOR',
+    size: { x: 8, y: 0 },
+    vectorData: { vectorNetworkBlob: 0, normalizedSize: { x: 4, y: 4 } },
+    fillGeometry: [{ windingRule: 'ODD', commandsBlob: 1 }]
+  },
+  { guid: guid(34), type: 'VECTOR', vectorData: { vectorNetworkBlob: 7 } }
+] as NodeChange[]
+
 /** A path's commands as Figma saves them: a command byte, then its points as float pairs. */
 function pathBlob(commands: Array<[number, ...number[]]>): Uint8Array {
   const size = commands.reduce((total, [, ...points]) => total + 1 + points.length * 4, 0)
@@ -212,7 +325,7 @@ function pathBlob(commands: Array<[number, ...number[]]>): Uint8Array {
   return new Uint8Array(view.buffer)
 }
 
-const BLOBS = [
+const TEXT_BLOBS = [
   // A line reaching past a 100 × 50 box on every side but the top right.
   pathBlob([[1, -10, -5], [2, 200, 120], [0]]),
   // A vector network with no vertex, segment or region.
@@ -330,8 +443,13 @@ describe('the engine converts records as the JavaScript conversion does', () => 
     expect(engineMismatches(file)).toEqual([])
   })
 
+  test('vector networks, outlines and strokes', async () => {
+    const file = new Uint8Array(await figArchiveOf(VECTOR_RECORDS, VECTOR_BLOBS))
+    expect(engineMismatches(file)).toEqual([])
+  })
+
   test('text edge cases', async () => {
-    const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, BLOBS))
+    const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, TEXT_BLOBS))
     expect(engineMismatches(file)).toEqual([])
   })
 
