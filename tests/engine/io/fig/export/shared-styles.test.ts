@@ -57,7 +57,10 @@ describe('Figma shared style export', () => {
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    style.source.id = '1:10'
+    graph.editNodeRaw(style.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '1:10'
+    })
 
     expect(serialize(graph, style.id)).toMatchObject({
       guid: { sessionID: 1, localID: 10 },
@@ -74,7 +77,10 @@ describe('Figma shared style export', () => {
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    style.source.id = '1:10'
+    graph.editNodeRaw(style.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '1:10'
+    })
     graph.createNode('RECTANGLE', page.id, { name: 'Styled target', fillStyleId: '1:10' })
 
     const bytes = await exportFigFile(graph)

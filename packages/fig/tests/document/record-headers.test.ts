@@ -59,7 +59,8 @@ test('record headers keep only their header fields and decode whole into the eag
 })
 
 // The archive reader keeps records as headers and decodes each whole when a read needs it; the
-// document it builds must match one built from records decoded whole up front.
+// document it builds must match one built from records decoded whole up front. It builds two
+// documents of a few thousand layers, which the test lock on layers makes slower to build.
 test('an archive reader with record headers builds the document records decoded whole build', () => {
   const bytes = readFixtureArrayBuffer(FIXTURE)
   const parsed = parseFigBuffer(bytes.slice(0))
@@ -77,7 +78,7 @@ test('an archive reader with record headers builds the document records decoded 
   } finally {
     setIdSession(previousSession)
   }
-})
+}, 20_000)
 
 // A file whose layers each name the other as parent cannot be read; reading those records must
 // fail as a document read whole fails, not by recursing until the stack runs out. The archive

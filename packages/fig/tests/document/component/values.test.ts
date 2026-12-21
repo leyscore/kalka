@@ -24,8 +24,10 @@ test('linking component property values leaves objects other layers hold untouch
   // Held, not copied: as a layer inside an instance holds its component layer's objects.
   const node = graph.getNode(copy.id)
   if (!node) throw new Error('Missing copy')
-  node.componentPropertyDefinitions = definitions
-  node.componentPropertyAssignments = assignments
+  graph.setNodeFieldsRaw(node.id, {
+    componentPropertyDefinitions: definitions,
+    componentPropertyAssignments: assignments
+  })
 
   linkComponentPropertyValues(graph, new Map([['1:2', 'linked']]), [node])
 

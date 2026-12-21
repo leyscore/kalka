@@ -150,7 +150,7 @@ test('loading another page preserves existing node identity and text edits', asy
   const variable = session.graph.createVariable('Width', 'FLOAT', collection.id, 200)
   session.graph.updateNode(first.id, { width: 123, boundVariables: { width: variable.id } })
   const firstPage = session.graph.getPages()[0]
-  firstPage.childIds.reverse()
+  session.graph.setNodeFieldsRaw(firstPage.id, { childIds: firstPage.childIds.toReversed() })
   const editedOrder = [...firstPage.childIds]
   session.loadPage(session.pages[1].id)
   expect(firstPage.childIds).toEqual(editedOrder)

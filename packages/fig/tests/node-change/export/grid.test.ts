@@ -89,9 +89,12 @@ describe('Figma grid layout export', () => {
       id: { sessionID: 3, localID },
       position
     })
-    grid.source.fig.rawNodeFields.gridColumns = {
-      entries: [track(30, ' '), track(31, '!'), track(32, '"')]
-    }
+    graph.editNodeRaw(grid.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.fig.rawNodeFields.gridColumns = {
+        entries: [track(30, ' '), track(31, '!'), track(32, '"')]
+      }
+    })
     const changes = sceneNodeToKiwi(grid, { sessionID: 0, localID: 1 }, 0, { value: 2 }, graph, [])
     const ids = (changes[0].gridColumns as { entries: { id: unknown }[] }).entries.map(
       (entry) => entry.id

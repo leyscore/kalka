@@ -90,8 +90,7 @@ export function extractLibrarySnapshot(
   )
   const snapshot = new SceneGraph()
   const page = snapshot.getPages()[0]
-  page.name = 'Library definitions'
-  page.internalOnly = true
+  snapshot.setNodeFieldsRaw(page.id, { name: 'Library definitions', internalOnly: true })
   const mappedIds = new Map<string, string>()
   const sourceComponentIds = new Map<string, string | null>()
   const closureRoots = [...closure]

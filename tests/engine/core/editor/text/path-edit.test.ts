@@ -46,12 +46,14 @@ describe('pathTextEditChanges — reflow on character edit', () => {
         { commandsBlob: new Uint8Array(4), x: 90, y: 50, fontSize: 40, rotation: 0 }
       ]
     })
-    node.textPathData = {
-      network: straightLineNetwork(),
-      normalizedSize: { x: 400, y: 100 },
-      tValue: 0,
-      forward: true
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      textPathData: {
+        network: straightLineNetwork(),
+        normalizedSize: { x: 400, y: 100 },
+        tValue: 0,
+        forward: true
+      }
+    })
 
     const changes = pathTextEditChanges(node, { text: 'Edited' })
 
@@ -108,12 +110,14 @@ describe('pathTextEditChanges — reflow on character edit', () => {
           { commandsBlob: new Uint8Array(4), x: 90, y: 50, fontSize: 40, rotation: 0 }
         ]
       })
-      node.textPathData = {
-        network: straightLineNetwork(),
-        normalizedSize: { x: 400, y: 100 },
-        tValue: 0,
-        forward: true
-      }
+      graph.setNodeFieldsRaw(node.id, {
+        textPathData: {
+          network: straightLineNetwork(),
+          normalizedSize: { x: 400, y: 100 },
+          tValue: 0,
+          forward: true
+        }
+      })
       const changes = pathTextEditChanges(node, { text: 'ABCD' })
       const glyphs = expectDefined(changes.derivedTextGlyphs, 'reflowed glyphs')
       return glyphs[glyphs.length - 1].x
@@ -179,12 +183,14 @@ describe('pathTextEditChanges — reflow on character edit', () => {
         { commandsBlob: new Uint8Array(4), x: 90, y: 50, fontSize: 20, rotation: 0 }
       ]
     })
-    node.textPathData = {
-      network: straightLineNetwork(),
-      normalizedSize: { x: 400, y: 100 },
-      tValue: 0,
-      forward: true
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      textPathData: {
+        network: straightLineNetwork(),
+        normalizedSize: { x: 400, y: 100 },
+        tValue: 0,
+        forward: true
+      }
+    })
 
     const changes = pathTextEditChanges(node, { text: 'Hi', fontSize: 48 })
     const glyphs = expectDefined(changes.derivedTextGlyphs, 'reflowed glyphs')
