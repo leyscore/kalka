@@ -83,3 +83,10 @@ pub unsafe extern "C" fn engine_deflate_raw(ptr: *const u8, len: usize, level: u
 pub unsafe extern "C" fn engine_sha1(ptr: *const u8, len: usize) -> u32 {
     finish(Ok(crate::hash::sha1(input(ptr, len)).to_vec()))
 }
+
+/// # Safety
+/// See `input`. The request and answer are laid out as `kiwi::compact_packed` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_kiwi_compact(ptr: *const u8, len: usize) -> u32 {
+    finish(crate::kiwi::compact_packed(input(ptr, len)))
+}

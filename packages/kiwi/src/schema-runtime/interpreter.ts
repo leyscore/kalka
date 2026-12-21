@@ -70,6 +70,28 @@ export function decodeWhole(message: object): RuntimeMessage | undefined {
   return (whole as (bb: ByteBuffer) => RuntimeMessage)(buffer)
 }
 
+/** Each codec's whole decoders, by the message types it decodes as headers. */
+const wholeDecoders = new WeakMap<RuntimeCodec, Map<string, (bb: ByteBuffer) => RuntimeMessage>>()
+
+/**
+ * Makes `message`, decoded from other bytes, a header of the record that starts at `start` in
+ * `bytes`, as `codec` decodes its `type` headers: `decodeWhole` then reads that record. For
+ * headers whose fields were found elsewhere, as the engine's compacted message holds them.
+ */
+export function adoptHeader(
+  codec: RuntimeCodec,
+  type: string,
+  message: object,
+  bytes: Uint8Array,
+  start: number
+): void {
+  const whole = wholeDecoders.get(codec)?.get(type)
+  if (!whole) throw new Error(`The codec does not decode ${type} as headers`)
+  hide(message as RuntimeMessage, HEADER_BYTES, bytes)
+  hide(message as RuntimeMessage, HEADER_START, start)
+  hide(message as RuntimeMessage, HEADER_WHOLE, whole)
+}
+
 function hide(message: RuntimeMessage, key: symbol, value: unknown): void {
   Reflect.defineProperty(message, key, { value, enumerable: false })
 }
@@ -377,6 +399,11 @@ export function compileSchemaRuntime(schema: Schema, headers?: HeaderFields): Ru
           keep: new Set(keep),
           skipper: (skipper ??= createSchemaSkipper(schema)),
           whole: wholeDecoder(interpretDecode(result, definitions, definition))
+        }
+        if (header) {
+          const decoders = wholeDecoders.get(result) ?? new Map()
+          decoders.set(definition.name, header.whole)
+          wholeDecoders.set(result, decoders)
         }
         result['decode' + definition.name] = interpretDecode(
           result,

@@ -1,3 +1,4 @@
+import { mayHoldAssetReferences } from '@kalka/kiwi/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import { deduplicateNodeChangePluginData } from '@kalka/kiwi/fig/parse'
@@ -150,8 +151,11 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
   const normalize = createBindingNormalizer(records)
   const assets = assetIdsByKey(records)
   const bindingDiagnostics: BindingReferenceDiagnostic[] = []
+  // Only a reference to a library asset can name nothing, so a record the engine found none in
+  // has nothing to report and is not decoded to look.
   for (const header of records)
-    normalize(decodeRecord(header), (diagnostic) => bindingDiagnostics.push(diagnostic))
+    if (mayHoldAssetReferences(header))
+      normalize(decodeRecord(header), (diagnostic) => bindingDiagnostics.push(diagnostic))
 
   const kept = new Map<NodeChange, NodeChange>()
   /** Styles resolve against style records kept whole; other records only need their header. */
