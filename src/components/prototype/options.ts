@@ -4,25 +4,14 @@ import type {
   PrototypeDirection,
   PrototypeEasingType,
   PrototypeMediaActionType,
-  PrototypeNavigation,
-  PrototypeTransitionType,
   PrototypeTriggerType,
   ScrollBehavior
 } from '@kalka/scene-graph'
 import type { usePrototypeMessages } from '@kalka/vue'
 
-type Messages = ReturnType<typeof usePrototypeMessages>['value']
+import type { ActionKind, AnimationKind } from '@/app/prototype/edit'
 
-/** What an action does, as Figma's action menu lists it. */
-export type ActionKind =
-  | PrototypeNavigation
-  | 'BACK'
-  | 'CLOSE'
-  | 'URL'
-  | 'SET_VARIABLE'
-  | 'SET_VARIABLE_MODE'
-  | 'CONDITIONAL'
-  | 'UPDATE_MEDIA_RUNTIME'
+type Messages = ReturnType<typeof usePrototypeMessages>['value']
 
 export function triggerOptions(m: Messages): { value: PrototypeTriggerType; label: string }[] {
   return [
@@ -71,9 +60,6 @@ export function mediaOptions(m: Messages): { value: PrototypeMediaActionType; la
     { value: 'SKIP_TO', label: m.jumpTo }
   ]
 }
-
-/** `INSTANT` stands for no transition. */
-export type AnimationKind = PrototypeTransitionType | 'INSTANT'
 
 export function animationOptions(m: Messages): { value: AnimationKind; label: string }[] {
   return [

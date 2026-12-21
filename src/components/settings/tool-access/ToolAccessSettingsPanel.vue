@@ -7,63 +7,75 @@ import { mcpRuntime } from '@/app/automation/mcp/runtime'
 import { useMCPSettings } from '@/app/automation/mcp/settings/use'
 import { useToolAccess } from '@/app/automation/tool-access/settings/list'
 import { useToolAccessSettings } from '@/app/automation/tool-access/settings/use'
-import type { ToolAccessGroup } from '@/app/automation/tool-access/types'
+import type { ToolAccessEntry } from '@/app/automation/tool-access/types'
+import MCPRestartButton from '@/components/settings/mcp/MCPRestartButton.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { AppDialogBody } from '@/components/ui/dialog'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import { settingsFill } from '@/theme/settings/layout'
 import { settingsColumn } from '@/theme/settings/shell'
+import { toolAccess } from '@/theme/settings/tool-access'
 
 import ToolAccessList from './ToolAccessList.vue'
 
+/** Settings › Tool access: what Kalka's agent may do, and what the apps connected to it may. */
 const automation = useAutomationMessages()
 const { target, tools, disabled, selectTarget, reset } = useToolAccessSettings()
-const { search, enabledCount, groups, expanded, setGroupEnabled, isEnabled, setToolEnabled } =
-  useToolAccess(tools, disabled)
-const { restart } = useMCPSettings()
+const access = useToolAccess(tools, disabled)
+const { search, expanded, enabledCount } = access
+useMCPSettings()
+const ui = toolAccess()
 
-const targetOptions = computed(() => [
+const words = computed(() => {
+  const say = automation.value
+  if (target.value === 'ai') {
+    return { intro: say.aiToolAccessDescription, notice: say.aiToolsNotice }
+  }
+  return {
+    intro: say.mcpToolAccessDescription,
+    notice: mcpRuntime.externallyManaged ? say.externalRestartNotice : say.toolsRestartNotice
+  }
+})
+const targets = computed(() => [
   { value: 'ai', label: automation.value.builtInAI },
   { value: 'mcp', label: automation.value.localMCP }
 ])
-const labelledGroups = computed<ToolAccessGroup[]>(() =>
-  groups.value.map((group) => ({
-    ...group,
-    label:
-      group.effect === 'read' ? automation.value.readOnlyTools : automation.value.sideEffectTools
-  }))
-)
-const hasMatches = computed(() => labelledGroups.value.some((group) => group.tools.length))
-function setExpanded(effect: 'read' | 'write', open: boolean) {
-  expanded.value = { ...expanded.value, [effect]: open }
+const groups = computed(() => {
+  const labels = {
+    read: automation.value.readOnlyTools,
+    write: automation.value.sideEffectTools
+  }
+  return access.groups.value.map((group) => ({ ...group, label: labels[group.effect] }))
+})
+
+function fold(effect: ToolAccessEntry['effect'], open: boolean): void {
+  expanded.value[effect] = open
 }
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-slot="tool-access">
-    <div class="shrink-0 border-b border-hairline px-5 py-3 sm:px-6">
-      <div
-        :class="[settingsColumn, 'flex flex-wrap items-center gap-2']"
-        data-slot="tool-access-toolbar"
-      >
+  <div :class="settingsFill" data-slot="tool-access">
+    <div :class="ui.bar()">
+      <div :class="ui.toolbar()" data-slot="tool-access-toolbar">
         <SegmentedControl
-          :model-value="target"
-          :options="targetOptions"
-          :label="automation.toolAccessTarget"
           class="max-sm:w-full"
+          :model-value="target"
+          :options="targets"
+          :label="automation.toolAccessTarget"
           @update:model-value="selectTarget"
         />
-        <span class="text-xs text-muted">
+        <span :class="ui.count()">
           {{ automation.toolsEnabled({ enabled: enabledCount, total: tools.length }) }}
         </span>
-        <AppButton size="xs" variant="link" @click="reset">{{
-          automation.restoreToolDefaults
-        }}</AppButton>
+        <AppButton size="xs" variant="link" @click="reset">
+          {{ automation.restoreToolDefaults }}
+        </AppButton>
         <AppInput
           v-model="search"
           type="search"
-          class="ml-auto min-w-40 flex-1 sm:max-w-60"
+          :class="ui.search()"
           :placeholder="automation.searchTools"
           :aria-label="automation.searchTools"
         />
@@ -71,43 +83,20 @@ function setExpanded(effect: 'read' | 'write', open: boolean) {
     </div>
     <AppDialogBody :ui="{ body: 'p-5 sm:p-6' }">
       <div :class="settingsColumn">
-        <p class="pb-3 text-xs leading-relaxed text-muted">
-          {{
-            target === 'ai'
-              ? automation.aiToolAccessDescription
-              : automation.mcpToolAccessDescription
-          }}
-        </p>
-        <AppPlaceholder v-if="!hasMatches" :label="automation.noMatchingTools" />
+        <p :class="ui.intro()">{{ words.intro }}</p>
         <ToolAccessList
-          v-else
-          :groups="labelledGroups"
+          v-if="access.visibleTools.value.length"
+          :groups="groups"
           :expanded="expanded"
-          :is-enabled="isEnabled"
-          @update:expanded="setExpanded"
-          @set-group="setGroupEnabled"
-          @set-tool="setToolEnabled"
+          :is-enabled="access.isEnabled"
+          @update:expanded="fold"
+          @set-group="access.setGroupEnabled"
+          @set-tool="access.setToolEnabled"
         />
-        <p class="border-t border-hairline pt-3 text-xs leading-relaxed text-muted">
-          {{
-            target === 'ai'
-              ? automation.aiToolsNotice
-              : mcpRuntime.externallyManaged
-                ? automation.externalRestartNotice
-                : automation.toolsRestartNotice
-          }}
-        </p>
+        <AppPlaceholder v-else :label="automation.noMatchingTools" />
+        <p :class="ui.notice()">{{ words.notice }}</p>
         <div v-if="target === 'mcp'" class="pt-2">
-          <AppButton
-            color="primary"
-            variant="solid"
-            :disabled="mcpRuntime.externallyManaged"
-            :loading="mcpRuntime.status === 'starting' || mcpRuntime.checking"
-            @click="restart"
-            >{{
-              mcpRuntime.externallyManaged ? automation.externallyManaged : automation.restart
-            }}</AppButton
-          >
+          <MCPRestartButton />
         </div>
       </div>
     </AppDialogBody>

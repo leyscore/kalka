@@ -2,40 +2,38 @@
 import { computed, useAttrs } from 'vue'
 
 import { BindableValueRoot, useI18n, useNumberBindingProvider } from '@kalka/vue'
-import type { BindingTarget, NumberBindingPath } from '@kalka/vue'
+import type { NumberBindingPath } from '@kalka/vue'
 
-import NumberField from '@/components/inputs/NumberField.vue'
+import NumberField, { type NumberFieldProps } from '@/components/inputs/NumberField.vue'
 import VariableBindingPicker from '@/components/properties/binding/VariableBindingPicker.vue'
 import { BindingPill, useBindingFieldUI } from '@/components/ui/binding'
 
-const {
-  modelValue,
-  min,
-  max,
-  step,
-  icon,
-  label,
-  suffix,
-  sensitivity,
-  placeholder,
-  nodeId,
-  bindingPath,
-  bindingPaths
-} = defineProps<{
-  modelValue: number | symbol
-  min?: number
-  max?: number
-  step?: number
-  icon?: string
-  label?: string
-  suffix?: string
-  sensitivity?: number
-  placeholder?: string
-  nodeId: string
-  bindingPath: NumberBindingPath
-  bindingPaths?: readonly NumberBindingPath[]
-}>()
+type FieldProps = Pick<
+  NumberFieldProps,
+  | 'modelValue'
+  | 'min'
+  | 'max'
+  | 'step'
+  | 'icon'
+  | 'label'
+  | 'suffix'
+  | 'sensitivity'
+  | 'placeholder'
+>
 
+/**
+ * A layer's number that can follow a variable: the variable's name takes the number's place, and
+ * the field's end picks, creates or detaches one.
+ */
+defineOptions({ inheritAttrs: false })
+const { nodeId, bindingPath, bindingPaths, ...field } = defineProps<
+  FieldProps & {
+    nodeId: string
+    bindingPath: NumberBindingPath
+    /** Every path the field stands for, such as both paddings of one axis. */
+    bindingPaths?: readonly NumberBindingPath[]
+  }
+>()
 const emit = defineEmits<{
   'update:modelValue': [value: number]
   commit: [value: number, previous: number]
@@ -43,79 +41,61 @@ const emit = defineEmits<{
 }>()
 
 const { panels, common } = useI18n()
-const provider = useNumberBindingProvider()
 const attrs = useAttrs()
-const targets = computed<BindingTarget[]>(() =>
-  (bindingPaths ?? [bindingPath]).map((path) => ({ nodeId, path }))
-)
-const accessibleLabel = computed(() => {
-  const ariaLabel = attrs['aria-label']
-  return typeof ariaLabel === 'string' ? ariaLabel : (label ?? bindingPath)
+const provider = useNumberBindingProvider()
+const { root: boundRoot } = useBindingFieldUI()
+
+const targets = computed(() => (bindingPaths ?? [bindingPath]).map((path) => ({ nodeId, path })))
+const number = computed(() => (typeof field.modelValue === 'number' ? field.modelValue : 0))
+const name = computed(() => {
+  const given = attrs['aria-label']
+  return typeof given === 'string' ? given : (field.label ?? bindingPath)
 })
-const bindingStyles = useBindingFieldUI()
 
-function bindingTooltip(name: string, resolvedValue: unknown) {
-  if (typeof resolvedValue !== 'number') return name
-  return `${name} · ${resolvedValue}${suffix ?? ''}`
+/** What the variable's pill says on hover: its name and, once resolved, its value. */
+function boundTooltip(variable: string, value: unknown) {
+  return typeof value === 'number' ? `${variable} · ${value}${field.suffix ?? ''}` : variable
 }
-
-defineOptions({ inheritAttrs: false })
 </script>
 
 <template>
   <BindableValueRoot
-    v-slot="binding"
+    v-slot="{ bindingId, resolvedValue, state, variable }"
     :provider="provider"
     :targets="targets"
-    :value="typeof modelValue === 'number' ? modelValue : 0"
+    :value="number"
   >
     <NumberField
-      v-bind="$attrs"
-      :icon="icon"
-      :label="label"
-      :suffix="suffix"
-      :sensitivity="sensitivity"
-      :placeholder="placeholder"
-      :model-value="modelValue"
-      :min="min"
-      :max="max"
-      :step="step"
-      :ui="{ root: bindingStyles.root }"
+      v-bind="{ ...$attrs, ...field }"
+      :ui="{ root: boundRoot }"
       :data-property="bindingPath"
-      :aria-label="accessibleLabel"
+      :aria-label="name"
       @update:model-value="emit('update:modelValue', $event)"
-      @commit="(value: number, previous: number) => emit('commit', value, previous)"
+      @commit="(value, previous) => emit('commit', value, previous)"
       @cancel="emit('cancel')"
     >
-      <template v-if="$slots.icon" #icon>
-        <slot name="icon" />
+      <template v-if="$slots.icon" #icon><slot name="icon" /></template>
+      <template v-if="$slots.display" #display="shown">
+        <slot name="display" v-bind="shown" />
       </template>
-      <template v-if="$slots.display" #display="display">
-        <slot name="display" v-bind="display" />
-      </template>
-      <template v-if="binding.variable || binding.state === 'unresolved'" #bound>
+      <template v-if="state === 'unresolved'" #bound>
         <BindingPill
-          :unresolved="binding.state === 'unresolved'"
-          :label="binding.variable?.name ?? binding.bindingId ?? panels.unresolvedVariable"
-          :tooltip="
-            binding.state === 'unresolved'
-              ? panels.unresolvedVariable
-              : bindingTooltip(binding.variable?.name ?? '', binding.resolvedValue)
-          "
+          unresolved
+          :label="variable?.name ?? bindingId ?? panels.unresolvedVariable"
+          :tooltip="panels.unresolvedVariable"
         />
       </template>
+      <template v-else-if="variable" #bound>
+        <BindingPill :label="variable.name" :tooltip="boundTooltip(variable.name, resolvedValue)" />
+      </template>
       <template #suffix>
-        <span :class="$slots['after-variable'] ? '' : 'pr-1'" class="flex items-center">
+        <span :class="['flex items-center', $slots['after-variable'] ? '' : 'pr-1']">
           <VariableBindingPicker
             :trigger-label="panels.applyVariable"
             :search-placeholder="common.search"
             :empty-label="panels.noVariablesFound"
             :detach-label="panels.detachVariable"
-            :create-label="
-              panels.createNumberVariable({
-                value: typeof modelValue === 'number' ? Math.round(modelValue) : 0
-              })
-            "
+            :create-label="panels.createNumberVariable({ value: Math.round(number) })"
             :create-name-placeholder="panels.variableName"
             :create-submit-label="panels.create"
           />

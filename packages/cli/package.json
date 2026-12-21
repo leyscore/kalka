@@ -2,13 +2,23 @@
   "name": "@kalka/cli",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyscore/kalka.git",
+    "directory": "packages/cli"
+  },
+  "bin": {
+    "kalka": "./bin/kalka.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src"
+  ],
   "type": "module",
   "imports": {
     "#cli/*": "./src/*",
     "#cli-tests/*": "./tests/*"
-  },
-  "bin": {
-    "kalka": "./bin/kalka.js"
   },
   "exports": {
     "./layout": {
@@ -24,24 +34,14 @@
       "default": "./dist/library/index.mjs"
     }
   },
-  "files": [
-    "bin",
-    "dist",
-    "src"
-  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "bunx tsdown --config tsdown.config.ts",
     "build:npm": "bun scripts/build-npm.ts",
     "prepublishOnly": "bun run build"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/leyscore/kalka.git",
-    "directory": "packages/cli"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
   },
   "dependencies": {
     "@kalka/core": "workspace:*",

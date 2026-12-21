@@ -1,87 +1,97 @@
-import {
-  CredentialStoreError,
-  type CredentialRef,
-  type CredentialStore
-} from '@/app/settings/credentials/types'
+import { CredentialStoreError, type CredentialRef, type CredentialStore } from './types'
 
-export type CredentialStoreSwitchOptions = {
-  clearPrevious?: boolean
+type Secret = readonly [reference: CredentialRef, value: string]
+
+async function readSecrets(store: CredentialStore, references: CredentialRef[]): Promise<Secret[]> {
+  const found = await Promise.all(
+    references.map(async (reference) => [reference, await store.read(reference)] as const)
+  )
+  return found.filter((entry): entry is Secret => entry[1] !== null)
 }
 
-export class SwitchableCredentialStore implements CredentialStore {
-  #delegate: CredentialStore
+/** Takes back copies that are not needed after all; one that stays does no harm. */
+async function dropCopies(store: CredentialStore, secrets: Secret[]): Promise<void> {
+  await Promise.allSettled(secrets.map(([reference]) => store.remove(reference)))
+}
 
-  constructor(delegate: CredentialStore) {
-    this.#delegate = delegate
+/** Copies secrets and reads each one back, or leaves none of them behind. */
+async function copySecrets(secrets: Secret[], store: CredentialStore): Promise<void> {
+  try {
+    for (const [reference, value] of secrets) {
+      await store.write(reference, value)
+      if ((await store.read(reference)) !== value) {
+        throw new CredentialStoreError('failed', 'Credential copy verification failed')
+      }
+    }
+  } catch (error) {
+    await dropCopies(store, secrets)
+    throw error
+  }
+}
+
+/** A store that can move everything it keeps into another without its users noticing. */
+export class SwitchableCredentialStore implements CredentialStore {
+  #current: CredentialStore
+
+  constructor(initial: CredentialStore) {
+    this.#current = initial
   }
 
   get backend() {
-    return this.#delegate.backend
+    return this.#current.backend
   }
 
   availability() {
-    return this.#delegate.availability()
+    return this.#current.availability()
   }
 
   status(reference: CredentialRef) {
-    return this.#delegate.status(reference)
+    return this.#current.status(reference)
   }
 
   read(reference: CredentialRef) {
-    return this.#delegate.read(reference)
+    return this.#current.read(reference)
   }
 
-  write(reference: CredentialRef, value: string) {
-    return this.#delegate.write(reference, value)
+  write(reference: CredentialRef, secret: string) {
+    return this.#current.write(reference, secret)
   }
 
   remove(reference: CredentialRef) {
-    return this.#delegate.remove(reference)
+    return this.#current.remove(reference)
   }
 
+  /**
+   * Moves to `next`, and with `clearPrevious` leaves nothing where the secrets were. At every
+   * step one of the two stores holds them all, and that is the one in use if the move fails.
+   */
   async switchTo(
     next: CredentialStore,
     references: CredentialRef[],
-    options: CredentialStoreSwitchOptions = {}
+    { clearPrevious = false }: { clearPrevious?: boolean } = {}
   ): Promise<void> {
-    const previous = this.#delegate
-    if (next.backend === previous.backend) return
+    const previous = this.#current
+    if (previous.backend === next.backend) return
 
-    const values = await Promise.all(references.map((reference) => previous.read(reference)))
-    try {
-      for (const [index, reference] of references.entries()) {
-        const value = values[index]
-        if (value === null) continue
-        await next.write(reference, value)
-        if ((await next.read(reference)) !== value) {
-          throw new CredentialStoreError('failed', 'Credential copy verification failed')
-        }
-      }
-    } catch (error) {
-      await Promise.allSettled(references.map((reference) => next.remove(reference)))
-      throw error
-    }
-
-    if (options.clearPrevious) {
+    const secrets = await readSecrets(previous, references)
+    await copySecrets(secrets, next)
+    if (clearPrevious) {
       try {
         await Promise.all(references.map((reference) => previous.remove(reference)))
       } catch (error) {
-        const restoration = await Promise.allSettled(
-          references.map(async (reference, index) => {
-            const value = values[index]
-            if (value !== null) await previous.write(reference, value)
-          })
-        )
-        const restored = restoration.every((result) => result.status === 'fulfilled')
-        if (restored) {
-          await Promise.allSettled(references.map((reference) => next.remove(reference)))
-        } else {
-          this.#delegate = next
-        }
+        await this.#undo(previous, next, secrets)
         throw error
       }
     }
+    this.#current = next
+  }
 
-    this.#delegate = next
+  /** Puts back what was already removed; where even that fails, the copies are what is left. */
+  async #undo(previous: CredentialStore, next: CredentialStore, secrets: Secret[]): Promise<void> {
+    const putBack = await Promise.allSettled(
+      secrets.map(([reference, value]) => previous.write(reference, value))
+    )
+    if (putBack.some(({ status }) => status === 'rejected')) this.#current = next
+    else await dropCopies(next, secrets)
   }
 }

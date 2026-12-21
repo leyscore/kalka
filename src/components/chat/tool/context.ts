@@ -1,7 +1,17 @@
-import type { InjectionKey, Ref } from 'vue'
+import { inject, provide, type InjectionKey } from 'vue'
+
+type LayersLive = () => boolean
+const layersLive: InjectionKey<LayersLive> = Symbol('chat-layers-live')
 
 /**
- * Whether node IDs in the transcript refer to the open document. A conversation from another
+ * Says whether layer IDs in the transcript refer to the open document. A conversation from another
  * document shows its tool calls, but their layers are not this document's.
  */
-export const CHAT_NODES_LIVE: InjectionKey<Readonly<Ref<boolean>>> = Symbol('chat-nodes-live')
+export function provideLayersLive(live: LayersLive): void {
+  provide(layersLive, live)
+}
+
+/** On its own, outside a transcript, a tool call is about the open document. */
+export function useLayersLive(): LayersLive {
+  return inject(layersLive, () => () => true, true)
+}
