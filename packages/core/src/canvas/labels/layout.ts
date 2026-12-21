@@ -1,5 +1,5 @@
 import { readIcon, type SceneNode } from '@kalka/scene-graph'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
 
 import {
   COMPONENT_LABEL_FONT_SIZE,
@@ -15,129 +15,126 @@ import {
   SECTION_TITLE_PADDING_X
 } from '#core/constants'
 
-import type { LabelParagraphCache } from './paragraph-cache'
+import type { LabelViewport } from './cache'
 
 export type LabelKind = 'section' | 'component' | 'frame'
-export type LabelTextMetrics = ReturnType<LabelParagraphCache['measure']>
+
+/** Where a label's parts go, in screen pixels from the corner of the layer it names. */
 export interface LabelLayout {
   kind: LabelKind
   bounds: Rect
+  /** The top left of the text. */
   text: Vector
   icon: Rect | null
   fontSize: number
   fontWeight: number
+  /** How wide the text can be before it is cut short. */
   maxTextWidth: number
 }
-
-const FRAME_TITLE_PARENT_TYPES = new Set(['CANVAS', 'SECTION'])
 
 /**
  * Whether a frame shows its name above it: a frame on the page or in a section, as Figma titles
  * them. An icon is a glyph rather than an artboard, so it goes untitled like a vector.
  */
 export function hasFrameTitle(node: SceneNode, parentType: string | undefined): boolean {
-  return (
-    node.type === 'FRAME' &&
-    (parentType === undefined || FRAME_TITLE_PARENT_TYPES.has(parentType)) &&
-    !readIcon(node)
-  )
+  if (node.type !== 'FRAME' || readIcon(node)) return false
+  return parentType === undefined || parentType === 'CANVAS' || parentType === 'SECTION'
 }
 
 /** Whether labels of a kind show at a zoom: frames' names go when the view is far out. */
 export function labelsShownAt(kind: LabelKind, zoom: number): boolean {
-  return kind !== 'frame' || zoom >= FRAME_LABEL_MIN_ZOOM
+  return zoom >= FRAME_LABEL_MIN_ZOOM || kind !== 'frame'
 }
 
-function sectionLabelLayout(
-  screenWidth: number,
-  inside: boolean,
-  metrics?: LabelTextMetrics
-): LabelLayout | null {
-  const x = inside ? SECTION_TITLE_GAP : 0
-  if (screenWidth <= x) return null
-  const y = inside ? SECTION_TITLE_GAP : -SECTION_TITLE_HEIGHT - SECTION_TITLE_GAP
-  const textWidth = metrics?.width ?? screenWidth
+/** A section's title: a tag of a fixed height over its corner, or in it for a nested section. */
+function titleLayout(screenWidth: number, inside: boolean, text?: Size): LabelLayout | null {
+  const left = inside ? SECTION_TITLE_GAP : 0
+  const top = inside ? left : -(SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP)
+  const room = screenWidth - left
+  if (room <= 0) return null
+  const { width, height } = text ?? { width: screenWidth, height: SECTION_TITLE_FONT_SIZE }
+  const padding = 2 * SECTION_TITLE_PADDING_X
   return {
     kind: 'section',
-    bounds: {
-      x,
-      y,
-      width: Math.min(textWidth + SECTION_TITLE_PADDING_X * 2, screenWidth - x),
-      height: SECTION_TITLE_HEIGHT
-    },
-    text: {
-      x: x + SECTION_TITLE_PADDING_X,
-      y: y + (SECTION_TITLE_HEIGHT - (metrics?.height ?? SECTION_TITLE_FONT_SIZE)) / 2
-    },
-    icon: null,
     fontSize: SECTION_TITLE_FONT_SIZE,
     fontWeight: 600,
-    maxTextWidth: Math.max(1, screenWidth - x - SECTION_TITLE_PADDING_X * 2)
+    icon: null,
+    bounds: {
+      x: left,
+      y: top,
+      width: Math.min(width + padding, room),
+      height: SECTION_TITLE_HEIGHT
+    },
+    text: { x: left + SECTION_TITLE_PADDING_X, y: top + (SECTION_TITLE_HEIGHT - height) / 2 },
+    maxTextWidth: Math.max(1, room - padding)
   }
 }
 
-/** Pixel-local geometry shared by drawing and hit-testing, including ellipsis and icon bounds. */
+const NAMES = {
+  frame: { fontSize: LABEL_FONT_SIZE, gap: LABEL_OFFSET_Y, iconSize: 0, indent: 0 },
+  component: {
+    fontSize: COMPONENT_LABEL_FONT_SIZE,
+    gap: COMPONENT_LABEL_GAP,
+    iconSize: COMPONENT_LABEL_ICON_SIZE,
+    indent: COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP
+  }
+}
+
+/** A frame's or a component's name: plain text over its corner, after an icon for a component. */
+function nameLayout(
+  kind: keyof typeof NAMES,
+  screenWidth: number,
+  inside: boolean,
+  text?: Size
+): LabelLayout | null {
+  const { fontSize, gap, iconSize, indent } = NAMES[kind]
+  if (screenWidth <= indent) return null
+  const top = inside && kind === 'component' ? gap : -gap - fontSize
+  const drop = fontSize * 0.25
+  const icon = iconSize > 0 ? { x: 0, y: top + drop, width: iconSize, height: iconSize } : null
+  const iconBottom = icon ? icon.y + iconSize - top : 0
+  return {
+    kind,
+    fontSize,
+    fontWeight: 400,
+    icon,
+    bounds: {
+      x: 0,
+      y: top,
+      width: Math.min(indent + (text?.width ?? screenWidth), screenWidth),
+      height: Math.max(text?.height ?? fontSize, iconBottom)
+    },
+    text: { x: indent, y: top },
+    maxTextWidth: screenWidth - indent
+  }
+}
+
+/**
+ * Lays out the label of a layer `screenWidth` pixels wide, or null when it has no room. Without
+ * the size of its text it is as wide as the layer, which is the room its text can take.
+ */
 export function labelLayout(
   kind: LabelKind,
   screenWidth: number,
   inside = false,
-  metrics?: LabelTextMetrics
+  text?: Size
 ): LabelLayout | null {
-  if (screenWidth <= 0) return null
-  if (kind === 'section') return sectionLabelLayout(screenWidth, inside, metrics)
-  const textWidth = metrics?.width ?? screenWidth
-  const component = kind === 'component'
-  const fontSize = component ? COMPONENT_LABEL_FONT_SIZE : LABEL_FONT_SIZE
-  const textX = component ? COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP : 0
-  const maxTextWidth = screenWidth - textX
-  if (maxTextWidth <= 0) return null
-  const outsideY = component ? -COMPONENT_LABEL_GAP - fontSize : -LABEL_OFFSET_Y - fontSize
-  const textY = component && inside ? COMPONENT_LABEL_GAP : outsideY
-  const icon = component
-    ? {
-        x: 0,
-        y: textY + fontSize * 0.25,
-        width: COMPONENT_LABEL_ICON_SIZE,
-        height: COMPONENT_LABEL_ICON_SIZE
-      }
-    : null
-  return {
-    kind,
-    bounds: {
-      x: 0,
-      y: textY,
-      width: Math.min(textX + textWidth, screenWidth),
-      height: Math.max(metrics?.height ?? fontSize, icon ? icon.y + icon.height - textY : 0)
-    },
-    text: { x: textX, y: textY },
-    icon,
-    fontSize,
-    fontWeight: 400,
-    maxTextWidth
-  }
+  if (kind === 'section') return titleLayout(screenWidth, inside, text)
+  return nameLayout(kind, screenWidth, inside, text)
 }
 
-/** How far, in screen pixels, a label can reach outside the node it names. */
-const LABEL_REACH = Math.max(
-  LABEL_OFFSET_Y + LABEL_FONT_SIZE,
-  SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP,
-  COMPONENT_LABEL_GAP + COMPONENT_LABEL_FONT_SIZE
+/** How far, in screen pixels, a label can reach outside the layer it names. */
+const REACH = Math.max(
+  SECTION_TITLE_GAP + SECTION_TITLE_HEIGHT,
+  ...Object.values(NAMES).map(({ gap, fontSize }) => gap + fontSize)
 )
 
 /**
- * The viewport widened by how far labels reach outside their nodes, so a node just outside the
+ * The viewport widened by how far labels reach outside their layers, so a layer just outside the
  * view whose name is inside it still has its name drawn and clickable.
  */
-export function labelViewport<T extends { x: number; y: number; w: number; h: number }>(
-  viewport: T,
-  zoom: number
-): T {
-  const reach = LABEL_REACH / zoom
-  return {
-    ...viewport,
-    x: viewport.x - reach,
-    y: viewport.y - reach,
-    w: viewport.w + reach * 2,
-    h: viewport.h + reach * 2
-  }
+export function labelViewport<T extends LabelViewport>(viewport: T, zoom: number): T {
+  const reach = REACH / zoom
+  const { x, y, w, h } = viewport
+  return { ...viewport, x: x - reach, y: y - reach, w: w + 2 * reach, h: h + 2 * reach }
 }

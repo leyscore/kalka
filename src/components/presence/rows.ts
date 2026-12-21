@@ -2,74 +2,74 @@ import type { Color } from '@kalka/scene-graph/primitives'
 
 import { roomPicture } from '@/app/collab/avatar'
 import type { RemotePeer } from '@/app/collab/types'
-import { agentPage } from '@/app/presence/registry'
-import type { AgentPresence, AgentStatus, FollowTarget } from '@/app/presence/types'
+import { agentPage, isAtWork } from '@/app/presence/room'
+import type { AgentPresence } from '@/app/presence/types'
 
-export interface PresenceAgentRow {
-  id: string
-  name: string
-  /** Its own color when its owner runs several; absent, it shows in its owner's. */
-  color?: Color
-  status: AgentStatus
-  /** The page the agent works on, when it is working. */
+/** An agent as a list of people shows it, under the person who runs it. */
+export interface PresenceAgentRow extends Pick<AgentPresence, 'id' | 'name' | 'color' | 'status'> {
+  /** The name of the page it works on. */
   page?: string
+  /** Only your own agents take another name. */
   renamable: boolean
 }
 
-export interface PresencePersonRow {
-  /** Undefined for ourselves, who cannot be followed. */
-  clientId?: number
+/** What a person looks like to everyone. */
+interface Person {
   name: string
   color: Color
-  /** Their picture: our own photo or pixel creature, or the creature a collaborator shares. */
+  /** A photo, or a pixel creature. */
   picture: string
+}
+
+export interface PresencePersonRow extends Person {
+  /** Absent for yourself, whom you cannot follow. */
+  clientId?: number
   agents: PresenceAgentRow[]
 }
 
-/** Ourselves in a room, with the picture this device keeps. */
-export interface PresenceSelf {
-  name: string
-  color: Color
-  picture: string
+/** You, with the picture this device keeps and the agents this app runs. */
+export interface PresenceSelf extends Person {
   agents: readonly AgentPresence[]
 }
 
-function agentRows(
-  agents: readonly AgentPresence[],
-  pageName: (pageId: string) => string | undefined,
-  renamable: boolean
-): PresenceAgentRow[] {
-  return agents.map((agent) => ({
-    id: agent.id,
-    name: agent.name,
-    color: agent.color,
-    status: agent.status,
-    page: agent.status !== 'idle' && agent.cursor ? pageName(agent.cursor.pageId) : undefined,
-    renamable
+type PageName = (pageId: string) => string | undefined
+
+/** You first, then the others, whichever list they are for. */
+function everyone(
+  { agents, ...self }: PresenceSelf,
+  peers: readonly RemotePeer[],
+  agentRows: (agents: readonly AgentPresence[], own: boolean) => PresenceAgentRow[]
+): PresencePersonRow[] {
+  const others = peers.map((peer) => ({
+    clientId: peer.clientId,
+    name: peer.name,
+    color: peer.color,
+    picture: roomPicture(peer),
+    agents: agentRows(peer.agents, false)
   }))
+  return [{ ...self, agents: agentRows(agents, true) }, ...others]
 }
 
-/** Ourselves first, then everyone else in the room, each with the agents they run. */
+function agentRow(
+  { id, name, color, status }: AgentPresence,
+  renamable: boolean,
+  page?: string
+): PresenceAgentRow {
+  return { id, name, color, status, page, renamable }
+}
+
+/** Everyone in the room, each with the agents they run and the page those work on. */
 export function presenceRows(
   self: PresenceSelf,
   peers: readonly RemotePeer[],
-  pageName: (pageId: string) => string | undefined
+  pageName: PageName
 ): PresencePersonRow[] {
-  return [
-    {
-      name: self.name,
-      color: self.color,
-      picture: self.picture,
-      agents: agentRows(self.agents, pageName, true)
-    },
-    ...peers.map((peer) => ({
-      clientId: peer.clientId,
-      name: peer.name,
-      color: peer.color,
-      picture: roomPicture(peer),
-      agents: agentRows(peer.agents, pageName, false)
-    }))
-  ]
+  return everyone(self, peers, (agents, own) =>
+    agents.map((agent) => {
+      const workplace = isAtWork(agent) ? agent.cursor : undefined
+      return agentRow(agent, own, workplace && pageName(workplace.pageId))
+    })
+  )
 }
 
 /**
@@ -81,33 +81,13 @@ export function pagePresenceRows(
   peers: readonly RemotePeer[],
   pageId: string
 ): PresencePersonRow[] {
-  const onPage = (agents: readonly AgentPresence[]) =>
-    agentRows(
-      agents.filter((agent) => agentPage(agent) === pageId),
-      () => undefined,
-      false
-    )
-  const rows: PresencePersonRow[] = []
-  const ownAgents = onPage(self.agents)
-  if (ownAgents.length > 0)
-    rows.push({ name: self.name, color: self.color, picture: self.picture, agents: ownAgents })
-  for (const peer of peers) {
-    const agents = onPage(peer.agents)
-    if (peer.cursor?.pageId !== pageId && agents.length === 0) continue
-    rows.push({
-      clientId: peer.clientId,
-      name: peer.name,
-      color: peer.color,
-      picture: roomPicture(peer),
-      agents
-    })
-  }
-  return rows
-}
-
-export function isFollowing(following: FollowTarget | null, target: FollowTarget): boolean {
-  if (!following || following.kind !== target.kind) return false
-  return following.kind === 'person'
-    ? target.kind === 'person' && following.clientId === target.clientId
-    : target.kind === 'agent' && following.agentId === target.agentId
+  const pointing = new Set(
+    peers.filter((peer) => peer.cursor?.pageId === pageId).map((peer) => peer.clientId)
+  )
+  return everyone(self, peers, (agents) =>
+    agents.filter((agent) => agentPage(agent) === pageId).map((agent) => agentRow(agent, false))
+  ).filter(
+    ({ agents, clientId }) =>
+      agents.length > 0 || (clientId !== undefined && pointing.has(clientId))
+  )
 }

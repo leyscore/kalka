@@ -138,7 +138,7 @@ export type {
   TypographyStyle
 } from './rpc'
 export { SkiaRenderer, type RenderOverlays } from './canvas'
-export { LabelCache, type CachedSection, type CachedComponent } from './canvas/labels/cache'
+export { LabelCache } from './canvas/labels/cache'
 export { computeLayout, computeAllLayouts, setTextMeasurer } from './layout'
 export type { TextMeasurer } from './layout'
 export { getCanvasKit, type CanvasKitOptions } from './canvaskit'
