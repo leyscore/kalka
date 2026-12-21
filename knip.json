@@ -13,5 +13,5 @@
     "#core/*",
     "#onnx-wasm/*"
   ],
-  "ignoreBinaries": ["codesign", "figma-use", "magick", "open", "osascript", "plutil"]
+  "ignoreBinaries": ["codesign", "figma-use", "magick", "open", "osascript", "plutil", "swift"]
 }

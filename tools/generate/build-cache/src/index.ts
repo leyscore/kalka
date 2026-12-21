@@ -17,7 +17,7 @@ export interface Build {
   make: () => Promise<Outputs>
 }
 
-const RecordSchema = v.object({ key: v.string(), outputs: v.record(v.string(), v.string()) })
+const RecordSchema = v.object({ inputs: v.string(), outputs: v.record(v.string(), v.string()) })
 
 const digest = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
@@ -69,7 +69,7 @@ async function isCurrent(root: string, record: string, key: string): Promise<boo
   try {
     const text = await readFile(path.join(root, record), 'utf8')
     const made = v.parse(v.pipe(v.string(), v.parseJson(), RecordSchema), text)
-    if (made.key !== key) return false
+    if (made.inputs !== key) return false
     const checks = Object.entries(made.outputs).map(
       async ([file, expected]) => digest(await readFile(path.join(root, file))) === expected
     )
@@ -110,7 +110,7 @@ export async function ensureBuilt(
       for (const [file, bytes] of outputs) await publish(root, file, bytes)
       // Last, so that a build that stopped half-way starts again.
       const digests = Object.fromEntries([...outputs].map(([file, bytes]) => [file, digest(bytes)]))
-      await publish(root, record, JSON.stringify({ key, outputs: digests }))
+      await publish(root, record, JSON.stringify({ inputs: key, outputs: digests }))
       made.push(build.name)
     }
     return made
