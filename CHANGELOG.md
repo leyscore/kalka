@@ -38,6 +38,7 @@
 
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
+- Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
 
 ## 0.2.0 — 2026-12-18
 

@@ -10,6 +10,7 @@ pub mod hash;
 pub mod json;
 pub mod json_parse;
 pub mod kiwi;
+pub mod page;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;

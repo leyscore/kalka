@@ -266,7 +266,8 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   const resolveImage = imageSourceResolver(graph.images)
   const classRules = readClassRules(textOf(STYLES_FILE))
   for (const saved of [...project.pages, ...unlistedPages(files, project)]) {
-    const html = textOf(saved.file)
+    // The page's bytes go to the parser as they are, which decodes them as `TextDecoder` does.
+    const html = files.get(saved.file)
     if (html === undefined) throw new Error(`A page is missing: ${saved.file}`)
     const page = addPage(graph, saved)
     readPageLayers(graph, page, html, {
