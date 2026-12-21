@@ -50,7 +50,7 @@ async function render(type: Fill['type'], transform: number[]) {
   try {
     const canvas = surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
-    renderer.renderShape(canvas, node, graph)
+    renderer.renderNode(canvas, graph, node.id)
     surface.flush()
     const image = surface.makeImageSnapshot()
     try {

@@ -1,52 +1,51 @@
 import type { SceneNode } from '@kalka/scene-graph'
 
-/** Paragraph construction is typed against this list, which also drives cache invalidation. */
-export const PARAGRAPH_INPUT_KEYS = [
+/**
+ * Every field of a layer its paragraph is built from. `ParagraphNode` only has these, so a
+ * builder that reads another does not compile, and the text cache compares exactly these.
+ */
+const SHAPING_KEYS = [
   'text',
-  'fontFamily',
-  'fontSize',
-  'fontWeight',
-  'italic',
-  'styleRuns',
-  'fontVariations',
-  'fontFeatures',
+  'textCase',
   'textLanguage',
   'textDirection',
-  'textCase',
-  'letterSpacing',
+  'styleRuns',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'fontSize',
+  'fontFeatures',
+  'fontVariations',
   'lineHeight',
-  'textAlignHorizontal',
+  'letterSpacing',
   'leadingTrim',
-  'textDecoration',
-  'textDecorationStyle',
-  'textDecorationThickness',
-  'textDecorationFills',
-  'textTruncation',
   'maxLines',
+  'textTruncation',
   'textAutoResize',
-  'width',
-  'height'
+  'textAlignHorizontal',
+  'textDecoration',
+  'textDecorationFills',
+  'textDecorationStyle',
+  'textDecorationThickness'
 ] as const satisfies readonly (keyof SceneNode)[]
 
-export type ParagraphNode = Pick<SceneNode, (typeof PARAGRAPH_INPUT_KEYS)[number]>
+const BOX_KEYS = ['width', 'height'] as const satisfies readonly (keyof SceneNode)[]
 
-const BOX_SIZE_KEYS = new Set<keyof SceneNode>(['width', 'height'])
+export const PARAGRAPH_INPUT_KEYS = [...SHAPING_KEYS, ...BOX_KEYS] as const
+
+export type ParagraphNode = Pick<SceneNode, (typeof PARAGRAPH_INPUT_KEYS)[number]>
+export type ParagraphInput = ParagraphNode[keyof ParagraphNode]
 
 /**
- * The paragraph inputs that decide how text shapes: which glyphs it needs and how big it is at a
- * given layout width. The box size only matters when the text is truncated, since it decides
- * which characters are shown; otherwise layout resizing the box leaves both as they were.
+ * The inputs that decide which glyphs text needs and how big it is at a given width. Its box
+ * only counts when the text is cut to fit it; otherwise a resize leaves both as they were.
  */
-export function shapingInputs(node: ParagraphNode): ParagraphNode[keyof ParagraphNode][] {
-  const truncated = node.textTruncation === 'ENDING'
-  return PARAGRAPH_INPUT_KEYS.filter((key) => truncated || !BOX_SIZE_KEYS.has(key)).map(
-    (key) => node[key]
-  )
+export function shapingInputs(node: ParagraphNode): ParagraphInput[] {
+  const keys = node.textTruncation === 'ENDING' ? PARAGRAPH_INPUT_KEYS : SHAPING_KEYS
+  return keys.map((key) => node[key])
 }
 
-/** Whether a change to `keys` can change shaping beyond what `shapingInputs` sees. */
+/** Whether an edit to `keys` touches shaping in a way comparing `shapingInputs` could miss. */
 export function changesShaping(keys: readonly (keyof SceneNode)[]): boolean {
-  return keys.some(
-    (key) => !BOX_SIZE_KEYS.has(key) && (PARAGRAPH_INPUT_KEYS as readonly string[]).includes(key)
-  )
+  return SHAPING_KEYS.some((key) => keys.includes(key))
 }
