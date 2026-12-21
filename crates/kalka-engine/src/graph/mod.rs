@@ -250,6 +250,19 @@ impl Store {
         Ok(self.number_column(key).is_some() || Self::locate(&self.fields[index], key).is_ok())
     }
 
+    /// The layers, in slot order, whose field `key` is set to a text that starts with `prefix`.
+    pub fn slots_starting(&self, key: u32, prefix: &str) -> Vec<u32> {
+        let mut slots = self.slots_setting(&[key]);
+        slots.retain(|&slot| {
+            let buffer = &self.fields[slot as usize];
+            Self::locate(buffer, key).is_ok_and(|(start, end)| {
+                value::string_bytes(&buffer[start..end])
+                    .is_some_and(|text| text.starts_with(prefix.as_bytes()))
+            })
+        });
+        slots
+    }
+
     /// Notes whether a layer's buffer has the field `key`.
     fn mark(setters: &mut Vec<Vec<u64>>, key: u32, slot: usize, set: bool) {
         let key = key as usize;
@@ -561,6 +574,9 @@ mod tests {
         );
         assert_eq!(equal(name, &[&string("TEXT")]), [frame]);
         assert!(equal(kind, &[]).is_empty());
+        assert_eq!(store.slots_starting(name, "TE"), [frame]);
+        assert!(store.slots_starting(name, "TEXTS").is_empty());
+        assert!(store.slots_starting(shader, "").is_empty());
         assert_eq!(store.slots_setting(&[shader]), [text]);
         assert_eq!(store.slots_setting(&[shader, name]), [frame, text]);
         assert!(store.slots_setting(&[]).is_empty());

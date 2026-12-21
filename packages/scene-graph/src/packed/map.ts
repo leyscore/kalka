@@ -88,6 +88,13 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     return this.search(this.store.slotsSetting(fields), (node) => setsField(node, fields))
   }
 
+  /** The layers whose name starts with `prefix`, in order, found without reading the others. */
+  named(prefix: string): SceneNode[] {
+    return this.search(this.store.slotsStarting('name', prefix), (node) =>
+      node.name.startsWith(prefix)
+    )
+  }
+
   /** The packed layers in `slots` and the others that pass `matches`, in the map's order. */
   private search(slots: readonly number[], matches: (node: SceneNode) => boolean): SceneNode[] {
     const found = new Set(slots)

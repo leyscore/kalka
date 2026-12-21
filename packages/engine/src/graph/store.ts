@@ -250,6 +250,15 @@ export class GraphStore {
     )
   }
 
+  /** The slots of the layers that set `field` to a text starting with `prefix`. */
+  slotsStarting(field: string, prefix: string): number[] {
+    const key = this.key(field)
+    const length = writeText(this.engine, prefix)
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_starting(this.handle, key, length))
+    )
+  }
+
   parent(slot: number): number | undefined {
     const parent = this.engine.engine_graph_parent(this.handle, slot) >>> 0
     return parent === NONE ? undefined : parent

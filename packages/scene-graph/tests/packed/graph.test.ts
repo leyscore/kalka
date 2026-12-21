@@ -87,6 +87,7 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
     texts: graph.nodesOfType('TEXT').map((node) => node.id),
     mixed: graph.nodesOfType('COMPONENT', 'RECTANGLE').map((node) => node.id),
     none: graph.nodesOfType(),
+    named: graph.nodesNamed('Rect').map((node) => node.id),
     hidden: graph.nodesSetting('visible').map((node) => node.id),
     either: graph.nodesSetting('visible', 'htmlClasses').map((node) => node.id)
   })
@@ -94,6 +95,7 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
     texts: [text],
     mixed: [hidden, plain, component],
     none: [],
+    named: [hidden, plain],
     hidden: [hidden],
     either: [hidden, component]
   }

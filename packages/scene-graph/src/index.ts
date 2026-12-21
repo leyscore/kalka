@@ -320,6 +320,11 @@ export class SceneGraph {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.setting(fields)
     return [...this.nodes.values()].filter((node) => setsField(node, fields))
   }
+  /** The nodes whose name starts with `prefix`, in insertion order. */
+  nodesNamed(prefix: string): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.named(prefix)
+    return [...this.nodes.values()].filter((node) => node.name.startsWith(prefix))
+  }
   /** Node ids in insertion order, without copying them into an array. */
   nodeIds(): IterableIterator<string> {
     return this.nodes.keys()
