@@ -2,10 +2,10 @@
 import type { ClassValue } from 'tailwind-variants'
 import type { VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import type theme from '@/theme/panel/item-row'
+import type { ThemeUI } from '@/components/ui/styles'
+import type rowTheme from '@/theme/panel/item-row'
 
-export type PanelItemRowUI = ComponentUI<typeof theme>
+export type PanelItemRowUI = ThemeUI<typeof rowTheme>
 
 export interface PanelItemRowProps {
   class?: ClassValue
@@ -14,31 +14,32 @@ export interface PanelItemRowProps {
 
 export interface PanelItemRowSlots {
   default(): VNode[]
+  /** Buttons at the row's end; `removeClass` styles its remove button like every other row's. */
   rail?(props: { removeClass: string }): VNode[]
+  /** A second line across the whole row, such as a fill's opacity and blend. */
   details?(): VNode[]
 }
 </script>
 
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 
-import itemRowTheme from '@/theme/panel/item-row'
+import { useSlotClasses } from '@/components/ui/styles'
+import theme from '@/theme/panel/item-row'
 
-const { class: className, ui } = defineProps<PanelItemRowProps>()
+/** One entry of a list in the properties panel: a fill, a stroke, an effect, an export. */
+const props = defineProps<PanelItemRowProps>()
 defineSlots<PanelItemRowSlots>()
-const styles = computed(() => tv(itemRowTheme)())
+const classes = useSlotClasses(tv(theme), () => props.ui, () => ({ slot: 'root', class: props.class }))
 </script>
 
 <template>
-  <div data-slot="item-row" :class="styles.root({ class: [ui?.root, className] })">
-    <div :class="styles.content({ class: ui?.content })" data-slot="content">
-      <slot />
+  <div data-slot="item-row" :class="classes.root">
+    <div data-slot="content" :class="classes.content"><slot /></div>
+    <div v-if="$slots.rail" data-slot="rail" :class="classes.rail">
+      <slot name="rail" :remove-class="classes.remove" />
     </div>
-    <div v-if="$slots.rail" :class="styles.rail({ class: ui?.rail })" data-slot="rail">
-      <slot name="rail" :remove-class="styles.remove({ class: ui?.remove })" />
-    </div>
-    <div v-if="$slots.details" :class="styles.details({ class: ui?.details })" data-slot="details">
+    <div v-if="$slots.details" data-slot="details" :class="classes.details">
       <slot name="details" />
     </div>
   </div>

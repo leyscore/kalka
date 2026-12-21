@@ -1,106 +1,94 @@
 <script setup lang="ts">
 import { useClipboard } from '@vueuse/core'
 import { ToastClose, ToastDescription, ToastRoot, ToastTitle } from 'reka-ui'
+import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { useSlotClasses } from '@/components/ui/styles'
+import theme from '@/theme/feedback/toast'
 
 import AppProgress from './AppProgress.vue'
-import { toast as toastTheme, toastProgressState, type ToastProps } from './toast'
+import { toastProgressState, type ToastProps } from './toast'
 
-const {
-  heading,
-  message,
-  variant = 'default',
-  count = 1,
-  progress = null,
-  progressLabel,
-  actions = [],
-  duration,
-  copyable = false,
-  copyLabel,
-  copiedLabel,
-  closeLabel,
-  ui
-} = defineProps<ToastProps>()
-
+const props = withDefaults(defineProps<ToastProps>(), {
+  variant: 'default',
+  count: 1,
+  progress: null,
+  actions: () => [],
+  copyable: false
+})
 const emit = defineEmits<{ close: []; action: [index: number] }>()
-/** An offer can be turned down: it has a close button, as warnings and errors do. */
-const closable = computed(() => copyable || actions.length > 0)
-/** A notification with a main action offers something rather than reporting it done. */
-const offer = computed(() => actions.some((action) => action.primary))
+
+const state = computed(() => toastProgressState(props.progress))
+const toast = tv(theme)
+const classes = useSlotClasses(
+  () => toast({ tone: props.variant, progress: state.value, titled: Boolean(props.heading) }),
+  () => props.ui
+)
+
+/** A toast with a main action offers something, so it shows a spark rather than a tick. */
+const offers = computed(() => props.actions.some((action) => action.primary))
+/** Anything that asks for an answer can also be turned down with the close button. */
+const closable = computed(() => props.copyable || props.actions.length > 0)
+const icon = computed(() => {
+  if (state.value !== 'none') return 'working'
+  if (props.variant !== 'default') return 'warning'
+  return offers.value ? 'offer' : 'done'
+})
 
 const { copy, copied } = useClipboard({ copiedDuring: 1500 })
-const state = computed(() => toastProgressState(progress))
-const styles = computed(() => {
-  const theme = toastTheme({ tone: variant, progress: state.value, titled: Boolean(heading) })
-  return {
-    root: theme.root({ class: ui?.root }),
-    icon: theme.icon({ class: ui?.icon }),
-    content: theme.content({ class: ui?.content }),
-    header: theme.header({ class: ui?.header }),
-    title: theme.title({ class: ui?.title }),
-    message: theme.message({ class: ui?.message }),
-    actions: theme.actions({ class: ui?.actions }),
-    count: theme.count({ class: ui?.count }),
-    progress: theme.progress({ class: ui?.progress }),
-    control: theme.control({ class: ui?.control })
-  }
-})
+const copyText = computed(() =>
+  props.heading ? `${props.heading}\n${props.message}` : props.message
+)
+const copyName = computed(() => (copied.value ? props.copiedLabel : props.copyLabel))
+
+function closed(open: boolean) {
+  if (!open) emit('close')
+}
 </script>
 
 <template>
-  <!-- Reka does not cancel an existing dismissal timer when duration becomes 0.
-       Remount when switching lifetime policy so resumed work cannot expire. -->
+  <!-- Reka keeps a running dismissal timer when the duration turns to 0, so switching between a
+       timed and a persistent toast remounts it: work that resumes must not expire. -->
   <ToastRoot
-    :key="duration === 0 ? 'persistent' : 'timed'"
+    :key="props.duration === 0 ? 'persistent' : 'timed'"
     data-slot="toast"
-    :duration="duration"
-    :class="styles.root"
-    :data-tone="variant"
+    :duration="props.duration"
+    :data-tone="props.variant"
     :data-progress="state"
-    @update:open="
-      (open) => {
-        if (!open) emit('close')
-      }
-    "
+    :class="classes.root"
+    @update:open="closed"
   >
-    <div :class="styles.header">
-      <icon-hugeicons-loading-03 v-if="state !== 'none'" :class="styles.icon" aria-hidden="true" />
-      <icon-hugeicons-sparkles
-        v-else-if="variant === 'default' && offer"
-        :class="styles.icon"
-        aria-hidden="true"
-      />
-      <icon-hugeicons-check
-        v-else-if="variant === 'default'"
-        :class="styles.icon"
-        aria-hidden="true"
-      />
-      <icon-hugeicons-triangle-alert v-else :class="styles.icon" aria-hidden="true" />
-      <div :class="styles.content" data-slot="toast-content">
-        <ToastTitle v-if="heading" :class="styles.title">{{ heading }}</ToastTitle>
-        <ToastDescription :class="styles.message">
-          {{ message }}<span v-if="count > 1" :class="styles.count">×{{ count }}</span>
+    <div :class="classes.header">
+      <icon-hugeicons-loading-03 v-if="icon === 'working'" aria-hidden="true" :class="classes.icon" />
+      <icon-hugeicons-sparkles v-else-if="icon === 'offer'" aria-hidden="true" :class="classes.icon" />
+      <icon-hugeicons-check v-else-if="icon === 'done'" aria-hidden="true" :class="classes.icon" />
+      <icon-hugeicons-triangle-alert v-else aria-hidden="true" :class="classes.icon" />
+      <div data-slot="toast-content" :class="classes.content">
+        <ToastTitle v-if="props.heading" :class="classes.title">{{ props.heading }}</ToastTitle>
+        <ToastDescription :class="classes.message">
+          {{ props.message
+          }}<span v-if="props.count > 1" :class="classes.count">×{{ props.count }}</span>
         </ToastDescription>
         <AppProgress
-          v-if="progress"
-          :amount="progress"
-          :label="progressLabel"
-          :aria-label="progressLabel ?? message"
+          v-if="props.progress"
+          :amount="props.progress"
+          :label="props.progressLabel"
+          :aria-label="props.progressLabel ?? props.message"
           tone="current"
-          :class="styles.progress"
+          :class="classes.progress"
         />
         <slot />
       </div>
-      <Tip v-if="copyable" :label="copied ? copiedLabel : copyLabel">
+      <Tip v-if="props.copyable" :label="copyName">
         <button
           type="button"
           data-slot="toast-copy"
-          :class="styles.control"
-          :aria-label="copied ? copiedLabel : copyLabel"
-          @click="copy(heading ? `${heading}\n${message}` : message)"
+          :aria-label="copyName"
+          :class="classes.control"
+          @click="copy(copyText)"
         >
           <icon-hugeicons-check v-if="copied" class="size-3" aria-hidden="true" />
           <icon-hugeicons-copy v-else class="size-3" aria-hidden="true" />
@@ -109,15 +97,15 @@ const styles = computed(() => {
       <ToastClose
         v-if="closable"
         data-slot="toast-close"
-        :class="styles.control"
-        :aria-label="closeLabel"
+        :aria-label="props.closeLabel"
+        :class="classes.control"
       >
         <icon-hugeicons-x class="size-3" aria-hidden="true" />
       </ToastClose>
     </div>
-    <div v-if="actions.length > 0" :class="styles.actions" data-slot="toast-actions">
+    <div v-if="props.actions.length > 0" data-slot="toast-actions" :class="classes.actions">
       <AppButton
-        v-for="(action, index) in actions"
+        v-for="(action, index) in props.actions"
         :key="action.label"
         size="sm"
         :color="action.primary ? 'primary' : 'neutral'"

@@ -2,10 +2,10 @@
 import type { ClassValue } from 'tailwind-variants'
 import type { VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type theme from '@/theme/paint/field'
 
-export type PaintFieldUI = ComponentUI<typeof theme>
+export type PaintFieldUI = ThemeUI<typeof theme>
 
 export interface PaintFieldProps {
   opacity: number

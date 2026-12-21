@@ -1,53 +1,44 @@
 <script setup lang="ts">
-import { computed, normalizeClass, useAttrs } from 'vue'
+import type { HTMLAttributes } from 'vue'
 
+import { useSlotClasses } from '@/components/ui/styles'
 import { actionRow } from '@/theme/list/action-row'
 
-const { disabled, ui } = defineProps<{
+/**
+ * A full-width button laid out as a list row: an icon, a label with an optional description
+ * under it, and something on the trailing edge such as a chevron or a count.
+ */
+const props = defineProps<{
   disabled?: boolean
-  ui?: {
-    root?: string
-    leading?: string
-    body?: string
-    label?: string
-    description?: string
-    trailing?: string
-  }
+  class?: HTMLAttributes['class']
+  ui?: Partial<Record<'root' | 'leading' | 'body' | 'label' | 'description' | 'trailing', string>>
 }>()
-defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
-const forwardedAttrs = computed(() => {
-  const { class: _class, ...rest } = attrs
-  return rest
-})
-const styles = actionRow()
+
+const classes = useSlotClasses(
+  actionRow,
+  () => props.ui,
+  () => ({ slot: 'root', class: props.class })
+)
 </script>
 
 <template>
   <button
-    v-bind="forwardedAttrs"
     type="button"
-    :disabled="disabled"
+    :disabled="props.disabled"
     data-slot="action-row"
-    :class="styles.root({ class: [ui?.root, normalizeClass(attrs.class)] })"
+    :class="classes.root"
   >
-    <span v-if="$slots.leading" data-slot="leading" :class="styles.leading({ class: ui?.leading })"
-      ><slot name="leading"
-    /></span>
-    <span data-slot="body" :class="styles.body({ class: ui?.body })">
-      <span data-slot="label" :class="styles.label({ class: ui?.label })"><slot /></span>
-      <span
-        v-if="$slots.description"
-        data-slot="description"
-        :class="styles.description({ class: ui?.description })"
-        ><slot name="description"
-      /></span>
+    <span v-if="$slots.leading" data-slot="leading" :class="classes.leading">
+      <slot name="leading" />
     </span>
-    <span
-      v-if="$slots.trailing"
-      data-slot="trailing"
-      :class="styles.trailing({ class: ui?.trailing })"
-      ><slot name="trailing"
-    /></span>
+    <span data-slot="body" :class="classes.body">
+      <span data-slot="label" :class="classes.label"><slot /></span>
+      <span v-if="$slots.description" data-slot="description" :class="classes.description">
+        <slot name="description" />
+      </span>
+    </span>
+    <span v-if="$slots.trailing" data-slot="trailing" :class="classes.trailing">
+      <slot name="trailing" />
+    </span>
   </button>
 </template>

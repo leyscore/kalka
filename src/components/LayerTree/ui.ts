@@ -1,9 +1,9 @@
 import { type ComputedRef, type InjectionKey, computed, inject, provide } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { LayerTreeTheme } from '@/theme/layer-tree'
 
-export type LayerTreeUI = ComponentUI<LayerTreeTheme>
+export type LayerTreeUI = ThemeUI<LayerTreeTheme>
 
 const LAYER_TREE_UI_KEY: InjectionKey<ComputedRef<LayerTreeUI | undefined>> =
   Symbol('layer-tree-ui')

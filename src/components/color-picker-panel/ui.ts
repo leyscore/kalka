@@ -1,10 +1,10 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import theme from '@/theme/color-slider'
 
-export type ColorSliderUI = ComponentUI<typeof theme>
+export type ColorSliderUI = ThemeUI<typeof theme>
 
 export function useColorSliderUI(checkerboard: () => boolean, ui: () => ColorSliderUI | undefined) {
   const styles = computed(() => tv(theme)({ checkerboard: checkerboard() }))

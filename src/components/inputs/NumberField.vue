@@ -3,10 +3,10 @@ import type { VNode } from 'vue'
 
 import type { NumberExpressionError, NumberFieldEditPolicy, NumberFieldSlotProps } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { NumberFieldTheme } from '@/theme/input/number-field'
 
-export type NumberFieldUI = ComponentUI<NumberFieldTheme>
+export type NumberFieldUI = ThemeUI<NumberFieldTheme>
 
 export interface NumberFieldProps {
   modelValue: number | symbol

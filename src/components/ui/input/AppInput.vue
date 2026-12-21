@@ -1,75 +1,40 @@
 <script setup lang="ts">
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { normalizeClass, useAttrs, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
+import { computed, normalizeClass, useSlots, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import type { ControlSize } from '@/theme/control'
 import theme, { inputAdornment } from '@/theme/input/input'
 
-interface AppInputProps {
-  density?: 'compact' | 'comfortable'
-  class?: HTMLAttributes['class']
-  ui?: { root?: string; input?: string; leading?: string; trailing?: string }
-  id?: string
-  type?: 'text' | 'password' | 'number' | 'search' | 'url'
-  placeholder?: string
-  ariaLabel?: string
-  readonly?: boolean
-  disabled?: boolean
-  autofocus?: boolean
-  min?: number
-  max?: number
-  step?: number
-  tone?: 'default' | 'panel'
-  size?: ControlSize
-  state?: 'idle' | 'mixed' | 'bound' | 'invalid'
-}
-
-const {
-  density = 'compact',
-  class: className,
-  ui,
-  id,
-  type = 'text',
-  placeholder,
-  ariaLabel,
-  readonly,
-  disabled,
-  autofocus,
-  min,
-  max,
-  step,
-  tone = 'default',
-  size = 'md',
-  state = 'idle'
-} = defineProps<AppInputProps>()
-
+/**
+ * A one-line text or number field. With a `leading` or `trailing` slot it is wrapped so an icon
+ * or button can sit inside its edge; `class` then styles the wrapper, otherwise the field.
+ */
 defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
-const input = useTemplateRef<HTMLInputElement>('input')
-defineExpose({
-  focus: (options?: FocusOptions) => input.value?.focus(options),
-  select: () => input.value?.select(),
-  blur: () => input.value?.blur()
-})
-const slots = useSlots()
-function inputClass() {
-  return tv(theme)({
-    tone,
-    size,
-    state,
-    density,
-    // An instance's own input classes come last, so they can override the adornment padding.
-    class: [
-      !slots.leading && !slots.trailing ? normalizeClass(className) : '',
-      slots.leading ? 'pl-10' : '',
-      slots.trailing ? 'pr-10 [&::-webkit-search-cancel-button]:appearance-none' : '',
-      ui?.input
-    ]
-  })
-}
-
-const modelValue = defineModel<string | number>({ required: true })
+const props = withDefaults(
+  defineProps<{
+    id?: string
+    type?: 'text' | 'password' | 'number' | 'search' | 'url'
+    placeholder?: string
+    ariaLabel?: string
+    readonly?: boolean
+    disabled?: boolean
+    autofocus?: boolean
+    min?: number
+    max?: number
+    step?: number
+    tone?: 'default' | 'panel'
+    size?: ControlSize
+    /** `comfortable` is the tall field of forms that stand alone, such as onboarding. */
+    density?: 'compact' | 'comfortable'
+    /** `mixed` for a selection that disagrees, `bound` for a value held by a variable. */
+    state?: 'idle' | 'mixed' | 'bound' | 'invalid'
+    class?: HTMLAttributes['class']
+    ui?: { root?: string; input?: string; leading?: string; trailing?: string }
+  }>(),
+  { type: 'text', tone: 'default', size: 'md', density: 'compact', state: 'idle' }
+)
+const value = defineModel<string | number>({ required: true })
 const emit = defineEmits<{
   change: []
   enter: [event: KeyboardEvent]
@@ -78,33 +43,56 @@ const emit = defineEmits<{
   copy: [event: ClipboardEvent]
   cut: [event: ClipboardEvent]
 }>()
+
+const input = useTemplateRef<HTMLInputElement>('input')
+defineExpose({
+  focus: (options?: FocusOptions) => input.value?.focus(options),
+  select: () => input.value?.select(),
+  blur: () => input.value?.blur()
+})
+
+const slots = useSlots()
+const field = tv(theme)
+const adorned = () => Boolean(slots.leading || slots.trailing)
+// Read at render, not cached: whether a slot is filled is not reactive.
+function fieldClass() {
+  return field({
+    tone: props.tone,
+    size: props.size,
+    state: props.state,
+    density: props.density,
+    // The adornment padding comes before the instance's own classes, which may override it.
+    class: [
+      adorned() ? '' : normalizeClass(props.class),
+      slots.leading && 'pl-10',
+      slots.trailing && 'pr-10 [&::-webkit-search-cancel-button]:appearance-none',
+      props.ui?.input
+    ]
+  })
+}
+const wrapperClass = computed(() => [inputAdornment.root, props.class, props.ui?.root])
 </script>
 
 <template>
-  <Primitive
-    :as-child="!$slots.leading && !$slots.trailing"
-    :class="
-      $slots.leading || $slots.trailing ? [inputAdornment.root, className, ui?.root] : undefined
-    "
-  >
-    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, ui?.leading]"
-      ><slot name="leading"
-    /></span>
+  <Primitive :as-child="!adorned()" :class="adorned() ? wrapperClass : undefined">
+    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, props.ui?.leading]">
+      <slot name="leading" />
+    </span>
     <input
       ref="input"
-      v-bind="attrs"
-      :id="id"
-      v-model="modelValue"
-      :type="type"
-      :placeholder="placeholder"
-      :aria-label="ariaLabel"
-      :readonly="readonly"
-      :disabled="disabled"
-      :autofocus="autofocus"
-      :min="min"
-      :max="max"
-      :step="step"
-      :class="inputClass()"
+      v-bind="$attrs"
+      :id="props.id"
+      v-model="value"
+      :type="props.type"
+      :placeholder="props.placeholder"
+      :aria-label="props.ariaLabel"
+      :readonly="props.readonly"
+      :disabled="props.disabled"
+      :autofocus="props.autofocus"
+      :min="props.min"
+      :max="props.max"
+      :step="props.step"
+      :class="fieldClass()"
       @change="emit('change')"
       @keydown.enter="emit('enter', $event)"
       @focus="emit('focus', $event)"
@@ -115,8 +103,9 @@ const emit = defineEmits<{
     <span
       v-if="$slots.trailing"
       data-slot="trailing"
-      :class="[inputAdornment.trailing, ui?.trailing]"
-      ><slot name="trailing"
-    /></span>
+      :class="[inputAdornment.trailing, props.ui?.trailing]"
+    >
+      <slot name="trailing" />
+    </span>
   </Primitive>
 </template>

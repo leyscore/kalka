@@ -1,46 +1,43 @@
-import { tv, type VariantProps } from 'tailwind-variants'
-
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import toastTheme from '@/theme/feedback/toast'
 
 import { progressPercent, type ProgressAmount } from './progress'
 
-export const toast = tv(toastTheme)
-export type ToastUI = ComponentUI<typeof toastTheme>
-export type ToastProgressState = VariantProps<typeof toast>['progress']
-
-/** Selects the toast treatment; non-default tones are dismissible and copyable. */
+/** `warning` and `error` toasts stay until closed and can be copied; `default` ones fade. */
 export type ToastVariant = 'default' | 'warning' | 'error'
+
+/** What the toast's icon and bar show: nothing running, a measured bar, or a pulsing one. */
+export type ToastProgressState = 'none' | 'determinate' | 'indeterminate'
 
 export function toastProgressState(progress?: ProgressAmount | null): ToastProgressState {
   if (!progress) return 'none'
   return progressPercent(progress) === null ? 'indeterminate' : 'determinate'
 }
 
-/** A button of a toast: the main action is filled, the others are quiet. */
+/** A button under the message. Only the `primary` one is filled; it is also what the bell keeps. */
 export interface ToastActionProps {
   label: string
   primary?: boolean
 }
 
 export interface ToastProps {
-  /** A few words over the message, for notifications that offer something. */
-  heading?: string
   message: string
+  /** A short title over the message, used when the toast offers something. */
+  heading?: string
   variant?: ToastVariant
-  /** Number of times this message repeated while it stayed visible. */
+  /** How many times the same message arrived while this toast was showing. */
   count?: number
-  /** Present while a long-running operation reports progress. */
+  /** Set while a long operation reports its progress. */
   progress?: ProgressAmount | null
-  /** Measurement text beside the bar, formatted by the producing domain. */
+  /** The measurement under the bar, already formatted by the operation. */
   progressLabel?: string
-  /** Buttons under the message; pressing one emits `action` with its index. */
+  /** Pressing one emits `action` with its index in this list. */
   actions?: readonly ToastActionProps[]
-  /** Milliseconds before auto-dismissal; 0 keeps a reported-progress toast open. */
+  /** Milliseconds before the toast leaves by itself; 0 keeps it while work is reported. */
   duration?: number
   copyable?: boolean
   copyLabel?: string
   copiedLabel?: string
   closeLabel?: string
-  ui?: ToastUI
+  ui?: ThemeUI<typeof toastTheme>
 }

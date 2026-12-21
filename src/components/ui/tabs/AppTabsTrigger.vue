@@ -1,39 +1,36 @@
 <script setup lang="ts">
 import { TabsTrigger } from 'reka-ui'
-import { normalizeClass, type HTMLAttributes } from 'vue'
+import type { HTMLAttributes } from 'vue'
 
+import { useSlotClasses } from '@/components/ui/styles'
 import { tabs } from '@/theme/tabs/tabs'
 
-const {
-  value,
-  disabled,
-  class: className,
-  ui
-} = defineProps<{
-  class?: HTMLAttributes['class']
+const props = defineProps<{
   value: string
   disabled?: boolean
+  class?: HTMLAttributes['class']
   ui?: { trigger?: string; icon?: string; label?: string; trailing?: string }
 }>()
-const styles = tabs()
+const classes = useSlotClasses(
+  tabs,
+  () => props.ui,
+  () => ({ slot: 'trigger', class: props.class })
+)
 </script>
 
 <template>
   <TabsTrigger
-    :value="value"
-    :disabled="disabled"
+    :value="props.value"
+    :disabled="props.disabled"
     data-slot="trigger"
-    :class="styles.trigger({ class: [ui?.trigger, normalizeClass(className)] })"
+    :class="classes.trigger"
   >
-    <span v-if="$slots.leading" data-slot="leading" :class="styles.icon({ class: ui?.icon })"
-      ><slot name="leading"
-    /></span>
-    <span data-slot="label" :class="styles.label({ class: ui?.label })"><slot /></span>
-    <span
-      v-if="$slots.trailing"
-      data-slot="trailing"
-      :class="styles.trailing({ class: ui?.trailing })"
-      ><slot name="trailing"
-    /></span>
+    <span v-if="$slots.leading" data-slot="leading" :class="classes.icon">
+      <slot name="leading" />
+    </span>
+    <span data-slot="label" :class="classes.label"><slot /></span>
+    <span v-if="$slots.trailing" data-slot="trailing" :class="classes.trailing">
+      <slot name="trailing" />
+    </span>
   </TabsTrigger>
 </template>

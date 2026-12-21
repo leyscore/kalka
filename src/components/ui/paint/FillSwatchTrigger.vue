@@ -1,49 +1,43 @@
 <script setup lang="ts">
-import { computed, normalizeClass, useAttrs } from 'vue'
+import type { HTMLAttributes } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
 
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 import { fillSwatchTrigger } from '@/theme/paint/swatch-trigger'
 
-const {
-  fill,
-  label,
-  size = 'sm',
-  disabled = false,
-  background,
-  ui
-} = defineProps<{
-  fill: Fill
-  label: string
-  size?: 'sm' | 'md'
-  disabled?: boolean
-  background?: string
-  ui?: { root?: string; swatch?: string; preview?: string }
-}>()
-defineOptions({ inheritAttrs: false })
-const attrs = useAttrs()
-function forwardedAttrs() {
-  const { class: _class, ...rest } = attrs
-  return rest
-}
-const styles = computed(() => fillSwatchTrigger({ size }))
+/** A fill's swatch as a button, such as the one that opens a color picker. */
+const props = withDefaults(
+  defineProps<{
+    fill: Fill
+    label: string
+    size?: 'sm' | 'md'
+    disabled?: boolean
+    /** A CSS background drawn instead of the fill's own, such as a mixed selection's. */
+    background?: string
+    class?: HTMLAttributes['class']
+    ui?: { root?: string; swatch?: string; preview?: string }
+  }>(),
+  { size: 'sm', disabled: false }
+)
+const classes = useSlotClasses(
+  () => fillSwatchTrigger({ size: props.size }),
+  () => props.ui,
+  () => ({ slot: 'root', class: props.class })
+)
 </script>
 
 <template>
   <button
-    v-bind="forwardedAttrs()"
     type="button"
-    :aria-label="label"
-    :disabled="disabled"
     data-slot="swatch-trigger"
-    :class="styles.root({ class: [ui?.root, normalizeClass(attrs.class)] })"
+    :aria-label="props.label"
+    :disabled="props.disabled"
+    :class="classes.root"
   >
-    <FillSwatch v-slot="swatch" :fill="fill" :class="styles.swatch({ class: ui?.swatch })">
-      <span
-        :class="styles.preview({ class: ui?.preview })"
-        :style="{ background: background ?? swatch.background }"
-      />
+    <FillSwatch v-slot="swatch" :fill="props.fill" :class="classes.swatch">
+      <span :class="classes.preview" :style="{ background: props.background ?? swatch.background }" />
     </FillSwatch>
   </button>
 </template>

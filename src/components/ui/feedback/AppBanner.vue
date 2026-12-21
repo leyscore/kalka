@@ -1,29 +1,28 @@
 <script setup lang="ts">
 import { useLocalStorage } from '@vueuse/core'
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
 
-import { banner, type BannerProps } from './banner'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/feedback/banner'
 
-const { storageKey, ui } = defineProps<BannerProps>()
-
-const dismissed = storageKey ? useLocalStorage(storageKey, false) : null
-const styles = computed(() => {
-  const theme = banner()
-  return {
-    root: theme.root({ class: ui?.root }),
-    content: theme.content({ class: ui?.content }),
-    dismiss: theme.dismiss({ class: ui?.dismiss })
-  }
-})
+/**
+ * A strip of news across the top of a view. With a `storageKey` it gets a dismiss button and
+ * stays dismissed on this device; without one it cannot be closed.
+ */
+const props = defineProps<{ storageKey?: string; ui?: ThemeUI<typeof theme> }>()
+const banner = tv(theme)
+const classes = useSlotClasses(banner, () => props.ui)
+const dismissed = props.storageKey ? useLocalStorage(props.storageKey, false) : undefined
 </script>
 
 <template>
-  <div v-if="!dismissed" :class="styles.root" data-slot="banner" role="status">
-    <span :class="styles.content"><slot /></span>
+  <div v-if="!dismissed" data-slot="banner" role="status" :class="classes.root">
+    <span :class="classes.content"><slot /></span>
     <button
-      v-if="storageKey"
+      v-if="props.storageKey"
+      type="button"
       data-slot="banner-dismiss"
-      :class="styles.dismiss"
+      :class="classes.dismiss"
       @click="dismissed = true"
     >
       <slot name="dismiss" />

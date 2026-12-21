@@ -1,60 +1,49 @@
 <script setup lang="ts">
 import { ProgressIndicator, ProgressRoot } from 'reka-ui'
+import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import {
-  progress as progressTheme,
-  progressPercent,
-  type ProgressAmount,
-  type ProgressTone,
-  type ProgressUI
-} from './progress'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/feedback/progress'
 
-const {
-  amount,
-  label,
-  ariaLabel,
-  tone = 'accent',
-  class: className,
-  ui
-} = defineProps<{
-  /** Omit `value` or `max` for work that cannot be measured. */
-  amount: ProgressAmount
-  /** Measurement text under the bar, formatted by the producing domain. */
-  label?: string
-  /** Names the bar for assistive technology; defaults to `label`. */
-  ariaLabel?: string
-  tone?: ProgressTone
-  class?: string
-  ui?: ProgressUI
-}>()
+import { progressPercent, type ProgressAmount } from './progress'
 
-const percent = computed(() => progressPercent(amount))
-const styles = computed(() => {
-  const theme = progressTheme({ tone })
-  return {
-    root: theme.root({ class: [className, ui?.root] }),
-    track: theme.track({ class: ui?.track }),
-    fill: theme.fill({ class: ui?.fill }),
-    label: theme.label({ class: ui?.label })
-  }
-})
+const props = withDefaults(
+  defineProps<{
+    /** Leave out `value` or `max` for work that cannot be measured: the bar then pulses. */
+    amount: ProgressAmount
+    /** The measurement under the bar, formatted by whoever does the work. */
+    label?: string
+    /** The bar's accessible name, `label` when left out. */
+    ariaLabel?: string
+    tone?: keyof (typeof theme)['variants']['tone']
+    class?: string
+    ui?: ThemeUI<typeof theme>
+  }>(),
+  { tone: 'accent' }
+)
+const progress = tv(theme)
+const classes = useSlotClasses(
+  () => progress({ tone: props.tone }),
+  () => props.ui,
+  () => ({ slot: 'root', class: props.class })
+)
+const percent = computed(() => progressPercent(props.amount))
+const fillWidth = computed(() =>
+  percent.value === null ? undefined : { width: `${percent.value}%` }
+)
 </script>
 
 <template>
-  <div data-slot="progress" :class="styles.root">
+  <div data-slot="progress" :class="classes.root">
     <ProgressRoot
       :model-value="percent"
       :max="100"
-      :aria-label="ariaLabel ?? label"
-      :class="styles.track"
+      :aria-label="props.ariaLabel ?? props.label"
+      :class="classes.track"
     >
-      <ProgressIndicator
-        data-slot="progress-fill"
-        :class="styles.fill"
-        :style="percent === null ? undefined : { width: `${percent}%` }"
-      />
+      <ProgressIndicator data-slot="progress-fill" :class="classes.fill" :style="fillWidth" />
     </ProgressRoot>
-    <p v-if="label" data-slot="progress-label" :class="styles.label">{{ label }}</p>
+    <p v-if="props.label" data-slot="progress-label" :class="classes.label">{{ props.label }}</p>
   </div>
 </template>

@@ -1,49 +1,53 @@
 <script setup lang="ts">
 import { DialogClose, DialogDescription, DialogTitle } from 'reka-ui'
+import { computed } from 'vue'
 
-import { useDialogUI, type DialogUI } from '@/components/ui/dialog/ui'
+import { useDialogUI, type DialogUI } from './ui'
 
-const {
-  heading,
-  description,
-  closeLabel,
-  showClose = true,
-  titleVisuallyHidden = false,
-  ui
-} = defineProps<{
-  heading: string
-  description?: string
-  closeLabel?: string
-  showClose?: boolean
-  titleVisuallyHidden?: boolean
-  ui?: DialogUI
-}>()
-
-const cls = useDialogUI(ui)
+/**
+ * Title, optional description, header actions and the close button. A dialog whose layout
+ * already shows its name can hide the title visually; it still names the dialog.
+ */
+const props = withDefaults(
+  defineProps<{
+    heading: string
+    description?: string
+    closeLabel?: string
+    showClose?: boolean
+    titleVisuallyHidden?: boolean
+    ui?: DialogUI
+  }>(),
+  { showClose: true, titleVisuallyHidden: false }
+)
+const classes = computed(() => useDialogUI(props.ui))
 </script>
 
 <template>
-  <header data-slot="dialog-header" :class="cls.header">
-    <div :class="cls.heading">
+  <header data-slot="dialog-header" :class="classes.header">
+    <div :class="classes.heading">
       <DialogTitle
         data-slot="dialog-title"
-        :data-visually-hidden="titleVisuallyHidden"
-        :class="cls.title"
+        :data-visually-hidden="props.titleVisuallyHidden"
+        :class="classes.title"
       >
-        <slot name="title">{{ heading }}</slot>
+        <slot name="title">{{ props.heading }}</slot>
       </DialogTitle>
       <DialogDescription
-        v-if="description || $slots.description"
+        v-if="props.description || $slots.description"
         data-slot="dialog-description"
-        :class="cls.description"
-        class="mt-0.5"
+        :class="classes.description"
       >
-        <slot name="description">{{ description }}</slot>
+        <slot name="description">{{ props.description }}</slot>
       </DialogDescription>
     </div>
     <slot name="actions" />
-    <DialogClose v-if="showClose" as-child>
-      <button type="button" data-slot="dialog-close" :class="cls.close" :aria-label="closeLabel">
+    <DialogClose v-if="props.showClose" as-child>
+      <button
+        type="button"
+        data-slot="dialog-close"
+        :aria-label="props.closeLabel"
+        :class="classes.close"
+      >
         <slot name="close-icon"><icon-hugeicons-x class="size-4" /></slot>
       </button>
     </DialogClose>

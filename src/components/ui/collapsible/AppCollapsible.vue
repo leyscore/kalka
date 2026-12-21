@@ -1,12 +1,13 @@
 <script lang="ts">
 import type { HTMLAttributes, VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { CollapsibleTheme } from '@/theme/collapsible/collapsible'
 
-export type AppCollapsibleUI = ComponentUI<CollapsibleTheme>
+export type AppCollapsibleUI = ThemeUI<CollapsibleTheme>
 
 export interface AppCollapsibleProps {
+  /** Names the toggle; the `label` slot replaces the visible text but not this name. */
   label?: string
   class?: HTMLAttributes['class']
   ui?: AppCollapsibleUI
@@ -15,56 +16,43 @@ export interface AppCollapsibleProps {
 export interface AppCollapsibleSlots {
   default?(): VNode[]
   label?(): VNode[]
+  /** Buttons beside the toggle, outside it, so pressing one never folds the section. */
   actions?(): VNode[]
 }
 </script>
 
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
-import { computed, normalizeClass, useAttrs } from 'vue'
 
+import { useSlotClasses } from '@/components/ui/styles'
 import { collapsible } from '@/theme/collapsible/collapsible'
 
-const { ui, class: className } = defineProps<AppCollapsibleProps>()
-defineSlots<AppCollapsibleSlots>()
 defineOptions({ inheritAttrs: false })
-
-const attrs = useAttrs()
+const props = defineProps<AppCollapsibleProps>()
+defineSlots<AppCollapsibleSlots>()
 const open = defineModel<boolean>('open', { default: false })
-const styles = computed(() => collapsible())
+
+const classes = useSlotClasses(
+  collapsible,
+  () => props.ui,
+  () => ({ slot: 'root', class: props.class })
+)
 </script>
 
 <template>
-  <CollapsibleRoot
-    v-bind="attrs"
-    v-model:open="open"
-    data-slot="root"
-    :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
-  >
-    <div :class="styles.header({ class: ui?.header })">
-      <CollapsibleTrigger
-        :aria-label="label"
-        :class="styles.trigger({ class: ui?.trigger })"
-        data-slot="trigger"
-      >
-        <icon-hugeicons-chevron-right
-          :class="styles.icon({ class: ui?.icon })"
-          data-slot="icon"
-          aria-hidden="true"
-        />
-        <span :class="styles.label({ class: ui?.label })" data-slot="label">
-          <slot name="label">{{ label }}</slot>
+  <CollapsibleRoot v-bind="$attrs" v-model:open="open" data-slot="root" :class="classes.root">
+    <div :class="classes.header">
+      <CollapsibleTrigger :aria-label="props.label" data-slot="trigger" :class="classes.trigger">
+        <icon-hugeicons-chevron-right data-slot="icon" aria-hidden="true" :class="classes.icon" />
+        <span data-slot="label" :class="classes.label">
+          <slot name="label">{{ props.label }}</slot>
         </span>
       </CollapsibleTrigger>
-      <div
-        v-if="$slots.actions"
-        :class="styles.actions({ class: ui?.actions })"
-        data-slot="actions"
-      >
+      <div v-if="$slots.actions" data-slot="actions" :class="classes.actions">
         <slot name="actions" />
       </div>
     </div>
-    <CollapsibleContent :class="styles.content({ class: ui?.content })" data-slot="content">
+    <CollapsibleContent data-slot="content" :class="classes.content">
       <slot />
     </CollapsibleContent>
   </CollapsibleRoot>
