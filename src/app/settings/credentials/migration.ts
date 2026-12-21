@@ -1,110 +1,98 @@
 import { AI_PROVIDERS, type AIProviderID } from '@kalka/core/constants'
 
-import { appCredentialStore } from '@/app/settings/credentials/app'
-import { credentialKey, credentialRef } from '@/app/settings/credentials/reference'
-import { browserCredentialStorage } from '@/app/settings/credentials/storage'
-import type { CredentialRef, CredentialStore } from '@/app/settings/credentials/types'
+import { appCredentialStore } from './app'
+import { credentialKey, credentialRef } from './reference'
+import {
+  browserCredentialStorage,
+  LEGACY_KEYS,
+  LEGACY_PROVIDER_KEY,
+  legacyProviderNames
+} from './storage'
+import type { CredentialRef, CredentialStore } from './types'
 
-const STORAGE_PREFIX = 'kalka:'
-const MIGRATION_VERSION_KEY = `${STORAGE_PREFIX}credential-migration`
-const MIGRATION_VERSION = '1'
-const LEGACY_OPENROUTER_KEY = `${STORAGE_PREFIX}openrouter-api-key`
-
-export function providerCredentialRef(
-  providerId: AIProviderID,
-  profileId = 'default'
-): CredentialRef {
-  if (providerId.startsWith('acp:')) {
-    throw new Error('ACP agents do not use API-key credentials')
-  }
-  const integrationId = providerId === 'harness:pi' ? 'harness-pi' : providerId
-  return credentialRef(integrationId, 'api-key', profileId)
-}
+const MIGRATED = { name: 'kalka:credential-migration', version: '1' } as const
 
 export const PEXELS_CREDENTIAL = credentialRef('pexels', 'api-key')
 export const UNSPLASH_CREDENTIAL = credentialRef('unsplash', 'access-key')
 
-type LegacyCredential = {
-  storageKey: string
-  reference: CredentialRef
+/** Where an AI provider's key is kept. Agents sign in by themselves, so they have none. */
+export function providerCredentialRef(provider: AIProviderID, profileId?: string): CredentialRef {
+  if (provider.startsWith('acp:')) throw new Error('ACP agents do not use API-key credentials')
+  return credentialRef(provider === 'harness:pi' ? 'harness-pi' : provider, 'api-key', profileId)
 }
 
-function legacyCredentials(storage: Storage): LegacyCredential[] {
-  const credentials: LegacyCredential[] = [
-    { storageKey: LEGACY_OPENROUTER_KEY, reference: providerCredentialRef('openrouter') },
-    { storageKey: `${STORAGE_PREFIX}pexels-api-key`, reference: PEXELS_CREDENTIAL },
-    { storageKey: `${STORAGE_PREFIX}unsplash-access-key`, reference: UNSPLASH_CREDENTIAL }
+function isMigrated(storage: Storage): boolean {
+  return storage.getItem(MIGRATED.name) === MIGRATED.version
+}
+
+/** Every place a plain-text key can be, the oldest first, with where it belongs now. */
+function legacyPlaces(storage: Storage): [name: string, reference: CredentialRef][] {
+  const names = new Set(legacyProviderNames(storage))
+  return [
+    [LEGACY_KEYS.openrouter, providerCredentialRef('openrouter')],
+    [LEGACY_KEYS.pexels, PEXELS_CREDENTIAL],
+    [LEGACY_KEYS.unsplash, UNSPLASH_CREDENTIAL],
+    ...AI_PROVIDERS.filter(({ id }) => names.has(id)).map(({ id }): [string, CredentialRef] => [
+      LEGACY_PROVIDER_KEY + id,
+      providerCredentialRef(id)
+    ])
   ]
-
-  for (let index = 0; index < storage.length; index++) {
-    const storageKey = storage.key(index)
-    if (!storageKey?.startsWith(`${STORAGE_PREFIX}ai-key:`)) continue
-    const legacyProviderId = storageKey.slice(`${STORAGE_PREFIX}ai-key:`.length)
-    const providerId = AI_PROVIDERS.find((provider) => provider.id === legacyProviderId)?.id
-    if (!providerId) continue
-    credentials.push({ storageKey, reference: providerCredentialRef(providerId) })
-  }
-
-  return credentials
 }
 
+/** Whether a secret still waits, as plain text, to be moved where it belongs. */
 export function hasLegacyCredential(
   reference: CredentialRef,
   storage = browserCredentialStorage()
 ): boolean {
-  if (!storage || storage.getItem(MIGRATION_VERSION_KEY) === MIGRATION_VERSION) return false
-  return legacyCredentials(storage).some(
-    (entry) =>
-      credentialKey(entry.reference) === credentialKey(reference) &&
-      Boolean(storage.getItem(entry.storageKey)?.trim())
+  if (!storage || isMigrated(storage)) return false
+  const wanted = credentialKey(reference)
+  return legacyPlaces(storage).some(
+    ([name, place]) => credentialKey(place) === wanted && storage.getItem(name)?.trim()
   )
 }
 
+/**
+ * Moves plain-text keys into `store`, where a key saved since then wins. Each one is erased only
+ * once the store gives a key back in its place. Answers whether all of them were moved.
+ */
 export async function migrateLegacyCredentials(
   storage: Storage,
   store: CredentialStore
 ): Promise<boolean> {
-  if (storage.getItem(MIGRATION_VERSION_KEY) === MIGRATION_VERSION) return true
+  if (isMigrated(storage)) return true
   if ((await store.availability()) !== 'available') return false
 
-  const credentials = legacyCredentials(storage)
-  for (const { storageKey, reference } of credentials) {
-    const legacyValue = storage.getItem(storageKey)?.trim()
-    if (!legacyValue) continue
-
-    const existing = await store.read(reference)
-    if (existing === null) await store.write(reference, legacyValue)
-    if ((await store.read(reference)) === null) return false
-    storage.removeItem(storageKey)
+  for (const [name, reference] of legacyPlaces(storage)) {
+    const secret = storage.getItem(name)?.trim()
+    if (!secret) continue
+    if ((await store.read(reference)) === null) {
+      await store.write(reference, secret)
+      if ((await store.read(reference)) === null) return false
+    }
+    storage.removeItem(name)
   }
-
-  storage.setItem(MIGRATION_VERSION_KEY, MIGRATION_VERSION)
+  storage.setItem(MIGRATED.name, MIGRATED.version)
   return true
 }
 
-const migrationsInFlight = new WeakMap<Storage, Promise<boolean>>()
-let migrationQueue: Promise<void> = Promise.resolve()
+const underWay = new WeakMap<Storage, Promise<boolean>>()
+let latest: Promise<unknown> = Promise.resolve()
 
-/** Migrations share one destination store, so distinct sources must not interleave. */
-function enqueueMigration(storage: Storage): Promise<boolean> {
-  const migration = migrationQueue.then(() => migrateLegacyCredentials(storage, appCredentialStore))
-  migrationQueue = migration.then(
-    () => undefined,
-    () => undefined
-  )
-  return migration
-}
-
+/**
+ * Moves this browser's plain-text keys, if any. Callers that arrive meanwhile share the same
+ * move, and moves out of different places take turns, as they fill the same store.
+ */
 export async function initializeCredentialMigration(
   storage = browserCredentialStorage()
 ): Promise<boolean> {
   if (!storage) return true
-  let migration = migrationsInFlight.get(storage)
-  if (!migration) {
-    migration = enqueueMigration(storage).finally(() => {
-      migrationsInFlight.delete(storage)
-    })
-    migrationsInFlight.set(storage, migration)
-  }
-  return migration
+  const started = underWay.get(storage)
+  if (started) return started
+
+  const move = Promise.allSettled([latest])
+    .then(() => migrateLegacyCredentials(storage, appCredentialStore))
+    .finally(() => underWay.delete(storage))
+  latest = move
+  underWay.set(storage, move)
+  return move
 }

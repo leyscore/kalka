@@ -16,134 +16,137 @@ interface Args {
   agentsAvailable: boolean
 }
 
-const freshInstall: AIModelSettings = {
+/** One model that leads nowhere, which setup replaces with a real one. */
+const FRESH_INSTALL: AIModelSettings = {
   version: 1,
+  assignments: { design: 'model-default', vision: null, review: 'design', fast: 'design' },
+  models: [
+    {
+      id: 'model-default',
+      connectionId: 'connection-default',
+      name: 'Design model',
+      modelID: '',
+      customModelID: '',
+      thinkingLevel: 'default',
+      maxOutputTokens: 16_384,
+      capabilities: ['tools']
+    }
+  ],
   connections: [
     {
       id: 'connection-default',
       providerID: 'openai-compatible',
-      customBaseURL: '',
+      credentialProfileId: 'default',
       customAPIType: 'completions',
-      credentialProfileId: 'default'
+      customBaseURL: ''
     }
-  ],
-  models: [
-    {
-      id: 'model-default',
-      name: 'Design model',
-      connectionId: 'connection-default',
-      modelID: '',
-      customModelID: '',
-      maxOutputTokens: 16_384,
-      thinkingLevel: 'default',
-      capabilities: ['tools']
-    }
-  ],
-  assignments: { design: 'model-default', review: 'design', fast: 'design', vision: null }
+  ]
 }
 
+/**
+ * Setup as someone new to Kalka goes through it. It writes to the settings that Settings › AI
+ * shows, so each story begins with those of a fresh install, and puts back the ones it found.
+ */
 const meta = {
   title: 'App/Settings/AI Setup/Guided Setup',
   args: { entry: 'guided', agentsAvailable: false },
-  parameters: {
-    docs: {
-      description: {
-        component:
-          'Skippable guided setup over the same model settings that Settings → AI edits directly. Each story starts from fresh-install settings and restores the previous ones afterwards.'
-      }
-    }
-  },
   beforeEach: () => {
-    const previous = modelSettingsSnapshot()
-    replaceAIModelSettings(freshInstall)
-    return () => replaceAIModelSettings(previous)
+    const found = modelSettingsSnapshot()
+    replaceAIModelSettings(FRESH_INSTALL)
+    return () => replaceAIModelSettings(found)
   },
   render: (args) => ({
     components: { AppDialogRoot, AISetupFlow },
     setup: () => ({ args }),
-    template: '<AppDialogRoot :open="true" size="md"><AISetupFlow v-bind="args" /></AppDialogRoot>'
+    template: `
+      <AppDialogRoot open size="md">
+        <AISetupFlow v-bind="args" />
+      </AppDialogRoot>`
   })
 } satisfies Meta<Args>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-const page = () => within(document.body)
+/** The dialog is drawn over the page, out of the story's own element. */
+const dialog = () => within(document.body)
+const button = (name: string) => dialog().getByRole('button', { name })
+const card = (name: string | RegExp) => dialog().queryByRole('checkbox', { name })
+const ADD_OPENROUTER = 'Add OpenRouter (pay as you go)'
 
-async function choose(name: string | RegExp) {
-  await userEvent.click(page().getByRole('checkbox', { name }))
+async function press(...names: string[]) {
+  for (const name of names) await userEvent.click(button(name))
+}
+async function tick(name: string | RegExp) {
+  await userEvent.click(dialog().getByRole('checkbox', { name }))
 }
 
-async function next() {
-  await userEvent.click(page().getByRole('button', { name: 'Continue' }))
+export const Welcome: Story = {
+  args: { entry: 'welcome' },
+  play: async () => {
+    await press('Set up AI')
+    await expect(button('Continue')).toBeEnabled()
+    await press('Back')
+    await expect(button('Set up AI')).toBeVisible()
+  }
 }
-
-export const Welcome: Story = { args: { entry: 'welcome' } }
 export const Goals: Story = {}
 export const AccessInBrowser: Story = {
   play: async () => {
-    await next()
-    await expect(page().getByRole('checkbox', { name: 'OpenRouter' })).toBeVisible()
-    await expect(page().queryByRole('checkbox', { name: 'Claude Code' })).toBeNull()
+    await press('Continue')
+    await expect(card('OpenRouter')).toBeVisible()
+    await expect(card('Claude Code')).toBeNull()
   }
 }
 export const AccessOnDesktop: Story = {
   args: { agentsAvailable: true },
   play: async () => {
-    await next()
-    await expect(page().getByRole('checkbox', { name: 'Claude Code' })).toBeVisible()
+    await press('Continue')
+    await expect(card('Claude Code')).toBeVisible()
   }
 }
 
+/** Nothing to design with: setup goes no further, and offers a way to pay by use. */
+export const NothingCovered: Story = {
+  play: async () => {
+    await press('Continue', 'Continue')
+    await expect(button('Continue')).toBeDisabled()
+    await expect(button(ADD_OPENROUTER)).toBeVisible()
+  }
+}
+export const RecommendOpenRouter: Story = {
+  play: async () => {
+    await tick(/Review designs visually/)
+    await press('Continue', 'Continue', ADD_OPENROUTER)
+    await expect(button('Sign in with OpenRouter')).toBeVisible()
+    await expect(button('Continue')).toBeDisabled()
+  }
+}
+/** Whether a server can see decides whether it needs OpenRouter beside it. */
+export const ServerWithoutVision: Story = {
+  play: async () => {
+    await tick(/Review designs visually/)
+    await press('Continue')
+    await tick('Local model or company server')
+    await press('Continue')
+    await expect(button(ADD_OPENROUTER)).toBeVisible()
+    await tick('This model can read images')
+    await expect(dialog().queryByRole('button', { name: ADD_OPENROUTER })).toBeNull()
+  }
+}
+/** An agent is enough to design with, so nobody is asked to pay for anything. */
 export const ConnectAgentAndFinish: Story = {
   args: { agentsAvailable: true },
   play: async () => {
-    await next()
-    await choose('Codex')
-    await next()
-    // Codex covers the design goal, so there is no pay-as-you-go question.
-    await expect(page().getByRole('heading', { name: 'Connect your AI' })).toBeVisible()
-    await expect(page().getByText('npm i -g @agentclientprotocol/codex-acp')).toBeVisible()
-    await next()
-    await expect(page().getByText('Codex · Model chosen by the agent')).toBeVisible()
-    await userEvent.click(page().getByRole('button', { name: 'Finish setup' }))
-    await expect(page().getByRole('heading', { name: 'AI is ready' })).toBeVisible()
-    await expect(aiModelSettings.value.models.map((profile) => profile.name)).toEqual(['Codex'])
-  }
-}
-
-export const RecommendOpenRouter: Story = {
-  play: async () => {
-    await choose(/Review designs visually/)
-    await next()
-    await next()
-    await userEvent.click(page().getByRole('button', { name: 'Add OpenRouter (pay as you go)' }))
-    await expect(page().getByRole('button', { name: 'Sign in with OpenRouter' })).toBeVisible()
-    await expect(page().getByRole('button', { name: 'Continue' })).toBeDisabled()
-  }
-}
-
-export const NothingCovered: Story = {
-  play: async () => {
-    await next()
-    await next()
-    await expect(page().getByRole('button', { name: 'Continue' })).toBeDisabled()
-    await expect(
-      page().getByRole('button', { name: 'Add OpenRouter (pay as you go)' })
-    ).toBeVisible()
-  }
-}
-
-export const ServerWithoutVision: Story = {
-  play: async () => {
-    await choose(/Review designs visually/)
-    await next()
-    await choose('Local model or company server')
-    await next()
-    const addOpenRouter = () =>
-      page().queryByRole('button', { name: 'Add OpenRouter (pay as you go)' })
-    await expect(addOpenRouter()).toBeVisible()
-    await choose('This model can read images')
-    await expect(addOpenRouter()).toBeNull()
+    await press('Continue')
+    await tick('Codex')
+    await press('Continue')
+    await expect(dialog().getByRole('heading', { name: 'Connect your AI' })).toBeVisible()
+    await expect(dialog().getByText('npm i -g @agentclientprotocol/codex-acp')).toBeVisible()
+    await press('Continue')
+    await expect(dialog().getByText('Codex · Model chosen by the agent')).toBeVisible()
+    await press('Finish setup')
+    await expect(dialog().getByRole('heading', { name: 'AI is ready' })).toBeVisible()
+    await expect(aiModelSettings.value.models.map(({ name }) => name)).toEqual(['Codex'])
   }
 }
