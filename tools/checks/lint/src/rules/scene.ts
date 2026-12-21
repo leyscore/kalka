@@ -109,7 +109,7 @@ export const sceneRules: RuleSet = {
     message:
       'The cached scene is scaled while navigating: keep the zoom out of it, and draw screen-sized chrome in the overlay pass with withScreenStroke.',
     files: matching(
-      /\/packages\/core\/src\/canvas\/(?:text\/|(?:boolean|fills|scene|strokes)\.ts$)/
+      /\/packages\/core\/src\/canvas\/(?:(?:effects|paint|shape|text)\/|(?:boolean|scene)\.ts$)/
     ),
     visit: ({ flag }) => ({
       MemberExpression(member) {

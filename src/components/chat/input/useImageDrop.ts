@@ -3,24 +3,30 @@ import { toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 
 import { isAttachableImageFile } from '@/app/ai/attachment/image/prepare'
 
+interface ImageDropOptions {
+  enabled: MaybeRefOrGetter<boolean>
+  onImages: (files: File[]) => void
+}
+
+/** While dragging, only the kind and type of each item can be read; the files come with the drop. */
+function isImageItem({ kind, type }: DataTransferItem): boolean {
+  return kind === 'file' && type.startsWith('image/')
+}
+
 /**
- * Takes images dropped anywhere on `target` for the chat. A drag carrying no image, such as a
- * `.fig`, is left to the window, which opens documents; the other files of a mixed drop go there
- * too, since nothing here stops the event.
+ * Hands over the images dropped anywhere on `target`. The event goes on to the window, which
+ * opens documents: a drag without an image, such as a `.fig`, and the rest of a mixed drop.
  */
 export function useImageDrop(
   target: Ref<HTMLElement | null>,
-  options: { enabled: MaybeRefOrGetter<boolean>; onImages: (files: File[]) => void }
+  { enabled, onImages }: ImageDropOptions
 ) {
-  const { isOverDropZone } = useDropZone(target, {
-    // Only the item types are readable while dragging; the files arrive with the drop.
-    checkValidity: (items) =>
-      toValue(options.enabled) &&
-      Array.from(items).some((item) => item.kind === 'file' && item.type.startsWith('image/')),
-    onDrop: (files) => {
-      const images = (files ?? []).filter(isAttachableImageFile)
-      if (images.length > 0) options.onImages(images)
+  const zone = useDropZone(target, {
+    checkValidity: (items) => toValue(enabled) && [...items].some(isImageItem),
+    onDrop(files) {
+      const images = files?.filter(isAttachableImageFile) ?? []
+      if (images.length) onImages(images)
     }
   })
-  return { dragging: isOverDropZone }
+  return { dragging: zone.isOverDropZone }
 }

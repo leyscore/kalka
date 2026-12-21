@@ -3,7 +3,7 @@ import { compact } from 'es-toolkit/array'
 import type { SceneNode, VectorNetwork, VectorSegment, VectorVertex } from '@kalka/scene-graph'
 import { polygonVertices } from '@kalka/scene-graph/geometry'
 
-import { nodeHasRadius } from '#core/canvas/shapes'
+import { nodeHasRadius } from '#core/canvas/shape/corners'
 
 const CMD_CLOSE = 0
 const CMD_MOVE_TO = 1

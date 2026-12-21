@@ -1,134 +1,99 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, screen } from 'storybook/test'
 
 import type { PendingRoomStatus } from '@/app/collab/room/status'
+import { on } from '@/components/presence/examples/room'
 
 import RoomScreen from './RoomScreen.vue'
 
-type Args = {
+interface Args {
   status: PendingRoomStatus
-  sender: string | null
-  othersWaiting: string[]
   name: string
-  copied: boolean
-  desktopLink: string | null
-  downloadURL: string | null
-  serverName: string | null
+  sender?: string
+  othersWaiting?: string[]
+  serverName?: string
+  desktopLink?: string
+  downloadURL?: string
+  copied?: boolean
   onCopyLink: () => void
-  onLeave: () => void
   onRename: (name: string) => void
   onSignIn: () => void
+  onLeave: () => void
 }
 
-const meta = {
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Room Screen',
-  component: RoomScreen,
   tags: ['autodocs'],
+  component: RoomScreen,
+  decorators: [on('relative h-[480px] bg-canvas')],
   args: {
     status: 'waiting',
-    sender: null,
-    othersWaiting: [],
     name: 'Teal Fox',
-    copied: false,
-    desktopLink: null,
-    downloadURL: null,
-    serverName: null,
     onCopyLink: fn(),
-    onLeave: fn(),
     onRename: fn(),
-    onSignIn: fn()
-  },
-  render: (args) => ({
-    components: { RoomScreen },
-    setup: () => ({ args }),
-    template: '<div class="relative h-[480px] bg-canvas"><RoomScreen v-bind="args" /></div>'
-  })
-} satisfies Meta<Args>
-
+    onSignIn: fn(),
+    onLeave: fn()
+  }
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const Connecting: Story = {
-  args: { status: 'connecting' }
-}
+const serverName = 'Acme Design'
 
-export const LookingForPeople: Story = {
-  args: { status: 'looking' }
-}
+export const Connecting: StoryObj<Args> = { args: { status: 'connecting' } }
+export const LookingForPeople: StoryObj<Args> = { args: { status: 'looking' } }
+export const ReceivingTheFile: StoryObj<Args> = { args: { status: 'receiving', sender: 'Ana' } }
+export const Unreachable: StoryObj<Args> = { args: { status: 'unreachable' } }
 
-export const ReceivingTheFile: Story = {
-  args: { status: 'receiving', sender: 'Ana' }
-}
+export const OpeningFromServer: StoryObj<Args> = { args: { serverName, status: 'connecting' } }
+export const ServerFileEmpty: StoryObj<Args> = { args: { serverName, status: 'empty' } }
+export const SignInToOpenUnknownServer: StoryObj<Args> = { args: { status: 'signed-out' } }
 
-export const OpeningFromServer: Story = {
-  args: { status: 'connecting', serverName: 'Acme Design' }
-}
-
-export const ServerFileMissing: Story = {
-  args: { status: 'missing', serverName: 'Acme Design' },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+export const ServerFileMissing: StoryObj<Args> = {
+  args: { serverName, status: 'missing' },
+  async play({ args, canvas, userEvent }) {
+    // Closing the file is all there is to do.
     await userEvent.click(canvas.getByRole('button'))
     await expect(args.onLeave).toHaveBeenCalledOnce()
   }
 }
 
-export const SignInToOpen: Story = {
-  args: { status: 'signed-out', serverName: 'Acme Design' },
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+export const SignInToOpen: StoryObj<Args> = {
+  args: { serverName, status: 'signed-out' },
+  async play({ args, canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Sign in' }))
     await expect(args.onSignIn).toHaveBeenCalledOnce()
   }
 }
 
-export const SignInToOpenUnknownServer: Story = {
-  args: { status: 'signed-out', serverName: null }
-}
+export const Waiting: StoryObj<Args> = {}
+export const WaitingWithOthers: StoryObj<Args> = { args: { othersWaiting: ['Ben', 'Teal Fox'] } }
+export const LinkCopied: StoryObj<Args> = { args: { copied: true } }
 
-export const ServerFileEmpty: Story = {
-  args: { status: 'empty', serverName: 'Acme Design' }
-}
-
-export const Unreachable: Story = {
-  args: { status: 'unreachable' }
-}
-
-export const WaitingWithOthers: Story = {
-  args: { othersWaiting: ['Ben', 'Teal Fox'] }
-}
-
-export const Waiting: Story = {}
-
-export const WaitingInDesktopBrowser: Story = {
+export const WaitingInDesktopBrowser: StoryObj<Args> = {
   args: {
     desktopLink: 'kalka://join?room=abcdefghijklmnopqrstuvwxyz012345',
     downloadURL: 'https://github.com/leyscore/kalka/releases/latest'
   }
 }
 
-export const LinkCopied: Story = {
-  args: { copied: true }
-}
-
-export const Actions: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Copy link' }))
-    await expect(args.onCopyLink).toHaveBeenCalledOnce()
-    await userEvent.click(canvas.getByRole('button', { name: 'Leave' }))
-    await expect(args.onLeave).toHaveBeenCalledOnce()
+export const Actions: StoryObj<Args> = {
+  async play({ args, canvas, userEvent }) {
+    for (const [name, handler] of [
+      ['Copy link', args.onCopyLink],
+      ['Leave', args.onLeave]
+    ] as const) {
+      await userEvent.click(canvas.getByRole('button', { name }))
+      await expect(handler).toHaveBeenCalledOnce()
+    }
   }
 }
 
-export const Rename: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+export const Rename: StoryObj<Args> = {
+  async play({ args, canvas, userEvent }) {
     await userEvent.click(canvas.getByRole('button', { name: 'Change' }))
-    const body = within(canvasElement.ownerDocument.body)
-    const input = await body.findByLabelText('Your name')
-    await userEvent.clear(input)
-    await userEvent.type(input, 'Dana{Enter}')
+    const field = await screen.findByLabelText('Your name')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Dana{Enter}')
     await expect(args.onRename).toHaveBeenCalledWith('Dana')
   }
 }

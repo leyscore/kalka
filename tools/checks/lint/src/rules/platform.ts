@@ -59,7 +59,7 @@ export const platformRules: RuleSet = {
     files: (path) =>
       under('packages/core/src')(path) &&
       !files(
-        'packages/core/src/canvas/renderer.ts',
+        'packages/core/src/canvas/renderer/encode.ts',
         'packages/core/src/constants.ts',
         'packages/core/src/editor/create.ts',
         'packages/core/src/figma-api/viewport.ts',

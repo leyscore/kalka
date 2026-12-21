@@ -2,10 +2,10 @@
 import { tv } from 'tailwind-variants'
 
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import pageListTheme from '@/theme/page-list'
+import { pageRow } from '@/theme/layers/pages'
 import tabBarTheme from '@/theme/tab-bar'
 
-const pageStyles = tv(pageListTheme)
+const page = pageRow()
 const tabStyles = tv(tabBarTheme)
 const panelTabsUI = { root: 'w-full' }
 const panelOptions = [
@@ -38,27 +38,18 @@ const pageStates = [
           v-for="state in pageStates"
           :key="state.label"
           :aria-label="state.label"
-          :class="
-            pageStyles({
-              active: state.active,
-              dragging: state.dragging,
-              dropPosition: state.dropPosition
-            }).row()
-          "
+          :class="page.root()"
           :data-active="state.active || undefined"
           :data-dragging="state.dragging || undefined"
           :data-drop-position="state.dropPosition"
         >
-          <div
-            v-if="state.dropPosition"
-            :class="pageStyles({ dropPosition: state.dropPosition }).dropIndicator()"
-          />
-          <button :class="pageStyles({ active: state.active }).item()">
-            <span :class="pageStyles().label()">{{ state.label }}</span>
+          <div v-if="state.dropPosition" :data-side="state.dropPosition" :class="page.drop()" />
+          <button :aria-current="state.active ? 'page' : undefined" :class="page.button()">
+            <span :class="page.name()">{{ state.label }}</span>
           </button>
         </div>
-        <div aria-label="Rename" :class="pageStyles().renameRow()">
-          <input :class="pageStyles().renameInput()" value="Rename page" aria-label="Page name" />
+        <div aria-label="Rename" :class="page.renaming()">
+          <input :class="page.field()" value="Rename page" aria-label="Page name" />
         </div>
       </div>
     </section>

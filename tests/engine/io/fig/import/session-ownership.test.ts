@@ -32,13 +32,8 @@ describe('FIG session ownership', () => {
   test('retains and releases oversized session workers', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
-    for (let index = 0; index < 200_001; index++) {
-      graph.nodes.set(`oversized-${index}`, {
-        ...page,
-        id: `oversized-${index}`,
-        childIds: []
-      })
-    }
+    // Only the count matters: a layer of its own for each entry takes seconds to create.
+    for (let index = 0; index < 200_001; index++) graph.nodes.set(`oversized-${index}`, page)
     let workerTerminated = false
     let portClosed = false
     const worker = {

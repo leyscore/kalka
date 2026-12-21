@@ -2,28 +2,34 @@ import type { useCollaborationMessages } from '@kalka/vue'
 
 import type { RoomStatus } from '@/app/collab/room/status'
 
-type CollaborationMessages = ReturnType<typeof useCollaborationMessages>['value']
+type Messages = ReturnType<typeof useCollaborationMessages>['value']
 
 /**
- * A room's state in words: "Live · 3 here", "Only you here — …", joining, waiting, or offline.
- * A server document is saved at once, so it says where rather than waiting for others.
+ * How a room is doing, in one line. A document on a server (`server`, its name) is saved as it
+ * changes, so alone there it says where the file is rather than that others may still come.
  */
 export function roomStatusText(
-  messages: CollaborationMessages,
+  messages: Messages,
   status: RoomStatus,
   peerCount: number,
-  serverName: string | null = null
+  server: string | null = null
 ): string {
-  if (serverName !== null && status === 'live') {
-    return messages.serverStatusLive({ count: peerCount + 1, server: serverName })
+  if (status === 'live') {
+    const count = peerCount + 1
+    return server === null
+      ? messages.statusLive({ count })
+      : messages.serverStatusLive({ count, server })
   }
-  if (serverName !== null && status === 'alone')
-    return messages.serverRoomSaved({ server: serverName })
-  if (status === 'live') return messages.statusLive({ count: peerCount + 1 })
-  if (status === 'alone') return messages.statusAlone
-  if (status === 'waiting') return messages.waitingTitle
-  if (status === 'unreachable') return messages.unreachableTitle
-  if (status === 'missing') return messages.serverMissingTitle
-  if (status === 'empty') return messages.serverEmptyTitle
-  return messages.joiningTitle
+  const lines: Record<Exclude<RoomStatus, 'live'>, string> = {
+    alone: server === null ? messages.statusAlone : messages.serverRoomSaved({ server }),
+    connecting: messages.joiningTitle,
+    looking: messages.joiningTitle,
+    receiving: messages.joiningTitle,
+    'signed-out': messages.joiningTitle,
+    waiting: messages.waitingTitle,
+    unreachable: messages.unreachableTitle,
+    missing: messages.serverMissingTitle,
+    empty: messages.serverEmptyTitle
+  }
+  return lines[status]
 }

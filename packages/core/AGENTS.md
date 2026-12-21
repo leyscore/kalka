@@ -67,12 +67,12 @@ The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer
 ### Invalidation
 
 - `renderVersion` is a canvas repaint (pan, zoom, hover); `sceneVersion` is a scene-graph mutation. `requestRender()` bumps both; `requestRepaint()` bumps only `renderVersion`. UI that only cares about graph data must not watch repaint-only state.
-- Viewport culling skips off-screen nodes; unclipped parents are not culled because children may extend beyond bounds.
 
 ### Paints
 
-- A gradient or image paint builds a Skia shader through `applyGradientFill` and `applyImageFill` (`packages/core/src/canvas/fills.ts`), which take the target `Paint`, so a stroke reuses them instead of a second shader path.
-- `forVisibleStrokes` (`packages/core/src/canvas/scene.ts`) is where a stroke's shader is set and cleared; stroke draw helpers take an already-configured `strokePaint` and must not reset its shader.
+- `Brushes` (`packages/core/src/canvas/paint/brushes.ts`) holds the renderer's only paints. `fill` and `stroke` are loaded before a draw and emptied after it; `shadeWith` and `layerWith` set their paint whole, so nothing one draw set reaches the next.
+- Fills and strokes share the shaders of `Gradients` and `FillImages` (`packages/core/src/canvas/paint`). `paintFills` and `paintStrokes` load and free them; the draw functions they call must not touch a brush's shader.
+- What a layer is drawn, clipped and shaded as is a `Shape` (`packages/core/src/canvas/shape`). Use it through `withShape`, which frees the paths made for it.
 
 ### Caches
 
@@ -83,8 +83,8 @@ The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer
 ### Geometry and overlays
 
 - Use `@kalka/core/geometry` for world/screen transforms, inverses, bounds, and handle placement instead of interpreting ancestor rotations or reflections independently.
-- Label drawing and hit testing share `packages/core/src/canvas/labels/{layout,transform,style}.ts`, including paragraph measurements and unreflected label axes.
-- Editor chrome sized in screen pixels (outlines, borders, carets, highlights) draws in the overlay pass, never in the scene, which is cached and scaled while navigating. Draw outlines with `withScreenStroke` and `inNodeSpace` (`packages/core/src/canvas/overlays/outline.ts`). `kalka/no-zoom-in-scene-drawing` enforces it.
+- Label drawing and hit testing share `packages/core/src/canvas/labels/{layout,transform}.ts`, including unreflected label axes.
+- Editor chrome sized in screen pixels (outlines, borders, carets, highlights) draws in the overlay pass, never in the scene, which is cached and scaled while navigating. `kalka/no-zoom-in-scene-drawing` enforces it.
 - Selection border width is constant regardless of zoom: divide by scale. Section and frame title text never scales: render at a fixed font size and ellipsize to fit.
 - Rulers are rendered on the canvas with selection range badges that do not overlap tick numbers. Remote cursors are Figma-style colored arrows with a white border and name pill, rendered in screen space.
 

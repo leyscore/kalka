@@ -44,7 +44,10 @@ describeConventions({
     flags: [
       [SCENE, 'pen.setStrokeWidth(2 / view.zoom)'],
       [SCENE, 'effectRasterScale(() => view.zoom)'],
-      ['packages/core/src/canvas/text/glyphs.ts', 'const hairline = 1 / view.zoom']
+      ['packages/core/src/canvas/text/glyphs.ts', 'const hairline = 1 / view.zoom'],
+      ['packages/core/src/canvas/paint/strokes.ts', 'const hairline = 1 / view.zoom'],
+      ['packages/core/src/canvas/effects/shadows.ts', 'const hairline = 1 / view.zoom'],
+      ['packages/core/src/canvas/shape/index.ts', 'const hairline = 1 / view.zoom']
     ],
     allows: [
       [SCENE, 'effectRasterScale(view.zoom * view.dpr)'],
