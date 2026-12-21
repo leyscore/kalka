@@ -3,11 +3,14 @@ import type { OnboardingPlan } from '@/app/ai/models/settings/onboarding/plan'
 import { AI_MODEL_ROLES } from '@/app/ai/models/types'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
+import { useModelRoleLabels } from '@/components/settings/models/role-labels'
 
-import { useRoleLabels } from './role-label'
+import { useChoiceWords } from './choice-words'
 
+/** What each role ended up running on. */
 const { plan } = defineProps<{ plan: OnboardingPlan }>()
-const { choiceLabel, roleLabel } = useRoleLabels()
+const words = useModelRoleLabels()
+const choiceWords = useChoiceWords()
 </script>
 
 <template>
@@ -15,9 +18,9 @@ const { choiceLabel, roleLabel } = useRoleLabels()
     <SettingsRow
       v-for="role in AI_MODEL_ROLES"
       :key="role"
-      :label="roleLabel(role).label"
-      :description="choiceLabel(plan[role])"
       :data-model-role="role"
+      :label="words(role).label"
+      :description="choiceWords(plan[role])"
     />
   </SettingsGroup>
 </template>
