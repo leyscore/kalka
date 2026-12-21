@@ -32,7 +32,7 @@ function serializedRevisionBytes(revision: ComponentLibraryRevision): number {
 
 export async function validateLibraryRevision(revision: ComponentLibraryRevision): Promise<void> {
   const { manifest, graph } = revision
-  if (graph.nodes.size > MAX_LIBRARY_NODES) integrityError('Component library exceeds node limit')
+  if (graph.nodeCount > MAX_LIBRARY_NODES) integrityError('Component library exceeds node limit')
   if (graph.images.size > MAX_LIBRARY_IMAGES)
     integrityError('Component library exceeds image limit')
   const imageBytes = [...graph.images.values()].reduce(

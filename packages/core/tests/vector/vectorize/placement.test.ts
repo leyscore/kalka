@@ -10,7 +10,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 async function importVectors(svg: string) {
   const graph = new SceneGraph()
   await importSVG.execute(new FigmaAPI(graph), { svg })
-  return { graph, vectors: [...graph.nodes.values()].filter((node) => node.type === 'VECTOR') }
+  return { graph, vectors: [...graph.getAllNodes()].filter((node) => node.type === 'VECTOR') }
 }
 
 describe('SVG vector placement', () => {
@@ -22,7 +22,7 @@ describe('SVG vector placement', () => {
     const bytes = await exportFigFile(graph)
     const reopened = await parseFigFile(bytes.buffer as ArrayBuffer)
     const vector = expectDefined(
-      [...reopened.nodes.values()].find((node) => node.type === 'VECTOR'),
+      [...reopened.getAllNodes()].find((node) => node.type === 'VECTOR'),
       'reopened vector'
     )
 

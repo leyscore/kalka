@@ -20,7 +20,7 @@ async function openRow() {
   const graph = await parseFigFile((await exportFigFile(source)).slice().buffer as ArrayBuffer)
   const page = graph.getPages()[0]
   const layer = (name: string) => {
-    const found = [...graph.nodes.values()].find((node) => node.name === name)
+    const found = [...graph.getAllNodes()].find((node) => node.name === name)
     if (!found) throw new Error(`Missing ${name}`)
     return found
   }

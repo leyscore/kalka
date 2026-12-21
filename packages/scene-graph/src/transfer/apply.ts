@@ -11,7 +11,7 @@ export type GraphTransferPlan = ReturnType<typeof prepareGraphTransfer>
 function validate(target: SceneGraph, plan: GraphTransferPlan): void {
   validateTransferReferences(target, plan)
   const reserved = new Set([
-    ...target.nodes.keys(),
+    ...target.nodeIds(),
     ...target.variables.keys(),
     ...target.variableCollections.keys()
   ])
@@ -34,7 +34,7 @@ function validate(target: SceneGraph, plan: GraphTransferPlan): void {
   }
   for (const collection of plan.collections) claim(collection.id)
   for (const variable of plan.variables) claim(variable.id)
-  const parents = new Set(target.nodes.keys())
+  const parents = new Set(target.nodeIds())
   for (const node of plan.nodes) {
     claim(node.id)
     if ('id' in node.props || 'parentId' in node.props || 'childIds' in node.props)

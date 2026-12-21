@@ -19,7 +19,7 @@ export function serializeLibraryRevision(
     manifest: structuredClone(revision.manifest),
     graph: {
       rootId: revision.graph.rootId,
-      nodes: [...revision.graph.nodes].map(([id, node]) => [id, structuredClone(node)]),
+      nodes: [...revision.graph.nodeEntries()].map(([id, node]) => [id, structuredClone(node)]),
       images: [...revision.graph.images].map(([hash, bytes]) => [hash, new Uint8Array(bytes)]),
       variables: [...revision.graph.variables].map(([id, variable]) => [
         id,
@@ -45,7 +45,9 @@ export function deserializeLibraryRevision(
 ): ComponentLibraryRevision {
   const graph = new SceneGraph()
   graph.rootId = revision.graph.rootId
-  graph.nodes = new Map(revision.graph.nodes.map(([id, node]) => [id, cloneLibraryNode(node)]))
+  graph.replaceNodes(
+    new Map(revision.graph.nodes.map(([id, node]) => [id, cloneLibraryNode(node)]))
+  )
   graph.images = new Map(
     revision.graph.images.map(([hash, bytes]) => [hash, new Uint8Array(bytes)])
   )

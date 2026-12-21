@@ -25,12 +25,12 @@ describe('SceneGraph', () => {
       id: nextLocalId,
       name: 'Imported node'
     })
-    const countBefore = graph.nodes.size
+    const countBefore = graph.nodeCount
 
     const created = graph.createNode('RECTANGLE', page, { name: 'Fresh node' })
 
     expect(created.id).not.toBe(imported.id)
-    expect(graph.nodes.size).toBe(countBefore + 1)
+    expect(graph.nodeCount).toBe(countBefore + 1)
     expect(graph.getNode(imported.id)?.name).toBe('Imported node')
     expect(graph.getNode(created.id)?.name).toBe('Fresh node')
   })
@@ -134,9 +134,9 @@ describe('SceneGraph', () => {
   test('delete root is no-op', () => {
     const graph = new SceneGraph()
     const rootId = graph.rootId
-    const before = graph.nodes.size
+    const before = graph.nodeCount
     graph.deleteNode(rootId)
-    expect(graph.nodes.size).toBe(before)
+    expect(graph.nodeCount).toBe(before)
   })
 
   test('reparent into frame', () => {
@@ -342,7 +342,7 @@ describe('SceneGraph', () => {
     expect(graph.countDescendants(page1)).toBe(3)
     expect(graph.countDescendants(page2)).toBe(1)
     // Total nodes across all pages is 4 + 2 pages + 1 root = 7
-    expect(graph.nodes.size).toBe(7)
+    expect(graph.nodeCount).toBe(7)
   })
 
   test('update node', () => {

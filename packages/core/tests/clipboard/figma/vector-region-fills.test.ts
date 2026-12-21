@@ -18,7 +18,7 @@ async function pasted(html: string): Promise<{ graph: SceneGraph; vector: SceneN
   const parsed = expectDefined(await parseFigmaClipboard(html))
   const graph = new SceneGraph()
   importClipboardNodes(parsed.nodes, graph, graph.getPages()[0].id, 0, 0, parsed.blobs)
-  const vector = expectDefined([...graph.nodes.values()].find((node) => node.type === 'VECTOR'))
+  const vector = expectDefined([...graph.getAllNodes()].find((node) => node.type === 'VECTOR'))
   return { graph, vector }
 }
 

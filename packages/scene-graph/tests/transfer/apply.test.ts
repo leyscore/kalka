@@ -39,7 +39,7 @@ test('transfer events see the complete graph and repeated insertion cannot overw
 
 test('transfer rolls back inserted nodes and buffered events on mutation failure', () => {
   const { target, plan } = setup()
-  const before = [...target.nodes.keys()]
+  const before = [...target.nodeIds()]
   let events = 0
   target.onNodeEvents({ created: () => events++ })
   const create = target.createNodeWithId.bind(target)
@@ -49,7 +49,7 @@ test('transfer rolls back inserted nodes and buffered events on mutation failure
     return create(...args)
   }
   expect(() => applyGraphTransfer(target, plan)).toThrow('Injected mutation failure')
-  expect([...target.nodes.keys()]).toEqual(before)
+  expect([...target.nodeIds()]).toEqual(before)
   expect(target.getChildren(target.getPages()[0].id)).toHaveLength(0)
   expect(events).toBe(0)
   expect(target.variables.size).toBe(0)
@@ -74,9 +74,9 @@ for (const corruption of ['binding', 'override', 'topology'] as const) {
     if (corruption === 'override')
       plan.nodes[0].props.instanceOverrides?.descendants.set('missing', new Map())
     if (corruption === 'topology') plan.rootIds.push(plan.nodes[1].id)
-    const before = [...target.nodes.keys()]
+    const before = [...target.nodeIds()]
     expect(() => applyGraphTransfer(target, plan)).toThrow()
-    expect([...target.nodes.keys()]).toEqual(before)
+    expect([...target.nodeIds()]).toEqual(before)
     expect(target.variables.size).toBe(0)
     expect(target.variableCollections.size).toBe(0)
   })

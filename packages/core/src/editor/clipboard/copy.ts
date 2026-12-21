@@ -28,7 +28,7 @@ function graphForSnapshot(ctx: EditorContext, snapshot: ClipboardSnapshot): Scen
   graph.interVersion = ctx.graph.interVersion
   graph.images = snapshot.images
   function index(node: SceneNode & { children?: SceneNode[] }) {
-    graph.nodes.set(node.id, node)
+    graph.setNodeRaw(node)
     for (const child of node.children ?? []) index(child)
   }
   for (const node of snapshot.nodes) index(node)

@@ -26,9 +26,9 @@ test('moving a layer where its component would contain itself leaves it in place
 
 test('placing an instance inside its own component creates nothing', () => {
   const { editor, card, inner } = setup()
-  const before = editor.graph.nodes.size
+  const before = editor.graph.nodeCount
   expect(editor.createInstanceFromComponent(card.id, 0, 0, inner.id)).toBeNull()
-  expect(editor.graph.nodes.size).toBe(before)
+  expect(editor.graph.nodeCount).toBe(before)
   expect(editor.undo.canUndo).toBe(false)
 })
 

@@ -19,7 +19,7 @@ function hasVisibleFillOrStroke(node: SceneNode): boolean {
 }
 
 function isTopLevel(graph: SceneGraph, node: SceneNode): boolean {
-  const parent = node.parentId ? graph.nodes.get(node.parentId) : undefined
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   return parent?.type === 'CANVAS' || parent?.type === 'SECTION'
 }
 
@@ -146,7 +146,7 @@ function hitTestChildren(
   pad = 0,
   skipLocked = false
 ): SceneNode | null {
-  const parent = graph.nodes.get(parentId)
+  const parent = graph.getNode(parentId)
   if (!parent) return null
 
   if (parent.clipsContent) {
@@ -154,7 +154,7 @@ function hitTestChildren(
   }
 
   for (const childId of childIdsTopFirst(parent)) {
-    const child = graph.nodes.get(childId)
+    const child = graph.getNode(childId)
     if (!child || child.internalOnly || !child.visible || (skipLocked && child.locked)) continue
     if (CONTAINER_TYPES.has(child.type)) {
       if (OPAQUE_CONTAINER_TYPES.has(child.type) && !deep) {
@@ -245,7 +245,7 @@ function frameChildAt(
 ): SceneNode | null {
   const transformCache = new Map<string, boolean>()
   for (const childId of childIdsTopFirst(container)) {
-    const child = graph.nodes.get(childId)
+    const child = graph.getNode(childId)
     if (!child || child.internalOnly || !child.visible || child.locked) continue
     if (child.type !== 'FRAME') continue
     // A board, such as a top-level frame in a section, keeps its empty area as background.
@@ -267,7 +267,7 @@ function openedBySelection(
 ): Set<string> {
   const ancestors = new Set<string>()
   for (const id of selectedIds) {
-    const node = graph.nodes.get(id)
+    const node = graph.getNode(id)
     if (
       node &&
       node.childIds.length > 0 &&
@@ -278,7 +278,7 @@ function openedBySelection(
     let parentId = node?.parentId
     while (parentId && parentId !== scopeId && !ancestors.has(parentId)) {
       ancestors.add(parentId)
-      parentId = graph.nodes.get(parentId)?.parentId
+      parentId = graph.getNode(parentId)?.parentId
     }
   }
   return ancestors
@@ -303,14 +303,14 @@ export function hitTestSelectable(
 ): SceneNode | null {
   const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), pad, true)
   if (!deepest) {
-    const scope = graph.nodes.get(scopeId)
+    const scope = graph.getNode(scopeId)
     return scope ? frameChildAt(graph, scope, px, py) : null
   }
 
   const chain: SceneNode[] = []
   for (let node: SceneNode | undefined = deepest; node && node.id !== scopeId;) {
     chain.unshift(node)
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
+    node = node.parentId ? graph.getNode(node.parentId) : undefined
   }
 
   const opened = openedBySelection(graph, selectedIds, scopeId)
@@ -328,7 +328,7 @@ export function hitTestSelectable(
 
 /** Whether a click looks into this container rather than selecting it; see `hitTestSelectable`. */
 export function isOpenContainer(graph: SceneGraph, nodeId: string): boolean {
-  const node = graph.nodes.get(nodeId)
+  const node = graph.getNode(nodeId)
   return node !== undefined && opensByItself(graph, node)
 }
 
@@ -345,14 +345,14 @@ export function hitTestOpenContainer(
   const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), 0, true)
   for (let node: SceneNode | undefined = deepest ?? undefined; node && node.id !== scopeId;) {
     if (!opensByItself(graph, node) || ownsItsEmptyArea(graph, node)) return null
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
+    node = node.parentId ? graph.getNode(node.parentId) : undefined
   }
   return deepest
 }
 
 /** Whether the point lies inside the node's rotated and flipped bounds. */
 export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
-  const node = graph.nodes.get(nodeId)
+  const node = graph.getNode(nodeId)
   return node !== undefined && containsPoint(px, py, node, graph, new Map())
 }
 
@@ -401,7 +401,7 @@ function dropTargetIn(
 
   for (const childId of childIdsTopFirst(parent)) {
     if (excludeIds.has(childId)) continue
-    const child = graph.nodes.get(childId)
+    const child = graph.getNode(childId)
     if (!child || child.internalOnly || !child.visible || child.locked) continue
     const target = rules.takes(child)
     if (!target && !rules.passThrough.has(child.type)) continue
@@ -436,7 +436,7 @@ export function hitTestDropTarget(
   scopeId?: string,
   options: DropTargetOptions = {}
 ): SceneNode | null {
-  const scope = graph.nodes.get(scopeId ?? graph.rootId)
+  const scope = graph.getNode(scopeId ?? graph.rootId)
   if (!scope) return null
   return dropTargetIn(graph, px, py, scope, excludeIds, dropRules(options), new Map())
 }

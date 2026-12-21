@@ -27,7 +27,7 @@ export function graphFromPageSnapshot(
   const page = snapshot.values().next().value
   if (!page || !source.getNode(page.id)) return null
   const graph = pageContext(source, page.id, [])
-  for (const node of snapshot.values()) graph.nodes.set(node.id, structuredClone(node))
+  for (const node of snapshot.values()) graph.setNodeRaw(structuredClone(node))
   graph.clearAbsPosCache()
   return graph
 }
