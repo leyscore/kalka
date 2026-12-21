@@ -61,8 +61,10 @@ export function joinTestCollabRoom(roomId: string): CollabRoomTransport {
   function post(message: Outgoing) {
     const text = JSON.stringify({ ...message, senderId: ownId } satisfies RelayMessage)
     if (socket.readyState === WebSocket.OPEN) socket.send(text)
-    // What is sent while connecting goes out in order once connected.
-    else void connected.then((open) => open && socket.send(text))
+    // What is sent while connecting goes out in order once connected; after leaving, nothing does.
+    else if (socket.readyState === WebSocket.CONNECTING) {
+      void connected.then((open) => open && socket.send(text))
+    }
   }
 
   function meet(peerId: string) {

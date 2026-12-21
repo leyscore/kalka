@@ -1,43 +1,45 @@
 <script setup lang="ts">
 import { colorToCSS } from '@kalka/scene-graph/color'
-import type { Color } from '@kalka/scene-graph/primitives'
 
-import { avatar } from '@/theme/collaboration/avatar'
-import { avatarStack } from '@/theme/collaboration/avatar-stack'
+import { slotClasses } from '@/components/ui/styles'
+import { peopleStack, personPicture } from '@/theme/collaboration/people'
 
-/** A person's picture, with how many agents they run. */
+import type { PresencePersonRow } from './rows'
+
+/** One person of a stack: their picture, and how many agents they run in their color. */
 const {
+  person,
   name,
-  picture,
-  color,
-  agentCount = 0,
   size = 'sm',
-  following = false,
-  interactive = false
+  interactive = false,
+  followed = false
 } = defineProps<{
+  person: PresencePersonRow
+  /** What the picture is called, which for you may be a word rather than a name. */
   name: string
-  /** Their photo or pixel creature. */
-  picture: string
-  color: Color
-  agentCount?: number
   size?: 'sm' | 'md'
-  following?: boolean
+  /** It sits in a control. */
   interactive?: boolean
+  followed?: boolean
 }>()
 
-const ui = avatarStack()
+const classes = slotClasses(peopleStack())
 </script>
 
 <template>
-  <span :class="ui.person()">
+  <span :class="classes.person">
     <img
-      :src="picture"
+      :class="personPicture({ size, interactive, followed, stacked: true })"
+      :src="person.picture"
       :alt="name"
       draggable="false"
-      :class="avatar({ size, bordered: true, following, interactive })"
     />
-    <span v-if="agentCount > 0" :class="ui.badge()" :style="{ color: colorToCSS(color) }">
-      <icon-hugeicons-sparkle :class="ui.badgeIcon()" />{{ agentCount }}
+    <span
+      v-if="person.agents.length > 0"
+      :class="classes.agents"
+      :style="{ color: colorToCSS(person.color) }"
+    >
+      <icon-hugeicons-sparkle :class="classes.agentsIcon" />{{ person.agents.length }}
     </span>
   </span>
 </template>
