@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { clearTextPicture, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
 import {
@@ -74,7 +74,7 @@ function settleFontDemand(
   for (const nodeId of nodeIds) {
     const pending = r.pendingFontNodes.get(nodeId)
     if (pending) {
-      pending.node.textPicture = null
+      clearTextPicture(pending.node)
       pending.keys.delete(snapshot.key)
       if (pending.keys.size === 0) r.pendingFontNodes.delete(nodeId)
     }

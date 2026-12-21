@@ -42,7 +42,9 @@ describe('FIG population export lifecycle', () => {
 
     const clone = cloneSceneGraphForFigExport(graph)
     const firstPage = graph.getPages()[0]
-    clone.getNode(firstPage.id)?.childIds.push('export-only')
+    clone.setNodeFieldsRaw(firstPage.id, {
+      childIds: [...(clone.getNode(firstPage.id)?.childIds ?? []), 'export-only']
+    })
 
     expect(graph.getNode(firstPage.id)?.childIds).not.toContain('export-only')
     expect(clone.images.get('image')).toBe(image)

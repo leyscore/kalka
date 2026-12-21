@@ -1,4 +1,5 @@
 import { styleAfterFieldChanges } from './css-model/sync'
+import { relockNode, writingNodes } from './node-lock'
 import { textCacheInvalidationChanges } from './text-picture'
 import type { SceneNode } from './types'
 import { normalizeVectorNetwork } from './vector-network'
@@ -82,6 +83,7 @@ export function updateNodePreview(
   }
   beforeUpdate?.(node, normalizedChanges)
   graph.positionPreviewVersion++
-  Object.assign(node, normalizedChanges)
+  writingNodes(() => Object.assign(node, normalizedChanges))
+  relockNode(node)
   return normalizedChanges
 }

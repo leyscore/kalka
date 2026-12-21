@@ -113,12 +113,14 @@ describe('group resize reflows path text instead of squashing it', () => {
       textPathBox: { ...box },
       style: {}
     })
-    text.textPathData = {
-      network: circleNetwork(),
-      normalizedSize: { x: 256, y: 256 },
-      tValue: 0.25,
-      forward: false
-    }
+    graph.setNodeFieldsRaw(text.id, {
+      textPathData: {
+        network: circleNetwork(),
+        normalizedSize: { x: 256, y: 256 },
+        tValue: 0.25,
+        forward: false
+      }
+    })
 
     const data = expectDefined(getTextPathData(text), 'synthetic path data')
     const seeds = expectDefined(
@@ -129,10 +131,12 @@ describe('group resize reflows path text instead of squashing it', () => {
       ]),
       'seed glyphs'
     )
-    text.derivedTextGlyphs = seeds.map((g) => ({
-      ...g,
-      commandsBlob: new Uint8Array(g.commandsBlob)
-    }))
+    graph.setNodeFieldsRaw(text.id, {
+      derivedTextGlyphs: seeds.map((g) => ({
+        ...g,
+        commandsBlob: new Uint8Array(g.commandsBlob)
+      }))
+    })
 
     const editor = {
       graph,
@@ -234,12 +238,14 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
       textPathBox: { ...box },
       style: {}
     })
-    text.textPathData = {
-      network: circleNetwork(),
-      normalizedSize: { x: 256, y: 256 },
-      tValue: 0.25,
-      forward: false
-    }
+    graph.setNodeFieldsRaw(text.id, {
+      textPathData: {
+        network: circleNetwork(),
+        normalizedSize: { x: 256, y: 256 },
+        tValue: 0.25,
+        forward: false
+      }
+    })
 
     const data = expectDefined(getTextPathData(text), 'synthetic path data')
     const seeds = expectDefined(
@@ -250,10 +256,12 @@ describe('direct (non-group) resize reflows path text instead of squashing it', 
       ]),
       'seed glyphs'
     )
-    text.derivedTextGlyphs = seeds.map((g) => ({
-      ...g,
-      commandsBlob: new Uint8Array(g.commandsBlob)
-    }))
+    graph.setNodeFieldsRaw(text.id, {
+      derivedTextGlyphs: seeds.map((g) => ({
+        ...g,
+        commandsBlob: new Uint8Array(g.commandsBlob)
+      }))
+    })
 
     const editor = {
       graph,
@@ -345,13 +353,15 @@ describe('resize + export integration: real commit path clears stale raw payload
     // import stamps. A freshly created (non-imported) node doesn't reach the
     // buggy branch, so this must mimic a genuine import to be a real regression
     // guard.
-    text.source.id = '1:2'
-    text.textPathData = {
-      network: circleNetwork(),
-      normalizedSize: { x: 256, y: 256 },
-      tValue: 0.25,
-      forward: false
-    }
+    graph.setNodeFieldsRaw(text.id, { source: { ...text.source, id: '1:2' } })
+    graph.setNodeFieldsRaw(text.id, {
+      textPathData: {
+        network: circleNetwork(),
+        normalizedSize: { x: 256, y: 256 },
+        tValue: 0.25,
+        forward: false
+      }
+    })
 
     const data = expectDefined(getTextPathData(text), 'synthetic path data')
     const seeds = expectDefined(
@@ -362,27 +372,40 @@ describe('resize + export integration: real commit path clears stale raw payload
       ]),
       'seed glyphs'
     )
-    text.derivedTextGlyphs = seeds.map((g) => ({
-      ...g,
-      commandsBlob: new Uint8Array(g.commandsBlob)
-    }))
+    graph.setNodeFieldsRaw(text.id, {
+      derivedTextGlyphs: seeds.map((g) => ({
+        ...g,
+        commandsBlob: new Uint8Array(g.commandsBlob)
+      }))
+    })
 
     // The rest of the raw payload a real .fig import would carry: stale baked
     // derivedTextData + strokeGeometry silhouettes matching the pre-resize seeds.
-    text.source.fig.rawNodeFields = {
-      ...text.source.fig.rawNodeFields,
-      derivedTextData: {
-        glyphs: seeds.map((g) => ({
-          commandsBlob: { __kalkaFigmaBlob: new Uint8Array(g.commandsBlob) },
-          position: { x: g.x, y: g.y },
-          fontSize: g.fontSize,
-          rotation: g.rotation ?? 0
-        }))
-      },
-      strokeGeometry: [
-        { windingRule: 'NONZERO', commandsBlob: { __kalkaFigmaBlob: squareGeometryBlob(256) } }
-      ]
-    }
+    graph.setNodeFieldsRaw(text.id, {
+      source: {
+        ...text.source,
+        fig: {
+          ...text.source.fig,
+          rawNodeFields: {
+            ...text.source.fig.rawNodeFields,
+            derivedTextData: {
+              glyphs: seeds.map((g) => ({
+                commandsBlob: { __kalkaFigmaBlob: new Uint8Array(g.commandsBlob) },
+                position: { x: g.x, y: g.y },
+                fontSize: g.fontSize,
+                rotation: g.rotation ?? 0
+              }))
+            },
+            strokeGeometry: [
+              {
+                windingRule: 'NONZERO',
+                commandsBlob: { __kalkaFigmaBlob: squareGeometryBlob(256) }
+              }
+            ]
+          }
+        }
+      }
+    })
 
     const editor = {
       graph,
