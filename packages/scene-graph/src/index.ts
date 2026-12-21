@@ -115,6 +115,7 @@ import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
+import { PackedNodeMap } from './packed/map'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import { randomIndex } from './random'
@@ -339,6 +340,7 @@ export class SceneGraph {
   ): void {
     const node = this.nodes.get(id)
     if (!node) return
+    this.keepNodeObject(id)
     writingNodes(() => {
       Object.assign(node, changes)
       for (const key of absent) Reflect.deleteProperty(node, key)
@@ -369,9 +371,33 @@ export class SceneGraph {
   /** Replaces every node at once, as a snapshot restore or a library revision load does. */
   replaceNodes(nodes: Map<string, SceneNode>): void {
     if (isLockingNodeWrites()) for (const node of nodes.values()) lockNode(node, nodes.size)
-    this.nodes = nodes
+    this.nodes = (this.packsIdleNodes && PackedNodeMap.create(nodes)) || nodes
     this.absPosCache.clear()
     this.layerIndex.reset()
+  }
+  /**
+   * From now on keeps the layers no one edits in the engine's memory, about a third of what
+   * their objects take, as the host calls `packIdleNodes`. Does nothing where the engine cannot
+   * run. A layer read again may be another object, equal to the one before, once nothing held it.
+   */
+  enableNodePacking(): void {
+    if (this.packsIdleNodes) return
+    this.nodes = PackedNodeMap.create(this.nodes) ?? this.nodes
+  }
+  /** Whether `enableNodePacking` took effect. */
+  get packsIdleNodes(): boolean {
+    return this.nodes instanceof PackedNodeMap
+  }
+  /**
+   * Packs up to `limit` layers no one edited for a round, some 50 µs each; for a host to call
+   * when it is idle. Returns whether the round has more to pack; the next call starts another.
+   */
+  packIdleNodes(limit: number): boolean {
+    return this.nodes instanceof PackedNodeMap && this.nodes.settle(limit)
+  }
+  /** Tells a packing graph a node is about to be written, for writes no observer hears of. */
+  private keepNodeObject(id: string): void {
+    if (this.nodes instanceof PackedNodeMap) this.nodes.wake(id)
   }
   onNodeEvents(handlers: SceneGraphEventHandlers): () => void {
     return bindNodeEvents(this.emitter, handlers)
@@ -391,6 +417,7 @@ export class SceneGraph {
   /** Tells `observeNodeChanges` observers that `node` is about to change. */
   willChangeNode(node: SceneNode | undefined): void {
     if (!node) return
+    this.keepNodeObject(node.id)
     for (const observer of this.changeObservers) observer.before(node)
   }
 
@@ -812,7 +839,10 @@ export class SceneGraph {
   }
   updateNodePreview(id: string, changes: Partial<SceneNode>): void {
     const node = this.nodes.get(id)
-    if (node) changes = fontRelativeChanges(node, changes)
+    if (node) {
+      this.keepNodeObject(id)
+      changes = fontRelativeChanges(node, changes)
+    }
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
       for (const observe of this.previewObservers) observe(node, applied)
     })

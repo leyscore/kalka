@@ -23,6 +23,7 @@ import {
 } from '@/app/editor/preparation/events'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { createStoreCanvasKit } from '@/app/editor/session/canvaskit'
+import { startPackingIdleNodes } from '@/app/editor/session/idle-nodes'
 import {
   createEditorComputedRefs,
   createEditorStoreModules,
@@ -76,6 +77,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
   )
   editor.onEditorEvent('graph:replaced', syncDocumentColorSpace)
   const recentPages = createRecentPages(editor)
+  const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
   const preparationEvents = createEditorPreparationEvents()
   const preparationLifecycle = new Map<
@@ -241,6 +243,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
       canvasKit.dispose()
       stopColorSpaceSync()
       recentPages.dispose()
+      stopPackingIdleNodes()
       disposeSelection()
       modules.dispose()
     }

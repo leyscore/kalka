@@ -1,5 +1,6 @@
 import { GraphStore } from '@kalka/engine'
 
+import { lockNode } from '../node-lock'
 import type { SceneNode } from '../types'
 import { packLayer, unpackLayer } from './layer'
 
@@ -29,35 +30,38 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     super()
   }
 
-  /** Undefined where the engine cannot run. */
-  static create(): PackedNodeMap | undefined {
+  /** A map with the layers of `nodes`, in order; undefined where the engine cannot run. */
+  static create(nodes: Iterable<[string, SceneNode]> = []): PackedNodeMap | undefined {
     const store = GraphStore.create()
-    return store ? new PackedNodeMap(store) : undefined
+    if (!store) return undefined
+    const map = new PackedNodeMap(store)
+    for (const [id, node] of nodes) map.set(id, node)
+    return map
   }
 
   /** Says that a layer is about to be written: it stays an object until left alone again. */
-  wake(node: SceneNode): void {
-    const layer = this.layers.get(node.id)
+  wake(id: string): void {
+    const layer = this.layers.get(id)
     if (!layer) return
     if (layer instanceof PackedLayer) {
-      // A copy that was never in the map, or no longer is, does not replace the layer.
-      if (layer.object?.deref() !== node) return
+      // Whoever is about to write holds the layer's object, so this is that very object.
+      this.layers.set(id, this.read(id, layer))
       this.store.delete(layer.slot)
-      this.layers.set(node.id, node)
-    } else if (layer !== node) return
-    this.idle.delete(node.id)
-    this.recent.add(node.id)
+    }
+    this.idle.delete(id)
+    this.recent.add(id)
   }
 
   /**
-   * Packs up to `limit` layers that no one wrote since the last round, for a host to call when it
-   * is idle. Returns whether more are left; a layer just written waits one more round.
+   * Packs up to `limit` of the layers no one wrote for a round, for a host to call when it is
+   * idle. Returns whether the round has more to pack. The call after a round starts the next
+   * and packs nothing, so how far apart rounds are is how long a layer is left alone first.
    */
   settle(limit: number): boolean {
     if (this.idle.size === 0) {
       this.idle = this.recent
       this.recent = new Set()
-      return this.idle.size > 0
+      return false
     }
     let count = 0
     for (const id of this.idle) {
@@ -68,7 +72,7 @@ export class PackedNodeMap extends Map<string, SceneNode> {
       const slot = packLayer(this.store, id, node)
       if (slot !== undefined) this.layers.set(id, new PackedLayer(slot, new WeakRef(node)))
     }
-    return this.recent.size > 0
+    return false
   }
 
   /** How many layers are in the engine's memory. */
@@ -86,6 +90,7 @@ export class PackedNodeMap extends Map<string, SceneNode> {
     const object = layer.object?.deref()
     if (object) return object
     const node = unpackLayer(this.store, id, layer.slot)
+    lockNode(node, this.size)
     layer.object = new WeakRef(node)
     return node
   }

@@ -57,6 +57,8 @@ function equal(left: unknown, right: unknown): boolean {
  * the store cannot give back as it was. Fields as a new layer of the type has them are left out.
  */
 export function packLayer(store: GraphStore, id: string, node: SceneNode): number | undefined {
+  // Renderers tell a stale text picture by its very bytes, so its layer keeps its object.
+  if (node.textPicture) return undefined
   const { values: base, fields: known } = defaultsOf(node.type)
   const fields: Record<string, GraphValue> = { type: node.type }
   for (const field of GRAPH_NUMBER_FIELDS) {

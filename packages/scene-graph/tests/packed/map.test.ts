@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { SceneNode } from '#scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { createDefaultNode } from '#scene-graph/node-defaults'
+import { writingNodes } from '#scene-graph/node-lock'
 import { PackedNodeMap } from '#scene-graph/packed/map'
 
 function packedMap(...nodes: SceneNode[]): PackedNodeMap {
@@ -12,7 +13,7 @@ function packedMap(...nodes: SceneNode[]): PackedNodeMap {
 }
 
 function settleAll(map: PackedNodeMap): void {
-  while (map.settle(1000));
+  for (let round = 0; round < 4; round++) while (map.settle(1));
 }
 
 /** Lets go of every object the map only refers to weakly. */
@@ -79,9 +80,11 @@ describe('PackedNodeMap', () => {
     const write = () => {
       const node = map.get('a')
       if (!node) throw new Error('missing')
-      map.wake(node)
-      node.name = 'Renamed'
-      node.childIds.push('b')
+      map.wake('a')
+      writingNodes(() => {
+        node.name = 'Renamed'
+        node.childIds = ['b']
+      })
     }
     write()
     expect(map.packedCount).toBe(0)
@@ -97,7 +100,7 @@ describe('PackedNodeMap', () => {
     const [a, b] = [layer('a'), layer('b')]
     const map = packedMap(a, b)
     map.settle(10)
-    map.wake(b)
+    map.wake('b')
     map.settle(10)
     expect(map.packedCount).toBe(1)
     settleAll(map)
