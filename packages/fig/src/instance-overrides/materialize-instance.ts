@@ -47,15 +47,21 @@ function holdsCollections(value: unknown): boolean {
  * many instances do not each repeat their components' paints, glyphs, and defaults. Values are
  * replaced, never written into, once loaded; loading writes only into fields a layer keeps.
  */
-function shareUnchanged(node: SceneNode, source: SceneNode): void {
+function shareUnchanged(
+  graph: SceneGraph,
+  node: Readonly<SceneNode>,
+  source: Readonly<SceneNode>
+): void {
+  const shared: Partial<SceneNode> = {}
   for (const field of Object.keys(node)) {
     if (OWN_FIELDS.has(field)) continue
     const value: unknown = Reflect.get(node, field)
     const original: unknown = Reflect.get(source, field)
     if (value === original || value === null || typeof value !== 'object') continue
     if (holdsCollections(value) || !isEqual(value, original)) continue
-    Reflect.set(node, field, original)
+    Reflect.set(shared, field, original)
   }
+  graph.setNodeFieldsRaw(node.id, shared)
 }
 
 export interface MaterializedInstance {
@@ -184,7 +190,7 @@ export function materializeInstance(
     const node = existing ?? createLayer(current, nodeType, parent, propsWithIdentity, owner)
     if (existing) graph.updateNode(existing.id, propsWithIdentity)
     const sharedSource = graph.getNode(sourceChildren.get(current) ?? '')
-    if (sharedSource) shareUnchanged(node, sharedSource)
+    if (sharedSource) shareUnchanged(graph, node, sharedSource)
     nodes.set(current, node)
     if (existing && current !== occurrence && node.type === 'COMPONENT') return node
     applyBindingClaims(current, node, owner)
@@ -211,7 +217,7 @@ export function materializeInstance(
     const children = current.children.map(
       (child) => create(child, node.id, node.type === 'INSTANCE' ? node : owner).id
     )
-    node.childIds = children
+    graph.setNodeFieldsRaw(node.id, { childIds: children })
     return node
   }
   const root = create(occurrence, parentId)

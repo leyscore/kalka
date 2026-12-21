@@ -17,8 +17,7 @@ export function makeIsolatedRasterize(
       // The extracted graph is a copy, so detaching the children only affects
       // this render — the renderer walks the tree through childIds.
       for (const nodeId of extracted.nodeIds) {
-        const node = extracted.graph.getNode(nodeId)
-        if (node) node.childIds = []
+        extracted.graph.setNodeFieldsRaw(nodeId, { childIds: [] })
       }
     }
 
@@ -28,9 +27,7 @@ export function makeIsolatedRasterize(
       while (cursor) {
         const ancestor = extracted.graph.getNode(cursor)
         if (!ancestor || targets.has(ancestor.id)) break
-        ancestor.fills = []
-        ancestor.strokes = []
-        ancestor.effects = []
+        extracted.graph.setNodeFieldsRaw(ancestor.id, { fills: [], strokes: [], effects: [] })
         cursor = ancestor.parentId
       }
     }
