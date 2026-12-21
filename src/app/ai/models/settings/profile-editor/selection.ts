@@ -1,186 +1,164 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 
 import {
   ACP_AGENTS,
   AI_PROVIDERS,
+  HARNESS_PROVIDER_ID,
   type AIProviderID,
   type ModelOption
 } from '@kalka/core/constants'
 
-import type { AIModelProfileDraft, AIModelCapability } from '@/app/ai/models'
+import type { AIModelProfileDraft } from '@/app/ai/models'
 import { resolveModelsDevModel } from '@/app/ai/models/catalog'
 import { useProviderModelCatalog } from '@/app/ai/models/catalog/use'
 import { modelPickerOptions, type ModelPickerLabels } from '@/app/ai/models/picker/options'
-import { supportsThinkingLevel } from '@/app/ai/models/thinking'
 
+/** The picker's entry for a model typed by hand. */
+export const CUSTOM_MODEL = '__custom__'
+const USUAL_OUTPUT_TOKENS = 16_384
+const AGENT_PREFIX = 'acp:'
+
+export type ProfileModelLabels = ModelPickerLabels & { customModel: string }
+
+function providerNamed(id: AIProviderID) {
+  return AI_PROVIDERS.find((provider) => provider.id === id)
+}
+
+/**
+ * The provider and the model of the draft. What the catalog knows about a model fills in the
+ * draft's capabilities and output limit; for one it does not know they are the person's to set.
+ */
 export function useProfileModelSelection(
   draft: AIModelProfileDraft,
-  ai: Readonly<Ref<ModelPickerLabels & { customModel: string }>>
+  labels: Readonly<Ref<ProfileModelLabels>>
 ) {
-  const CUSTOM_MODEL_VALUE = '__custom__'
-  const DEFAULT_MAX_OUTPUT_TOKENS = 16384
-  const customModelSelected = ref(
-    Boolean(draft.customModelID.trim()) || draft.providerID === 'harness:pi'
+  const isCustom = ref(
+    draft.providerID === HARNESS_PROVIDER_ID || draft.customModelID.trim() !== ''
   )
-  const catalogModel = ref<ModelOption | null>(null)
+  const inCatalog = shallowRef<ModelOption | null>(null)
 
-  const providerDef = computed(
-    () => AI_PROVIDERS.find((provider) => provider.id === draft.providerID) ?? AI_PROVIDERS[0]
-  )
-  const catalogProviderID = computed(() => draft.providerID)
-  const fallbackModels = computed(() => providerDef.value.models)
-  const { models: availableModels } = useProviderModelCatalog(catalogProviderID, fallbackModels)
-  const isACP = computed(() => draft.providerID.startsWith('acp:'))
-  const isHarness = computed(() => draft.providerID === 'harness:pi')
-  const supportsThinking = computed(() => supportsThinkingLevel(draft.providerID))
-  const providerDisplayName = computed(() => {
-    if (!isACP.value) return providerDef.value.name
-
-    const agentID = draft.providerID.slice('acp:'.length)
-    return ACP_AGENTS.find((agent) => agent.id === agentID)?.name ?? draft.providerID
+  const kind = computed(() => {
+    if (draft.providerID.startsWith(AGENT_PREFIX)) return 'acp'
+    return draft.providerID === HARNESS_PROVIDER_ID ? 'harness' : 'api'
   })
+  const providerDef = computed(() => providerNamed(draft.providerID) ?? AI_PROVIDERS[0])
+  const { models } = useProviderModelCatalog(
+    computed(() => draft.providerID),
+    computed(() => providerDef.value.models)
+  )
+
   const modelOptions = computed(() => {
-    const options = modelPickerOptions(availableModels.value, providerDef.value.models, ai.value)
-    if (!providerDef.value.supportsCustomModel) return options
-    // Keep the custom entry after the curated picks and ahead of the long tail, so it stays
-    // reachable in the picker's capped result list.
-    const customOption = {
-      value: CUSTOM_MODEL_VALUE,
-      label: ai.value.customModel,
+    const listed = modelPickerOptions(models.value, providerDef.value.models, labels.value)
+    if (!providerDef.value.supportsCustomModel) return listed
+    const { recommendedModels, customModelGroup, customModel } = labels.value
+    // Right after the recommended models: the picker caps its list, and past the cap nobody
+    // would find it.
+    const recommended = listed.findIndex((option) => option.group !== recommendedModels)
+    return listed.toSpliced(recommended === -1 ? listed.length : recommended, 0, {
+      value: CUSTOM_MODEL,
+      label: customModel,
       description: '',
       meta: undefined,
-      group: ai.value.customModelGroup
-    }
-    const group = ai.value.recommendedModels
-    const insertAt = options.findIndex((option) => option.group !== group)
-    if (insertAt === -1) return [...options, customOption]
-    return [...options.slice(0, insertAt), customOption, ...options.slice(insertAt)]
-  })
-  const selectedModelValue = computed(() =>
-    customModelSelected.value ? CUSTOM_MODEL_VALUE : draft.modelID
-  )
-  const knownModel = computed(() => {
-    if (isACP.value) return null
-    if (draft.customModelID.trim()) return catalogModel.value
-    return (
-      catalogModel.value ??
-      availableModels.value.find((model) => model.id === draft.modelID) ??
-      null
-    )
-  })
-  const knownCapabilities = computed<AIModelCapability[]>(() => [
-    ...(knownModel.value?.capabilities ?? ['tools'])
-  ])
-  const outputTokenRecommendation = computed(
-    () => knownModel.value?.recommendedMaxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS
-  )
-  const modelDisplayName = computed(() => {
-    const modelId = draft.customModelID.trim() || draft.modelID
-    return availableModels.value.find((model) => model.id === modelId)?.name || modelId
-  })
-  const toolsEnabled = capabilityModel('tools')
-  const visionEnabled = capabilityModel('vision')
-
-  function capabilityModel(capability: AIModelCapability) {
-    return computed({
-      get: () => draft.capabilities.includes(capability),
-      set: (enabled: boolean) => {
-        if (enabled && !draft.capabilities.includes(capability)) draft.capabilities.push(capability)
-        if (!enabled) {
-          draft.capabilities = draft.capabilities.filter((value) => value !== capability)
-        }
-      }
+      group: customModelGroup
     })
+  })
+
+  const knownModel = computed(() => {
+    if (kind.value === 'acp') return null
+    if (inCatalog.value || draft.customModelID.trim()) return inCatalog.value
+    return models.value.find((model) => model.id === draft.modelID) ?? null
+  })
+  /** Null while the catalog does not know the model, so the person says what it can do. */
+  const knownCapabilities = computed(() =>
+    knownModel.value ? [...(knownModel.value.capabilities ?? ['tools' as const])] : null
+  )
+  const outputTokens = computed(
+    () => knownModel.value?.recommendedMaxOutputTokens ?? USUAL_OUTPUT_TOKENS
+  )
+  const modelName = computed(() => {
+    const id = draft.customModelID.trim() || draft.modelID
+    return models.value.find((model) => model.id === id)?.name || id
+  })
+  const providerName = computed(() => {
+    if (kind.value !== 'acp') return providerDef.value.name
+    const agent = draft.providerID.slice(AGENT_PREFIX.length)
+    return ACP_AGENTS.find(({ id }) => id === agent)?.name ?? draft.providerID
+  })
+
+  function applyKnownModel(): void {
+    if (!knownCapabilities.value) return
+    draft.capabilities = knownCapabilities.value
+    draft.maxOutputTokens = outputTokens.value
   }
 
-  function effectiveModelID(): string {
-    return customModelSelected.value ? draft.customModelID.trim() : draft.modelID.trim()
+  function chosenModel(): string {
+    return (isCustom.value ? draft.customModelID : draft.modelID).trim()
   }
 
-  async function refreshCatalogModel(): Promise<void> {
-    if (isACP.value) {
-      catalogModel.value = null
+  async function lookUp(): Promise<void> {
+    if (kind.value === 'acp') {
+      inCatalog.value = null
       return
     }
-    const providerID = draft.providerID
-    const modelID = effectiveModelID()
-    const resolved = await resolveModelsDevModel(providerID, modelID)
-    if (providerID !== draft.providerID || modelID !== effectiveModelID()) return
-
-    catalogModel.value = resolved
-    applyKnownModelMetadata()
-  }
-
-  function applyKnownModelMetadata(): void {
-    if (!knownModel.value) return
-
-    draft.capabilities = [...knownCapabilities.value]
-    draft.maxOutputTokens = outputTokenRecommendation.value
+    const asked = { provider: draft.providerID, model: chosenModel() }
+    const found = await resolveModelsDevModel(asked.provider, asked.model)
+    if (asked.provider !== draft.providerID || asked.model !== chosenModel()) return
+    inCatalog.value = found
+    applyKnownModel()
   }
 
   function updateProvider(providerID: AIProviderID): void {
-    catalogModel.value = null
-    draft.providerID = providerID
-    draft.sourceConnectionId = null
-    const provider = AI_PROVIDERS.find((definition) => definition.id === providerID)
-    draft.modelID = provider?.defaultModel ?? ''
-    catalogModel.value = provider?.models.find((model) => model.id === draft.modelID) ?? null
-    draft.customModelID = ''
-    customModelSelected.value = providerID === 'harness:pi'
-    draft.customBaseURL = ''
-    draft.customAPIType = 'completions'
-    if (providerID.startsWith('acp:')) {
+    const provider = providerNamed(providerID)
+    const modelID = provider?.defaultModel ?? ''
+    Object.assign(draft, {
+      providerID,
+      modelID,
+      sourceConnectionId: null,
+      customModelID: '',
+      customBaseURL: '',
+      customAPIType: 'completions'
+    } satisfies Partial<AIModelProfileDraft>)
+    isCustom.value = kind.value === 'harness'
+    inCatalog.value = provider?.models.find((model) => model.id === modelID) ?? null
+    if (kind.value === 'acp') {
       draft.capabilities = ['tools']
-      if (!draft.name.trim()) draft.name = providerDisplayName.value
-    } else {
-      applyKnownModelMetadata()
-    }
-
-    void refreshCatalogModel()
+      draft.name = draft.name.trim() ? draft.name : providerName.value
+    } else applyKnownModel()
+    void lookUp()
   }
 
   function updateModel(modelID: string): void {
-    if (modelID === CUSTOM_MODEL_VALUE) {
-      customModelSelected.value = true
-      draft.customModelID = ''
-      catalogModel.value = null
-
+    isCustom.value = modelID === CUSTOM_MODEL
+    draft.customModelID = ''
+    if (isCustom.value) {
+      inCatalog.value = null
       return
     }
     draft.modelID = modelID
-    catalogModel.value = availableModels.value.find((model) => model.id === modelID) ?? null
-    customModelSelected.value = false
-    draft.customModelID = ''
-    applyKnownModelMetadata()
-    void refreshCatalogModel()
-    if (!draft.name.trim()) draft.name = modelDisplayName.value
+    inCatalog.value = models.value.find((model) => model.id === modelID) ?? null
+    applyKnownModel()
+    void lookUp()
+    if (!draft.name.trim()) draft.name = modelName.value
   }
 
   watch(
     () => draft.customModelID,
     () => {
-      if (customModelSelected.value) void refreshCatalogModel()
+      if (isCustom.value) void lookUp()
     }
   )
-
-  void refreshCatalogModel()
+  void lookUp()
 
   return {
+    kind,
+    isCustom,
     providerDef,
-    isACP,
-    isHarness,
-    customModelSelected,
-    supportsThinking,
-    providerDisplayName,
+    providerName,
     modelOptions,
-    selectedModelValue,
-    knownModel,
+    modelName,
     knownCapabilities,
-    outputTokenRecommendation,
-    modelDisplayName,
-    toolsEnabled,
-    visionEnabled,
-    applyKnownModelMetadata,
+    outputTokens,
+    applyKnownModel,
     updateProvider,
     updateModel
   }

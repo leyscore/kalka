@@ -1,40 +1,34 @@
 import { tryOnScopeDispose } from '@vueuse/core'
-import { onMounted, ref } from 'vue'
+import { onMounted, shallowRef } from 'vue'
 
 import { diagnostics } from '@/app/diagnostics'
 import { isUsageEnabled } from '@/app/diagnostics/settings'
-import { summarizeUsage, type UsageSummary } from '@/app/usage'
+import { useLatest } from '@/app/settings/latest'
+import { summarizeUsage } from '@/app/usage'
 
+/** What AI has used, counted again with every event. Turning the count off empties it. */
 export function useUsageSettings() {
-  let version = 0
-  let disposed = false
+  const summary = shallowRef(summarizeUsage([]))
+  const { begin, supersede } = useLatest()
 
-  const summary = ref<UsageSummary>(summarizeUsage([]))
-
-  async function refresh() {
-    const request = ++version
+  async function count(): Promise<void> {
+    const wanted = begin()
     const events = await diagnostics.list()
-    if (!disposed && request === version && isUsageEnabled()) summary.value = summarizeUsage(events)
+    if (wanted() && isUsageEnabled()) summary.value = summarizeUsage(events)
   }
 
   onMounted(() => {
-    if (!isUsageEnabled()) return
-
-    void refresh()
+    if (isUsageEnabled()) void count()
   })
-
-  const unsubscribe = diagnostics.subscribe(() => {
-    if (isUsageEnabled()) void refresh()
-    else {
-      version++
+  tryOnScopeDispose(
+    diagnostics.subscribe(() => {
+      if (isUsageEnabled()) {
+        void count()
+        return
+      }
+      supersede()
       summary.value = summarizeUsage([])
-    }
-  })
-
-  tryOnScopeDispose(() => {
-    disposed = true
-    unsubscribe()
-  })
-
+    })
+  )
   return { summary }
 }
