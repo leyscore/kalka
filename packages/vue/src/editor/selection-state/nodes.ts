@@ -106,6 +106,7 @@ export function createSelectedNodeState(
       onCleanup(editor.onEditorEvent('graph:replaced', refresh))
       onCleanup(editor.onEditorEvent('page:changed', refresh))
       onCleanup(editor.onEditorEvent('node:created', refresh))
+      onCleanup(editor.onEditorEvent('nodes:loaded', refresh))
       onCleanup(editor.onEditorEvent('node:deleted', refresh))
       onCleanup(editor.onEditorEvent('node:reparented', refresh))
       onCleanup(editor.onEditorEvent('node:reordered', refresh))

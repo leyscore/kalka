@@ -1,4 +1,4 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { NodeFields, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { DEFAULT_FONT_FAMILY } from '#core/constants'
 import type { FontLoadedSource, FontUnavailableReason } from '#core/text/font/sources'
@@ -53,7 +53,12 @@ interface NodeFaces {
   key: string
 }
 
-function nodeFaces(node: SceneNode, interVersion: SceneGraph['interVersion']): NodeFaces {
+/** The fields of a text layer `nodeFaces` reads. */
+const FACE_FIELDS = ['type', 'name', 'fontFamily', 'fontWeight', 'italic', 'styleRuns'] as const
+
+type FaceFields = NodeFields<(typeof FACE_FIELDS)[number]>
+
+function nodeFaces(node: FaceFields, interVersion: SceneGraph['interVersion']): NodeFaces {
   const faces = collectNodeFontFaces(node, interVersion)
   return {
     name: node.name,
@@ -174,6 +179,29 @@ export class PageFontUses {
     const after = nodeFaces(node, this.graph.interVersion)
     this.byNode.set(nodeId, after)
     return before?.key !== after.key || before.name !== after.name
+  }
+
+  /** Reads layers that were loaded together. True when they add faces to the status. */
+  load(nodeIds: readonly string[]): boolean {
+    const nodes = this.graph.readNodeFields(nodeIds, ['type', 'parentId'])
+    const parents = new Map(nodes.map(({ id, parentId }) => [id, parentId]))
+    // What is on the page, by layer, as many texts share their ancestors.
+    const onPage = new Map<string, boolean>([[this.pageId, true]])
+    const isOnPage = (id: string | null): boolean => {
+      if (!id) return false
+      let answer = onPage.get(id)
+      if (answer === undefined) {
+        const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
+        answer = isOnPage(parentId ?? null)
+        onPage.set(id, answer)
+      }
+      return answer
+    }
+    const texts = nodes.filter((node) => node.type === 'TEXT' && isOnPage(node.parentId))
+    const ids = texts.map(({ id }) => id)
+    for (const node of this.graph.readNodeFields(ids, FACE_FIELDS))
+      this.byNode.set(node.id, nodeFaces(node, this.graph.interVersion))
+    return ids.length > 0
   }
 
   status(manager: FontManager = fontManager): DocumentFontStatus {

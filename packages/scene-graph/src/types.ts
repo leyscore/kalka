@@ -25,6 +25,11 @@ import type { ShaderLayer } from './shader'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
+  /**
+   * Layers of the document's file came in together, without a `node:created` for each:
+   * `parentIds` are the layers they were added to that were there before.
+   */
+  'nodes:loaded': (ids: readonly string[], parentIds: readonly string[]) => void
   /** `previous` holds what the changed fields were before, for listeners that compare. */
   'node:updated': (id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) => void
   'node:previewUpdated': (id: string, changes: Partial<SceneNode>) => void
@@ -47,6 +52,8 @@ export interface SceneGraphEvents {
 
 export type SceneGraphEventHandlers = Partial<{
   created: (node: SceneNode) => void
+  /** Without it, `created` is called for each layer loaded, which makes all of their objects. */
+  loaded: (ids: readonly string[], parentIds: readonly string[]) => void
   updated: (id: string, changes: Partial<SceneNode>, previous: Partial<SceneNode>) => void
   previewUpdated: (id: string, changes: Partial<SceneNode>) => void
   styleGaveWay: (id: string, previous: CSSDeclarations) => void
@@ -68,6 +75,8 @@ export interface NodeChangeObserver {
   before: (node: SceneNode) => void
   /** A node was just added. */
   created: (node: SceneNode) => void
+  /** Layers were loaded together; without it, `created` is called for each. */
+  loaded?: (ids: readonly string[]) => void
 }
 
 export type DocumentColorSpace = 'srgb' | 'display-p3'

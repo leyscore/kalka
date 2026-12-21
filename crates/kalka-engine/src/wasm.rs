@@ -318,19 +318,44 @@ fn slot_list(slots: impl Iterator<Item = u32>) -> Vec<u8> {
     slots.flat_map(u32::to_le_bytes).collect()
 }
 
+/// A list of u32s written as varints, one after the other.
+fn varints(bytes: &[u8]) -> Result<Vec<u32>, String> {
+    let mut numbers = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let (number, next) =
+            value::read_varint(bytes, at).ok_or("The numbers end in the middle of one")?;
+        numbers.push(u32::try_from(number).map_err(|_| "A key or slot is too large")?);
+        at = next;
+    }
+    Ok(numbers)
+}
+
+/// The values of some fields on some layers, in the result: the scratch buffer's `len` bytes
+/// hold varints, `count` keys and then the slots. Layer by layer as `Store::read` gives them.
+#[no_mangle]
+pub extern "C" fn engine_graph_read(handle: u32, count: usize, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let numbers = varints(bytes)?;
+        let (keys, slots) = numbers
+            .split_at_checked(count)
+            .ok_or("There are fewer keys than said")?;
+        let mut out = Vec::new();
+        with_store(handle, |store| {
+            slots
+                .iter()
+                .try_for_each(|&slot| store.read(slot, keys, &mut out))
+        })?;
+        Ok(out)
+    }))
+}
+
 /// The slots of the layers that set one of the fields whose keys the scratch buffer's `len` bytes
 /// hold as varints, as little-endian u32s in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_slots_setting(handle: u32, len: usize) -> u32 {
     finish(scratch(len, |bytes| {
-        let mut keys = Vec::new();
-        let mut at = 0;
-        while at < bytes.len() {
-            let (key, next) =
-                value::read_varint(bytes, at).ok_or("The keys end in the middle of one")?;
-            keys.push(u32::try_from(key).map_err(|_| "A field key is too large")?);
-            at = next;
-        }
+        let keys = varints(bytes)?;
         with_store(handle, |store| {
             Ok(slot_list(store.slots_setting(&keys).into_iter()))
         })
@@ -420,6 +445,17 @@ pub unsafe extern "C" fn engine_graph_load_fig(handle: u32, ptr: *const u8, len:
         with_store(handle, |store| {
             crate::fig::convert_into_store(request, store, &mut keys)
         })
+    }))
+}
+
+/// # Safety
+/// See `input`. Adds the layers of a batch laid out as `graph::batch` describes to store
+/// `handle`; the result holds their slots, in batch order.
+#[no_mangle]
+pub unsafe extern "C" fn engine_graph_load_batch(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let batch = input(ptr, len);
+    finish(with_store(handle, |store| {
+        Ok(slot_list(store.load_batch(batch)?.into_iter()))
     }))
 }
 

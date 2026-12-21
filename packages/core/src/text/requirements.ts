@@ -16,7 +16,7 @@ import { fontFamilyKey } from '#core/text/inter'
  * Figma's Inter 3.19, Inter is `INTER_3_FAMILY`.
  */
 export function collectNodeFontFaces(
-  node: SceneNode,
+  node: Pick<SceneNode, 'type' | 'fontFamily' | 'fontWeight' | 'italic' | 'styleRuns'>,
   interVersion: InterVersion = DEFAULT_INTER_VERSION
 ): Array<{ family: string; style: string }> {
   if (node.type !== 'TEXT') return []

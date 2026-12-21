@@ -100,6 +100,14 @@ export function bindCollabGraphEvents({
         pending.placed.add(node.id)
       })
     ),
+    store.onEditorEvent('nodes:loaded', (ids) =>
+      record((pending) => {
+        for (const id of ids) {
+          pending.changed.add(id)
+          pending.placed.add(id)
+        }
+      })
+    ),
     store.onEditorEvent('node:reparented', (nodeId, oldParentId) =>
       record((pending) => {
         pending.changed.add(nodeId)

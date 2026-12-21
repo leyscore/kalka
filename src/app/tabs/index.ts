@@ -37,6 +37,7 @@ import type {
 } from '@/app/editor/preparation/types'
 import { createEditorStore } from '@/app/editor/session'
 import type { EditorStore } from '@/app/editor/session'
+import { packLoadedNodes } from '@/app/editor/session/idle-nodes'
 import { notificationMessages } from '@/app/i18n/notifications'
 import {
   activeStorageProviderID,
@@ -304,10 +305,12 @@ async function showImportedGraph(
   load?.update({ phase: 'preparing-render', detail: store.state.documentName })
   await store.fitCurrentPageToViewport()
   // A large first page shows its first artboards; the rest come in while the person works.
-  if (options.partial)
+  if (options.partial) {
+    packLoadedNodes(store.graph)
     void store.streamPageLayers(pageId).catch((error: unknown) => {
       console.warn('[Document] Failed to load the rest of the page', error)
     })
+  }
 }
 
 async function cacheOpenedFigCover(path: string, store: EditorStore): Promise<void> {

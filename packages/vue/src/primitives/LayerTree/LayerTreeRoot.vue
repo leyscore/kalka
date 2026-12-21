@@ -159,6 +159,7 @@ const unsubscribe = [
   editor.onEditorEvent('graph:replaced', resetTree),
   editor.onEditorEvent('page:changed', resetTree),
   editor.onEditorEvent('node:created', (node) => touchTree(node.parentId)),
+  editor.onEditorEvent('nodes:loaded', (_ids, parentIds) => touchTree(...parentIds)),
   editor.onEditorEvent('node:deleted', (_id, parentId) => touchTree(parentId)),
   editor.onEditorEvent('node:reparented', (id, from, to) => touchTree(id, from, to)),
   editor.onEditorEvent('node:reordered', (id, parentId, _index, from) =>
