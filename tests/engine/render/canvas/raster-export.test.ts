@@ -7,7 +7,7 @@ import { getWorldMatrix } from '@kalka/scene-graph'
 
 import { initCanvasKit } from '#cli/headless'
 import { renderSceneToCanvas } from '#core/canvas/renderer/pipeline'
-import { prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
+import { prepareSelectionRenderGraph } from '#core/io/formats/raster/selection'
 import { extractExportGraph } from '#core/io/subgraph'
 
 import { expectDefined } from '#tests/helpers/assert'
