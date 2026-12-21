@@ -1,67 +1,74 @@
 import { computed, inject, provide, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 
-interface SettingsFormGuard {
+interface SettingsForm {
+  /** Holds changes that leaving would lose. */
   dirty: Readonly<Ref<boolean>>
+  /** Is saving, during which nobody leaves. */
   busy: Readonly<Ref<boolean>>
   cancel: () => void
 }
 
-/** One navigation policy for every editor in the Settings window. */
+/** Lets one editor at a time hold back whatever would take the person away from it. */
 export function createSettingsNavigation() {
-  const active = shallowRef<SettingsFormGuard | null>(null)
-  const pending = shallowRef<{ form: SettingsFormGuard; action: () => void } | null>(null)
+  const open = shallowRef<SettingsForm | null>(null)
+  /** Where the person was going when the question about their changes came up. */
+  const held = shallowRef<{ form: SettingsForm; go: () => void } | null>(null)
 
-  function leave(form: SettingsFormGuard | null, action: () => void) {
-    active.value = null
+  function close(form: SettingsForm | null, go: () => void): void {
+    held.value = null
+    open.value = null
     form?.cancel()
-    action()
+    go()
   }
 
   return {
-    editing: computed(() => active.value !== null),
-    confirming: computed(() => pending.value !== null),
-    register(form: SettingsFormGuard) {
-      active.value = form
+    editing: computed(() => open.value !== null),
+    confirming: computed(() => held.value !== null),
+    /** Puts an editor in charge. The function returned takes it out again. */
+    register(form: SettingsForm): () => void {
+      open.value = form
       return () => {
-        if (active.value === form) active.value = null
-        if (pending.value?.form === form) pending.value = null
+        if (held.value?.form === form) held.value = null
+        if (open.value === form) open.value = null
       }
     },
-    request(action: () => void) {
-      const form = active.value
+    /** Goes somewhere, now or once the person agrees to lose their changes. */
+    request(go: () => void): void {
+      const form = open.value
       if (form?.busy.value) return
-      if (form?.dirty.value) pending.value = { form, action }
-      else leave(form, action)
+      if (form?.dirty.value) held.value = { form, go }
+      else close(form, go)
     },
-    keepEditing() {
-      pending.value = null
+    keepEditing(): void {
+      held.value = null
     },
-    discard() {
-      const request = pending.value
-      if (!request || request.form !== active.value || request.form.busy.value) return
-      pending.value = null
-      leave(request.form, request.action)
+    discard(): void {
+      if (!held.value) return
+      const { form, go } = held.value
+      if (form === open.value && !form.busy.value) close(form, go)
     }
   }
 }
 
-const navigationKey: InjectionKey<ReturnType<typeof createSettingsNavigation>> =
+const NAVIGATION: InjectionKey<ReturnType<typeof createSettingsNavigation>> =
   Symbol('settings-navigation')
 
 export function provideSettingsNavigation() {
   const navigation = createSettingsNavigation()
-  provide(navigationKey, navigation)
+  provide(NAVIGATION, navigation)
   return navigation
 }
 
-export function useSettingsFormGuard(form: SettingsFormGuard, when?: Readonly<Ref<boolean>>) {
-  const navigation = inject(navigationKey, null)
+/** Holds people back from this editor's unsaved changes, all the time or only `when` it is open. */
+export function useSettingsFormGuard(form: SettingsForm, when?: Readonly<Ref<boolean>>): void {
+  const navigation = inject(NAVIGATION, null)
   if (!navigation) return
   watch(
-    () => when?.value ?? true,
-    (enabled, _previous, onCleanup) => {
-      if (enabled) onCleanup(navigation.register(form))
+    () => !when || when.value,
+    (guarding, _, onCleanup) => {
+      if (guarding) onCleanup(navigation.register(form))
     },
-    { immediate: true, flush: 'sync' }
+    // A click that opens the editor and leaves at once must already find it guarded.
+    { flush: 'sync', immediate: true }
   )
 }

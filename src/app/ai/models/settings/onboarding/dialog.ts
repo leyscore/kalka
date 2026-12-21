@@ -6,8 +6,8 @@ import { aiHidden, appPreferences, updateAISetupState } from '@/app/settings/pre
 import { isUnconfiguredModelSettings } from './apply'
 
 /**
- * `connect` is the short way: an agent on this computer or a provider's key, then start.
- * `welcome` introduces Kalka first and `guided` starts at the setup questions, for several models.
+ * How setup opens: `connect` goes straight to one agent or one key, `guided` asks its questions
+ * for several models, and `welcome` says what Kalka is before them.
  */
 export type AISetupEntry = 'connect' | 'welcome' | 'guided'
 
@@ -19,19 +19,15 @@ export function openAISetup(entry: AISetupEntry = 'guided'): void {
   aiSetupDialogOpen.value = true
 }
 
-/** Closing guided setup in any way counts as done, so the welcome is offered only once. */
+/** However it is closed, setup has been seen, and the welcome will not come back. */
 export function closeAISetup(): void {
   aiSetupDialogOpen.value = false
   updateAISetupState('done')
 }
 
-/** Offers the welcome to a fresh install; anyone who already configured AI never sees it. */
+/** On a first launch, welcomes whoever has no AI set up and wants one. */
 export function offerAISetupOnFirstRun(): void {
-  if (aiHidden.value) return
-  if (appPreferences.value.onboarding.aiSetup === 'done') return
-  if (!isUnconfiguredModelSettings(aiModelSettings.value)) {
-    updateAISetupState('done')
-    return
-  }
-  openAISetup('welcome')
+  if (aiHidden.value || appPreferences.value.onboarding.aiSetup === 'done') return
+  if (isUnconfiguredModelSettings(aiModelSettings.value)) openAISetup('welcome')
+  else updateAISetupState('done')
 }

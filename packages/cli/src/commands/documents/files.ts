@@ -1,104 +1,72 @@
 import { resolve } from 'node:path'
 
-import { defineCommand } from 'citty'
+import { appCommand } from '#cli/app/command'
+import { appTargetOptions, targetOf } from '#cli/app/target'
+import { ok } from '#cli/format'
+import { stop } from '#cli/output'
 
-import { runAppCommand } from '#cli/app/command'
-import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
-import { ok, printError } from '#cli/format'
+/** The path as the app can use it: its working directory is not ours. */
+const absolute = (path: string | undefined) => (path ? { path: resolve(path) } : {})
 
-const json = { type: 'boolean', description: 'Output as JSON' } as const
-
-// The app resolves paths against its own working directory, so send absolute ones.
-function absolutePath(path: string | undefined): { path?: string } {
-  return path ? { path: resolve(path) } : {}
-}
-
-export const open = defineCommand({
-  meta: { description: 'Open a .fig or .pen file in a new tab of the running app' },
-  args: {
-    file: { type: 'positional', description: 'Design file to open', required: true },
-    json
+export const open = appCommand({
+  description: 'Open a .fig or .pen file in a new tab of the running app',
+  options: {
+    file: { type: 'positional', description: 'Design file to open', required: true }
   },
-  run: ({ args }) =>
-    runAppCommand('open_file', absolutePath(args.file), {
-      json: args.json,
-      message: () => ok(`Opened ${args.file}`)
-    })
+  rpc: 'open_file',
+  request: ({ file }) => absolute(file),
+  done: (_, { file }) => ok(`Opened ${file}`)
 })
 
-export const create = defineCommand({
-  meta: { description: 'Create an empty document in a new tab of the running app' },
-  args: {
-    path: { type: 'string', description: 'Save the new document to this .fig path' },
-    json
+export const create = appCommand({
+  description: 'Create an empty document in a new tab of the running app',
+  options: {
+    path: { type: 'string', description: 'Save the new document to this .fig path' }
   },
-  run: ({ args }) =>
-    runAppCommand('new_document', absolutePath(args.path), {
-      json: args.json,
-      message: () => ok('Created document')
-    })
+  rpc: 'new_document',
+  request: ({ path }) => absolute(path),
+  done: () => ok('Created document')
 })
 
-export const save = defineCommand({
-  meta: { description: 'Save a document open in the running app' },
-  args: {
+export const save = appCommand({
+  description: 'Save a document open in the running app',
+  options: {
     path: { type: 'string', description: 'Save to this .fig path instead of the current one' },
-    ...appTargetOptions,
-    json
+    ...appTargetOptions
   },
-  run: ({ args }) =>
-    runAppCommand(
-      'save_file',
-      { ...appTargetRPCArgs(args), ...absolutePath(args.path) },
-      {
-        json: args.json,
-        message: () => ok('Saved document')
-      }
-    )
+  rpc: 'save_file',
+  request: (args) => ({ ...targetOf(args), ...absolute(args.path) }),
+  done: () => ok('Saved document')
 })
 
-export const close = defineCommand({
-  meta: {
-    description:
-      'Close a document tab; with unsaved changes, pass --save or --discard (it never prompts in the app)'
-  },
-  args: {
+export const close = appCommand({
+  description:
+    'Close a document tab; with unsaved changes, pass --save or --discard (it never prompts in the app)',
+  options: {
     save: { type: 'boolean', description: 'Save unsaved changes first' },
     discard: { type: 'boolean', description: 'Close without saving, losing unsaved changes' },
     path: { type: 'string', description: 'With --save: .fig path for a document never saved' },
-    ...appTargetOptions,
-    json
+    ...appTargetOptions
   },
-  run: ({ args }) => {
-    if (args.save && args.discard) {
-      printError('Pass either --save or --discard, not both')
-      process.exit(1)
-    }
-    const rpcArgs: Record<string, unknown> = {
-      ...appTargetRPCArgs(args),
-      ...absolutePath(args.path)
-    }
-    if (args.save) rpcArgs.unsaved = 'save'
-    if (args.discard) rpcArgs.unsaved = 'discard'
-    return runAppCommand('close_file', rpcArgs, {
-      json: args.json,
-      message: (result) =>
-        (result as { closed?: boolean }).closed ? ok('Closed document') : 'Document stayed open'
-    })
-  }
+  rpc: 'close_file',
+  request(args) {
+    if (args.save && args.discard) stop('Pass either --save or --discard, not both')
+    const request: Record<string, unknown> = { ...targetOf(args), ...absolute(args.path) }
+    if (args.save) request.unsaved = 'save'
+    if (args.discard) request.unsaved = 'discard'
+    return request
+  },
+  done: (result) =>
+    (result as { closed?: boolean }).closed ? ok('Closed document') : 'Document stayed open'
 })
 
-export const activate = defineCommand({
-  meta: { description: 'Bring a document tab to the front, optionally on a given page' },
-  args: {
+export const activate = appCommand({
+  description: 'Bring a document tab to the front, optionally on a given page',
+  options: {
     id: { type: 'positional', description: 'Document ID from `documents list`', required: true },
-    'page-id': appTargetOptions['page-id'],
-    json
+    'page-id': appTargetOptions['page-id']
   },
-  run: ({ args }) =>
-    runAppCommand(
-      'activate_document',
-      appTargetRPCArgs({ 'document-id': args.id, 'page-id': args['page-id'] }),
-      { json: args.json, message: () => ok('Activated document') }
-    )
+  rpc: 'activate_document',
+  request: (args) => targetOf({ 'document-id': args.id, 'page-id': args['page-id'] }),
+  done: () => ok('Activated document')
 })

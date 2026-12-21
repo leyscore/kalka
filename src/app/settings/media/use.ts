@@ -6,82 +6,80 @@ import { useVectorizeSettings } from '@/app/editor/vectorize/settings/use'
 import {
   pexelsKeyStatus,
   setPexelsKey,
-  unsplashKeyStatus,
-  setUnsplashKey
+  setUnsplashKey,
+  unsplashKeyStatus
 } from '@/app/settings/credentials/media'
+import { failureText } from '@/app/settings/failure'
+import { useLatest } from '@/app/settings/latest'
 
-export type MediaSettingsService = 'pexels' | 'unsplash' | 'vectorize'
-
-const stockServices = {
+const libraries = {
   pexels: { status: pexelsKeyStatus, set: setPexelsKey },
   unsplash: { status: unsplashKeyStatus, set: setUnsplashKey }
 }
 
-export function useMediaSettingsEditor(service: MediaSettingsService, services = stockServices) {
+export type MediaSettingsService = keyof typeof libraries | 'vectorize'
+
+/** Edits the key of one image service, and for vectorization also which provider does it. */
+export function useMediaSettingsEditor(service: MediaSettingsService) {
   const key = ref('')
   const providerID = ref(vectorizeProviderID.value)
-  const initialProvider = providerID.value
-  const removeKey = ref(false)
-  const busy = ref(false)
-  const saveError = ref('')
+  const chosenBefore = providerID.value
   const vector = service === 'vectorize' ? useVectorizeSettings(key, providerID) : null
-  let disposed = false
-  tryOnScopeDispose(() => {
-    disposed = true
-    key.value = ''
-  })
-  watch(
-    providerID,
-    () => {
-      removeKey.value = false
-    },
-    { flush: 'sync' }
-  )
+  const library = service === 'vectorize' ? null : libraries[service]
+  const removed = ref(false)
+  const busy = ref(false)
+  const failure = ref('')
 
-  const keyStatus = computed(() => {
-    if (removeKey.value) return 'missing'
-    return service === 'vectorize'
-      ? (vector?.keyStatus.value ?? 'missing')
-      : services[service].status.value
-  })
-  const error = computed(() => saveError.value || vector?.error.value || '')
-  const dirty = computed(
-    () => key.value.length > 0 || removeKey.value || providerID.value !== initialProvider
-  )
+  const { isGone } = useLatest()
+  tryOnScopeDispose(() => (key.value = ''))
+  // The removal was for the key of the provider shown until now.
+  watch(providerID, () => (removed.value = false), { flush: 'sync' })
 
-  function clearCredential() {
-    if (busy.value) return
-    key.value = ''
-    removeKey.value = true
+  async function store(): Promise<boolean> {
+    const typed = key.value.trim()
+    if (library) {
+      if (typed || removed.value) await library.set(typed)
+      return true
+    }
+    if (!vector) return false
+    const clearing = removed.value && !typed
+    if (!(await (clearing ? vector.clearCredential() : vector.saveCredential()))) return false
+    if (!isGone()) vectorizeProviderID.value = providerID.value
+    return true
   }
 
-  function isDisposed() {
-    return disposed
-  }
-
+  /** True once saved, unless the editor was closed meanwhile. */
   async function save(): Promise<boolean> {
-    if (busy.value || isDisposed()) return false
+    if (busy.value || isGone()) return false
     busy.value = true
-    saveError.value = ''
+    failure.value = ''
     try {
-      if (vector) {
-        const saved =
-          removeKey.value && !key.value.trim()
-            ? await vector.clearCredential()
-            : await vector.saveCredential()
-        if (!saved || isDisposed()) return false
-        vectorizeProviderID.value = providerID.value
-      } else if (service !== 'vectorize' && (key.value.trim() || removeKey.value)) {
-        await services[service].set(key.value.trim())
-      }
-      return !isDisposed()
+      return (await store()) && !isGone()
     } catch (cause) {
-      if (!isDisposed()) saveError.value = cause instanceof Error ? cause.message : String(cause)
+      if (!isGone()) failure.value = failureText(cause)
       return false
     } finally {
       busy.value = false
     }
   }
 
-  return { key, providerID, vector, keyStatus, error, dirty, busy, clearCredential, save }
+  return {
+    key,
+    providerID,
+    vector,
+    busy,
+    keyStatus: computed(() =>
+      removed.value ? 'missing' : (vector?.keyStatus ?? library?.status)?.value
+    ),
+    error: computed(() => failure.value || vector?.error.value || ''),
+    dirty: computed(
+      () => removed.value || key.value.length > 0 || providerID.value !== chosenBefore
+    ),
+    save,
+    clearCredential(): void {
+      if (busy.value) return
+      key.value = ''
+      removed.value = true
+    }
+  }
 }

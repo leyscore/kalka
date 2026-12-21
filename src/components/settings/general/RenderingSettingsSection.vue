@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import { useI18n } from '@kalka/vue'
 
 import {
@@ -14,15 +12,8 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 import { IS_TAURI } from '@/constants'
 
+/** How the canvas is drawn, for people who need to change it. */
 const { rendering } = useI18n()
-
-const documentPageColor = computed(
-  () => appPreferences.value.rendering.canvasBackground === 'document'
-)
-
-function setDocumentPageColor(enabled: boolean): void {
-  updateCanvasBackground(enabled ? 'document' : 'kalka')
-}
 </script>
 
 <template>
@@ -36,10 +27,10 @@ function setDocumentPageColor(enabled: boolean): void {
         :description="rendering.documentPageColorDescription"
       >
         <AppSwitch
-          :model-value="documentPageColor"
+          :model-value="appPreferences.rendering.canvasBackground === 'document'"
           :label="rendering.documentPageColor"
           data-test-id="settings-document-page-color"
-          @update:model-value="setDocumentPageColor"
+          @update:model-value="updateCanvasBackground($event ? 'document' : 'kalka')"
         />
       </SettingsRow>
       <SettingsRow

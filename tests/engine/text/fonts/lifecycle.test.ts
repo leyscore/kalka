@@ -5,7 +5,7 @@ import type { CanvasKit, TypefaceFontProvider } from 'canvaskit-wasm'
 import { FontManager, fontManager } from '@kalka/core/text'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { isTextPictureCurrent } from '#core/canvas/renderer/fonts'
+import { AwaitedText } from '#core/canvas/renderer/fonts'
 import { nodeFontReadiness } from '#core/canvas/text'
 import { fontFaceDemand, fontResolver } from '#core/text/resolver'
 
@@ -77,14 +77,10 @@ describe('font lifecycle', () => {
       text: 'Hello',
       textPicture: new Uint8Array([1, 2, 3])
     })
-    const renderer = {
-      fontGeneration: 1,
-      textPictureGenerations: new Map<string, { data: Uint8Array; generation: number }>()
-    }
+    const awaited = new AwaitedText()
 
-    expect(isTextPictureCurrent(renderer, node)).toBe(true)
-    renderer.fontGeneration = 2
-    expect(isTextPictureCurrent(renderer, node)).toBe(false)
+    expect(awaited.isPictureCurrent(node, 1)).toBe(true)
+    expect(awaited.isPictureCurrent(node, 2)).toBe(false)
   })
 
   test('keeps text visible when an unavailable italic face can use a loaded family face', () => {

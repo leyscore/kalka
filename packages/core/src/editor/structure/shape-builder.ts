@@ -14,7 +14,7 @@ import {
   shapeBuilderFaces,
   type ShapeBuilderFace,
   type ShapeBuilderPart
-} from '#core/canvas/shape-builder'
+} from '#core/canvas/shape/builder'
 import { getNodeEditCapability } from '#core/editor/capabilities'
 import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/document-change'
 import type { EditorContext } from '#core/editor/types'

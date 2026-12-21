@@ -1,40 +1,28 @@
-import { resolve } from 'node:path'
-
 import { defineCommand } from 'citty'
 
-import { bold, fmtList, ok } from '#cli/format'
-import { loadDocument, populateWholeDocument } from '#cli/headless'
+import { jsonOption } from '#cli/args'
+import { list, ok } from '#cli/format'
+import { loadWholeDocument } from '#cli/headless'
 import { FileSystemLibraryCatalog } from '#cli/library/catalog'
+import { heading, print, printJSON } from '#cli/output'
 
-const list = defineCommand({
+const catalogOption = {
+  root: { type: 'string', description: 'Library catalog directory', required: true }
+} as const
+
+const listLibraries = defineCommand({
   meta: { description: 'List component libraries in a filesystem catalog' },
-  args: {
-    root: { type: 'string', description: 'Library catalog directory', required: true },
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
+  args: { ...catalogOption, ...jsonOption },
   async run({ args }) {
     const libraries = await new FileSystemLibraryCatalog(args.root).listLibraries()
-    if (args.json) {
-      console.log(JSON.stringify(libraries, null, 2))
-      return
-    }
-    console.log('')
-    console.log(bold(`  ${libraries.length} component libraries`))
-    console.log('')
-    console.log(
-      fmtList(
-        libraries.map((library) => ({
-          header: `${library.name} (${library.libraryId})`,
-          details: {
-            revision: library.latestRevisionId,
-            assets: library.assetCount,
-            published: library.publishedAt
-          }
-        })),
-        { compact: true }
-      )
+    if (args.json) return printJSON(libraries)
+    const rows = libraries.map(
+      ({ name, libraryId, latestRevisionId, assetCount, publishedAt }) => ({
+        header: `${name} (${libraryId})`,
+        details: { revision: latestRevisionId, assets: assetCount, published: publishedAt }
+      })
     )
-    console.log('')
+    return print([heading(`${rows.length} component libraries`), list(rows, { compact: true })])
   }
 })
 
@@ -42,32 +30,28 @@ const publish = defineCommand({
   meta: { description: 'Publish a document as a component library revision' },
   args: {
     file: { type: 'positional', description: 'Source .fig file', required: true },
-    root: { type: 'string', description: 'Library catalog directory', required: true },
+    ...catalogOption,
     id: { type: 'string', description: 'Stable library ID', required: true },
     name: { type: 'string', description: 'Library name', required: true },
     description: { type: 'string', description: 'Revision description' },
     previous: { type: 'string', description: 'Expected previous revision ID' },
-    json: { type: 'boolean', description: 'Output as JSON' }
+    ...jsonOption
   },
   async run({ args }) {
-    const graph = await loadDocument(resolve(args.file))
-    await populateWholeDocument(graph)
-    const revision = await new FileSystemLibraryCatalog(args.root).publishRevision({
+    const catalog = new FileSystemLibraryCatalog(args.root)
+    const { manifest } = await catalog.publishRevision({
       libraryId: args.id,
       name: args.name,
-      graph,
       description: args.description,
-      previousRevisionId: args.previous || null
+      previousRevisionId: args.previous || null,
+      graph: await loadWholeDocument(args.file)
     })
-    if (args.json) {
-      console.log(JSON.stringify(revision.manifest, null, 2))
-      return
-    }
-    console.log(ok(`Published ${revision.manifest.name} @ ${revision.manifest.revisionId}`))
+    if (args.json) printJSON(manifest)
+    else print(ok(`Published ${manifest.name} @ ${manifest.revisionId}`))
   }
 })
 
 export default defineCommand({
   meta: { description: 'Manage component library catalogs' },
-  subCommands: { list, publish }
+  subCommands: { list: listLibraries, publish }
 })

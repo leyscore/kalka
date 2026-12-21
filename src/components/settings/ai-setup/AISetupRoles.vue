@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { useI18n } from '@kalka/vue'
+import { computed } from 'vue'
+
+import { useAIMessages } from '@kalka/vue'
 
 import {
   roleChoiceKey,
@@ -9,44 +11,53 @@ import {
 import { AI_MODEL_ROLES, type AIModelRole } from '@/app/ai/models/types'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
+import { useModelRoleLabels } from '@/components/settings/models/role-labels'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-import { useRoleLabels } from './role-label'
+import { useChoiceWords } from './choice-words'
 
+/** The model setup proposes for each role, in a menu of what else it could be. */
 const { plan, options, isRecommended } = defineProps<{
   plan: OnboardingPlan
   options: (role: AIModelRole) => PlannedRole[]
+  /** Nothing differs from the proposal, so there is nothing to go back to. */
   isRecommended: boolean
 }>()
 const emit = defineEmits<{ choose: [role: AIModelRole, key: string]; useRecommended: [] }>()
-const { ai } = useI18n()
-const { choiceLabel, roleLabel } = useRoleLabels()
+const ai = useAIMessages()
+const words = useModelRoleLabels()
+const choiceWords = useChoiceWords()
 
-function selectOptions(role: AIModelRole) {
-  return options(role).map((option) => ({
-    value: roleChoiceKey(option),
-    label: choiceLabel(option)
+const rows = computed(() =>
+  AI_MODEL_ROLES.map((role) => ({
+    role,
+    ...words(role),
+    chosen: roleChoiceKey(plan[role]),
+    choices: options(role).map((choice) => ({
+      label: choiceWords(choice),
+      value: roleChoiceKey(choice)
+    }))
   }))
-}
+)
 </script>
 
 <template>
   <SettingsGroup>
     <SettingsRow
-      v-for="role in AI_MODEL_ROLES"
-      :key="role"
-      class="max-sm:flex-col max-sm:items-stretch"
-      :label="roleLabel(role).label"
-      :description="roleLabel(role).description"
-      :data-model-role="role"
+      v-for="row in rows"
+      :key="row.role"
+      stacked
+      :data-model-role="row.role"
+      :label="row.label"
+      :description="row.description"
     >
       <AppSelect
         class="w-full sm:w-64"
-        :model-value="roleChoiceKey(plan[role])"
-        :options="selectOptions(role)"
-        :label="roleLabel(role).label"
-        @update:model-value="emit('choose', role, String($event))"
+        :label="row.label"
+        :options="row.choices"
+        :model-value="row.chosen"
+        @update:model-value="emit('choose', row.role, String($event))"
       />
     </SettingsRow>
   </SettingsGroup>
