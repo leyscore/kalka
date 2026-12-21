@@ -2,7 +2,13 @@ import { describe, expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
 import { effectiveFigmaRawNodeFields } from '@kalka/fig'
-import { getSharedStyles, type Effect, type Fill, type SceneNode } from '@kalka/scene-graph'
+import {
+  getSharedStyles,
+  type Effect,
+  type Fill,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 import { sharedStyleDetachPatch, sharedStylePatch } from '#vue/controls/shared-style/model'
 
@@ -21,9 +27,8 @@ const blue: Fill = {
   visible: true
 }
 
-function setSourceId(node: SceneNode, id: string) {
-  node.source.id = id
-  node.source.format = 'fig'
+function setSourceId(graph: SceneGraph, node: SceneNode, id: string) {
+  graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id, format: 'fig' } })
 }
 
 describe('shared style model', () => {
@@ -36,7 +41,7 @@ describe('shared style model', () => {
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    setSourceId(fillStyle, '1:20')
+    setSourceId(graph, fillStyle, '1:20')
     const target = graph.createNode('RECTANGLE', pageId, { fills: [blue] })
 
     expect(getSharedStyles(graph, 'fill')).toEqual([
@@ -96,11 +101,19 @@ describe('shared style model', () => {
       fillStyleId: '1:20',
       effectStyleId: '1:22'
     })
-    target.source.fig.rawNodeFields = {
-      styleIdForFill: { guid: { sessionID: 1, localID: 20 } },
-      styleIdForEffect: { guid: { sessionID: 1, localID: 22 } },
-      description: 'Preserve me'
-    }
+    graph.setNodeFieldsRaw(target.id, {
+      source: {
+        ...target.source,
+        fig: {
+          ...target.source.fig,
+          rawNodeFields: {
+            styleIdForFill: { guid: { sessionID: 1, localID: 20 } },
+            styleIdForEffect: { guid: { sessionID: 1, localID: 22 } },
+            description: 'Preserve me'
+          }
+        }
+      }
+    })
 
     graph.updateNode(target.id, { fillStyleId: null })
 

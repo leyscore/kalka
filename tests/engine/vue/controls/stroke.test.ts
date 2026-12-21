@@ -36,10 +36,8 @@ function merged(nodes: SceneNode[]) {
 describe('stroke geometry controls', () => {
   test('is active only when every selected node has a stroke and reports mixed values', () => {
     const { node } = strokedRect()
-    const other = structuredClone(node)
-    other.id = 'other'
-    other.strokeJoin = 'BEVEL'
-    const nodes = ref([node, other])
+    const other: SceneNode = { ...structuredClone(node), id: 'other', strokeJoin: 'BEVEL' }
+    const nodes = ref<SceneNode[]>([node, other])
     const state = createStrokeGeometryState({
       nodes: computed(() => nodes.value),
       merged: (key) => merged(nodes.value)(key)

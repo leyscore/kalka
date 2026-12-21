@@ -84,10 +84,9 @@ describe('new layer defaults', () => {
     try {
       const page = editor.state.currentPageId
       const first = editor.graph.getNode(editor.createShape('RECTANGLE', 0, 0, 10, 10, page))
-      const color = first?.fills[0]?.color
-      if (color) color.r = 1
       const second = editor.graph.getNode(editor.createShape('RECTANGLE', 0, 0, 10, 10, page))
       expect(solid(second?.fills ?? [])).toEqual([GREY])
+      expect(second?.fills[0]?.color).not.toBe(first?.fills[0]?.color)
     } finally {
       editor.dispose()
     }

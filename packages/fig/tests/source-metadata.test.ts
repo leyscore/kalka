@@ -8,11 +8,19 @@ describe('@kalka/fig source metadata policy', () => {
   test('filters only raw fields made stale by normalized edits', () => {
     const graph = new SceneGraph()
     const node = graph.createNode('RECTANGLE', graph.getPages()[0].id)
-    node.source.fig.rawNodeFields = {
-      fillPaints: [{ type: 'SOLID' }],
-      effects: [{ type: 'NOISE' }],
-      prototypeInteractions: [{ trigger: 'ON_CLICK' }]
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      source: {
+        ...node.source,
+        fig: {
+          ...node.source.fig,
+          rawNodeFields: {
+            fillPaints: [{ type: 'SOLID' }],
+            effects: [{ type: 'NOISE' }],
+            prototypeInteractions: [{ trigger: 'ON_CLICK' }]
+          }
+        }
+      }
+    })
 
     graph.updateNode(node.id, { fills: [] })
 
@@ -26,12 +34,20 @@ describe('@kalka/fig source metadata policy', () => {
   test('invalidates explicit blend and text alignment metadata after edits', () => {
     const graph = new SceneGraph()
     const node = graph.createNode('VECTOR', graph.getPages()[0].id)
-    node.source.fig.rawNodeFields = {
-      blendMode: 'NORMAL',
-      textAlignHorizontal: 'CENTER',
-      textAlignVertical: 'CENTER',
-      derivedTextData: { layoutSize: { x: 24, y: 24 } }
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      source: {
+        ...node.source,
+        fig: {
+          ...node.source.fig,
+          rawNodeFields: {
+            blendMode: 'NORMAL',
+            textAlignHorizontal: 'CENTER',
+            textAlignVertical: 'CENTER',
+            derivedTextData: { layoutSize: { x: 24, y: 24 } }
+          }
+        }
+      }
+    })
 
     graph.updateNode(node.id, {
       blendMode: 'MULTIPLY',
@@ -45,8 +61,11 @@ describe('@kalka/fig source metadata policy', () => {
   test('invalidates effective raw geometry without deleting provenance', () => {
     const graph = new SceneGraph()
     const node = graph.createNode('RECTANGLE', graph.getPages()[0].id)
-    node.source.fig.rawSize = { x: 100, y: 100 }
-    node.source.fig.rawTransform = { m00: 1, m01: 0, m02: 4, m10: 0, m11: 1, m12: 8 }
+    graph.editNodeRaw(node.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.fig = { ...node.source.fig, rawSize: { x: 100, y: 100 } }
+      draft.source.fig.rawTransform = { m00: 1, m01: 0, m02: 4, m10: 0, m11: 1, m12: 8 }
+    })
 
     graph.updateNode(node.id, { width: 200, x: 20 })
 

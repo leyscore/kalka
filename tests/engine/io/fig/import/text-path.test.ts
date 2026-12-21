@@ -233,13 +233,21 @@ describe('TEXT_PATH raw payload round-trip (synthetic)', () => {
         { commandsBlob: unitSquareBlob(), x: 10, y: 20, fontSize: 40, rotation: 0 }
       ]
     })
-    node.source.fig.rawNodeFields = {
-      vectorData: {
-        vectorNetworkBlob: { __kalkaFigmaBlob: networkBlob },
-        normalizedSize: { x: 100, y: 100 }
-      },
-      textPathStart: { tValue: 0.3, forward: false }
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      source: {
+        ...node.source,
+        fig: {
+          ...node.source.fig,
+          rawNodeFields: {
+            vectorData: {
+              vectorNetworkBlob: { __kalkaFigmaBlob: networkBlob },
+              normalizedSize: { x: 100, y: 100 }
+            },
+            textPathStart: { tValue: 0.3, forward: false }
+          }
+        }
+      }
+    })
 
     const out = await exportFigFile(graph)
     const reparsed = reparse(out)

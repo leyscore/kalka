@@ -252,7 +252,8 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   })
   for (const page of graph.getPages(true)) graph.deleteNode(page.id)
   const root = graph.getNode(graph.rootId)
-  if (root && project.root.props) Object.assign(root, decodeResidual(project.root.props, root))
+  if (root && project.root.props)
+    graph.setNodeFieldsRaw(root.id, decodeResidual(project.root.props, root))
 
   for (const [path, bytes] of files) {
     const hash = imageHashFromPath(path)
