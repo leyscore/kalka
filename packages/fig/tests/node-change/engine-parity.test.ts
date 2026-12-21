@@ -12,6 +12,12 @@ import { figArchiveOf, readFixtureBytes } from '../helpers/fig-fixtures'
 const guid = (localID: number) => ({ sessionID: 1, localID })
 const kalka = (key: string, value: string) => ({ pluginID: 'kalka', key, value })
 
+/** Where the engine's answer, read as JSON or from the graph store, differs from JavaScript. */
+const bothMismatches = (file: Uint8Array) => [
+  ...engineMismatches(file),
+  ...engineMismatches(file, 20, 'store')
+]
+
 /** Records that reach the branches the fixtures may not: one of each kind of edge case. */
 const RECORDS: NodeChange[] = [
   { guid: guid(1), type: 'DOCUMENT', name: 'Document' },
@@ -848,22 +854,22 @@ const BLOBS = [new Uint8Array([1, 2, 3, 4, 5]), new Uint8Array([9])]
 describe('the engine converts records as the JavaScript conversion does', () => {
   test('edge cases', async () => {
     const file = new Uint8Array(await figArchiveOf(RECORDS, BLOBS))
-    expect(engineMismatches(file)).toEqual([])
+    expect(bothMismatches(file)).toEqual([])
   })
 
   test('vector networks, outlines and strokes', async () => {
     const file = new Uint8Array(await figArchiveOf(VECTOR_RECORDS, VECTOR_BLOBS))
-    expect(engineMismatches(file)).toEqual([])
+    expect(bothMismatches(file)).toEqual([])
   })
 
   test('text edge cases', async () => {
     const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, TEXT_BLOBS))
-    expect(engineMismatches(file)).toEqual([])
+    expect(bothMismatches(file)).toEqual([])
   })
 
   test('prototype and variable bindings', async () => {
     const file = new Uint8Array(await figArchiveOf(PROTOTYPE_RECORDS))
-    expect(engineMismatches(file)).toEqual([])
+    expect(bothMismatches(file)).toEqual([])
   })
 
   test('a binding neither can read', async () => {
@@ -871,6 +877,7 @@ describe('the engine converts records as the JavaScript conversion does', () => 
     const message = 'Variable expression must contain one alias'
     expect(() => nodeChangeToProps(REFUSED[0], [])).toThrow(message)
     expect(() => engineMismatches(file)).toThrow(message)
+    expect(() => engineMismatches(file, 20, 'store')).toThrow(message)
   })
 
   for (const name of [
@@ -880,7 +887,7 @@ describe('the engine converts records as the JavaScript conversion does', () => 
     'variable-override-precedence.fig'
   ]) {
     test(name, () => {
-      expect(engineMismatches(readFixtureBytes(name))).toEqual([])
+      expect(bothMismatches(readFixtureBytes(name))).toEqual([])
     })
   }
 })

@@ -2,15 +2,18 @@
 
 pub mod convert;
 
+use crate::graph::{Keys, Store, NONE};
 use crate::json::Json;
-use crate::kiwi::{Schema, Value};
+use crate::kiwi::{Object, Schema, Value};
 
-/// Converts the records of a decompressed `.fig` message from `first`, at most `count` of them:
-/// a large file's answer would not fit in one string, so it is asked for in parts. The request
-/// is `[u32 schema length][binary schema][u32 8][u32 first][u32 count][message]`, every number
-/// little-endian; the answer is a JSON array with each record's layer fields, in record order,
-/// as `convert::write_record` writes them.
-pub fn convert_packed(input: &[u8]) -> Result<Vec<u8>, String> {
+/// Runs `each` on the records of a decompressed `.fig` message from `first`, at most `count` of
+/// them, with the message's blobs. The request is
+/// `[u32 schema length][binary schema][u32 8][u32 first][u32 count][message]`, every number
+/// little-endian.
+fn for_each_record(
+    input: &[u8],
+    mut each: impl FnMut(Object, &[&[u8]]) -> Result<(), String>,
+) -> Result<(), String> {
     let (schema_bytes, rest) = crate::kiwi::take_part(input)?;
     let (range, message) = crate::kiwi::take_part(rest)?;
     let number = |at: usize| {
@@ -33,13 +36,67 @@ pub fn convert_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(records) = records.as_mut() {
         records.skip_unread(first);
     }
+    for record in records.into_iter().flatten().take(count) {
+        each(record?, &blobs)?;
+    }
+    Ok(())
+}
+
+/// Converts the records `for_each_record` reads, a large file's in parts since one answer
+/// would not fit in a string: the answer is a JSON array with each record's layer fields, in
+/// record order, as `convert::write_record` writes them.
+pub fn convert_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let mut json = Json::new();
     json.begin_array();
-    for record in records.into_iter().flatten().take(count) {
-        convert::write_record(&mut json, record?, &blobs)?;
-    }
+    for_each_record(input, |record, blobs| {
+        convert::write_record(&mut json, record, blobs)
+    })?;
     json.end_array();
     Ok(json.finish().into_bytes())
+}
+
+/// Converts the records `for_each_record` reads straight into `store`: one layer per record,
+/// its id the record's GUID, its fields as `convert::write_record` writes them but `source`,
+/// and no parent. The answer holds each record's slot as a little-endian u32, `graph::NONE` for
+/// a record without a GUID or whose GUID an earlier layer took.
+pub fn convert_into_store(
+    input: &[u8],
+    store: &mut Store,
+    keys: &mut Keys,
+) -> Result<Vec<u8>, String> {
+    let mut slots = Vec::new();
+    for_each_record(input, |record, blobs| {
+        let id = record
+            .get("guid")
+            .and_then(|guid| guid.object())
+            .and_then(|guid| convert::record::guid_string(&guid));
+        let mut json = Json::values(std::mem::take(keys));
+        let written = convert::write_record_fields(&mut json, record, blobs, false);
+        let (bytes, back) = json.finish_values();
+        *keys = back;
+        written?;
+        let slot = match id {
+            Some(id) if store.slot(&id).is_none() => {
+                let slot = store.create(&id)?;
+                store.set_many(slot, object_entries(&bytes)?)?;
+                slot
+            }
+            _ => NONE,
+        };
+        slots.extend_from_slice(&slot.to_le_bytes());
+        Ok(())
+    })?;
+    Ok(slots)
+}
+
+/// The entries of an object value, without its tag and count: the form `Store::set_many` takes.
+fn object_entries(bytes: &[u8]) -> Result<&[u8], String> {
+    if bytes.first() != Some(&crate::graph::value::OBJECT) {
+        return Err("A record did not convert to an object".into());
+    }
+    let (_, start) =
+        crate::graph::value::read_varint(bytes, 1).ok_or("A record's fields end early")?;
+    Ok(&bytes[start..])
 }
 
 /// The message's blobs, by index: the bytes records name by number, such as glyph outlines.

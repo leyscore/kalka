@@ -8,4 +8,8 @@ for (const name of ['material3.fig', 'nuxtui.fig']) {
   test(`the engine converts ${name} as the JavaScript conversion does`, () => {
     expect(engineMismatches(readFixtureBytes(name))).toEqual([])
   }, 600_000)
+
+  test(`the engine writes ${name} into the graph store as the JavaScript conversion does`, () => {
+    expect(engineMismatches(readFixtureBytes(name), 20, 'store')).toEqual([])
+  }, 600_000)
 }

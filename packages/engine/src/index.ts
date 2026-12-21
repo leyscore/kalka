@@ -1,6 +1,6 @@
 import { toUint8Array } from 'js-base64'
 
-import { run } from './runtime'
+import { lengthPrefixed, run } from './runtime'
 
 export { engineAvailable, setEngineEnabled } from './runtime'
 
@@ -44,12 +44,6 @@ export interface KiwiCompacted {
   starts: Uint32Array<ArrayBuffer>
   /** 1 where a record holds the watched field somewhere, 0 elsewhere. */
   watched: Uint8Array<ArrayBuffer>
-}
-
-function lengthPrefixed(part: Uint8Array): Uint8Array[] {
-  const length = new Uint8Array(4)
-  new DataView(length.buffer).setUint32(0, part.length, true)
-  return [length, part]
 }
 
 /**
@@ -191,3 +185,6 @@ export function parseKalkaPage(html: Uint8Array, names: KalkaPageNames): unknown
 function isFieldRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+export { GRAPH_NUMBER_FIELDS, GraphStore, type GraphNumberField } from './graph/store'
+export type { GraphValue } from './graph/value'

@@ -2,7 +2,7 @@ import { toUint8Array } from 'js-base64'
 
 import { ENGINE_WASM_BASE64 } from './wasm.generated'
 
-interface EngineExports {
+export interface EngineExports {
   memory: WebAssembly.Memory
   engine_alloc(len: number): number
   engine_free(ptr: number, len: number): void
@@ -15,6 +15,32 @@ interface EngineExports {
   engine_kiwi_compact(ptr: number, len: number): number
   engine_fig_convert(ptr: number, len: number): number
   engine_page_parse(ptr: number, len: number): number
+  engine_scratch(len: number): number
+  engine_graph_key(len: number): number
+  engine_graph_key_count(): number
+  engine_graph_key_name(key: number): number
+  engine_graph_new(): number
+  engine_graph_drop(handle: number): void
+  engine_graph_set_default(handle: number, key: number, len: number): number
+  engine_graph_create(handle: number, len: number): number
+  engine_graph_slot(handle: number, len: number): number
+  engine_graph_id(handle: number, slot: number): number
+  engine_graph_delete(handle: number, slot: number): number
+  engine_graph_number(handle: number, slot: number, column: number): number
+  engine_graph_set_number(handle: number, slot: number, column: number, value: number): number
+  engine_graph_get(handle: number, slot: number, key: number): number
+  engine_graph_set(handle: number, slot: number, key: number, len: number): number
+  engine_graph_set_many(handle: number, slot: number, len: number): number
+  engine_graph_clear(handle: number, slot: number, key: number): number
+  engine_graph_own_fields(handle: number, slot: number): number
+  engine_graph_parent(handle: number, slot: number): number
+  engine_graph_children(handle: number, slot: number): number
+  engine_graph_insert_child(handle: number, parent: number, slot: number, position: number): number
+  engine_graph_detach(handle: number, slot: number): number
+  engine_graph_len(handle: number): number
+  engine_graph_slots(handle: number): number
+  engine_graph_byte_size(handle: number): number
+  engine_graph_load_fig(handle: number, ptr: number, len: number): number
 }
 
 type Operation =
@@ -24,6 +50,7 @@ type Operation =
   | 'engine_kiwi_compact'
   | 'engine_fig_convert'
   | 'engine_page_parse'
+  | 'engine_graph_load_fig'
 
 let instance: EngineExports | null | undefined
 let enabled = true
@@ -54,6 +81,11 @@ export function setEngineEnabled(value: boolean): void {
   enabled = value
 }
 
+/** The engine's exports for code that calls them directly, such as the graph store; null when off. */
+export function engineExports(): EngineExports | null {
+  return enabled ? load() : null
+}
+
 /** Whether calls go to the Rust engine here, rather than returning undefined. */
 export function engineAvailable(): boolean {
   return enabled && load() !== null
@@ -67,6 +99,7 @@ export function engineAvailable(): boolean {
 export function run(
   operation: Operation,
   input: Uint8Array | readonly Uint8Array[],
+  /** The level for `engine_deflate_raw`, the store handle for `engine_graph_load_fig`. */
   level?: number
 ): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
@@ -82,10 +115,12 @@ export function run(
       new Uint8Array(engine.memory.buffer, offset, part.length).set(part)
       offset += part.length
     }
-    status =
-      operation === 'engine_deflate_raw'
-        ? engine.engine_deflate_raw(ptr, length, level ?? 6)
-        : engine[operation](ptr, length)
+    // The deflate level and the store's handle ride in the same extra argument.
+    if (operation === 'engine_deflate_raw')
+      status = engine.engine_deflate_raw(ptr, length, level ?? 6)
+    else if (operation === 'engine_graph_load_fig')
+      status = engine.engine_graph_load_fig(level ?? 0, ptr, length)
+    else status = engine[operation](ptr, length)
   } finally {
     engine.engine_free(ptr, length)
   }
@@ -97,4 +132,11 @@ export function run(
   engine.engine_result_free()
   if (status !== 0) throw new Error(new TextDecoder().decode(result))
   return result
+}
+
+/** A request part preceded by its length, a little-endian u32, as the engine reads parts. */
+export function lengthPrefixed(part: Uint8Array): Uint8Array[] {
+  const length = new Uint8Array(4)
+  new DataView(length.buffer).setUint32(0, part.length, true)
+  return [length, part]
 }
