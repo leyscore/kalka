@@ -12,9 +12,10 @@ interface EngineExports {
   engine_inflate_raw(ptr: number, len: number): number
   engine_deflate_raw(ptr: number, len: number, level: number): number
   engine_sha1(ptr: number, len: number): number
+  engine_kiwi_compact(ptr: number, len: number): number
 }
 
-type Operation = 'engine_inflate_raw' | 'engine_deflate_raw' | 'engine_sha1'
+type Operation = 'engine_inflate_raw' | 'engine_deflate_raw' | 'engine_sha1' | 'engine_kiwi_compact'
 
 let instance: EngineExports | null | undefined
 let enabled = true
@@ -57,21 +58,28 @@ export function engineAvailable(): boolean {
  */
 export function run(
   operation: Operation,
-  input: Uint8Array,
+  input: Uint8Array | readonly Uint8Array[],
   level?: number
 ): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
   if (!engine) return undefined
-  const ptr = engine.engine_alloc(input.length)
+  // Parts are copied one after another into one buffer, so a large input is copied only once.
+  const parts = input instanceof Uint8Array ? [input] : input
+  const length = parts.reduce((total, part) => total + part.length, 0)
+  const ptr = engine.engine_alloc(length)
   let status: number
   try {
-    new Uint8Array(engine.memory.buffer, ptr, input.length).set(input)
+    let offset = ptr
+    for (const part of parts) {
+      new Uint8Array(engine.memory.buffer, offset, part.length).set(part)
+      offset += part.length
+    }
     status =
       operation === 'engine_deflate_raw'
-        ? engine.engine_deflate_raw(ptr, input.length, level ?? 6)
-        : engine[operation](ptr, input.length)
+        ? engine.engine_deflate_raw(ptr, length, level ?? 6)
+        : engine[operation](ptr, length)
   } finally {
-    engine.engine_free(ptr, input.length)
+    engine.engine_free(ptr, length)
   }
   const result = new Uint8Array(
     engine.memory.buffer,

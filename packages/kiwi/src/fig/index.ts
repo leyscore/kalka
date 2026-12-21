@@ -1,4 +1,5 @@
 export { default as figmaSchema } from './schema'
+export { mayHoldAssetReferences } from './compact-headers'
 export * from './page-manifest'
 export * from './protocol'
 export * from './types'

@@ -1,6 +1,7 @@
 export type { Schema, Definition, Field } from './schema'
 export { ByteBuffer } from './bb'
 export {
+  adoptHeader,
   compileSchemaRuntime as compileSchema,
   decodeWhole,
   type HeaderFields

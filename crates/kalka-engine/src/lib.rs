@@ -6,6 +6,7 @@
 
 pub mod compression;
 pub mod hash;
+pub mod kiwi;
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;

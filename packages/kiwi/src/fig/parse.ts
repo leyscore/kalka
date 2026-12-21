@@ -2,6 +2,7 @@ import { decompress as zstdDecompress } from 'fzstd'
 
 import { decodeBinarySchema, compileSchema, ByteBuffer, type HeaderFields } from '../schema-runtime'
 import type { FigmaMessage, NodeChange } from './codec'
+import { decodeCompactedHeaders } from './compact-headers'
 import { inflateFigData } from './inflate'
 import { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
 import { isZstdCompressed } from './protocol'
@@ -112,8 +113,11 @@ export function decodeFigKiwiCanvas(
       console.warn('Failed to scan FIG page manifest; continuing with full decode:', error)
     }
   }
-  const compiled = compileSchema(schema, headers) as CompiledKiwiSchema
-  const message = compiled.decodeMessage(payload.dataRaw) as FigmaMessage
+  const codec = compileSchema(schema, headers)
+  const compiled = codec as CompiledKiwiSchema
+  const message =
+    (headers && decodeCompactedHeaders(schema, schemaBytes, payload.dataRaw, headers, codec)) ??
+    (compiled.decodeMessage(payload.dataRaw) as FigmaMessage)
 
   const nodeChanges = message.nodeChanges
   if (!nodeChanges || nodeChanges.length === 0) {
