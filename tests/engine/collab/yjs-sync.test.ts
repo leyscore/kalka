@@ -54,10 +54,12 @@ describe('collab yjs-sync', () => {
   test('carries instance overrides to other peers', () => {
     const graph = new SceneGraph()
     const instance = graph.createNode('FRAME', firstPage(graph).id, { name: 'Player' })
-    instance.instanceOverrides = {
-      self: new Map<string, unknown>([['name', 'Night Shift']]),
-      descendants: new Map([['title', new Map<string, unknown>([['text', 'Side B']])]])
-    }
+    graph.setNodeFieldsRaw(instance.id, {
+      instanceOverrides: {
+        self: new Map<string, unknown>([['name', 'Night Shift']]),
+        descendants: new Map([['title', new Map<string, unknown>([['text', 'Side B']])]])
+      }
+    })
     const local = new Y.Doc()
     const ynode = new Y.Map<unknown>()
     local.getMap<Y.Map<unknown>>('nodes').set(instance.id, ynode)

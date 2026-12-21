@@ -44,7 +44,7 @@ export function loadPageTransaction(
       }
       for (const [node, snapshot] of snapshots) {
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(node.id)
-        Object.assign(node, snapshot)
+        graph.setNodeFieldsRaw(node.id, snapshot)
         if (node.type === 'INSTANCE' && node.componentId) {
           const entries = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
           entries.add(node.id)

@@ -13,7 +13,9 @@ function pageWithGuide(offset: number, axis: 'X' | 'Y') {
   const editor = createEditor()
   const page = editor.graph.getNode(editor.state.currentPageId)
   if (!page) throw new Error('Page not found')
-  page.guides = [{ id: 'guide', axis: axis === 'X' ? 'x' : 'y', position: offset }]
+  editor.graph.setNodeFieldsRaw(page.id, {
+    guides: [{ id: 'guide', axis: axis === 'X' ? 'x' : 'y', position: offset }]
+  })
   return editor
 }
 

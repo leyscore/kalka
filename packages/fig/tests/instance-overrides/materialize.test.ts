@@ -71,7 +71,8 @@ test('materialization does not share editable paint payloads with interpreted oc
   const second = materializeInstance(graph, page.id, occurrence, components)
   const fill = first.root.fills[0]
   if (!fill?.color) throw new Error('Missing materialized fill')
-  fill.color.r = 0
+  expect(second.root.fills[0]).not.toBe(fill)
+  expect(second.root.fills[0].color).not.toBe(fill.color)
   expect(second.root.fills[0].color?.r).toBe(1)
   expect(occurrence).toEqual(before)
 })

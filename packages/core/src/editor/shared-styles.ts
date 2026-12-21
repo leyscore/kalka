@@ -59,7 +59,7 @@ export function createSharedStyleActions(ctx: EditorContext, nodes: NodeActions)
   /** A new style definition, which redo makes again with the same ids so layers stay attached. */
   function addStyleNode(type: NodeType, props: Partial<SceneNode>): SceneNode {
     const node = ctx.graph.createNode(type, styleHostId(), { ...props, internalOnly: true })
-    node.source.id = crypto.randomUUID()
+    ctx.graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: crypto.randomUUID() } })
     const snapshot = structuredClone(node)
     const parentId = node.parentId
     ctx.undo.push({

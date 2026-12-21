@@ -196,12 +196,14 @@ describe('path-text reflow — synthetic circle', () => {
       text: 'abc',
       textPathBox: { ...box }
     })
-    node.textPathData = {
-      network: circleNetwork(),
-      normalizedSize: { x: 256, y: 256 },
-      tValue: 0.25,
-      forward: false
-    }
+    graph.setNodeFieldsRaw(node.id, {
+      textPathData: {
+        network: circleNetwork(),
+        normalizedSize: { x: 256, y: 256 },
+        tValue: 0.25,
+        forward: false
+      }
+    })
 
     const data = expectDefined(getTextPathData(node), 'synthetic path data')
     expect(data.forward).toBe(false)
@@ -279,12 +281,14 @@ function makeCircleTextPathNode(tValue = 0, forward = true): SceneNode {
     text: 'abc',
     textPathBox: { x: 0, y: 0, width: 256, height: 256 }
   })
-  node.textPathData = {
-    network: circleNetwork(),
-    normalizedSize: { x: 256, y: 256 },
-    tValue,
-    forward
-  }
+  graph.setNodeFieldsRaw(node.id, {
+    textPathData: {
+      network: circleNetwork(),
+      normalizedSize: { x: 256, y: 256 },
+      tValue,
+      forward
+    }
+  })
   return node
 }
 

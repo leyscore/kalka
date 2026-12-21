@@ -52,7 +52,7 @@ function setup() {
     lineHeight: 40,
     internalOnly: true
   })
-  heading.source.id = 'S:heading'
+  graph.setNodeFieldsRaw(heading.id, { source: { ...heading.source, id: 'S:heading' } })
 
   const card = graph.createNode('FRAME', page.id, { name: 'Card', width: 200, height: 100 })
   const button = graph.createNode('RECTANGLE', card.id, {
