@@ -8,7 +8,8 @@ import {
   projectMemorySections,
   recordProjectDecision,
   setComponentUsage,
-  setProjectBrief
+  setProjectBrief,
+  type SceneGraph
 } from '@kalka/scene-graph'
 
 import { DEFAULT_COMMENT_AGENT_NAME } from './comments'
@@ -25,6 +26,16 @@ import { defineTool } from './schema'
 const text = (description: string) =>
   v.pipe(v.string(), v.maxLength(2000), v.description(description))
 
+/** The memory as Markdown, as agents read it; empty when nobody wrote any. */
+export function projectMemoryText(graph: SceneGraph): string {
+  return projectMemorySections(projectMemoryOf(graph), {
+    componentName: componentNameIn(graph),
+    decisions: AGENT_DECISIONS
+  })
+    .map((section) => `## ${section.title}\n${section.text}`)
+    .join('\n\n')
+}
+
 export const getProjectMemory = defineTool({
   name: 'get_project_memory',
   description:
@@ -33,19 +44,10 @@ export const getProjectMemory = defineTool({
   exposure: { webmcp: false },
   input: v.strictObject({}),
   execute: (figma) => {
-    const graph = figma.graph
-    const sections = projectMemorySections(projectMemoryOf(graph), {
-      componentName: componentNameIn(graph),
-      decisions: AGENT_DECISIONS
-    })
-    if (sections.length === 0)
-      return {
-        memory: '',
-        note: 'Nobody has written a brief, rules or decisions for this project yet.'
-      }
-    return {
-      memory: sections.map((section) => `## ${section.title}\n${section.text}`).join('\n\n')
-    }
+    const memory = projectMemoryText(figma.graph)
+    return memory
+      ? { memory }
+      : { memory, note: 'Nobody has written a brief, rules or decisions for this project yet.' }
   }
 })
 

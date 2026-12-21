@@ -111,8 +111,12 @@ export interface NudgePreferences {
 export interface AppPreferences {
   workflow: {
     focus: WorkflowFocus
-    /** An agent's new desktop screens get their tablet and phone versions as it finishes them. */
-    autoResponsive: boolean
+    /**
+     * An agent's new desktop screens get their tablet and phone versions as it finishes them. Off
+     * until the person asks: they wait for one screen and get one. 0.2.1 stored this as
+     * `autoResponsive`, on for everyone, so that value says nothing about what a person chose.
+     */
+    agentBreakpoints: boolean
     /** Screens an agent builds are linked into a prototype from their buttons and links. */
     autoPrototype: boolean
   }
@@ -167,7 +171,7 @@ export interface AppPreferences {
 }
 
 export const DEFAULT_APP_PREFERENCES: Readonly<AppPreferences> = {
-  workflow: { focus: 'balanced', autoResponsive: true, autoPrototype: true },
+  workflow: { focus: 'balanced', agentBreakpoints: false, autoPrototype: true },
   appearance: { animations: 'system', reduceAgentAnimations: false },
   chat: {
     reasoningDisplay: 'collapsed',
@@ -216,7 +220,7 @@ const cssDeclarationsSchema = v.record(v.string(), v.string())
 const appPreferencesSchema = section({
   workflow: section({
     focus: v.fallback(v.picklist(WORKFLOW_FOCUSES), defaults.workflow.focus),
-    autoResponsive: v.fallback(v.boolean(), defaults.workflow.autoResponsive),
+    agentBreakpoints: v.fallback(v.boolean(), defaults.workflow.agentBreakpoints),
     autoPrototype: v.fallback(v.boolean(), defaults.workflow.autoPrototype)
   }),
   appearance: section({
@@ -360,9 +364,9 @@ export function updateWorkflowFocus(focus: WorkflowFocus): void {
   })
 }
 
-export function updateAutoResponsive(enabled: boolean): void {
+export function updateAgentBreakpoints(enabled: boolean): void {
   editPreferences((draft) => {
-    draft.workflow.autoResponsive = enabled
+    draft.workflow.agentBreakpoints = enabled
   })
 }
 

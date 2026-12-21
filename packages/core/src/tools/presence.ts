@@ -3,9 +3,11 @@ import * as v from 'valibot'
 
 import type { AgentAnswer, PlannedSection } from '#core/figma-api'
 
+import { documentSummary } from './document-summary'
 import { readDesignStyle } from './html/design-style'
 import {
   ANTI_SLOP_GUIDE,
+  DESIGN_BRIEF,
   DESIGN_GUIDE,
   STYLE_NAMES,
   STYLE_SYSTEM,
@@ -104,18 +106,35 @@ export const planSections = defineTool({
   }
 })
 
+/** The longer guides, read one at a time. */
+const GUIDE_TOPICS = {
+  process: DESIGN_GUIDE,
+  'anti-slop': ANTI_SLOP_GUIDE,
+  styles: STYLE_SYSTEM
+} as const
+
 export const getDesignGuide = defineTool({
   name: 'get_design_guide',
   description:
-    'Read how to design in Kalka: decide on a direction, set up variables and components, compose screens from them, and review your work, plus the anti-slop catalogue of what makes a design look machine-made and the style system (global rules, colour and type direction, and the index of styles you may pick from with read_style, or not). Call it once before you design a page or screen, and again if the conversation got long.',
+    'Read this first, once, before you design a page or screen: how to work in Kalka in few steps, how to write the HTML, how to decide the look, and what makes a design look machine-made. It also returns the state of the document (page, layers, selection, variables, classes, components, project memory), so no other read is needed before you draw. A topic returns a longer guide instead: "process" for interviews, references and design systems, "anti-slop" for the full catalogue, "styles" for the colour procedure, palettes and typefaces by domain and the index of styles.',
   requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
-  input: v.strictObject({}),
-  execute: () => ({
-    guide: DESIGN_GUIDE,
-    antiSlop: ANTI_SLOP_GUIDE,
-    styles: STYLE_SYSTEM
-  })
+  input: v.strictObject({
+    topic: v.optional(
+      v.pipe(
+        v.picklist(['process', 'anti-slop', 'styles']),
+        v.description('A longer guide, only when the work needs it')
+      )
+    )
+  }),
+  execute: (figma, { topic }) => {
+    if (topic) return { topic, guide: GUIDE_TOPICS[topic] }
+    const selected = figma.currentPage.selection.map((node) => node.id)
+    return {
+      guide: DESIGN_BRIEF,
+      state: documentSummary(figma.graph, figma.currentPageId, selected)
+    }
+  }
 })
 
 /** The style index entry a recorded style names first, as in `Dark Precision + Bento section`. */
@@ -130,7 +149,7 @@ export function styleNamed(recorded: string): StyleName | null {
 export const readStyle = defineTool({
   name: 'read_style',
   description:
-    "Read the full guide of one style from the style index: its grid, type, spacing, colour, surfaces, hero and section patterns, imagery, signature moves, anti-patterns and self-check. Call it once the style is chosen (by you, or by the person when you offered the choice), before building the page. Skip it when no style fits the subject and you build your own direction. Without a name, it returns the style the current page was designed in, as its opening HTML comment recorded it, with that style's guide: call it before changing a page someone designed earlier.",
+    "Read the full guide of one style from the style index: its grid, type, spacing, colour, surfaces, hero and section patterns, imagery, signature moves, anti-patterns and self-check. Call it once a style is chosen (by you, or by the person when you offered the choice), before building the page. Skip it when no style fits the subject and you build your own direction. Without a name, it returns the style the current page was designed in, as its opening HTML comment recorded it, with that style's guide: call it before changing a page someone designed earlier.",
   requiresCanvasKit: false,
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({

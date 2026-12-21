@@ -8,7 +8,7 @@ import { setSnappingPreference } from '@/app/settings/preferences/apply'
 import {
   appPreferences,
   updateAutoPrototype,
-  updateAutoResponsive,
+  updateAgentBreakpoints,
   updateReduceAgentAnimations,
   updateWorkflowFocus
 } from '@/app/settings/preferences/store'
@@ -54,8 +54,8 @@ const workflowFocus = computed({
 })
 
 const autoResponsive = computed({
-  get: () => appPreferences.value.workflow.autoResponsive,
-  set: updateAutoResponsive
+  get: () => appPreferences.value.workflow.agentBreakpoints,
+  set: updateAgentBreakpoints
 })
 
 const autoPrototype = computed({

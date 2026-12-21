@@ -14,13 +14,13 @@ import { ref } from 'vue'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 import type { ACPAgentID, AIProviderID } from '@kalka/core/constants'
-import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
+import { ALL_TOOLS, documentSummary, toolChangesDocument } from '@kalka/core/tools'
 
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { resolveLanguageModelID } from '@/app/ai/chat/model'
 import { reasoningCallSettings, type AIProviderOptions } from '@/app/ai/chat/reasoning'
-import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
+import SYSTEM_PROMPT, { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
 import { chatThinkingLevel } from '@/app/ai/chat/thinking'
 import {
   createAIModelRuntime,
@@ -162,7 +162,13 @@ export async function createACPTransport(
     agentDef,
     cwd: await homeDir(),
     onError,
-    replyHTML: store ? createRunPreview(store).html : undefined
+    replyHTML: store ? createRunPreview(store).html : undefined,
+    documentState: store
+      ? () =>
+          JSON.stringify(
+            documentSummary(store.graph, store.state.currentPageId, [...store.state.selectedIds])
+          )
+      : undefined
   })
 }
 
@@ -464,7 +470,7 @@ export function createChatSessionManager({
           }),
           permissionMode: runtime.role.profile.harnessPermissionMode ?? 'allow-edits'
         },
-        instructions: SYSTEM_PROMPT,
+        instructions: CONNECTED_AGENT_PROMPT,
         mcpServers: await buildPiMCPServers()
       },
       apiKey

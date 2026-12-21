@@ -43,8 +43,8 @@ describe('batch_update', () => {
     expect(executeAtomicTool(editor, figma, batchUpdate, { operations })).toEqual({
       updated: 2,
       results: [
-        { id: rectangle.id, updated: ['name', 'opacity'] },
-        { id: other.id, updated: ['visible', 'corner_radius'] }
+        { id: rectangle.id },
+        { id: other.id }
       ]
     })
     expect([rectangle.name, rectangle.opacity, other.cornerRadius, other.visible]).toEqual([

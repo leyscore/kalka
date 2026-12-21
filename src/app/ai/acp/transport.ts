@@ -15,7 +15,7 @@ import { isValid } from 'js-base64'
 import type { ACPAgentDef } from '@kalka/core/constants'
 
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
-import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
+import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
 import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import { errorSummary } from '@/app/runtime/error'
@@ -236,6 +236,8 @@ export interface ACPChatTransportOptions {
    * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
    */
   replyHTML?: ReplyHTMLPreview
+  /** What the document holds as a session starts, so the agent does not spend turns reading it. */
+  documentState?: () => string
 }
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
@@ -298,9 +300,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private warming: Promise<ACPSession> | null = null
 
   private replyHTML: ReplyHTMLPreview | undefined
+  private documentState: (() => string) | undefined
 
   constructor(options: ACPChatTransportOptions) {
     this.replyHTML = options.replyHTML
+    this.documentState = options.documentState
     this.agentDef = options.agentDef
     this.cwd = options.cwd ?? '.'
     this.onError = options.onError
@@ -335,8 +339,9 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const promptText = this.sentContext
       ? text
       : compact([
-          SYSTEM_PROMPT,
+          CONNECTED_AGENT_PROMPT,
           this.replyHTML ? REPLY_HTML_GUIDE : null,
+          this.documentState ? `# The document now\n\n${this.documentState()}` : null,
           earlierConversation(messages),
           text
         ]).join('\n\n')

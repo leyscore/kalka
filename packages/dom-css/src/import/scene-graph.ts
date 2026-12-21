@@ -17,7 +17,7 @@ import type {
   LayoutBox
 } from '../types'
 import { hasBoxStyle, isTextLikeElement, textContent } from './element-kinds'
-import { applyHTMLElement } from './html-element'
+import { applyHTMLElement, authoredLayerName } from './html-element'
 import { readElementStyle, svgImageFill } from './image'
 import {
   alignsAwayFromStart,
@@ -319,7 +319,7 @@ function createElementLayer(
   if (element.drawnSVG) {
     // An inline SVG keeps its drawing as an image; its shapes are not boxes of their own.
     const svg = createFrameNode(graph, parentId, element, style, placement)
-    svg.name = element.attrs['aria-label'] || 'svg'
+    svg.name = authoredLayerName(element) ?? (element.attrs['aria-label'] || 'svg')
     svg.fills = [svgImageFill(graph, element.drawnSVG)]
     return svg
   }
