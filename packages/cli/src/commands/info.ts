@@ -1,44 +1,19 @@
-import { defineCommand } from 'citty'
-
 import type { InfoResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, fmtHistogram, fmtSummary, kv } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { histogram, kv, summary } from '#cli/format'
+import { heading } from '#cli/output'
 
-export default defineCommand({
-  meta: { description: 'Show document info (pages, node counts, fonts)' },
-  args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const data = await loadRPCData<InfoResult>(args.file, 'info', undefined, args)
-
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
-    }
-
-    console.log('')
-    console.log(bold(`  ${data.pages} pages, ${data.totalNodes} nodes`))
-    console.log('')
-
-    const pageItems = Object.entries(data.pageCounts).map(([label, value]) => ({ label, value }))
-    console.log(fmtHistogram(pageItems, { unit: 'nodes' }))
-
-    console.log('')
-    console.log(fmtSummary(data.types))
-
-    if (data.fonts.length > 0) {
-      console.log('')
-      console.log(kv('Fonts', data.fonts.join(', ')))
-    }
-    console.log('')
+export default documentCommand({
+  description: 'Show document info (pages, node counts, fonts)',
+  rpc: 'info',
+  report: ({ pages, totalNodes, pageCounts, types, fonts }: InfoResult) => {
+    const layersPerPage = Object.entries(pageCounts).map(([label, value]) => ({ label, value }))
+    return [
+      heading(`${pages} pages, ${totalNodes} nodes`),
+      histogram(layersPerPage, { unit: 'nodes' }),
+      summary(types),
+      fonts.length > 0 ? kv('Fonts', fonts.join(', ')) : undefined
+    ]
   }
 })
