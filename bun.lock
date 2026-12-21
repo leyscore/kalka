@@ -223,6 +223,7 @@
         "@iconify/utils": "^3.1.4",
         "@kalka/design-jsx": "workspace:*",
         "@kalka/dom-css": "workspace:*",
+        "@kalka/engine": "workspace:*",
         "@kalka/fig": "workspace:*",
         "@kalka/kiwi": "workspace:*",
         "@kalka/pen": "workspace:*",

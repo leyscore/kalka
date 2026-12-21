@@ -266,15 +266,19 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   const resolveImage = imageSourceResolver(graph.images)
   const classRules = readClassRules(textOf(STYLES_FILE))
   for (const saved of [...project.pages, ...unlistedPages(files, project)]) {
-    const html = textOf(saved.file)
+    // The page's bytes go to the parser as they are, which decodes them as `TextDecoder` does.
+    const html = files.get(saved.file)
     if (html === undefined) throw new Error(`A page is missing: ${saved.file}`)
     const page = addPage(graph, saved)
     readPageLayers(graph, page, html, {
       artboards: new Map((saved.artboards ?? []).map(({ id, x, y }) => [id, { x, y }])),
       resolveImage,
       classRules,
-      residual: (node, attrs) => {
-        return ATTR.props in attrs ? parseResidualAttribute(attrs[ATTR.props], node) : null
+      residual: (node, element) => {
+        if (element.props !== undefined) return decodeResidual(element.props, node)
+        return ATTR.props in element.attrs
+          ? parseResidualAttribute(element.attrs[ATTR.props], node)
+          : null
       }
     })
   }

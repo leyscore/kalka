@@ -98,6 +98,13 @@ pub unsafe extern "C" fn engine_fig_convert(ptr: *const u8, len: usize) -> u32 {
     finish(crate::fig::convert_packed(input(ptr, len)))
 }
 
+/// # Safety
+/// See `input`. The request and answer are laid out as `page::parse_packed` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_page_parse(ptr: *const u8, len: usize) -> u32 {
+    finish(crate::page::parse_packed(input(ptr, len)))
+}
+
 // The graph store: one key table, and the stores of the documents open in this context, by
 // handle. Strings and values come in through the scratch buffer, so the many small calls a
 // graph makes allocate nothing.

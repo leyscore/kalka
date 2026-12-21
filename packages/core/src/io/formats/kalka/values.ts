@@ -104,9 +104,15 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 function sameRecords(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  if (isColor(a) && isColor(b)) return cssColorText(a) === cssColorText(b)
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const key of keys) if (!sameAsWritten(a[key], b[key])) return false
+  if (typeof a.r === 'number' && isColor(a) && isColor(b))
+    return (
+      (a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a) ||
+      cssColorText(a) === cssColorText(b)
+    )
+  // Every key of either, each once: the keys of `a`, then those only `b` has.
+  for (const key of Object.keys(a)) if (!sameAsWritten(a[key], b[key])) return false
+  for (const key of Object.keys(b))
+    if (!Object.hasOwn(a, key) && !sameAsWritten(a[key], b[key])) return false
   return true
 }
 
@@ -125,15 +131,19 @@ export function sameAsWritten(a: unknown, b: unknown): boolean {
 
 /** Maps, sets, and arrays compared entry by entry; undefined when neither value is one. */
 function sameCollections(a: unknown, b: unknown): boolean | undefined {
+  // Arrays first: most layer fields that are not numbers or strings are lists.
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let index = 0; index < a.length; index++)
+      if (!sameAsWritten(a[index], b[index])) return false
+    return true
+  }
   if (a instanceof Map || b instanceof Map) {
     if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false
-    return [...a].every(([key, value]) => b.has(key) && sameAsWritten(value, b.get(key)))
+    for (const [key, value] of a) if (!b.has(key) || !sameAsWritten(value, b.get(key))) return false
+    return true
   }
   if (a instanceof Set || b instanceof Set)
     return a instanceof Set && b instanceof Set && sameAsWritten([...a], [...b])
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
-    return a.every((value, index) => sameAsWritten(value, b[index]))
-  }
   return undefined
 }

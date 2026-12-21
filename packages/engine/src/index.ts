@@ -153,6 +153,38 @@ export function convertFigRecords(
   return parsed
 }
 
+/** What tells a layer's element from markup a Kalka page keeps as written. */
+export interface KalkaPageNames {
+  /** The attribute naming a layer's type, such as `data-kalka-type`. */
+  type: string
+  /** The attribute holding a layer's id. */
+  id: string
+  /** The attribute of a `<template>` that holds a layer's children. */
+  childrenOf: string
+  /** The attribute holding a layer's saved fields as JSON, handed over parsed. */
+  props: string
+  /** Every type a layer can have, in capitals. */
+  layerTypes: readonly string[]
+}
+
+/**
+ * A Kalka page's HTML parsed as a browser parses it, as the JSON value the engine answers with:
+ * `{ head, body }`, each element with its attributes, its `style` read into declarations, its
+ * children, its comments apart and, where the page keeps it as written, its markup.
+ * `parseKalkaPage` in `@kalka/core` describes the shape and checks it. Undefined without the
+ * engine.
+ */
+export function parseKalkaPage(html: Uint8Array, names: KalkaPageNames): unknown {
+  const list = [names.type, names.id, names.childrenOf, names.props, ...names.layerTypes]
+  if (list.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
+  const answer = run('engine_page_parse', [
+    ...lengthPrefixed(new TextEncoder().encode(list.join('\0'))),
+    html
+  ])
+  if (!answer) return undefined
+  return JSON.parse(new TextDecoder().decode(answer))
+}
+
 function isFieldRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

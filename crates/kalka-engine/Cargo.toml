@@ -10,6 +10,7 @@ description = "Kalka's document engine: the computing work that Chromium does no
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+html5ever = { version = "0.40", default-features = false }
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 rstar = { version = "0.14.0", default-features = false }
 sha1_smol = "1"

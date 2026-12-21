@@ -220,6 +220,13 @@ impl Json {
         }
     }
 
+    /// Writes text that is already valid JSON, such as a value checked with `json_parse::parse`.
+    pub fn raw(&mut self, json: &str) -> &mut Self {
+        self.separate();
+        self.out.push_str(json);
+        self
+    }
+
     pub fn string(&mut self, value: &str) -> &mut Self {
         if self.push_value(|out| crate::graph::value::write_string(out, value)) {
             return self;
@@ -360,28 +367,29 @@ fn write_number(out: &mut String, value: f64) {
 
 fn write_string(out: &mut String, value: &str) {
     out.push('"');
-    // Names and most saved strings need no escape: copied whole.
-    if !value
-        .bytes()
-        .any(|byte| byte < 0x20 || byte == b'"' || byte == b'\\')
-    {
-        out.push_str(value);
-        out.push('"');
-        return;
-    }
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            ch if (ch as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", ch as u32);
-            }
-            ch => out.push(ch),
+    // Text between escapes is copied whole: names and most saved strings need none.
+    let bytes = value.as_bytes();
+    let mut start = 0;
+    for (index, &byte) in bytes.iter().enumerate() {
+        let escape = match byte {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            0..=0x1f => "",
+            _ => continue,
+        };
+        // Every escaped byte is ASCII, so `start..index` always falls on character boundaries.
+        out.push_str(&value[start..index]);
+        if escape.is_empty() {
+            let _ = write!(out, "\\u{:04x}", byte);
+        } else {
+            out.push_str(escape);
         }
+        start = index + 1;
     }
+    out.push_str(&value[start..]);
     out.push('"');
 }
 

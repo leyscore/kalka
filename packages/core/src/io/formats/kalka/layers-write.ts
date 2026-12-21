@@ -24,7 +24,7 @@ import { vectorElement } from '#core/io/formats/html/vectors'
 import { imageFilePath, imageSourceResolver, imagesByContent, pageRelativePath } from './assets'
 import { ATTR, STYLES_FILE, TOKENS_CSS_FILE } from './constants'
 import { impliedLayerType, readPageLayerSteps } from './layers-read'
-import { layerResidual, type Residual } from './residual'
+import { layerResidual } from './residual'
 import { encodeValue } from './values'
 
 /** What every page of one save shares. */
@@ -91,7 +91,7 @@ function layerAttributes(node: SceneNode, element: DesignElement): Record<string
 }
 
 class PageProjector {
-  /** Each layer's element, to add its props once they are known. */
+  /** Each layer's element, for the props of a layer printed inside another element's markup. */
   readonly elements = new Map<string, DesignElement>()
   /** The markup each element writes back among its children, as the layer kept it. */
   readonly kept = new Map<DesignElement, readonly KeptHTML[]>()
@@ -173,6 +173,18 @@ const VOID_ELEMENTS = new Set(['img', 'br', 'hr', 'input'])
 /** The markup an element writes back among its children, by the layer it follows. */
 type KeptMarkup = ReadonlyMap<DesignElement, readonly KeptHTML[]>
 
+/** Where a layer's opening tag ends in a printed page: its line, and the index of its `>`. */
+interface TagEnd {
+  line: number
+  at: number
+}
+
+/** What printing a page shares: the kept markup, and where each layer's opening tag ends. */
+interface Printing {
+  kept: KeptMarkup
+  tagEnds: Map<string, TagEnd>
+}
+
 /** Whether an element's children are layers, each printed on its own line. */
 function holdsLayers(element: DesignElement, kept: KeptMarkup): boolean {
   if (kept.has(element)) return true
@@ -192,7 +204,7 @@ function printChildren(
   kept: readonly KeptHTML[],
   depth: number,
   lines: string[],
-  markup: KeptMarkup
+  printing: Printing
 ): void {
   const indent = '  '.repeat(depth)
   const layerOf = (child: DesignNode) =>
@@ -203,7 +215,7 @@ function printChildren(
   }
   keptAfter(null)
   for (const child of children) {
-    printNode(child, depth, lines, markup)
+    printNode(child, depth, lines, printing)
     const id = layerOf(child)
     if (id) keptAfter(id)
   }
@@ -211,10 +223,15 @@ function printChildren(
     if (piece.after !== null && !ids.has(piece.after)) lines.push(`${indent}${piece.html}`)
 }
 
-function printNode(node: DesignNode, depth: number, lines: string[], kept: KeptMarkup): void {
+function printNode(node: DesignNode, depth: number, lines: string[], printing: Printing): void {
   if (node.type === 'text') return
+  const { kept } = printing
   const indent = '  '.repeat(depth)
   const open = openTag(node)
+  // A layer printed here starts its line; one inside markup printed on one line is not recorded.
+  const layer = node.sourceSceneNode
+  if (layer)
+    printing.tagEnds.set(layer.id, { line: lines.length, at: indent.length + open.length - 1 })
   if (VOID_ELEMENTS.has(node.tagName)) {
     lines.push(`${indent}${open}`)
     return
@@ -226,27 +243,21 @@ function printNode(node: DesignNode, depth: number, lines: string[], kept: KeptM
     return
   }
   lines.push(`${indent}${open}`)
-  printChildren(node.children, kept.get(node) ?? [], depth + 1, lines, kept)
+  printChildren(node.children, kept.get(node) ?? [], depth + 1, lines, printing)
   lines.push(`${indent}</${node.tagName}>`)
 }
 
-function printPage(
-  page: SceneNode,
-  layers: readonly DesignNode[],
-  kept: KeptMarkup,
-  fonts = false
-): string {
-  // A page opened as it is, in a browser, draws its text with the document's own fonts.
-  const fontLink = fonts
-    ? [`  <link rel="stylesheet" href="${pageRelativePath(PROJECT_FONTS_STYLESHEET)}">`]
-    : []
+/** The lines of `<head>` that come before the page's own links. */
+const HEAD_START = 5
+
+/** A page's lines, the last one empty so they end with a line break once joined. */
+function printPage(page: SceneNode, layers: readonly DesignNode[], printing: Printing): string[] {
   const lines = [
     '<!doctype html>',
     '<html>',
     '<head>',
     '  <meta charset="utf-8">',
     `  <title>${escapeText(page.name)}</title>`,
-    ...fontLink,
     `  <link rel="stylesheet" href="${pageRelativePath(TOKENS_CSS_FILE)}">`,
     `  <link rel="stylesheet" href="${pageRelativePath(STYLES_FILE)}">`,
     ...page.keptHTML.filter((piece) => piece.inHead).map((piece) => `  ${piece.html}`),
@@ -254,9 +265,38 @@ function printPage(
     `<body${attribute(ATTR.page, page.id)}>`
   ]
   const body = page.keptHTML.filter((piece) => !piece.inHead)
-  printChildren(layers, body, 1, lines, kept)
+  printChildren(layers, body, 1, lines, printing)
   lines.push('</body>', '</html>', '')
-  return lines.join('\n')
+  return lines
+}
+
+/**
+ * Each layer's props put in the printed lines as its last attribute, where printing the element
+ * with the attribute added would place it; false, changing nothing, when a layer with props was
+ * printed inside other markup and has no opening tag of its own to patch.
+ */
+function addProps(
+  lines: string[],
+  tagEnds: ReadonlyMap<string, TagEnd>,
+  props: ReadonlyMap<string, string>
+): boolean {
+  for (const id of props.keys()) if (!tagEnds.has(id)) return false
+  for (const [id, json] of props) {
+    const end = tagEnds.get(id) as TagEnd
+    const line = lines[end.line]
+    lines[end.line] = `${line.slice(0, end.at)}${attribute(ATTR.props, json)}${line.slice(end.at)}`
+  }
+  return true
+}
+
+/** The page's lines with the document's fonts linked, so a browser opening the page draws them. */
+function withFonts(lines: string[]): string[] {
+  lines.splice(
+    HEAD_START,
+    0,
+    `  <link rel="stylesheet" href="${pageRelativePath(PROJECT_FONTS_STYLESHEET)}">`
+  )
+  return lines
 }
 
 function descendantCount(graph: SceneGraph, node: SceneNode): number {
@@ -307,8 +347,10 @@ export function* writePageSteps(
   const scratchPage = scratch.createNodeWithId(page.id, 'CANVAS', scratch.rootId, {
     name: page.name
   })
-  const residuals = new Map<string, Residual>()
-  yield* readPageLayerSteps(scratch, scratchPage, printPage(page, layers, projector.kept), {
+  const printing: Printing = { kept: projector.kept, tagEnds: new Map() }
+  const lines = printPage(page, layers, printing)
+  const props = new Map<string, string>()
+  yield* readPageLayerSteps(scratch, scratchPage, lines.join('\n'), {
     artboards,
     classRules: context.classRules,
     resolveImage: imageSourceResolver(graph.images),
@@ -316,7 +358,7 @@ export function* writePageSteps(
       const original = graph.getNode(read.id)
       if (!original) throw new Error(`A page wrote a layer it does not have: ${read.id}`)
       const residual = layerResidual(original, read)
-      if (residual) residuals.set(read.id, residual)
+      if (residual) props.set(read.id, JSON.stringify(encodeValue(residual)))
       return residual
     }
   })
@@ -324,10 +366,13 @@ export function* writePageSteps(
   const expected = descendantCount(graph, page)
   if (written !== expected)
     throw new Error(`Page "${page.name}" kept ${written} of its ${expected} layers`)
-
-  for (const [id, residual] of residuals) {
-    const element = projector.elements.get(id)
-    if (element) element.attrs[ATTR.props] = JSON.stringify(encodeValue(residual))
+  let saved = lines
+  if (!addProps(lines, printing.tagEnds, props)) {
+    for (const [id, json] of props) {
+      const element = projector.elements.get(id)
+      if (element) element.attrs[ATTR.props] = json
+    }
+    saved = printPage(page, layers, { kept: projector.kept, tagEnds: new Map() })
   }
-  return printPage(page, layers, projector.kept, graph.fonts.size > 0)
+  return (graph.fonts.size > 0 ? withFonts(saved) : saved).join('\n')
 }

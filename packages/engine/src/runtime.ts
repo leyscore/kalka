@@ -14,6 +14,7 @@ export interface EngineExports {
   engine_sha1(ptr: number, len: number): number
   engine_kiwi_compact(ptr: number, len: number): number
   engine_fig_convert(ptr: number, len: number): number
+  engine_page_parse(ptr: number, len: number): number
   engine_scratch(len: number): number
   engine_graph_key(len: number): number
   engine_graph_key_count(): number
@@ -59,6 +60,7 @@ type Operation =
   | 'engine_sha1'
   | 'engine_kiwi_compact'
   | 'engine_fig_convert'
+  | 'engine_page_parse'
   | 'engine_graph_load_fig'
 
 let instance: EngineExports | null | undefined
