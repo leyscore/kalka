@@ -3,20 +3,21 @@ import { compact } from 'es-toolkit'
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import { toolDisplayName, toolSummary, type ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 import { plannedSections, toolSteps, type ToolPhase } from '@/app/ai/chat/tool-calls/phase'
-import { toolCallState, type ToolDisplayState } from '@/components/chat/tool/state'
+import { toolCallState, type ToolDisplayState } from '@/app/ai/chat/tool-calls/state'
 import ToolCallCard from '@/components/chat/tool/ToolCallCard.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { slotClasses } from '@/components/ui/styles'
 import { chatToolTheme } from '@/theme/chat/tool'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
 /** `undone`: the calls whose edit the user undid. */
 const { parts, undone } = defineProps<{ parts: ToolCallPart[]; undone?: ReadonlySet<string> }>()
-const { ai } = useI18n()
-const ui = chatToolTheme()
+const t = useAIMessages()
+const classes = slotClasses(chatToolTheme())
 
 /** A bar's height for a section's: a hero reads taller than a footer, within a small strip. */
 const BAR = { min: 8, max: 24, perPixel: 1 / 34 }
@@ -32,12 +33,12 @@ const sections = computed(() =>
 )
 
 const phaseNames = computed<Record<ToolPhase, string>>(() => ({
-  ask: ai.value.stepAsk,
-  references: ai.value.stepReferences,
-  style: ai.value.stepStyle,
-  check: ai.value.stepCheck,
-  read: ai.value.stepRead,
-  build: ai.value.stepBuild
+  ask: t.value.stepAsk,
+  references: t.value.stepReferences,
+  style: t.value.stepStyle,
+  check: t.value.stepCheck,
+  read: t.value.stepRead,
+  build: t.value.stepBuild
 }))
 
 /**
@@ -54,7 +55,7 @@ const steps = computed(() => {
     let state: ToolDisplayState = 'done'
     if (latest && toolCallState(latest) === 'pending') state = 'pending'
     else if (failed === step.parts.length) state = 'error'
-    const count = ai.value.toolActions({ count: step.parts.length })
+    const count = t.value.toolActions({ count: step.parts.length })
     let summary = count
     if (latest && (state === 'pending' || step.parts.length === 1)) {
       summary = compact([toolDisplayName(latest), toolSummary(latest)]).join(' ')
@@ -65,7 +66,7 @@ const steps = computed(() => {
       state,
       summary,
       // One failed call among several is still worth a glance; a step that failed whole says so with its star.
-      failed: failed && state === 'done' ? ai.value.toolStepsFailed({ count: failed }) : '',
+      failed: failed && state === 'done' ? t.value.toolStepsFailed({ count: failed }) : '',
       parts: step.parts,
       // What the page will be made of sits under the step that builds it now.
       sections: index === lastBuild ? sections.value : null,
@@ -76,66 +77,66 @@ const steps = computed(() => {
   })
 })
 const stateLabels = computed<Record<ToolDisplayState, string>>(() => ({
-  pending: ai.value.toolRunning,
-  done: ai.value.toolFinished,
-  error: ai.value.toolError
+  pending: t.value.toolRunning,
+  done: t.value.toolFinished,
+  error: t.value.toolError
 }))
 </script>
 
 <template>
-  <div :class="ui.steps()" data-slot="chat-tool-group">
+  <div :class="classes.steps" data-slot="chat-tool-group">
     <CollapsibleRoot
       v-for="step in steps"
       :key="step.key"
-      :class="ui.step()"
+      :class="classes.step"
       :data-step="step.state"
       :data-undone="step.undone"
       data-slot="chat-tool-step"
     >
-      <span :class="ui.stepRail()">
-        <span aria-hidden="true" :class="ui.stepLine()" />
-        <span v-if="step.state === 'pending'" aria-hidden="true" :class="ui.stepGlow()" />
+      <span :class="classes.stepRail">
+        <span aria-hidden="true" :class="classes.stepLine" />
+        <span v-if="step.state === 'pending'" aria-hidden="true" :class="classes.stepGlow" />
         <span
-          :class="ui.stepStar()"
+          :class="classes.stepStar"
           :data-state="step.state"
           :aria-label="stateLabels[step.state]"
           role="img"
         />
       </span>
-      <div :class="ui.stepBody()">
-        <CollapsibleTrigger :class="ui.stepTrigger()">
-          <span :class="ui.stepName()">{{ step.name }}</span>
-          <span :class="ui.stepSummary()">{{ step.summary }}</span>
-          <span v-if="step.failed" :class="ui.stepFailed()">{{ step.failed }}</span>
-          <span v-if="step.someUndone" :class="ui.undone()" data-slot="chat-tool-undone">
-            <icon-hugeicons-undo-02 :class="ui.undoneIcon()" aria-hidden="true" />
-            {{ ai.toolUndone }}
+      <div :class="classes.stepBody">
+        <CollapsibleTrigger :class="classes.stepTrigger">
+          <span :class="classes.stepName">{{ step.name }}</span>
+          <span :class="classes.stepSummary">{{ step.summary }}</span>
+          <span v-if="step.failed" :class="classes.stepFailed">{{ step.failed }}</span>
+          <span v-if="step.someUndone" :class="classes.undone" data-slot="chat-tool-undone">
+            <icon-hugeicons-undo-02 :class="classes.undoneIcon" aria-hidden="true" />
+            {{ t.toolUndone }}
           </span>
         </CollapsibleTrigger>
         <ul
           v-if="step.sections"
-          :class="ui.stepSections()"
-          :aria-label="ai.stepSections"
+          :class="classes.stepSections"
+          :aria-label="t.stepSections"
           data-slot="chat-tool-sections"
         >
           <li v-for="section in step.sections" :key="section.key">
             <Tip :label="section.name">
               <span
-                :class="ui.stepSection()"
+                :class="classes.stepSection"
                 :data-state="section.state"
                 :style="{ height: section.height }"
                 role="img"
                 :aria-label="
                   section.state === 'done'
-                    ? ai.stepSectionBuilt({ name: section.name })
-                    : ai.stepSectionPlanned({ name: section.name })
+                    ? t.stepSectionBuilt({ name: section.name })
+                    : t.stepSectionPlanned({ name: section.name })
                 "
               />
             </Tip>
           </li>
         </ul>
         <CollapsibleContent :class="collapsibleContentMotion">
-          <div :class="ui.groupItems()">
+          <div :class="classes.calls">
             <ToolCallCard
               v-for="part in step.parts"
               :key="part.toolCallId"

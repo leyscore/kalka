@@ -7,7 +7,7 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 
-import { acpPermissionOptionTestId, useI18n, vTestId } from '@kalka/vue'
+import { acpPermissionOptionTestId, useAIMessages, vTestId } from '@kalka/vue'
 
 import {
   currentPermission,
@@ -15,83 +15,65 @@ import {
   respondToPermission
 } from '@/app/ai/acp/permission'
 import { AppAlertDialogRoot } from '@/components/ui/dialog'
+import { slotClasses } from '@/components/ui/styles'
+import { chatPermissionTheme } from '@/theme/chat/permission'
 
-const open = computed(() => currentPermission.value !== null)
-const { ai } = useI18n()
-interface ToolCallInfo {
-  title?: string
-  rawInput?: unknown
-}
+/** An agent asks before it runs a tool, with the answers it accepts. Leaving it says no. */
+const t = useAIMessages()
+const classes = slotClasses(chatPermissionTheme())
 
-const toolCall = computed(
-  (): ToolCallInfo => (currentPermission.value?.request.toolCall as ToolCallInfo) ?? {}
-)
-
-const toolName = computed(() => toolCall.value.title ?? ai.value.unknownTool)
-
-const toolInput = computed(() => {
-  const raw = toolCall.value.rawInput
-  if (!raw) return null
+const request = computed(() => currentPermission.value?.request)
+const tool = computed(() => request.value?.toolCall.title ?? t.value.unknownTool)
+const answers = computed(() => {
+  const offered = request.value?.options ?? []
+  return {
+    allow: offered.filter(({ kind }) => kind.startsWith('allow')),
+    reject: offered.filter(({ kind }) => kind.startsWith('reject'))
+  }
+})
+/** What the tool would run with; an input that cannot be written as JSON shows as text. */
+const input = computed(() => {
+  const raw = request.value?.toolCall.rawInput
+  if (!raw) return ''
   try {
     return JSON.stringify(raw, null, 2)
   } catch {
     return String(raw)
   }
 })
-
-const allowOptions = computed(
-  () => currentPermission.value?.request.options.filter((o) => o.kind.startsWith('allow')) ?? []
-)
-
-const rejectOptions = computed(
-  () => currentPermission.value?.request.options.filter((o) => o.kind.startsWith('reject')) ?? []
-)
-
-function handleDismiss() {
-  rejectCurrentPermission()
-}
 </script>
 
 <template>
   <AppAlertDialogRoot
-    :open="open"
-    :ui="{ overlay: 'z-50', content: 'w-80 rounded-lg p-4 shadow-xl' }"
     data-test-id="acp-permission-dialog"
-    @overlay-click="handleDismiss"
-    @escape-key-down="handleDismiss"
+    :open="request !== undefined"
+    :ui="{ overlay: classes.overlay, content: classes.content }"
+    @escape-key-down="rejectCurrentPermission()"
+    @overlay-click="rejectCurrentPermission()"
   >
-    <AlertDialogTitle class="text-sm font-semibold text-surface">
-      {{ ai.permissionRequestTitle }}
-    </AlertDialogTitle>
-
-    <AlertDialogDescription class="mt-2 text-xs text-muted">
-      {{ ai.permissionRequest({ tool: toolName }) }}
+    <AlertDialogTitle :class="classes.title">{{ t.permissionRequestTitle }}</AlertDialogTitle>
+    <AlertDialogDescription :class="classes.description">
+      {{ t.permissionRequest({ tool }) }}
     </AlertDialogDescription>
-
-    <pre
-      v-if="toolInput"
-      class="mt-2 max-h-32 overflow-auto rounded bg-input p-2 text-[10px] text-muted"
-      >{{ toolInput }}</pre>
-
-    <div class="mt-4 flex flex-col gap-2">
+    <pre v-if="input" :class="classes.input">{{ input }}</pre>
+    <div :class="classes.answers">
       <AlertDialogAction
-        v-for="opt in allowOptions"
-        :key="opt.optionId"
-        v-test-id="acpPermissionOptionTestId(opt.kind)"
-        class="w-full rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90"
-        @click="respondToPermission(opt.optionId)"
+        v-for="{ kind, name, optionId } in answers.allow"
+        :key="optionId"
+        v-test-id="acpPermissionOptionTestId(kind)"
+        :class="classes.allow"
+        @click="respondToPermission(optionId)"
       >
-        {{ opt.name }}
+        {{ name }}
       </AlertDialogAction>
-
       <AlertDialogCancel
-        v-for="opt in rejectOptions"
-        :key="opt.optionId"
-        v-test-id="acpPermissionOptionTestId(opt.kind)"
-        class="w-full rounded-md bg-panel-field px-3 py-1.5 text-xs text-subtle hover:bg-panel-field-hover hover:text-surface"
-        @click="respondToPermission(opt.optionId)"
+        v-for="{ kind, name, optionId } in answers.reject"
+        :key="optionId"
+        v-test-id="acpPermissionOptionTestId(kind)"
+        :class="classes.reject"
+        @click="respondToPermission(optionId)"
       >
-        {{ opt.name }}
+        {{ name }}
       </AlertDialogCancel>
     </div>
   </AppAlertDialogRoot>
