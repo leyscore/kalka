@@ -58,7 +58,10 @@ function readImage(
   const source = element.attrs.src
   if ('data-photo' in element.attrs) {
     const photo = element.attrs['data-photo']
-    node.pluginData.push({ pluginId: DOM_CSS_PLUGIN_ID, key: PHOTO_DESCRIPTION_KEY, value: photo })
+    node.pluginData = [
+      ...node.pluginData,
+      { pluginId: DOM_CSS_PLUGIN_ID, key: PHOTO_DESCRIPTION_KEY, value: photo }
+    ]
     // No picture yet, or the placeholder an earlier export wrote: draw it again at today's size.
     if (!source || source.startsWith('data:image/svg+xml')) {
       readPhotoPlaceholder(graph, node, style, element, photo)
@@ -73,11 +76,10 @@ function readImage(
   const bytes = bytesFromDataURL(source)
   if (!bytes) {
     if (source)
-      node.pluginData.push({
-        pluginId: DOM_CSS_PLUGIN_ID,
-        key: IMAGE_SOURCE_URL_KEY,
-        value: source
-      })
+      node.pluginData = [
+        ...node.pluginData,
+        { pluginId: DOM_CSS_PLUGIN_ID, key: IMAGE_SOURCE_URL_KEY, value: source }
+      ]
     return
   }
   const imageHash = computeImageHash(bytes)

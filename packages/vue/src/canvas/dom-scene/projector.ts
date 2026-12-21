@@ -831,20 +831,20 @@ export class DomSceneProjector {
 
   /** Runs `read` with the layers' previewed fields in place, then puts their own back. */
   private withLivePatches<T>(read: () => T): T {
-    const restore: [SceneNode, Partial<SceneNode>][] = []
+    const restore: [string, Partial<SceneNode>][] = []
     for (const [id, patch] of this.options.livePatches?.() ?? []) {
       const node = this.graph.getNode(id)
       if (!node) continue
       restore.push([
-        node,
+        id,
         Object.fromEntries(Object.keys(patch).map((key) => [key, node[key as keyof SceneNode]]))
       ])
-      Object.assign(node, patch)
+      this.graph.setNodeFieldsRaw(id, patch)
     }
     try {
       return read()
     } finally {
-      for (const [node, stored] of restore.reverse()) Object.assign(node, stored)
+      for (const [id, stored] of restore.reverse()) this.graph.setNodeFieldsRaw(id, stored)
     }
   }
 

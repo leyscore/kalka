@@ -640,7 +640,10 @@ function materializePass(
       if (graph.getNode(id)?.parentId === parentId) ordered.push(id)
     }
     const parent = graph.getNode(parentId)
-    if (parent) parent.childIds = mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+    if (parent)
+      graph.setNodeFieldsRaw(parentId, {
+        childIds: mergeSavedOrder(graph, parent.childIds, ordered, existingNodeIds)
+      })
   }
   for (const page of pages) populateInstances(page)
   for (const instanceId of resync) graph.syncInstance(instanceId)

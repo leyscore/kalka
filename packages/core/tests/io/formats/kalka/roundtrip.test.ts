@@ -66,7 +66,7 @@ describe('Kalka folder', () => {
       sharedStyleType: 'TEXT',
       internalOnly: true
     })
-    style.source.id = 'style:heading'
+    graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: 'style:heading' } })
     const title = graph.createNode('TEXT', page, {
       name: 'Title',
       text: 'Title',
