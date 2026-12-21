@@ -1,86 +1,71 @@
-import type { Fill, SceneGraph, SceneNode, Stroke } from '@kalka/scene-graph'
+import type { Fill, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import {
-  resolveNodeFillColor,
-  resolveNodeStrokeColor,
-  resolveRGBAForPreview,
-  type RenderColorSpace,
-  type ResolvedRenderColor,
-  normalizeColor,
   getFillOkHCL,
-  getStrokeOkHCL
+  getStrokeOkHCL,
+  normalizeColor,
+  resolveOkHCLForPreview,
+  resolveRGBAForPreview,
+  type RenderColorSpace
 } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-function resolvedVariableColor(
-  color: Color,
-  graph: SceneGraph,
-  presentation: RenderColorSpace
-): ResolvedRenderColor {
-  return {
-    ...resolveRGBAForPreview(color, {
-      documentColorSpace: graph.documentColorSpace,
-      colorSpace: presentation
-    }),
-    cssColor: ''
-  }
-}
+type PaintList = 'fills' | 'strokes'
 
-export function resolveFillColorInfo(
-  fill: Fill,
-  fillIndex: number,
+/** A paint's color before conversion: bound to a variable, or given in OkHCL. */
+function intendedColor(
+  list: PaintList,
+  index: number,
   node: SceneNode,
   graph: SceneGraph,
-  presentation: RenderColorSpace
-): ResolvedRenderColor {
-  const varId = node.boundVariables[`fills/${fillIndex}/color`]
-  if (varId) {
-    const resolved = graph.resolveColorVariableForNode(node.id, varId)
-    if (resolved) return resolvedVariableColor(resolved, graph, presentation)
-  }
-  return resolveNodeFillColor(fill, fillIndex, node, {
-    documentColorSpace: graph.documentColorSpace,
-    colorSpace: presentation
-  })
+  colorSpace: RenderColorSpace
+): Color | null {
+  const spaces = { documentColorSpace: graph.documentColorSpace, colorSpace }
+  const variable = node.boundVariables[`${list}/${index}/color`]
+  const bound = variable ? graph.resolveColorVariableForNode(node.id, variable) : undefined
+  if (bound) return resolveRGBAForPreview(bound, spaces).color
+  const okhcl = (list === 'fills' ? getFillOkHCL : getStrokeOkHCL)(node, index)
+  return okhcl ? resolveOkHCLForPreview(okhcl.color, spaces).color : null
+}
+
+/**
+ * The color a solid paint draws in: its variable's, its OkHCL color, or its own. One bound to a
+ * variable that no longer resolves is converted between color spaces; a plain one is left alone.
+ */
+export function resolvePaintColor(
+  list: PaintList,
+  color: Color,
+  index: number,
+  node: SceneNode,
+  graph: SceneGraph,
+  colorSpace: RenderColorSpace = 'srgb'
+): Color {
+  const intended = intendedColor(list, index, node, graph, colorSpace)
+  if (intended) return intended
+  if (!node.boundVariables[`${list}/${index}/color`]) return normalizeColor(color)
+  return resolveStopColor(list, color, index, node, graph, colorSpace)
+}
+
+/** A gradient stop's color, converted to `colorSpace` even when nothing overrides it. */
+export function resolveStopColor(
+  list: PaintList,
+  color: Color,
+  index: number,
+  node: SceneNode,
+  graph: SceneGraph,
+  colorSpace: RenderColorSpace = 'srgb'
+): Color {
+  return (
+    intendedColor(list, index, node, graph, colorSpace) ??
+    resolveRGBAForPreview(color, { documentColorSpace: graph.documentColorSpace, colorSpace }).color
+  )
 }
 
 export function resolveFillColor(
-  fill: Fill,
-  fillIndex: number,
+  fill: Pick<Fill, 'color'>,
+  index: number,
   node: SceneNode,
   graph: SceneGraph,
-  presentation: RenderColorSpace
+  colorSpace: RenderColorSpace
 ): Color {
-  const varId = node.boundVariables[`fills/${fillIndex}/color`]
-  if (!varId && !getFillOkHCL(node, fillIndex)) return normalizeColor(fill.color)
-  return resolveFillColorInfo(fill, fillIndex, node, graph, presentation).color
-}
-
-export function resolveStrokeColorInfo(
-  stroke: Stroke,
-  strokeIndex: number,
-  node: SceneNode,
-  graph: SceneGraph,
-  presentation: RenderColorSpace
-): ResolvedRenderColor {
-  const varId = node.boundVariables[`strokes/${strokeIndex}/color`]
-  if (varId) {
-    const resolved = graph.resolveColorVariableForNode(node.id, varId)
-    if (resolved) return resolvedVariableColor(resolved, graph, presentation)
-  }
-  return resolveNodeStrokeColor(stroke, strokeIndex, node, {
-    documentColorSpace: graph.documentColorSpace,
-    colorSpace: presentation
-  })
-}
-
-export function resolveStrokeColor(
-  stroke: Stroke,
-  strokeIndex: number,
-  node: SceneNode,
-  graph: SceneGraph,
-  presentation: RenderColorSpace
-): Color {
-  const varId = node.boundVariables[`strokes/${strokeIndex}/color`]
-  if (!varId && !getStrokeOkHCL(node, strokeIndex)) return normalizeColor(stroke.color)
-  return resolveStrokeColorInfo(stroke, strokeIndex, node, graph, presentation).color
+  return resolvePaintColor('fills', fill.color, index, node, graph, colorSpace)
 }

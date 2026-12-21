@@ -12,8 +12,8 @@ import {
   makeStrokeOutlinePath,
   nodeHasVisibleStroke
 } from './boolean'
+import { strokeOutlinePath } from './paint/strokes'
 import type { SkiaRenderer } from './renderer'
-import { strokeOutlinePath } from './stroke-outline'
 
 /** Areas smaller than this, in square pixels of their bounds, are slivers left by the ops. */
 const MIN_FACE_AREA = 0.5

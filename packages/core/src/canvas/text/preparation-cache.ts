@@ -4,65 +4,71 @@ import type { SceneNode } from '@kalka/scene-graph'
 import type { Size } from '@kalka/scene-graph/primitives'
 
 import { ResourceCache } from '#core/cache/resource'
-import type { missingGlyphOccurrences } from '#core/text/resolver'
+import type { MissingGlyphOccurrence } from '#core/text/resolver'
 
-// Bound both the number of native paragraphs and the text retained by them.
-// Source UTF-16 units are a workload bound, not an estimate of native bytes.
-const MAX_PREPARED_PARAGRAPHS = 1024
-const MAX_PREPARED_TEXT_UNITS = 262_144
-// Layout measures a text at a few widths; more than this means the widths are not repeating.
-const MAX_MEASURED_WIDTHS = 16
+import { PARAGRAPH_INPUT_KEYS, shapingInputs, type ParagraphInput } from './paragraph-inputs'
 
-import { PARAGRAPH_INPUT_KEYS, shapingInputs } from './paragraph-inputs'
-
-type PreparationInput = SceneNode[(typeof PARAGRAPH_INPUT_KEYS)[number]]
+const MAX_PARAGRAPHS = 1024
+/** The text all kept paragraphs hold together, in UTF-16 units: a bound on work, not on bytes. */
+const MAX_TEXT_UNITS = 256 * 1024
+/** Layout measures a text at a few widths; past this many they are not coming back. */
+const MAX_SIZES = 16
 
 export interface PreparedText {
   paragraph: Paragraph
-  missingGlyphs?: ReturnType<typeof missingGlyphOccurrences>
+  missingGlyphs?: MissingGlyphOccurrence[]
 }
 
-/** What shaping a node's text showed, valid while its `shapingInputs` stay the same. */
-interface Shaping {
-  inputs: PreparationInput[]
+interface KeptText extends PreparedText {
+  nodeId: string
+  /** What the paragraph was built from, which has to be the same for it to be used again. */
+  inputs: ParagraphInput[]
+  units: number
+}
+
+/** What shaping a layer's text showed. It holds no native memory, so it outlives paragraphs. */
+interface ShapingFacts {
+  inputs: ParagraphInput[]
+  /** Every character has a glyph. */
   covered: boolean
   sizes: Map<number, Size>
 }
 
-interface Entry extends PreparedText {
-  nodeId: string
-  inputs: PreparationInput[]
-  units: number
+function sameInputs(before: ParagraphInput[], now: ParagraphInput[]): boolean {
+  return before.length === now.length && before.every((input, index) => input === now[index])
 }
 
+/**
+ * Laid out text kept between draws, with what shaping it showed. Everything is dropped once the
+ * loaded fonts change: `generation` counts those changes, and a new provider starts them over.
+ */
 export class TextPreparationCache {
-  private readonly entries: ResourceCache<string, Entry>
-  private readonly nodeKeys = new Map<string, Set<string>>()
-  // Coverage and measured sizes contain no native resources. Keep them independently of
-  // paragraph LRU eviction, weakly owned by the source node.
-  private shaping = new WeakMap<SceneNode, Shaping>()
-  private readonly invalidatedShaping = new Set<string>()
-  private generation = -1
-  private provider: TypefaceFontProvider | null = null
+  private readonly paragraphs: ResourceCache<string, KeptText>
+  /** The paragraphs of each layer: one per color it is drawn in, and one to look for glyphs. */
+  private readonly keysByNode = new Map<string, Set<string>>()
+  private facts = new WeakMap<SceneNode, ShapingFacts>()
+  /** Layers whose facts are void. Edits name a layer by ID, and facts are kept by the layer. */
+  private readonly voided = new Set<string>()
+  private fonts: { generation: number; provider: TypefaceFontProvider } | null = null
 
   constructor(
-    private readonly maxEntries = MAX_PREPARED_PARAGRAPHS,
-    private readonly maxTextUnits = MAX_PREPARED_TEXT_UNITS
+    private readonly maxParagraphs = MAX_PARAGRAPHS,
+    private readonly maxTextUnits = MAX_TEXT_UNITS
   ) {
-    this.entries = new ResourceCache({
-      maxEntries,
+    this.paragraphs = new ResourceCache({
+      maxEntries: maxParagraphs,
       maxWeight: maxTextUnits,
-      weight: (entry) => entry.units,
-      dispose: (entry, key) => {
-        const keys = this.nodeKeys.get(entry.nodeId)
+      weight: ({ units }) => units,
+      dispose: ({ nodeId, paragraph }, key) => {
+        const keys = this.keysByNode.get(nodeId)
         keys?.delete(key)
-        if (keys?.size === 0) this.nodeKeys.delete(entry.nodeId)
-        entry.paragraph.delete()
+        if (keys?.size === 0) this.keysByNode.delete(nodeId)
+        paragraph.delete()
       }
     })
   }
 
-  /** Borrowed paragraphs must not be retained, deleted or relaid out by drawing callers. */
+  /** Lends `consume` a paragraph it must not keep, delete or lay out at another width. */
   use<T>(
     node: SceneNode,
     variant: string,
@@ -71,51 +77,34 @@ export class TextPreparationCache {
     build: () => Paragraph,
     consume: (prepared: PreparedText) => T
   ): T {
-    this.useScope(generation, provider)
-    if (node.text.length > this.maxTextUnits || this.maxEntries <= 0) {
-      const paragraph = build()
-      try {
-        return consume({ paragraph })
-      } finally {
-        paragraph.delete()
-      }
-    }
+    this.enter(generation, provider)
     const key = `${node.id}\0${variant}`
-    let entry = this.entries.get(key)
-    if (
-      entry &&
-      !PARAGRAPH_INPUT_KEYS.every((prop, index) => entry?.inputs[index] === node[prop])
-    ) {
-      // Shaping compares its own inputs, so a change it doesn't see, such as a resize, keeps it.
-      this.deleteNode(node.id, { keepShaping: true })
-      entry = undefined
+    const inputs = PARAGRAPH_INPUT_KEYS.map((name) => node[name])
+    const kept = this.paragraphs.get(key)
+    if (kept && sameInputs(kept.inputs, inputs)) return consume(kept)
+    // Facts are checked against their own inputs, so a resize that spares them keeps them.
+    if (kept) this.deleteNode(node.id, { keepShaping: true })
+
+    const made: KeptText = { nodeId: node.id, inputs, units: node.text.length, paragraph: build() }
+    if (this.keep(key, made)) return consume(made)
+    try {
+      return consume(made)
+    } finally {
+      made.paragraph.delete()
     }
-    if (!entry) {
-      entry = {
-        nodeId: node.id,
-        inputs: PARAGRAPH_INPUT_KEYS.map((prop) => node[prop]),
-        paragraph: build(),
-        units: node.text.length
-      }
-      this.entries.set(key, entry)
-      const keys = this.nodeKeys.get(node.id) ?? new Set<string>()
-      keys.add(key)
-      this.nodeKeys.set(node.id, keys)
-    }
-    return consume(entry)
   }
 
   hasGlyphCoverage(node: SceneNode, generation: number, provider: TypefaceFontProvider): boolean {
-    if (this.generation !== generation || this.provider !== provider) return false
-    return this.currentShaping(node)?.covered === true
+    const current = this.fonts?.generation === generation && this.fonts.provider === provider
+    return current && this.knownFacts(node)?.covered === true
   }
 
-  /** Call only after observing complete coverage with this cache's current font scope. */
+  /** Call only once every glyph was seen to exist in the fonts this cache was last used with. */
   recordGlyphCoverage(node: SceneNode): void {
-    this.shapingFor(node).covered = true
+    this.factsOf(node).covered = true
   }
 
-  /** The size of `node`'s text laid out at `layoutWidth`, measured once per shaping. */
+  /** The size of `node`'s text wrapped at `layoutWidth`, computed once per shaping and width. */
   measure(
     node: SceneNode,
     layoutWidth: number,
@@ -123,68 +112,61 @@ export class TextPreparationCache {
     provider: TypefaceFontProvider,
     compute: () => Size
   ): Size {
-    this.useScope(generation, provider)
-    const sizes = this.shapingFor(node).sizes
-    const cached = sizes.get(layoutWidth)
-    if (cached) return cached
+    this.enter(generation, provider)
+    const { sizes } = this.factsOf(node)
+    const known = sizes.get(layoutWidth)
+    if (known) return known
     const size = compute()
-    if (sizes.size >= MAX_MEASURED_WIDTHS) sizes.clear()
+    if (sizes.size >= MAX_SIZES) sizes.clear()
     sizes.set(layoutWidth, size)
     return size
   }
 
   /**
-   * Drops `id`'s paragraphs and, unless `keepShaping`, its coverage and measured sizes. Keep
-   * them only for changes `shapingInputs` compares, such as layout resizing the box.
+   * Drops a layer's paragraphs, and what shaping them showed unless `keepShaping`: keep it for
+   * changes `shapingInputs` would notice by itself, such as layout resizing the box.
    */
   deleteNode(id: string, { keepShaping = false } = {}): void {
-    // Invalidation arrives by ID; don't add strong node ownership just to find
-    // weak observations. Bound pending IDs and conservatively reset on overflow.
-    if (!keepShaping) this.invalidatedShaping.add(id)
-    if (this.invalidatedShaping.size > this.maxEntries) {
-      this.shaping = new WeakMap()
-      this.invalidatedShaping.clear()
-    }
-    const keys = this.nodeKeys.get(id)
-    if (keys) for (const key of keys) this.entries.delete(key)
-  }
-
-  private useScope(generation: number, provider: TypefaceFontProvider): void {
-    if (this.generation === generation && this.provider === provider) return
-    this.clear()
-    this.generation = generation
-    this.provider = provider
-  }
-
-  private currentShaping(node: SceneNode): Shaping | null {
-    if (this.invalidatedShaping.delete(node.id)) {
-      this.shaping.delete(node)
-      return null
-    }
-    const shaping = this.shaping.get(node)
-    if (!shaping) return null
-    const current = shapingInputs(node)
-    if (
-      current.length === shaping.inputs.length &&
-      current.every((input, index) => input === shaping.inputs[index])
-    )
-      return shaping
-    this.shaping.delete(node)
-    return null
-  }
-
-  private shapingFor(node: SceneNode): Shaping {
-    const existing = this.currentShaping(node)
-    if (existing) return existing
-    const created: Shaping = { inputs: shapingInputs(node), covered: false, sizes: new Map() }
-    this.shaping.set(node, created)
-    return created
+    if (!keepShaping) this.voided.add(id)
+    // Nobody asked about these layers again, so forget every fact rather than grow the list.
+    if (this.voided.size > this.maxParagraphs) this.forgetFacts()
+    for (const key of [...(this.keysByNode.get(id) ?? [])]) this.paragraphs.delete(key)
   }
 
   clear(): void {
-    this.nodeKeys.clear()
-    this.shaping = new WeakMap()
-    this.invalidatedShaping.clear()
-    this.entries.clear()
+    this.forgetFacts()
+    this.paragraphs.clear()
+  }
+
+  private enter(generation: number, provider: TypefaceFontProvider): void {
+    if (this.fonts?.generation === generation && this.fonts.provider === provider) return
+    this.clear()
+    this.fonts = { generation, provider }
+  }
+
+  private keep(key: string, text: KeptText): boolean {
+    if (text.units > this.maxTextUnits || !this.paragraphs.set(key, text)) return false
+    const keys = this.keysByNode.get(text.nodeId) ?? new Set()
+    this.keysByNode.set(text.nodeId, keys.add(key))
+    return true
+  }
+
+  private forgetFacts(): void {
+    this.facts = new WeakMap()
+    this.voided.clear()
+  }
+
+  private knownFacts(node: SceneNode): ShapingFacts | undefined {
+    if (this.voided.delete(node.id)) this.facts.delete(node)
+    const facts = this.facts.get(node)
+    return facts && sameInputs(facts.inputs, shapingInputs(node)) ? facts : undefined
+  }
+
+  private factsOf(node: SceneNode): ShapingFacts {
+    const known = this.knownFacts(node)
+    if (known) return known
+    const facts: ShapingFacts = { inputs: shapingInputs(node), covered: false, sizes: new Map() }
+    this.facts.set(node, facts)
+    return facts
   }
 }

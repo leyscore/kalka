@@ -1,88 +1,69 @@
+import { clamp } from 'es-toolkit/math'
+
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
+import type { CanvasGuide } from '@kalka/scene-graph/guides'
 import type { Rect } from '@kalka/scene-graph/primitives'
+
+import { spanOf, type Axis, type Span } from '#core/canvas/overlays/measurement'
 
 import type { GuideRedline } from './types'
 
-function axisGap(axis: 'x' | 'y', position: number, bounds: Rect) {
-  const start = axis === 'x' ? bounds.x : bounds.y
-  const end = start + (axis === 'x' ? bounds.width : bounds.height)
-  if (position < start) return { from: position, to: start, value: start - position }
-  if (position > end) return { from: end, to: position, value: position - end }
-  return null
+function distanceTo(position: number, [start, end]: Span): number {
+  return Math.max(start - position, position - end, 0)
 }
 
-function frameRedline(axis: 'x' | 'y', position: number, frame: SceneNode, graph: SceneGraph) {
-  const bounds = getAxisAlignedWorldBounds(frame, graph)
-  const gap = axisGap(axis, position, bounds)
-  if (!gap) return null
-  return {
-    segment: {
-      axis,
-      ...gap,
-      cross: axis === 'x' ? bounds.y + bounds.height / 2 : bounds.x + bounds.width / 2
-    },
-    targetId: frame.id
-  } satisfies GuideRedline
-}
-
-function objectRedline(
-  axis: 'x' | 'y',
+/** The distance from a guide to a box it does not cross, drawn level with the box's middle. */
+function redlineTo(
+  axis: Axis,
   position: number,
-  frame: SceneNode,
-  graph: SceneGraph,
-  deep: boolean
+  target: SceneNode,
+  bounds: Rect,
+  level: Span
 ): GuideRedline | null {
-  const frameBounds = getAxisAlignedWorldBounds(frame, graph)
-  let closest: GuideRedline | null = null
-  const visit = (owner: SceneNode) => {
-    for (const childId of owner.childIds) {
-      const child = graph.getNode(childId)
-      if (!child || !child.visible) continue
-      const bounds = getAxisAlignedWorldBounds(child, graph)
-      const gap = axisGap(axis, position, bounds)
-      if (gap) {
-        const candidate = {
-          segment: {
-            axis,
-            ...gap,
-            cross:
-              axis === 'x'
-                ? Math.max(
-                    frameBounds.y,
-                    Math.min(frameBounds.y + frameBounds.height, bounds.y + bounds.height / 2)
-                  )
-                : Math.max(
-                    frameBounds.x,
-                    Math.min(frameBounds.x + frameBounds.width, bounds.x + bounds.width / 2)
-                  )
-          },
-          targetId: child.id
-        } satisfies GuideRedline
-        if (!closest || candidate.segment.value < closest.segment.value) closest = candidate
-      }
-      if (deep) visit(child)
-    }
-  }
-  visit(frame)
-  return closest
+  const [start, end] = spanOf(bounds, axis)
+  const value = distanceTo(position, [start, end])
+  if (value === 0) return null
+  const [from, to] = position < start ? [position, start] : [end, position]
+  const across = axis === 'x' ? 'y' : 'x'
+  const middle = bounds[across] + bounds[axis === 'x' ? 'height' : 'width'] / 2
+  const cross = clamp(middle, ...level)
+  return { segment: { axis, from, to, cross, value }, targetId: target.id }
 }
 
+/** The layers shown in a frame, and with `deep` the ones in them, parents first. */
+function* shownInside(graph: SceneGraph, parent: SceneNode, deep: boolean): Generator<SceneNode> {
+  for (const id of parent.childIds) {
+    const child = graph.getNode(id)
+    if (!child?.visible) continue
+    yield child
+    if (deep) yield* shownInside(graph, child, deep)
+  }
+}
+
+/**
+ * The distance shown while a guide is placed: from outside a frame on the page to the frame,
+ * inside it to the nearest layer the guide does not cross.
+ */
 export function computeGuideRedline(
   graph: SceneGraph,
   pageId: string,
   frameId: string,
-  axis: 'x' | 'y',
+  axis: CanvasGuide['axis'],
   position: number,
   deep = false
 ): GuideRedline | null {
   const frame = graph.getNode(frameId)
-  if (!frame || frame.parentId !== pageId) return null
-  const frameBounds = getAxisAlignedWorldBounds(frame, graph)
-  const coordinate = position
-  const start = axis === 'x' ? frameBounds.x : frameBounds.y
-  const end = start + (axis === 'x' ? frameBounds.width : frameBounds.height)
-  return coordinate >= start && coordinate <= end
-    ? objectRedline(axis, position, frame, graph, deep)
-    : frameRedline(axis, position, frame, graph)
+  if (frame?.parentId !== pageId) return null
+  const bounds = getAxisAlignedWorldBounds(frame, graph)
+  if (distanceTo(position, spanOf(bounds, axis)) > 0)
+    return redlineTo(axis, position, frame, bounds, [-Infinity, Infinity])
+  const level = spanOf(bounds, axis === 'x' ? 'y' : 'x')
+  let nearest: GuideRedline | null = null
+  for (const layer of shownInside(graph, frame, deep)) {
+    const box = getAxisAlignedWorldBounds(layer, graph)
+    const redline = redlineTo(axis, position, layer, box, level)
+    if (redline && !(nearest && nearest.segment.value <= redline.segment.value)) nearest = redline
+  }
+  return nearest
 }

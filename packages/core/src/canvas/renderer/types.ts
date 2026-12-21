@@ -1,21 +1,13 @@
-import type { VectorRegion, VectorVertex } from '@kalka/scene-graph'
-import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
-import type { SnapGuide } from '@kalka/scene-graph/snap'
+import type { VectorNetwork } from '@kalka/scene-graph'
+import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
-import type { GuideOverlayState } from '#core/canvas/guides/types'
-import type { DesignIssueOverlay } from '#core/canvas/issues/types'
-import type { PrototypeLinkDrag } from '#core/editor/play/connections'
-import type { WidthEditOverlay } from '#core/editor/types'
-import type { RotationPreview } from '#core/geometry'
+import type { EditorState } from '#core/editor/types'
 import type { TextEditor } from '#core/text/editor'
 
-export interface RulerTheme {
-  background: Color
-  tick: Color
-  text: Color
-  label: Color
-}
+/** The rulers' colors, from the interface theme. */
+export type RulerTheme = Record<'background' | 'tick' | 'text' | 'label', Color>
 
+/** Distances to what is under the pointer: none, to whole layers, or into what they hold. */
 export type MeasurementMode = 'off' | 'shallow' | 'deep'
 
 /** Figma's View › Outlines: every layer drawn as outlines, or only the selection. */
@@ -24,107 +16,83 @@ export type OutlineMode = 'all' | 'selection'
 /** Figma's View › Pixel preview: the canvas drawn at one or two device pixels per pixel. */
 export type PixelPreview = '1x' | '2x'
 
-/** Where a collaborator or an agent is working, in world coordinates. */
+/** Where a collaborator or an agent is working, in the page's coordinates. */
 export interface PresenceCursor {
-  /** Who it is, kept between updates; editors use it to glide a cursor rather than jump it. */
+  /** Names the cursor between updates, so an editor can glide it to its new place. */
   id?: string
-  kind: 'person' | 'agent'
+  kind: 'agent' | 'person'
   name: string
-  /** A person's color, or the color of the person who runs the agent. */
-  color: Color
   x: number
   y: number
+  /** The person's own color; an agent has that of the person it works for. */
+  color: Color
+  /** The layers it has selected. */
   selection?: string[]
-  /** Outlines in world coordinates of what is not a layer yet, such as streamed JSX. */
+  /** Boxes on the page of what is being made but is not a layer yet, such as streamed JSX. */
   outline?: Rect[]
 }
 
-export interface RenderOverlays {
-  /** Whether the canvas previews: it draws the design without labels or editing outlines. */
+/** The parts of an editor's view state the overlay draws as they stand. */
+type DrawnState = Partial<
+  Pick<
+    EditorState,
+    | 'autoLayoutHover'
+    | 'codeFocusNodeId'
+    | 'designIssues'
+    | 'dropTargetId'
+    | 'editingTextId'
+    | 'enteredContainerId'
+    | 'guides'
+    | 'hoveredNodeId'
+    | 'marquee'
+    | 'measurementMode'
+    | 'pencilStroke'
+    | 'presenceCursors'
+    | 'prototypeLink'
+    | 'prototyping'
+    | 'rotationPreview'
+    | 'shapeBuilder'
+    | 'showFrameOutlines'
+    | 'showLayoutGrids'
+    | 'showMaskOutlines'
+    | 'showPixelGrid'
+    | 'snapGuides'
+    | 'transforming'
+    | 'widthEdit'
+  >
+>
+
+type PenState = Omit<NonNullable<EditorState['penState']>, 'vertices' | 'oppositeDragTangent'>
+type InsertIndicator = NonNullable<EditorState['layoutInsertIndicator']>
+
+/** The vector being edited point by point: its network and what is selected or hovered in it. */
+interface NodeEditOverlay extends VectorNetwork {
+  nodeId: string
+  selectedVertexIndices: Set<number>
+  selectedHandles?: Set<number>
+  hoveredHandleInfo?: { tangentField: 'tangentStart' | 'tangentEnd'; segmentIndex: number } | null
+}
+
+/** Everything drawn over the design for one view of it. What is left out is not drawn. */
+export interface RenderOverlays extends DrawnState {
+  /** The canvas previews the design, without labels or anything else to edit it with. */
   playing?: boolean
-  /** Nodes a previewing canvas draws from its preview session instead of the document. */
-  /** Layers a previewing canvas leaves to its live islands. */
+  /** The layers a preview leaves to its live islands. */
   playIslands?: ReadonlySet<string>
-  hoveredNodeId?: string | null
-  /** Draw the pixel grid when zoomed in far enough. */
-  showPixelGrid?: boolean
-  /** Draw frames' layout grids; drawn unless false. */
-  showLayoutGrids?: boolean
   /** Outline mode, and whether it outlines hidden layers too. */
   outlines?: { mode: OutlineMode; hiddenLayers: boolean } | null
-  /** Outline every mask, as Figma's View › Mask outlines. */
-  showMaskOutlines?: boolean
-  /** Outline every frame, as Figma's View › Frame outlines. */
-  showFrameOutlines?: boolean
-  /** The Prototype tab is open: connections are drawn, with the one being dragged. */
-  prototyping?: boolean
-  prototypeLink?: PrototypeLinkDrag | null
-  transforming?: boolean
-  measurementMode?: MeasurementMode
-  enteredContainerId?: string | null
-  editingTextId?: string | null
   textEditor?: TextEditor | null
-  marquee?: Rect | null
-  snapGuides?: SnapGuide[]
-  guides?: GuideOverlayState
-  rotationPreview?: RotationPreview | null
-  dropTargetId?: string | null
-  layoutInsertIndicator?: {
-    x: number
-    y: number
-    length: number
-    direction: 'HORIZONTAL' | 'VERTICAL'
-  } | null
-  autoLayoutHover?: {
-    nodeId: string
-    kind: 'frame' | 'children' | 'spacing' | 'spacing-value' | 'padding' | 'padding-value'
-    index?: number
-    side?: 'top' | 'right' | 'bottom' | 'left'
-  } | null
-  penState?: {
-    vertices: Vector[]
-    segments: Array<{
-      start: number
-      end: number
-      tangentStart: Vector
-      tangentEnd: Vector
-    }>
-    dragTangent: Vector | null
-    oppositeDragTangent?: Vector | null
-    closingToFirst: boolean
-    pendingClose?: boolean
-    cursorX?: number
-    cursorY?: number
-  } | null
-  /** The pencil's stroke while it is drawn, page-absolute. */
-  pencilStroke?: Vector[] | null
-  /** The Variable width tool's handles on a path. */
-  widthEdit?: WidthEditOverlay | null
-  /** The Shape builder's regions, with the hovered and picked ones. */
-  shapeBuilder?: {
-    outlines: string[]
-    hovered: number | null
-    picked: number[]
-    removing: boolean
-    preview: { d: string; color: Color | null } | null
-  } | null
-  nodeEditState?: {
-    nodeId: string
-    vertices: VectorVertex[]
-    segments: Array<{
-      start: number
-      end: number
-      tangentStart: Vector
-      tangentEnd: Vector
-    }>
-    regions: VectorRegion[]
-    selectedVertexIndices: Set<number>
-    selectedHandles?: Set<number>
-    hoveredHandleInfo?: { segmentIndex: number; tangentField: 'tangentStart' | 'tangentEnd' } | null
-  } | null
-  presenceCursors?: PresenceCursor[]
-  designIssues?: DesignIssueOverlay | null
-  codeFocusNodeId?: string | null
+  layoutInsertIndicator?: Omit<InsertIndicator, 'parentId' | 'index'> | null
+  /** The path being drawn, up to the pointer. */
+  penState?:
+    | (PenState & {
+        vertices: { x: number; y: number }[]
+        oppositeDragTangent?: PenState['dragTangent']
+        cursorX?: number
+        cursorY?: number
+      })
+    | null
+  nodeEditState?: NodeEditOverlay | null
   /** The selected layer under the pointer, with the corner radius handle hovered or dragged. */
   cornerRadiusHandle?: CornerRadiusHandleState | null
   /** The gradient paint whose picker is open, which shows its handles on the layer. */

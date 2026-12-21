@@ -1,8 +1,66 @@
-import type { ImageFilter } from 'canvaskit-wasm'
+import type { CanvasKit, ImageFilter, MaskFilter } from 'canvaskit-wasm'
 
 import type { Effect, SceneNode } from '@kalka/scene-graph'
+import type { Color } from '@kalka/scene-graph/primitives'
 
-import type { SkiaRenderer } from './renderer'
+import { skiaColor } from '#core/canvas/paint/brushes'
+import type { SkiaRenderer } from '#core/canvas/renderer'
+
+/**
+ * Blurs and shadow filters by their strength, made once and lent out for any number of draws.
+ * Skia has no filter for a blur of nothing, which is null here.
+ */
+export class FilterCache {
+  private readonly images = new Map<string, ImageFilter | null>()
+  private readonly masks = new Map<number, MaskFilter>()
+
+  constructor(private readonly ck: CanvasKit) {}
+
+  /** A blur whose edge pixels run on outside the layer, for whole layers and backdrops. */
+  blur(sigma: number): ImageFilter | null {
+    return this.image(`clamp ${sigma}`, () =>
+      this.ck.ImageFilter.MakeBlur(sigma, sigma, this.ck.TileMode.Clamp, null)
+    )
+  }
+
+  /** A blur that fades to nothing outside what it blurs, for inner shadows. */
+  fadingBlur(sigma: number): ImageFilter | null {
+    return this.image(`decal ${sigma}`, () =>
+      this.ck.ImageFilter.MakeBlur(sigma, sigma, this.ck.TileMode.Decal, null)
+    )
+  }
+
+  /** The shadow of what a layer draws, without the layer itself. */
+  shadow(sigma: number, color: Color): ImageFilter | null {
+    return this.image(`shadow ${sigma} ${Object.values(color).join(' ')}`, () =>
+      this.ck.ImageFilter.MakeDropShadowOnly(0, 0, sigma, sigma, skiaColor(this.ck, color), null)
+    )
+  }
+
+  /** A blur of a shape's edge alone, much cheaper than filtering a layer; none at zero. */
+  edgeBlur(sigma: number): MaskFilter | null {
+    if (!(sigma > 0)) return null
+    const known = this.masks.get(sigma)
+    if (known) return known
+    const mask = this.ck.MaskFilter.MakeBlur(this.ck.BlurStyle.Normal, sigma, true)
+    this.masks.set(sigma, mask)
+    return mask
+  }
+
+  clear(): void {
+    for (const filter of [...this.images.values(), ...this.masks.values()]) filter?.delete()
+    this.images.clear()
+    this.masks.clear()
+  }
+
+  private image(key: string, make: () => ImageFilter | null): ImageFilter | null {
+    const known = this.images.get(key)
+    if (known !== undefined) return known
+    const filter = make()
+    this.images.set(key, filter)
+    return filter
+  }
+}
 
 /**
  * Skia filters for the effects CSS draws with SVG filters (`@kalka/scene-graph/css-model`), so a
@@ -39,8 +97,8 @@ export function progressiveBlurFilter(
   const mask = ck.ImageFilter.MakeShader(ramp)
   ramp.delete()
   const startSigma = Math.max(0, effect.startRadius ?? 0) / 2
-  const weak = startSigma > 0 ? r.getCachedBlur(startSigma) : null
-  const strong = r.getCachedBlur(Math.max(0, effect.radius) / 2)
+  const weak = startSigma > 0 ? r.filters.blur(startSigma) : null
+  const strong = r.filters.blur(Math.max(0, effect.radius) / 2)
   const strongPart = ck.ImageFilter.MakeBlend(ck.BlendMode.DstIn, strong, mask)
   const weakPart = ck.ImageFilter.MakeBlend(ck.BlendMode.DstOut, weak, mask)
   const filter = ck.ImageFilter.MakeBlend(ck.BlendMode.Plus, weakPart, strongPart)
@@ -134,8 +192,8 @@ export function glassRefractionFilter(
 }
 
 /** A filter that keeps what `filter` draws inside the layer's own pixels, as clip to shape does. */
-export function clippedToSource(r: SkiaRenderer, filter: ImageFilter): ImageFilter {
-  return r.ck.ImageFilter.MakeBlend(r.ck.BlendMode.DstIn, filter, null)
+export function clippedToSource(ck: CanvasKit, filter: ImageFilter): ImageFilter {
+  return ck.ImageFilter.MakeBlend(ck.BlendMode.DstIn, filter, null)
 }
 
 /** Whether a layer's blur draws through `progressiveBlurFilter`. */
