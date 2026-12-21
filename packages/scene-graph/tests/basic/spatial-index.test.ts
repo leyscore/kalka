@@ -172,6 +172,26 @@ describe('layer index', () => {
     }
   })
 
+  test('indexes a large page over several lookups, walking it meanwhile', () => {
+    const { graph, random, page, other } = buildDocument(8)
+    graph.layerIndex.minLayers = 0
+    graph.layerIndex.buildStep = 40
+    const lookups = () => {
+      let count = 1
+      while (!graph.layerIndex.around(page.id, 0, 0, 0)) count++
+      return count
+    }
+    expect(graph.layerIndex.around(page.id, 0, 0, 0)).toBeUndefined()
+    // Layers that move while the page is being indexed are written again once it is complete.
+    edit(graph, random, page, other)
+    expect(lookups()).toBeGreaterThan(2)
+    expectSameAnswers(graph, random, page.id, 80)
+    // Looking at another page starts its own build, and the first page stays indexed.
+    expect(graph.layerIndex.around(other.id, 0, 0, 0)).toBeUndefined()
+    expect(graph.layerIndex.around(page.id, 0, 0, 0)).toBeDefined()
+    expectSameAnswers(graph, random, other.id, 30, 0)
+  })
+
   test('starts over after nodes are written without events', () => {
     const graph = new SceneGraph()
     const [page] = graph.getPages()
@@ -208,25 +228,44 @@ describe('layer index', () => {
     const frame = graph.createNode('FRAME', page.id, { x: 0, y: 0, width: 100, height: 100 })
     const inside = graph.createNode('RECTANGLE', frame.id, { x: 10, y: 10, width: 10, height: 10 })
     const far = graph.createNode('RECTANGLE', page.id, { x: 900, y: 900, width: 10, height: 10 })
-    const around = (x: number, y: number) =>
-      [...(graph.layerIndex.around(page.id, x, y, 0) ?? [])].filter((id) =>
+    const near = (x: number, y: number) =>
+      [...(graph.layerIndex.around(page.id, x, y, 0)?.layers ?? [])].filter((id) =>
         graph.isDescendant(id, page.id)
       )
+    /** Whether a hit test at the point looks at the layer: near it, or inside a moving one. */
+    const looksAt = (x: number, y: number, id: string) => {
+      const around = graph.layerIndex.around(page.id, x, y, 0)
+      return (
+        !!around &&
+        (around.layers.has(id) ||
+          [...around.moving].some((moving) => graph.isDescendant(id, moving)))
+      )
+    }
     const sorted = (ids: string[]) => ids.sort((a, b) => a.localeCompare(b))
-    expect(sorted(around(15, 15))).toEqual(sorted([inside.id, frame.id, page.id]))
-    expect(sorted(around(905, 905))).toEqual(sorted([far.id, page.id]))
+    expect(sorted(near(15, 15))).toEqual(sorted([inside.id, frame.id, page.id]))
+    expect(sorted(near(905, 905))).toEqual(sorted([far.id, page.id]))
+
+    // A container that moves is looked into whole until a lookup finds it still.
     graph.updateNode(frame.id, { x: 500 })
-    expect(around(15, 15)).toEqual([])
-    expect(around(515, 15)).toContain(inside.id)
+    expect(graph.hitTestDeep(515, 15, page.id)?.id).toBe(inside.id)
+    graph.updateNode(frame.id, { x: 600 })
+    expect(looksAt(615, 15, inside.id)).toBe(true)
+    graph.updateNode(frame.id, { x: 500 })
+    expect(looksAt(515, 15, inside.id)).toBe(true)
+    expect(graph.layerIndex.around(page.id, 515, 15, 0)?.moving.size).toBe(0)
+    expect(near(515, 15)).toContain(inside.id)
+    expect(near(15, 15)).toEqual([])
+
     // These keep the layer's own x and y, so it moves with its new parent.
     graph.insertChildAt(far.id, frame.id, 0)
-    expect(around(1405, 905)).toContain(far.id)
+    expect(looksAt(1405, 905, far.id)).toBe(true)
+    expect(looksAt(905, 905, far.id)).toBe(false)
     graph.reorderChild(far.id, page.id, 0)
-    expect(around(905, 905)).toContain(far.id)
+    expect(looksAt(905, 905, far.id)).toBe(true)
     graph.reparentNode(inside.id, page.id)
-    expect(around(515, 15)).toContain(inside.id)
+    expect(looksAt(515, 15, inside.id)).toBe(true)
     graph.deleteNode(inside.id)
-    expect(around(515, 15)).not.toContain(inside.id)
+    expect(near(515, 15)).not.toContain(inside.id)
 
     // A small document walks instead.
     graph.layerIndex.minLayers = 1000

@@ -10,6 +10,12 @@ import Matrix, { type Mat3 } from './matrix'
  */
 export const SPATIAL_INDEX_MIN_LAYERS = 4000
 
+/**
+ * Layers a lookup writes at most while the index of a page is being built, so the first lookups
+ * on a large page do not stall a frame; hit tests walk the page until the index is complete.
+ */
+const BUILD_STEP = 5000
+
 /** Boxes grow by this much, so a point on an edge the walk counts is never left out. */
 const EDGE = 1e-6
 
@@ -48,12 +54,40 @@ class Batch {
 
 type IndexedGraph = Pick<SceneGraph, 'getNode' | 'closest' | 'rootId' | 'nodeCount'>
 
+/** What a hit test needs to look at around a point. */
+export interface LayersAround {
+  /** The layers whose boxes may hold the point, with their ancestors. */
+  layers: ReadonlySet<string>
+  /**
+   * Layers still moving, whose boxes inside wait until they settle: a hit test looks at
+   * everything inside them. Each is in `layers` too, with its ancestors.
+   */
+  moving: ReadonlySet<string>
+}
+
+/** A layer whose box is still to write, with its parent's world matrix. */
+interface Pending {
+  id: string
+  parentWorld: Mat3
+}
+
+/** A page's index being built over several lookups. */
+interface PageBuild {
+  pageId: string
+  pending: Pending[]
+}
+
 /**
  * Where the layers of a document sit on the canvas, kept in the engine's R-tree, so a click
  * finds the few layers under it instead of walking the document. Each layer's box is the
  * axis-aligned box of its rotated and flipped bounds on the canvas, the shape hit testing
- * checks. A page is indexed the first time a point on it is looked up; the graph reports what
- * moves, and the boxes are brought up to date on the next lookup.
+ * checks.
+ *
+ * A page is indexed the first time a point on it is looked up, a step per lookup on a large
+ * page. The graph reports what moves, and boxes are brought up to date on the next lookup. A
+ * container that moves again between lookups, as one dragged across the canvas does, is looked
+ * into whole instead, and its boxes are written once it stays put, so a drag does not rewrite
+ * thousands of boxes a frame.
  */
 export class LayerIndex {
   /** The engine's tree; undefined before the first lookup, null where the engine is off. */
@@ -61,51 +95,65 @@ export class LayerIndex {
   private readonly slots = new Map<string, number>()
   private ids: (string | undefined)[] = []
   private free: number[] = []
+  /** Pages whose layers are all in the tree. */
   private readonly pages = new Set<string>()
+  private building: PageBuild | null = null
   /** Layers whose box, and every box inside them, may have changed since the last lookup. */
   private readonly changed = new Set<string>()
+  /** Containers that moved, whose boxes inside wait until a lookup finds them still. */
+  private readonly moving = new Set<string>()
   private stale = false
   /** The document size from which lookups use the index; tests lower it. */
   minLayers = SPATIAL_INDEX_MIN_LAYERS
+  /** Layers a lookup writes at most while a page is being indexed; tests lower it. */
+  buildStep = BUILD_STEP
 
   constructor(private readonly graph: IndexedGraph) {}
 
   /** A layer appeared, moved, was resized or left: its box and those inside it change. */
   moved(id: string): void {
-    if (this.pages.size > 0 && !this.stale) this.changed.add(id)
+    if (this.stale || (this.pages.size === 0 && !this.building)) return
+    this.changed.add(id)
+    // Many scattered changes cost more one by one than indexing the page again.
+    if (this.changed.size > Math.max(1000, this.slots.size / 8)) this.reset()
   }
 
   /** Layers changed without telling which, as a snapshot restore does: start over. */
   reset(): void {
-    if (this.pages.size > 0) this.stale = true
+    if (this.pages.size > 0 || this.building) this.stale = true
     this.changed.clear()
+    this.moving.clear()
   }
 
   /**
    * The layers inside `scopeId` whose boxes may hold the point grown by `pad` on every side,
-   * with all their ancestors: a hit test then only needs to look into these. Undefined when the
-   * document is small or the engine is off, and the hit test should look everywhere.
+   * with all their ancestors: a hit test then only needs to look into these, and into whatever
+   * is inside the containers still moving. Undefined when the document is small, the engine is
+   * off or the page's index is not complete yet: the hit test should then look everywhere.
    */
-  around(scopeId: string, x: number, y: number, pad: number): ReadonlySet<string> | undefined {
+  around(scopeId: string, x: number, y: number, pad: number): LayersAround | undefined {
     if (this.graph.nodeCount < this.minLayers) return undefined
     const page = this.pageOf(scopeId)
     if (!page) return undefined
     const tree = this.ensureTree()
     if (!tree) return undefined
-    this.refresh(tree, page)
+    if (this.stale) this.clear(tree)
+    if (!this.pages.has(page.id) && !this.indexStep(tree, page)) return undefined
+    this.refresh(tree)
 
-    const under = new Set<string>()
+    const layers = new Set<string>()
     // Stops at an ancestor already in the set, whose own ancestors are there too.
     const addUnlessKnown = (node: SceneNode): boolean => {
-      if (under.has(node.id)) return true
-      under.add(node.id)
+      if (layers.has(node.id)) return true
+      layers.add(node.id)
       return false
     }
     for (const slot of tree.query(x - pad, y - pad, x + pad, y + pad)) {
       const id = this.ids[slot]
       if (id !== undefined) this.graph.closest(id, addUnlessKnown)
     }
-    return under
+    for (const id of this.moving) this.graph.closest(id, addUnlessKnown)
+    return { layers, moving: this.moving }
   }
 
   private ensureTree(): SpatialIndex | null {
@@ -119,44 +167,50 @@ export class LayerIndex {
     return this.graph.closest(id, (node) => node.parentId === rootId)
   }
 
-  private refresh(tree: SpatialIndex, page: SceneNode): void {
-    const fresh = !this.pages.has(page.id)
-    this.pages.add(page.id)
-    // Many scattered changes cost more one by one than a bulk load of every box.
-    if (this.changed.size > Math.max(1000, this.slots.size / 8)) this.stale = true
-    if (this.stale) {
-      this.rebuild(tree)
-      return
-    }
-    const batch = new Batch()
-    if (fresh) this.writePage(page, batch)
-    const seen = new Set<string>()
-    for (const id of this.changed) this.writeChanged(id, batch, seen)
-    this.changed.clear()
-    if (!batch.empty) tree.update(batch.records())
-  }
-
-  private rebuild(tree: SpatialIndex): void {
+  private clear(tree: SpatialIndex): void {
     this.slots.clear()
     this.ids = []
     this.free = []
+    this.pages.clear()
+    this.building = null
     this.changed.clear()
+    this.moving.clear()
     this.stale = false
-    const batch = new Batch()
-    for (const pageId of this.pages) {
-      const page = this.graph.getNode(pageId)
-      if (page?.parentId === this.graph.rootId) this.writePage(page, batch)
-      else this.pages.delete(pageId)
-    }
-    tree.load(batch.records())
+    tree.load(new Float64Array())
   }
 
-  private writePage(page: SceneNode, batch: Batch): void {
-    const world = getWorldMatrix(page, this.graph)
-    for (const childId of page.childIds) {
-      const child = this.graph.getNode(childId)
-      if (child) this.writeTree(child, world, batch, null)
+  /** Writes the next layers of the page's index; true once the page is in the tree. */
+  private indexStep(tree: SpatialIndex, page: SceneNode): boolean {
+    if (this.building?.pageId !== page.id) {
+      // Another page's build starts over when it is looked at again.
+      const world = getWorldMatrix(page, this.graph)
+      const pending = page.childIds.map((id) => ({ id, parentWorld: world })).reverse()
+      this.building = { pageId: page.id, pending }
     }
+    const build = this.building
+    const batch = new Batch()
+    this.writeTrees(build.pending, batch, null, this.buildStep)
+    tree.update(batch.records())
+    if (build.pending.length > 0) return false
+    this.pages.add(page.id)
+    this.building = null
+    return true
+  }
+
+  private refresh(tree: SpatialIndex): void {
+    const batch = new Batch()
+    const seen = new Set<string>()
+    for (const id of this.moving) {
+      if (this.changed.has(id)) continue
+      this.moving.delete(id)
+      this.writeChanged(id, batch, seen)
+    }
+    for (const id of this.changed) {
+      if (this.graph.getNode(id)?.childIds.length) this.moving.add(id)
+      else this.writeChanged(id, batch, seen)
+    }
+    this.changed.clear()
+    if (!batch.empty) tree.update(batch.records())
   }
 
   private writeChanged(id: string, batch: Batch, seen: Set<string>): void {
@@ -173,54 +227,61 @@ export class LayerIndex {
       return
     }
     const parent = node.parentId ? this.graph.getNode(node.parentId) : undefined
-    const world = parent ? getWorldMatrix(parent, this.graph) : Matrix.identity()
-    this.writeTree(node, world, batch, seen)
+    const parentWorld = parent ? getWorldMatrix(parent, this.graph) : Matrix.identity()
+    this.writeTrees([{ id, parentWorld }], batch, seen, Number.POSITIVE_INFINITY)
   }
 
-  /** Writes the box of `node` and of every layer inside it, from its parent's world matrix. */
-  private writeTree(
-    node: SceneNode,
-    parentWorld: Mat3,
+  /**
+   * Writes the boxes of the pending layers and of every layer inside them, depth first, until
+   * `budget` boxes are written; what is left stays in `pending`.
+   */
+  private writeTrees(
+    pending: Pending[],
     batch: Batch,
-    seen: Set<string> | null
+    seen: Set<string> | null,
+    budget: number
   ): void {
-    if (seen) {
-      if (seen.has(node.id)) return
-      seen.add(node.id)
+    for (let written = 0; written < budget; written++) {
+      const next = pending.pop()
+      if (!next) return
+      const node = this.graph.getNode(next.id)
+      if (!node || seen?.has(node.id)) continue
+      seen?.add(node.id)
+      const world = this.writeBox(node, next.parentWorld, batch)
+      for (let index = node.childIds.length - 1; index >= 0; index--)
+        pending.push({ id: node.childIds[index], parentWorld: world })
     }
+  }
+
+  /** Writes the node's box; returns its world matrix. */
+  private writeBox(node: SceneNode, parentWorld: Mat3, batch: Batch): Mat3 {
     const slot = this.slotOf(node.id)
-    let world: Mat3 | null = null
     if (!node.rotation && !node.flipX && !node.flipY && isTranslation(parentWorld)) {
       // Most layers: a translation of their parent, so the box needs no matrix of its own.
       const x = parentWorld[2] + node.x
       const y = parentWorld[5] + node.y
       batch.push(slot, x - EDGE, y - EDGE, x + node.width + EDGE, y + node.height + EDGE)
-      if (node.childIds.length > 0) world = Matrix.translated(x, y)
-    } else {
-      world = Matrix.multiply(parentWorld, getNodeLocalMatrix(node))
-      const box = getAxisAlignedBoundsThrough(world, node)
-      batch.push(
-        slot,
-        box.x - EDGE,
-        box.y - EDGE,
-        box.x + box.width + EDGE,
-        box.y + box.height + EDGE
-      )
+      return node.childIds.length > 0 ? Matrix.translated(x, y) : parentWorld
     }
-    if (!world) return
-    for (const childId of node.childIds) {
-      const child = this.graph.getNode(childId)
-      if (child) this.writeTree(child, world, batch, seen)
-    }
+    const world = Matrix.multiply(parentWorld, getNodeLocalMatrix(node))
+    const box = getAxisAlignedBoundsThrough(world, node)
+    batch.push(
+      slot,
+      box.x - EDGE,
+      box.y - EDGE,
+      box.x + box.width + EDGE,
+      box.y + box.height + EDGE
+    )
+    return world
   }
 
   private removeTree(node: SceneNode, batch: Batch, seen: Set<string>): void {
-    if (seen.has(node.id)) return
-    seen.add(node.id)
-    this.remove(node.id, batch)
-    for (const childId of node.childIds) {
-      const child = this.graph.getNode(childId)
-      if (child) this.removeTree(child, batch, seen)
+    const pending = [node.id]
+    for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+      if (seen.has(id)) continue
+      seen.add(id)
+      this.remove(id, batch)
+      pending.push(...(this.graph.getNode(id)?.childIds ?? []))
     }
   }
 

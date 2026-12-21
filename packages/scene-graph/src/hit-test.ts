@@ -1,6 +1,7 @@
 import type { SceneGraph, SceneNode, NodeType } from './'
 import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
+import type { LayersAround } from './spatial'
 import { childIdsTopFirst } from './stacking'
 
 const CONTAINER_TYPES = new Set<NodeType>([
@@ -48,9 +49,10 @@ interface Probe {
   transformed: Map<string, boolean>
   /**
    * From the layer index on a large document: the only layers whose boxes can hold the point,
-   * with their ancestors. Any other layer is skipped without looking. Undefined looks everywhere.
+   * with their ancestors, and the moving containers to look into whole. Any other layer is
+   * skipped without looking. Undefined looks everywhere.
    */
-  under: ReadonlySet<string> | undefined
+  under: LayersAround | undefined
 }
 
 function probe(
@@ -75,7 +77,12 @@ function probe(
 
 /** Whether the layer can be under the point at all, by the layer index when there is one. */
 function mayHold(p: Probe, id: string): boolean {
-  return p.under === undefined || p.under.has(id)
+  return p.under === undefined || p.under.layers.has(id)
+}
+
+/** The probe for a container's children: one that looks at all of them inside a moving one. */
+function inside(p: Probe, container: SceneNode): Probe {
+  return p.under?.moving.has(container.id) ? { ...p, under: undefined } : p
 }
 
 function isTransformed(p: Probe, node: SceneNode): boolean {
@@ -135,10 +142,11 @@ function hitOpenContainer(p: Probe, node: SceneNode): SceneNode | null {
  * and with `skipLocked`, locked layers and everything inside them too, as Figma's canvas does
  * for clicks and hovers.
  */
-function topmostIn(p: Probe, parentId: string): SceneNode | null {
-  const parent = p.graph.getNode(parentId)
+function topmostIn(outer: Probe, parentId: string): SceneNode | null {
+  const parent = outer.graph.getNode(parentId)
   if (!parent) return null
-  if (parent.clipsContent && !holds(p, parent)) return null
+  if (parent.clipsContent && !holds(outer, parent)) return null
+  const p = inside(outer, parent)
 
   for (const childId of childIdsTopFirst(parent)) {
     if (!mayHold(p, childId)) continue
@@ -201,7 +209,8 @@ function opensByItself(graph: SceneGraph, node: SceneNode): boolean {
  * Figma a click on the empty area of a frame inside an open container, or of an empty frame on the
  * page or in a section, selects that frame, while a deep (⌘) click looks through it.
  */
-function frameChildAt(p: Probe, container: SceneNode): SceneNode | null {
+function frameChildAt(outer: Probe, container: SceneNode): SceneNode | null {
+  const p = inside(outer, container)
   const { graph } = p
   for (const childId of childIdsTopFirst(container)) {
     if (!mayHold(p, childId)) continue
@@ -359,13 +368,14 @@ function dropRules(options: DropTargetOptions): DropRules {
 }
 
 function dropTargetIn(
-  p: Probe,
+  outer: Probe,
   parent: SceneNode,
   excludeIds: ReadonlySet<string>,
   rules: DropRules
 ): SceneNode | null {
   // A clipped-away part of a child is not under the cursor.
-  if (parent.type !== 'CANVAS' && parent.clipsContent && !holds(p, parent)) return null
+  if (parent.type !== 'CANVAS' && parent.clipsContent && !holds(outer, parent)) return null
+  const p = inside(outer, parent)
 
   for (const childId of childIdsTopFirst(parent)) {
     if (excludeIds.has(childId) || !mayHold(p, childId)) continue
