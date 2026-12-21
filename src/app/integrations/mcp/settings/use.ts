@@ -11,215 +11,218 @@ import {
   type MCPConnectionDraft
 } from '@/app/integrations/mcp'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
+import { failureText } from '@/app/settings/failure'
+import { useLatest } from '@/app/settings/latest'
+import type { SettingsSaveResult } from '@/app/settings/save-result'
 
 import { parseEnvironment } from '../environment'
 import { enqueueMCPConnectionMutation } from '../mutations'
 import type { MCPAuthenticationType, MCPConnectionID } from '../types'
 
-/** The secret a connection's form edits for its kind: a bearer token or an environment. */
-export type MCPFormSecret = 'bearer' | 'env'
+/** What a connection's form can hold for the server: a bearer token, or an environment. */
+type FormSecret = Extract<MCPAuthenticationType, 'bearer' | 'env'>
 
-export function formSecretOf(type: MCPAuthenticationType): MCPFormSecret | null {
+function formSecretOf(type: MCPAuthenticationType): FormSecret | null {
   return type === 'bearer' || type === 'env' ? type : null
 }
 
-const connectionServices = {
+const appServices = {
   status: mcpConnectionCredentialStatus,
   save: saveMCPConnectionDraft,
   setCredential: setMCPConnectionCredential,
   remove: removeMCPConnection
 }
 
-import type { SettingsSaveResult } from '@/app/settings/save-result'
-
+/**
+ * Edits one connection to an MCP server. What is typed stays a draft until Save, and opening
+ * another connection leaves behind whatever the last one was still waiting for.
+ */
 export function useMCPConnectionSettings(
   draft: Ref<MCPConnectionDraft>,
   tokenDraft: Ref<string>,
   automation: Readonly<Ref<{ bearerTokenRequired: string; environmentInvalid?: string }>>,
-  services = connectionServices
+  services = appServices
 ) {
+  const request = useLatest()
+  const running = ref(0)
+  const busy = computed(() => running.value > 0)
   const tokenStatus = ref<CredentialStatus>('missing')
   const credentialCleared = ref(false)
   const error = ref('')
   const saveResult = ref<SettingsSaveResult | null>(null)
-  const pending = ref(0)
-  const busy = computed(() => pending.value > 0)
-
-  let version = 0
-  let disposed = false
 
   tryOnScopeDispose(() => {
-    disposed = true
-    version++
     tokenDraft.value = ''
   })
 
   const savedConnection = computed(() =>
-    mcpConnectionSettings.value.connections.find((connection) => connection.id === draft.value.id)
+    mcpConnectionSettings.value.connections.find(({ id }) => id === draft.value.id)
   )
 
-  function current(request: number): boolean {
-    return !disposed && request === version
+  async function whileBusy<T>(work: () => Promise<T>): Promise<T> {
+    running.value++
+    try {
+      return await work()
+    } finally {
+      running.value--
+    }
   }
 
-  /** Opens a new connection, empty or filled in from a suggestion. */
-  function startAdd(prefilled?: MCPConnectionDraft): void {
-    version++
-    saveResult.value = null
-    draft.value = prefilled ?? createMCPConnectionDraft()
-    credentialCleared.value = false
+  function forgetSecret(): void {
     tokenDraft.value = ''
     tokenStatus.value = 'missing'
-    error.value = ''
   }
 
+  function open(next: MCPConnectionDraft): void {
+    draft.value = next
+    forgetSecret()
+    credentialCleared.value = false
+    error.value = ''
+    saveResult.value = null
+  }
+
+  /** Opens a new connection, blank or filled in from a suggestion. */
+  function startAdd(suggested = createMCPConnectionDraft()): void {
+    request.supersede()
+    open(suggested)
+  }
+
+  /** False when the connection is gone, or when another was opened in the meantime. */
   async function startEdit(id: string): Promise<boolean> {
     const connection = mcpConnectionSettings.value.connections.find((item) => item.id === id)
     if (!connection) return false
+    const wanted = request.begin()
+    open(createMCPConnectionDraft(connection))
+    return whileBusy(async () => {
+      const secret = formSecretOf(connection.authentication.type) ?? 'bearer'
+      try {
+        const status = await services.status(connection.id, secret)
+        if (wanted()) tokenStatus.value = status
+      } catch (cause) {
+        if (wanted()) error.value = failureText(cause)
+      }
+      return wanted()
+    })
+  }
 
-    const request = ++version
-    pending.value++
-    saveResult.value = null
-    draft.value = createMCPConnectionDraft(connection)
-    credentialCleared.value = false
-    tokenDraft.value = ''
-    tokenStatus.value = 'missing'
-    error.value = ''
-
-    try {
-      const status = await services.status(
-        connection.id,
-        formSecretOf(connection.authentication.type) ?? 'bearer'
-      )
-      if (!current(request)) return false
-
-      tokenStatus.value = status
-      return true
-    } catch (cause) {
-      if (!current(request)) return false
-
-      error.value = cause instanceof Error ? cause.message : String(cause)
-      return true
-    } finally {
-      pending.value--
+  /** Settles the secret the connection signs in with, its own kind only. */
+  async function writeSecret(
+    id: MCPConnectionID,
+    secret: FormSecret | null,
+    typed: string,
+    change: { cleared: boolean; needed: boolean }
+  ): Promise<void> {
+    if (!secret) {
+      // An OAuth sign-in has a credential of its own; nothing from the form may outlive it here.
+      await services.setCredential(id, '', 'bearer')
+      await services.setCredential(id, '', 'env')
+      return
+    }
+    if (typed.trim()) return services.setCredential(id, typed, secret)
+    if (change.cleared) return services.setCredential(id, '', secret)
+    // Another editor may have cleared it since this one looked.
+    if (change.needed && (await services.status(id, secret)) !== 'configured') {
+      throw new Error(automation.value.bearerTokenRequired)
     }
   }
 
-  async function save(): Promise<SettingsSaveResult> {
-    const progress = { persisted: false }
-    saveResult.value = null
-    const request = ++version
-    pending.value++
-    const id: MCPConnectionID = draft.value.id ?? `mcp-${crypto.randomUUID()}`
-    draft.value.id = id
+  function checkSecret(secret: FormSecret | null, typed: string, needed: boolean): void {
+    if (!secret) return
+    if (secret === 'env' && typed.trim() && !parseEnvironment(typed).ok) {
+      throw new Error(automation.value.environmentInvalid ?? 'Each line must be KEY=value')
+    }
+    if (needed && !typed.trim() && tokenStatus.value !== 'configured') {
+      throw new Error(automation.value.bearerTokenRequired)
+    }
+  }
+
+  function save(): Promise<SettingsSaveResult> {
+    const wanted = request.begin()
+    const id = (draft.value.id ??= `mcp-${crypto.randomUUID()}`)
     const target = { ...draft.value, id }
-    const token = tokenDraft.value
-    const clearToken = credentialCleared.value
+    const typed = tokenDraft.value
+    const cleared = credentialCleared.value
+    const secret = formSecretOf(target.authenticationType)
+    let unfinished: SettingsSaveResult = 'failed'
     error.value = ''
+    saveResult.value = null
 
-    try {
-      const secret = formSecretOf(target.authenticationType)
-      if (secret === 'env' && token.trim() && !parseEnvironment(token).ok) {
-        throw new Error(automation.value.environmentInvalid ?? 'Each line must be KEY=value')
-      }
-      if (secret && target.enabled && !token.trim() && tokenStatus.value !== 'configured') {
-        throw new Error(automation.value.bearerTokenRequired)
-      }
-
-      await enqueueMCPConnectionMutation(id, async () => {
-        const connection = services.save({ ...target, enabled: false })
-        progress.persisted = true
-        if (!secret) {
-          // A kind without a form secret keeps none; a sign-in is kept by its own credential.
-          await services.setCredential(connection.id, '', 'bearer')
-          await services.setCredential(connection.id, '', 'env')
-        } else if (clearToken && !token.trim()) {
-          await services.setCredential(connection.id, '', secret)
-        } else if (token.trim()) await services.setCredential(connection.id, token, secret)
-        else if (
-          target.enabled &&
-          (await services.status(connection.id, secret)) !== 'configured'
-        ) {
-          throw new Error(automation.value.bearerTokenRequired)
+    return whileBusy(async () => {
+      try {
+        checkSecret(secret, typed, target.enabled)
+        await enqueueMCPConnectionMutation(id, async () => {
+          // Kept switched off until its secret is in place, so it never runs without one.
+          const connection = services.save({ ...target, enabled: false })
+          unfinished = 'partial'
+          await writeSecret(connection.id, secret, typed, { cleared, needed: target.enabled })
+          services.save({ ...target, id: connection.id })
+        })
+        if (!wanted()) return 'partial'
+        if (tokenDraft.value === typed) tokenDraft.value = ''
+        saveResult.value = 'saved'
+        return 'saved'
+      } catch (cause) {
+        if (wanted()) {
+          error.value = failureText(cause)
+          saveResult.value = unfinished
         }
-
-        services.save({ ...target, id: connection.id })
-      })
-      if (!current(request)) return 'partial'
-
-      if (tokenDraft.value === token) tokenDraft.value = ''
-      saveResult.value = 'saved'
-      return 'saved'
-    } catch (cause) {
-      const result = progress.persisted ? 'partial' : 'failed'
-      if (current(request)) {
-        error.value = cause instanceof Error ? cause.message : String(cause)
-        saveResult.value = result
+        return unfinished
       }
-      return result
-    } finally {
-      pending.value--
-    }
+    })
   }
 
+  /** The saved secret goes with Save; without one the connection cannot stay on. */
   function clearCredential(): void {
     if (busy.value) return
+    forgetSecret()
     credentialCleared.value = true
     draft.value.enabled = false
-    tokenDraft.value = ''
-    tokenStatus.value = 'missing'
     error.value = ''
   }
 
   async function remove(): Promise<boolean> {
+    const { id } = draft.value
     saveResult.value = null
-    const id = draft.value.id
     if (!id) return false
-
-    const request = ++version
-    pending.value++
+    const wanted = request.begin()
     error.value = ''
-
-    try {
-      await enqueueMCPConnectionMutation(id, () => services.remove(id))
-      return current(request)
-    } catch (cause) {
-      if (current(request)) error.value = cause instanceof Error ? cause.message : String(cause)
-      return false
-    } finally {
-      pending.value--
-    }
+    return whileBusy(async () => {
+      try {
+        await enqueueMCPConnectionMutation(id, () => services.remove(id))
+        return wanted()
+      } catch (cause) {
+        if (wanted()) error.value = failureText(cause)
+        return false
+      }
+    })
   }
 
-  // Each kind has its own secret: switching kinds in the same draft starts from that kind's saved
-  // state. Opening another connection loads its own status instead.
+  // Each kind of sign-in has a secret of its own, so switching kinds looks for that one. Opening
+  // another connection has already looked.
   watch(
-    () => [draft.value.id, draft.value.authenticationType] as const,
-    async ([id, type], [previousID, previousType]) => {
-      if (id !== previousID || type === previousType) return
-      tokenDraft.value = ''
-      tokenStatus.value = 'missing'
+    () => ({ id: draft.value.id, type: draft.value.authenticationType }),
+    async ({ id, type }, before) => {
+      if (id !== before.id || type === before.type) return
+      forgetSecret()
       const secret = formSecretOf(type)
-      if (!secret || !id) return
-      const request = version
+      if (!id || !secret) return
+      const wanted = request.follow()
       const status = await services.status(id, secret).catch(() => 'missing' as const)
-      if (current(request) && formSecretOf(draft.value.authenticationType) === secret) {
-        tokenStatus.value = status
-      }
+      if (wanted() && draft.value.authenticationType === type) tokenStatus.value = status
     }
   )
 
   return {
     draft,
-    busy,
-    cancel: () => startAdd(),
+    savedConnection,
     tokenStatus,
     credentialCleared,
+    busy,
     error,
     saveResult,
-    savedConnection,
     startAdd,
     startEdit,
+    cancel: () => startAdd(),
     save,
     clearCredential,
     remove

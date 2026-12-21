@@ -11,56 +11,64 @@ import {
 } from './migration'
 import { setAppCredentialPersistence } from './persistence'
 import type { CredentialRef, CredentialStatus } from './types'
+
+const { manager, resolver } = appCredentialServices
+
+/** Counts the moves between kept and forgotten keys, for whoever holds on to a key's status. */
 export const credentialPersistenceRevision = ref(0)
-async function refreshStatus(reference: CredentialRef): Promise<CredentialStatus> {
-  const status = await appCredentialServices.manager.status(reference)
-  return status === 'missing' && hasLegacyCredential(reference) ? 'configured' : status
+
+/** A stock photo library: whether its key is there, and how the photo tools get at it. */
+function photoLibrary(reference: CredentialRef, connect: typeof setPexelsAPIKey) {
+  const status = ref<CredentialStatus>('missing')
+
+  async function findStatus(): Promise<CredentialStatus> {
+    const found = await manager.status(reference)
+    return found === 'missing' && hasLegacyCredential(reference) ? 'configured' : found
+  }
+
+  async function findKey(): Promise<string | null> {
+    await initializeCredentialMigration()
+    return resolver.resolve(reference)
+  }
+
+  function show(found: CredentialStatus): void {
+    status.value = found
+    connect(found === 'configured' ? findKey : null)
+  }
+
+  return {
+    status,
+    findStatus,
+    show,
+    /** Saves the key, or forgets it when it is empty. */
+    setKey: async (entered: string): Promise<void> => {
+      // First, or a plain-text key would come back after the person cleared it.
+      await initializeCredentialMigration()
+      const key = entered.trim()
+      await (key ? manager.set(reference, key) : manager.clear(reference))
+      show(await findStatus())
+    }
+  }
 }
-async function resolveMediaCredential(reference: CredentialRef): Promise<string | null> {
-  await initializeCredentialMigration()
-  return appCredentialServices.resolver.resolve(reference)
-}
-export const pexelsKeyStatus = ref<CredentialStatus>('missing')
-export const unsplashKeyStatus = ref<CredentialStatus>('missing')
+
+const pexels = photoLibrary(PEXELS_CREDENTIAL, setPexelsAPIKey)
+const unsplash = photoLibrary(UNSPLASH_CREDENTIAL, setUnsplashAccessKey)
+
+export const pexelsKeyStatus = pexels.status
+export const unsplashKeyStatus = unsplash.status
+export const setPexelsKey = pexels.setKey
+export const setUnsplashKey = unsplash.setKey
+
 export async function refreshMediaCredentials(): Promise<void> {
-  const [pexelsStatus, unsplashStatus] = await Promise.all([
-    refreshStatus(PEXELS_CREDENTIAL),
-    refreshStatus(UNSPLASH_CREDENTIAL)
-  ])
-  pexelsKeyStatus.value = pexelsStatus
-  unsplashKeyStatus.value = unsplashStatus
-  setPexelsAPIKey(
-    pexelsStatus === 'configured' ? () => resolveMediaCredential(PEXELS_CREDENTIAL) : null
-  )
-  setUnsplashAccessKey(
-    unsplashStatus === 'configured' ? () => resolveMediaCredential(UNSPLASH_CREDENTIAL) : null
-  )
+  const libraries = [pexels, unsplash]
+  const found = await Promise.all(libraries.map((library) => library.findStatus()))
+  for (const [index, library] of libraries.entries()) library.show(found[index])
 }
-async function setMediaKey(reference: CredentialRef, key: string): Promise<CredentialStatus> {
-  // Migrate first so clearing also removes a value that only exists in legacy storage.
-  await initializeCredentialMigration()
-  const value = key.trim()
-  if (value) await appCredentialServices.manager.set(reference, value)
-  else await appCredentialServices.manager.clear(reference)
-  return refreshStatus(reference)
-}
-export async function setPexelsKey(key: string): Promise<void> {
-  pexelsKeyStatus.value = await setMediaKey(PEXELS_CREDENTIAL, key)
-  setPexelsAPIKey(
-    pexelsKeyStatus.value === 'configured' ? () => resolveMediaCredential(PEXELS_CREDENTIAL) : null
-  )
-}
-export async function setUnsplashKey(key: string): Promise<void> {
-  unsplashKeyStatus.value = await setMediaKey(UNSPLASH_CREDENTIAL, key)
-  setUnsplashAccessKey(
-    unsplashKeyStatus.value === 'configured'
-      ? () => resolveMediaCredential(UNSPLASH_CREDENTIAL)
-      : null
-  )
-}
+
+/** Keeps keys between visits, or only for this one. */
 export async function setRememberCredentials(remembered: boolean): Promise<void> {
   await initializeCredentialMigration()
   await setAppCredentialPersistence(remembered)
   await refreshMediaCredentials()
-  credentialPersistenceRevision.value++
+  credentialPersistenceRevision.value += 1
 }

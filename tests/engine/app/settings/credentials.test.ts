@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import { openDB } from 'idb'
 
@@ -127,6 +127,12 @@ describe('credential service roles', () => {
   })
 })
 
+async function clearCredentialDatabase(): Promise<void> {
+  const database = await openDB('kalka-credentials', 1)
+  await Promise.all([database.clear('credentials'), database.clear('metadata')])
+  database.close()
+}
+
 describe('browser credential store', () => {
   test('encrypts remembered credentials in IndexedDB', async () => {
     const store = new BrowserCredentialStore()
@@ -143,5 +149,36 @@ describe('browser credential store', () => {
 
     await store.remove(API_KEY)
     expect(await store.status(API_KEY)).toBe('missing')
+  })
+
+  test('two tabs opened for the first time agree on one key, so neither loses its secret', async () => {
+    await clearCredentialDatabase()
+    const [firstTab, secondTab] = [new BrowserCredentialStore(), new BrowserCredentialStore()]
+
+    await Promise.all([
+      firstTab.write(API_KEY, 'first-secret'),
+      secondTab.write(MEDIA_KEY, 'second-secret')
+    ])
+
+    const reopened = new BrowserCredentialStore()
+    expect(await reopened.read(API_KEY)).toBe('first-secret')
+    expect(await reopened.read(MEDIA_KEY)).toBe('second-secret')
+    await clearCredentialDatabase()
+  })
+
+  test('a failure to read the key does not lock the store until the page reloads', async () => {
+    const store = new BrowserCredentialStore()
+    const generateKey = spyOn(crypto.subtle, 'generateKey').mockRejectedValueOnce(
+      new Error('not now')
+    )
+
+    await expect(store.write(API_KEY, 'secret')).rejects.toThrow(
+      'Browser credential operation failed'
+    )
+    await store.write(API_KEY, 'secret')
+    expect(await store.read(API_KEY)).toBe('secret')
+
+    generateKey.mockRestore()
+    await clearCredentialDatabase()
   })
 })

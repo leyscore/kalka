@@ -4,125 +4,95 @@ import { expectDefined } from '#core-tests/helpers/assert'
 
 import { createEditor, graphFromPageSnapshot } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
-import { ALL_TOOLS } from '@kalka/core/tools'
 import { sceneNodeToJSX } from '@kalka/design-jsx'
 
-type ChangesResult = { diff?: string | null; message?: string; error?: string }
+import { callDiff, patchFrom } from './helpers'
 
-const diffChanges = expectDefined(
-  ALL_TOOLS.find((tool) => tool.name === 'diff_changes'),
-  'diff_changes'
-)
-const diffApply = expectDefined(
-  ALL_TOOLS.find((tool) => tool.name === 'diff_apply'),
-  'diff_apply'
-)
-
-function setup() {
+/** An editor in an AI run: `begin` records a page as the run first finds it, as the app does. */
+function aiRun() {
   const editor = createEditor()
+  const { graph } = editor
   const pageId = editor.state.currentPageId
-  const card = editor.graph.createNode('FRAME', pageId, { name: 'Card', width: 100, height: 60 })
-  editor.graph.createNode('RECTANGLE', pageId, { name: 'Untouched', x: 300 })
-  const figma = new FigmaAPI(editor.graph)
+  const panel = graph.createNode('FRAME', pageId, { name: 'Panel', width: 100, height: 60 })
+  graph.createNode('RECTANGLE', pageId, { name: 'Bystander', x: 300 })
+  const starts = new Map<string, ReturnType<typeof editor.snapshotPage>>()
+  const figma = new FigmaAPI(graph)
   figma.currentPage = figma.wrapNode(pageId)
-  const baselines = new Map<string, ReturnType<typeof editor.snapshotPage>>()
   figma.changeBaseline = (id) => {
-    const snapshot = baselines.get(id)
-    return snapshot ? graphFromPageSnapshot(editor.graph, snapshot) : null
+    const start = starts.get(id)
+    return start ? graphFromPageSnapshot(graph, start) : null
   }
-  /** Records a page's state before the run edits it, as the app does. */
-  const startEditing = (id = pageId) => baselines.set(id, editor.snapshotPage(id))
-  return { editor, pageId, card, figma, startEditing }
+  const begin = (id = pageId) => starts.set(id, editor.snapshotPage(id))
+  return { graph, pageId, panel, figma, begin }
 }
 
-async function run(figma: FigmaAPI, args: Record<string, unknown> = {}) {
-  return (await diffChanges.execute(figma, args)) as ChangesResult
-}
+test('compares the page, or one layer, with how the run found it', async () => {
+  const { graph, pageId, panel, figma, begin } = aiRun()
+  begin()
+  graph.updateNode(panel.id, { width: 240 })
+  graph.createNode('ELLIPSE', pageId, { name: 'Halo' })
 
-test('patches the page or one node against the page before the run edited it', async () => {
-  const { editor, pageId, card, figma, startEditing } = setup()
-  startEditing()
-  editor.graph.updateNode(card.id, { width: 240 })
-  editor.graph.createNode('ELLIPSE', pageId, { name: 'Badge' })
-
-  const page = await run(figma)
-  expect(page.diff).toContain(`@@ /Page 1/Card #${card.id}\n-w={100}\n+w={240}`)
-  expect(page.diff).toContain(`@@ /Page 1/Badge added to #${pageId} at 2\n+<Ellipse name="Badge"`)
-  expect(page.diff).not.toContain('Untouched')
-
-  const node = await run(figma, { id: card.id })
-  expect(node.diff).toBe(`@@ /Card #${card.id}\n-w={100}\n+w={240}`)
+  const patch = await patchFrom(figma, 'diff_changes')
+  expect(patch).toStartWith(`@@ /Page 1/Panel #${panel.id}\n-w={100}\n+w={240}\n`)
+  expect(patch).toContain(`@@ /Page 1/Halo added to #${pageId} at 2\n+<Ellipse name="Halo"`)
+  expect(patch).not.toContain('Bystander')
+  expect(await patchFrom(figma, 'diff_changes', { id: panel.id })).toBe(
+    `@@ /Panel #${panel.id}\n-w={100}\n+w={240}`
+  )
 })
 
-test('shows only the edit that adds or removes a node asked about', async () => {
-  const { editor, pageId, card, figma, startEditing } = setup()
-  startEditing()
-  const badge = editor.graph.createNode('ELLIPSE', pageId, { name: 'Badge' })
-  editor.graph.updateNode(card.id, { width: 240 })
+test('for a layer the run added or removed, gives that edit alone', async () => {
+  const { graph, pageId, panel, figma, begin } = aiRun()
+  begin()
+  const halo = graph.createNode('ELLIPSE', pageId, { name: 'Halo' })
+  graph.updateNode(panel.id, { width: 240 })
+  const added = await patchFrom(figma, 'diff_changes', { id: halo.id })
+  expect(added.match(/^@@ .*/gm)).toEqual([`@@ /Page 1/Halo added to #${pageId} at 2`])
 
-  const added = await run(figma, { id: badge.id })
-  expect(added.diff).toMatch(/^@@ \/Page 1\/Badge added to/)
-  expect(added.diff).not.toContain('Card')
-
-  editor.graph.deleteNode(card.id)
-  expect((await run(figma, { id: card.id })).diff).toBe(`@@ /Page 1/Card #${card.id} removed`)
+  graph.deleteNode(panel.id)
+  expect(await patchFrom(figma, 'diff_changes', { id: panel.id })).toBe(
+    `@@ /Page 1/Panel #${panel.id} removed`
+  )
 })
 
-test('replays on the starting state with diff_apply', async () => {
-  const { editor, pageId, card, figma, startEditing } = setup()
-  startEditing()
-  editor.graph.updateNode(card.id, { width: 240, opacity: 0.5 })
-  editor.graph.createNode('ELLIPSE', pageId, { name: 'Badge' })
-  const patch = expectDefined((await run(figma)).diff, 'patch')
+test('gives a patch that takes the starting state to the current one', async () => {
+  const { graph, pageId, panel, figma, begin } = aiRun()
+  graph.updateNode(panel.id, { layoutMode: 'VERTICAL', itemSpacing: 8 })
+  begin()
+  graph.updateNode(panel.id, { name: 'Sheet', opacity: 0.5, itemSpacing: 24 })
+  graph.createNode('ELLIPSE', pageId, { name: 'Halo' })
+  const patch = await patchFrom(figma, 'diff_changes')
+  expect(patch).toContain('-name="Panel"\n')
+  expect(patch).toContain('\n+gap={24}')
 
-  const start = expectDefined(figma.changeBaseline?.(pageId), 'baseline')
-  const replay = new FigmaAPI(start)
-  const applied = await diffApply.execute(replay, { patch })
-  expect(applied).toMatchObject({ failed: 0 })
-  expect(sceneNodeToJSX(pageId, start)).toBe(sceneNodeToJSX(pageId, editor.graph))
-  expect(start.getNode(card.id)).toMatchObject({ width: 240, opacity: 0.5 })
+  const start = expectDefined(figma.changeBaseline?.(pageId))
+  expect(await callDiff(new FigmaAPI(start), 'diff_apply', { patch })).toMatchObject({ failed: 0 })
+  expect(sceneNodeToJSX(pageId, start)).toBe(sceneNodeToJSX(pageId, graph))
 })
 
-test('covers every attribute the JSX export writes, such as an auto-layout gap', async () => {
-  const { editor, card, figma, startEditing } = setup()
-  editor.graph.updateNode(card.id, { layoutMode: 'VERTICAL', itemSpacing: 8 })
-  startEditing()
-  editor.graph.updateNode(card.id, { itemSpacing: 24 })
-
-  const result = await run(figma, { id: card.id })
-  expect(result.diff).toContain('gap={8}')
-  expect(result.diff).toContain('gap={24}')
+test('looks a layer up on its own page, which the run may not have touched', async () => {
+  const { graph, figma, begin } = aiRun()
+  const away = graph.addPage('Away')
+  const remote = graph.createNode('FRAME', away.id, { name: 'Remote' })
+  begin()
+  const untouched = { diff: null, message: 'This run has not changed that page' }
+  expect(await callDiff(figma, 'diff_changes', { id: remote.id })).toEqual(untouched)
+  begin(away.id)
+  graph.updateNode(remote.id, { width: 50 })
+  expect(await patchFrom(figma, 'diff_changes', { id: remote.id })).toContain('+w={50}')
 })
 
-test('shows a rename as a changed name, not a removed and re-added layer', async () => {
-  const { editor, card, figma, startEditing } = setup()
-  startEditing()
-  editor.graph.updateNode(card.id, { name: 'Hero' })
-
-  const result = await run(figma)
-  expect(result.diff).toBe(`@@ /Page 1/Card #${card.id}\n-name="Card"\n+name="Hero"`)
-})
-
-test("compares a node on another page with that page's own baseline", async () => {
-  const { editor, figma, startEditing } = setup()
-  const other = editor.graph.addPage('Other')
-  const elsewhere = editor.graph.createNode('FRAME', other.id, { name: 'Elsewhere' })
-  startEditing()
-
-  // The run edited only the current page, so the other page has no baseline.
-  expect(await run(figma, { id: elsewhere.id })).toEqual({
-    diff: null,
-    message: 'This run has not changed that page'
+test('says why there is nothing to compare', async () => {
+  const { graph, figma, begin } = aiRun()
+  expect(await callDiff(new FigmaAPI(graph), 'diff_changes')).toEqual({
+    error: 'diff_changes is available only in an AI chat run'
   })
-  startEditing(other.id)
-  editor.graph.updateNode(elsewhere.id, { width: 50 })
-  expect((await run(figma, { id: elsewhere.id })).diff).toContain('w={50}')
-})
-
-test('explains when there is no run or no edit to compare with', async () => {
-  const { figma } = setup()
-  const noRun = new FigmaAPI(figma.graph)
-  noRun.currentPage = figma.currentPage
-  expect((await run(noRun)).error).toContain('AI chat run')
-  expect(await run(figma)).toEqual({ diff: null, message: 'This run has not changed that page' })
+  begin()
+  expect(await callDiff(figma, 'diff_changes')).toEqual({
+    diff: null,
+    message: 'No differences found'
+  })
+  expect(await callDiff(figma, 'diff_changes', { id: '9:9' })).toEqual({
+    error: 'Node "9:9" not found'
+  })
 })
