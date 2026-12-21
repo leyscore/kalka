@@ -13,7 +13,7 @@ test('a standalone page defines the variables its layers reference, in each mode
   const page = graph.getPages()[0].id
   const roots = ['Light', 'Dark'].map((name) => {
     const frame = graph.createNode('FRAME', page, { name, width: 100, height: 100 })
-    if (name === 'Dark') frame.variableModes = { [brand.id]: dark }
+    if (name === 'Dark') graph.setNodeFieldsRaw(frame.id, { variableModes: { [brand.id]: dark } })
     graph.createNode('RECTANGLE', frame.id, {
       fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }],
       boundVariables: { 'fills/0/color': accent.id }

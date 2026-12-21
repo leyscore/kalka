@@ -23,7 +23,7 @@ describe('layer paths', () => {
     const b = graph.createNode('FRAME', a.id, { name: 'B' })
     // Imported data can point parents at each other; the walk must still end.
     const loose = graph.getNode(a.id)
-    if (loose) loose.parentId = b.id
+    if (loose) graph.setNodeFieldsRaw(loose.id, { parentId: b.id })
     expect(typeof layerPath(graph, root.id, b.id)).toBe('string')
   })
 })

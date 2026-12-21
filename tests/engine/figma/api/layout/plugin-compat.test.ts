@@ -114,15 +114,18 @@ describe('Figma Plugin API layout compatibility', () => {
     const page = graph.getNode(api.currentPage.id)
     expect(page).toBeDefined()
     if (!page) return
-    page.source.fig.rawNodeFields.backgroundPaints = [
-      {
-        type: 'SOLID',
-        color: { r: 0.5, g: 0.75, b: 1, a: 1 },
-        opacity: 1,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
-    ]
+    graph.editNodeRaw(page.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.fig.rawNodeFields.backgroundPaints = [
+        {
+          type: 'SOLID',
+          color: { r: 0.5, g: 0.75, b: 1, a: 1 },
+          opacity: 1,
+          visible: true,
+          blendMode: 'NORMAL'
+        }
+      ]
+    })
 
     expect(api.currentPage.backgrounds).toEqual([
       {
