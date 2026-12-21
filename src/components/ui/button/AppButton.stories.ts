@@ -79,7 +79,7 @@ export const ColorMatrix: Story = {
       <div class="flex flex-col gap-4 bg-panel p-6 text-surface">
         <div v-for="color in colors" :key="color" class="flex flex-wrap items-center gap-3">
           <AppButton v-for="variant in variants" :key="variant" :color="color" :variant="variant">
-            {{ variant }}
+            {{ color }} {{ variant }}
           </AppButton>
           <AppButton :color="color" variant="solid" disabled>Disabled</AppButton>
         </div>

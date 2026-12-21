@@ -62,6 +62,7 @@ The supported browser baseline lives in `src/app/shell/support/baseline.ts` and 
 ### Building blocks
 
 - Use Reka UI primitives and typed Tailwind Variants themes under `src/theme/**`; merge per-instance `ui` slot overrides, expose `class` for single-root components, and do not add one-off class props. Use `UI` casing in type names. App wrappers around SDK primitives use shared UI helpers rather than scattered raw classes.
+- Resolve a component's classes once with `useSlotClasses` (`src/components/ui/styles.ts`): a getter for the `tv` variants, a getter for the `ui` overrides typed `ThemeUI<typeof theme>`, and the `class` prop for the root slot. Declare `class` as a prop (destructured as `class: className`) so it stays reactive, and bind `:class="classes.part"` in the template.
 - Tailwind 4 and `tw-animate-css`; no static inline styling or component `<style>` blocks. Dynamic `:style` bindings are allowed for runtime geometry and CSS variables.
 - Bind visual state through semantic `data-*` attributes. Steiger rejects template-time `use*UI()`, visual-state utility branches, and raw SVG app icons.
 - `Tip`, not native `title`; Hugeicons components through Iconify (`icon-hugeicons-*`, `~icons/hugeicons/*`), not raw SVG or Unicode icons; `e.code`, not `e.key`, for modified shortcuts, read through `shortcutCode` or `layoutKeys` so a letter follows the keyboard layout (Ctrl+Z on AZERTY) (`src/app/shell/keyboard/layout.ts`).
