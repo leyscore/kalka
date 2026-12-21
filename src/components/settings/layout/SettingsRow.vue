@@ -1,19 +1,29 @@
 <script setup lang="ts">
-const { label, description } = defineProps<{ label: string; description?: string }>()
+import { computed } from 'vue'
+
+import { settingsLine } from '@/theme/settings/layout'
+
+/** A setting that takes any control: a menu, a button, a value. */
+const {
+  label,
+  description,
+  stacked = false
+} = defineProps<{
+  label: string
+  description?: string
+  /** On a phone the control takes the line below, for wide ones such as menus. */
+  stacked?: boolean
+}>()
+const line = computed(() => settingsLine({ kind: 'row', stacked }))
 </script>
 
 <template>
-  <div
-    class="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5"
-    data-slot="settings-row"
-  >
-    <div class="min-w-0">
-      <p class="text-[13px] text-surface">{{ label }}</p>
-      <p v-if="description" class="mt-0.5 text-[11px] leading-relaxed text-muted">
-        {{ description }}
-      </p>
+  <div :class="line.root()" data-slot="settings-row">
+    <div :class="line.text()">
+      <p :class="line.title()">{{ label }}</p>
+      <p v-if="description" :class="line.description()">{{ description }}</p>
       <slot name="description" />
     </div>
-    <div class="shrink-0"><slot /></div>
+    <div :class="line.control()"><slot /></div>
   </div>
 </template>

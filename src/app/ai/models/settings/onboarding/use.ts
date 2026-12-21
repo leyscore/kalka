@@ -12,18 +12,19 @@ import {
 } from '@/app/ai/models'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 
-import { applyOnboardingPlan } from './apply'
+import { applyOnboardingPlan, type ApplyOnboardingInput } from './apply'
 import { existingOnboardingConnection, useOnboardingConnections } from './connections'
 import { currentOnboardingModels } from './current'
 import {
   isOnboardingAccess,
+  namedModels,
   ONBOARDING_GOALS,
   planOnboarding,
+  uncoveredGoals,
   type OnboardingAccess,
-  type OnboardingGoal,
   type OnboardingAnswers,
-  type PlannedModel,
-  uncoveredGoals
+  type OnboardingGoal,
+  type PlannedModel
 } from './plan'
 import { useOnboardingRoles } from './roles'
 import { useOnboardingSignIn } from './sign-in'
@@ -31,107 +32,89 @@ import { useOnboardingSignIn } from './sign-in'
 export const AI_SETUP_STEPS = ['goals', 'access', 'connect', 'review'] as const
 export type AISetupStep = (typeof AI_SETUP_STEPS)[number]
 
-/** Starts from what is already configured, so running setup again adjusts instead of resets. */
-function initialAnswers(): OnboardingAnswers {
-  const access = aiModelSettings.value.connections
-    .map((connection) => connection.providerID)
-    .filter(isOnboardingAccess)
-    .filter((providerID) => existingOnboardingConnection(providerID))
+/** The answers that describe the settings as they are, for setup to change rather than replace. */
+function answersFromSettings(): OnboardingAnswers {
+  const { connections, assignments } = aiModelSettings.value
+  const reached = new Set(connections.map(({ providerID }) => providerID))
   return {
-    goals: aiModelSettings.value.assignments.vision === null ? ['design'] : ['design', 'vision'],
-    access: [...new Set(access)],
+    goals: assignments.vision ? [...ONBOARDING_GOALS] : ['design'],
+    access: [...reached]
+      .filter(isOnboardingAccess)
+      .filter((providerID) => existingOnboardingConnection(providerID) !== null),
     spending: 'existing'
   }
 }
 
 interface AIOnboardingOptions {
-  /** Agents run as local processes, so only the desktop app offers them. */
+  /** Only the desktop app can start an agent. */
   agentsAvailable?: boolean
 }
 
+/** Setting up AI: a few questions, the plan they lead to, what it connects to, and saving it. */
 export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOptions = {}) {
-  const answers = reactive<OnboardingAnswers>(initialAnswers())
+  const answers = reactive(answersFromSettings())
   const current = currentOnboardingModels(aiModelSettings.value)
-  const configured = [current.design, current.vision, current.review, current.fast].filter(
-    (model): model is PlannedModel => model !== null && model !== 'design'
-  )
+  const known = { agentsAvailable, current }
+  const recommended = computed(() => planOnboarding(answers, known))
+  const gaps = computed(() => uncoveredGoals(answers, known))
+  const hasDesign = computed(() => Boolean(recommended.value.design ?? current.design))
+  const roles = useOnboardingRoles(recommended, namedModels(current))
+  const { plan } = roles
+
+  function plannedModel(providerID: OnboardingAccess): PlannedModel | null {
+    return namedModels(recommended.value).find((model) => model.providerID === providerID) ?? null
+  }
+  const connections = useOnboardingConnections({ plannedModel })
+  const signIn = useOnboardingSignIn(connections)
+  const agents = useAgentSetup()
+
   const step = ref<AISetupStep>('goals')
+  /** Agents come and go outside Kalka, so they are looked for on every visit to that step. */
+  watch(step, (entered) => {
+    if (entered === 'connect') void agents.refreshAgents()
+  })
+  const canContinue = computed(() => {
+    switch (step.value) {
+      case 'goals':
+        return answers.goals.length > 0
+      case 'connect':
+        return hasDesign.value && recommended.value.connections.every(connections.ready)
+      default:
+        return true
+    }
+  })
+
+  /** Moves along the steps, and tells whether there was one to go to. */
+  function move(by: 1 | -1): boolean {
+    const target = AI_SETUP_STEPS.at(Math.max(AI_SETUP_STEPS.indexOf(step.value) + by, 0))
+    if (!target || target === step.value) return false
+    step.value = target
+    return true
+  }
+
+  function setGoal(goal: OnboardingGoal, wanted: boolean): void {
+    const goals = new Set(answers.goals)
+    if (wanted) goals.add(goal)
+    else goals.delete(goal)
+    // Always listed in the same order, whichever was ticked first.
+    answers.goals = ONBOARDING_GOALS.filter((candidate) => goals.has(candidate))
+  }
+
   const busy = ref(false)
   const saveResult = ref<SettingsSaveResult | null>(null)
 
-  const recommended = computed(() => planOnboarding(answers, { agentsAvailable, current }))
-  const roles = useOnboardingRoles(recommended, configured)
-  const { plan } = roles
-  /** Requested goals nothing selected covers; setup offers OpenRouter for them. */
-  const gaps = computed(() => uncoveredGoals(answers, { agentsAvailable, current }))
-  /** Setup can finish once there is a design model, planned or already configured. */
-  const hasDesign = computed(() => recommended.value.design !== null || current.design !== null)
+  /** Saves the models, then their keys. Without its key a model is there, but does not work yet. */
+  async function save(): Promise<SettingsSaveResult> {
+    // Closing setup forgets the keys, so they are taken down before anything has to be waited for.
+    const entries = plan.value.connections.map((providerID) => {
+      const { apiKey, customBaseURL, customModelID } = connections.connection(providerID)
+      return { providerID, key: apiKey.trim(), server: { customBaseURL, customModelID } }
+    })
+    const details: ApplyOnboardingInput['details'] = {}
+    for (const { providerID, server } of entries) details[providerID] = server
 
-  function plannedModel(providerID: OnboardingAccess): PlannedModel | null {
-    const { design, vision, review, fast } = recommended.value
-    return (
-      [design, vision, review, fast].find(
-        (model): model is PlannedModel =>
-          model !== null && model !== 'design' && model.providerID === providerID
-      ) ?? null
-    )
-  }
-
-  const connections = useOnboardingConnections({ plannedModel })
-  const { connection, ready, markKeySaved } = connections
-  const signIn = useOnboardingSignIn(connections)
-  const agents = useAgentSetup()
-  // Look for installed agents when they are about to be connected, and again on return.
-  watch(step, (current) => {
-    if (current === 'connect') void agents.refreshAgents()
-  })
-
-  const canContinue = computed(() => {
-    if (step.value === 'goals') return answers.goals.length > 0
-    if (step.value === 'connect') {
-      return hasDesign.value && recommended.value.connections.every(ready)
-    }
-    return true
-  })
-
-  /** Keeps goals in their canonical order however they were picked. */
-  function setGoal(goal: OnboardingGoal, wanted: boolean): void {
-    answers.goals = ONBOARDING_GOALS.filter((candidate) =>
-      candidate === goal ? wanted : answers.goals.includes(candidate)
-    )
-  }
-
-  function next(): void {
-    const index = AI_SETUP_STEPS.indexOf(step.value)
-    if (canContinue.value && index < AI_SETUP_STEPS.length - 1) {
-      step.value = AI_SETUP_STEPS[index + 1]
-    }
-  }
-
-  /** Returns false on the first step, where going back leaves setup. */
-  function back(): boolean {
-    const index = AI_SETUP_STEPS.indexOf(step.value)
-    if (index <= 0) return false
-    step.value = AI_SETUP_STEPS[index - 1]
-    return true
-  }
-
-  async function apply(): Promise<SettingsSaveResult> {
-    if (busy.value) return 'failed'
-    busy.value = true
-    saveResult.value = null
-    let persisted = false
+    let modelsSaved = false
     try {
-      // Copied first: closing setup clears entered keys while the saves below are pending.
-      const keys = plan.value.connections.map(
-        (providerID) => [providerID, connection(providerID).apiKey.trim()] as const
-      )
-      const details = Object.fromEntries(
-        plan.value.connections.map((providerID) => {
-          const { customBaseURL, customModelID } = connection(providerID)
-          return [providerID, { customBaseURL, customModelID }]
-        })
-      )
       const { settings, connectionIds } = applyOnboardingPlan({
         settings: modelSettingsSnapshot(),
         plan: plan.value,
@@ -139,44 +122,50 @@ export function useAIOnboarding({ agentsAvailable = IS_TAURI }: AIOnboardingOpti
         createId: () => crypto.randomUUID()
       })
       replaceAIModelSettings(settings)
-      // Applying again is idempotent, so a retry after a credential failure adds nothing.
-      persisted = true
-      for (const [providerID, key] of keys) {
-        const connectionId = connectionIds[providerID]
-        if (!key || !connectionId) continue
-        await setModelConnectionAPIKey(connectionId, key)
-        connection(providerID).apiKey = ''
-        markKeySaved(connectionId)
+      modelsSaved = true
+      for (const { providerID, key } of entries) {
+        const id = connectionIds[providerID]
+        if (!id || !key) continue
+        await setModelConnectionAPIKey(id, key)
+        connections.connection(providerID).apiKey = ''
+        connections.markKeySaved(id)
       }
       await refreshAIProviderStatus()
-      saveResult.value = 'saved'
+      return 'saved'
     } catch {
-      saveResult.value = persisted ? 'partial' : 'failed'
-    } finally {
-      busy.value = false
+      return modelsSaved ? 'partial' : 'failed'
     }
-    return saveResult.value
+  }
+
+  async function apply(): Promise<SettingsSaveResult> {
+    if (busy.value) return 'failed'
+    busy.value = true
+    saveResult.value = null
+    const result = await save()
+    saveResult.value = result
+    busy.value = false
+    return result
   }
 
   return {
-    agentsAvailable,
-    answers,
-    step,
-    recommended,
-    plan,
-    roles,
-    gaps,
-    hasDesign,
-    busy,
-    saveResult,
-    canContinue,
-    plannedModel,
     ...connections,
     ...signIn,
     ...agents,
+    agentsAvailable,
+    answers,
+    recommended,
+    gaps,
+    hasDesign,
+    plan,
+    roles,
+    step,
+    canContinue,
     setGoal,
-    next,
-    back,
+    next: () => canContinue.value && move(1),
+    /** False on the first step, from which going back leaves setup. */
+    back: () => move(-1),
+    busy,
+    saveResult,
     apply
   }
 }

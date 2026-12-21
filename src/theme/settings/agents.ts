@@ -1,15 +1,23 @@
+import { tv } from 'tailwind-variants'
+
 import { motionStyles } from '@/theme/motion/styles'
 
-/** Setup of a coding agent or Pi and the Kalka companions it needs on this computer. */
-export default {
+/** What an agent needs on this computer: a list of checks, and what to run by hand. */
+export const agentSetup = tv({
   slots: {
-    help: 'text-xs leading-relaxed text-muted',
-    status: 'flex items-center gap-2 text-xs text-surface',
+    words: 'text-xs leading-relaxed text-muted',
+    checking: 'flex items-center gap-2 text-xs text-surface',
     spinner: `size-3.5 shrink-0 ${motionStyles.spinner}`,
-    list: 'flex flex-col gap-1.5',
-    item: 'flex items-center gap-2 text-xs text-surface',
-    readyIcon: 'size-3.5 shrink-0 text-success',
-    missingIcon: 'size-3.5 shrink-0 text-muted',
-    actions: 'flex items-center gap-2'
+    checks: 'flex flex-col gap-1.5',
+    buttons: 'flex items-center gap-2'
   }
-}
+})
+
+export const agentSetupCheck = tv({
+  slots: {
+    root: 'flex items-center gap-2 text-xs text-surface',
+    icon: 'size-3.5 shrink-0',
+    words: 'flex-1'
+  },
+  variants: { ready: { true: { icon: 'text-success' }, false: { icon: 'text-muted' } } }
+})
