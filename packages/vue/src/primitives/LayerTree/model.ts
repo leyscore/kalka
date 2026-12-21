@@ -74,7 +74,7 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
     touch(id) {
       let node = id ? graph.getNode(id) : undefined
       // At most as many steps as there are layers, so a parent cycle in bad data cannot hang it.
-      for (let steps = 0; node && steps < graph.nodes.size; steps++) {
+      for (let steps = 0; node && steps < graph.nodeCount; steps++) {
         if (node.parentId === pageId) {
           stale.add(node.id)
           return
