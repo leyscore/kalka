@@ -5,7 +5,9 @@
 //! (`wasm` module), and stays a plain Rust library for tests and native tools.
 
 pub mod compression;
+pub mod fig;
 pub mod hash;
+pub mod json;
 pub mod kiwi;
 
 #[cfg(target_arch = "wasm32")]

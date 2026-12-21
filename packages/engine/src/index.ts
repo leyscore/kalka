@@ -74,3 +74,41 @@ export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted |
     message: answer.subarray(messageStart)
   }
 }
+
+/** The prefix the engine puts on a number JSON cannot hold, which no Kiwi string can start with. */
+const SPECIAL = '\0'
+
+/**
+ * Turns the numbers the engine writes as strings back into numbers: NaN and the infinities as
+ * numbers, big integers as `bigint`s. A reviver for `JSON.parse` of an engine answer.
+ */
+export function reviveEngineJSON(_key: string, value: unknown): unknown {
+  if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
+  const text = value.slice(1)
+  if (text === 'NaN') return Number.NaN
+  if (text === 'Infinity') return Number.POSITIVE_INFINITY
+  if (text === '-Infinity') return Number.NEGATIVE_INFINITY
+  return BigInt(text)
+}
+
+/**
+ * The layer fields of every record of a decompressed `.fig` message, in record order, as the
+ * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
+ * constraints, size limits, mask, auto and grid layout, layout grids and guides. Undefined
+ * without the engine; throws when the message does not match its schema.
+ */
+export function convertFigRecords(
+  schema: Uint8Array,
+  message: Uint8Array
+): Array<Record<string, unknown>> | undefined {
+  const answer = run('engine_fig_convert', [...lengthPrefixed(schema), message])
+  if (!answer) return undefined
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), reviveEngineJSON)
+  if (!Array.isArray(parsed) || !parsed.every(isFieldRecord))
+    throw new Error('The engine answered with something other than layer fields')
+  return parsed
+}
+
+function isFieldRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
