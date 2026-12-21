@@ -32,13 +32,22 @@ async function createFigFixture() {
     width: 160,
     height: 80
   })
-  rect.layoutMode = 'HORIZONTAL'
-  rect.itemSpacing = 8
-  rect.paddingLeft = 16
-  rect.paddingRight = 16
-  rect.paddingTop = 16
-  rect.paddingBottom = 16
-  rect.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+  graph.setNodeFieldsRaw(rect.id, {
+    layoutMode: 'HORIZONTAL',
+    itemSpacing: 8,
+    paddingLeft: 16,
+    paddingRight: 16,
+    paddingTop: 16,
+    paddingBottom: 16,
+    fills: [
+      {
+        type: 'SOLID',
+        color: { r: 1, g: 1, b: 1, a: 1 },
+        opacity: 1,
+        visible: true
+      }
+    ]
+  })
 
   const secondPage = graph.addPage('Second Page')
   const secondFrame = graph.createNode('FRAME', secondPage.id, {
@@ -88,7 +97,10 @@ test('FIG export warns about the CSS Figma will not show', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'kalka-export-cli-'))
   const figPath = join(dir, 'nav.fig')
   const graph = makeSceneGraph('Export Page')
-  graph.createNode('FRAME', firstPageId(graph), { name: 'Menu', htmlTag: 'nav' })
+  graph.createNode('FRAME', firstPageId(graph), {
+    name: 'Menu',
+    htmlTag: 'nav'
+  })
   await Bun.write(figPath, (await io.writeDocument('fig', graph)).data as Uint8Array)
 
   const { stderr, exitCode } = await runKalkaCLI([
@@ -349,17 +361,23 @@ async function createPhotoFixture() {
   const graph = makeSceneGraph('Export Page')
   const hash = computeImageHash(PIXEL)
   graph.images.set(hash, PIXEL)
-  const photo = createRect(graph, firstPageId(graph), { name: 'Photo', width: 40, height: 40 })
-  photo.fills = [
-    {
-      type: 'IMAGE',
-      imageHash: hash,
-      imageScaleMode: 'FILL',
-      color: { r: 0, g: 0, b: 0, a: 1 },
-      opacity: 1,
-      visible: true
-    }
-  ]
+  const photo = createRect(graph, firstPageId(graph), {
+    name: 'Photo',
+    width: 40,
+    height: 40
+  })
+  graph.setNodeFieldsRaw(photo.id, {
+    fills: [
+      {
+        type: 'IMAGE',
+        imageHash: hash,
+        imageScaleMode: 'FILL',
+        color: { r: 0, g: 0, b: 0, a: 1 },
+        opacity: 1,
+        visible: true
+      }
+    ]
+  })
   const result = await io.writeDocument('fig', graph)
   await Bun.write(figPath, result.data as Uint8Array)
   return { dir, figPath, hash }

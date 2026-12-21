@@ -8,7 +8,10 @@ import { appPreferences, type DefaultPropertiesCSS } from '@/app/settings/prefer
 type DefaultKind = keyof DefaultLayerProperties
 
 /** The layer a kind of default is read on and written from: a rectangle, or a text. */
-const KIND_TYPE: Record<DefaultKind, NodeType> = { shape: 'RECTANGLE', text: 'TEXT' }
+const KIND_TYPE: Record<DefaultKind, NodeType> = {
+  shape: 'RECTANGLE',
+  text: 'TEXT'
+}
 
 /** A layer of the kind on a page of its own, with the defaults as its own fields. */
 function scratchLayer(kind: DefaultKind, fields: Partial<SceneNode>): SceneNode {
@@ -32,8 +35,8 @@ function defaultsFromCSS(
   if (!css) return null
   const graph = new SceneGraph()
   const layer = graph.createNode(KIND_TYPE[kind], graph.getPages()[0].id, {})
-  Object.assign(layer, cssToNodeChanges(graph, layer, css))
-  return defaultPropertiesOf(layer)?.properties ?? null
+  graph.setNodeFieldsRaw(layer.id, cssToNodeChanges(graph, layer, css))
+  return defaultPropertiesOf(graph.getNode(layer.id) ?? layer)?.properties ?? null
 }
 
 /** The defaults kept with the app preferences, for a new editor to start with. */

@@ -160,6 +160,7 @@ describe('layer index', () => {
     }
   })
 
+  // Thousands of full walks read every layer, which the test lock on layers slows down.
   test('keeps answering as a full walk does while layers move, resize, rotate and leave', () => {
     for (const seed of [4, 5]) {
       const { graph, random, page, other } = buildDocument(seed)
@@ -170,7 +171,7 @@ describe('layer index', () => {
         expectSameAnswers(graph, random, other.id, 30, 0)
       }
     }
-  })
+  }, 30_000)
 
   test('indexes a large page over several lookups, walking it meanwhile', () => {
     const { graph, random, page, other } = buildDocument(8)

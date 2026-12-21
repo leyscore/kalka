@@ -34,7 +34,7 @@ describe('combineAsVariants', () => {
 
     expect(raw?.componentPropertyDefinitions?.length).toBe(1)
     expect(raw?.componentPropertyDefinitions?.[0].name).toBe('Variant')
-    expect(raw?.componentPropertyDefinitions?.[0].variantOptions?.sort()).toEqual([
+    expect(raw?.componentPropertyDefinitions?.[0].variantOptions?.toSorted()).toEqual([
       'Default',
       'Hover'
     ])

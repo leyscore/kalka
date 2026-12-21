@@ -102,7 +102,7 @@ test('a style named by an ID the target already uses for another style comes in 
       sharedStyleType: 'FILL',
       internalOnly: true
     })
-    node.source.id = '1:42'
+    graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: '1:42' } })
     return node
   }
   const library = source.addPage('Styles')
