@@ -1,4 +1,4 @@
-import { claimName } from '#dom-css/export/storybook/names'
+import { claimName } from '#dom-css/names'
 import { kebabCase } from 'es-toolkit/string'
 
 import type { StateElement, StateStyles } from './types'

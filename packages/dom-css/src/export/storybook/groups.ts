@@ -1,11 +1,11 @@
 import { behaviourArgs } from '#dom-css/behaviours/args'
+import { claimName } from '#dom-css/names'
 import { uniq } from 'es-toolkit/array'
 
 import { defaultVariant, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { deriveSlashVariantProperties } from '@kalka/scene-graph/variant-properties'
 
 import type { StoryProp } from './module'
-import { claimName } from './names'
 
 export interface StoryVariant {
   values: string[]

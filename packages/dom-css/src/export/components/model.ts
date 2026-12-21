@@ -4,6 +4,7 @@ import { allElements } from '#dom-css/behaviours/states/layers'
 import { ownerVariants, stateStyles } from '#dom-css/behaviours/states/model'
 import { layerClassNames, propAttribute } from '#dom-css/behaviours/states/names'
 import type { StateElement, StateStyles } from '#dom-css/behaviours/states/types'
+import { claimName, identifierName } from '#dom-css/names'
 import { uniq } from 'es-toolkit/array'
 import { camelCase } from 'es-toolkit/string'
 
@@ -21,7 +22,6 @@ import {
 } from '@kalka/scene-graph'
 
 import type { SceneGraphToDesignOptions } from '../projection'
-import { claimName, identifierName } from '../storybook/names'
 import { exportAttributes } from '../tidy/attributes'
 import {
   blockRoot,

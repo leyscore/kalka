@@ -1,11 +1,11 @@
 import { cssName } from '#dom-css/behaviours/states/names'
+import { claimName } from '#dom-css/names'
 import type { DesignDocument, DesignElement, DesignNode } from '#dom-css/types'
 
 import type { SceneNode } from '@kalka/scene-graph'
 import { pickStyle } from '@kalka/scene-graph/css-model'
 
 import { splitWhitespace } from '../html'
-import { claimName } from '../storybook/names'
 
 /** Names a tool gives new layers, which say nothing about what a layer is. */
 const DEFAULT_LAYER_NAME =

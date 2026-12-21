@@ -1,5 +1,6 @@
 import { ownerVariants } from '#dom-css/behaviours/states/model'
 import type { StateElement } from '#dom-css/behaviours/states/types'
+import { claimName, identifierName } from '#dom-css/names'
 import { camelCase } from 'es-toolkit/string'
 
 import {
@@ -9,8 +10,6 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
-
-import { claimName, identifierName } from '../storybook/names'
 
 /** A text property the component takes as a string prop and draws in the layers bound to it. */
 export interface TextProp {

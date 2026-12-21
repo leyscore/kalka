@@ -1,4 +1,5 @@
 import { PLACEMENT } from '#dom-css/behaviours/states/layers'
+import { claimName, identifierName } from '#dom-css/names'
 import { tokenStylesheet } from '#dom-css/tokens/stylesheet'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { compact } from 'es-toolkit/array'
@@ -28,7 +29,7 @@ import {
   type StoryDesign,
   type StorybookFramework
 } from './module'
-import { claimName, fileTags, identifierName, storyId, VARIANT_TAG } from './names'
+import { fileTags, storyId, VARIANT_TAG } from './names'
 
 export { STORYBOOK_FRAMEWORKS, type StorybookFramework } from './module'
 

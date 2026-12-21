@@ -1,5 +1,6 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { claimName } from '#dom-css/names'
 import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
@@ -7,7 +8,6 @@ import { camelCase, upperFirst } from 'es-toolkit/string'
 
 import { es, vue } from '@kalka/emit'
 
-import { claimName } from '../storybook/names'
 import { progressWidth } from './fields'
 import type {
   ComponentBinding,

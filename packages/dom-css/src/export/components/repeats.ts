@@ -1,10 +1,10 @@
 import { difference } from '#dom-css/behaviours/states/model'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
+import { claimName } from '#dom-css/names'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject } from 'es-toolkit/predicate'
 import { kebabCase } from 'es-toolkit/string'
 
-import { claimName } from '../storybook/names'
 import { isPlacement } from './references'
 
 /** A layer drawn once per value, such as a tab's trigger or its panel, and the value it is. */
