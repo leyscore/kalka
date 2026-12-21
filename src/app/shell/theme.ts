@@ -32,15 +32,18 @@ function page(): HTMLElement | null {
   return 'document' in globalThis ? document.documentElement : null
 }
 
-/** The rulers are painted with the canvas, so their colors are read from the page's tokens. */
+/**
+ * The rulers are painted with the canvas, so their colors are read from the page's tokens. Each
+ * name is written out: Tailwind leaves out of the stylesheet a token it finds nowhere.
+ */
 function rulerTheme(root: HTMLElement): RulerTheme {
   const style = getComputedStyle(root)
-  const color = (token: string) => parseColor(style.getPropertyValue(`--color-ruler-${token}`))
+  const color = (token: string) => parseColor(style.getPropertyValue(token))
   return {
-    background: color('bg'),
-    tick: color('tick'),
-    text: color('text'),
-    label: color('label')
+    background: color('--color-ruler-bg'),
+    tick: color('--color-ruler-tick'),
+    text: color('--color-ruler-text'),
+    label: color('--color-ruler-label')
   }
 }
 
