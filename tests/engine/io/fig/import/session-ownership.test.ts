@@ -31,7 +31,8 @@ describe('FIG session ownership', () => {
 
   test('retains and releases oversized session workers', () => {
     const graph = new SceneGraph()
-    const page = graph.getPages()[0]
+    // One plain copy to spread from: the test lock makes each of the graph's own fields a getter.
+    const page = { ...graph.getPages()[0] }
     for (let index = 0; index < 200_001; index++) {
       graph.nodes.set(`oversized-${index}`, {
         ...page,
