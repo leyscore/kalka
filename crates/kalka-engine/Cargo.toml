@@ -11,7 +11,6 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
-serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha1_smol = "1"
 
 [profile.release]

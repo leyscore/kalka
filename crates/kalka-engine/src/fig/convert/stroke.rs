@@ -7,6 +7,7 @@ use super::plugin_data::kalka_value;
 use super::record::Record;
 use super::vector::VectorData;
 use crate::json::Json;
+use crate::json_parse::{self, JsonValue};
 use crate::kiwi::Value;
 
 /// `DEFAULT_STROKE_MITER_LIMIT`.
@@ -136,22 +137,27 @@ const BRUSH_NUMBERS: [&str; 6] = [
 
 impl StrokeBrush {
     fn parse(text: &str) -> Option<Self> {
-        let value: serde_json::Value = serde_json::from_str(text).ok()?;
-        let object = value.as_object()?;
-        let kind = match object.get("type")?.as_str()? {
-            "STRETCH" => "STRETCH",
-            "SCATTER" => "SCATTER",
+        let value = json_parse::parse(text)?;
+        let kind = match value.get("type")? {
+            JsonValue::String(kind) if kind == "STRETCH" => "STRETCH",
+            JsonValue::String(kind) if kind == "SCATTER" => "SCATTER",
             _ => return None,
         };
-        let id = object.get("id")?.as_str()?.to_string();
+        let id = match value.get("id")? {
+            JsonValue::String(id) => id.clone(),
+            _ => return None,
+        };
         let mut numbers = [0.0; 6];
         for (slot, name) in numbers.iter_mut().zip(BRUSH_NUMBERS) {
-            *slot = object
+            *slot = value
                 .get(name)?
-                .as_f64()
+                .number()
                 .filter(|number| number.is_finite())?;
         }
-        let reverse = object.get("reverse")?.as_bool()?;
+        let reverse = match value.get("reverse")? {
+            JsonValue::Bool(reverse) => *reverse,
+            _ => return None,
+        };
         Some(StrokeBrush {
             kind,
             id,

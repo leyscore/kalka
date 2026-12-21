@@ -75,6 +75,37 @@ export const ENGINE_FIELDS = [
   // Layout grids and ruler guides.
   'layoutGrids',
   'guides',
+  // Text, its font and its saved glyphs; text on a path grows its box to its lettering.
+  'text',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textAutoResize',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'leadingTrim',
+  'lineHeight',
+  'lineHeightUnit',
+  'letterSpacing',
+  'letterSpacingUnit',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'listLines',
+  'maxLines',
+  'fontVariations',
+  'fontFeatures',
+  'textTruncation',
+  'textDirection',
+  'derivedTextGlyphs',
+  'textPathBox',
   // Paints, effects, shared styles and video playback.
   'fills',
   'strokes',
@@ -111,7 +142,7 @@ export const ENGINE_FIELDS = [
  * engine's sine and arc tangent are not V8's.
  */
 function same(left: unknown, right: unknown): boolean {
-  // An outline's commands are the very blob both conversions read.
+  // An outline's or a glyph's commands are the very blob both conversions read.
   if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
@@ -140,13 +171,11 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering
- * and moves its outlines with it.
+ * for those until the engine has that part: a text on a path that widens its box to the left or
+ * top moves its outlines with it.
  */
 function deferredFields(record: NodeChange): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH'
-    ? new Set(['x', 'y', 'width', 'height', 'fillGeometry', 'strokeGeometry'])
-    : new Set()
+  return record.type === 'TEXT_PATH' ? new Set(['fillGeometry', 'strokeGeometry']) : new Set()
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */
