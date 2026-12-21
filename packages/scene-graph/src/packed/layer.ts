@@ -33,6 +33,18 @@ function defaultsOf(type: NodeType): TypeDefaults {
   return known
 }
 
+/** The fields a layer can be found by: all but those packed layers keep in a way of their own. */
+export type SearchField = Exclude<
+  keyof SceneNode,
+  'id' | 'type' | 'instanceOverrides' | (typeof GRAPH_NUMBER_FIELDS)[number]
+>
+
+/** Whether one of `fields` differs from what a new layer of the node's type has there. */
+export function setsField(node: SceneNode, fields: readonly SearchField[]): boolean {
+  const { values } = defaultsOf(node.type)
+  return fields.some((field) => field in node && !equal(node[field], values[field]))
+}
+
 /** Whether two field values are equal, for the small plain values defaults are made of. */
 function equal(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true

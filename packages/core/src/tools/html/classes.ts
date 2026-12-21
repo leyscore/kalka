@@ -36,7 +36,7 @@ export const getCSSClasses = defineTool({
   execute: async (figma) => {
     const { cssClassDeclarations } = await import('@kalka/dom-css/export')
     const users = new Map<string, number>()
-    for (const node of figma.graph.getAllNodes())
+    for (const node of figma.graph.nodesSetting('htmlClasses'))
       for (const name of node.htmlClasses) users.set(name, (users.get(name) ?? 0) + 1)
     return {
       classes: documentCSSClasses(figma.graph).map((cssClass) => ({

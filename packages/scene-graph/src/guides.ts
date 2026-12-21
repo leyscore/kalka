@@ -15,7 +15,7 @@ function ownerSet(graph: SceneGraph): Set<string> {
   const existing = ownersByGraph.get(graph)
   if (existing) return existing
   const owners = new Set<string>()
-  for (const node of graph.getAllNodes()) if (node.guides.length > 0) owners.add(node.id)
+  for (const node of graph.nodesSetting('guides')) if (node.guides.length > 0) owners.add(node.id)
   const track = (node: SceneNode | undefined, id: string) => {
     if (node && node.guides.length > 0) owners.add(id)
     else owners.delete(id)

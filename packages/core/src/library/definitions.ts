@@ -6,7 +6,7 @@ export function findLibraryDefinition(
   assetKey: string,
   revisionId: string
 ): SceneNode | undefined {
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('librarySource')) {
     const identity = node.librarySource?.identity
     if (
       identity?.libraryId === libraryId &&

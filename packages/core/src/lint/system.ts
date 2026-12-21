@@ -45,8 +45,8 @@ export function describeSystemNumbers(graph: SceneGraph): SystemNumbers {
 
 export function describeComponents(graph: SceneGraph): SystemComponent[] {
   const components: SystemComponent[] = []
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'COMPONENT' || node.childIds.length === 0) continue
+  for (const node of graph.nodesOfType('COMPONENT')) {
+    if (node.childIds.length === 0) continue
     components.push({ id: node.id, name: node.name, signature: componentSignature(graph, node) })
   }
   return components

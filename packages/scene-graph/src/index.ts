@@ -115,6 +115,7 @@ import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
 import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
+import { type SearchField, setsField } from './packed/layer'
 import { PackedNodeMap } from './packed/map'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
@@ -305,6 +306,19 @@ export class SceneGraph {
   /** Calls `fn` for each node in insertion order; returning `false` stops the walk. */
   forEachNode(fn: (node: Readonly<SceneNode>, id: string) => unknown): void {
     for (const [id, node] of this.nodes) if (fn(node, id) === false) return
+  }
+  /** The nodes of one of `types`, in insertion order. Cheaper than filtering every node. */
+  nodesOfType(...types: NodeType[]): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.ofType(types)
+    return [...this.nodes.values()].filter((node) => types.includes(node.type))
+  }
+  /**
+   * The nodes, in insertion order, where at least one of `fields` differs from what a new node
+   * of the type has, such as `nodesSetting('shader')`. Cheaper than filtering every node.
+   */
+  nodesSetting(...fields: SearchField[]): Array<Readonly<SceneNode>> {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.setting(fields)
+    return [...this.nodes.values()].filter((node) => setsField(node, fields))
   }
   /** Node ids in insertion order, without copying them into an array. */
   nodeIds(): IterableIterator<string> {
@@ -667,20 +681,24 @@ export class SceneGraph {
     }
     return false
   }
+  /** Rebuilds `instanceIndex` from the layers, after they were replaced without the graph hearing. */
+  indexInstances(): void {
+    this.instanceIndex.clear()
+    for (const node of this.nodesOfType('INSTANCE')) this.indexInstance(node)
+  }
+  private indexInstance(node: Readonly<SceneNode>): void {
+    if (node.type !== 'INSTANCE' || !node.componentId) return
+    const instances = this.instanceIndex.get(node.componentId)
+    if (instances) instances.add(node.id)
+    else this.instanceIndex.set(node.componentId, new Set([node.id]))
+  }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     lockNode(node, this.nodes.size)
     this.nodes.set(node.id, node)
     this.layerIndex.moved(node.id)
     for (const observer of this.changeObservers) observer.created(node)
-    if (node.type === 'INSTANCE' && node.componentId) {
-      let set = this.instanceIndex.get(node.componentId)
-      if (!set) {
-        set = new Set()
-        this.instanceIndex.set(node.componentId, set)
-      }
-      set.add(node.id)
-    }
+    this.indexInstance(node)
     this.emitter.emit('node:created', node)
     return node
   }

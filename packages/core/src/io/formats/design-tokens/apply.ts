@@ -189,12 +189,14 @@ function refKeyOf(kind: PlannedStyle['kind']) {
 
 function styleConsumers(graph: SceneGraph, style: SceneNode, kind: PlannedStyle['kind']) {
   const refKey = refKeyOf(kind)
-  return [...graph.getAllNodes()].filter(
-    (node) =>
-      node[refKey] === style.source.id &&
-      node.id !== style.id &&
-      !findInstanceAncestor(graph, node.id)
-  )
+  return graph
+    .nodesSetting(refKey)
+    .filter(
+      (node) =>
+        node[refKey] === style.source.id &&
+        node.id !== style.id &&
+        !findInstanceAncestor(graph, node.id)
+    )
 }
 
 function applyStyles(

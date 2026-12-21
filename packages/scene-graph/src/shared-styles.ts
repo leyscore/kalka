@@ -65,7 +65,7 @@ function compareDocumentPositions(left: number[], right: number[]): number {
 export function getSharedStyles(graph: SceneGraph, kind: SharedStyleKind): SharedStyle[] {
   const type = sharedStyleTypeForKind(kind)
   const found: Array<{ style: SharedStyle; position: number[] }> = []
-  for (const node of graph.getAllNodes()) {
+  for (const node of graph.nodesSetting('sharedStyleType')) {
     if (node.sharedStyleType !== type || !node.source.id) continue
     found.push({
       style: { id: node.source.id, nodeId: node.id, name: node.name, type },
@@ -316,7 +316,7 @@ export function sharedStyleConsumers(
 ): SceneNode[] {
   const refKey = sharedStyleRefKey(kind)
   const consumers: SceneNode[] = []
-  for (const node of graph.getAllNodes())
+  for (const node of graph.nodesSetting(refKey))
     if (node[refKey] === styleId && node.sharedStyleType === null) consumers.push(node)
   return consumers
 }

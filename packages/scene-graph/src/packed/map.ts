@@ -2,8 +2,8 @@ import { GraphStore } from '@kalka/engine'
 
 import type { InstanceOverrideState } from '../instance-overrides'
 import { lockNode } from '../node-lock'
-import type { SceneNode } from '../types'
-import { overridesToKeep, packLayer, unpackLayer } from './layer'
+import type { NodeType, SceneNode } from '../types'
+import { overridesToKeep, packLayer, type SearchField, setsField, unpackLayer } from './layer'
 
 /** A layer kept in the engine's memory, with its object for as long as something uses it. */
 class PackedLayer {
@@ -76,6 +76,26 @@ export class PackedNodeMap extends Map<string, SceneNode> {
         this.layers.set(id, new PackedLayer(slot, new WeakRef(node), overridesToKeep(node)))
     }
     return false
+  }
+
+  /** The layers of one of `types`, in order, found without reading the others. */
+  ofType(types: readonly NodeType[]): SceneNode[] {
+    return this.search(this.store.slotsEqual('type', types), (node) => types.includes(node.type))
+  }
+
+  /** The layers `setsField` holds for, in order, found without reading the others. */
+  setting(fields: readonly SearchField[]): SceneNode[] {
+    return this.search(this.store.slotsSetting(fields), (node) => setsField(node, fields))
+  }
+
+  /** The packed layers in `slots` and the others that pass `matches`, in the map's order. */
+  private search(slots: readonly number[], matches: (node: SceneNode) => boolean): SceneNode[] {
+    const found = new Set(slots)
+    const nodes: SceneNode[] = []
+    for (const [id, layer] of this.layers)
+      if (layer instanceof PackedLayer ? found.has(layer.slot) : matches(layer))
+        nodes.push(this.read(id, layer))
+    return nodes
   }
 
   /** How many layers are in the engine's memory. */

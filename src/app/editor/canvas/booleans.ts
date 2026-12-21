@@ -3,10 +3,7 @@ import { onScopeDispose } from 'vue'
 import type { EditorStore } from '@/app/editor/active-store'
 
 function hasBooleanOperation(store: EditorStore): boolean {
-  for (const node of store.graph.getAllNodes()) {
-    if (node.type === 'BOOLEAN_OPERATION') return true
-  }
-  return false
+  return store.graph.nodesOfType('BOOLEAN_OPERATION').length > 0
 }
 
 /**

@@ -131,11 +131,13 @@ export function styleTokens(
   references: TokenReferences
 ): { tokens: Array<{ path: string[]; token: DesignToken }>; issues: DesignTokenIssue[] } {
   const issues: DesignTokenIssue[] = []
-  const styles = [...graph.getAllNodes()].filter(
-    (node) =>
-      (node.sharedStyleType === 'TEXT' || node.sharedStyleType === 'EFFECT') &&
-      node.source.id !== null
-  )
+  const styles = graph
+    .nodesSetting('sharedStyleType')
+    .filter(
+      (node) =>
+        (node.sharedStyleType === 'TEXT' || node.sharedStyleType === 'EFFECT') &&
+        node.source.id !== null
+    )
   const candidates = styles.flatMap((node) => {
     const token =
       node.sharedStyleType === 'TEXT' ? typographyToken(node, references) : shadowToken(node)

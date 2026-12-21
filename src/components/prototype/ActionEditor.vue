@@ -73,7 +73,8 @@ function modeOptions(collectionId: string | null) {
 /** The layers of the page with a video paint, after the layer the interaction is on. */
 const videoOptions = useSceneComputed(() => [
   { value: '', label: m.value.thisLayer },
-  ...[...store.graph.getAllNodes()]
+  ...store.graph
+    .nodesSetting('fills')
     .filter(
       (node) =>
         node.fills.some((fill) => fill.type === 'VIDEO') &&

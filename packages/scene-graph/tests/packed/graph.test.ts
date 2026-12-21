@@ -74,3 +74,34 @@ test('a checkpoint restores a packed document', async () => {
   packAll(graph)
   expect(graph.getNode(text)?.text).toBe('Hello')
 })
+
+test('finding nodes by type or by field gives the same nodes, packed or not', async () => {
+  const { graph, page, frame, text } = build()
+  const hidden = graph.createNode('RECTANGLE', frame, { visible: false }).id
+  const plain = graph.createNode('RECTANGLE', page).id
+  const component = graph.createNode('COMPONENT', page, { htmlClasses: ['card'] }).id
+  // Set and then put back: no longer different from a new node's.
+  graph.updateNode(plain, { htmlClasses: ['card'] })
+  graph.updateNode(plain, { htmlClasses: [] })
+  const find = () => ({
+    texts: graph.nodesOfType('TEXT').map((node) => node.id),
+    mixed: graph.nodesOfType('COMPONENT', 'RECTANGLE').map((node) => node.id),
+    none: graph.nodesOfType(),
+    hidden: graph.nodesSetting('visible').map((node) => node.id),
+    either: graph.nodesSetting('visible', 'htmlClasses').map((node) => node.id)
+  })
+  const expected = {
+    texts: [text],
+    mixed: [hidden, plain, component],
+    none: [],
+    hidden: [hidden],
+    either: [hidden, component]
+  }
+  expect(find()).toEqual(expected)
+  await writePacked(graph, () => undefined)
+  expect(find()).toEqual(expected)
+  // One of them is an object again, and still found in its place.
+  graph.updateNode(plain, { visible: false })
+  expect(graph.nodesSetting('visible').map((node) => node.id)).toEqual([hidden, plain])
+  expect(graph.nodesOfType('RECTANGLE').map((node) => node.id)).toEqual([hidden, plain])
+})

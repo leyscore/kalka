@@ -354,8 +354,8 @@ function inferComponentSetProperties(graph: SceneGraph, componentSetId: string):
 }
 
 function findComponentByName(graph: SceneGraph, name: string): SceneNode | undefined {
-  for (const node of graph.getAllNodes()) {
-    if (node.type === 'COMPONENT' && node.name === name) return node
+  for (const node of graph.nodesOfType('COMPONENT')) {
+    if (node.name === name) return node
   }
   return undefined
 }
@@ -395,8 +395,8 @@ function namedComponent(graph: SceneGraph, props: Record<string, unknown>): Scen
   const byName = findComponentByName(graph, ref)
   if (byName) return byName
 
-  for (const node of graph.getAllNodes()) {
-    if (node.type === 'COMPONENT_SET' && node.name === ref) return node
+  for (const node of graph.nodesOfType('COMPONENT_SET')) {
+    if (node.name === ref) return node
   }
   return undefined
 }
