@@ -713,19 +713,34 @@ function withFiniteNumbers(nc: NodeChange): NodeChange {
   return omitBy(nc, dropped)
 }
 
+/** A record's layer fields, new for each call, so the caller may add to them. */
+export interface ConvertedRecord {
+  nodeType: NodeType | 'DOCUMENT' | 'VARIABLE'
+  props: Partial<SceneNode>
+}
+
+/** The fields of a record with its type among them; `convertNodeChange` keeps the two apart. */
 export function nodeChangeToProps(
   record: NodeChange,
   blobs: Uint8Array[],
   metadata: 'source' | 'occurrence' = 'source'
-): Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' } {
+): Partial<SceneNode> & { nodeType: ConvertedRecord['nodeType'] } {
+  const { nodeType, props } = convertNodeChange(record, blobs, metadata)
+  return { nodeType, ...props }
+}
+
+export function convertNodeChange(
+  record: NodeChange,
+  blobs: Uint8Array[],
+  metadata: 'source' | 'occurrence' = 'source'
+): ConvertedRecord {
   const nc = withFiniteNumbers(record)
   const nodeType = resolveNodeType(nc)
 
   const vectorAndStrokeProps = convertVectorAndStrokeProps(nc, blobs)
   const textPathData = convertTextPathData(nc, blobs)
 
-  const props: Partial<SceneNode> & { nodeType: NodeType | 'DOCUMENT' | 'VARIABLE' } = {
-    nodeType,
+  const props: Partial<SceneNode> = {
     name: nc.name ?? nodeType,
     source:
       metadata === 'source' ? extractSourceMetadata(nc, blobs) : extractOccurrenceMetadata(nc),
@@ -810,7 +825,7 @@ export function nodeChangeToProps(
       height: pluginBox.height
     }
   }
-  return props
+  return { nodeType, props }
 }
 
 const COMPONENT_PROP_TYPE_MAP: Record<string, ComponentPropertyType> = {

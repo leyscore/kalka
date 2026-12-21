@@ -4,7 +4,7 @@ import type { NodeChange, Paint } from '@kalka/kiwi/fig/codec'
 import { setInstanceOverride, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
 
-import { nodeChangeToProps } from '../node-change'
+import { type ConvertedRecord, convertNodeChange } from '../node-change'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import {
   recordVariableBindingClaims,
@@ -18,12 +18,12 @@ import { symbolDataOf } from './types'
 
 function occurrenceMetadata(
   current: InstanceOccurrence,
-  converted: ReturnType<typeof nodeChangeToProps>
+  converted: ConvertedRecord
 ) {
   const metadata = createDefaultSourceMetadata()
   // Figma's own sibling key, so re-export keeps the order Figma saved.
   metadata.orderKey = current.properties.parentIndex?.position ?? null
-  metadata.fig.layout = converted.source?.fig.layout ?? null
+  metadata.fig.layout = converted.props.source?.fig.layout ?? null
   metadata.fig.uniformScaleFactor = symbolDataOf(current.properties)?.uniformScaleFactor ?? null
   return metadata
 }
@@ -107,12 +107,12 @@ export function materializeInstance(
 ): MaterializedInstance {
   const { blobs = [], sourceChildren = new Map(), existingNodes = new Map(), recordId } = options
   if (!graph.getNode(parentId)) throw new Error('Missing materialization parent')
-  const prepared = new Map<InstanceOccurrence, ReturnType<typeof nodeChangeToProps>>()
+  const prepared = new Map<InstanceOccurrence, ConvertedRecord>()
   const validate = (current: InstanceOccurrence): void => {
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
-    const converted = nodeChangeToProps(current.properties, blobs, 'occurrence')
+    const converted = convertNodeChange(current.properties, blobs, 'occurrence')
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
-      converted.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
+      converted.props.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
     }
     assertMaterializableType(converted.nodeType)
     const existing = existingNodes.get(current)
@@ -165,11 +165,11 @@ export function materializeInstance(
   const create = (current: InstanceOccurrence, parent: string, owner?: SceneNode): SceneNode => {
     const converted = prepared.get(current)
     if (!converted) throw new Error('Missing prepared occurrence')
-    const { nodeType, ...props } = converted
+    const { nodeType, props } = converted
     assertMaterializableType(nodeType)
     const metadata = occurrenceMetadata(current, converted)
-    const propsWithIdentity = {
-      ...props,
+    // The converted fields are this layer's alone, so they are completed in place.
+    Object.assign(props, {
       variableAssignmentScales: occurrenceAssignmentScales(current),
       componentScale: occurrenceScale(current),
       variableBindingScales: numericVariableBindingScales(
@@ -182,13 +182,13 @@ export function materializeInstance(
           ? (sourceChildren.get(current) ?? null)
           : components.get(current.mainComponentId),
       source: metadata
-    }
+    } satisfies Partial<SceneNode>)
     const existing = existingNodes.get(current)
     if (existing && existing.parentId !== parent) {
       throw new Error(`Preallocated occurrence has wrong parent ${current.sourceId}`)
     }
-    const node = existing ?? createLayer(current, nodeType, parent, propsWithIdentity, owner)
-    if (existing) graph.updateNode(existing.id, propsWithIdentity)
+    const node = existing ?? createLayer(current, nodeType, parent, props, owner)
+    if (existing) graph.updateNode(existing.id, props)
     const sharedSource = graph.getNode(sourceChildren.get(current) ?? '')
     if (sharedSource) shareUnchanged(graph, node, sharedSource)
     nodes.set(current, node)
