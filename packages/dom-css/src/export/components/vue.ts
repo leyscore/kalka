@@ -1,5 +1,6 @@
 import { HEADING_RESET } from '#dom-css/behaviours/reset'
 import { stateStylesToCSS } from '#dom-css/behaviours/states/css'
+import { propAttribute } from '#dom-css/behaviours/states/names'
 import { claimName } from '#dom-css/names'
 import dedent from 'dedent'
 import { compact } from 'es-toolkit/array'
@@ -8,285 +9,43 @@ import { camelCase, upperFirst } from 'es-toolkit/string'
 
 import { es, vue } from '@kalka/emit'
 
+import { styleToCSS } from '../sharing'
+import { moduleNode, objectNode, valueNode } from '../source'
 import { progressWidth } from './fields'
-import type {
-  ComponentBinding,
-  ComponentElement,
-  ComponentGenerator,
-  ComponentModel,
-  ComponentNode,
-  GeneratedKind
-} from './model'
-import type { ComponentReference } from './references'
+import { kindSpec, primitivePart, type GeneratedKind } from './kinds'
+import { ICONIFY, isOpenState, MarkupWriter } from './markup'
+import {
+  propsOf,
+  valueOf,
+  type ComponentElement,
+  type ComponentGenerator,
+  type ComponentModel,
+  type ComponentUse,
+  type ControlValue,
+  type IconUse
+} from './types'
 
-/** The Reka UI components a kind renders, by part, and the prop its model binds. */
-const REKA: Record<
-  GeneratedKind,
-  { parts: Record<string, string>; model?: 'modelValue' | 'open' }
-> = {
-  button: { parts: {} },
-  switch: { parts: { root: 'SwitchRoot', thumb: 'SwitchThumb' }, model: 'modelValue' },
-  checkbox: {
-    parts: { root: 'CheckboxRoot', indicator: 'CheckboxIndicator' },
-    model: 'modelValue'
-  },
-  toggle: { parts: { root: 'Toggle' }, model: 'modelValue' },
-  collapsible: {
-    parts: {
-      root: 'CollapsibleRoot',
-      trigger: 'CollapsibleTrigger',
-      content: 'CollapsibleContent'
-    },
-    model: 'open'
-  },
-  tabs: {
-    parts: { root: 'TabsRoot', list: 'TabsList', trigger: 'TabsTrigger', content: 'TabsContent' },
-    model: 'modelValue'
-  },
-  radioGroup: { parts: { root: 'RadioGroupRoot' }, model: 'modelValue' },
-  toggleGroup: { parts: { root: 'ToggleGroupRoot' }, model: 'modelValue' },
-  accordion: { parts: { root: 'AccordionRoot' }, model: 'modelValue' },
-  radioGroupItem: { parts: { root: 'RadioGroupItem', indicator: 'RadioGroupIndicator' } },
-  toggleGroupItem: { parts: { root: 'ToggleGroupItem' } },
-  accordionItem: {
-    parts: { root: 'AccordionItem', trigger: 'AccordionTrigger', content: 'AccordionContent' }
-  },
-  slider: {
-    parts: { root: 'SliderRoot', track: 'SliderTrack', range: 'SliderRange', thumb: 'SliderThumb' },
-    model: 'modelValue'
-  },
-  progress: {
-    parts: { root: 'ProgressRoot', indicator: 'ProgressIndicator' },
-    model: 'modelValue'
-  },
-  numberField: {
-    parts: {
-      root: 'NumberFieldRoot',
-      increment: 'NumberFieldIncrement',
-      decrement: 'NumberFieldDecrement'
-    },
-    model: 'modelValue'
-  },
-  // Reka has no text field; the root is the design's own element around a native input.
-  textField: { parts: {} },
-  textarea: { parts: {} },
-  // A component without a behaviour is the design's own elements.
-  plain: { parts: {} }
+const { attribute, bound, element } = vue
+
+/** Binds an attribute to a variable of the script. */
+const boundTo = (name: string, variable: string) => bound(name, es.identifier(variable))
+
+/** Reka's component for a part, which goes by one name: `SwitchThumb`, `RadioGroupItem`. */
+function rekaPart(kind: GeneratedKind, part: string | null): string | null {
+  // Of all its primitives, only this one is a single component.
+  if (kind === 'toggle') return part === 'root' ? 'Toggle' : null
+  const name = primitivePart(kind, part)
+  return name && `${kindSpec(kind).primitive ?? ''}${name}`
 }
 
-/** Kinds whose two-way value is their input's, which binds it rather than the root. */
-const INPUT_MODEL: ReadonlySet<GeneratedKind> = new Set(['textField', 'textarea'])
-
-/** What a group's root fixes: one item chosen at a time, and an accordion that can all close. */
-const ROOT_ATTRIBUTES: Partial<Record<GeneratedKind, vue.VueAttribute[]>> = {
-  toggleGroup: [vue.attribute('type', 'single')],
-  accordion: [vue.attribute('type', 'single'), vue.bound('collapsible', es.parseExpression('true'))]
+/** What a root has in every use: one choice at a time, which in an accordion can be none. */
+const FIXED: Partial<Record<GeneratedKind, vue.VueAttribute[]>> = {
+  toggleGroup: [attribute('type', 'single')],
+  accordion: [attribute('type', 'single'), bound('collapsible', valueNode(true))]
 }
 
-const identifier = (name: string) => es.identifier(name)
+const NUMBER_ATTRIBUTES = ['min', 'max', 'step'] as const
 
-const HEADING_STYLE = Object.entries(HEADING_RESET)
-  .map(([property, value]) => `${property}: ${value}`)
-  .join('; ')
-
-/** `disabled || undefined`, so a native button sets `data-disabled` only while disabled. */
-const DISABLED_FLAG = es.parseExpression('disabled || undefined')
-
-function bindingAttributes(
-  binding: ComponentBinding,
-  uses: TemplateUses,
-  native: boolean
-): vue.VueAttribute[] {
-  const { kind } = uses
-  if (binding.type === 'model') {
-    if (INPUT_MODEL.has(kind)) return []
-    // Reka's slider takes a list of values, which the model's single one stands in.
-    const bound = uses.sliderValues ?? binding.name
-    return [vue.model(identifier(bound), REKA[kind].model === 'open' ? 'open' : undefined)]
-  }
-  if (binding.type === 'prop') return [vue.bound(binding.attribute, identifier(binding.prop.name))]
-  if (binding.type === 'value') return [vue.bound('value', identifier('value'))]
-  // Reka sets `data-disabled` on its own roots; a native root needs it for the state styles.
-  return [
-    ...(native && kind !== 'button' ? [] : [vue.bound('disabled', identifier('disabled'))]),
-    ...(native ? [vue.bound('data-disabled', DISABLED_FLAG)] : [])
-  ]
-}
-
-/** The number range a slider, progress bar, or number field's root is given. */
-function rangeAttributes(component: ComponentModel): vue.VueAttribute[] {
-  const { range } = component
-  if (!range) return []
-  const bound = (name: 'min' | 'max' | 'step') => vue.bound(name, es.number(range[name]))
-  // A progress bar only takes its maximum; its minimum is where the indicator is empty.
-  return component.kind === 'progress'
-    ? [bound('max')]
-    : [bound('min'), bound('max'), bound('step')]
-}
-
-function progressStyle(component: ComponentModel): vue.VueAttribute[] {
-  const { range, model } = component
-  const style = range && model ? progressWidth(range, identifier(model)) : null
-  return style ? [vue.bound('style', style)] : []
-}
-
-/** A field's input: Reka's for a number field, else a native input or textarea. */
-function inputNode(className: string, uses: TemplateUses): vue.VueNode {
-  const { component } = uses
-  if (component.kind === 'numberField') {
-    uses.reka.add('NumberFieldInput')
-    return vue.element('NumberFieldInput', [vue.attribute('class', className)])
-  }
-  const placeholder = component.text?.placeholder
-  return vue.element(component.kind === 'textarea' ? 'textarea' : 'input', [
-    vue.attribute('class', className),
-    ...(component.model ? [vue.model(identifier(component.model))] : []),
-    ...(placeholder ? [vue.attribute('placeholder', placeholder)] : []),
-    ...(component.disabled ? [vue.bound('disabled', identifier('disabled'))] : [])
-  ])
-}
-
-/** What a template uses, which its script imports and declares. */
-interface TemplateUses {
-  component: ComponentModel
-  kind: GeneratedKind
-  /** The list a slider's root binds, standing in for its single value. */
-  sliderValues: string | null
-  /** Reka components. */
-  reka: Set<string>
-  /** Other generated components. */
-  components: Set<string>
-  icons: boolean
-  /** A ref per nested control drawn on, which its `v-model` binds. */
-  models: { name: string }[]
-  taken: Set<string>
-}
-
-/** The Iconify component, named apart from any component the design calls `Icon`. */
-const ICONIFY = 'IconifyIcon'
-
-function reference(node: ComponentReference, uses: TemplateUses): vue.VueNode {
-  uses.components.add(node.component)
-  const model = node.model
-    ? claimName(`${camelCase(node.component)}${upperFirst(node.model)}`, uses.taken)
-    : null
-  if (model) uses.models.push({ name: model })
-  return vue.element(node.component, [
-    vue.attribute('class', node.className),
-    ...node.props.map((prop) =>
-      typeof prop.value === 'boolean'
-        ? vue.bound(prop.name, es.parseExpression(String(prop.value)))
-        : vue.attribute(prop.name, prop.value)
-    ),
-    // The control stays operable, starting from the value the design draws.
-    ...(model && node.model ? [vue.model(identifier(model), node.model)] : [])
-  ])
-}
-
-/** A design element's attributes: what shows it, its part's own, the design's, and bindings. */
-function elementAttributes(
-  node: ComponentElement,
-  uses: TemplateUses,
-  { native, button }: { native: boolean; button: boolean }
-): vue.VueAttribute[] {
-  const root = node.part === 'root'
-  return [
-    ...(node.shownBy ? [vue.renderIf(identifier(node.shownBy))] : []),
-    ...(button ? [vue.attribute('type', 'button')] : []),
-    ...(root ? [...(ROOT_ATTRIBUTES[uses.kind] ?? []), ...rangeAttributes(uses.component)] : []),
-    ...(uses.kind === 'progress' && node.part === 'indicator' ? progressStyle(uses.component) : []),
-    ...Object.entries(omit(node.attrs, ['class'])).map(([name, value]) =>
-      vue.attribute(name, value)
-    ),
-    vue.attribute('class', compact([node.attrs.class, node.className]).join(' ')),
-    ...(node.value === undefined ? [] : [vue.attribute('value', node.value)]),
-    ...node.bindings.flatMap((binding) => bindingAttributes(binding, uses, native))
-  ]
-}
-
-function designElement(node: ComponentElement, uses: TemplateUses): vue.VueNode {
-  const reka = node.part ? REKA[uses.kind].parts[node.part] : undefined
-  if (reka) uses.reka.add(reka)
-  const native = node.part === 'root' && !reka
-  const button = native && uses.kind === 'button'
-  const children = node.children.map((child) => templateNode(child, uses))
-  const element = vue.element(
-    reka ?? (button ? 'button' : node.tag),
-    elementAttributes(node, uses, { native, button }),
-    // A slot frame shows what the caller passes, or the design's content.
-    node.slot ? [vue.element('slot', [vue.attribute('name', node.slot)], children)] : children
-  )
-  // Reka puts an accordion item's trigger in a header, which carries the heading level.
-  if (uses.kind !== 'accordionItem' || node.part !== 'trigger') return element
-  uses.reka.add('AccordionHeader')
-  return vue.element('AccordionHeader', [vue.attribute('style', HEADING_STYLE)], [element])
-}
-
-function templateNode(node: ComponentNode, uses: TemplateUses): vue.VueNode {
-  if (node.type === 'text') return vue.text(node.value)
-  if (node.type === 'textProp') return vue.interpolation(identifier(node.name))
-  if (node.type === 'reference') return reference(node, uses)
-  if (node.type === 'input') return inputNode(node.className, uses)
-  if (node.type === 'icon') {
-    uses.icons = true
-    return vue.element(ICONIFY, [
-      vue.attribute('icon', node.icon),
-      vue.attribute('class', node.className)
-    ])
-  }
-  return designElement(node, uses)
-}
-
-function propsType(component: ComponentModel): es.SyntaxNode {
-  const members: [string, es.SyntaxNode, boolean][] = component.props.map((prop) => [
-    prop.name,
-    es.stringUnionType(prop.options),
-    true
-  ])
-  if (component.disabled) members.unshift(['disabled', es.parseType('boolean'), true])
-  // A group's item always stands for a value, which has no default.
-  if (component.valueProp) members.unshift(['value', es.parseType('string'), false])
-  for (const text of component.texts) members.push([text.name, es.parseType('string'), true])
-  for (const prop of component.booleans) members.push([prop.name, es.parseType('boolean'), true])
-  return es.objectType(members)
-}
-
-/** `defineProps`, with `withDefaults` when any prop has a default to give. */
-/** Whether any prop has a default to give: `disabled`, a variant, a text, or a boolean. */
-const hasDefaults = (component: ComponentModel) =>
-  component.disabled ||
-  component.props.length > 0 ||
-  component.texts.length > 0 ||
-  component.booleans.length > 0
-
-function propsDeclaration(component: ComponentModel): es.SyntaxNode[] {
-  const optional = hasDefaults(component)
-  return optional
-    ? es.fill(PROPS, { $Props: propsType(component), $defaults: propsDefaults(component) }).body
-    : es.fill(REQUIRED_PROPS, { $Props: propsType(component) }).body
-}
-
-function propsDefaults(component: ComponentModel): es.SyntaxNode {
-  return es.object([
-    ...(component.disabled ? [['disabled', es.parseExpression('false')] as const] : []),
-    ...component.props.map((prop) => [prop.name, es.string(prop.default)] as const),
-    ...component.texts.map((text) => [text.name, es.string(text.default)] as const),
-    ...component.booleans.map(
-      (prop) => [prop.name, es.parseExpression(String(prop.default))] as const
-    )
-  ])
-}
-
-const PROPS = es.parseModule('withDefaults(defineProps<$Props>(), $defaults)')
-const REQUIRED_PROPS = es.parseModule('defineProps<$Props>()')
-const MODEL = es.parseModule('const $model = defineModel<boolean>($name, { default: false })')
-const CHOICE_MODEL = es.parseModule(
-  'const $model = defineModel<$Type>($name, { default: $default })'
-)
-const OPEN_CHOICE_MODEL = es.parseModule('const $model = defineModel<$Type>($name)')
-const VALUE_MODEL = es.parseModule(
-  'const $model = defineModel<$Type>($name, { default: $default })'
-)
 const SLIDER_VALUES = es.parseModule(dedent`
   const $values = computed({
     get: () => [$model.value],
@@ -295,118 +54,227 @@ const SLIDER_VALUES = es.parseModule(dedent`
     }
   })
 `)
+const MODEL = es.parseModule('const $model = defineModel<$Type>($name, { default: $default })')
+const MODEL_WITHOUT_DEFAULT = es.parseModule('const $model = defineModel<$Type>($name)')
+const PROPS = es.parseModule('defineProps<$Props>()')
+const PROPS_WITH_DEFAULTS = es.parseModule('withDefaults(defineProps<$Props>(), $defaults)')
 
-function namedImport(names: readonly string[], source: string, local = (name: string) => name) {
-  return {
-    type: 'ImportDeclaration',
-    importKind: 'value',
-    specifiers: names.map((name) => ({
-      type: 'ImportSpecifier',
-      imported: identifier(name),
-      local: identifier(local(name))
-    })),
-    source: es.string(source)
+/** The type a value has in the script. */
+function valueType(value: ControlValue): es.SyntaxNode {
+  if (value.type === 'choice') return es.stringUnionType(value.options)
+  return es.parseType({ flag: 'boolean', number: 'number', text: 'string' }[value.type])
+}
+
+/** The template of a component, and the script that goes with it. */
+class VueMarkup extends MarkupWriter<vue.VueNode> {
+  /** Names that the script has given out. */
+  readonly #taken: Set<string>
+  readonly #reka = new Set<string>()
+  /** Values of controls inside, which the design draws on and which can still be changed. */
+  readonly #innerValues: string[] = []
+  /** A slider's value as the list Reka wants it in. */
+  readonly #sliderValues: string | undefined
+
+  constructor(component: ComponentModel) {
+    super(component)
+    const { kind, value, props } = component
+    const names = props.map(({ name }) => name)
+    this.#taken = new Set(compact(['disabled', value?.name, ...names]))
+    if (kind === 'slider') this.#sliderValues = claimName('values', this.#taken)
   }
-}
 
-const IMPORT_COMPONENT = es.parseModule(`import $Component from '$path'`)
-const MODEL_REF = es.parseModule('const $name = ref(true)')
+  #useReka(name: string): string {
+    this.#reka.add(name)
+    return name
+  }
 
-/** What the script imports: Vue's helpers, Iconify, Reka, and other generated components. */
-function scriptImports(uses: TemplateUses): es.SyntaxNode[] {
-  const helpers = compact([uses.sliderValues && 'computed', uses.models.length > 0 && 'ref'])
-  return [
-    ...(helpers.length > 0 ? [namedImport(helpers, 'vue')] : []),
-    ...(uses.icons ? [namedImport(['Icon'], '@iconify/vue', () => ICONIFY)] : []),
-    ...(uses.reka.size > 0 ? [namedImport([...uses.reka].sort(), 'reka-ui')] : []),
-    ...[...uses.components].sort().flatMap(
-      (name) =>
-        es.fill(IMPORT_COMPONENT, {
-          $Component: identifier(name),
-          $path: es.string(`./${name}.vue`)
-        }).body
+  protected text(text: string) {
+    return vue.text(text)
+  }
+
+  protected words(prop: string) {
+    return vue.interpolation(es.identifier(prop))
+  }
+
+  protected icon({ icon }: IconUse, className: string) {
+    return element(ICONIFY, [attribute('icon', icon), attribute('class', className)])
+  }
+
+  protected use({ component, props, on }: ComponentUse, className: string) {
+    const attributes = [
+      attribute('class', className),
+      ...props.map(({ name, value }) =>
+        typeof value === 'string' ? attribute(name, value) : bound(name, valueNode(value))
+      )
+    ]
+    if (on) {
+      const variable = claimName(camelCase(component) + upperFirst(on), this.#taken)
+      this.#innerValues.push(variable)
+      attributes.push(vue.model(es.identifier(variable), on))
+    }
+    return element(component, attributes)
+  }
+
+  protected input(className: string) {
+    const { kind, value, disabled } = this.component
+    const attributes = [attribute('class', className)]
+    if (kind === 'numberField') return element(this.#useReka('NumberFieldInput'), attributes)
+    if (value) attributes.push(vue.model(es.identifier(value.name)))
+    if (value?.type === 'text' && value.placeholder)
+      attributes.push(attribute('placeholder', value.placeholder))
+    if (disabled) attributes.push(boundTo('disabled', 'disabled'))
+    return element(kindSpec(kind).input?.tag ?? 'input', attributes)
+  }
+
+  protected element(node: ComponentElement) {
+    const { part, slot, tag } = node
+    const { kind } = this.component
+    const reka = rekaPart(kind, part)
+    if (reka) this.#useReka(reka)
+    const children = node.children.map((child) => this.write(child, 0))
+    const drawn = element(
+      reka ?? (kind === 'button' && part === 'root' ? 'button' : tag),
+      this.#attributes(node, reka === null),
+      // What is in a slot shows until the caller gives it something else.
+      slot ? [element('slot', [attribute('name', slot)], children)] : children
     )
-  ]
-}
+    if (kind !== 'accordionItem' || part !== 'trigger') return drawn
+    // Reka has the heading a trigger goes in as an element of its own.
+    const style = attribute('style', styleToCSS(HEADING_RESET))
+    return element(this.#useReka('AccordionHeader'), [style], [drawn])
+  }
 
-/** The model's declaration: a choice, a number or text, or a boolean, and a slider's list. */
-function modelDeclaration(component: ComponentModel, uses: TemplateUses): es.SyntaxNode[] {
-  const name = component.model
-  if (!name) return []
-  const { choice, range, text } = component
-  const base = { $model: identifier(name), $name: es.string(name) }
-  if (choice)
-    return es.fill(choice.default === null ? OPEN_CHOICE_MODEL : CHOICE_MODEL, {
-      ...base,
-      $Type: es.stringUnionType(choice.options),
-      $default: choice.default === null ? es.OMIT : es.string(choice.default)
+  #attributes(node: ComponentElement, native: boolean): vue.VueAttribute[] {
+    const { part, value, shownBy, attrs, className } = node
+    const { kind } = this.component
+    const root = part === 'root'
+    return [
+      ...(shownBy ? [vue.renderIf(es.identifier(shownBy))] : []),
+      ...(root && kind === 'button' ? [attribute('type', 'button')] : []),
+      ...(root ? [...(FIXED[kind] ?? []), ...this.#rangeAttributes()] : []),
+      ...(part === 'indicator' ? this.#indicatorStyle() : []),
+      ...Object.entries(omit(attrs, ['class'])).map(([name, text]) => attribute(name, text)),
+      attribute('class', compact([attrs.class, className]).join(' ')),
+      ...(value === undefined ? [] : [attribute('value', value)]),
+      ...(root ? this.#rootBindings(native) : [])
+    ]
+  }
+
+  /** The range Reka keeps a number in. A progress bar only takes the end of it. */
+  #rangeAttributes(): vue.VueAttribute[] {
+    const number = valueOf(this.component, 'number')
+    if (!number) return []
+    const names = this.component.kind === 'progress' ? (['max'] as const) : NUMBER_ATTRIBUTES
+    return names.map((name) => bound(name, es.number(number[name])))
+  }
+
+  #indicatorStyle(): vue.VueAttribute[] {
+    const number = this.component.kind === 'progress' && valueOf(this.component, 'number')
+    const style = number && progressWidth(number, es.identifier(number.name))
+    return style ? [bound('style', style)] : []
+  }
+
+  #rootBindings(native: boolean): vue.VueAttribute[] {
+    const { kind, value, isItem, disabled } = this.component
+    const bindings: vue.VueAttribute[] = []
+    // A text field's value is that of its input.
+    if (value && value.type !== 'text') {
+      const variable = es.identifier(this.#sliderValues ?? value.name)
+      bindings.push(vue.model(variable, isOpenState(value) ? 'open' : undefined))
+    }
+    if (isItem) bindings.push(boundTo('value', 'value'))
+    if (disabled) {
+      if (!native || kind === 'button') bindings.push(boundTo('disabled', 'disabled'))
+      // Reka marks its own roots for the state styles.
+      if (native) bindings.push(bound('data-disabled', es.parseExpression('disabled || undefined')))
+    }
+    for (const { name, property } of propsOf(this.component, 'variant'))
+      bindings.push(boundTo(propAttribute(property), name))
+    return bindings
+  }
+
+  /** The script that has everything the template written so far uses. */
+  script(): es.SyntaxNode {
+    const inner = this.#innerValues.map((name) => `const ${name} = ref(true)`)
+    return moduleNode([
+      ...this.#imports(),
+      ...this.#props(),
+      ...this.#value(),
+      ...es.parseModule(inner.join('\n')).body
+    ])
+  }
+
+  #imports(): es.SyntaxNode[] {
+    const list = (names: Iterable<string>) => [...names].sort()
+    const helpers = compact([
+      this.#sliderValues && 'computed',
+      this.#innerValues.length > 0 && 'ref'
+    ])
+    return es.parseModule(
+      compact([
+        helpers.length > 0 && `import { ${helpers.join(', ')} } from 'vue'`,
+        this.usesIcons && `import { Icon as ${ICONIFY} } from '@iconify/vue'`,
+        this.#reka.size > 0 && `import { ${list(this.#reka).join(', ')} } from 'reka-ui'`,
+        ...list(this.usedComponents).map((name) => `import ${name} from './${name}.vue'`)
+      ]).join('\n')
+    ).body
+  }
+
+  #props(): es.SyntaxNode[] {
+    const { isItem, disabled, props } = this.component
+    const members: [string, es.SyntaxNode, boolean][] = []
+    const defaults: Record<string, es.SyntaxNode> = {}
+    // An item has to be told which it is.
+    if (isItem) members.push(['value', es.parseType('string'), false])
+    const add = (name: string, type: es.SyntaxNode, initial: string | boolean) => {
+      members.push([name, type, true])
+      defaults[name] = valueNode(initial)
+    }
+    if (disabled) add('disabled', es.parseType('boolean'), false)
+    for (const prop of props) {
+      if (prop.type === 'variant') add(prop.name, es.stringUnionType(prop.options), prop.default)
+      if (prop.type === 'text') add(prop.name, es.parseType('string'), prop.default)
+      if (prop.type === 'boolean') add(prop.name, es.parseType('boolean'), prop.default)
+    }
+    if (members.length === 0) return []
+    const $Props = es.objectType(members)
+    if (Object.keys(defaults).length === 0) return es.fill(PROPS, { $Props }).body
+    return es.fill(PROPS_WITH_DEFAULTS, { $Props, $defaults: objectNode(defaults) }).body
+  }
+
+  #value(): es.SyntaxNode[] {
+    const { value } = this.component
+    if (!value) return []
+    const initial = value.type === 'flag' ? false : value.default
+    const $model = es.identifier(value.name)
+    const declaration = es.fill(initial === null ? MODEL_WITHOUT_DEFAULT : MODEL, {
+      $model,
+      $Type: valueType(value),
+      $name: es.string(value.name),
+      $default: valueNode(initial ?? '')
     }).body
-  if (!range && !text) return es.fill(MODEL, base).body
-  const model = es.fill(VALUE_MODEL, {
-    ...base,
-    $Type: es.parseType(range ? 'number' : 'string'),
-    $default: range ? es.number(range.default) : es.string(text?.default ?? '')
-  }).body
-  const values = uses.sliderValues
-    ? es.fill(SLIDER_VALUES, { $values: identifier(uses.sliderValues), $model: identifier(name) })
-        .body
-    : []
-  return [...model, ...values]
-}
-
-function script(component: ComponentModel, uses: TemplateUses): es.SyntaxNode {
-  const props = component.valueProp || hasDefaults(component) ? propsDeclaration(component) : []
-  const refs = uses.models.flatMap(
-    (item) => es.fill(MODEL_REF, { $name: identifier(item.name) }).body
-  )
-  return {
-    type: 'Program',
-    sourceType: 'module',
-    body: [...scriptImports(uses), ...props, ...modelDeclaration(component, uses), ...refs]
+    if (!this.#sliderValues) return declaration
+    const $values = es.identifier(this.#sliderValues)
+    return [...declaration, ...es.fill(SLIDER_VALUES, { $values, $model }).body]
   }
 }
 
 /**
- * A component as a Vue single-file component on Reka UI: its variants' state styles in a
- * scoped stylesheet, its parts as Reka components, and its props from the behaviour and its
- * other variant properties.
+ * Generates a Vue single-file component on Reka UI's primitives, with its state styles scoped to
+ * it. Its props are what the design has properties for, and its value is a `v-model`.
  */
 export const vueComponent: ComponentGenerator = async (component) => {
-  const taken = new Set([
-    ...component.props.map((prop) => prop.name),
-    ...component.texts.map((text) => text.name),
-    ...component.booleans.map((prop) => prop.name),
-    ...component.slots.map((slot) => slot.name),
-    ...(component.model ? [component.model] : []),
-    'disabled'
-  ])
-  const uses: TemplateUses = {
-    component,
-    kind: component.kind,
-    sliderValues:
-      component.kind === 'slider' && component.model ? claimName('values', taken) : null,
-    reka: new Set(),
-    components: new Set(),
-    icons: false,
-    models: [],
-    // Refs share the script with the component's own props and model.
-    taken
-  }
-  const template = templateNode(component.tree, uses)
-  const { css } = await stateStylesToCSS(component.styles)
-  const path = `${component.name}.vue`
-  // A group's items are their own component, which the group's template uses.
-  const item = component.item ? await vueComponent(component.item) : null
+  const { name, styles, item, tree, value } = component
+  const markup = new VueMarkup(component)
+  const template = markup.write(tree, 0)
+  const { css: style } = await stateStylesToCSS(styles)
+  // Items have a component of their own, in a file of its own.
+  const items = item ? (await vueComponent(item)).files : []
+  const content = vue.printComponent({ script: markup.script(), template, style })
   return {
-    files: [
-      ...(item?.files ?? []),
-      {
-        path,
-        content: vue.printComponent({ script: script(component, uses), template, style: css })
-      }
-    ],
-    entry: { path: `./${path}`, named: false },
-    // `v-model` binds the value, and its prop takes a story's initial value.
-    valueArg: component.model
+    files: [...items, { path: `${name}.vue`, content }],
+    entry: { path: `./${name}.vue`, named: false },
+    // A model has a prop of its name to start from.
+    valueArg: value?.name ?? null
   }
 }

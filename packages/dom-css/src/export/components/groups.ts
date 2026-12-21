@@ -2,81 +2,56 @@ import type { StateElement } from '#dom-css/behaviours/states/types'
 
 import {
   behaviourOwner,
-  findLayerByPath,
   instanceMainComponent,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
 
-import type { ComponentModel } from './model'
-import { placementOnly, referenceValues, shownText, type UsedLayer } from './references'
-import { slugValues, textOf, type ChoiceModel } from './repeats'
+import { childElements, valuesOf, wordsOf } from './repeats'
+import type { LayerRoles, VariantLayers } from './roles'
+import { propsOf, type Choice, type ComponentModel } from './types'
+import { componentUse, replaceLayer, shownText } from './uses'
 
-/** Groups whose items are their own primitive inside the group, as Reka and Radix have them. */
-export const GROUP_ITEMS = {
-  radioGroup: 'radioGroupItem',
-  toggleGroup: 'toggleGroupItem',
-  accordion: 'accordionItem'
-} as const
-
-export type GroupKind = keyof typeof GROUP_ITEMS
-export type ItemKind = (typeof GROUP_ITEMS)[GroupKind]
-
-export const isGroup = (kind: string): kind is GroupKind => Object.hasOwn(GROUP_ITEMS, kind)
-
-/** Builds the component of a group's items, named for the group. */
-export type ItemBuilder = (owner: SceneNode) => ComponentModel | null
+/** A layer in a group, and the component it is an instance of. */
+interface GroupMember {
+  element: StateElement
+  instance: SceneNode | undefined
+  owner: SceneNode | undefined
+}
 
 /**
- * A group's items: the component they share, generated as the group's item primitive, and
- * each item in the items slot as a use of it with the value it stands for. The group chooses
- * among those values, starting on the item the design draws on, or none.
+ * Turns the instances in a group's slot into items the group chooses among. They share one
+ * component, the first one's, which `build` generates for the group; each stands for a value made
+ * of its label. The group starts on the item that the design draws on, if there is one.
  */
 export function groupItems(
   graph: SceneGraph,
-  variantIds: readonly string[],
-  itemsElement: StateElement | undefined,
-  build: ItemBuilder
-): { item: ComponentModel; used: Map<StateElement, UsedLayer>; choice: ChoiceModel } | null {
-  const elements = (itemsElement?.children ?? []).filter(
-    (child): child is StateElement => child.type === 'element'
-  )
-  const instances = elements.map((element) => {
-    const path = element.key.split('\0')[0] ?? ''
-    const node = variantIds
-      .map((id) => findLayerByPath(graph, id, path))
-      .find((found) => found?.type === 'INSTANCE')
-    const main = node && instanceMainComponent(graph, node)
-    return node && main ? { node, owner: behaviourOwner(graph, main) } : null
+  layers: VariantLayers,
+  roles: LayerRoles,
+  build: (owner: SceneNode) => ComponentModel | null
+): { item: ComponentModel; choice: Choice } | null {
+  const members = childElements(roles.part('items')).map((element): GroupMember => {
+    const instance = layers.at(element).find(({ type }) => type === 'INSTANCE')
+    const main = instance && instanceMainComponent(graph, instance)
+    return { element, instance, owner: main && behaviourOwner(graph, main) }
   })
-  const owner = instances.find((instance) => instance?.owner)?.owner
-  const item = owner && build(owner)
-  if (!owner || !item) return null
+  const shared = members.find(({ owner }) => owner)?.owner
+  const item = shared && build(shared)
+  if (!item) return null
 
-  // An item is named by its label property when it has one, else by the words it reads.
-  const label = item.texts.at(0)
-  const values = slugValues(
-    elements.map((element, index) => {
-      const node = instances[index]?.node
-      return (label && node && shownText(graph, node, label.id)) || textOf(element)
-    })
+  const label = propsOf(item, 'text').at(0)
+  const labels = members.map(
+    ({ element, instance }) =>
+      (label && instance && shownText(graph, instance, label.id)) || wordsOf(element)
   )
-  const used = new Map<StateElement, UsedLayer>()
-  let chosen: string | null = null
-  for (const [index, element] of elements.entries()) {
-    const instance = instances[index]
-    const value = values.at(index)
-    if (instance?.owner?.id !== owner.id || value === undefined) continue
-    const { props, model } = referenceValues(graph, instance.node, item)
-    if (model) chosen ??= value
-    used.set(element, {
-      type: 'reference',
-      component: item.name,
-      props: [{ name: 'value', value }, ...props],
-      model: null
-    })
-    element.children = []
-    placementOnly(element)
+  const choice: Choice = { options: valuesOf(labels), default: null }
+  for (const [at, { element, instance, owner }] of members.entries()) {
+    if (!instance || owner?.id !== shared.id) continue
+    const value = choice.options[at]
+    const use = componentUse(graph, instance, item)
+    if (use.on) choice.default ??= value
+    const props = [{ name: 'value', value }, ...use.props]
+    replaceLayer(element, { ...use, props, on: null }, roles)
   }
-  return { item, used, choice: { options: values, default: chosen } }
+  return { item, choice }
 }
