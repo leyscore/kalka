@@ -49,7 +49,7 @@ const classes = slotClasses(chatComposerTheme())
 const busy = computed(() => disabled || status === 'submitted' || status === 'streaming')
 
 const text = ref('')
-const element = useTemplateRef<HTMLTextAreaElement>('field')
+const element = useTemplateRef<HTMLTextAreaElement>('textarea')
 const { triggerResize: resize } = useTextareaAutosize({
   element,
   input: text,
@@ -141,7 +141,7 @@ defineExpose({
           <template v-if="$slots.attachment" #attachment><slot name="attachment" /></template>
 
           <textarea
-            ref="field"
+            ref="textarea"
             v-model="text"
             data-test-id="chat-input"
             rows="2"
