@@ -31,7 +31,7 @@ export function groupItems(
   build: (owner: SceneNode) => ComponentModel | null
 ): { item: ComponentModel; choice: Choice } | null {
   const members = childElements(roles.part('items')).map((element): GroupMember => {
-    const instance = layers.at(element).find(({ type }) => type === 'INSTANCE')
+    const instance = layers.first(element, ({ type }) => type === 'INSTANCE')
     const main = instance && instanceMainComponent(graph, instance)
     return { element, instance, owner: main && behaviourOwner(graph, main) }
   })

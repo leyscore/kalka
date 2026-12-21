@@ -31,23 +31,33 @@ export class LayerRoles {
 export class VariantLayers {
   readonly #graph: SceneGraph
   readonly #variantIds: string[]
+  readonly #restId: string
   readonly #found = new Map<StateElement, SceneNode[]>()
 
-  /** `restId` is the variant to look in first. */
   constructor(graph: SceneGraph, owner: SceneNode, restId: string) {
     this.#graph = graph
-    const others = ownerVariants(graph, owner).filter(({ id }) => id !== restId)
-    this.#variantIds = [restId, ...others.map(({ id }) => id)]
+    this.#variantIds = ownerVariants(graph, owner).map(({ id }) => id)
+    this.#restId = restId
+  }
+
+  #find(variantId: string, { key }: StateElement): SceneNode | undefined {
+    const [path] = key.split('\0', 1)
+    return findLayerByPath(this.#graph, variantId, path)
   }
 
   /** The layer that each variant has in the element's place, whatever it draws there. */
   at(element: StateElement): SceneNode[] {
     let layers = this.#found.get(element)
     if (!layers) {
-      const [path] = element.key.split('\0', 1)
-      layers = this.#variantIds.flatMap((id) => findLayerByPath(this.#graph, id, path) ?? [])
+      layers = this.#variantIds.flatMap((id) => this.#find(id, element) ?? [])
       this.#found.set(element, layers)
     }
     return layers
+  }
+
+  /** The first of those layers to pass a test, looking at rest before anywhere else. */
+  first(element: StateElement, test: (layer: SceneNode) => boolean): SceneNode | undefined {
+    const atRest = this.#find(this.#restId, element)
+    return atRest && test(atRest) ? atRest : this.at(element).find(test)
   }
 }

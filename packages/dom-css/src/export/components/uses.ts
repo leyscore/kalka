@@ -120,7 +120,7 @@ export function useGenerated(
 ): void {
   for (const element of parent.children) {
     if (element.type === 'text' || roles.of(element).use) continue
-    const layer = layers.at(element).find((it) => layerKind(graph, it) === element.kind)
+    const layer = layers.first(element, (it) => layerKind(graph, it) === element.kind)
     const use = layer && layerUse(graph, layer, generated)
     if (use) replaceLayer(element, use, roles)
     else useGenerated(graph, element, layers, roles, generated)
