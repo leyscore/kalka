@@ -1,10 +1,12 @@
-export interface FontPickerUI {
-  trigger?: string
-  content?: string
-  item?: string
-  itemMeta?: string
-  search?: string
-  viewport?: string
-  empty?: string
-  emptyAction?: string
-}
+type FontPickerPart =
+  | 'trigger'
+  | 'content'
+  | 'search'
+  | 'viewport'
+  | 'item'
+  | 'itemMeta'
+  | 'empty'
+  | 'emptyAction'
+
+/** Classes for the picker's parts. */
+export type FontPickerUI = Partial<Record<FontPickerPart, string>>

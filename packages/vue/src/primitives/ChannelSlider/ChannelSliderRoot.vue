@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SliderRoot } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, mergeProps } from 'vue'
 
 import { provideChannelSlider } from '#vue/primitives/ChannelSlider/context'
 import type {
@@ -9,10 +9,10 @@ import type {
 } from '#vue/primitives/ChannelSlider/types'
 
 /**
- * Scalar color-channel slider used for OkHCL until Reka supports that color space.
+ * A slider over one channel of a color, for OkHCL, which Reka's own color slider cannot show.
  *
- * @deprecated-when-upstream Replace with Reka ColorSlider after
- * https://github.com/unovue/reka-ui/issues/2798 lands.
+ * @deprecated-when-upstream Reka's ColorSlider replaces it once
+ * https://github.com/unovue/reka-ui/issues/2798 is resolved.
  */
 const {
   modelValue,
@@ -27,70 +27,35 @@ const {
   inverted = false,
   formatValueText = String
 } = defineProps<ChannelSliderRootProps>()
-
 const emit = defineEmits<{
   'update:modelValue': [value: number]
   valueCommit: [value: number]
 }>()
-
-defineSlots<{
-  default?: (props: ChannelSliderRootSlotProps) => unknown
-}>()
-
+defineSlots<{ default?: (slider: ChannelSliderRootSlotProps) => unknown }>()
 defineOptions({ inheritAttrs: false })
 
-const sliderValue = computed({
-  get: () => [modelValue],
-  set: (values: number[]) => emit('update:modelValue', values[0] ?? min)
-})
-const value = computed(() => modelValue)
-const labelRef = computed(() => label)
-const minRef = computed(() => min)
-const maxRef = computed(() => max)
-const stepRef = computed(() => step)
-const disabledRef = computed(() => disabled)
-const orientationRef = computed(() => orientation)
-const valueText = computed(() => formatValueText(modelValue))
-const slotProps = computed<ChannelSliderRootSlotProps>(() => ({
-  value: value.value,
-  min: minRef.value,
-  max: maxRef.value,
-  step: stepRef.value,
-  disabled: disabledRef.value,
-  orientation: orientationRef.value
+const range = computed(() => ({ min, max, step, disabled, orientation }))
+
+/** Reka's slider has a list of thumbs; a channel has one, and an empty list reads as its minimum. */
+const only = (values: number[] | undefined) => values?.[0] ?? min
+const slider = computed(() => ({
+  ...range.value,
+  as,
+  asChild,
+  inverted,
+  modelValue: [modelValue],
+  'data-slot': 'root',
+  'onUpdate:modelValue': (values: number[] | undefined) => emit('update:modelValue', only(values)),
+  onValueCommit: (values: number[]) => emit('valueCommit', only(values))
 }))
 
-provideChannelSlider({
-  value,
-  label: labelRef,
-  valueText,
-  min: minRef,
-  max: maxRef,
-  step: stepRef,
-  disabled: disabledRef,
-  orientation: orientationRef
-})
-
-function commit(values: number[]) {
-  emit('valueCommit', values[0] ?? min)
-}
+provideChannelSlider(
+  computed(() => ({ value: modelValue, valueText: formatValueText(modelValue), label }))
+)
 </script>
 
 <template>
-  <SliderRoot
-    v-bind="$attrs"
-    v-model="sliderValue"
-    :as="as"
-    :as-child="asChild"
-    :min="min"
-    :max="max"
-    :step="step"
-    :orientation="orientation"
-    :disabled="disabled"
-    :inverted="inverted"
-    data-slot="root"
-    @value-commit="commit"
-  >
-    <slot v-bind="slotProps" />
+  <SliderRoot v-bind="mergeProps($attrs, slider)">
+    <slot v-bind="range" :value="modelValue" />
   </SliderRoot>
 </template>

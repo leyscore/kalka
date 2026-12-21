@@ -219,7 +219,9 @@ export class FigmaStylesAPI {
       this.hostPageId(),
       newStyleProps(type)
     )
-    node.source.id = `S:${randomHex(20)}`
+    this.host.graph.setNodeFieldsRaw(node.id, {
+      source: { ...node.source, id: `S:${randomHex(20)}` }
+    })
     return styleHandle(this.host, node.id)
   }
 

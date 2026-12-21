@@ -2,15 +2,16 @@
 import { useNumberField } from '#vue/primitives/NumberField/context'
 import type { NumberFieldValueSlots } from '#vue/primitives/NumberField/types'
 
-const ctx = useNumberField()
-defineSlots<NumberFieldValueSlots>()
 defineOptions({ inheritAttrs: false })
+defineSlots<NumberFieldValueSlots>()
+
+const { displayValue, editing, slotProps, stateAttrs } = useNumberField()
 </script>
 
 <template>
-  <span v-if="!ctx.editing.value" v-bind="{ ...$attrs, ...ctx.stateAttrs.value }" data-slot="value">
-    <slot v-bind="ctx.slotProps.value" :value="ctx.displayValue.value">
-      {{ ctx.isMixed.value ? ctx.slotProps.value.placeholder : ctx.displayValue.value }}
+  <span v-if="!editing" v-bind="{ ...$attrs, ...stateAttrs }" data-slot="value">
+    <slot v-bind="slotProps" :value="displayValue">
+      {{ slotProps.isMixed ? slotProps.placeholder : displayValue }}
     </slot>
   </span>
 </template>

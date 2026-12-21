@@ -163,7 +163,8 @@ export function createPageActions(ctx: EditorContext) {
         (script) => (fallbacks[script]?.length ?? 0) > 0
       )
       if (facesReady && fallbacksReady) {
-        for (const node of requirements.nodes) if (node.type === 'TEXT') node.textPicture = null
+        for (const node of requirements.nodes)
+          if (node.type === 'TEXT') ctx.graph.setNodeFieldsRaw(node.id, { textPicture: null })
       }
     } finally {
       fontManager.unblockNodes(childIds)
@@ -406,7 +407,13 @@ export function createPageActions(ctx: EditorContext) {
     const page = ctx.graph.getNode(ctx.state.currentPageId)
     if (!page) return
     setPageBackgrounds(ctx.graph, page, [
-      { type: 'SOLID', color: { ...color }, opacity: 1, visible: true, blendMode: 'NORMAL' }
+      {
+        type: 'SOLID',
+        color: { ...color },
+        opacity: 1,
+        visible: true,
+        blendMode: 'NORMAL'
+      }
     ])
     syncPageColor()
     ctx.requestRender()

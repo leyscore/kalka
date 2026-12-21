@@ -15,6 +15,6 @@ test('component properties follow source identity when instance siblings are reo
   if (!instance) throw new Error('Missing instance')
   const target = graph.getChildren(instance.id).find((node) => node.componentId === source.id)
   if (!target) throw new Error('Missing target')
-  instance.childIds.reverse()
+  graph.setNodeFieldsRaw(instance.id, { childIds: instance.childIds.toReversed() })
   expect(findComponentPropertyTarget(graph, instance, 'show')?.node.id).toBe(target.id)
 })

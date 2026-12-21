@@ -1,53 +1,55 @@
 <script setup lang="ts">
+import { pick } from 'es-toolkit/object'
 import type { AcceptableValue } from 'reka-ui'
 
-import { useTypography } from '#vue/controls/typography/use'
-import type { TypographyFontLoader } from '#vue/controls/typography/use'
+import { useTypography, type TypographyFontLoader } from '#vue/controls/typography/use'
 
-const { fontLoader } = defineProps<{
-  fontLoader?: TypographyFontLoader
-}>()
+const { fontLoader } = defineProps<{ fontLoader?: TypographyFontLoader }>()
 
-const ctx = useTypography({ fontLoader })
+const typography = useTypography({ fontLoader })
 
-function onAlignChange(val: AcceptableValue) {
-  if (val) ctx.setAlign(val as 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED')
-}
+// Handed over as refs, not read here, so a change re-renders only the field that shows it.
+const state = pick(typography, [
+  'node',
+  'weights',
+  'missingFonts',
+  'hasMissingFonts',
+  'activeFormatting',
+  'listType'
+])
 
-function onFormattingChange(val: AcceptableValue | AcceptableValue[]) {
-  if (Array.isArray(val)) ctx.onFormattingChange(val as string[])
-}
+type Alignment = Parameters<typeof typography.setAlign>[0]
 
 const actions = {
-  setFamily: ctx.setFamily,
-  previewFamily: ctx.previewFamily,
-  setWeight: ctx.setWeight,
-  previewWeight: ctx.previewWeight,
-  previewText: ctx.previewText,
-  setDirection: ctx.setDirection,
-  setVerticalAlign: ctx.setVerticalAlign,
-  setTextCase: ctx.setTextCase,
-  setTruncation: ctx.setTruncation,
-  setFontFeature: ctx.setFontFeature,
-  setListType: ctx.setListType,
-  updateProp: ctx.updateProp,
-  commitProp: ctx.commitProp,
-  align: onAlignChange,
-  formatting: onFormattingChange,
-  toggleBold: ctx.toggleBold,
-  toggleItalic: ctx.toggleItalic,
-  toggleDecoration: ctx.toggleDecoration
+  ...pick(typography, [
+    'setFamily',
+    'previewFamily',
+    'setWeight',
+    'previewWeight',
+    'previewText',
+    'setDirection',
+    'setVerticalAlign',
+    'setTextCase',
+    'setTruncation',
+    'setFontFeature',
+    'setListType',
+    'updateProp',
+    'commitProp',
+    'toggleBold',
+    'toggleItalic',
+    'toggleDecoration'
+  ]),
+  /** Takes a toggle group's value: pressing the current alignment clears it, which keeps it. */
+  align(value: AcceptableValue) {
+    if (value) typography.setAlign(value as Alignment)
+  },
+  /** Takes a toggle group's list of the marks that are on. */
+  formatting(marks: AcceptableValue | AcceptableValue[]) {
+    if (Array.isArray(marks)) typography.onFormattingChange(marks as string[])
+  }
 }
 </script>
 
 <template>
-  <slot
-    :node="ctx.node"
-    :weights="ctx.weights"
-    :missing-fonts="ctx.missingFonts"
-    :has-missing-fonts="ctx.hasMissingFonts"
-    :active-formatting="ctx.activeFormatting"
-    :list-type="ctx.listType"
-    :actions="actions"
-  />
+  <slot v-bind="{ ...state, actions }" />
 </template>
