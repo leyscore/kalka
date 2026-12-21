@@ -6,6 +6,7 @@
 
 pub mod compression;
 pub mod fig;
+pub mod graph;
 pub mod hash;
 pub mod json;
 pub mod json_parse;

@@ -1,0 +1,195 @@
+//! Layer values in a compact binary form, as the graph store keeps them.
+//!
+//! A value is one tag byte, then its body:
+//!
+//! | Tag | Value | Body |
+//! | --- | --- | --- |
+//! | 0 | `null` | none |
+//! | 1 | `false` | none |
+//! | 2 | `true` | none |
+//! | 3 | number | f64, little-endian |
+//! | 4 | whole number in the i32 range | zigzag varint |
+//! | 5 | string | varint byte length, UTF-8 |
+//! | 6 | array | varint count, then each item |
+//! | 7 | object | varint count, then per entry a varint key and the value |
+//! | 8 | bytes (`Uint8Array`) | varint length, the bytes |
+//! | 9 | big integer | varint byte length, its decimal digits |
+//! | 10 | `undefined` | none |
+//!
+//! Object keys are numbers from the store's key table, the same numbers that name a layer's
+//! fields, so a key's text is kept once however many values use it.
+
+pub const NULL: u8 = 0;
+pub const FALSE: u8 = 1;
+pub const TRUE: u8 = 2;
+pub const NUMBER: u8 = 3;
+pub const INT: u8 = 4;
+pub const STRING: u8 = 5;
+pub const ARRAY: u8 = 6;
+pub const OBJECT: u8 = 7;
+pub const BYTES: u8 = 8;
+pub const BIGINT: u8 = 9;
+pub const UNDEFINED: u8 = 10;
+
+/// Nesting deeper than this is refused rather than risk the stack.
+const MAX_DEPTH: usize = 256;
+
+pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push((value as u8) | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
+/// A varint at `at`, and where it ends.
+pub fn read_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
+    let mut value = 0u64;
+    let mut shift = 0;
+    loop {
+        let byte = *bytes.get(at)?;
+        at += 1;
+        if shift >= 64 {
+            return None;
+        }
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some((value, at));
+        }
+        shift += 7;
+    }
+}
+
+fn read_len(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    let (len, at) = read_varint(bytes, at)?;
+    let len = usize::try_from(len).ok()?;
+    (at.checked_add(len)? <= bytes.len()).then_some((len, at))
+}
+
+/// Where the value starting at `at` ends, or `None` when the bytes do not hold a whole value.
+pub fn skip(bytes: &[u8], at: usize) -> Option<usize> {
+    skip_at(bytes, at, 0)
+}
+
+fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let tag = *bytes.get(at)?;
+    let at = at + 1;
+    match tag {
+        NULL | FALSE | TRUE | UNDEFINED => Some(at),
+        NUMBER => (at + 8 <= bytes.len()).then_some(at + 8),
+        INT => read_varint(bytes, at).map(|(_, end)| end),
+        STRING | BYTES | BIGINT => {
+            let (len, at) = read_len(bytes, at)?;
+            if tag == STRING {
+                std::str::from_utf8(&bytes[at..at + len]).ok()?;
+            }
+            Some(at + len)
+        }
+        ARRAY => {
+            let (count, mut at) = read_varint(bytes, at)?;
+            for _ in 0..count {
+                at = skip_at(bytes, at, depth + 1)?;
+            }
+            Some(at)
+        }
+        OBJECT => {
+            let (count, mut at) = read_varint(bytes, at)?;
+            for _ in 0..count {
+                at = read_varint(bytes, at)?.1;
+                at = skip_at(bytes, at, depth + 1)?;
+            }
+            Some(at)
+        }
+        _ => None,
+    }
+}
+
+/// Whether `bytes` hold exactly one value.
+pub fn is_value(bytes: &[u8]) -> bool {
+    skip(bytes, 0) == Some(bytes.len())
+}
+
+/// A number value: the compact form when the number is a whole i32 and not -0.
+pub fn write_number(out: &mut Vec<u8>, number: f64) {
+    if number.fract() == 0.0
+        && number >= f64::from(i32::MIN)
+        && number <= f64::from(i32::MAX)
+        && !(number == 0.0 && number.is_sign_negative())
+    {
+        out.push(INT);
+        let int = number as i32;
+        write_varint(out, ((int << 1) ^ (int >> 31)) as u32 as u64);
+    } else {
+        out.push(NUMBER);
+        out.extend_from_slice(&number.to_le_bytes());
+    }
+}
+
+/// The number a value holds, if it is one.
+pub fn read_number(bytes: &[u8]) -> Option<f64> {
+    match *bytes.first()? {
+        NUMBER => Some(f64::from_le_bytes(bytes.get(1..9)?.try_into().ok()?)),
+        INT => {
+            let (zigzag, _) = read_varint(bytes, 1)?;
+            let zigzag = u32::try_from(zigzag).ok()?;
+            Some(f64::from(((zigzag >> 1) as i32) ^ -((zigzag & 1) as i32)))
+        }
+        _ => None,
+    }
+}
+
+pub fn write_string(out: &mut Vec<u8>, text: &str) {
+    out.push(STRING);
+    write_varint(out, text.len() as u64);
+    out.extend_from_slice(text.as_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_round_trip_in_their_shortest_form() {
+        for number in [
+            0.0,
+            -0.0,
+            1.0,
+            -1.0,
+            2.5,
+            1e300,
+            f64::NAN,
+            i32::MAX as f64,
+            -2e9,
+        ] {
+            let mut out = Vec::new();
+            write_number(&mut out, number);
+            let back = read_number(&out).unwrap();
+            assert!(back == number || (back.is_nan() && number.is_nan()));
+            assert_eq!(back.is_sign_negative(), number.is_sign_negative());
+            assert!(is_value(&out));
+        }
+        let mut small = Vec::new();
+        write_number(&mut small, 12.0);
+        assert_eq!(small, [INT, 24]);
+    }
+
+    #[test]
+    fn skips_nested_values_and_refuses_broken_ones() {
+        // { 3: [ "ab", null ], 4: bytes [1] }
+        let value = [
+            OBJECT, 2, 3, ARRAY, 2, STRING, 2, b'a', b'b', NULL, 4, BYTES, 1, 1,
+        ];
+        assert!(is_value(&value));
+        assert!(!is_value(&value[..value.len() - 1]));
+        assert!(!is_value(&[STRING, 1, 0xff]));
+        assert!(!is_value(&[42]));
+        let deep: Vec<u8> = std::iter::repeat_n([ARRAY, 1], 300)
+            .flatten()
+            .chain([NULL])
+            .collect();
+        assert!(!is_value(&deep));
+    }
+}
