@@ -1,14 +1,16 @@
 import { GraphStore } from '@kalka/engine'
 
+import type { InstanceOverrideState } from '../instance-overrides'
 import { lockNode } from '../node-lock'
 import type { SceneNode } from '../types'
-import { packLayer, unpackLayer } from './layer'
+import { overridesToKeep, packLayer, unpackLayer } from './layer'
 
 /** A layer kept in the engine's memory, with its object for as long as something uses it. */
 class PackedLayer {
   constructor(
     readonly slot: number,
-    public object: WeakRef<SceneNode> | undefined
+    public object: WeakRef<SceneNode>,
+    readonly overrides: InstanceOverrideState | undefined
   ) {}
 }
 
@@ -70,7 +72,8 @@ export class PackedNodeMap extends Map<string, SceneNode> {
       const node = this.layers.get(id)
       if (!node || node instanceof PackedLayer) continue
       const slot = packLayer(this.store, id, node)
-      if (slot !== undefined) this.layers.set(id, new PackedLayer(slot, new WeakRef(node)))
+      if (slot !== undefined)
+        this.layers.set(id, new PackedLayer(slot, new WeakRef(node), overridesToKeep(node)))
     }
     return false
   }
@@ -87,9 +90,9 @@ export class PackedNodeMap extends Map<string, SceneNode> {
 
   private read(id: string, layer: SceneNode | PackedLayer): SceneNode {
     if (!(layer instanceof PackedLayer)) return layer
-    const object = layer.object?.deref()
+    const object = layer.object.deref()
     if (object) return object
-    const node = unpackLayer(this.store, id, layer.slot)
+    const node = unpackLayer(this.store, id, layer.slot, layer.overrides)
     lockNode(node, this.size)
     layer.object = new WeakRef(node)
     return node

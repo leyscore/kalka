@@ -6,7 +6,7 @@ import { whenIdle } from '@/app/runtime/idle'
 
 /**
  * Keeps the layers of large documents that no one edits in the engine's memory instead of as
- * objects. Off until reading a whole document no longer goes through every layer's object.
+ * objects, for documents opened after it is turned on. Off until reading a whole document no longer goes through every layer's object.
  */
 const packIdleNodes = useLocalStorage('kalka:pack-idle-nodes', false)
 
@@ -22,6 +22,7 @@ const IDLE_TIMEOUT_MS = 2_000
 /** Packs the idle layers of whichever graph `currentGraph` gives, until the result is called. */
 export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => void {
   let cancel: () => void = () => undefined
+  if (!packIdleNodes.value) return cancel
   const wait = () => {
     const timer = window.setTimeout(schedule, ROUND_MS)
     cancel = () => window.clearTimeout(timer)
@@ -37,7 +38,6 @@ export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => voi
 }
 
 function step(graph: SceneGraph): boolean {
-  if (!packIdleNodes.value) return false
   if (!graph.packsIdleNodes && graph.nodeCount >= FEWEST_NODES) graph.enableNodePacking()
   return graph.packIdleNodes(STEP)
 }

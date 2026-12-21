@@ -96,6 +96,15 @@ describe('PackedNodeMap', () => {
     expect(map.get('a')?.childIds).toEqual(['b'])
   })
 
+  test('overrides changed in place without a word last', async () => {
+    const map = packedMap(createDefaultNode(() => 'a', 'INSTANCE'))
+    settleAll(map)
+    map.get('a')?.instanceOverrides.self.set('text', 'Hi')
+    await collect()
+    expect(map.packedCount).toBe(1)
+    expect(map.get('a')?.instanceOverrides.self.get('text')).toBe('Hi')
+  })
+
   test('a layer just written is not packed in the same round', () => {
     const [a, b] = [layer('a'), layer('b')]
     const map = packedMap(a, b)

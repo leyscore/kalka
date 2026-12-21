@@ -1,9 +1,6 @@
 import { GRAPH_NUMBER_FIELDS, type GraphStore, type GraphValue } from '@kalka/engine'
 
-import {
-  deserializeInstanceOverrideState,
-  serializeInstanceOverrideState
-} from '../instance-overrides'
+import type { InstanceOverrideState } from '../instance-overrides'
 import { createDefaultNode } from '../node-defaults'
 import type { NodeType, SceneNode } from '../types'
 
@@ -54,7 +51,7 @@ function equal(left: unknown, right: unknown): boolean {
 
 /**
  * Writes `node` into the store and returns its slot, or undefined when a field holds something
- * the store cannot give back as it was. Fields as a new layer of the type has them are left out.
+ * the store cannot give back as it was. `overridesToKeep` are not written. Fields as a new layer of the type has them are left out.
  */
 export function packLayer(store: GraphStore, id: string, node: SceneNode): number | undefined {
   // Renderers tell a stale text picture by its very bytes, so its layer keeps its object.
@@ -79,9 +76,6 @@ export function packLayer(store: GraphStore, id: string, node: SceneNode): numbe
     for (const field of present)
       if (!(field in base)) fields[field] = Reflect.get(node, field) as GraphValue
   if (absent.length > 0) fields[ABSENT] = absent
-  const { self, descendants } = node.instanceOverrides
-  if (self.size > 0 || descendants.size > 0)
-    fields.instanceOverrides = serializeInstanceOverrideState(node.instanceOverrides) as never
 
   const slot = store.create(id)
   try {
@@ -93,13 +87,27 @@ export function packLayer(store: GraphStore, id: string, node: SceneNode): numbe
   }
 }
 
+/**
+ * The overrides of a layer that `packLayer` leaves out, for the caller to keep and hand back to
+ * `unpackLayer`: they are maps the editor changes in place, on an instance even when empty.
+ */
+export function overridesToKeep(node: SceneNode): InstanceOverrideState | undefined {
+  const { self, descendants } = node.instanceOverrides
+  const kept = node.type === 'INSTANCE' || self.size > 0 || descendants.size > 0
+  return kept ? node.instanceOverrides : undefined
+}
+
 /** The layer a slot holds, as a new object equal to the one packed. */
-export function unpackLayer(store: GraphStore, id: string, slot: number): SceneNode {
+export function unpackLayer(
+  store: GraphStore,
+  id: string,
+  slot: number,
+  overrides?: InstanceOverrideState
+): SceneNode {
   const { [ABSENT]: absent, type, ...own } = store.ownFields(slot)
   const node = createDefaultNode(() => id, type as NodeType, own)
   for (const field of GRAPH_NUMBER_FIELDS) node[field] = store.number(slot, field)
-  if ('instanceOverrides' in own)
-    node.instanceOverrides = deserializeInstanceOverrideState(own.instanceOverrides)
+  if (overrides) node.instanceOverrides = overrides
   if (Array.isArray(absent))
     for (const field of absent) if (typeof field === 'string') Reflect.deleteProperty(node, field)
   return node
