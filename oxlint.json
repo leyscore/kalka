@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import", "unicorn", "vue", "promise", "node"],
-  "jsPlugins": ["./lint/plugin.js", "eslint-plugin-compat"],
+  "jsPlugins": ["./tools/checks/lint/src/plugin.ts", "eslint-plugin-compat"],
   "settings": {
     "browsers": ["chrome 111", "edge 111", "firefox 128", "safari 16.4", "ios_saf 16.4"]
   },
@@ -416,12 +416,6 @@
       "files": ["tools/ci/policy/src/**/*.ts"],
       "rules": {
         "kalka/prefer-es-toolkit": "off"
-      }
-    },
-    {
-      "files": ["tools/checks/lint/src/rules/quality/widen-then-assert.ts"],
-      "rules": {
-        "complexity": "off"
       }
     },
     {
