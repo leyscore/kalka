@@ -12,6 +12,7 @@ import { dropMovedLayers } from '#vue/shared/input/move/drop'
 import { startsDrag } from '#vue/shared/input/press'
 import { applyMoveSnap } from '#vue/shared/input/snap/move'
 import type { DragMove } from '#vue/shared/input/types'
+import type { PixelDelta } from '#vue/shared/input/wheel'
 
 export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 
@@ -26,12 +27,7 @@ export interface MoveModifiers {
   shiftKey?: boolean
 }
 
-interface Delta {
-  dx: number
-  dy: number
-}
-
-function lockToAxis({ dx, dy }: Delta): Delta {
+function lockToAxis({ dx, dy }: PixelDelta): PixelDelta {
   return Math.abs(dx) >= Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy }
 }
 
@@ -72,7 +68,7 @@ function absoluteIndex(
 }
 
 /** Shows the layers over an auto layout frame that will place them: on whole pixels, unsnapped. */
-function previewOverFlow(d: DragMove, { dx, dy }: Delta, editor: Editor) {
+function previewOverFlow(d: DragMove, { dx, dy }: PixelDelta, editor: Editor) {
   let first = true
   for (const [id, { x, y }] of d.originals) {
     const shown = { x: Math.round(x + dx), y: Math.round(y + dy) }
@@ -85,7 +81,7 @@ function previewOverFlow(d: DragMove, { dx, dy }: Delta, editor: Editor) {
   }
 }
 
-function previewMove(d: DragMove, { dx, dy }: Delta, editor: Editor) {
+function previewMove(d: DragMove, { dx, dy }: PixelDelta, editor: Editor) {
   d.appliedDx = dx
   d.appliedDy = dy
   for (const [id, { x, y }] of d.originals)

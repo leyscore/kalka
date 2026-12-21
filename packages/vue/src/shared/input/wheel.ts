@@ -43,7 +43,8 @@ export type WheelInput = WheelPanInput &
   WheelModifierInput &
   Pick<WheelEvent, 'timeStamp'> & { wheelDeltaX?: number; wheelDeltaY?: number }
 
-type WheelPanDelta = { dx: number; dy: number }
+/** How far something moves, in whichever pixels the caller works in. */
+export type PixelDelta = { dx: number; dy: number }
 type WheelPlatform = 'mac' | 'windows' | 'other'
 export type WheelStep = { kind: 'pan'; dx: number; dy: number } | { kind: 'zoom'; scale: number }
 
@@ -53,7 +54,7 @@ function currentWheelPlatform(): WheelPlatform {
   return platform.includes('Win') ? 'windows' : 'other'
 }
 
-function inPixels({ deltaX, deltaY, deltaMode }: WheelPanInput): WheelPanDelta {
+function inPixels({ deltaX, deltaY, deltaMode }: WheelPanInput): PixelDelta {
   const unit = PIXELS_PER_UNIT[deltaMode] ?? 1
   return { dx: deltaX * unit, dy: deltaY * unit }
 }
@@ -63,24 +64,24 @@ export function isWheelZoom({ ctrlKey, metaKey }: WheelModifierInput): boolean {
 }
 
 /** Shift turns a wheel that only goes up and down sideways. */
-function sideways(delta: WheelPanDelta, shiftKey: boolean): WheelPanDelta {
+function sideways(delta: PixelDelta, shiftKey: boolean): PixelDelta {
   const isVertical = Math.abs(delta.dy) > Math.abs(delta.dx)
   return shiftKey && isVertical ? { dx: delta.dy, dy: 0 } : delta
 }
 
-export function wheelPanDelta(event: WheelPanInput): WheelPanDelta {
+export function wheelPanDelta(event: WheelPanInput): PixelDelta {
   return sideways(inPixels(event), event.shiftKey)
 }
 
 /** The same movement `by` times as far, no farther than `max`. */
-function lengthen({ dx, dy }: WheelPanDelta, by: number, max: number): WheelPanDelta {
+function lengthen({ dx, dy }: PixelDelta, by: number, max: number): PixelDelta {
   const far = Math.hypot(dx, dy) * by
   const factor = far > max ? (by * max) / far : by
   return { dx: dx * factor, dy: dy * factor }
 }
 
 /** The notches a Windows mouse wheel turned, or null for a touchpad's finer movement. */
-function windowsNotches(event: WheelInput): WheelPanDelta | null {
+function windowsNotches(event: WheelInput): PixelDelta | null {
   if (!Number.isInteger(event.deltaX) || !Number.isInteger(event.deltaY)) return null
   const { wheelDeltaX, wheelDeltaY } = event
   const turned =
@@ -94,7 +95,7 @@ function windowsNotches(event: WheelInput): WheelPanDelta | null {
 /** How far each notch moves: farther while they follow each other fast in one direction. */
 function createNotchSteps() {
   let last = { time: -Infinity, signX: 0, signY: 0, step: 0 }
-  return (time: number, { dx, dy }: WheelPanDelta): number => {
+  return (time: number, { dx, dy }: PixelDelta): number => {
     const signX = Math.sign(dx)
     const signY = Math.sign(dy)
     const isFast = time - last.time < NOTCH_ACCELERATION_WINDOW_MS
