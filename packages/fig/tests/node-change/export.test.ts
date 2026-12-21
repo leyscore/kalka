@@ -23,7 +23,10 @@ describe('@kalka/fig SceneGraph export policy', () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]
     const node = graph.createNode('RECTANGLE', page.id)
-    node.source.orderKey = 'z'
+    graph.editNodeRaw(node.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.orderKey = 'z'
+    })
     const change = sceneNodeToKiwi(node, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
     expect(change[0]?.parentIndex?.position).toBe(fractionalPosition(0))
   })
@@ -616,10 +619,15 @@ describe('Figma export order keys', () => {
       ['C', '#']
     ]) {
       const child = graph.createNode('RECTANGLE', frame.id, { name })
-      child.source.orderKey = orderKey
+      graph.editNodeRaw(child.id, (draft) => {
+        draft.source = structuredClone(draft.source)
+        draft.source.orderKey = orderKey
+      })
     }
     const inserted = graph.createNode('RECTANGLE', frame.id, { name: 'Inserted' })
-    frame.childIds = [inserted.id, ...frame.childIds.filter((id) => id !== inserted.id)]
+    graph.setNodeFieldsRaw(frame.id, {
+      childIds: [inserted.id, ...frame.childIds.filter((id) => id !== inserted.id)]
+    })
 
     const changes = sceneNodeToKiwi(frame, { sessionID: 1, localID: 1 }, 0, { value: 2 }, graph, [])
     const children = changes.slice(1)

@@ -64,7 +64,10 @@ describe('component metadata serialization', () => {
   test('writes typed component property refs and assignments', () => {
     const graph = new SceneGraph()
     const target = graph.createNode('COMPONENT', pageId(graph), { name: 'Target icon' })
-    target.source.id = '70:1'
+    graph.editNodeRaw(target.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '70:1'
+    })
     const component = graph.createNode('COMPONENT', pageId(graph), {
       name: 'Card',
       componentPropertyDefinitions: [

@@ -1,6 +1,7 @@
 import { isEqual } from 'es-toolkit'
 
 import type { SceneGraph } from './index'
+import { relockNode, writingNodes } from './node-lock'
 import type { SceneNode } from './types'
 
 /** Capture rollback state without changing graph or surviving object identities. */
@@ -115,10 +116,13 @@ function restoreObjects<T extends object>(
   for (const [id, saved] of snapshot) {
     const original = refs.get(id)
     if (!original) throw new Error(`Missing checkpoint reference: ${id}`)
-    for (const key of Object.keys(original) as (keyof T)[]) {
-      if (!(key in saved)) Reflect.deleteProperty(original, key)
-    }
-    Object.assign(original, structuredClone(saved))
+    writingNodes(() => {
+      for (const key of Object.keys(original) as (keyof T)[]) {
+        if (!(key in saved)) Reflect.deleteProperty(original, key)
+      }
+      Object.assign(original, structuredClone(saved))
+    })
+    relockNode(original)
     target.set(id, original)
   }
 }

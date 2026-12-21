@@ -30,9 +30,10 @@ function appearanceState(node: SceneNode, multi = false) {
   })
 }
 
-function rectangle() {
+/** A rectangle's fields as a plain layer the test may change, outside any graph. */
+function rectangle(): SceneNode {
   const graph = makeSceneGraph()
-  return createRect(graph, firstPageId(graph))
+  return structuredClone(createRect(graph, firstPageId(graph)))
 }
 
 describe('appearance control state', () => {

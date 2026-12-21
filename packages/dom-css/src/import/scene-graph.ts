@@ -1,10 +1,8 @@
 import { SceneGraph, type SceneNode, parseShaderLayer, textLayerName } from '@kalka/scene-graph'
 import {
-  clipsBackgroundToText,
   colorToFillFromCSS,
   firstCSSNumber,
   mergedStyle,
-  writeLayerStyle,
   pickStyle
 } from '@kalka/scene-graph/css-model'
 
@@ -16,6 +14,7 @@ import type {
   DesignStyleDeclaration,
   LayoutBox
 } from '../types'
+import { authoredOverrides } from './authored'
 import { hasBoxStyle, isTextLikeElement, textContent } from './element-kinds'
 import { applyHTMLElement } from './html-element'
 import { readElementStyle, svgImageFill } from './image'
@@ -95,7 +94,7 @@ function createTextNode(
     width: Math.max(text.length * 8, 1),
     height: 20
   })
-  readElementStyle(graph, node, style)
+  graph.editNodeRaw(node.id, (draft) => readElementStyle(graph, draft, style))
   return node
 }
 
@@ -155,17 +154,19 @@ function createPhrasingNode(
   const box = element.layoutBox
   if (!paintsBox(style)) {
     const node = createTextNode(graph, parentId, text, style)
-    node.style = { ...element.inlineStyle }
-    node.styleRuns = styleRuns
-    node.textAutoResize = 'HEIGHT'
-    applyHTMLElement(node, element)
-    if (placement?.byMeasure && box) placeAtMeasure(node, box, placement)
-    else if (box) sizeFlowText(node, box, textBounds(element), alignsAwayFromStart(style))
+    graph.editNodeRaw(node.id, (draft) => {
+      draft.style = { ...element.inlineStyle }
+      draft.styleRuns = styleRuns
+      draft.textAutoResize = 'HEIGHT'
+      applyHTMLElement(draft, element)
+      if (placement?.byMeasure && box) placeAtMeasure(draft, box, placement)
+      else if (box) sizeFlowText(draft, box, textBounds(element), alignsAwayFromStart(style))
+    })
     return node
   }
   const frame = createFrameNode(graph, parentId, element, style, placement)
   const label = createTextNode(graph, frame.id, text, inheritedTextStyle(style))
-  label.styleRuns = styleRuns
+  graph.setNodeFieldsRaw(label.id, { styleRuns })
   if (box) {
     const left = firstCSSNumber(style, 'padding-left') ?? 0
     const right = firstCSSNumber(style, 'padding-right') ?? 0
@@ -178,11 +179,13 @@ function createPhrasingNode(
     // cannot wrap its last word; a paragraph wraps where the browser wrapped it.
     const oneLine = (drawn?.height ?? box.height - top - bottom) < lineHeight * 1.5
     const width = Math.max(1, box.width - left - right)
-    label.width = oneLine ? width : Math.ceil(width) + 1
-    // Words the browser wrapped keep the width they wrapped at, in auto layout too.
-    label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
-    label.x = left
-    label.y = drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
+    graph.setNodeFieldsRaw(label.id, {
+      width: oneLine ? width : Math.ceil(width) + 1,
+      // Words the browser wrapped keep the width they wrapped at, in auto layout too.
+      textAutoResize: oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT',
+      x: left,
+      y: drawn && frame.layoutMode === 'NONE' ? drawn.y - box.y : top
+    })
   }
   return frame
 }
@@ -201,28 +204,34 @@ function createFrameNode(
     // An exported shader layer comes back as one; its gradient was only the stand-in.
     shader: shaderJSON ? parseShaderLayer(shaderJSON) : null
   })
-  readElementStyle(graph, node, style, { element })
-  node.style = { ...element.inlineStyle }
-  applyHTMLElement(node, element)
-  if (pickStyle(style, 'visibility') === 'hidden') node.visible = false
+  graph.editNodeRaw(node.id, (draft) => {
+    readElementStyle(graph, draft, style, { element })
+    draft.style = { ...element.inlineStyle }
+    applyHTMLElement(draft, element)
+    if (pickStyle(style, 'visibility') === 'hidden') draft.visible = false
+  })
   if (node.shader) {
     // The gradient written for the shader stands in for it; the shader is the layer's paint.
     graph.updateNode(node.id, {
       fills: node.fills.filter((fill) => !fill.type.startsWith('GRADIENT'))
     })
   }
-  if (!keepsAutoLayout(node, element)) node.layoutMode = 'NONE'
+  if (!keepsAutoLayout(node, element)) graph.setNodeFieldsRaw(node.id, { layoutMode: 'NONE' })
   if (element.layoutBox) {
     // The computed width and height leave padding and borders out under content-box sizing,
     // the browser default; the measured box is the size the layer draws at.
-    node.width = Math.max(element.layoutBox.width, 0.01)
-    node.height = Math.max(element.layoutBox.height, 0.01)
+    graph.setNodeFieldsRaw(node.id, {
+      width: Math.max(element.layoutBox.width, 0.01),
+      height: Math.max(element.layoutBox.height, 0.01)
+    })
   }
-  if (placement?.byMeasure && element.layoutBox) placeAtMeasure(node, element.layoutBox, placement)
+  const measured = element.layoutBox
+  if (placement?.byMeasure && measured)
+    graph.editNodeRaw(node.id, (draft) => placeAtMeasure(draft, measured, placement))
   const rotation = element.layoutBox
     ? rotationFromTransform(pickStyle(style, 'transform'), pickStyle(style, 'rotate'))
     : null
-  if (rotation !== null) node.rotation = rotation
+  if (rotation !== null) graph.setNodeFieldsRaw(node.id, { rotation })
   return node
 }
 
@@ -305,7 +314,8 @@ function createElementNode(
   placement?: Placement
 ): SceneNode {
   const node = createElementLayer(graph, parentId, element, placement)
-  if (pickStyle(mergedStyle(element), 'visibility') === 'hidden') node.visible = false
+  if (pickStyle(mergedStyle(element), 'visibility') === 'hidden')
+    graph.setNodeFieldsRaw(node.id, { visible: false })
   return node
 }
 
@@ -332,11 +342,13 @@ function createElementLayer(
     element.children.every((child) => child.type === 'text')
   ) {
     const text = createTextNode(graph, parentId, textContent(element), style)
-    text.style = { ...element.inlineStyle }
-    applyHTMLElement(text, element)
-    if (placement?.byMeasure && element.layoutBox)
-      placeAtMeasure(text, element.layoutBox, placement)
-    else if (element.layoutBox) sizeFlowText(text, element.layoutBox)
+    const measured = element.layoutBox
+    graph.editNodeRaw(text.id, (draft) => {
+      draft.style = { ...element.inlineStyle }
+      applyHTMLElement(draft, element)
+      if (placement?.byMeasure && measured) placeAtMeasure(draft, measured, placement)
+      else if (measured) sizeFlowText(draft, measured)
+    })
     return text
   }
 
@@ -374,7 +386,7 @@ function createTableNode(
 ): SceneNode {
   const node = createFrameNode(graph, parentId, element, style, placement)
   const auto = () => ({ sizing: 'AUTO' as const, value: 0 })
-  Object.assign(node, {
+  graph.setNodeFieldsRaw(node.id, {
     layoutMode: 'GRID',
     gridTemplateColumns: Array.from({ length: table.columns }, auto),
     gridTemplateRows: Array.from({ length: table.rows }, auto),
@@ -389,7 +401,7 @@ function createTableNode(
       byMeasure: false
     })
     if (!layer) continue
-    Object.assign(layer, {
+    graph.setNodeFieldsRaw(layer.id, {
       gridPosition: {
         column: cell.column,
         row: cell.row,
@@ -440,26 +452,31 @@ function createDesignNode(
       // Its measured size, not a guess from its length, also where auto layout places it.
       // Text the browser wrapped keeps its width and wraps there; one line hugs its words.
       const lineHeight = text.lineHeight ?? text.fontSize * 1.3
-      text.textAutoResize = node.layoutBox.height < lineHeight * 1.5 ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
-      text.width = Math.ceil(node.layoutBox.width) + 1
-      text.height = node.layoutBox.height
+      graph.setNodeFieldsRaw(text.id, {
+        textAutoResize: node.layoutBox.height < lineHeight * 1.5 ? 'WIDTH_AND_HEIGHT' : 'HEIGHT',
+        width: Math.ceil(node.layoutBox.width) + 1,
+        height: node.layoutBox.height
+      })
       const line = placement?.byMeasure
         ? undefined
         : lineBox(graph, parentId, inheritedStyle, placement)
       // Loose text among stacked blocks is a line as wide as they are: centered, it keeps that
       // width, or it would hug its words and sit at the start.
       if (line && line > node.layoutBox.width + 2 && alignsAwayFromStart(inheritedStyle)) {
-        text.width = line
-        text.textAutoResize = 'HEIGHT'
+        graph.setNodeFieldsRaw(text.id, { width: line, textAutoResize: 'HEIGHT' })
       }
     }
-    if (placement?.byMeasure && node.layoutBox) placeAtMeasure(text, node.layoutBox, placement)
+    const measured = node.layoutBox
+    if (placement?.byMeasure && measured)
+      graph.editNodeRaw(text.id, (draft) => placeAtMeasure(draft, measured, placement))
     // Text that began mid-line, after an inline box, starts its first line there again.
     if (node.firstLineIndent)
-      text.style = {
-        ...text.style,
-        'text-indent': `${Math.round(node.firstLineIndent * 100) / 100}px`
-      }
+      graph.setNodeFieldsRaw(text.id, {
+        style: {
+          ...text.style,
+          'text-indent': `${Math.round(node.firstLineIndent * 100) / 100}px`
+        }
+      })
     return text
   }
 
@@ -487,47 +504,13 @@ function isVisuallyHidden(element: DesignElement): boolean {
   )
 }
 
-const sameValue = (a: string, b: string | undefined) =>
-  a.trim().toLowerCase() === b?.trim().toLowerCase()
-
-/** What places a layer; where its parent places it by its coordinates, those are its place. */
-const PLACEMENT_PROPERTIES = new Set(['position', 'left', 'top', 'right', 'bottom', 'inset'])
-
-/**
- * A limit a placed box takes from the box it is placed in. On the page that box can be an
- * ancestor further up; here it is the parent layer, so the share would be of another size.
- */
-const SIZE_LIMIT = /^(min|max)-(width|height)$/
-const sharesContainer = (property: string, value: string) =>
-  SIZE_LIMIT.test(property) && value.includes('%')
-
-/**
- * Of the CSS an import noted as the layer's author wrote it, what the layer's fields do not
- * give back as written: the rest the fields hold already.
- */
-function authoredOverrides(graph: SceneGraph, node: SceneNode): DesignStyleDeclaration {
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-  const written = writeLayerStyle(node, { parent, css: (_field, literal) => literal })
-  const kept: DesignStyleDeclaration = {}
-  // An authored `position: relative` kept over the placement would offset the layer from where
-  // the page put it by its own coordinates, again on every layout.
-  const placed = written.position === 'absolute'
-  // The `background` shorthand resets the clip the fields write for text filled by its background.
-  const clippedToText = clipsBackgroundToText(written)
-  for (const [property, value] of Object.entries(node.style)) {
-    if (placed && PLACEMENT_PROPERTIES.has(property)) continue
-    if (placed && sharesContainer(property, value)) continue
-    if (clippedToText && property === 'background') continue
-    if (!sameValue(value, written[property])) kept[property] = value
-  }
-  return kept
-}
-
-function fitPageToChildren(page: SceneNode, graph: SceneGraph): void {
+function fitPageToChildren(page: Readonly<SceneNode>, graph: SceneGraph): void {
   const children = graph.getChildren(page.id)
   if (children.length === 0) return
-  page.width = Math.max(...children.map((child) => child.x + child.width))
-  page.height = Math.max(...children.map((child) => child.y + child.height))
+  graph.setNodeFieldsRaw(page.id, {
+    width: Math.max(...children.map((child) => child.x + child.width)),
+    height: Math.max(...children.map((child) => child.y + child.height))
+  })
 }
 
 /** The page an import builds on: the target's, or the first page of a new graph. */
@@ -539,7 +522,7 @@ function importPage(graph: SceneGraph, options: DesignDocumentToSceneGraphOption
     return page
   }
   const page = graph.getPages().find((node) => node.type === 'CANVAS') ?? graph.addPage('DesignDOM')
-  page.name = options.pageName ?? 'DesignDOM'
+  graph.setNodeFieldsRaw(page.id, { name: options.pageName ?? 'DesignDOM' })
   return page
 }
 
@@ -565,7 +548,9 @@ function createDesignNodes(
     clipsContent: true
   })
   const background = colorToFillFromCSS(pickStyle(viewport.bodyStyle, 'background-color'))
-  artboard.fills = background.length > 0 ? background : colorToFillFromCSS('#ffffff')
+  graph.setNodeFieldsRaw(artboard.id, {
+    fills: background.length > 0 ? background : colorToFillFromCSS('#ffffff')
+  })
   const placement: Placement = {
     parentBox: { x: 0, y: 0, width: viewport.width, height: viewport.height },
     byMeasure: true
@@ -592,7 +577,10 @@ export function designDocumentToSceneGraph(
   if (!options.into) fitPageToChildren(page, graph)
   for (const id of created) {
     const node = graph.getNode(id)
-    if (node) node.style = options.keepAuthoredCSS === false ? {} : authoredOverrides(graph, node)
+    if (node)
+      graph.setNodeFieldsRaw(id, {
+        style: options.keepAuthoredCSS === false ? {} : authoredOverrides(graph, node)
+      })
   }
   return graph
 }

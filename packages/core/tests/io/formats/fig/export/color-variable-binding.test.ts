@@ -74,7 +74,7 @@ describe('Figma export colour variable bindings', () => {
       graph.getChildren(page.id).find((node) => node.name === 'Bound'),
       'rectangle'
     )
-    rect.boundVariables = { 'fills/0/color': brand.id, 'strokes/0/color': brand.id }
+    graph.setNodeFieldsRaw(rect.id, { boundVariables: { 'fills/0/color': brand.id, 'strokes/0/color': brand.id } })
 
     const exported = await exportFigFile(graph)
     const nodeChanges = decodeNodeChanges(new Uint8Array(exported))
