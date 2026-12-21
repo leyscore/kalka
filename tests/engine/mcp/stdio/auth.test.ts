@@ -56,7 +56,7 @@ function createMockMCPServer(
   return new Promise((resolve, reject) => {
     const server = createServer((req, res) => {
       // Health check — always succeeds
-      if (req.url === '/health' && req.method === 'GET') {
+      if (req.url?.startsWith('/health') && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ status: 'ok' }))
         return

@@ -1,110 +1,107 @@
-import type { FigmaAPI } from '#core/figma-api'
-import type { FigmaNodeProxy } from '#core/figma-api/proxy'
+import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
+import { messageOf } from '#core/tools/layers'
 
-import type { StockPhotoProvider, StockPhotoResult } from './providers'
-
-const STOCK_PHOTO_TARGET_TYPES: ReadonlySet<FigmaNodeProxy['type']> = new Set([
-  'FRAME',
-  'SLOT',
-  'RECTANGLE',
-  'ROUNDED_RECTANGLE',
-  'ELLIPSE',
-  'STAR',
-  'POLYGON',
-  'VECTOR',
-  'BOOLEAN_OPERATION',
-  'COMPONENT',
-  'INSTANCE'
-])
+import type { PhotoOrientation, StockPhotoProvider, StockPhotoResult } from './providers'
 
 export interface PhotoRequest {
+  /** The layer to fill. */
   id: string
   query: string
+  /** Which result to take, so several layers can share a search without sharing a photo. */
   index?: number
-  orientation?: 'landscape' | 'portrait' | 'square'
+  orientation?: PhotoOrientation
 }
 
 export interface PhotoResult {
   id: string
-  photo?: {
-    sourceId: string
-    photographer: string
-    width: number
-    height: number
-    provider: string
-  }
+  photo?: Omit<StockPhotoResult, 'url'> & { provider: string }
   error?: string
 }
 
+/** How many results a search asks for past the one wanted, and at most. */
+const SPARE_RESULTS = 3
+const MOST_RESULTS = 15
+
+/** Layers with an area a photo can fill. */
+const FILLABLE = new Set<FigmaNodeProxy['type']>([
+  'BOOLEAN_OPERATION',
+  'COMPONENT',
+  'ELLIPSE',
+  'FRAME',
+  'INSTANCE',
+  'POLYGON',
+  'RECTANGLE',
+  'ROUNDED_RECTANGLE',
+  'SLOT',
+  'STAR',
+  'VECTOR'
+])
+
+/** Why a photo does not belong in `layer`, or null when it does. */
+function objectionTo(layer: FigmaNodeProxy): string | null {
+  const { type, name } = layer
+  if (!FILLABLE.has(type)) return `"${name}" (${type}) is not a suitable stock photo target`
+  if (type === 'VECTOR' && !layer.vectorNetwork.regions?.length) {
+    return `"${name}" has no closed vector regions — use closed area geometry`
+  }
+  // The shapes a boolean operation combines are its outline, not content a photo would cover.
+  if (type !== 'BOOLEAN_OPERATION' && layer.children.length > 0) {
+    return `"${name}" has children — use a leaf image placeholder`
+  }
+  return null
+}
+
+async function download(url: string): Promise<Uint8Array> {
+  const response = await fetch(url).catch((error: unknown) => {
+    throw new Error(`Download: ${messageOf(error)}`)
+  })
+  if (!response.ok) throw new Error(`Download ${response.status}`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+/** Finds a photo for one layer and fills the layer with it. */
+async function fillWithPhoto(
+  figma: FigmaAPI,
+  provider: StockPhotoProvider,
+  { id, query, index = 0, orientation = 'landscape' }: PhotoRequest
+): Promise<PhotoResult['photo']> {
+  const layer = figma.getNodeById(id)
+  if (!layer) throw new Error('Not found')
+  const objection = objectionTo(layer)
+  if (objection) throw new Error(objection)
+
+  const found = await provider.search(query, {
+    perPage: Math.min(index + SPARE_RESULTS, MOST_RESULTS),
+    orientation,
+    targetDim: Math.max(layer.width, layer.height)
+  })
+  const chosen = found.at(Math.min(index, found.length - 1))
+  if (!chosen) throw new Error(`No photos for "${query}"`)
+
+  const { url, ...credits } = chosen
+  const { hash } = figma.createImage(await download(url))
+  layer.fills = [
+    {
+      type: 'IMAGE',
+      imageHash: hash,
+      imageScaleMode: 'FILL',
+      color: { r: 1, g: 1, b: 1, a: 1 },
+      opacity: 1,
+      visible: true
+    }
+  ]
+  return { ...credits, provider: provider.name }
+}
+
+/** One request of a call; the others go on when it fails, so its error is part of the result. */
 export async function applyPhoto(
   figma: FigmaAPI,
   provider: StockPhotoProvider,
-  req: PhotoRequest
+  request: PhotoRequest
 ): Promise<PhotoResult> {
-  const node = figma.getNodeById(req.id)
-  if (!node) return { id: req.id, error: 'Not found' }
-
-  if (!STOCK_PHOTO_TARGET_TYPES.has(node.type)) {
-    return {
-      id: req.id,
-      error: `"${node.name}" (${node.type}) is not a suitable stock photo target`
-    }
-  }
-
-  if (node.type === 'VECTOR' && (node.vectorNetwork.regions?.length ?? 0) === 0) {
-    return {
-      id: req.id,
-      error: `"${node.name}" has no closed vector regions — use closed area geometry`
-    }
-  }
-
-  if (node.type !== 'BOOLEAN_OPERATION' && node.children.length > 0) {
-    return { id: req.id, error: `"${node.name}" has children — use a leaf image placeholder` }
-  }
-
-  const perPage = Math.min((req.index ?? 0) + 3, 15)
-  const orientation = req.orientation ?? 'landscape'
-  const targetDim = Math.max(node.width, node.height)
-
-  let results: StockPhotoResult[]
   try {
-    results = await provider.search(req.query, { perPage, orientation, targetDim })
-  } catch (err) {
-    return { id: req.id, error: err instanceof Error ? err.message : String(err) }
-  }
-
-  if (results.length === 0) return { id: req.id, error: `No photos for "${req.query}"` }
-  const photo = results[Math.min(req.index ?? 0, results.length - 1)]
-
-  let imageBytes: Uint8Array
-  try {
-    const response = await fetch(photo.url)
-    if (!response.ok) return { id: req.id, error: `Download ${response.status}` }
-    imageBytes = new Uint8Array(await response.arrayBuffer())
-  } catch (err) {
-    return { id: req.id, error: `Download: ${err instanceof Error ? err.message : String(err)}` }
-  }
-
-  const image = figma.createImage(imageBytes)
-  node.fills = [
-    {
-      type: 'IMAGE',
-      color: { r: 1, g: 1, b: 1, a: 1 },
-      imageHash: image.hash,
-      imageScaleMode: 'FILL',
-      visible: true,
-      opacity: 1
-    }
-  ]
-
-  return {
-    id: node.id,
-    photo: {
-      sourceId: photo.sourceId,
-      photographer: photo.photographer,
-      width: photo.width,
-      height: photo.height,
-      provider: provider.name
-    }
+    return { id: request.id, photo: await fillWithPhoto(figma, provider, request) }
+  } catch (error) {
+    return { id: request.id, error: messageOf(error) }
   }
 }
