@@ -14,7 +14,7 @@ export const SPATIAL_INDEX_MIN_LAYERS = 4000
  * Layers a lookup writes at most while the index of a page is being built, so the first lookups
  * on a large page do not stall a frame; hit tests walk the page until the index is complete.
  */
-const BUILD_STEP = 5000
+const BUILD_STEP = 3000
 
 /** Boxes grow by this much, so a point on an edge the walk counts is never left out. */
 const EDGE = 1e-6
