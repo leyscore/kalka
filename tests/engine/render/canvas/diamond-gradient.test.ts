@@ -1,4 +1,6 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
+
+import type { RuntimeEffect } from 'canvaskit-wasm'
 
 import type { Fill } from '@kalka/scene-graph'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -26,18 +28,23 @@ test('diamond contours use Manhattan distance and dispose their retained program
     gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
   }
   const node = graph.createNode('RECTANGLE', page.id, { width: 101, height: 101, fills: [fill] })
-  let effect = renderer.diamondGradientEffect
+  const compiled: (RuntimeEffect | null)[] = []
+  const make = ck.RuntimeEffect.Make
+  const compile = spyOn(ck.RuntimeEffect, 'Make').mockImplementation((...source) => {
+    const effect = make.apply(ck.RuntimeEffect, source)
+    compiled.push(effect)
+    return effect
+  })
   try {
     const draw = () => {
       const canvas = surface.getCanvas()
       canvas.clear(ck.TRANSPARENT)
-      renderer.renderShape(canvas, node, graph)
+      renderer.renderNode(canvas, graph, node.id)
       surface.flush()
     }
     draw()
-    effect = renderer.diamondGradientEffect
     draw()
-    expect(renderer.diamondGradientEffect).toBe(effect)
+    expect(compile).toHaveBeenCalledTimes(1)
     const image = surface.makeImageSnapshot()
     try {
       const pixels = expectDefined(
@@ -55,15 +62,14 @@ test('diamond contours use Manhattan distance and dispose their retained program
       expect(red(75, 75)).toBe(red(100, 50))
       expect(red(75, 75)).toBeGreaterThan(245)
       expect(red(0, 0)).toBe(255)
-      effect = expectDefined(effect, 'compiled effect')
     } finally {
       image.delete()
     }
   } finally {
     renderer.destroy()
+    compile.mockRestore()
   }
-  expect(effect?.isDeleted()).toBe(true)
-  expect(renderer.diamondGradientEffect).toBeNull()
+  expect(compiled[0]?.isDeleted()).toBe(true)
 })
 
 test('diamond gradients preserve transformed contours and intermediate stops', async () => {
@@ -88,7 +94,7 @@ test('diamond gradients preserve transformed contours and intermediate stops', a
   try {
     const canvas = renderer.surface.getCanvas()
     canvas.clear(ck.TRANSPARENT)
-    renderer.renderShape(canvas, node, graph)
+    renderer.renderNode(canvas, graph, node.id)
     renderer.surface.flush()
     const image = renderer.surface.makeImageSnapshot()
     try {

@@ -6,45 +6,48 @@ export type ConstraintAxis = 'horizontal' | 'vertical'
 export type ConstraintEdge = 'leading' | 'trailing'
 export type ConstraintValue = ConstraintType | typeof MIXED
 
-const CONSTRAINT_PARENT_TYPES = new Set<SceneNode['type']>([
+/** What a constraint holds on to: one edge, both, the middle, or the layer's share of its frame. */
+export interface ConstraintPins extends Record<ConstraintEdge, boolean> {
+  center: boolean
+  scale: boolean
+}
+
+const PINNING_PARENTS: ReadonlySet<SceneNode['type']> = new Set([
   'FRAME',
   'COMPONENT',
   'COMPONENT_SET',
   'INSTANCE'
 ])
 
+/** Whether a frame places this layer by its constraints, rather than by its flow. */
 export function isConstraintEligible(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.type === 'GROUP' || !node.parentId) return false
-  const parent = graph.getNode(node.parentId)
-  if (!parent || !CONSTRAINT_PARENT_TYPES.has(parent.type)) return false
-  return parent.layoutMode === 'NONE' || node.layoutPositioning === 'ABSOLUTE'
+  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  if (!parent || node.type === 'GROUP' || !PINNING_PARENTS.has(parent.type)) return false
+  return node.layoutPositioning === 'ABSOLUTE' || parent.layoutMode === 'NONE'
 }
 
-export function constraintPins(value: ConstraintValue): {
-  leading: boolean
-  trailing: boolean
-  center: boolean
-  scale: boolean
-} {
+export function constraintPins(value: ConstraintValue): ConstraintPins {
+  const both = value === 'STRETCH'
   return {
-    leading: value === 'MIN' || value === 'STRETCH',
-    trailing: value === 'MAX' || value === 'STRETCH',
+    leading: both || value === 'MIN',
+    trailing: both || value === 'MAX',
     center: value === 'CENTER',
     scale: value === 'SCALE'
   }
 }
 
+/**
+ * The constraint after a click on an edge's pin: that edge alone, or with `additive` that edge
+ * switched and the opposite one kept. A layer let go of on both sides stays centered.
+ */
 export function toggleConstraintPin(
   value: ConstraintValue,
   edge: ConstraintEdge,
   additive: boolean
 ): ConstraintType {
-  if (!additive) return edge === 'leading' ? 'MIN' : 'MAX'
-  const pins = constraintPins(value)
-  const leading = edge === 'leading' ? !pins.leading : pins.leading
-  const trailing = edge === 'trailing' ? !pins.trailing : pins.trailing
-  if (leading && trailing) return 'STRETCH'
-  if (leading) return 'MIN'
-  if (trailing) return 'MAX'
-  return 'CENTER'
+  const pins = constraintPins(additive ? value : 'CENTER')
+  pins[edge] = !pins[edge]
+  const { leading, trailing } = pins
+  if (leading) return trailing ? 'STRETCH' : 'MIN'
+  return trailing ? 'MAX' : 'CENTER'
 }
