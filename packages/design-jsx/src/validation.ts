@@ -1,15 +1,20 @@
 import * as v from 'valibot'
 
 /**
- * Parse a value a design JSX script passed, or throw `heading` followed by every problem and
- * where it is, as `v.summarize` lists them. Core words tool arguments the same way.
+ * Checks what a script passed against `schema`. A value that does not fit throws `heading`, then
+ * each problem with its path on a line of its own, the wording Core gives tool arguments.
  */
-export function parseScriptInput<S extends v.GenericSchema>(
+export function parseScriptInput<Schema extends v.GenericSchema>(
   heading: string,
-  schema: S,
-  value: unknown
-): v.InferOutput<S> {
-  const result = v.safeParse(schema, value)
-  if (result.success) return result.output
-  throw new Error(`${heading}:\n${v.summarize(result.issues)}`)
+  schema: Schema,
+  input: unknown
+): v.InferOutput<Schema> {
+  const parsed = v.safeParse(schema, input)
+  if (!parsed.success) throw new Error([heading, v.summarize(parsed.issues)].join(':\n'))
+  return parsed.output
+}
+
+/** Whether a value is an object with named fields, rather than null, an array, or a primitive. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

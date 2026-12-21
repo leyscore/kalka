@@ -1,82 +1,66 @@
-import { parseExpressionAt, type Expression, type ObjectExpression } from 'acorn'
+import { parseExpressionAt, type Expression, type ObjectExpression, type Property } from 'acorn'
 
-const MAX_LITERAL_DEPTH = 32
-const UNSUPPORTED = Symbol('unsupported-literal')
+/** What a prop can hold without running code. */
+type Data = string | number | boolean | null | Data[] | { [key: string]: Data }
 
-type LiteralValue =
-  | string
-  | number
-  | boolean
-  | null
-  | LiteralValue[]
-  | { [key: string]: LiteralValue }
-type Result = LiteralValue | typeof UNSUPPORTED
+const MAX_DEPTH = 32
 
-/** Decode data only. Calls, getters, spreads, identifiers and computed keys never execute. */
-export function readLiteral(source: string): { value: LiteralValue } | null {
+class NotDataError extends Error {
+  override name = 'NotDataError'
+}
+
+function keyOf(property: Property): string {
+  const { computed, kind, method, shorthand, key } = property
+  if (computed || method || shorthand || kind !== 'init') throw new NotDataError()
+  if (key.type === 'Identifier') return key.name
+  const name = key.type === 'Literal' ? key.value : undefined
+  if (typeof name !== 'string' && typeof name !== 'number') throw new NotDataError()
+  return String(name)
+}
+
+function readObject({ properties }: ObjectExpression, depth: number): Data {
+  // `fromEntries` makes even `__proto__` a plain key.
+  return Object.fromEntries(
+    properties.map((property) => {
+      if (property.type === 'SpreadElement') throw new NotDataError()
+      return [keyOf(property), readData(property.value, depth)]
+    })
+  )
+}
+
+function readData(expression: Expression, depth = 0): Data {
+  if (depth > MAX_DEPTH) throw new NotDataError()
+  const inner = depth + 1
+  if (expression.type === 'ObjectExpression') return readObject(expression, inner)
+  if (expression.type === 'ArrayExpression') {
+    return expression.elements.map((item) => {
+      if (item === null || item.type === 'SpreadElement') throw new NotDataError()
+      return readData(item, inner)
+    })
+  }
+  if (expression.type === 'UnaryExpression' && ['-', '+'].includes(expression.operator)) {
+    const amount = readData(expression.argument, inner)
+    if (typeof amount === 'number') return expression.operator === '-' ? -amount : amount
+  }
+  if (expression.type === 'Literal') {
+    const { value } = expression
+    // A regular expression is an object and `2n` a bigint; `1e999` is not finite.
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return value
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+  }
+  throw new NotDataError()
+}
+
+/**
+ * The value of an expression that is only data: text, numbers, and lists or objects of them. Null
+ * for anything that would have to run, such as a call or a name, and for a syntax error.
+ */
+export function readLiteral(source: string): { value: Data } | null {
   try {
     const expression = parseExpressionAt(source, 0, { ecmaVersion: 'latest' })
-    if (source.slice(expression.end).trim()) return null
-    const value = evaluateLiteral(expression, 0)
-    return value === UNSUPPORTED ? null : { value }
+    const rest = source.slice(expression.end)
+    return rest.trim() === '' ? { value: readData(expression) } : null
   } catch {
     return null
   }
-}
-
-function evaluateLiteral(expression: Expression, depth: number): Result {
-  if (depth > MAX_LITERAL_DEPTH) return UNSUPPORTED
-  switch (expression.type) {
-    case 'Literal': {
-      const value = expression.value
-      return value === null ||
-        typeof value === 'string' ||
-        typeof value === 'boolean' ||
-        (typeof value === 'number' && Number.isFinite(value))
-        ? value
-        : UNSUPPORTED
-    }
-    case 'UnaryExpression': {
-      if (expression.operator !== '-' && expression.operator !== '+') return UNSUPPORTED
-      const value = evaluateLiteral(expression.argument, depth + 1)
-      if (typeof value !== 'number') return UNSUPPORTED
-      return expression.operator === '-' ? -value : value
-    }
-    case 'ArrayExpression': {
-      const values: LiteralValue[] = []
-      for (const element of expression.elements) {
-        if (!element || element.type === 'SpreadElement') return UNSUPPORTED
-        const value = evaluateLiteral(element, depth + 1)
-        if (value === UNSUPPORTED) return UNSUPPORTED
-        values.push(value)
-      }
-      return values
-    }
-    case 'ObjectExpression':
-      return evaluateObject(expression, depth)
-    default:
-      return UNSUPPORTED
-  }
-}
-
-function evaluateObject(expression: ObjectExpression, depth: number): Result {
-  const entries: [string, LiteralValue][] = []
-  for (const property of expression.properties) {
-    if (
-      property.type !== 'Property' ||
-      property.computed ||
-      property.method ||
-      property.shorthand ||
-      property.kind !== 'init'
-    )
-      return UNSUPPORTED
-    let key: unknown
-    if (property.key.type === 'Identifier') key = property.key.name
-    else if (property.key.type === 'Literal') key = property.key.value
-    if (typeof key !== 'string' && typeof key !== 'number') return UNSUPPORTED
-    const value = evaluateLiteral(property.value, depth + 1)
-    if (value === UNSUPPORTED) return UNSUPPORTED
-    entries.push([String(key), value])
-  }
-  return Object.fromEntries(entries)
 }
