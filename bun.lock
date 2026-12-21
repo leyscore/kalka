@@ -664,7 +664,6 @@
         "@kalka/core": "workspace:*",
         "@kalka/design-jsx": "workspace:*",
         "@kalka/package-artifacts-tools": "workspace:*",
-        "dedent": "^1.7.2",
       },
     },
     "tools/generate/brand": {
@@ -719,9 +718,6 @@
     "tools/generate/tauri-menu": {
       "name": "@kalka/tauri-menu-tools",
       "dependencies": {
-        "es-toolkit": "^1.52.0",
-      },
-      "devDependencies": {
         "@kalka/package-artifacts-tools": "workspace:*",
         "@kalka/vue": "workspace:*",
       },
@@ -729,7 +725,15 @@
     "tools/generate/visual-oracles": {
       "name": "@kalka/visual-oracles-tools",
       "dependencies": {
+        "@kalka/core": "workspace:*",
+        "@kalka/fig": "workspace:*",
+        "@kalka/kiwi": "workspace:*",
+        "@kalka/scene-graph": "workspace:*",
+        "@playwright/test": "^1.63.0",
         "citty": "^0.1.6",
+        "es-toolkit": "^1.52.0",
+        "js-base64": "^3.9.3",
+        "valibot": "^1.5.0",
       },
     },
     "tools/release/package-artifacts": {
