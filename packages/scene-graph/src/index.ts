@@ -643,6 +643,21 @@ export class SceneGraph {
     return this.registerNode(node, parentId)
   }
 
+  /**
+   * Adds a node built whole, such as one `createDefaultNode` made and a reader filled in, as the
+   * last child of `parentId`, without copying it as `createNodeWithId` does. An empty id gets a
+   * new one, as `createNode` gives; the node's `parentId` is set here.
+   */
+  adoptNode(node: SceneNode, parentId: string): SceneNode {
+    if (!node.id) node.id = this.generateEntityId()
+    const parent = this.nodes.get(parentId)
+    if (parent && !parent.childIds.includes(node.id)) {
+      this.willChangeNode(parent)
+      parent.childIds.push(node.id)
+    }
+    return this.registerNode(node, parentId)
+  }
+
   static TEXT_PICTURE_KEYS: ReadonlySet<string> = TEXT_PICTURE_KEYS
   static GLYPH_AFFECTING_KEYS: ReadonlySet<string> = GLYPH_AFFECTING_KEYS
 

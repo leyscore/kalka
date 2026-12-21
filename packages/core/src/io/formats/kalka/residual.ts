@@ -42,12 +42,14 @@ function savedField(key: string, node?: SceneNode): boolean {
  * the layer as read, at the precision CSS keeps. Null when the CSS holds everything.
  */
 export function layerResidual(original: SceneNode, read: SceneNode): Residual | null {
-  const residual: Residual = {}
-  for (const key of Object.keys(original) as Array<keyof SceneNode>) {
-    if (!savedField(key, original)) continue
-    if (!sameAsWritten(original[key], read[key])) residual[key] = original[key]
+  let residual: Residual | null = null
+  // Layers are plain objects, so `for…in` walks their own fields, without listing them first.
+  for (const key in original) {
+    if (!Object.hasOwn(original, key) || !savedField(key, original)) continue
+    const field = key as keyof SceneNode
+    if (!sameAsWritten(original[field], read[field])) (residual ??= {})[key] = original[field]
   }
-  return Object.keys(residual).length > 0 ? residual : null
+  return residual
 }
 
 const ResidualSchema = v.record(v.string(), v.unknown())
