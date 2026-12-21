@@ -1,46 +1,48 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import CommandPaletteStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/Command Palette',
-  component: CommandPaletteStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
-        component: 'Headless searchable command list built on Reka UI Listbox primitives.'
+        component:
+          'A searchable list of commands, some opening a list of their own, without styles.'
       }
     }
   }
-} satisfies Meta<typeof CommandPaletteStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const Default: Story = {}
+export const Default: StoryObj = {}
 
-export const Interaction: Story = {
-  play: async ({ canvasElement }) => {
+export const Interaction: StoryObj = {
+  async play({ canvasElement, step }) {
     const canvas = within(canvasElement)
-    const input = canvas.getByRole('searchbox', { name: 'Search commands' })
+    const search = canvas.getByRole('searchbox', { name: 'Search commands' })
+    const option = (name: string | RegExp) => canvas.queryByRole('option', { name })
 
-    await userEvent.click(input)
-    await userEvent.type(input, 'setting')
-    await expect(canvas.getByRole('option', { name: /Settings/ })).toBeVisible()
-    await expect(canvas.queryByRole('option', { name: 'Undo' })).not.toBeInTheDocument()
+    await step('finds a command and runs it', async () => {
+      await userEvent.click(search)
+      await userEvent.type(search, 'setting')
+      await expect(option(/Settings/)).toBeVisible()
+      await expect(option('Undo')).not.toBeInTheDocument()
+      await userEvent.click(canvas.getByRole('option', { name: /Settings/ }))
+      const ran = canvas.getByRole('status', { name: 'Last selection' })
+      await expect(ran).toHaveTextContent('Settings')
+    })
 
-    await userEvent.click(canvas.getByRole('option', { name: /Settings/ }))
-    await expect(canvas.getByRole('status', { name: 'Last selection' })).toHaveTextContent(
-      'Settings'
-    )
-
-    await userEvent.clear(input)
-    await userEvent.click(canvas.getByRole('option', { name: 'Export selection' }))
-    await expect(canvas.getByText('Export selection as PNG')).toBeVisible()
-    await userEvent.click(input)
-    await userEvent.keyboard('{Backspace}')
-    await expect(canvas.getByRole('option', { name: 'Export selection' })).toBeVisible()
+    await step('opens a list of commands, and Backspace leaves it', async () => {
+      await userEvent.clear(search)
+      await userEvent.click(canvas.getByRole('option', { name: 'Export selection' }))
+      await expect(option('Export selection as PNG')).toBeVisible()
+      await userEvent.click(search)
+      await userEvent.keyboard('{Backspace}')
+      await expect(option('Export selection')).toBeVisible()
+    })
   }
 }
