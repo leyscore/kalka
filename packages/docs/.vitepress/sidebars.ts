@@ -76,6 +76,7 @@ export const developmentSidebar = (
             { text: 'Anti-slop Research', link: '/development/anti-slop' },
             { text: 'App Benchmark', link: '/development/app-benchmark' },
             { text: 'Behaviours and Preview', link: '/development/behaviours-and-preview' },
+            { text: 'Engine Bench', link: '/development/engine-bench' },
             { text: 'Navigation Performance', link: '/development/navigation-performance' },
             { text: 'Renderer Lifecycle', link: '/development/renderer-lifecycle' },
             { text: 'Vector Conversion', link: '/development/vector-conversion' }

@@ -617,6 +617,20 @@
     "tools/dev/dev-server": {
       "name": "@kalka/dev-server-tools",
     },
+    "tools/dev/engine-bench": {
+      "name": "@kalka/engine-bench-tools",
+      "dependencies": {
+        "@kalka/app-benchmark-tools": "workspace:*",
+        "@kalka/core": "workspace:*",
+        "@kalka/fig": "workspace:*",
+        "@kalka/package-artifacts-tools": "workspace:*",
+        "valibot": "^1.5.0",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "@types/node": "^25.9.9",
+      },
+    },
     "tools/dev/navigation-benchmark": {
       "name": "@kalka/navigation-benchmark-tools",
     },
@@ -1518,6 +1532,8 @@
     "@kalka/emit": ["@kalka/emit@workspace:packages/emit"],
 
     "@kalka/engine": ["@kalka/engine@workspace:packages/engine"],
+
+    "@kalka/engine-bench-tools": ["@kalka/engine-bench-tools@workspace:tools/dev/engine-bench"],
 
     "@kalka/fig": ["@kalka/fig@workspace:packages/fig"],
 
