@@ -55,7 +55,7 @@ export function useCollab() {
       const store = activeTab.value?.kind === 'home' ? undefined : tabStore()
       return store ? shareDocument(store, roomId).roomId : null
     },
-    disconnect() {
+    disconnect: () => {
       if (activeRoom.value) leaveRoom(activeRoom.value)
     },
     updateCursor: (x: number, y: number, pageId: string) =>
