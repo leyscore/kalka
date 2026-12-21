@@ -16,6 +16,35 @@
   "shaderNoise": "ノイズ",
   "shaderProportion": "比率",
   "shaderSpeed": "速度",
+  "shaderSwirlPreset": "渦巻き",
+  "shaderSimplexNoise": "ノイズバンド",
+  "shaderMetaballs": "メタボール",
+  "shaderGodRays": "光線",
+  "shaderSmokeRing": "煙の輪",
+  "shaderPulsingBorder": "光る枠",
+  "shaderNeuroNoise": "ニューラルノイズ",
+  "shaderWaves": "波",
+  "shaderSpiral": "らせん",
+  "shaderDithering": "ディザリング",
+  "shaderBackground": "背景",
+  "shaderBands": "バンド",
+  "shaderTwist": "ねじれ",
+  "shaderSteps": "段階",
+  "shaderCount": "数",
+  "shaderSize": "サイズ",
+  "shaderDensity": "密度",
+  "shaderBloom": "ブルーム",
+  "shaderSpotty": "斑点",
+  "shaderRadius": "半径",
+  "shaderThickness": "太さ",
+  "shaderRoundness": "角丸",
+  "shaderBrightness": "明るさ",
+  "shaderContrast": "コントラスト",
+  "shaderFrequency": "周波数",
+  "shaderAmplitude": "振幅",
+  "shaderSpacing": "間隔",
+  "shaderStrokeWidth": "線の太さ",
+  "shaderPixelSize": "ピクセルサイズ",
   "html": "HTML",
   "htmlTag": "タグ",
   "htmlTagDefault": "自動（{tag}）",
@@ -29,7 +58,7 @@
   "breakpoints": "ブレークポイント",
   "breakpointTablet": "タブレット",
   "breakpointPhone": "スマートフォン",
-  "breakpointOf": "{name} ブレークポイント · {width}px",
+  "breakpointOf": "{name} ブレークポイント ({width}px)",
   "breakpointOwnValues": {
     "many": "ここだけの値 {count} 件"
   },
@@ -643,6 +672,24 @@
   "allIconSets": "すべてのアイコンセット",
   "searchIconSets": "アイコンセットを検索...",
   "noIconSetsFound": "アイコンセットが見つかりません",
+  "iconsSection": "アイコン",
+  "suggestedIconSets": "人気",
+  "changeIconSet": "アイコンセットを変更",
+  "changingIconSet": "アイコンを変更中…",
+  "iconSetMixed": "複数のセット",
+  "iconSetHintPage": "このページのすべてのアイコンを変更します。",
+  "iconSetHintSelection": "選択範囲のすべてのアイコンを変更します。",
+  "iconSetNoMatch": "このセットに使用中のアイコンと一致するものがありません。",
+  "iconSetFailed": "アイコンを変更できませんでした。接続を確認してください。",
+  "iconsInScope": {
+    "many": "{count} 個のアイコン"
+  },
+  "iconSetSwapped": {
+    "many": "{count} 個のアイコンを変更しました。"
+  },
+  "iconSetMissing": {
+    "many": "{count} 個はこのセットに対応するアイコンがないため、そのままです。"
+  },
   "recentIcons": "最近使用",
   "iconsInFile": "このファイル内",
   "otherIconSets": "その他",
@@ -802,5 +849,6 @@
   "componentPlayground": "プレイグラウンド",
   "componentPlaygroundHint": "ファイルを変更せずにコンポーネントのプロパティを試せます。",
   "resetPlayground": "リセット",
-  "componentHiddenFromPublishing": "公開時に非表示"
+  "componentHiddenFromPublishing": "公開時に非表示",
+  "breakpointAddBoth": "タブレットとスマートフォン"
 }

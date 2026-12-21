@@ -26,6 +26,8 @@ import { openShortcutsHelp } from '@/app/shell/keyboard/help'
 import { useLeftPanel, type RailPanel } from '@/app/shell/left-panel/use'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { openExternalLink } from '@/app/shell/ui'
+import { leftIslandOpen } from '@/app/shell/workspace/islands'
+import { islandsOn, setPanelPlacement, workspaceLayout } from '@/app/shell/workspace/layout'
 import { useMenuUI } from '@/components/ui/menu/menu'
 import { useGlide } from '@/components/ui/motion/useGlide'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -53,12 +55,32 @@ const TABS: ReadonlySet<RailPanel> = new Set(['file', 'assets'])
  * panel shown closes it and gives the panel back to the layers, as the agent's button does.
  */
 function choose(panel: RailPanel) {
+  if (openOrCloseIsland(panel)) return
   const closing = !TABS.has(panel) && isActive(panel)
   store.state.variablesOpen = false
   show(closing ? 'file' : panel)
 }
 
+/**
+ * A hidden left panel comes back when the rail asks for one of its panels. Over the full-screen
+ * canvas the panel is a card: a press on the panel it shows opens or closes the card, any other
+ * opens it on that panel. Returns whether the press only opened or closed the card.
+ */
+function openOrCloseIsland(panel: RailPanel): boolean {
+  if (!islandsOn.value) {
+    if (workspaceLayout.value.left === 'hidden') setPanelPlacement('left', 'docked')
+    return false
+  }
+  if (isActive(panel)) {
+    leftIslandOpen.value = !leftIslandOpen.value
+    return true
+  }
+  leftIslandOpen.value = true
+  return false
+}
+
 function chooseAgent() {
+  if (openOrCloseIsland('ai')) return
   if (variablesOpen.value && activePanel.value === 'ai') store.state.variablesOpen = false
   else {
     store.state.variablesOpen = false

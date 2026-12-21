@@ -137,6 +137,15 @@ export const aiMessageDefaults = {
   questionSend: 'Send answers',
   questionSkip: 'Skip, let the agent decide',
   questionOwnPicture: 'Send my own picture',
+  questionRecommended: 'Recommended',
+  agentDoneOpen: params('Review what {agent} finished'),
+  agentInbox: 'Waiting on you',
+  inboxToAnswer: 'To answer',
+  inboxToReview: 'To review',
+  inboxToAnswerCount: params('{count} to answer'),
+  inboxToReviewCount: params('{count} to review'),
+  inboxFinished: params('{agent} finished'),
+  inboxMarkAllReviewed: 'Mark all as reviewed',
   questionPictureSent: params('Your picture: {name}'),
   questionRemovePicture: 'Remove',
   questionPictureFailed: 'Kalka could not read this picture. Try a PNG, JPEG or WebP.',
@@ -475,7 +484,15 @@ export const aiMessageDefaults = {
   dictationOpenSettings: 'Connect OpenAI',
   dictationDismiss: 'Dismiss',
   dictationOnDevice: 'Transcribed on this device',
-  dictationWithProvider: 'Transcribed by OpenAI'
+  dictationWithProvider: 'Transcribed by OpenAI',
+  promptBarLabel: 'Ask the agent about the selection',
+  promptBarPlaceholder: 'What should change here?',
+  promptBarLayers: params('{count} layers'),
+  promptBarOpenChat: 'Continue in the chat',
+  promptBarListening: 'Listening…',
+  startPromptTitle: 'What are we designing?',
+  startPromptPlaceholder: 'Describe a page, a screen or a component',
+  startPromptBlank: 'Start from an empty canvas'
 } as const
 
 export const aiMessages = i18n('ai', aiMessageDefaults)

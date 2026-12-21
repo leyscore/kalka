@@ -184,6 +184,7 @@ export function useAppMenu() {
     'rename-duplicated-layers': 'renameDuplicatedLayers',
     'nudge-amount': 'nudgeAmount',
     'toggle-ui': 'toggleUI',
+    'toggle-islands': 'fullScreenCanvas',
     'reset-panel-widths': 'resetPanelWidths',
     'toggle-preview': 'togglePreview',
     'preview-window': 'previewWindow',

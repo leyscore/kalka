@@ -71,5 +71,14 @@
   "systemPageComponents": "コンポーネント",
   "systemPageSample": "いろはにほへと ちりぬるを わかよたれそ つねならむ",
   "makeDesignSystemOfferTitle": "「{site}」のデザインシステムを作成しますか？",
-  "designSystemCreatedTitle": "デザインシステムができました"
+  "designSystemCreatedTitle": "デザインシステムができました",
+  "responsiveAddedTitle": "タブレット版とスマートフォン版を追加しました",
+  "responsiveAdded": "「{name}」の横にタブレット版とスマートフォン版ができました。",
+  "responsiveAddedMany": "{count} 画面にタブレット版とスマートフォン版ができました。",
+  "screensLinkedTitle": "プロトタイプの準備ができました",
+  "screensLinked": "{count} 個のボタンとリンクがほかの画面へ移動するようになりました。プレビューで試せます。",
+  "screensLinkedNone": "ほかの画面の名前を持つボタンやリンクがまだないため、つなぐものがありません。",
+  "responsiveAndPrototypeTitle": "レスポンシブ版とプロトタイプの準備ができました",
+  "flowStarted": "ホーム画面からフローが始まるようになり、プレビューはそこから再生されます。",
+  "openFlowMap": "フローマップを見る"
 }

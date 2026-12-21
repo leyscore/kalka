@@ -2,8 +2,24 @@
 
 ## Unreleased
 
+## 0.2.1 — 2026-12-21
+
 ### Added
 
+- When an agent finishes a desktop screen, Kalka adds its tablet and phone versions beside it, with smaller type and padding, a phone navigation that keeps its logo and button, and cards stacked into a column; when it finishes several screens, the buttons and links that name another screen (in English, French, German, Spanish, Italian or Russian) and the logos lead there, and the first screen starts a flow. One notification offers Undo and the flow map; both can be turned off in Settings › Preferences.
+- The Prototype tab, with nothing selected, links the page's screens in one click, opens a flow map of its screens by clicks from the start with where each button leads, and exports the prototype as one HTML file that plays offline in any browser, on the phone or tablet version that fits the window. A phone version in a preview now follows links to the phone version of the next screen.
+- Ten more live shaders for frames and shapes, from Paper Shaders: Swirl, Noise bands, Metaballs, Light rays, Smoke ring, Glowing border, Neural noise, Waves, Spiral and Dithering, each with its own settings and starting in Kalka's colors. In the presets that draw on a background, the first color is the background.
+- Change the icon set of a whole page or selection in one step: the Icons section lists the sets in use and switches every icon to Lucide, Phosphor, Tabler or any other Iconify set, keeping each icon's size, place and color. Icons with no counterpart stay as they were and are counted, and Undo brings every icon back.
+- Switch themes in one click: with nothing selected the Theme section shows a theme on the whole file, and with a frame selected it sets the frame's own theme or gives it back the file's. Create theme adds a theme from the file's named colors, with Make it dark to start from their mirrored lightness; in a file without one it starts a Theme collection from a few named colors, with a dark theme made from them.
+- Brief: record a walkthrough from the toolbar. Talk while you click layers; each thing you say is kept with the layers shown at that moment, you fix the transcript in a review card, and the agent gets the brief moment by moment.
+- Automations when a frame is marked ready: ad sizes, translations, a brand check or your own instruction. Set them up from the frame's right-click menu or the Code panel; the agent makes them as drafts beside the frame and never touches the frame itself; without an AI provider, Kalka opens the chat to connect one instead.
+- Client links can follow the file: turn on "Follow the file" and every change is sent to the link, and the open page updates by itself. Copy an embed code or embed link to put the prototype in Notion, a site or a doc.
+- Arrange the editor around the canvas: drag the toolbar by its grip to any edge of the canvas, where it stands vertical on the sides, and make each side panel docked, a floating card you move and resize, or hidden, from the Layout menu in the top bar. **View › Full-screen canvas** (Ctrl+Shift+\\ or ⌘⇧\\) puts the canvas edge to edge with the editor in islands over it: the rail on the left opens its panel as a card, the properties open while something is selected, and a pin keeps them open. The layout is remembered across documents and windows.
+- Ask the agent right under the selection: /, Ask AI in the toolbar or Ask the agent about this in the context menu opens a field just below the selected layers, with the model that answers and the microphone. Enter sends the request about those layers without leaving the canvas, where the agent's work shows as it lands; Continue in the chat takes the draft to the conversation. With nothing selected, / still opens the chat.
+- Dictating in that field shows a live wave of your voice, a timer and a green edge while it listens.
+- A design started with + or New design opens on a field that asks what to make: one sentence starts it with the agent, and Start from an empty canvas or Escape puts it away. On the first design, it waits for the tour to end.
+- When an agent finishes, each screen it wrote carries a tag in its color, such as "Fern finished", until you select the screen or click the tag. Beside the agent button, a pill shows what waits on you (questions to answer and finished screens to review) and opens on a list that goes to each one.
+- Agents can recommend one of the answers they offer when they ask you something: it comes first, marked Recommended, so agreeing takes one click. `ask_user` takes a `recommended` option.
 - Kalka Server links a file to a folder of a GitHub repository: it commits the file as a Kalka folder after Kalka saves it, sending only what changed, and takes back what people push to that folder through a webhook or Pull, as a version Kalka applies. Set a GitHub token under Server › GitHub, then link a file from its menu on the Files page.
 - The CLI is published on npm as `kalka` (`npx kalka`, `npm install -g kalka`), one package that runs on Node 20 or later. `--write` and `--output` on `eval`, `tool` and `diff apply` save a Kalka folder in place, or a `.kalka` file, instead of always writing a `.fig`.
 
@@ -17,7 +33,8 @@
 ### Fixed
 
 - Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
-- Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
+- A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
+- Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
 
 ## 0.2.0 — 2026-12-18

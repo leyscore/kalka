@@ -12,6 +12,11 @@ export interface AgentQuestion {
   question: string
   /** Suggested answers, shown as buttons; the person can always type their own. */
   options?: string[]
+  /**
+   * The option the agent would pick if the person had no preference: one of `options`, shown first
+   * and marked, so the person can agree in one click.
+   */
+  recommended?: string
   /** Whether several options can be picked together. */
   multiple?: boolean
   /** A hint for the typed answer. */

@@ -19,6 +19,7 @@ import {
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
+import { runFrameAutomations } from '@/app/frame-automations/run'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -26,6 +27,7 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import AnnotationEditor from './AnnotationEditor.vue'
 import DevResourcesList from './DevResourcesList.vue'
+import FrameAutomationsRow from './FrameAutomationsRow.vue'
 
 /**
  * Handoff in the Code tab, where developers read a layer: its dev status when it is a frame or a
@@ -74,11 +76,13 @@ const statusOptions = computed(() => [
 function setStatus(next: Status) {
   const target = node.value
   if (!target) return
+  const wasReady = review.value?.status === 'ready'
   editHandoff(store, 'Change dev status', () =>
     setFrameDevStatus(store.graph, target.id, next === 'none' ? null : next, currentPersonName(), {
       description: review.value?.description
     })
   )
+  if (next === 'ready' && !wasReady) runFrameAutomations(store, target.id)
 }
 
 function measurementText(thread: CommentThread): string {
@@ -142,6 +146,7 @@ function measurementText(thread: CommentThread): string {
             {{ messages.statusChanged }}
           </span>
         </div>
+        <FrameAutomationsRow :frame-id="node?.id ?? null" />
       </div>
 
       <div v-if="node" class="flex flex-col gap-1">

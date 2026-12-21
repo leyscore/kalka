@@ -2,6 +2,7 @@ import type { ComponentsJSON } from '@nanostores/i18n'
 
 import ai from './ai.json'
 import automation from './automation.json'
+import brief from './brief.json'
 import code from './code.json'
 import collaboration from './collaboration.json'
 import commands from './commands.json'
@@ -39,6 +40,7 @@ import welcome from './welcome.json'
 export default {
   ai,
   automation,
+  brief,
   code,
   collaboration,
   commands,

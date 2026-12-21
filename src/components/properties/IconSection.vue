@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { iconLayerName } from '@kalka/scene-graph'
 import { useCommonMessages, useIcon, usePanelMessages } from '@kalka/vue'
@@ -30,6 +30,9 @@ const {
   setColorPicking
 } = useIcon()
 const styles = tv(theme)()
+
+// The section's slots can render once more in the tick the selection moves off the icon.
+const prefix = computed(() => name.value?.slice(0, name.value.indexOf(':')) ?? '')
 
 /** An icon picked to replace an edited one, waiting for the edits to be given up. */
 const pendingSwap = ref<string | null>(null)
@@ -65,12 +68,7 @@ function confirmSwap() {
       </IconButton>
     </template>
     <PanelFieldGroup :label="panels.swapIcon">
-      <IconPicker
-        :heading="panels.swapIcon"
-        :selected="name"
-        :set="name.slice(0, name.indexOf(':'))"
-        @select="pick"
-      >
+      <IconPicker :heading="panels.swapIcon" :selected="name" :set="prefix" @select="pick">
         <template #trigger>
           <button
             type="button"
@@ -81,8 +79,8 @@ function confirmSwap() {
           >
             <IconPreview :svg="preview" class="mr-1.5 size-3.5 text-surface" />
             <span :class="styles.value()">
-              {{ iconLayerName(name) }}
-              <span class="text-muted">{{ setName ?? name.slice(0, name.indexOf(':')) }}</span>
+              {{ name ? iconLayerName(name) : '' }}
+              <span class="text-muted">{{ setName ?? prefix }}</span>
             </span>
             <icon-hugeicons-chevron-down class="ml-1 size-3 shrink-0 text-muted" />
           </button>

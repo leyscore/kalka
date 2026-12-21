@@ -38,6 +38,7 @@ import FramePresetSelect from './properties/frame-presets/FramePresetSelect.vue'
 import FramePresetsSection from './properties/frame-presets/FramePresetsSection.vue'
 import HTMLSection from './properties/HTMLSection.vue'
 import IconSection from './properties/IconSection.vue'
+import IconSetSection from './properties/IconSetSection.vue'
 import LayerTypeMenu from './properties/LayerTypeMenu.vue'
 import LayoutGridSection from './properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from './properties/layout/LayoutSection.vue'
@@ -50,6 +51,7 @@ import SelectionActionsControl from './properties/SelectionActionsControl.vue'
 import ShaderSection from './properties/ShaderSection.vue'
 import StrokeSection from './properties/stroke/StrokeSection.vue'
 import LocalStylesSection from './properties/styles/LocalStylesSection.vue'
+import ThemeSection from './properties/theme/ThemeSection.vue'
 import TweaksSection from './properties/tweaks/TweaksSection.vue'
 import MultiTextSection from './properties/typography/MultiTextSection.vue'
 import TypographySection from './properties/TypographySection.vue'
@@ -144,6 +146,7 @@ const viewOnly = useDocumentViewOnly()
       <FillSection />
       <StrokeSection />
       <EffectsSection />
+      <IconSetSection v-if="!viewOnly" />
       <LayoutGridSection v-if="supportsLayoutGuides" />
       <ExportSection v-if="!viewOnly" />
     </div>
@@ -234,12 +237,14 @@ const viewOnly = useDocumentViewOnly()
         <ConstraintsSection />
         <LayoutSection />
         <AppearanceSection />
+        <ThemeSection v-if="!viewOnly" />
         <MaskSection />
         <TypographySection v-if="node.type === 'TEXT'" />
         <FillSection />
         <StrokeSection />
         <EffectsSection />
         <ShaderSection />
+        <IconSetSection v-if="!viewOnly" />
         <HTMLSection />
         <LayoutGridSection v-if="supportsLayoutGuides" />
 
@@ -253,6 +258,8 @@ const viewOnly = useDocumentViewOnly()
       class="scrollbar-thin flex-1 overflow-x-hidden overflow-y-auto pb-4"
     >
       <PageSection />
+      <ThemeSection v-if="!viewOnly" />
+      <IconSetSection v-if="!viewOnly" />
       <VariablesSection @open-dialog="openVariablesDialog(store)" />
       <LocalStylesSection />
       <ExportSection v-if="!viewOnly" />

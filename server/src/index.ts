@@ -276,11 +276,28 @@ async function clientRoute(env: Env, request: Request, token: string, rest: stri
   const found = CLIENT_TOKEN.test(token) ? await directoryOf(env).clientLinkDocument(token) : null
   if (!found) {
     if (rest === '') return new Response(clientPage(serverName(env), null), { status: 404, headers: CLIENT_PAGE_HEADERS })
+    if (rest === '/embed') {
+      return new Response(clientPage(serverName(env), null, { embed: true }), {
+        status: 404,
+        headers: CLIENT_EMBED_HEADERS
+      })
+    }
     throw new HttpError(404, 'This link is off or no longer exists.')
   }
   const room = roomOf(env, found.documentId)
   if (rest === '' && method === 'GET') {
     return new Response(clientPage(serverName(env), found.name), { headers: CLIENT_PAGE_HEADERS })
+  }
+  if (rest === '/embed' && method === 'GET') {
+    return new Response(clientPage(serverName(env), found.name, { embed: true }), {
+      headers: CLIENT_EMBED_HEADERS
+    })
+  }
+  // When the prototype was last sent: an open page asks now and then, and redraws when it moved.
+  if (rest === '/version' && method === 'GET') {
+    return new Response(JSON.stringify({ updatedAt: found.updatedAt }), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS_HEADERS }
+    })
   }
   if (rest === '/prototype' && method === 'GET') {
     const data = await room.clientPrototype()
@@ -325,6 +342,18 @@ async function gitStatus(env: Env, request: Request, documentId: string) {
     webhook: setting(env, 'KALKA_GITHUB_WEBHOOK_SECRET') ? `${publicUrl(env, request)}/api/git/webhook` : null,
     link: await directoryOf(env).gitLink(documentId)
   }
+}
+
+/**
+ * The same page drawn to be embedded: any site may frame it, as Notion's embed block, a docs
+ * page or a site does. It holds no comment form, so a framing page cannot trick a click into one.
+ */
+const CLIENT_EMBED_HEADERS = {
+  ...CLIENT_PAGE_HEADERS,
+  'Content-Security-Policy': CLIENT_PAGE_HEADERS['Content-Security-Policy'].replace(
+    "frame-ancestors 'none'",
+    'frame-ancestors *'
+  )
 }
 
 async function documentRoute(
@@ -1033,7 +1062,7 @@ export default {
       }
       const agents = await agentRoute(env, request, path)
       if (agents) return agents
-      const clientMatch = /^\/p\/([^/]+)(\/prototype|\/comments)?$/.exec(path)
+      const clientMatch = /^\/p\/([^/]+)(\/prototype|\/comments|\/embed|\/version)?$/.exec(path)
       if (clientMatch?.[1]) return await clientRoute(env, request, clientMatch[1], clientMatch[2] ?? '')
       if (path.startsWith('/api/')) return await api(env, request, path)
       const roomMatch = /^\/rooms\/([^/]+)$/.exec(path)

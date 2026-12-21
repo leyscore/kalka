@@ -16,6 +16,35 @@
   "shaderNoise": "噪点",
   "shaderProportion": "比例",
   "shaderSpeed": "速度",
+  "shaderSwirlPreset": "漩涡",
+  "shaderSimplexNoise": "噪点色带",
+  "shaderMetaballs": "融球",
+  "shaderGodRays": "光线",
+  "shaderSmokeRing": "烟圈",
+  "shaderPulsingBorder": "发光边框",
+  "shaderNeuroNoise": "神经噪点",
+  "shaderWaves": "波浪",
+  "shaderSpiral": "螺旋",
+  "shaderDithering": "抖动",
+  "shaderBackground": "背景",
+  "shaderBands": "色带",
+  "shaderTwist": "扭转",
+  "shaderSteps": "层级",
+  "shaderCount": "数量",
+  "shaderSize": "大小",
+  "shaderDensity": "密度",
+  "shaderBloom": "光晕",
+  "shaderSpotty": "斑点",
+  "shaderRadius": "半径",
+  "shaderThickness": "粗细",
+  "shaderRoundness": "圆角",
+  "shaderBrightness": "亮度",
+  "shaderContrast": "对比度",
+  "shaderFrequency": "频率",
+  "shaderAmplitude": "振幅",
+  "shaderSpacing": "间距",
+  "shaderStrokeWidth": "线宽",
+  "shaderPixelSize": "像素大小",
   "html": "HTML",
   "htmlTag": "标签",
   "htmlTagDefault": "自动（{tag}）",
@@ -29,7 +58,7 @@
   "breakpoints": "断点",
   "breakpointTablet": "平板",
   "breakpointPhone": "手机",
-  "breakpointOf": "{name} 断点 · {width}px",
+  "breakpointOf": "{name} 断点 ({width}px)",
   "breakpointOwnValues": {
     "many": "此处 {count} 个自有值"
   },
@@ -643,6 +672,24 @@
   "allIconSets": "所有图标集",
   "searchIconSets": "搜索图标集...",
   "noIconSetsFound": "未找到图标集",
+  "iconsSection": "图标",
+  "suggestedIconSets": "热门",
+  "changeIconSet": "更换图标集",
+  "changingIconSet": "正在更换图标…",
+  "iconSetMixed": "多个图标集",
+  "iconSetHintPage": "更换此页面上的所有图标。",
+  "iconSetHintSelection": "更换所选内容中的所有图标。",
+  "iconSetNoMatch": "此图标集中没有与当前图标匹配的图标。",
+  "iconSetFailed": "无法更换图标。请检查网络连接。",
+  "iconsInScope": {
+    "many": "{count} 个图标"
+  },
+  "iconSetSwapped": {
+    "many": "已更换 {count} 个图标。"
+  },
+  "iconSetMissing": {
+    "many": "{count} 个图标在此图标集中没有对应项，保持不变。"
+  },
   "recentIcons": "最近使用",
   "iconsInFile": "此文件中",
   "otherIconSets": "其他",
@@ -802,5 +849,6 @@
   "componentPlayground": "试验场",
   "componentPlaygroundHint": "在不更改文件的情况下试用组件的属性。",
   "resetPlayground": "重置",
-  "componentHiddenFromPublishing": "发布时隐藏"
+  "componentHiddenFromPublishing": "发布时隐藏",
+  "breakpointAddBoth": "平板和手机"
 }

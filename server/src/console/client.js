@@ -14,6 +14,10 @@
   const NAME_KEY = 'kalka-client-name'
   const VISITOR_KEY = 'kalka-client-visitor'
   const TIP_KEY = 'kalka-client-tip'
+  // Inside another page (Notion, a site, a doc): the screens alone, without comments or settings.
+  const embed = root.dataset.embed === 'true'
+  /** How often an open page asks whether the designer sent a newer version. */
+  const CHECK_EVERY_MS = 15000
 
   // ---------- Words, in Kalka's nine languages ----------
 
@@ -26,7 +30,7 @@
     ja: { original: 'オリジナル', prototype: 'プロトタイプ', previous: '前の画面', next: '次の画面', screens: '画面', comment: 'コメント', comments: 'コメント一覧', settings: '設定', close: '閉じる', yourName: 'お名前', write: 'コメントを入力…', cancel: 'キャンセル', send: '送信', sent: 'デザイナーにコメントを送りました', failed: '送信できませんでした。もう一度お試しください。', empty: 'まだコメントはありません。「コメント」を押して、画面のどこかをクリックしてください。', tip: '「コメント」を押して、画面のどこかをクリックするとメモを残せます。', gotIt: 'わかりました', you: 'あなた', reset: 'リセット', sendSettings: 'この設定を送る', settingsSent: 'デザイナーに設定を送りました', settingsIntro: 'デザイナーが共有した設定を試せます。送信するまで他の人には何も変わりません。', presets: 'プリセット', proposed: '提案された設定', off: 'このリンクは無効です', offText: 'デザイナーがこのリンクを無効にしたか、存在しません。新しいリンクを依頼してください。', loading: 'プロトタイプを読み込み中…', loadFailed: 'プロトタイプを読み込めませんでした。ページを再読み込みしてください。', justNow: 'たった今', minutes: '{n}分前', hours: '{n}時間前', days: '{n}日前', on: '{screen} 上' },
     pl: { original: 'Oryginał', prototype: 'Prototyp', previous: 'Poprzedni ekran', next: 'Następny ekran', screens: 'Ekrany', comment: 'Skomentuj', comments: 'Komentarze', settings: 'Ustawienia', close: 'Zamknij', yourName: 'Twoje imię', write: 'Napisz komentarz…', cancel: 'Anuluj', send: 'Wyślij', sent: 'Komentarz wysłany do projektanta', failed: 'Nie udało się wysłać. Spróbuj ponownie.', empty: 'Brak komentarzy. Kliknij Skomentuj, a potem dowolne miejsce na ekranie.', tip: 'Kliknij Skomentuj, a potem dowolne miejsce na ekranie, aby zostawić uwagę.', gotIt: 'Rozumiem', you: 'Ty', reset: 'Przywróć', sendSettings: 'Wyślij te ustawienia', settingsSent: 'Ustawienia wysłane do projektanta', settingsIntro: 'Wypróbuj ustawienia udostępnione przez projektanta. Dla innych nic się nie zmienia, dopóki ich nie wyślesz.', presets: 'Presety', proposed: 'Proponowane ustawienia', off: 'Ten link jest wyłączony', offText: 'Projektant wyłączył ten link lub już nie istnieje. Poproś o nowy.', loading: 'Ładowanie prototypu…', loadFailed: 'Nie udało się wczytać prototypu. Odśwież stronę.', justNow: 'przed chwilą', minutes: '{n} min temu', hours: '{n} godz. temu', days: '{n} dni temu', on: 'Na ekranie {screen}' },
     ru: { original: 'Оригинал', prototype: 'Прототип', previous: 'Предыдущий экран', next: 'Следующий экран', screens: 'Экраны', comment: 'Комментировать', comments: 'Комментарии', settings: 'Настройки', close: 'Закрыть', yourName: 'Ваше имя', write: 'Напишите комментарий…', cancel: 'Отмена', send: 'Отправить', sent: 'Комментарий отправлен дизайнеру', failed: 'Не удалось отправить. Попробуйте ещё раз.', empty: 'Комментариев пока нет. Нажмите «Комментировать», затем в любое место экрана.', tip: 'Нажмите «Комментировать», затем в любое место экрана, чтобы оставить заметку.', gotIt: 'Понятно', you: 'Вы', reset: 'Сбросить', sendSettings: 'Отправить эти настройки', settingsSent: 'Настройки отправлены дизайнеру', settingsIntro: 'Попробуйте настройки, которыми поделился дизайнер. Для других ничего не изменится, пока вы их не отправите.', presets: 'Пресеты', proposed: 'Предложенные настройки', off: 'Ссылка отключена', offText: 'Дизайнер отключил эту ссылку, или её больше нет. Попросите новую.', loading: 'Загрузка прототипа…', loadFailed: 'Не удалось загрузить прототип. Обновите страницу.', justNow: 'только что', minutes: '{n} мин назад', hours: '{n} ч назад', days: '{n} д назад', on: 'На экране {screen}' },
-    'zh-cn': { original: '原始', prototype: '原型', previous: '上一屏', next: '下一屏', screens: '屏幕', comment: '评论', comments: '评论列表', settings: '设置', close: '关闭', yourName: '你的名字', write: '写下评论…', cancel: '取消', send: '发送', sent: '评论已发送给设计师', failed: '发送失败，请重试。', empty: '还没有评论。点击“评论”，再点击屏幕上的任意位置。', tip: '点击“评论”，再点击屏幕上的任意位置即可留言。', gotIt: '知道了', you: '你', reset: '重置', sendSettings: '发送这些设置', settingsSent: '设置已发送给设计师', settingsIntro: '试试设计师共享的设置。发送之前，其他人看到的不会改变。', presets: '预设', proposed: '建议的设置', off: '此链接已关闭', offText: '设计师已关闭此链接，或链接已不存在。请向设计师索取新链接。', loading: '正在加载原型…', loadFailed: '无法加载原型。请刷新页面重试。', justNow: '刚刚', minutes: '{n} 分钟前', hours: '{n} 小时前', days: '{n} 天前', on: '在 {screen}' }
+    'zh-cn': { original: '原始', prototype: '原型', previous: '上一屏', next: '下一屏', screens: '屏幕', comment: '评论', comments: '评论列表', settings: '设置', close: '关闭', yourName: '你的名字', write: '写下评论…', cancel: '取消', send: '发送', sent: '评论已发送给设计师', failed: '发送失败，请重试。', empty: '还没有评论。点击“评论”，再点击屏幕上的任意位置。', tip: '点击“评论”，再点击屏幕上的任意位置即可留言。', gotIt: '知道了', you: '你', reset: '重置', sendSettings: '发送这些设置', settingsSent: '设置已发送给设计师', settingsIntro: '试试设计师共享的设置。发送之前，其他人看到的不会改变。', presets: '预设', proposed: '建议的设置', off: '此链接已关闭', offText: '设计师已关闭此链接，或链接已不存在。请向设计师索取新链接。', loading: '正在加载原型…', loadFailed: '无法加载原型。请刷新页面重试。', justNow: '刚刚', minutes: '{n} 分钟前', hours: '{n} 小时前', days: '{n} 天前', on: '在 {screen}', open: 'Open', updated: 'Updated to the latest version', open: 'Ouvrir', updated: 'Mis à jour avec la dernière version', open: 'Öffnen', updated: 'Auf die neueste Version aktualisiert', open: 'Abrir', updated: 'Actualizado a la última versión', open: 'Apri', updated: 'Aggiornato all’ultima versione', open: '開く', updated: '最新のバージョンに更新しました', open: 'Otwórz', updated: 'Zaktualizowano do najnowszej wersji', open: 'Открыть', updated: 'Обновлено до последней версии', open: '打开', updated: '已更新到最新版本' }
   }
   function language() {
     for (const tag of navigator.languages || [navigator.language || 'en']) {
@@ -162,10 +166,13 @@
     ui.listButton = el('button', { class: 'cl-btn ghost', 'aria-pressed': 'false', title: t('comments'), onclick: () => togglePanel('comments') }, icon('list'), el('span', { class: 'cl-label' }, t('comments')), ui.commentBadge)
     ui.settingsButton = el('button', { class: 'cl-btn ghost', 'aria-pressed': 'false', hidden: true, title: t('settings'), onclick: () => togglePanel('settings') }, icon('sliders'), el('span', { class: 'cl-label' }, t('settings')))
 
+    const actions = embed
+      ? [el('a', { class: 'cl-btn ghost', href: base, target: '_blank', rel: 'noopener' }, el('span', { class: 'cl-label' }, t('open')), icon('right'))]
+      : [ui.settingsButton, ui.listButton, ui.commentButton]
     const bar = el('header', { class: 'cl-bar' },
       el('div', { class: 'cl-title' }, mark(), el('span', { class: 'cl-name' }, name), el('span', { class: 'cl-kind' }, t('prototype'))),
       el('nav', { class: 'cl-nav', 'aria-label': t('screens') }, ui.previous, ui.screenButton, ui.next),
-      el('div', { class: 'cl-actions' }, ui.settingsButton, ui.listButton, ui.commentButton))
+      el('div', { class: 'cl-actions' }, ...actions))
 
     ui.frame = el('iframe', { class: 'cl-frame', sandbox: 'allow-same-origin', title: t('prototype') })
     ui.overlay = el('div', { class: 'cl-overlay', onclick: onOverlayClick })
@@ -179,7 +186,7 @@
     new ResizeObserver(fit).observe(ui.stage)
     document.addEventListener('keydown', onKey)
 
-    if (!stored(TIP_KEY)) {
+    if (!embed && !stored(TIP_KEY)) {
       ui.tip = el('div', { class: 'cl-tip' }, el('span', {}, t('tip')), el('button', { class: 'cl-btn', onclick: dismissTip }, t('gotIt')))
       document.body.append(ui.tip)
     }
@@ -642,7 +649,55 @@
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.key === 'ArrowRight') step(1)
     else if (event.key === 'ArrowLeft') step(-1)
-    else if (event.key === 'c' || event.key === 'C') setCommenting(!state.commenting)
+    else if (!embed && (event.key === 'c' || event.key === 'C')) setCommenting(!state.commenting)
+  }
+
+  /** Takes a prototype in: its screens and where their clicks go. */
+  function take(prototype) {
+    state.prototype = prototype
+    state.screens = new Map(prototype.screens.map((screen) => [screen.id, screen]))
+    state.links = new Map()
+    for (const link of prototype.links) {
+      const list = state.links.get(link.screen) || []
+      list.push(link)
+      state.links.set(link.screen, list)
+    }
+    if (prototype.tuning && prototype.tuning.controls.length > 0 && ui.settingsButton) ui.settingsButton.hidden = false
+  }
+
+  // ---------- Live ----------
+
+  // The page follows the file: when the designer sends a newer version, by hand or because
+  // their Kalka keeps the link up to date, the page draws it where the visitor is.
+  let version = 0
+  let checking = false
+  async function checkVersion() {
+    if (checking || document.hidden || ui.composer) return
+    checking = true
+    try {
+      const { updatedAt } = await getJSON('/version')
+      if (version && updatedAt > version) {
+        const prototype = await getJSON('/prototype')
+        take(prototype)
+        const keep = state.screens.has(state.screenId) ? state.screenId : prototype.start
+        state.screenId = ''
+        state.history = state.history.filter((id) => state.screens.has(id))
+        show(state.screens.has(keep) ? keep : prototype.screens[0].id, false)
+        if (!embed) toast(t('updated'))
+      }
+      version = updatedAt
+    } catch {
+      // Offline for a moment, or the link was turned off: the page keeps what it shows.
+    } finally {
+      checking = false
+    }
+  }
+  function followVersions() {
+    void checkVersion()
+    setInterval(() => void checkVersion(), CHECK_EVERY_MS)
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) void checkVersion()
+    })
   }
 
   // ---------- Start ----------
@@ -652,22 +707,16 @@
     root.replaceChildren(el('div', { class: 'cl-message' }, el('p', {}, t('loading'))))
     let prototype
     try {
-      ;[prototype, state.comments] = await Promise.all([getJSON('/prototype'), getJSON(`/comments?visitor=${visitor}`)])
+      ;[prototype, state.comments] = await Promise.all([getJSON('/prototype'), embed ? [] : getJSON(`/comments?visitor=${visitor}`)])
     } catch (error) {
       return error.status === 404 ? message(t('off'), t('offText')) : message(t('loadFailed'), '')
     }
-    state.prototype = prototype
-    for (const screen of prototype.screens) state.screens.set(screen.id, screen)
-    for (const link of prototype.links) {
-      const list = state.links.get(link.screen) || []
-      list.push(link)
-      state.links.set(link.screen, list)
-    }
     build()
+    take(prototype)
     updateBadge()
-    if (prototype.tuning && prototype.tuning.controls.length > 0) ui.settingsButton.hidden = false
     const wanted = decodeURIComponent(location.hash.slice(1))
     show(state.screens.has(wanted) ? wanted : state.screens.has(prototype.start) ? prototype.start : prototype.screens[0].id, false)
+    followVersions()
   }
 
   void start()

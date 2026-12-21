@@ -299,3 +299,30 @@ test('right-clicking a layer inside the selection keeps the selection', async ()
   ).toEqual([ids.button])
   await closeMenu()
 })
+
+test('right-click on a frame name selects that frame, as a left click does', async () => {
+  const ids = await editor.page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('Kalka store not initialized')
+    const frame = store.graph.createNode('FRAME', store.state.currentPageId, {
+      name: 'Landing',
+      x: 200,
+      y: 200,
+      width: 300,
+      height: 200
+    })
+    store.clearSelection()
+    const { panX, panY, zoom } = store.state
+    // The name sits just above the frame's top-left corner.
+    return { frame: frame.id, at: { x: 200 * zoom + panX + 12, y: 200 * zoom + panY - 8 } }
+  })
+  await editor.canvas.waitForRender()
+
+  await rightClickShape(ids.at.x, ids.at.y)
+  await expect(contextMenu()).toBeVisible()
+  expect(
+    await editor.page.evaluate(() => [...(window.kalka?.getStore?.()?.state.selectedIds ?? [])])
+  ).toEqual([ids.frame])
+  await expect(contextItem('context-copy')).toBeEnabled()
+  await closeMenu()
+})

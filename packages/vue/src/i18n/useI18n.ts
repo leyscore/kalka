@@ -7,6 +7,7 @@ import type { Locale } from '#vue/i18n/locale'
 import {
   aiMessages,
   automationMessages,
+  briefMessages,
   codeMessages,
   collaborationMessages,
   commandMessages,
@@ -48,6 +49,7 @@ export function useI18nNamespace<MessagesStore extends Store>(messages: Messages
 
 export const useAIMessages = () => useI18nNamespace(aiMessages)
 export const useAutomationMessages = () => useI18nNamespace(automationMessages)
+export const useBriefMessages = () => useI18nNamespace(briefMessages)
 export const useCodeMessages = () => useI18nNamespace(codeMessages)
 export const useCollaborationMessages = () => useI18nNamespace(collaborationMessages)
 export const useCommandMessages = () => useI18nNamespace(commandMessages)

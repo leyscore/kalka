@@ -213,5 +213,24 @@
   "animationHint": "Odtwarza się, gdy pojawia się ekran, w podglądzie i na wyeksportowanej stronie.",
   "animationScrollHint": "Porusza się podczas przewijania, w podglądzie i na wyeksportowanej stronie.",
   "animationLoopHint": "Zapętla się bez końca. Powtórz zawartość raz w warstwie, aby pętla nie miała przerwy.",
-  "animationCustom": "Ta warstwa odtwarza własną animację CSS. Wybierz ustawienie, aby ją zastąpić."
+  "animationCustom": "Ta warstwa odtwarza własną animację CSS. Wybierz ustawienie, aby ją zastąpić.",
+  "autoPrototype": "Z ekranów",
+  "autoPrototypeHint": "Przyciski i linki, których tekst nazywa inny ekran, prowadzą do niego. Logo prowadzi do strony głównej.",
+  "linkScreens": "Połącz ekrany",
+  "flowMap": "Mapa przepływów",
+  "exportPrototypeHTML": "Eksportuj jako HTML",
+  "flowMapHeading": "Mapa przepływów",
+  "flowMapDescription": "Wszystkie ekrany strony według liczby kliknięć od startu.",
+  "flowMapStart": "Start",
+  "flowMapClicks": {
+    "one": "{count} kliknięcie dalej",
+    "few": "{count} kliknięcia dalej",
+    "many": "{count} kliknięć dalej"
+  },
+  "flowMapUnreached": "Nic tu jeszcze nie prowadzi",
+  "flowMapEmpty": "Ta strona nie ma jeszcze ekranów.",
+  "flowMapNoLinks": "Żaden ekran nie prowadzi jeszcze do innego. Połącz ekrany, by narysować mapę.",
+  "flowMapPresent": "Prezentuj stąd",
+  "flowMapShow": "Pokaż na płótnie",
+  "flowMapOverlay": "Otwiera się nad ekranem"
 }

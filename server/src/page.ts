@@ -41,9 +41,14 @@ export function consolePage(serverName: string): string {
 
 /**
  * The page a client link opens: drawn by src/console/client.js. `documentName` is null when the
- * link is off, and the page says so.
+ * link is off, and the page says so. `embed` draws it to sit inside another page (Notion, a site,
+ * a doc): the screens alone, without comments or settings.
  */
-export function clientPage(serverName: string, documentName: string | null): string {
+export function clientPage(
+  serverName: string,
+  documentName: string | null,
+  options: { embed?: boolean } = {}
+): string {
   const safe = (text: string) => text.replaceAll('</', '<\\/')
   const title = documentName ?? serverName
   return `<!doctype html>
@@ -59,7 +64,7 @@ export function clientPage(serverName: string, documentName: string | null): str
 <style>${safe(CLIENT_CSS)}</style>
 </head>
 <body>
-<div id="client" data-name="${escapeHtml(documentName ?? '')}" data-off="${documentName === null}"></div>
+<div id="client" data-name="${escapeHtml(documentName ?? '')}" data-off="${documentName === null}" data-embed="${options.embed === true}"></div>
 <script>${safe(CLIENT_JS)}</script>
 </body>
 </html>`

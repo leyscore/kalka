@@ -84,5 +84,9 @@
   "nudgeAmount": "Distancia de desplazamiento",
   "nudgeAmountDescription": "Cuánto mueven las flechas las capas, y con Mayús pulsada.",
   "smallNudge": "Desplazamiento pequeño",
-  "bigNudge": "Desplazamiento grande"
+  "bigNudge": "Desplazamiento grande",
+  "autoResponsive": "Versiones de tableta y teléfono",
+  "autoResponsiveDescription": "Cuando un agente termina una pantalla de escritorio, añadir al lado sus versiones de tableta y teléfono.",
+  "autoPrototype": "Prototipo a partir de las pantallas",
+  "autoPrototypeDescription": "Cuando un agente termina pantallas, los botones y enlaces llevan a las pantallas que nombran."
 }

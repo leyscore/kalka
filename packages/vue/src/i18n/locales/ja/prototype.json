@@ -213,5 +213,23 @@
   "animationHint": "画面が表示されたときに再生されます（プレビューと書き出したページ）。",
   "animationScrollHint": "スクロールに合わせて動きます（プレビューと書き出したページ）。",
   "animationLoopHint": "無限にループします。隙間なくループさせるには、レイヤー内の内容を一度繰り返してください。",
-  "animationCustom": "このレイヤーは独自の CSS アニメーションを再生しています。プリセットを選ぶと置き換えます。"
+  "animationCustom": "このレイヤーは独自の CSS アニメーションを再生しています。プリセットを選ぶと置き換えます。",
+  "autoPrototype": "画面から作成",
+  "autoPrototypeHint": "ほかの画面の名前を持つボタンやリンクはその画面へ移動します。ロゴはホームへ戻ります。",
+  "linkScreens": "画面をつなぐ",
+  "flowMap": "フローマップ",
+  "exportPrototypeHTML": "HTML で書き出す",
+  "flowMapHeading": "フローマップ",
+  "flowMapDescription": "ページのすべての画面を、開始からのクリック数で並べます。",
+  "flowMapStart": "開始",
+  "flowMapClicks": {
+    "one": "{count} クリック先",
+    "many": "{count} クリック先"
+  },
+  "flowMapUnreached": "まだどこからもつながっていません",
+  "flowMapEmpty": "このページにはまだ画面がありません。",
+  "flowMapNoLinks": "まだほかの画面へつながる画面がありません。画面をつなぐとマップが描かれます。",
+  "flowMapPresent": "ここからプレゼンテーション",
+  "flowMapShow": "キャンバスで表示",
+  "flowMapOverlay": "画面の上に開きます"
 }

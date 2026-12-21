@@ -75,5 +75,14 @@
   "systemPageComponents": "Componenti",
   "systemPageSample": "Quel vituperabile xenofobo zelante assaggia il whisky ed esclama: alleluja",
   "makeDesignSystemOfferTitle": "Creare il design system di «{site}»?",
-  "designSystemCreatedTitle": "Design system pronto"
+  "designSystemCreatedTitle": "Design system pronto",
+  "responsiveAddedTitle": "Versioni tablet e telefono aggiunte",
+  "responsiveAdded": "«{name}» ora ha accanto le sue versioni tablet e telefono.",
+  "responsiveAddedMany": "{count} schermate ora hanno le loro versioni tablet e telefono.",
+  "screensLinkedTitle": "Prototipo pronto",
+  "screensLinked": "{count} pulsanti e link ora portano ad altre schermate. Provali nell’anteprima.",
+  "screensLinkedNone": "Nessun pulsante o link nomina ancora un’altra schermata, non c’è niente da collegare.",
+  "responsiveAndPrototypeTitle": "Versioni responsive e prototipo pronti",
+  "flowStarted": "Un flusso ora parte dalla schermata iniziale, l’anteprima inizia da lì.",
+  "openFlowMap": "Vedi la mappa dei flussi"
 }

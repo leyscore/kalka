@@ -44,7 +44,10 @@ export const ARTBOARD_CSS = [
   '[data-kalka-text]{display:block}',
   // A shader layer plays its drawing behind its own content (dom-scene/shaders.ts).
   ':where([data-paper-shader]){isolation:isolate;position:relative}',
-  '[data-kalka-shader-video]{position:absolute;inset:0;z-index:-1;display:block;width:100%;height:100%;object-fit:fill;border-radius:inherit;pointer-events:none}'
+  '[data-kalka-shader-video]{position:absolute;inset:0;z-index:-1;display:block;width:100%;height:100%;object-fit:fill;border-radius:inherit;pointer-events:none}',
+  // An artboard runs no scripts, and Chromium shows a video's own controls in a page without
+  // scripting while it starts; the drawing is not a video to anyone looking at the design.
+  '[data-kalka-shader-video]::-webkit-media-controls{display:none!important}'
 ].join('')
 
 export function artboardSrcdoc(): string {

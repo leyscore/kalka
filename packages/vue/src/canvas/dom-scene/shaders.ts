@@ -1,93 +1,9 @@
-import {
-  ShaderFitOptions,
-  ShaderMount,
-  defaultObjectSizing,
-  defaultPatternSizing,
-  getShaderNoiseTexture,
-  grainGradientFragmentShader,
-  GrainGradientShapes,
-  meshGradientFragmentShader,
-  warpFragmentShader,
-  WarpPatterns,
-  type ShaderMountUniforms,
-  type ShaderSizingParams
-} from '@paper-design/shaders'
+import { ShaderMount } from '@paper-design/shaders'
 
-import {
-  shaderParameter,
-  type SceneGraph,
-  type ShaderLayer,
-  type ShaderPreset
-} from '@kalka/scene-graph'
+import type { SceneGraph, ShaderLayer, ShaderPreset } from '@kalka/scene-graph'
 
 import type { DomSceneProjector } from './projector'
-
-type Vec4 = [number, number, number, number]
-
-function sizing(params: Required<ShaderSizingParams>): ShaderMountUniforms {
-  return {
-    u_fit: ShaderFitOptions[params.fit],
-    u_scale: params.scale,
-    u_rotation: params.rotation,
-    u_originX: params.originX,
-    u_originY: params.originY,
-    u_offsetX: params.offsetX,
-    u_offsetY: params.offsetY,
-    u_worldWidth: params.worldWidth,
-    u_worldHeight: params.worldHeight
-  }
-}
-
-function colors(layer: ShaderLayer, max: number): ShaderMountUniforms {
-  const list: Vec4[] = layer.colors.slice(0, max).map(({ r, g, b, a }) => [r, g, b, a])
-  return { u_colors: list, u_colorsCount: list.length }
-}
-
-/** Each preset's fragment shader and the uniforms a layer's settings become. */
-const PRESETS: Record<
-  ShaderPreset,
-  { fragment: string; uniforms: (layer: ShaderLayer) => ShaderMountUniforms }
-> = {
-  'mesh-gradient': {
-    fragment: meshGradientFragmentShader,
-    uniforms: (layer) => ({
-      ...sizing(defaultObjectSizing),
-      ...colors(layer, 10),
-      u_distortion: shaderParameter(layer, 'distortion'),
-      u_swirl: shaderParameter(layer, 'swirl'),
-      u_grainMixer: 0,
-      u_grainOverlay: shaderParameter(layer, 'grainOverlay')
-    })
-  },
-  'grain-gradient': {
-    fragment: grainGradientFragmentShader,
-    uniforms: (layer) => ({
-      ...sizing(defaultObjectSizing),
-      ...colors(layer, 7),
-      u_colorBack: [0, 0, 0, 0],
-      u_softness: shaderParameter(layer, 'softness'),
-      u_intensity: shaderParameter(layer, 'intensity'),
-      u_noise: shaderParameter(layer, 'noise'),
-      u_shape: GrainGradientShapes.corners,
-      u_noiseTexture: getShaderNoiseTexture()
-    })
-  },
-  warp: {
-    fragment: warpFragmentShader,
-    uniforms: (layer) => ({
-      ...sizing(defaultPatternSizing),
-      ...colors(layer, 10),
-      u_proportion: shaderParameter(layer, 'proportion'),
-      u_softness: shaderParameter(layer, 'softness'),
-      u_shape: WarpPatterns.checks,
-      u_shapeScale: 0.1,
-      u_distortion: shaderParameter(layer, 'distortion'),
-      u_swirl: shaderParameter(layer, 'swirl'),
-      u_swirlIterations: 10,
-      u_noiseTexture: getShaderNoiseTexture()
-    })
-  }
-}
+import { SHADER_PROGRAMS } from './shader-presets'
 
 interface Mounted {
   element: Element
@@ -116,6 +32,8 @@ export const SHADER_VIDEO_ATTR = 'data-kalka-shader-video'
  */
 export class ShaderLayers {
   private readonly mounted = new Map<string, Mounted>()
+  /** Layers waiting for a texture their preset samples, such as the shared noise, to load. */
+  private readonly waiting = new Set<string>()
   private layerIds: string[] = []
   private scannedVersion = -1
 
@@ -151,7 +69,7 @@ export class ShaderLayers {
     if (current?.preset === layer.preset) {
       if (current.element !== element) this.attach(current, element)
       if (current.settings === settings) return
-      current.mount.setUniforms(PRESETS[layer.preset].uniforms(layer))
+      current.mount.setUniforms(SHADER_PROGRAMS[layer.preset].uniforms(layer))
       current.mount.setSpeed(prefersReducedMotion() ? 0 : layer.speed)
       current.settings = settings
       return
@@ -160,10 +78,33 @@ export class ShaderLayers {
     this.mount(id, element, layer, settings)
   }
 
+  private async mountOnceLoaded(
+    id: string,
+    element: Element,
+    loading: HTMLImageElement[]
+  ): Promise<void> {
+    await Promise.all(loading.map((image) => image.decode().catch(() => undefined)))
+    this.waiting.delete(id)
+    const current = this.getGraph().getNode(id)?.shader
+    if (current && element.isConnected && !this.mounted.has(id)) this.update(id, element, current)
+  }
+
   private mount(id: string, element: Element, layer: ShaderLayer, settings: string): void {
     const doc = element.ownerDocument
     const view = doc.defaultView
     if (!view) return
+    const preset = SHADER_PROGRAMS[layer.preset]
+    const uniforms = preset.uniforms(layer)
+    // Paper Shaders refuses an image that is still loading, so the layer starts once it is in.
+    const loading = Object.values(uniforms).filter(
+      (value): value is HTMLImageElement => value instanceof HTMLImageElement && !value.complete
+    )
+    if (loading.length > 0) {
+      if (this.waiting.has(id)) return
+      this.waiting.add(id)
+      void this.mountOnceLoaded(id, element, loading)
+      return
+    }
     // Kept in the viewport, where Paper Shaders keeps animating, but never seen.
     const host = document.createElement('div')
     host.setAttribute('aria-hidden', 'true')
@@ -171,11 +112,10 @@ export class ShaderLayers {
       'position:fixed;left:0;top:0;opacity:0;pointer-events:none;z-index:-1;overflow:hidden'
     document.body.append(host)
     try {
-      const preset = PRESETS[layer.preset]
       const mount = new ShaderMount(
         host,
         preset.fragment,
-        preset.uniforms(layer),
+        uniforms,
         { premultipliedAlpha: false, preserveDrawingBuffer: true },
         prefersReducedMotion() ? 0 : layer.speed
       )

@@ -275,6 +275,13 @@ export const collaborationMessageDefaults = {
   clientLinkCopy: 'Copy link',
   clientLinkOpen: 'Open',
   clientLinkUpdate: 'Update',
+  clientLinkLive: 'Follow the file',
+  clientLinkLiveHint:
+    'Sends your changes by itself while the file is open, so the link and every embed show the latest version.',
+  clientLinkEmbed: 'Embed code',
+  clientLinkEmbedLink: 'Embed link',
+  clientLinkEmbedHint:
+    'Paste the code into a site or a doc. In Notion, paste the embed link and choose Embed.',
   clientLinkUpdated: params('Sent {time}'),
   clientLinkComments: params('Client comments: {count}'),
   clientLinkEmpty: 'This page has no frame to share. Add a frame, then try again.',

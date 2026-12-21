@@ -5,6 +5,7 @@ import type { AIModelConnection } from '@/app/ai/models/types'
 import { isTauri } from '@/app/tauri/env'
 import { createTauriFetch } from '@/app/tauri/http'
 
+import { meterStream } from './level'
 import type { DictationCallbacks, DictationFailure, DictationSession } from './types'
 
 /** OpenAI's fast transcription model; dictation is short, so speed matters more than nuance. */
@@ -38,7 +39,9 @@ export async function startRecordedDictation(
   const recorder = new MediaRecorder(stream)
   const chunks: Blob[] = []
   let cancelled = false
+  const stopMeter = meterStream(stream)
   const release = () => {
+    stopMeter()
     for (const track of stream.getTracks()) track.stop()
   }
   const limit = setTimeout(() => {

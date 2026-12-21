@@ -1,4 +1,5 @@
 import {
+  breakpointsOf,
   flowStartingPoints,
   type PrototypeAction,
   type PrototypeMediaAction,
@@ -90,6 +91,20 @@ export function screenOf(graph: SceneGraph, nodeId: string): SceneNode | undefin
     return false
   })
   return found
+}
+
+/**
+ * The screen to go to at the width the presentation shows: a phone screen's link to "Pricing"
+ * leads to Pricing's phone breakpoint when it has one, as breakpoint copies share the desktop's
+ * interactions.
+ */
+export function sameBreakpoint(graph: SceneGraph, fromId: string, to: SceneNode): SceneNode {
+  const from = graph.getNode(fromId)
+  if (!from?.responsiveSource) return to
+  const match = breakpointsOf(graph, to.responsiveSource ?? to.id).find(
+    (breakpoint) => breakpoint.width === from.width
+  )
+  return match?.root ?? to
 }
 
 /**
@@ -282,7 +297,8 @@ function runNodeAction(
   const { transition } = action
   switch (action.navigation) {
     case 'NAVIGATE': {
-      const screen = screenOf(graph, destination.id)
+      const found = screenOf(graph, destination.id)
+      const screen = found ? sameBreakpoint(graph, state.screenId, found) : undefined
       if (!screen || screen.id === state.screenId) return null
       return navigate(state, screen.id, transition)
     }
