@@ -1,33 +1,27 @@
-export interface GuideSelection {
-  ownerId: string
-  guideId: string
-}
+import type { CanvasGuide } from '@kalka/scene-graph/guides'
 
-export interface GuidePreview {
-  ownerId: string
-  axis: 'x' | 'y'
-  position: number
+import type { MeasurementSegment } from '#core/canvas/overlays/measurement'
+
+/** Names a guide by the page or frame it belongs to. */
+export type GuideSelection = Record<'ownerId' | 'guideId', string>
+
+/** A guide being placed, or the one at `source` being moved. */
+export interface GuidePreview extends Pick<CanvasGuide, 'axis' | 'position'> {
   source?: GuideSelection
+  ownerId: string
 }
 
+/** The distance from a guide to the layer it is nearest to. */
 export interface GuideRedline {
-  segment: {
-    axis: 'x' | 'y'
-    from: number
-    to: number
-    cross: number
-    value: number
-  }
+  segment: MeasurementSegment
   targetId: string
 }
 
-export interface GuideOverlayState {
-  preview: GuidePreview | null
-  hovered: GuideSelection | null
-  selected: GuideSelection | null
+const NO_GUIDES = { preview: null, hovered: null, selected: null, redline: null }
+
+export interface GuideOverlayState extends Record<'hovered' | 'selected', GuideSelection | null> {
   redline: GuideRedline | null
+  preview: GuidePreview | null
 }
 
-export function createGuideOverlayState(): GuideOverlayState {
-  return { preview: null, hovered: null, selected: null, redline: null }
-}
+export const createGuideOverlayState = (): GuideOverlayState => ({ ...NO_GUIDES })

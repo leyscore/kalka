@@ -4,9 +4,10 @@ import * as Y from 'yjs'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { encodeNodeForYjs } from '@/app/collab/node-codec'
+import { syncEncodedNodeToYMap } from '@/app/collab/node-codec'
 import {
   claimRoot,
+  openSharedDocument,
   readOrderKey,
   readPage,
   readParentEntries,
@@ -40,7 +41,7 @@ function legacyDocument(): { update: Uint8Array; graph: SceneGraph; pageId: stri
     for (const node of graph.getAllNodes()) {
       const ynode = new Y.Map<unknown>()
       ynodes.set(node.id, ynode)
-      for (const [key, value] of Object.entries(encodeNodeForYjs(node))) ynode.set(key, value)
+      syncEncodedNodeToYMap(node, ynode)
       ynode.set('parentId', node.parentId)
       ynode.set('childIds', [...node.childIds])
     }
@@ -142,10 +143,9 @@ describe('collab tree format migration', () => {
       let updates = 0
       const count = () => updates++
       hostDoc.on('update', count)
-      const ynodes = hostDoc.getMap<Y.Map<unknown>>('nodes')
-      const migrated = migrateLegacyLayers(hostDoc, ynodes, hostDoc.getMap('meta'), ynodes.keys())
+      const document = openSharedDocument(hostDoc)
+      migrateLegacyLayers(document, document.nodes.keys())
       hostDoc.off('update', count)
-      expect(migrated).toEqual([])
       expect(updates).toBe(0)
     })
   })
@@ -153,12 +153,11 @@ describe('collab tree format migration', () => {
   test('converting a room keeps a root already shared into it', () => {
     const legacy = legacyDocument()
     const doc = new Y.Doc()
-    const meta = doc.getMap('meta')
-    claimRoot(meta, 'shared-root')
+    const document = openSharedDocument(doc)
+    claimRoot(document.meta, 'shared-root')
     Y.applyUpdate(doc, legacy.update)
-    const ynodes = doc.getMap<Y.Map<unknown>>('nodes')
-    migrateLegacyLayers(doc, ynodes, meta, ynodes.keys())
-    expect(readRoot(meta)).toBe('shared-root')
+    migrateLegacyLayers(document, document.nodes.keys())
+    expect(readRoot(document.meta)).toBe('shared-root')
   })
 })
 

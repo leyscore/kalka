@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { chatPanelTheme } from '@/theme/chat/panel'
 
+/** The agent works on a page other than the one in view, a click away. */
 const { agent, page } = defineProps<{ agent: string; page: string }>()
 const emit = defineEmits<{ open: [] }>()
-
-const { ai } = useI18n()
+const t = useAIMessages()
+const classes = slotClasses(chatPanelTheme())
 </script>
 
 <template>
-  <p
-    role="status"
-    data-test-id="chat-run-location"
-    class="flex items-center gap-2 px-3 py-1.5 text-xs text-muted"
-  >
-    <span class="min-w-0 flex-1 truncate">{{ ai.chatAgentWorkingOn({ agent, page }) }}</span>
-    <AppButton size="xs" variant="link" @click="emit('open')">{{ ai.chatGoToPage }}</AppButton>
+  <p data-test-id="chat-run-location" role="status" :class="classes.location">
+    <span :class="classes.locationText">{{ t.chatAgentWorkingOn({ agent, page }) }}</span>
+    <AppButton variant="link" size="xs" @click="emit('open')">{{ t.chatGoToPage }}</AppButton>
   </p>
 </template>

@@ -3,8 +3,6 @@ import { existsSync } from 'node:fs'
 
 import { initCanvasKit } from '#cli/headless'
 
-import { expectRgbaPixels } from '../helpers'
-
 const MATRIX_PATH = '/tmp/kalka-boolean-matrix.png'
 const CELL_W = 180
 const CELL_H = 150
@@ -55,16 +53,14 @@ describe('boolean visual matrix', () => {
     expect(imageWidth).toBe(720)
     expect(imageHeight).toBe(1200)
 
-    const pixels = expectRgbaPixels(
-      image.readPixels(0, 0, {
-        width: imageWidth,
-        height: imageHeight,
-        colorType: ck.ColorType.RGBA_8888,
-        alphaType: ck.AlphaType.Unpremul,
-        colorSpace: ck.ColorSpace.SRGB
-      }),
-      'boolean matrix pixels'
-    )
+    const pixels = image.readPixels(0, 0, {
+      width: imageWidth,
+      height: imageHeight,
+      colorType: ck.ColorType.RGBA_8888,
+      alphaType: ck.AlphaType.Unpremul,
+      colorSpace: ck.ColorSpace.SRGB
+    })
+    if (!(pixels instanceof Uint8Array)) throw new Error('No RGBA pixels')
     image.delete()
 
     let coloredPixels = 0

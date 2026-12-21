@@ -1,64 +1,52 @@
+import { clamp } from 'es-toolkit/math'
+
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import type { CanvasGuide } from '@kalka/scene-graph/guides'
-import Matrix from '@kalka/scene-graph/matrix'
 
-export interface GuideViewport {
-  panX: number
-  panY: number
-  zoom: number
-  width: number
-  height: number
-}
+import { createSceneGeometry, type ViewportTransform } from '#core/geometry'
 
-export interface GuideScreenSegment {
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-}
+/** A view of the page, with its size on screen. */
+export type GuideViewport = ViewportTransform & Pick<SceneNode, 'width' | 'height'>
 
+/** A line on screen, from its first point to its second. */
+export type GuideScreenSegment = Record<'x1' | 'y1' | 'x2' | 'y2', number>
+
+/** Where a guide is on screen: across the whole view for the page's own, or across its frame. */
 export function getGuideScreenSegment(
   graph: SceneGraph,
   owner: SceneNode,
-  guide: Pick<CanvasGuide, 'axis' | 'position'>,
+  { axis, position }: Pick<CanvasGuide, 'axis' | 'position'>,
   viewport: GuideViewport
 ): GuideScreenSegment {
+  const across = axis === 'x' ? 'height' : 'width'
+  const point = (at: number, along: number) =>
+    axis === 'x' ? { x: at, y: along } : { x: along, y: at }
   if (owner.type === 'CANVAS') {
-    if (guide.axis === 'x') {
-      const x = guide.position * viewport.zoom + viewport.panX
-      return { x1: x, y1: 0, x2: x, y2: viewport.height }
-    }
-    const y = guide.position * viewport.zoom + viewport.panY
-    return { x1: 0, y1: y, x2: viewport.width, y2: y }
+    const pan = axis === 'x' ? viewport.panX : viewport.panY
+    const at = position * viewport.zoom + pan
+    const [from, to] = [point(at, 0), point(at, viewport[across])]
+    return { x1: from.x, y1: from.y, x2: to.x, y2: to.y }
   }
-
-  const matrix = getWorldMatrix(owner, graph)
-  const start = Matrix.mapPoint(
-    matrix,
-    guide.axis === 'x' ? { x: guide.position, y: 0 } : { x: 0, y: guide.position }
-  )
-  const end = Matrix.mapPoint(
-    matrix,
-    guide.axis === 'x'
-      ? { x: guide.position, y: owner.height }
-      : { x: owner.width, y: guide.position }
-  )
+  const geometry = createSceneGeometry(graph)
+  const from = geometry.toWorld(owner, point(position, 0))
+  const to = geometry.toWorld(owner, point(position, owner[across]))
+  const { panX, panY, zoom } = viewport
   return {
-    x1: start.x * viewport.zoom + viewport.panX,
-    y1: start.y * viewport.zoom + viewport.panY,
-    x2: end.x * viewport.zoom + viewport.panX,
-    y2: end.y * viewport.zoom + viewport.panY
+    x1: from.x * zoom + panX,
+    y1: from.y * zoom + panY,
+    x2: to.x * zoom + panX,
+    y2: to.y * zoom + panY
   }
 }
 
-export function distanceToGuideSegment(x: number, y: number, segment: GuideScreenSegment): number {
-  const dx = segment.x2 - segment.x1
-  const dy = segment.y2 - segment.y1
-  const lengthSquared = dx * dx + dy * dy
-  const t =
-    lengthSquared === 0
-      ? 0
-      : Math.max(0, Math.min(1, ((x - segment.x1) * dx + (y - segment.y1) * dy) / lengthSquared))
-  return Math.hypot(x - (segment.x1 + t * dx), y - (segment.y1 + t * dy))
+/** How far a point is from the nearest point of a line. */
+export function distanceToGuideSegment(
+  x: number,
+  y: number,
+  { x1, y1, x2, y2 }: GuideScreenSegment
+): number {
+  const [width, height] = [x2 - x1, y2 - y1]
+  const square = width * width + height * height
+  const nearest = square && clamp(((x - x1) * width + (y - y1) * height) / square, 0, 1)
+  return Math.hypot(x - (x1 + nearest * width), y - (y1 + nearest * height))
 }

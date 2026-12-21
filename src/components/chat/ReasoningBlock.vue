@@ -1,107 +1,83 @@
 <script setup lang="ts">
-import { useTimeoutFn } from '@vueuse/core'
+import { refAutoReset } from '@vueuse/core'
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
+import { useAIMessages } from '@kalka/vue'
+
 import type { ReasoningDisplay } from '@/app/settings/preferences/store'
 import ChatMarkdown from '@/components/chat/ChatMarkdown.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { chatReasoningTheme } from '@/theme/chat/turn'
 import { collapsibleContentMotion } from '@/theme/collapsible/collapsible'
 
+/** A model's thoughts, folded or open as the settings say until the person decides for this one. */
 const {
   display = 'collapsed',
-  text,
   streaming = false,
-  thinkingLabel,
-  reasoningLabel,
-  durationLabel
-} = defineProps<{
-  display?: ReasoningDisplay
-  text: string
-  streaming?: boolean
-  thinkingLabel: string
-  reasoningLabel: string
-  /** Formats the duration measured while this block streamed; restored history has none. */
-  durationLabel?: (seconds: number) => string
-}>()
+  text
+} = defineProps<{ text: string; display?: ReasoningDisplay; streaming?: boolean }>()
 
-const open = ref(display === 'expanded' || (display === 'while-thinking' && streaming))
-const userChangedOpen = ref(false)
-const markdownMode = computed(() => (streaming ? 'streaming' : 'static'))
-const startedAt = ref(streaming ? performance.now() : null)
-const durationSeconds = ref<number | null>(null)
-const finishedLabel = computed(() =>
-  durationSeconds.value !== null && durationLabel
-    ? durationLabel(durationSeconds.value)
-    : reasoningLabel
-)
-const { start: scheduleClose, stop: cancelClose } = useTimeoutFn(
-  () => {
-    if (display === 'while-thinking' && !streaming && !userChangedOpen.value) open.value = false
-  },
-  1000,
-  { immediate: false }
-)
+const t = useAIMessages()
+const classes = slotClasses(chatReasoningTheme())
 
+/** Finished thoughts stay in view for a moment before they fold by themselves. */
+const LINGER_MS = 1000
+const lingering = refAutoReset(false, LINGER_MS)
+const chosen = ref<boolean | null>(null)
+const open = computed(() => {
+  if (chosen.value !== null) return chosen.value
+  if (display === 'while-thinking') return streaming || lingering.value
+  return display === 'expanded'
+})
+
+/** Measured while the block streams; a restored conversation does not know how long it took. */
+const seconds = ref<number | null>(null)
+let startedAt = streaming ? performance.now() : null
 watch(
   () => streaming,
-  (isStreaming, wasStreaming) => {
-    if (isStreaming) startedAt.value ??= performance.now()
-    else if (wasStreaming && startedAt.value !== null)
-      durationSeconds.value = Math.max(1, Math.round((performance.now() - startedAt.value) / 1000))
-    cancelClose()
-    if (userChangedOpen.value) return
-    if (isStreaming) {
-      open.value = display !== 'collapsed'
-    } else if (wasStreaming && display === 'while-thinking') {
-      scheduleClose()
+  (thinking) => {
+    lingering.value = !thinking
+    if (thinking) startedAt ??= performance.now()
+    else if (startedAt !== null) {
+      seconds.value = Math.max(1, Math.round((performance.now() - startedAt) / 1000))
     }
   }
 )
-
 watch(
   () => display,
-  () => {
-    cancelClose()
-    if (!userChangedOpen.value)
-      open.value = display === 'expanded' || (display === 'while-thinking' && streaming)
-  }
+  () => (lingering.value = false)
 )
-
-function updateOpen(value: boolean): void {
-  open.value = value
-  userChangedOpen.value = true
-  cancelClose()
-}
+const label = computed(() => {
+  if (streaming) return t.value.thinking
+  return seconds.value === null ? t.value.reasoning : t.value.thoughtFor({ seconds: seconds.value })
+})
 </script>
 
 <template>
   <CollapsibleRoot
+    :class="classes.root"
     :open="open"
     :unmount-on-hide="false"
-    class="rounded-lg border border-hairline bg-group"
-    @update:open="updateOpen"
+    @update:open="chosen = $event"
   >
     <CollapsibleTrigger
+      :class="classes.trigger"
       data-slot="chat-reasoning-trigger"
       :data-streaming="streaming || undefined"
-      class="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-muted hover:bg-hover hover:text-surface"
     >
-      <icon-hugeicons-brain class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-      <span class="flex-1">{{ streaming ? thinkingLabel : finishedLabel }}</span>
-      <icon-hugeicons-loader-circle
-        v-if="streaming"
-        class="size-3 animate-spin motion-reduce:animate-none"
-        aria-hidden="true"
-      />
-      <icon-hugeicons-chevron-down
-        v-else
-        class="size-3 transition-transform motion-reduce:transition-none [[data-state=open]>&]:rotate-180"
-        aria-hidden="true"
-      />
+      <icon-hugeicons-brain :class="classes.mark" aria-hidden="true" />
+      <span :class="classes.label">{{ label }}</span>
+      <icon-hugeicons-loader-circle v-if="streaming" :class="classes.spinner" aria-hidden="true" />
+      <icon-hugeicons-chevron-down v-else :class="classes.chevron" aria-hidden="true" />
     </CollapsibleTrigger>
-    <CollapsibleContent data-slot="chat-reasoning-content" :class="collapsibleContentMotion">
-      <div class="border-t border-border px-2 py-1.5 text-[11px] leading-relaxed text-muted">
-        <ChatMarkdown :content="text" :mode="markdownMode" surface="reasoning" />
+    <CollapsibleContent :class="collapsibleContentMotion" data-slot="chat-reasoning-content">
+      <div :class="classes.thoughts">
+        <ChatMarkdown
+          surface="reasoning"
+          :content="text"
+          :mode="streaming ? 'streaming' : 'static'"
+        />
       </div>
     </CollapsibleContent>
   </CollapsibleRoot>
