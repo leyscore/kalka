@@ -5,6 +5,7 @@
 //! default the JavaScript code gives it; a field no module owns yet is left out of the answer.
 
 mod basics;
+mod component;
 mod derived_text;
 mod font;
 mod grid;
@@ -56,5 +57,6 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
         .map_or([0.0, 0.0], |text_box| text_box.shift);
     vector::write_geometry(json, &record, &vector, blobs, shift);
     stroke::write(json, &record, join);
+    component::write(json, &record, node_type);
     json.end_object();
 }
