@@ -3,34 +3,34 @@ import {
   createNodeAction,
   type PrototypeAction,
   type PrototypeReaction,
+  type PrototypeTrigger,
   type PrototypeTriggerType
 } from '@kalka/scene-graph'
 import { usePrototypeMessages } from '@kalka/vue'
 
+import { changeTrigger, keyCodesLabel, pressedKeyCodes } from '@/app/prototype/edit'
 import NumberField from '@/components/inputs/NumberField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { prototypePanel } from '@/theme/prototype/panel'
 
-import ActionEditor from './ActionEditor.vue'
-import { triggerOptions, type ActionKind } from './options'
+import ActionEditor from './action/ActionEditor.vue'
+import { triggerOptions } from './options'
 
 /**
  * One interaction, as Figma's interaction editor shows it: the trigger, then its actions, run in
  * order, each with its own editor. Every change replaces the whole interaction.
  */
-const { reaction, destinations } = defineProps<{
-  reaction: PrototypeReaction
-  /** Layers each kind of action can go to, as options. */
-  destinations: (kind: ActionKind) => { value: string; label: string }[]
-}>()
+const { reaction } = defineProps<{ reaction: PrototypeReaction }>()
 const emit = defineEmits<{ update: [reaction: PrototypeReaction]; remove: [] }>()
 const m = usePrototypeMessages()
+const theme = prototypePanel()
 
 /** Triggers that wait: After delay, and the mouse triggers' optional delay. */
-const DELAYED = new Set<PrototypeTriggerType>([
+const DELAYED: ReadonlySet<PrototypeTriggerType> = new Set([
   'AFTER_TIMEOUT',
   'MOUSE_ENTER',
   'MOUSE_LEAVE',
@@ -38,93 +38,32 @@ const DELAYED = new Set<PrototypeTriggerType>([
   'MOUSE_UP'
 ])
 
-function setTrigger(type: PrototypeTriggerType) {
-  const { mediaHitTime: _time, ...trigger } = reaction.trigger
-  emit('update', {
-    ...reaction,
-    trigger: {
-      ...trigger,
-      type,
-      delay: type === 'AFTER_TIMEOUT' ? 0.8 : 0,
-      ...(type === 'ON_MEDIA_HIT' ? { mediaHitTime: 0 } : {})
-    }
-  })
+function setTrigger(changes: Partial<PrototypeTrigger>) {
+  emit('update', { ...reaction, trigger: { ...reaction.trigger, ...changes } })
 }
 
-/** Video hits: the time in the video that runs the interaction, in seconds. */
-function setMediaHitTime(seconds: number) {
-  emit('update', {
-    ...reaction,
-    trigger: { ...reaction.trigger, mediaHitTime: Math.max(0, seconds) }
-  })
+function setActions(actions: PrototypeAction[]) {
+  emit('update', { ...reaction, actions })
 }
 
-function setDelay(milliseconds: number) {
-  emit('update', {
-    ...reaction,
-    trigger: { ...reaction.trigger, delay: Math.max(0, milliseconds) / 1000 }
-  })
-}
-
-function recordKey(event: KeyboardEvent) {
+/** Takes the keys pressed in the field; Tab still leaves it. */
+function recordKeys(event: KeyboardEvent) {
   if (event.key === 'Tab') return
   event.preventDefault()
-  const modifiers = [
-    event.shiftKey ? 16 : null,
-    event.ctrlKey ? 17 : null,
-    event.altKey ? 18 : null,
-    event.metaKey ? 91 : null
-  ].filter((code): code is number => code !== null && code !== event.keyCode)
-  emit('update', {
-    ...reaction,
-    trigger: { ...reaction.trigger, keyCodes: [...modifiers, event.keyCode] }
-  })
-}
-
-function keyLabel(codes: readonly number[]): string {
-  const names: Partial<Record<number, string>> = {
-    16: 'Shift',
-    17: 'Ctrl',
-    18: 'Alt',
-    91: 'Cmd',
-    13: 'Enter',
-    27: 'Esc',
-    32: 'Space',
-    37: '←',
-    38: '↑',
-    39: '→',
-    40: '↓'
-  }
-  return codes.map((code) => names[code] ?? String.fromCharCode(code)).join('+')
-}
-
-function setAction(index: number, action: PrototypeAction) {
-  emit('update', {
-    ...reaction,
-    actions: reaction.actions.map((current, at) => (at === index ? action : current))
-  })
-}
-
-function removeAction(index: number) {
-  emit('update', { ...reaction, actions: reaction.actions.filter((_, at) => at !== index) })
-}
-
-/** A new action after the others, as Figma's + in the interaction adds one: Navigate to. */
-function addAction() {
-  emit('update', { ...reaction, actions: [...reaction.actions, createNodeAction(null)] })
+  setTrigger({ keyCodes: pressedKeyCodes(event) })
 }
 </script>
 
 <template>
-  <div data-test-id="prototype-interaction" class="flex flex-col gap-1 py-1">
+  <div data-test-id="prototype-interaction" :class="theme.interaction()">
     <PanelItemRow>
       <AppSelect
-        :model-value="reaction.trigger.type"
-        :options="triggerOptions(m)"
-        :label="m.trigger"
-        :ui="{ trigger: 'w-auto flex-1' }"
         data-property="prototype-trigger"
-        @update:model-value="setTrigger"
+        :label="m.trigger"
+        :options="triggerOptions(m)"
+        :ui="{ trigger: theme.shared() }"
+        :model-value="reaction.trigger.type"
+        @update:model-value="emit('update', changeTrigger(reaction, $event))"
       />
       <template #rail="{ removeClass }">
         <IconButton
@@ -138,45 +77,49 @@ function addAction() {
     </PanelItemRow>
     <NumberField
       v-if="DELAYED.has(reaction.trigger.type)"
-      :aria-label="m.delay"
       suffix="ms"
+      data-property="prototype-delay"
+      :aria-label="m.delay"
       :min="0"
       :step="100"
-      data-property="prototype-delay"
       :model-value="Math.round(reaction.trigger.delay * 1000)"
-      @commit="(value: number) => setDelay(value)"
+      @commit="(ms: number) => setTrigger({ delay: Math.max(0, ms) / 1000 })"
     />
     <NumberField
-      v-if="reaction.trigger.type === 'ON_MEDIA_HIT'"
-      :aria-label="m.seconds"
+      v-else-if="reaction.trigger.type === 'ON_MEDIA_HIT'"
       suffix="s"
+      data-property="prototype-media-hit"
+      :aria-label="m.seconds"
       :min="0"
       :step="0.1"
-      data-property="prototype-media-hit"
       :model-value="reaction.trigger.mediaHitTime ?? 0"
-      @commit="(value: number) => setMediaHitTime(value)"
+      @commit="(seconds: number) => setTrigger({ mediaHitTime: Math.max(0, seconds) })"
     />
     <AppInput
-      v-if="reaction.trigger.type === 'ON_KEY_DOWN'"
-      size="sm"
+      v-else-if="reaction.trigger.type === 'ON_KEY_DOWN'"
       readonly
+      size="sm"
+      data-property="prototype-key"
       :aria-label="m.key"
       :placeholder="m.pressKey"
-      :model-value="keyLabel(reaction.trigger.keyCodes)"
-      data-property="prototype-key"
-      @keydown="recordKey"
+      :model-value="keyCodesLabel(reaction.trigger.keyCodes)"
+      @keydown="recordKeys"
     />
 
     <ActionEditor
       v-for="(action, index) in reaction.actions"
       :key="index"
       :action="action"
-      :destinations="destinations"
       :removable="reaction.actions.length > 1"
-      @update="(next) => setAction(index, next)"
-      @remove="removeAction(index)"
+      @update="setActions(reaction.actions.with(index, $event))"
+      @remove="setActions(reaction.actions.toSpliced(index, 1))"
     />
-    <AppButton size="xs" class="self-start" data-test-id="prototype-add-action" @click="addAction">
+    <AppButton
+      size="xs"
+      :class="theme.add()"
+      data-test-id="prototype-add-action"
+      @click="setActions([...reaction.actions, createNodeAction(null)])"
+    >
       <icon-hugeicons-plus-sign class="size-3" />
       {{ m.addAction }}
     </AppButton>
