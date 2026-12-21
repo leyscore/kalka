@@ -2,17 +2,6 @@
 
 ## Unreleased
 
-### Changed
-
-- In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
-
-### Fixed
-
-- Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
-- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
-
-## 0.2.1 — 2026-12-21
-
 ### Added
 
 - When an agent finishes a desktop screen, Kalka adds its tablet and phone versions beside it, with smaller type and padding, a phone navigation that keeps its logo and button, and cards stacked into a column; when it finishes several screens, the buttons and links that name another screen (in English, French, German, Spanish, Italian or Russian) and the logos lead there, and the first screen starts a flow. One notification offers Undo and the flow map; both can be turned off in Settings › Preferences.
@@ -39,6 +28,7 @@
 
 ### Fixed
 
+- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
 - The desktop Software Update window opens on its own background instead of blank white.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
