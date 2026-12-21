@@ -341,9 +341,34 @@ jobs:
             bun test "$file" --timeout 300000
           done
 
+  # Share of the code still identical to OpenPencil at the fork, by folder, in the job summary.
+  # Fails when a change inherits more than its base; the goal is 0 %.
+  openpencil-heritage:
+    name: OpenPencil heritage
+    needs: changes
+    if: needs.changes.outputs.scope == 'code'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      # Keeps the token: the comparison base comes from this private repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: ./.github/actions/setup-bun
+
+      - name: Fetch comparison base
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: git fetch --no-tags --depth=1 origin "$CI_BASE_SHA"
+
+      # The pinned OpenPencil commit comes from its public repository, one shallow fetch.
+      - name: Compare with OpenPencil and the base
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: bun run check:openpencil-heritage --ref HEAD --base "$CI_BASE_SHA"
+
   result:
     name: CI result
-    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, desktop, unit-tests, fig-regression]
+    needs: [changes, commit-messages, documentation, source-quality, package-quality, repository-quality, storybook, desktop, unit-tests, fig-regression, openpencil-heritage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
