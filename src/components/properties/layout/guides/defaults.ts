@@ -1,7 +1,6 @@
 import type { LayoutGrid } from '@kalka/scene-graph'
 
-/** Figma's count for a new set of columns or rows. */
-export const DEFAULT_GRID_COUNT = 5
+import { DEFAULT_GRID_COUNT } from '@/app/editor/layout/guides'
 
 /** Figma's new guide: a 10 px grid in translucent red. */
 export function defaultLayoutGrid(): LayoutGrid {

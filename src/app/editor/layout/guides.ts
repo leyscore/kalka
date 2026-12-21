@@ -1,7 +1,8 @@
 import type { LayoutGrid } from '@kalka/scene-graph'
 import { AUTO_LAYOUT_GRID_COUNT, layoutGridCount } from '@kalka/scene-graph/layout-guides'
 
-import { DEFAULT_GRID_COUNT } from './defaults'
+/** Figma's count for a new set of columns or rows. */
+export const DEFAULT_GRID_COUNT = 5
 
 export type GuidePattern = 'GRID' | 'COLUMNS' | 'ROWS'
 export type GuideAlignment = NonNullable<LayoutGrid['alignment']>

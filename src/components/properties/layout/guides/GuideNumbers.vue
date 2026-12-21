@@ -11,13 +11,13 @@ import IconColumnGutter from '~icons/hugeicons/separator-vertical'
 
 import { useI18n } from '@kalka/vue'
 
+import type { GuideAlignment, GuideNumber, GuideView } from '@/app/editor/layout/guides'
 import NumberField from '@/components/inputs/NumberField.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import { alignmentChoices } from './labels'
-import type { GuideAlignment, GuideNumber, GuideView } from './model'
 
 /** The size and place of a guide's sections: a grid only has the size of its squares. */
 const { guide } = defineProps<{ guide: GuideView }>()

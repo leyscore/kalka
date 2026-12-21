@@ -7,6 +7,7 @@ import IconRows from '~icons/hugeicons/rows-3'
 import type { LayoutGrid } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
+import { guideView, withAlignment, withPattern } from '@/app/editor/layout/guides'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
@@ -15,7 +16,6 @@ import AppSelect from '@/components/ui/select/AppSelect.vue'
 import GuideColor from './GuideColor.vue'
 import GuideNumbers from './GuideNumbers.vue'
 import { guideSummary, patternChoices } from './labels'
-import { guideView, withAlignment, withPattern } from './model'
 
 /**
  * A list of layout guides with Figma's controls, for a frame's guides or a grid style's. An edit

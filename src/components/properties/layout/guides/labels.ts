@@ -1,6 +1,6 @@
 import type { usePanelMessages } from '@kalka/vue'
 
-import type { GuideAlignment, GuidePattern, GuideView } from './model'
+import type { GuideAlignment, GuidePattern, GuideView } from '@/app/editor/layout/guides'
 
 type PanelMessages = ReturnType<typeof usePanelMessages>['value']
 

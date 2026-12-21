@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { LayoutGrid } from '@kalka/scene-graph'
 import { AUTO_LAYOUT_GRID_COUNT } from '@kalka/scene-graph/layout-guides'
 
-import { guideView, withAlignment, withPattern } from '@/components/properties/layout/guides/model'
+import { guideView, withAlignment, withPattern } from '@/app/editor/layout/guides'
 
 const fromFile: LayoutGrid = {
   visible: true,
