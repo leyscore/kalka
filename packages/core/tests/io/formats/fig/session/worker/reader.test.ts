@@ -92,7 +92,7 @@ test.each(['first-page', 'none'] as const)(
       const result = await next('population-result')
       expect(result.type).toBe('population-result')
       if (result.type === 'population-result')
-        expect(result.delta.created.some(([, node]) => node.text === 'Second')).toBe(true)
+        expect(result.delta.created.some(([, fields]) => fields.text === 'Second')).toBe(true)
       if (populate === 'first-page') {
         // Every page is loaded now, so the worker let go of its reader.
         channel.port1.postMessage({

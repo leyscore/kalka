@@ -28,6 +28,40 @@ function validatePageSelection(
     if (sources.get(id)?.type !== 'CANVAS') throw new Error(`Unknown page ${id}`)
 }
 
+interface DocumentLookups {
+  resolveReference: ReturnType<typeof createResourceResolver>
+  availableIds: ReadonlySet<string>
+}
+
+/** Built once per document: a page loaded a few layers at a time collects many closures. */
+const lookups = new WeakMap<readonly NodeChange[], DocumentLookups>()
+
+function documentLookups(changes: readonly NodeChange[], index: SourceIndex): DocumentLookups {
+  let found = lookups.get(changes)
+  if (!found) {
+    found = {
+      resolveReference: createResourceResolver(changes),
+      availableIds: new Set(index.sources.keys())
+    }
+    lookups.set(changes, found)
+  }
+  return found
+}
+
+/** Roots must be top-level layers of the selected pages. */
+function validateRootSelection(
+  sources: ReadonlyMap<string, NodeChange>,
+  pageIds: ReadonlySet<string> | undefined,
+  rootIds: ReadonlySet<string>
+): void {
+  for (const id of rootIds) {
+    const record = sources.get(id)
+    const pageId = record && parentIdOf(record)
+    if (!pageId || sources.get(pageId)?.type !== 'CANVAS' || (pageIds && !pageIds.has(pageId)))
+      throw new Error(`Not a top-level layer of a selected page: ${id}`)
+  }
+}
+
 /** Ownership chains above content, stopping where an earlier chain already continues. */
 function collectAncestors(
   sources: ReadonlyMap<string, NodeChange>,
@@ -60,11 +94,15 @@ export function collectSceneDependencies(
   pageIds: ReadonlySet<string> | undefined,
   index: SourceIndex,
   /** The whole record for one of `changes`, when they are headers that leave fields out. */
-  whole: (record: NodeChange) => NodeChange = (record) => record
+  whole: (record: NodeChange) => NodeChange = (record) => record,
+  /**
+   * Top-level layers of the selected pages to read instead of the pages' whole trees, so a large
+   * page can load a few artboards at a time. Their pages come in as ancestors.
+   */
+  rootIds?: ReadonlySet<string>
 ): SceneDependencyClosure {
-  const resolveReference = createResourceResolver(changes)
+  const { resolveReference, availableIds } = documentLookups(changes, index)
   const { sources, children } = index
-  const availableIds = new Set(sources.keys())
   const contentIds = new Set<string>()
   const ancestorIds = new Set<string>()
   const externalPreferredKeys = new Set<string>()
@@ -74,13 +112,16 @@ export function collectSceneDependencies(
   const slotContentReferences = new Set<string>()
   const missingSlotContentIds = new Set<string>()
   validatePageSelection(sources, pageIds)
-  const pending = changes
-    .filter(
-      (node) =>
-        node.type === 'CANVAS' &&
-        (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true)
-    )
-    .flatMap((node) => idOf(node) ?? [])
+  if (rootIds) validateRootSelection(sources, pageIds, rootIds)
+  const pending = rootIds
+    ? [...rootIds]
+    : changes
+        .filter(
+          (node) =>
+            node.type === 'CANVAS' &&
+            (pageIds ? pageIds.has(idOf(node) ?? '') : node.internalOnly !== true)
+        )
+        .flatMap((node) => idOf(node) ?? [])
   while (pending.length) {
     const id = pending.pop()
     if (!id || contentIds.has(id)) continue

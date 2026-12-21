@@ -11,6 +11,11 @@ export interface ApplyImportedDocumentOptions {
    * files do.
    */
   laidOutOnCanvas?: boolean
+  /**
+   * Show the first artboards of a large first page as soon as they load, then add the rest a few
+   * at a time with `streamPageLayers`. Only for `.fig` files read a few artboards at a time.
+   */
+  partial?: boolean
 }
 
 export async function applyImportedDocument(
@@ -31,6 +36,7 @@ export async function applyImportedDocument(
     const prepared = await stagingEditor.preparePage(pageId, {
       signal: load?.signal,
       laidOutOnCanvas: options.laidOutOnCanvas,
+      partial: options.partial,
       onProgress: (progress) => load?.update(progress)
     })
     load?.signal.throwIfAborted()

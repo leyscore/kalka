@@ -104,6 +104,8 @@ export interface FigSessionCheckpoint {
   componentIds: Array<[string, string]>
   savedSizeNodeIds: string[]
   loadedPageIds: string[]
+  /** Top-level layers loaded on pages not loaded whole yet. */
+  loadedLayerIds?: string[]
   components: Array<[string, ComponentCheckpoint]>
 }
 
@@ -148,6 +150,17 @@ export function createFigDocumentSession(
   // A resumed session's graph kept its fonts, which may have changed since the archive was read.
   if (!resume) state.graph.fonts = archive.fonts
   const loaded = new Set<string>(resume?.checkpoint.loadedPageIds)
+  const loadedLayers = new Set<string>(resume?.checkpoint.loadedLayerIds)
+  const load = (
+    reader: ReturnType<typeof archive.reader.selectPages>,
+    onProgress: (() => void) | undefined,
+    done: () => void
+  ): void => {
+    loadPageTransaction(state, reader.dependencyClosure, () => {
+      materializeReader(reader, archive.blobs, sessionOptions, state, edits.edited, onProgress)
+      done()
+    })
+  }
   const edits = watchGraphEdits(state.graph, resume !== undefined)
   let recordInfo: FigArchiveRecordInfo | undefined
   return {
@@ -158,6 +171,7 @@ export function createFigDocumentSession(
         componentIds: [...state.componentIds],
         savedSizeNodeIds: [...state.savedSizeNodes],
         loadedPageIds: [...loaded],
+        loadedLayerIds: [...loadedLayers],
         components: [...state.components].map(([id, component]) => [
           id,
           checkpointComponent(component)
@@ -183,10 +197,42 @@ export function createFigDocumentSession(
     /** `onProgress` is called as the load advances, so a caller can tell a slow load from a stuck one. */
     loadPage(id: string, onProgress?: () => void): void {
       if (loaded.has(id)) return
-      const reader = archive.reader.selectPages(new Set([id]))
-      loadPageTransaction(state, reader.dependencyClosure, () => {
-        materializeReader(reader, archive.blobs, sessionOptions, state, edits.edited, onProgress)
+      const layers = archive.reader.topLevelIds(id)
+      const rest = layers.filter((layer) => !loadedLayers.has(layer))
+      // A page started a few layers at a time loads the layers it has not loaded yet.
+      const reader =
+        rest.length < layers.length
+          ? archive.reader.selectLayers(id, new Set(rest))
+          : archive.reader.selectPages(new Set([id]))
+      load(reader, onProgress, () => {
         loaded.add(id)
+        for (const layer of layers) loadedLayers.delete(layer)
+      })
+    },
+    /** A page's top-level layers in the order the file saved them, to load a few at a time. */
+    topLevelIds(pageId: string): string[] {
+      return archive.reader.topLevelIds(pageId)
+    },
+    /** The top-level layers of a page not loaded yet, in saved order; none once it is whole. */
+    pendingLayerIds(pageId: string): string[] {
+      if (loaded.has(pageId)) return []
+      return archive.reader.topLevelIds(pageId).filter((id) => !loadedLayers.has(id))
+    },
+    /**
+     * Loads some top-level layers of a page, and what they need, as loading the page would load
+     * them: a large page then shows its first artboards long before its last.
+     */
+    loadLayers(pageId: string, ids: readonly string[], onProgress?: () => void): void {
+      if (loaded.has(pageId)) return
+      const layers = new Set(archive.reader.topLevelIds(pageId))
+      const pending = ids.filter((id) => layers.has(id) && !loadedLayers.has(id))
+      if (pending.length === 0) return
+      load(archive.reader.selectLayers(pageId, new Set(pending)), onProgress, () => {
+        for (const id of pending) loadedLayers.add(id)
+        if ([...layers].every((id) => loadedLayers.has(id))) {
+          loaded.add(pageId)
+          for (const id of layers) loadedLayers.delete(id)
+        }
       })
     },
     get loadedPageIds(): ReadonlySet<string> {
@@ -409,7 +455,7 @@ function mergeSavedOrder(
   graph: SceneGraph,
   current: readonly string[],
   saved: readonly string[],
-  existing: ReadonlySet<string>
+  existing: Pick<ReadonlySet<string>, 'has'>
 ): string[] {
   const savedIds = new Set(saved)
   const held = current.filter((id) => existing.has(id))
@@ -463,7 +509,30 @@ function materializeReaderInto(
   edited: boolean
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
-  const existingNodeIds = new Set(graph.nodeIds())
+  // The layers this pass adds, watched rather than found by listing the graph before and after:
+  // a page loaded a few layers at a time runs many passes over a graph that keeps growing.
+  const createdIds = new Set<string>()
+  const stopWatching = graph.observeNodeChanges({
+    before: () => undefined,
+    created: (node) => createdIds.add(node.id)
+  })
+  try {
+    return materializePass(pages, plan, blobs, state, edited, createdIds)
+  } finally {
+    stopWatching()
+  }
+}
+
+function materializePass(
+  pages: InstanceOccurrence[],
+  plan: ComponentConstruction[],
+  blobs: Uint8Array[],
+  state: AssemblyState,
+  edited: boolean,
+  createdIds: ReadonlySet<string>
+): AssemblyState {
+  const { graph, sources, components, savedSizeNodes, componentIds } = state
+  const existingNodeIds = { has: (id: string) => !createdIds.has(id) }
   const layoutScales = new Map<string, number>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
@@ -579,7 +648,7 @@ function materializeReaderInto(
   // Layers name their styles by the styles' own IDs, which the records' GUIDs are, so they are
   // not renamed to the layers this page added.
   // These passes apply to the nodes this page added, not to the whole graph.
-  const materialized = [...graph.getAllNodes()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = [...createdIds].flatMap((id) => graph.getNode(id) ?? [])
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
   graph.preserveSourceMetadataDuring(() => {

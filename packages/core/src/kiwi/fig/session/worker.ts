@@ -26,12 +26,16 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
   if (!session) throw new Error('FIG session has no retained reader')
   const { requestId } = request
   let reportedAt = performance.now()
-  const result = session.populate(request.pageId, () => {
-    const now = performance.now()
-    if (now - reportedAt < PROGRESS_INTERVAL_MS) return
-    reportedAt = now
-    respond({ type: 'population-progress', requestId })
-  })
+  const result = session.populate(
+    request.pageId,
+    () => {
+      const now = performance.now()
+      if (now - reportedAt < PROGRESS_INTERVAL_MS) return
+      reportedAt = now
+      respond({ type: 'population-progress', requestId })
+    },
+    request.step === true
+  )
   respond({
     type: 'population-result',
     requestId: request.requestId,
@@ -41,6 +45,14 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
   // With every page loaded the reader has nothing left to do; letting it go frees most of the
   // worker's memory. A later request for a hidden page falls back to the main thread.
   if (session.complete()) session = undefined
+  else if (request.step === true && !result.pageComplete) {
+    // Read the next step while the main thread shows this one; a request that comes meanwhile
+    // waits for it, and takes it along.
+    const pending = session
+    setTimeout(() => {
+      if (session === pending) pending.prepareNextStep(request.pageId)
+    }, 0)
+  }
 }
 
 type ArchiveRequest = Extract<
@@ -146,7 +158,7 @@ self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
     const archiveInfo = opened.session.archiveRecordInfo()
     archive = createFigArchiveOperations(archiveBytes, () => archiveInfo)
     respond({ type: 'page-manifest', pages: opened.pages })
-    const lazy = request.options?.populate === 'first-page' || request.options?.populate === 'none'
+    const lazy = request.options?.populate !== undefined && request.options.populate !== 'all'
     // A document already whole, such as one with a single page, keeps no reader.
     session = lazy && !opened.complete() ? opened : undefined
     sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo).catch(

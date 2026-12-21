@@ -269,7 +269,7 @@ function reusableTabStore(): { store: EditorStore; created: boolean } {
 
 /** A `.fig` file holds its layers' geometry, so its first page is laid out as the canvas shows it. */
 function figOnCanvas(): ApplyImportedDocumentOptions {
-  return { laidOutOnCanvas: true }
+  return { laidOutOnCanvas: true, partial: true }
 }
 
 async function readFigForTab(file: File, signal?: AbortSignal): Promise<SceneGraph> {
@@ -299,10 +299,15 @@ async function showImportedGraph(
   load?.signal.throwIfAborted()
   const pageId = store.graph.getPages()[0]?.id ?? store.graph.rootId
   load?.update({ phase: 'populating-page', detail: store.graph.getNode(pageId)?.name ?? null })
-  await store.switchPage(pageId, { preparation: load })
+  await store.switchPage(pageId, { preparation: load, partial: options.partial })
   load?.signal.throwIfAborted()
   load?.update({ phase: 'preparing-render', detail: store.state.documentName })
   await store.fitCurrentPageToViewport()
+  // A large first page shows its first artboards; the rest come in while the person works.
+  if (options.partial)
+    void store.streamPageLayers(pageId).catch((error: unknown) => {
+      console.warn('[Document] Failed to load the rest of the page', error)
+    })
 }
 
 async function cacheOpenedFigCover(path: string, store: EditorStore): Promise<void> {

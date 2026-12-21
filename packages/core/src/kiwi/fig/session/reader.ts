@@ -1,13 +1,26 @@
 import { createFigDocumentSession } from '@kalka/fig'
 import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 
-import { buildFigPopulationDelta, installFigMutationJournal } from '#core/kiwi/fig/population/delta'
+import {
+  buildFigPopulationDelta,
+  installFigMutationJournal,
+  type FigMutationJournal
+} from '#core/kiwi/fig/population/delta'
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
 /** Worker and main-thread transport for the .fig reader session for the FIG reader session. */
+/**
+ * About how many layers the first step of a page loaded a few artboards at a time adds: enough
+ * to fill a screen at once, few enough that it shows up in a fraction of a second. Each later
+ * step adds twice as many as the one before, so a large page arrives in a handful of steps and
+ * the fixed cost of a step (its checkpoint, its message, the canvas) is paid only a few times.
+ */
+export const LAYER_STEP_NODES = 4000
+const MAX_LAYER_STEP_NODES = 32_000
+
 export function openReaderSession(
   bytes: ArrayBuffer,
-  populate: 'all' | 'first-page' | 'none' = 'all'
+  populate: 'all' | 'first-page' | 'first-layers' | 'none' = 'all'
 ) {
   const diagnostics: FigReaderDiagnostic[] = []
   const session = createFigDocumentSession(bytes, readerSessionOptions(diagnostics))
@@ -22,6 +35,32 @@ export function openReaderSession(
     const id = session.graphPageId(page.id)
     if (id) sourceByGraph.set(id, page.id)
   }
+  /** How many layers the next step of each page may add. */
+  const stepBudgets = new Map<string, number>()
+  /**
+   * Loads the next top-level layers of a page, in saved order, until they add about the page's
+   * step budget or the page is whole. A page with no layers left loads whole, which also creates
+   * a page that has none.
+   */
+  function loadLayerStep(sourceId: string, onProgress?: () => void): void {
+    const pending = session.pendingLayerIds(sourceId)
+    const budget = stepBudgets.get(sourceId) ?? LAYER_STEP_NODES
+    stepBudgets.set(sourceId, Math.min(budget * 2, MAX_LAYER_STEP_NODES))
+    const start = session.graph.nodeCount
+    let next = 0
+    let take = 4
+    // A few artboards at first, so a page of a few huge ones does not overshoot by much; then as
+    // many as the layers per artboard seen so far say the rest of the budget holds, at most
+    // twice as many as were loaded so far.
+    while (next < pending.length && session.graph.nodeCount - start < budget) {
+      session.loadLayers(sourceId, pending.slice(next, next + take), onProgress)
+      next += take
+      const added = session.graph.nodeCount - start
+      const perLayer = Math.max(1, added / next)
+      take = Math.min(next, Math.max(1, Math.ceil((budget - added) / perLayer)))
+    }
+    if (session.pendingLayerIds(sourceId).length === 0) session.loadPage(sourceId, onProgress)
+  }
   const loadedGraphIds = () =>
     [...session.loadedPageIds].flatMap((id) => {
       const graphId = session.graphPageId(id)
@@ -32,7 +71,15 @@ export function openReaderSession(
   } else if (populate === 'first-page') {
     const page = pages.find((page) => !page.internalOnly)
     if (page) session.loadPage(page.sourceId)
+  } else if (populate === 'first-layers') {
+    const page = pages.find((page) => !page.internalOnly)
+    if (page) loadLayerStep(page.sourceId)
   }
+  /**
+   * A step loaded ahead of its request, while the main thread was busy with the one before: the
+   * page it belongs to, the journal still recording it, and what went wrong if it failed.
+   */
+  let ahead: { sourceId: string; journal: FigMutationJournal; error?: Error } | undefined
   return {
     session,
     /** Records skipped so far, including those of pages loaded later. */
@@ -43,18 +90,43 @@ export function openReaderSession(
     /** Every page a person can open is loaded, so the session has nothing left to load. */
     complete: () =>
       pages.every((page) => page.internalOnly || session.loadedPageIds.has(page.sourceId)),
-    /** `onProgress` is called as the load advances, as `loadPage` calls it. */
-    populate(pageId: string, onProgress?: () => void) {
+    /**
+     * Loads the next step of a page before it is asked for, so the worker reads it while the
+     * main thread lays out and draws the step before. The next `populate` of any page sends it
+     * along with what that call loads; a step of the same page is then already done.
+     */
+    prepareNextStep(pageId: string) {
+      const sourceId = sourceByGraph.get(pageId)
+      if (!sourceId || ahead || session.loadedPageIds.has(sourceId)) return
+      const journal = installFigMutationJournal(session.graph)
+      ahead = { sourceId, journal }
+      try {
+        loadLayerStep(sourceId)
+      } catch (error) {
+        ahead.error = error instanceof Error ? error : new Error(String(error))
+      }
+    },
+    /**
+     * Loads the rest of a page, or with `step` only its next few artboards. `onProgress` is
+     * called as the load advances, as `loadPage` calls it.
+     */
+    populate(pageId: string, onProgress?: () => void, step = false) {
       const sourceId = sourceByGraph.get(pageId)
       if (!sourceId) throw new Error(`Unknown graph page ${pageId}`)
-      const populated = !session.loadedPageIds.has(sourceId)
-      const journal = installFigMutationJournal(session.graph)
+      const prepared = ahead
+      ahead = undefined
+      const readyStep = step && prepared?.sourceId === sourceId
+      const populated = prepared?.sourceId === sourceId || !session.loadedPageIds.has(sourceId)
+      const journal = prepared?.journal ?? installFigMutationJournal(session.graph)
       try {
-        session.loadPage(sourceId, onProgress)
+        if (prepared?.error) throw prepared.error
+        if (step && !readyStep) loadLayerStep(sourceId, onProgress)
+        else if (!step) session.loadPage(sourceId, onProgress)
         onProgress?.()
         return {
           checkpoint: session.checkpoint(),
           populated,
+          pageComplete: session.loadedPageIds.has(sourceId),
           delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds())
         }
       } finally {

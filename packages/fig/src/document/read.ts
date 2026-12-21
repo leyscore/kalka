@@ -241,48 +241,19 @@ function archiveRecords(headers: readonly NodeChange[]): ReaderRecords {
 interface SharedReaderState {
   records: ReaderRecords
   sourceInterpreter: ReturnType<typeof createIndexedOccurrenceInterpreter>
+  /** Each record's GUID as a string, by its position in `records.records`. */
+  ids: ReadonlyArray<string | undefined>
+  /** The positions in `records.records` of the records with each GUID: more than one repeats it. */
+  positionsOf: ReadonlyMap<string, readonly number[]>
+  /** The positions of the pages' records, which every scope reads. */
+  pagePositions: readonly number[]
+  resources: readonly NodeChange[]
+  pages: ReadonlyArray<{ id: string; name: string; position: string | null; internalOnly: boolean }>
+  recordIds: ReadonlySet<string>
 }
 
-function createSharedReaderState(records: ReaderRecords): SharedReaderState {
-  let sourceInterpreter: SharedReaderState['sourceInterpreter'] | undefined
-  return {
-    records,
-    get sourceInterpreter() {
-      sourceInterpreter ??= createIndexedOccurrenceInterpreter(records.interpreterIndex())
-      return sourceInterpreter
-    }
-  }
-}
-
-function createScopedReader(
-  source: ReaderRecords | SharedReaderState,
-  pageIds: ReadonlySet<string> | undefined
-) {
-  const shared = 'sourceInterpreter' in source ? source : createSharedReaderState(source)
-  const { records, index, bindingDiagnostics } = shared.records
-  const changes = records
-  const whole = shared.records.scope()
-  const resources = changes.filter(isResource)
-  const closure = collectSceneDependencies(changes, pageIds, index, whole)
-  // Deleted components are interpreted per instance; broken hierarchy is not recoverable.
-  if (closure.missingIds.size)
-    throw new Error(`Missing reachable sources: ${[...closure.missingIds].join(', ')}`)
-  const sceneChanges = changes
-    .filter(
-      (change) =>
-        !isResource(change) &&
-        (change.type === 'CANVAS' ||
-          (change.guid &&
-            (closure.contentIds.has(guidToString(change.guid)) ||
-              closure.ancestorIds.has(guidToString(change.guid)))))
-    )
-    .map(whole)
-  const sourceInterpreter = shared.sourceInterpreter
-  const interpreter = createIndexedOccurrenceInterpreter({
-    ...createSourceIndex(sceneChanges),
-    textStyle: shared.records.textStyle
-  })
-  const pages = changes
+function listPages(changes: readonly NodeChange[]): SharedReaderState['pages'] {
+  return changes
     .filter((change) => change.type === 'CANVAS')
     .toSorted(bySavedPosition)
     .map((page) => {
@@ -294,21 +265,118 @@ function createScopedReader(
         internalOnly: page.internalOnly === true
       }
     })
+}
+
+/**
+ * What every scope of a document shares, worked out once: a page loaded a few layers at a time
+ * reads many scopes, and each should cost what it selects rather than the whole document.
+ */
+function createSharedReaderState(records: ReaderRecords): SharedReaderState {
+  let sourceInterpreter: SharedReaderState['sourceInterpreter'] | undefined
+  let ids: SharedReaderState['ids'] | undefined
+  let positionsOf: SharedReaderState['positionsOf'] | undefined
+  let pagePositions: SharedReaderState['pagePositions'] | undefined
+  let resources: SharedReaderState['resources'] | undefined
+  let pages: SharedReaderState['pages'] | undefined
+  let recordIds: SharedReaderState['recordIds'] | undefined
+  const changes = records.records
+  return {
+    records,
+    get sourceInterpreter() {
+      sourceInterpreter ??= createIndexedOccurrenceInterpreter(records.interpreterIndex())
+      return sourceInterpreter
+    },
+    get ids() {
+      ids ??= changes.map((change) => change.guid && guidToString(change.guid))
+      return ids
+    },
+    get positionsOf() {
+      if (!positionsOf) {
+        const positions = new Map<string, number[]>()
+        this.ids.forEach((id, position) => {
+          if (id === undefined) return
+          const list = positions.get(id)
+          if (list) list.push(position)
+          else positions.set(id, [position])
+        })
+        positionsOf = positions
+      }
+      return positionsOf
+    },
+    get pagePositions() {
+      pagePositions ??= changes.flatMap((change, position) =>
+        change.type === 'CANVAS' ? [position] : []
+      )
+      return pagePositions
+    },
+    get resources() {
+      resources ??= changes.filter(isResource)
+      return resources
+    },
+    get pages() {
+      pages ??= listPages(changes)
+      return pages
+    },
+    /** Every live record's GUID, on every page, read or not. */
+    get recordIds() {
+      recordIds ??= new Set(this.ids.flatMap((id) => id ?? []))
+      return recordIds
+    }
+  }
+}
+
+function createScopedReader(
+  source: ReaderRecords | SharedReaderState,
+  pageIds: ReadonlySet<string> | undefined,
+  rootIds?: ReadonlySet<string>
+) {
+  const shared = 'sourceInterpreter' in source ? source : createSharedReaderState(source)
+  const { records, index, bindingDiagnostics } = shared.records
+  const changes = records
+  const whole = shared.records.scope()
+  const { resources, pages } = shared
+  const closure = collectSceneDependencies(changes, pageIds, index, whole, rootIds)
+  // Deleted components are interpreted per instance; broken hierarchy is not recoverable.
+  if (closure.missingIds.size)
+    throw new Error(`Missing reachable sources: ${[...closure.missingIds].join(', ')}`)
+  // The scope's records in file order, found by their ids rather than by walking every record.
+  const selected = new Set(shared.pagePositions)
+  for (const ids of [closure.contentIds, closure.ancestorIds])
+    for (const id of ids) {
+      for (const position of shared.positionsOf.get(id) ?? [])
+        if (!isResource(changes[position])) selected.add(position)
+    }
+  const sceneChanges = [...selected]
+    .sort((left, right) => left - right)
+    .map((position) => whole(changes[position]))
+  const sourceInterpreter = shared.sourceInterpreter
+  const interpreter = createIndexedOccurrenceInterpreter({
+    ...createSourceIndex(sceneChanges),
+    textStyle: shared.records.textStyle
+  })
   const knownPageIds = new Set(pages.map((page) => page.id))
-  let recordIds: ReadonlySet<string> | undefined
   return {
     selectPages(ids: ReadonlySet<string>) {
       return createScopedReader(shared, ids)
+    },
+    /** Some top-level layers of one page, with what they need, as the page would read them. */
+    selectLayers(pageId: string, ids: ReadonlySet<string>) {
+      return createScopedReader(shared, new Set([pageId]), ids)
+    },
+    /** A page's top-level layers in the order the file saved them, slot content left out. */
+    topLevelIds(pageId: string): string[] {
+      if (!knownPageIds.has(pageId)) throw new Error(`Unknown page ${pageId}`)
+      return (index.children.get(pageId) ?? [])
+        .filter((child) => child.phase !== 'REMOVED' && child.type !== 'VARIABLE')
+        .toSorted(bySavedPosition)
+        .flatMap((child) => (child.guid ? [guidToString(child.guid)] : []))
     },
     get sourceRecords() {
       return structuredClone(changes.map(whole))
     },
     /** Every live record's GUID, on every page, read or not. */
     get recordIds(): ReadonlySet<string> {
-      recordIds ??= new Set(
-        changes.flatMap((change) => (change.guid ? [guidToString(change.guid)] : []))
-      )
-      return recordIds
+      return shared.recordIds
     },
     get documentRecord() {
       const document = changes.find((change) => change.type === 'DOCUMENT')

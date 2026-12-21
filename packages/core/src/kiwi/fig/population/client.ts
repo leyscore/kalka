@@ -115,8 +115,19 @@ export function releaseFigPopulationWorker(graph: SceneGraph): void {
   releaseFigArchive(graph)
 }
 
+/** What a step of a page loaded a few artboards at a time did: whether it added layers, and whether the page is now whole. */
+export interface FigPopulationStep {
+  populated: boolean
+  complete: boolean
+}
+
 export interface FigPopulationWorker {
   populate: (pageId: string, signal?: AbortSignal) => Promise<boolean | null>
+  /**
+   * Loads a page's next few artboards. Null when the worker can no longer load pages: the rest
+   * of the page then loads on the main thread.
+   */
+  populateStep: (pageId: string, signal?: AbortSignal) => Promise<FigPopulationStep | null>
   /**
    * Stop loading pages through the worker. The worker itself keeps serving the document's
    * archive until the document closes, which releases it with the archive.
@@ -134,6 +145,7 @@ function createRetiredWorker(
   let disposed = false
   return {
     populate: () => Promise.resolve(null),
+    populateStep: () => Promise.resolve(null),
     terminate() {
       if (disposed || sharedWorker) return
       disposed = true
@@ -166,7 +178,7 @@ export function createPopulationWorkerClient(
   const pending = new Map<
     string,
     {
-      resolve: (value: boolean | null) => void
+      resolve: (value: FigPopulationStep | null) => void
       abort?: () => void
       revision: number
       startedAt: number
@@ -258,7 +270,7 @@ export function createPopulationWorkerClient(
     } finally {
       applyingDelta = false
     }
-    request.resolve(result.populated)
+    request.resolve({ populated: result.populated, complete: result.pageComplete !== false })
     emitTelemetry({
       event: 'populate',
       durationMs: performance.now() - request.startedAt,
@@ -275,33 +287,42 @@ export function createPopulationWorkerClient(
     worker.onmessage = (event: MessageEvent<WorkerResult>) => receive(event.data)
   }
   worker.onerror = () => fail()
-  return {
-    populate(pageId, signal) {
-      signal?.throwIfAborted()
-      if (stale) return Promise.resolve(null)
-      const requestId = randomHex()
-      const baseRevision = revision
-      return new Promise((resolve, reject) => {
-        const abort = () => {
-          const request = pending.get(requestId)
-          if (!request) return
-          clearTimeout(request.timeout)
-          pending.delete(requestId)
-          fail(false)
-          reject(new DOMException('Aborted', 'AbortError'))
-        }
-        signal?.addEventListener('abort', abort, { once: true })
-        pending.set(requestId, {
-          resolve,
-          abort: () => signal?.removeEventListener('abort', abort),
-          revision: baseRevision,
-          startedAt: performance.now(),
-          timeout: watchForStall()
-        })
-        if (port) port.postMessage({ type: 'populate', requestId, baseRevision, pageId })
-        else worker.postMessage({ type: 'populate', requestId, baseRevision, pageId }, [])
+  const send = (
+    pageId: string,
+    signal: AbortSignal | undefined,
+    step: boolean
+  ): Promise<FigPopulationStep | null> => {
+    signal?.throwIfAborted()
+    if (stale) return Promise.resolve(null)
+    const requestId = randomHex()
+    const baseRevision = revision
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        const entry = pending.get(requestId)
+        if (!entry) return
+        clearTimeout(entry.timeout)
+        pending.delete(requestId)
+        fail(false)
+        reject(new DOMException('Aborted', 'AbortError'))
+      }
+      signal?.addEventListener('abort', abort, { once: true })
+      pending.set(requestId, {
+        resolve,
+        abort: () => signal?.removeEventListener('abort', abort),
+        revision: baseRevision,
+        startedAt: performance.now(),
+        timeout: watchForStall()
       })
+      const message = { type: 'populate', requestId, baseRevision, pageId, step } as const
+      if (port) port.postMessage(message)
+      else worker.postMessage(message, [])
+    })
+  }
+  return {
+    async populate(pageId, signal) {
+      return (await send(pageId, signal, false))?.populated ?? null
     },
+    populateStep: (pageId, signal) => send(pageId, signal, true),
     terminate() {
       if (disposed) return
       disposed = true

@@ -2,8 +2,19 @@ import { isEqual } from 'es-toolkit/predicate'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import {
+  createNodeDeserializer,
+  createNodeSerializer,
+  type SerializedNode
+} from '#core/kiwi/fig/parse/transfer'
+
 export interface FigPopulationDelta {
-  created: Array<[string, SceneNode]>
+  /**
+   * Layers the load created, as the reader's worker sends a graph: only the fields that differ
+   * from a new layer's. They still share their lists and records with the worker's graph, which
+   * posting the delta copies.
+   */
+  created: SerializedNode[]
   updated: Array<[string, Partial<SceneNode>]>
   deleted: string[]
   instanceIndex: Array<[string, string[]]>
@@ -51,7 +62,7 @@ export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal
     return node
   }) as SceneGraph['createNodeWithId']
   graph.updateNode = ((id, changes) => {
-    const node = graph.getNode(id)
+    const node = created.has(id) ? undefined : graph.getNode(id)
     if (node) {
       const fields = (Object.keys(changes) as (keyof SceneNode)[]).filter(
         (field) => !isEqual(node[field], changes[field])
@@ -108,10 +119,12 @@ export function buildFigPopulationDelta(
     }
     if (Object.keys(changes).length > 0) updated.push([id, changes])
   }
-  const created = [...journal.created]
-    .map((id) => graph.getNode(id))
-    .filter((node) => node !== undefined)
-    .map((node) => [node.id, structuredClone(node)] as [string, SceneNode])
+  const serialize = createNodeSerializer()
+  const created: SerializedNode[] = []
+  for (const id of journal.created) {
+    const node = graph.getNode(id)
+    if (node) created.push(serialize(node))
+  }
   return {
     created,
     updated,
@@ -122,8 +135,10 @@ export function buildFigPopulationDelta(
 }
 
 export function applyFigPopulationDelta(graph: SceneGraph, delta: FigPopulationDelta): void {
+  const read = createNodeDeserializer()
   graph.applyImportedStateDuring(() => {
-    for (const [, node] of delta.created) {
+    for (const entry of delta.created) {
+      const node = read(entry)
       graph.createNodeWithId(node.id, node.type, node.parentId, node)
     }
     for (const [id, changes] of delta.updated) graph.updateNode(id, changes)

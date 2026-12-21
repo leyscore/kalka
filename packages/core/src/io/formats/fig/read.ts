@@ -21,7 +21,7 @@ import type { FigSessionOpenRequest, FigSessionResponse } from '#core/kiwi/fig/s
 import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 export interface ParseFigFileOptions {
-  populate?: 'all' | 'first-page' | 'none'
+  populate?: 'all' | 'first-page' | 'first-layers' | 'none'
   onPages?: (pages: readonly FigPageManifestEntry[]) => void
   signal?: AbortSignal
 }
@@ -82,7 +82,7 @@ export function parseFigFileViaWorker(
       }
       try {
         const graph = deserializeSceneGraph(e.data.graph, layers)
-        if (options.populate === 'first-page' || options.populate === 'none') {
+        if (options.populate && options.populate !== 'all') {
           cleanupAbort()
           const { checkpoint, archiveInfo } = e.data
           if (!checkpoint || !archiveInfo) throw new Error('Missing reader checkpoint')

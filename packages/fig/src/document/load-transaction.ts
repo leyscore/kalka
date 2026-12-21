@@ -10,7 +10,12 @@ export function loadPageTransaction(
   action: () => void
 ): void {
   const { graph } = state
-  const existingIds = new Set(graph.nodeIds())
+  // Only the layers the load adds are rolled back, so watch for them rather than list the graph.
+  const createdIds = new Set<string>()
+  const stopWatching = graph.observeNodeChanges({
+    before: () => undefined,
+    created: (node) => createdIds.add(node.id)
+  })
   const snapshots = new Map<SceneNode, SceneNode>()
   const candidateIds = new Set([graph.rootId, ...graph.getPages(true).map((page) => page.id)])
   for (const source of [...closure.contentIds, ...closure.ancestorIds]) {
@@ -30,8 +35,10 @@ export function loadPageTransaction(
     try {
       action()
     } catch (error) {
-      for (const [id, node] of graph.nodeEntries()) {
-        if (existingIds.has(id)) continue
+      stopWatching()
+      for (const id of createdIds) {
+        const node = graph.getNode(id)
+        if (!node) continue
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
         graph.deleteNodeRaw(id)
       }
@@ -53,6 +60,8 @@ export function loadPageTransaction(
         if (!entries.size) graph.instanceIndex.delete(id)
       graph.clearAbsPosCache()
       throw error
+    } finally {
+      stopWatching()
     }
   })
 }
