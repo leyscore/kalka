@@ -1,35 +1,24 @@
-import { defineCommand } from 'citty'
-
-import { runAppCommand } from '#cli/app/command'
-import { appTargetOptions, appTargetRPCArgs } from '#cli/app/target'
+import { appCommand } from '#cli/app/command'
+import { appTargetOptions, targetOf } from '#cli/app/target'
 import { ok } from '#cli/format'
 
-interface HistoryResult {
+interface HistoryStep {
   applied: boolean
   label: string | null
 }
 
-function historyCommand(command: 'undo' | 'redo', verb: string) {
-  return defineCommand({
-    meta: {
-      description: `${verb} the last change made through automation in a document open in the running app`
-    },
-    args: {
-      ...appTargetOptions,
-      json: { type: 'boolean', description: 'Output as JSON' }
-    },
-    run: ({ args }) =>
-      runAppCommand(command, appTargetRPCArgs(args), {
-        json: args.json,
-        message: (response) => {
-          const result = response as HistoryResult
-          if (!result.applied) return `Nothing to ${command}`
-          const label = result.label ? `: ${result.label}` : ''
-          return ok(`${verb === 'Undo' ? 'Undid' : 'Redid'}${label}`)
-        }
-      })
+const historyCommand = (rpc: 'undo' | 'redo', verb: string, past: string) =>
+  appCommand({
+    description: `${verb} the last change made through automation in a document open in the running app`,
+    options: appTargetOptions,
+    rpc,
+    request: targetOf,
+    done: (result) => {
+      const { applied, label } = result as HistoryStep
+      if (!applied) return `Nothing to ${rpc}`
+      return ok(label ? `${past}: ${label}` : past)
+    }
   })
-}
 
-export const undo = historyCommand('undo', 'Undo')
-export const redo = historyCommand('redo', 'Redo')
+export const undo = historyCommand('undo', 'Undo', 'Undid')
+export const redo = historyCommand('redo', 'Redo', 'Redid')
