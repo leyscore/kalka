@@ -91,9 +91,9 @@ export type {
 } from '#vue/primitives/CommandPalette'
 
 export { useEditorCommands } from '#vue/editor/commands/use'
-export { EDITOR_COMMAND_METADATA, editorCommandMetadata } from '#vue/editor/commands/registry'
+export { EDITOR_COMMAND_METADATA, editorCommandMetadata } from '#vue/editor/commands/metadata'
 export { formatShortcut, shortcutPlatform } from '#vue/editor/commands/shortcut'
-export type { EditorCommandMetadata } from '#vue/editor/commands/registry'
+export type { EditorCommandMetadata } from '#vue/editor/commands/types'
 export type { ShortcutPlatform } from '#vue/editor/commands/shortcut'
 export type { EditorCommand, EditorCommandId } from '#vue/editor/commands/use'
 export { useMenuModel } from '#vue/editor/menu-model/use'
