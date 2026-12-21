@@ -57,7 +57,7 @@ test('styles added to an opened file are written on the internal canvas, not as 
     sharedStyleType: 'FILL',
     internalOnly: true
   })
-  style.source.id = 'style:a1b2c3d4e5f6'
+  graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: 'style:a1b2c3d4e5f6' } })
   graph.updateNode(layerNamed(graph, 'A').id, { fillStyleId: style.source.id })
 
   const saved = await exportFigFile(graph)

@@ -343,6 +343,7 @@ function childBindingProtection(
 }
 
 function linkMatchedChild(
+  graph: SceneGraph,
   overrides: InstanceOverrideState,
   instParentId: string,
   instChild: SceneNode,
@@ -351,7 +352,7 @@ function linkMatchedChild(
   if (instChild.type === 'INSTANCE') {
     setInstanceOverride(overrides, instParentId, instChild.id, 'sourceComponentId', compChildId)
   } else {
-    instChild.componentId = compChildId
+    graph.setNodeFieldsRaw(instChild.id, { componentId: compChildId })
   }
 }
 
@@ -401,7 +402,7 @@ function matchFallbackChildren(
     remainingCandidateCount.set(compChild.type, candidateCount - 1)
     instChildMap.set(compChildId, match)
     usedInstChildIds.add(match.id)
-    linkMatchedChild(overrides, instParentId, match, compChildId)
+    linkMatchedChild(graph, overrides, instParentId, match, compChildId)
   }
 }
 

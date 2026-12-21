@@ -143,12 +143,20 @@ describe('Fix 1: auto-layout child transforms', () => {
       counterAxisSizing: 'HUG',
       layoutAlignSelf: 'STRETCH'
     })
-    parent.source.fig.layout = {
-      stackMode: 'HORIZONTAL',
-      stackPrimarySizing: 'FIXED',
-      stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
-      stackChildAlignSelf: 'STRETCH'
-    }
+    graph.setNodeFieldsRaw(parent.id, {
+      source: {
+        ...parent.source,
+        fig: {
+          ...parent.source.fig,
+          layout: {
+            stackMode: 'HORIZONTAL',
+            stackPrimarySizing: 'FIXED',
+            stackCounterSizing: 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE',
+            stackChildAlignSelf: 'STRETCH'
+          }
+        }
+      }
+    })
 
     const child = graph.createNode('INSTANCE', parent.id, {
       name: 'Lists',
@@ -157,10 +165,13 @@ describe('Fix 1: auto-layout child transforms', () => {
       layoutMode: 'VERTICAL',
       layoutGrow: 1
     })
-    child.source.fig.layout = {
-      stackMode: 'VERTICAL',
-      stackChildPrimaryGrow: 1
-    }
+    graph.editNodeRaw(child.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.fig.layout = {
+        stackMode: 'VERTICAL',
+        stackChildPrimaryGrow: 1
+      }
+    })
 
     const blobs: Uint8Array[] = []
     const changes = sceneNodeToKiwi(
