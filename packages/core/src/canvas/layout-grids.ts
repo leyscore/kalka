@@ -9,72 +9,10 @@ import { SELECTION_COLOR } from '#core/constants'
 
 import type { SkiaRenderer } from './renderer'
 
-type RawLayoutGrid = SceneNode['layoutGrids'][number] & {
-  visible?: boolean
-  color?: Color
-  pattern?: string
-  axis?: string
-  type?: string
-  alignment?: string
-  numSections?: number
-  count?: number | null
-  offset?: number
-  sectionSize?: number
-  gutterSize?: number
-}
+const DEFAULT_COLOR: Color = { ...SELECTION_COLOR, a: 0.1 }
 
-interface GridGeometry {
-  pattern: 'COLUMNS' | 'ROWS' | 'GRID'
-  alignment: 'MIN' | 'CENTER' | 'MAX' | 'STRETCH'
-  count: number
-  offset: number
-  sectionSize: number
-  gutterSize: number
-  color: Color
-}
-
-function rawLayoutGrids(node: SceneNode): RawLayoutGrid[] {
-  const modeledGrids = (node as Partial<SceneNode>).layoutGrids ?? []
-  if (modeledGrids.length > 0) return modeledGrids
-  const source = (node as Partial<SceneNode>).source
-  const grids = source ? readEffectiveFigmaRawField(node, 'layoutGrids') : undefined
-  if (!Array.isArray(grids)) return []
-  return grids.filter((grid): grid is RawLayoutGrid => grid !== null && typeof grid === 'object')
-}
-
-function rawGridPattern(grid: RawLayoutGrid): GridGeometry['pattern'] {
-  if (grid.pattern === 'GRID') return 'GRID'
-  if (grid.pattern === 'ROWS') return 'ROWS'
-  if (grid.pattern === 'COLUMNS') return 'COLUMNS'
-  if (grid.axis === 'Y') return 'ROWS'
-  return 'COLUMNS'
-}
-
-function rawGridAlignment(grid: RawLayoutGrid): GridGeometry['alignment'] {
-  const value = grid.alignment ?? grid.type
-  if (value === 'CENTER' || value === 'MAX' || value === 'STRETCH') return value
-  return 'MIN'
-}
-
-function gridGeometry(grid: RawLayoutGrid): GridGeometry | null {
-  if (grid.visible === false) return null
-  // An Auto count stays as it is: the sections drawn are as many as fit.
-  const count = layoutGridCount(grid)
-  const sectionSize = grid.sectionSize ?? 0
-  const alignment = rawGridAlignment(grid)
-  if (count <= 0) return null
-  if (rawGridPattern(grid) === 'GRID' && sectionSize <= 0) return null
-  if (alignment !== 'STRETCH' && sectionSize <= 0) return null
-  return {
-    pattern: rawGridPattern(grid),
-    alignment,
-    count,
-    offset: grid.offset ?? 0,
-    sectionSize,
-    gutterSize: grid.gutterSize ?? 0,
-    color: grid.color ?? { ...SELECTION_COLOR, a: 0.1 }
-  }
-}
+/** A layout grid as the document model has it, or as a file that was never converted wrote it. */
+type AnyGrid = Parameters<typeof layoutGuideSections>[1] & { color?: Color }
 
 /** A layout grid's color and the rectangles it covers, in the frame's own coordinates. */
 export interface LayoutGridPaint {
@@ -82,42 +20,58 @@ export interface LayoutGridPaint {
   rects: [x: number, y: number, width: number, height: number][]
 }
 
-/** Whether a layer has layout grids to show. */
-export function hasLayoutGrids(node: SceneNode): boolean {
-  return rawLayoutGrids(node).some((grid) => gridGeometry(grid) !== null)
+const isGrid = (value: unknown): value is AnyGrid => typeof value === 'object' && value !== null
+
+function layoutGridsOf(node: SceneNode): AnyGrid[] {
+  if (node.layoutGrids.length > 0) return node.layoutGrids
+  const saved: unknown = readEffectiveFigmaRawField(node, 'layoutGrids')
+  return Array.isArray(saved) ? saved.filter(isGrid) : []
+}
+
+/** The lines of a square grid, a pixel wide, first down the frame and then across it. */
+function squareGrid({ width, height }: SceneNode, offset: number, size: number) {
+  const every = (length: number) => {
+    const at: number[] = []
+    for (let line = offset; line < length; line += size) at.push(line)
+    return at
+  }
+  return [
+    ...every(width).map((x): LayoutGridPaint['rects'][number] => [x, 0, 1, height]),
+    ...every(height).map((y): LayoutGridPaint['rects'][number] => [0, y, width, 1])
+  ]
+}
+
+/** What a grid covers, or null for one that is hidden or has nothing to repeat. */
+function gridPaint(node: SceneNode, grid: AnyGrid): LayoutGridPaint | null {
+  // An Auto count counts as one here: the sections drawn are as many as fit.
+  if (grid.visible === false || layoutGridCount(grid) <= 0) return null
+  const { color = DEFAULT_COLOR, offset = 0, sectionSize = 0 } = grid
+  const square = grid.pattern === 'GRID'
+  const stretches = !square && (grid.alignment ?? grid.type) === 'STRETCH'
+  if (sectionSize <= 0 && !stretches) return null
+  if (square) return { color, rects: squareGrid(node, offset, sectionSize) }
+
+  const rows = grid.pattern === 'ROWS' || (grid.pattern !== 'COLUMNS' && grid.axis === 'Y')
+  const bands = layoutGuideSections(node, { ...grid, axis: rows ? 'Y' : 'X' })
+  const rects = bands.map(({ start, end }): LayoutGridPaint['rects'][number] =>
+    rows ? [0, start, node.width, end - start] : [start, 0, end - start, node.height]
+  )
+  return { color, rects }
 }
 
 /** What a frame's visible layout grids cover: column and row bands, or a square grid's lines. */
 export function layoutGridPaints(node: SceneNode): LayoutGridPaint[] {
-  const paints: LayoutGridPaint[] = []
-  for (const rawGrid of rawLayoutGrids(node)) {
-    const grid = gridGeometry(rawGrid)
-    if (!grid) continue
-    const rects: LayoutGridPaint['rects'] = []
-    if (grid.pattern === 'GRID') {
-      for (let x = grid.offset; x < node.width; x += grid.sectionSize)
-        rects.push([x, 0, 1, node.height])
-      for (let y = grid.offset; y < node.height; y += grid.sectionSize)
-        rects.push([0, y, node.width, 1])
-    } else {
-      for (const section of layoutGuideSections(node, grid)) {
-        const size = section.end - section.start
-        rects.push(
-          grid.pattern === 'ROWS'
-            ? [0, section.start, node.width, size]
-            : [section.start, 0, size, node.height]
-        )
-      }
-    }
-    paints.push({ color: grid.color, rects })
-  }
-  return paints
+  return layoutGridsOf(node).flatMap((grid) => gridPaint(node, grid) ?? [])
+}
+
+/** Whether a layer has layout grids to show. */
+export function hasLayoutGrids(node: SceneNode): boolean {
+  return layoutGridPaints(node).length > 0
 }
 
 export function drawLayoutGrids(r: SkiaRenderer, canvas: Canvas, node: SceneNode): void {
   for (const { color, rects } of layoutGridPaints(node)) {
-    r.auxFill.setColor(r.ck.Color4f(color.r, color.g, color.b, color.a))
-    for (const [x, y, width, height] of rects)
-      canvas.drawRect(r.ck.LTRBRect(x, y, x + width, y + height), r.auxFill)
+    const paint = r.brushes.shadeWith({ color })
+    for (const [x, y, width, height] of rects) canvas.drawRect4f(x, y, x + width, y + height, paint)
   }
 }
