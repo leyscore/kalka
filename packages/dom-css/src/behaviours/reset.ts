@@ -1,11 +1,12 @@
+/** What the browser gives a control that no design asked for, whatever the element. */
+const NO_BOX = { border: 'none', padding: '0', margin: '0' }
+
 /**
- * Element styles a native `<button>` adds, cleared so the design's own styles show. Preview
- * and generated components render control roots and triggers as buttons for their semantics.
+ * Undoes a `<button>`'s own look. Control roots and triggers are buttons for what a button means
+ * to the keyboard and to screen readers, and look the way they were designed.
  */
 export const BUTTON_RESET: Record<string, string> = {
-  border: 'none',
-  padding: '0',
-  margin: '0',
+  ...NO_BOX,
   background: 'none',
   font: 'inherit',
   color: 'inherit',
@@ -13,24 +14,15 @@ export const BUTTON_RESET: Record<string, string> = {
   cursor: 'pointer'
 }
 
-/**
- * Element styles the heading around an accordion trigger adds, cleared so the trigger lays
- * out as designed while the heading keeps its level.
- */
-export const HEADING_RESET: Record<string, string> = {
-  margin: '0',
-  font: 'inherit'
-}
+/** Undoes the look of the heading an accordion trigger sits in, which is there for its level. */
+export const HEADING_RESET: Record<string, string> = { margin: '0', font: 'inherit' }
 
-/**
- * Element styles an input or textarea adds, cleared so the field's text layer it replaces
- * keeps its look. Preview and generated components both draw a field's text as one.
- */
+/** Undoes the look of an `<input>` or `<textarea>` standing in for a field's text layer. */
 export const INPUT_RESET: Record<string, string> = {
-  border: 'none',
+  border: NO_BOX.border,
   outline: 'none',
-  padding: '0',
-  margin: '0',
+  padding: NO_BOX.padding,
+  margin: NO_BOX.margin,
   background: 'transparent',
   resize: 'none',
   'box-sizing': 'border-box'

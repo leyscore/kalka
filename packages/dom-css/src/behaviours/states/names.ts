@@ -1,40 +1,38 @@
 import { claimName } from '#dom-css/names'
-import { kebabCase } from 'es-toolkit/string'
+import { kebabCase, trim } from 'es-toolkit/string'
 
 import type { StateElement, StateStyles } from './types'
 
-const NOT_NAME_PART = /[^a-z0-9-]/g
-
-/** A CSS identifier made from a layer or set name, `fallback` when nothing of it is usable. */
+/** `text` as a CSS identifier. `fallback` stands in, or in front, when it cannot open one. */
 export function cssName(text: string, fallback: string): string {
-  // Letters no identifier keeps, such as Cyrillic, leave only their dashes behind.
-  const name = kebabCase(text).replace(NOT_NAME_PART, '').replace(/-+/g, '-').replace(/^-|-$/g, '')
-  return /^[a-z]/.test(name) ? name : `${fallback}${name ? `-${name}` : ''}`
+  // Only basic Latin is kept: a Cyrillic name comes out as nothing but the dashes between words.
+  const latin = kebabCase(text).replaceAll(/[^a-z0-9-]/g, '')
+  const name = trim(latin.replaceAll(/-{2,}/g, '-'), '-')
+  if (/^[a-z]/.test(name)) return name
+  return name ? `${fallback}-${name}` : fallback
+}
+
+/** The attribute a generated component keeps a prop in when Reka and Radix have none for it. */
+export function propAttribute(name: string): string {
+  return `data-${cssName(name, 'prop')}`
 }
 
 /**
- * A readable class per layer: the set's name for the root, `<root>__<layer>` below it,
- * numbered where two layers share a name.
+ * Gives every layer a class people can read: `button` for a set called Button, `button__label` for
+ * its Label, and `button__label-2` for the next layer of that name.
  */
-export function layerClassNames(styles: StateStyles): Map<StateElement, string> {
-  const root = cssName(styles.name, 'component')
-  const names = new Map<StateElement, string>([[styles.root, root]])
-  const taken = new Set([root])
-  const visit = (element: StateElement) => {
-    for (const child of element.children) {
-      if (child.type !== 'element') continue
-      names.set(
-        child,
-        claimName(`${root}__${cssName(child.name, 'layer')}`, taken, { separator: '-' })
-      )
-      visit(child)
+export function layerClassNames({ name, root }: StateStyles): Map<StateElement, string> {
+  const block = cssName(name, 'component')
+  const taken = new Set([block])
+  const classes = new Map([[root, block]])
+  const nameInside = (parent: StateElement) => {
+    for (const layer of parent.children) {
+      if (layer.type === 'text') continue
+      const wanted = `${block}__${cssName(layer.name, 'layer')}`
+      classes.set(layer, claimName(wanted, taken, { separator: '-' }))
+      nameInside(layer)
     }
   }
-  visit(styles.root)
-  return names
-}
-
-/** The attribute a generated component sets for a variant property it takes as a prop. */
-export function propAttribute(name: string): string {
-  return `data-${cssName(name, 'prop')}`
+  nameInside(root)
+  return classes
 }

@@ -1,4 +1,4 @@
-import { difference } from '#dom-css/behaviours/states/model'
+import { difference } from '#dom-css/behaviours/states/rules'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
 import { claimName } from '#dom-css/names'
 import type { DesignStyleDeclaration } from '#dom-css/types'
