@@ -69,7 +69,7 @@ test('later page instances inherit edits to an already loaded component', async 
       .filter((node) => node.type === 'INSTANCE')
       .map((node) => graph.getChildren(node.id)[0].text)
   ).toEqual(['Component edit', 'Explicit'])
-  const beforeFailure = graph.nodes.size
+  const beforeFailure = graph.nodeCount
   graph.createNode('RECTANGLE', liveComponent.id, { name: 'Added child' })
   const retry = createFigDocumentSession(
     bytes.buffer as ArrayBuffer,
@@ -77,7 +77,7 @@ test('later page instances inherit edits to an already loaded component', async 
     { graph, checkpoint: checkpointBeforeSecondPage }
   )
   retry.loadPage(session.pages[1].id)
-  expect(graph.nodes.size).toBeGreaterThan(beforeFailure)
+  expect(graph.nodeCount).toBeGreaterThan(beforeFailure)
   const added = graph.getChildren(liveComponent.id).find((node) => node.name === 'Added child')
   expect(added).toBeDefined()
   const retryPage = retry.graphPageId(session.pages[1].id)

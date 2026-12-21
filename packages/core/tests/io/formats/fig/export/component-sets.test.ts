@@ -187,7 +187,7 @@ describe('saving variants edited in a set read from a .fig', () => {
         { property: 'Invalid', values: ['Off', 'On'] }
       ])
       const reopened = await open(saved)
-      const values = [...reopened.nodes.values()]
+      const values = [...reopened.getAllNodes()]
         .filter((node) => node.type === 'COMPONENT')
         .map((node) => node.componentPropertyValues)
       expect(values).toEqual(variants.map((variant) => variant.name))

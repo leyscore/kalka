@@ -4,7 +4,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 function topLayerOf(graph: SceneGraph, id: string): string | null {
   let node = graph.getNode(id)
   // At most as many steps as there are layers, so a parent cycle in bad data cannot hang it.
-  for (let steps = 0; node?.parentId && steps < graph.nodes.size; steps++) {
+  for (let steps = 0; node?.parentId && steps < graph.nodeCount; steps++) {
     const parent = graph.getNode(node.parentId)
     if (parent?.type === 'CANVAS') return node.id
     node = parent

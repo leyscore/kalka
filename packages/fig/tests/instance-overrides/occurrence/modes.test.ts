@@ -153,7 +153,7 @@ function nestedNode(changes: NodeChange[], outer = OUTER, depth = 1) {
   for (let level = 0; level < depth; level++) {
     id = id ? graph.getChildren(id)[0]?.id : undefined
   }
-  const nested = id ? graph.nodes.get(id) : undefined
+  const nested = id ? graph.getNode(id) : undefined
   if (!nested) {
     throw new Error('Missing nested instance')
   }

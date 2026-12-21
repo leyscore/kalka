@@ -1,8 +1,8 @@
-import { inflateSync } from 'fflate'
 import { decompress as zstdDecompress } from 'fzstd'
 
 import { decodeBinarySchema, compileSchema, ByteBuffer, type HeaderFields } from '../schema-runtime'
 import type { FigmaMessage, NodeChange } from './codec'
+import { inflateFigData } from './inflate'
 import { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
 import { isZstdCompressed } from './protocol'
 
@@ -76,7 +76,7 @@ export function parseFigKiwiContainer(data: Uint8Array): FigKiwiPayload | null {
     dataRaw = zstdDecompress(compressed)
   } else {
     try {
-      dataRaw = inflateSync(compressed)
+      dataRaw = inflateFigData(compressed)
     } catch {
       throw new Error('Failed to decompress fig-kiwi data chunk')
     }
@@ -102,7 +102,7 @@ export function decodeFigKiwiCanvas(
   const payload = parseFigKiwiContainer(data)
   if (!payload) throw new Error('Invalid fig-kiwi container')
 
-  const schemaBytes = inflateSync(payload.schemaDeflated)
+  const schemaBytes = inflateFigData(payload.schemaDeflated)
   const schema = decodeBinarySchema(new ByteBuffer(schemaBytes))
   if (onPages) {
     try {

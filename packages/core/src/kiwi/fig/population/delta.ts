@@ -18,7 +18,7 @@ export interface FigMutationJournal {
 }
 
 export function installFigMutationJournal(graph: SceneGraph): FigMutationJournal {
-  const existingAtStart = new Set(graph.nodes.keys())
+  const existingAtStart = new Set(graph.nodeIds())
   const before = new Map<string, Partial<SceneNode>>()
   const created = new Set<string>()
   const deleted = new Set<string>()

@@ -32,7 +32,7 @@ export function materializeComponentClosure(
   options: InterpretInstanceOptions = {}
 ): MaterializedComponentClosure {
   const interpreter = createOccurrenceInterpreter(changes)
-  const existingNodeIds = new Set(graph.nodes.keys())
+  const existingNodeIds = new Set(graph.nodeIds())
   const resolveReference = createResourceResolver(changes)
   const externalPreferredKeys = new Set<string>()
   const propertyDependencies = new Set<string>()
@@ -69,7 +69,7 @@ export function materializeComponentClosure(
   // A property default can point back to its own definition without forming a cyclic
   // occurrence tree. Drain these edges after effective expansion, not on its call stack.
   for (const dependency of propertyDependencies) ensure(dependency)
-  const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = [...graph.getAllNodes()].filter((node) => !existingNodeIds.has(node.id))
   linkComponentPropertyValues(graph, ids, materialized)
   return Object.assign(components, { externalPreferredKeys })
 }

@@ -160,7 +160,7 @@ async function writeFigmaClipboardHTML(
     layerSourceGuids(graph)
   )
   assignSharedStyleGuids(
-    [...graph.nodes.values()].filter((node) => node.sharedStyleType !== null),
+    [...graph.getAllNodes()].filter((node) => node.sharedStyleType !== null),
     localIdCounter,
     nodeIdToGuid,
     assignedGuidValues

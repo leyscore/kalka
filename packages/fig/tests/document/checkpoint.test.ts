@@ -39,7 +39,7 @@ test('compact checkpoint reconnects source paths without overwriting live edits'
 for (const corruption of ['missing', 'duplicate', 'path', 'component', 'root'] as const) {
   test(`reports ${corruption} checkpoint handling before graph mutation`, () => {
     const { graph, occurrence, checkpoint } = setup()
-    const before = corruption === 'missing' ? null : structuredClone([...graph.nodes])
+    const before = corruption === 'missing' ? null : structuredClone([...graph.nodeEntries()])
     if (corruption === 'missing') {
       graph.deleteNode(checkpoint.nodes.at(-1)?.nodeId ?? '')
       checkpoint.nodes.pop()
@@ -51,6 +51,6 @@ for (const corruption of ['missing', 'duplicate', 'path', 'component', 'root'] a
     if (corruption === 'missing')
       expect(() => restoreComponentCheckpoint(graph, occurrence, checkpoint)).not.toThrow()
     else expect(() => restoreComponentCheckpoint(graph, occurrence, checkpoint)).toThrow()
-    if (before) expect([...graph.nodes]).toEqual(before)
+    if (before) expect([...graph.nodeEntries()]).toEqual(before)
   })
 }

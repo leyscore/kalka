@@ -10,7 +10,7 @@ export function loadPageTransaction(
   action: () => void
 ): void {
   const { graph } = state
-  const existingIds = new Set(graph.nodes.keys())
+  const existingIds = new Set(graph.nodeIds())
   const snapshots = new Map<SceneNode, SceneNode>()
   const candidateIds = new Set([graph.rootId, ...graph.getPages(true).map((page) => page.id)])
   for (const source of [...closure.contentIds, ...closure.ancestorIds]) {
@@ -30,10 +30,10 @@ export function loadPageTransaction(
     try {
       action()
     } catch (error) {
-      for (const [id, node] of graph.nodes) {
+      for (const [id, node] of graph.nodeEntries()) {
         if (existingIds.has(id)) continue
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
-        graph.nodes.delete(id)
+        graph.deleteNodeRaw(id)
       }
       for (const [node, snapshot] of snapshots) {
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(node.id)

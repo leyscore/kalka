@@ -33,10 +33,10 @@ const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
  */
 function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGraph {
   const graph = cloneSceneGraphForFigExport(source)
-  for (const id of baseline.created) graph.nodes.delete(id)
-  for (const [id, node] of baseline.before) graph.nodes.set(id, structuredClone(node))
+  for (const id of baseline.created) graph.deleteNodeRaw(id)
+  for (const node of baseline.before.values()) graph.setNodeRaw(structuredClone(node))
   graph.instanceIndex = new Map()
-  for (const node of graph.nodes.values()) {
+  for (const node of graph.getAllNodes()) {
     if (node.type !== 'INSTANCE' || !node.componentId) continue
     const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
     instances.add(node.id)
@@ -76,7 +76,7 @@ async function baselineRecords(
   const ids = new Set(
     [...guids].flatMap((guid) => {
       const id = recordOwners.get(guid)
-      return id && graph.nodes.has(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
+      return id && graph.hasNode(id) && !baseline.loadedAfterEdits.has(id) ? [id] : []
     })
   )
   const records = write(graph, setup, ids)

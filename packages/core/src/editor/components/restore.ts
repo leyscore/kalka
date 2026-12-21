@@ -12,7 +12,7 @@ export function hasMissingMainComponent(graph: SceneGraph, node: SceneNode | und
 /** The component a nested instance shows, following the instances it copies. */
 function realMainComponent(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   let current: SceneNode | undefined = node
-  for (let steps = 0; current?.type === 'INSTANCE' && steps < graph.nodes.size; steps++) {
+  for (let steps = 0; current?.type === 'INSTANCE' && steps < graph.nodeCount; steps++) {
     current = current.componentId ? graph.getNode(current.componentId) : undefined
   }
   return current?.type === 'COMPONENT' ? current : undefined

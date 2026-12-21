@@ -19,7 +19,7 @@ async function reopenedInstance() {
   })
   graph.createInstance(component.id, page, { x: 200 })
   const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
-  const instance = [...reopened.nodes.values()].find((node) => node.type === 'INSTANCE')
+  const instance = [...reopened.getAllNodes()].find((node) => node.type === 'INSTANCE')
   const [layer] = reopened.getChildren(instance?.id ?? '')
   const source = reopened.getNode(layer?.componentId ?? '')
   if (!layer || !source) throw new Error('Missing instance layer or its component layer')

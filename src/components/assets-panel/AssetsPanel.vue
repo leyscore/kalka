@@ -103,7 +103,7 @@ function componentSetVariantInfo(componentSetId: string) {
 
 const graphNodes = computed(() => ({
   sceneVersion: editor.state.sceneVersion,
-  nodes: [...editor.graph.nodes.values()]
+  nodes: [...editor.graph.getAllNodes()]
 }))
 
 const assetNodes = computed(() =>

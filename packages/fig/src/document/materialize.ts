@@ -311,7 +311,7 @@ function createAssemblyState(
 function inferNextImportedId(graph: SceneGraph): number {
   let next = 3
   const ids = [
-    ...graph.nodes.keys(),
+    ...graph.nodeIds(),
     ...graph.variables.keys(),
     ...graph.variableCollections.keys(),
     ...[...graph.variableCollections.values()].flatMap((collection) =>
@@ -463,7 +463,7 @@ function materializeReaderInto(
   edited: boolean
 ): AssemblyState {
   const { graph, sources, components, savedSizeNodes, componentIds } = state
-  const existingNodeIds = new Set(graph.nodes.keys())
+  const existingNodeIds = new Set(graph.nodeIds())
   const layoutScales = new Map<string, number>()
   /** The sizes Figma derived for this pass's instance layers, as materialized. */
   const derivedSizes = new Map<string, { width: number; height: number }>()
@@ -579,7 +579,7 @@ function materializeReaderInto(
   // Layers name their styles by the styles' own IDs, which the records' GUIDs are, so they are
   // not renamed to the layers this page added.
   // These passes apply to the nodes this page added, not to the whole graph.
-  const materialized = [...graph.nodes.values()].filter((node) => !existingNodeIds.has(node.id))
+  const materialized = [...graph.getAllNodes()].filter((node) => !existingNodeIds.has(node.id))
   state.definitionTypes ??= seedDefinitionTypes(graph)
   linkComponentPropertyValues(graph, sources, materialized, state.definitionTypes)
   graph.preserveSourceMetadataDuring(() => {

@@ -6,7 +6,7 @@ import { normalizeVectorNetwork } from './vector-network'
 export type NodePreviewObserver = (node: SceneNode, changes: Partial<SceneNode>) => void
 
 type PreviewGraph = {
-  nodes: Map<string, SceneNode>
+  getNode: (id: string) => SceneNode | undefined
   positionPreviewVersion: number
   clearAbsPosCache: () => void
   readonly isApplyingLayout: boolean
@@ -56,7 +56,7 @@ export function updateNodePreview(
   changes: Partial<SceneNode>,
   beforeUpdate?: NodePreviewObserver
 ): Partial<SceneNode> | null {
-  const node = graph.nodes.get(id)
+  const node = graph.getNode(id)
   if (!node) return null
   changes = Object.fromEntries(
     (Object.entries(changes) as Array<[string, unknown]>).filter(([, value]) => value !== undefined)

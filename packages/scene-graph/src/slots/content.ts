@@ -16,7 +16,7 @@ export type SlotScope =
   | { kind: 'locked'; instance: SceneNode }
 
 function parentOf(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return node.parentId ? graph.nodes.get(node.parentId) : undefined
+  return node.parentId ? graph.getNode(node.parentId) : undefined
 }
 
 function nearestInstance(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
@@ -26,7 +26,7 @@ function nearestInstance(graph: SceneGraph, node: SceneNode): SceneNode | undefi
 }
 
 export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
-  let current = graph.nodes.get(parentId)
+  let current = graph.getNode(parentId)
   while (current) {
     const propertyId = slotPropertyId(current)
     if (propertyId) {
@@ -44,7 +44,7 @@ function descendants(graph: SceneGraph, node: SceneNode, enterInstances: boolean
   const result: SceneNode[] = []
   const visit = (parent: SceneNode): void => {
     for (const childId of parent.childIds) {
-      const child = graph.nodes.get(childId)
+      const child = graph.getNode(childId)
       if (!child) continue
       result.push(child)
       if (enterInstances || child.type !== 'INSTANCE') visit(child)
@@ -111,7 +111,7 @@ export function resetSlotContent(
   Reflect.deleteProperty(assignments, propertyId)
   graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
   const source = componentSource(instance, frame)
-  if (source && graph.nodes.has(source)) cloneChildrenWithMapping(graph, source, frame.id)
+  if (source && graph.hasNode(source)) cloneChildrenWithMapping(graph, source, frame.id)
 }
 
 /** Remove everything from the slot; the instance keeps owning it, now empty. */

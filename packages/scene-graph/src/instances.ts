@@ -48,7 +48,7 @@ export function createInstance(
   parentId: string,
   overrides: Partial<SceneNode> = {}
 ): SceneNode | null {
-  const component = graph.nodes.get(componentId)
+  const component = graph.getNode(componentId)
   if (component?.type !== 'COMPONENT' || !canCreateInstance(graph, componentId, parentId))
     return null
 
@@ -71,8 +71,8 @@ export function populateInstanceChildren(
   componentId: string,
   mode: NodeCloneMode = 'deep'
 ): void {
-  const instance = graph.nodes.get(instanceId)
-  const component = graph.nodes.get(componentId)
+  const instance = graph.getNode(instanceId)
+  const component = graph.getNode(componentId)
   if (!instance || !component || instance.type !== 'INSTANCE') return
   cloneChildrenWithMapping(graph, componentId, instanceId, mode)
 }
@@ -119,12 +119,12 @@ export function swapInstanceComponent(
   componentId: string,
   { keepName = false }: SwapInstanceOptions = {}
 ): void {
-  const instance = graph.nodes.get(instanceId)
-  const component = graph.nodes.get(componentId)
+  const instance = graph.getNode(instanceId)
+  const component = graph.getNode(componentId)
   if (!instance || component?.type !== 'COMPONENT' || instance.type !== 'INSTANCE') return
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
-  const previousComponent = instance.componentId ? graph.nodes.get(instance.componentId) : undefined
+  const previousComponent = instance.componentId ? graph.getNode(instance.componentId) : undefined
   recordNestedSwap(graph, instance, componentId)
   const updates: Partial<SceneNode> = { componentId }
   const source = sourceInTargetCoordinates(component, instance.componentScale)
@@ -162,7 +162,7 @@ export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<
 
 /** Syncs one instance from its component, as `syncInstances` does for every instance. */
 export function syncInstance(graph: SceneGraph, instanceId: string): void {
-  const instance = graph.nodes.get(instanceId)
+  const instance = graph.getNode(instanceId)
   if (instance?.type !== 'INSTANCE' || !instance.componentId) return
   syncInstancesOf(graph, instance.componentId, [instance])
 }
@@ -172,7 +172,7 @@ function syncInstancesOf(
   componentId: string,
   instances: Iterable<SceneNode>
 ): void {
-  const component = graph.nodes.get(componentId)
+  const component = graph.getNode(componentId)
   if (component?.type !== 'COMPONENT') return
   let syncing = syncingComponentsByGraph.get(graph)
   if (!syncing) {
@@ -209,7 +209,7 @@ function syncInstancesOf(
 }
 
 export function detachInstance(graph: SceneGraph, instanceId: string): void {
-  const node = graph.nodes.get(instanceId)
+  const node = graph.getNode(instanceId)
   if (node?.type !== 'INSTANCE') return
   if (node.componentId) {
     graph.instanceIndex.get(node.componentId)?.delete(instanceId)
@@ -220,9 +220,9 @@ export function detachInstance(graph: SceneGraph, instanceId: string): void {
 }
 
 export function getMainComponent(graph: SceneGraph, instanceId: string): SceneNode | undefined {
-  const node = graph.nodes.get(instanceId)
+  const node = graph.getNode(instanceId)
   if (!node?.componentId) return undefined
-  return graph.nodes.get(node.componentId)
+  return graph.getNode(node.componentId)
 }
 
 export function getInstances(graph: SceneGraph, componentId: string): SceneNode[] {
@@ -230,7 +230,7 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
   if (!ids) return []
   const instances: SceneNode[] = []
   for (const id of ids) {
-    const node = graph.nodes.get(id)
+    const node = graph.getNode(id)
     if (node) instances.push(node)
   }
   return instances
@@ -238,10 +238,10 @@ export function getInstances(graph: SceneGraph, componentId: string): SceneNode[
 
 /** Nearest INSTANCE at or above `nodeId` — self, parent, grandparent, etc. */
 export function findInstanceAncestor(graph: SceneGraph, nodeId: string): SceneNode | undefined {
-  let current = graph.nodes.get(nodeId)
+  let current = graph.getNode(nodeId)
   while (current) {
     if (current.type === 'INSTANCE') return current
-    current = current.parentId ? graph.nodes.get(current.parentId) : undefined
+    current = current.parentId ? graph.getNode(current.parentId) : undefined
   }
   return undefined
 }

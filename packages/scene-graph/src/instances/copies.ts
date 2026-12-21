@@ -45,7 +45,7 @@ function syncsInside(graph: SceneGraph, node: SceneNode, context: InstanceSyncCo
   if (hasNodeInstanceOverride(context.overrides, context.instanceId, node.id, 'componentId')) {
     return false
   }
-  const layer = node.componentId ? graph.nodes.get(node.componentId) : undefined
+  const layer = node.componentId ? graph.getNode(node.componentId) : undefined
   return !layer || !ownsSlotContent(graph, node, slotPropertyId(layer))
 }
 
@@ -54,14 +54,14 @@ function copiesOf(graph: SceneGraph, context: InstanceSyncContext): Map<string, 
   const copies = new Map<string, SceneNode[]>()
   const visit = (parent: SceneNode) => {
     for (const id of parent.childIds) {
-      const child = graph.nodes.get(id)
+      const child = graph.getNode(id)
       if (!child) continue
       const layerId = copiedLayerId(child, context)
       if (layerId) copies.set(layerId, [...(copies.get(layerId) ?? []), child])
       if (syncsInside(graph, child, context)) visit(child)
     }
   }
-  const instance = graph.nodes.get(context.instanceId)
+  const instance = graph.getNode(context.instanceId)
   if (instance) visit(instance)
   context.copies = copies
   return copies
@@ -79,7 +79,7 @@ export function unplacedCopy(
     ?.find(
       (copy) =>
         !context.matched.has(copy.id) &&
-        graph.nodes.has(copy.id) &&
+        graph.hasNode(copy.id) &&
         copy.id !== instParentId &&
         !graph.isDescendant(instParentId, copy.id)
     )
@@ -93,7 +93,7 @@ export function hasUnplacedCopiesBelow(
 ): boolean {
   const copies = copiesOf(graph, context)
   if (copies.size === 0) return false
-  const layer = graph.nodes.get(layerId)
+  const layer = graph.getNode(layerId)
   return (layer?.childIds ?? []).some(
     (id) =>
       copies.get(id)?.some((copy) => !context.matched.has(copy.id)) ||
@@ -188,13 +188,13 @@ export function restoreRemovedCopy(
   removed.delete(layerId)
   if (removed.size === 0) store.byInstance.delete(context.instanceId)
   const root = entry.nodes.at(0)
-  if (!root || entry.nodes.some((node) => graph.nodes.has(node.id))) return undefined
+  if (!root || entry.nodes.some((node) => graph.hasNode(node.id))) return undefined
   for (const node of entry.nodes) {
     const { id, type, parentId, childIds: _childIds, ...props } = structuredClone(node)
     graph.createNodeWithId(id, type, id === root.id ? instParentId : parentId, props)
   }
   for (const [id, fields] of entry.overrides) context.overrides.descendants.set(id, new Map(fields))
-  return graph.nodes.get(root.id)
+  return graph.getNode(root.id)
 }
 
 /**
@@ -208,14 +208,14 @@ export function removeLeftoverCopies(
 ): void {
   const store = removedCopyStore(graph)
   for (const id of context.leftovers) {
-    const node = graph.nodes.get(id)
+    const node = graph.getNode(id)
     const layerId = node ? copiedLayerId(node, context) : undefined
     if (!node || !layerId || context.matched.has(id)) continue
     const nodes: SceneNode[] = []
     const collect = (current: SceneNode) => {
       nodes.push(structuredClone(current))
       for (const childId of current.childIds) {
-        const child = graph.nodes.get(childId)
+        const child = graph.getNode(childId)
         if (child) collect(child)
       }
     }

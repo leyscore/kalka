@@ -182,6 +182,7 @@
     "kalka/no-inline-prompt-constants": "error",
     "kalka/no-app-vue-core-barrel-imports": "error",
     "kalka/no-direct-graph-emitter-subscriptions": "error",
+    "kalka/no-direct-graph-nodes": "error",
     "kalka/no-on-unmounted-in-composition-roots": "error",
     "kalka/no-composable-state-wrappers": "error",
     "kalka/prefer-vueuse-intervals": "error",
@@ -507,6 +508,22 @@
       "files": ["packages/scene-graph/src/index.ts"],
       "rules": {
         "kalka/no-direct-graph-emitter-subscriptions": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/core/**",
+        "packages/design-jsx/**",
+        "packages/dom-css/**",
+        "packages/fig/**",
+        "packages/kiwi/**",
+        "packages/pen/**",
+        "src/**",
+        "tests/**",
+        "tools/**"
+      ],
+      "rules": {
+        "kalka/no-direct-graph-nodes": "off"
       }
     },
     {

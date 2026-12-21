@@ -51,6 +51,7 @@
   "runNow": "Ejecutar en este marco",
   "runningTitle": "Automatizaciones en «{name}»",
   "runningMessage": "El agente está creando los borradores junto al marco.",
+  "needsAgent": "Conecta un proveedor de IA y luego elige Ejecutar en este marco en Automatizaciones.",
   "sizeSquare": "Post cuadrado",
   "sizePortrait": "Post vertical",
   "sizeStory": "Historia",

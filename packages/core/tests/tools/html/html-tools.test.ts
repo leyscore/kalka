@@ -40,7 +40,7 @@ describe('HTML tools', () => {
     expect(section.parentId).toBe(frame.id)
     expect(section.layoutMode).toBe('HORIZONTAL')
     expect(section.itemSpacing).toBe(16)
-    const texts = [...graph.nodes.values()]
+    const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)
     expect(texts).toContain('Ship faster')
@@ -221,7 +221,7 @@ describe('HTML tools', () => {
     const card = expectDefined(graph.getNode(result.layers[0].id), 'card')
     expect(card.paddingTop).toBe(16)
     const heading = expectDefined(
-      [...graph.nodes.values()].find((node) => node.type === 'TEXT' && node.text === 'Later'),
+      [...graph.getAllNodes()].find((node) => node.type === 'TEXT' && node.text === 'Later'),
       'heading'
     )
     expect(heading.fontSize).toBe(40)
@@ -234,7 +234,7 @@ describe('HTML tools', () => {
       html: '&lt;div style="padding: 8px"&gt;&lt;p&gt;Fish &amp;amp; chips&lt;/p&gt;&lt;/div&gt;'
     })) as { layers: { id: string }[]; note?: string }
     expect(result.note).toBeDefined()
-    const texts = [...graph.nodes.values()].filter((node) => node.type === 'TEXT')
+    const texts = [...graph.getAllNodes()].filter((node) => node.type === 'TEXT')
     expect(texts.map((node) => node.text)).toEqual(['Fish & chips'])
   })
 
@@ -265,7 +265,7 @@ describe('HTML tools', () => {
     const row = expectDefined(graph.getNode(edited.layers[0].id), 'row')
     expect(row.layoutMode).toBe('HORIZONTAL')
     expect(graph.getNode(id)).toBeUndefined()
-    const texts = [...graph.nodes.values()]
+    const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)
     expect(texts).toEqual(['Order today', 'Learn more', 'Learn more'])

@@ -30,7 +30,7 @@ test('copied instances carry no component identity, and a rename sits where Figm
   const graph = await parseFigFile(readFixtureArrayBuffer('gold-preview.fig'), {
     populate: 'first-page'
   })
-  const list = expectDefined([...graph.nodes.values()].find((node) => node.name === 'Checked List'))
+  const list = expectDefined([...graph.getAllNodes()].find((node) => node.name === 'Checked List'))
   const [first] = graph.getChildren(list.id)
   createEditor({ graph }).updateNodeWithUndo(first.id, { name: 'Lists renamed' }, 'Rename')
 
