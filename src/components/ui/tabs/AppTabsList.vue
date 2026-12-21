@@ -1,42 +1,50 @@
 <script setup lang="ts">
 import { injectTabsRootContext, TabsList } from 'reka-ui'
-import { computed, normalizeClass, useTemplateRef, type HTMLAttributes } from 'vue'
+import { computed, useTemplateRef, type HTMLAttributes } from 'vue'
 
 import { useGlide } from '@/components/ui/motion/useGlide'
+import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
 import { tabs } from '@/theme/tabs/tabs'
 
 const {
-  label,
   class: className,
+  label,
   ui
-} = defineProps<{ label: string; class?: HTMLAttributes['class']; ui?: { list?: string } }>()
-const styles = tabs()
+} = defineProps<{
+  /** Names the row of tabs for assistive technology. */
+  label: string
+  class?: HTMLAttributes['class']
+  ui?: { list?: string }
+}>()
+const classes = useSlotClasses(
+  tabs,
+  () => ui,
+  () => ({ slot: 'list', class: className })
+)
 
-// The active tab's pill slides to the chosen tab; a soft one follows the pointer. Vertical tabs
-// are a page's navigation, such as Settings, and take the roomier navigation pills.
 const list = useTemplateRef<{ $el: HTMLElement }>('list')
-const element = computed(() => list.value?.$el ?? null)
+const listElement = computed(() => list.value?.$el ?? null)
+/**
+ * Two pills glide behind the tabs: a solid one under the chosen tab and a faint one under the
+ * pointer. A vertical list is a page's navigation, such as Settings, and takes roomier pills.
+ */
 const vertical = injectTabsRootContext().orientation.value === 'vertical'
-useGlide(element, {
-  items: '[role="tab"]',
-  active: '[role="tab"][data-state="active"]',
+const tab = '[role="tab"]'
+useGlide(listElement, {
+  items: tab,
+  active: `${tab}[data-state="active"]`,
   pillClass: vertical ? glidePills.navActive : glidePills.active
 })
-useGlide(element, {
-  items: '[role="tab"]',
+useGlide(listElement, {
+  items: tab,
   hover: true,
   pillClass: vertical ? glidePills.navHover : glidePills.hover
 })
 </script>
 
 <template>
-  <TabsList
-    ref="list"
-    :aria-label="label"
-    data-slot="list"
-    :class="styles.list({ class: [ui?.list, normalizeClass(className)] })"
-  >
+  <TabsList ref="list" :aria-label="label" data-slot="list" :class="classes.list">
     <slot />
   </TabsList>
 </template>

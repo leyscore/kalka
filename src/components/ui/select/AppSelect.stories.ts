@@ -10,18 +10,18 @@ const meta = {
   render: () => ({
     components: { AppSelect, AppButton },
     setup() {
-      const russian = ref(false)
-      const value = ref('dark')
-      const options = computed(() => [
-        { value: 'dark', label: russian.value ? 'Тёмная' : 'Dark' },
-        { value: 'light', label: russian.value ? 'Светлая' : 'Light' }
+      const french = ref(false)
+      const units = computed(() => [
+        { value: 'px', label: 'Pixels' },
+        { value: 'percent', label: french.value ? 'Pourcentage' : 'Percent' },
+        { value: 'auto', label: french.value ? 'Automatique' : 'Auto' }
       ])
-      return { russian, value, options }
+      return { french, unit: ref('percent'), units }
     },
     template: `
       <div class="flex w-64 flex-col gap-4">
-        <AppSelect v-model="value" :options="options" label="Theme" />
-        <AppButton variant="outline" @click="russian = !russian">Switch language</AppButton>
+        <AppSelect v-model="unit" :options="units" label="Width unit" />
+        <AppButton variant="outline" @click="french = !french">Switch language</AppButton>
       </div>`
   })
 } satisfies Meta
@@ -29,34 +29,33 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** Option labels can change while the select is on screen, such as when the language changes. */
 export const ReactiveLabels: Story = {}
 
 /**
- * With `preview`, hovering or focusing an option in the open list shows it before it is chosen;
- * the check stays on the chosen value, and closing the list or choosing gives the preview back.
+ * With `preview`, an option hovered or focused in the open list is tried out first; the check
+ * stays on the chosen option, and closing or choosing ends the preview.
  */
 export const HoverPreview: Story = {
   render: () => ({
     components: { AppSelect },
     setup() {
-      const value = ref('normal')
-      const previewing = ref<string | null>(null)
-      const options = [
-        { value: 'normal', label: 'Normal' },
-        { value: 'multiply', label: 'Multiply' },
-        { value: 'screen', label: 'Screen' }
-      ]
+      const trying = ref<string | null>(null)
       return {
-        value,
-        previewing,
-        options,
-        preview: (next: string | null) => (previewing.value = next)
+        blend: ref('normal'),
+        trying,
+        modes: [
+          { value: 'normal', label: 'Normal' },
+          { value: 'overlay', label: 'Overlay' },
+          { value: 'difference', label: 'Difference' }
+        ],
+        preview: (value: string | null) => (trying.value = value)
       }
     },
     template: `
       <div class="flex w-64 flex-col gap-3">
-        <AppSelect v-model="value" :options="options" label="Blend mode" :preview="preview" />
-        <p class="m-0 text-xs text-muted">Chosen: {{ value }}, previewing: {{ previewing ?? 'nothing' }}</p>
+        <AppSelect v-model="blend" :options="modes" label="Blend mode" :preview="preview" />
+        <p class="m-0 text-xs text-muted">Blend: {{ blend }}, trying: {{ trying ?? 'none' }}</p>
       </div>`
   })
 }

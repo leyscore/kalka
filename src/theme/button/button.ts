@@ -1,6 +1,6 @@
 import { tv } from 'tailwind-variants'
 
-const appButton = tv({
+export const appButton = tv({
   slots: {
     base: [
       'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap select-none transition-[color,background-color,border-color,box-shadow,scale] duration-150 active:scale-[0.97] motion-reduce:active:scale-100',
@@ -114,24 +114,15 @@ const appButton = tv({
     { color: 'error', variant: 'ghost', class: { base: 'text-error hover:bg-error/10' } },
     { color: 'error', variant: 'link', class: { base: 'text-error hover:underline' } }
   ],
-  defaultVariants: { color: 'neutral', variant: 'ghost', size: 'sm', shape: 'rounded' }
+  defaultVariants: {
+    color: 'neutral',
+    variant: 'ghost',
+    size: 'sm',
+    shape: 'rounded'
+  }
 })
 
 export type AppButtonColor = 'neutral' | 'primary' | 'error'
 export type AppButtonVariant = 'solid' | 'outline' | 'soft' | 'subtle' | 'ghost' | 'link'
 export type AppButtonSize = 'xs' | 'sm' | 'md' | 'lg'
 export type AppButtonShape = 'square' | 'rounded' | 'pill'
-
-export function useAppButtonUI(options?: {
-  color?: AppButtonColor
-  variant?: AppButtonVariant
-  size?: AppButtonSize
-  shape?: AppButtonShape
-  ui?: { base?: string; icon?: string }
-}) {
-  const styles = appButton(options)
-  return {
-    base: styles.base({ class: options?.ui?.base }),
-    icon: styles.icon({ class: options?.ui?.icon })
-  }
-}

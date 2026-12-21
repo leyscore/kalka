@@ -4,49 +4,52 @@ import { tv } from 'tailwind-variants'
 import { ref } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
-import type { ComponentUI } from '@/components/ui/types'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import { drillInTransition } from '@/theme/motion/styles'
-import drillInTheme from '@/theme/panel/drill-in'
+import theme from '@/theme/panel/drill-in'
 
 /**
- * A list with a detail view that slides in over it. The back control names the view it returns
- * to, like "‹ Models". Focus moves into the detail as it opens, to the back control unless
- * `open-auto-focus` is prevented to focus a field instead, and back to what opened it.
+ * A list whose detail view slides in over it, with a back button that names the list it returns
+ * to ("‹ Models"). Opening moves focus into the detail, to the back button unless the owner
+ * prevents `openAutoFocus` to focus a field, and closing returns it to what opened the detail.
  */
-const { open, back, parent, ui } = defineProps<{
+const { back, open, parent, ui } = defineProps<{
   open: boolean
-  /** The accessible verb, "Back". */
+  /** The back button's verb for assistive technology, "Back". */
   back: string
-  /** What Back returns to, shown on the control: "Models". */
+  /** The list the button returns to, shown on it: "Models". */
   parent: string
-  ui?: ComponentUI<typeof drillInTheme>
+  ui?: ThemeUI<typeof theme>
 }>()
 const emit = defineEmits<{ back: []; openAutoFocus: [event: Event] }>()
+const classes = useSlotClasses(tv(theme), () => ui)
 
-const styles = tv(drillInTheme)()
 /**
- * The list shows under the detail while it slides, then hides once covered. It is inert from the
- * moment the detail opens, and a closing detail is inert while it slides away, so the two never
- * share the tab order.
+ * The list stays drawn under the detail while it slides in, and hides once covered. It is inert
+ * as soon as the detail opens, and the closing detail turns inert as it slides away, so the
+ * two are never in the tab order together.
  */
 const covered = ref(false)
-
-function uncover(element: Element) {
+function detailLeaving(element: Element) {
   if (element instanceof HTMLElement) element.inert = true
   covered.value = false
 }
 </script>
 
 <template>
-  <div :class="styles.root({ class: ui?.root })">
-    <Transition v-bind="drillInTransition" @after-enter="covered = true" @before-leave="uncover">
+  <div :class="classes.root">
+    <Transition
+      v-bind="drillInTransition"
+      @after-enter="covered = true"
+      @before-leave="detailLeaving"
+    >
       <FocusScope
         v-if="open"
         data-slot="detail"
-        :class="styles.detail({ class: ui?.detail })"
+        :class="classes.detail"
         @mount-auto-focus="emit('openAutoFocus', $event)"
       >
-        <div data-slot="header" :class="styles.header({ class: ui?.header })">
+        <div data-slot="header" :class="classes.header">
           <AppButton variant="ghost" size="sm" data-slot="back" @click="emit('back')">
             <template #leading><icon-hugeicons-chevron-left class="size-4" /></template>
             <span class="sr-only">{{ back }}:</span>
@@ -55,12 +58,10 @@ function uncover(element: Element) {
           <span class="flex-1" />
           <slot name="actions" />
         </div>
-        <div data-slot="body" :class="styles.body({ class: ui?.body })">
-          <slot name="detail" />
-        </div>
+        <div data-slot="body" :class="classes.body"><slot name="detail" /></div>
       </FocusScope>
     </Transition>
-    <div v-show="!covered" :inert="open" data-slot="base" :class="styles.base({ class: ui?.base })">
+    <div v-show="!covered" :inert="open" data-slot="base" :class="classes.base">
       <slot />
     </div>
   </div>

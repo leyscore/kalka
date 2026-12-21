@@ -1,60 +1,53 @@
 <script setup lang="ts">
 import { ProgressIndicator, ProgressRoot } from 'reka-ui'
+import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import {
-  progress as progressTheme,
-  progressPercent,
-  type ProgressAmount,
-  type ProgressTone,
-  type ProgressUI
-} from './progress'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme from '@/theme/feedback/progress'
+
+import { progressPercent, type ProgressAmount } from './progress'
 
 const {
-  amount,
-  label,
-  ariaLabel,
   tone = 'accent',
+  amount,
+  ariaLabel,
   class: className,
+  label,
   ui
 } = defineProps<{
-  /** Omit `value` or `max` for work that cannot be measured. */
+  /** Leave out `value` or `max` for work that cannot be measured: the bar then pulses. */
   amount: ProgressAmount
-  /** Measurement text under the bar, formatted by the producing domain. */
+  /** The measurement under the bar, formatted by whoever does the work. */
   label?: string
-  /** Names the bar for assistive technology; defaults to `label`. */
+  /** The bar's accessible name, `label` when left out. */
   ariaLabel?: string
-  tone?: ProgressTone
+  tone?: keyof (typeof theme)['variants']['tone']
   class?: string
-  ui?: ProgressUI
+  ui?: ThemeUI<typeof theme>
 }>()
-
+const progress = tv(theme)
+const classes = useSlotClasses(
+  () => progress({ tone: tone }),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
 const percent = computed(() => progressPercent(amount))
-const styles = computed(() => {
-  const theme = progressTheme({ tone })
-  return {
-    root: theme.root({ class: [className, ui?.root] }),
-    track: theme.track({ class: ui?.track }),
-    fill: theme.fill({ class: ui?.fill }),
-    label: theme.label({ class: ui?.label })
-  }
-})
+const fillWidth = computed(() =>
+  percent.value === null ? undefined : { width: `${percent.value}%` }
+)
 </script>
 
 <template>
-  <div data-slot="progress" :class="styles.root">
+  <div data-slot="progress" :class="classes.root">
     <ProgressRoot
       :model-value="percent"
       :max="100"
       :aria-label="ariaLabel ?? label"
-      :class="styles.track"
+      :class="classes.track"
     >
-      <ProgressIndicator
-        data-slot="progress-fill"
-        :class="styles.fill"
-        :style="percent === null ? undefined : { width: `${percent}%` }"
-      />
+      <ProgressIndicator data-slot="progress-fill" :class="classes.fill" :style="fillWidth" />
     </ProgressRoot>
-    <p v-if="label" data-slot="progress-label" :class="styles.label">{{ label }}</p>
+    <p v-if="label" data-slot="progress-label" :class="classes.label">{{ label }}</p>
   </div>
 </template>

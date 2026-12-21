@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { useDialogUI, type DialogUI } from '@/components/ui/dialog/ui'
+import { computed } from 'vue'
 
+import { useDialogUI, type DialogUI } from './ui'
+
+/** The dialog's scrolling middle. */
 const { ui } = defineProps<{ ui?: DialogUI }>()
-const cls = useDialogUI(ui)
+const classes = computed(() => useDialogUI(ui))
 </script>
 
 <template>
-  <div data-slot="dialog-body" :class="cls.body">
-    <slot />
-  </div>
+  <div data-slot="dialog-body" :class="classes.body"><slot /></div>
 </template>

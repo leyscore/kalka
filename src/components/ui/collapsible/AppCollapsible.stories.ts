@@ -6,57 +6,53 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 
 import AppCollapsible from './AppCollapsible.vue'
 
-const meta = {
-  title: 'Design System/Layout/Collapsible',
-  args: { label: 'Advanced settings' },
-  render: (args) => ({
+interface CollapsibleArgs {
+  label: string
+}
+
+function showcase(startOpen: boolean, body: string, actions = '') {
+  return (args: CollapsibleArgs) => ({
     components: { AppCollapsible, AppButton },
-    setup: () => ({ args, open: ref(false) }),
+    setup: () => ({ args, open: ref(startOpen) }),
     template: `
       <div class="max-w-md bg-panel p-4 text-surface">
         <AppCollapsible v-model:open="open" :label="args.label">
-          <p class="pb-3 text-xs text-muted">Content inside the animated height wrapper.</p>
+          ${actions}<p class="pb-3 text-xs text-muted">${body}</p>
         </AppCollapsible>
       </div>`
   })
-} satisfies Meta<{ label: string }>
+}
+
+const meta = {
+  title: 'Design System/Layout/Collapsible',
+  args: { label: 'Advanced settings' },
+  render: showcase(false, 'Content inside the animated height wrapper.')
+} satisfies Meta<CollapsibleArgs>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Collapsed: Story = {}
+
 export const OpenByDefault: Story = {
-  render: (args) => ({
-    components: { AppCollapsible },
-    setup: () => ({ args, open: ref(true) }),
-    template: `
-      <div class="max-w-md bg-panel p-4 text-surface">
-        <AppCollapsible v-model:open="open" :label="args.label">
-          <p class="pb-3 text-xs text-muted">Visible on first render.</p>
-        </AppCollapsible>
-      </div>`
-  })
+  render: showcase(true, 'Visible on first render.')
 }
+
 export const WithActions: Story = {
-  render: (args) => ({
-    components: { AppCollapsible, AppButton },
-    setup: () => ({ args, open: ref(false) }),
-    template: `
-      <div class="max-w-md bg-panel p-4 text-surface">
-        <AppCollapsible v-model:open="open" :label="args.label">
-          <template #actions><AppButton size="xs" variant="outline">Action</AppButton></template>
-          <p class="pb-3 text-xs text-muted">Row action stays next to the trigger.</p>
-        </AppCollapsible>
-      </div>`
-  })
+  render: showcase(
+    false,
+    'Row action stays next to the trigger.',
+    '<template #actions><AppButton size="xs" variant="outline">Action</AppButton></template>'
+  )
 }
+
 export const Toggles: Story = {
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const trigger = canvas.getByRole('button', { name: 'Advanced settings' })
-    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.click(trigger)
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(canvas.getByText('Content inside the animated height wrapper.')).toBeVisible()
+    const story = within(canvasElement)
+    const header = story.getByRole('button', { name: 'Advanced settings' })
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(header)
+    await expect(header).toHaveAttribute('aria-expanded', 'true')
+    await expect(story.getByText('Content inside the animated height wrapper.')).toBeVisible()
   }
 }

@@ -19,149 +19,127 @@ import { computed, ref } from 'vue'
 
 import { fuzzySearch, useRetainedPopup } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/select/combobox'
-import type { AppComboboxTheme } from '@/theme/select/combobox'
+import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme, { type AppComboboxTheme } from '@/theme/select/combobox'
+
+import { groupInOrder } from './options'
 
 export type AppComboboxOption = {
   value: string
   label: string
+  /** A second line under the label; the value is shown there when it differs from the label. */
   description?: string
+  /** A short note on the trailing edge, such as a size or a provider. */
   meta?: string
   group?: string
   disabled?: boolean
 }
 
-interface AppComboboxProps {
+/**
+ * A select with a search field at the top of its list, for long lists such as models. The query
+ * matches labels, values, descriptions and notes loosely, and clears when the list closes.
+ */
+defineOptions({ inheritAttrs: false })
+const {
+  align = 'start',
+  disabled = false,
+  emptyLabel = 'No results',
+  resultLimit = 100,
+  label,
+  options,
+  placeholder,
+  searchPlaceholder,
+  ui
+} = defineProps<{
   options: AppComboboxOption[]
   label?: string
   placeholder?: string
   searchPlaceholder?: string
   emptyLabel?: string
   disabled?: boolean
+  /** The most options listed at once; the query narrows the rest. */
   resultLimit?: number
-  /** How the open list lines up with the trigger; `end` for a trigger at the end of a field. */
+  /** How the list lines up with the trigger; `end` for a trigger at the end of a field. */
   align?: 'start' | 'center' | 'end'
-  ui?: ComponentUI<AppComboboxTheme>
-}
+  ui?: ThemeUI<AppComboboxTheme>
+}>()
+const value = defineModel<string>({ required: true })
 
-defineOptions({ inheritAttrs: false })
-
-const {
-  options,
-  label,
-  placeholder,
-  searchPlaceholder,
-  emptyLabel = 'No results',
-  disabled = false,
-  resultLimit = 100,
-  align = 'start',
-  ui
-} = defineProps<AppComboboxProps>()
-
-const modelValue = defineModel<string>({ required: true })
+const classes = useSlotClasses(tv(theme), () => ui)
 const open = ref(false)
-const searchTerm = ref('')
-const { portalActive } = useRetainedPopup(open, () => updateOpen(false))
-const styles = tv(theme)()
+const query = ref('')
+const { portalActive } = useRetainedPopup(open, () => setOpen(false))
 
-const selectedOption = computed(() => options.find((option) => option.value === modelValue.value))
-const filteredOptions = computed(() => {
-  const query = searchTerm.value.trim()
-  if (!query) return options.slice(0, resultLimit)
-  return fuzzySearch(options, ['label', 'value', 'description', 'meta'], query).slice(
-    0,
-    resultLimit
-  )
-})
-const groupedOptions = computed(() => {
-  const groups = new Map<string, AppComboboxOption[]>()
-  for (const option of filteredOptions.value) {
-    const group = option.group ?? ''
-    const entries = groups.get(group)
-    if (entries) entries.push(option)
-    else groups.set(group, [option])
-  }
-  return [...groups.entries()]
+const chosen = computed(() => options.find((option) => option.value === value.value))
+const groups = computed(() => {
+  const term = query.value.trim()
+  const found = term
+    ? fuzzySearch(options, ['label', 'value', 'description', 'meta'], term)
+    : options
+  return groupInOrder(found.slice(0, resultLimit))
 })
 
-function updateValue(value: AcceptableValue): void {
-  if (typeof value !== 'string') return
-  modelValue.value = value
+function setOpen(opening: boolean) {
+  open.value = opening
+  if (!opening) query.value = ''
 }
 
-function updateOpen(value: boolean): void {
-  open.value = value
-  if (!value) searchTerm.value = ''
+function choose(picked: AcceptableValue) {
+  if (typeof picked === 'string') value.value = picked
 }
 </script>
 
 <template>
   <ComboboxRoot
-    :model-value="modelValue"
+    :model-value="value"
     :open="open"
     :disabled="disabled"
-    :ignore-filter="true"
-    @update:model-value="updateValue"
-    @update:open="updateOpen"
+    ignore-filter
+    @update:model-value="choose"
+    @update:open="setOpen"
   >
     <ComboboxAnchor as-child>
-      <ComboboxTrigger
-        v-bind="$attrs"
-        :aria-label="label"
-        :class="styles.trigger({ class: ui?.trigger })"
-      >
-        <slot name="value" :option="selectedOption">
-          <span :class="styles.value({ class: ui?.value })">
-            {{ selectedOption?.label ?? (modelValue || placeholder) }}
-          </span>
+      <ComboboxTrigger v-bind="$attrs" :aria-label="label" :class="classes.trigger">
+        <slot name="value" :option="chosen">
+          <span :class="classes.value">{{ chosen?.label ?? (value || placeholder) }}</span>
         </slot>
-        <icon-hugeicons-chevron-down :class="styles.chevron({ class: ui?.chevron })" />
+        <icon-hugeicons-chevron-down :class="classes.chevron" />
       </ComboboxTrigger>
     </ComboboxAnchor>
 
     <ComboboxPortal v-if="portalActive">
-      <ComboboxContent
-        position="popper"
-        :align="align"
-        :side-offset="2"
-        :class="styles.content({ class: ui?.content })"
-      >
-        <div :class="styles.search({ class: ui?.search })">
-          <icon-hugeicons-search-01 :class="styles.searchIcon({ class: ui?.searchIcon })" />
+      <ComboboxContent position="popper" :align="align" :side-offset="2" :class="classes.content">
+        <div :class="classes.search">
+          <icon-hugeicons-search-01 :class="classes.searchIcon" />
           <ComboboxInput
-            v-model="searchTerm"
+            v-model="query"
             :aria-label="searchPlaceholder ?? label"
             :placeholder="searchPlaceholder"
             :display-value="() => ''"
-            :class="styles.input({ class: ui?.input })"
             autocomplete="off"
             autocorrect="off"
             autocapitalize="off"
             spellcheck="false"
+            :class="classes.input"
           />
         </div>
 
-        <ComboboxViewport :class="styles.viewport({ class: ui?.viewport })">
-          <ComboboxEmpty :class="styles.empty({ class: ui?.empty })">
-            <slot name="empty" :query="searchTerm">
-              {{ emptyLabel }}
-            </slot>
+        <ComboboxViewport :class="classes.viewport">
+          <ComboboxEmpty :class="classes.empty">
+            <slot name="empty" :query="query">{{ emptyLabel }}</slot>
           </ComboboxEmpty>
-          <ComboboxGroup v-for="([group, entries], index) in groupedOptions" :key="group || index">
-            <ComboboxLabel v-if="group" :class="styles.groupLabel({ class: ui?.groupLabel })">
-              <slot name="group-label" :group="group">
-                {{ group }}
-              </slot>
+          <ComboboxGroup v-for="([group, entries], index) in groups" :key="group || index">
+            <ComboboxLabel v-if="group" :class="classes.groupLabel">
+              <slot name="group-label" :group="group">{{ group }}</slot>
             </ComboboxLabel>
             <ComboboxItem
               v-for="option in entries"
               :key="option.value"
               :value="option.value"
               :disabled="option.disabled"
-              :class="styles.item({ class: ui?.item })"
+              :class="classes.item"
             >
-              <ComboboxItemIndicator :class="styles.indicator({ class: ui?.indicator })">
+              <ComboboxItemIndicator :class="classes.indicator">
                 <icon-hugeicons-check class="size-3 text-primary" />
               </ComboboxItemIndicator>
               <slot name="option" :option="option">
@@ -169,14 +147,12 @@ function updateOpen(value: boolean): void {
                   <div class="truncate text-surface">{{ option.label }}</div>
                   <div
                     v-if="option.description || option.value !== option.label"
-                    :class="styles.description({ class: ui?.description })"
+                    :class="classes.description"
                   >
                     {{ option.description ?? option.value }}
                   </div>
                 </div>
-                <span v-if="option.meta" :class="styles.meta({ class: ui?.meta })">
-                  {{ option.meta }}
-                </span>
+                <span v-if="option.meta" :class="classes.meta">{{ option.meta }}</span>
               </slot>
             </ComboboxItem>
           </ComboboxGroup>

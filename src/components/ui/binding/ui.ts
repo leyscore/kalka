@@ -2,12 +2,14 @@ import { tv } from 'tailwind-variants'
 
 import type { BindingState } from '@kalka/vue'
 
-import type { ComponentUI } from '@/components/ui/types'
-import theme from '@/theme/binding/field'
-import type { BindingFieldTheme } from '@/theme/binding/field'
+import { slotClasses, type ThemeUI } from '@/components/ui/styles'
+import theme, { type BindingFieldTheme } from '@/theme/binding/field'
 
-export type BindingFieldUI = ComponentUI<BindingFieldTheme>
+const bindingField = tv(theme)
 
+export type BindingFieldUI = ThemeUI<BindingFieldTheme>
+
+/** How a field bound to a variable looks: its binding, an open picker, a derived value. */
 export interface BindingFieldUIOptions {
   state?: BindingState
   open?: boolean
@@ -15,14 +17,7 @@ export interface BindingFieldUIOptions {
   derived?: boolean
 }
 
+/** The parts of a bound field (pill, trigger, create form) in the given state. */
 export function useBindingFieldUI(options: BindingFieldUIOptions = {}, ui?: BindingFieldUI) {
-  const styles = tv(theme)(options)
-  return {
-    root: styles.root({ class: ui?.root }),
-    pill: styles.pill({ class: ui?.pill }),
-    pillLabel: styles.pillLabel({ class: ui?.pillLabel }),
-    trigger: styles.trigger({ class: ui?.trigger }),
-    createForm: styles.createForm({ class: ui?.createForm }),
-    createInput: styles.createInput({ class: ui?.createInput })
-  }
+  return slotClasses(bindingField(options), ui)
 }

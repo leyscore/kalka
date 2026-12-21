@@ -1,18 +1,21 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
+import type copyTheme from '@/theme/input/copy-field'
+
 import AppCopyField from './AppCopyField.vue'
 
-interface Args {
+interface CopyFieldArgs {
   value: string
   copyLabel: string
   copiedLabel: string
-  look?: 'command' | 'plain'
+  look?: keyof (typeof copyTheme)['variants']['look']
 }
 
 const meta = {
   title: 'Design System/Inputs/Copy Field',
+  component: AppCopyField,
   args: {
-    value: 'npm i -g @kalka/mcp@0.15.1',
+    value: 'claude mcp add kalka -- npx -y kalka-mcp',
     copyLabel: 'Copy',
     copiedLabel: 'Copied'
   },
@@ -21,12 +24,11 @@ const meta = {
     setup: () => ({ args }),
     template: '<div class="w-96 bg-panel p-6"><AppCopyField v-bind="args" /></div>'
   })
-} satisfies Meta<Args>
+} satisfies Meta<CopyFieldArgs>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const Command: Story = {}
-export const Plain: Story = {
-  args: { value: 'http://127.0.0.1:7600/mcp', look: 'plain' }
-}
+/** An address inside a settings row, without the command's block. */
+export const Plain: Story = { args: { look: 'plain', value: 'http://127.0.0.1:7600/mcp' } }

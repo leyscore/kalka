@@ -1,63 +1,63 @@
 <script lang="ts">
 import type { VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { AppPickerTheme } from '@/theme/select/picker'
 
 export interface AppPickerItem {
   value: string
   label: string
   description?: string
-  /** Items keep their order; groups appear in the order their first item does. */
+  /** Items keep their order; a group shows where its first item does. */
   group?: string
   disabled?: boolean
 }
 
 export interface AppPickerProps {
-  /** Header text of the open list, also its accessible name. */
+  /** The open list's title, also its accessible name. */
   heading: string
   items: AppPickerItem[]
   searchPlaceholder: string
   emptyLabel: string
   closeLabel: string
-  /** The current choice, marked with a check. */
+  /** The current choice, which carries a check. */
   selected?: string
-  /** Tooltip on the trigger; wraps the popover trigger so both reach the same element. */
+  /** A tooltip on the trigger. */
   tooltip?: string
   density?: 'compact' | 'comfortable'
   /**
-   * `grid` shows each item's thumbnail alone, eight to a row, with the highlighted item's label
-   * passed to the footer; for browsing many items by sight, such as icons.
+   * `grid` shows only each item's thumbnail, eight to a row, and hands the highlighted item to
+   * the footer to name it: for choosing by sight among many, such as icons.
    */
   layout?: 'list' | 'grid'
-  /** More items follow the shown ones; scrolling near the end emits `loadMore`. */
+  /** More items exist past the shown ones; scrolling near the end emits `loadMore`. */
   hasMore?: boolean
-  /** The items are on their way: placeholders stand in for them, and `emptyLabel` is announced. */
+  /** The items are still coming: placeholders stand in, and `emptyLabel` is announced. */
   loading?: boolean
   /**
-   * `local` filters `items` by the query; `remote` shows them as given, for a list the owner
-   * searches itself through `v-model:query`.
+   * `local` filters `items` by the query itself; `remote` shows `items` as given, for an owner
+   * that searches through `v-model:query`.
    */
   search?: 'local' | 'remote'
   side?: 'left' | 'right' | 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
-  ui?: ComponentUI<AppPickerTheme>
+  ui?: ThemeUI<AppPickerTheme>
 }
 
 export interface AppPickerSlots {
-  /** The control that opens the picker; rendered as the popover trigger. */
+  /** The control that opens the picker. */
   trigger(): VNode[]
-  /** Thumbnail or icon before an item's label. */
+  /** A thumbnail or icon before an item's label. */
   leading?(props: { item: AppPickerItem }): VNode[]
   /** A control at the end of the search field that narrows the list, such as a category. */
   'search-trailing'?(): VNode[]
-  /** Actions or details below the list; `highlighted` is the item under the pointer or keys. */
+  /** Under the list; `highlighted` is the item under the pointer or the keys. */
   footer?(props: { close: () => void; highlighted: AppPickerItem | null }): VNode[]
 }
 </script>
 
 <script setup lang="ts">
-import { useInfiniteScroll, unrefElement } from '@vueuse/core'
+import { unrefElement, useInfiniteScroll } from '@vueuse/core'
 import {
   ListboxContent,
   ListboxFilter,
@@ -79,26 +79,34 @@ import { fuzzySearch, useRetainedPopup } from '@kalka/vue'
 
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 import theme, { APP_PICKER_GRID_COLUMNS } from '@/theme/select/picker'
 
+import { groupInOrder, stepRow } from './options'
+
+/** Rows of placeholders a loading grid fills, about what the popover shows. */
+const LOADING_GRID_ROWS = 7
+const LOADING_LIST_ROWS = 3
+const ROW_STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 }
+
 const {
-  heading,
-  items,
-  searchPlaceholder,
-  emptyLabel,
-  closeLabel,
-  selected,
-  tooltip,
+  align = 'start',
   density = 'comfortable',
-  layout = 'list',
   hasMore = false,
+  layout = 'list',
   loading = false,
   search = 'local',
   side = 'left',
-  align = 'start',
+  closeLabel,
+  emptyLabel,
+  heading,
+  items,
+  searchPlaceholder,
+  selected,
+  tooltip,
   ui
 } = defineProps<AppPickerProps>()
-// `highlight` follows the item under the pointer or keys, so an owner can preview it.
+/** `highlight` follows the item under the pointer or the keys, so the owner can preview it. */
 const emit = defineEmits<{
   select: [value: string]
   loadMore: []
@@ -106,100 +114,99 @@ const emit = defineEmits<{
 }>()
 const slots = defineSlots<AppPickerSlots>()
 const open = defineModel<boolean>('open', { default: false })
-const { portalActive } = useRetainedPopup(open, () => close())
 const query = defineModel<string>('query', { default: '' })
-// However the list closes, by the user or from outside through v-model, it reopens unfiltered.
-watch(open, (isOpen) => {
-  if (!isOpen) query.value = ''
-})
-const styles = computed(() => tv(theme)({ density, layout }))
+const { portalActive } = useRetainedPopup(open, () => close())
+
+const picker = tv(theme)
+const classes = useSlotClasses(
+  () => picker({ density: density, layout: layout }),
+  () => ui
+)
+const grid = computed(() => layout === 'grid')
+const placeholders = computed(() =>
+  grid.value ? APP_PICKER_GRID_COLUMNS * LOADING_GRID_ROWS : LOADING_LIST_ROWS
+)
 
 const matches = computed(() => {
   const term = query.value.trim()
-  return term && search === 'local'
-    ? fuzzySearch(items, ['label', 'description', 'group'], term)
-    : items
+  if (!term || search === 'remote') return items
+  return fuzzySearch(items, ['label', 'description', 'group'], term)
 })
-const groups = computed(() => {
-  const byGroup = new Map<string, AppPickerItem[]>()
-  for (const item of matches.value) {
-    const key = item.group ?? ''
-    byGroup.set(key, [...(byGroup.get(key) ?? []), item])
-  }
-  return [...byGroup.entries()]
-})
-
-const highlighted = shallowRef<AppPickerItem | null>(null)
-watch(matches, () => {
-  highlighted.value = null
-})
-function highlight(payload: { value: AcceptableValue } | undefined) {
-  highlighted.value = matches.value.find((item) => item.value === payload?.value) ?? null
-}
-/**
- * Reka highlights the chosen or first item as the list opens, for the keys; only the pointer or
- * the keys make that highlight one the owner previews, so opening the list changes nothing.
- */
-const userHighlight = shallowRef(false)
-watch(open, () => {
-  userHighlight.value = false
-})
-function armHighlight(event: Event) {
-  if (userHighlight.value) return
-  userHighlight.value = true
-  // The pointer may arrive on the item already highlighted, which Reka does not announce again.
-  const onHighlighted =
-    event.type === 'pointermove' &&
-    event.target instanceof Element &&
-    event.target.closest('[data-highlighted]') !== null
-  if (onHighlighted) emit('highlight', highlighted.value?.value ?? null)
-}
-watch(highlighted, (item) => {
-  if (userHighlight.value) emit('highlight', item?.value ?? null)
-})
-
-/** Placeholders shown while loading: the grid's visible rows, or a few list rows. */
-const LOADING_PLACEHOLDERS = computed(() => (layout === 'grid' ? APP_PICKER_GRID_COLUMNS * 7 : 3))
-
-const ROW_KEYS = new Map([
-  ['ArrowDown', 1],
-  ['ArrowUp', -1]
-])
-// ListboxRoot is generic, so its instance type is spelled as the part used here.
-const listbox = useTemplateRef<{ highlightItem: (value: AcceptableValue) => void }>('listboxRoot')
-// Reka moves through a listbox one item at a time. The grid lays it out horizontally, so
-// left and right move an item, and up and down move a row here; with nothing highlighted, they
-// start at the first item.
-function moveRow(event: KeyboardEvent) {
-  const rows = ROW_KEYS.get(event.key)
-  if (layout !== 'grid' || !rows) return
-  event.preventDefault()
-  const current = highlighted.value?.value
-  const index = matches.value.findIndex((item) => item.value === current)
-  const target = index === -1 ? 0 : index + rows * APP_PICKER_GRID_COLUMNS
-  const next = matches.value[Math.min(Math.max(target, 0), matches.value.length - 1)]
-  if (next) listbox.value?.highlightItem(next.value)
-}
-
-const list = useTemplateRef<ComponentPublicInstance>('listContent')
-useInfiniteScroll(
-  () => unrefElement(list),
-  () => emit('loadMore'),
-  {
-    distance: 120,
-    canLoadMore: () => open.value && hasMore
-  }
-)
+const groups = computed(() => groupInOrder(matches.value))
 
 function close() {
   open.value = false
 }
 
-function select(value: AcceptableValue) {
-  if (typeof value !== 'string') return
+function choose(picked: AcceptableValue) {
+  if (typeof picked !== 'string') return
   close()
-  emit('select', value)
+  emit('select', picked)
 }
+
+// ---- Highlight -------------------------------------------------------------------------------
+
+const highlighted = shallowRef<AppPickerItem | null>(null)
+/**
+ * Reka highlights the chosen or first item as the list opens, ready for the keys. That is not
+ * the user's doing, so the owner hears about highlights only once the pointer moves or a key is
+ * pressed: opening the list previews nothing.
+ */
+const userMoved = shallowRef(false)
+
+function track(payload: { value: AcceptableValue } | undefined) {
+  highlighted.value = matches.value.find((item) => item.value === payload?.value) ?? null
+}
+
+function noticeUser(event: Event) {
+  if (userMoved.value) return
+  userMoved.value = true
+  // Reka does not announce the item already highlighted when the pointer lands on it.
+  if (
+    event.type === 'pointermove' &&
+    event.target instanceof Element &&
+    event.target.closest('[data-highlighted]')
+  ) {
+    emit('highlight', highlighted.value?.value ?? null)
+  }
+}
+
+watch(highlighted, (item) => {
+  if (userMoved.value) emit('highlight', item?.value ?? null)
+})
+watch(matches, () => {
+  highlighted.value = null
+})
+watch(open, (opened) => {
+  userMoved.value = false
+  // However the list closes, by the user or the owner, it opens again unfiltered.
+  if (!opened) query.value = ''
+})
+
+// ---- Keys and scrolling ----------------------------------------------------------------------
+
+// ListboxRoot is generic; only the method used here is spelled out.
+const listbox = useTemplateRef<{ highlightItem: (value: AcceptableValue) => void }>('listboxRoot')
+/**
+ * Reka steps through a listbox one item at a time. A grid is laid out horizontally, so left and
+ * right move by an item and up and down are taken here to move by a row.
+ */
+function stepByRow(event: KeyboardEvent) {
+  const rows = ROW_STEP[event.code]
+  if (!grid.value || rows === undefined) return
+  event.preventDefault()
+  const list = matches.value
+  const from = list.findIndex((item) => item.value === highlighted.value?.value)
+  const target = list[stepRow(from, rows, APP_PICKER_GRID_COLUMNS, list.length)]
+  if (target) listbox.value?.highlightItem(target.value)
+}
+
+const content = useTemplateRef<ComponentPublicInstance>('listContent')
+useInfiniteScroll(
+  () => unrefElement(content),
+  () => emit('loadMore'),
+  { distance: 120, canLoadMore: () => open.value && hasMore }
+)
 </script>
 
 <template>
@@ -216,96 +223,81 @@ function select(value: AcceptableValue) {
         :side-offset="8"
         :collision-padding="8"
         :aria-label="heading"
-        :class="styles.content({ class: ui?.content })"
+        :class="classes.content"
         @open-auto-focus.prevent
       >
-        <div :class="styles.header({ class: ui?.header })">
-          <h3 :class="styles.title({ class: ui?.title })">{{ heading }}</h3>
+        <div :class="classes.header">
+          <h3 :class="classes.title">{{ heading }}</h3>
           <PopoverClose as-child>
-            <IconButton :label="closeLabel">
-              <icon-hugeicons-x class="size-3.5" />
-            </IconButton>
+            <IconButton :label="closeLabel"><icon-hugeicons-x class="size-3.5" /></IconButton>
           </PopoverClose>
         </div>
         <ListboxRoot
           ref="listboxRoot"
           class="flex min-h-0 flex-1 flex-col"
           highlight-on-hover
-          :orientation="layout === 'grid' ? 'horizontal' : 'vertical'"
-          @update:model-value="select"
-          @highlight="highlight"
-          @keydown="moveRow"
-          @keydown.capture="armHighlight"
-          @pointermove.capture="armHighlight"
+          :orientation="grid ? 'horizontal' : 'vertical'"
+          @update:model-value="choose"
+          @highlight="track"
+          @keydown="stepByRow"
+          @keydown.capture="noticeUser"
+          @pointermove.capture="noticeUser"
         >
-          <div :class="styles.search({ class: ui?.search })">
-            <icon-hugeicons-search-01 :class="styles.searchIcon({ class: ui?.searchIcon })" />
+          <div :class="classes.search">
+            <icon-hugeicons-search-01 :class="classes.searchIcon" />
             <ListboxFilter
               v-model="query"
               auto-focus
               :placeholder="searchPlaceholder"
               :aria-label="searchPlaceholder"
-              :class="styles.input({ class: ui?.input })"
+              :class="classes.input"
             />
             <slot name="search-trailing" />
           </div>
-          <ListboxContent
-            ref="listContent"
-            :class="styles.list({ class: ui?.list })"
-            :aria-label="heading"
-          >
-            <div v-if="groups.length === 0 && loading" :class="styles.group({ class: ui?.group })">
+          <ListboxContent ref="listContent" :aria-label="heading" :class="classes.list">
+            <div v-if="groups.length === 0 && loading" :class="classes.group">
               <span class="sr-only" role="status">{{ emptyLabel }}</span>
               <span
-                v-for="index in LOADING_PLACEHOLDERS"
+                v-for="index in placeholders"
                 :key="index"
                 aria-hidden="true"
-                :class="styles.placeholder({ class: ui?.placeholder })"
+                :class="classes.placeholder"
               />
             </div>
-            <p v-else-if="groups.length === 0" :class="styles.empty({ class: ui?.empty })">
-              {{ emptyLabel }}
-            </p>
-            <ListboxGroup
-              v-for="[group, entries] in groups"
-              :key="group"
-              :class="styles.group({ class: ui?.group })"
-            >
-              <ListboxGroupLabel v-if="group" :class="styles.groupLabel({ class: ui?.groupLabel })">
-                {{ group }}
-              </ListboxGroupLabel>
-              <!-- Reka marks a disabled option only with data-disabled; assistive tech needs aria-disabled. -->
+            <p v-else-if="groups.length === 0" :class="classes.empty">{{ emptyLabel }}</p>
+            <ListboxGroup v-for="[group, entries] in groups" :key="group" :class="classes.group">
+              <ListboxGroupLabel v-if="group" :class="classes.groupLabel">{{
+                group
+              }}</ListboxGroupLabel>
+              <!-- Reka marks a disabled option with data-disabled only; aria-disabled tells assistive technology. -->
               <ListboxItem
                 v-for="item in entries"
                 :key="item.value"
                 :value="item.value"
                 :disabled="item.disabled"
                 :aria-disabled="item.disabled || undefined"
-                :aria-label="layout === 'grid' ? item.label : undefined"
+                :aria-label="grid ? item.label : undefined"
                 :data-selected="item.value === selected || undefined"
-                :class="styles.item({ class: ui?.item })"
+                :class="classes.item"
               >
-                <span v-if="slots.leading" :class="styles.leading({ class: ui?.leading })">
+                <span v-if="slots.leading" :class="classes.leading">
                   <slot name="leading" :item="item" />
                 </span>
-                <span :class="styles.text({ class: ui?.text })">
-                  <span :class="styles.label({ class: ui?.label })">{{ item.label }}</span>
+                <span :class="classes.text">
+                  <span :class="classes.label">{{ item.label }}</span>
                   <span
                     v-if="item.description && density === 'comfortable'"
-                    :class="styles.description({ class: ui?.description })"
+                    :class="classes.description"
                   >
                     {{ item.description }}
                   </span>
                 </span>
-                <icon-hugeicons-check
-                  v-if="item.value === selected"
-                  :class="styles.check({ class: ui?.check })"
-                />
+                <icon-hugeicons-check v-if="item.value === selected" :class="classes.check" />
               </ListboxItem>
             </ListboxGroup>
           </ListboxContent>
         </ListboxRoot>
-        <div v-if="slots.footer" :class="styles.footer({ class: ui?.footer })">
+        <div v-if="slots.footer" :class="classes.footer">
           <slot name="footer" :close="close" :highlighted="highlighted" />
         </div>
       </PopoverContent>

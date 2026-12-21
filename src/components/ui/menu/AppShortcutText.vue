@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { twMerge } from 'tailwind-merge'
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
 
-const { ui } = defineProps<{
-  ui?: {
-    base?: string
-  }
-}>()
+import theme from '@/theme/menu/menu'
 
-const cls = computed(() => twMerge('text-[11px] text-muted', ui?.base))
+/** A keyboard shortcut beside a menu row, quiet like the menu's own shortcut column. */
+const { ui } = defineProps<{ ui?: { base?: string } }>()
+const shortcut = tv(theme)().shortcut
 </script>
 
 <template>
-  <span :class="cls"><slot /></span>
+  <span :class="shortcut({ class: ui?.base })"><slot /></span>
 </template>

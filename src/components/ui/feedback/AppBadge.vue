@@ -1,18 +1,12 @@
 <script setup lang="ts">
-import { twMerge } from 'tailwind-merge'
-import { computed } from 'vue'
+import { tv } from 'tailwind-variants'
 
-const { ui } = defineProps<{
-  ui?: {
-    base?: string
-  }
-}>()
+import theme from '@/theme/feedback/badge'
 
-const cls = computed(() =>
-  twMerge('shrink-0 rounded bg-accent/10 px-1 py-px text-[10px] text-primary', ui?.base)
-)
+const { ui } = defineProps<{ ui?: { base?: string } }>()
+const badge = tv(theme)
 </script>
 
 <template>
-  <span :class="cls"><slot /></span>
+  <span :class="badge({ class: ui?.base })"><slot /></span>
 </template>

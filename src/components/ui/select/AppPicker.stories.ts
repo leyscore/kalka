@@ -11,7 +11,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'A searchable, grouped list that opens beside the properties panel. Comfortable rows carry a thumbnail and a description; compact rows suit plain names such as variables; the grid shows thumbnails alone, naming the highlighted one in the footer.'
+          'A searchable list in groups that opens beside the properties panel. Comfortable rows show a thumbnail and a description, compact rows suit bare names such as variables, and the grid shows thumbnails alone with the highlighted one named in the footer.'
       }
     }
   }
@@ -20,75 +20,64 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Default: Story = {}
-
-/** Open the components picker and wait for its search field to take focus. */
-async function openComponents(canvasElement: HTMLElement) {
-  const canvas = within(canvasElement)
+/**
+ * Opens one of the example's pickers by its trigger and waits for the search field to take focus.
+ * Returns the story and the whole page, where the popover lands.
+ */
+async function open(canvasElement: HTMLElement, trigger: string, search: string) {
+  const story = within(canvasElement)
   const page = within(canvasElement.ownerDocument.body)
-  await userEvent.click(canvas.getByRole('button', { name: 'Add instances' }))
-  const search = await page.findByPlaceholderText('Search components')
-  await waitFor(() => expect(search).toHaveFocus())
-  return { canvas, page }
+  await userEvent.click(story.getByRole('button', { name: trigger }))
+  const field = await page.findByPlaceholderText(search)
+  await waitFor(() => expect(field).toHaveFocus())
+  return { story, page }
 }
 
+const chosen = (story: ReturnType<typeof within>) => story.getByText(/^Chosen:/)
+
+export const Default: Story = {}
+
+/** Groups come in the order of their first item; the description says where an item comes from. */
 export const Components: Story = {
   play: async ({ canvasElement }) => {
-    const { page } = await openComponents(canvasElement)
-    await expect(page.getAllByText('Design system')).toHaveLength(2)
+    const { page } = await open(canvasElement, 'Add instances', 'Search components')
+    await expect(page.getAllByText('Marketing kit')).toHaveLength(2)
   }
 }
 
 export const KeyboardSearch: Story = {
   play: async ({ canvasElement }) => {
-    const { canvas, page } = await openComponents(canvasElement)
+    const { story, page } = await open(canvasElement, 'Add instances', 'Search components')
     await userEvent.keyboard('butt')
-    await expect(page.queryByText('Divider')).toBeNull()
+    await expect(page.queryByText('Badge')).toBeNull()
     await userEvent.keyboard('{ArrowDown}{Enter}')
-    await waitFor(() => expect(canvas.getByText(/^Chosen:/)).toHaveTextContent('Chosen: button'))
+    await waitFor(() => expect(chosen(story)).toHaveTextContent('Chosen: button'))
   }
-}
-
-/** Opens the variable picker of the story; the story and the page it opens in, to query. */
-async function openVariablePicker(canvasElement: HTMLElement) {
-  const canvas = within(canvasElement)
-  const page = within(canvasElement.ownerDocument.body)
-  await userEvent.click(canvas.getByRole('button', { name: 'Apply variable' }))
-  return { canvas, page }
 }
 
 export const CompactWithFooter: Story = {
   play: async ({ canvasElement }) => {
-    const { page } = await openVariablePicker(canvasElement)
-    await waitFor(() =>
-      expect(page.getByRole('button', { name: /Create number variable/ })).toBeVisible()
-    )
+    const { page } = await open(canvasElement, 'Apply variable', 'Search variables')
+    await expect(page.getByRole('button', { name: /Create number variable/ })).toBeVisible()
   }
 }
 
-/** Opening highlights the first variable for the keys without previewing it; the keys do. */
+/** Opening highlights the first variable for the keys, but only a key press previews one. */
 export const PreviewOnlyWhenChosen: Story = {
   play: async ({ canvasElement }) => {
-    const { canvas, page } = await openVariablePicker(canvasElement)
-    const search = await page.findByPlaceholderText('Search variables')
-    await waitFor(() => expect(search).toHaveFocus())
-    await expect(canvas.getByText(/^Previewing:/)).toHaveTextContent('Previewing: —')
+    const { story } = await open(canvasElement, 'Apply variable', 'Search variables')
+    const previewing = story.getByText(/^Previewing:/)
+    await expect(previewing).toHaveTextContent('Previewing: none')
     await userEvent.keyboard('{ArrowDown}')
-    await waitFor(() =>
-      expect(canvas.getByText(/^Previewing:/)).toHaveTextContent('Previewing: space/md')
-    )
+    await waitFor(() => expect(previewing).toHaveTextContent('Previewing: spacing/8'))
   }
 }
 
+/** In the grid, down moves a whole row of eight: from the first shape to the ninth, a star. */
 export const Grid: Story = {
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const page = within(canvasElement.ownerDocument.body)
-    await userEvent.click(canvas.getByRole('button', { name: 'Insert shape' }))
-    const search = await page.findByPlaceholderText('Search shapes')
-    await waitFor(() => expect(search).toHaveFocus())
-    // The first shape is highlighted on opening; down moves a row of eight, to the ninth.
+    const { story } = await open(canvasElement, 'Insert shape', 'Search shapes')
     await userEvent.keyboard('{ArrowDown}{Enter}')
-    await waitFor(() => expect(canvas.getByText(/^Chosen:/)).toHaveTextContent('Chosen: star'))
+    await waitFor(() => expect(chosen(story)).toHaveTextContent('Chosen: star'))
   }
 }

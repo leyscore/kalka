@@ -5,7 +5,7 @@ import { useAutomationMessages, vTestId } from '@kalka/vue'
 
 import type { MCPClientError, MCPClientState, MCPClientStatus } from '@/app/automation/mcp/clients'
 import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
-import type { AlertProps } from '@/components/ui/feedback/alert'
+import type { AlertProps } from '@/components/ui/feedback/AppAlert.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 
 const { client, state } = defineProps<{ client: MCPClientStatus; state: MCPClientState }>()
