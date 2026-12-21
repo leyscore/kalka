@@ -325,7 +325,7 @@ function pathBlob(commands: Array<[number, ...number[]]>): Uint8Array {
   return new Uint8Array(view.buffer)
 }
 
-const BLOBS = [
+const TEXT_BLOBS = [
   // A line reaching past a 100 × 50 box on every side but the top right.
   pathBlob([[1, -10, -5], [2, 200, 120], [0]]),
   // A vector network with no vertex, segment or region.
@@ -449,7 +449,7 @@ describe('the engine converts records as the JavaScript conversion does', () => 
   })
 
   test('text edge cases', async () => {
-    const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, BLOBS))
+    const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, TEXT_BLOBS))
     expect(engineMismatches(file)).toEqual([])
   })
 

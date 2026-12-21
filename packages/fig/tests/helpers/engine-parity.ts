@@ -139,22 +139,23 @@ export const ENGINE_FIELDS = [
 
 /**
  * Whether two converted values are the same. Numbers may differ in their last bits, as the
- * engine's sine and arc tangent are not V8's. The engine names a blob, such as a glyph's
- * outline, by its index in the file's blobs, where the JavaScript conversion holds its bytes.
+ * engine's sine and arc tangent are not V8's.
  */
-function same(left: unknown, right: unknown, blobs: Uint8Array[]): boolean {
-  if (left instanceof Uint8Array) return sameBytes(left, right, blobs)
+function same(left: unknown, right: unknown): boolean {
+  // An outline's or a glyph's commands are the very blob both conversions read.
+  if (left === right) return true
+  if (left instanceof Uint8Array) return sameBytes(left, right)
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
   }
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
-    return left.every((item, index) => same(item, right[index], blobs))
+    return left.every((item, index) => same(item, right[index]))
   }
   if (left && right && typeof left === 'object' && typeof right === 'object') {
     const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-    return [...keys].every((key) => same(Reflect.get(left, key), Reflect.get(right, key), blobs))
+    return [...keys].every((key) => same(Reflect.get(left, key), Reflect.get(right, key)))
   }
   return Object.is(left, right) || (left === undefined && right === undefined)
 }
@@ -170,11 +171,10 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 }
 
 /**
- * Whether the engine wrote the same bytes: the index of that blob of the file, or, for outlines
- * a text on a path moved, the new bytes themselves.
+ * Whether the engine wrote the same bytes where they are not one of the file's blobs: the
+ * outlines a text on a path moved, which it writes out.
  */
-function sameBytes(bytes: Uint8Array, engine: unknown, blobs: Uint8Array[]): boolean {
-  if (typeof engine === 'number') return blobs[engine] === bytes
+function sameBytes(bytes: Uint8Array, engine: unknown): boolean {
   return (
     Array.isArray(engine) &&
     engine.length === bytes.length &&
@@ -197,7 +197,7 @@ export interface EngineMismatch {
 export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[] {
   const { schema, message } = canvasParts(file)
   const parsed = parseFigBuffer(file.slice().buffer)
-  const converted = convertFigRecords(schema, message)
+  const converted = convertFigRecords(schema, message, parsed.blobs)
   if (!converted) throw new Error('The engine is not available')
   if (converted.length !== parsed.nodeChanges.length)
     throw new Error(`${converted.length} records converted, ${parsed.nodeChanges.length} decoded`)
@@ -206,7 +206,7 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
     const actual = converted[index]
     for (const field of ENGINE_FIELDS) {
-      if (same(expected[field], actual[field], parsed.blobs)) continue
+      if (same(expected[field], actual[field])) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }

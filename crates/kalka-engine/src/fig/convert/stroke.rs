@@ -138,16 +138,14 @@ const BRUSH_NUMBERS: [&str; 6] = [
 impl StrokeBrush {
     fn parse(text: &str) -> Option<Self> {
         let value = json_parse::parse(text)?;
-        if !matches!(value, JsonValue::Object(_)) {
-            return None;
-        }
         let kind = match value.get("type")? {
             JsonValue::String(kind) if kind == "STRETCH" => "STRETCH",
             JsonValue::String(kind) if kind == "SCATTER" => "SCATTER",
             _ => return None,
         };
-        let JsonValue::String(id) = value.get("id")? else {
-            return None;
+        let id = match value.get("id")? {
+            JsonValue::String(id) => id.clone(),
+            _ => return None,
         };
         let mut numbers = [0.0; 6];
         for (slot, name) in numbers.iter_mut().zip(BRUSH_NUMBERS) {
@@ -156,10 +154,10 @@ impl StrokeBrush {
                 .number()
                 .filter(|number| number.is_finite())?;
         }
-        let JsonValue::Bool(reverse) = *value.get("reverse")? else {
-            return None;
+        let reverse = match value.get("reverse")? {
+            JsonValue::Bool(reverse) => *reverse,
+            _ => return None,
         };
-        let id = id.clone();
         Some(StrokeBrush {
             kind,
             id,

@@ -23,8 +23,8 @@ use crate::json::Json;
 use crate::kiwi::Object;
 use record::Record;
 
-/// Writes the layer fields of one record as a JSON object. `blobs` are the message's, which
-/// records name by index.
+/// Writes the layer fields of one record as a JSON object. `blobs` are the message's blobs,
+/// which vector networks, outlines and glyphs name by index.
 pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
     let record = Record::new(object);
     let vector = vector::VectorData::of(&record, blobs);

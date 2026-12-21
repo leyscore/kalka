@@ -401,7 +401,7 @@ fn write_paths(
         json.key("windingRule").string(rule(index));
         json.key("commandsBlob");
         if shift == [0.0, 0.0] {
-            json.number(path.blob as f64);
+            json.blob(path.blob);
         } else {
             // Moved outlines are new bytes, written out as a list of them.
             json.begin_array();

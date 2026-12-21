@@ -126,7 +126,7 @@ pub fn write_glyphs(json: &mut Json, glyphs: &[Glyph]) {
     json.key("derivedTextGlyphs").begin_array();
     for glyph in glyphs {
         json.begin_object();
-        json.key("commandsBlob").number(glyph.blob as f64);
+        json.key("commandsBlob").blob(glyph.blob);
         json.key("x").number(glyph.x);
         json.key("y").number(glyph.y);
         for (key, value) in [
