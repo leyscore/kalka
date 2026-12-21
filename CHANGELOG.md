@@ -28,6 +28,8 @@
 
 ### Fixed
 
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
 - A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
 - The desktop Software Update window opens on its own background instead of blank white.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
