@@ -8,18 +8,22 @@ import { useDialogUI, type DialogUI } from './ui'
  * Title, optional description, header actions and the close button. A dialog whose layout
  * already shows its name can hide the title visually; it still names the dialog.
  */
-const props = withDefaults(
-  defineProps<{
-    heading: string
-    description?: string
-    closeLabel?: string
-    showClose?: boolean
-    titleVisuallyHidden?: boolean
-    ui?: DialogUI
-  }>(),
-  { showClose: true, titleVisuallyHidden: false }
-)
-const classes = computed(() => useDialogUI(props.ui))
+const {
+  showClose = true,
+  titleVisuallyHidden = false,
+  closeLabel,
+  description,
+  heading,
+  ui
+} = defineProps<{
+  heading: string
+  description?: string
+  closeLabel?: string
+  showClose?: boolean
+  titleVisuallyHidden?: boolean
+  ui?: DialogUI
+}>()
+const classes = computed(() => useDialogUI(ui))
 </script>
 
 <template>
@@ -27,25 +31,25 @@ const classes = computed(() => useDialogUI(props.ui))
     <div :class="classes.heading">
       <DialogTitle
         data-slot="dialog-title"
-        :data-visually-hidden="props.titleVisuallyHidden"
+        :data-visually-hidden="titleVisuallyHidden"
         :class="classes.title"
       >
-        <slot name="title">{{ props.heading }}</slot>
+        <slot name="title">{{ heading }}</slot>
       </DialogTitle>
       <DialogDescription
-        v-if="props.description || $slots.description"
+        v-if="description || $slots.description"
         data-slot="dialog-description"
         :class="classes.description"
       >
-        <slot name="description">{{ props.description }}</slot>
+        <slot name="description">{{ description }}</slot>
       </DialogDescription>
     </div>
     <slot name="actions" />
-    <DialogClose v-if="props.showClose" as-child>
+    <DialogClose v-if="showClose" as-child>
       <button
         type="button"
         data-slot="dialog-close"
-        :aria-label="props.closeLabel"
+        :aria-label="closeLabel"
         :class="classes.close"
       >
         <slot name="close-icon"><icon-hugeicons-x class="size-4" /></slot>

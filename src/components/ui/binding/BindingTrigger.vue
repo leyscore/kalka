@@ -27,42 +27,45 @@ import { useBindingFieldUI } from './ui'
 
 /** The diamond beside a field that binds it to a variable, filled once it is bound. */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<BindingTriggerProps>(), {
-  as: 'button',
-  asChild: false,
-  state: 'unbound',
-  open: false,
-  disabled: false,
-  derived: false
-})
+const {
+  as = 'button',
+  asChild = false,
+  derived = false,
+  disabled = false,
+  open = false,
+  state = 'unbound',
+  class: className,
+  label,
+  ui
+} = defineProps<BindingTriggerProps>()
 const classes = computed(() =>
   useBindingFieldUI(
-    { state: props.state, open: props.open, disabled: props.disabled, derived: props.derived },
-    { ...props.ui, trigger: [props.ui?.trigger, normalizeClass(props.class)].join(' ') }
+    { state: state, open: open, disabled: disabled, derived: derived },
+    { ...ui, trigger: [ui?.trigger, normalizeClass(className)].join(' ') }
   )
 )
 /** Only a real button takes `type` and `disabled`; another element is disabled by ARIA alone. */
-const nativeButton = computed(() => !props.asChild && props.as === 'button')
+const nativeButton = computed(() => !asChild && as === 'button')
 </script>
 
 <template>
   <Primitive
     v-bind="$attrs"
-    :as="props.as"
-    :as-child="props.asChild"
+    :as="as"
+    :as-child="asChild"
     data-slot="trigger"
     :type="nativeButton ? 'button' : undefined"
-    :disabled="nativeButton ? props.disabled : undefined"
-    :aria-label="props.label"
-    :aria-disabled="props.disabled ? 'true' : undefined"
-    :data-state="props.state"
-    :data-open="props.open ? '' : undefined"
-    :data-disabled="props.disabled ? '' : undefined"
-    :data-derived="props.derived ? '' : undefined"
+    :disabled="nativeButton ? disabled : undefined"
+    :aria-label="label"
+    :aria-disabled="disabled ? 'true' : undefined"
+    :data-state="state"
+    :data-open="open ? '' : undefined"
+    :data-disabled="disabled ? '' : undefined"
+    :data-derived="derived ? '' : undefined"
     :class="classes.trigger"
   >
     <slot>
-      <icon-hugeicons-diamond v-if="props.state === 'bound'" class="size-3" />
+      <icon-hugeicons-diamond v-if="state === 'bound'" class="size-3" />
       <icon-hugeicons-diamond-plus v-else class="size-3" />
     </slot>
   </Primitive>

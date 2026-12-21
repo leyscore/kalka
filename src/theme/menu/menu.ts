@@ -2,7 +2,8 @@ import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
 
 /** Shared row geometry of a menu: an item and an item that opens a submenu line up exactly. */
-const row = 'flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 text-xs outline-none select-none'
+const row =
+  'flex min-h-7 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1 text-xs outline-none select-none'
 
 /**
  * Dropdown, context and submenus. `tone: 'component'` tints the rows that act on a component,

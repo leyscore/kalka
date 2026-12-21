@@ -21,16 +21,16 @@ import { PropertyGridRoot } from '@kalka/vue'
 import theme from '@/theme/panel/grid'
 
 /** Fields side by side in the properties panel, with room for actions at the end. */
-const props = withDefaults(defineProps<PanelGridProps>(), { columns: 1, distribution: 'equal' })
+const { columns = 1, distribution = 'equal', class: className } = defineProps<PanelGridProps>()
 defineSlots<PanelGridSlots>()
 const grid = tv(theme)
 </script>
 
 <template>
   <PropertyGridRoot
-    :columns="props.columns"
-    :distribution="props.distribution"
-    :class="grid({ columns: props.columns, distribution: props.distribution, class: props.class })"
+    :columns="columns"
+    :distribution="distribution"
+    :class="grid({ columns: columns, distribution: distribution, class: className })"
   >
     <slot />
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>

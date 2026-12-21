@@ -40,10 +40,21 @@ import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/panel/section'
 
 /** A titled group of properties in the side panel. */
-const props = withDefaults(defineProps<PanelSectionProps>(), { defaultOpen: true, empty: false })
+const {
+  defaultOpen = true,
+  empty = false,
+  class: className,
+  label,
+  open,
+  ui
+} = defineProps<PanelSectionProps>()
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const slots = defineSlots<PanelSectionSlots>()
-const classes = useSlotClasses(tv(theme), () => props.ui, () => ({ slot: 'root', class: props.class }))
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
 
 /**
  * Whether the owner passed `open` at all. A boolean prop reads `false` when left out, so the
@@ -56,16 +67,16 @@ const controlled = vnodeProps ? Object.hasOwn(vnodeProps, 'open') : false
 <template>
   <PropertySectionRoot
     as="section"
-    v-bind="controlled ? { open: props.open } : {}"
-    :default-open="props.defaultOpen"
-    :empty="props.empty"
-    :aria-label="props.label"
+    v-bind="controlled ? { open: open } : {}"
+    :default-open="defaultOpen"
+    :empty="empty"
+    :aria-label="label"
     :class="classes.root"
     @update:open="emit('update:open', $event)"
   >
     <PropertySectionHeader :class="classes.header">
       <PropertySectionTitle :class="classes.title">
-        <span role="heading" aria-level="3">{{ props.label }}</span>
+        <span role="heading" aria-level="3">{{ label }}</span>
       </PropertySectionTitle>
       <PropertySectionActions v-if="slots.actions" :class="classes.actions">
         <slot name="actions" />

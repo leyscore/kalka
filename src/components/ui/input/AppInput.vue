@@ -11,29 +11,43 @@ import theme, { inputAdornment } from '@/theme/input/input'
  * or button can sit inside its edge; `class` then styles the wrapper, otherwise the field.
  */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(
-  defineProps<{
-    id?: string
-    type?: 'text' | 'password' | 'number' | 'search' | 'url'
-    placeholder?: string
-    ariaLabel?: string
-    readonly?: boolean
-    disabled?: boolean
-    autofocus?: boolean
-    min?: number
-    max?: number
-    step?: number
-    tone?: 'default' | 'panel'
-    size?: ControlSize
-    /** `comfortable` is the tall field of forms that stand alone, such as onboarding. */
-    density?: 'compact' | 'comfortable'
-    /** `mixed` for a selection that disagrees, `bound` for a value held by a variable. */
-    state?: 'idle' | 'mixed' | 'bound' | 'invalid'
-    class?: HTMLAttributes['class']
-    ui?: { root?: string; input?: string; leading?: string; trailing?: string }
-  }>(),
-  { type: 'text', tone: 'default', size: 'md', density: 'compact', state: 'idle' }
-)
+const {
+  density = 'compact',
+  size = 'md',
+  state = 'idle',
+  tone = 'default',
+  type = 'text',
+  ariaLabel,
+  autofocus,
+  class: className,
+  disabled,
+  id,
+  max,
+  min,
+  placeholder,
+  readonly,
+  step,
+  ui
+} = defineProps<{
+  id?: string
+  type?: 'text' | 'password' | 'number' | 'search' | 'url'
+  placeholder?: string
+  ariaLabel?: string
+  readonly?: boolean
+  disabled?: boolean
+  autofocus?: boolean
+  min?: number
+  max?: number
+  step?: number
+  tone?: 'default' | 'panel'
+  size?: ControlSize
+  /** `comfortable` is the tall field of forms that stand alone, such as onboarding. */
+  density?: 'compact' | 'comfortable'
+  /** `mixed` for a selection that disagrees, `bound` for a value held by a variable. */
+  state?: 'idle' | 'mixed' | 'bound' | 'invalid'
+  class?: HTMLAttributes['class']
+  ui?: { root?: string; input?: string; leading?: string; trailing?: string }
+}>()
 const value = defineModel<string | number>({ required: true })
 const emit = defineEmits<{
   change: []
@@ -57,41 +71,41 @@ const adorned = () => Boolean(slots.leading || slots.trailing)
 // Read at render, not cached: whether a slot is filled is not reactive.
 function fieldClass() {
   return field({
-    tone: props.tone,
-    size: props.size,
-    state: props.state,
-    density: props.density,
+    tone: tone,
+    size: size,
+    state: state,
+    density: density,
     // The adornment padding comes before the instance's own classes, which may override it.
     class: [
-      adorned() ? '' : normalizeClass(props.class),
+      adorned() ? '' : normalizeClass(className),
       slots.leading && 'pl-10',
       slots.trailing && 'pr-10 [&::-webkit-search-cancel-button]:appearance-none',
-      props.ui?.input
+      ui?.input
     ]
   })
 }
-const wrapperClass = computed(() => [inputAdornment.root, props.class, props.ui?.root])
+const wrapperClass = computed(() => [inputAdornment.root, className, ui?.root])
 </script>
 
 <template>
   <Primitive :as-child="!adorned()" :class="adorned() ? wrapperClass : undefined">
-    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, props.ui?.leading]">
+    <span v-if="$slots.leading" data-slot="leading" :class="[inputAdornment.leading, ui?.leading]">
       <slot name="leading" />
     </span>
     <input
       ref="input"
       v-bind="$attrs"
-      :id="props.id"
+      :id="id"
       v-model="value"
-      :type="props.type"
-      :placeholder="props.placeholder"
-      :aria-label="props.ariaLabel"
-      :readonly="props.readonly"
-      :disabled="props.disabled"
-      :autofocus="props.autofocus"
-      :min="props.min"
-      :max="props.max"
-      :step="props.step"
+      :type="type"
+      :placeholder="placeholder"
+      :aria-label="ariaLabel"
+      :readonly="readonly"
+      :disabled="disabled"
+      :autofocus="autofocus"
+      :min="min"
+      :max="max"
+      :step="step"
       :class="fieldClass()"
       @change="emit('change')"
       @keydown.enter="emit('enter', $event)"
@@ -103,7 +117,7 @@ const wrapperClass = computed(() => [inputAdornment.root, props.class, props.ui?
     <span
       v-if="$slots.trailing"
       data-slot="trailing"
-      :class="[inputAdornment.trailing, props.ui?.trailing]"
+      :class="[inputAdornment.trailing, ui?.trailing]"
     >
       <slot name="trailing" />
     </span>

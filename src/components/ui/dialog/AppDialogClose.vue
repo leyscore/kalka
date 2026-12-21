@@ -5,13 +5,13 @@ import { computed } from 'vue'
 import { useDialogUI } from './ui'
 
 /** A close button for dialogs that draw their own header. */
-const props = defineProps<{ ariaLabel: string; class?: string }>()
-const classes = computed(() => useDialogUI({ close: props.class }))
+const { ariaLabel, class: className } = defineProps<{ ariaLabel: string; class?: string }>()
+const classes = computed(() => useDialogUI({ close: className }))
 </script>
 
 <template>
   <DialogClose as-child>
-    <button type="button" data-slot="dialog-close" :aria-label="props.ariaLabel" :class="classes.close">
+    <button type="button" data-slot="dialog-close" :aria-label="ariaLabel" :class="classes.close">
       <slot><icon-hugeicons-x class="size-4" /></slot>
     </button>
   </DialogClose>

@@ -18,49 +18,48 @@ import { computed, useId } from 'vue'
 import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/feedback/alert'
 
-const props = withDefaults(defineProps<AlertProps>(), { tone: 'info' })
+const { tone = 'info', description, heading, ui } = defineProps<AlertProps>()
 const alert = tv(theme)
-const classes = useSlotClasses(() => alert({ tone: props.tone }), () => props.ui)
+const classes = useSlotClasses(
+  () => alert({ tone: tone }),
+  () => ui
+)
 const headingId = `${useId()}-heading`
 /** Errors and warnings interrupt a screen reader; information waits its turn. */
-const urgent = computed(() => props.tone === 'error' || props.tone === 'warning')
+const urgent = computed(() => tone === 'error' || tone === 'warning')
 </script>
 
 <template>
   <div
     data-slot="alert"
-    :data-tone="props.tone"
+    :data-tone="tone"
     :role="urgent ? 'alert' : 'status'"
     :aria-labelledby="headingId"
     aria-atomic="true"
     :class="classes.root"
   >
-    <icon-hugeicons-alert-circle
-      v-if="props.tone === 'error'"
-      aria-hidden="true"
-      :class="classes.icon"
-    />
+    <icon-hugeicons-alert-circle v-if="tone === 'error'" aria-hidden="true" :class="classes.icon" />
     <icon-hugeicons-triangle-alert
-      v-else-if="props.tone === 'warning'"
+      v-else-if="tone === 'warning'"
       aria-hidden="true"
       :class="classes.icon"
     />
     <icon-hugeicons-circle-check
-      v-else-if="props.tone === 'success'"
+      v-else-if="tone === 'success'"
       aria-hidden="true"
       :class="classes.icon"
     />
     <icon-hugeicons-info v-else aria-hidden="true" :class="classes.icon" />
     <div :class="classes.content">
       <p :id="headingId" data-slot="alert-heading" :class="classes.heading">
-        {{ props.heading }}
+        {{ heading }}
       </p>
       <div
-        v-if="props.description || $slots.default"
+        v-if="description || $slots.default"
         data-slot="alert-description"
         :class="classes.description"
       >
-        <slot>{{ props.description }}</slot>
+        <slot>{{ description }}</slot>
       </div>
       <div v-if="$slots.details" data-slot="alert-details" :class="classes.details">
         <slot name="details" />

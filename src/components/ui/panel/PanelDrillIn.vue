@@ -13,7 +13,7 @@ import theme from '@/theme/panel/drill-in'
  * to ("‹ Models"). Opening moves focus into the detail, to the back button unless the owner
  * prevents `openAutoFocus` to focus a field, and closing returns it to what opened the detail.
  */
-const props = defineProps<{
+const { back, open, parent, ui } = defineProps<{
   open: boolean
   /** The back button's verb for assistive technology, "Back". */
   back: string
@@ -22,7 +22,7 @@ const props = defineProps<{
   ui?: ThemeUI<typeof theme>
 }>()
 const emit = defineEmits<{ back: []; openAutoFocus: [event: Event] }>()
-const classes = useSlotClasses(tv(theme), () => props.ui)
+const classes = useSlotClasses(tv(theme), () => ui)
 
 /**
  * The list stays drawn under the detail while it slides in, and hides once covered. It is inert
@@ -44,7 +44,7 @@ function detailLeaving(element: Element) {
       @before-leave="detailLeaving"
     >
       <FocusScope
-        v-if="props.open"
+        v-if="open"
         data-slot="detail"
         :class="classes.detail"
         @mount-auto-focus="emit('openAutoFocus', $event)"
@@ -52,8 +52,8 @@ function detailLeaving(element: Element) {
         <div data-slot="header" :class="classes.header">
           <AppButton variant="ghost" size="sm" data-slot="back" @click="emit('back')">
             <template #leading><icon-hugeicons-chevron-left class="size-4" /></template>
-            <span class="sr-only">{{ props.back }}:</span>
-            {{ props.parent }}
+            <span class="sr-only">{{ back }}:</span>
+            {{ parent }}
           </AppButton>
           <span class="flex-1" />
           <slot name="actions" />
@@ -61,7 +61,7 @@ function detailLeaving(element: Element) {
         <div data-slot="body" :class="classes.body"><slot name="detail" /></div>
       </FocusScope>
     </Transition>
-    <div v-show="!covered" :inert="props.open" data-slot="base" :class="classes.base">
+    <div v-show="!covered" :inert="open" data-slot="base" :class="classes.base">
       <slot />
     </div>
   </div>

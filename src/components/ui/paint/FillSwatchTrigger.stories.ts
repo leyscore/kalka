@@ -1,21 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'reka-ui'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 
-import type { Fill } from '@kalka/scene-graph'
+import type { Color, Fill } from '@kalka/scene-graph'
 
 import FillSwatchTrigger from './FillSwatchTrigger.vue'
 
-const fill: Fill = {
-  type: 'SOLID',
-  color: { r: 0.5, g: 0.25, b: 0.9, a: 1 },
-  opacity: 1,
-  visible: true
+const VIOLET: Color = { r: 0.5, g: 0.25, b: 0.9, a: 1 }
+const CYAN: Color = { r: 0.1, g: 0.8, b: 0.9, a: 1 }
+
+const SOLID: Fill = { type: 'SOLID', color: VIOLET, opacity: 1, visible: true }
+
+interface SwatchArgs {
+  fill: Fill
+  label: string
 }
 
 const meta = {
   title: 'Design System/Paint/Fill Swatch',
   component: FillSwatchTrigger,
-  args: { fill, label: 'Fill' },
+  args: { fill: SOLID, label: 'Fill' },
   render: (args) => ({
     components: { FillSwatchTrigger },
     setup: () => ({ args }),
@@ -27,29 +30,34 @@ const meta = {
       </div>
     `
   })
-} satisfies Meta<{ fill: Fill; label: string }>
+} satisfies Meta<SwatchArgs>
 
 export default meta
 type Story = StoryObj<typeof meta>
+
 export const Default: Story = {}
+
 export const Transparent: Story = {
-  args: { fill: { ...fill, color: { ...fill.color, a: 0.35 } } }
+  args: { fill: { ...SOLID, color: { ...VIOLET, a: 0.35 } } }
 }
+
 export const Gradient: Story = {
   args: {
     fill: {
-      ...fill,
+      ...SOLID,
       type: 'GRADIENT_LINEAR',
       gradientStops: [
-        { position: 0, color: fill.color },
-        { position: 1, color: { r: 0.1, g: 0.8, b: 0.9, a: 1 } }
+        { position: 0, color: VIOLET },
+        { position: 1, color: CYAN }
       ]
     }
   }
 }
+
 export const ImagePlaceholder: Story = {
-  args: { fill: { ...fill, type: 'IMAGE', imageHash: 'unavailable-preview' } }
+  args: { fill: { ...SOLID, type: 'IMAGE', imageHash: 'unavailable-preview' } }
 }
+
 export const PopoverComposition: Story = {
   name: 'Picker Trigger',
   render: (args) => ({
@@ -59,7 +67,9 @@ export const PopoverComposition: Story = {
       <div class="bg-panel p-6">
         <PopoverRoot>
           <PopoverTrigger as-child><FillSwatchTrigger v-bind="args" /></PopoverTrigger>
-          <PopoverPortal><PopoverContent class="rounded border border-border bg-panel p-4 text-xs text-surface" :side-offset="8">Swatch trigger composition</PopoverContent></PopoverPortal>
+          <PopoverPortal>
+            <PopoverContent class="rounded border border-border bg-panel p-4 text-xs text-surface" :side-offset="8">Swatch trigger composition</PopoverContent>
+          </PopoverPortal>
         </PopoverRoot>
       </div>
     `

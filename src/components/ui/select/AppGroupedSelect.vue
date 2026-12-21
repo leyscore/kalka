@@ -25,27 +25,27 @@ interface Choice<Value> {
 
 /** A select whose options come in labelled groups with a rule between them. */
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{
+const { displayValue, groups, ui } = defineProps<{
   groups: { label?: string; items: Choice<T>[] }[]
   /** The trigger's text; the owner words it, for instance a value with its unit. */
   displayValue: string
   ui?: ThemeUI<AppGroupedSelectTheme>
 }>()
 const value = defineModel<T>({ required: true })
-const classes = useSlotClasses(tv(theme), () => props.ui)
+const classes = useSlotClasses(tv(theme), () => ui)
 const { open, portalActive } = useRetainedPopup()
 </script>
 
 <template>
   <SelectRoot v-model="value" v-model:open="open">
     <SelectTrigger v-bind="$attrs" :class="classes.trigger">
-      <slot name="value">{{ props.displayValue }}</slot>
+      <slot name="value">{{ displayValue }}</slot>
       <icon-hugeicons-chevron-down class="size-2.5 shrink-0 text-muted" />
     </SelectTrigger>
     <SelectPortal v-if="portalActive">
       <SelectContent position="popper" :side-offset="4" :class="classes.content">
         <SelectViewport :class="classes.viewport">
-          <template v-for="(group, index) in props.groups" :key="index">
+          <template v-for="(group, index) in groups" :key="index">
             <SelectSeparator v-if="index > 0" :class="classes.separator" />
             <SelectGroup>
               <SelectLabel v-if="group.label" :class="classes.label">{{ group.label }}</SelectLabel>

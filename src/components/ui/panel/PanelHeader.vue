@@ -26,18 +26,18 @@ import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/panel/header'
 
 /** The top of the properties panel: what is selected, with its icon and its actions. */
-const props = withDefaults(defineProps<PanelHeaderProps>(), { component: false })
+const { component = false, class: className, ui } = defineProps<PanelHeaderProps>()
 defineSlots<PanelHeaderSlots>()
 const header = tv(theme)
 const classes = useSlotClasses(
-  () => header({ component: props.component }),
-  () => props.ui,
-  () => ({ slot: 'root', class: props.class })
+  () => header({ component: component }),
+  () => ui,
+  () => ({ slot: 'root', class: className })
 )
 </script>
 
 <template>
-  <header data-slot="root" :data-component="props.component ? '' : undefined" :class="classes.root">
+  <header data-slot="root" :data-component="component ? '' : undefined" :class="classes.root">
     <div data-slot="icon" :class="classes.icon"><slot name="icon" /></div>
     <div data-slot="title" :class="classes.title"><slot /></div>
     <div v-if="$slots.actions" data-slot="actions" :class="classes.actions">

@@ -43,26 +43,36 @@ const CUSTOM = 'custom'
  * owner that is not a preset opens the custom field by itself.
  */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<PresetNumberFieldProps>(), { disabled: false })
+const {
+  disabled = false,
+  class: className,
+  customLabel,
+  label,
+  max,
+  min,
+  presets,
+  rangeMessage,
+  ui
+} = defineProps<PresetNumberFieldProps>()
 const emit = defineEmits<{ commit: [value: number] }>()
 const value = defineModel<number>('number', { required: true })
 
 const classes = useSlotClasses(
   presetNumber,
-  () => props.ui,
-  () => ({ slot: 'root', class: props.class })
+  () => ui,
+  () => ({ slot: 'root', class: className })
 )
 const errorId = `${useId()}-range`
 const field = useTemplateRef<{ focus: (options?: FocusOptions) => void }>('field')
 
-const isPreset = (number: number) => props.presets.includes(number)
+const isPreset = (number: number) => presets.includes(number)
 const custom = ref(!isPreset(value.value))
 const draft = ref(String(value.value))
 const outOfRange = ref(false)
 
 const options = computed(() => [
-  ...props.presets.map((preset) => ({ value: String(preset), label: String(preset) })),
-  { value: CUSTOM, label: props.customLabel }
+  ...presets.map((preset) => ({ value: String(preset), label: String(preset) })),
+  { value: CUSTOM, label: customLabel }
 ])
 
 function set(number: number) {
@@ -96,7 +106,7 @@ watch(value, (number) => {
 
 function commitDraft() {
   const number = Number(draft.value)
-  outOfRange.value = !(Number.isInteger(number) && number >= props.min && number <= props.max)
+  outOfRange.value = !(Number.isInteger(number) && number >= min && number <= max)
   if (!outOfRange.value && number !== value.value) set(number)
 }
 </script>
@@ -107,30 +117,30 @@ function commitDraft() {
       <AppSelect
         v-model="choice"
         :options="options"
-        :label="props.label"
-        :disabled="props.disabled"
-        :ui="{ trigger: props.ui?.select ?? presetNumberSizes.select }"
+        :label="label"
+        :disabled="disabled"
+        :ui="{ trigger: ui?.select ?? presetNumberSizes.select }"
       />
       <AppInput
         v-if="custom"
         ref="field"
         v-model="draft"
         type="number"
-        :min="props.min"
-        :max="props.max"
+        :min="min"
+        :max="max"
         :step="1"
-        :disabled="props.disabled"
-        :aria-label="`${props.label}: ${props.customLabel}`"
+        :disabled="disabled"
+        :aria-label="`${label}: ${customLabel}`"
         :aria-invalid="outOfRange"
         :aria-describedby="outOfRange ? errorId : undefined"
         :state="outOfRange ? 'invalid' : 'idle'"
-        :class="props.ui?.field ?? presetNumberSizes.field"
+        :class="ui?.field ?? presetNumberSizes.field"
         @enter="commitDraft"
         @blur="commitDraft"
       />
     </div>
     <p v-if="outOfRange" :id="errorId" role="alert" :class="classes.error">
-      {{ props.rangeMessage }}
+      {{ rangeMessage }}
     </p>
   </div>
 </template>

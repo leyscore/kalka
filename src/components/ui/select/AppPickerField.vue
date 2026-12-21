@@ -7,7 +7,7 @@ import theme from '@/theme/select/app'
 
 /** Looks like a select, but its choices open in the searchable picker, for long lists. */
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{
+const { closeLabel, emptyLabel, items, label, placeholder, searchPlaceholder } = defineProps<{
   label: string
   items: AppPickerItem[]
   searchPlaceholder: string
@@ -25,20 +25,19 @@ defineSlots<{
 
 const field = tv(theme)()
 const shownLabel = computed(
-  () =>
-    props.items.find((item) => item.value === value.value)?.label ?? props.placeholder ?? value.value
+  () => items.find((item) => item.value === value.value)?.label ?? placeholder ?? value.value
 )
 </script>
 
 <template>
   <AppPicker
-    :heading="props.label"
-    :items="props.items"
+    :heading="label"
+    :items="items"
     :selected="value"
     density="compact"
-    :search-placeholder="props.searchPlaceholder"
-    :empty-label="props.emptyLabel"
-    :close-label="props.closeLabel"
+    :search-placeholder="searchPlaceholder"
+    :empty-label="emptyLabel"
+    :close-label="closeLabel"
     @select="value = $event"
   >
     <template #trigger>
@@ -47,7 +46,7 @@ const shownLabel = computed(
         role="combobox"
         aria-haspopup="listbox"
         v-bind="$attrs"
-        :aria-label="props.label"
+        :aria-label="label"
         :class="field.trigger()"
       >
         <span :class="field.value()">{{ shownLabel }}</span>

@@ -17,13 +17,24 @@ import { useBindingFieldUI } from './ui'
  * and the Variables dialog aliases a mode's value with it, so both behave alike.
  */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<VariablePickerProps>(), {
-  createNamePlaceholder: 'Variable name',
-  createSubmitLabel: 'Create',
-  createDefaultName: '',
-  disabled: false,
-  derived: false
-})
+const {
+  createDefaultName = '',
+  createNamePlaceholder = 'Variable name',
+  createSubmitLabel = 'Create',
+  derived = false,
+  disabled = false,
+  closeLabel,
+  createLabel,
+  detachLabel,
+  emptyLabel,
+  items,
+  searchPlaceholder,
+  selected,
+  side,
+  state,
+  triggerLabel,
+  ui
+} = defineProps<VariablePickerProps>()
 const open = defineModel<boolean>('open', { default: false })
 /** `highlight` is the variable under the pointer or the keys, for the owner to preview. */
 const emit = defineEmits<{
@@ -35,19 +46,16 @@ const emit = defineEmits<{
 
 const { common } = useI18n()
 const classes = computed(() =>
-  useBindingFieldUI(
-    { state: props.state, open: open.value, disabled: props.disabled, derived: props.derived },
-    props.ui
-  )
+  useBindingFieldUI({ state: state, open: open.value, disabled: disabled, derived: derived }, ui)
 )
 const listed = computed<AppPickerItem[]>(() =>
-  props.items.map((item) => ({ value: item.id, label: item.name, group: item.collection }))
+  items.map((item) => ({ value: item.id, label: item.name, group: item.collection }))
 )
 
 /** A color variable's swatch, as a solid fill of its value; none for other variables. */
 const swatches = computed(() => {
   const fills = new Map<string, Fill[]>()
-  for (const { id, color } of props.items) {
+  for (const { id, color } of items) {
     if (color) fills.set(id, [{ type: 'SOLID', visible: true, opacity: color.a, color }])
   }
   return fills
@@ -63,7 +71,7 @@ const nameGiven = computed(() => newName.value.trim() !== '')
 
 function startCreating() {
   endPreview()
-  newName.value = props.createDefaultName
+  newName.value = createDefaultName
   creating.value = true
   void nextTick(() => {
     nameField.value?.focus()
@@ -90,27 +98,27 @@ watch(open, (opened) => {
   <span data-slot="anchor" class="inline-flex shrink-0 items-center">
     <AppPicker
       v-model:open="open"
-      :heading="props.triggerLabel"
+      :heading="triggerLabel"
       :items="listed"
-      :selected="props.selected"
+      :selected="selected"
       density="compact"
-      :search-placeholder="props.searchPlaceholder"
-      :empty-label="props.emptyLabel"
-      :close-label="props.closeLabel ?? common.close"
-      :tooltip="props.triggerLabel"
-      :side="props.side"
+      :search-placeholder="searchPlaceholder"
+      :empty-label="emptyLabel"
+      :close-label="closeLabel ?? common.close"
+      :tooltip="triggerLabel"
+      :side="side"
       @select="emit('select', $event)"
       @highlight="emit('highlight', $event)"
     >
       <template #trigger>
         <BindingTrigger
           v-bind="$attrs"
-          :label="props.triggerLabel"
-          :state="props.state"
+          :label="triggerLabel"
+          :state="state"
           :open="open"
-          :disabled="props.disabled"
-          :derived="props.derived"
-          :ui="props.ui"
+          :disabled="disabled"
+          :derived="derived"
+          :ui="ui"
         />
       </template>
       <template #leading="{ item }">
@@ -120,14 +128,11 @@ watch(open, (opened) => {
           :fill="fill"
           :ui="{ root: 'size-3.5 shrink-0 rounded-sm' }"
         />
-        <icon-hugeicons-diamond
-          v-if="!swatches.has(item.value)"
-          class="size-3.5 text-component"
-        />
+        <icon-hugeicons-diamond v-if="!swatches.has(item.value)" class="size-3.5 text-component" />
       </template>
       <template #footer>
         <AppButton
-          v-if="props.state !== 'unbound'"
+          v-if="state !== 'unbound'"
           size="xs"
           data-slot="action"
           class="w-full justify-start"
@@ -135,7 +140,7 @@ watch(open, (opened) => {
           @click="detach"
         >
           <template #leading><icon-hugeicons-unlink-01 class="size-3" /></template>
-          {{ props.detachLabel }}
+          {{ detachLabel }}
         </AppButton>
         <form
           v-if="creating"
@@ -148,15 +153,21 @@ watch(open, (opened) => {
             ref="nameField"
             v-model="newName"
             data-slot="createInput"
-            :placeholder="props.createNamePlaceholder"
+            :placeholder="createNamePlaceholder"
             :class="classes.createInput"
           />
-          <AppButton type="submit" size="xs" variant="soft" data-slot="createSubmit" :disabled="!nameGiven">
-            {{ props.createSubmitLabel }}
+          <AppButton
+            type="submit"
+            size="xs"
+            variant="soft"
+            data-slot="createSubmit"
+            :disabled="!nameGiven"
+          >
+            {{ createSubmitLabel }}
           </AppButton>
         </form>
         <AppButton
-          v-else-if="props.createLabel"
+          v-else-if="createLabel"
           size="xs"
           data-slot="action"
           class="w-full justify-start"
@@ -164,7 +175,7 @@ watch(open, (opened) => {
           @click="startCreating"
         >
           <template #leading><icon-hugeicons-plus class="size-3" /></template>
-          <span class="min-w-0 flex-1 truncate text-left">{{ props.createLabel }}</span>
+          <span class="min-w-0 flex-1 truncate text-left">{{ createLabel }}</span>
         </AppButton>
       </template>
     </AppPicker>

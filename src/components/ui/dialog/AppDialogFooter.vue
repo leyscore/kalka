@@ -4,8 +4,8 @@ import { computed } from 'vue'
 import { useDialogUI, type DialogUI } from './ui'
 
 /** The dialog's button row, actions at the trailing edge with the main one last. */
-const props = defineProps<{ ui?: DialogUI }>()
-const classes = computed(() => useDialogUI(props.ui))
+const { ui } = defineProps<{ ui?: DialogUI }>()
+const classes = computed(() => useDialogUI(ui))
 </script>
 
 <template>

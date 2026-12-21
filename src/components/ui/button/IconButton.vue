@@ -8,39 +8,44 @@ import type { ControlSize } from '@/theme/control'
 
 /** A square button holding only an icon; its label is both its accessible name and its tooltip. */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(
-  defineProps<{
-    label: string
-    /** A toggle that is on: announced as pressed and drawn highlighted. */
-    active?: boolean
-    disabled?: boolean
-    side?: 'top' | 'bottom' | 'left' | 'right'
-    size?: ControlSize
-    type?: 'button' | 'submit' | 'reset'
-    class?: HTMLAttributes['class']
-  }>(),
-  { active: false, disabled: false, side: 'top', size: 'xs', type: 'button' }
-)
+const {
+  active = false,
+  disabled = false,
+  side = 'top',
+  size = 'xs',
+  type = 'button',
+  class: className,
+  label
+} = defineProps<{
+  label: string
+  /** A toggle that is on: announced as pressed and drawn highlighted. */
+  active?: boolean
+  disabled?: boolean
+  side?: 'top' | 'bottom' | 'left' | 'right'
+  size?: ControlSize
+  type?: 'button' | 'submit' | 'reset'
+  class?: HTMLAttributes['class']
+}>()
 
 const iconButton = tv(theme)
 </script>
 
 <template>
-  <Tip as-child :label="props.label" :side="props.side" :disabled="props.disabled">
+  <Tip as-child :label="label" :side="side" :disabled="disabled">
     <button
       v-bind="$attrs"
       data-slot="icon-button"
-      :type="props.type"
-      :disabled="props.disabled"
-      :aria-label="props.label"
-      :aria-pressed="props.active ? 'true' : undefined"
-      :data-state="props.active ? 'on' : 'off'"
+      :type="type"
+      :disabled="disabled"
+      :aria-label="label"
+      :aria-pressed="active ? 'true' : undefined"
+      :data-state="active ? 'on' : 'off'"
       :class="
         iconButton({
-          size: props.size,
-          active: props.active,
-          disabled: props.disabled,
-          class: normalizeClass(props.class)
+          size: size,
+          active: active,
+          disabled: disabled,
+          class: normalizeClass(className)
         })
       "
     >

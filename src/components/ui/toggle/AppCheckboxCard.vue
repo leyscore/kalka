@@ -11,7 +11,7 @@ import AppCheckbox from './AppCheckbox.vue'
  * A choice drawn as a card: clicking anywhere on it ticks the box, the label names the box and
  * the description explains it to assistive technology.
  */
-const props = defineProps<{
+const { description, disabled, label, ui } = defineProps<{
   label: string
   description?: string
   disabled?: boolean
@@ -20,7 +20,7 @@ const props = defineProps<{
 const checked = defineModel<boolean>({ required: true })
 
 const card = tv(theme)
-const classes = useSlotClasses(card, () => props.ui)
+const classes = useSlotClasses(card, () => ui)
 const base = useId()
 const labelId = `${base}-label`
 const descriptionId = `${base}-description`
@@ -28,22 +28,18 @@ const descriptionId = `${base}-description`
 
 <template>
   <!-- The card is the control, so a disabled box greys out its text too. -->
-  <label
-    data-slot="checkbox-card"
-    :aria-disabled="props.disabled || undefined"
-    :class="classes.root"
-  >
+  <label data-slot="checkbox-card" :aria-disabled="disabled || undefined" :class="classes.root">
     <AppCheckbox
       v-model="checked"
-      :disabled="props.disabled"
+      :disabled="disabled"
       :ariaLabelledby="labelId"
-      :ariaDescribedby="props.description ? descriptionId : undefined"
+      :ariaDescribedby="description ? descriptionId : undefined"
     />
     <slot name="icon" />
     <span :class="classes.text">
-      <span :id="labelId" :class="classes.label">{{ props.label }}</span>
-      <span v-if="props.description" :id="descriptionId" :class="classes.description">
-        {{ props.description }}
+      <span :id="labelId" :class="classes.label">{{ label }}</span>
+      <span v-if="description" :id="descriptionId" :class="classes.description">
+        {{ description }}
       </span>
     </span>
   </label>

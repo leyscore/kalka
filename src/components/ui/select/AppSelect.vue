@@ -21,7 +21,7 @@ import { useSlotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme, { type AppSelectTheme } from '@/theme/select/app'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{
+const { displayLabel, label, modelValue, options, placeholder, preview, ui } = defineProps<{
   modelValue: T
   options: { value: T; label: string; disabled?: boolean }[]
   /** The trigger's accessible name. */
@@ -39,7 +39,7 @@ const props = defineProps<{
 /** Sent for every choice, even one a preview already put in `modelValue`. */
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
-const classes = useSlotClasses(tv(theme), () => props.ui)
+const classes = useSlotClasses(tv(theme), () => ui)
 const { open, portalActive } = useRetainedPopup()
 
 /**
@@ -49,39 +49,35 @@ const { open, portalActive } = useRetainedPopup()
  */
 const valueAtOpen = shallowRef<T>()
 const shown = computed(() =>
-  open.value && props.preview && valueAtOpen.value !== undefined
-    ? valueAtOpen.value
-    : props.modelValue
+  open.value && preview && valueAtOpen.value !== undefined ? valueAtOpen.value : modelValue
 )
-const shownLabel = computed(
-  () => props.options.find((option) => option.value === shown.value)?.label
-)
+const shownLabel = computed(() => options.find((option) => option.value === shown.value)?.label)
 
 function toggle(opening: boolean) {
-  if (opening) valueAtOpen.value = props.modelValue
-  else props.preview?.(null)
+  if (opening) valueAtOpen.value = modelValue
+  else preview?.(null)
   open.value = opening
 }
 
 /** The preview ends before the choice, so the change starts from the document's own value. */
 function choose(value: T) {
-  props.preview?.(null)
+  preview?.(null)
   emit('update:modelValue', value)
 }
 
 function tryOut(option: { value: T; disabled?: boolean }) {
-  if (!option.disabled) props.preview?.(option.value)
+  if (!option.disabled) preview?.(option.value)
 }
 </script>
 
 <template>
   <SelectRoot :model-value="shown" :open="open" @update:model-value="choose" @update:open="toggle">
-    <SelectTrigger v-if="$slots.trigger" as-child v-bind="$attrs" :aria-label="props.label">
+    <SelectTrigger v-if="$slots.trigger" as-child v-bind="$attrs" :aria-label="label">
       <slot name="trigger" />
     </SelectTrigger>
-    <SelectTrigger v-else v-bind="$attrs" :aria-label="props.label" :class="classes.trigger">
-      <SelectValue :placeholder="props.placeholder" :class="classes.value">
-        {{ props.displayLabel ?? shownLabel ?? props.placeholder }}
+    <SelectTrigger v-else v-bind="$attrs" :aria-label="label" :class="classes.trigger">
+      <SelectValue :placeholder="placeholder" :class="classes.value">
+        {{ displayLabel ?? shownLabel ?? placeholder }}
       </SelectValue>
       <icon-hugeicons-chevron-down class="ml-1 size-3 shrink-0 text-muted" />
     </SelectTrigger>
@@ -92,7 +88,7 @@ function tryOut(option: { value: T; disabled?: boolean }) {
         </SelectScrollUpButton>
         <SelectViewport :class="classes.viewport">
           <SelectItem
-            v-for="option in props.options"
+            v-for="option in options"
             :key="String(option.value)"
             :value="option.value"
             :disabled="option.disabled"

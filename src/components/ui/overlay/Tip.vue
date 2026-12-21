@@ -8,7 +8,15 @@ import {
 } from '@vueuse/core'
 import { Primitive } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, nextTick, onDeactivated, ref, shallowRef, watch, type ComponentPublicInstance } from 'vue'
+import {
+  computed,
+  nextTick,
+  onDeactivated,
+  ref,
+  shallowRef,
+  watch,
+  type ComponentPublicInstance
+} from 'vue'
 
 import { useRetainedPopup } from '@kalka/vue'
 
@@ -26,10 +34,12 @@ const CLAIM = 'kalka:tooltip-claim'
  * pressed. Without `asChild` it wraps the control in a `display: contents` span and describes
  * its first element; with `asChild` the control itself is the trigger.
  */
-const props = withDefaults(
-  defineProps<{ label?: string; side?: TipSide; asChild?: boolean; disabled?: boolean }>(),
-  { side: 'top', asChild: false, disabled: false }
-)
+const {
+  asChild = false,
+  disabled = false,
+  side = 'top',
+  label
+} = defineProps<{ label?: string; side?: TipSide; asChild?: boolean; disabled?: boolean }>()
 
 const trigger = shallowRef<HTMLElement>()
 const bubble = shallowRef<HTMLElement>()
@@ -38,7 +48,7 @@ const at = ref({ x: 0, y: 0 })
 const { portalActive } = useRetainedPopup(open)
 const bubbleClass = tv(tooltipTheme)()
 
-const enabled = computed(() => Boolean(props.label) && !props.disabled)
+const enabled = computed(() => Boolean(label) && !disabled)
 const bubbleStyle = computed(() => ({ left: `${at.value.x}px`, top: `${at.value.y}px` }))
 
 function bindTrigger(target: Element | ComponentPublicInstance | null) {
@@ -49,14 +59,14 @@ function bindTrigger(target: Element | ComponentPublicInstance | null) {
 /** The element the bubble points at: the trigger, or the control inside the wrapping span. */
 function anchor(): HTMLElement | undefined {
   const root = trigger.value
-  if (props.asChild || !root) return root
+  if (asChild || !root) return root
   return root.firstElementChild instanceof HTMLElement ? root.firstElementChild : root
 }
 
 function place() {
   const target = anchor()
   if (!open.value || !target || !bubble.value) return
-  at.value = placeTip(target.getBoundingClientRect(), bubble.value.getBoundingClientRect(), props.side, {
+  at.value = placeTip(target.getBoundingClientRect(), bubble.value.getBoundingClientRect(), side, {
     width: window.innerWidth,
     height: window.innerHeight
   })
@@ -85,7 +95,9 @@ function close() {
 
 /** Moving within the trigger is not leaving it, nor arriving. */
 function staysInside(event: PointerEvent | FocusEvent): boolean {
-  return event.relatedTarget instanceof Node && Boolean(trigger.value?.contains(event.relatedTarget))
+  return (
+    event.relatedTarget instanceof Node && Boolean(trigger.value?.contains(event.relatedTarget))
+  )
 }
 
 /** A tooltip inside this one's trigger speaks for its own control, so this one steps back. */
@@ -127,9 +139,9 @@ watch(enabled, (canShow) => {
   <Primitive
     :ref="bindTrigger"
     as="span"
-    :as-child="props.asChild"
+    :as-child="asChild"
     data-tooltip-trigger
-    :data-as-child="props.asChild"
+    :data-as-child="asChild"
     class="data-[as-child=false]:contents"
     @pointerover="enter"
     @focusin="enter"
@@ -141,14 +153,8 @@ watch(enabled, (canShow) => {
     <slot />
   </Primitive>
   <Teleport v-if="portalActive" to="body">
-    <div
-      v-if="open && props.label"
-      ref="bubble"
-      role="tooltip"
-      :class="bubbleClass"
-      :style="bubbleStyle"
-    >
-      {{ props.label }}
+    <div v-if="open && label" ref="bubble" role="tooltip" :class="bubbleClass" :style="bubbleStyle">
+      {{ label }}
     </div>
   </Teleport>
 </template>

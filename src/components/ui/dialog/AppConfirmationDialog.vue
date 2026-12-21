@@ -16,19 +16,24 @@ import AppDialogFooter from './AppDialogFooter.vue'
 type Tone = 'neutral' | 'primary' | 'warning' | 'danger'
 
 /** Asks before something that cannot be taken back, such as deleting; cancel comes first. */
-const props = withDefaults(
-  defineProps<{
-    heading: string
-    description?: string
-    cancelLabel: string
-    confirmLabel: string
-    /** `danger` paints the confirm button red; a warning still confirms in the accent. */
-    tone?: Tone
-    confirmDisabled?: boolean
-    confirmLoading?: boolean
-  }>(),
-  { tone: 'primary', confirmDisabled: false, confirmLoading: false }
-)
+const {
+  confirmDisabled = false,
+  confirmLoading = false,
+  tone = 'primary',
+  cancelLabel,
+  confirmLabel,
+  description,
+  heading
+} = defineProps<{
+  heading: string
+  description?: string
+  cancelLabel: string
+  confirmLabel: string
+  /** `danger` paints the confirm button red; a warning still confirms in the accent. */
+  tone?: Tone
+  confirmDisabled?: boolean
+  confirmLoading?: boolean
+}>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -44,29 +49,29 @@ const CONFIRM_COLOR: Record<Tone, AppButtonColor> = {
   <AppAlertDialogRoot v-model:open="open">
     <div class="border-b border-border px-4 py-3">
       <AlertDialogTitle class="text-sm font-semibold text-surface">
-        {{ props.heading }}
+        {{ heading }}
       </AlertDialogTitle>
     </div>
-    <AppDialogBody v-if="props.description">
+    <AppDialogBody v-if="description">
       <AlertDialogDescription class="text-xs text-muted">
-        {{ props.description }}
+        {{ description }}
       </AlertDialogDescription>
     </AppDialogBody>
     <AppDialogFooter>
       <AlertDialogCancel as-child>
         <AppButton color="neutral" variant="ghost" @click="emit('cancel')">
-          {{ props.cancelLabel }}
+          {{ cancelLabel }}
         </AppButton>
       </AlertDialogCancel>
       <AlertDialogAction as-child>
         <AppButton
-          :color="CONFIRM_COLOR[props.tone]"
+          :color="CONFIRM_COLOR[tone]"
           variant="solid"
-          :disabled="props.confirmDisabled"
-          :loading="props.confirmLoading"
+          :disabled="confirmDisabled"
+          :loading="confirmLoading"
           @click="emit('confirm')"
         >
-          {{ props.confirmLabel }}
+          {{ confirmLabel }}
         </AppButton>
       </AlertDialogAction>
     </AppDialogFooter>

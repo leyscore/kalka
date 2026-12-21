@@ -31,13 +31,17 @@ import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/paint/fill-swatch'
 
 /** A small square of a fill over a checkerboard, so transparency shows. */
-const props = defineProps<FillSwatchProps>()
+const { class: className, fill, label, ui } = defineProps<FillSwatchProps>()
 defineSlots<FillSwatchSlots>()
-const classes = useSlotClasses(tv(theme), () => props.ui, () => ({ slot: 'root', class: props.class }))
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
 </script>
 
 <template>
-  <FillSwatchPrimitive v-slot="swatch" :fill="props.fill" :label="props.label" :class="classes.root">
+  <FillSwatchPrimitive v-slot="swatch" :fill="fill" :label="label" :class="classes.root">
     <slot v-bind="swatch">
       <span :class="classes.preview" :style="{ background: swatch.background }" />
     </slot>

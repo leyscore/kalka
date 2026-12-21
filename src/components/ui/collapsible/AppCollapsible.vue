@@ -28,24 +28,24 @@ import { useSlotClasses } from '@/components/ui/styles'
 import { collapsible } from '@/theme/collapsible/collapsible'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<AppCollapsibleProps>()
+const { class: className, label, ui } = defineProps<AppCollapsibleProps>()
 defineSlots<AppCollapsibleSlots>()
 const open = defineModel<boolean>('open', { default: false })
 
 const classes = useSlotClasses(
   collapsible,
-  () => props.ui,
-  () => ({ slot: 'root', class: props.class })
+  () => ui,
+  () => ({ slot: 'root', class: className })
 )
 </script>
 
 <template>
   <CollapsibleRoot v-bind="$attrs" v-model:open="open" data-slot="root" :class="classes.root">
     <div :class="classes.header">
-      <CollapsibleTrigger :aria-label="props.label" data-slot="trigger" :class="classes.trigger">
+      <CollapsibleTrigger :aria-label="label" data-slot="trigger" :class="classes.trigger">
         <icon-hugeicons-chevron-right data-slot="icon" aria-hidden="true" :class="classes.icon" />
         <span data-slot="label" :class="classes.label">
-          <slot name="label">{{ props.label }}</slot>
+          <slot name="label">{{ label }}</slot>
         </span>
       </CollapsibleTrigger>
       <div v-if="$slots.actions" data-slot="actions" :class="classes.actions">

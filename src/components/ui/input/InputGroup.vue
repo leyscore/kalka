@@ -8,26 +8,27 @@ import theme from '@/theme/input/input-group'
  * A composer: an optional header and attachment strip, the text control in the default slot, and
  * a toolbar under it with leading tools, a model picker and the send actions.
  */
-const props = withDefaults(
-  defineProps<{
-    size?: keyof (typeof theme)['variants']['size']
-    disabled?: boolean
-    ui?: ThemeUI<typeof theme>
-  }>(),
-  { size: 'sm', disabled: false }
-)
+const {
+  disabled = false,
+  size = 'sm',
+  ui
+} = defineProps<{
+  size?: keyof (typeof theme)['variants']['size']
+  disabled?: boolean
+  ui?: ThemeUI<typeof theme>
+}>()
 const group = tv(theme)
 const classes = useSlotClasses(
-  () => group({ size: props.size, disabled: props.disabled }),
-  () => props.ui
+  () => group({ size: size, disabled: disabled }),
+  () => ui
 )
 </script>
 
 <template>
   <div
     data-slot="input-group"
-    :data-size="props.size"
-    :data-disabled="props.disabled || undefined"
+    :data-size="size"
+    :data-disabled="disabled || undefined"
     :class="classes.root"
   >
     <div v-if="$slots.header" data-slot="input-group-header" :class="classes.header">

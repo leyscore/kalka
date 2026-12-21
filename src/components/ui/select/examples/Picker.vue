@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, type Component } from 'vue'
 import IconCircle from '~icons/hugeicons/circle'
 import IconComponent from '~icons/hugeicons/component'
 import IconDiamond from '~icons/hugeicons/diamond'
@@ -15,39 +15,53 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
 
+/** Three pickers as the properties panel uses them: comfortable rows, compact rows, a grid. */
 const components: AppPickerItem[] = [
-  { value: 'item', label: 'List item', description: 'This file', group: 'Preferred' },
-  {
-    value: 'item-icon',
-    label: 'List item / With icon',
-    description: 'This file',
-    group: 'Preferred'
-  },
-  { value: 'divider', label: 'Divider', description: 'This file', group: 'All components' },
-  { value: 'button', label: 'Button', description: 'Design system', group: 'All components' },
-  { value: 'avatar', label: 'Avatar', description: 'Design system', group: 'All components' }
+  { value: 'card', label: 'Card', description: 'This file', group: 'Used here' },
+  { value: 'card-compact', label: 'Card / Compact', description: 'This file', group: 'Used here' },
+  { value: 'badge', label: 'Badge', description: 'This file', group: 'Everything' },
+  { value: 'button', label: 'Button', description: 'Marketing kit', group: 'Everything' },
+  { value: 'avatar', label: 'Avatar', description: 'Marketing kit', group: 'Everything' }
 ]
+
 const variables: AppPickerItem[] = [
-  { value: 'space/sm', label: 'Space/sm', group: 'Spacing' },
-  { value: 'space/md', label: 'Space/md', group: 'Spacing' },
-  { value: 'space/lg', label: 'Space/lg', group: 'Spacing' },
-  { value: 'radius/md', label: 'Radius/md', group: 'Radius', disabled: true }
+  { value: 'spacing/4', label: 'Spacing/4', group: 'Spacing' },
+  { value: 'spacing/8', label: 'Spacing/8', group: 'Spacing' },
+  { value: 'spacing/16', label: 'Spacing/16', group: 'Spacing' },
+  { value: 'radius/8', label: 'Radius/8', group: 'Radius', disabled: true }
 ]
-// More than a row of the grid, so moving a row by keyboard lands on a known shape.
-const SHAPE_ICONS = [IconCircle, IconSquare, IconTriangle, IconHexagon, IconStar, IconHeart]
-const shapes: AppPickerItem[] = ['Circle', 'Square', 'Triangle', 'Hexagon', 'Star', 'Heart']
-  .flatMap((name) => [name, `${name} outline`])
-  .map((label) => ({ value: label.toLowerCase().replace(' ', '-'), label, description: 'Shapes' }))
-function shapeIcon(value: string) {
-  return SHAPE_ICONS[Math.floor(shapes.findIndex((shape) => shape.value === value) / 2)]
+
+/** Two of each shape, filled then outlined: twelve, so a row down from the first is the ninth. */
+const SHAPES: [name: string, icon: Component][] = [
+  ['Circle', IconCircle],
+  ['Square', IconSquare],
+  ['Triangle', IconTriangle],
+  ['Hexagon', IconHexagon],
+  ['Star', IconStar],
+  ['Heart', IconHeart]
+]
+const shapeIcons = new Map<string, Component>()
+const shapes: AppPickerItem[] = []
+for (const [name, icon] of SHAPES) {
+  for (const [suffix, label] of [
+    ['', name],
+    ['-outline', `${name} outline`]
+  ]) {
+    const value = `${name.toLowerCase()}${suffix}`
+    shapeIcons.set(value, icon)
+    shapes.push({ value, label, description: 'Shapes' })
+  }
 }
-const chosen = ref('')
-const previewed = ref<string | null>(null)
+
+const chosen = ref<string>()
+const previewing = ref<string | null>(null)
 </script>
 
 <template>
-  <div class="flex w-[240px] flex-col gap-2 rounded-lg border border-border bg-panel p-3">
-    <div class="flex items-center justify-between text-xs text-surface">
+  <div
+    class="flex w-[240px] flex-col gap-2 rounded-lg border border-border bg-panel p-3 text-xs text-surface"
+  >
+    <div class="flex items-center justify-between">
       Components
       <AppPicker
         heading="Add instances"
@@ -63,7 +77,7 @@ const previewed = ref<string | null>(null)
         <template #leading><IconComponent class="size-3.5" /></template>
       </AppPicker>
     </div>
-    <div class="flex items-center justify-between text-xs text-surface">
+    <div class="flex items-center justify-between">
       Variables
       <AppPicker
         heading="Apply variable"
@@ -73,7 +87,7 @@ const previewed = ref<string | null>(null)
         empty-label="No variables found"
         close-label="Close"
         @select="chosen = $event"
-        @highlight="previewed = $event"
+        @highlight="previewing = $event"
       >
         <template #trigger>
           <IconButton label="Apply variable"><IconDiamond class="size-3.5" /></IconButton>
@@ -81,12 +95,13 @@ const previewed = ref<string | null>(null)
         <template #leading><IconDiamond class="size-3.5 text-component" /></template>
         <template #footer="{ close }">
           <AppButton class="w-full justify-start" @click="close()">
-            <IconPlus class="size-3.5" /> Create number variable
+            <template #leading><IconPlus /></template>
+            Create number variable
           </AppButton>
         </template>
       </AppPicker>
     </div>
-    <div class="flex items-center justify-between text-xs text-surface">
+    <div class="flex items-center justify-between">
       Shapes
       <AppPicker
         heading="Insert shape"
@@ -100,15 +115,15 @@ const previewed = ref<string | null>(null)
         <template #trigger>
           <IconButton label="Insert shape"><IconShapes class="size-3.5" /></IconButton>
         </template>
-        <template #leading="{ item }"
-          ><component :is="shapeIcon(item.value)" class="size-4"
-        /></template>
+        <template #leading="{ item }">
+          <component :is="shapeIcons.get(item.value)" class="size-4" />
+        </template>
         <template #footer="{ highlighted }">
-          <p class="h-5 truncate px-1 text-[11px] text-surface">{{ highlighted?.label }}</p>
+          <p class="h-5 truncate px-1 text-[11px]">{{ highlighted?.label }}</p>
         </template>
       </AppPicker>
     </div>
-    <p class="text-[11px] text-muted">Chosen: {{ chosen || '—' }}</p>
-    <p class="text-[11px] text-muted">Previewing: {{ previewed ?? '—' }}</p>
+    <p class="text-[11px] text-muted">Chosen: {{ chosen ?? 'none' }}</p>
+    <p class="text-[11px] text-muted">Previewing: {{ previewing ?? 'none' }}</p>
   </div>
 </template>

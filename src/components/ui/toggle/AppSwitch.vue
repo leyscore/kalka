@@ -20,21 +20,21 @@ import { tv } from 'tailwind-variants'
 import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/toggle/switch'
 
-const props = withDefaults(defineProps<AppSwitchProps>(), { size: 'sm', state: 'idle' })
+const { size = 'sm', state = 'idle', label, ui } = defineProps<AppSwitchProps>()
 const on = defineModel<boolean>({ required: true })
 
 const switchStyles = tv(theme)
 const classes = useSlotClasses(
-  () => switchStyles({ size: props.size, state: props.state }),
-  () => props.ui
+  () => switchStyles({ size: size, state: state }),
+  () => ui
 )
 </script>
 
 <template>
   <SwitchRoot
     v-model="on"
-    :aria-label="props.label"
-    :data-mixed="props.state === 'mixed' || undefined"
+    :aria-label="label"
+    :data-mixed="state === 'mixed' || undefined"
     :class="classes.root"
   >
     <SwitchThumb :class="classes.thumb" />

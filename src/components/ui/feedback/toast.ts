@@ -1,5 +1,5 @@
 import type { ThemeUI } from '@/components/ui/styles'
-import toastTheme from '@/theme/feedback/toast'
+import type toastTheme from '@/theme/feedback/toast'
 
 import { progressPercent, type ProgressAmount } from './progress'
 

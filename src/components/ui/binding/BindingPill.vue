@@ -26,40 +26,44 @@ import { useBindingFieldUI } from './ui'
 
 /** Stands in a field for a value taken from a variable. */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<BindingPillProps>(), {
-  unresolved: false,
-  disabled: false,
-  derived: false
-})
+const {
+  derived = false,
+  disabled = false,
+  unresolved = false,
+  class: className,
+  label,
+  tooltip,
+  ui
+} = defineProps<BindingPillProps>()
 const classes = computed(() =>
   useBindingFieldUI(
     {
-      state: props.unresolved ? 'unresolved' : 'bound',
-      disabled: props.disabled,
-      derived: props.derived
+      state: unresolved ? 'unresolved' : 'bound',
+      disabled: disabled,
+      derived: derived
     },
-    { ...props.ui, pill: [props.ui?.pill, normalizeClass(props.class)].join(' ') }
+    { ...ui, pill: [ui?.pill, normalizeClass(className)].join(' ') }
   )
 )
 /** A missing variable says why in its name, since the tooltip alone is not announced. */
 const missingName = computed(() => {
-  if (!props.unresolved) return undefined
-  return props.tooltip ? `${props.label}: ${props.tooltip}` : props.label
+  if (!unresolved) return undefined
+  return tooltip ? `${label}: ${tooltip}` : label
 })
 </script>
 
 <template>
-  <Tip :label="props.tooltip" :disabled="!props.tooltip">
+  <Tip :label="tooltip" :disabled="!tooltip">
     <span
       v-bind="$attrs"
       data-slot="pill"
-      :data-unresolved="props.unresolved ? '' : undefined"
-      :data-disabled="props.disabled ? '' : undefined"
-      :data-derived="props.derived ? '' : undefined"
+      :data-unresolved="unresolved ? '' : undefined"
+      :data-disabled="disabled ? '' : undefined"
+      :data-derived="derived ? '' : undefined"
       :aria-label="missingName"
       :class="classes.pill"
     >
-      <span :class="classes.pillLabel">{{ props.label }}</span>
+      <span :class="classes.pillLabel">{{ label }}</span>
     </span>
   </Tip>
 </template>

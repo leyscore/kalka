@@ -3,24 +3,21 @@ import { ref } from 'vue'
 
 import SegmentedControl from './SegmentedControl.vue'
 
-const alignments = [
-  { value: 'left', label: 'Align left' },
-  { value: 'center', label: 'Align center' },
-  { value: 'right', label: 'Align right' }
+const DIRECTIONS = [
+  { value: 'row', label: 'Horizontal' },
+  { value: 'column', label: 'Vertical' },
+  { value: 'wrap', label: 'Wrap' }
 ]
 
 const meta = {
   title: 'Design System/Selection/Segmented Control',
   render: () => ({
     components: { SegmentedControl },
-    setup() {
-      const value = ref('left')
-      return { value, alignments }
-    },
+    setup: () => ({ direction: ref('row'), options: DIRECTIONS }),
     template: `
       <div class="flex w-64 flex-col gap-3">
-        <SegmentedControl v-model="value" :options="alignments" label="Text alignment" />
-        <p class="m-0 text-xs text-muted">Chosen: {{ value }}</p>
+        <SegmentedControl v-model="direction" :options="options" label="Layout direction" />
+        <p class="m-0 text-xs text-muted">Direction: {{ direction }}</p>
       </div>`
   })
 } satisfies Meta
@@ -31,26 +28,25 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 
 /**
- * With `preview`, hovering an option shows it before it is chosen: the control keeps showing the
- * chosen value while the pointer is over the others, and leaving gives the preview back.
+ * With `preview`, the segment under the pointer is tried out before it is chosen; the control
+ * keeps showing the chosen one, and leaving ends the preview.
  */
 export const HoverPreview: Story = {
   render: () => ({
     components: { SegmentedControl },
     setup() {
-      const value = ref('left')
-      const previewing = ref<string | null>(null)
+      const trying = ref<string | null>(null)
       return {
-        value,
-        previewing,
-        alignments,
-        preview: (next: string | null) => (previewing.value = next)
+        direction: ref('row'),
+        trying,
+        options: DIRECTIONS,
+        preview: (value: string | null) => (trying.value = value)
       }
     },
     template: `
       <div class="flex w-64 flex-col gap-3">
-        <SegmentedControl v-model="value" :options="alignments" label="Text alignment" :preview="preview" />
-        <p class="m-0 text-xs text-muted">Chosen: {{ value }}, previewing: {{ previewing ?? 'nothing' }}</p>
+        <SegmentedControl v-model="direction" :options="options" label="Layout direction" :preview="preview" />
+        <p class="m-0 text-xs text-muted">Direction: {{ direction }}, trying: {{ trying ?? 'none' }}</p>
       </div>`
   })
 }

@@ -8,7 +8,11 @@ import { actionRow } from '@/theme/list/action-row'
  * A full-width button laid out as a list row: an icon, a label with an optional description
  * under it, and something on the trailing edge such as a chevron or a count.
  */
-const props = defineProps<{
+const {
+  class: className,
+  disabled,
+  ui
+} = defineProps<{
   disabled?: boolean
   class?: HTMLAttributes['class']
   ui?: Partial<Record<'root' | 'leading' | 'body' | 'label' | 'description' | 'trailing', string>>
@@ -16,18 +20,13 @@ const props = defineProps<{
 
 const classes = useSlotClasses(
   actionRow,
-  () => props.ui,
-  () => ({ slot: 'root', class: props.class })
+  () => ui,
+  () => ({ slot: 'root', class: className })
 )
 </script>
 
 <template>
-  <button
-    type="button"
-    :disabled="props.disabled"
-    data-slot="action-row"
-    :class="classes.root"
-  >
+  <button type="button" :disabled="disabled" data-slot="action-row" :class="classes.root">
     <span v-if="$slots.leading" data-slot="leading" :class="classes.leading">
       <slot name="leading" />
     </span>

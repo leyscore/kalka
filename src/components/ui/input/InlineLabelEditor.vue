@@ -8,16 +8,17 @@ import { SECTION_TITLE_FONT_FAMILY } from '@kalka/core/constants'
  * Renames a label in place on the canvas, set in the same type as the label so the text does
  * not jump when editing starts. A hidden copy of the text sizes the field as it grows.
  */
-const props = withDefaults(
-  defineProps<{
-    modelValue: string
-    /** The field's accessible name. */
-    label: string
-    /** A section title's pill, or a frame's plain name above it. */
-    variant?: 'section' | 'name'
-  }>(),
-  { variant: 'section' }
-)
+const {
+  variant = 'section',
+  label,
+  modelValue
+} = defineProps<{
+  modelValue: string
+  /** The field's accessible name. */
+  label: string
+  /** A section title's pill, or a frame's plain name above it. */
+  variant?: 'section' | 'name'
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; commit: []; cancel: [] }>()
 
 /** The canvas sets section titles in 11px semibold with 6px padding, names in 11px regular. */
@@ -33,7 +34,7 @@ const { pixelRatio } = useDevicePixelRatio()
  * higher; the nudge puts it back. Names use the page's Inter and need nothing.
  */
 const face = computed(() =>
-  props.variant === 'section'
+  variant === 'section'
     ? {
         fontFamily: `'${SECTION_TITLE_FONT_FAMILY}', Inter, sans-serif`,
         transform: `translateY(${1 / pixelRatio.value}px)`
@@ -65,16 +66,16 @@ function typed(event: Event) {
     <span
       aria-hidden="true"
       class="invisible col-start-1 row-start-1 h-full whitespace-pre"
-      :class="TYPE[props.variant]"
+      :class="TYPE[variant]"
       :style="face"
-      >{{ props.modelValue || ' ' }}</span
+      >{{ modelValue || ' ' }}</span
     >
     <input
       ref="field"
-      :value="props.modelValue"
-      :aria-label="props.label"
+      :value="modelValue"
+      :aria-label="label"
       class="col-start-1 row-start-1 h-full w-0 min-w-full bg-transparent outline-none"
-      :class="TYPE[props.variant]"
+      :class="TYPE[variant]"
       :style="face"
       @input="typed"
       @keydown.enter.prevent="emit('commit')"

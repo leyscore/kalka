@@ -11,49 +11,47 @@ import {
 } from '@/theme/button/button'
 import { motionStyles } from '@/theme/motion/styles'
 
-const props = withDefaults(
-  defineProps<{
-    color?: AppButtonColor
-    variant?: AppButtonVariant
-    size?: AppButtonSize
-    shape?: AppButtonShape
-    disabled?: boolean
-    /** Shows a spinner in place of the leading icon and blocks presses until the work ends. */
-    loading?: boolean
-    type?: 'button' | 'submit' | 'reset'
-    class?: HTMLAttributes['class']
-    ui?: { base?: string; icon?: string }
-  }>(),
-  {
-    color: 'neutral',
-    variant: 'ghost',
-    size: 'sm',
-    shape: 'rounded',
-    disabled: false,
-    loading: false,
-    type: 'button'
-  }
-)
+const {
+  color = 'neutral',
+  disabled = false,
+  loading = false,
+  shape = 'rounded',
+  size = 'sm',
+  type = 'button',
+  variant = 'ghost',
+  class: className,
+  ui
+} = defineProps<{
+  color?: AppButtonColor
+  variant?: AppButtonVariant
+  size?: AppButtonSize
+  shape?: AppButtonShape
+  disabled?: boolean
+  /** Shows a spinner in place of the leading icon and blocks presses until the work ends. */
+  loading?: boolean
+  type?: 'button' | 'submit' | 'reset'
+  class?: HTMLAttributes['class']
+  ui?: { base?: string; icon?: string }
+}>()
 
 const classes = useSlotClasses(
-  () =>
-    appButton({ color: props.color, variant: props.variant, size: props.size, shape: props.shape }),
-  () => props.ui,
-  () => ({ slot: 'base', class: props.class })
+  () => appButton({ color: color, variant: variant, size: size, shape: shape }),
+  () => ui,
+  () => ({ slot: 'base', class: className })
 )
-const blocked = computed(() => props.disabled || props.loading)
+const blocked = computed(() => disabled || loading)
 </script>
 
 <template>
   <button
     data-slot="button"
-    :type="props.type"
+    :type="type"
     :disabled="blocked"
     :aria-disabled="blocked ? 'true' : undefined"
-    :aria-busy="props.loading ? 'true' : undefined"
+    :aria-busy="loading ? 'true' : undefined"
     :class="classes.base"
   >
-    <span v-if="props.loading" data-slot="loading-icon" :class="classes.icon">
+    <span v-if="loading" data-slot="loading-icon" :class="classes.icon">
       <icon-hugeicons-loading-03 :class="motionStyles.spinner" />
     </span>
     <span v-else-if="$slots.leading" data-slot="leading-icon" :class="classes.icon">

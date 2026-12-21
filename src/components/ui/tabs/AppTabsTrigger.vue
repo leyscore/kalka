@@ -5,7 +5,12 @@ import type { HTMLAttributes } from 'vue'
 import { useSlotClasses } from '@/components/ui/styles'
 import { tabs } from '@/theme/tabs/tabs'
 
-const props = defineProps<{
+const {
+  class: className,
+  disabled,
+  ui,
+  value
+} = defineProps<{
   value: string
   disabled?: boolean
   class?: HTMLAttributes['class']
@@ -13,18 +18,13 @@ const props = defineProps<{
 }>()
 const classes = useSlotClasses(
   tabs,
-  () => props.ui,
-  () => ({ slot: 'trigger', class: props.class })
+  () => ui,
+  () => ({ slot: 'trigger', class: className })
 )
 </script>
 
 <template>
-  <TabsTrigger
-    :value="props.value"
-    :disabled="props.disabled"
-    data-slot="trigger"
-    :class="classes.trigger"
-  >
+  <TabsTrigger :value="value" :disabled="disabled" data-slot="trigger" :class="classes.trigger">
     <span v-if="$slots.leading" data-slot="leading" :class="classes.icon">
       <slot name="leading" />
     </span>

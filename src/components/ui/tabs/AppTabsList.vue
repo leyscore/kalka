@@ -7,13 +7,21 @@ import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
 import { tabs } from '@/theme/tabs/tabs'
 
-const props = defineProps<{
+const {
+  class: className,
+  label,
+  ui
+} = defineProps<{
   /** Names the row of tabs for assistive technology. */
   label: string
   class?: HTMLAttributes['class']
   ui?: { list?: string }
 }>()
-const classes = useSlotClasses(tabs, () => props.ui, () => ({ slot: 'list', class: props.class }))
+const classes = useSlotClasses(
+  tabs,
+  () => ui,
+  () => ({ slot: 'list', class: className })
+)
 
 const list = useTemplateRef<{ $el: HTMLElement }>('list')
 const listElement = computed(() => list.value?.$el ?? null)
@@ -36,7 +44,7 @@ useGlide(listElement, {
 </script>
 
 <template>
-  <TabsList ref="list" :aria-label="props.label" data-slot="list" :class="classes.list">
+  <TabsList ref="list" :aria-label="label" data-slot="list" :class="classes.list">
     <slot />
   </TabsList>
 </template>

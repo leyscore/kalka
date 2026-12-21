@@ -9,7 +9,10 @@ import type { DesignIssueSeverity } from '@kalka/core/canvas'
 import { severityIcon } from '@/theme/feedback/severity'
 
 /** A problem's icon in its severity's colour: a circle for errors, a triangle, a bulb for tips. */
-const props = defineProps<{ severity: DesignIssueSeverity; class?: string }>()
+const { class: className, severity } = defineProps<{
+  severity: DesignIssueSeverity
+  class?: string
+}>()
 
 const ICONS: Record<DesignIssueSeverity, Component> = {
   error: AlertCircle,
@@ -20,8 +23,8 @@ const ICONS: Record<DesignIssueSeverity, Component> = {
 
 <template>
   <component
-    :is="ICONS[props.severity]"
+    :is="ICONS[severity]"
     aria-hidden="true"
-    :class="severityIcon({ severity: props.severity, class: props.class })"
+    :class="severityIcon({ severity: severity, class: className })"
   />
 </template>

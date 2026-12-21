@@ -9,20 +9,21 @@ import { useDialogUI, type DialogUI, type DialogVariants } from './ui'
  * close it, it only reports `overlayClick` for the owner to decide.
  */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(
-  defineProps<{
-    size?: DialogVariants['size']
-    height?: DialogVariants['height']
-    ui?: DialogUI
-  }>(),
-  { size: 'sm', height: 'auto' }
-)
+const {
+  height = 'auto',
+  size = 'sm',
+  ui
+} = defineProps<{
+  size?: DialogVariants['size']
+  height?: DialogVariants['height']
+  ui?: DialogUI
+}>()
 const emit = defineEmits<{
   escapeKeyDown: [event: KeyboardEvent]
   overlayClick: [event: MouseEvent]
 }>()
 const open = defineModel<boolean>('open', { default: false })
-const classes = computed(() => useDialogUI(props.ui, { size: props.size, height: props.height }))
+const classes = computed(() => useDialogUI(ui, { size: size, height: height }))
 </script>
 
 <template>

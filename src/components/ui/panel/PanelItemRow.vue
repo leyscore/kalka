@@ -28,9 +28,13 @@ import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/panel/item-row'
 
 /** One entry of a list in the properties panel: a fill, a stroke, an effect, an export. */
-const props = defineProps<PanelItemRowProps>()
+const { class: className, ui } = defineProps<PanelItemRowProps>()
 defineSlots<PanelItemRowSlots>()
-const classes = useSlotClasses(tv(theme), () => props.ui, () => ({ slot: 'root', class: props.class }))
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
 </script>
 
 <template>

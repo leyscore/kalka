@@ -25,15 +25,19 @@ import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/panel/field-group'
 
 /** A label over one or more fields that belong together, such as X and Y. */
-const props = defineProps<PanelFieldGroupProps>()
+const { class: className, for: forId, label, ui } = defineProps<PanelFieldGroupProps>()
 defineSlots<PanelFieldGroupSlots>()
-const classes = useSlotClasses(tv(theme), () => props.ui, () => ({ slot: 'root', class: props.class }))
+const classes = useSlotClasses(
+  tv(theme),
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
 </script>
 
 <template>
   <div data-slot="root" data-panel-field-group :class="classes.root">
-    <label v-if="props.label" data-slot="label" :for="props.for" :class="classes.label">
-      {{ props.label }}
+    <label v-if="label" data-slot="label" :for="forId" :class="classes.label">
+      {{ label }}
     </label>
     <div data-slot="container" :class="classes.container"><slot /></div>
   </div>

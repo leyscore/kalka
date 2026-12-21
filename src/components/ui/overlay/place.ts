@@ -1,5 +1,7 @@
 import { clamp } from 'es-toolkit/math'
 
+import type { Size, Vector } from '@kalka/scene-graph/primitives'
+
 export type TipSide = 'top' | 'bottom' | 'left' | 'right'
 
 /** Gap between a tooltip and what it describes. */
@@ -19,12 +21,7 @@ interface Box {
  * back inside the window when it would cross an edge. It never flips sides: the side is a
  * choice of the layout, such as a toolbar's tooltips pointing away from the canvas edge.
  */
-export function placeTip(
-  anchor: Box,
-  size: { width: number; height: number },
-  side: TipSide,
-  window: { width: number; height: number }
-): { x: number; y: number } {
+export function placeTip(anchor: Box, size: Size, side: TipSide, window: Size): Vector {
   const across = side === 'top' || side === 'bottom'
   let x: number
   let y: number

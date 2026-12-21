@@ -40,13 +40,16 @@ import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
 import theme from '@/theme/select/segmented-control'
 
-const props = withDefaults(defineProps<SegmentedControlProps>(), { size: 'sm' })
+const { size = 'sm', label, options, preview, ui } = defineProps<SegmentedControlProps>()
 defineSlots<SegmentedControlSlots>()
 const value = defineModel<string>({ required: true })
 const emit = defineEmits<{ change: [value: string] }>()
 
 const segmented = tv(theme)
-const classes = useSlotClasses(() => segmented({ size: props.size }), () => props.ui)
+const classes = useSlotClasses(
+  () => segmented({ size: size }),
+  () => ui
+)
 
 // A pill slides from the chosen segment to the next choice.
 const root = useTemplateRef<{ $el: HTMLElement }>('root')
@@ -63,15 +66,15 @@ const valueBeforePreview = shallowRef<string>()
 const shown = computed(() => valueBeforePreview.value ?? value.value)
 
 function tryOut(option: SegmentedControlOption) {
-  if (!props.preview || option.disabled) return
+  if (!preview || option.disabled) return
   valueBeforePreview.value ??= value.value
-  props.preview(option.value)
+  preview(option.value)
 }
 
 function endPreview() {
   if (valueBeforePreview.value === undefined) return
   valueBeforePreview.value = undefined
-  props.preview?.(null)
+  preview?.(null)
 }
 
 function choose(picked: string | string[] | undefined) {
@@ -86,13 +89,13 @@ function choose(picked: string | string[] | undefined) {
   <SegmentedControlRoot
     ref="root"
     :model-value="shown"
-    :aria-label="props.label"
+    :aria-label="label"
     :class="classes.root"
     @update:model-value="choose"
     @pointerleave="endPreview"
   >
     <SegmentedControlItem
-      v-for="option in props.options"
+      v-for="option in options"
       :key="option.value"
       v-slot="{ selected }"
       :value="option.value"

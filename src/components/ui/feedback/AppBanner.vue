@@ -9,17 +9,17 @@ import theme from '@/theme/feedback/banner'
  * A strip of news across the top of a view. With a `storageKey` it gets a dismiss button and
  * stays dismissed on this device; without one it cannot be closed.
  */
-const props = defineProps<{ storageKey?: string; ui?: ThemeUI<typeof theme> }>()
+const { storageKey, ui } = defineProps<{ storageKey?: string; ui?: ThemeUI<typeof theme> }>()
 const banner = tv(theme)
-const classes = useSlotClasses(banner, () => props.ui)
-const dismissed = props.storageKey ? useLocalStorage(props.storageKey, false) : undefined
+const classes = useSlotClasses(banner, () => ui)
+const dismissed = storageKey ? useLocalStorage(storageKey, false) : undefined
 </script>
 
 <template>
   <div v-if="!dismissed" data-slot="banner" role="status" :class="classes.root">
     <span :class="classes.content"><slot /></span>
     <button
-      v-if="props.storageKey"
+      v-if="storageKey"
       type="button"
       data-slot="banner-dismiss"
       :class="classes.dismiss"

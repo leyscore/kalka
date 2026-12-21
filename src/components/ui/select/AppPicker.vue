@@ -89,17 +89,29 @@ const LOADING_GRID_ROWS = 7
 const LOADING_LIST_ROWS = 3
 const ROW_STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 }
 
-const props = withDefaults(defineProps<AppPickerProps>(), {
-  density: 'comfortable',
-  layout: 'list',
-  hasMore: false,
-  loading: false,
-  search: 'local',
-  side: 'left',
-  align: 'start'
-})
+const {
+  align = 'start',
+  density = 'comfortable',
+  hasMore = false,
+  layout = 'list',
+  loading = false,
+  search = 'local',
+  side = 'left',
+  closeLabel,
+  emptyLabel,
+  heading,
+  items,
+  searchPlaceholder,
+  selected,
+  tooltip,
+  ui
+} = defineProps<AppPickerProps>()
 /** `highlight` follows the item under the pointer or the keys, so the owner can preview it. */
-const emit = defineEmits<{ select: [value: string]; loadMore: []; highlight: [value: string | null] }>()
+const emit = defineEmits<{
+  select: [value: string]
+  loadMore: []
+  highlight: [value: string | null]
+}>()
 const slots = defineSlots<AppPickerSlots>()
 const open = defineModel<boolean>('open', { default: false })
 const query = defineModel<string>('query', { default: '' })
@@ -107,18 +119,18 @@ const { portalActive } = useRetainedPopup(open, () => close())
 
 const picker = tv(theme)
 const classes = useSlotClasses(
-  () => picker({ density: props.density, layout: props.layout }),
-  () => props.ui
+  () => picker({ density: density, layout: layout }),
+  () => ui
 )
-const grid = computed(() => props.layout === 'grid')
+const grid = computed(() => layout === 'grid')
 const placeholders = computed(() =>
   grid.value ? APP_PICKER_GRID_COLUMNS * LOADING_GRID_ROWS : LOADING_LIST_ROWS
 )
 
 const matches = computed(() => {
   const term = query.value.trim()
-  if (!term || props.search === 'remote') return props.items
-  return fuzzySearch(props.items, ['label', 'description', 'group'], term)
+  if (!term || search === 'remote') return items
+  return fuzzySearch(items, ['label', 'description', 'group'], term)
 })
 const groups = computed(() => groupInOrder(matches.value))
 
@@ -193,31 +205,31 @@ const content = useTemplateRef<ComponentPublicInstance>('listContent')
 useInfiniteScroll(
   () => unrefElement(content),
   () => emit('loadMore'),
-  { distance: 120, canLoadMore: () => open.value && props.hasMore }
+  { distance: 120, canLoadMore: () => open.value && hasMore }
 )
 </script>
 
 <template>
   <PopoverRoot v-model:open="open">
-    <Tip as-child :label="props.tooltip" :disabled="!props.tooltip">
+    <Tip as-child :label="tooltip" :disabled="!tooltip">
       <PopoverTrigger as-child>
         <slot name="trigger" />
       </PopoverTrigger>
     </Tip>
     <PopoverPortal v-if="portalActive">
       <PopoverContent
-        :side="props.side"
-        :align="props.align"
+        :side="side"
+        :align="align"
         :side-offset="8"
         :collision-padding="8"
-        :aria-label="props.heading"
+        :aria-label="heading"
         :class="classes.content"
         @open-auto-focus.prevent
       >
         <div :class="classes.header">
-          <h3 :class="classes.title">{{ props.heading }}</h3>
+          <h3 :class="classes.title">{{ heading }}</h3>
           <PopoverClose as-child>
-            <IconButton :label="props.closeLabel"><icon-hugeicons-x class="size-3.5" /></IconButton>
+            <IconButton :label="closeLabel"><icon-hugeicons-x class="size-3.5" /></IconButton>
           </PopoverClose>
         </div>
         <ListboxRoot
@@ -236,15 +248,15 @@ useInfiniteScroll(
             <ListboxFilter
               v-model="query"
               auto-focus
-              :placeholder="props.searchPlaceholder"
-              :aria-label="props.searchPlaceholder"
+              :placeholder="searchPlaceholder"
+              :aria-label="searchPlaceholder"
               :class="classes.input"
             />
             <slot name="search-trailing" />
           </div>
-          <ListboxContent ref="listContent" :aria-label="props.heading" :class="classes.list">
-            <div v-if="groups.length === 0 && props.loading" :class="classes.group">
-              <span class="sr-only" role="status">{{ props.emptyLabel }}</span>
+          <ListboxContent ref="listContent" :aria-label="heading" :class="classes.list">
+            <div v-if="groups.length === 0 && loading" :class="classes.group">
+              <span class="sr-only" role="status">{{ emptyLabel }}</span>
               <span
                 v-for="index in placeholders"
                 :key="index"
@@ -252,9 +264,11 @@ useInfiniteScroll(
                 :class="classes.placeholder"
               />
             </div>
-            <p v-else-if="groups.length === 0" :class="classes.empty">{{ props.emptyLabel }}</p>
+            <p v-else-if="groups.length === 0" :class="classes.empty">{{ emptyLabel }}</p>
             <ListboxGroup v-for="[group, entries] in groups" :key="group" :class="classes.group">
-              <ListboxGroupLabel v-if="group" :class="classes.groupLabel">{{ group }}</ListboxGroupLabel>
+              <ListboxGroupLabel v-if="group" :class="classes.groupLabel">{{
+                group
+              }}</ListboxGroupLabel>
               <!-- Reka marks a disabled option with data-disabled only; aria-disabled tells assistive technology. -->
               <ListboxItem
                 v-for="item in entries"
@@ -263,7 +277,7 @@ useInfiniteScroll(
                 :disabled="item.disabled"
                 :aria-disabled="item.disabled || undefined"
                 :aria-label="grid ? item.label : undefined"
-                :data-selected="item.value === props.selected || undefined"
+                :data-selected="item.value === selected || undefined"
                 :class="classes.item"
               >
                 <span v-if="slots.leading" :class="classes.leading">
@@ -272,13 +286,13 @@ useInfiniteScroll(
                 <span :class="classes.text">
                   <span :class="classes.label">{{ item.label }}</span>
                   <span
-                    v-if="item.description && props.density === 'comfortable'"
+                    v-if="item.description && density === 'comfortable'"
                     :class="classes.description"
                   >
                     {{ item.description }}
                   </span>
                 </span>
-                <icon-hugeicons-check v-if="item.value === props.selected" :class="classes.check" />
+                <icon-hugeicons-check v-if="item.value === selected" :class="classes.check" />
               </ListboxItem>
             </ListboxGroup>
           </ListboxContent>

@@ -9,21 +9,22 @@ import { useDialogUI, type DialogUI, type DialogVariants } from './ui'
  * land on the panel, so a feature dialog can name it or add test hooks.
  */
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(
-  defineProps<{
-    size?: DialogVariants['size']
-    height?: DialogVariants['height']
-    ui?: DialogUI
-  }>(),
-  { size: 'md', height: 'auto' }
-)
+const {
+  height = 'auto',
+  size = 'md',
+  ui
+} = defineProps<{
+  size?: DialogVariants['size']
+  height?: DialogVariants['height']
+  ui?: DialogUI
+}>()
 const emit = defineEmits<{
   escapeKeyDown: [event: KeyboardEvent]
   pointerDownOutside: [event: Event]
   interactOutside: [event: Event]
 }>()
 const open = defineModel<boolean>('open', { default: false })
-const classes = computed(() => useDialogUI(props.ui, { size: props.size, height: props.height }))
+const classes = computed(() => useDialogUI(ui, { size: size, height: height }))
 </script>
 
 <template>
