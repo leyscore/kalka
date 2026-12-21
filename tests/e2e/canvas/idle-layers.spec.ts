@@ -2,9 +2,19 @@ import { expect, test } from '#tests/e2e/fixtures'
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { seedLargeDocument } from '#tests/helpers/large-document'
 
+test.use({
+  storageState: async ({ baseURL }, use) => {
+    if (!baseURL) throw new Error('Browser test baseURL is required')
+    const entries = [{ name: 'kalka:pack-idle-nodes', value: 'true' }]
+    await use({
+      cookies: [],
+      origins: [{ origin: new URL(baseURL).origin, localStorage: entries }]
+    })
+  }
+})
+
 test('edits and undo work on layers the engine keeps', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => window.localStorage.setItem('kalka:pack-idle-nodes', 'true'))
   await page.goto('/?test')
   await new CanvasHelper(page).waitForInit()
   await seedLargeDocument(page, 4_000)
