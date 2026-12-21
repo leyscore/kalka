@@ -38,13 +38,23 @@ export function useIconSet() {
 
   // Finding the icons walks every layer in scope, the whole page when nothing is selected. It
   // runs again only after an edit that can add, remove or move an icon, not after every edit,
-  // such as each keystroke in a text or each step of a drag.
+  // such as each keystroke in a text or each step of a drag. The page's icons are kept until
+  // such an edit, so clearing the selection does not walk the whole page again.
   const iconsRevision = shallowRef(0)
   let found = new Set<string>()
+  let page: FoundIcons | null = null
   const icons = computed(() => {
-    void iconsRevision.value
-    const nodes = findIcons(editor.graph, scopeIds.value)
+    const revision = iconsRevision.value
+    const ids = scopeIds.value
+    const { graph } = editor
+    const onPage = editor.state.selectedIds.size === 0
+    if (onPage && page?.graph === graph && page.scopeId === ids[0] && page.revision === revision) {
+      found = page.ids
+      return page.nodes
+    }
+    const nodes = findIcons(graph, ids)
     found = new Set(nodes.map((node) => node.id))
+    if (onPage) page = { graph, scopeId: ids[0], revision, nodes, ids: found }
     return nodes
   })
   const refresh = () => iconsRevision.value++
@@ -53,7 +63,7 @@ export function useIconSet() {
   }
   useEditorEvent('graph:replaced', refresh)
   useEditorEvent('node:created', (node) => refreshIf(isIcon(node)))
-  useEditorEvent('node:deleted', (id) => refreshIf(found.has(id)))
+  useEditorEvent('node:deleted', (id) => refreshIf(found.has(id) || !!page?.ids.has(id)))
   useEditorEvent('node:updated', (_id, changes, previous) =>
     refreshIf(
       'pluginData' in changes && (isIconData(changes.pluginData) || isIconData(previous.pluginData))
@@ -104,6 +114,15 @@ export function useIconSet() {
   return { icons, prefixes, wholePage, loneIcon, sets, setsLoading, loadSets, swapping, swap }
 }
 
+/** The icons found on a page, kept while nothing that moves an icon happens. */
+interface FoundIcons {
+  graph: SceneGraph
+  scopeId: string
+  revision: number
+  nodes: SceneNode[]
+  ids: Set<string>
+}
+
 function isIconData(entries: SceneNode['pluginData'] | undefined): boolean {
   return hasPluginData(entries, KALKA_PLUGIN_DATA.icon)
 }
@@ -115,17 +134,16 @@ function isIcon(node: SceneNode): boolean {
 
 /** The icons under the scope's layers, in document order, without the inside of an icon. */
 function findIcons(graph: SceneGraph, scopeIds: readonly string[]): SceneNode[] {
-  const found: SceneNode[] = []
-  const seen = new Set<string>()
+  // A layer selected with its parent is walked twice; its icons are kept once, where first met.
+  const found = new Set<SceneNode>()
   const visit = (id: string) => {
     const node = graph.getNode(id)
-    if (!node || seen.has(id)) return
-    seen.add(id)
-    if (isIcon(node)) found.push(node)
+    if (!node) return
+    if (isIcon(node)) found.add(node)
     else for (const childId of node.childIds) visit(childId)
   }
   for (const id of scopeIds) visit(id)
-  return found
+  return [...found]
 }
 
 /** Whether the layer is an icon or has one inside it. */

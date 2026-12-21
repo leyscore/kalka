@@ -59,7 +59,26 @@ describe('icon set scope', () => {
       graph.reparentNode(other.id, card.id)
       expect(names()).toEqual(['lucide:cat', 'mdi:dog'])
 
+      // Back on the whole page, the icons found before are kept, until an icon goes.
+      state.selectedIds = new Set()
+      const onPage = iconSet.icons.value
+      state.selectedIds = new Set([card.id])
+      void iconSet.icons.value
+      state.selectedIds = new Set()
+      expect(iconSet.icons.value).toBe(onPage)
+      state.selectedIds = new Set([card.id])
+
       graph.deleteNode(cat.id)
+      expect(names()).toEqual(['mdi:dog'])
+
+      // An icon deleted outside the selection is gone from the page too.
+      const stray = icon(page.id, 'lucide:star')
+      state.selectedIds = new Set()
+      expect(names()).toEqual(['mdi:dog', 'lucide:star'])
+      state.selectedIds = new Set([card.id])
+      expect(names()).toEqual(['mdi:dog'])
+      graph.deleteNode(stray.id)
+      state.selectedIds = new Set()
       expect(names()).toEqual(['mdi:dog'])
 
       editor.updateNode(dog.id, { pluginData: withIcon(dog, null) })
