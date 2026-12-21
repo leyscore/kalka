@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 import { createEditor } from '@kalka/core/editor'
 
-import { createLayoutActions } from '#vue/controls/layout/helpers'
+import { useLayoutEdits } from '#vue/controls/layout/edits'
 
 describe('typing a frame size', () => {
   test('places its layers by their constraints, as resizing it on the canvas does', () => {
@@ -29,7 +29,10 @@ describe('typing a frame size', () => {
         height: 4,
         horizontalConstraint: 'STRETCH'
       })
-      const actions = createLayoutActions({ editor, node: computed(() => frame) })
+      const actions = useLayoutEdits(
+        editor,
+        computed(() => frame)
+      )
 
       // Each keystroke previews from the size before the edit, not the last preview.
       actions.updateAxisSize('width', 30)
