@@ -1,29 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import { markdownRenderKey, type MarkdownSurface } from '@/app/shell/markdown/state'
 import { MarkdownContent } from '@/components/markdown/lazy'
 
-const {
-  content,
-  mode = 'static',
-  surface = 'message'
-} = defineProps<{
+/** Markdown at the chat's density. A change of mode or surface renders it afresh. */
+const { mode = 'static', surface = 'message' } = defineProps<{
   content: string
   mode?: 'static' | 'streaming'
   surface?: MarkdownSurface
 }>()
-
-const renderKey = computed(() => markdownRenderKey({ mode, surface }))
 </script>
 
 <template>
   <MarkdownContent
-    :key="renderKey"
+    :key="markdownRenderKey({ mode, surface })"
     data-slot="chat-markdown"
-    :content="content"
-    :mode="mode"
     density="compact"
     highlight-code
+    :content="content"
+    :mode="mode"
   />
 </template>
