@@ -64,7 +64,8 @@ describe('@kalka/engine', () => {
   })
 
   test('revives bytes and shares each blob between the places that name it', () => {
-    const text = '{"a":"\\u0000blob:3:AQI=","b":["\\u0000blob:3"],"c":"\\u0000b64:/w==","d":"\\u00007"}'
+    const text =
+      '{"a":"\\u0000blob:3:AQI=","b":["\\u0000blob:3"],"c":"\\u0000b64:/w==","d":"\\u00007"}'
     const parsed: unknown = JSON.parse(text, engineJSONReviver())
     expect(parsed).toEqual({
       a: new Uint8Array([1, 2]),
