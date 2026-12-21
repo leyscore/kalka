@@ -65,8 +65,8 @@ import VersionBar from '@/components/versions/VersionBar.vue'
 const { paneId } = defineProps<{ paneId?: string }>()
 
 const store = useEditorStore()
-const sceneRef = useTemplateRef<HTMLElement>('scene')
-const overlayRef = useTemplateRef<HTMLElement>('overlay')
+const sceneRef = useTemplateRef<HTMLElement>('sceneHost')
+const overlayRef = useTemplateRef<HTMLElement>('overlayHost')
 const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
 /** The presented prototype, which comments in the presenter pin onto. */
 const presenterRef = useTemplateRef<PresentTargets>('presenter')
@@ -209,7 +209,7 @@ const cursor = computed(() =>
         @dragenter.capture="activate"
       >
         <div
-          ref="scene"
+          ref="sceneHost"
           data-test-id="dom-scene"
           aria-hidden="true"
           class="pointer-events-none absolute inset-0 overflow-hidden"
@@ -217,7 +217,7 @@ const cursor = computed(() =>
           :style="{ background }"
         />
         <div
-          ref="overlay"
+          ref="overlayHost"
           data-test-id="svg-overlay"
           class="pointer-events-none absolute inset-0 overflow-hidden"
           :data-pane-id="paneId"
