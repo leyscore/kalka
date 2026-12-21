@@ -233,8 +233,12 @@ export class SceneGraph {
   enabledLibraries = new Map<string, EnabledLibraryBinding>()
   readonly emitter = new BufferedSceneEmitter()
   private absPosCache = new Map<string, Vector>()
-  /** Where layers sit on the canvas, for hit testing a large document. */
-  readonly layerIndex: LayerIndex = new LayerIndex(this)
+  /**
+   * Where layers sit on the canvas, for hit testing a large document. Not
+   * enumerable: it points back at the graph, and code that walks or
+   * serializes the graph's own fields must not loop through it.
+   */
+  declare readonly layerIndex: LayerIndex
   private previewMutationDepth = 0
   private previewObservers: NodePreviewObserver[] = []
   private readonly changeObservers = new Set<NodeChangeObserver>()
@@ -247,6 +251,7 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
 
   constructor(private readonly idGenerator: () => string = generateId) {
+    Object.defineProperty(this, 'layerIndex', { value: new LayerIndex(this) })
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
       name: 'Document',
       width: 0,
