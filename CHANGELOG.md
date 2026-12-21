@@ -36,6 +36,7 @@
 
 ### Performance
 
+- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 - Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
