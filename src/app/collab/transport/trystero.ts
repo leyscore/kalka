@@ -1,55 +1,48 @@
-import { getRelaySockets, joinRoom as joinTrysteroRoom } from 'trystero/mqtt'
+import { getRelaySockets, joinRoom, type BaseRoomConfig } from 'trystero/mqtt'
 
 import { COLLAB_APP_ID } from '@/constants'
 
-import type { CollabAction, JoinCollabRoom } from './types'
+import type { JoinCollabRoom } from './types'
 
 /**
- * Trystero announces a peer to the room's brokers about every 5.3 seconds, so after two rounds
- * and a WebRTC handshake everyone already in the room has met a newcomer.
+ * A peer announces itself to the brokers about every 5.3 seconds. Two rounds and a WebRTC
+ * handshake later, whoever was in the room has met it.
  */
-const TRYSTERO_DISCOVERY_MS = 12_000
+const DISCOVERY_MS = 12_000
 
+/** Public servers that find a direct path between peers, or relay when there is none. */
+const STUN_URLS = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']
+const TURN_URLS = ['turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp']
+/** The relay is open to anyone: its published login is not a secret. */
+const OPEN_RELAY = 'openrelayproject'
+
+const config: BaseRoomConfig = {
+  appId: COLLAB_APP_ID,
+  rtcConfig: {
+    iceServers: [
+      { urls: STUN_URLS },
+      { urls: TURN_URLS, username: OPEN_RELAY, credential: OPEN_RELAY }
+    ]
+  }
+}
+
+/** Joins a room from peer to peer, over WebRTC, with public MQTT brokers to introduce peers. */
 export const joinTrysteroCollabRoom: JoinCollabRoom = (roomId) => {
-  const room = joinTrysteroRoom(
-    {
-      appId: COLLAB_APP_ID,
-      rtcConfig: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun.cloudflare.com:3478' },
-          {
-            urls: 'turn:openrelay.metered.ca:443',
-            username: 'openrelayproject',
-            credential: 'openrelayproject'
-          },
-          {
-            urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-            username: 'openrelayproject',
-            credential: 'openrelayproject'
-          }
-        ]
-      }
-    },
-    roomId
-  )
-
+  const room = joinRoom(config, roomId)
   return {
-    makeAction(namespace): CollabAction {
+    makeAction(namespace) {
       const [send, receive] = room.makeAction<Uint8Array>(namespace)
       return [
-        (data, peerId) => void (peerId ? send(data, peerId) : send(data)),
+        (data, peerId) => void send(data, peerId),
         (handler) => receive((data, peerId) => handler(new Uint8Array(data), peerId))
       ]
     },
-    onPeerJoin: (handler) => room.onPeerJoin(handler),
-    onPeerLeave: (handler) => room.onPeerLeave(handler),
-    // Brokers are shared by every room this window joins; any one of them carries announcements.
+    onPeerJoin: room.onPeerJoin,
+    onPeerLeave: room.onPeerLeave,
+    // All the rooms of a window share the brokers, and one that answers is enough.
     signalingConnected: () =>
-      Object.values(getRelaySockets()).some((socket) => socket.readyState === WebSocket.OPEN),
-    discoveryMs: TRYSTERO_DISCOVERY_MS,
-    leave: async () => {
-      await room.leave()
-    }
+      Object.values(getRelaySockets()).some(({ readyState }) => readyState === WebSocket.OPEN),
+    discoveryMs: DISCOVERY_MS,
+    leave: () => room.leave()
   }
 }
