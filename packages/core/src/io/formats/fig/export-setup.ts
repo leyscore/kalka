@@ -182,7 +182,7 @@ async function renderFigThumbnail(
  */
 export function firstUnclaimedLocalId(graph: SceneGraph, propertyIds: readonly string[]): number {
   const ids = [...propertyIds]
-  for (const node of graph.nodes.values()) ids.push(node.source.id || node.id)
+  for (const node of graph.getAllNodes()) ids.push(node.source.id || node.id)
   for (const [collectionId, collection] of graph.variableCollections) {
     ids.push(collectionId, ...collection.modes.map((mode) => mode.modeId))
     ids.push(...collection.variableIds)
@@ -199,7 +199,7 @@ export function firstUnclaimedLocalId(graph: SceneGraph, propertyIds: readonly s
 /** The GUIDs layers keep from the file they were read from, which variables must not take. */
 export function layerSourceGuids(graph: SceneGraph): Set<string> {
   const guids = new Set<string>()
-  for (const node of graph.nodes.values()) {
+  for (const node of graph.getAllNodes()) {
     if (node.source.id) guids.add(node.source.id)
   }
   return guids
@@ -339,8 +339,8 @@ function buildCanvasEntries(
     canvasEntries.push({ page, canvasGuid, canvasNc })
   }
 
-  const hasSharedStyles = [...graph.nodes.values()].some((node) => node.sharedStyleType !== null)
-  const hasSlotContent = [...graph.nodes.values()].some((node) => ownsSlotContent(graph, node))
+  const hasSharedStyles = [...graph.getAllNodes()].some((node) => node.sharedStyleType !== null)
+  const hasSlotContent = [...graph.getAllNodes()].some((node) => ownsSlotContent(graph, node))
   if (
     (graph.variableCollections.size > 0 || hasSharedStyles || hasSlotContent) &&
     internalCanvasGuid === null
@@ -475,7 +475,7 @@ export async function prepareFigExport(
   )
   // Archive records keep their GUIDs: claim them before any copy that kept one can.
   for (const [guid, nodeId] of options.recordOwners ?? []) {
-    if (nodeIdToGuid.has(nodeId) || !graph.nodes.has(nodeId)) continue
+    if (nodeIdToGuid.has(nodeId) || !graph.hasNode(nodeId)) continue
     nodeIdToGuid.set(nodeId, stringToGuid(guid))
     assignedGuidValues.add(guid)
   }

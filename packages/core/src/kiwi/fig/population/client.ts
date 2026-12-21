@@ -49,7 +49,7 @@ export function registerFigPopulationWorker(
   port?: MessagePort,
   stopWorker?: () => void
 ): void {
-  if (graph.nodes.size > MAX_FIG_POPULATION_WORKER_NODES) {
+  if (graph.nodeCount > MAX_FIG_POPULATION_WORKER_NODES) {
     emitTelemetry({ event: 'fallback', reason: 'oversized' })
     if (!port) {
       worker.terminate()

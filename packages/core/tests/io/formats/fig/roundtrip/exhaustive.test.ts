@@ -509,7 +509,7 @@ function verifyFixture(spec: FixtureSpec): void {
           pending.push(childId)
         }
       }
-      expect(visited.size).toBe(g0Graph.nodes.size)
+      expect(visited.size).toBe(g0Graph.nodeCount)
       expect(g0.size).toBeGreaterThan(0)
     })
 

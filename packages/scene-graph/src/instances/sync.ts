@@ -192,12 +192,12 @@ export function cloneChildrenWithMapping(
   // A cyclic component, such as an instance of an ancestor, would clone itself without end.
   if (sourceParentId === destParentId || graph.isDescendant(destParentId, sourceParentId)) return
 
-  const sourceParent = graph.nodes.get(sourceParentId)
-  const targetParent = graph.nodes.get(destParentId)
+  const sourceParent = graph.getNode(sourceParentId)
+  const targetParent = graph.getNode(destParentId)
   if (!sourceParent || !targetParent) return
 
   for (const childId of sourceParent.childIds) {
-    const src = graph.nodes.get(childId)
+    const src = graph.getNode(childId)
     if (!src) continue
 
     const clone = cloneChildInCoordinates(graph, src, sourceParent, targetParent, mode)
@@ -210,12 +210,12 @@ export function cloneChildrenWithMapping(
 
 export function enclosingInstanceOverrideFields(graph: SceneGraph, node: SceneNode): Set<string>[] {
   const fields: Set<string>[] = []
-  let parent = node.parentId ? graph.nodes.get(node.parentId) : undefined
+  let parent = node.parentId ? graph.getNode(node.parentId) : undefined
   while (parent) {
     if (parent.type === 'INSTANCE') {
       fields.push(new Set(parent.instanceOverrides.descendants.get(node.id)?.keys()))
     }
-    parent = parent.parentId ? graph.nodes.get(parent.parentId) : undefined
+    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
   }
   return fields
 }
@@ -237,11 +237,11 @@ const INSTANCE_CHAIN_LIMIT = 16
  */
 function definesProperty(graph: SceneGraph, instance: SceneNode, propertyId: string): boolean {
   // An instance of an instance links through to the component, so follow the chain to it.
-  let component = instance.componentId ? graph.nodes.get(instance.componentId) : undefined
+  let component = instance.componentId ? graph.getNode(instance.componentId) : undefined
   for (let hops = 0; component?.type === 'INSTANCE' && hops < INSTANCE_CHAIN_LIMIT; hops++) {
-    component = component.componentId ? graph.nodes.get(component.componentId) : undefined
+    component = component.componentId ? graph.getNode(component.componentId) : undefined
   }
-  const parent = component?.parentId ? graph.nodes.get(component.parentId) : undefined
+  const parent = component?.parentId ? graph.getNode(component.parentId) : undefined
   const set = parent?.type === 'COMPONENT_SET' ? parent : undefined
   return [component, set]
     .flatMap((node) => node?.componentPropertyDefinitions ?? [])
@@ -265,7 +265,7 @@ function enclosingAssignment(
         return current.componentPropertyAssignments[propertyId]
       if (definesProperty(graph, current, propertyId)) return undefined
     }
-    current = current.parentId ? graph.nodes.get(current.parentId) : undefined
+    current = current.parentId ? graph.getNode(current.parentId) : undefined
   }
   return undefined
 }
@@ -287,7 +287,7 @@ function applyEnclosingAssignments(graph: SceneGraph, clone: SceneNode): void {
     if (value === undefined) continue
     if (field === 'visible') graph.updateNode(clone.id, { visible: value === 'true' })
     else if (field === 'text') graph.updateNode(clone.id, { text: value })
-    else if (field === 'componentId' && clone.type === 'INSTANCE' && graph.nodes.has(value)) {
+    else if (field === 'componentId' && clone.type === 'INSTANCE' && graph.hasNode(value)) {
       graph.swapInstanceComponent(clone.id, value)
     }
   }
@@ -369,13 +369,13 @@ function matchFallbackChildren(
   const unmatchedComponentCount = new Map<SceneNode['type'], number>()
   for (const compChildId of compParent.childIds) {
     if (instChildMap.has(compChildId)) continue
-    const child = graph.nodes.get(compChildId)
+    const child = graph.getNode(compChildId)
     if (child) {
       unmatchedComponentCount.set(child.type, (unmatchedComponentCount.get(child.type) ?? 0) + 1)
     }
   }
   for (const childId of instParent.childIds) {
-    const child = graph.nodes.get(childId)
+    const child = graph.getNode(childId)
     if (!child || usedInstChildIds.has(child.id)) continue
     remainingCandidateCount.set(child.type, (remainingCandidateCount.get(child.type) ?? 0) + 1)
     let byName = fallbackByType.get(child.type)
@@ -391,7 +391,7 @@ function matchFallbackChildren(
   // Match by name and type with FIFO queues to preserve sibling order in linear time.
   for (const compChildId of compParent.childIds) {
     if (instChildMap.has(compChildId)) continue
-    const compChild = graph.nodes.get(compChildId)
+    const compChild = graph.getNode(compChildId)
     if (!compChild) continue
     const candidatesByName = fallbackByType.get(compChild.type)
     const candidateCount = remainingCandidateCount.get(compChild.type) ?? 0
@@ -418,7 +418,7 @@ function sortInstanceChildren(
   const ranks = new Map<string, number>()
   for (let index = 0; index < instParent.childIds.length; index++) {
     const childId = instParent.childIds[index]
-    const node = graph.nodes.get(childId)
+    const node = graph.getNode(childId)
     const source = node
       ? getInstanceOverride(overrides, instParentId, node.id, 'sourceComponentId')
       : undefined
@@ -451,7 +451,7 @@ function matchLinkedChildren(
   usedInstChildIds: Set<string>
 ): void {
   for (const childId of instParent.childIds) {
-    const child = graph.nodes.get(childId)
+    const child = graph.getNode(childId)
     if (!child) continue
     const sourceComponentId = getInstanceOverride(
       overrides,
@@ -496,7 +496,7 @@ function placeMissingChildren(
       context.matched.add(moved.id)
       continue
     }
-    const src = graph.nodes.get(compChildId)
+    const src = graph.getNode(compChildId)
     if (!src) continue
     const clone = cloneChildInCoordinates(graph, src, compParent, instParent)
     if (src.childIds.length > 0 && !hasUnplacedCopiesBelow(graph, context, compChildId)) {
@@ -522,8 +522,8 @@ export function syncChildren(
   // An instance inside its own component would clone the component into itself without end.
   if (isCyclicSync(graph, compParentId, instParentId)) return
 
-  const compParent = graph.nodes.get(compParentId)
-  const instParent = graph.nodes.get(instParentId)
+  const compParent = graph.getNode(compParentId)
+  const instParent = graph.getNode(instParentId)
   if (!compParent || !instParent) return
 
   const instChildMap = new Map<string, SceneNode>()
@@ -556,7 +556,7 @@ export function syncChildren(
 
   // Pass 4: Synchronize properties and recurse
   for (const compChildId of compParent.childIds) {
-    const compChild = graph.nodes.get(compChildId)
+    const compChild = graph.getNode(compChildId)
     const instChild = instChildMap.get(compChildId)
     if (!compChild || !instChild) continue
 

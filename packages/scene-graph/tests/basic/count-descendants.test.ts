@@ -66,11 +66,11 @@ describe('countDescendants', () => {
     }).id
     const CHILD_COUNT = 200_000
     // Directly inject children into the node map to avoid O(N^2) createNode overhead
-    const frameNode = graph.nodes.get(frame)
+    const frameNode = graph.getNode(frame)
     if (!frameNode) throw new Error('frame not found')
     for (let i = 0; i < CHILD_COUNT; i++) {
       const childId = `bulk:${i}`
-      graph.nodes.set(childId, {
+      graph.setNodeRaw({
         ...frameNode,
         id: childId,
         name: `bulk_${i}`,

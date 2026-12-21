@@ -36,7 +36,7 @@ test('a component moved to another parent is saved once when an instance of it s
   const graph = await parseFigFile((await savedDocument()).slice().buffer)
   populateAllFigPages(graph)
   const icon = expectDefined(
-    [...graph.nodes.values()].find((node) => node.type === 'COMPONENT' && node.name === 'Icon')
+    [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT' && node.name === 'Icon')
   )
   const frame = graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Moved to' })
   graph.reparentNode(icon.id, frame.id)
@@ -53,7 +53,7 @@ test('a component moved to another parent is saved once when an instance of it s
   const reopened = await parseFigFile(saved.slice().buffer)
   populateAllFigPages(reopened)
   const moved = expectDefined(
-    [...reopened.nodes.values()].find((node) => node.type === 'COMPONENT' && node.name === 'Icon')
+    [...reopened.getAllNodes()].find((node) => node.type === 'COMPONENT' && node.name === 'Icon')
   )
   expect(reopened.getNode(expectDefined(moved.parentId))?.name).toBe('Moved to')
   expect(reopened.getChildren(reopened.getPages()[0].id).map((node) => node.name)).not.toContain(

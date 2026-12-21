@@ -56,6 +56,7 @@ export const briefMessageDefaults = {
   runNow: 'Run on this frame',
   runningTitle: params('Automations on “{name}”'),
   runningMessage: 'The agent is making the drafts next to the frame.',
+  needsAgent: 'Connect an AI provider, then choose Run on this frame in Automations.',
   sizeSquare: 'Square post',
   sizePortrait: 'Portrait post',
   sizeStory: 'Story',

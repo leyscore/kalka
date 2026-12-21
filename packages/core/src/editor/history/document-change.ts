@@ -16,6 +16,7 @@ import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 
 import { diffFields, OUTSIDE_HISTORY_FIELDS, type FieldChanges } from './diff'
+import { liveNodes, type NodeLookup } from './lookup'
 
 type Side = 'before' | 'after'
 
@@ -65,9 +66,6 @@ export interface DocumentChange {
   variables: RecordChange<Variable>[]
   collections: RecordChange<VariableCollection>[]
 }
-
-/** Layers by id: the live graph's, or those captured before the edit. */
-type Lookup = Pick<ReadonlyMap<string, SceneNode>, 'get' | 'size'>
 
 /** Fields compared on their own, or never: child lists, source metadata, comments and reviews. */
 const NESTED_FIELDS: ReadonlySet<PropertyKey> = new Set<PropertyKey>([
@@ -138,7 +136,7 @@ function captureSubtree(graph: SceneGraph, rootId: string, captured: Map<string,
  * A layer and its ancestors, nearest first. Like `SceneGraph.closest`, the walk visits at most as
  * many layers as there are, so a parent cycle in bad data cannot hang it.
  */
-function* lineage(nodes: Lookup, id: string): Generator<SceneNode> {
+function* lineage(nodes: NodeLookup, id: string): Generator<SceneNode> {
   let node = nodes.get(id)
   for (let steps = 0; node && steps < nodes.size; steps++) {
     yield node
@@ -146,12 +144,12 @@ function* lineage(nodes: Lookup, id: string): Generator<SceneNode> {
   }
 }
 
-function pageOf(nodes: Lookup, id: string): string | null {
+function pageOf(nodes: NodeLookup, id: string): string | null {
   for (const node of lineage(nodes, id)) if (node.type === 'CANVAS') return node.id
   return null
 }
 
-function depthIn(nodes: Lookup, id: string): number {
+function depthIn(nodes: NodeLookup, id: string): number {
   let depth = 0
   for (const node of lineage(nodes, id)) if (node.parentId) depth++
   return depth
@@ -229,7 +227,7 @@ function captureTouched(
 ): void {
   let top: SceneNode | undefined
   let page: SceneNode | undefined
-  for (const ancestor of lineage(graph.nodes, node.id)) {
+  for (const ancestor of lineage(liveNodes(graph), node.id)) {
     if (ancestor.type === 'CANVAS') {
       page = ancestor
       break
@@ -292,14 +290,14 @@ export function captureDocumentChange(graph: SceneGraph, pageId: string): () => 
       if (!previous && !created.has(id)) continue
       const current = graph.getNode(id)
       recordLayer(change, id, previous, current)
-      for (const page of [pageOf(captured, id), pageOf(graph.nodes, id)])
+      for (const page of [pageOf(captured, id), pageOf(liveNodes(graph), id)])
         if (page) pageIds.add(page)
     }
     change.pageIds = [...pageIds]
-    const byDepth = (nodes: Lookup) => (a: { id: string }, b: { id: string }) =>
+    const byDepth = (nodes: NodeLookup) => (a: { id: string }, b: { id: string }) =>
       depthIn(nodes, a.id) - depthIn(nodes, b.id)
-    change.created.sort(byDepth(graph.nodes))
-    change.children.after.sort(byDepth(graph.nodes))
+    change.created.sort(byDepth(liveNodes(graph)))
+    change.children.after.sort(byDepth(liveNodes(graph)))
     change.deleted.sort(byDepth(captured))
     change.children.before.sort(byDepth(captured))
     return change

@@ -51,6 +51,7 @@
   "runNow": "Esegui su questo frame",
   "runningTitle": "Automazioni su «{name}»",
   "runningMessage": "L’agente sta creando le bozze accanto al frame.",
+  "needsAgent": "Collega un provider di IA, poi scegli Esegui su questo frame in Automazioni.",
   "sizeSquare": "Post quadrato",
   "sizePortrait": "Post verticale",
   "sizeStory": "Storia",

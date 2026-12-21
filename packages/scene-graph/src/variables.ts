@@ -43,7 +43,7 @@ export function removeVariable(graph: SceneGraph, id: string): void {
   if (collection) {
     collection.variableIds = collection.variableIds.filter((vid) => vid !== id)
   }
-  for (const node of graph.nodes.values()) {
+  for (const node of graph.getAllNodes()) {
     const hadBinding = Object.values(node.boundVariables).includes(id)
     if (!hadBinding) continue
     graph.willChangeNode(node)
@@ -160,11 +160,11 @@ export function getNodeVariableModeId(
   collectionId: string,
   fallback: VariableModeFallback = 'active'
 ): string {
-  let node = graph.nodes.get(nodeId)
+  let node = graph.getNode(nodeId)
   while (node) {
     const modeId = node.variableModes[collectionId]
     if (modeId) return modeId
-    node = node.parentId ? graph.nodes.get(node.parentId) : undefined
+    node = node.parentId ? graph.getNode(node.parentId) : undefined
   }
   if (fallback === 'default')
     return graph.variableCollections.get(collectionId)?.defaultModeId ?? ''
@@ -390,7 +390,7 @@ export function bindVariable(
   field: string,
   variableId: string
 ): void {
-  const node = graph.nodes.get(nodeId)
+  const node = graph.getNode(nodeId)
   if (!node) return
 
   // Validate variable exists
@@ -460,7 +460,7 @@ export function bindVariable(
 }
 
 export function unbindVariable(graph: SceneGraph, nodeId: string, field: string): void {
-  const node = graph.nodes.get(nodeId)
+  const node = graph.getNode(nodeId)
   if (!node) return
   if (!(field in node.boundVariables)) return
   graph.willChangeNode(node)
@@ -483,7 +483,7 @@ function markBoundVariablesOverrideOnInstance(
   nodeId: string,
   field?: string
 ): void {
-  const node = graph.nodes.get(nodeId)
+  const node = graph.getNode(nodeId)
   if (!node) return
 
   const owner = variableBindingOwner(graph, node)

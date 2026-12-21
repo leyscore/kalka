@@ -56,7 +56,7 @@ describe('.fig round trip of behaviours', () => {
     ).toEqual([])
 
     const reopened = await parseFigFile((await exportFigFile(editor.graph)).slice().buffer)
-    const owner = [...reopened.nodes.values()].find((node) => node.name === 'Field')
+    const owner = [...reopened.getAllNodes()].find((node) => node.name === 'Field')
     const behaviour = owner && readBehaviour(owner)
     if (!owner || !behaviour) throw new Error('Behaviour lost')
     expect(missingBindings(reopened, owner, behaviour)).toEqual([])

@@ -356,7 +356,7 @@ export function createTweakActions(
     if (!found) return
     const ids = new Set(found.collection.variableIds)
     ctx.undo.runBatch('Remove tweaks', () => {
-      for (const node of ctx.graph.nodes.values()) {
+      for (const node of ctx.graph.getAllNodes()) {
         for (const [field, variableId] of Object.entries(node.boundVariables)) {
           if (ids.has(variableId)) nodes.unbindVariable(node.id, field)
         }

@@ -147,7 +147,7 @@ describe('atomic agent tools', () => {
         {
           ...tool('set_opacity'),
           execute: () => {
-            if (kind === 'node') graph.nodes.set(node.id, structuredClone(node))
+            if (kind === 'node') graph.setNodeRaw(structuredClone(node))
             else graph.variables.set(variable.id, structuredClone(variable))
           }
         },
@@ -209,7 +209,7 @@ describe('atomic agent tools', () => {
     const variable = graph.createVariable('Spacing', 'FLOAT', collection.id, 8)
     const component = figma.createComponent()
     const instance = component.createInstance()
-    const nodes = structuredClone(graph.nodes)
+    const nodes = structuredClone(graph.copyNodeMap())
     const variables = structuredClone(graph.variables)
     const collections = structuredClone(graph.variableCollections)
     const index = structuredClone(graph.instanceIndex)
@@ -243,7 +243,7 @@ describe('atomic agent tools', () => {
       }
     }
     expect(() => executeAtomicTool(editor, figma, def, {})).toThrow('Original failure')
-    expect(graph.nodes).toEqual(nodes)
+    expect(graph.copyNodeMap()).toEqual(nodes)
     expect(graph.variables).toEqual(variables)
     expect(graph.variableCollections).toEqual(collections)
     expect(graph.instanceIndex).toEqual(index)
@@ -254,7 +254,7 @@ describe('atomic agent tools', () => {
 
   test('rejects a structural edit even when the callback reports success', () => {
     const { graph, figma, editor, undo, tool } = setup()
-    const nodes = structuredClone(graph.nodes)
+    const nodes = structuredClone(graph.copyNodeMap())
     const def: ToolDef = {
       ...tool('set_opacity'),
       execute: () => {
@@ -263,7 +263,7 @@ describe('atomic agent tools', () => {
       }
     }
     expect(() => executeAtomicTool(editor, figma, def, {})).toThrow('must not create or remove')
-    expect(graph.nodes).toEqual(nodes)
+    expect(graph.copyNodeMap()).toEqual(nodes)
     expect(undo.canUndo).toBe(false)
   })
 

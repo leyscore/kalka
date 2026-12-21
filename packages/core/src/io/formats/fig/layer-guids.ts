@@ -6,7 +6,7 @@ import type { GUID } from '@kalka/scene-graph/primitives'
 /** The layer that keeps each GUID as its `source.id`, by GUID. */
 export function layerSourceOwners(graph: SceneGraph): Map<string, string> {
   const owners = new Map<string, string>()
-  for (const node of graph.nodes.values()) if (node.source.id) owners.set(node.source.id, node.id)
+  for (const node of graph.getAllNodes()) if (node.source.id) owners.set(node.source.id, node.id)
   return owners
 }
 
@@ -44,7 +44,7 @@ export function assignOwnLayerGuids(
   nodeIdToGuid: Map<string, GUID>,
   assignedGuidValues: Set<string>
 ): void {
-  for (const node of graph.nodes.values()) {
+  for (const node of graph.getAllNodes()) {
     if (savedFromFile(node) || node.id === graph.rootId || nodeIdToGuid.has(node.id)) continue
     const guid = ownGuid(node.id, sourceOwners, assignedGuidValues)
     if (!guid) continue

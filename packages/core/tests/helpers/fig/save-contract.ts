@@ -13,7 +13,7 @@ function pageOf(graph: SceneGraph, node: SceneNode): string | undefined {
 
 /** The document's layers before a save, to compare with what it holds after. */
 export function snapshotNodes(graph: SceneGraph): Map<string, SceneNode> {
-  return new Map(structuredClone([...graph.nodes]))
+  return new Map(structuredClone([...graph.nodeEntries()]))
 }
 
 /**

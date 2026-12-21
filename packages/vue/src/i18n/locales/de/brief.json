@@ -51,6 +51,7 @@
   "runNow": "Auf diesem Frame ausführen",
   "runningTitle": "Automatisierungen für „{name}“",
   "runningMessage": "Der Agent erstellt die Entwürfe neben dem Frame.",
+  "needsAgent": "Verbinde einen KI-Anbieter und wähle dann in den Automatisierungen „Auf diesem Frame ausführen“.",
   "sizeSquare": "Quadratischer Post",
   "sizePortrait": "Hochformat-Post",
   "sizeStory": "Story",

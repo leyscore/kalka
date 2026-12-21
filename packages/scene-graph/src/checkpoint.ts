@@ -1,14 +1,15 @@
 import { isEqual } from 'es-toolkit'
 
 import type { SceneGraph } from './index'
+import type { SceneNode } from './types'
 
 /** Capture rollback state without changing graph or surviving object identities. */
 export function captureGraphCheckpoint(graph: SceneGraph) {
-  const nodeRefs = new Map(graph.nodes)
+  const nodeRefs = graph.copyNodeMap()
   const variableRefs = new Map(graph.variables)
   const collectionRefs = new Map(graph.variableCollections)
   const snapshot = structuredClone({
-    nodes: graph.nodes,
+    nodes: nodeRefs,
     variables: graph.variables,
     variableCollections: graph.variableCollections,
     activeMode: graph.activeMode,
@@ -25,13 +26,10 @@ export function captureGraphCheckpoint(graph: SceneGraph) {
   const images = new Map(graph.images)
 
   function assertPropertiesOnly() {
-    if (
-      snapshot.nodes.size !== graph.nodes.size ||
-      snapshot.variables.size !== graph.variables.size
-    )
+    if (snapshot.nodes.size !== graph.nodeCount || snapshot.variables.size !== graph.variables.size)
       throw new Error('Atomic tools must not create or remove nodes or variables')
     for (const [id, before] of snapshot.nodes) {
-      const after = graph.nodes.get(id)
+      const after = graph.getNode(id)
       if (
         !after ||
         after !== nodeRefs.get(id) ||
@@ -78,8 +76,10 @@ export function captureGraphCheckpoint(graph: SceneGraph) {
   }
 
   function restore() {
-    const failedNodes = new Map(graph.nodes)
-    restoreObjects(graph.nodes, snapshot.nodes, nodeRefs)
+    const failedNodes = graph.copyNodeMap()
+    const restoredNodes = new Map<string, SceneNode>()
+    restoreObjects(restoredNodes, snapshot.nodes, nodeRefs)
+    graph.replaceNodes(restoredNodes)
     restoreObjects(graph.variables, snapshot.variables, variableRefs)
     restoreObjects(graph.variableCollections, snapshot.variableCollections, collectionRefs)
     restoreMap(graph.activeMode, structuredClone(snapshot.activeMode))
@@ -95,9 +95,9 @@ export function captureGraphCheckpoint(graph: SceneGraph) {
     graph.clearAbsPosCache()
     // Notify consumers only after the complete hierarchy and indexes have been restored.
     for (const [id, node] of failedNodes) {
-      if (!graph.nodes.has(id)) graph.emitter.emit('node:deleted', id, node.parentId)
+      if (!graph.hasNode(id)) graph.emitter.emit('node:deleted', id, node.parentId)
     }
-    for (const [id, node] of graph.nodes) {
+    for (const [id, node] of graph.nodeEntries()) {
       if (failedNodes.has(id)) graph.emitter.emit('node:updated', id, node, {})
       else graph.emitter.emit('node:created', node)
     }

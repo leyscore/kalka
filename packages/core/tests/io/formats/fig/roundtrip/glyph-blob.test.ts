@@ -130,7 +130,7 @@ describe('roundtrip: text glyph blobs', () => {
     const reopenedLines = async (bytes: Uint8Array) => {
       const reopened = await parseFigFile(new Uint8Array(bytes).buffer)
       const message = expectDefined(
-        [...reopened.nodes.values()].find((node) => node.name === 'Message'),
+        [...reopened.getAllNodes()].find((node) => node.name === 'Message'),
         'Message'
       )
       const glyphs = message.derivedTextGlyphs ?? []

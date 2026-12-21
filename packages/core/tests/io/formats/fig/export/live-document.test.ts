@@ -58,14 +58,14 @@ test('saving a document leaves every layer as it was', async () => {
     text: 'Curved',
     textPathBox: { x: 0, y: 0, width: 40, height: 20 }
   })
-  const before = structuredClone([...editor.graph.nodes])
+  const before = structuredClone([...editor.graph.nodeEntries()])
 
   const bytes = await exportFigFile(editor.graph)
 
-  expect([...editor.graph.nodes]).toEqual(before)
+  expect([...editor.graph.nodeEntries()]).toEqual(before)
   // The record still carries what the export added: the behaviour follows its property's GUID.
   const reopened = await parseFigFile(bytes.slice().buffer)
-  const owner = [...reopened.nodes.values()].find((node) => node.name === 'Toggle')
+  const owner = [...reopened.getAllNodes()].find((node) => node.name === 'Toggle')
   const property = owner?.componentPropertyDefinitions[0]?.id
   expect(property).not.toBe('on')
   expect(owner && readBehaviour(owner)?.booleans.checked?.propertyId).toBe(property)
