@@ -20,11 +20,19 @@ import type { OpenDocument } from './document'
 
 export interface StartupRun {
   firstWindowMs: number
+  /** The window's first paint, the splash: what a person sees first. */
+  firstPaintMs: number
   mountedMs: number
   /** The home screen's content is in the page, under the splash. */
   homeMs: number
   /** The splash left: when the home screen can be seen and used. */
   splashGoneMs: number
+  /**
+   * The splash started to fade, as the page timed it (`kalka:splash-leaving`): from then on the
+   * home screen shows and takes clicks. Read from the page, so frames the bench's own polling
+   * waits for do not count.
+   */
+  interactiveMs: number
   /** From clicking New design to an editor whose canvas has settled. */
   emptyDocumentMs: number
 }
@@ -54,6 +62,23 @@ interface Samples {
   windowsAtIdle: number
   reload: StartupResult['reload']
   paths: { home: string[]; emptyDocument: string[] }
+}
+
+/**
+ * When the page painted first and when the splash started to fade, in milliseconds from the
+ * launch: the page's clock starts at its navigation, so its epoch is compared with the bench's.
+ */
+async function pageTimings(session: AppSession) {
+  const page = await session.page.evaluate(() => ({
+    origin: performance.timeOrigin,
+    firstPaint: performance.getEntriesByName('first-paint')[0]?.startTime ?? Number.NaN,
+    interactive: performance.getEntriesByName('kalka:splash-leaving')[0]?.startTime ?? Number.NaN
+  }))
+  const launched = performance.timeOrigin + session.launchedAt
+  return {
+    firstPaintMs: page.origin + page.firstPaint - launched,
+    interactiveMs: page.origin + page.interactive - launched
+  }
 }
 
 /** Samples the idle home screen, then reloads it under a trace. */
@@ -102,6 +127,7 @@ async function launchOnce(
     const homeMs = since()
     await waitForSplashGone(session.page)
     const splashGoneMs = since()
+    const { firstPaintMs, interactiveMs } = await pageTimings(session)
     const home = sample ? await sampleHome(context, session) : null
     const clicked = performance.now()
     await session.page
@@ -113,9 +139,11 @@ async function launchOnce(
     const emptyDocumentMs = performance.now() - clicked
     const run = {
       firstWindowMs: session.firstWindowMs,
+      firstPaintMs,
       mountedMs,
       homeMs,
       splashGoneMs,
+      interactiveMs,
       emptyDocumentMs
     }
     if (!home) return { run, samples: null }
@@ -173,9 +201,11 @@ export async function measureStartup(
   const launchWithDocument = launchDocument ? await launchWith(context, launchDocument) : null
   const rounded = (run: StartupRun): StartupRun => ({
     firstWindowMs: round(run.firstWindowMs) ?? 0,
+    firstPaintMs: round(run.firstPaintMs) ?? 0,
     mountedMs: round(run.mountedMs) ?? 0,
     homeMs: round(run.homeMs) ?? 0,
     splashGoneMs: round(run.splashGoneMs) ?? 0,
+    interactiveMs: round(run.interactiveMs) ?? 0,
     emptyDocumentMs: round(run.emptyDocumentMs) ?? 0
   })
   const pick = (key: keyof StartupRun) => median(results.map((run) => run[key])) ?? 0
@@ -183,9 +213,11 @@ export async function measureStartup(
     runs: results.map(rounded),
     median: rounded({
       firstWindowMs: pick('firstWindowMs'),
+      firstPaintMs: pick('firstPaintMs'),
       mountedMs: pick('mountedMs'),
       homeMs: pick('homeMs'),
       splashGoneMs: pick('splashGoneMs'),
+      interactiveMs: pick('interactiveMs'),
       emptyDocumentMs: pick('emptyDocumentMs')
     }),
     memory: samples.memory,

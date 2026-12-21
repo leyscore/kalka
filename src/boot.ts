@@ -38,6 +38,7 @@ export async function boot(): Promise<void> {
 
   await router.isReady()
   await nextTick()
+  performance.mark('kalka:mounted')
   const failure = bootErrors.stop()
   if (failure) {
     await reportBootFailure(failure.error)

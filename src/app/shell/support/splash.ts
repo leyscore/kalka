@@ -56,10 +56,13 @@ export async function releaseBootSplash(
     await Promise.race([Promise.all([...waits, ...batch.map((hold) => hold.ready)]), delay(upTo)])
     waits = []
   } while (holds.length > 0)
+  performance.mark('kalka:splash-ready')
   await nextFrame()
   splash.dataset.leaving = ''
+  performance.mark('kalka:splash-leaving')
   await delay(FADE_MS)
   splash.remove()
+  performance.mark('kalka:splash-removed')
 }
 
 /** Removes the splash at once, for the support notice to take the page. */
