@@ -37,6 +37,7 @@
 ### Performance
 
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
+- The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 
 ## 0.2.0 — 2026-12-18
 

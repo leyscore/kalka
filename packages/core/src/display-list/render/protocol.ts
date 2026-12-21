@@ -3,8 +3,11 @@ import type { DisplayList } from '#core/display-list/types'
 
 /** What the page asks of the worker that replays display lists. */
 export type DisplayRenderRequest =
-  /** Where the CanvasKit binary is served; sent first. */
-  | { type: 'init'; wasmURL: string }
+  /**
+   * Where the CanvasKit binary is served; sent first. Lists are drawn on the GPU unless `gpu` is
+   * false, and on the CPU where the worker has no WebGL.
+   */
+  | { type: 'init'; wasmURL: string; gpu?: boolean }
   | { type: 'font'; file: DisplayFontFile }
   /** An image's bytes under the address lists name it by, for one that is not inlined there. */
   | { type: 'image'; source: string; bytes: Uint8Array }

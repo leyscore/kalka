@@ -1,6 +1,7 @@
-import { deflateSync, inflateSync } from 'fflate'
+import { deflateSync } from 'fflate'
 import { decompress as fzstdDecompressSync } from 'fzstd'
 
+import { inflateFigData } from './inflate'
 import { isZstdCompressed } from './protocol'
 
 export const FIG_KIWI_DEFAULT_VERSION = 101
@@ -35,7 +36,7 @@ export function decompressFigKiwiData(compressed: Uint8Array): Uint8Array {
   }
 
   try {
-    return inflateSync(compressed)
+    return inflateFigData(compressed)
   } catch {
     throw new Error('Failed to decompress fig-kiwi data')
   }
@@ -48,7 +49,7 @@ export async function decompressFigKiwiDataAsync(compressed: Uint8Array): Promis
     return fzstdDecompressSync(compressed)
   }
   try {
-    return inflateSync(compressed)
+    return inflateFigData(compressed)
   } catch {
     throw new Error('Failed to decompress fig-kiwi data')
   }

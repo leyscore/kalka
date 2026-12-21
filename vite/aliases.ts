@@ -69,6 +69,11 @@ export function createKalkaAliases(rootDir: string) {
       replacement: resolve(rootDir, 'packages/scene-graph/src/index.ts')
     },
     { find: '@kalka/scene-graph', replacement: resolve(rootDir, 'packages/scene-graph/src') },
+    { find: '#engine', replacement: resolve(rootDir, 'packages/engine/src') },
+    {
+      find: /^@kalka\/engine$/,
+      replacement: resolve(rootDir, 'packages/engine/src/index.ts')
+    },
     { find: '#emit', replacement: resolve(rootDir, 'packages/emit/src') },
     {
       find: /^@kalka\/emit$/,

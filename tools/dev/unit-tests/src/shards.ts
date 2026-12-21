@@ -53,6 +53,7 @@ export const UNIT_TEST_GROUPS = {
     'tests/engine/pen'
   ],
   fig: [
+    'packages/engine/tests',
     'packages/fig/tests',
     'packages/kiwi/tests',
     'tests/engine/figma',

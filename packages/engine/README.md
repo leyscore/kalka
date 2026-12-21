@@ -1,0 +1,18 @@
+# @kalka/engine
+
+Kalka's document engine, written in Rust (`crates/kalka-engine`) and compiled to WebAssembly. It does the computing work that Chromium does not need to do; Chromium keeps the layout and the pixels.
+
+The WebAssembly ships inside the package as `src/wasm.generated.ts` and compiles synchronously on first use, in a page, a worker, Bun or Node. Where WebAssembly cannot run, such as a page whose Content Security Policy refuses it, every function returns `undefined` and the caller keeps its JavaScript path.
+
+```ts
+import { inflateRaw, sha1 } from '@kalka/engine'
+
+const digest = sha1(bytes) ?? sha1InJavaScript(bytes)
+const canvas = inflateRaw(deflated) ?? inflateSync(deflated)
+```
+
+- `inflateRaw(data)` and `deflateRaw(data, level)`: raw DEFLATE, as `fflate` reads and writes it. Inflating a large `.fig` canvas is about four times faster than `fflate`.
+- `sha1(data)`: the 20-byte SHA-1 digest, the same bytes as `@noble/hashes`, two to four times faster.
+- `setEngineEnabled(false)` sends every call back to JavaScript, to compare the two or as a way out.
+
+After changing the crate, run `bun run --cwd packages/engine build:wasm` (Rust from `crates/kalka-engine/rust-toolchain.toml`) and commit `src/wasm.generated.ts`. CI rebuilds it and fails when the committed module does not match.
