@@ -31,15 +31,9 @@ describe('FIG session ownership', () => {
 
   test('retains and releases oversized session workers', () => {
     const graph = new SceneGraph()
-    // One plain copy: spreading the graph's own locked layer 200,000 times takes seconds.
-    const page = { ...graph.getPages()[0] }
-    for (let index = 0; index < 200_001; index++) {
-      graph.nodes.set(`oversized-${index}`, {
-        ...page,
-        id: `oversized-${index}`,
-        childIds: []
-      })
-    }
+    const page = graph.getPages()[0]
+    // Only the number of layers matters here; 200,001 copies of a layer take seconds to build.
+    for (let index = 0; index < 200_001; index++) graph.nodes.set(`oversized-${index}`, page)
     let workerTerminated = false
     let portClosed = false
     const worker = {
