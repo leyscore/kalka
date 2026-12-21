@@ -6,7 +6,8 @@ import { whenIdle } from '@/app/runtime/idle'
 
 /**
  * Keeps the layers of large documents that no one edits in the engine's memory instead of as
- * objects, for documents opened after it is turned on. Off until reading a whole document no longer goes through every layer's object.
+ * objects, in editors opened after it is turned on. Off until reading a whole document no
+ * longer makes every layer's object again.
  */
 const packIdleNodes = useLocalStorage('kalka:pack-idle-nodes', false)
 
