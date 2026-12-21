@@ -166,7 +166,10 @@ mod tests {
     use super::*;
 
     /// A batch whose key 0 is `keys[0]` here, and so on, and whose first blob is `first_blob`.
-    fn batch(keys: &[u32], first_blob: u32, layers: &[(&str, &[(u64, Vec<u8>)])]) -> Vec<u8> {
+    /// A layer's id and its fields, by key number, written as values.
+    type Layer<'a> = (&'a str, &'a [(u64, Vec<u8>)]);
+
+    fn batch(keys: &[u32], first_blob: u32, layers: &[Layer]) -> Vec<u8> {
         let mut out = (keys.len() as u32).to_le_bytes().to_vec();
         for key in keys.iter().chain([&first_blob]) {
             out.extend(key.to_le_bytes());

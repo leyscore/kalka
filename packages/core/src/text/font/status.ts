@@ -191,6 +191,8 @@ export class PageFontUses {
       if (!id) return false
       let answer = onPage.get(id)
       if (answer === undefined) {
+        // Until answered, so parents in a loop in bad data end there.
+        onPage.set(id, false)
         const parentId = parents.has(id) ? parents.get(id) : this.graph.getNode(id)?.parentId
         answer = isOnPage(parentId ?? null)
         onPage.set(id, answer)
