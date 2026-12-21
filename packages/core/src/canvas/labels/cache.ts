@@ -70,7 +70,7 @@ function collectVisibleLabels<T extends { nodeId: string }, U extends object>(
 
 /**
  * The page's sections, components, component sets and titled frames. They are found by walking
- * the page once and again only after an edit that adds, removes, moves, hides or retypes a
+ * to them once and again only after an edit that adds, removes, moves, hides or retypes a
  * layer, so moving or editing layers costs nothing here.
  */
 export class LabelCache {
@@ -166,36 +166,44 @@ export class LabelCache {
 
 function buildLabels(graph: SceneGraph, pageId: string): PageLabels {
   const labels: PageLabels = { sections: [], components: [], frames: [], componentSets: [] }
-  if (graph.getNode(pageId)) walkChildren(graph, labels, pageId, false)
+  // The labelled layers and what holds them: nothing else below a section or a page needs a look.
+  const paths = new Set<string>()
+  for (const node of graph.nodesOfType('SECTION', 'COMPONENT', 'COMPONENT_SET'))
+    graph.closest(node.id, ({ id }) => {
+      if (paths.has(id)) return true
+      paths.add(id)
+      return false
+    })
+  const page = graph.getNode(pageId)
+  if (page) walkChildren(graph, labels, paths, page, false)
   return labels
 }
 
 function walkChildren(
   graph: SceneGraph,
   labels: PageLabels,
-  parentId: string,
+  paths: ReadonlySet<string>,
+  parent: SceneNode,
   insideSection: boolean
 ): void {
-  const parent = graph.getNode(parentId)
-  if (!parent) return
   const parentType = parent.type
+  // Frames are titled on a page and in a section; without a page, every page of the document.
+  const looksAtAll =
+    parentType === 'CANVAS' || parentType === 'SECTION' || parent.id === graph.rootId
 
   for (const childId of parent.childIds) {
+    if (!looksAtAll && !paths.has(childId)) continue
     const child = graph.getNode(childId)
     if (!child || !child.visible) continue
 
-    if (child.type === 'SECTION') {
-      labels.sections.push({ nodeId: childId, nested: insideSection })
-      walkChildren(graph, labels, childId, true)
-    } else if (LABEL_TYPES.has(child.type)) {
+    if (child.type === 'SECTION') labels.sections.push({ nodeId: childId, nested: insideSection })
+    else if (LABEL_TYPES.has(child.type)) {
       if (child.type === 'COMPONENT_SET') labels.componentSets.push({ nodeId: childId })
-      if (COMPONENT_LABEL_PARENT_TYPES.has(parentType)) {
+      if (COMPONENT_LABEL_PARENT_TYPES.has(parentType))
         labels.components.push({ nodeId: childId, parentType })
-      }
-      if (child.childIds.length > 0) walkChildren(graph, labels, childId, insideSection)
-    } else {
-      if (hasFrameTitle(child, parentType)) labels.frames.push({ nodeId: childId })
-      if (child.childIds.length > 0) walkChildren(graph, labels, childId, insideSection)
-    }
+    } else if (hasFrameTitle(child, parentType)) labels.frames.push({ nodeId: childId })
+
+    if (paths.has(childId) || child.type === 'CANVAS')
+      walkChildren(graph, labels, paths, child, insideSection || child.type === 'SECTION')
   }
 }
