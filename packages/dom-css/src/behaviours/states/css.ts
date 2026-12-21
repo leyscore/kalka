@@ -1,6 +1,6 @@
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import cssesc from 'cssesc'
-import { sortBy } from 'es-toolkit/array'
+import { compact, sortBy } from 'es-toolkit/array'
 
 import { layerClassNames, propAttribute } from './names'
 import type { StateCondition, StateElement, StateNode, StateRule, StateStyles } from './types'
@@ -39,7 +39,7 @@ export function conditionSelector(condition: StateCondition): string {
 /** The markup with each element's class added, and no style left on it. */
 function classedNode(node: StateNode, classes: ReadonlyMap<StateElement, string>): DesignNode {
   if (node.type === 'text') return node
-  const names = [node.attrs.class, classes.get(node)].filter(Boolean)
+  const names = compact([node.attrs.class, classes.get(node)])
   return {
     type: 'element',
     tagName: node.tagName,

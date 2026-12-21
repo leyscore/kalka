@@ -145,7 +145,7 @@ class ControlReader {
     properties: ReadonlyMap<string, ComponentPropertyDefinition>
   ): StatesModel | null {
     const property = values && properties.get(values.propertyId)
-    if (property?.type !== 'VARIANT') return null
+    if (!values || property?.type !== 'VARIANT') return null
     const { name } = property
     const designed: string | undefined = main.componentPropertyValues[name]
     return {

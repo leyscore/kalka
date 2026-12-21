@@ -47,7 +47,7 @@ export function mergeVariant(
   for (const layer of variant.children) {
     if (layer.type === 'text') continue
     const known = shared.children.findIndex((it) => it.type === 'element' && it.key === layer.key)
-    const match = known < 0 ? undefined : shared.children[known]
+    const match = known === -1 ? undefined : shared.children[known]
     if (match?.type === 'element') {
       mergeVariant(match, layer, hidden)
       position = known + 1
