@@ -230,7 +230,11 @@ export function createCanvasPreview(
       html: {
         x: origin.x + (placement.x ?? 0),
         y: origin.y + (placement.y ?? 0),
-        width: parent?.width || HTML_PAGE_WIDTH,
+        // A section written over its placeholder takes the placeholder's width.
+        width:
+          (placement.replaceId && graph.getNode(placement.replaceId)?.width) ||
+          parent?.width ||
+          HTML_PAGE_WIDTH,
         fragment,
         onLastElement(rect: Rect) {
           if (!isCurrent(target)) return
