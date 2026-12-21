@@ -1,37 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn } from 'storybook/test'
 
-import type { FollowedLabel } from '@/app/presence/registry'
+import type { FollowedLabel } from '@/app/presence/following'
 
+import { colors, on } from './examples/room'
 import FollowFrame from './FollowFrame.vue'
 
-const ana = { r: 0.92, g: 0.34, b: 0.29, a: 1 }
+interface Args {
+  followed: FollowedLabel
+  onStop: () => void
+}
 
-type Args = { followed: FollowedLabel; onStop: () => void }
-
-const meta = {
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Follow Frame',
   component: FollowFrame,
-  args: { followed: { kind: 'person', name: 'Ana', color: ana, auto: false }, onStop: fn() },
-  render: (args) => ({
-    components: { FollowFrame },
-    setup: () => ({ args }),
-    template: '<div class="relative h-64 w-[480px] bg-canvas"><FollowFrame v-bind="args" /></div>'
-  })
-} satisfies Meta<Args>
-
+  decorators: [on('relative h-64 w-[480px] bg-canvas')],
+  args: { onStop: fn() }
+}
 export default meta
-type Story = StoryObj<Meta<Args>>
 
-export const FollowingAPerson: Story = {
-  play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
+const byChoice = { color: colors.ana, auto: false }
+
+export const FollowingAPerson: StoryObj<Args> = {
+  args: { followed: { ...byChoice, kind: 'person', name: 'Ana' } },
+  async play({ args, canvas, userEvent }) {
     await expect(canvas.getByRole('status')).toHaveTextContent('Following Ana')
     await userEvent.click(canvas.getByRole('button', { name: 'Stop following' }))
     await expect(args.onStop).toHaveBeenCalledOnce()
   }
 }
 
-export const FollowingTheirAgent: Story = {
-  args: { followed: { kind: 'agent', name: 'Orbit', owner: 'Ana', color: ana, auto: false } }
+export const FollowingTheirAgent: StoryObj<Args> = {
+  args: { followed: { ...byChoice, kind: 'agent', name: 'Orbit', owner: 'Ana' } }
 }

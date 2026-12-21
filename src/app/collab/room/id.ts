@@ -2,10 +2,10 @@ import * as v from 'valibot'
 
 import { ROOM_ID_CHARS, ROOM_ID_LENGTH } from '@/constants'
 
-// The alphabet is plain lowercase letters and digits, so it needs no escaping in a class.
 const roomIdSchema = v.pipe(
   v.string(),
-  v.regex(new RegExp(`^[${ROOM_ID_CHARS}]{${ROOM_ID_LENGTH}}$`))
+  v.length(ROOM_ID_LENGTH),
+  v.regex(new RegExp(`^[${ROOM_ID_CHARS}]+$`))
 )
 
 export function isRoomId(value: string): boolean {
@@ -13,14 +13,12 @@ export function isRoomId(value: string): boolean {
 }
 
 /**
- * The room ID in what someone pasted: a bare ID or a share link, with any query, hash, or
- * trailing slash. Null when it is not a room ID, so a mistyped link never joins another room.
+ * The room in what someone pasted: its id, or a share link with whatever follows the id in it.
+ * Null for anything else, so a link typed wrong says so instead of opening another room.
  */
 export function parseRoomInput(text: string): string | null {
-  let candidate = text.trim()
-  const shareIndex = candidate.lastIndexOf('/share/')
-  if (shareIndex !== -1) candidate = candidate.slice(shareIndex + '/share/'.length)
-  candidate = candidate.split(/[?#]/)[0] ?? ''
-  candidate = candidate.replace(/\/+$/, '')
-  return isRoomId(candidate) ? candidate : null
+  const linked = text.trim().split('/share/').at(-1) ?? ''
+  const [path = ''] = linked.split(/[?#]/, 1)
+  const roomId = path.replace(/\/+$/, '')
+  return isRoomId(roomId) ? roomId : null
 }
