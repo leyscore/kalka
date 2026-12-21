@@ -2,6 +2,13 @@
 
 Headless Vue 3 primitives and composables; the root app is one consumer. Primitives are controlled and editor-agnostic. Stories follow `src/AGENTS.md` (Storybook).
 
+## Anatomy of a primitive
+
+- A root and its parts share state through one `createContext(name)` (`packages/vue/src/internal/create-context.ts`): a reader that throws outside the root, a provider, and an optional reader. Do not declare an `InjectionKey` in a primitive.
+- States reach a theme as empty `data-*` attributes built with `presenceAttrs()`, and a part that may be a button takes its element attributes from `buttonElement()` (`packages/vue/src/internal/part-attrs.ts`).
+- A renderless root over a composable hands its slot `slotModel(controls, stateNames, actionNames)` (`packages/vue/src/internal/slot-model.ts`), which names what is public.
+- Interaction with a beginning and an end (an edit, a drag, a selection) is a plain function next to the root, tested without mounting it (`packages/vue/tests/primitives/BindableValue/session.test.ts`, `packages/vue/tests/primitives/NumberField/change.test.ts`).
+
 ## Property primitives
 
 - Fields compose variable/token binding through `BindingProvider` (`packages/vue/src/controls/binding-provider/`) and `BindableValue` (`packages/vue/src/primitives/BindableValue/`). Keep numeric interaction in `NumberField`; providers own binding lookup, mutation, and undo batching.

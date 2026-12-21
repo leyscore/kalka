@@ -5,7 +5,7 @@ import { providePropertyList } from '#vue/primitives/PropertyList/context'
 
 import type {
   PropertyListActions,
-  PropertyListIdentity,
+  PropertyListContext,
   PropertyListItemFor,
   PropertyListKey,
   PropertyListPatchFor,
@@ -15,9 +15,9 @@ import type {
 
 const {
   propKey,
-  items: itemsProp,
+  items,
   mixed = false,
-  disabled: disabledProp = false,
+  disabled = false,
   getKey
 } = defineProps<PropertyListRootProps<K>>()
 const emit = defineEmits<{
@@ -30,44 +30,33 @@ const emit = defineEmits<{
 }>()
 defineSlots<PropertyListRootSlots<K>>()
 
-const items = computed(() => itemsProp)
-const isMixed = computed(() => mixed)
-const disabled = computed(() => disabledProp)
-
-function keyOf(item: PropertyListItemFor<K>, index: number): PropertyListIdentity {
-  return getKey?.(item, index) ?? index
-}
+/** An edit that is ignored while the list is disabled. */
+const guarded =
+  <Args extends unknown[]>(edit: (...args: Args) => void) =>
+  (...args: Args) => {
+    if (!disabled) edit(...args)
+  }
 
 const actions: PropertyListActions<K> = {
-  add: (item) => {
-    if (!disabled.value) emit('add', item)
-  },
-  remove: (index) => {
-    if (!disabled.value) emit('remove', index)
-  },
-  update: (index, item) => {
-    if (!disabled.value) emit('update', index, item)
-  },
-  patch: (index, changes) => {
-    if (!disabled.value) emit('patch', index, changes)
-  },
-  toggleVisibility: (index) => {
-    if (!disabled.value) emit('toggleVisibility', index)
-  },
-  reorder: (fromIndex, toIndex) => {
-    if (!disabled.value) emit('reorder', fromIndex, toIndex)
-  }
+  add: guarded((item) => emit('add', item)),
+  remove: guarded((index) => emit('remove', index)),
+  update: guarded((index, item) => emit('update', index, item)),
+  patch: guarded((index, changes) => emit('patch', index, changes)),
+  toggleVisibility: guarded((index) => emit('toggleVisibility', index)),
+  reorder: guarded((from, to) => emit('reorder', from, to))
 }
+const keyOf: PropertyListContext<K>['keyOf'] = (item, index) => getKey?.(item, index) ?? index
 
-providePropertyList({ propKey, items, isMixed, disabled, keyOf, actions })
+providePropertyList({
+  propKey,
+  items: computed(() => items),
+  isMixed: computed(() => mixed),
+  disabled: computed(() => disabled),
+  keyOf,
+  actions
+})
 </script>
 
 <template>
-  <slot
-    :items="items"
-    :is-mixed="isMixed"
-    :disabled="disabled"
-    :key-of="keyOf"
-    :actions="actions"
-  />
+  <slot v-bind="{ items, isMixed: mixed, disabled, keyOf, actions }" />
 </template>

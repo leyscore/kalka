@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import type { SceneNode } from '@kalka/scene-graph'
 
-import { isPageDivider, PAGE_DIVIDER_PATTERN } from '#vue/primitives/PageList/divider'
+import { isPageDivider } from '#vue/primitives/PageList/divider'
 import { usePageList } from '#vue/primitives/PageList/usePageList'
 
-const { dividerPattern: customDividerPattern } = defineProps<{
-  dividerPattern?: RegExp
-}>()
-
+const { dividerPattern } = defineProps<{ dividerPattern?: RegExp }>()
 const emit = defineEmits<{
   add: []
   switch: [pageId: string]
@@ -17,68 +14,41 @@ const emit = defineEmits<{
   move: [pageId: string, index: number]
 }>()
 
-const {
-  pages,
-  currentPageId,
-  switchPage,
-  addPage,
-  duplicatePage,
-  renamePage,
-  deletePage,
-  movePage
-} = usePageList()
+const list = usePageList()
+const { pages, currentPageId } = list
 
-const dividerPattern = computed(() => customDividerPattern ?? PAGE_DIVIDER_PATTERN)
+const isDivider = (page: Pick<SceneNode, 'name' | 'childIds'>) =>
+  isPageDivider(page, dividerPattern)
 
-function isDivider(page: { name: string; childIds: string[] }) {
-  return isPageDivider(page, dividerPattern.value)
-}
-
-function handleAdd() {
-  addPage()
-  emit('add')
-}
-
-function handleSwitch(pageId: string) {
-  switchPage(pageId)
-  emit('switch', pageId)
-}
-
-function handleRename(pageId: string, name: string) {
-  renamePage(pageId, name)
-  emit('rename', pageId, name)
-}
-
-function handleDelete(pageId: string) {
-  deletePage(pageId)
-  emit('delete', pageId)
-}
-
-function handleDuplicate(pageId: string) {
-  duplicatePage(pageId)
-  emit('duplicate', pageId)
-}
-
-function handleMove(pageId: string, index: number) {
-  movePage(pageId, index)
-  emit('move', pageId, index)
-}
-
+// Each edit is reported once the document has it.
 const actions = {
-  add: handleAdd,
-  switch: handleSwitch,
-  rename: handleRename,
-  delete: handleDelete,
-  duplicate: handleDuplicate,
-  move: handleMove
+  add() {
+    list.addPage()
+    emit('add')
+  },
+  switch(pageId: string) {
+    list.switchPage(pageId)
+    emit('switch', pageId)
+  },
+  rename(pageId: string, name: string) {
+    list.renamePage(pageId, name)
+    emit('rename', pageId, name)
+  },
+  delete(pageId: string) {
+    list.deletePage(pageId)
+    emit('delete', pageId)
+  },
+  duplicate(pageId: string) {
+    list.duplicatePage(pageId)
+    emit('duplicate', pageId)
+  },
+  move(pageId: string, index: number) {
+    list.movePage(pageId, index)
+    emit('move', pageId, index)
+  }
 }
 </script>
 
 <template>
-  <slot
-    :pages="pages"
-    :current-page-id="currentPageId"
-    :is-divider="isDivider"
-    :actions="actions"
-  />
+  <slot v-bind="{ pages, currentPageId, isDivider, actions }" />
 </template>

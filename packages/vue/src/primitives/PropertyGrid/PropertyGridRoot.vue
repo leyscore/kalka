@@ -5,23 +5,19 @@ import type {
 } from '#vue/primitives/PropertyGrid/types'
 
 const { columns = 1, distribution = 'equal' } = defineProps<PropertyGridRootProps>()
-defineSlots<PropertyGridRootSlots>()
+const slots = defineSlots<PropertyGridRootSlots>()
 defineOptions({ inheritAttrs: false })
 </script>
 
 <template>
   <div
     v-bind="$attrs"
-    data-slot="root"
     data-property-grid
     :data-columns="columns"
     :data-distribution="distribution"
+    data-slot="root"
   >
-    <div data-slot="fields">
-      <slot />
-    </div>
-    <div v-if="$slots.actions" data-slot="actions">
-      <slot name="actions" />
-    </div>
+    <div data-slot="fields"><slot /></div>
+    <div v-if="slots.actions" data-slot="actions"><slot name="actions" /></div>
   </div>
 </template>
