@@ -1,31 +1,13 @@
 #!/usr/bin/env bun
-import { defineCommand, runMain } from 'citty'
-
-import analyze from './commands/analyze'
-import convert from './commands/convert'
-import diff from './commands/diff'
-import documents from './commands/documents'
-import evalCmd from './commands/eval'
-import exportCmd from './commands/export'
-import find from './commands/find'
-import fonts from './commands/fonts'
-import formats from './commands/formats'
-import { redo, undo } from './commands/history'
-import importCmd from './commands/import'
-import info from './commands/info'
-import libraries from './commands/libraries'
-import lint from './commands/lint'
-import node from './commands/node'
-import pages from './commands/pages'
-import query from './commands/query'
-import selection from './commands/selection'
-import settings from './commands/settings'
-import tokens from './commands/tokens'
-import tool from './commands/tool'
-import tree from './commands/tree'
-import variables from './commands/variables'
+import { defineCommand, runMain, type ArgsDef, type CommandDef } from 'citty'
 
 const { version } = await import('../package.json')
+
+/** Loads a command when it is asked for, so a run does not wait for the code of the others. */
+const lazily =
+  <Options extends ArgsDef>(load: () => Promise<{ default: CommandDef<Options> }>) =>
+  async () =>
+    (await load()).default
 
 const main = defineCommand({
   meta: {
@@ -35,30 +17,30 @@ const main = defineCommand({
     version
   },
   subCommands: {
-    analyze,
-    convert,
-    diff,
-    documents,
-    eval: evalCmd,
-    export: exportCmd,
-    import: importCmd,
-    find,
-    formats,
-    fonts,
-    info,
-    lint,
-    libraries,
-    query,
-    node,
-    pages,
-    redo,
-    selection,
-    settings,
-    tool,
-    tokens,
-    tree,
-    undo,
-    variables
+    analyze: lazily(() => import('./commands/analyze')),
+    convert: lazily(() => import('./commands/convert')),
+    diff: lazily(() => import('./commands/diff')),
+    documents: lazily(() => import('./commands/documents')),
+    eval: lazily(() => import('./commands/eval')),
+    export: lazily(() => import('./commands/export')),
+    import: lazily(() => import('./commands/import')),
+    find: lazily(() => import('./commands/find')),
+    formats: lazily(() => import('./commands/formats')),
+    fonts: lazily(() => import('./commands/fonts')),
+    info: lazily(() => import('./commands/info')),
+    lint: lazily(() => import('./commands/lint')),
+    libraries: lazily(() => import('./commands/libraries')),
+    query: lazily(() => import('./commands/query')),
+    node: lazily(() => import('./commands/node')),
+    pages: lazily(() => import('./commands/pages')),
+    redo: async () => (await import('./commands/history')).redo,
+    selection: lazily(() => import('./commands/selection')),
+    settings: lazily(() => import('./commands/settings')),
+    tool: lazily(() => import('./commands/tool')),
+    tokens: lazily(() => import('./commands/tokens')),
+    tree: lazily(() => import('./commands/tree')),
+    undo: async () => (await import('./commands/history')).undo,
+    variables: lazily(() => import('./commands/variables'))
   }
 })
 

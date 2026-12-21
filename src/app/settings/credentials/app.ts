@@ -2,43 +2,42 @@ import { ref } from 'vue'
 
 import { IS_TAURI } from '@kalka/core/constants'
 
-import { BrowserCredentialStore } from '@/app/settings/credentials/browser'
-import { MemoryCredentialStore } from '@/app/settings/credentials/memory'
-import { NativeCredentialStore } from '@/app/settings/credentials/native'
-import { createCredentialServices } from '@/app/settings/credentials/services'
+import { BrowserCredentialStore } from './browser'
+import { MemoryCredentialStore } from './memory'
+import { NativeCredentialStore } from './native'
+import { createCredentialServices } from './services'
 import {
   browserRemembersCredentials,
   hasLegacyCredentialStorage,
   setBrowserRemembersCredentials
-} from '@/app/settings/credentials/storage'
-import { SwitchableCredentialStore } from '@/app/settings/credentials/switchable'
-import type { CredentialRef, CredentialStore } from '@/app/settings/credentials/types'
+} from './storage'
+import { SwitchableCredentialStore } from './switchable'
+import type { CredentialRef } from './types'
 
-const legacyCredentialsPresent = hasLegacyCredentialStorage()
-if (legacyCredentialsPresent) setBrowserRemembersCredentials(true)
+// Keys that were remembered as plain text stay remembered once they are encrypted.
+if (hasLegacyCredentialStorage()) setBrowserRemembersCredentials(true)
 
-export const browserCredentialsRemembered = ref(
-  !IS_TAURI && (browserRemembersCredentials() || legacyCredentialsPresent)
-)
+/** Whether a browser keeps keys between visits. The desktop app always does, in the keychain. */
+export const browserCredentialsRemembered = ref(!IS_TAURI && browserRemembersCredentials())
 
-function initialCredentialStore(): CredentialStore {
-  if (IS_TAURI) return new NativeCredentialStore()
-  if (browserCredentialsRemembered.value) return new BrowserCredentialStore()
-  return new MemoryCredentialStore()
+function browserStore(remembered: boolean) {
+  return remembered ? new BrowserCredentialStore() : new MemoryCredentialStore()
 }
 
-export const appCredentialStore = new SwitchableCredentialStore(initialCredentialStore())
+export const appCredentialStore = new SwitchableCredentialStore(
+  IS_TAURI ? new NativeCredentialStore() : browserStore(browserCredentialsRemembered.value)
+)
+
 export const appCredentialServices = createCredentialServices(appCredentialStore)
 
+/** Moves the given keys to where the person's new choice keeps them, then records the choice. */
 export async function setBrowserCredentialPersistence(
   remembered: boolean,
   references: CredentialRef[]
 ): Promise<void> {
   if (IS_TAURI) return
-
-  const next = remembered ? new BrowserCredentialStore() : new MemoryCredentialStore()
-  await appCredentialStore.switchTo(next, references, { clearPrevious: !remembered })
-
-  browserCredentialsRemembered.value = remembered
+  const store = browserStore(remembered)
+  await appCredentialStore.switchTo(store, references, { clearPrevious: !remembered })
   setBrowserRemembersCredentials(remembered)
+  browserCredentialsRemembered.value = remembered
 }

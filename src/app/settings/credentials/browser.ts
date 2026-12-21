@@ -1,151 +1,104 @@
 import type { DBSchema, IDBPDatabase } from 'idb'
 
-import { credentialKey, validateCredentialValue } from '@/app/settings/credentials/reference'
-import type {
-  CredentialRef,
-  CredentialStatus,
-  CredentialStore,
-  CredentialStoreAvailability
-} from '@/app/settings/credentials/types'
-import { CredentialStoreError } from '@/app/settings/credentials/types'
-import {
-  APP_DATABASE_NAMES,
-  connectAppDatabase,
-  defineAppDatabase,
-  type AppDatabase
-} from '@/app/storage/idb'
+import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
 
-const credentialDatabase = defineAppDatabase<CredentialDatabase>({
+import { createSealingKey, openSecret, sealSecret, type SealedSecret } from './cipher'
+import { credentialKey, validateCredentialValue } from './reference'
+import { CredentialStoreError, type CredentialRef, type CredentialStore } from './types'
+
+interface SecretsDatabase extends DBSchema {
+  credentials: { key: string; value: SealedSecret }
+  metadata: { key: string; value: CryptoKey }
+}
+
+type Connection = IDBPDatabase<SecretsDatabase>
+
+const SEALING_KEY = 'master-key'
+
+const secretsDatabase = defineAppDatabase<SecretsDatabase>({
   name: APP_DATABASE_NAMES.credentials,
   version: 1,
   callbacks: {
     upgrade(database) {
-      if (!database.objectStoreNames.contains('credentials')) {
-        database.createObjectStore('credentials')
-      }
-      if (!database.objectStoreNames.contains('metadata')) {
-        database.createObjectStore('metadata')
+      for (const store of ['credentials', 'metadata'] as const) {
+        if (!database.objectStoreNames.contains(store)) database.createObjectStore(store)
       }
     }
   }
 })
 
-const MASTER_KEY_ID = 'master-key'
-const IV_LENGTH = 12
+/**
+ * The key this browser seals secrets with, made on first use. Two tabs can both find none and
+ * make one: the first saved wins, as a secret sealed with the other could never be opened again.
+ */
+async function sealingKey(database: Connection): Promise<CryptoKey> {
+  const saved = await database.get('metadata', SEALING_KEY)
+  if (saved) return saved
 
-interface EncryptedCredential {
-  iv: ArrayBuffer
-  ciphertext: ArrayBuffer
+  const made = await createSealingKey()
+  const saving = database.transaction('metadata', 'readwrite')
+  const winner = await saving.store.get(SEALING_KEY)
+  if (!winner) await saving.store.put(made, SEALING_KEY)
+  await saving.done
+  return winner ?? made
 }
 
-function ownedBuffer(bytes: Uint8Array): ArrayBuffer {
-  const owned = new Uint8Array(bytes.byteLength)
-  owned.set(bytes)
-  return owned.buffer
-}
-
-interface CredentialDatabase extends DBSchema {
-  credentials: {
-    key: string
-    value: EncryptedCredential
-  }
-  metadata: {
-    key: string
-    value: CryptoKey
-  }
-}
-
+/** Secrets kept in this browser between visits, encrypted. */
 export class BrowserCredentialStore implements CredentialStore {
-  readonly backend = 'browser' as const
-  readonly #database: AppDatabase<CredentialDatabase>
-  #masterKeyPromise?: Promise<CryptoKey>
+  readonly backend = 'browser'
+  readonly #secrets = connectAppDatabase(secretsDatabase)
+  #sealingKey: Promise<CryptoKey> | undefined
 
-  constructor() {
-    this.#database = connectAppDatabase(credentialDatabase)
+  async availability() {
+    return this.#secrets.open().then(
+      () => 'available' as const,
+      () => 'unavailable' as const
+    )
   }
 
-  async availability(): Promise<CredentialStoreAvailability> {
-    try {
-      await this.#database.open()
-      return 'available'
-    } catch {
-      return 'unavailable'
-    }
-  }
-
-  async status(reference: CredentialRef): Promise<CredentialStatus> {
+  async status(reference: CredentialRef) {
     return (await this.read(reference)) === null ? 'missing' : 'configured'
   }
 
-  async read(reference: CredentialRef): Promise<string | null> {
-    const key = credentialKey(reference)
-    try {
-      const database = await this.#database.open()
-      const record = await database.get('credentials', key)
-      if (!record) return null
+  async read(reference: CredentialRef) {
+    const storedAs = credentialKey(reference)
+    return this.#use(async (database) => {
+      const sealed = await database.get('credentials', storedAs)
+      return sealed ? openSecret(await this.#keyFrom(database), storedAs, sealed) : null
+    })
+  }
 
-      const masterKey = await this.#masterKey(database)
-      const plaintext = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: record.iv, additionalData: this.#additionalData(key) },
-        masterKey,
-        record.ciphertext
-      )
-      return new TextDecoder().decode(plaintext)
-    } catch (error) {
-      throw this.#normalizeError(error)
+  async write(reference: CredentialRef, secret: string) {
+    validateCredentialValue(secret)
+    const storedAs = credentialKey(reference)
+    await this.#use(async (database) => {
+      const sealed = await sealSecret(await this.#keyFrom(database), storedAs, secret)
+      await database.put('credentials', sealed, storedAs)
+    })
+  }
+
+  async remove(reference: CredentialRef) {
+    const storedAs = credentialKey(reference)
+    await this.#use((database) => database.delete('credentials', storedAs))
+  }
+
+  /** Runs one operation. What the browser says went wrong stays here, as it may name secrets. */
+  async #use<Result>(operation: (database: Connection) => Promise<Result>): Promise<Result> {
+    try {
+      return await operation(await this.#secrets.open())
+    } catch {
+      throw new CredentialStoreError('failed', 'Browser credential operation failed')
     }
   }
 
-  async write(reference: CredentialRef, value: string): Promise<void> {
-    validateCredentialValue(value)
-    const key = credentialKey(reference)
+  /** Read once and kept, unless reading it failed: the next operation then tries again. */
+  async #keyFrom(database: Connection): Promise<CryptoKey> {
+    const reading = (this.#sealingKey ??= sealingKey(database))
     try {
-      const database = await this.#database.open()
-      const masterKey = await this.#masterKey(database)
-      const iv = ownedBuffer(crypto.getRandomValues(new Uint8Array(IV_LENGTH)))
-      const ciphertext = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: this.#additionalData(key) },
-        masterKey,
-        ownedBuffer(new TextEncoder().encode(value))
-      )
-      await database.put('credentials', { iv, ciphertext }, key)
+      return await reading
     } catch (error) {
-      throw this.#normalizeError(error)
+      if (this.#sealingKey === reading) this.#sealingKey = undefined
+      throw error
     }
-  }
-
-  async remove(reference: CredentialRef): Promise<void> {
-    try {
-      const database = await this.#database.open()
-      await database.delete('credentials', credentialKey(reference))
-    } catch (error) {
-      throw this.#normalizeError(error)
-    }
-  }
-
-  #masterKey(database: IDBPDatabase<CredentialDatabase>): Promise<CryptoKey> {
-    this.#masterKeyPromise ??= this.#loadOrCreateMasterKey(database)
-    return this.#masterKeyPromise
-  }
-
-  async #loadOrCreateMasterKey(database: IDBPDatabase<CredentialDatabase>): Promise<CryptoKey> {
-    const existing = await database.get('metadata', MASTER_KEY_ID)
-    if (existing) return existing
-
-    const generated = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-      'encrypt',
-      'decrypt'
-    ])
-    await database.put('metadata', generated, MASTER_KEY_ID)
-    return generated
-  }
-
-  #additionalData(key: string): ArrayBuffer {
-    return ownedBuffer(new TextEncoder().encode(key))
-  }
-
-  #normalizeError(error: unknown): CredentialStoreError {
-    if (error instanceof CredentialStoreError) return error
-    return new CredentialStoreError('failed', 'Browser credential operation failed')
   }
 }

@@ -1,37 +1,48 @@
+import { defineCommand, type ArgsDef, type CommandDef, type ParsedArgs } from 'citty'
+
 import { rpcResponse } from '#cli/app/client'
 import type { AppTarget } from '#cli/app/target'
-import { entity, fmtList, printError } from '#cli/format'
+import { jsonOption } from '#cli/args'
+import { details, entity, list } from '#cli/format'
+import { orStop, print, printJSON } from '#cli/output'
 
-function targetDetails(target: AppTarget): Record<string, string> {
-  return {
-    document: entity('document', target.documentName, target.documentId),
-    page: `${target.pageName} (${target.pageId})`,
-    ...(target.path ? { path: target.path } : {})
-  }
+interface AppCommand<Options extends ArgsDef> {
+  description: string
+  options: Options
+  /** The RPC command to run. */
+  rpc: string
+  /** Its arguments. */
+  request: (args: ParsedArgs<Options>) => Record<string, unknown>
+  /** What to say once it ran. */
+  done: (result: unknown, args: ParsedArgs<Options>) => string
+}
+
+function describeTarget({ documentName, documentId, pageName, pageId, path }: AppTarget) {
+  return details({
+    document: entity('document', documentName, documentId),
+    page: `${pageName} (${pageId})`,
+    path
+  })
 }
 
 /**
- * Send one command to the running app and print its outcome: the whole response with
- * `--json`, otherwise `message(result)` followed by the document it ran against.
+ * A command that acts on the running app and says what it did, and on which document. `--json`
+ * prints the whole response.
  */
-export async function runAppCommand(
-  command: string,
-  args: Record<string, unknown>,
-  options: { json?: boolean; message: (result: unknown) => string }
-): Promise<void> {
-  try {
-    const response = await rpcResponse(command, args)
-    if (options.json) {
-      console.log(JSON.stringify(response, null, 2))
-      return
-    }
-    const header = options.message(response.result)
-    const details = response.target ? targetDetails(response.target) : undefined
-    console.log('')
-    console.log(fmtList([{ header, details }], { compact: true }))
-    console.log('')
-  } catch (error) {
-    printError(error)
-    process.exit(1)
-  }
+export function appCommand<const Options extends ArgsDef>(
+  command: AppCommand<Options>
+): CommandDef<Options & typeof jsonOption> {
+  return defineCommand({
+    meta: { description: command.description },
+    args: { ...command.options, ...jsonOption },
+    run: (context) =>
+      orStop(async () => {
+        const args = context.args as ParsedArgs<Options> & { json?: boolean }
+        const response = await rpcResponse(command.rpc, command.request(args))
+        if (args.json) return printJSON(response)
+        const header = command.done(response.result, args)
+        const target = response.target && describeTarget(response.target)
+        return print([list([{ header, details: target }], { compact: true })])
+      })
+  })
 }
