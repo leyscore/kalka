@@ -153,12 +153,13 @@ function edit(graph: SceneGraph, random: Random, page: SceneNode, other: SceneNo
 }
 
 describe('layer index', () => {
+  // Reads every layer many times, as the next one does, so the test lock on layers slows it.
   test('hit tests on an indexed page answer as a full walk does', () => {
     for (const seed of [1, 2, 3]) {
       const { graph, random, page } = buildDocument(seed)
       expectSameAnswers(graph, random, page.id)
     }
-  })
+  }, 30_000)
 
   // Thousands of full walks read every layer, which the test lock on layers slows down.
   test('keeps answering as a full walk does while layers move, resize, rotate and leave', () => {
