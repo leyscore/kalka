@@ -161,10 +161,7 @@ export class SharedTree {
    * touches get one too, for the parent they are under: this move must not send them back to the
    * parent they were kept out of.
    */
-  private writeMoves(
-    moved: ReadonlySet<string>,
-    paths: Iterable<string | null | undefined>
-  ): void {
+  private writeMoves(moved: ReadonlySet<string>, paths: Iterable<string | null | undefined>): void {
     const graph = this.graphOf()
     const { nodes, meta } = this.document
     const kept = this.tree.displacedAncestors(paths).filter((id) => !moved.has(id))

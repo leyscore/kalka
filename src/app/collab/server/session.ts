@@ -101,6 +101,8 @@ export function openServerSession({
   })
   const role = ref<ServerRole | null>(null)
   let disposed = false
+  /** Asked again after each wait: the tab can leave the room meanwhile. */
+  const isOpen = () => !disposed
   const mayOnlyLook = () => room.role() === 'viewer'
   const isEmpty = () => readRoot(document.meta) === undefined
 
@@ -139,12 +141,12 @@ export function openServerSession({
    * document the server has nothing of: nobody else has it, so there is no one to wait for.
    */
   async function settle(version: string | null) {
-    if (disposed || mayOnlyLook()) return
+    if (!isOpen() || mayOnlyLook()) return
     state.value.settling = true
     try {
       await savedCopyLoaded
-      const incoming = version && !disposed ? await takeVersion(roomId) : null
-      if (disposed) return
+      const incoming = version && isOpen() ? await takeVersion(roomId) : null
+      if (!isOpen()) return
       if (incoming) applyVersion(incoming)
       if (isEmpty()) shareDocument()
     } finally {
@@ -191,9 +193,9 @@ export function openServerSession({
     room,
     store,
     ynodes: document.nodes,
-    hasDocument: () => !disposed && hasDocument.value,
+    hasDocument: () => isOpen() && hasDocument.value,
     personName,
-    quietly: mirror.quietly
+    quietly: (write) => mirror.quietly(write)
   })
 
   // Signing in lets a room that was waiting for it in at once.
@@ -215,8 +217,8 @@ export function openServerSession({
   return {
     state,
     role,
-    documentChanged: comments.showPending,
-    documentReady: comments.flush,
+    documentChanged: () => comments.showPending(),
+    documentReady: () => comments.flush(),
     putBack(edit) {
       if (!mayOnlyLook()) return false
       const { rootId } = store.graph

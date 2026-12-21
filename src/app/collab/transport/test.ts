@@ -1,142 +1,108 @@
+import * as v from 'valibot'
+
 import { appRuntimeConfig } from '@/app/runtime/config'
-import { COLLAB_APP_ID, IS_BROWSER } from '@/constants'
+import { COLLAB_APP_ID } from '@/constants'
 
-import {
-  MAX_ACTION_NAME_BYTES,
-  type CollabAction,
-  type CollabActionReceiver,
-  type CollabRoomTransport
-} from './types'
+import { MAX_ACTION_NAME_BYTES, type CollabActionReceiver, type CollabRoomTransport } from './types'
 
-const MAX_TEST_MESSAGE_BYTES = 8 * 1024 * 1024
-/** The relay introduces peers as soon as they say hello. */
-const TEST_DISCOVERY_MS = 1000
+const MAX_MESSAGE_LENGTH = 8 * 1024 * 1024
+/** Peers greet each other through the relay as soon as they connect. */
+const DISCOVERY_MS = 1000
 
-type TestTransportMessage =
-  | { type: 'hello'; senderId: string; targetId?: string }
-  | { type: 'welcome'; senderId: string; targetId?: string }
-  | { type: 'leave'; senderId: string; targetId?: string }
-  | {
-      type: 'action'
-      senderId: string
-      targetId?: string
-      namespace: string
-      data: number[]
-    }
+const addressing = { senderId: v.string(), targetId: v.optional(v.string()) }
+const isByte = (value: unknown) =>
+  Number.isInteger(value) && Number(value) >= 0 && Number(value) < 256
+// One check for the whole list: a document's first sync is millions of numbers.
+const bytesSchema = v.custom<number[]>((value) => Array.isArray(value) && value.every(isByte))
+const messageSchema = v.pipe(
+  v.string(),
+  v.maxLength(MAX_MESSAGE_LENGTH),
+  v.parseJson(),
+  v.variant('type', [
+    v.object({ type: v.picklist(['hello', 'welcome', 'leave']), ...addressing }),
+    v.object({
+      type: v.literal('action'),
+      ...addressing,
+      namespace: v.string(),
+      data: bytesSchema
+    })
+  ])
+)
+type RelayMessage = v.InferOutput<typeof messageSchema>
+/** A message before it says who sends it. */
+type Outgoing =
+  | { type: 'hello' | 'welcome' | 'leave'; targetId?: string }
+  | { type: 'action'; targetId?: string; namespace: string; data: number[] }
 
-function parseMessage(value: unknown): TestTransportMessage | null {
-  if (typeof value !== 'string' || value.length > MAX_TEST_MESSAGE_BYTES) return null
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(value)
-  } catch {
-    return null
-  }
-  if (!parsed || typeof parsed !== 'object' || !('type' in parsed) || !('senderId' in parsed)) {
-    return null
-  }
-  const message = parsed as Partial<TestTransportMessage>
-  if (typeof message.senderId !== 'string') return null
-  if (message.targetId !== undefined && typeof message.targetId !== 'string') return null
-  if (message.type === 'hello' || message.type === 'welcome' || message.type === 'leave') {
-    return message as TestTransportMessage
-  }
-  if (
-    message.type !== 'action' ||
-    typeof message.namespace !== 'string' ||
-    !Array.isArray(message.data) ||
-    !message.data.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
-  ) {
-    return null
-  }
-  return message as TestTransportMessage
-}
-
-function relayURL(roomId: string): URL {
-  if (!IS_BROWSER) {
-    throw new Error('Test collaboration transport requires a browser')
-  }
-  const configured = appRuntimeConfig.collaborationRelayURL
-  if (!configured) throw new Error('Test collaboration transport requires collabRelay')
-  const url = new URL(configured)
-  // Namespaced like Trystero's rooms, so only builds with the same document format meet.
-  url.searchParams.set('roomId', `${COLLAB_APP_ID}:${roomId}`)
-  return url
-}
-
+/**
+ * Rooms for the browser tests: every page connects to one WebSocket relay (`collabRelay` in the
+ * address), which passes each message to the others.
+ */
 export function joinTestCollabRoom(roomId: string): CollabRoomTransport {
-  if (
-    !IS_BROWSER ||
-    typeof WebSocket === 'undefined' ||
-    typeof crypto === 'undefined' ||
-    typeof crypto.randomUUID !== 'function'
-  ) {
-    throw new Error('Test collaboration transport requires browser WebSocket and crypto APIs')
-  }
-  const peerId = crypto.randomUUID()
-  const socket = new WebSocket(relayURL(roomId))
-  const peers = new Set<string>()
+  const relay = appRuntimeConfig.collaborationRelayURL
+  if (!relay) throw new Error('Test collaboration transport requires collabRelay')
+  const url = new URL(relay)
+  // Under the app's id, as Trystero's rooms: builds with another document format never meet.
+  url.searchParams.set('roomId', `${COLLAB_APP_ID}:${roomId}`)
+
+  const ownId = crypto.randomUUID()
+  const socket = new WebSocket(url)
+  const present = new Set<string>()
   const receivers = new Map<string, CollabActionReceiver>()
-  const pending: TestTransportMessage[] = []
-  let joinHandler: ((peerId: string) => void) | null = null
-  let leaveHandler: ((peerId: string) => void) | null = null
+  let greet: (peerId: string) => void = () => undefined
+  let farewell: (peerId: string) => void = () => undefined
   let left = false
 
-  function post(message: TestTransportMessage) {
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
-    else pending.push(message)
-  }
-
-  function addPeer(id: string) {
-    if (id === peerId || peers.has(id)) return
-    peers.add(id)
-    joinHandler?.(id)
-  }
-
-  socket.addEventListener('open', () => {
-    for (const message of pending.splice(0)) socket.send(JSON.stringify(message))
-    post({ type: 'hello', senderId: peerId })
+  const connected = new Promise<boolean>((resolve) => {
+    socket.addEventListener('open', () => resolve(true), { once: true })
+    socket.addEventListener('close', () => resolve(false), { once: true })
   })
+
+  function post(message: Outgoing) {
+    const text = JSON.stringify({ ...message, senderId: ownId } satisfies RelayMessage)
+    if (socket.readyState === WebSocket.OPEN) socket.send(text)
+    // What is sent while connecting goes out in order once connected.
+    else void connected.then((open) => open && socket.send(text))
+  }
+
+  function meet(peerId: string) {
+    if (present.has(peerId)) return
+    present.add(peerId)
+    greet(peerId)
+  }
+
+  function receive(message: RelayMessage) {
+    const { senderId } = message
+    if (message.type === 'leave') {
+      if (present.delete(senderId)) farewell(senderId)
+      return
+    }
+    meet(senderId)
+    if (message.type === 'hello') post({ type: 'welcome', targetId: senderId })
+    else if (message.type === 'action') {
+      receivers.get(message.namespace)?.(Uint8Array.from(message.data), senderId)
+    }
+  }
+
   socket.addEventListener('error', () => {
     console.error('Test collaboration relay connection failed', socket.url)
   })
-  socket.addEventListener('message', (event: MessageEvent<string>) => {
-    const message = parseMessage(event.data)
-    if (!message || message.senderId === peerId) return
-    if (message.targetId && message.targetId !== peerId) return
-    if (message.type === 'hello') {
-      addPeer(message.senderId)
-      post({ type: 'welcome', senderId: peerId, targetId: message.senderId })
-      return
-    }
-    if (message.type === 'welcome') {
-      addPeer(message.senderId)
-      return
-    }
-    if (message.type === 'leave') {
-      if (peers.delete(message.senderId)) leaveHandler?.(message.senderId)
-    } else {
-      addPeer(message.senderId)
-      receivers.get(message.namespace)?.(new Uint8Array(message.data), message.senderId)
-    }
+  socket.addEventListener('message', (event: MessageEvent<unknown>) => {
+    const message = v.safeParse(messageSchema, event.data)
+    if (!message.success || message.output.senderId === ownId) return
+    const { targetId } = message.output
+    if (!targetId || targetId === ownId) receive(message.output)
   })
+  post({ type: 'hello' })
 
   return {
-    makeAction(namespace): CollabAction {
-      // As Trystero does, so a name that would fail in a real room fails in tests too.
+    makeAction(namespace) {
+      // Trystero refuses these too, so a name that is too long fails here first.
       if (new TextEncoder().encode(namespace).length > MAX_ACTION_NAME_BYTES) {
         throw new Error(`Action name "${namespace}" exceeds ${MAX_ACTION_NAME_BYTES} bytes`)
       }
       return [
-        (data, targetId) => {
-          post({
-            type: 'action',
-            senderId: peerId,
-            targetId,
-            namespace,
-            data: Array.from(data)
-          })
-        },
+        (data, targetId) => post({ type: 'action', targetId, namespace, data: [...data] }),
         (handler) => {
           if (receivers.has(namespace)) {
             throw new Error(`Collaboration action ${namespace} is already registered`)
@@ -146,28 +112,21 @@ export function joinTestCollabRoom(roomId: string): CollabRoomTransport {
       ]
     },
     onPeerJoin(handler) {
-      joinHandler = handler
-      for (const id of peers) queueMicrotask(() => handler(id))
+      greet = handler
+      for (const peerId of present) queueMicrotask(() => handler(peerId))
     },
     onPeerLeave(handler) {
-      leaveHandler = handler
+      farewell = handler
     },
     signalingConnected: () => socket.readyState === WebSocket.OPEN,
-    discoveryMs: TEST_DISCOVERY_MS,
+    discoveryMs: DISCOVERY_MS,
     async leave() {
       if (left) return
       left = true
-      peers.clear()
+      present.clear()
       receivers.clear()
-      const leaveMessage = JSON.stringify({ type: 'leave', senderId: peerId })
-      if (socket.readyState === WebSocket.CONNECTING) {
-        await new Promise<void>((resolve) => {
-          socket.addEventListener('open', () => resolve(), { once: true })
-          socket.addEventListener('error', () => resolve(), { once: true })
-          socket.addEventListener('close', () => resolve(), { once: true })
-        })
-      }
-      if (socket.readyState === WebSocket.OPEN) socket.send(leaveMessage)
+      if (socket.readyState === WebSocket.CONNECTING) await connected
+      if (socket.readyState === WebSocket.OPEN) post({ type: 'leave' })
       socket.close()
     }
   }

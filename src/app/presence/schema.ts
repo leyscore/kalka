@@ -29,12 +29,7 @@ const between = (min: number, max: number) => v.pipe(number, v.minValue(min), v.
 const text = (maxLength: number) => v.pipe(v.string(), v.maxLength(maxLength))
 const id = text(MAX_ID_LENGTH)
 const ids = (maxLength: number) => v.pipe(v.array(id), v.maxLength(maxLength))
-const displayName = v.pipe(
-  v.string(),
-  v.trim(),
-  v.minLength(1),
-  v.maxLength(MAX_NAME_LENGTH)
-)
+const displayName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_NAME_LENGTH))
 const size = v.pipe(number, v.minValue(0))
 const channel = between(0, 1)
 

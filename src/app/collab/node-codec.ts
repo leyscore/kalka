@@ -152,9 +152,7 @@ const fillSchema = v.looseObject({
   color: colorSchema,
   opacity: finiteSchema,
   visible: v.boolean(),
-  gradientStops: v.optional(
-    v.array(v.looseObject({ position: finiteSchema, color: colorSchema }))
-  ),
+  gradientStops: v.optional(v.array(v.looseObject({ position: finiteSchema, color: colorSchema }))),
   gradientTransform: v.optional(matrixSchema),
   imageTransform: v.optional(matrixSchema),
   patternSpacing: v.optional(vectorSchema),

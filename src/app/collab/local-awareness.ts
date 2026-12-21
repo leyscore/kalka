@@ -14,11 +14,9 @@ export function publishLocalAgents(
 ): () => void {
   setOwnerColor(store, color)
   const { agents } = presenceOf(store)
-  const stopAgents = watch(
-    agents,
-    () => awareness.setLocalStateField('agents', agents.value),
-    { immediate: true }
-  )
+  const stopAgents = watch(agents, () => awareness.setLocalStateField('agents', agents.value), {
+    immediate: true
+  })
   return () => {
     stopAgents()
     setOwnerColor(store, null)

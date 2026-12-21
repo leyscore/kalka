@@ -193,7 +193,11 @@ export function openRoomSession({
     })
   }
 
-  const reach = watchConnection(room.signalingConnected, tickMs, () => hasDocument.value)
+  const reach = watchConnection(
+    () => room.signalingConnected(),
+    tickMs,
+    () => hasDocument.value
+  )
   const status = computed(() =>
     deriveRoomStatus({
       ...reach.waited.value,
@@ -212,7 +216,7 @@ export function openRoomSession({
     mirror.followEdits((edit) => {
       if (!server?.putBack(edit)) mirror.send(edit)
     }),
-    variables.dispose,
+    () => variables.dispose(),
     () => {
       disposed = true
     },
@@ -233,15 +237,16 @@ export function openRoomSession({
     shareAgentPreviews(store, connection),
     () => server?.dispose(),
     () => meta.unobserve(refreshDocument),
-    mirror.stop,
+    () => mirror.stop(),
     // Closing the awareness reports everyone gone, which nothing here should react to any more.
     () => awareness.off('change', refreshPeers)
   ]
 
   void savedCopy.whenSynced.then(() => {
-    if (disposed) return
+    if (disposed) return undefined
     savedCopyLoaded.value = true
     refreshDocument()
+    return undefined
   })
 
   return {

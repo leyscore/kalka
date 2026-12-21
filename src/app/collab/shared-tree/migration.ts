@@ -1,3 +1,4 @@
+import { union } from 'es-toolkit/array'
 import * as v from 'valibot'
 
 import { siblingOrderKeys } from '@kalka/scene-graph/order-keys'
@@ -112,7 +113,7 @@ function convertChildren(
     return layer && (converting.has(id) || readParentEntries(layer)?.has(parentId))
   }
   const listed = legacyChildrenOf(nodes.get(parentId)).filter(isChild)
-  const order = [...new Set([...listed, ...[...converting].sort()])]
+  const order = union(listed, [...converting].sort())
   const orderKeys = siblingOrderKeys(
     order.map((id) => {
       const layer = nodes.get(id)

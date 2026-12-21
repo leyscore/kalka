@@ -26,12 +26,14 @@ export interface RoomAgent {
   owner: RemotePeer | null
 }
 
-export type RoomMember =
-  | ({ kind: 'agent' } & RoomAgent)
-  | { kind: 'person'; person: RemotePeer }
+export type RoomMember = ({ kind: 'agent' } & RoomAgent) | { kind: 'person'; person: RemotePeer }
 
 export function createDocumentRoom(): DocumentRoom {
-  return { agents: shallowRef([]), peers: shallowRef([]), ownerColor: shallowRef(null) }
+  return {
+    agents: shallowRef<readonly AgentPresence[]>([]),
+    peers: shallowRef<readonly RemotePeer[]>([]),
+    ownerColor: shallowRef<Color | null>(null)
+  }
 }
 
 /** Collaborators, each followed by their agents, then our agents: the order they are drawn in. */

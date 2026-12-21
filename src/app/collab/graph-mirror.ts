@@ -3,11 +3,7 @@ import * as Y from 'yjs'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import { decodeNodeFromYjs, syncEncodedNodeToYMap } from '@/app/collab/node-codec'
-import {
-  collectLocalEdits,
-  touchedLayers,
-  type LocalEdit
-} from '@/app/collab/shared-tree/edit'
+import { collectLocalEdits, touchedLayers, type LocalEdit } from '@/app/collab/shared-tree/edit'
 import type { SharedDocument, YLayer } from '@/app/collab/shared-tree/fields'
 import { migrateLegacyLayers } from '@/app/collab/shared-tree/migration'
 import { SharedTree } from '@/app/collab/shared-tree/tree'
@@ -188,9 +184,9 @@ function changedLayers(events: Y.YEvent<Y.Map<unknown>>[]): Set<string> {
   for (const event of events) {
     // An event on the nodes map itself has no path. Any other starts with a layer's id, whether
     // the layer's own field changed or an entry of its parents map did.
-    const [layerId] = event.path
-    if (layerId === undefined) for (const id of event.changes.keys.keys()) ids.add(id)
-    else ids.add(String(layerId))
+    const layerId = event.path.at(0)
+    if (layerId !== undefined) ids.add(String(layerId))
+    else for (const id of event.changes.keys.keys()) ids.add(id)
   }
   return ids
 }
@@ -204,7 +200,7 @@ function pageKeeper(store: EditorStore): () => void {
     if (!first || pages.some(({ id }) => id === store.state.currentPageId)) return
     if (switchingTo === first.id) return
     switchingTo = first.id
-    store
+    void store
       .switchPage(first.id)
       .catch((error: unknown) => {
         const superseded = error instanceof Error && error.name === 'AbortError'
