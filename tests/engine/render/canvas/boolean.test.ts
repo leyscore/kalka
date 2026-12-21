@@ -145,8 +145,12 @@ describe('boolean operation paths', () => {
     expect(firstNode).toBeDefined()
     expect(secondNode).toBeDefined()
     if (!firstNode || !secondNode) return
-    firstNode.arcData = { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
-    secondNode.arcData = { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
+    api.graph.setNodeFieldsRaw(firstNode.id, {
+      arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
+    })
+    api.graph.setNodeFieldsRaw(secondNode.id, {
+      arcData: { startingAngle: 0, endingAngle: Math.PI, innerRadius: 0 }
+    })
 
     const booleanNode = api.union([first, second], asPageNode(api.currentPage))
     const node = api.graph.getNode(booleanNode.id)
@@ -171,12 +175,16 @@ describe('boolean operation paths', () => {
     expect(firstNode).toBeDefined()
     expect(secondNode).toBeDefined()
     if (!firstNode || !secondNode) return
-    firstNode.strokes = [
-      { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 12, align: 'CENTER' }
-    ]
-    secondNode.strokes = [
-      { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 12, align: 'CENTER' }
-    ]
+    api.graph.setNodeFieldsRaw(firstNode.id, {
+      strokes: [
+        { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 12, align: 'CENTER' }
+      ]
+    })
+    api.graph.setNodeFieldsRaw(secondNode.id, {
+      strokes: [
+        { type: 'SOLID', color: BLACK, opacity: 1, visible: true, weight: 12, align: 'CENTER' }
+      ]
+    })
 
     const booleanNode = api.union([first, second], asPageNode(api.currentPage))
     const node = api.graph.getNode(booleanNode.id)

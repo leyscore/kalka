@@ -88,7 +88,7 @@ describe('roundtrip: stroke dash', () => {
       ]
     })
     // A document saved before the layer followed its strokes can still hold the old pattern.
-    node.dashPattern = [6, 4]
+    graph.setNodeFieldsRaw(node.id, { dashPattern: [6, 4] })
 
     const reimported = nodeNamed(await reImport(graph), 'Cleared')
 

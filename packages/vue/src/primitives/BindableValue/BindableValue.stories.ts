@@ -1,54 +1,55 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import BindableValueStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/BindableValue',
-  component: BindableValueStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Provider-driven binding state, policies, picker composition, and NumberField integration.'
+          'A value that a variable can stand for: its binding state, what editing it does under each policy, a picker, and a NumberField inside.'
       }
     }
   }
-} satisfies Meta<typeof BindableValueStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
+export const StateMatrix: StoryObj = {
+  async play({ canvasElement, step }) {
     const canvas = within(canvasElement)
-    const detach = canvas.getByLabelText('Detach bound value')
-    const readonly = canvas.getByLabelText('Readonly bound value')
+    const field = (name: string) => canvas.getByLabelText(name)
 
-    await expect(detach).toHaveAttribute('data-bound')
-    await expect(readonly).toHaveAttribute('data-bound')
-    await expect(canvas.getByLabelText('Mixed binding value')).toHaveAttribute('data-mixed')
+    /** Clicks a field and types a number in it. */
+    async function enter(name: string, value: string) {
+      await userEvent.click(field(name))
+      const input = canvas.getByRole('spinbutton', { name })
+      await userEvent.clear(input)
+      await userEvent.type(input, `${value}{Enter}`)
+      await expect(field(name)).toHaveAttribute('aria-valuenow', value)
+    }
 
-    await userEvent.click(detach)
-    const input = canvas.getByRole('spinbutton', { name: 'Detach bound value' })
-    await userEvent.clear(input)
-    await userEvent.type(input, '32{Enter}')
-    await expect(detach).toHaveAttribute('data-unbound')
-    await expect(detach).toHaveAttribute('aria-valuenow', '32')
+    await step('shows what is bound', async () => {
+      await expect(field('Detach bound value')).toHaveAttribute('data-bound')
+      await expect(field('Readonly bound value')).toHaveAttribute('data-bound')
+      await expect(field('Mixed binding value')).toHaveAttribute('data-mixed')
+    })
 
-    const editVariable = canvas.getByLabelText('Edit bound variable')
-    await userEvent.click(editVariable)
-    const variableInput = canvas.getByRole('spinbutton', { name: 'Edit bound variable' })
-    await userEvent.clear(variableInput)
-    await userEvent.type(variableInput, '40{Enter}')
-    await expect(editVariable).toHaveAttribute('data-bound')
-    await expect(editVariable).toHaveAttribute('aria-valuenow', '40')
+    await step('an edit follows the policy', async () => {
+      await enter('Detach bound value', '32')
+      await expect(field('Detach bound value')).toHaveAttribute('data-unbound')
+      await enter('Edit bound variable', '40')
+      await expect(field('Edit bound variable')).toHaveAttribute('data-bound')
+      await userEvent.click(field('Readonly bound value'))
+      await expect(canvasElement.querySelector('input')).toBeNull()
+    })
 
-    await userEvent.click(readonly)
-    await expect(canvasElement.querySelectorAll('input')).toHaveLength(0)
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Choose binding' }))
-    await expect(canvas.getByRole('button', { name: 'Space/md' })).toBeVisible()
+    await step('the picker lists the variables', async () => {
+      await userEvent.click(canvas.getByRole('button', { name: 'Choose binding' }))
+      await expect(canvas.getByRole('button', { name: 'Space/md' })).toBeVisible()
+    })
   }
 }

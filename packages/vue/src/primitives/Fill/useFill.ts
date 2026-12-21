@@ -1,98 +1,75 @@
-import { computed } from 'vue'
-import type { Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
-import type { Fill, GradientStop } from '@kalka/scene-graph'
+import type { Fill } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { DEFAULT_GRADIENT_TRANSFORM, defaultGradientStops } from '@kalka/scene-graph/gradient'
+import {
+  DEFAULT_GRADIENT_TRANSFORM,
+  defaultGradientStops,
+  isGradientFill
+} from '@kalka/scene-graph/gradient'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import type { FillCategory } from './types'
+import type { FillActions, FillCategory } from './types'
 
-const FILL_CATEGORY: Partial<Record<Fill['type'], FillCategory>> = {
-  SOLID: 'SOLID',
-  GRADIENT_LINEAR: 'GRADIENT',
-  GRADIENT_RADIAL: 'GRADIENT',
-  GRADIENT_ANGULAR: 'GRADIENT',
-  GRADIENT_DIAMOND: 'GRADIENT',
-  IMAGE: 'IMAGE',
-  VIDEO: 'VIDEO'
-}
-
-function effectiveColor(color: Color, opacity: number): Color {
-  return { ...color, a: color.a * opacity }
-}
-
-function gradientCSS(stops: GradientStop[], opacity: number): string {
-  return stops
-    .map((stop) => `${colorToCSS(effectiveColor(stop.color, opacity))} ${stop.position * 100}%`)
-    .join(', ')
-}
-
-export function fillCategory(fill: Fill): FillCategory {
-  return FILL_CATEGORY[fill.type] ?? 'SOLID'
+export function fillCategory({ type }: Fill): FillCategory {
+  if (isGradientFill(type)) return 'GRADIENT'
+  return type === 'IMAGE' || type === 'VIDEO' ? type : 'SOLID'
 }
 
 export function fillIsTransparent(fill: Fill): boolean {
   if (fill.opacity < 1) return true
-  if (fillCategory(fill) === 'GRADIENT')
-    return fill.gradientStops?.some((stop) => stop.color.a < 1) ?? fill.color.a < 1
-  return fill.color.a < 1
+  const stops = isGradientFill(fill.type) ? fill.gradientStops : undefined
+  const colors = stops ? stops.map((stop) => stop.color) : [fill.color]
+  return colors.some((color) => color.a < 1)
 }
 
+/** A CSS background that shows the fill with its opacity, a gradient as its stops in a row. */
 export function fillSwatchBackground(fill: Fill): string {
-  if (fillCategory(fill) === 'GRADIENT' && fill.gradientStops?.length) {
-    return `linear-gradient(to right, ${gradientCSS(fill.gradientStops, fill.opacity)})`
-  }
-  return colorToCSS(effectiveColor(fill.color, fill.opacity))
+  const css = (color: Color) => colorToCSS({ ...color, a: color.a * fill.opacity })
+  const stops = isGradientFill(fill.type) ? (fill.gradientStops ?? []) : []
+  if (stops.length === 0) return css(fill.color)
+  const list = stops.map(({ color, position }) => `${css(color)} ${position * 100}%`)
+  return `linear-gradient(to right, ${list.join(', ')})`
 }
 
-/** Fill category state and immutable conversion actions without picker or popover behavior. */
+/** What each kind of fill makes of another one. */
+const CONVERSIONS: Record<FillCategory, (fill: Fill) => Fill> = {
+  SOLID: (fill) => ({
+    ...fill,
+    type: 'SOLID',
+    color: { ...(fill.gradientStops?.[0]?.color ?? fill.color) }
+  }),
+  GRADIENT: (fill) => ({
+    ...fill,
+    type: 'GRADIENT_LINEAR',
+    gradientStops: fill.gradientStops?.length
+      ? structuredClone(fill.gradientStops)
+      : defaultGradientStops(fill.color),
+    gradientTransform: fill.gradientTransform ?? { ...DEFAULT_GRADIENT_TRANSFORM }
+  }),
+  IMAGE: ({ videoHash: _clip, ...fill }) => ({ ...fill, type: 'IMAGE' }),
+  // The image stays as the video's poster until a clip is chosen.
+  VIDEO: (fill) => ({ ...fill, type: 'VIDEO' })
+}
+
+/** A fill's kind and preview, and the changes of kind, for any picker built around it. */
 export function useFill(fill: Ref<Fill>, onUpdate: (fill: Fill) => void) {
   const category = computed(() => fillCategory(fill.value))
-  const swatchBackground = computed(() => fillSwatchBackground(fill.value))
-  const transparent = computed(() => fillIsTransparent(fill.value))
-
-  function toSolid() {
-    if (category.value === 'SOLID') return
-    const color = fill.value.gradientStops?.[0]?.color ?? fill.value.color
-    onUpdate({ ...fill.value, type: 'SOLID', color: { ...color } })
+  const convertTo = (kind: FillCategory) => () => {
+    if (category.value !== kind) onUpdate(CONVERSIONS[kind](fill.value))
   }
-
-  function toGradient() {
-    if (category.value === 'GRADIENT') return
-    const gradientStops = fill.value.gradientStops?.length
-      ? structuredClone(fill.value.gradientStops)
-      : defaultGradientStops(fill.value.color)
-    onUpdate({
-      ...fill.value,
-      type: 'GRADIENT_LINEAR',
-      gradientStops,
-      gradientTransform: fill.value.gradientTransform ?? { ...DEFAULT_GRADIENT_TRANSFORM }
-    })
+  const actions: FillActions = {
+    toSolid: convertTo('SOLID'),
+    toGradient: convertTo('GRADIENT'),
+    toImage: convertTo('IMAGE'),
+    toVideo: convertTo('VIDEO')
   }
-
-  function toImage() {
-    if (category.value === 'IMAGE') return
-    const { videoHash: _clip, ...rest } = fill.value
-    onUpdate({ ...rest, type: 'IMAGE' })
-  }
-
-  /** A video paint keeps an image's picture as its poster until a clip is chosen. */
-  function toVideo() {
-    if (category.value === 'VIDEO') return
-    onUpdate({ ...fill.value, type: 'VIDEO' })
-  }
-
-  const actions = { toSolid, toGradient, toImage, toVideo }
 
   return {
     category,
-    swatchBackground,
-    transparent,
+    swatchBackground: computed(() => fillSwatchBackground(fill.value)),
+    transparent: computed(() => fillIsTransparent(fill.value)),
     actions,
-    toSolid,
-    toGradient,
-    toImage,
-    toVideo
+    ...actions
   }
 }

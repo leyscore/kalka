@@ -127,7 +127,7 @@ export function applyDesignSystem(
       internalOnly: true
     })
     const styleId = crypto.randomUUID()
-    style.source.id = styleId
+    graph.setNodeFieldsRaw(style.id, { source: { ...style.source, id: styleId } })
     effectStyles.set(shadow.name, styleId)
     for (const nodeId of shadow.nodeIds) {
       if (!graph.getNode(nodeId)) continue

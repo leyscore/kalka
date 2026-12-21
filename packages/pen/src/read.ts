@@ -214,7 +214,10 @@ function applyAllRefProps(
   for (const pen of penNodes) {
     if (pen.type === 'ref') {
       const node = graph.getNode(pen.id)
-      if (node) applyRefProps(node, pen, graph, componentIds, penSources, ctx)
+      if (node)
+        graph.editNodeRaw(node.id, (draft) =>
+          applyRefProps(draft, pen, graph, componentIds, penSources, ctx)
+        )
     }
     if (pen.children) applyAllRefProps(pen.children, graph, componentIds, penSources, ctx)
   }
@@ -254,56 +257,57 @@ function createSceneNode(
     applyAutoLayout(overrides, layout, pen, widthSizing, heightSizing, ctx)
   }
 
-  const node = graph.createNode(mapNodeType(pen), parentId, overrides)
+  const created = graph.createNode(mapNodeType(pen), parentId, overrides)
+  graph.editNodeRaw(created.id, (node) => {
+    if (pen.fill !== undefined) node.fills = convertFill(pen.fill, ctx, node)
+    if (pen.stroke) node.strokes = convertStroke(pen.stroke, ctx, node)
+    node.effects = convertEffects(pen.effect)
+    applyCornerRadius(node, pen.cornerRadius, ctx)
+    applyPadding(node, pen.padding, ctx)
 
-  if (pen.fill !== undefined) node.fills = convertFill(pen.fill, ctx, node)
-  if (pen.stroke) node.strokes = convertStroke(pen.stroke, ctx, node)
-  node.effects = convertEffects(pen.effect)
-  applyCornerRadius(node, pen.cornerRadius, ctx)
-  applyPadding(node, pen.padding, ctx)
-
-  if (isTextLike) {
-    applyTextProps(node, pen, ctx)
-    if (parentLayout === 'NONE' && pen.width === undefined && !pen.textGrowth) {
-      node.textAutoResize = 'NONE'
-      node.width = estimateTextWidth(node)
-      node.height = node.fontSize * (node.lineHeight ? node.lineHeight / node.fontSize : 1.2)
-    } else if (pen.width === undefined) {
-      // Headless layout keeps stored sizes, so an omitted width starts from the content.
-      node.width = estimateTextWidth(node)
+    if (isTextLike) {
+      applyTextProps(node, pen, ctx)
+      if (parentLayout === 'NONE' && pen.width === undefined && !pen.textGrowth) {
+        node.textAutoResize = 'NONE'
+        node.width = estimateTextWidth(node)
+        node.height = node.fontSize * (node.lineHeight ? node.lineHeight / node.fontSize : 1.2)
+      } else if (pen.width === undefined) {
+        // Headless layout keeps stored sizes, so an omitted width starts from the content.
+        node.width = estimateTextWidth(node)
+      }
     }
-  }
 
-  if (pen.type === 'path' && pen.geometry) {
-    const vectorNetwork = parseSVGPath(pen.geometry)
-    node.vectorNetwork = vectorNetwork
-    scaleVectorNetwork(vectorNetwork, node.width, node.height)
-  }
+    if (pen.type === 'path' && pen.geometry) {
+      const vectorNetwork = parseSVGPath(pen.geometry)
+      node.vectorNetwork = vectorNetwork
+      scaleVectorNetwork(vectorNetwork, node.width, node.height)
+    }
 
-  if (parentLayout !== 'NONE') {
-    const parentVertical = parentLayout === 'VERTICAL'
-    if (w.sizing === 'FILL') {
-      if (parentVertical) node.layoutAlignSelf = 'STRETCH'
-      else node.layoutGrow = 1
+    if (parentLayout !== 'NONE') {
+      const parentVertical = parentLayout === 'VERTICAL'
+      if (w.sizing === 'FILL') {
+        if (parentVertical) node.layoutAlignSelf = 'STRETCH'
+        else node.layoutGrow = 1
+      }
+      if (h.sizing === 'FILL') {
+        if (parentVertical) node.layoutGrow = 1
+        else node.layoutAlignSelf = 'STRETCH'
+      }
     }
-    if (h.sizing === 'FILL') {
-      if (parentVertical) node.layoutGrow = 1
-      else node.layoutAlignSelf = 'STRETCH'
-    }
-  }
+  })
 
   if (pen.reusable) {
-    componentIds.set(pen.id, node.id)
+    componentIds.set(pen.id, created.id)
     penSources.set(pen.id, pen)
   }
 
   if (pen.children) {
     for (const child of pen.children) {
-      createSceneNode(child, node.id, graph, ctx, componentIds, penSources)
+      createSceneNode(child, created.id, graph, ctx, componentIds, penSources)
     }
   }
 
-  return node.id
+  return created.id
 }
 
 function collectByNameType(
@@ -405,7 +409,7 @@ function applyDescendantOverrides(
           createSceneNode(child, clone.id, graph, ctx, componentIds, penSources)
         }
       }
-      applyOverrideProps(clone, overrideData, ctx)
+      graph.editNodeRaw(clone.id, (draft) => applyOverrideProps(draft, overrideData, ctx))
       continue
     }
 
@@ -442,20 +446,22 @@ function collectComponentIds(nodes: PenNode[], map: Map<string, string>): void {
   }
 }
 
-function resolveNodeVars(node: SceneNode, graph: SceneGraph, ctx: VarContext): void {
-  for (const [key, varId] of Object.entries(node.boundVariables)) {
-    const variable = graph.variables.get(varId)
-    if (!variable) continue
-    const modeVal =
-      variable.valuesByMode[ctx.activeModeId] ?? Object.values(variable.valuesByMode)[0]
-    if (key.startsWith('fills[') && typeof modeVal === 'object' && 'r' in modeVal) {
+function resolveNodeVars(node: Readonly<SceneNode>, graph: SceneGraph, ctx: VarContext): void {
+  graph.editNodeRaw(node.id, (draft) => {
+    for (const [key, varId] of Object.entries(draft.boundVariables)) {
+      const variable = graph.variables.get(varId)
+      if (!variable) continue
+      const modeVal =
+        variable.valuesByMode[ctx.activeModeId] ?? Object.values(variable.valuesByMode)[0]
+      if (typeof modeVal !== 'object' || !('r' in modeVal)) continue
       const idx = Number.parseInt(key.match(/\d+/)?.[0] ?? '0', 10)
-      if (node.fills[idx]) node.fills[idx].color = modeVal
-    } else if (key.startsWith('strokes[') && typeof modeVal === 'object' && 'r' in modeVal) {
-      const idx = Number.parseInt(key.match(/\d+/)?.[0] ?? '0', 10)
-      if (node.strokes[idx]) node.strokes[idx].color = modeVal
+      if (key.startsWith('fills[') && draft.fills[idx]) {
+        draft.fills = draft.fills.with(idx, { ...draft.fills[idx], color: modeVal })
+      } else if (key.startsWith('strokes[') && draft.strokes[idx]) {
+        draft.strokes = draft.strokes.with(idx, { ...draft.strokes[idx], color: modeVal })
+      }
     }
-  }
+  })
   for (const childId of node.childIds) {
     const child = graph.getNode(childId)
     if (child) resolveNodeVars(child, graph, ctx)
@@ -476,13 +482,15 @@ function fixInstanceWidths(graph: SceneGraph): void {
     if (node.type !== 'INSTANCE' || !node.componentId) continue
     const comp = graph.getNode(node.componentId)
     if (!comp) continue
-    if (node.width <= 100 && comp.width > 100) node.width = comp.width
-    if (node.height <= 100 && comp.height > 100) node.height = comp.height
-    if (comp.layoutGrow > 0) node.layoutGrow = comp.layoutGrow
-    if (comp.layoutAlignSelf !== 'AUTO') node.layoutAlignSelf = comp.layoutAlignSelf
-    node.fills = copyFills(node.fills)
-    node.strokes = copyStrokes(node.strokes)
-    node.effects = copyEffects(node.effects)
+    graph.editNodeRaw(node.id, (draft) => {
+      if (draft.width <= 100 && comp.width > 100) draft.width = comp.width
+      if (draft.height <= 100 && comp.height > 100) draft.height = comp.height
+      if (comp.layoutGrow > 0) draft.layoutGrow = comp.layoutGrow
+      if (comp.layoutAlignSelf !== 'AUTO') draft.layoutAlignSelf = comp.layoutAlignSelf
+      draft.fills = copyFills(draft.fills)
+      draft.strokes = copyStrokes(draft.strokes)
+      draft.effects = copyEffects(draft.effects)
+    })
   }
 }
 

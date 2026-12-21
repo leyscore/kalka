@@ -3,39 +3,35 @@ import type { PrimitiveProps } from 'reka-ui'
 export type ChannelSliderOrientation = 'horizontal' | 'vertical'
 
 export interface ChannelSliderRootProps extends PrimitiveProps {
-  /** Controlled channel value. */
+  /** The channel's value, kept by the owner. */
   modelValue: number
-  /** Accessible channel name announced by the thumb. */
+  /** The channel's name, as assistive technology reads it on the thumb. */
   label: string
-  /** Minimum channel value. */
+  /** Lowest value of the channel. */
   min?: number
-  /** Maximum channel value. */
+  /** Highest value of the channel. */
   max?: number
-  /** Channel increment. */
+  /** How far one arrow key moves the value. */
   step?: number
-  /** Slider orientation. */
+  /** The direction the slider runs in. */
   orientation?: ChannelSliderOrientation
-  /** Prevents pointer and keyboard interaction. */
+  /** Ignores the pointer and the keyboard. */
   disabled?: boolean
-  /** Reverses the visual direction of the slider. */
+  /** Runs from the highest value to the lowest. */
   inverted?: boolean
-  /** Formats the value announced by assistive technology. */
+  /** How the value is read out, such as `16%` for `0.16`. */
   formatValueText?: (value: number) => string
 }
 
 export type ChannelSliderPartProps = PrimitiveProps
 
-export interface ChannelSliderRootSlotProps {
-  value: number
-  min: number
-  max: number
-  step: number
-  disabled: boolean
-  orientation: ChannelSliderOrientation
-}
+export type ChannelSliderRootSlotProps = { value: number } & Required<
+  Pick<ChannelSliderRootProps, 'min' | 'max' | 'step' | 'disabled' | 'orientation'>
+>
 
 export interface ChannelSliderThumbSlotProps {
   value: number
+  /** The value as it is read out. */
   valueText: string
   label: string
 }

@@ -35,7 +35,7 @@ test('node preparation remaps typed runtime references but preserves source iden
       { id: 'swap', name: 'Swap', type: 'INSTANCE_SWAP', defaultValue: 'component' }
     ]
   })
-  node.source.id = 'component'
+  graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: 'component' } })
   const before = structuredClone(node)
   const result = prepareNodeTransfer(node, references())
   expect(result.componentId).toBe('new-component')
