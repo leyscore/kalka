@@ -21,7 +21,9 @@ function site() {
         }
       ]
     })
-  graph.updateNode(ids.home, { prototypeStartingPoint: { name: 'Flow 1', description: '', position: '' } })
+  graph.updateNode(ids.home, {
+    prototypeStartingPoint: { name: 'Flow 1', description: '', position: '' }
+  })
   link(ids.home, ids.pricing)
   link(ids.home, ids.pricing)
   link(ids.pricing, ids.home)
