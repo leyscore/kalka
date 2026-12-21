@@ -89,6 +89,39 @@ jobs:
       - name: Build documentation and check examples
         run: bun run docs:build
 
+  rust-engine:
+    name: Rust engine
+    needs: changes
+    if: needs.changes.outputs.scope == 'code'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/kalka-engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml pins the version, so the committed WebAssembly rebuilds byte for byte.
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - uses: ./.github/actions/setup-bun
+
+      - name: Check the committed WebAssembly matches the crate
+        working-directory: .
+        run: bun run --cwd packages/engine check:wasm
+
   source-quality:
     name: Code quality
     needs: changes

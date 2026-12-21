@@ -1,0 +1,11 @@
+//! Kalka's document engine.
+//!
+//! Everything here is plain computing on bytes, with no rendering: Chromium keeps the layout
+//! and the pixels. The crate builds to WebAssembly for the app, the web build and the demo
+//! (`wasm` module), and stays a plain Rust library for tests and native tools.
+
+pub mod compression;
+pub mod hash;
+
+#[cfg(target_arch = "wasm32")]
+mod wasm;

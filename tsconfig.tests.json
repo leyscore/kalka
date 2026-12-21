@@ -82,6 +82,12 @@
       "@kalka/scene-graph/*": [
         "./packages/scene-graph/src/*"
       ],
+      "#engine/*": [
+        "./packages/engine/src/*"
+      ],
+      "@kalka/engine": [
+        "./packages/engine/src/index.ts"
+      ],
       "#emit/*": [
         "./packages/emit/src/*"
       ],

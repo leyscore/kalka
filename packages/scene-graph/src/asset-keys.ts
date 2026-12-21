@@ -1,5 +1,6 @@
-import { sha1 } from '@noble/hashes/legacy.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
+
+import { sha1 } from './sha1'
 
 /**
  * A key shaped as Figma's asset keys, 40 hex digits, derived from `seed` so the same seed always
