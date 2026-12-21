@@ -18,7 +18,7 @@ type Channel = keyof OkHCLColor
 
 /** The four OkHCL channels, each a slider over what the color becomes along it. */
 const { okhcl, color, thumbs, tracks } = defineProps<{
-  okhcl: Required<OkHCLColor>
+  okhcl: OkHCLColor
   /** The color as shown, which the alpha slider fades in. */
   color: Color
   thumbs: { okhclHue: Color; okhclChroma: Color; okhclLightness: Color }
@@ -71,7 +71,7 @@ const percentText = (value: number) => `${toPercent(value)}%`
     :key="channel"
     v-slot="{ classes }"
     :label
-    :value="channel === 'h' ? Math.round(okhcl.h) : toPercent(okhcl[channel])"
+    :value="channel === 'h' ? Math.round(okhcl.h) : toPercent(okhcl[channel] ?? 1)"
     :max="channel === 'h' ? max : toPercent(max)"
     :suffix="channel === 'h' ? undefined : '%'"
     :transparency="channel === 'a'"
@@ -81,7 +81,7 @@ const percentText = (value: number) => `${toPercent(value)}%`
     <ChannelSliderRoot
       data-slot="slider"
       :class="classes.slider"
-      :model-value="okhcl[channel]"
+      :model-value="okhcl[channel] ?? 1"
       :label
       :min="0"
       :max
