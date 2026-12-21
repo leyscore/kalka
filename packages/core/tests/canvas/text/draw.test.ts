@@ -14,10 +14,10 @@ import {
   SceneGraph,
   SkiaRenderer as SkiaRendererClass
 } from '@kalka/core'
+import { initCanvasKit } from '@kalka/core/io'
 import type { SceneNode } from '@kalka/scene-graph'
 import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
 
-import { initCanvasKit } from '@kalka/core/io'
 import {
   buildParagraph,
   isNodeFontLoaded,
@@ -28,7 +28,7 @@ import {
 import { renderText } from '#core/canvas/text/draw'
 import { transformTextCase } from '#core/text/case'
 import { fontManager } from '#core/text/fonts'
-import { fontFaceDemand, fontResolver, missingGlyphCharacters } from '#core/text/resolver'
+import { fontFaceDemand, fontResolver, missingGlyphOccurrences } from '#core/text/resolver'
 
 function textNode(overrides: Partial<SceneNode> = {}): SceneNode {
   return {
@@ -230,7 +230,9 @@ describe('renderText headless visual', () => {
       )
       paragraph.layout(200)
 
-      expect(missingGlyphCharacters('A𠀀B', paragraph.getShapedLines())).toEqual(['𠀀'])
+      expect(missingGlyphOccurrences('A𠀀B', paragraph.getShapedLines())).toEqual([
+        { character: '𠀀', utf16Start: 1 }
+      ])
       paragraph.delete()
     } finally {
       fallbackFamilies.splice(0, fallbackFamilies.length, ...originalFallbacks)

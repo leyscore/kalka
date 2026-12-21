@@ -2,7 +2,7 @@ import type { SceneNode, Vector } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import { ROTATION_HANDLE_DISTANCE } from '#core/constants'
-import { fitTextPathBoxToGlyphs, getTextPathData, sampleTextPath } from '#core/text/path'
+import { fitTextPathBoxToGlyphs, sampleTextPath } from '#core/text/path'
 
 import type { SceneGeometry } from './scene'
 
@@ -13,13 +13,11 @@ export interface RotationHandleLayout {
 
 /** Drawing and hit-testing must use the same glyph-fitted box and fallback decision. */
 export function selectionPath(node: SceneNode) {
-  if (node.textPathData === null || !node.textPathBox) return null
-  const data = getTextPathData(node)
-  const box =
-    (data && fitTextPathBoxToGlyphs(data, node.textPathBox, node.derivedTextGlyphs)) ??
-    node.textPathBox
-  const sampled = data ? sampleTextPath(data, box) : null
-  return data && sampled ? { data, box, sampled } : null
+  const { textPathData: data, textPathBox, derivedTextGlyphs } = node
+  if (!data || !textPathBox) return null
+  const box = fitTextPathBoxToGlyphs(data, textPathBox, derivedTextGlyphs) ?? textPathBox
+  const sampled = sampleTextPath(data, box)
+  return sampled ? { data, box, sampled } : null
 }
 
 export function selectionHandleRect(node: SceneNode): Rect {

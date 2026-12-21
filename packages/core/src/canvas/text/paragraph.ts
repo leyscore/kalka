@@ -150,7 +150,7 @@ class CharacterStyles {
     const lineHeight = run.lineHeight === undefined ? node.lineHeight : run.lineHeight
     return new ck.TextStyle({
       color: solidColor(ck, run.fills, this.color),
-      fontFamilies: this.families(family, weight, italic),
+      fontFamilies: this.families(family),
       fontSize,
       fontStyle: {
         weight: { value: weight } as FontWeight,

@@ -1,228 +1,155 @@
-import * as OpenTypeSync from 'opentype.js'
+import { parse, type Font, type Glyph } from 'opentype.js'
+
+import type { OutlineCommand } from '@kalka/fig/node-change'
 
 import { fontManager } from './fonts'
 
-export interface OutlineCommand {
-  type: string
-  x?: number
-  y?: number
-  x1?: number
-  y1?: number
-  x2?: number
-  y2?: number
-}
+/** The fonts read so far by their file, null for one opentype.js cannot read. */
+const fonts = new WeakMap<ArrayBuffer, Font | null>()
 
-interface OutlinePath {
-  commands: OutlineCommand[]
-}
-
-interface OutlineGlyph {
-  path: OutlinePath
-  advanceWidth?: number
-  getPath(x: number, y: number, fontSize: number): OutlinePath
-}
-
-interface OutlineFont {
-  unitsPerEm: number
-  ascender: number
-  descender: number
-  tables: { os2?: { sTypoLineGap?: number }; fvar?: unknown }
-  glyphs: { get(index: number): OutlineGlyph | undefined }
-  charToGlyphIndex(char: string): number
-  charToGlyph(char: string): OutlineGlyph
-  forEachGlyph(
-    text: string,
-    x: number,
-    y: number,
-    fontSize: number,
-    options: undefined,
-    callback: (glyph: OutlineGlyph, x: number) => void
-  ): number
-}
-
-export interface GlyphOutlineProbe {
-  family: string
-  style: string
-  unitsPerEm: number
-  commandCount: number
-  firstGlyphCommandSample: OutlineCommand[]
-}
-
-interface OpenTypeModule {
-  parse(buffer: ArrayBuffer): OutlineFont
-}
-
-interface ParsedFontCacheEntry {
-  bytes: ArrayBuffer
-  font: OutlineFont | null
-}
-
-const parsedFontCache = new Map<string, ParsedFontCacheEntry>()
-
-function getParsedFont(family: string, style: string): OutlineFont | null {
-  const key = `${family}|${style}`
-  const bytes = fontManager.loadedData(family, style)
-  if (!bytes) return null
-  const cached = parsedFontCache.get(key)
-  if (cached?.bytes === bytes) return cached.font
+function readFont(file: ArrayBuffer): Font | null {
   try {
-    const font = (OpenTypeSync as OpenTypeModule).parse(bytes.slice(0))
-    parsedFontCache.set(key, { bytes, font })
-    return font
+    // A copy: glyphs are read from it on first use, when the file may have changed hands.
+    return parse(file.slice(0))
   } catch {
-    parsedFontCache.set(key, { bytes, font: null })
     return null
   }
 }
 
-/**
- * True when the font is available AND parseable for glyph-outline extraction —
- * i.e. getGlyphOutlineMetricsSync can produce outlines for it. Availability is
- * currently local (fontManager), but the contract is provider-agnostic so a
- * future remote source can satisfy it. Path-text editing needs this to reflow;
- * without it the text is a baked graphic.
- */
-export function hasGlyphOutlines(family: string, style: string): boolean {
-  return getParsedFont(family, style) !== null
+function loadedFont(family: string, style: string): Font | null {
+  const file = fontManager.loadedData(family, style)
+  if (!file) return null
+  let font = fonts.get(file)
+  if (font === undefined) {
+    font = readFont(file)
+    fonts.set(file, font)
+  }
+  return font
 }
 
-function glyphsForCodePoints(font: OutlineFont, text: string): OutlineGlyph[] {
+/**
+ * Whether a font can give the outlines of its glyphs. Text on a path is laid out from them, so
+ * without them it is a drawing that cannot be typed in.
+ */
+export function hasGlyphOutlines(family: string, style: string): boolean {
+  return loadedFont(family, style) !== null
+}
+
+export type FontGlyphCoverage = 'has' | 'missing' | 'unknown'
+
+/** Whether a font draws a character; unknown for one that is not loaded or cannot be read. */
+export function fontGlyphCoverageSync(
+  family: string,
+  style: string,
+  character: string
+): FontGlyphCoverage {
+  const font = loadedFont(family, style)
+  if (!font) return 'unknown'
+  return font.charToGlyphIndex(character) === 0 ? 'missing' : 'has'
+}
+
+/** The glyph of each character, with none of the font's ligatures or kerning. */
+function plainGlyphs(font: Font, text: string): Glyph[] {
   return Array.from(text, (character) => font.charToGlyph(character))
 }
 
-function glyphAdvanceWidth(font: OutlineFont, glyph: OutlineGlyph, fontSize: number): number {
-  return ((glyph.advanceWidth ?? 0) * fontSize) / font.unitsPerEm
+function glyphAdvance(font: Font, { advanceWidth = 0 }: Glyph, fontSize: number): number {
+  return (advanceWidth * fontSize) / font.unitsPerEm
 }
 
+/** A font may come without the table that holds its line gap. */
+function lineGapOf({ os2 }: { os2?: { sTypoLineGap?: number } }): number {
+  return os2?.sTypoLineGap ?? 0
+}
+
+/**
+ * The size of a text from its font's own metrics, for a layout with no renderer to measure it:
+ * past `maxWidth`, as many lines as its length fills. Null when the font is not there.
+ */
 export function measureTextWithOpenType(
   text: string,
   fontSize: number,
   family: string,
   style: string,
-  maxWidth?: number,
+  maxWidth = 0,
   lineHeight?: number
 ): { width: number; height: number } | null {
-  const font = getParsedFont(family, style)
+  const font = loadedFont(family, style)
   if (!font) return null
+  let width = 0
+  for (const glyph of plainGlyphs(font, text)) width += glyphAdvance(font, glyph, fontSize)
 
-  const scale = fontSize / font.unitsPerEm
-  const lineGap = font.tables.os2?.sTypoLineGap ?? 0
-  const lineH = lineHeight ?? Math.ceil((font.ascender - font.descender + lineGap) * scale)
-
-  const singleLineWidth = glyphsForCodePoints(font, text).reduce(
-    (width, glyph) => width + glyphAdvanceWidth(font, glyph, fontSize),
-    0
-  )
-
-  if (maxWidth && maxWidth > 0 && singleLineWidth > maxWidth) {
-    const lines = Math.ceil(singleLineWidth / maxWidth)
-    return { width: maxWidth, height: Math.ceil(lines * lineH) }
-  }
-  return { width: Math.ceil(singleLineWidth), height: lineH }
+  const fontHeight = font.ascender - font.descender + lineGapOf(font.tables)
+  const height = lineHeight ?? Math.ceil(fontHeight * (fontSize / font.unitsPerEm))
+  return maxWidth > 0 && width > maxWidth
+    ? { width: maxWidth, height: Math.ceil(Math.ceil(width / maxWidth) * height) }
+    : { width: Math.ceil(width), height }
 }
 
 export interface GlyphOutlineMetrics {
+  /** The outline, its origin on the baseline. */
   commands: OutlineCommand[]
   x: number
+  /** How far the next glyph is, kerning included. */
   advance: number
 }
 
-export type FontGlyphCoverage = 'has' | 'missing' | 'unknown'
-
-export function fontGlyphCoverageSync(
-  family: string,
-  style: string,
-  char: string
-): FontGlyphCoverage {
-  const bytes = fontManager.loadedData(family, style)
-  if (!bytes) return 'unknown'
-  const font = getParsedFont(family, style)
-  if (!font) return 'unknown'
-  return font.charToGlyphIndex(char) !== 0 ? 'has' : 'missing'
+/** Each glyph's place on a line, and where the line ends, with the font's default features. */
+function shapeLine(font: Font, text: string, fontSize: number) {
+  const placed: Array<{ glyph: Glyph; x: number }> = []
+  try {
+    const end = font.forEachGlyph(text, 0, 0, fontSize, undefined, (glyph, x) => {
+      placed.push({ glyph, x })
+    })
+    return { placed, end }
+  } catch {
+    // opentype.js cannot apply every kind of lookup: such a font sets its glyphs side by side.
+    let end = 0
+    const plain = plainGlyphs(font, text).map((glyph) => {
+      const x = end
+      end += glyphAdvance(font, glyph, fontSize)
+      return { glyph, x }
+    })
+    return { placed: plain, end }
+  }
 }
 
-export function fontHasGlyphSync(family: string, style: string, char: string): boolean {
-  return fontGlyphCoverageSync(family, style, char) === 'has'
-}
-
+/** The outlines of a line of text, or null when its font cannot give them. */
 export function getGlyphOutlineMetricsSync(
   family: string,
   style: string,
   text: string,
   fontSize: number
 ): GlyphOutlineMetrics[] | null {
-  const font = getParsedFont(family, style)
+  const font = loadedFont(family, style)
   if (!font) return null
-
-  try {
-    const positioned: Array<{ glyph: OutlineGlyph; x: number }> = []
-    const endX = font.forEachGlyph(text, 0, 0, fontSize, undefined, (glyph, x) => {
-      positioned.push({ glyph, x })
-    })
-    return positioned.map(({ glyph, x }, index) => ({
-      commands: glyph.getPath(0, 0, fontSize).commands,
-      x,
-      // opentype.js applies substitutions, ligatures, GPOS kerning, and default
-      // render features in forEachGlyph. Derive each shaped advance from those
-      // positions rather than reconstructing it from raw code points.
-      advance: (positioned[index + 1]?.x ?? endX) - x
-    }))
-  } catch {
-    // Some fonts use OpenType lookup formats that opentype.js cannot shape yet.
-    // Preserve outline editing with the dependency's basic glyph/advance APIs.
-    const glyphs = glyphsForCodePoints(font, text)
-    let x = 0
-    return glyphs.map((glyph) => {
-      const commands = glyph.getPath(0, 0, fontSize).commands
-      const advance = glyphAdvanceWidth(font, glyph, fontSize)
-      const metrics = { commands, x, advance }
-      x += advance
-      return metrics
-    })
-  }
+  const { placed, end } = shapeLine(font, text, fontSize)
+  return placed.map(({ glyph, x }, index) => ({
+    commands: glyph.getPath(0, 0, fontSize).commands,
+    x,
+    advance: (placed.at(index + 1)?.x ?? end) - x
+  }))
 }
 
-/** Outlines of one loaded static font, addressed by the glyph IDs a shaper produced. */
+/** The outlines of one font, by the glyph IDs a shaper gives. */
 export interface GlyphOutlineSource {
-  /** Whether the font has a glyph for every code point, so a shaper used it rather than a fallback. */
+  /** Whether the font draws every character, so that a shaper needed no other for them. */
   covers(text: string): boolean
   outline(glyphId: number, fontSize: number): OutlineCommand[] | null
 }
 
 /**
- * Glyph outlines by glyph ID for a loaded font, or `null` when it is not loaded, cannot be
- * parsed, or is variable: opentype.js draws a variable font's default instance, not the
- * instance a shaper used.
+ * The outlines of a loaded font by glyph ID. Null for a variable one, since opentype.js draws
+ * its default instance rather than the one a shaper used.
  */
 export function glyphOutlineSourceSync(family: string, style: string): GlyphOutlineSource | null {
-  const font = getParsedFont(family, style)
-  if (!font || font.tables.fvar) return null
+  const font = loadedFont(family, style)
+  if (!font || 'fvar' in font.tables) return null
   return {
-    covers: (text) => Array.from(text).every((char) => font.charToGlyphIndex(char) !== 0),
+    covers: (text) => Array.from(text).every((character) => font.charToGlyphIndex(character) !== 0),
     outline: (glyphId, fontSize) =>
-      font.glyphs.get(glyphId)?.getPath(0, 0, fontSize).commands ?? null
-  }
-}
-
-export async function probeGlyphOutlineCommands(
-  family: string,
-  style: string,
-  text: string,
-  fontSize: number
-): Promise<GlyphOutlineProbe | null> {
-  const bytes = fontManager.loadedData(family, style)
-  if (!bytes) return null
-
-  const font = (OpenTypeSync as OpenTypeModule).parse(bytes.slice(0))
-  const glyphs = glyphsForCodePoints(font, text)
-  const firstGlyph = glyphs.find((glyph: OutlineGlyph) => glyph.path.commands.length > 0)
-  const firstGlyphCommandSample = (firstGlyph?.getPath(0, 0, fontSize).commands ?? []).slice(0, 12)
-
-  return {
-    family,
-    style,
-    unitsPerEm: font.unitsPerEm,
-    commandCount: firstGlyph?.path.commands.length ?? 0,
-    firstGlyphCommandSample
+      glyphId < font.glyphs.length
+        ? font.glyphs.get(glyphId).getPath(0, 0, fontSize).commands
+        : null
   }
 }
