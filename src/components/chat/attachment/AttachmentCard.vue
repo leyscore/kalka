@@ -1,64 +1,56 @@
 <script setup lang="ts">
 import { useObjectUrl } from '@vueuse/core'
-import { computed, ref, toRef } from 'vue'
+import { upperFirst } from 'es-toolkit/string'
+import { computed, ref } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import { AppDialogBody, AppDialogHeader, AppDialogRoot } from '@/components/ui/dialog'
+import { slotClasses } from '@/components/ui/styles'
+import { chatAttachmentTheme } from '@/theme/chat/attachment'
 
+/** One attachment of a request, small; a click shows it large with what it is. */
 const { attachment } = defineProps<{ attachment: AttachmentPresentation }>()
-const { ai } = useI18n()
-const viewerOpen = ref(false)
-const previewURL = useObjectUrl(toRef(() => attachment.preview))
-const typeLabel = computed(() => {
-  if (attachment.kind === 'image')
-    return attachment.mediaType.split('/')[1]?.toUpperCase() ?? 'Image'
-  return attachment.nodeType
-    .toLowerCase()
-    .replaceAll('_', ' ')
-    .replace(/^./, (character) => character.toUpperCase())
-})
-const dimensions = computed(
-  () => `${Math.round(attachment.originalSize.x)} × ${Math.round(attachment.originalSize.y)}`
+
+const t = useAIMessages()
+const classes = slotClasses(chatAttachmentTheme())
+const viewing = ref(false)
+const picture = useObjectUrl(() => attachment.preview)
+
+/** `PNG` for an image, `Component set` for a layer. */
+const kind = computed(() =>
+  attachment.kind === 'image'
+    ? (attachment.mediaType.split('/')[1]?.toUpperCase() ?? 'Image')
+    : upperFirst(attachment.nodeType.toLowerCase().replaceAll('_', ' '))
 )
+const facts = computed(() => {
+  const { x, y } = attachment.originalSize
+  return `${kind.value}, ${Math.round(x)} × ${Math.round(y)}`
+})
 </script>
 
 <template>
   <button
     type="button"
-    :aria-label="ai.viewAttachment({ name: attachment.name })"
-    class="block overflow-hidden rounded-lg border border-border bg-panel-field text-left shadow-xs transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus"
-    @click="viewerOpen = true"
+    :class="classes.card"
+    :aria-label="t.viewAttachment({ name: attachment.name })"
+    @click="viewing = true"
   >
     <!-- The button names the attachment; its thumbnail and caption need no second name. -->
-    <img
-      v-if="previewURL"
-      :src="previewURL"
-      alt=""
-      class="h-20 w-28 border-b border-border bg-canvas object-contain"
-    />
-    <span class="block max-w-28 truncate px-1.5 py-1 text-[10px] leading-tight text-surface">
-      {{ attachment.name }}
-    </span>
+    <img v-if="picture" alt="" :src="picture" :class="classes.thumbnail" />
+    <span :class="classes.name">{{ attachment.name }}</span>
   </button>
 
-  <AppDialogRoot v-model:open="viewerOpen" size="xl">
+  <AppDialogRoot v-model:open="viewing" size="xl">
     <AppDialogHeader
       :heading="attachment.name"
-      :description="ai.attachmentPreview"
-      :close-label="ai.closeAttachmentPreview"
+      :description="t.attachmentPreview"
+      :close-label="t.closeAttachmentPreview"
     />
-    <AppDialogBody class="flex min-h-0 items-center justify-center bg-canvas p-4">
-      <img
-        v-if="previewURL"
-        :src="previewURL"
-        :alt="attachment.name"
-        class="max-h-[75vh] max-w-full object-contain"
-      />
+    <AppDialogBody :class="classes.viewer">
+      <img v-if="picture" :alt="attachment.name" :src="picture" :class="classes.picture" />
     </AppDialogBody>
-    <div class="border-t border-border px-4 py-2 text-xs text-muted">
-      {{ typeLabel }} · {{ dimensions }}
-    </div>
+    <div :class="classes.facts">{{ facts }}</div>
   </AppDialogRoot>
 </template>

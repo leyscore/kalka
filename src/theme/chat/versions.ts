@@ -17,6 +17,7 @@ export const chatVersionsTheme = tv({
     indicator: 'absolute left-2',
     indicatorIcon: 'size-3.5',
     stateIcon: 'absolute left-2 size-3.5 text-muted',
+    states: 'flex flex-col',
     stateHint: 'text-[10px] text-muted',
     count: 'ml-auto flex gap-0.5 pl-3',
     countDot: 'size-1.5 rounded-full bg-current opacity-30 data-[on=true]:opacity-100'
