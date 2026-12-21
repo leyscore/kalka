@@ -1,242 +1,202 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
+import IconEmptyFile from '~icons/hugeicons/file-01'
+import IconMissingFile from '~icons/hugeicons/file-not-found'
+import IconLoading from '~icons/hugeicons/loader-circle'
+import IconSignIn from '~icons/hugeicons/lock-key'
+import IconPeople from '~icons/hugeicons/users'
+import IconOffline from '~icons/hugeicons/wifi-off-01'
 
 import { useCollaborationMessages } from '@kalka/vue'
 
 import { isFetchingRoom, type PendingRoomStatus } from '@/app/collab/room/status'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
-import { roomScreen } from '@/theme/collaboration/room-screen'
+import { useSlotClasses } from '@/components/ui/styles'
+import { roomScreen } from '@/theme/collaboration/room'
 
+import CopyLinkButton from './CopyLinkButton.vue'
+import DesktopLinks from './DesktopLinks.vue'
 import RoomNameLine from './RoomNameLine.vue'
 
 /**
- * What a room tab shows instead of the editor until the room's document arrives: what it is doing
- * to get the file, why nothing is here yet when nobody who has it is online, or that it cannot
- * reach the room at all. Nothing on it can edit the document.
+ * A room tab until its document arrives: how it is getting the file, why it has none while
+ * nobody who does is online, or that it cannot get it at all. Nothing here edits the document.
  */
 const {
   status,
+  name,
   sender = null,
   othersWaiting = [],
-  name,
-  copied = false,
+  serverName = null,
   desktopLink = null,
   downloadURL = null,
-  serverName = null
+  copied = false
 } = defineProps<{
   status: PendingRoomStatus
-  /** Who the file is coming from, while it is on its way. */
-  sender?: string | null
-  /** People in the room who are waiting for the file too. */
-  othersWaiting?: string[]
   /** The person's name in the room, generated until they set one. */
   name: string
-  copied?: boolean
-  /** An `kalka://join` link, offered in desktop browsers. */
-  desktopLink?: string | null
-  /** Where to get the desktop app, offered beside `desktopLink`. */
-  downloadURL?: string | null
-  /** The Kalka server that keeps the room's document, for a server document. */
+  /** Who the file is coming from, once it is on its way. */
+  sender?: string | null
+  /** People here who wait for the file too. */
+  othersWaiting?: string[]
+  /** The Kalka server that keeps the document; none for a live room. */
   serverName?: string | null
+  /** The `kalka://join` link, where the desktop app could open it. */
+  desktopLink?: string | null
+  /** Where to get that app. */
+  downloadURL?: string | null
+  /** The room's link was just copied. */
+  copied?: boolean
 }>()
 
 const emit = defineEmits<{
   copyLink: []
-  leave: []
   rename: [name: string]
   signIn: []
+  leave: []
 }>()
 
-const messages = useCollaborationMessages()
-const ui = roomScreen()
+interface Screen {
+  title: string
+  description: string
+  icon: Component
+}
 
+const messages = useCollaborationMessages()
 const fetching = computed(() => isFetchingRoom(status))
+const waiting = computed(() => status === 'waiting')
+const classes = useSlotClasses(
+  () => roomScreen({ working: fetching.value }),
+  () => undefined
+)
+
+/** What the room is doing to get the file. */
 const progress = computed(() => {
-  if (status === 'receiving' && sender) return messages.value.receivingDescription({ name: sender })
-  if (serverName) return messages.value.serverOpeningDescription({ server: serverName })
-  if (status === 'looking') return messages.value.lookingDescription
-  return messages.value.connectingDescription
+  const text = messages.value
+  if (status === 'receiving' && sender) return text.receivingDescription({ name: sender })
+  if (serverName) return text.serverOpeningDescription({ server: serverName })
+  return status === 'looking' ? text.lookingDescription : text.connectingDescription
+})
+
+const screen = computed(() => {
+  const text = messages.value
+  const joining = { title: text.joiningTitle, description: progress.value, icon: IconLoading }
+  const screens: Record<PendingRoomStatus, Screen> = {
+    connecting: joining,
+    looking: joining,
+    receiving: joining,
+    waiting: {
+      title: text.waitingTitle,
+      description: `${text.waitingDescription} ${text.waitingOpensAutomatically}`,
+      icon: IconPeople
+    },
+    unreachable: {
+      title: text.unreachableTitle,
+      description: text.unreachableDescription,
+      icon: IconOffline
+    },
+    'signed-out': {
+      title: text.serverSignInToOpenTitle,
+      description: serverName
+        ? text.serverSignInToOpenDescription({ server: serverName })
+        : text.serverSignInToOpenAnyDescription,
+      icon: IconSignIn
+    },
+    missing: {
+      title: text.serverMissingTitle,
+      description: text.serverMissingDescription,
+      icon: IconMissingFile
+    },
+    empty: {
+      title: text.serverEmptyTitle,
+      description: text.serverEmptyDescription,
+      icon: IconEmptyFile
+    }
+  }
+  return screens[status]
+})
+
+/** A room is left; a server's file, which nobody has to be in, is closed. */
+const leave = computed(() => {
+  const isFile = ['signed-out', 'missing', 'empty'].includes(status)
+  return {
+    label: isFile ? messages.value.serverCloseFile : messages.value.leave,
+    // Alone on the screen, closing the file is the way on rather than the way out.
+    variant: isFile && status !== 'signed-out' ? ('outline' as const) : ('ghost' as const)
+  }
 })
 </script>
 
 <template>
   <div
-    :class="ui.root()"
-    data-test-id="room-screen"
-    :data-status="status"
     role="status"
     aria-live="polite"
     :aria-busy="fetching"
+    :data-status="status"
+    data-test-id="room-screen"
+    :class="classes.root"
   >
     <AppPlaceholder
-      v-if="fetching"
       size="page"
       label-as="h2"
-      :label="messages.joiningTitle"
-      :description="progress"
-      :ui="{ label: ui.title(), description: ui.description() }"
+      :label="screen.title"
+      :description="screen.description"
+      :ui="{ label: classes.title, description: classes.description }"
     >
-      <template #icon>
-        <icon-hugeicons-loader-circle :class="ui.spinner()" />
-      </template>
-      <template #action>
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          data-test-id="room-screen-leave"
-          @click="emit('leave')"
+      <template #icon><component :is="screen.icon" :class="classes.icon" /></template>
+      <template v-if="waiting" #default>
+        <ul :class="classes.hints">
+          <li>{{ messages.waitingAskSharer }}</li>
+          <li>{{ messages.waitingCheckLink }}</li>
+        </ul>
+        <p
+          v-if="othersWaiting.length > 0"
+          data-test-id="room-others-waiting"
+          :class="classes.others"
         >
-          {{ messages.leave }}
-        </AppButton>
-      </template>
-    </AppPlaceholder>
-
-    <AppPlaceholder
-      v-else-if="status === 'unreachable'"
-      size="page"
-      label-as="h2"
-      :label="messages.unreachableTitle"
-      :description="messages.unreachableDescription"
-      :ui="{ label: ui.title(), description: ui.description() }"
-    >
-      <template #icon>
-        <icon-hugeicons-wifi-off-01 class="size-5" />
+          {{ messages.othersWaiting({ names: othersWaiting.join(', ') }) }}
+        </p>
       </template>
       <template #action>
-        <AppButton
-          color="neutral"
-          variant="ghost"
-          data-test-id="room-screen-leave"
-          @click="emit('leave')"
-        >
-          {{ messages.leave }}
-        </AppButton>
-      </template>
-    </AppPlaceholder>
-
-    <AppPlaceholder
-      v-else-if="status === 'signed-out'"
-      size="page"
-      label-as="h2"
-      :label="messages.serverSignInToOpenTitle"
-      :description="
-        serverName
-          ? messages.serverSignInToOpenDescription({ server: serverName })
-          : messages.serverSignInToOpenAnyDescription
-      "
-      :ui="{ label: ui.title(), description: ui.description() }"
-    >
-      <template #icon>
-        <icon-hugeicons-lock-key class="size-5" />
-      </template>
-      <template #action>
-        <div :class="ui.buttons()">
-          <AppButton
-            color="primary"
-            variant="solid"
-            data-test-id="room-screen-sign-in"
-            @click="emit('signIn')"
-          >
-            {{ messages.serverSignIn }}
-          </AppButton>
-          <AppButton
-            color="neutral"
-            variant="ghost"
-            data-test-id="room-screen-leave"
-            @click="emit('leave')"
-          >
-            {{ messages.serverCloseFile }}
-          </AppButton>
-        </div>
-      </template>
-    </AppPlaceholder>
-
-    <AppPlaceholder
-      v-else-if="status === 'missing' || status === 'empty'"
-      size="page"
-      label-as="h2"
-      :label="status === 'missing' ? messages.serverMissingTitle : messages.serverEmptyTitle"
-      :description="
-        status === 'missing' ? messages.serverMissingDescription : messages.serverEmptyDescription
-      "
-      :ui="{ label: ui.title(), description: ui.description() }"
-    >
-      <template #icon>
-        <icon-hugeicons-file-not-found v-if="status === 'missing'" class="size-5" />
-        <icon-hugeicons-file-01 v-else class="size-5" />
-      </template>
-      <template #action>
-        <AppButton
-          color="neutral"
-          variant="outline"
-          data-test-id="room-screen-leave"
-          @click="emit('leave')"
-        >
-          {{ messages.serverCloseFile }}
-        </AppButton>
-      </template>
-    </AppPlaceholder>
-
-    <AppPlaceholder
-      v-else
-      size="page"
-      label-as="h2"
-      :label="messages.waitingTitle"
-      :description="`${messages.waitingDescription} ${messages.waitingOpensAutomatically}`"
-      :ui="{ label: ui.title(), description: ui.description() }"
-    >
-      <template #icon>
-        <icon-hugeicons-users class="size-5" />
-      </template>
-      <ul :class="ui.steps()">
-        <li>{{ messages.waitingAskSharer }}</li>
-        <li>{{ messages.waitingCheckLink }}</li>
-      </ul>
-      <p v-if="othersWaiting.length" :class="ui.othersWaiting()" data-test-id="room-others-waiting">
-        {{ messages.othersWaiting({ names: othersWaiting.join(', ') }) }}
-      </p>
-      <template #action>
-        <div :class="ui.actions()">
-          <div :class="ui.buttons()">
-            <AppButton
-              color="neutral"
+        <div :class="classes.actions">
+          <div :class="classes.buttons">
+            <CopyLinkButton
+              v-if="waiting"
+              :copied="copied"
+              :label="messages.copyLink"
               variant="outline"
+              color="neutral"
               data-test-id="room-screen-copy-link"
               @click="emit('copyLink')"
+            />
+            <AppButton
+              v-else-if="status === 'signed-out'"
+              variant="solid"
+              color="primary"
+              data-test-id="room-screen-sign-in"
+              @click="emit('signIn')"
             >
-              <template #leading>
-                <icon-hugeicons-check v-if="copied" class="size-3" />
-                <icon-hugeicons-copy v-else class="size-3" />
-              </template>
-              {{ copied ? messages.linkCopied : messages.copyLink }}
+              {{ messages.serverSignIn }}
             </AppButton>
             <AppButton
+              :variant="leave.variant"
               color="neutral"
-              variant="ghost"
               data-test-id="room-screen-leave"
               @click="emit('leave')"
             >
-              {{ messages.leave }}
+              {{ leave.label }}
             </AppButton>
           </div>
-          <RoomNameLine :name="name" @rename="emit('rename', $event)" />
-          <p v-if="desktopLink" :class="ui.footnote()">
-            <a :href="desktopLink" :class="ui.link()" data-test-id="room-screen-open-desktop">
-              {{ messages.openInDesktopApp }}
-            </a>
-            <template v-if="downloadURL">
-              <a
-                :href="downloadURL"
-                target="_blank"
-                rel="noopener noreferrer"
-                :class="ui.link()"
-                data-test-id="room-screen-download-desktop"
-              >
-                {{ messages.downloadDesktopApp }}
-              </a>
-            </template>
-          </p>
+          <template v-if="waiting">
+            <RoomNameLine :name="name" @rename="emit('rename', $event)" />
+            <DesktopLinks
+              v-if="desktopLink"
+              place="screen"
+              :openURL="desktopLink"
+              :downloadURL="downloadURL"
+            />
+          </template>
         </div>
       </template>
     </AppPlaceholder>

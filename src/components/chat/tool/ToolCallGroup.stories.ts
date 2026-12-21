@@ -2,120 +2,89 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
 import type { ToolCallPart } from '@/app/ai/chat/tool-calls/display'
 
+import { framed } from '../stories/frame'
 import ToolCallGroup from './ToolCallGroup.vue'
 
-const PREVIEW_PNG =
+const PICTURE =
   'iVBORw0KGgoAAAANSUhEUgAAAGAAAAA4CAYAAAACRf2iAAAAgElEQVR42u3boQ0AIAxE0e5Kwv4VCBRMQCqbkCf+Avf0Ra591FcYAQAAAQAgAAAEAIAAAKgaM/UIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAActIDIAAABACAAAAQgH+7S7Yd8vOtmqgAAAAASUVORK5CYII='
 
-const JSX = `<Frame name="Pricing" w={1200} flex="col" gap={32} p={64} bg="#FFFFFF">
+const PRICING = `<Frame name="Pricing" w={1200} flex="col" gap={32} p={64} bg="#FFFFFF">
   <Text size={40} weight="bold">Simple pricing</Text>
   <Frame flex="row" gap={24}>
     <Frame name="Starter" w="fill" p={24} rounded={16} bg="#F1F5F9" />
   </Frame>
 </Frame>`
 
-function part(fields: Record<string, unknown>): ToolCallPart {
-  return { state: 'input-available', input: {}, ...fields } as ToolCallPart
-}
-
-const rendered = part({
-  type: 'tool-render',
-  toolCallId: 'render',
-  state: 'output-available',
-  input: { jsx: JSX },
-  output: { id: '12:4', name: 'Pricing', children: 3 }
-})
-
-const streaming = part({
-  type: 'tool-render',
-  toolCallId: 'render-streaming',
-  state: 'input-streaming',
-  input: { jsx: JSX.slice(0, 140) }
-})
-
-const exported = part({
-  type: 'tool-export_image',
-  toolCallId: 'export',
-  state: 'output-available',
-  input: { ids: ['12:4'], maxEdge: 640 },
-  output: { base64: PREVIEW_PNG, mimeType: 'image/png', width: 96, height: 56 }
-})
-
-const failed = part({
-  type: 'tool-set_fill',
-  toolCallId: 'failed',
-  state: 'output-available',
-  input: { id: '99:1', color: '#3B82F6' },
-  output: { error: 'Node "99:1" not found' }
-})
-
-const described = part({
-  type: 'tool-describe',
-  toolCallId: 'describe',
-  state: 'output-available',
-  input: { id: '12:4', depth: 2 },
-  output: { id: '12:4', role: 'section', issues: ['Text overflows its frame'] }
-})
-
-const planned = part({
-  type: 'tool-plan_sections',
-  toolCallId: 'plan',
-  state: 'output-available',
-  input: {
-    sections: [
-      { name: 'Hero', height: 720 },
-      { name: 'Roasts', height: 480 },
-      { name: 'Story', height: 700 },
-      { name: 'Subscribe', height: 400 },
-      { name: 'Footer', height: 280 }
-    ]
-  },
-  output: { sections: [] }
-})
-
-function wrote(id: string): ToolCallPart {
-  return part({
-    type: 'tool-write_html',
+/** A call with its input; one with an output has come back, one without still runs. */
+function call(tool: string, id: string, input: object, output?: object): ToolCallPart {
+  const part = {
+    type: `tool-${tool}`,
     toolCallId: id,
-    state: 'output-available',
-    input: { html: '<section></section>' },
-    output: { id: '12:9' }
-  })
+    state: output ? 'output-available' : 'input-available',
+    input,
+    output
+  }
+  return part as ToolCallPart
+}
+/** The same call while its input is still being written. */
+function drafting(id: string): ToolCallPart {
+  const part = { ...call('render', id, { jsx: PRICING.slice(0, 140) }), state: 'input-streaming' }
+  return part as ToolCallPart
 }
 
-interface Args {
-  parts: ToolCallPart[]
-}
+const rendered = call(
+  'render',
+  'render',
+  { jsx: PRICING },
+  { id: '12:4', name: 'Pricing', children: 3 }
+)
+const pictured = call(
+  'export_image',
+  'export',
+  { ids: ['12:4'], maxEdge: 640 },
+  { base64: PICTURE, height: 56, mimeType: 'image/png', width: 96 }
+)
+const missed = call(
+  'set_fill',
+  'failed',
+  { id: '99:1', color: '#3B82F6' },
+  { error: 'Node "99:1" not found' }
+)
+const described = call(
+  'describe',
+  'describe',
+  { id: '12:4', depth: 2 },
+  { id: '12:4', role: 'section', issues: ['Text overflows its frame'] }
+)
+
+const SECTIONS = { Hero: 720, Roasts: 480, Story: 700, Subscribe: 400, Footer: 280 }
+const planned = call(
+  'plan_sections',
+  'plan',
+  { sections: Object.entries(SECTIONS).map(([name, height]) => ({ name, height })) },
+  { sections: [] }
+)
+const section = (id: string) =>
+  call('write_html', id, { html: '<section></section>' }, { id: '12:9' })
 
 const meta = {
   title: 'App/Chat/Tool Calls',
-  component: ToolCallGroup,
   args: { parts: [rendered] },
-  render: (args) => ({
-    components: { ToolCallGroup },
-    setup: () => ({ args }),
-    template: '<div class="w-80"><ToolCallGroup v-bind="args" /></div>'
-  })
-} satisfies Meta<Args>
+  render: framed(ToolCallGroup, 'w-80')
+} satisfies Meta<{ parts: ToolCallPart[] }>
 export default meta
-type Story = StoryObj<Omit<typeof meta, 'component'>>
+type Story = StoryObj<typeof meta>
+
+const showing = (...parts: ToolCallPart[]): Story => ({ args: { parts } })
 
 export const Rendered: Story = {}
-export const StreamingRender: Story = { args: { parts: [streaming] } }
-export const ExportedImage: Story = { args: { parts: [exported] } }
-export const Failed: Story = { args: { parts: [failed] } }
-export const LongRun: Story = {
-  args: { parts: [described, rendered, failed, exported, { ...streaming, toolCallId: 'last' }] }
-}
+export const StreamingRender: Story = showing(drafting('render-streaming'))
+export const ExportedImage: Story = showing(pictured)
+export const Failed: Story = showing(missed)
+export const LongRun: Story = showing(described, rendered, missed, pictured, drafting('last'))
 /** The agent announced five sections and built two; the last write is still streaming. */
-export const PlannedSections: Story = {
-  args: {
-    parts: [
-      planned,
-      wrote('shell'),
-      wrote('hero'),
-      wrote('roasts'),
-      part({ type: 'tool-write_html', toolCallId: 'story', input: { html: '<section>' } })
-    ]
-  }
-}
+export const PlannedSections: Story = showing(
+  planned,
+  ...['shell', 'hero', 'roasts'].map(section),
+  call('write_html', 'story', { html: '<section>' })
+)
