@@ -22,9 +22,7 @@ const { rootId, revision } = defineProps<{
 }>()
 const editor = useEditor()
 
-/** Styles of the island's own document; the app's styles do not reach into it. */
-const ISLAND_CSS = ':host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}'
-const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), ISLAND_CSS)
+const container = useShadowContainer(useTemplateRef<HTMLElement>('host'))
 
 const controls = computed(() => {
   void editor.state.sceneVersion

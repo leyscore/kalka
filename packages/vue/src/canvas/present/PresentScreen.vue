@@ -51,8 +51,10 @@ const emit = defineEmits<{
 const editor = useEditor()
 
 // Layers that play a preset animation play it when their screen shows.
-const SCREEN_CSS = `:host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}${ALL_ANIMATION_KEYFRAMES_CSS}`
-const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), SCREEN_CSS)
+const container = useShadowContainer(
+  useTemplateRef<HTMLElement>('host'),
+  ALL_ANIMATION_KEYFRAMES_CSS
+)
 const videos = usePresentVideos((event) => emit('media', event))
 
 const controls = computed(() => {
