@@ -1,8 +1,14 @@
-import { parse, type Font, type Glyph } from 'opentype.js'
+import * as openType from 'opentype.js'
+import type { Font, Glyph } from 'opentype.js'
 
 import type { OutlineCommand } from '@kalka/fig/node-change'
 
 import { fontManager } from './fonts'
+
+type OpenType = typeof openType
+
+/** Node reads the package's CommonJS file, where everything is under the default export. */
+const { parse } = (openType as OpenType & { default?: OpenType }).default ?? openType
 
 /** The fonts read so far by their file, null for one opentype.js cannot read. */
 const fonts = new WeakMap<ArrayBuffer, Font | null>()
