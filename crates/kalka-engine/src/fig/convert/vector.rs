@@ -4,6 +4,7 @@
 //! The network blob is read where it lies, checked once for its length, then written straight
 //! to the answer; the outlines' command blobs are not copied at all, only named by index.
 
+use super::paint::write_fills;
 use super::record::Record;
 use crate::json::Json;
 use crate::kiwi::{Object, Value};
@@ -37,6 +38,25 @@ impl<'a> Styles<'a> {
             .rev()
             .find(|(entry_id, _)| *entry_id == id)
             .map(|(_, entry)| entry)
+    }
+
+    /// The paints the override for `id` fills its region with, an empty list included.
+    fn region_paints(&self, id: u32) -> Option<Value<'a>> {
+        self.get(id)?.get("fillPaints")
+    }
+
+    /// The paints an outline styled `id` takes: from the last override with that id that has
+    /// any, as `resolveStyleOverrideFills` keeps them. Id 0 names no override.
+    fn outline_paints(&self, id: u32) -> Option<Value<'a>> {
+        if id == 0 {
+            return None;
+        }
+        let id = f64::from(id);
+        self.entries
+            .iter()
+            .rev()
+            .filter(|(entry_id, _)| *entry_id == id)
+            .find_map(|(_, entry)| entry.get("fillPaints"))
     }
 
     fn text(&self, id: u32, field: &str) -> Option<&'a str> {
@@ -201,8 +221,10 @@ impl<'a> Network<'a> {
                 json.end_array();
             }
             json.end_array();
-            // A region's `fills` come from its style's paints: written by the paint conversion
-            // once the engine has it.
+            if let Some(paints) = styles.region_paints(word >> 1) {
+                json.key("fills");
+                write_fills(json, Some(paints));
+            }
             json.end_object();
         }
         json.end_array();
@@ -268,6 +290,7 @@ pub fn write_network(json: &mut Json, record: &Record, vector: &VectorData) {
 struct GeometryPath {
     winding_rule: &'static str,
     blob: usize,
+    style_id: u32,
 }
 
 fn geometry_paths(record: &Record, field: &str, blobs: &[&[u8]]) -> Vec<GeometryPath> {
@@ -290,22 +313,36 @@ fn geometry_paths(record: &Record, field: &str, blobs: &[&[u8]]) -> Vec<Geometry
                 Some("ODD") | Some("EVENODD") => "EVENODD",
                 _ => "NONZERO",
             };
+            // A `styleID` too large for the blob's ids names no override.
+            let style_id = path
+                .get("styleID")
+                .and_then(|id| id.number())
+                .filter(|id| *id >= 0.0 && *id <= f64::from(u32::MAX))
+                .map_or(0, |id| id as u32);
             Some(GeometryPath {
                 winding_rule,
                 blob: blob as usize,
+                style_id,
             })
         })
         .collect()
 }
 
-fn write_paths(json: &mut Json, paths: &[GeometryPath], rule: impl Fn(usize) -> &'static str) {
+fn write_paths(
+    json: &mut Json,
+    paths: &[GeometryPath],
+    styles: Option<&Styles>,
+    rule: impl Fn(usize) -> &'static str,
+) {
     json.begin_array();
     for (index, path) in paths.iter().enumerate() {
         json.begin_object();
         json.key("windingRule").string(rule(index));
         json.key("commandsBlob").blob(path.blob);
-        // A path whose `styleID` names an override with fills takes them: written by the
-        // paint conversion once the engine has it.
+        if let Some(paints) = styles.and_then(|styles| styles.outline_paints(path.style_id)) {
+            json.key("fills");
+            write_fills(json, Some(paints));
+        }
         json.end_object();
     }
     json.end_array();
@@ -328,16 +365,17 @@ pub fn write_geometry(json: &mut Json, record: &Record, vector: &VectorData, blo
         .first()
         .filter(|first| rules.iter().all(|rule| rule == *first));
     json.key("fillGeometry");
+    let styles = Some(&vector.styles);
     if fills.len() == rules.len() {
-        write_paths(json, &fills, |index| rules[index]);
+        write_paths(json, &fills, styles, |index| rules[index]);
     } else if let (1, Some(rule)) = (fills.len(), one_rule) {
-        write_paths(json, &fills, |_| rule);
+        write_paths(json, &fills, styles, |_| rule);
     } else {
-        write_paths(json, &fills, |index| fills[index].winding_rule);
+        write_paths(json, &fills, styles, |index| fills[index].winding_rule);
     }
     let strokes = geometry_paths(record, "strokeGeometry", blobs);
     json.key("strokeGeometry");
-    write_paths(json, &strokes, |index| strokes[index].winding_rule);
+    write_paths(json, &strokes, None, |index| strokes[index].winding_rule);
 }
 
 #[cfg(test)]

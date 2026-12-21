@@ -4,6 +4,7 @@ import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'elect
 
 import appMenuSpec from '../../generated/app-menu.json'
 import menuSpec from '../../generated/menu.json'
+import { APP_NAME } from '../edition'
 import { emit } from '../ipc'
 import { registersAccelerator, runsMenuClick } from './menu-accelerator'
 import { routeMenuEvent } from './menu-route'
@@ -55,7 +56,7 @@ export const EDITOR_WINDOWS_EVENT = 'editor-windows'
 /** Asks an editor page to show one of its tabs, chosen in the Window menu. */
 export const SHOW_TAB_EVENT = 'show-tab'
 /** A window whose page has not reported its documents yet. */
-const UNNAMED_WINDOW = 'Kalka'
+const UNNAMED_WINDOW = APP_NAME
 /** Coalesces a burst of changes, such as a rename typed letter by letter, into one rebuild. */
 const REFRESH_DELAY_MS = 50
 

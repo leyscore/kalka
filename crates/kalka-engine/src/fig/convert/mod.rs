@@ -8,9 +8,11 @@ mod basics;
 mod grid;
 mod guides;
 mod layout;
+pub mod paint;
 pub mod plugin_data;
 pub mod record;
 mod stroke;
+mod styles;
 mod vector;
 
 use crate::json::Json;
@@ -26,11 +28,14 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
     json.begin_object();
     json.key("nodeType").string(node_type);
     basics::write(json, &record, node_type);
+    let join = stroke::stroke_join(&record, &vector);
+    paint::write(json, &record, Some(join));
+    styles::write(json, &record);
     layout::write(json, &record);
     grid::write_layout_grids(json, &record);
     guides::write(json, &record);
     vector::write_network(json, &record, &vector);
     vector::write_geometry(json, &record, &vector, blobs);
-    stroke::write(json, &record, stroke::stroke_join(&record, &vector));
+    stroke::write(json, &record, join);
     json.end_object();
 }

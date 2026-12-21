@@ -90,6 +90,113 @@ const RECORDS: NodeChange[] = [
     guid: guid(9),
     type: 'REGULAR_POLYGON',
     layoutGrids: [{ type: 'STRETCH', axis: 'X', numSections: 3, gutterSize: 20 }]
+  },
+  {
+    guid: guid(12),
+    type: 'RECTANGLE',
+    fillPaints: [
+      {
+        type: 'GRADIENT_LINEAR',
+        opacity: 0.5,
+        stops: [
+          { color: { r: 1, g: 0, b: 0, a: 1 }, position: 0 },
+          { color: { r: 0, g: 0, b: 1, a: 0.5 }, position: 1 }
+        ],
+        transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+      },
+      {
+        type: 'IMAGE',
+        image: { hash: new Uint8Array([0, 15, 255, 16]) },
+        imageScaleMode: 'STRETCH',
+        transform: { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0 },
+        paintFilter: { exposure: 0.3, contrast: -0.2, vibrance: Number.NaN, shadows: 0 },
+        blendMode: 'MULTIPLY',
+        visible: false
+      },
+      {
+        type: 'IMAGE',
+        image: { hash: new Uint8Array() },
+        filterColorAdjust: {
+          tint: 0.1,
+          shadows: 0,
+          highlights: 0,
+          detail: 0,
+          exposure: 0,
+          vignette: 0,
+          temperature: 0,
+          vibrance: 0
+        }
+      },
+      { type: 'IMAGE', paintFilter: { exposure: Number.POSITIVE_INFINITY } },
+      {
+        type: 'VIDEO',
+        image: { hash: new Uint8Array([1, 2]) },
+        video: { hash: new Uint8Array([3, 4]) },
+        imageScaleMode: 'TILE',
+        scale: 2
+      },
+      {
+        type: 'PATTERN',
+        sourceNodeId: guid(40),
+        spacing: 0,
+        patternSpacing: { x: 4, y: 8 },
+        patternTileType: 'HORIZONTAL_HEXAGONAL',
+        verticalAlignment: 'CENTER',
+        horizontalAlignment: 'END'
+      },
+      {
+        type: 'NOISE',
+        noiseType: 'DUOTONE',
+        density: Number.NaN,
+        noiseSize: { x: 2, y: 2 },
+        customEffectId: { guid: guid(41) }
+      }
+    ],
+    strokePaints: [{ type: 'SOLID', color: { r: 0, g: 1, b: 0, a: 1 } }],
+    strokeWeight: 3,
+    strokeAlign: 'INSIDE',
+    strokeCap: 'ROUND',
+    strokeJoin: 'BEVEL',
+    dashPattern: [4, 2],
+    effects: [
+      {
+        type: 'DROP_SHADOW',
+        color: { r: 0, g: 0, b: 0, a: 0.25 },
+        offset: { x: 0, y: 4 },
+        radius: 8
+      },
+      { type: 'REPEAT', count: 3 },
+      {
+        type: 'FOREGROUND_BLUR',
+        radius: 4,
+        blurOpType: 'PROGRESSIVE',
+        startOffset: { x: 0.5, y: 0 },
+        endOffset: { x: 0.5, y: 1 }
+      },
+      { type: 'BACKGROUND_BLUR', blurOpType: 'NORMAL', visible: false },
+      {
+        type: 'NOISE',
+        noiseType: 'MULTITONE',
+        noiseSize: { x: 3, y: 3 },
+        density: 0.4,
+        secondaryColor: { r: 1, g: 1, b: 1, a: 1 },
+        opacity: 0.6
+      },
+      { type: 'GRAIN', clipToShape: false },
+      { type: 'GLASS', refractionIntensity: 0.5, specularAngle: 45, bevelSize: 2 }
+    ],
+    styleIdForFill: { guid: guid(30) },
+    styleIdForStrokeFill: { guid: { sessionID: 0xffffffff, localID: 0xffffffff } },
+    styleIdForEffect: { assetRef: { key: 'abc', version: '1' } },
+    videoPlayback: { autoplay: true, mediaLoop: true, startTimeMs: 1500, endTimeMs: 1000 }
+  },
+  {
+    guid: guid(13),
+    type: 'ELLIPSE',
+    strokePaints: [{ type: 'SOLID' }],
+    strokeAlign: 'OUTSIDE',
+    styleType: 'EFFECT',
+    videoPlayback: { muted: true, showControls: true, endTimeMs: 2500 }
   }
 ] as NodeChange[]
 

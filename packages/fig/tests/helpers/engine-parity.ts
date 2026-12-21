@@ -3,6 +3,7 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -74,6 +75,19 @@ export const ENGINE_FIELDS = [
   // Layout grids and ruler guides.
   'layoutGrids',
   'guides',
+  // Paints, effects, shared styles and video playback.
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeAlign',
+  'effects',
+  'fillStyleId',
+  'strokeStyleId',
+  'textStyleId',
+  'effectStyleId',
+  'gridStyleId',
+  'sharedStyleType',
+  'videoPlayback',
   // Vector network, outlines and stroke shape.
   'vectorNetwork',
   'fillGeometry',
@@ -129,27 +143,10 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
  * for those until the engine has that part: a text on a path widens its box to its lettering
  * and moves its outlines with it.
  */
-function deferredFields(record: { type?: string }): ReadonlySet<string> {
+function deferredFields(record: NodeChange): ReadonlySet<string> {
   return record.type === 'TEXT_PATH'
     ? new Set(['x', 'y', 'width', 'height', 'fillGeometry', 'strokeGeometry'])
     : new Set()
-}
-
-/**
- * A converted value without the parts the engine does not write yet: the fills a vector's
- * style overrides give its regions and outlines, which need the paint conversion.
- */
-function withoutDeferredParts(field: string, value: unknown): unknown {
-  const withoutFills = (items: unknown) =>
-    Array.isArray(items)
-      ? items.map((item: unknown) =>
-          item && typeof item === 'object' ? { ...item, fills: undefined } : item
-        )
-      : items
-  if (field === 'fillGeometry') return withoutFills(value)
-  if (field === 'vectorNetwork' && value && typeof value === 'object' && 'regions' in value)
-    return { ...value, regions: withoutFills(value.regions) }
-  return value
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */
@@ -177,8 +174,7 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     const actual = converted[index]
     const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      const javascript = withoutDeferredParts(field, expected[field])
-      if (deferred.has(field) || same(javascript, actual[field])) continue
+      if (deferred.has(field) || same(expected[field], actual[field])) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }

@@ -19,10 +19,12 @@ import {
   track,
   trackTitleBar
 } from './handlers'
+import { APP_NAME, EXPERIMENTAL } from './edition'
 import { installIPC } from './ipc'
 import { APP_ORIGIN, APP_SCHEME, isAppURL, isPreviewWindowRequest, isTrustedSender } from './origin'
 
-app.setName('Kalka')
+// Kalka Experimental keeps its own `userData` folder, so it never reads or writes Kalka's.
+app.setName(APP_NAME)
 
 const here = dirname(fileURLToPath(import.meta.url))
 const PRELOAD = join(here, 'preload.cjs')
@@ -34,7 +36,9 @@ const DIST = app.isPackaged
   : normalize(join(here, '..', '..', 'dist'))
 
 /** The brand kit's app icon; a packaged app takes its icon from the bundle instead. */
-const ICON = join(here, '..', 'build', 'icon.png')
+const ICON = EXPERIMENTAL
+  ? join(here, '..', 'build', 'experimental', 'icon.png')
+  : join(here, '..', 'build', 'icon.png')
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -113,7 +117,7 @@ function lockDown(contents: WebContents): void {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          title: 'Kalka',
+          title: APP_NAME,
           icon: ICON,
           backgroundColor: '#121214',
           autoHideMenuBar: true
@@ -150,7 +154,7 @@ function isMicrophoneOnly(permission: string, details: object): boolean {
 /** An editor window; the first is `main`, later ones come from File › New Window. */
 function createWindow(label: string): BrowserWindow {
   const window = new BrowserWindow({
-    title: 'Kalka',
+    title: APP_NAME,
     icon: ICON,
     width: 1280,
     height: 800,
@@ -186,14 +190,20 @@ const designFiles = (args: string[]) =>
   args.filter((arg) => /\.(fig|pen|kalka)$/i.test(arg) || existsSync(join(arg, 'project.json')))
 const links = (args: string[]) => args.filter((arg) => arg.startsWith(`${LINK_SCHEME}://`))
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-} else {
+/** Makes the system open `kalka://` links with this app. */
+function registerLinkScheme(): void {
   if (process.defaultApp && process.argv[1]) {
     app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [process.argv[1]])
   } else {
     app.setAsDefaultProtocolClient(LINK_SCHEME)
   }
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  // `kalka://` links stay Kalka's: Kalka Experimental installed beside it never takes them over.
+  if (!EXPERIMENTAL) registerLinkScheme()
 
   // Files and links passed on the command line, or by a second launch.
   const launch = process.argv.slice(app.isPackaged ? 1 : 2)

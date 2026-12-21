@@ -11,6 +11,7 @@
     "build:speech": "bun scripts/build-speech.ts",
     "package": "bun run build && bun run build:speech && electron-builder --publish never",
     "package:dir": "bun run build && bun run build:speech && electron-builder --dir --publish never",
+    "package:experimental": "bun run build && bun run build:speech && electron-builder --config experimental.config.cjs --publish never",
     "smoke": "bun scripts/smoke.ts"
   },
   "devDependencies": {
