@@ -77,12 +77,13 @@ export function packLayer(store: GraphStore, id: string, node: SceneNode): numbe
       if (!(field in base)) fields[field] = Reflect.get(node, field) as GraphValue
   if (absent.length > 0) fields[ABSENT] = absent
 
-  const slot = store.create(id)
+  let slot: number | undefined
   try {
+    slot = store.create(id)
     store.setFields(slot, fields)
     return slot
   } catch {
-    store.delete(slot)
+    if (slot !== undefined) store.delete(slot)
     return undefined
   }
 }
