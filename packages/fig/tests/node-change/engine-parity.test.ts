@@ -200,7 +200,16 @@ const TEXT_RECORDS: NodeChange[] = [
   textPath(34, 1, {
     fillGeometry: [{ commandsBlob: 0 }],
     derivedTextData: {
-      glyphs: [{ commandsBlob: 2, position: { x: 5, y: 40 }, fontSize: 12, rotation: -0.5 }]
+      glyphs: [
+        {
+          commandsBlob: 2,
+          position: { x: 5, y: 40 },
+          fontSize: 12,
+          firstCharacter: 0,
+          advance: 0.6,
+          rotation: -0.5
+        }
+      ]
     },
     pluginData: [kalka('textPathBox', '{"x": 2, "y": 3, "width": 90, "height": 40}')]
   }),
