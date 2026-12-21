@@ -3,24 +3,11 @@ import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import { constraintPins, useI18n } from '@kalka/vue'
-import type {
-  ConstraintsControlActions,
-  ConstraintAxis,
-  ConstraintEdge,
-  ConstraintValue
-} from '@kalka/vue'
+import type { ConstraintAxis, ConstraintsControlActions, ConstraintValue } from '@kalka/vue'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
+import { slotClasses } from '@/components/ui/styles'
 import constraintsTheme from '@/theme/constraints'
-
-type PinPosition = keyof (typeof constraintsTheme)['variants']['pinPosition']
-type PinItem = {
-  axis: ConstraintAxis
-  edge: ConstraintEdge | 'center'
-  position: PinPosition
-  label: string
-  active: boolean
-}
 
 const { horizontal, vertical, actions } = defineProps<{
   horizontal: ConstraintValue
@@ -29,94 +16,68 @@ const { horizontal, vertical, actions } = defineProps<{
 }>()
 
 const { panels } = useI18n()
-const constraintStyles = tv(constraintsTheme)
-const horizontalPins = computed(() => constraintPins(horizontal))
-const verticalPins = computed(() => constraintPins(vertical))
-const diagramStyles = computed(() =>
-  constraintStyles({ scale: horizontal === 'SCALE' || vertical === 'SCALE' })
+const theme = tv(constraintsTheme)
+
+/** The pins in the order they are tabbed through: the four edges, then the two center lines. */
+const PINS = [
+  { axis: 'horizontal', edge: 'leading', at: 'horizontalLeading', name: 'constraintLeft' },
+  { axis: 'horizontal', edge: 'trailing', at: 'horizontalTrailing', name: 'constraintRight' },
+  { axis: 'vertical', edge: 'leading', at: 'verticalLeading', name: 'constraintTop' },
+  { axis: 'vertical', edge: 'trailing', at: 'verticalTrailing', name: 'constraintBottom' },
+  {
+    axis: 'horizontal',
+    edge: 'center',
+    at: 'horizontalCenter',
+    name: 'constraintHorizontalCenter'
+  },
+  { axis: 'vertical', edge: 'center', at: 'verticalCenter', name: 'constraintVerticalCenter' }
+] as const
+type Pin = (typeof PINS)[number]
+
+const held = computed(() => ({
+  horizontal: constraintPins(horizontal),
+  vertical: constraintPins(vertical)
+}))
+const scales = computed(() => held.value.horizontal.scale || held.value.vertical.scale)
+const diagram = computed(() => slotClasses(theme({ scale: scales.value })))
+const pins = computed(() =>
+  PINS.map((pin) => {
+    const active = held.value[pin.axis][pin.edge]
+    const classes = slotClasses(theme({ active, pinPosition: pin.at }))
+    return { ...pin, active, classes, label: panels.value[pin.name] }
+  })
 )
-const pins = computed<PinItem[]>(() => [
-  {
-    axis: 'horizontal',
-    edge: 'leading',
-    position: 'horizontalLeading',
-    label: panels.value.constraintLeft,
-    active: horizontalPins.value.leading
-  },
-  {
-    axis: 'horizontal',
-    edge: 'trailing',
-    position: 'horizontalTrailing',
-    label: panels.value.constraintRight,
-    active: horizontalPins.value.trailing
-  },
-  {
-    axis: 'vertical',
-    edge: 'leading',
-    position: 'verticalLeading',
-    label: panels.value.constraintTop,
-    active: verticalPins.value.leading
-  },
-  {
-    axis: 'vertical',
-    edge: 'trailing',
-    position: 'verticalTrailing',
-    label: panels.value.constraintBottom,
-    active: verticalPins.value.trailing
-  },
-  {
-    axis: 'horizontal',
-    edge: 'center',
-    position: 'horizontalCenter',
-    label: panels.value.constraintHorizontalCenter,
-    active: horizontalPins.value.center
-  },
-  {
-    axis: 'vertical',
-    edge: 'center',
-    position: 'verticalCenter',
-    label: panels.value.constraintVerticalCenter,
-    active: verticalPins.value.center
-  }
-])
 
-function pinStyles(pin: PinItem) {
-  return constraintStyles({ active: pin.active, pinPosition: pin.position })
-}
-
-function activate(pin: PinItem, event: MouseEvent) {
-  if (pin.edge === 'center') actions.setCenter(pin.axis)
-  else actions.togglePin(pin.axis, pin.edge, event.shiftKey)
+/** Shift keeps the pin of the opposite edge, so both hold and the layer stretches. */
+function press(axis: ConstraintAxis, edge: Pin['edge'], { shiftKey }: MouseEvent) {
+  if (edge === 'center') actions.setCenter(axis)
+  else actions.togglePin(axis, edge, shiftKey)
 }
 </script>
 
 <template>
   <div
     role="group"
-    :aria-label="panels.constraints"
     data-slot="diagram"
-    :data-scale="horizontal === 'SCALE' || vertical === 'SCALE' || undefined"
-    :class="diagramStyles.diagram()"
+    :data-scale="scales || undefined"
+    :aria-label="panels.constraints"
+    :class="diagram.diagram"
   >
-    <Tip v-for="pin in pins" :key="pin.position" :label="pin.label">
+    <Tip v-for="{ active, at, axis, classes, edge, label } in pins" :key="at" :label="label">
       <button
         type="button"
         data-slot="pin"
-        :data-axis="pin.axis"
-        :data-edge="pin.edge"
-        :aria-label="pin.label"
-        :aria-pressed="pin.active"
-        :class="pinStyles(pin).pin()"
-        @click="activate(pin, $event)"
+        :data-axis="axis"
+        :data-edge="edge"
+        :aria-label="label"
+        :aria-pressed="active"
+        :class="classes.pin"
+        @click="press(axis, edge, $event)"
       >
-        <span :class="pinStyles(pin).pinMark()" />
+        <span :class="classes.pinMark" />
       </button>
     </Tip>
-    <span
-      v-if="horizontalPins.scale || verticalPins.scale"
-      data-slot="scale-badge"
-      :class="diagramStyles.scaleBadge()"
-    >
+    <span v-if="scales" data-slot="scale-badge" :class="diagram.scaleBadge">
       {{ panels.constraintScale }}
     </span>
   </div>

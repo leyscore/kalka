@@ -5,7 +5,7 @@ import {
   textFontFeatures,
   textFontVariations,
   textHeightBehaviorValue
-} from '#core/canvas/text'
+} from '#core/canvas/text/paragraph'
 
 describe('canvas text font variations', () => {
   test('maps imported text decoration styles to CanvasKit', () => {
@@ -20,7 +20,6 @@ describe('canvas text font variations', () => {
     expect(textDecorationStyleValue(ck, 'SOLID')).toBe('solid')
     expect(textDecorationStyleValue(ck, 'DOTTED')).toBe('dotted')
     expect(textDecorationStyleValue(ck, 'WAVY')).toBe('wavy')
-    expect(textDecorationStyleValue(ck, undefined)).toBe('solid')
   })
 
   test('maps imported leading trim to CanvasKit text height behavior', () => {

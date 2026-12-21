@@ -1,57 +1,41 @@
 import { computed } from 'vue'
 
-import type { ConstraintType, SceneNode } from '@kalka/scene-graph'
+import type { ConstraintType } from '@kalka/scene-graph'
 
 import {
   isConstraintEligible,
   toggleConstraintPin,
   type ConstraintAxis,
-  type ConstraintEdge,
-  type ConstraintValue
+  type ConstraintEdge
 } from '#vue/controls/constraints/model'
-import { MIXED, useNodeProps } from '#vue/controls/node-props/use'
+import { useNodeProps } from '#vue/controls/node-props/use'
 
-function mergedConstraint(
-  nodes: readonly SceneNode[],
-  key: 'horizontalConstraint' | 'verticalConstraint'
-): ConstraintValue {
-  if (nodes.length === 0) return MIXED
-  const first = nodes[0][key]
-  return nodes.some((node) => node[key] !== first) ? MIXED : first
-}
+const FIELD = {
+  horizontal: 'horizontalConstraint',
+  vertical: 'verticalConstraint'
+} as const satisfies Record<ConstraintAxis, string>
 
+/** The constraints the selected layers share along each axis, and the edits of them. */
 export function useConstraints() {
-  const { store, nodes, isMulti } = useNodeProps()
-  const active = computed(
-    () =>
-      nodes.value.length > 0 && nodes.value.every((node) => isConstraintEligible(store.graph, node))
-  )
-  const horizontal = computed(() => mergedConstraint(nodes.value, 'horizontalConstraint'))
-  const vertical = computed(() => mergedConstraint(nodes.value, 'verticalConstraint'))
+  const { store, nodes, isMulti, prop } = useNodeProps()
+  const shared = { horizontal: prop(FIELD.horizontal), vertical: prop(FIELD.vertical) }
+  const active = computed(() => {
+    const layers = nodes.value
+    return layers.length > 0 && layers.every((layer) => isConstraintEligible(store.graph, layer))
+  })
 
+  /** Sets one axis of every selected layer, as one undo step. */
   function setAxis(axis: ConstraintAxis, value: ConstraintType) {
     if (!active.value) return
-    const key = axis === 'horizontal' ? 'horizontalConstraint' : 'verticalConstraint'
-    const apply = () => {
-      for (const node of nodes.value) {
-        store.updateNodeWithUndo(node.id, { [key]: value }, `Change ${axis} constraint`)
-      }
-    }
-    if (nodes.value.length > 1) store.undo.runBatch(`Change ${axis} constraint`, apply)
-    else apply()
+    const label = `Change ${axis} constraint`
+    const layers = nodes.value
+    store.undo.runBatch(label, () => {
+      for (const { id } of layers) store.updateNodeWithUndo(id, { [FIELD[axis]]: value }, label)
+    })
   }
 
-  function togglePin(axis: ConstraintAxis, edge: ConstraintEdge, additive: boolean) {
-    const current = axis === 'horizontal' ? horizontal.value : vertical.value
-    setAxis(axis, toggleConstraintPin(current, edge, additive))
-  }
+  const togglePin = (axis: ConstraintAxis, edge: ConstraintEdge, additive: boolean) =>
+    setAxis(axis, toggleConstraintPin(shared[axis].value, edge, additive))
 
-  return {
-    active,
-    isMulti,
-    horizontal,
-    vertical,
-    setAxis,
-    togglePin
-  }
+  return { active, isMulti, ...shared, setAxis, togglePin }
 }

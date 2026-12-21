@@ -10,36 +10,43 @@ interface Args {
   isRecommended: boolean
 }
 
-const plan = planOnboarding(
-  { goals: ['design', 'vision'], access: ['openrouter'], spending: 'existing' },
-  { agentsAvailable: false }
-)
+const USE_RECOMMENDED = { name: 'Use recommended setup' }
 
+/** The last step of setup, for someone who has only an OpenRouter account. */
 const meta = {
   title: 'App/Settings/AI Setup/Roles',
   args: { isRecommended: true },
   render: (args) => ({
     components: { AISetupRoles },
-    setup: () => ({
-      args,
-      plan,
-      options: (role: AIModelRole) => roleOptions(role, plan, [])
-    }),
-    template:
-      '<div class="flex w-[34rem] max-w-full flex-col gap-3"><AISetupRoles v-bind="args" :plan="plan" :options="options" /></div>'
+    setup: () => {
+      const plan = planOnboarding(
+        { access: ['openrouter'], goals: ['design', 'vision'], spending: 'existing' },
+        { agentsAvailable: false }
+      )
+      return { args, plan, options: (role: AIModelRole) => roleOptions(role, plan, []) }
+    },
+    template: `
+      <div class="flex w-[34rem] max-w-full flex-col gap-3">
+        <AISetupRoles :plan="plan" :options="options" :is-recommended="args.isRecommended" />
+      </div>`
   })
 } satisfies Meta<Args>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** Fast tasks get a cheaper model than design does. */
 export const RecommendedOpenRouter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('combobox', { name: 'Fast tasks' })).not.toHaveTextContent(
-      'Same as Design'
-    )
-    await expect(canvas.queryByRole('button', { name: 'Use recommended setup' })).toBeNull()
+    const fast = canvas.getByRole('combobox', { name: 'Fast tasks' })
+    await expect(fast).not.toHaveTextContent('Same as Design')
+    await expect(canvas.queryByRole('button', USE_RECOMMENDED)).toBeNull()
   }
 }
-export const ChangedFromRecommended: Story = { args: { isRecommended: false } }
+export const ChangedFromRecommended: Story = {
+  args: { isRecommended: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('button', USE_RECOMMENDED)).toBeVisible()
+  }
+}

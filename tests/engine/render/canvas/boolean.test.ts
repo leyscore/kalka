@@ -1,36 +1,24 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
 import { createDefaultNode } from '@kalka/scene-graph'
 
 import { initCanvasKit } from '#cli/headless'
 import { booleanOperationOutline, makeBooleanOperationPath } from '#core/canvas/boolean'
-import type { SkiaRenderer } from '#core/canvas/renderer'
-import { makeNodeShapePath, makePolygonPath, makeRRect } from '#core/canvas/shapes'
+import { SkiaRenderer } from '#core/canvas/renderer'
 import { BLACK } from '#core/constants'
 
 import { asPageNode, createAPI } from '#tests/engine/figma/api/helpers'
+import { expectDefined } from '#tests/helpers/assert'
 
-import { asRenderer } from './helpers'
+let renderer: SkiaRenderer | undefined
 
 async function createRenderer(): Promise<SkiaRenderer> {
   const ck = await initCanvasKit()
-  const renderer = {
-    ck,
-    makeNodeShapePath(node, rect, hasRadius) {
-      return makeNodeShapePath(asRenderer(this), node, rect, hasRadius)
-    },
-    makePolygonPath(node) {
-      return makePolygonPath(asRenderer(this), node)
-    },
-    makeRRect(node) {
-      return makeRRect(asRenderer(this), node)
-    },
-    getVectorPaths() {
-      return null
-    }
-  } satisfies Partial<SkiaRenderer>
-  return asRenderer(renderer)
+  renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(1, 1), 'surface'))
+  return renderer
 }
+
+afterEach(() => renderer?.destroy())
 
 describe('boolean operation paths', () => {
   test('union combines child shapes into one outline', async () => {
@@ -203,7 +191,7 @@ describe('boolean operation paths', () => {
     const importedPathBuilder = new r.ck.PathBuilder()
     importedPathBuilder.addRect(r.ck.LTRBRect(5, 6, 25, 36))
     const importedPath = importedPathBuilder.detachAndDelete()
-    r.getFillGeometry = () => [importedPath]
+    r.paths.fillGeometry = () => [importedPath]
     const node = createDefaultNode(() => 'boolean', 'BOOLEAN_OPERATION', {
       childIds: [],
       booleanOperation: 'UNION'

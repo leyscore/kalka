@@ -1,25 +1,24 @@
 import { ref } from 'vue'
 
-/** Status retries only inspect access; resetting the denial latch is a separate action. */
-export function createCredentialAccessCheck(query: () => Promise<boolean>) {
+import { useLatest } from '@/app/settings/latest'
+
+/**
+ * Asks whether the system keeps Kalka out of the keychain. Asking changes nothing; letting Kalka
+ * try again after a refusal is a separate step.
+ */
+export function createCredentialAccessCheck(isPaused: () => Promise<boolean>) {
+  const latest = useLatest()
   const paused = ref(false)
   const checkFailed = ref(false)
-  let revision = 0
-  async function check() {
-    const current = ++revision
-    try {
-      const value = await query()
-      if (current !== revision) return
-      paused.value = value
-      checkFailed.value = false
-    } catch {
-      if (current !== revision) return
-      paused.value = false
-      checkFailed.value = true
-    }
+
+  async function check(): Promise<void> {
+    const isWanted = latest.begin()
+    const [answer] = await Promise.allSettled([isPaused()])
+    if (!isWanted()) return
+    checkFailed.value = answer.status === 'rejected'
+    // No answer is not a refusal.
+    paused.value = answer.status === 'fulfilled' && answer.value
   }
-  function invalidate() {
-    revision++
-  }
-  return { paused, checkFailed, check, invalidate }
+
+  return { paused, checkFailed, check, invalidate: () => latest.supersede() }
 }
