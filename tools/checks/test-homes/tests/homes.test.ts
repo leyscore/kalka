@@ -6,7 +6,7 @@ import { formatList, homeErrors, homeOf, parseList, sharedTests } from '../src/h
 
 test.each([
   ['tests/engine/scene-graph/node.test.ts', 'packages/scene-graph/tests'],
-  ['tests/engine/editor/undo/redo.test.ts', 'packages/core/tests'],
+  ['tests/engine/color/profile/icc.test.ts', 'packages/core/tests'],
   ['tests/engine/app/tabs.test.ts', 'tests/app'],
   ['tests/engine/nowhere/x.test.ts', undefined]
 ])('the home of %s is %p', (file, home) => {

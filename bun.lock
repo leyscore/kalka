@@ -629,6 +629,14 @@
     },
     "tools/dev/navigation-benchmark": {
       "name": "@kalka/navigation-benchmark-tools",
+      "dependencies": {
+        "es-toolkit": "^1.52.0",
+        "valibot": "^1.5.0",
+      },
+      "devDependencies": {
+        "@playwright/test": "^1.63.0",
+        "@types/bun": "^1.3.14",
+      },
     },
     "tools/dev/preview-diff": {
       "name": "@kalka/preview-diff-tools",
@@ -648,7 +656,6 @@
       "name": "@kalka/unit-tests-tools",
       "dependencies": {
         "@kalka/package-artifacts-tools": "workspace:*",
-        "es-toolkit": "^1.52.0",
       },
     },
     "tools/generate/authoring-reference": {
