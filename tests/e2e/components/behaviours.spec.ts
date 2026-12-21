@@ -144,6 +144,31 @@ test('a switch inside a frame, named after its variant, toggles both ways in pre
   await editor.page.keyboard.press('Escape')
 })
 
+test('a paragraph beside a control previews where the design has it', async () => {
+  const ids = await createSwitch({ nested: true })
+  await editor.page.evaluate((rowId) => {
+    window.kalka?.getStore?.().graph.createNode('TEXT', rowId, {
+      name: 'Label',
+      text: 'Wi-Fi',
+      fontSize: 24,
+      x: 80,
+      y: 12,
+      width: 100,
+      height: 32,
+      htmlTag: 'p'
+    })
+  }, ids.islandId)
+  await editor.canvas.waitForRender()
+  await addSwitchBehaviour()
+
+  await startPreview()
+  // The label and the switch have the same top.
+  const label = await island(ids.islandId).locator('[data-layer="Label"]').boundingBox()
+  const control = await island(ids.islandId).getByRole('switch').boundingBox()
+  expect(label?.y).toBeCloseTo(control?.y ?? Number.NaN, 0)
+  await editor.page.keyboard.press('Escape')
+})
+
 test('preview islands move with the frames the canvas draws, not ahead of them', async () => {
   const ids = await createSwitch({ nested: true })
   await editor.canvas.waitForRender()
