@@ -5,23 +5,17 @@ import type {
   ConstraintsControlRootSlots
 } from '#vue/primitives/ConstraintsControl/types'
 
-const constraints = useConstraints()
 defineSlots<ConstraintsControlRootSlots>()
 
+const { active, isMulti, horizontal, vertical, setAxis, togglePin } = useConstraints()
 const actions: ConstraintsControlActions = {
-  setHorizontal: (value) => constraints.setAxis('horizontal', value),
-  setVertical: (value) => constraints.setAxis('vertical', value),
-  setCenter: (axis) => constraints.setAxis(axis, 'CENTER'),
-  togglePin: constraints.togglePin
+  setHorizontal: (constraint) => setAxis('horizontal', constraint),
+  setVertical: (constraint) => setAxis('vertical', constraint),
+  setCenter: (axis) => setAxis(axis, 'CENTER'),
+  togglePin
 }
 </script>
 
 <template>
-  <slot
-    :active="constraints.active.value"
-    :is-multi="constraints.isMulti.value"
-    :horizontal="constraints.horizontal.value"
-    :vertical="constraints.vertical.value"
-    :actions="actions"
-  />
+  <slot v-bind="{ active, isMulti, horizontal, vertical, actions }" />
 </template>

@@ -1,21 +1,14 @@
-import { inject, provide } from 'vue'
-import type { InjectionKey, ShallowUnwrapRef } from 'vue'
+import type { ShallowUnwrapRef } from 'vue'
 
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { useLayout } from '#vue/controls/layout/use'
+import { createContext } from '#vue/internal/create-context'
 
-type RawLayoutControlsContext = ShallowUnwrapRef<ReturnType<typeof useLayout>>
-export type LayoutControlsContext = Omit<RawLayoutControlsContext, 'node'> & { node: SceneNode }
-
-const LAYOUT_CONTROLS_KEY: InjectionKey<LayoutControlsContext> = Symbol('LayoutControlsContext')
-
-export function provideLayoutControls(ctx: LayoutControlsContext) {
-  provide(LAYOUT_CONTROLS_KEY, ctx)
+/** The layout controls as the fields below the root read them, once a layer is selected. */
+export type LayoutControlsContext = Omit<ShallowUnwrapRef<ReturnType<typeof useLayout>>, 'node'> & {
+  node: SceneNode
 }
 
-export function useLayoutControlsContext(): LayoutControlsContext {
-  const ctx = inject(LAYOUT_CONTROLS_KEY)
-  if (!ctx) throw new Error('Layout controls must be used within LayoutControlsRoot')
-  return ctx
-}
+export const [useLayoutControlsContext, provideLayoutControls] =
+  createContext<LayoutControlsContext>('LayoutControls')

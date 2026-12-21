@@ -1,10 +1,12 @@
-/** Page names made only of dashes, asterisks, and spaces mark section dividers, as in Figma. */
+import type { SceneNode } from '@kalka/scene-graph'
+
+/** Names that draw a line in the page list, as in Figma: only dashes, asterisks and spaces. */
 export const PAGE_DIVIDER_PATTERN = /^[-–—*\s]+$/
 
-/** An empty page whose name matches `pattern` separates groups of pages instead of holding content. */
+/** Whether a page only separates others in the list: it is named as a line and holds nothing. */
 export function isPageDivider(
-  page: { name: string; childIds: string[] },
-  pattern: RegExp = PAGE_DIVIDER_PATTERN
+  { name, childIds }: Pick<SceneNode, 'name' | 'childIds'>,
+  pattern = PAGE_DIVIDER_PATTERN
 ): boolean {
-  return page.childIds.length === 0 && pattern.test(page.name)
+  return childIds.length === 0 && pattern.test(name)
 }

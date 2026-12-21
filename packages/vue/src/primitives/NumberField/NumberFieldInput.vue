@@ -1,42 +1,45 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { computed, watchEffect } from 'vue'
+import { computed, type ComponentPublicInstance } from 'vue'
 
 import { useNumberField } from '#vue/primitives/NumberField/context'
 
-const ctx = useNumberField()
-const inputEl = templateRef<HTMLInputElement>('inputEl')
+defineOptions({ inheritAttrs: false })
 
-const ariaAttrs = computed(() => ({
-  role: 'spinbutton' as const,
-  'aria-valuenow': ctx.isMixed.value ? undefined : ctx.numericValue.value,
-  'aria-valuemin': Number.isFinite(ctx.min.value) ? ctx.min.value : undefined,
-  'aria-valuemax': Number.isFinite(ctx.max.value) ? ctx.max.value : undefined,
-  'aria-disabled': ctx.disabled.value ? ('true' as const) : undefined,
-  'aria-label': ctx.ariaLabel.value
-}))
+const field = useNumberField()
+const { actions, disabled, draftValue, editing, stateAttrs } = field
 
-watchEffect(() => {
-  ctx.inputRef.value = inputEl.value
+const spinbuttonAttrs = computed(() => {
+  const { ariaLabel, isMixed, max, min, numericValue } = field
+  return {
+    role: 'spinbutton' as const,
+    'aria-label': ariaLabel.value,
+    'aria-valuenow': isMixed.value ? undefined : numericValue.value,
+    'aria-valuemin': Number.isFinite(min.value) ? min.value : undefined,
+    'aria-valuemax': Number.isFinite(max.value) ? max.value : undefined,
+    'aria-disabled': disabled.value ? ('true' as const) : undefined
+  }
 })
 
-defineOptions({ inheritAttrs: false })
+/** The root focuses the text field when it opens. */
+function hold(element: Element | ComponentPublicInstance | null) {
+  field.inputRef.value = element instanceof HTMLInputElement ? element : null
+}
 </script>
 
 <template>
   <input
-    v-if="ctx.editing.value"
-    ref="inputEl"
-    v-bind="{ ...$attrs, ...ctx.stateAttrs.value, ...ariaAttrs }"
-    data-slot="input"
+    v-if="editing"
+    :ref="hold"
+    v-bind="{ ...$attrs, ...stateAttrs, ...spinbuttonAttrs }"
     type="text"
     inputmode="decimal"
     autocomplete="off"
+    data-slot="input"
     :spellcheck="false"
-    :disabled="ctx.disabled.value"
-    :value="ctx.draftValue.value"
-    @blur="ctx.actions.commitEdit"
-    @keydown.stop="ctx.actions.keydown"
-    @input="ctx.actions.input"
+    :value="draftValue"
+    :disabled
+    @input="actions.input"
+    @keydown.stop="actions.keydown"
+    @blur="actions.commitEdit"
   />
 </template>

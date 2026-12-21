@@ -1,26 +1,24 @@
-import { defineComponent, h } from 'vue'
+import { capitalize, defineComponent, h, type SetupContext } from 'vue'
 
 import { useNumberField } from '#vue/primitives/NumberField/context'
 
 export type NumberFieldPartName = 'leading' | 'unit' | 'trailing' | 'menu'
 
-function createNumberFieldPart(part: NumberFieldPartName) {
-  return defineComponent({
-    name: `NumberField${part[0]?.toUpperCase() ?? ''}${part.slice(1)}`,
+/** A `<span>` beside the value that carries the field's state, for its theme to style. */
+const numberFieldPart = (part: NumberFieldPartName) =>
+  defineComponent({
+    name: `NumberField${capitalize(part)}`,
     inheritAttrs: false,
-    setup(_props, { attrs, slots }) {
-      const ctx = useNumberField()
-      return () =>
-        h(
-          'span',
-          { ...attrs, ...ctx.stateAttrs.value, 'data-slot': part },
-          slots.default?.(ctx.slotProps.value)
-        )
+    setup(_, { attrs, slots }: SetupContext) {
+      const { stateAttrs, slotProps } = useNumberField()
+      return () => {
+        const own = { ...attrs, ...stateAttrs.value, 'data-slot': part }
+        return h('span', own, slots.default?.(slotProps.value))
+      }
     }
   })
-}
 
-export const NumberFieldLeading = createNumberFieldPart('leading')
-export const NumberFieldUnit = createNumberFieldPart('unit')
-export const NumberFieldTrailing = createNumberFieldPart('trailing')
-export const NumberFieldMenu = createNumberFieldPart('menu')
+export const NumberFieldLeading = numberFieldPart('leading')
+export const NumberFieldUnit = numberFieldPart('unit')
+export const NumberFieldTrailing = numberFieldPart('trailing')
+export const NumberFieldMenu = numberFieldPart('menu')
