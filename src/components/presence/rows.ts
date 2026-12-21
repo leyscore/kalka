@@ -2,7 +2,7 @@ import type { Color } from '@kalka/scene-graph/primitives'
 
 import { roomPicture } from '@/app/collab/avatar'
 import type { RemotePeer } from '@/app/collab/types'
-import { agentPage } from '@/app/presence/registry'
+import { agentPage } from '@/app/presence/room'
 import type { AgentPresence, AgentStatus, FollowTarget } from '@/app/presence/types'
 
 export interface PresenceAgentRow {

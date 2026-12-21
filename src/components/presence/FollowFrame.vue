@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { colorToCSS, readableForeground } from '@kalka/scene-graph/color'
 import { useI18n } from '@kalka/vue'
 
-import type { FollowedLabel } from '@/app/presence/registry'
+import type { FollowedLabel } from '@/app/presence/following'
 import { isEditing } from '@/app/shell/keyboard/focus'
 import { followFrame } from '@/theme/collaboration/follow-frame'
 

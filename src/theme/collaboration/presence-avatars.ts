@@ -7,7 +7,7 @@ import { floatingSurface } from '@/theme/overlay'
 export const presenceAvatars = tv({
   slots: {
     trigger:
-      'relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-panel-focus',
+      'relative flex shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-panel-focus',
     chevron: 'size-2',
     /** On your avatar while you are in a room. */
     live: 'absolute -top-0.5 -right-0.5 size-2 rounded-full border border-panel bg-[var(--color-success-bg)]',

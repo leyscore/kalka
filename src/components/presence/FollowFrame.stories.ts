@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 
-import type { FollowedLabel } from '@/app/presence/registry'
+import type { FollowedLabel } from '@/app/presence/following'
 
 import FollowFrame from './FollowFrame.vue'
 

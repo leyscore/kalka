@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RemotePeer } from '@/app/collab/types'
@@ -5,94 +6,103 @@ import { PEER_COLORS } from '@/constants'
 
 import { AGENT_KINDS, AGENT_STATUSES } from './types'
 
-/** Bounds on what a peer can publish, so a broken or hostile peer cannot flood rendering. */
+/**
+ * What a collaborator's browser may publish. The limits hold for a broken or hostile peer too, so
+ * none can flood the canvas; the exported ones also bound what this app publishes itself.
+ */
 export const MAX_AGENTS_PER_PEER = 16
-const MAX_SELECTION = 256
-/** Outlines an agent draws around JSX it is still streaming. */
-export const MAX_OUTLINE = 32
-/** Layers one agent marks as working on at once. */
-export const MAX_WORKING = 64
 export const MAX_NAME_LENGTH = 40
-const MAX_ID = 64
-
-const finite = v.pipe(v.number(), v.finite())
-const unit = v.pipe(finite, v.minValue(0), v.maxValue(1))
-const id = v.pipe(v.string(), v.maxLength(MAX_ID))
-const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_NAME_LENGTH))
-/** Optional fields fall back to absent instead of discarding the whole peer. */
-const lenient = <T extends v.GenericSchema>(schema: T) => v.fallback(v.optional(schema), undefined)
-
-const color = v.object({ r: unit, g: unit, b: unit, a: v.fallback(unit, 1) })
-const point = v.object({ x: finite, y: finite, pageId: id })
-const personPoint = v.object({
-  ...point.entries,
-  zoom: lenient(v.pipe(finite, v.minValue(0.02), v.maxValue(256)))
-})
-/** How long an agent's `set_status` line may be. */
 export const MAX_AGENT_NOTE_LENGTH = 80
-/** Sections one agent announces at once, as `plan_sections` allows. */
+/** Outlines around what one agent streams before it becomes layers. */
+export const MAX_OUTLINE = 32
+/** Layers one agent holds as being built. */
+export const MAX_WORKING = 64
+/** Sections in one agent's plan, which `plan_sections` limits alike. */
 export const MAX_PLAN_SECTIONS = 16
 const MAX_SECTION_HEIGHT = 8000
-const plan = v.pipe(
-  v.array(
-    v.object({
-      name,
-      height: v.pipe(finite, v.minValue(1), v.maxValue(MAX_SECTION_HEIGHT))
-    })
-  ),
-  v.maxLength(MAX_PLAN_SECTIONS)
-)
-const selection = v.pipe(v.array(id), v.maxLength(MAX_SELECTION))
-const extent = v.pipe(finite, v.minValue(0))
-const outline = v.pipe(
-  v.array(v.object({ x: finite, y: finite, width: extent, height: extent })),
-  v.maxLength(MAX_OUTLINE)
-)
+const MAX_SELECTED_LAYERS = 256
+const MAX_ID_LENGTH = 64
+const ZOOM_RANGE = [0.02, 256] as const
 
-const agent = v.object({
+const number = v.pipe(v.number(), v.finite())
+const between = (min: number, max: number) => v.pipe(number, v.minValue(min), v.maxValue(max))
+const text = (maxLength: number) => v.pipe(v.string(), v.maxLength(maxLength))
+const id = text(MAX_ID_LENGTH)
+const ids = (maxLength: number) => v.pipe(v.array(id), v.maxLength(maxLength))
+const displayName = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(MAX_NAME_LENGTH)
+)
+const size = v.pipe(number, v.minValue(0))
+const channel = between(0, 1)
+
+/** A field that reads as absent when it is malformed, so one bad value does not cost the peer. */
+function optional<Schema extends v.GenericSchema>(schema: Schema) {
+  return v.fallback(v.optional(schema), undefined)
+}
+
+const color = v.object({
+  r: channel,
+  g: channel,
+  b: channel,
+  a: v.fallback(channel, 1)
+})
+const pagePoint = { x: number, y: number, pageId: id }
+const section = v.object({ name: displayName, height: between(1, MAX_SECTION_HEIGHT) })
+const outlinedBox = v.object({ x: number, y: number, width: size, height: size })
+
+const agentSchema = v.object({
   id,
-  name,
+  name: displayName,
   kind: v.picklist(AGENT_KINDS),
-  model: lenient(v.pipe(v.string(), v.maxLength(MAX_NAME_LENGTH))),
-  color: lenient(color),
   status: v.picklist(AGENT_STATUSES),
-  note: lenient(v.pipe(v.string(), v.maxLength(MAX_AGENT_NOTE_LENGTH))),
-  plan: lenient(plan),
-  pageId: lenient(id),
-  cursor: lenient(point),
-  selection: lenient(selection),
-  outline: lenient(outline),
-  working: lenient(v.pipe(v.array(id), v.maxLength(MAX_WORKING)))
+  model: optional(text(MAX_NAME_LENGTH)),
+  color: optional(color),
+  note: optional(text(MAX_AGENT_NOTE_LENGTH)),
+  plan: optional(v.pipe(v.array(section), v.maxLength(MAX_PLAN_SECTIONS))),
+  pageId: optional(id),
+  cursor: optional(v.object(pagePoint)),
+  selection: optional(ids(MAX_SELECTED_LAYERS)),
+  outline: optional(v.pipe(v.array(outlinedBox), v.maxLength(MAX_OUTLINE))),
+  working: optional(ids(MAX_WORKING))
 })
 
-const peerState = v.object({
-  user: v.object({ name: lenient(name), color: lenient(color), avatar: lenient(id) }),
-  cursor: lenient(personPoint),
-  selection: lenient(selection),
-  treeFormat: lenient(v.pipe(v.number(), v.integer(), v.minValue(1))),
-  hasFile: lenient(v.boolean()),
-  agents: v.fallback(
-    v.optional(
-      v.pipe(v.array(v.fallback(v.nullable(agent), null)), v.maxLength(MAX_AGENTS_PER_PEER))
-    ),
-    []
-  )
+/** A malformed agent is left out; a list longer than allowed is dropped whole. */
+const agentsSchema = v.fallback(
+  v.pipe(
+    v.array(v.fallback(v.nullable(agentSchema), null)),
+    v.maxLength(MAX_AGENTS_PER_PEER),
+    v.transform(compact)
+  ),
+  []
+)
+
+const peerSchema = v.object({
+  user: v.object({
+    name: optional(displayName),
+    color: optional(color),
+    avatar: optional(id)
+  }),
+  cursor: optional(v.object({ ...pagePoint, zoom: optional(between(...ZOOM_RANGE)) })),
+  selection: optional(ids(MAX_SELECTED_LAYERS)),
+  agents: v.optional(agentsSchema, []),
+  treeFormat: optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  hasFile: optional(v.boolean())
 })
 
-/** Validate a peer's awareness state; awareness comes from other people's browsers. */
+/** The collaborator behind an awareness state, or null when it does not say who they are. */
 export function parsePeer(clientId: number, state: unknown): RemotePeer | null {
-  const result = v.safeParse(peerState, state)
-  if (!result.success) return null
-  const { user, cursor, selection: selected, agents, treeFormat, hasFile } = result.output
+  const parsed = v.safeParse(peerSchema, state)
+  if (!parsed.success) return null
+  const { user, hasFile = false, ...shared } = parsed.output
   return {
+    ...shared,
     clientId,
+    hasFile,
     name: user.name ?? 'Anonymous',
     color: user.color ?? PEER_COLORS[clientId % PEER_COLORS.length],
-    avatarSeed: user.avatar,
-    cursor,
-    selection: selected,
-    agents: (agents ?? []).flatMap((entry) => (entry ? [entry] : [])),
-    treeFormat,
-    hasFile: hasFile === true
+    avatarSeed: user.avatar
   }
 }
