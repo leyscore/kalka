@@ -1,4 +1,4 @@
-import type { ShortcutDefinition } from '@/app/shell/keyboard/registry'
+import type { ShortcutDefinition } from '@/app/shell/keyboard/definition'
 import { createTextMenuActions, type TextMenuActionId } from '@/app/shell/menu/text-actions'
 
 /**

@@ -3,7 +3,7 @@ import { uniqBy } from 'es-toolkit'
 import { TOOL_SHORTCUTS } from '@kalka/core/editor'
 import { formatShortcut, type ShortcutPlatform, type Tool } from '@kalka/vue'
 
-import type { ShortcutDefinition } from '@/app/shell/keyboard/registry'
+import type { ShortcutDefinition } from '@/app/shell/keyboard/definition'
 import { menuItems, type AppMenuActionItem } from '@/app/shell/menu/item'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import { menuItemShortcut } from '@/app/shell/menu/shortcut'
