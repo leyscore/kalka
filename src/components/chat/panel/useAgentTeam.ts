@@ -1,0 +1,144 @@
+import type { Chat } from '@ai-sdk/vue'
+import type { UIMessage } from 'ai'
+import { computed, shallowRef, type Ref } from 'vue'
+
+import { useAIMessages } from '@kalka/vue'
+
+import { sendShowing } from '@/app/ai/chat/presentation'
+import type { ChatSubmission } from '@/app/ai/chat/submission/types'
+import {
+  findTeamAgent,
+  idleTeamAgent,
+  isChatWorking,
+  joinTeam,
+  leadingMention,
+  leaveTeam,
+  MAX_AGENTS,
+  MAX_TEAM,
+  namesLeadAgent,
+  teamOf,
+  workingTeamAgents
+} from '@/app/ai/chat/team'
+import { runAgentName } from '@/app/ai/tools/run'
+import { getActiveEditorStore } from '@/app/editor/active-store'
+import { flyToNextCreation } from '@/app/presence/fly-to-work'
+import { toast } from '@/app/shell/ui'
+import { activeTab } from '@/app/tabs'
+import { releaseImages } from '@/components/chat/input/useImageDrafts'
+
+/** One agent in the chat's tab strip: the main chat, or one the person named with @Name. */
+export interface AgentTab {
+  /** Null for the main chat. */
+  name: string | null
+  label: string
+  working: boolean
+}
+
+/** Where a message ended up: with a named agent, nowhere, or left for the main chat. */
+export type MessageRoute = 'agent' | 'refused' | 'main'
+
+/** The document of the open tab; Home has none. */
+export function openDocumentStore() {
+  const tab = activeTab.value
+  return tab && tab.kind !== 'home' ? tab.store : null
+}
+
+/**
+ * The agents named with @Name, each in a conversation of its own beside the main chat, and which
+ * of them is on screen: none means the main chat.
+ */
+export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
+  const t = useAIMessages()
+  const shown = shallowRef<string | null>(null)
+  const mainWorking = () => isChatWorking(chat.value?.status ?? '')
+
+  const team = computed(() => {
+    const store = openDocumentStore()
+    return store ? teamOf(store).value : []
+  })
+  const current = computed(() => team.value.find(({ name }) => name === shown.value))
+
+  /** The strip of tabs, which a document without named agents does without. */
+  const tabs = computed<AgentTab[]>(() => {
+    const store = openDocumentStore()
+    if (!store || !team.value.length) return []
+    const named = team.value.map(({ chat: own, name }) => ({
+      name,
+      label: name,
+      working: isChatWorking(own.status)
+    }))
+    const main = { name: null, label: runAgentName(store) ?? t.value.mainAgent }
+    return [{ ...main, working: mainWorking() }, ...named]
+  })
+
+  /**
+   * Who takes a task meant for `name`. Agents are few: with no place left, one that has finished
+   * takes over, and with everybody at work, nobody does.
+   */
+  function assign(name: string): string | null {
+    const store = getActiveEditorStore()
+    if (findTeamAgent(store, name)) return name
+    const hasPlace = team.value.length < MAX_TEAM
+    const free = hasPlace ? undefined : idleTeamAgent(store)
+    if (free) {
+      toast.info(t.value.agentTakesOver({ agent: free.name }))
+      return free.name
+    }
+    const atWork = workingTeamAgents(store) + Number(mainWorking())
+    if (hasPlace && atWork < MAX_AGENTS) return name
+    toast.info(t.value.agentsBusy({ max: MAX_AGENTS }))
+    return null
+  }
+
+  async function sendTo(name: string, message: ChatSubmission): Promise<MessageRoute> {
+    const assignee = assign(name)
+    if (!assignee) return 'refused'
+    const store = getActiveEditorStore()
+    const joined = await joinTeam(store, assignee, {
+      onError: () => toast.error(t.value.chatRequestFailed)
+    })
+    if ('error' in joined) {
+      const full = joined.error === 'full'
+      toast.error(
+        full ? t.value.agentsFull({ max: MAX_AGENTS, name }) : t.value.agentsNeedDirectModel
+      )
+      return 'refused'
+    }
+    shown.value = joined.agent.name
+    flyToNextCreation(store)
+    const reply = sendShowing(joined.agent.chat, message.modelText, message.displayText)
+    releaseImages(message.images)
+    await reply.catch(() => undefined)
+    return 'agent'
+  }
+
+  /**
+   * A message that starts with @Name goes to that agent, who joins the first time; one that names
+   * nobody goes to the agent on screen. The rest is for the main chat, which comes on screen.
+   */
+  async function route(message: ChatSubmission): Promise<MessageRoute> {
+    const store = getActiveEditorStore()
+    const mention = leadingMention(message.displayText)
+    if (!mention && current.value) return sendTo(current.value.name, message)
+    if (mention && !namesLeadAgent(mention, runAgentName(store))) {
+      return sendTo(findTeamAgent(store, mention)?.name ?? mention, message)
+    }
+    shown.value = null
+    return 'main'
+  }
+
+  return {
+    team,
+    tabs,
+    current,
+    mainWorking,
+    route,
+    show(name: string | null) {
+      shown.value = name
+    },
+    async close(name: string) {
+      if (shown.value === name) shown.value = null
+      await leaveTeam(getActiveEditorStore(), name)
+    }
+  }
+}

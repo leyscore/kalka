@@ -20,9 +20,7 @@ const collab = useCollabPanelContext()
 const messages = useCollaborationMessages()
 const common = useCommonMessages()
 const store = useActiveEditorStoreRef()
-const documentId = computed(() =>
-  collab.inServerRoom && collab.state.roomId ? collab.state.roomId : null
-)
+const documentId = computed(() => collab.documentId)
 const open = computed(() => collab.popoverOpen)
 const link = useClientLink(documentId, store, open)
 

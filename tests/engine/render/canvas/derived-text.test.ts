@@ -1,15 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import type { Path } from 'canvaskit-wasm'
+
+import { createDefaultNode, SceneGraph } from '@kalka/scene-graph'
 
 import { initCanvasKit } from '#cli/headless'
 import { SkiaRenderer } from '#core/canvas/renderer'
-import {
-  derivedUnderlineRect,
-  hasRotatedDerivedGlyphs,
-  shouldUseHardDerivedGlyphCoverage,
-  snapDerivedGlyphBaseline
-} from '#core/canvas/text/derived'
+import { drawsHardEdges, followsPath } from '#core/canvas/text/saved-glyphs'
 import { renderNodesToImage } from '#core/io/formats/raster/render'
 
 import { expectDefined } from '#tests/helpers/assert'
@@ -108,51 +105,33 @@ describe('derived text rendering', () => {
     }
   })
 
-  test('glyph silhouettes are disposed by cache clearing and renderer destruction', () => {
-    const renderer = new SkiaRenderer(
-      ck,
-      expectDefined(ck.MakeSurface(8, 8), 'glyph cache surface')
-    )
-    const first = new ck.Path()
-    const second = new ck.Path()
-    let disposedByRenderer = false
+  test('thickened glyphs are kept until they are cleared', () => {
+    const renderer = new SkiaRenderer(ck, expectDefined(ck.MakeSurface(8, 8), 'surface'))
+    const glyph = { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 10 }
+    const seen: Path[] = []
+    const lend = (weight: number) =>
+      renderer.thickGlyphs.with(glyph, weight, (path) => seen.push(path))
     try {
-      renderer.glyphSilhouetteCache.set('first', first)
-      expect(renderer.glyphSilhouetteCache.peek('first')).toBe(first)
-      renderer.glyphSilhouetteCache.clear()
-      expect(first.isDeleted()).toBe(true)
-      renderer.glyphSilhouetteCache.set('second', second)
+      lend(1)
+      lend(1)
+      lend(2)
+      expect(seen[1]).toBe(seen[0])
+      expect(seen[2]).not.toBe(seen[0])
+      expect([...seen[0].getBounds()].map((side) => Number(side.toFixed(2)))).toEqual([
+        -0.1, -0.1, 1.1, 1.1
+      ])
     } finally {
-      try {
-        renderer.destroy()
-        disposedByRenderer = second.isDeleted()
-      } finally {
-        if (!first.isDeleted()) first.delete()
-        if (!second.isDeleted()) second.delete()
-      }
+      renderer.destroy()
     }
-    expect(disposedByRenderer).toBe(true)
+    expect(seen.every((path) => path.isDeleted())).toBe(true)
   })
 
-  test('snaps Figma glyph baselines to device pixels', () => {
-    expect(snapDerivedGlyphBaseline(47.45454406738281)).toBe(47)
-    expect(snapDerivedGlyphBaseline(15.090909004211426)).toBe(15)
-    expect(snapDerivedGlyphBaseline(17.81818199157715)).toBe(18)
-  })
-
-  test('uses hard source coverage only for regular 20px derived glyphs', () => {
-    expect(shouldUseHardDerivedGlyphCoverage({ fontSize: 20, fontWeight: 400 })).toBeTrue()
-    expect(shouldUseHardDerivedGlyphCoverage({ fontSize: 20, fontWeight: 600 })).toBeFalse()
-    expect(shouldUseHardDerivedGlyphCoverage({ fontSize: 14, fontWeight: 500 })).toBeFalse()
-  })
-
-  test('places derived underlines at Figma-like subpixel coverage bounds', () => {
-    expect(derivedUnderlineRect({ width: 70 }, 17)).toEqual({
-      x1: 0,
-      y1: 19.75,
-      x2: 69.25,
-      y2: 20.75
-    })
+  test('only regular text at 20px is drawn without smoothing, as in Figma', () => {
+    const node = (fontSize: number, fontWeight: number) =>
+      createDefaultNode(() => 'text', 'TEXT', { fontSize, fontWeight })
+    expect(drawsHardEdges(node(20, 400))).toBe(true)
+    expect(drawsHardEdges(node(20, 600))).toBe(false)
+    expect(drawsHardEdges(node(14, 500))).toBe(false)
   })
 
   test('draws Figma-derived glyphs even when the font is unavailable', async () => {
@@ -505,21 +484,10 @@ describe('rotated derived glyphs (text-on-path)', () => {
     }
   })
 
-  test('hasRotatedDerivedGlyphs detects non-zero rotation', () => {
-    expect(
-      hasRotatedDerivedGlyphs({
-        derivedTextGlyphs: [
-          { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 12, rotation: 0 }
-        ]
-      })
-    ).toBe(false)
-    expect(
-      hasRotatedDerivedGlyphs({
-        derivedTextGlyphs: [
-          { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 12, rotation: -1.5 }
-        ]
-      })
-    ).toBe(true)
+  test('text follows a path once a glyph is turned', () => {
+    const glyph = { commandsBlob: squareCommandsBlob(), x: 0, y: 0, fontSize: 12 }
+    expect(followsPath({ derivedTextGlyphs: [{ ...glyph, rotation: 0 }] })).toBe(false)
+    expect(followsPath({ derivedTextGlyphs: [{ ...glyph, rotation: -1.5 }] })).toBe(true)
   })
 
   test('draws rotated derived glyphs without throwing', async () => {

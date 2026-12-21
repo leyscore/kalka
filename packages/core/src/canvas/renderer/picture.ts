@@ -1,39 +1,75 @@
-import type { Canvas, SkPicture } from 'canvaskit-wasm'
+import type { Canvas, CanvasKit, SkPicture } from 'canvaskit-wasm'
 
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
 
-/** Run `draw` with the renderer's culling viewport set to world-space `bounds`. */
-export function withWorldViewport<T>(r: SkiaRenderer, bounds: VisualBounds, draw: () => T): T {
-  const previous = r.worldViewport
-  r.worldViewport = {
-    x: bounds.minX,
-    y: bounds.minY,
-    w: bounds.maxX - bounds.minX,
-    h: bounds.maxY - bounds.minY
-  }
-  try {
-    return draw()
-  } finally {
-    r.worldViewport = previous
-  }
-}
-
-/** Record `draw` into a picture of world-space `bounds`. The caller owns the picture. */
-export function recordWorldPicture(
-  r: SkiaRenderer,
-  bounds: VisualBounds,
+/** Records what `draw` draws inside `bounds`. The picture is the caller's to delete. */
+export function recordPicture(
+  ck: CanvasKit,
+  bounds: Float32Array,
   draw: (canvas: Canvas) => void
 ): SkPicture {
-  const recorder = new r.ck.PictureRecorder()
+  const recorder = new ck.PictureRecorder()
   try {
-    const canvas = recorder.beginRecording(
-      r.ck.LTRBRect(bounds.minX, bounds.minY, bounds.maxX, bounds.maxY)
-    )
-    withWorldViewport(r, bounds, () => draw(canvas))
+    draw(recorder.beginRecording(bounds))
     return recorder.finishRecordingAsPicture()
   } finally {
     recorder.delete()
+  }
+}
+
+/** The same, for bounds on the page. */
+export function recordWorldPicture(
+  { ck }: SkiaRenderer,
+  { minX, minY, maxX, maxY }: VisualBounds,
+  draw: (canvas: Canvas) => void
+): SkPicture {
+  return recordPicture(ck, ck.LTRBRect(minX, minY, maxX, maxY), draw)
+}
+
+/** A layer's drawing to record, and the child it is drawn from too, such as a shadow's shape. */
+export interface LayerDrawing {
+  bounds: Float32Array
+  follows?: string
+  draw: (canvas: Canvas) => void
+}
+
+interface KeptPicture {
+  picture: SkPicture
+  fonts: number
+  follows?: string
+}
+
+/** The pictures of layers that are slow to draw, until the layer or the loaded fonts change. */
+export class LayerPictures {
+  private readonly kept = new Map<string, KeptPicture>()
+
+  constructor(private readonly ck: CanvasKit) {}
+
+  /** The picture of `nodeId` in the fonts of generation `fonts`, recorded if there is none. */
+  get(nodeId: string, fonts: number, describe: () => LayerDrawing): SkPicture {
+    const known = this.kept.get(nodeId)
+    if (known?.fonts === fonts) return known.picture
+    this.forget(nodeId)
+    const { bounds, follows, draw } = describe()
+    const picture = recordPicture(this.ck, bounds, draw)
+    this.kept.set(nodeId, { picture, fonts, follows })
+    return picture
+  }
+
+  /** Drops every picture `nodeId` is in. */
+  drop(nodeId: string): void {
+    this.forget(nodeId)
+    for (const [id, { follows }] of this.kept) if (follows === nodeId) this.forget(id)
+  }
+
+  clear(): void {
+    for (const id of this.kept.keys()) this.forget(id)
+  }
+
+  private forget(nodeId: string): void {
+    this.kept.get(nodeId)?.picture.delete()
+    this.kept.delete(nodeId)
   }
 }

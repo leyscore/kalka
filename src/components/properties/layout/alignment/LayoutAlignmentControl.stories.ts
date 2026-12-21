@@ -1,37 +1,50 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { computed, ref } from 'vue'
-
-import type { LayoutAlign, LayoutCounterAlign } from '@kalka/scene-graph'
+import { computed, shallowRef } from 'vue'
 
 import LayoutAlignmentControl from './LayoutAlignmentControl.vue'
 
-const positions = ['MIN', 'CENTER', 'MAX'] as const
-const meta = {
-  title: 'App/Editor/Properties/Layout Alignment',
+const PLACES = ['MIN', 'CENTER', 'MAX'] as const
+const NAMES = [
+  ['Top left', 'Top center', 'Top right'],
+  ['Middle left', 'Middle center', 'Middle right'],
+  ['Bottom left', 'Bottom center', 'Bottom right']
+]
+
+type Place = (typeof PLACES)[number]
+
+/** The nine places on their own, with the picked one filled in. */
+export const Default: StoryObj = {
   render: () => ({
     components: { LayoutAlignmentControl },
     setup() {
-      const primary = ref<LayoutAlign>('MIN')
-      const counter = ref<LayoutCounterAlign>('MIN')
+      const picked = shallowRef<{ primary: Place; counter: Place }>({
+        primary: 'MIN',
+        counter: 'MIN'
+      })
       const cells = computed(() =>
-        positions.flatMap((y, row) =>
-          positions.map((x, column) => ({
-            primary: x,
-            counter: y,
-            label: `${['Top', 'Middle', 'Bottom'][row]} ${['left', 'center', 'right'][column]}`,
-            active: x === primary.value && y === counter.value
-          }))
+        NAMES.flatMap((names, row) =>
+          names.map((label, column) => {
+            const place = { primary: PLACES[column], counter: PLACES[row] }
+            const { counter, primary } = picked.value
+            return {
+              ...place,
+              label,
+              active: place.primary === primary && place.counter === counter
+            }
+          })
         )
       )
-      function select(x: LayoutAlign, y: LayoutCounterAlign) {
-        primary.value = x
-        counter.value = y
-      }
-      return { cells, select }
+      return { cells, picked }
     },
-    template:
-      '<div class="bg-panel p-4"><LayoutAlignmentControl label="Alignment" :cells="cells" @select="select" /></div>'
+    template: `
+      <div class="bg-panel p-4">
+        <LayoutAlignmentControl
+          label="Alignment"
+          :cells="cells"
+          @select="(primary, counter) => (picked = { primary, counter })"
+        />
+      </div>`
   })
-} satisfies Meta
-export default meta
-export const Default: StoryObj<typeof meta> = {}
+}
+
+export default { title: 'App/Editor/Properties/Layout Alignment' } satisfies Meta
