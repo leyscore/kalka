@@ -1,42 +1,37 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, within } from 'storybook/test'
+import { expect } from 'storybook/test'
+
+import { on } from '@/components/presence/examples/room'
 
 import ServerFileChip from './ServerFileChip.vue'
 
-type Args = {
+interface Args {
   serverName: string
   viewOnly: boolean
 }
 
-const meta = {
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Server File Chip',
-  component: ServerFileChip,
   tags: ['autodocs'],
-  args: { serverName: 'Acme Design', viewOnly: false },
-  render: (args) => ({
-    components: { ServerFileChip },
-    setup: () => ({ args }),
-    template: '<div class="flex p-4"><ServerFileChip v-bind="args" /></div>'
-  })
-} satisfies Meta<Args>
-
+  component: ServerFileChip,
+  decorators: [on('flex p-4')],
+  args: { serverName: 'Acme Design', viewOnly: false }
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const SavedOnServer: Story = {
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status')).toBeVisible()
+export const SavedOnServer: StoryObj<Args> = {
+  async play({ canvas }) {
+    await expect(canvas.getByRole('status')).toHaveTextContent('Acme Design')
   }
 }
 
-export const ViewOnly: Story = {
+export const ViewOnly: StoryObj<Args> = {
   args: { viewOnly: true },
-  play: async ({ canvasElement }) => {
-    const chip = within(canvasElement).getByRole('status')
-    await expect(chip).toHaveAttribute('data-view-only', 'true')
+  async play({ canvas }) {
+    await expect(canvas.getByRole('status')).toHaveAttribute('data-view-only', 'true')
   }
 }
 
-export const LongServerName: Story = {
+export const LongServerName: StoryObj<Args> = {
   args: { serverName: 'Acme Design Studio, Paris and Lyon offices' }
 }

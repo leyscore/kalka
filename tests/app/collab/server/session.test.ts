@@ -52,6 +52,8 @@ function createServerRoom() {
   let nextId = 1
   /** Comments waiting for an editor, stamped as `server/src/comments.ts` does. */
   const comments: { id: string; frame: Uint8Array }[] = []
+  /** Whether waiting comments reach a window before the document they are about. */
+  let commentsFirst = false
   const stamp = (value: string) => [encoder.encode(value).length, ...encoder.encode(value)]
 
   const deliver = (connection: Connection, namespace: string, data: Uint8Array, from: string) => {
@@ -79,11 +81,15 @@ function createServerRoom() {
         for (const handler of other.joinHandlers) handler(self.id)
         for (const handler of self.joinHandlers) handler(other.id)
       }
+      const sendComments = () => {
+        for (const comment of comments) deliver(self, SERVER_COMMENT, comment.frame, SERVER_PEER)
+      }
+      if (commentsFirst) sendComments()
       for (const update of log)
         deliver(self, SERVER_LOAD, withKind(LOAD_UPDATE, update), SERVER_PEER)
       if (pending) deliver(self, SERVER_PENDING, encoder.encode(pending.version), SERVER_PEER)
       deliver(self, SERVER_LOAD, Uint8Array.of(LOAD_DONE), SERVER_PEER)
-      for (const comment of comments) deliver(self, SERVER_COMMENT, comment.frame, SERVER_PEER)
+      if (!commentsFirst) sendComments()
     })
     return {
       server: true,
@@ -164,7 +170,10 @@ function createServerRoom() {
       for (const connection of connections) for (const handler of connection.goneHandlers) handler()
     },
     takes: () => takes,
-    waitingComments: () => comments.length
+    waitingComments: () => comments.length,
+    sendCommentsFirst: () => {
+      commentsFirst = true
+    }
   }
 }
 
@@ -469,6 +478,37 @@ describe('server documents', () => {
         'Viewer'
       )
       expect(server.waitingComments()).toBe(0)
+    })
+  })
+
+  test('a comment that reaches an editor before the document is still written for everyone', async () => {
+    await withServer(async (open, server) => {
+      server.upload(uploadedGraph('Shared card'))
+      const first = open('editor')
+      await settle()
+      first.session.dispose()
+      const viewer = open('viewer')
+      await settle()
+      const page = expectDefined(viewer.store.graph.getPages()[0], 'page')
+      const thread = addCommentThread(
+        viewer.store.graph,
+        { pageId: page.id, nodeId: null, x: 0, y: 0 },
+        { kind: 'person', name: 'V' },
+        'Early'
+      )
+      await settle()
+      viewer.session.dispose()
+
+      server.sendCommentsFirst()
+      const editor = open('editor')
+      await settle()
+      expect(server.waitingComments()).toBe(0)
+      editor.session.dispose()
+
+      // The server forgot the comment, so the next window only has it from the document.
+      const next = open('editor')
+      await settle()
+      expect(findCommentThread(next.store.graph, thread.id)?.messages[0]?.text).toBe('Early')
     })
   })
 
