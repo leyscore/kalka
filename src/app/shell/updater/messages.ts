@@ -4,15 +4,21 @@ export type UpdaterMessages = ReturnType<typeof useI18n>['updates']['value']
 
 export type UpdateFailureStep = 'check' | 'download' | 'install' | 'restart'
 
-/** Translated text for an updater failure; a missing manifest means no signed release yet. */
+const FAILURE_MESSAGES = {
+  check: 'checkFailed',
+  download: 'downloadFailed',
+  install: 'installFailed',
+  restart: 'restartFailed'
+} as const satisfies Record<UpdateFailureStep, keyof UpdaterMessages>
+
+/** How the updater says that a version has no manifest: it has no signed release yet. */
+const NO_RELEASE = /valid release json/i
+
 export function updateFailureText(
   messages: UpdaterMessages,
   step: UpdateFailureStep,
   error: string
 ): string {
-  if (step === 'download') return messages.downloadFailed({ error })
-  if (step === 'install') return messages.installFailed({ error })
-  if (step === 'restart') return messages.restartFailed({ error })
-  if (error.toLowerCase().includes('valid release json')) return messages.unavailable
-  return messages.checkFailed({ error })
+  if (step === 'check' && NO_RELEASE.test(error)) return messages.unavailable
+  return messages[FAILURE_MESSAGES[step]]({ error })
 }

@@ -4,38 +4,27 @@ import { filterCanvasFiles } from '@kalka/vue'
 
 import { openDesignFile, openDesignFileBatch } from '@/app/shell/menu/files'
 
-interface DroppedFile {
-  file: File
-  handle: Promise<FileSystemFileHandle | null>
-}
-
-function hasFiles(event: DragEvent): boolean {
-  return event.dataTransfer?.types.includes('Files') ?? false
+function carriesFiles({ dataTransfer }: DragEvent): boolean {
+  return dataTransfer?.types.includes('Files') ?? false
 }
 
 /** A file handle lets the tab save back to the dropped file; only Chromium provides one. */
-async function fileHandle(item: DataTransferItem): Promise<FileSystemFileHandle | null> {
-  if (!item.getAsFileSystemHandle) return null
-  try {
-    const handle = await item.getAsFileSystemHandle()
-    return handle instanceof FileSystemFileHandle ? handle : null
-  } catch {
-    return null
-  }
+async function requestHandle(item: DataTransferItem): Promise<FileSystemFileHandle | undefined> {
+  const handle = await item.getAsFileSystemHandle?.().catch(() => null)
+  return handle instanceof FileSystemFileHandle ? handle : undefined
 }
 
 /**
- * The dropped files and their handles. The drag data is only readable while the drop event
- * runs, so every file and handle request is taken before anything awaits.
+ * The dropped documents and their handles. The drag data is only readable while the drop event
+ * runs, so every file and handle is asked for before anything awaits. Each file is classified
+ * itself: `getAsFile()` may return a new `File`, not one of the transfer's `files`.
  */
-function droppedFiles(transfer: DataTransfer): DroppedFile[] {
-  const dropped: DroppedFile[] = []
-  for (const item of transfer.items) {
-    if (item.kind !== 'file') continue
-    const file = item.getAsFile()
-    if (file) dropped.push({ file, handle: fileHandle(item) })
-  }
-  return dropped
+function droppedDocuments({ items }: DataTransfer) {
+  return Array.from(items).flatMap((item) => {
+    const file = item.kind === 'file' ? item.getAsFile() : null
+    if (!file || filterCanvasFiles([file]).length > 0) return []
+    return [{ file, handle: requestHandle(item) }]
+  })
 }
 
 /**
@@ -44,25 +33,20 @@ function droppedFiles(transfer: DataTransfer): DroppedFile[] {
  * opened instead of being ignored.
  */
 export function useDocumentDrop() {
-  useEventListener(window, 'dragover', (event: DragEvent) => {
-    if (!hasFiles(event)) return
+  useEventListener(window, 'dragover', (event) => {
+    if (!event.dataTransfer || !carriesFiles(event)) return
     event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    event.dataTransfer.dropEffect = 'copy'
   })
 
-  useEventListener(window, 'drop', (event: DragEvent) => {
-    if (!event.dataTransfer || !hasFiles(event)) return
+  useEventListener(window, 'drop', (event) => {
+    if (!event.dataTransfer || !carriesFiles(event)) return
     // Without this the browser would navigate away to show the file.
     event.preventDefault()
-    // Classify each file itself: `getAsFile()` may return a new `File`, not one from `files`.
-    const documents = droppedFiles(event.dataTransfer).filter(
-      ({ file }) => filterCanvasFiles([file]).length === 0
-    )
-    if (documents.length === 0) return
     void openDesignFileBatch(
-      documents,
+      droppedDocuments(event.dataTransfer),
       ({ file }) => file.name,
-      async ({ file, handle }) => openDesignFile(file, (await handle) ?? undefined)
+      async ({ file, handle }) => openDesignFile(file, await handle)
     )
   })
 }

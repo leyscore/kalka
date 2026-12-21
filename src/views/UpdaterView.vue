@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useHead } from '@unhead/vue'
-import { computed, onMounted, onScopeDispose } from 'vue'
+import { onMounted } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
+import { useListening } from '@/app/runtime/listen'
 import { APP_VERSION } from '@/app/runtime/version'
 import { animationsEnabled } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
@@ -16,29 +17,21 @@ useHead({
   title: () => updates.value.windowTitle,
   htmlAttrs: {
     lang: locale,
-    'data-motion': computed(() => (animationsEnabled.value ? 'full' : 'off'))
+    'data-motion': () => (animationsEnabled.value ? 'full' : 'off')
   }
 })
 useAppTheme()
 
 const backend = createTauriUpdaterBackend()
-const session = createUpdaterSession(backend)
+const { state, check, install, cancel, restart, retry, dismiss } = createUpdaterSession(backend)
 
-let stopCloseGuard: (() => void) | undefined
-let disposed = false
-onMounted(async () => {
-  void session.check()
+onMounted(check)
+// Closing mid-install would leave the app half replaced.
+void useListening(async () => {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  // Closing mid-install would leave the app half replaced.
-  const stop = await getCurrentWindow().onCloseRequested((event) => {
-    if (session.state.value.status === 'installing') event.preventDefault()
+  return getCurrentWindow().onCloseRequested((event) => {
+    if (state.value.status === 'installing') event.preventDefault()
   })
-  if (disposed) stop()
-  else stopCloseGuard = stop
-})
-onScopeDispose(() => {
-  disposed = true
-  stopCloseGuard?.()
 })
 </script>
 
@@ -47,11 +40,11 @@ onScopeDispose(() => {
     class="h-dvh"
     :current-version="APP_VERSION"
     :install-quits-app="backend.installQuitsApp"
-    :state="session.state.value"
-    @install="session.install"
-    @cancel="session.cancel"
-    @restart="session.restart"
-    @retry="session.retry"
-    @dismiss="session.dismiss"
+    :state
+    @install="install"
+    @cancel="cancel"
+    @restart="restart"
+    @retry="retry"
+    @dismiss="dismiss"
   />
 </template>
