@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
+
 ## 0.2.1 — 2026-12-21
 
 ### Added
