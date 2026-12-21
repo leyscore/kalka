@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
+
 ## 0.2.1 — 2026-12-21
 
 ### Added

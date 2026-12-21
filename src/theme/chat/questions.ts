@@ -2,7 +2,8 @@ import { tv } from 'tailwind-variants'
 
 /**
  * The card the agent's questions arrive in, floating over the foot of the chat: who asks and how far
- * along, the question in display type, answers as wrapping pills, and reference pictures to pick.
+ * along, the question in display type, answers as wrapping chips (the
+ * recommended one full width, its tag on the top corner so the answer keeps the whole line), and reference pictures to pick.
  */
 export const chatQuestionsTheme = tv({
   slots: {
@@ -17,11 +18,11 @@ export const chatQuestionsTheme = tv({
       'font-display text-[17px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance text-surface',
     hint: '-mt-1.5 text-xs leading-snug text-muted',
     chips: 'flex flex-wrap gap-1.5',
-    chip: 'inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full border border-hairline bg-hover px-2.5 py-[5px] text-left text-xs leading-tight text-surface transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent data-[state=on]:bg-accent/30 data-recommended:w-full data-recommended:border-accent/60 data-recommended:bg-accent/12',
+    chip: 'relative inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-hairline bg-hover px-2.5 py-[5px] text-left text-xs leading-tight text-surface transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent data-[state=on]:bg-accent/30 data-recommended:mt-1 data-recommended:w-full data-recommended:py-2 data-recommended:border-accent/60 data-recommended:bg-accent/12',
     chipCheck: 'size-3 shrink-0',
     chipLabel: 'min-w-0 grow',
     chipTag:
-      'ml-0.5 shrink-0 rounded-full bg-accent px-1.5 py-px text-[10px] leading-tight font-medium text-white',
+      'absolute -top-2 right-2 rounded bg-accent px-1.5 py-px text-[10px] leading-tight font-medium text-white',
     tiles: 'grid grid-cols-2 gap-2',
     tile: 'relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border-[1.5px] border-hairline bg-panel-field text-left transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-panel-focus data-[state=on]:border-accent',
     tileImage: 'aspect-[4/3] w-full bg-canvas object-cover',
