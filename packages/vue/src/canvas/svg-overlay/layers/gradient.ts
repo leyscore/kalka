@@ -3,7 +3,7 @@ import { createSceneGeometry } from '@kalka/core/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 import {
   editedGradient,
   gradientHandles,
@@ -13,7 +13,6 @@ import {
 
 import type { OverlayContext } from './selection'
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 /** The soft dark edge that keeps the white line and handles visible on light paint. */
 const SHADOW = css({ r: 0, g: 0, b: 0, a: 0.35 })
 const ACCENT = css(SELECTION_COLOR)
