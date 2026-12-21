@@ -25,7 +25,7 @@ describe('roundtrip: export → re-import', () => {
     const page1 = graph.getPages()[0]
     const page2 = graph.addPage('Second Page')
     const internalPage = graph.addPage('Internal Only Canvas')
-    internalPage.internalOnly = true
+    graph.setNodeFieldsRaw(internalPage.id, { internalOnly: true })
     graph.createNode('RECTANGLE', internalPage.id, {
       name: 'Internal Rect',
       width: 50,

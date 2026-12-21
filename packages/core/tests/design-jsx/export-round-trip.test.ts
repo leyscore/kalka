@@ -20,7 +20,7 @@ describe('attribute string round-trip', () => {
   ])('keeps the layer name %p', async (name) => {
     const g = new SceneGraph()
     const [source] = await renderJSX(g, '<Frame w={10} h={10} />')
-    getNodeOrThrow(g, source.id).name = name
+    g.setNodeFieldsRaw(source.id, { name })
     const [result] = await renderJSX(g, sceneNodeToJSX(source.id, g))
     expect(getNodeOrThrow(g, result.id)).toMatchObject({ name, width: 10 })
   })
@@ -37,7 +37,7 @@ describe('text content round-trip', () => {
   ])('keeps the text %p', async (text) => {
     const g = new SceneGraph()
     const [source] = await renderJSX(g, '<Text color="#000">Placeholder</Text>')
-    getNodeOrThrow(g, source.id).text = text
+    g.setNodeFieldsRaw(source.id, { text })
     const [result] = await renderJSX(g, sceneNodeToJSX(source.id, g))
     expect(getNodeOrThrow(g, result.id).text).toBe(text)
   })

@@ -27,9 +27,10 @@ function graphForSnapshot(ctx: EditorContext, snapshot: ClipboardSnapshot): Scen
   graph.documentColorSpace = ctx.graph.documentColorSpace
   graph.interVersion = ctx.graph.interVersion
   graph.images = snapshot.images
+  // Children first: storing a layer locks it in tests, freezing what its fields hold.
   function index(node: SceneNode & { children?: SceneNode[] }) {
-    graph.setNodeRaw(node)
     for (const child of node.children ?? []) index(child)
+    graph.setNodeRaw(node)
   }
   for (const node of snapshot.nodes) index(node)
   for (const node of snapshot.componentDependencies) index(node)

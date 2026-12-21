@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- SceneGraph exposes a stable facade over domain modules */
+export { clearTextPicture, lockNodeWrites, isLockingNodeWrites } from './node-lock'
 export * from './mutation-impact'
 export * from './variables/bindings'
 export * from './variables/unsupported'
@@ -113,6 +114,7 @@ export type { DropTargetOptions } from './hit-test'
 import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
 import { CONTAINER_TYPES, createDefaultNode } from './node-defaults'
+import { editableCopy, isLockingNodeWrites, lockNode, relockNode, writingNodes } from './node-lock'
 import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import { randomIndex } from './random'
@@ -258,6 +260,7 @@ export class SceneGraph {
       height: 0
     })
     this.rootId = root.id
+    lockNode(root, 0)
     this.nodes.set(root.id, root)
 
     this.addPage('Page 1')
@@ -275,19 +278,19 @@ export class SceneGraph {
     return true
   }
 
-  addPage(name: string): SceneNode {
+  addPage(name: string): Readonly<SceneNode> {
     return this.createNode('CANVAS', this.rootId, { name, width: 0, height: 0 })
   }
 
-  getPages(includeInternal = false): SceneNode[] {
+  getPages(includeInternal = false): Readonly<SceneNode>[] {
     return this.getChildren(this.rootId).filter(
       (n) => n.type === 'CANVAS' && (includeInternal || !n.internalOnly)
     )
   }
-  getAllNodes(): Iterable<SceneNode> {
+  getAllNodes(): Iterable<Readonly<SceneNode>> {
     return this.nodes.values()
   }
-  getNode(id: string): SceneNode | undefined {
+  getNode(id: string): Readonly<SceneNode> | undefined {
     return this.nodes.get(id)
   }
   /** Whether the graph holds a node with this id. */
@@ -299,7 +302,7 @@ export class SceneGraph {
     return this.nodes.size
   }
   /** Calls `fn` for each node in insertion order; returning `false` stops the walk. */
-  forEachNode(fn: (node: SceneNode, id: string) => unknown): void {
+  forEachNode(fn: (node: Readonly<SceneNode>, id: string) => unknown): void {
     for (const [id, node] of this.nodes) if (fn(node, id) === false) return
   }
   /** Node ids in insertion order, without copying them into an array. */
@@ -307,7 +310,7 @@ export class SceneGraph {
     return this.nodes.keys()
   }
   /** `[id, node]` pairs in insertion order, without copying them into an array. */
-  nodeEntries(): IterableIterator<[string, SceneNode]> {
+  nodeEntries(): IterableIterator<[string, Readonly<SceneNode>]> {
     return this.nodes.entries()
   }
   /** A new map with the same node objects, for code that compares or restores the graph later. */
@@ -319,8 +322,44 @@ export class SceneGraph {
    * restoring snapshots, loading files and building fixtures; edits go through `createNode`.
    */
   setNodeRaw(node: SceneNode): void {
+    lockNode(node, this.nodes.size)
     this.nodes.set(node.id, node)
     this.layerIndex.reset()
+  }
+  /**
+   * Writes fields onto a node as they are: no event, no style sync, no undo record; the raw
+   * counterpart of `updateNode`. For code that builds layers outside an edit, such as importers
+   * and graph copies, or that sends its own events; every other write goes through `updateNode`.
+   * Fields named in `absent` are removed from the node.
+   */
+  setNodeFieldsRaw(
+    id: string,
+    changes: Partial<SceneNode>,
+    absent: readonly (keyof SceneNode)[] = []
+  ): void {
+    const node = this.nodes.get(id)
+    if (!node) return
+    writingNodes(() => {
+      Object.assign(node, changes)
+      for (const key of absent) Reflect.deleteProperty(node, key)
+    })
+    relockNode(node)
+  }
+  /**
+   * Edits a node through a shallow copy, then writes the fields `edit` replaced as
+   * `setNodeFieldsRaw` does. For builders that set many fields in steps; replace a nested array
+   * or object rather than change it in place, since the copy shares them with the node.
+   */
+  editNodeRaw(id: string, edit: (draft: SceneNode) => void): void {
+    const node = this.nodes.get(id)
+    if (!node) return
+    const draft = { ...node }
+    edit(draft)
+    const changes: Partial<SceneNode> = {}
+    for (const key of Object.keys(draft) as (keyof SceneNode)[]) {
+      if (draft[key] !== node[key]) Object.assign(changes, { [key]: draft[key] })
+    }
+    this.setNodeFieldsRaw(id, changes)
   }
   /** Drops a node without events or touching its parent; the raw counterpart of `deleteNode`. */
   deleteNodeRaw(id: string): boolean {
@@ -329,6 +368,7 @@ export class SceneGraph {
   }
   /** Replaces every node at once, as a snapshot restore or a library revision load does. */
   replaceNodes(nodes: Map<string, SceneNode>): void {
+    if (isLockingNodeWrites()) for (const node of nodes.values()) lockNode(node, nodes.size)
     this.nodes = nodes
     this.absPosCache.clear()
     this.layerIndex.reset()
@@ -509,7 +549,7 @@ export class SceneGraph {
     Variables.unbindVariable(this, nodeId, field)
   }
 
-  getChildren(id: string): SceneNode[] {
+  getChildren(id: string): Readonly<SceneNode>[] {
     const node = this.nodes.get(id)
     if (!node) return []
     return node.childIds
@@ -601,6 +641,7 @@ export class SceneGraph {
   }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
+    lockNode(node, this.nodes.size)
     this.nodes.set(node.id, node)
     this.layerIndex.moved(node.id)
     for (const observer of this.changeObservers) observer.created(node)
@@ -620,11 +661,15 @@ export class SceneGraph {
     return this.emitter.batch(action)
   }
 
-  createNode(type: NodeType, parentId: string, overrides: Partial<SceneNode> = {}): SceneNode {
+  createNode(
+    type: NodeType,
+    parentId: string,
+    overrides: Partial<SceneNode> = {}
+  ): Readonly<SceneNode> {
     const node = createDefaultNode(() => this.generateEntityId(), type, overrides)
     const parent = this.nodes.get(parentId)
     this.willChangeNode(parent)
-    parent?.childIds.push(node.id)
+    if (parent) this.appendChildId(parent, node.id)
     return this.registerNode(node, parentId)
   }
   createNodeWithId(
@@ -632,13 +677,13 @@ export class SceneGraph {
     type: NodeType,
     parentId: string | null,
     overrides: Partial<SceneNode> = {}
-  ): SceneNode {
+  ): Readonly<SceneNode> {
     const node = createDefaultNode(() => id, type, overrides)
     node.id = id
     const parent = parentId ? this.nodes.get(parentId) : undefined
     if (parent && !parent.childIds.includes(id)) {
       this.willChangeNode(parent)
-      parent.childIds.push(id)
+      this.appendChildId(parent, id)
     }
     return this.registerNode(node, parentId)
   }
@@ -648,12 +693,12 @@ export class SceneGraph {
    * last child of `parentId`, without copying it as `createNodeWithId` does. An empty id gets a
    * new one, as `createNode` gives; the node's `parentId` is set here.
    */
-  adoptNode(node: SceneNode, parentId: string): SceneNode {
+  adoptNode(node: SceneNode, parentId: string): Readonly<SceneNode> {
     if (!node.id) node.id = this.generateEntityId()
     const parent = this.nodes.get(parentId)
     if (parent && !parent.childIds.includes(node.id)) {
       this.willChangeNode(parent)
-      parent.childIds.push(node.id)
+      this.appendChildId(parent, node.id)
     }
     return this.registerNode(node, parentId)
   }
@@ -843,21 +888,46 @@ export class SceneGraph {
         set.add(id)
       }
     }
-    if (node.type === 'TEXT') invalidateTextCaches(node, changes)
-    if (this.sourceMetadataPreservationDepth === 0 && !this.isApplyingLayout) {
-      markSourceFieldsEdited(node, Object.keys(changes))
-    }
+    const keys = Object.keys(changes)
+    writingNodes(() => {
+      if (node.type === 'TEXT') invalidateTextCaches(node, changes)
+      if (this.sourceMetadataPreservationDepth === 0 && !this.isApplyingLayout) {
+        markSourceFieldsEdited(node, keys)
+      }
+    })
     if (changes.vectorNetwork) {
       changes = { ...changes, vectorNetwork: normalizeVectorNetwork(changes.vectorNetwork) }
     }
     changes = this.styleGivingWay(node, changes)
     const previous: Partial<SceneNode> = {}
     for (const key of Object.keys(changes)) Reflect.set(previous, key, Reflect.get(node, key))
-    Object.assign(node, changes)
-    if (changes.fills) removeStaleBindings(node, 'fills', changes)
-    if (changes.strokes) removeStaleBindings(node, 'strokes', changes)
-    for (const key of absent) Reflect.deleteProperty(node, key)
+    const applied = changes
+    writingNodes(() => {
+      Object.assign(node, applied)
+      if (applied.fills) removeStaleBindings(node, 'fills', applied)
+      if (applied.strokes) removeStaleBindings(node, 'strokes', applied)
+      for (const key of absent) Reflect.deleteProperty(node, key)
+    })
+    relockNode(node)
     this.emitter.emit('node:updated', id, changes, previous)
+  }
+
+  private appendChildId(parent: SceneNode, childId: string): void {
+    writingNodes(() => {
+      const childIds = editableCopy(parent.childIds)
+      childIds.push(childId)
+      parent.childIds = childIds
+    })
+  }
+
+  /** Puts `child` under `parent` at `index` of its child list. */
+  private insertChildIdAt(parent: SceneNode, child: SceneNode, index: number): void {
+    writingNodes(() => {
+      const childIds = editableCopy(parent.childIds)
+      childIds.splice(index, 0, child.id)
+      parent.childIds = childIds
+      child.parentId = parent.id
+    })
   }
 
   reparentNode(nodeId: string, newParentId: string): void {
@@ -880,21 +950,23 @@ export class SceneGraph {
     const oldParentWorld = this.parentWorldMatrix(oldParent)
     const newParentWorld = this.parentWorldMatrix(newParent)
 
-    if (oldParent) {
-      oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
-    }
+    writingNodes(() => {
+      if (oldParent) {
+        oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
+      }
 
-    node.parentId = newParentId
-    newParent.childIds.push(nodeId)
+      node.parentId = newParentId
+      this.appendChildId(newParent, nodeId)
 
-    if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
-      node.x += oldParentWorld[2] - newParentWorld[2]
-      node.y += oldParentWorld[5] - newParentWorld[5]
-    } else {
-      const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
-      const local = localTransformFromWorld(node, world, newParentWorld)
-      if (local) Object.assign(node, local)
-    }
+      if (isTranslationOnly(oldParentWorld) && isTranslationOnly(newParentWorld)) {
+        node.x += oldParentWorld[2] - newParentWorld[2]
+        node.y += oldParentWorld[5] - newParentWorld[5]
+      } else {
+        const world = Matrix.multiply(oldParentWorld, getNodeLocalMatrix(node))
+        const local = localTransformFromWorld(node, world, newParentWorld)
+        if (local) Object.assign(node, local)
+      }
+    })
 
     this.emitter.emit('node:reparented', nodeId, oldParentId, newParentId)
   }
@@ -917,7 +989,9 @@ export class SceneGraph {
 
     // Remove from old parent
     if (oldParent) {
-      oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
+      writingNodes(() => {
+        oldParent.childIds = oldParent.childIds.filter((cid) => cid !== nodeId)
+      })
     }
 
     // If same parent, adjust index since we removed the item
@@ -929,30 +1003,30 @@ export class SceneGraph {
       // Already removed above, no adjustment needed
     }
 
-    node.parentId = parentId
     this.absPosCache.clear()
     this.layerIndex.moved(nodeId)
     idx = Math.min(idx, newParent.childIds.length)
-    newParent.childIds.splice(idx, 0, nodeId)
+    this.insertChildIdAt(newParent, node, idx)
 
     this.emitter.emit('node:reordered', nodeId, parentId, idx, previousParentId)
   }
 
   insertChildAt(childId: string, parentId: string, index: number): void {
-    const node = this.getNode(childId)
-    const newParent = this.getNode(parentId)
+    const node = this.nodes.get(childId)
+    const newParent = this.nodes.get(parentId)
     if (!node || !newParent || childId === parentId || this.isDescendant(parentId, childId)) return
     const previousParentId = node.parentId
-    const oldParent = previousParentId ? this.getNode(previousParentId) : undefined
+    const oldParent = previousParentId ? this.nodes.get(previousParentId) : undefined
     this.willChangeNode(node)
     this.willChangeNode(oldParent)
     this.willChangeNode(newParent)
-    if (oldParent) {
-      oldParent.childIds = oldParent.childIds.filter((id) => id !== childId)
-    }
-    newParent.childIds = newParent.childIds.filter((id) => id !== childId)
-    newParent.childIds.splice(index, 0, childId)
-    node.parentId = parentId
+    writingNodes(() => {
+      if (oldParent) {
+        oldParent.childIds = oldParent.childIds.filter((id) => id !== childId)
+      }
+      newParent.childIds = newParent.childIds.filter((id) => id !== childId)
+    })
+    this.insertChildIdAt(newParent, node, index)
     this.clearAbsPosCache()
     this.layerIndex.moved(childId)
     this.emitter.emit('node:reordered', childId, parentId, index, previousParentId)
@@ -967,7 +1041,9 @@ export class SceneGraph {
       const parent = this.nodes.get(node.parentId)
       this.willChangeNode(parent)
       if (parent) {
-        parent.childIds = parent.childIds.filter((cid) => cid !== id)
+        writingNodes(() => {
+          parent.childIds = parent.childIds.filter((cid) => cid !== id)
+        })
       }
     }
 
