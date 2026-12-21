@@ -1,4 +1,4 @@
-import type { GUID } from './types'
+import type { GUID } from '../types'
 
 /** Figma's handoff records on a `NodeChange`: annotations, measurements, dev status and links. */
 

@@ -26,7 +26,7 @@ const PROFILE: CpuProfile = {
       id: 4,
       callFrame: frame(
         'decodeMessage',
-        'file:///repo/packages/kiwi/src/schema-runtime/interpreter.ts'
+        'file:///repo/packages/kiwi/src/schema-runtime/read.ts'
       ),
       children: [5]
     },
