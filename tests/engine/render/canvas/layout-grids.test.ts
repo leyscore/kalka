@@ -50,7 +50,9 @@ describe('layout grids', () => {
     ])
 
     const column = (240 - 2 * 15 - 2 * 10) / 3
-    expect(bands(node).map(([, , width]) => width)).toEqual([column, column, column])
+    const widths = bands(node).map(([, , width]) => width)
+    expect(widths).toHaveLength(3)
+    for (const width of widths) expect(width).toBeCloseTo(column, 9)
     expect(bands(node)[2][0] + column).toBeCloseTo(240 - 15, 9)
   })
 
