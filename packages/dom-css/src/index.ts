@@ -15,11 +15,9 @@ export {
   exportHTMLBundle,
   type ExportHTMLBundle,
   type ExportHTMLBundleOptions,
-  type ExportHTMLFile,
-  type WebFontFaceAsset,
-  type WebFontFaceRequest,
-  type WebFontFaceResolver
+  type ExportHTMLFile
 } from './export/bundle'
+export type { WebFontFaceAsset, WebFontFaceRequest, WebFontFaceResolver } from './export/page/fonts'
 export { serializeHTML, serializeNode, type SerializeHTMLOptions } from './export/html'
 export {
   sceneGraphToDesignDocument,

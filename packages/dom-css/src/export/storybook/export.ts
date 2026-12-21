@@ -7,18 +7,13 @@ import { omit } from 'es-toolkit/object'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import {
-  designFontRequests,
-  fontFaceStylesheet,
-  type ExportHTMLFile,
-  type WebFontFaceRequest,
-  type WebFontFaceResolver
-} from '../bundle'
+import type { ExportHTMLFile } from '../bundle'
 import { componentModel, type ComponentGenerator, type ComponentModel } from '../components/model'
 import { reactComponent } from '../components/react'
 import type { ComponentReferences } from '../components/references'
 import { vueComponent } from '../components/vue'
 import { serializeHTML, serializeNode } from '../html'
+import { FontFaceRequests, fontFaceStylesheet, type WebFontFaceResolver } from '../page/fonts'
 import { sceneNodeToDesignDocument, type VectorElementRenderer } from '../projection'
 import { tidyDesignDocument } from '../tidy'
 import { printComponentStories } from './component'
@@ -327,15 +322,15 @@ async function storyFonts(
   folder: string
 ): Promise<ExportHTMLFile[]> {
   if (!options.fonts) return []
-  const requests = new Map<string, WebFontFaceRequest>()
+  const requests = new FontFaceRequests()
   for (const { group } of entries)
     for (const variant of group.variants)
-      for (const request of designFontRequests(
+      requests.addDocument(
         sceneNodeToDesignDocument(graph, variant.node.id, { includeSourceIds: false })
-      ))
-        requests.set(`${request.family}|${request.weight}|${request.style ?? 'normal'}`, request)
-  if (requests.size === 0) return []
-  const assets = await options.fonts([...requests.values()], `${folder}/fonts`)
+      )
+  const faces = requests.all()
+  if (faces.length === 0) return []
+  const assets = await options.fonts(faces, `${folder}/fonts`)
   if (assets.length === 0) return []
   const css = await fontFaceStylesheet(assets, { from: folder, display: 'block' })
   return [...assets, { path: `${folder}/fonts.css`, content: css }]

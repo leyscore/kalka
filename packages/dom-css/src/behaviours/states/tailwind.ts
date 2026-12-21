@@ -1,4 +1,4 @@
-import { splitWhitespace } from '#dom-css/export/html'
+import { attributeWords } from '#dom-css/export/markup-text'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '#dom-css/types'
 import { twirl } from 'twirlwind'
 
@@ -63,7 +63,7 @@ class UtilityWriter {
     if (node.type === 'text') return node
     const group = this.#groups.get(node)
     const classes = [
-      ...(node.attrs.class ? splitWhitespace(node.attrs.class) : []),
+      ...attributeWords(node.attrs.class),
       ...(group ? [`group/${group}`] : []),
       ...this.#utilities(node.base),
       ...node.rules.flatMap((rule) => this.#rule(node, rule))
@@ -96,7 +96,7 @@ class UtilityWriter {
   #utilities(style: DesignStyleDeclaration): string[] {
     const declarations = Object.keys(style).map((property) => `${property}: ${style[property]}`)
     if (declarations.length === 0) return []
-    return splitWhitespace(twirl(declarations.join('; '), { theme: this.#theme }))
+    return attributeWords(twirl(declarations.join('; '), { theme: this.#theme }))
   }
 }
 
