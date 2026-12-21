@@ -1,14 +1,15 @@
-import type { Severity } from './types'
+import { mapValues } from 'es-toolkit/object'
 
-type RuleConfig = Severity | { severity: Severity; options?: Record<string, unknown> }
+import type { RuleSetting, RuleSettings } from './types'
+
 export interface Preset {
-  rules: Record<string, RuleConfig>
+  rules: RuleSettings
 }
 
 /**
- * Errors and warnings mean a layer is likely wrong for people using the design: low contrast,
- * small targets or text, spacing off the scale. Token adoption and structure hygiene are
- * suggestions, which interfaces can list without marking every layer that has one.
+ * An error or a warning means the layer is likely wrong for people using the design. Tokens to
+ * adopt and structure to tidy are information, which interfaces list without marking the canvas.
+ * A layer's findings come in this order.
  */
 export const recommended: Preset = {
   rules: {
@@ -19,7 +20,7 @@ export const recommended: Preset = {
     'consistent-radius': 'info',
     'consistent-font-size': 'info',
     'color-contrast': 'error',
-    // WCAG 2.2 AA minimum; Strict and Accessibility keep the rule's 44×44 (AAA).
+    // The WCAG 2.2 AA size; Strict and Accessibility hold controls to the rule's own, AAA.
     'touch-target-size': { severity: 'warning', options: { minSize: 24 } },
     'text-style-required': 'info',
     'min-text-size': 'warning',
@@ -30,7 +31,6 @@ export const recommended: Preset = {
     'no-groups': 'info',
     'effect-style-required': 'info',
     'no-mixed-styles': 'info',
-    // Copies of a local component; naming alone is too weak a sign, so Strict checks names.
     'no-detached-instances': 'info',
     'tracked-caps-eyebrow': 'info',
     'heading-tracking': 'info',
@@ -39,41 +39,23 @@ export const recommended: Preset = {
   }
 }
 
+/** Every recommended rule with the severity `pick` gives it, and the rule's own options. */
+function everyRule(pick: (ruleId: string) => RuleSetting): RuleSettings {
+  return mapValues(recommended.rules, (_setting, ruleId) => pick(ruleId))
+}
+
 export const strict: Preset = {
   rules: {
-    ...Object.fromEntries(
-      Object.keys(recommended.rules).map((id) => [
-        id,
-        id === 'color-contrast' ? 'error' : 'warning'
-      ])
-    ),
+    ...everyRule((ruleId) => (ruleId === 'color-contrast' ? 'error' : 'warning')),
+    // A name alone is a weak sign of a detached copy, so only Strict goes by it.
     'no-detached-instances': { severity: 'warning', options: { byName: true } }
   }
 }
+
+const ACCESSIBILITY_RULES = new Set(['color-contrast', 'touch-target-size', 'min-text-size'])
+
 export const accessibility: Preset = {
-  rules: {
-    'color-contrast': 'error',
-    'touch-target-size': 'error',
-    'min-text-size': 'error',
-    'no-hardcoded-colors': 'off',
-    'no-default-names': 'off',
-    'prefer-auto-layout': 'off',
-    'consistent-spacing': 'off',
-    'consistent-radius': 'off',
-    'consistent-font-size': 'off',
-    'text-style-required': 'off',
-    'no-hidden-layers': 'off',
-    'no-deeply-nested': 'off',
-    'no-empty-frames': 'off',
-    'pixel-perfect': 'off',
-    'no-groups': 'off',
-    'effect-style-required': 'off',
-    'no-mixed-styles': 'off',
-    'no-detached-instances': 'off',
-    'tracked-caps-eyebrow': 'off',
-    'heading-tracking': 'off',
-    'broken-image': 'off',
-    'button-glow': 'off'
-  }
+  rules: everyRule((ruleId) => (ACCESSIBILITY_RULES.has(ruleId) ? 'error' : 'off'))
 }
+
 export const presets: Record<string, Preset> = { recommended, strict, accessibility }
