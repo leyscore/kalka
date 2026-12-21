@@ -40,7 +40,10 @@ function designSystem() {
     internalOnly: true,
     boundVariables: { fontFamily: family.id }
   })
-  heading.source.id = 'style:heading'
+  graph.editNodeRaw(heading.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = 'style:heading'
+  })
   const card = graph.createNode('RECTANGLE', page, {
     name: 'Elevation/Card',
     sharedStyleType: 'EFFECT',
@@ -56,7 +59,10 @@ function designSystem() {
       }
     ]
   })
-  card.source.id = 'style:card'
+  graph.editNodeRaw(card.id, (draft) => {
+    draft.source = structuredClone(draft.source)
+    draft.source.id = 'style:card'
+  })
   return graph
 }
 

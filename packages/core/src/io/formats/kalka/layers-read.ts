@@ -210,7 +210,8 @@ class LayerReader {
   finish(): void {
     for (const [id, place] of this.places) {
       const node = this.graph.getNode(id)
-      if (node && place.kept.length > 0) node.keptHTML = [...node.keptHTML, ...place.kept]
+      if (node && place.kept.length > 0)
+        this.graph.setNodeFieldsRaw(id, { keptHTML: [...node.keptHTML, ...place.kept] })
     }
     this.places.clear()
   }

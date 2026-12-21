@@ -44,7 +44,7 @@ describe('breakpoints', () => {
     // Nothing in the graph's API makes a cycle; a damaged file can.
     const loose = graph.getNode(desktop.id)
     if (!loose) throw new Error('No desktop')
-    loose.parentId = title.id
+    graph.setNodeFieldsRaw(loose.id, { parentId: title.id })
     edit(graph, title.id, { text: 'Changed' })
     expect(graph.getNode(title.id)?.text).toBe('Changed')
   })

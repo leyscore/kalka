@@ -176,7 +176,7 @@ describe('updateNode', () => {
     expect(textNode).toBeDefined()
     // Simulate a cached textPicture
     const fakePicture = new Uint8Array([1, 2, 3])
-    expectDefined(textNode, 'text node').textPicture = fakePicture
+    graph.setNodeFieldsRaw(expectDefined(textNode, 'text node').id, { textPicture: fakePicture })
 
     // Changing fontSize (a TEXT_PICTURE_KEY) should null the cache
     graph.updateNode(textId, { fontSize: 24 })
@@ -197,7 +197,7 @@ describe('updateNode', () => {
     }).id
     const glyphs = [{ commandsBlob: new Uint8Array([1, 2, 3]), x: 0, y: 10, fontSize: 14 }]
     const textNode = expectDefined(graph.getNode(textId), 'text node')
-    textNode.derivedTextGlyphs = glyphs
+    graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
 
     graph.updateNode(textId, { textDirection: 'RTL' })
 
@@ -218,7 +218,7 @@ describe('updateNode', () => {
       }).id
       const glyphs = [{ commandsBlob: new Uint8Array([4, 5, 6]), x: 0, y: 10, fontSize: 14 }]
       const textNode = expectDefined(graph.getNode(textId), 'text node')
-      textNode.derivedTextGlyphs = glyphs
+      graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
 
       graph.updateNode(textId, changes)
 
@@ -238,7 +238,7 @@ describe('updateNode', () => {
     }).id
     const glyphs = [{ commandsBlob: new Uint8Array([4, 5, 6]), x: 0, y: 10, fontSize: 14 }]
     const textNode = expectDefined(graph.getNode(textId), 'text node')
-    textNode.derivedTextGlyphs = glyphs
+    graph.setNodeFieldsRaw(textNode.id, { derivedTextGlyphs: glyphs })
 
     graph.updateNode(textId, { opacity: 0.5 })
 
@@ -258,7 +258,7 @@ describe('updateNode', () => {
     const fakePicture = new Uint8Array([4, 5, 6])
     const textNode = graph.getNode(textId)
     expect(textNode).toBeDefined()
-    expectDefined(textNode, 'text node').textPicture = fakePicture
+    graph.setNodeFieldsRaw(expectDefined(textNode, 'text node').id, { textPicture: fakePicture })
 
     // Changing opacity (NOT a TEXT_PICTURE_KEY) should preserve textPicture
     graph.updateNode(textId, { opacity: 0.5 })

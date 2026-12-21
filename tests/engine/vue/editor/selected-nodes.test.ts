@@ -235,7 +235,7 @@ describe('selected-node preview projections', () => {
       })
       expect(x.value).toBe(10)
       // A layout pass or a variable's value moves the scene version once per layer it touches.
-      Object.assign(first, { x: 25 })
+      editor.graph.setNodeFieldsRaw(first.id, { x: 25 })
       for (let index = 0; index < 50; index++) editor.requestRender()
       await Promise.resolve()
       expect(x.value).toBe(25)

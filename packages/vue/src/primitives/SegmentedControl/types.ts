@@ -1,33 +1,38 @@
-import type { Component, ComputedRef, VNode } from 'vue'
+import type { PrimitiveProps } from 'reka-ui'
+import type { ComputedRef, VNode } from 'vue'
 
+/** `single` and `multiple` keep a selection; `action` items only report that they were pressed. */
 export type SegmentedControlMode = 'single' | 'multiple' | 'action'
 export type SegmentedControlOrientation = 'horizontal' | 'vertical'
 
+/** The selected item, or items in `multiple` mode. */
+type SegmentedControlValue = string | string[] | undefined
+
 export interface SegmentedControlRootProps {
-  /** Selection behavior or stateless action behavior. @default 'single' */
+  /** What pressing an item does. @default 'single' */
   mode?: SegmentedControlMode
-  /** Controlled selected value or values. */
+  /** The selection, kept by the owner: one value, or a list in `multiple` mode. */
   modelValue?: string | string[]
-  /** Arrow-key navigation axis. @default 'horizontal' */
+  /** The arrow keys that move between items. @default 'horizontal' */
   orientation?: SegmentedControlOrientation
-  /** Disable every item. @default false */
+  /** Turns off every item. @default false */
   disabled?: boolean
-  /** Require a value in single-selection mode. @default false */
+  /** Keep the pressed item selected when it is pressed again, in `single` mode. @default false */
   required?: boolean
-  /** Enable arrow-key roving focus. @default true */
+  /** Make the control one tab stop, moved through with the arrow keys. @default true */
   rovingFocus?: boolean
-  /** Wrap keyboard focus at the first and last item. @default true */
+  /** Go from the last item back to the first, and the reverse. @default true */
   loop?: boolean
 }
 
 export interface SegmentedControlItemProps {
-  /** Stable selection or action identifier. */
+  /** Names the item in the selection and in the `action` event. */
   value: string
-  /** Disable this item. @default false */
+  /** Turns off this item only. @default false */
   disabled?: boolean
-  /** Element or component rendered by this item. @default 'button' */
-  as?: string | Component
-  /** Merge item behavior into the single child element. @default false */
+  /** The element or component to render. @default 'button' */
+  as?: PrimitiveProps['as']
+  /** Render the item's only child, with the item's behavior added to it. @default false */
   asChild?: boolean
 }
 
@@ -39,17 +44,19 @@ export interface SegmentedControlItemSlotProps {
 }
 
 export interface SegmentedControlRootSlots {
-  default(props: { mode: SegmentedControlMode; modelValue: string | string[] | undefined }): VNode[]
+  default(control: { mode: SegmentedControlMode; modelValue: SegmentedControlValue }): VNode[]
 }
 
 export interface SegmentedControlItemSlots {
-  default(props: SegmentedControlItemSlotProps): VNode[]
+  default(item: SegmentedControlItemSlotProps): VNode[]
 }
 
 export interface SegmentedControlContext {
   mode: ComputedRef<SegmentedControlMode>
-  modelValue: ComputedRef<string | string[] | undefined>
+  modelValue: ComputedRef<SegmentedControlValue>
   disabled: ComputedRef<boolean>
-  selected(value: string): boolean
-  activate(value: string): void
+  /** Whether the item is part of the current selection. */
+  selected: (item: string) => boolean
+  /** Reports an `action` item as pressed. */
+  activate: (item: string) => void
 }

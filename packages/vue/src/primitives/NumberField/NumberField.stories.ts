@@ -1,49 +1,52 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import NumberFieldStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/NumberField',
-  component: NumberFieldStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Shared NumberField documentation demo covering anatomy, expressions, mixed values, disabled state, and bound state.'
+          'A number that is typed, worked out from an expression, dragged or stepped, with its mixed, disabled and bound states.'
       }
     }
   }
-} satisfies Meta<typeof NumberFieldStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const root = canvas.getByLabelText('Interactive number field')
+/** Opens the text field of the interactive example. */
+async function open(canvasElement: HTMLElement) {
+  const field = within(canvasElement).getByLabelText('Interactive number field')
+  await userEvent.click(field)
+  return { field, input: within(field).getByRole('spinbutton') }
+}
 
-    await expect(root).toHaveStyle({ height: '26px' })
-    await userEvent.click(root)
-    const input = root.querySelector('input')
-    if (!input) throw new Error('Expected the editing NumberField input')
-    await userEvent.clear(input)
-    await userEvent.type(input, '12*8+4{Enter}')
-    await expect(root).toHaveAttribute('aria-valuenow', '100')
+export const StateMatrix: StoryObj = {
+  async play({ canvasElement, step }) {
+    await step('works out an expression', async () => {
+      const { field, input } = await open(canvasElement)
+      await expect(field).toHaveStyle({ height: '26px' })
+      await userEvent.clear(input)
+      await userEvent.type(input, '12*8+4{Enter}')
+      await expect(field).toHaveAttribute('aria-valuenow', '100')
+    })
 
-    await expect(canvas.getByLabelText('Mixed number field')).toHaveAttribute('data-mixed')
-    await expect(canvas.getByLabelText('Disabled number field')).toHaveAttribute('data-disabled')
-    await expect(canvas.getByLabelText('Bound number field')).toHaveAttribute('data-bound')
+    await step('marks each state for its theme', async () => {
+      for (const state of ['Mixed', 'Disabled', 'Bound']) {
+        const field = within(canvasElement).getByLabelText(`${state} number field`)
+        await expect(field).toHaveAttribute(`data-${state.toLowerCase()}`)
+      }
+    })
   }
 }
 
-export const Editing: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const root = canvas.getByLabelText('Interactive number field')
-    await userEvent.click(root)
-    await expect(root.querySelector('input')).toBeVisible()
+export const Editing: StoryObj = {
+  async play({ canvasElement }) {
+    const { input } = await open(canvasElement)
+    await expect(input).toBeVisible()
   }
 }

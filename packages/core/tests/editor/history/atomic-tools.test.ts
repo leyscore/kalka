@@ -105,8 +105,15 @@ describe('atomic agent tools', () => {
         const key = kind === 'node' ? 'booleanOperation' : 'key'
         const value = kind === 'node' ? 'UNION' : 'variable-key'
         const set = (state: typeof before) => {
-          if (state === 'absent') Reflect.deleteProperty(target, key)
-          else Reflect.set(target, key, state === 'undefined' ? undefined : value)
+          const next = state === 'undefined' ? undefined : value
+          if (kind === 'node') {
+            if (state === 'absent') graph.setNodeFieldsRaw(rectangle.id, {}, ['booleanOperation'])
+            else
+              graph.setNodeFieldsRaw(rectangle.id, {
+                booleanOperation: state === 'undefined' ? undefined : 'UNION'
+              })
+          } else if (state === 'absent') Reflect.deleteProperty(target, key)
+          else Reflect.set(target, key, next)
         }
         const assertState = (state: typeof before) => {
           expect(Object.hasOwn(target, key)).toBe(state !== 'absent')

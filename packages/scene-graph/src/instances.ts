@@ -214,8 +214,7 @@ export function detachInstance(graph: SceneGraph, instanceId: string): void {
   if (node.componentId) {
     graph.instanceIndex.get(node.componentId)?.delete(instanceId)
   }
-  node.type = 'FRAME'
-  node.componentId = null
+  graph.setNodeFieldsRaw(instanceId, { type: 'FRAME', componentId: null })
   clearInstanceOverrides(node.instanceOverrides)
 }
 

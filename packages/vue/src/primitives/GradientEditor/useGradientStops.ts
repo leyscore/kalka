@@ -1,30 +1,28 @@
+import { clamp } from 'es-toolkit/math'
 import { computed, ref, type Ref } from 'vue'
 
-import type { Fill, GradientStop, GradientTransform } from '@kalka/scene-graph'
+import type { Fill, GradientStop } from '@kalka/scene-graph'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import { DEFAULT_GRADIENT_TRANSFORM } from '@kalka/scene-graph/gradient'
+import { DEFAULT_GRADIENT_TRANSFORM, type GradientFillType } from '@kalka/scene-graph/gradient'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import { useColorModel } from '#vue/controls/color-model/use'
 
-type GradientSubtype =
-  | 'GRADIENT_LINEAR'
-  | 'GRADIENT_RADIAL'
-  | 'GRADIENT_ANGULAR'
-  | 'GRADIENT_DIAMOND'
-
-const SUBTYPES: { value: GradientSubtype; label: string }[] = [
+const SUBTYPES: { value: GradientFillType; label: string }[] = [
   { value: 'GRADIENT_LINEAR', label: 'Linear' },
   { value: 'GRADIENT_RADIAL', label: 'Radial' },
   { value: 'GRADIENT_ANGULAR', label: 'Angular' },
   { value: 'GRADIENT_DIAMOND', label: 'Diamond' }
 ]
 
+/** A gradient cannot have fewer stops. */
+const MIN_STOPS = 2
+
+const fraction = (percent: number) => clamp(percent / 100, 0, 1)
+
 /**
- * Returns gradient-stop state and mutation helpers for a fill.
- *
- * Use this composable for gradient editors that need subtype switching,
- * active-stop selection, stop dragging, and stop color/opacity editing.
+ * The stops of a gradient fill and the edits of them. Each edit hands `onUpdate` a new fill; the
+ * selected stop is kept in `activeStopIndex`, which an owner can share with other views of it.
  */
 export function useGradientStops(
   fill: Ref<Fill>,
@@ -32,94 +30,57 @@ export function useGradientStops(
   activeStopIndex: Ref<number> = ref(0)
 ) {
   const stops = computed(() => fill.value.gradientStops ?? [])
-  const subtype = computed(() => fill.value.type as GradientSubtype)
-
-  const activeColor = computed(() => {
-    const s = stops.value
-    if (!s.length) return fill.value.color
-    return s[Math.min(activeStopIndex.value, s.length - 1)].color
+  /** The selected stop's index, held inside a list that may have lost stops since. */
+  const activeIndex = () => Math.min(activeStopIndex.value, stops.value.length - 1)
+  const activeColor = computed(() => stops.value.at(activeIndex())?.color ?? fill.value.color)
+  const barBackground = computed(() => {
+    if (stops.value.length === 0) return ''
+    const list = stops.value.map(({ color, position }) => `${colorToCSS(color)} ${position * 100}%`)
+    return `linear-gradient(to right, ${list.join(', ')})`
   })
 
-  const barBackground = computed(() =>
-    stops.value.length
-      ? `linear-gradient(to right, ${stops.value.map((s) => `${colorToCSS(s.color)} ${s.position * 100}%`).join(', ')})`
-      : ''
-  )
+  const setStops = (gradientStops: GradientStop[]) => onUpdate({ ...fill.value, gradientStops })
 
-  function emitStops(newStops: GradientStop[]) {
-    onUpdate({ ...fill.value, gradientStops: newStops })
-  }
-
-  /** Figma keeps the transform across kinds, so a radial gradient grows from the linear line. */
-  function setSubtype(type: GradientSubtype) {
-    if (type === fill.value.type) return
-    const gradientTransform: GradientTransform = fill.value.gradientTransform ?? {
-      ...DEFAULT_GRADIENT_TRANSFORM
-    }
-    onUpdate({ ...fill.value, type, gradientTransform })
+  function changeStop(index: number, change: (stop: GradientStop) => Partial<GradientStop>) {
+    setStops(stops.value.map((stop, i) => (i === index ? { ...stop, ...change(stop) } : stop)))
   }
 
   function selectStop(index: number) {
     activeStopIndex.value = index
   }
 
+  /** Adds a stop halfway between the last two, in the selected stop's color, and selects it. */
   function addStop() {
-    const s = [...stops.value]
-    const pos = s.length >= 2 ? (s[s.length - 2].position + s[s.length - 1].position) / 2 : 0.5
-    s.push({ color: { ...activeColor.value }, position: pos })
-    s.sort((a, b) => a.position - b.position)
-    activeStopIndex.value = s.findIndex((stop) => stop.position === pos)
-    emitStops(s)
+    const before = stops.value.at(-2)
+    const last = stops.value.at(-1)
+    const position = before && last ? (before.position + last.position) / 2 : 0.5
+    const added: GradientStop = { color: { ...activeColor.value }, position }
+    const next = [...stops.value, added].sort((a, b) => a.position - b.position)
+    selectStop(next.findIndex((stop) => stop.position === position))
+    setStops(next)
   }
 
   function removeStop(index: number) {
-    if (stops.value.length <= 2) return
-    emitStops(stops.value.filter((_, i) => i !== index))
-    activeStopIndex.value = Math.min(activeStopIndex.value, stops.value.length - 2)
+    const left = stops.value.length - 1
+    if (left < MIN_STOPS) return
+    setStops(stops.value.filter((_, i) => i !== index))
+    selectStop(Math.min(activeStopIndex.value, left - 1))
   }
 
-  function updateStopPosition(index: number, position: number) {
-    const s = [...stops.value]
-    s[index] = { ...s[index], position: Math.max(0, Math.min(1, position / 100)) }
-    emitStops(s)
+  /** Changes the gradient's shape. Its transform stays, as in Figma: a radial one grows from the line. */
+  function setSubtype(type: GradientFillType) {
+    if (type === fill.value.type) return
+    const gradientTransform = fill.value.gradientTransform ?? { ...DEFAULT_GRADIENT_TRANSFORM }
+    onUpdate({ ...fill.value, type, gradientTransform })
   }
 
-  function updateStopColor(index: number, hex: string) {
-    selectStop(index)
-    colorModel.updateHex(hex)
-  }
-
-  function updateStopOpacity(index: number, opacity: number) {
-    const s = [...stops.value]
-    s[index] = {
-      ...s[index],
-      color: { ...s[index].color, a: Math.max(0, Math.min(1, opacity / 100)) }
-    }
-    emitStops(s)
-  }
-
-  function updateActiveColor(color: Color) {
-    const s = [...stops.value]
-    const idx = Math.min(activeStopIndex.value, s.length - 1)
-    s[idx] = { ...s[idx], color }
-    emitStops(s)
-  }
-
-  const colorModel = useColorModel({
-    color: activeColor,
-    onUpdate: updateActiveColor
-  })
-
-  function dragStop(index: number, position: number) {
-    const s = [...stops.value]
-    s[index] = { ...s[index], position }
-    emitStops(s)
-  }
+  const updateActiveColor = (color: Color) => changeStop(activeIndex(), () => ({ color }))
+  const { updateHex } = useColorModel({ color: activeColor, onUpdate: updateActiveColor })
 
   return {
     activeStopIndex,
     stops,
-    subtype,
+    subtype: computed(() => fill.value.type as GradientFillType),
     subtypes: SUBTYPES,
     activeColor,
     barBackground,
@@ -127,10 +88,17 @@ export function useGradientStops(
     selectStop,
     addStop,
     removeStop,
-    updateStopPosition,
-    updateStopColor,
-    updateStopOpacity,
+    updateStopPosition: (index: number, percent: number) =>
+      changeStop(index, () => ({ position: fraction(percent) })),
+    /** Selects the stop too: a hex value is read against the color being edited. */
+    updateStopColor(index: number, hex: string) {
+      selectStop(index)
+      updateHex(hex)
+    },
+    updateStopOpacity: (index: number, percent: number) =>
+      changeStop(index, ({ color }) => ({ color: { ...color, a: fraction(percent) } })),
     updateActiveColor,
-    dragStop
+    /** Moves a stop to a fraction of the bar, as the pointer drags it. */
+    dragStop: (index: number, position: number) => changeStop(index, () => ({ position }))
   }
 }
