@@ -1,113 +1,54 @@
 <script setup lang="ts">
-import { promiseTimeout } from '@vueuse/core'
-import { computed, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 
 import {
   ACP_AGENTS,
   AI_PROVIDERS,
-  AUTOMATION_HTTP_PORT,
-  IS_TAURI,
+  HARNESS_PROVIDER_ID,
   KALKA_AI_PROVIDER_ID,
   type AIProviderID
 } from '@kalka/core/constants'
 import { useAIMessages } from '@kalka/vue'
 
+import { useAgentBridge } from '@/app/ai/agents/bridge'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import AppGroupedSelect from '@/components/ui/select/AppGroupedSelect.vue'
 
+/** Who runs the model: a coding agent on this computer, or a provider reached with a key. */
+const chosen = defineModel<AIProviderID>({ required: true })
 const ai = useAIMessages()
-const mcpAvailable = ref(false)
+const bridge = useAgentBridge()
 
-async function checkMCPHealth(retries = 3, delayMs = 1000) {
-  for (let i = 0; i < retries; i++) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${AUTOMATION_HTTP_PORT}/health`, {
-        signal: AbortSignal.timeout(2000)
-      })
-      if (res.ok) {
-        mcpAvailable.value = true
-        return
-      }
-    } catch (e) {
-      console.error(
-        '[MCP] health check failed (attempt',
-        i + 1,
-        '):',
-        e instanceof Error ? e.message : e
-      )
-      if (i < retries - 1) await promiseTimeout(delayMs)
-    }
-  }
-}
-
-interface ProviderSelectProps {
-  allowAgents?: boolean
-  ui?: {
-    trigger?: string
-    content?: string
-    item?: string
-    label?: string
-    separator?: string
-  }
-}
-
-const { allowAgents = true, ui } = defineProps<ProviderSelectProps>()
-
-if (IS_TAURI) {
-  onMounted(() => {
-    void checkMCPHealth()
-  })
-}
-
-const acpAgents = computed(() => (allowAgents && IS_TAURI && mcpAvailable.value ? ACP_AGENTS : []))
-
-const providerID = defineModel<AIProviderID>({ required: true })
-const providerDef = computed(
-  () => AI_PROVIDERS.find((provider) => provider.id === providerID.value) ?? AI_PROVIDERS[0]
+const agents = computed(() => {
+  // An agent draws through the local server, so without it there is nothing to offer.
+  if (!bridge.value) return []
+  return ACP_AGENTS.map(({ id, name }) => ({ value: `acp:${id}`, label: name }))
+})
+const providers = computed(() => {
+  // Kalka AI needs a Cloud that offers it, but a model already set to it keeps showing it.
+  const kalka = kalkaCloudAI.value !== null || chosen.value === KALKA_AI_PROVIDER_ID
+  const offered = AI_PROVIDERS.filter(({ id }) => kalka || id !== KALKA_AI_PROVIDER_ID)
+  return offered
+    .toSorted((one, other) => one.name.localeCompare(other.name))
+    .map(({ id, name }) => ({ value: id, label: name }))
+})
+const groups = computed(() =>
+  agents.value.length
+    ? [
+        { label: ai.value.providerGroupAgents, items: agents.value },
+        { label: ai.value.providerGroupProviders, items: providers.value }
+      ]
+    : [{ items: providers.value }]
 )
 
-const displayName = computed(() => {
-  if (providerID.value === 'harness:pi') return 'Pi'
-  if (providerID.value.startsWith('acp:')) {
-    const agentId = providerID.value.replace('acp:', '')
-    return ACP_AGENTS.find((agent) => agent.id === agentId)?.name ?? providerID.value
-  }
-  return providerDef.value.name
-})
-
-const groups = computed(() => {
-  const result: Array<{ label?: string; items: Array<{ value: string; label: string }> }> = []
-
-  if (acpAgents.value.length) {
-    result.push({
-      label: ai.value.providerGroupAgents,
-      items: acpAgents.value.map((agent) => ({
-        value: `acp:${agent.id}`,
-        label: agent.name
-      }))
-    })
-  }
-
-  result.push({
-    label: acpAgents.value.length ? ai.value.providerGroupProviders : undefined,
-    // Kalka AI is offered only where a Cloud serves it, and stays listed once chosen.
-    items: AI_PROVIDERS.filter(
-      (provider) =>
-        provider.id !== KALKA_AI_PROVIDER_ID ||
-        kalkaCloudAI.value !== null ||
-        providerID.value === KALKA_AI_PROVIDER_ID
-    )
-      .sort((left, right) => left.name.localeCompare(right.name))
-      .map((provider) => ({
-        value: provider.id,
-        label: provider.name
-      }))
-  })
-
-  return result
+const name = computed(() => {
+  const id = chosen.value
+  if (id === HARNESS_PROVIDER_ID) return 'Pi'
+  if (id.startsWith('acp:')) return ACP_AGENTS.find((agent) => id === `acp:${agent.id}`)?.name ?? id
+  return (AI_PROVIDERS.find((provider) => provider.id === id) ?? AI_PROVIDERS[0]).name
 })
 </script>
 
 <template>
-  <AppGroupedSelect v-model="providerID" :groups="groups" :display-value="displayName" :ui="ui" />
+  <AppGroupedSelect v-model="chosen" :groups="groups" :display-value="name" />
 </template>

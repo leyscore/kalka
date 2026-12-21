@@ -8,23 +8,23 @@ import {
 } from '@/app/automation/mcp/runtime'
 import { isTauri } from '@/app/tauri/env'
 
+/** The local server as Settings shows it, with the folder it may read and write in. */
 export function useMCPSettings() {
-  onMounted(() => {
-    // A server still waiting for the app to be idle starts now, so its status is real.
-    void ensureMCPRuntime().then(() => refreshMCPRuntime())
+  // It normally waits for the app to settle; someone looking at its status wants it now.
+  onMounted(async () => {
+    await ensureMCPRuntime()
+    await refreshMCPRuntime()
   })
 
-  function restart(): void {
-    void restartMCPRuntime()
+  return {
+    restart(): void {
+      void restartMCPRuntime()
+    },
+    async chooseRootDirectory(): Promise<void> {
+      if (!isTauri()) return
+      const dialog = await import('@tauri-apps/plugin-dialog')
+      const chosen = await dialog.open({ directory: true, multiple: false })
+      if (typeof chosen === 'string') mcpRootDirectory.value = chosen
+    }
   }
-
-  async function chooseRootDirectory(): Promise<void> {
-    if (!isTauri()) return
-
-    const { open } = await import('@tauri-apps/plugin-dialog')
-    const directory = await open({ directory: true, multiple: false })
-    if (typeof directory === 'string') mcpRootDirectory.value = directory
-  }
-
-  return { restart, chooseRootDirectory }
 }

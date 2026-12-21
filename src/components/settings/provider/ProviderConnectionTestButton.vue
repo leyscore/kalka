@@ -2,77 +2,66 @@
 import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import type { ProviderConnectionTestFailureReason } from '@/app/ai/chat/connection-test'
-import AppButton from '@/components/ui/button/AppButton.vue'
+import TestConnectionButton from '@/components/settings/form/TestConnectionButton.vue'
 import statusTheme from '@/theme/feedback/status'
 
-interface ProviderConnectionTestButtonProps {
+/** Asks the model for a word, and says under the button whether it answered or why not. */
+const {
+  status,
+  reason,
+  disabled = false
+} = defineProps<{
   status: 'idle' | 'testing' | 'success' | 'error'
   reason?: ProviderConnectionTestFailureReason | null
   disabled?: boolean
-}
-
-const { status, reason, disabled = false } = defineProps<ProviderConnectionTestButtonProps>()
+}>()
 const emit = defineEmits<{ test: [] }>()
-const { ai, common } = useI18n()
+const ai = useAIMessages()
 
-const resultMessage = computed(() => {
-  if (status === 'success') return ai.value.connectionTestSuccess
-  if (status !== 'error') return null
-
-  switch (reason) {
-    case 'missing-api-key':
-      return ai.value.connectionTestMissingAPIKey
-    case 'missing-base-url':
-      return ai.value.connectionTestMissingBaseURL
-    case 'missing-model':
-      return ai.value.connectionTestMissingModel
-    case 'invalid-base-url':
-      return ai.value.connectionTestInvalidBaseURL
-    case 'auth':
-      return ai.value.connectionTestAuthFailed
-    case 'insufficient-credit':
-      return ai.value.connectionTestInsufficientCredit
-    case 'model-not-found':
-      return ai.value.connectionTestModelNotFound
-    case 'api-type':
-      return ai.value.connectionTestAPITypeMismatch
-    case 'browser-network':
-      return ai.value.connectionTestBrowserNetworkFailed
-    case 'network':
-      return ai.value.connectionTestNetworkFailed
-    default:
-      return ai.value.connectionTestUnknownFailed
+const failures = computed((): Record<ProviderConnectionTestFailureReason, string> => {
+  const say = ai.value
+  return {
+    'missing-api-key': say.connectionTestMissingAPIKey,
+    'missing-base-url': say.connectionTestMissingBaseURL,
+    'missing-model': say.connectionTestMissingModel,
+    'invalid-base-url': say.connectionTestInvalidBaseURL,
+    'model-not-found': say.connectionTestModelNotFound,
+    'api-type': say.connectionTestAPITypeMismatch,
+    'insufficient-credit': say.connectionTestInsufficientCredit,
+    'browser-network': say.connectionTestBrowserNetworkFailed,
+    auth: say.connectionTestAuthFailed,
+    network: say.connectionTestNetworkFailed,
+    unknown: say.connectionTestUnknownFailed
   }
 })
-
-const isTesting = computed(() => status === 'testing')
-const resultTone = computed(() => (status === 'success' ? 'success' : 'error'))
-const statusStyles = computed(() => tv(statusTheme)({ tone: resultTone.value }))
+const outcome = computed(() => {
+  if (status === 'success') return { tone: status, text: ai.value.connectionTestSuccess }
+  if (status === 'error') return { tone: status, text: failures.value[reason ?? 'unknown'] }
+  return null
+})
+const text = tv(statusTheme)
 </script>
 
 <template>
   <div class="flex flex-col gap-1">
-    <AppButton
-      variant="outline"
+    <TestConnectionButton
       data-test-id="provider-test-connection"
-      :loading="isTesting"
+      :testing="status === 'testing'"
       :disabled="disabled"
       @click="emit('test')"
     >
-      <template #leading><icon-hugeicons-plug-zap class="size-3" /></template>
-      {{ isTesting ? common.testingConnection : common.testConnection }}
-    </AppButton>
-
+      <template #icon><icon-hugeicons-plug-zap class="size-3" /></template>
+    </TestConnectionButton>
     <p
-      v-if="resultMessage"
-      :data-tone="resultTone"
-      :class="statusStyles.text()"
+      v-if="outcome"
+      :class="text({ tone: outcome.tone }).text()"
+      :data-tone="outcome.tone"
       data-test-id="provider-test-connection-result"
     >
-      {{ resultMessage }}
+      {{ outcome.text }}
     </p>
   </div>
 </template>
