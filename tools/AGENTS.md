@@ -5,9 +5,9 @@ Private tooling lives under `tools/<role>/<domain>/{src,tests}`; Steiger enforce
 | Role        | Contract                                                                                                               | Domains                                                                                                                      |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `checks/`   | Read the tree and exit non-zero; never write inside the repository except an own baseline behind an explicit `--write` | `architecture`, `lint`, `i18n`, `secret-scan`, `type-shapes`, `docs`, `test-homes`, `package-quality`, `openpencil-heritage` |
-| `generate/` | Write generated files or artifacts, idempotently                                                                       | `brand`, `demo`, `tauri-menu`, `authoring-reference`, `visual-oracles`                                                       |
+| `generate/` | Write generated files or artifacts, idempotently                                                                       | `brand`, `demo`, `tauri-menu`, `authoring-reference`, `build-cache`, `visual-oracles`                                        |
 | `release/`  | Build, verify, and publish packages (desktop installers come from electron-builder)                                    | `package-artifacts`, `release-packages`                                                                                      |
-| `ci/`       | Consumed by workflows: path classification and gate policy                                                              | `policy`                                                                                                                     |
+| `ci/`       | Consumed by workflows: path classification and gate policy                                                             | `policy`                                                                                                                     |
 | `dev/`      | Test running and benchmarks for humans                                                                                 | `unit-tests`, `navigation-benchmark`, `app-benchmark`, `engine-bench`, `dev-server`, `preview-diff`                          |
 
 - Nothing under `generate/` or `release/` runs from `bun run check` except through a check entrypoint; `generate/authoring-reference` keeps its `check.ts` beside `generate.ts` until it splits.
@@ -45,4 +45,4 @@ The `/demo` document is Learn the basics, a page of six lessons drawn on real la
 
 ## Brand assets
 
-Canonical artwork lives in `assets/brand/` (main mark and optical micro master; see its README). `tools/generate/brand/` derives web, docs, and native icons with RealFaviconGenerator and Tauri; generated assets are ignored, not committed. Vite and VitePress configs prepare their own targets; the desktop installers use the icons in `electron/build`.
+Canonical artwork lives in `assets/brand/` (main mark and optical micro master; see its README). `tools/generate/brand/` derives the web and docs icons with RealFaviconGenerator; generated assets are ignored, not committed. Vite and VitePress configs prepare their own targets; the desktop installers use the icons in `electron/build`.

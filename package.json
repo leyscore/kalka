@@ -39,6 +39,7 @@
     "tools/dev/unit-tests",
     "tools/generate/authoring-reference",
     "tools/generate/brand",
+    "tools/generate/build-cache",
     "tools/generate/demo",
     "tools/generate/tauri-menu",
     "tools/generate/visual-oracles",
