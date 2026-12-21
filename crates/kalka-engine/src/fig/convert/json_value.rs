@@ -1,21 +1,8 @@
 //! Reading parsed plugin-data JSON as `JSON.parse` and Valibot see it.
 
-use crate::json_read::JsonValue;
+use crate::json_parse::JsonValue;
 
 impl JsonValue {
-    /// A member of an object, its last value when the key repeats, as `JSON.parse` keeps it;
-    /// `None` for another value or a missing key.
-    pub fn get(&self, key: &str) -> Option<&JsonValue> {
-        match self {
-            JsonValue::Object(entries) => entries
-                .iter()
-                .rev()
-                .find(|(name, _)| name == key)
-                .map(|(_, value)| value),
-            _ => None,
-        }
-    }
-
     pub fn as_str(&self) -> Option<&str> {
         match self {
             JsonValue::String(text) => Some(text),

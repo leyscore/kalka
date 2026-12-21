@@ -9,7 +9,7 @@
 
 use std::fmt::Write;
 
-use crate::json_read::JsonValue;
+use crate::json_parse::JsonValue;
 use crate::kiwi::{Shape, Value};
 
 #[derive(Default)]
@@ -110,6 +110,14 @@ impl Json {
         self
     }
 
+    /// A blob of the message, by its index: `"\u0000blob:3"`, which the reader turns back into
+    /// the same bytes it decoded, so the answer never copies them.
+    pub fn blob(&mut self, index: usize) -> &mut Self {
+        self.separate();
+        let _ = write!(self.out, "\"\\u0000blob:{index}\"");
+        self
+    }
+
     /// A Kiwi value as the JavaScript codec decodes it.
     pub fn value(&mut self, value: &Value) -> &mut Self {
         match value.shape() {
@@ -153,19 +161,6 @@ impl Json {
         self.separate();
         self.out.push_str("\"\\u0000b64:");
         write_base64(&mut self.out, bytes);
-        self.out.push('"');
-        self
-    }
-
-    /// Blob `index` of a `.fig` message: its bytes when `bytes` holds them, which the first
-    /// reference of an answer does, and only its index after.
-    pub fn blob(&mut self, index: usize, bytes: Option<&[u8]>) -> &mut Self {
-        self.separate();
-        let _ = write!(self.out, "\"\\u0000blob:{index}");
-        if let Some(bytes) = bytes {
-            self.out.push(':');
-            write_base64(&mut self.out, bytes);
-        }
         self.out.push('"');
         self
     }
@@ -294,12 +289,11 @@ mod tests {
             .bytes(b"f")
             .bytes(b"fo")
             .bytes(b"foo")
-            .blob(2, Some(b"ab"))
-            .blob(2, None)
+            .blob(2)
             .end_array();
         assert_eq!(
             json.finish(),
-            r#"["\u0000b64:","\u0000b64:Zg==","\u0000b64:Zm8=","\u0000b64:Zm9v","\u0000blob:2:YWI=","\u0000blob:2"]"#
+            r#"["\u0000b64:","\u0000b64:Zg==","\u0000b64:Zm8=","\u0000b64:Zm9v","\u0000blob:2"]"#
         );
     }
 }

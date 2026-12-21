@@ -3,6 +3,7 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -74,6 +75,99 @@ export const ENGINE_FIELDS = [
   // Layout grids and ruler guides.
   'layoutGrids',
   'guides',
+  // Text, its font and its saved glyphs; text on a path grows its box to its lettering.
+  'text',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textAutoResize',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'leadingTrim',
+  'lineHeight',
+  'lineHeightUnit',
+  'letterSpacing',
+  'letterSpacingUnit',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'listLines',
+  'maxLines',
+  'fontVariations',
+  'fontFeatures',
+  'textTruncation',
+  'textDirection',
+  'derivedTextGlyphs',
+  'textPathBox',
+  // Paints, effects, shared styles and video playback.
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeAlign',
+  'effects',
+  'fillStyleId',
+  'strokeStyleId',
+  'textStyleId',
+  'effectStyleId',
+  'gridStyleId',
+  'sharedStyleType',
+  'videoPlayback',
+  // Vector network, outlines and stroke shape.
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'arcData',
+  'strokeCap',
+  'strokeJoin',
+  'dashPattern',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'independentStrokeWeights',
+  'strokeMiterLimit',
+  'strokeWidthProfile',
+  'strokeBrush',
+  // Components, component sets and instances.
+  'componentId',
+  'componentPropertyDefinitions',
+  'componentPropertyReferences',
+  'componentPropertyAssignments',
+  'componentPropertyValues',
+  'componentKey',
+  'sourceLibraryKey',
+  'publishId',
+  'overrideKey',
+  'sharedSymbolVersion',
+  'publishedVersion',
+  'isPublishable',
+  'isSymbolPublishable',
+  'isExposedInstance',
+  'symbolDescription',
+  'symbolLinks',
+  'variantPropSpecs',
+  // Variables.
+  'boundVariables',
+  'variableAssignmentScales',
+  'variableBindingScales',
+  'variableModes',
+  // Prototype.
+  'reactions',
+  'overflowDirection',
+  'scrollBehavior',
+  'overlayPositionType',
+  'overlayBackground',
+  'overlayBackgroundInteraction',
+  'prototypeStartingPoint',
+  'prototypeDevice',
+  'prototypeBackground',
   // Plugin data, export settings, dev handoff and where the layer came from.
   'pluginData',
   'pluginRelaunchData',
@@ -101,6 +195,8 @@ function sameBytes(left: ArrayBufferView, right: ArrayBufferView): boolean {
  * engine's sine and arc tangent are not V8's.
  */
 function same(left: unknown, right: unknown): boolean {
+  // An outline's or a glyph's commands are the very blob both conversions read.
+  if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     if (left === right) return true
@@ -130,10 +226,11 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering.
+ * for those until the engine has that part: a text on a path that widens its box to the left or
+ * top moves its outlines with it.
  */
-function deferredFields(record: { type?: string }): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['x', 'y', 'width', 'height']) : new Set()
+function deferredFields(record: NodeChange): ReadonlySet<string> {
+  return record.type === 'TEXT_PATH' ? new Set(['fillGeometry', 'strokeGeometry']) : new Set()
 }
 
 /** How many records the engine converts per answer. */
@@ -161,7 +258,7 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     // Asked for in parts, as the app will: a large file's answer is too long for one string.
     if (index === first + converted.length) {
       first = index
-      const part = convertFigRecords(schema, message, { first, count: PART_SIZE })
+      const part = convertFigRecords(schema, message, parsed.blobs, { first, count: PART_SIZE })
       if (!part) throw new Error('The engine is not available')
       if (part.length === 0) throw new Error(`The engine converted no record from ${first}`)
       converted = part
@@ -175,7 +272,7 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
       if (mismatches.length >= limit) return mismatches
     }
   }
-  const extra = convertFigRecords(schema, message, {
+  const extra = convertFigRecords(schema, message, parsed.blobs, {
     first: parsed.nodeChanges.length,
     count: 1
   })

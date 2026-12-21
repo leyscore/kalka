@@ -81,12 +81,14 @@ export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted |
 const SPECIAL = '\0'
 
 const BYTES = 'b64:'
-const BLOB = /^blob:(\d+)(?::(.*))?$/s
+
+/** The prefix the engine puts on a message blob it names by index. */
+const BLOB = 'blob:'
 
 /**
  * Turns the values the engine writes as strings back into what they stand for: NaN and the
  * infinities as numbers, big integers as `bigint`s, bytes as a `Uint8Array`. A reviver for
- * `JSON.parse` of an engine answer that holds no blobs; see {@link engineJSONReviver}.
+ * `JSON.parse` of an engine answer that names no blob; see {@link engineJSONReviver}.
  */
 export function reviveEngineJSON(_key: string, value: unknown): unknown {
   if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
@@ -99,22 +101,20 @@ export function reviveEngineJSON(_key: string, value: unknown): unknown {
 }
 
 /**
- * A reviver for one engine answer that may name a `.fig` message's blobs: the answer carries a
- * blob's bytes where it first names it and only its index after, and every place gets the same
- * `Uint8Array`, as the JavaScript conversion shares one per blob.
+ * A reviver for `JSON.parse` of an engine answer that may name a `.fig` message's blobs by
+ * index: each becomes that blob of `blobs`, the same bytes rather than a copy, as the JavaScript
+ * conversion shares one `Uint8Array` per blob. Other values revive as {@link reviveEngineJSON}.
  */
-export function engineJSONReviver(): (key: string, value: unknown) => unknown {
-  const blobs = new Map<number, Uint8Array>()
+export function engineJSONReviver(
+  blobs: readonly Uint8Array[] = []
+): (key: string, value: unknown) => unknown {
   return (key, value) => {
-    const blob = typeof value === 'string' && value.startsWith(SPECIAL) && BLOB.exec(value.slice(1))
-    if (!blob) return reviveEngineJSON(key, value)
-    const index = Number(blob[1])
-    // Unmatched where the answer names a blob it sent before.
-    const encoded = blob.at(2)
-    const bytes = encoded === undefined ? blobs.get(index) : toUint8Array(encoded)
-    if (!bytes) throw new Error(`The engine named blob ${index} before sending it`)
-    blobs.set(index, bytes)
-    return bytes
+    if (typeof value !== 'string' || !value.startsWith(SPECIAL + BLOB))
+      return reviveEngineJSON(key, value)
+    const index = value.slice(SPECIAL.length + BLOB.length)
+    const blob = blobs.at(Number(index))
+    if (!blob) throw new Error(`The engine named blob ${index}, which is missing`)
+    return blob
   }
 }
 
@@ -127,15 +127,19 @@ export interface FigRecordRange {
 /**
  * The layer fields of the records of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
- * constraints, size limits, mask, auto and grid layout, layout grids, guides, plugin data,
- * export settings, dev resources and source metadata. Every record without `range`; a large
- * file's records are better asked for in parts, as one answer for all of them can pass the
- * longest string JavaScript holds. Undefined without the engine; throws when the message does
- * not match its schema.
+ * constraints, size limits, mask, auto and grid layout, layout grids, guides, vector network,
+ * outlines, stroke shape, text, font, saved glyphs, components, variable bindings and modes,
+ * prototype, plugin data, export settings, dev resources and source metadata. An outline's or a
+ * glyph's commands are the message's own blob from `blobs`, the message's `blobs` as
+ * `parseFigBuffer` decodes them. Every record without `range`; a large file's records are better
+ * asked for in parts, as one answer for all of them can pass the longest string JavaScript holds.
+ * Undefined without the engine; throws when the message does not match its schema, or with the
+ * JavaScript conversion's message where it throws, such as on a variable binding it cannot read.
  */
 export function convertFigRecords(
   schema: Uint8Array,
   message: Uint8Array,
+  blobs: readonly Uint8Array[] = [],
   range: FigRecordRange = { first: 0, count: 0xffff_ffff }
 ): Array<Record<string, unknown>> | undefined {
   const bounds = new Uint8Array(8)
@@ -148,7 +152,7 @@ export function convertFigRecords(
     message
   ])
   if (!answer) return undefined
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), engineJSONReviver())
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), engineJSONReviver(blobs))
   if (!Array.isArray(parsed) || !parsed.every(isFieldRecord))
     throw new Error('The engine answered with something other than layer fields')
   return parsed

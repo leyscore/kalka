@@ -63,18 +63,14 @@ describe('@kalka/engine', () => {
     }
   })
 
-  test('revives bytes and shares each blob between the places that name it', () => {
-    const text =
-      '{"a":"\\u0000blob:3:AQI=","b":["\\u0000blob:3"],"c":"\\u0000b64:/w==","d":"\\u00007"}'
-    const parsed: unknown = JSON.parse(text, engineJSONReviver())
-    expect(parsed).toEqual({
-      a: new Uint8Array([1, 2]),
-      b: [new Uint8Array([1, 2])],
-      c: new Uint8Array([255]),
-      d: 7n
-    })
+  test('revives bytes, and a blob named by index as the very bytes given for it', () => {
+    const blob = new Uint8Array([1, 2])
+    const text = '{"a":"\\u0000blob:1","b":["\\u0000blob:1"],"c":"\\u0000b64:/w==","d":"\\u00007"}'
+    const parsed: unknown = JSON.parse(text, engineJSONReviver([new Uint8Array(), blob]))
+    expect(parsed).toEqual({ a: blob, b: [blob], c: new Uint8Array([255]), d: 7n })
     const { a, b } = parsed as { a: Uint8Array; b: Uint8Array[] }
-    expect(b[0]).toBe(a)
-    expect(() => JSON.parse('"\\u0000blob:1"', engineJSONReviver())).toThrow()
+    expect(a).toBe(blob)
+    expect(b[0]).toBe(blob)
+    expect(() => JSON.parse('"\\u0000blob:2"', engineJSONReviver([blob]))).toThrow()
   })
 })

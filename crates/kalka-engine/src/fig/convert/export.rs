@@ -4,7 +4,7 @@
 use super::plugin_data::kalka_json;
 use super::record::Record;
 use crate::json::Json;
-use crate::json_read::JsonValue;
+use crate::json_parse::JsonValue;
 
 /// `EXPORT_FORMAT_IDS`.
 const EXPORT_FORMATS: [&str; 7] = ["png", "jpg", "webp", "svg", "pdf", "pptx", "html"];

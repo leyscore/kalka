@@ -2,8 +2,8 @@
 //! siblings, and the record's own fields that Kalka keeps as they were, so a save gives Figma
 //! back what it wrote.
 
+use super::blob_index;
 use super::record::{guid_string, Record};
-use super::Blobs;
 use crate::json::Json;
 use crate::kiwi::{Shape, Value};
 
@@ -145,7 +145,7 @@ fn is_blob_field(name: &str) -> bool {
 /// A value with every blob it names carried along, as `preserveFigmaPayloadBlobs` keeps it:
 /// a `commandsBlob` or `vectorNetworkBlob` index becomes `{ __kalkaFigmaBlob: bytes }` when the
 /// message has that blob.
-fn write_preserved(json: &mut Json, value: &Value, blobs: &mut Blobs) {
+fn write_preserved(json: &mut Json, value: &Value, blobs: &[&[u8]]) {
     match value.shape() {
         Shape::Array => {
             json.begin_array();
@@ -161,10 +161,13 @@ fn write_preserved(json: &mut Json, value: &Value, blobs: &mut Blobs) {
                     continue;
                 }
                 json.key(name);
-                match item.number().filter(|_| is_blob_field(name)) {
-                    Some(index) if blobs.has(index) => {
-                        json.begin_object().key("__kalkaFigmaBlob");
-                        blobs.write(json, index);
+                match item
+                    .number()
+                    .filter(|_| is_blob_field(name))
+                    .and_then(|number| blob_index(blobs, number))
+                {
+                    Some(index) => {
+                        json.begin_object().key("__kalkaFigmaBlob").blob(index);
                         json.end_object();
                     }
                     _ => write_preserved(json, &item, blobs),
@@ -179,7 +182,7 @@ fn write_preserved(json: &mut Json, value: &Value, blobs: &mut Blobs) {
 }
 
 /// A field written as preserved, or the empty array `?? []` gives.
-fn write_preserved_or_empty(json: &mut Json, value: Option<Value>, blobs: &mut Blobs) {
+fn write_preserved_or_empty(json: &mut Json, value: Option<Value>, blobs: &[&[u8]]) {
     match value {
         Some(value) => write_preserved(json, &value, blobs),
         None => {
@@ -196,7 +199,7 @@ fn write_copy_or_null(json: &mut Json, value: Option<Value>) {
     };
 }
 
-pub fn write(json: &mut Json, record: &Record, blobs: &mut Blobs) {
+pub fn write(json: &mut Json, record: &Record, blobs: &[&[u8]]) {
     json.key("source").begin_object();
     json.key("format").string("fig");
     match record

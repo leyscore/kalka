@@ -3,7 +3,7 @@
 
 use super::record::Record;
 use crate::json::Json;
-use crate::json_read::{self, JsonValue};
+use crate::json_parse::{self, JsonValue};
 use crate::kiwi::Value;
 
 /// The plugin id Kalka keeps its state under.
@@ -110,7 +110,7 @@ pub fn kalka_json<T>(
     key: &str,
     decode: impl FnOnce(&JsonValue) -> Option<T>,
 ) -> Option<T> {
-    decode(&json_read::parse(kalka_value(record, key)?)?)
+    decode(&json_parse::parse(kalka_value(record, key)?)?)
 }
 
 /// A field of an entry as JavaScript's template literal writes it, for telling entries apart.
@@ -412,14 +412,14 @@ mod tests {
 
     #[test]
     fn reads_classes_as_the_schema_does() {
-        let value = json_read::parse(r#"["a  b", "a", "c\u00a0d", "bad\"one", ""]"#).unwrap();
+        let value = json_parse::parse(r#"["a  b", "a", "c\u00a0d", "bad\"one", ""]"#).unwrap();
         assert_eq!(html_classes(&value).unwrap(), ["a", "b", "c", "d"]);
-        assert!(html_classes(&json_read::parse(r#"["a", 1]"#).unwrap()).is_none());
+        assert!(html_classes(&json_parse::parse(r#"["a", 1]"#).unwrap()).is_none());
     }
 
     #[test]
     fn reads_a_record_from_an_array_too() {
-        let value = json_read::parse(r#"["x"]"#).unwrap();
+        let value = json_parse::parse(r#"["x"]"#).unwrap();
         assert_eq!(
             string_record(&value).unwrap(),
             [("0".to_string(), "x".to_string())]

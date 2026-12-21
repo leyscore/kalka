@@ -7,5 +7,5 @@ import { readFixtureBytes } from '../helpers/fig-fixtures'
 for (const name of ['material3.fig', 'nuxtui.fig']) {
   test(`the engine converts ${name} as the JavaScript conversion does`, () => {
     expect(engineMismatches(readFixtureBytes(name))).toEqual([])
-  }, 120_000)
+  }, 600_000)
 }

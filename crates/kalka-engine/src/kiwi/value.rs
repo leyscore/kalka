@@ -109,13 +109,16 @@ impl<'a> Value<'a> {
         )
     }
 
-    /// A string, or an enum's name: JavaScript sees both as strings.
+    /// A string, or an enum's name: JavaScript sees both as strings. A string's leading byte
+    /// order mark is dropped, as JavaScript's `TextDecoder` drops it.
     pub fn text(&self) -> Option<&'a str> {
         if self.is_array {
             return None;
         }
         match self.ty {
-            Type::String => std::str::from_utf8(self.reader().string().ok()?).ok(),
+            Type::String => std::str::from_utf8(self.reader().string().ok()?)
+                .ok()
+                .map(|text| text.strip_prefix('\u{feff}').unwrap_or(text)),
             Type::Definition(_) => self.enum_name().flatten(),
             _ => None,
         }
