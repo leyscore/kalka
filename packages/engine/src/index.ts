@@ -3,6 +3,7 @@ import { toUint8Array } from 'js-base64'
 import { lengthPrefixed, run } from './runtime'
 
 export { engineAvailable, setEngineEnabled } from './runtime'
+export { SpatialIndex, SPATIAL_RECORD } from './spatial'
 
 /**
  * Inflates raw DEFLATE data (no zlib or gzip header), as `fflate.inflateSync` does. Undefined

@@ -367,3 +367,100 @@ pub unsafe extern "C" fn engine_graph_load_fig(handle: u32, ptr: *const u8, len:
         })
     }))
 }
+
+thread_local! {
+    /// Spatial indexes by handle; a dropped one leaves a hole that the next one fills.
+    static SPATIAL: RefCell<Vec<Option<crate::spatial::SpatialIndex>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// A new, empty spatial index, named by the handle the other `engine_spatial_` calls take.
+#[no_mangle]
+pub extern "C" fn engine_spatial_new() -> u32 {
+    SPATIAL.with(|indexes| {
+        let mut indexes = indexes.borrow_mut();
+        let index = Some(crate::spatial::SpatialIndex::new());
+        match indexes.iter().position(Option::is_none) {
+            Some(free) => {
+                indexes[free] = index;
+                free as u32
+            }
+            None => {
+                indexes.push(index);
+                (indexes.len() - 1) as u32
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn engine_spatial_drop(handle: u32) {
+    SPATIAL.with(|indexes| {
+        if let Some(slot) = indexes.borrow_mut().get_mut(handle as usize) {
+            *slot = None;
+        }
+    });
+}
+
+fn with_spatial<T>(
+    handle: u32,
+    run: impl FnOnce(&mut crate::spatial::SpatialIndex) -> Result<T, String>,
+) -> Result<T, String> {
+    SPATIAL.with(|indexes| {
+        match indexes
+            .borrow_mut()
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+        {
+            Some(index) => run(index),
+            None => Err(format!("No spatial index has handle {handle}")),
+        }
+    })
+}
+
+/// The little-endian `f64`s of a batch; the buffer has no alignment, so they are copied out.
+fn numbers(bytes: &[u8]) -> Result<Vec<f64>, String> {
+    if !bytes.len().is_multiple_of(8) {
+        return Err("A batch of layer boxes is not a whole number of f64s".into());
+    }
+    Ok(bytes
+        .chunks_exact(8)
+        .map(|chunk| f64::from_le_bytes(chunk.try_into().unwrap_or_default()))
+        .collect())
+}
+
+/// # Safety
+/// See `input`. The batch is `f64` records as `spatial` describes; it replaces the index.
+#[no_mangle]
+pub unsafe extern "C" fn engine_spatial_load(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let batch = numbers(input(ptr, len));
+    finish(
+        batch.and_then(|batch| with_spatial(handle, |index| index.load(&batch).map(|()| vec![]))),
+    )
+}
+
+/// # Safety
+/// See `input`. The batch is `f64` records as `spatial` describes; it sets or removes slots.
+#[no_mangle]
+pub unsafe extern "C" fn engine_spatial_update(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let batch = numbers(input(ptr, len));
+    finish(
+        batch.and_then(|batch| with_spatial(handle, |index| index.update(&batch).map(|()| vec![]))),
+    )
+}
+
+/// The slots whose boxes touch the rectangle, as little-endian `u32`s in the result.
+#[no_mangle]
+pub extern "C" fn engine_spatial_query(
+    handle: u32,
+    min_x: f64,
+    min_y: f64,
+    max_x: f64,
+    max_y: f64,
+) -> u32 {
+    let mut found = Vec::new();
+    finish(with_spatial(handle, |index| {
+        index.query(min_x, min_y, max_x, max_y, &mut found);
+        Ok(found.iter().flat_map(|slot| slot.to_le_bytes()).collect())
+    }))
+}

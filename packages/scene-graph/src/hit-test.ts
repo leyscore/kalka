@@ -33,33 +33,65 @@ function ownsItsEmptyArea(graph: SceneGraph, node: SceneNode): boolean {
   return node.type === 'FRAME' && node.layoutMode !== 'NONE' && isTopLevel(graph, node)
 }
 
-function hasTransformedAncestor(
-  node: SceneNode,
+/** One hit test: the point, how it looks into layers, and what it already knows. */
+interface Probe {
+  graph: SceneGraph
+  px: number
+  py: number
+  /** Look into components and instances rather than stopping at them. */
+  deep: boolean
+  /** Canvas units a leaf layer's box grows by, as Figma takes a click a few pixels outside. */
+  pad: number
+  /** Let the point through locked layers and everything inside them. */
+  skipLocked: boolean
+  /** Whether a layer or one of its ancestors is rotated or flipped, by id. */
+  transformed: Map<string, boolean>
+  /**
+   * From the layer index on a large document: the only layers whose boxes can hold the point,
+   * with their ancestors. Any other layer is skipped without looking. Undefined looks everywhere.
+   */
+  under: ReadonlySet<string> | undefined
+}
+
+function probe(
   graph: SceneGraph,
-  cache: Map<string, boolean>
-): boolean {
-  const cached = cache.get(node.id)
-  if (cached !== undefined) return cached
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
+  px: number,
+  py: number,
+  scopeId: string,
+  options: { deep?: boolean; pad?: number; skipLocked?: boolean } = {}
+): Probe {
+  const pad = options.pad ?? 0
+  return {
+    graph,
+    px,
+    py,
+    deep: options.deep ?? false,
+    pad,
+    skipLocked: options.skipLocked ?? false,
+    transformed: new Map(),
+    under: graph.layerIndex.around(scopeId, px, py, pad)
+  }
+}
+
+/** Whether the layer can be under the point at all, by the layer index when there is one. */
+function mayHold(p: Probe, id: string): boolean {
+  return p.under === undefined || p.under.has(id)
+}
+
+function isTransformed(p: Probe, node: SceneNode): boolean {
+  const known = p.transformed.get(node.id)
+  if (known !== undefined) return known
+  const parent = node.parentId ? p.graph.getNode(node.parentId) : undefined
   const transformed =
-    node.rotation !== 0 ||
-    node.flipX ||
-    node.flipY ||
-    (parent ? hasTransformedAncestor(parent, graph, cache) : false)
-  cache.set(node.id, transformed)
+    node.rotation !== 0 || node.flipX || node.flipY || (parent ? isTransformed(p, parent) : false)
+  p.transformed.set(node.id, transformed)
   return transformed
 }
 
 /** Whether the point lies in the node's box, grown by `pad` canvas units on every side. */
-function containsPoint(
-  px: number,
-  py: number,
-  node: SceneNode,
-  graph: SceneGraph,
-  transformCache: Map<string, boolean>,
-  pad = 0
-): boolean {
-  if (!hasTransformedAncestor(node, graph, transformCache)) {
+function holds(p: Probe, node: SceneNode, pad = 0): boolean {
+  const { graph, px, py } = p
+  if (!isTransformed(p, node)) {
     const absolute = graph.getAbsolutePosition(node.id)
     return (
       px >= absolute.x - pad &&
@@ -68,129 +100,60 @@ function containsPoint(
       py <= absolute.y + node.height + pad
     )
   }
-
-  const m = getWorldMatrix(node, graph)
-
-  const inv = Matrix.invert(m)
-  if (!inv) return false
-
-  const [localX, localY] = Matrix.mapPoints(inv, [px, py])
-  return (
-    localX >= -pad && localX <= node.width + pad && localY >= -pad && localY <= node.height + pad
-  )
+  const inverse = Matrix.invert(getWorldMatrix(node, graph))
+  if (!inverse) return false
+  const [x, y] = Matrix.mapPoints(inverse, [px, py])
+  return x >= -pad && x <= node.width + pad && y >= -pad && y <= node.height + pad
 }
 
-function hitTestOpaqueContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  child: SceneNode,
-  childId: string,
-  deep: boolean,
-  transformCache: Map<string, boolean>,
-  pad: number,
-  skipLocked: boolean
-): SceneNode | null {
-  if (!containsPoint(px, py, child, graph, transformCache)) return null
-  const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-  if (childHit) return child
-  if (hasVisibleFillOrStroke(child)) return child
+/** A component or instance seen from outside: the point hits it as one layer. */
+function hitClosedComponent(p: Probe, node: SceneNode): SceneNode | null {
+  if (!holds(p, node)) return null
+  if (topmostIn(p, node.id) || hasVisibleFillOrStroke(node)) return node
   return null
 }
-function hitTestTransparentContainer(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  child: SceneNode,
-  childId: string,
-  deep: boolean,
-  transformCache: Map<string, boolean>,
-  pad: number,
-  skipLocked: boolean
-): SceneNode | null {
-  if (child.type === 'GROUP') {
+
+function hitOpenContainer(p: Probe, node: SceneNode): SceneNode | null {
+  if (node.type === 'GROUP') {
     // A group fits its layers, so a padded click on one at its edge falls just outside it.
-    if (!containsPoint(px, py, child, graph, transformCache, pad)) return null
-    const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-    if (childHit) return deep ? childHit : child
-    return containsPoint(px, py, child, graph, transformCache) ? child : null
+    if (!holds(p, node, p.pad)) return null
+    const inside = topmostIn(p, node.id)
+    if (inside) return p.deep ? inside : node
+    return holds(p, node) ? node : null
   }
 
-  const childHit = hitTestChildren(graph, px, py, childId, deep, transformCache, pad, skipLocked)
-  if (childHit) {
-    if (child.locked) return child
-    return childHit
-  }
-
-  if (
-    containsPoint(px, py, child, graph, transformCache) &&
-    (hasVisibleFillOrStroke(child) || ownsItsEmptyArea(graph, child))
-  )
-    return child
+  const inside = topmostIn(p, node.id)
+  if (inside) return node.locked ? node : inside
+  if (holds(p, node) && (hasVisibleFillOrStroke(node) || ownsItsEmptyArea(p.graph, node)))
+    return node
   return null
 }
 
 /**
- * The topmost layer under the point among a container's children. `pad`, in canvas units, grows
- * each leaf layer's box, as Figma takes a click a few screen pixels outside a shape. With
- * `skipLocked`, locked layers and everything inside them let the point through, as Figma's canvas
- * does for clicks and hovers.
+ * The topmost layer under the point among a container's children. A clipping container lets
+ * nothing outside its box through. Hidden layers and layers only the editor uses are skipped,
+ * and with `skipLocked`, locked layers and everything inside them too, as Figma's canvas does
+ * for clicks and hovers.
  */
-function hitTestChildren(
-  graph: SceneGraph,
-  px: number,
-  py: number,
-  parentId: string,
-  deep = false,
-  transformCache = new Map<string, boolean>(),
-  pad = 0,
-  skipLocked = false
-): SceneNode | null {
-  const parent = graph.getNode(parentId)
+function topmostIn(p: Probe, parentId: string): SceneNode | null {
+  const parent = p.graph.getNode(parentId)
   if (!parent) return null
-
-  if (parent.clipsContent) {
-    if (!containsPoint(px, py, parent, graph, transformCache)) return null
-  }
+  if (parent.clipsContent && !holds(p, parent)) return null
 
   for (const childId of childIdsTopFirst(parent)) {
-    const child = graph.getNode(childId)
-    if (!child || child.internalOnly || !child.visible || (skipLocked && child.locked)) continue
-    if (CONTAINER_TYPES.has(child.type)) {
-      if (OPAQUE_CONTAINER_TYPES.has(child.type) && !deep) {
-        const hit = hitTestOpaqueContainer(
-          graph,
-          px,
-          py,
-          child,
-          childId,
-          deep,
-          transformCache,
-          pad,
-          skipLocked
-        )
-        if (hit) return hit
-        continue
-      }
-
-      const hit = hitTestTransparentContainer(
-        graph,
-        px,
-        py,
-        child,
-        childId,
-        deep,
-        transformCache,
-        pad,
-        skipLocked
-      )
-      if (hit) return hit
+    if (!mayHold(p, childId)) continue
+    const child = p.graph.getNode(childId)
+    if (!child || child.internalOnly || !child.visible || (p.skipLocked && child.locked)) continue
+    if (!CONTAINER_TYPES.has(child.type)) {
+      if (holds(p, child, p.pad)) return child
       continue
     }
-
-    if (containsPoint(px, py, child, graph, transformCache, pad)) return child
+    const hit =
+      OPAQUE_CONTAINER_TYPES.has(child.type) && !p.deep
+        ? hitClosedComponent(p, child)
+        : hitOpenContainer(p, child)
+    if (hit) return hit
   }
-
   return null
 }
 
@@ -201,7 +164,7 @@ export function hitTest(
   scopeId?: string
 ): SceneNode | null {
   const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, false)
+  return topmostIn(probe(graph, px, py, scope), scope)
 }
 
 export interface DeepHitOptions {
@@ -218,7 +181,8 @@ export function hitTestDeep(
   options: DeepHitOptions = {}
 ): SceneNode | null {
   const scope = scopeId ?? graph.rootId
-  return hitTestChildren(graph, px, py, scope, true, new Map(), pad, options.skipLocked)
+  const p = probe(graph, px, py, scope, { deep: true, pad, skipLocked: options.skipLocked })
+  return topmostIn(p, scope)
 }
 
 /**
@@ -237,20 +201,16 @@ function opensByItself(graph: SceneGraph, node: SceneNode): boolean {
  * Figma a click on the empty area of a frame inside an open container, or of an empty frame on the
  * page or in a section, selects that frame, while a deep (⌘) click looks through it.
  */
-function frameChildAt(
-  graph: SceneGraph,
-  container: SceneNode,
-  px: number,
-  py: number
-): SceneNode | null {
-  const transformCache = new Map<string, boolean>()
+function frameChildAt(p: Probe, container: SceneNode): SceneNode | null {
+  const { graph } = p
   for (const childId of childIdsTopFirst(container)) {
+    if (!mayHold(p, childId)) continue
     const child = graph.getNode(childId)
     if (!child || child.internalOnly || !child.visible || child.locked) continue
     if (child.type !== 'FRAME') continue
     // A board, such as a top-level frame in a section, keeps its empty area as background.
     if (opensByItself(graph, child) && !ownsItsEmptyArea(graph, child)) continue
-    if (containsPoint(px, py, child, graph, transformCache)) return child
+    if (holds(p, child)) return child
   }
   return null
 }
@@ -301,10 +261,11 @@ export function hitTestSelectable(
   selectedIds: ReadonlySet<string>,
   pad = 0
 ): SceneNode | null {
-  const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), pad, true)
+  const p = probe(graph, px, py, scopeId, { deep: true, pad, skipLocked: true })
+  const deepest = topmostIn(p, scopeId)
   if (!deepest) {
     const scope = graph.getNode(scopeId)
-    return scope ? frameChildAt(graph, scope, px, py) : null
+    return scope ? frameChildAt(p, scope) : null
   }
 
   const chain: SceneNode[] = []
@@ -320,7 +281,7 @@ export function hitTestSelectable(
   }
   const last = chain.at(-1)
   if (!last) return null
-  const frame = frameChildAt(graph, last, px, py)
+  const frame = frameChildAt(p, last)
   if (frame) return frame
   if (ownsItsEmptyArea(graph, last)) return last
   return opened.has(last.id) && !opensByItself(graph, last) ? last : null
@@ -342,7 +303,10 @@ export function hitTestOpenContainer(
   py: number,
   scopeId: string
 ): SceneNode | null {
-  const deepest = hitTestChildren(graph, px, py, scopeId, true, new Map(), 0, true)
+  const deepest = topmostIn(
+    probe(graph, px, py, scopeId, { deep: true, skipLocked: true }),
+    scopeId
+  )
   for (let node: SceneNode | undefined = deepest ?? undefined; node && node.id !== scopeId;) {
     if (!opensByItself(graph, node) || ownsItsEmptyArea(graph, node)) return null
     node = node.parentId ? graph.getNode(node.parentId) : undefined
@@ -353,7 +317,19 @@ export function hitTestOpenContainer(
 /** Whether the point lies inside the node's rotated and flipped bounds. */
 export function isPointInNode(graph: SceneGraph, nodeId: string, px: number, py: number): boolean {
   const node = graph.getNode(nodeId)
-  return node !== undefined && containsPoint(px, py, node, graph, new Map())
+  if (!node) return false
+  // One layer: asking the index would cost more than looking.
+  const p: Probe = {
+    graph,
+    px,
+    py,
+    deep: false,
+    pad: 0,
+    skipLocked: false,
+    transformed: new Map(),
+    under: undefined
+  }
+  return holds(p, node)
 }
 
 /** Which layers take a drop, and which are only looked through, as in Figma. */
@@ -383,32 +359,24 @@ function dropRules(options: DropTargetOptions): DropRules {
 }
 
 function dropTargetIn(
-  graph: SceneGraph,
-  px: number,
-  py: number,
+  p: Probe,
   parent: SceneNode,
   excludeIds: ReadonlySet<string>,
-  rules: DropRules,
-  transformCache: Map<string, boolean>
+  rules: DropRules
 ): SceneNode | null {
   // A clipped-away part of a child is not under the cursor.
-  if (
-    parent.type !== 'CANVAS' &&
-    parent.clipsContent &&
-    !containsPoint(px, py, parent, graph, transformCache)
-  )
-    return null
+  if (parent.type !== 'CANVAS' && parent.clipsContent && !holds(p, parent)) return null
 
   for (const childId of childIdsTopFirst(parent)) {
-    if (excludeIds.has(childId)) continue
-    const child = graph.getNode(childId)
+    if (excludeIds.has(childId) || !mayHold(p, childId)) continue
+    const child = p.graph.getNode(childId)
     if (!child || child.internalOnly || !child.visible || child.locked) continue
     const target = rules.takes(child)
     if (!target && !rules.passThrough.has(child.type)) continue
 
-    const deeper = dropTargetIn(graph, px, py, child, excludeIds, rules, transformCache)
+    const deeper = dropTargetIn(p, child, excludeIds, rules)
     if (deeper) return deeper
-    if (target && containsPoint(px, py, child, graph, transformCache)) return child
+    if (target && holds(p, child)) return child
   }
 
   return null
@@ -438,5 +406,5 @@ export function hitTestDropTarget(
 ): SceneNode | null {
   const scope = graph.getNode(scopeId ?? graph.rootId)
   if (!scope) return null
-  return dropTargetIn(graph, px, py, scope, excludeIds, dropRules(options), new Map())
+  return dropTargetIn(probe(graph, px, py, scope.id), scope, excludeIds, dropRules(options))
 }
