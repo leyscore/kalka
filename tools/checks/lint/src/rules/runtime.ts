@@ -196,7 +196,7 @@ const noCoreBrowserGlobals = {
     const allowedFiles = [
       '/packages/core/src/constants.ts',
       '/packages/core/src/editor/create.ts',
-      '/packages/core/src/canvas/renderer.ts',
+      '/packages/core/src/canvas/renderer/encode.ts',
       '/packages/core/src/text/fonts.ts',
       '/packages/core/src/profiler/render-profiler.ts',
       '/packages/core/src/figma-api/viewport.ts'
@@ -218,11 +218,14 @@ const noCoreBrowserGlobals = {
 /** Modules that draw document content into the cached scene. */
 const SCENE_DRAWING_FILES = [
   '/packages/core/src/canvas/scene.ts',
-  '/packages/core/src/canvas/strokes.ts',
-  '/packages/core/src/canvas/fills.ts',
   '/packages/core/src/canvas/boolean.ts'
 ]
-const SCENE_DRAWING_DIRECTORIES = ['/packages/core/src/canvas/text/']
+const SCENE_DRAWING_DIRECTORIES = [
+  '/packages/core/src/canvas/effects/',
+  '/packages/core/src/canvas/paint/',
+  '/packages/core/src/canvas/shape/',
+  '/packages/core/src/canvas/text/'
+]
 
 /** Whether `node` is an argument of `effectRasterScale(...)`, not inside a function passed to it. */
 function inEffectRasterScale(node: TSESTree.Node): boolean {
