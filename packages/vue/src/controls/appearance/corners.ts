@@ -64,5 +64,5 @@ export function everyCorner(radius: number): Pick<SceneNode, CornerRadiusKey> {
 
 /** One radius for the whole layer. */
 export function uniformCorners(radius: number): CornerFields {
-  return { independentCorners: false, cornerRadius: radius, ...everyCorner(radius) }
+  return { cornerRadius: radius, independentCorners: false, ...everyCorner(radius) }
 }
