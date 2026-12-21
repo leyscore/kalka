@@ -21,7 +21,7 @@ pub fn convert_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let mut json = Json::new();
     json.begin_array();
     for record in records.into_iter().flatten() {
-        convert::write_record(&mut json, record?);
+        convert::write_record(&mut json, record?)?;
     }
     json.end_array();
     Ok(json.finish().into_bytes())
