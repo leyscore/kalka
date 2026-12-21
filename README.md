@@ -25,17 +25,17 @@
 </p>
 
 <p align="center">
-  <sub>macOS (Apple silicon or <a href="https://kalka.design/api/download/mac-x64">Intel</a>), Windows and Linux. Free and open source. Beta: builds are not signed yet, see <a href="#install">Install</a>.</sub>
+  <sub>macOS (Apple silicon or <a href="https://kalka.design/api/download/mac-x64">Intel</a>), Windows and Linux. Free and open source. Official macOS builds are signed and notarized by Apple.</sub>
 </p>
 
 <p align="center">
-  <a href="https://github.com/leyscore/kalka/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/leyscore/kalka?include_prereleases&style=flat-square&labelColor=121214&color=2F5BEA&label=release"></a>
+  <a href="https://github.com/leyscore/kalka/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/leyscore/kalka?style=flat-square&labelColor=121214&color=2F5BEA&label=release"></a>
   <a href="https://github.com/leyscore/kalka/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/leyscore/kalka?style=flat-square&labelColor=121214&color=2F5BEA&logo=github"></a>
   <a href="LICENSE"><img alt="App license: MIT" src="https://img.shields.io/badge/app-MIT-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="server/LICENSE"><img alt="Server license: AGPL-3.0" src="https://img.shields.io/badge/server-AGPL--3.0-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="https://kalka.design/docs"><img alt="Docs in nine languages" src="https://img.shields.io/badge/docs-9%20languages-2F5BEA?style=flat-square&labelColor=121214"></a>
   <a href="https://x.com/bedleybuilds"><img alt="Follow on X" src="https://img.shields.io/badge/follow-@bedleybuilds-2F5BEA?style=flat-square&labelColor=121214&logo=x"></a>
-  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-2F5BEA?style=flat-square&labelColor=121214">
+  <img alt="Status: stable" src="https://img.shields.io/badge/status-stable-2F5BEA?style=flat-square&labelColor=121214">
 </p>
 
 <p align="center"><img src="assets/screenshots/demo.gif" width="100%" alt="The Kalka editor: the layers panel, a canvas made of real HTML and the properties panel, editing the Learn the basics page"></p>
@@ -191,11 +191,9 @@
 
 ## Install
 
-Download the latest build for your system with the buttons above, or from [Releases](https://github.com/leyscore/kalka/releases): the `.dmg` on macOS, the `.exe` installer on Windows, the `.AppImage` on Linux. The app updates itself from the same page.
+Download the latest build for your system with the buttons above, or from [Releases](https://github.com/leyscore/kalka/releases): the `.dmg` on macOS, the `.exe` installer on Windows, the `.AppImage` on Linux.
 
-Beta builds are not signed yet, so the system warns before the first launch:
-
-- **macOS:** open Kalka once; when macOS blocks it, open **System Settings › Privacy & Security**, click **Open Anyway** next to the message about Kalka, and confirm. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/Kalka.app` in Terminal.
+- **macOS:** the official builds for Apple silicon and Intel are signed and notarized by Apple. If you're updating from 0.2.0-rc.4 or earlier, [download and install the new version manually once](https://github.com/leyscore/kalka/releases/tag/v0.2.0). Automatic updates resume after that.
 - **Windows:** in the SmartScreen window, choose **More info**, then **Run anyway**.
 - **Linux:** make the file executable (`chmod +x Kalka-*.AppImage`) and run it.
 
@@ -276,7 +274,7 @@ The canvas is laid out by a real browser engine, and Electron ships the same eng
 <details>
 <summary><strong>What is not there yet?</strong></summary>
 <br />
-Builds are not signed, macOS is the most tested platform, and complex <code>.fig</code> files can still import with differences. <a href="https://github.com/leyscore/kalka/issues">Tell us what breaks.</a>
+The Windows installer is not signed yet, macOS is the most tested platform, and complex <code>.fig</code> files can still import with differences. <a href="https://github.com/leyscore/kalka/issues">Tell us what breaks.</a>
 </details>
 
 <br />
