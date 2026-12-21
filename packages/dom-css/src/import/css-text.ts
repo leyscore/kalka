@@ -1,4 +1,5 @@
-export function mergeCSSText(...parts: Array<string | undefined>): string | undefined {
-  const text = parts.map((part) => part?.trim()).filter((part): part is string => !!part)
-  return text.length > 0 ? text.join('\n') : undefined
+/** Joins stylesheets in cascade order; undefined when none has anything in it. */
+export function mergeCSSText(...sheets: Array<string | undefined>): string | undefined {
+  const written = sheets.flatMap((sheet) => sheet?.trim() || [])
+  return written.length > 0 ? written.join('\n') : undefined
 }
