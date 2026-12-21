@@ -32,7 +32,10 @@ describe('Figma component property roundtrip', () => {
         readOnly: true
       }
     })
-    component.source.id = '50:1'
+    graph.editNodeRaw(component.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '50:1'
+    })
 
     const bytes = await exportFigFile(graph)
     const parsed = parseFigBuffer(uint8ArrayToArrayBuffer(bytes))
@@ -76,7 +79,10 @@ describe('Figma component property roundtrip', () => {
         }
       ]
     })
-    componentSet.source.id = '40:0'
+    graph.editNodeRaw(componentSet.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '40:0'
+    })
     const combinations = [
       { Type: 'Primary', Size: 'Small', State: 'Enabled' },
       { Type: 'Primary', Size: 'Large', State: 'Enabled' },
@@ -89,7 +95,10 @@ describe('Figma component property roundtrip', () => {
           .join(', '),
         componentPropertyValues: values
       })
-      variant.source.id = `40:${index + 10}`
+      graph.editNodeRaw(variant.id, (draft) => {
+        draft.source = structuredClone(draft.source)
+        draft.source.id = `40:${index + 10}`
+      })
     }
 
     const bytes = await exportFigFile(graph)
@@ -118,7 +127,10 @@ describe('Figma component property roundtrip', () => {
         { id: '30:2', name: 'Visible', type: 'BOOLEAN', defaultValue: 'true' }
       ]
     })
-    component.source.id = '10:1'
+    graph.editNodeRaw(component.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '10:1'
+    })
     const label = graph.createNode('TEXT', component.id, {
       name: 'Label',
       text: 'Default',
@@ -127,13 +139,19 @@ describe('Figma component property roundtrip', () => {
         { propertyId: '30:2', field: 'VISIBLE' }
       ]
     })
-    label.source.id = '10:2'
+    graph.editNodeRaw(label.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '10:2'
+    })
     const instance = graph.createInstance(component.id, page.id, {
       name: 'Card instance',
       componentPropertyAssignments: { '30:1': 'Custom', '30:2': 'false' }
     })
     if (!instance) throw new Error('Expected instance')
-    instance.source.id = '20:1'
+    graph.editNodeRaw(instance.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '20:1'
+    })
 
     const bytes = await exportFigFile(graph)
     const parsed = parseFigBuffer(uint8ArrayToArrayBuffer(bytes))
@@ -169,13 +187,19 @@ describe('Figma component property roundtrip', () => {
         { id: '30:1', name: 'Label', type: 'TEXT', defaultValue: 'Default' }
       ]
     })
-    component.source.id = '10:1'
+    graph.editNodeRaw(component.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '10:1'
+    })
     const instance = graph.createInstance(component.id, page.id, {
       name: 'Card instance',
       componentPropertyAssignments: { '30:1': 'Original' }
     })
     if (!instance) throw new Error('Expected instance')
-    instance.source.id = '20:1'
+    graph.editNodeRaw(instance.id, (draft) => {
+      draft.source = structuredClone(draft.source)
+      draft.source.id = '20:1'
+    })
 
     const imported = materializeDocument(
       parseFigBuffer((await exportFigFile(graph)).buffer as ArrayBuffer).nodeChanges,

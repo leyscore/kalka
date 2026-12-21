@@ -68,18 +68,22 @@ describe('countDescendants', () => {
     // Directly inject children into the node map to avoid O(N^2) createNode overhead
     const frameNode = graph.getNode(frame)
     if (!frameNode) throw new Error('frame not found')
+    // One plain copy to spread: spreading a layer locked for tests reads every field's accessor.
+    const template = { ...frameNode }
+    const childIds: string[] = []
     for (let i = 0; i < CHILD_COUNT; i++) {
       const childId = `bulk:${i}`
       graph.setNodeRaw({
-        ...frameNode,
+        ...template,
         id: childId,
         name: `bulk_${i}`,
         type: 'RECTANGLE',
         childIds: [],
         parentId: frame
       })
-      frameNode.childIds.push(childId)
+      childIds.push(childId)
     }
+    graph.setNodeFieldsRaw(frame, { childIds })
     expect(() => graph.countDescendants(frame)).not.toThrow()
     expect(graph.countDescendants(frame)).toBe(CHILD_COUNT)
   })

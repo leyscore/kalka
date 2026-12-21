@@ -61,12 +61,17 @@ export function matchLoadedFontWeights(
     if (!node) return
     if (node.type === 'TEXT') {
       const ranges = faces.get(node.fontFamily)
-      if (ranges) node.fontWeight = matchedWeight(node.fontWeight, ranges)
-      for (const run of node.styleRuns) {
+      if (ranges) graph.setNodeFieldsRaw(id, { fontWeight: matchedWeight(node.fontWeight, ranges) })
+      const styleRuns = node.styleRuns.map((run) => {
         const runRanges = faces.get(run.style.fontFamily ?? node.fontFamily)
-        if (runRanges && run.style.fontWeight !== undefined)
-          run.style.fontWeight = matchedWeight(run.style.fontWeight, runRanges)
-      }
+        if (!runRanges || run.style.fontWeight === undefined) return run
+        return {
+          ...run,
+          style: { ...run.style, fontWeight: matchedWeight(run.style.fontWeight, runRanges) }
+        }
+      })
+      if (styleRuns.some((run, index) => run !== node.styleRuns[index]))
+        graph.setNodeFieldsRaw(id, { styleRuns })
     }
     for (const child of node.childIds) visit(child)
   }

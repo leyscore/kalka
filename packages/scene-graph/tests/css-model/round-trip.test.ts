@@ -27,7 +27,7 @@ function roundTrip({ type = 'FRAME', fields, parent: parentFields }: Sample) {
   const style = writeLayerStyle(node, { parent, css: (_field, literal) => literal })
 
   const read = graph.createNode(type, parent?.id ?? page.id, {})
-  readLayerStyle(read, style, { projected: { parent } })
+  graph.editNodeRaw(read.id, (draft) => readLayerStyle(draft, style, { projected: { parent } }))
   return { style, read }
 }
 

@@ -62,5 +62,5 @@ export function reconcileClasses(graph: SceneGraph, rules: readonly ClassRule[])
     if (known && isEqual(cssClassDeclarations(known), rule.declarations)) classes.push(known)
     else classes.push(cssClassFromRule(rule, known?.kind ?? usedKind(graph, rule.name)))
   }
-  root.cssClasses = classes
+  graph.setNodeFieldsRaw(root.id, { cssClasses: classes })
 }

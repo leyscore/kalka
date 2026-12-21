@@ -138,11 +138,14 @@ describe('SceneGraph.cloneTree', () => {
     const clone = expectDefined(graph.cloneTree(rect.id, page.id), 'clone')
     expect(clone).not.toBeNull()
 
-    // Mutate the clone's source.fig (simulating what clearEditedSourceMetadata does)
-    clone.source.fig.rawNodeFields = {}
-    clone.source.fig.rawSize = null
+    // The clone holds its own source.fig, so clearing it (as clearEditedSourceMetadata does)
+    // leaves the original as it was.
+    expect(clone.source.fig).not.toBe(original.source.fig)
+    expect(clone.source.fig.rawSize).not.toBe(original.source.fig.rawSize)
+    graph.setNodeFieldsRaw(clone.id, {
+      source: { ...clone.source, fig: { ...clone.source.fig, rawNodeFields: {}, rawSize: null } }
+    })
 
-    // Original must be unaffected
     expect(original.source.fig.rawNodeFields).toEqual({ visible: true, opacity: 1 })
     expect(original.source.fig.rawSize).toEqual({ x: 100, y: 50 })
   })

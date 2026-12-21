@@ -215,7 +215,7 @@ describe('renderNodesToPPTX()', () => {
   test('a root frame with overflowing clipped content rasterizes as one image', async () => {
     const graph = makeGraph()
     const frame = makeSlideFrame(graph, 'Clipped slide')
-    frame.clipsContent = true
+    graph.setNodeFieldsRaw(frame.id, { clipsContent: true })
     graph.createNode('RECTANGLE', frame.id, {
       x: 1200,
       y: 40,
