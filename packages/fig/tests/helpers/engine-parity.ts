@@ -75,6 +75,37 @@ export const ENGINE_FIELDS = [
   // Layout grids and ruler guides.
   'layoutGrids',
   'guides',
+  // Text, its font and its saved glyphs; text on a path grows its box to its lettering.
+  'text',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textAutoResize',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'leadingTrim',
+  'lineHeight',
+  'lineHeightUnit',
+  'letterSpacing',
+  'letterSpacingUnit',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'listLines',
+  'maxLines',
+  'fontVariations',
+  'fontFeatures',
+  'textTruncation',
+  'textDirection',
+  'derivedTextGlyphs',
+  'textPathBox',
   // Paints, effects, shared styles and video playback.
   'fills',
   'strokes',
@@ -92,20 +123,22 @@ export const ENGINE_FIELDS = [
 
 /**
  * Whether two converted values are the same. Numbers may differ in their last bits, as the
- * engine's sine and arc tangent are not V8's.
+ * engine's sine and arc tangent are not V8's. The engine names a blob, such as a glyph's
+ * outline, by its index in the file's blobs, where the JavaScript conversion holds its bytes.
  */
-function same(left: unknown, right: unknown): boolean {
+function same(left: unknown, right: unknown, blobs: Uint8Array[]): boolean {
+  if (left instanceof Uint8Array && typeof right === 'number') return blobs[right] === left
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
   }
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
-    return left.every((item, index) => same(item, right[index]))
+    return left.every((item, index) => same(item, right[index], blobs))
   }
   if (left && right && typeof left === 'object' && typeof right === 'object') {
     const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-    return [...keys].every((key) => same(Reflect.get(left, key), Reflect.get(right, key)))
+    return [...keys].every((key) => same(Reflect.get(left, key), Reflect.get(right, key), blobs))
   }
   return Object.is(left, right) || (left === undefined && right === undefined)
 }
@@ -122,13 +155,11 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering,
- * and a stroke without a join of its own takes the first one its vector network sets.
+ * for those until the engine has that part: a stroke without a join of its own takes the first
+ * one its vector network sets.
  */
 function deferredFields(record: NodeChange): ReadonlySet<string> {
   const deferred = new Set<string>()
-  if (record.type === 'TEXT_PATH')
-    for (const field of ['x', 'y', 'width', 'height']) deferred.add(field)
   const vectorData = record.vectorData as { vectorNetworkBlob?: number } | undefined
   if (record.strokeJoin === undefined && vectorData?.vectorNetworkBlob !== undefined)
     deferred.add('strokes')
@@ -160,7 +191,7 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     const actual = converted[index]
     const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      if (deferred.has(field) || same(expected[field], actual[field])) continue
+      if (deferred.has(field) || same(expected[field], actual[field], parsed.blobs)) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }
