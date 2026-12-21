@@ -42,7 +42,7 @@ function designSystem() {
     internalOnly: true,
     boundVariables: { fontFamily: family.id }
   })
-  heading.source.id = 'style:heading'
+  graph.setNodeFieldsRaw(heading.id, { source: { ...heading.source, id: 'style:heading' } })
   return graph
 }
 
@@ -203,7 +203,7 @@ describe('design token import', () => {
     const source = designSystem()
     const [heading] = getSharedStyles(source, 'text')
     const node = source.getNode(heading.nodeId)
-    if (node) node.textCase = 'UPPER'
+    if (node) source.setNodeFieldsRaw(node.id, { textCase: 'UPPER' })
 
     importInto(graph, exported(source))
 
@@ -238,7 +238,7 @@ describe('design token import', () => {
         shadow(2)
       ]
     })
-    card.source.id = 'style:card'
+    source.setNodeFieldsRaw(card.id, { source: { ...card.source, id: 'style:card' } })
     const files = exported(source).map((file) =>
       file.path === 'styles.tokens.json'
         ? { ...file, text: file.text.replace('"blur":{"value":12', '"blur":{"value":20') }

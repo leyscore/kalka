@@ -1,5 +1,6 @@
 export { constrainToAspectRatio } from '#vue/shared/input/resize/rect'
 export { tryStartResize } from '#vue/shared/input/resize/start'
+import { omit } from 'es-toolkit/object'
 import { toRaw } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
@@ -218,17 +219,24 @@ function snapshotResizeFinal(node: SceneNode): Partial<SceneNode> {
 function clearResizedRawGeometry(editor: Editor, nodeId: string): void {
   const node = editor.graph.getNode(nodeId)
   if (!node) return
-  node.source.fig.rawSize = null
-  node.source.fig.rawTransform = null
-  const raw = node.source.fig.rawNodeFields
-  delete raw.fillGeometry
-  delete raw.strokeGeometry
-  delete raw.strokeWeight
   // vectorData is dual-use: for VECTOR nodes it gates nodeForGeometryExport —
   // leaving it makes export pair stale raw vectorData with styleID-less
   // explicit paths (multi-color icons turn gray). For TEXT it is the
   // TEXT_PATH layout path and must survive or reflow dies.
-  if (node.type !== 'TEXT') delete raw.vectorData
+  const stale = ['fillGeometry', 'strokeGeometry', 'strokeWeight']
+  if (node.type !== 'TEXT') stale.push('vectorData')
+  const fig = node.source.fig
+  editor.graph.setNodeFieldsRaw(nodeId, {
+    source: {
+      ...node.source,
+      fig: {
+        ...fig,
+        rawSize: null,
+        rawTransform: null,
+        rawNodeFields: omit(fig.rawNodeFields, stale)
+      }
+    }
+  })
 }
 
 const RECT_FIELDS = ['x', 'y', 'width', 'height'] as const
