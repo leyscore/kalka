@@ -13,25 +13,35 @@ const StoredBlob = v.object({
   bytes: v.instance(ArrayBuffer)
 })
 
+/** `value` with `change` applied to each entry of its arrays and plain objects, one level down. */
+function mapEntries(value: unknown, change: (entry: unknown) => unknown): unknown {
+  if (Array.isArray(value)) return value.map(change)
+  if (!isPlainObject(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, change(entry)]))
+}
+
 /** `value` with every Blob in it, at any depth of arrays and plain objects, as its bytes. */
 export async function toStorableBlobs(value: unknown): Promise<unknown> {
-  if (value instanceof Blob) {
-    return { storedBlob: true, type: value.type, bytes: await value.arrayBuffer() }
+  // The Blobs are found first and read together, so nothing waits on the text around them.
+  const reads: Promise<void>[] = []
+  const store = (entry: unknown): unknown => {
+    if (!(entry instanceof Blob)) return mapEntries(entry, store)
+    const stored = { storedBlob: true, type: entry.type, bytes: new ArrayBuffer(0) }
+    reads.push(
+      entry.arrayBuffer().then((bytes) => {
+        stored.bytes = bytes
+      })
+    )
+    return stored
   }
-  if (Array.isArray(value)) return Promise.all(value.map(toStorableBlobs))
-  if (!isPlainObject(value)) return value
-  const entries = await Promise.all(
-    Object.entries(value).map(async ([key, entry]) => [key, await toStorableBlobs(entry)] as const)
-  )
-  return Object.fromEntries(entries)
+  const storable = store(value)
+  await Promise.all(reads)
+  return storable
 }
 
 /** The inverse of `toStorableBlobs`; Blobs stored before it existed are kept as they are. */
 export function fromStorableBlobs(value: unknown): unknown {
-  if (v.is(StoredBlob, value)) return new Blob([value.bytes], { type: value.type })
-  if (Array.isArray(value)) return value.map(fromStorableBlobs)
-  if (!isPlainObject(value)) return value
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, fromStorableBlobs(entry)])
-  )
+  return v.is(StoredBlob, value)
+    ? new Blob([value.bytes], { type: value.type })
+    : mapEntries(value, fromStorableBlobs)
 }

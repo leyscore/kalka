@@ -1,22 +1,10 @@
 import { computed, markRaw, ref, type Ref } from 'vue'
 
-import { designMessageWithImageFindings } from '@/app/ai/attachment/image/analyze'
-import { revokeImagePreviewURL } from '@/app/ai/attachment/image/prepare'
-import {
-  imageDraftPresentations,
-  preparedImagePresentations
-} from '@/app/ai/attachment/image/presentation'
-import { snapshotNode } from '@/app/ai/attachment/node/snapshot'
-import {
-  deleteMessageAttachments,
-  setMessageAttachments
-} from '@/app/ai/attachment/presentation/store'
 import { appendProjectInstructions } from '@/app/ai/chat/context'
 import { readProjectInstructions } from '@/app/ai/chat/instructions'
 import { sendShowing, setVisibleMessageText } from '@/app/ai/chat/presentation'
+import { showAttachments } from '@/app/ai/chat/submission/attachments'
 import { reportSubmissionError, type SubmissionErrorOptions } from '@/app/ai/chat/submission/errors'
-import { prepareSubmittedImages } from '@/app/ai/chat/submission/images'
-import { chatToResend } from '@/app/ai/chat/submission/resend'
 import type { ChatInstance, ChatSubmission } from '@/app/ai/chat/submission/types'
 import { useUndoRecords } from '@/app/ai/chat/submission/undone'
 import { restoreTurn, revertTurn } from '@/app/ai/chat/turns'
@@ -30,104 +18,63 @@ interface SubmissionOptions extends SubmissionErrorOptions {
   getEditor: () => EditorStore
 }
 
+/** One message on its way to the chat. */
+interface Attempt {
+  /** Whether the chat has it: after that, a failure must not hand it back to the composer. */
+  sent: boolean
+}
+
+function idle(chat: ChatInstance | null): boolean {
+  return !chat || chat.status === 'ready' || chat.status === 'error'
+}
+
+/** Sends what the composer holds, and asks again, rewords or takes back what was already sent. */
 export function useChatSubmission(options: SubmissionOptions) {
-  const isPreparingAttachments = ref(false)
-  let operationVersion = 0
-
+  const { chat } = options
+  const preparing = ref(false)
+  /** The latest message sent; one that was cancelled or replaced meanwhile stops on its own. */
+  let latest: Attempt | null = null
   const undone = useUndoRecords(options)
-  const { withTurn } = undone
 
-  /** Redoes a reply's undone edits; Redo noticing them removes the marks. */
-  async function restore(messageId: string): Promise<void> {
-    if (!readyChat() || !restoreTurn(messageId)) return
+  /** Saves the conversation; the history itself shows when that fails. */
+  async function save(): Promise<void> {
     await options.flush?.().catch(() => undefined)
   }
 
-  /** Undoes a reply's edits; the history change marks them, for the chat and the next request. */
-  async function revert(messageId: string): Promise<void> {
-    if (!readyChat() || !revertTurn(messageId)) return
-    await options.flush?.().catch(() => undefined)
+  /** Runs one request to its end and keeps the edits of its reply. A failure shows in the chat. */
+  function reply(asked: ChatInstance, request: () => Promise<void>): Promise<void> {
+    return undone.withTurn(asked, () => request().catch(() => undefined))
   }
 
-  async function sendText(
-    currentChat: ChatInstance,
+  async function deliver(
+    to: ChatInstance,
     submission: ChatSubmission,
-    dispatch: () => void
+    attempt: Attempt
   ): Promise<void> {
-    dispatch()
-    await withTurn(currentChat, () =>
-      sendShowing(currentChat, submission.modelText, submission.displayText).catch(() => undefined)
-    )
-  }
-
-  /**
-   * Shows the message at once and sends it once its images are prepared. A failure before it
-   * is sent takes the message back out, so the composer can restore the draft.
-   */
-  async function sendAttachments(
-    currentChat: ChatInstance,
-    submission: ChatSubmission,
-    version: number,
-    dispatch: () => void
-  ): Promise<void> {
-    const messageId = crypto.randomUUID()
-    const editor = options.getEditor()
-    // Layer attachments are pictured with Skia, loaded the first time a message carries one.
-    if (submission.nodes.length > 0) await editor.loadCanvasKit()
-    const nodeAttachments = submission.nodes
-      .map((node) => snapshotNode(editor, messageId, node))
-      .filter((attachment) => attachment !== null)
-    currentChat.messages = [
-      ...currentChat.messages,
-      { id: messageId, role: 'user', parts: [{ type: 'text', text: submission.modelText }] }
-    ]
-    setVisibleMessageText(messageId, submission.displayText)
-    const draftImages = imageDraftPresentations(messageId, submission.images)
-    setMessageAttachments(messageId, [...nodeAttachments, ...draftImages])
-    // The message previews its images from their files; the composer's previews go once sent.
-    const send = () => {
-      dispatch()
-      for (const image of submission.images) revokeImagePreviewURL(image.previewURL)
-    }
-
-    if (submission.images.length === 0) {
-      send()
-      await withTurn(currentChat, () =>
-        currentChat.sendMessage({ messageId, text: submission.modelText }).catch(() => undefined)
-      )
+    if (submission.images.length === 0 && submission.nodes.length === 0) {
+      attempt.sent = true
+      await reply(to, () => sendShowing(to, submission.modelText, submission.displayText))
       return
     }
+    const { request, sending } = await showAttachments(to, options.getEditor(), submission)
+    // Preparing images takes a while, and the chat may have been left or cleared since.
+    const abandoned = latest !== attempt || chat.value !== to
+    if (submission.images.length > 0 && abandoned) return
+    attempt.sent = true
+    sending()
+    await reply(to, () => to.sendMessage(request))
+  }
 
-    const images = await prepareSubmittedImages(
-      editor,
-      submission.modelText,
-      submission.images
-    ).catch((error: unknown) => {
-      currentChat.messages = currentChat.messages.filter((message) => message.id !== messageId)
-      deleteMessageAttachments(messageId)
-      throw error
-    })
-    const { prepared: preparedImages, findings, files } = images
-    if (version !== operationVersion || options.chat.value !== currentChat) return
-
-    const normalizedImages = preparedImagePresentations(
-      messageId,
-      submission.images,
-      preparedImages
-    )
-    setMessageAttachments(messageId, [...nodeAttachments, ...normalizedImages])
-    send()
-    const text =
-      findings === null
-        ? submission.modelText
-        : designMessageWithImageFindings(
-            submission.modelText,
-            submission.images.map((image) => image.file.name),
-            findings
-          )
-    await withTurn(currentChat, () =>
-      currentChat.sendMessage({ messageId, text, files }).catch(() => undefined)
-    )
+  /** Adds what the model has not been told: edits undone since, and the project's own rules. */
+  async function brief(to: ChatInstance, submission: ChatSubmission) {
+    const note = undone.note(submission.modelText, to.messages)
+    // What the document's folder tells its agent: its rules with the first request, and the
+    // skills and documents this request names.
+    const first = to.messages.length === 0
+    const editor = options.getEditor()
+    const rules = await readProjectInstructions(editor, submission.displayText, first)
+    const modelText = appendProjectInstructions(note.text, rules)
+    return { briefed: { ...submission, modelText }, reports: note.reports }
   }
 
   /**
@@ -135,119 +82,111 @@ export function useChatSubmission(options: SubmissionOptions) {
    * submission back, attachments included, so their previews stay alive until it decides.
    */
   async function submit(submission: ChatSubmission): Promise<boolean> {
-    const status = options.chat.value?.status ?? 'ready'
-    if (status === 'streaming' || status === 'submitted' || isPreparingAttachments.value) {
-      if (submission.images.length > 0) options.reportError(options.messages.value.requestFailed)
+    const withImages = submission.images.length > 0
+    const refuse = () => {
+      if (withImages) options.reportError(options.messages.value.requestFailed)
       return false
     }
+    if (preparing.value || !idle(chat.value)) return refuse()
 
-    const version = ++operationVersion
-    // Whether the message was sent: after that, a failure must not hand it back.
-    let sent = false
-    const dispatch = () => {
-      sent = true
-    }
-    isPreparingAttachments.value = submission.images.length > 0
+    const attempt: Attempt = { sent: false }
+    latest = attempt
+    preparing.value = withImages
     options.clearFailure()
     try {
-      const currentChat = await options.ensureChat()
-      if (currentChat && version === operationVersion) options.chat.value = markRaw(currentChat)
-      if (!currentChat || version !== operationVersion) {
-        if (submission.images.length > 0) options.reportError(options.messages.value.requestFailed)
-        return false
-      }
-      const note = undone.note(submission.modelText, currentChat.messages)
-      // What the document's folder tells its agent: its rules with the first request, and the
-      // skills and documents this request names.
-      const instructions = await readProjectInstructions(
-        options.getEditor(),
-        submission.displayText,
-        currentChat.messages.length === 0
-      )
-      const noted = {
-        ...submission,
-        modelText: appendProjectInstructions(note.text, instructions)
-      }
-      const previousIds = new Set(currentChat.messages.map((message) => message.id))
-      if (submission.images.length === 0 && submission.nodes.length === 0) {
-        await sendText(currentChat, noted, dispatch)
-      } else {
-        await sendAttachments(currentChat, noted, version, dispatch)
-      }
-      const request = currentChat.messages.find(
-        (message) => message.role === 'user' && !previousIds.has(message.id)
-      )
-      if (request) undone.reported(currentChat, note.reports, request.id)
+      const to = await options.ensureChat()
+      if (!to || latest !== attempt) return refuse()
+      chat.value = markRaw(to)
+      const { briefed, reports } = await brief(to, submission)
+      const before = new Set(to.messages.map((message) => message.id))
+      await deliver(to, briefed, attempt)
+      const request = to.messages.find(({ id, role }) => role === 'user' && !before.has(id))
+      if (request) undone.reported(to, reports, request.id)
       return true
     } catch (error) {
       reportSubmissionError(options, error)
-      return sent
+      return attempt.sent
     } finally {
-      await options.flush?.().catch(() => undefined)
-      if (version === operationVersion) isPreparingAttachments.value = false
+      await save()
+      if (latest === attempt) preparing.value = false
     }
   }
 
   function readyChat(): ChatInstance | null {
-    const currentChat = options.chat.value
-    if (!currentChat || isPreparingAttachments.value) return null
-    return currentChat.status === 'ready' || currentChat.status === 'error' ? currentChat : null
+    return preparing.value || !idle(chat.value) ? null : chat.value
+  }
+
+  /**
+   * The chat to ask again with. A key or model changed since the chat was made, such as after a
+   * failure that sent the user to Settings, makes `ensureChat` rebuild it with the same messages.
+   */
+  async function chatToAskAgain(): Promise<ChatInstance | null> {
+    const ready = readyChat()
+    if (!ready) return null
+    try {
+      const rebuilt = await options.ensureChat()
+      // Another tab or a new message took the chat over while it was being made.
+      if (chat.value !== ready) return null
+      if (rebuilt && rebuilt !== ready) chat.value = markRaw(rebuilt)
+      return rebuilt
+    } catch (error) {
+      reportSubmissionError(options, error)
+      return null
+    }
   }
 
   /** Asks again for the last reply, undoing its edits when it can, or for an unanswered request. */
   async function regenerate(): Promise<void> {
-    const currentChat = await chatToResend(options, readyChat())
-    const last = currentChat?.messages.at(-1)
-    if (!currentChat || !last) return
+    const to = await chatToAskAgain()
+    const last = to?.messages.at(-1)
+    if (!to || !last) return
     options.clearFailure()
     if (last.role === 'assistant') revertTurn(last.id)
     try {
-      await withTurn(currentChat, () =>
-        currentChat.regenerate({ messageId: last.id }).catch(() => undefined)
-      )
+      await reply(to, () => to.regenerate({ messageId: last.id }))
     } finally {
-      await options.flush?.().catch(() => undefined)
+      await save()
     }
   }
 
   /** Replaces the last user message and asks again, undoing the old reply's edits when it can. */
   async function resend(messageId: string, text: string): Promise<void> {
-    const currentChat = await chatToResend(options, readyChat())
-    const trimmed = text.trim()
-    if (!currentChat || !trimmed) return
-    const index = currentChat.messages.findIndex((message) => message.id === messageId)
-    const later = currentChat.messages.slice(index + 1)
-    if (index === -1 || later.some((message) => message.role === 'user')) return
+    const to = await chatToAskAgain()
+    const reworded = text.trim()
+    if (!to || !reworded) return
+    const index = to.messages.findLastIndex((message) => message.role === 'user')
+    if (to.messages[index]?.id !== messageId) return
     options.clearFailure()
-    for (const message of later) if (message.role === 'assistant') revertTurn(message.id)
+    for (const old of to.messages.slice(index + 1)) {
+      if (old.role === 'assistant') revertTurn(old.id)
+    }
     // Replies after the edited message are replaced; what it reported needs a new report.
-    const note = undone.note(trimmed, currentChat.messages.slice(0, index))
-    setVisibleMessageText(messageId, trimmed)
+    const note = undone.note(reworded, to.messages.slice(0, index))
+    setVisibleMessageText(messageId, reworded)
     try {
-      await withTurn(currentChat, () =>
-        currentChat.sendMessage({ messageId, text: note.text }).catch(() => undefined)
-      )
-      undone.reported(currentChat, note.reports, messageId)
+      await reply(to, () => to.sendMessage({ messageId, text: note.text }))
+      undone.reported(to, note.reports, messageId)
     } finally {
-      await options.flush?.().catch(() => undefined)
+      await save()
     }
   }
 
-  function cancel(): void {
-    operationVersion += 1
-    isPreparingAttachments.value = false
+  /** Undoes or redoes a reply's edits; the history change marks them for the chat and the model. */
+  async function step(change: (messageId: string) => boolean, messageId: string): Promise<void> {
+    if (readyChat() && change(messageId)) await save()
   }
 
-  const busy = computed(() => isPreparingAttachments.value)
-
   return {
-    busy,
-    cancel,
-    stop: () => options.chat.value?.stop(),
+    busy: computed(() => preparing.value),
+    cancel(): void {
+      latest = null
+      preparing.value = false
+    },
+    stop: () => chat.value?.stop(),
     submit,
     regenerate,
     resend,
-    revert,
-    restore
+    revert: (messageId: string) => step(revertTurn, messageId),
+    restore: (messageId: string) => step(restoreTurn, messageId)
   }
 }

@@ -12,17 +12,15 @@ export interface ChatRunLocation {
 }
 
 export function useChatRunLocation() {
-  return computed<ChatRunLocation | null>(() => {
+  return computed((): ChatRunLocation | null => {
     const tab = activeTab.value
     if (!tab || tab.kind === 'home') return null
-    const store = tab.store
-    const agentId = runAgentId(store)
-    const agent = presenceOf(store).agents.value.find((entry) => entry.id === agentId)
-    if (!agent || agent.status === 'idle' || !agent.pageId) return null
-    const pageId = agent.pageId
-    if (pageId === store.state.currentPageId) return null
+    const { store } = tab
+    const lead = runAgentId(store)
+    const agent = presenceOf(store).agents.value.find(({ id }) => id === lead)
+    const pageId = agent?.status === 'idle' ? null : agent?.pageId
+    if (!agent || !pageId || pageId === store.state.currentPageId) return null
     const page = store.graph.getNode(pageId)?.name
-    if (!page) return null
-    return { agent: agent.name, page, open: () => void store.switchPage(pageId) }
+    return page ? { agent: agent.name, page, open: () => void store.switchPage(pageId) } : null
   })
 }
