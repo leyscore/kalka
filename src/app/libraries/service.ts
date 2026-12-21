@@ -227,7 +227,7 @@ export class LibraryService implements ComponentCatalog {
     let appliedPlans: ReturnType<typeof planLibraryInstanceUpdates> = []
     let createdRootIds: string[] = []
     const applyRevision = () => {
-      const existingNodeIds = new Set(editor.graph.nodes.keys())
+      const existingNodeIds = new Set(editor.graph.nodeIds())
       for (const asset of updatable) materializeLibraryAsset(editor.graph, latest, asset.key)
       createdRootIds = [...editor.graph.getAllNodes()]
         .filter((node) => {
