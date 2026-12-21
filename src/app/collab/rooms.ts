@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowReactive, shallowRef, watch } from 'vue'
 
 import { generateRoomId } from '@/app/collab/awareness'
 import { isRoomId } from '@/app/collab/room/id'
@@ -8,156 +8,145 @@ import type { EditorStore } from '@/app/editor/active-store'
 import { activeTab, allTabs, closeTab, createTab, getTabForStore, switchTab } from '@/app/tabs'
 
 /**
- * Rooms by tab. A room is a document: joining opens it in a tab of its own, and only Share
- * puts an existing tab's document into a room. Every room tab keeps its own session, so several
- * rooms can be live at once and keep syncing in the background.
+ * The room each tab is in, by the tab's store. A room is a document: Share puts a tab's own
+ * document into a new room, and joining always opens a tab. Each room lives as long as its tab,
+ * on screen or not, so several stay in sync at once.
  */
-const sessions = shallowRef<readonly RoomSession[]>([])
+const rooms = shallowReactive(new Map<EditorStore, RoomSession>())
 
-/** Tabs that left a room they joined and kept its document as a local copy. */
-const leftRooms = shallowRef<readonly EditorStore[]>([])
+/** Tabs that joined a room and left it, and now hold a local copy of its document. */
+const localCopies = shallowReactive(new Set<EditorStore>())
 
 export const activeRoom = computed(() => {
   const store = activeTab.value?.store
-  return store ? roomForStore(store) : undefined
+  return store && rooms.get(store)
 })
 
 export const activeTabLeftRoom = computed(() => {
   const store = activeTab.value?.store
-  return store ? leftRooms.value.includes(store) : false
+  return store !== undefined && localCopies.has(store)
 })
 
 export function roomForStore(store: EditorStore): RoomSession | undefined {
-  return sessions.value.find((session) => session.store === store)
+  return rooms.get(store)
 }
 
 export function roomById(roomId: string): RoomSession | undefined {
-  return sessions.value.find((session) => session.roomId === roomId)
+  return [...rooms.values()].find((room) => room.roomId === roomId)
 }
 
 /**
- * A room's session, whose Yjs document and peer transports load with the first room rather than
- * with the app. Until they do, the room reads as connecting and cursor updates are dropped; the
- * calls that change the room wait for it.
- */
-function openRoomSession(options: RoomSessionOptions): RoomSession {
-  const opened = shallowRef<RoomSession | null>(null)
-  const pending: ((session: RoomSession) => void)[] = []
-  let disposed = false
-  void import('@/app/collab/session').then(({ openRoomSession: open }) => {
-    if (disposed) return undefined
-    const session = open(options)
-    opened.value = session
-    for (const run of pending.splice(0)) run(session)
-    return undefined
-  })
-  const whenOpen = (run: (session: RoomSession) => void) => {
-    if (opened.value) run(opened.value)
-    else pending.push(run)
-  }
-  return {
-    roomId: options.roomId,
-    store: options.store,
-    origin: options.origin,
-    peers: computed(() => opened.value?.peers.value ?? []),
-    status: computed(() => opened.value?.status.value ?? 'connecting'),
-    hasDocument: computed(() => opened.value?.hasDocument.value ?? false),
-    serverRole: computed(() => opened.value?.serverRole.value ?? null),
-    updateCursor: (x, y, pageId) => opened.value?.updateCursor(x, y, pageId),
-    updateSelection: (ids) => opened.value?.updateSelection(ids),
-    shareDocument: () => whenOpen((session) => session.shareDocument()),
-    dispose: () => {
-      disposed = true
-      pending.length = 0
-      opened.value?.dispose()
-    }
-  }
-}
-
-function addSession(session: RoomSession) {
-  sessions.value = [...sessions.value, session]
-  leftRooms.value = leftRooms.value.filter((store) => store !== session.store)
-}
-
-function removeSession(session: RoomSession) {
-  session.dispose()
-  sessions.value = sessions.value.filter((candidate) => candidate !== session)
-}
-
-/**
- * Puts a tab's document into a new room, or returns the room it is already in. `transport`
- * is a Kalka server's, for a server document; peer to peer otherwise.
+ * A tab's document in a new room, or the room the tab is already in. A Kalka server's `transport`
+ * makes it a server document; without one the room goes from peer to peer.
  */
 export function shareDocument(
   store: EditorStore,
   roomId = generateRoomId(),
   transport?: JoinCollabRoom
 ): RoomSession {
-  const existing = roomForStore(store)
-  if (existing) return existing
-  const session = openRoomSession({ roomId, store, origin: 'shared', joinRoom: transport })
-  addSession(session)
-  session.shareDocument()
-  return session
+  const current = rooms.get(store)
+  if (current) return current
+  const room = enterRoom({ roomId, store, origin: 'shared', joinRoom: transport })
+  room.shareDocument()
+  return room
 }
 
 export interface JoinRoomOptions {
-  /** What the new tab is called until the room's document brings its own name. */
+  /** The new tab's name until the room's document says its own. */
   tabName: string
   transport?: JoinCollabRoom
 }
 
 /**
- * Opens a room in a tab of its own, or switches to the tab already showing it. Null when the
- * ID is not a room ID. The new tab shows the joining screen until the room's document arrives.
+ * Opens a room in a new tab, which shows a waiting screen until the document arrives, or goes to
+ * the tab the room is already open in. Null when `roomId` cannot be a room's.
  */
 export function joinRoom(
   roomId: string,
   { tabName, transport }: JoinRoomOptions
 ): RoomSession | null {
   if (!isRoomId(roomId)) return null
-  const existing = roomById(roomId)
-  if (existing) {
-    const tab = getTabForStore(existing.store)
+  const open = roomById(roomId)
+  if (open) {
+    const tab = getTabForStore(open.store)
     if (tab) switchTab(tab.id)
-    return existing
+    return open
   }
-  const tab = createTab()
-  tab.store.state.documentName = tabName
-  const session = openRoomSession({
-    roomId,
-    store: tab.store,
-    origin: 'joined',
-    joinRoom: transport
-  })
-  addSession(session)
-  return session
+  const { store } = createTab()
+  store.state.documentName = tabName
+  return enterRoom({ roomId, store, origin: 'joined', joinRoom: transport })
 }
 
 /**
- * Leaves a room. A tab that shared its document goes back to being that document. A tab that
- * joined keeps the room's document as a local unsaved copy, or closes when nothing arrived.
+ * Leaves a room. The tab that shared it still has its document. A tab that joined keeps what it
+ * received as a local, unsaved copy; if nothing came, there is nothing to keep and it closes.
  */
-export function leaveRoom(session: RoomSession): void {
-  removeSession(session)
-  if (session.origin === 'shared') return
-  const tab = getTabForStore(session.store)
+export function leaveRoom(room: RoomSession): void {
+  const received = room.hasDocument.value
+  endRoom(room)
+  const tab = room.origin === 'joined' ? getTabForStore(room.store) : undefined
   if (!tab) return
-  if (session.hasDocument.value) {
-    leftRooms.value = [...leftRooms.value, session.store]
-    return
-  }
-  void closeTab(tab.id, 'discard')
+  if (received) localCopies.add(room.store)
+  else void closeTab(tab.id, 'discard')
 }
 
 export function dismissLeftRoomNote(store: EditorStore): void {
-  leftRooms.value = leftRooms.value.filter((candidate) => candidate !== store)
+  localCopies.delete(store)
 }
 
-// A closed tab takes its room with it.
+function enterRoom(options: RoomSessionOptions): RoomSession {
+  const room = openWhenLoaded(options)
+  rooms.set(options.store, room)
+  localCopies.delete(options.store)
+  return room
+}
+
+function endRoom(room: RoomSession) {
+  room.dispose()
+  rooms.delete(room.store)
+}
+
+// Closing a tab leaves its room.
 watch(allTabs, () => {
-  for (const session of sessions.value) {
-    if (!getTabForStore(session.store)) removeSession(session)
-  }
-  leftRooms.value = leftRooms.value.filter((store) => getTabForStore(store) !== undefined)
+  for (const room of rooms.values()) if (!getTabForStore(room.store)) endRoom(room)
+  for (const store of localCopies) if (!getTabForStore(store)) localCopies.delete(store)
 })
+
+/**
+ * A room's session before its code is there: Yjs and the peer transports load with the first room
+ * rather than with the app. Meanwhile the room is connecting, where the pointer is does not
+ * matter, and sharing the document waits.
+ */
+function openWhenLoaded(options: RoomSessionOptions): RoomSession {
+  const { roomId, store, origin } = options
+  const loaded = shallowRef<RoomSession>()
+  let shareOnceLoaded = false
+  let left = false
+
+  void import('@/app/collab/session').then(({ openRoomSession }) => {
+    if (left) return undefined
+    loaded.value = openRoomSession(options)
+    if (shareOnceLoaded) loaded.value.shareDocument()
+    return undefined
+  })
+
+  return {
+    roomId,
+    store,
+    origin,
+    peers: computed(() => loaded.value?.peers.value ?? []),
+    status: computed(() => loaded.value?.status.value ?? 'connecting'),
+    hasDocument: computed(() => loaded.value?.hasDocument.value ?? false),
+    serverRole: computed(() => loaded.value?.serverRole.value ?? null),
+    updateCursor: (x, y, pageId) => loaded.value?.updateCursor(x, y, pageId),
+    updateSelection: (ids) => loaded.value?.updateSelection(ids),
+    shareDocument() {
+      if (loaded.value) loaded.value.shareDocument()
+      else shareOnceLoaded = true
+    },
+    dispose() {
+      left = true
+      loaded.value?.dispose()
+    }
+  }
+}

@@ -4,14 +4,13 @@ import { parseRoomInput } from '@/app/collab/room/id'
 import { joinRoom } from '@/app/collab/rooms'
 
 /**
- * Joins the room in a pasted link or ID, in a tab of its own. False when the text is not a room
- * link or ID, so the caller can say so instead of joining a room nobody shared.
+ * Opens the room of a pasted link or id in its own tab. False when the text names no room, for
+ * the field it was pasted in to say so.
  */
-export function useJoinRoom() {
+export function useJoinRoom(): (input: string) => boolean {
   const messages = useCollaborationMessages()
-  return (input: string): boolean => {
+  return (input) => {
     const roomId = parseRoomInput(input)
-    if (!roomId) return false
-    return joinRoom(roomId, { tabName: messages.value.sharedFile }) !== null
+    return roomId !== null && joinRoom(roomId, { tabName: messages.value.sharedFile }) !== null
   }
 }

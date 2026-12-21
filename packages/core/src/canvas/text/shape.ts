@@ -9,101 +9,86 @@ import {
 import { DEFAULT_INTER_VERSION } from '@kalka/scene-graph'
 import type { InterVersion, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import { buildParagraph, textVerticalOffset } from '#core/canvas/text'
 import { getCanvasKit } from '#core/canvaskit'
 import { transformTextCase } from '#core/text/case'
 import { fontManager, weightToStyle } from '#core/text/fonts'
 import { fontFamilyKey } from '#core/text/inter'
 import { glyphOutlineSourceSync, type GlyphOutlineSource } from '#core/text/opentype'
 
-type GlyphRun = ReturnType<Paragraph['getShapedLines']>[number]['runs'][number]
+import { buildParagraph, textVerticalOffset } from './paragraph'
 
-function fontStyleAt(
-  node: SceneNode,
-  index: number,
-  interVersion: InterVersion
-): { family: string; style: string } {
-  const run = node.styleRuns.find((item) => index >= item.start && index < item.start + item.length)
-  return {
-    family: fontFamilyKey(run?.style.fontFamily ?? node.fontFamily, interVersion),
-    style: weightToStyle(run?.style.fontWeight ?? node.fontWeight, run?.style.italic ?? node.italic)
-  }
-}
+type ShapedRun = ReturnType<Paragraph['getShapedLines']>[number]['runs'][number]
 
 /**
- * The font a run was shaped with. CanvasKit leaves `GlyphRun.typeface` null, so the run's
- * glyph IDs are trusted only when the style's own font covers every character of the run and
- * so the paragraph had no reason to fall back to another font.
+ * The font a run was shaped with, when it can be told. CanvasKit does not say: the run's glyph
+ * IDs are only known to belong to the font its style names when that font covers every character
+ * of the run, which leaves the paragraph no reason to use another.
  */
-function runOutlineSource(
+function runFont(
   node: SceneNode,
   text: string,
-  run: GlyphRun,
+  { glyphs, offsets, fakeBold, fakeItalic }: ShapedRun,
   interVersion: InterVersion
 ): GlyphOutlineSource | null {
-  if (run.fakeBold || run.fakeItalic || run.glyphs.length === 0) return null
-  const offsets = Array.from(run.offsets)
-  const start = Math.min(...offsets)
-  const end = Math.max(...offsets)
-  const { family, style } = fontStyleAt(node, start, interVersion)
-  const source = glyphOutlineSourceSync(family, style)
-  const characters = text.slice(start, end).replace(/\s/g, '')
-  return source?.covers(characters) ? source : null
+  if (fakeBold || fakeItalic || glyphs.length === 0) return null
+  // Offsets run backwards in text that reads leftwards.
+  const start = offsets.reduce((least, offset) => Math.min(least, offset))
+  const end = offsets.reduce((most, offset) => Math.max(most, offset))
+  const own = node.styleRuns.find((run) => start >= run.start && start < run.start + run.length)
+  const { fontFamily, fontWeight, italic } = own?.style ?? node
+  const font = glyphOutlineSourceSync(
+    fontFamilyKey(fontFamily ?? node.fontFamily, interVersion),
+    weightToStyle(fontWeight ?? node.fontWeight, italic ?? node.italic)
+  )
+  return font?.covers(text.slice(start, end).replace(/\s/g, '')) ? font : null
 }
 
-function hasDecoration(node: SceneNode): boolean {
+const isDecorated = (decoration: SceneNode['textDecoration'] | undefined) =>
+  decoration !== undefined && decoration !== 'NONE'
+
+function hasDecoration({ textDecoration, styleRuns }: SceneNode): boolean {
   return (
-    node.textDecoration !== 'NONE' ||
-    node.styleRuns.some((run) => run.style.textDecoration && run.style.textDecoration !== 'NONE')
+    isDecorated(textDecoration) || styleRuns.some((run) => isDecorated(run.style.textDecoration))
   )
 }
 
 /**
- * Whether saved glyphs could stand for this text: truncation and case changes that alter its
- * length move glyphs off the characters they came from, and path text is placed along its path.
+ * Whether saved glyphs could stand for `text`: truncation, and case changes that alter its
+ * length, move glyphs off the characters they came from, and a path places text its own way.
  */
-function canShape(node: SceneNode, text: string): boolean {
-  return (
-    node.text.length > 0 &&
-    node.textTruncation !== 'ENDING' &&
-    text.length === node.text.length &&
-    !node.textPathData
-  )
+function canBeSaved(node: SceneNode, text: string): boolean {
+  if (!text || node.textTruncation === 'ENDING' || node.textPathData) return false
+  return text.length === node.text.length
 }
 
-function shapedRunGlyphs(
-  run: GlyphRun,
-  source: GlyphOutlineSource | null,
-  line: { left: number; baseline: number },
-  characterOffsets: Array<number | undefined>
-): ShapedTextGlyph[] {
-  const glyphs: ShapedTextGlyph[] = []
-  for (let index = 0; index < run.glyphs.length; index++) {
-    const commands = source?.outline(run.glyphs[index], run.size) ?? null
-    const x = run.positions[index * 2]
-    const nextX = run.positions[(index + 1) * 2]
-    const firstCharacter = run.offsets[index]
-    glyphs.push({
-      commands,
+/** One run's glyphs on a line whose exact baseline is `y`; run positions round theirs. */
+function runGlyphs(run: ShapedRun, font: GlyphOutlineSource | null, y: number): ShapedTextGlyph[] {
+  const { glyphs, offsets, positions, size } = run
+  return Array.from(glyphs, (id, index) => {
+    const x = positions[index * 2]
+    return {
+      commands: font?.outline(id, size) ?? null,
       x,
-      // Run positions round the baseline to whole pixels; line metrics keep it exact.
-      y: line.baseline,
-      fontSize: run.size,
-      firstCharacter,
-      advance: nextX - x
-    })
-    characterOffsets[firstCharacter] ??= x - line.left
-  }
-  return glyphs
+      y,
+      fontSize: size,
+      firstCharacter: offsets[index],
+      advance: positions[index * 2 + 2] - x
+    }
+  })
 }
 
-/** Characters inside a glyph cluster or without a glyph take the offset of the one before. */
-function completeCharacterOffsets(offsets: Array<number | undefined>): number[] {
-  let previous = 0
-  return offsets.map((offset) => {
-    previous = offset ?? previous
-    return previous
-  })
+/** How far into its line each character starts; one inside a cluster takes its glyph's place. */
+function characterOffsets(
+  count: number,
+  lines: readonly { left: number; glyphs: readonly ShapedTextGlyph[] }[]
+): number[] {
+  const starts = new Map<number, number>()
+  for (const { left, glyphs } of lines) {
+    for (const { firstCharacter, x } of glyphs)
+      if (!starts.has(firstCharacter)) starts.set(firstCharacter, x - left)
+  }
+  let latest = 0
+  return Array.from({ length: count }, (_, index) => (latest = starts.get(index) ?? latest))
 }
 
 /**
@@ -120,46 +105,38 @@ export function shapeText(
   interVersion: InterVersion = DEFAULT_INTER_VERSION
 ): ShapedText | null {
   const text = transformTextCase(node.text, node.textCase)
-  if (!canShape(node, text)) return null
-
-  const renderer = { ck, fontProvider, fontsLoaded: true, interVersion }
-  const paragraph = buildParagraph(renderer, node, undefined, { halfLeading: true })
+  if (!canBeSaved(node, text)) return null
+  const fonts = { ck, fontProvider, interVersion }
+  const paragraph = buildParagraph(fonts, node, undefined, { halfLeading: true })
   try {
-    const lines = paragraph.getShapedLines()
+    const shaped = paragraph.getShapedLines()
     const metrics = paragraph.getLineMetrics()
-    if (lines.length === 0 || lines.length !== metrics.length) return null
+    if (shaped.length === 0 || shaped.length !== metrics.length) return null
 
-    const offsetY = textVerticalOffset(node, paragraph.getHeight())
-    const glyphs: ShapedTextGlyph[] = []
-    const characterOffsets: Array<number | undefined> = Array.from({ length: text.length })
-    for (const [lineIndex, line] of lines.entries()) {
-      for (const run of line.runs) {
-        glyphs.push(
-          ...shapedRunGlyphs(
-            run,
-            runOutlineSource(node, text, run, interVersion),
-            { left: metrics[lineIndex].left, baseline: metrics[lineIndex].baseline + offsetY },
-            characterOffsets
-          )
-        )
-      }
-    }
+    const top = textVerticalOffset(node, paragraph.getHeight())
+    const lines = metrics.map(({ left, baseline }, index) => ({
+      left,
+      glyphs: shaped[index].runs.flatMap((run) =>
+        runGlyphs(run, runFont(node, text, run, interVersion), baseline + top)
+      )
+    }))
+    const glyphs = lines.flatMap((line) => line.glyphs)
     // Outlines from some runs only would draw the text with characters missing, and saved
     // glyphs draw decorations on one baseline.
     const outlined =
-      glyphs.every((glyph) => glyph.commands) && !(lines.length > 1 && hasDecoration(node))
+      glyphs.every(({ commands }) => commands) && (lines.length === 1 || !hasDecoration(node))
     return {
       glyphs: outlined ? glyphs : glyphs.map((glyph) => ({ ...glyph, commands: null })),
       baselines: metrics.map((line) => ({
         firstCharacter: line.startIndex,
         endCharacter: Math.min(line.endIncludingNewline, text.length),
-        position: { x: line.left, y: line.baseline + offsetY },
+        position: { x: line.left, y: line.baseline + top },
         width: line.width,
-        lineY: line.baseline - line.ascent + offsetY,
+        lineY: line.baseline - line.ascent + top,
         lineHeight: line.height,
         lineAscent: line.ascent
       })),
-      logicalIndexToCharacterOffsetMap: completeCharacterOffsets(characterOffsets)
+      logicalIndexToCharacterOffsetMap: characterOffsets(text.length, lines)
     }
   } finally {
     paragraph.delete()

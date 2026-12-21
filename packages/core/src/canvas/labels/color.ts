@@ -1,6 +1,6 @@
 import { WHITE, type Color } from '@kalka/scene-graph'
 import { compositeOver, readableForeground } from '@kalka/scene-graph/color'
 
-export function canvasLabelForeground(background: Color, canvasBackground: Color = WHITE): Color {
-  return readableForeground(compositeOver(background, canvasBackground))
-}
+/** The color a label is readable in over `background`, which may let the page show through. */
+export const canvasLabelForeground = (background: Color, page: Color = WHITE): Color =>
+  readableForeground(compositeOver(background, page))

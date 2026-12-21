@@ -134,7 +134,7 @@ export type { TestId } from '#vue/testing/test-id'
 /** Property-panel composables. */
 export { usePosition } from '#vue/controls/position/use'
 export { useLayout } from '#vue/controls/layout/use'
-export type { LayoutAxis, SizeLimitProp } from '#vue/controls/layout/helpers'
+export type { LayoutAxis, SizeLimitProp } from '#vue/controls/layout/sizing'
 export { useAppearance } from '#vue/controls/appearance/use'
 export { useHoverPreview } from '#vue/controls/node-preview/hover'
 export { useMask } from '#vue/controls/mask/use'

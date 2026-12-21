@@ -1,14 +1,15 @@
+import type { Path, PathBuilder } from 'canvaskit-wasm'
 import { omit } from 'es-toolkit/object'
 
-import type { Fill, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { Fill, SceneGraph, SceneNode, Stroke } from '@kalka/scene-graph'
 import { copyFill, copyFills } from '@kalka/scene-graph/copy'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
 
 import {
   makeBooleanSourcePath,
   makeStrokeOutlinePath,
-  nodeHasVisibleStroke,
-  nodePathTransform
+  nodePathTransform,
+  visibleStrokes
 } from './boolean'
 import type { SkiaRenderer } from './renderer'
 
@@ -17,91 +18,79 @@ export type VectorFlattenProps = Pick<
   'name' | 'x' | 'y' | 'width' | 'height' | 'fills' | 'vectorNetwork'
 >
 
-type NodePathFactory = (
-  renderer: SkiaRenderer,
-  graph: SceneGraph,
-  node: SceneNode
-) => ReturnType<typeof makeBooleanSourcePath>
-
-function nodesToVectorProps(
-  renderer: SkiaRenderer,
-  graph: SceneGraph,
-  nodes: SceneNode[],
-  makeNodePath: NodePathFactory
-): VectorFlattenProps | null {
-  const path = new renderer.ck.PathBuilder()
-  for (const node of nodes) {
-    const nodePath = makeNodePath(renderer, graph, node)
-    if (!nodePath) {
-      path.delete()
-      return null
-    }
-    path.addPath(nodePath, nodePathTransform(renderer, node))
-    nodePath.delete()
-  }
-
-  const bounds = path.getBounds()
-  if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) {
-    path.delete()
+/** Turns a finished path into a vector where the path is, or null when it covers nothing. */
+export function vectorFromPath(
+  { ck }: SkiaRenderer,
+  outline: PathBuilder
+): Omit<VectorFlattenProps, 'name' | 'fills'> | null {
+  const [x, y, right, bottom] = outline.getBounds()
+  if (right <= x || bottom <= y) {
+    outline.delete()
     return null
   }
+  const path = outline.transform(ck.Matrix.translated(-x, -y)).detachAndDelete()
+  const vectorNetwork = parseSVGPath(path.toSVGString())
+  path.delete()
+  return { x, y, width: right - x, height: bottom - y, vectorNetwork }
+}
 
-  path.transform(renderer.ck.Matrix.translated(-bounds[0], -bounds[1]))
-  const immutablePath = path.detachAndDelete()
-  const vectorNetwork = parseSVGPath(immutablePath.toSVGString())
-  immutablePath.delete()
-
-  return {
-    name: 'Flatten',
-    x: bounds[0],
-    y: bounds[1],
-    width: bounds[2] - bounds[0],
-    height: bounds[3] - bounds[1],
-    fills: copyFills(nodes[0].fills),
-    vectorNetwork
+/** Joins the path of every layer into one vector, or none when a layer has no path to give. */
+function joinNodes(
+  r: SkiaRenderer,
+  nodes: SceneNode[],
+  fills: Fill[],
+  pathOf: (node: SceneNode) => Path | null
+): VectorFlattenProps | null {
+  const joined = new r.ck.PathBuilder()
+  for (const node of nodes) {
+    const path = pathOf(node)
+    if (!path) {
+      joined.delete()
+      return null
+    }
+    joined.addPath(path, nodePathTransform(r, node))
+    path.delete()
   }
+  const vector = vectorFromPath(r, joined)
+  return vector && { name: 'Flatten', fills, ...vector }
 }
 
 export function flattenNodesToVectorProps(
-  renderer: SkiaRenderer,
+  r: SkiaRenderer,
   graph: SceneGraph,
   nodes: SceneNode[]
 ): VectorFlattenProps | null {
-  return nodesToVectorProps(renderer, graph, nodes, (r, g, node) =>
-    makeBooleanSourcePath(r, node, g)
-  )
-}
-
-function firstVisibleStrokeNode(graph: SceneGraph, nodes: SceneNode[]): SceneNode | null {
-  for (const node of nodes) {
-    if (nodeHasVisibleStroke(node)) return node
-    const children = node.childIds.flatMap((id) => {
-      const child = graph.getNode(id)
-      return child?.visible ? [child] : []
-    })
-    const found = firstVisibleStrokeNode(graph, children)
-    if (found) return found
-  }
-  return null
+  const fills = copyFills(nodes[0].fills)
+  return joinNodes(r, nodes, fills, (node) => makeBooleanSourcePath(r, node, graph))
 }
 
 /** The outline of a stroke is filled with the stroke's paints, as Figma's Outline stroke does. */
-function strokePaintsAsFills(graph: SceneGraph, nodes: SceneNode[]): Fill[] {
-  const source = firstVisibleStrokeNode(graph, nodes)
-  if (!source) return []
-  return source.strokes
-    .filter((stroke) => stroke.visible && stroke.weight > 0)
-    .map((stroke) => copyFill(omit(stroke, ['weight', 'align', 'cap', 'join', 'dashPattern'])))
+export function strokesAsFills(strokes: readonly Stroke[]): Fill[] {
+  return strokes.map((stroke) =>
+    copyFill(omit(stroke, ['weight', 'align', 'cap', 'join', 'dashPattern']))
+  )
+}
+
+/** The strokes of the first layer that has any, looking into each before going to the next. */
+function firstStrokes(graph: SceneGraph, nodes: readonly SceneNode[]): Stroke[] {
+  for (const node of nodes) {
+    const own = visibleStrokes(node)
+    if (own.length > 0) return own
+    const children = node.childIds.flatMap((id) => graph.getNode(id) ?? [])
+    const inside = firstStrokes(
+      graph,
+      children.filter(({ visible }) => visible)
+    )
+    if (inside.length > 0) return inside
+  }
+  return []
 }
 
 export function outlineStrokeNodesToVectorProps(
-  renderer: SkiaRenderer,
+  r: SkiaRenderer,
   graph: SceneGraph,
   nodes: SceneNode[]
 ): VectorFlattenProps | null {
-  const props = nodesToVectorProps(renderer, graph, nodes, (r, g, node) =>
-    makeStrokeOutlinePath(r, node, g)
-  )
-  if (!props) return null
-  return { ...props, fills: strokePaintsAsFills(graph, nodes) }
+  const fills = strokesAsFills(firstStrokes(graph, nodes))
+  return joinNodes(r, nodes, fills, (node) => makeStrokeOutlinePath(r, node, graph))
 }

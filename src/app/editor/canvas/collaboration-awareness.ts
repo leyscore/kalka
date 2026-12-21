@@ -1,27 +1,28 @@
-import { tryOnScopeDispose } from '@vueuse/core'
+import { onScopeDispose } from 'vue'
 
 import { roomForStore } from '@/app/collab/rooms'
 import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-store'
 
 /**
- * Publishes a canvas's cursor and selection to the room its own tab is in, and no other.
+ * Shows the others in a canvas's room where this person points and what they select.
  *
- * Canvases read the editor through a proxy that follows the active tab, which no room is keyed
- * by. Every canvas is keyed by its tab, so the tab's own store is the active one while it mounts.
+ * The canvas has the editor through a proxy that follows the active tab, and rooms are kept by
+ * tab. A canvas mounts once per tab, as that tab is shown, so the active store then is its own;
+ * whatever happens in it later reaches its room only, even from behind another tab.
  */
-export function useCanvasCollaborationAwareness(store: EditorStore) {
-  const tabStore = getActiveEditorStore()
+export function useCanvasCollaborationAwareness(editor: EditorStore) {
+  const own = getActiveEditorStore()
+  const room = () => roomForStore(own)
 
-  function updateCursor(cx: number, cy: number) {
-    store.state.cursorCanvasX = cx
-    store.state.cursorCanvasY = cy
-    roomForStore(tabStore)?.updateCursor(cx, cy, tabStore.state.currentPageId)
-  }
-
-  const stopSelection = tabStore.onEditorEvent('selection:changed', (ids) =>
-    roomForStore(tabStore)?.updateSelection(ids)
+  onScopeDispose(
+    own.onEditorEvent('selection:changed', (layerIds) => room()?.updateSelection(layerIds))
   )
-  tryOnScopeDispose(stopSelection)
 
-  return { updateCursor }
+  return {
+    updateCursor(x: number, y: number): void {
+      editor.state.cursorCanvasX = x
+      editor.state.cursorCanvasY = y
+      room()?.updateCursor(x, y, own.state.currentPageId)
+    }
+  }
 }

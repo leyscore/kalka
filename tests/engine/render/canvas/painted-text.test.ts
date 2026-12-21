@@ -7,7 +7,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { initCanvasKit } from '#cli/headless'
 import { SkiaRenderer } from '#core/canvas/renderer'
-import { withTextParagraph } from '#core/canvas/text'
+import { withTextParagraph } from '#core/canvas/text/prepared'
 import { fontManager } from '#core/text/fonts'
 
 import { expectDefined } from '#tests/helpers/assert'
@@ -51,7 +51,7 @@ test('mutable foreground paints never enter the paragraph cache, including on er
         renderer,
         node,
         ck.BLACK,
-        { halfLeading: true, foregroundPaint: renderer.fillPaint },
+        { halfLeading: true, foregroundPaint: renderer.brushes.fill },
         (paragraph) => {
           borrowed = paragraph
           throw new Error('paint failed')
@@ -97,7 +97,7 @@ for (const textAlignVertical of ['TOP', 'CENTER', 'BOTTOM'] as const) {
           graph.updateNode(node.id, { fills: [fill] })
           const canvas = surface.getCanvas()
           canvas.clear(ck.WHITE)
-          renderer.renderShape(canvas, node, graph)
+          renderer.renderNode(canvas, graph, node.id)
           surface.flush()
           const image = surface.makeImageSnapshot()
           try {
