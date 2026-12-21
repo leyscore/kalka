@@ -57,7 +57,7 @@ function equal(left: unknown, right: unknown): boolean {
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
-    return left.length === 0 || left.every((item, index) => equal(item, right[index]))
+    return left.every((item, index) => equal(item, right[index]))
   }
   if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false
   const keys = Object.keys(left)
