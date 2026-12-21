@@ -1,11 +1,12 @@
 import { uniqBy } from 'es-toolkit'
 
 import { TOOL_SHORTCUTS } from '@kalka/core/editor'
-import { editorCommandMetadata, formatShortcut, type ShortcutPlatform, type Tool } from '@kalka/vue'
+import { formatShortcut, type ShortcutPlatform, type Tool } from '@kalka/vue'
 
 import type { ShortcutDefinition } from '@/app/shell/keyboard/registry'
-import type { AppMenuActionItem, AppMenuEntry, AppMenuGroupSchema } from '@/app/shell/menu/schema'
+import { menuItems, type AppMenuActionItem } from '@/app/shell/menu/item'
 import { APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
+import { menuItemShortcut } from '@/app/shell/menu/shortcut'
 import { IS_TAURI } from '@/constants'
 
 /** Figma's keyboard shortcut categories, in the order its panel shows them. */
@@ -214,12 +215,6 @@ export function shortcutKeyCaps(token: string, platform: ShortcutPlatform): stri
   return [...modifiers, ...keys]
 }
 
-function menuItems(entries: readonly AppMenuEntry[]): AppMenuActionItem[] {
-  return entries.flatMap((entry) =>
-    entry.type === 'separator' ? [] : [entry, ...menuItems(entry.sub ?? [])]
-  )
-}
-
 interface MenuItemInfo {
   item: AppMenuActionItem
   category: ShortcutCategory
@@ -227,8 +222,7 @@ interface MenuItemInfo {
 
 function menuItemIndex(desktop: boolean): Map<string, MenuItemInfo> {
   const index = new Map<string, MenuItemInfo>()
-  const groups: readonly AppMenuGroupSchema[] = APP_MENU_SCHEMA
-  for (const group of groups) {
+  for (const group of APP_MENU_SCHEMA) {
     if (group.target === 'native') continue
     for (const item of menuItems(group.items)) {
       if (item.target === 'native' || (item.target === 'desktop' && !desktop)) continue
@@ -278,10 +272,6 @@ function registryCombos(
   )
 }
 
-function menuShortcut(item: AppMenuActionItem): string | undefined {
-  return item.shortcut ?? (item.command ? editorCommandMetadata(item.command).shortcut : undefined)
-}
-
 /**
  * The shortcuts the panel lists, built from what the editor binds: the tools, the registry's keys
  * and the menus' own shortcuts. A key without a menu item or a label of its own is reported by
@@ -324,7 +314,7 @@ export function buildShortcutCatalog(
 
   // Shortcuts the menus show and the browser or the text editor handles, such as copy and bold.
   for (const [id, { item, category }] of menu) {
-    const shortcut = menuShortcut(item)
+    const shortcut = menuItemShortcut(item)
     if (shortcut && !entries.has(id))
       entries.set(id, { ids: [id], category, title: { menu: id }, combos: [shortcut] })
   }

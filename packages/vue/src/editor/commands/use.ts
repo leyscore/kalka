@@ -99,7 +99,7 @@ export function useEditorCommands() {
     otherPages,
     moveSelectionToPage,
     /** The opacity the next `selection.setOpacity` sets. */
-    setOpacityTarget(value: number, coalesceKey?: string) {
+    setOpacityTarget: (value: number, coalesceKey?: string) => {
       opacityTarget = { value, coalesceKey }
     }
   }

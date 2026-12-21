@@ -36,7 +36,7 @@ import type {
   KeyboardShortcutRunOptions
 } from '@/app/shell/keyboard/types'
 import { joinOrToggleAI, vectorShortcutDefinitions } from '@/app/shell/keyboard/vector-shortcuts'
-import { showAdjacentPage } from '@/app/shell/menu/editor-actions'
+import { showAdjacentPage } from '@/app/shell/menu/actions'
 import { appMenuTinykeysShortcut } from '@/app/shell/menu/shortcut'
 import { toggleIslands } from '@/app/shell/workspace/islands'
 import { reopenClosedTab } from '@/app/tabs/reopen'
@@ -369,8 +369,18 @@ export function editorShortcutDefinitions(): ShortcutDefinition[] {
       keys: 'Shift+KeyN',
       run: ({ store }) => store.zoomToAdjacentFrame(-1, { animate: true })
     },
-    { id: 'previous-page', viewing: true, keys: 'PageUp', run: () => showAdjacentPage(-1) },
-    { id: 'next-page', viewing: true, keys: 'PageDown', run: () => showAdjacentPage(1) },
+    {
+      id: 'previous-page',
+      viewing: true,
+      keys: 'PageUp',
+      run: ({ store }) => showAdjacentPage(store, -1)
+    },
+    {
+      id: 'next-page',
+      viewing: true,
+      keys: 'PageDown',
+      run: ({ store }) => showAdjacentPage(store, 1)
+    },
     {
       id: 'zoom-in-unmodified',
       viewing: true,
