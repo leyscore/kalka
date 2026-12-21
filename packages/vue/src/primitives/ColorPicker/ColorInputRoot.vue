@@ -8,30 +8,16 @@ const {
   color,
   editable = false,
   okhcl = null
-} = defineProps<{
-  color: Color
-  editable?: boolean
-  okhcl?: OkHCLControls | null
-}>()
-
+} = defineProps<{ color: Color; editable?: boolean; okhcl?: OkHCLControls | null }>()
 const emit = defineEmits<{ update: [color: Color] }>()
-const model = useColorModel({
-  color: () => color,
-  onUpdate: (nextColor) => emit('update', nextColor)
-})
 
-const actions = {
-  updateFromHex: model.updateHex,
-  updateColor: model.updateColor
-}
+const { hex, updateHex, updateColor } = useColorModel({
+  color: () => color,
+  onUpdate: (next) => emit('update', next)
+})
+const actions = { updateFromHex: updateHex, updateColor }
 </script>
 
 <template>
-  <slot
-    :color="color"
-    :editable="editable"
-    :hex="model.hex.value"
-    :actions="actions"
-    :okhcl="okhcl"
-  />
+  <slot v-bind="{ color, editable, hex, okhcl, actions }" />
 </template>

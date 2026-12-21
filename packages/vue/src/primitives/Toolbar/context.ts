@@ -1,26 +1,25 @@
-import { type ComputedRef, type InjectionKey, type Ref, inject, provide } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 
 import type { Editor, EditorToolDef, Tool } from '@kalka/core/editor'
 
-export interface ToolbarContext {
-  editor: Editor
-  tools: EditorToolDef[]
-  activeTool: ComputedRef<Tool>
-  flyoutSelections: ReadonlyMap<Tool, Tool>
-  expandedFlyout: Ref<Tool | null>
+import { createContext } from '#vue/internal/create-context'
+
+export interface ToolbarActions {
+  /** Switches to a tool and closes any open flyout. */
   setTool: (tool: Tool) => void
+  /** Opens the flyout of a tool's button, or closes it when it is the open one. */
   toggleFlyout: (tool: Tool) => void
   closeFlyout: () => void
 }
 
-export const TOOLBAR_KEY: InjectionKey<ToolbarContext> = Symbol('toolbar')
-
-export function provideToolbar(ctx: ToolbarContext) {
-  provide(TOOLBAR_KEY, ctx)
+export interface ToolbarContext extends ToolbarActions {
+  editor: Editor
+  tools: EditorToolDef[]
+  activeTool: ComputedRef<Tool>
+  /** The tool each button with a flyout last gave, which the button keeps showing. */
+  flyoutSelections: ReadonlyMap<Tool, Tool>
+  /** The button whose flyout is open. */
+  expandedFlyout: Ref<Tool | null>
 }
 
-export function useToolbar(): ToolbarContext {
-  const ctx = inject(TOOLBAR_KEY)
-  if (!ctx) throw new Error('[kalka] useToolbar() called outside <ToolbarRoot>')
-  return ctx
-}
+export const [useToolbar, provideToolbar] = createContext<ToolbarContext>('Toolbar')

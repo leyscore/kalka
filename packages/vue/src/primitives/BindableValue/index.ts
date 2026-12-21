@@ -2,7 +2,6 @@ export { default as BindableValueRoot } from '#vue/primitives/BindableValue/Bind
 export { default as BindableValueTrigger } from '#vue/primitives/BindableValue/BindableValueTrigger.vue'
 export { default as BindableValuePicker } from '#vue/primitives/BindableValue/BindableValuePicker.vue'
 export {
-  BINDABLE_VALUE_KEY,
   provideBindableValue,
   useBindableValue,
   useOptionalBindableValue
