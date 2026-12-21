@@ -1,0 +1,9 @@
+Design Farside, a travel agency that sells holidays on other worlds.
+
+Start with eight giant travel posters: Saturn, Mars, Europa, Venus, Titan, Neptune, Io and the Moon. Each one is its own place: its own landscape, light, colours and type. Paint every landscape yourself with shapes and gradients, no photos.
+
+Then design the whole company around them: the website, a page for every world, the booking flow, the mobile app, boarding passes, passport stamps, luggage tags, the in-flight menu, billboards, and the design system.
+
+It should feel like the golden age of travel, not like a tech startup. Lay it all out as one big wall on the canvas, so I can start on a single button and zoom out until I see everything.
+
+Wire the booking flow so I can click through it and really book a trip to Saturn.
