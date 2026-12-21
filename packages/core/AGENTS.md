@@ -94,7 +94,7 @@ Pixel-affecting features need committed visual coverage, not only mock or geomet
 
 ## Display lists
 
-- `packages/core/src/display-list` turns what Chromium laid out for an artboard (`parseCapturedSnapshot`, `displayListFromSnapshot`) into a list of fills, rings, shadows, text runs, images and clips that CanvasKit replays at any scale (`drawDisplayList`, in a worker through `DisplayListRenderer`). Anything the list cannot draw as Chromium does goes in `unsupported`, and a list with any is not drawn: add a feature to the converter and the player together, and prove it with `bun tools/dev/preview-diff/src/cli.ts` (`packages/core/tests/display-list`).
+- `packages/core/src/display-list` turns what Chromium laid out for an artboard (`parseCapturedSnapshot`, `displayListFromSnapshot`) into a list of fills, rings, shadows, text runs, images and clips that CanvasKit replays at any scale (`drawDisplayList`, in a worker through `DisplayListRenderer`, on a WebGL surface whose bitmap stays on the GPU, or on the CPU where WebGL is missing, lost, or too small for the picture: `render/gpu.ts`). Anything the list cannot draw as Chromium does goes in `unsupported`, and a list with any is not drawn: add a feature to the converter and the player together, and prove it with `bun tools/dev/preview-diff/src/cli.ts` (`packages/core/tests/display-list`).
 - Bump `DISPLAY_LIST_VERSION` when the meaning of a stored list changes; lists are a cache keyed by what the artboard draws and are taken again.
 
 ## Figma API
