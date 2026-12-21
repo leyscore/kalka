@@ -47,14 +47,17 @@ export function removeVariable(graph: SceneGraph, id: string): void {
     const hadBinding = Object.values(node.boundVariables).includes(id)
     if (!hadBinding) continue
     graph.willChangeNode(node)
-    node.boundVariables = omitBy(node.boundVariables, (varId) => varId === id) as Record<
+    const boundVariables = omitBy(node.boundVariables, (varId) => varId === id) as Record<
       string,
       string
     >
-    node.variableBindingScales = omitBy(
-      node.variableBindingScales,
-      (_, field) => !(field in node.boundVariables)
-    )
+    graph.setNodeFieldsRaw(node.id, {
+      boundVariables,
+      variableBindingScales: omitBy(
+        node.variableBindingScales,
+        (_, field) => !(field in boundVariables)
+      )
+    })
     graph.emitter.emit(
       'node:updated',
       node.id,
@@ -415,7 +418,7 @@ export function bindVariable(
     // Auto-remove top-level dead binding (e.g. 'fills') when setting indexed binding
     const topLevelKey = colorFieldMatch[1]
     if (topLevelKey in node.boundVariables) {
-      node.boundVariables = omit(node.boundVariables, [topLevelKey])
+      graph.setNodeFieldsRaw(nodeId, { boundVariables: omit(node.boundVariables, [topLevelKey]) })
     }
   }
 
@@ -445,7 +448,9 @@ export function bindVariable(
   }
 
   graph.willChangeNode(node)
-  node.boundVariables = { ...node.boundVariables, [field]: variableId }
+  graph.setNodeFieldsRaw(nodeId, {
+    boundVariables: { ...node.boundVariables, [field]: variableId }
+  })
   assignVariableBindingUnits(graph, node, field)
   markBoundVariablesOverrideOnInstance(graph, nodeId, field)
   graph.emitter.emit(
@@ -464,8 +469,10 @@ export function unbindVariable(graph: SceneGraph, nodeId: string, field: string)
   if (!node) return
   if (!(field in node.boundVariables)) return
   graph.willChangeNode(node)
-  node.boundVariables = omit(node.boundVariables, [field])
-  node.variableBindingScales = omit(node.variableBindingScales, [field])
+  graph.setNodeFieldsRaw(nodeId, {
+    boundVariables: omit(node.boundVariables, [field]),
+    variableBindingScales: omit(node.variableBindingScales, [field])
+  })
   markBoundVariablesOverrideOnInstance(graph, nodeId, field)
   graph.emitter.emit(
     'node:updated',

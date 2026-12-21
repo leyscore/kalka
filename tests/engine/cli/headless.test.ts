@@ -13,7 +13,7 @@ const io = new IORegistry(BUILTIN_IO_FORMATS)
 async function createLazyFixture() {
   const graph = new SceneGraph()
   const [page1] = graph.getPages()
-  page1.name = 'Page 1'
+  graph.setNodeFieldsRaw(page1.id, { name: 'Page 1' })
   const page2 = graph.addPage('Page 2')
   const component = graph.createNode('COMPONENT', page1.id, {
     name: 'Button',

@@ -19,7 +19,7 @@ export function sampleDocument(): SceneGraph {
   graph.updateNode(home.id, { name: 'Home' })
   const second = graph.addPage('Pricing & plans')
   const internal = graph.addPage('Internal Only Canvas')
-  internal.internalOnly = true
+  graph.setNodeFieldsRaw(internal.id, { internalOnly: true })
 
   const colors = graph.createCollection('Colors')
   const light = colors.defaultModeId
