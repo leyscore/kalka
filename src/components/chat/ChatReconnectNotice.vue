@@ -7,77 +7,84 @@ import type { ChatReconnectNotice } from '@/app/ai/chat/reconnect'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCopyField from '@/components/ui/input/AppCopyField.vue'
+import { slotClasses } from '@/components/ui/styles'
+import { chatPanelTheme } from '@/theme/chat/panel'
 
-const { notice, busy = false } = defineProps<{
+/** Where a reconnection stands: done, to finish in a terminal, or failed; and the next step. */
+const { busy = false, notice } = defineProps<{
   notice: ChatReconnectNotice
   /** Reconnecting is under way, so neither action may start another. */
   busy?: boolean
 }>()
 const emit = defineEmits<{ resend: []; reconnect: []; dismiss: [] }>()
-const { ai, common } = useI18n()
 
-const content = computed(() => {
-  if (notice.kind === 'resend') {
-    return {
-      tone: 'success' as const,
-      heading: ai.value.chatReconnectedHeading,
-      description: ai.value.chatReconnectedDescription
-    }
-  }
-  if (notice.kind === 'failed') {
-    return { tone: 'error' as const, heading: ai.value.chatReconnectFailed, description: '' }
-  }
-  const { agent, signIn } = notice
-  let description = ai.value.chatReconnectTerminalUnknown({ agent })
-  if (signIn?.prompt) {
-    description = ai.value.chatReconnectTerminalPrompt({ prompt: signIn.prompt })
-  } else if (signIn) {
-    description = ai.value.chatReconnectTerminalCommand
-  }
-  return {
-    tone: 'warning' as const,
-    heading: ai.value.chatReconnectTerminalHeading({ agent }),
-    description
+const { ai: t, common } = useI18n()
+const classes = slotClasses(chatPanelTheme())
+const signIn = computed(() => (notice.kind === 'terminal' ? notice.signIn : undefined))
+
+/** How to sign in again from the terminal, as far as the agent's own command is known. */
+function terminalSteps(agent: string): string {
+  if (!signIn.value) return t.value.chatReconnectTerminalUnknown({ agent })
+  const { prompt } = signIn.value
+  return prompt
+    ? t.value.chatReconnectTerminalPrompt({ prompt })
+    : t.value.chatReconnectTerminalCommand
+}
+const alert = computed(() => {
+  switch (notice.kind) {
+    case 'resend':
+      return {
+        tone: 'success' as const,
+        heading: t.value.chatReconnectedHeading,
+        description: t.value.chatReconnectedDescription
+      }
+    case 'terminal':
+      return {
+        tone: 'warning' as const,
+        heading: t.value.chatReconnectTerminalHeading({ agent: notice.agent }),
+        description: terminalSteps(notice.agent)
+      }
+    default:
+      return { tone: 'error' as const, heading: t.value.chatReconnectFailed }
   }
 })
-const command = computed(() => (notice.kind === 'terminal' ? notice.signIn?.command : undefined))
 </script>
 
 <template>
-  <div class="px-3 pb-2" data-test-id="chat-reconnect-notice">
-    <AppAlert
-      :tone="content.tone"
-      :heading="content.heading"
-      :description="content.description || undefined"
-    >
-      <template v-if="command" #details>
-        <AppCopyField :value="command" :copy-label="common.copy" :copied-label="common.copied" />
+  <div data-test-id="chat-reconnect-notice" :class="classes.reconnect">
+    <AppAlert v-bind="alert">
+      <template v-if="signIn?.command" #details>
+        <AppCopyField
+          :value="signIn.command"
+          :copied-label="common.copied"
+          :copy-label="common.copy"
+        />
       </template>
       <template #actions>
         <AppButton
           v-if="notice.kind === 'failed'"
-          size="xs"
           variant="outline"
+          size="xs"
           :loading="busy"
           @click="emit('reconnect')"
         >
-          {{ busy ? ai.reconnecting : ai.reconnect }}
+          {{ busy ? t.reconnecting : t.reconnect }}
         </AppButton>
         <AppButton
           v-else
-          size="xs"
-          color="primary"
-          variant="solid"
-          :disabled="busy"
           data-test-id="chat-resend"
+          variant="solid"
+          color="primary"
+          size="xs"
+          :disabled="busy"
           @click="emit('resend')"
         >
           <template #leading><icon-hugeicons-send aria-hidden="true" /></template>
-          {{ ai.chatResend }}
+          {{ t.chatResend }}
         </AppButton>
-        <AppButton size="xs" variant="ghost" @click="emit('dismiss')">
-          {{ common.dismiss }}
-        </AppButton>
+        <AppButton variant="ghost" size="xs" @click="emit('dismiss')">{{
+          common.dismiss
+        }}</AppButton>
       </template>
     </AppAlert>
   </div>

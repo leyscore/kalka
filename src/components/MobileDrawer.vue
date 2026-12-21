@@ -20,8 +20,8 @@ import {
 
 import CodePanel from './CodePanel.vue'
 import DesignPanel from './DesignPanel.vue'
-import LayerTree from './LayerTree/LayerTree.vue'
-import PagesPanel from './PagesPanel.vue'
+import LayerTree from './layers/LayerTree.vue'
+import PagesPanel from './pages/PagesPanel.vue'
 
 type Snap = 'closed' | 'half' | 'full'
 type DrawerTab = 'layers' | 'design' | 'code' | 'ai'
