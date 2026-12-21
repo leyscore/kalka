@@ -23,6 +23,8 @@ export interface FigSessionPopulateRequest {
   requestId: string
   baseRevision: number
   pageId: string
+  /** Load only the page's next few artboards, rather than the rest of it. */
+  step?: boolean
 }
 
 export interface FigSessionOriginalArchiveRequest {
@@ -90,6 +92,8 @@ export type FigSessionResponse =
       requestId: string
       baseRevision: number
       populated: boolean
+      /** Whether the page is now whole, which a step may leave it short of. */
+      pageComplete?: boolean
       checkpoint?: FigSessionCheckpoint
       delta: FigPopulationDelta
     }

@@ -139,13 +139,11 @@ function buildEditorStore(initialGraph?: SceneGraph) {
 
   async function switchPage(
     pageId: string,
-    options: {
+    options: Pick<
+      NonNullable<Parameters<typeof editor.preparePage>[1]>,
+      'onProgress' | 'partial'
+    > & {
       preparation?: EditorPreparationHandle
-      onProgress?: Parameters<typeof editor.switchPage>[1] extends infer Options
-        ? Options extends { onProgress?: infer Progress }
-          ? Progress
-          : never
-        : never
     } = {}
   ) {
     const page = editor.graph.getNode(pageId)
@@ -161,6 +159,7 @@ function buildEditorStore(initialGraph?: SceneGraph) {
     try {
       const prepared = await editor.preparePage(pageId, {
         signal: preparation.signal,
+        partial: options.partial,
         onProgress: (progress) => {
           options.onProgress?.(progress)
           preparation.update({

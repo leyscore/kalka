@@ -131,6 +131,12 @@ function deserializeNode(
   return node
 }
 
+/** Serializes layers one at a time, as `serializeSceneGraph` does a whole graph's. */
+export function createNodeSerializer(): (node: SceneNode) => SerializedNode {
+  const defaults = new Map<NodeType, NodeDefaults>()
+  return (node) => serializeNode(node, defaults)
+}
+
 export function serializeSceneGraph(graph: SceneGraph): SerializedSceneGraph {
   const defaults = new Map<NodeType, NodeDefaults>()
   return {
@@ -223,15 +229,20 @@ export const SERIALIZED_NODE_CHUNK = 1500
  * read in one stretch that holds the receiving thread for most of a second.
  */
 export function createNodeReader() {
-  const templates = new Map<NodeType, NodeTemplate>()
+  const read = createNodeDeserializer()
   const nodes = new Map<string, SceneNode>()
   return {
     nodes,
     read(entries: SerializedSceneGraph['nodes']): void {
-      for (const entry of entries)
-        nodes.set(entry[0], normalizeImportedNode(deserializeNode(entry, templates)))
+      for (const entry of entries) nodes.set(entry[0], read(entry))
     }
   }
+}
+
+/** Reads serialized layers one at a time, each into a layer of its own. */
+export function createNodeDeserializer(): (entry: SerializedNode) => SceneNode {
+  const templates = new Map<NodeType, NodeTemplate>()
+  return (entry) => normalizeImportedNode(deserializeNode(entry, templates))
 }
 
 /** The graph of `data`; `earlier` holds the layers that came ahead of it in parts. */

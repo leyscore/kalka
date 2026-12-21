@@ -39,6 +39,11 @@ export interface PreparePageOptions {
    * each page it shows, so the page needs no layout first.
    */
   laidOutOnCanvas?: boolean
+  /**
+   * Show the layers a large page has loaded so far rather than wait for the rest of them, which
+   * `streamPageLayers` then adds a few artboards at a time.
+   */
+  partial?: boolean
 }
 
 export interface PreparedPage {
@@ -105,9 +110,9 @@ export function createPageActions(ctx: EditorContext) {
   async function resolvePageFonts(
     pageId: string,
     pageName: string,
-    options: PreparePageOptions
+    options: PreparePageOptions,
+    childIds = ctx.graph.getChildren(pageId).map((node) => node.id)
   ): Promise<void> {
-    const childIds = ctx.graph.getChildren(pageId).map((node) => node.id)
     const toLoad = fontManager.collectFontKeys(ctx.graph, childIds)
     const requirements = collectGraphFontRequirements(ctx.graph, childIds)
     options.onProgress?.({
@@ -176,7 +181,12 @@ export function createPageActions(ctx: EditorContext) {
     throwIfAborted(options.signal)
 
     options.onProgress?.({ phase: 'populating-page', detail: page.name })
-    const populated = await populatePage(pageId, generation, options.signal)
+    // A page that has loaded some of its artboards can show them while the rest load.
+    const showLoaded =
+      options.partial === true &&
+      isReaderPagePending(ctx.graph, pageId) &&
+      ctx.graph.getChildren(pageId).length > 0
+    const populated = showLoaded ? true : await populatePage(pageId, generation, options.signal)
     if (populated === null || generation !== pageSwitchGeneration) return null
 
     await resolvePageFonts(pageId, page.name, options)
@@ -402,6 +412,43 @@ export function createPageActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
+  /** Fonts and, where the canvas does not lay layers out itself, layout for new top-level layers. */
+  async function prepareAddedLayers(graph: SceneGraph, pageId: string, ids: string[]) {
+    const page = graph.getNode(pageId)
+    if (!page || ids.length === 0) return
+    await resolvePageFonts(pageId, page.name, {}, ids)
+    if (graph !== ctx.graph || presentsPages(graph)) return
+    if (ctx.getRenderer() || getLayoutEngine())
+      graph.applyDerivedLayoutDuring(() => {
+        for (const id of ids) computeAllLayouts(graph, id)
+      })
+  }
+
+  /**
+   * Adds the rest of a page shown before all its layers loaded, a few artboards at a time, each
+   * with its fonts and layout, so the canvas fills in while the person already works. Without
+   * the worker, or once an edit retired it, the rest loads on the main thread in one go.
+   */
+  async function streamPageLayers(pageId: string, signal?: AbortSignal): Promise<void> {
+    const graph = ctx.graph
+    while (graph === ctx.graph && isReaderPagePending(graph, pageId)) {
+      throwIfAborted(signal)
+      const before = new Set(graph.getChildren(pageId).map((node) => node.id))
+      const worker = populationWorker()
+      const step = worker ? await worker.populateStep(pageId, signal) : null
+      if (graph !== ctx.graph) return
+      if (!step) await populatePage(pageId, null, signal)
+      if (graph !== ctx.graph) return
+      const added = graph
+        .getChildren(pageId)
+        .filter((node) => !before.has(node.id))
+        .map((node) => node.id)
+      await prepareAddedLayers(graph, pageId, added)
+      ctx.requestRender()
+      if (!step || step.complete) return
+    }
+  }
+
   /** Advances whenever a page switch starts, so a caller can tell it was overtaken. */
   function pageSwitchCount(): number {
     return pageSwitchGeneration
@@ -410,6 +457,7 @@ export function createPageActions(ctx: EditorContext) {
   return {
     loadPageNodes,
     preparePageNodes,
+    streamPageLayers,
     pageSwitchCount,
     preparePage,
     commitPageSwitch,
