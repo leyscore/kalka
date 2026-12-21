@@ -589,18 +589,10 @@
         "@kalka/package-artifacts-tools": "workspace:*",
       },
     },
-    "tools/ci/images": {
-      "name": "@kalka/ci-images-tools",
-    },
     "tools/ci/policy": {
       "name": "@kalka/ci-policy-tools",
-      "dependencies": {
+      "devDependencies": {
         "@kalka/package-artifacts-tools": "workspace:*",
-      },
-    },
-    "tools/ci/pr-review-guidance": {
-      "name": "@kalka/pr-review-guidance-tools",
-      "dependencies": {
         "valibot": "^1.5.0",
       },
     },
@@ -1507,8 +1499,6 @@
 
     "@kalka/brand-tools": ["@kalka/brand-tools@workspace:tools/generate/brand"],
 
-    "@kalka/ci-images-tools": ["@kalka/ci-images-tools@workspace:tools/ci/images"],
-
     "@kalka/ci-policy-tools": ["@kalka/ci-policy-tools@workspace:tools/ci/policy"],
 
     "@kalka/cli": ["@kalka/cli@workspace:packages/cli"],
@@ -1556,8 +1546,6 @@
     "@kalka/package-quality-tools": ["@kalka/package-quality-tools@workspace:tools/checks/package-quality"],
 
     "@kalka/pen": ["@kalka/pen@workspace:packages/pen"],
-
-    "@kalka/pr-review-guidance-tools": ["@kalka/pr-review-guidance-tools@workspace:tools/ci/pr-review-guidance"],
 
     "@kalka/preview-diff-tools": ["@kalka/preview-diff-tools@workspace:tools/dev/preview-diff"],
 
