@@ -31,12 +31,20 @@ export function readFixtureArrayBuffer(name: string): ArrayBuffer {
   return copy.buffer
 }
 
-/** A `.fig` archive of `records`, as a file read from disk gives it. */
-export async function figArchiveOf(records: NodeChange[]): Promise<ArrayBuffer> {
+/**
+ * A `.fig` archive of `records`, as a file read from disk gives it, with `blobs` for records
+ * that name outlines or networks by index.
+ */
+export async function figArchiveOf(
+  records: NodeChange[],
+  blobs: Uint8Array[] = []
+): Promise<ArrayBuffer> {
   await initCodec()
+  const message = createNodeChangesMessage(0, 0, records)
+  if (blobs.length > 0) message.blobs = blobs.map((bytes) => ({ bytes }))
   const archive = writeFigArchive({
     schemaDeflated: deflateSync(getSchemaBytes()),
-    kiwiData: encodeMessage(createNodeChangesMessage(0, 0, records)),
+    kiwiData: encodeMessage(message),
     thumbnailPNG: new Uint8Array(),
     metaJSON: '{}'
   })

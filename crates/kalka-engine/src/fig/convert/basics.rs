@@ -69,12 +69,12 @@ pub fn shared_style_type<'a>(record: &Record<'a>) -> Option<&'a str> {
         .filter(|ty| matches!(*ty, "FILL" | "TEXT" | "EFFECT" | "GRID"))
 }
 
-pub fn write(json: &mut Json, record: &Record, node_type: &str) {
+pub fn write(json: &mut Json, record: &Record, node_type: &str, place: &Place) {
     match record.text("name") {
         Some(name) => json.key("name").string(name),
         None => json.key("name").string(node_type),
     };
-    write_transform(json, record);
+    place.write(json);
     json.key("opacity")
         .number(record.number("opacity").unwrap_or(1.0));
     json.key("visible")
@@ -137,9 +137,31 @@ fn constraint(value: Option<&str>) -> &'static str {
     }
 }
 
+/// A layer's place: its box in its parent and how it is turned.
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    rotation: f64,
+    flip_x: bool,
+}
+
+impl Place {
+    fn write(&self, json: &mut Json) {
+        json.key("x").number(self.x);
+        json.key("y").number(self.y);
+        json.key("width").number(self.width);
+        json.key("height").number(self.height);
+        json.key("rotation").number(self.rotation);
+        json.key("flipX").bool(self.flip_x);
+        json.key("flipY").bool(false);
+    }
+}
+
 /// `convertFigmaTransformProps`: Figma's matrix as a place, a rotation around the layer's
 /// center and a horizontal flip.
-fn write_transform(json: &mut Json, record: &Record) {
+pub fn place(record: &Record) -> Place {
     let width = record.nested_number("size", "x").unwrap_or(100.0);
     let height = record.nested_number("size", "y").unwrap_or(100.0);
     let matrix = record
@@ -180,13 +202,14 @@ fn write_transform(json: &mut Json, record: &Record) {
         x = t02 - center_x + m00 * center_x + m01 * center_y;
         y = t12 - center_y + m10 * center_x + m11 * center_y;
     }
-    json.key("x").number(x);
-    json.key("y").number(y);
-    json.key("width").number(width);
-    json.key("height").number(height);
-    json.key("rotation").number(rotation);
-    json.key("flipX").bool(flip_x);
-    json.key("flipY").bool(false);
+    Place {
+        x,
+        y,
+        width,
+        height,
+        rotation,
+        flip_x,
+    }
 }
 
 /// `convertCornerProps`.

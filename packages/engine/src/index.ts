@@ -94,8 +94,9 @@ export function reviveEngineJSON(_key: string, value: unknown): unknown {
 /**
  * The layer fields of every record of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
- * constraints, size limits, mask, auto and grid layout, layout grids and guides. Undefined
- * without the engine; throws when the message does not match its schema.
+ * constraints, size limits, mask, auto and grid layout, layout grids, guides, text, font and
+ * saved glyphs. A glyph's `commandsBlob` is the index of its outline in the message's blobs.
+ * Undefined without the engine; throws when the message does not match its schema.
  */
 export function convertFigRecords(
   schema: Uint8Array,
