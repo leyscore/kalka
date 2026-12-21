@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, type ComponentPublicInstance } from 'vue'
+import { computed, reactive, shallowRef, type ComponentPublicInstance } from 'vue'
 
 import { useLayerTree } from '#vue/primitives/LayerTree/context'
 import type { LayerRow, LayerTreeEmits } from '#vue/primitives/LayerTree/types'
@@ -9,6 +9,8 @@ const emit = defineEmits<LayerTreeEmits>()
 
 const tree = useLayerTree()
 const { draggingId, focused, instruction, instructionTargetId } = tree
+/** The rows are listed raw; the one on screen follows what is edited in its layer. */
+const layer = computed(() => reactive(node))
 const isSelected = computed(() => tree.selectedIds.value.has(node.id))
 const isDragging = computed(() => draggingId.value === node.id)
 const padLeft = computed(() => `${tree.indentPerLevel * (level - 1)}px`)
@@ -51,7 +53,7 @@ defineExpose({ rowEl })
 <template>
   <div :ref="holdRow" class="w-full" :data-node-id="node.id">
     <slot
-      :node
+      :node="layer"
       :level
       :has-children
       :is-selected
