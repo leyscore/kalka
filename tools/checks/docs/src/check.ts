@@ -1,9 +1,7 @@
 #!/usr/bin/env bun
 import path from 'node:path'
 
-import { EN, EN_PROG } from '#docs-config/labels'
-import { sdkSidebar } from '#docs-config/sdk-sidebar'
-import { developmentSidebar, programmableSidebar, referenceSidebar } from '#docs-config/sidebars'
+import { SIDEBARS } from '#docs-config/navigation'
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
@@ -19,12 +17,7 @@ const guides = await guidesOf(root)
 
 const errors = [
   ...(await linkErrors(site)),
-  ...sidebarErrors(site, [
-    ...programmableSidebar('', EN_PROG),
-    ...sdkSidebar(''),
-    ...referenceSidebar('', 'Reference', EN),
-    ...developmentSidebar('', 'Development', EN)
-  ]),
+  ...sidebarErrors(site, Object.values(SIDEBARS).flat()),
   ...(await redirectErrors(site)),
   ...guideErrors(guides)
 ]

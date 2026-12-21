@@ -1,13 +1,11 @@
 <template>
-  <div class="sdk-card-group">
-    <slot />
-  </div>
+  <div class="cards"><slot /></div>
 </template>
 
 <style scoped>
-.sdk-card-group {
+.cards {
   display: grid;
-  gap: 16px;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
 }
 </style>

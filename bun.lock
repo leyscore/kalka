@@ -613,6 +613,9 @@
     },
     "tools/dev/dev-server": {
       "name": "@kalka/dev-server-tools",
+      "devDependencies": {
+        "@kalka/package-artifacts-tools": "workspace:*",
+      },
     },
     "tools/dev/engine-bench": {
       "name": "@kalka/engine-bench-tools",

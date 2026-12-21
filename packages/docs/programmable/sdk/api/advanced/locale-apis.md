@@ -18,13 +18,7 @@ Use these when you want direct store access, need to integrate locale state with
 ## Usage
 
 ```ts
-import {
-  locale,
-  localeSetting,
-  setLocale,
-  AVAILABLE_LOCALES,
-  LOCALE_LABELS,
-} from '@kalka/vue'
+import { locale, localeSetting, setLocale, AVAILABLE_LOCALES, LOCALE_LABELS } from '@kalka/vue'
 ```
 
 ## Notes
