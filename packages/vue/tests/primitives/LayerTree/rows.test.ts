@@ -6,6 +6,7 @@ import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { EDITOR_KEY } from '#vue/editor/context'
+import { OpenLayers } from '#vue/primitives/LayerTree/open'
 import { useLayerRows } from '#vue/primitives/LayerTree/useLayerRows'
 import { useLayerSelection } from '#vue/primitives/LayerTree/useLayerSelection'
 
@@ -60,6 +61,27 @@ describe('the rows of the layer tree', () => {
     expect(names()).toEqual(['Footer', 'Links', 'Legal', 'Hero'])
     rows.toggle(footer.id)
     expect(names()).toEqual(['Footer', 'Hero'])
+  })
+
+  test('open and close with the keyboard, which hands over a plain list', () => {
+    const { rows, names, card, header } = setup()
+    rows.expanded.value = [card.id, card.id]
+    expect(names()).toEqual(['Footer', 'Card', 'Header'])
+    expect([...rows.expanded.value]).toEqual([card.id])
+    rows.toggle(header.id)
+    expect(names()).toEqual(['Footer', 'Card', 'Header', 'Title'])
+    rows.expanded.value = rows.expanded.value.filter((id) => id !== card.id)
+    expect(names()).toEqual(['Footer', 'Card'])
+    expect(rows.expanded.value.includes(header.id)).toBe(true)
+  })
+
+  test('list the open layers as an array does, whatever is made from it', () => {
+    const open = new OpenLayers(['a', 'b', 'a'])
+    expect([...open]).toEqual(['a', 'b'])
+    expect([open.includes('b'), open.includes('c')]).toEqual([true, false])
+    const rest = open.filter((id) => id !== 'a')
+    expect(rest).not.toBeInstanceOf(OpenLayers)
+    expect([rest.includes('a'), rest.includes('b')]).toEqual([false, true])
   })
 
   test('select a range from the last row clicked, and one more layer with the editor', () => {

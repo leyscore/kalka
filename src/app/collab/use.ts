@@ -10,24 +10,23 @@ import {
   shareDocument,
   type JoinRoomOptions
 } from '@/app/collab/rooms'
-import { DEFAULT_COLLAB_STATE, type CollabState, type RemotePeer } from '@/app/collab/types'
+import { DEFAULT_COLLAB_STATE, type CollabState } from '@/app/collab/types'
 import { follow, presenceOf } from '@/app/presence/registry'
 import type { FollowTarget } from '@/app/presence/types'
 import { activeTab } from '@/app/tabs'
 
 export { COLLAB_KEY, useCollabInjected } from '@/app/collab/context'
 export { DEFAULT_COLLAB_STATE }
-export type { CollabState, RemotePeer }
 
 /**
- * The collaboration UI's view of the active tab: its room, if it is in one, and the app-wide
- * identity. Each room tab keeps its own session in `src/app/collab/rooms.ts`; switching tabs
- * switches what this shows.
+ * Collaboration as the interface sees it: the room of the tab on screen, whichever it is, and who
+ * this person is in every room. Rooms themselves live in `src/app/collab/rooms.ts`.
  */
 export function useCollab() {
   const identity = useCollabIdentity()
+  const tabStore = () => activeTab.value?.store
 
-  const state = computed<CollabState>(() => {
+  const state = computed((): CollabState => {
     const room = activeRoom.value
     return {
       inRoom: room !== undefined,
@@ -40,52 +39,36 @@ export function useCollab() {
       hasChosenName: identity.hasChosenName.value
     }
   })
-  const remotePeers = computed(() => state.value.peers)
-  const leftRoom = computed(() => activeTabLeftRoom.value)
-  const following = computed(() => {
-    const store = activeTab.value?.store
-    return store ? presenceOf(store).following.value : null
-  })
-  const followingPeer = computed(() =>
-    following.value?.kind === 'person' ? following.value.clientId : null
-  )
-
-  function followTarget(target: FollowTarget | null) {
-    const store = activeTab.value?.store
-    if (store) follow(store, target)
-  }
 
   return {
     state,
-    remotePeers,
-    leftRoom,
-    following,
-    followingPeer,
-    /** Opens a room in its own tab; false when the ID is not a room ID. */
+    remotePeers: computed(() => state.value.peers),
+    leftRoom: activeTabLeftRoom,
+    following: computed(() => {
+      const store = tabStore()
+      return store ? presenceOf(store).following.value : null
+    }),
+    /** Opens a room in its own tab; false when the id is not one of a room. */
     join: (roomId: string, options: JoinRoomOptions) => joinRoom(roomId, options) !== null,
-    /** Puts the active tab's document into a room and returns the room ID. */
-    shareCurrentDoc: (roomId?: string): string | null => {
-      const store = activeTab.value?.store
-      if (!store || activeTab.value?.kind === 'home') return null
-      return shareDocument(store, roomId).roomId
+    /** Puts the document on screen into a room, and returns the room's id; null on Home. */
+    shareCurrentDoc(roomId?: string): string | null {
+      const store = activeTab.value?.kind === 'home' ? undefined : tabStore()
+      return store ? shareDocument(store, roomId).roomId : null
     },
     disconnect: () => {
-      const room = activeRoom.value
-      if (room) leaveRoom(room)
+      if (activeRoom.value) leaveRoom(activeRoom.value)
     },
-    updateCursor: (x: number, y: number, pageId: string) => {
-      activeRoom.value?.updateCursor(x, y, pageId)
-    },
-    updateSelection: (ids: string[]) => {
-      activeRoom.value?.updateSelection(ids)
-    },
-    dismissLeftRoomNote: () => {
-      const store = activeTab.value?.store
+    updateCursor: (x: number, y: number, pageId: string) =>
+      activeRoom.value?.updateCursor(x, y, pageId),
+    updateSelection: (ids: string[]) => activeRoom.value?.updateSelection(ids),
+    dismissLeftRoomNote() {
+      const store = tabStore()
       if (store) dismissLeftRoomNote(store)
     },
-    setLocalName: identity.setName,
-    follow: followTarget,
-    followPeer: (clientId: number | null) =>
-      followTarget(clientId === null ? null : { kind: 'person', clientId })
+    setLocalName: (name: string) => identity.setName(name),
+    follow(target: FollowTarget | null) {
+      const store = tabStore()
+      if (store) follow(store, target)
+    }
   }
 }

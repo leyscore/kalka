@@ -35,11 +35,12 @@ test('labels are found in drawing order wherever they are nested', () => {
   const cache = new LabelCache()
   cache.update(graph, pageId)
 
-  expect(cache.getAllSections()).toEqual([
+  const found = (kind: 'section' | 'component' | 'frame') => cache.layers(kind, graph)
+  expect(found('section')).toEqual([
     { nodeId: section, nested: false },
     { nodeId: inner, nested: true }
   ])
-  expect(cache.getAllFrames()).toEqual([{ nodeId: titled }, { nodeId: frame }])
-  expect(cache.getAllComponentSets()).toEqual([{ nodeId: set }])
-  expect(cache.getAllComponents()).toEqual([{ nodeId: variant, parentType: 'COMPONENT_SET' }])
+  expect(found('frame').map(({ nodeId }) => nodeId)).toEqual([titled, frame])
+  expect(cache.getAllComponentSets().map(({ nodeId }) => nodeId)).toEqual([set])
+  expect(found('component').map(({ nodeId }) => nodeId)).toEqual([variant])
 })

@@ -4,37 +4,39 @@ import { computed } from 'vue'
 import { useCollaborationMessages } from '@kalka/vue'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { serverFileChip } from '@/theme/collaboration/server-file-chip'
+import { useSlotClasses } from '@/components/ui/styles'
+import { serverFileChip } from '@/theme/collaboration/share'
 
-/**
- * Says, beside the document's name, that the file lives on a Kalka server, so a server file
- * reads apart from a local one; for a viewer it says the file is view only.
- */
+/** Beside a document's name, tells a file on a Kalka server from a local one. */
 const { serverName, viewOnly = false } = defineProps<{
   serverName: string
+  /** The person may look at the file and not change it, which matters more than where it is. */
   viewOnly?: boolean
 }>()
 
 const messages = useCollaborationMessages()
-const ui = computed(() => serverFileChip({ viewOnly }))
-const tip = computed(() =>
-  viewOnly ? messages.value.serverViewOnly : messages.value.serverRoomSaved({ server: serverName })
+const classes = useSlotClasses(
+  () => serverFileChip({ viewOnly }),
+  () => undefined
+)
+const text = computed(() =>
+  viewOnly
+    ? { label: messages.value.serverViewOnlyBadge, tip: messages.value.serverViewOnly }
+    : { label: serverName, tip: messages.value.serverRoomSaved({ server: serverName }) }
 )
 </script>
 
 <template>
-  <Tip :label="tip" side="bottom">
+  <Tip side="bottom" :label="text.tip">
     <span
-      :class="ui.root()"
       role="status"
       :data-view-only="viewOnly || undefined"
       data-test-id="server-file-chip"
+      :class="classes.root"
     >
-      <icon-hugeicons-view v-if="viewOnly" :class="ui.icon()" aria-hidden="true" />
-      <icon-hugeicons-server-stack-01 v-else :class="ui.icon()" aria-hidden="true" />
-      <span :class="ui.label()">
-        {{ viewOnly ? messages.serverViewOnlyBadge : serverName }}
-      </span>
+      <icon-hugeicons-view v-if="viewOnly" aria-hidden="true" :class="classes.icon" />
+      <icon-hugeicons-server-stack-01 v-else aria-hidden="true" :class="classes.icon" />
+      <span :class="classes.label">{{ text.label }}</span>
     </span>
   </Tip>
 </template>

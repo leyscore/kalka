@@ -15,12 +15,14 @@ describe('no-zoom-in-scene-drawing', () => {
     expect(ruleDiagnostics(await lint(source, rules, SCENE), rule).length).toBeGreaterThan(0)
   })
 
-  test('rejects it in text drawing', async () => {
-    const source = 'const width = 1 / r.zoom'
-    expect(
-      ruleDiagnostics(await lint(source, rules, 'packages/core/src/canvas/text/derived.ts'), rule)
-    ).toHaveLength(1)
-  })
+  test.each(['text/saved-glyphs.ts', 'paint/strokes.ts', 'effects/shadows.ts', 'shape/index.ts'])(
+    'rejects it in %s',
+    async (file) => {
+      const source = 'const width = 1 / r.zoom'
+      const diagnostics = await lint(source, rules, `packages/core/src/canvas/${file}`)
+      expect(ruleDiagnostics(diagnostics, rule)).toHaveLength(1)
+    }
+  )
 
   test.each([
     ['raster quality for effects', 'const scale = effectRasterScale(r.zoom * r.dpr)', SCENE],
