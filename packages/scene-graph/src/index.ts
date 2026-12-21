@@ -646,8 +646,22 @@ export class SceneGraph {
     ...TRANSFORM_FIELDS,
     ...SIZE_FIELDS,
     'parentId',
-    'childIds'
+    'childIds',
+    'type'
   ])
+
+  /**
+   * Tells the layer index what an edit of `keys` moves. A new size of a layer that is neither
+   * rotated nor flipped moves its own box only: its layers stay where they are, as they turn
+   * and flip around its center only when it does.
+   */
+  private placementChanged(node: SceneNode, keys: readonly string[]): void {
+    const placement = keys.filter((key) => SceneGraph.PLACEMENT_KEYS.has(key))
+    if (placement.length === 0) return
+    const sizeOnly = placement.every((key) => key === 'width' || key === 'height')
+    if (sizeOnly && !node.rotation && !node.flipX && !node.flipY) this.layerIndex.resized(node.id)
+    else this.layerIndex.moved(node.id)
+  }
   static LAYOUT_AFFECTING_KEYS: ReadonlySet<string> = new Set([
     ...TRANSFORM_FIELDS,
     ...SIZE_FIELDS,
@@ -738,8 +752,8 @@ export class SceneGraph {
       for (const observe of this.previewObservers) observe(node, applied)
     })
     if (!appliedChanges) return
-    if (Object.keys(appliedChanges).some((key) => SceneGraph.PLACEMENT_KEYS.has(key)))
-      this.layerIndex.moved(id)
+    const changed = this.nodes.get(id)
+    if (changed) this.placementChanged(changed, Object.keys(appliedChanges))
     this.emitter.emit('node:previewUpdated', id, appliedChanges)
   }
 
@@ -792,10 +806,8 @@ export class SceneGraph {
     // Only clear absPosCache when layout-affecting properties change.
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(k))
-    if (affectsLayout) {
-      this.absPosCache.clear()
-      this.layerIndex.moved(id)
-    }
+    if (affectsLayout) this.absPosCache.clear()
+    this.placementChanged(node, Object.keys(changes))
     if (
       node.type === 'INSTANCE' &&
       'componentId' in changes &&

@@ -100,6 +100,8 @@ export class LayerIndex {
   private building: PageBuild | null = null
   /** Layers whose box, and every box inside them, may have changed since the last lookup. */
   private readonly changed = new Set<string>()
+  /** Layers whose own box changed size, while the boxes inside them stay. */
+  private readonly resizedOnly = new Set<string>()
   /** Containers that moved, whose boxes inside wait until a lookup finds them still. */
   private readonly moving = new Set<string>()
   private stale = false
@@ -118,10 +120,18 @@ export class LayerIndex {
     if (this.changed.size > Math.max(1000, this.slots.size / 8)) this.reset()
   }
 
+  /** A layer changed size without moving what is inside it: only its own box changes. */
+  resized(id: string): void {
+    if (this.stale || (this.pages.size === 0 && !this.building)) return
+    this.resizedOnly.add(id)
+    if (this.resizedOnly.size > Math.max(1000, this.slots.size / 8)) this.reset()
+  }
+
   /** Layers changed without telling which, as a snapshot restore does: start over. */
   reset(): void {
     if (this.pages.size > 0 || this.building) this.stale = true
     this.changed.clear()
+    this.resizedOnly.clear()
     this.moving.clear()
   }
 
@@ -174,6 +184,7 @@ export class LayerIndex {
     this.pages.clear()
     this.building = null
     this.changed.clear()
+    this.resizedOnly.clear()
     this.moving.clear()
     this.stale = false
     tree.load(new Float64Array())
@@ -209,7 +220,12 @@ export class LayerIndex {
       if (this.graph.getNode(id)?.childIds.length) this.moving.add(id)
       else this.writeChanged(id, batch, seen)
     }
+    // After the moves: a layer that also moved has its box written already.
+    for (const id of this.resizedOnly) {
+      if (!this.changed.has(id) && !seen.has(id)) this.writeOwnBox(id, batch, seen)
+    }
     this.changed.clear()
+    this.resizedOnly.clear()
     if (!batch.empty) tree.update(batch.records())
   }
 
@@ -229,6 +245,19 @@ export class LayerIndex {
     const parent = node.parentId ? this.graph.getNode(node.parentId) : undefined
     const parentWorld = parent ? getWorldMatrix(parent, this.graph) : Matrix.identity()
     this.writeTrees([{ id, parentWorld }], batch, seen, Number.POSITIVE_INFINITY)
+  }
+
+  /** Writes the box of a layer whose size changed, leaving the boxes inside it. */
+  private writeOwnBox(id: string, batch: Batch, seen: Set<string>): void {
+    const node = this.graph.getNode(id)
+    const page = node ? this.pageOf(id) : undefined
+    if (!node || !page || !this.pages.has(page.id) || node.id === page.id) {
+      this.writeChanged(id, batch, seen)
+      return
+    }
+    seen.add(id)
+    const parent = node.parentId ? this.graph.getNode(node.parentId) : undefined
+    this.writeBox(node, parent ? getWorldMatrix(parent, this.graph) : Matrix.identity(), batch)
   }
 
   /**

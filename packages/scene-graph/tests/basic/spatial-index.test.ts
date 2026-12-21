@@ -192,6 +192,37 @@ describe('layer index', () => {
     expectSameAnswers(graph, random, other.id, 30, 0)
   })
 
+  test('a new size moves the layers inside only when the container is rotated or flipped', () => {
+    const graph = new SceneGraph()
+    const [page] = graph.getPages()
+    graph.layerIndex.minLayers = 0
+    const fills: Fill[] = [
+      { type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }
+    ]
+    const frame = graph.createNode('FRAME', page.id, { x: 0, y: 0, width: 100, height: 100, fills })
+    const child = graph.createNode('RECTANGLE', frame.id, { x: 0, y: 0, width: 10, height: 10 })
+    expect(graph.hitTestDeep(95, 95, page.id)?.id).toBe(frame.id)
+
+    // Not rotated: the frame's box grows, the child stays at its corner.
+    graph.updateNode(frame.id, { width: 400, height: 400 })
+    expect(graph.hitTestDeep(350, 350, page.id)?.id).toBe(frame.id)
+    expect(graph.hitTestDeep(5, 5, page.id)?.id).toBe(child.id)
+
+    // Rotated half a turn around its center: a new size moves the center, and the child with it.
+    graph.updateNode(frame.id, { rotation: 180 })
+    expect(graph.hitTestDeep(395, 395, page.id)?.id).toBe(child.id)
+    graph.updateNode(frame.id, { width: 200, height: 200 })
+    expect(graph.hitTestDeep(195, 195, page.id)?.id).toBe(child.id)
+    graph.updateNodePreview(frame.id, { width: 300, height: 300 })
+    expect(graph.hitTestDeep(295, 295, page.id)?.id).toBe(child.id)
+
+    // Flipped: the same around the flip's center.
+    graph.updateNode(frame.id, { rotation: 0, flipX: true })
+    graph.hitTestDeep(0, 0, page.id)
+    graph.updateNode(frame.id, { width: 500 })
+    expect(graph.hitTestDeep(495, 5, page.id)?.id).toBe(child.id)
+  })
+
   test('starts over after nodes are written without events', () => {
     const graph = new SceneGraph()
     const [page] = graph.getPages()
