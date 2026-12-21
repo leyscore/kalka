@@ -5,28 +5,27 @@ import { expectDefined } from '#core-tests/helpers/assert'
 import { createEditor, graphFromPageSnapshot } from '@kalka/core/editor'
 import { diffPageLayersJSX } from '@kalka/core/tools'
 
-test('reports top-level layers changed deep in their subtree, added, or removed', () => {
+test('lists the top-level layers whose JSX differs, the deleted ones last', () => {
   const editor = createEditor()
+  const { graph } = editor
   const pageId = editor.state.currentPageId
-  const card = editor.graph.createNode('FRAME', pageId, { name: 'Card', width: 120, height: 80 })
-  const label = editor.graph.createNode('TEXT', card.id, { name: 'Label', text: 'Hello' })
-  const other = editor.graph.createNode('RECTANGLE', pageId, { name: 'Other', x: 300 })
-  editor.graph.createNode('RECTANGLE', pageId, { name: 'Untouched', x: 600 })
-  const before = expectDefined(
-    graphFromPageSnapshot(editor.graph, editor.snapshotPage(pageId)),
-    'before'
-  )
+  const hero = graph.createNode('FRAME', pageId, { name: 'Hero' })
+  const heading = graph.createNode('TEXT', hero.id, { name: 'Heading', text: 'Winter' })
+  const old = graph.createNode('RECTANGLE', pageId, { name: 'Old' })
+  graph.createNode('RECTANGLE', pageId, { name: 'Same' })
+  const start = expectDefined(graphFromPageSnapshot(graph, editor.snapshotPage(pageId)))
+  expect(diffPageLayersJSX(start, graph, pageId)).toEqual([])
 
-  editor.graph.updateNode(label.id, { text: 'Hi' })
-  const added = editor.graph.createNode('ELLIPSE', pageId, { name: 'Badge' })
-  editor.graph.deleteNode(other.id)
+  graph.updateNode(heading.id, { text: 'Spring' })
+  graph.deleteNode(old.id)
+  const fresh = graph.createNode('ELLIPSE', pageId, { name: 'Fresh' })
 
-  const changes = diffPageLayersJSX(before, editor.graph, pageId)
-  expect(changes.map((change) => change.id)).toEqual([card.id, added.id, other.id])
-  const [edited, created, removed] = changes
-  expect(edited?.patch).toMatch(/^-.*Hello/m)
-  expect(edited?.patch).toMatch(/^\+.*Hi/m)
-  expect(created?.before).toBe('')
-  expect(removed?.after).toBe('')
-  expect(diffPageLayersJSX(editor.graph, editor.graph, pageId)).toEqual([])
+  const [edited, added, deleted, ...rest] = diffPageLayersJSX(start, graph, pageId)
+  expect(rest).toEqual([])
+  expect(edited.id).toBe(hero.id)
+  expect(edited.patch).toMatch(/^-.*Winter/m)
+  expect(edited.patch).toMatch(/^\+.*Spring/m)
+  expect(edited.patch).not.toContain('No newline at end of file')
+  expect(added).toMatchObject({ id: fresh.id, before: '' })
+  expect(deleted).toMatchObject({ id: old.id, after: '' })
 })
