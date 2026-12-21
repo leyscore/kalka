@@ -52,8 +52,9 @@ describe('cloneNodeProps deep-copies vectorNetwork', () => {
     const clone = expectDefined(graph.cloneTree(node.id, pageId(graph)), 'clone')
     const clonedNode = getNodeOrThrow(graph, clone.id)
 
-    if (clonedNode.vectorNetwork) clonedNode.vectorNetwork.vertices[0].x = 999
-    expect(original.vectorNetwork?.vertices[0].x).toBe(0)
+    expect(clonedNode.vectorNetwork).toEqual(original.vectorNetwork)
+    expect(clonedNode.vectorNetwork?.vertices).not.toBe(original.vectorNetwork?.vertices)
+    expect(clonedNode.vectorNetwork?.vertices[0]).not.toBe(original.vectorNetwork?.vertices[0])
   })
 })
 
@@ -206,7 +207,7 @@ describe('cloneNodeProps coverage guard', () => {
       pluginData: undefined,
       pluginRelaunchData: undefined
     }
-    Object.assign(raw, patch)
+    graph.setNodeFieldsRaw(raw.id, patch)
     expect(() => graph.cloneTree(node.id, page)).not.toThrow()
   })
 

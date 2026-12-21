@@ -29,15 +29,17 @@ export function variableBindingOwner(graph: SceneGraph, node: SceneNode): SceneN
 
 export function assignVariableBindingUnits(
   graph: SceneGraph,
-  node: SceneNode,
+  node: Readonly<SceneNode>,
   field: string
 ): void {
   if (!isNumericVariableBindingField(field)) return
   const owner = variableBindingOwner(graph, node)
-  node.variableBindingScales = {
-    ...node.variableBindingScales,
-    [field]: owner.variableAssignmentScales[field] ?? 1
-  }
+  graph.setNodeFieldsRaw(node.id, {
+    variableBindingScales: {
+      ...node.variableBindingScales,
+      [field]: owner.variableAssignmentScales[field] ?? 1
+    }
+  })
 }
 
 /**

@@ -29,7 +29,7 @@ function linkSubtree(
         setInstanceOverride(overrides, instRootId, instChild.id, 'sourceComponentId', compChild.id)
       }
     } else if (!instChild.componentId) {
-      instChild.componentId = compChild.id
+      graph.setNodeFieldsRaw(instChild.id, { componentId: compChild.id })
     }
     linkedComp.add(compChild.id)
     linkedInst.add(instChild.id)

@@ -281,7 +281,7 @@ describe('instance child bindings are independent from component', () => {
     if (compChild.source.fig && instanceChild.source.fig) {
       expect(instanceChild.source.fig).not.toBe(compChild.source.fig)
       // Mutating instance source.fig must not affect component
-      instanceChild.source.fig.rawSize = { x: 999, y: 999 }
+      graph.setNodeFieldsRaw(instanceChild.id, { source: { ...instanceChild.source, fig: { ...instanceChild.source.fig, rawSize: { x: 999, y: 999 } } } })
       expect(compChild.source.fig.rawSize).toEqual({ x: 100, y: 40 })
     }
   })
@@ -321,7 +321,7 @@ describe('set_fill/set_stroke clean up stale bindings', () => {
     const n = getNodeOrThrow(graph, node.id)
 
     // Set a top-level 'fills' binding (dead data — renderer never reads this)
-    n.boundVariables['fills'] = 'v1'
+    graph.setNodeFieldsRaw(n.id, { boundVariables: { ...n.boundVariables, fills: 'v1' } })
 
     // Replace fills via updateNode (same path tools use)
     graph.updateNode(node.id, {

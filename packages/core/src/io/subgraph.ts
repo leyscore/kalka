@@ -86,18 +86,20 @@ function cloneIntoGraph(
 
   const rootClone = graph.getNode(source.rootId)
   if (rootClone) {
-    rootClone.parentId = null
-    rootClone.childIds = rootClone.childIds.filter((id) => ids.has(id))
+    graph.setNodeFieldsRaw(rootClone.id, {
+      parentId: null,
+      childIds: rootClone.childIds.filter((id) => ids.has(id))
+    })
   }
 
   for (const id of sortedIds) {
     if (id === source.rootId) continue
     const node = graph.getNode(id)
     if (!node) continue
-    if (!node.parentId || !ids.has(node.parentId)) {
-      node.parentId = source.rootId
-    }
-    node.childIds = node.childIds.filter((childId) => ids.has(childId))
+    graph.setNodeFieldsRaw(id, {
+      parentId: !node.parentId || !ids.has(node.parentId) ? source.rootId : node.parentId,
+      childIds: node.childIds.filter((childId) => ids.has(childId))
+    })
   }
 
   if (shareTables) {
