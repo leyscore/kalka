@@ -47,7 +47,7 @@ describe('exported markup', () => {
     const document = sceneNodeToDesignDocument(graph, card.id, { includeSourceIds: false })
     const html = String((await exportHTMLBundle(document)).files[0]?.content)
     const imported = await htmlToSceneGraph(html, { runtime: createHeadlessCSSRuntime() })
-    const shader = [...imported.nodes.values()].find((node) => node.shader)?.shader
+    const shader = [...imported.getAllNodes()].find((node) => node.shader)?.shader
     expect(shader).toEqual(card.shader)
   })
 })

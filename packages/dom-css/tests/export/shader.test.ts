@@ -23,7 +23,7 @@ describe('shader layers in HTML', () => {
     expect(element.inlineStyle?.['background-image']).toStartWith('linear-gradient(135deg')
 
     const imported = designDocumentToSceneGraph(document)
-    const node = [...imported.nodes.values()].find((candidate) => candidate.shader)
+    const node = [...imported.getAllNodes()].find((candidate) => candidate.shader)
     expect(node?.shader).toEqual(shader)
     expect(node?.fills.some((fill) => fill.type.startsWith('GRADIENT'))).toBe(false)
   })

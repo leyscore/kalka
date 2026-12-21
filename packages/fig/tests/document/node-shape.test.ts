@@ -15,7 +15,7 @@ test('imported nodes carry exactly the default scene node fields', () => {
   // as a different shape.
   const fields = Object.keys(createDefaultNode(() => 'node', 'FRAME'))
   const shapes = new Map<string, string>()
-  for (const node of session.graph.nodes.values()) {
+  for (const node of session.graph.getAllNodes()) {
     const keys = Object.keys(node).join(',')
     if (!shapes.has(keys)) shapes.set(keys, node.id)
   }
