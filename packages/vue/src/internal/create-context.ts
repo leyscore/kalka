@@ -1,23 +1,22 @@
 import { inject, provide } from 'vue'
 import type { InjectionKey } from 'vue'
 
-export function createContext<T>(name: string) {
-  const key: InjectionKey<T> = Symbol(name)
+/**
+ * The link between a primitive's root and its parts: a reader that throws when the root is
+ * missing, the root's provider, and a reader for parts that also work on their own.
+ */
+export function createContext<Context extends object>(name: string) {
+  const key: InjectionKey<Context> = Symbol(name)
 
-  const provideContext = (value: T) => {
-    provide(key, value)
-    return value
+  const useOptional = (): Context | undefined => inject(key, undefined)
+
+  const use = (): Context => {
+    const context = useOptional()
+    if (context) return context
+    throw new Error(`[kalka] ${name} parts must be rendered inside ${name}Root`)
   }
 
-  const injectContext = (): T => {
-    const value = inject(key)
-    if (!value) {
-      throw new Error(
-        `[kalka] Injection \`${name}\` not found. Component must be used within the corresponding Root.`
-      )
-    }
-    return value
-  }
+  const provideContext = (context: Context): void => provide(key, context)
 
-  return [injectContext, provideContext] as const
+  return [use, provideContext, useOptional] as const
 }
