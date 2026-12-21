@@ -5,20 +5,17 @@ import { ROOM_ID_CHARS, ROOM_ID_LENGTH } from '@/constants'
 
 import type { RemotePeer } from './types'
 
-/** People in the room other than us, validated: awareness comes from other browsers. */
+/** Everyone else in the room. Their state comes from other devices, so it is checked first. */
 export function buildRemotePeers(
-  states: Map<number, Record<string, unknown>>,
-  localClientId: number
+  states: ReadonlyMap<number, Record<string, unknown>>,
+  ownClientId: number
 ): RemotePeer[] {
-  return [...states].flatMap(([clientId, state]) =>
-    clientId === localClientId ? [] : (parsePeer(clientId, state) ?? [])
-  )
+  const others = [...states].filter(([clientId]) => clientId !== ownClientId)
+  return others.flatMap(([clientId, state]) => parsePeer(clientId, state) ?? [])
 }
 
+/** A room's id is all it takes to enter, so it comes from the system's secure randomness. */
 export function generateRoomId(): string {
-  let result = ''
-  for (let i = 0; i < ROOM_ID_LENGTH; i++) {
-    result += ROOM_ID_CHARS[randomIndex(ROOM_ID_CHARS.length)]
-  }
-  return result
+  const pick = () => ROOM_ID_CHARS.charAt(randomIndex(ROOM_ID_CHARS.length))
+  return Array.from({ length: ROOM_ID_LENGTH }, pick).join('')
 }
