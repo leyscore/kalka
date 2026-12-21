@@ -35,7 +35,7 @@ if (!page) throw new Error('Expected an initial page')
 const editor = createEditor({
   graph,
   state: reactive(createDefaultEditorState(page.id)),
-  getViewportSize: () => ({ width: 1200, height: 800 }),
+  getViewportSize: () => ({ width: 1200, height: 800 })
 })
 
 editor.createShape('RECTANGLE', 100, 100, 200, 150)
