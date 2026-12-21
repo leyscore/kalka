@@ -44,10 +44,9 @@ export function deserializeLibraryRevision(
   revision: SerializedComponentLibraryRevision
 ): ComponentLibraryRevision {
   const graph = new SceneGraph()
+  const { nodes } = revision.graph
   graph.rootId = revision.graph.rootId
-  graph.replaceNodes(
-    new Map(revision.graph.nodes.map(([id, node]) => [id, cloneLibraryNode(node)]))
-  )
+  graph.replaceNodes(new Map(nodes.map(([id, node]) => [id, cloneLibraryNode(node)])))
   graph.images = new Map(
     revision.graph.images.map(([hash, bytes]) => [hash, new Uint8Array(bytes)])
   )
