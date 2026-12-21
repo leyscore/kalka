@@ -11,11 +11,11 @@ function fields(graph: SceneGraph, type: 'FRAME' | 'TEXT', source: string) {
 describe('jsxNodeFields', () => {
   test('sets what the attributes describe and defaults the rest, without creating a node', () => {
     const graph = new SceneGraph()
-    const count = graph.nodes.size
+    const count = graph.nodeCount
     const { fields: result } = fields(graph, 'FRAME', 'w={240} rounded={12} opacity={0.5}')
     expect(result).toMatchObject({ width: 240, cornerRadius: 12, opacity: 0.5, visible: true })
     expect(fields(graph, 'FRAME', 'w={240}').fields.cornerRadius).toBe(0)
-    expect(graph.nodes.size).toBe(count)
+    expect(graph.nodeCount).toBe(count)
   })
 
   test('reads text from the text attribute', () => {

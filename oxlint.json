@@ -512,13 +512,6 @@
     },
     {
       "files": [
-        "packages/core/**",
-        "packages/design-jsx/**",
-        "packages/dom-css/**",
-        "packages/fig/**",
-        "packages/kiwi/**",
-        "packages/pen/**",
-        "src/**",
         "tests/**",
         "tools/**"
       ],

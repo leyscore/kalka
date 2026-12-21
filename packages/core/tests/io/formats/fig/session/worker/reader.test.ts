@@ -60,7 +60,8 @@ test.each(['first-page', 'none'] as const)(
       for (const message of messages.splice(0))
         if (message.type === 'graph-nodes') layers.read(message.nodes)
         else messages.push(message)
-      expect(opened.graph.nodes).toHaveLength(0)
+      const { nodes: sentNodes } = opened.graph
+      expect(sentNodes).toHaveLength(0)
       const received = deserializeSceneGraph(opened.graph, layers)
       // The document's Inter comes across with it.
       expect(received.interVersion).toBe('3.19')
