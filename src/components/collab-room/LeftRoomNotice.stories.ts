@@ -1,30 +1,28 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn } from 'storybook/test'
+
+import { on } from '@/components/presence/examples/room'
 
 import LeftRoomNotice from './LeftRoomNotice.vue'
 
-type Args = { onDismiss: () => void }
+interface Args {
+  onDismiss: () => void
+}
 
-const meta = {
+const meta: Meta<Args> = {
   title: 'App/Collaboration/Left Room Notice',
-  component: LeftRoomNotice,
   tags: ['autodocs'],
-  args: { onDismiss: fn() },
-  render: (args) => ({
-    components: { LeftRoomNotice },
-    setup: () => ({ args }),
-    template: '<div class="relative h-40 bg-canvas"><LeftRoomNotice v-bind="args" /></div>'
-  })
-} satisfies Meta<Args>
-
+  component: LeftRoomNotice,
+  decorators: [on('relative h-40 bg-canvas')],
+  args: { onDismiss: fn() }
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const Default: Story = {}
+export const Default: StoryObj<Args> = {}
 
-export const Dismiss: Story = {
-  play: async ({ canvasElement, args }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Dismiss' }))
+export const Dismiss: StoryObj<Args> = {
+  async play({ args, canvas, userEvent }) {
+    await userEvent.click(canvas.getByRole('button', { name: 'Dismiss' }))
     await expect(args.onDismiss).toHaveBeenCalledOnce()
   }
 }
