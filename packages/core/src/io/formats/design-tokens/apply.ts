@@ -293,7 +293,7 @@ function graphTokenImportTarget(
     },
     addStyle: (style, fields) => {
       const node = graph.createNode(styleNodeType(style), pageId, styleNodeProps(style, fields))
-      node.source.id = `style:${randomHex(12)}`
+      graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: `style:${randomHex(12)}` } })
       return node
     },
     updateNode: (nodeId, changes) => graph.updateNode(nodeId, changes),

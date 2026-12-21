@@ -56,7 +56,9 @@ describe('layer transforms in CSS', () => {
       const node = graph.createNode(type, page, { width: 120, height: 60, ...fields })
       const style = writeLayerStyle(node, { parent: undefined, css: (_field, literal) => literal })
       const read = graph.createNode(type, page, {})
-      readLayerStyle(read, style, { projected: { parent: undefined } })
+      graph.editNodeRaw(read.id, (draft) =>
+        readLayerStyle(draft, style, { projected: { parent: undefined } })
+      )
       expect({ rotation: read.rotation, flipX: read.flipX, flipY: read.flipY }).toEqual({
         rotation: node.rotation,
         flipX: node.flipX,

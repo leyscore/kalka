@@ -16,7 +16,7 @@ test('Figma API edits reconcile existing scaled bindings without an editor', () 
     boundVariables: { paddingLeft: first.id },
     variableBindingScales: { paddingLeft: 0.25 }
   })
-  frame.source.format = 'fig'
+  graph.setNodeFieldsRaw(frame.id, { source: { ...frame.source, format: 'fig' } })
   const child = graph.createNode('RECTANGLE', frame.id, { width: 5, height: 5 })
   api.setVariableValue(first.id, collection.defaultModeId, 20)
   expect(frame.paddingLeft).toBe(5)

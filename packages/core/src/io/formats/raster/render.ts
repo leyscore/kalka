@@ -223,20 +223,21 @@ export function prepareSelectionRenderGraph(
   const page = renderGraph.getNode(pageId)
   if (!page) return
 
-  page.childIds = nodeIds.filter((nodeId) => renderGraph.getNode(nodeId) !== undefined)
+  renderGraph.setNodeFieldsRaw(pageId, {
+    childIds: nodeIds.filter((nodeId) => renderGraph.getNode(nodeId) !== undefined)
+  })
   for (const nodeId of page.childIds) {
     const node = renderGraph.getNode(nodeId)
     const sourceNode = source.getNode(nodeId)
     if (!node || !sourceNode) continue
     if (sourceNode.parentId === pageId) continue
     const world = getWorldMatrix(sourceNode, source)
-    node.parentId = pageId
-    applyWorldTransform(node, world)
+    renderGraph.setNodeFieldsRaw(nodeId, { parentId: pageId, ...worldTransformFields(node, world) })
   }
   renderGraph.clearAbsPosCache()
 }
 
-function applyWorldTransform(node: SceneNode, matrix: Mat3): void {
+function worldTransformFields(node: Readonly<SceneNode>, matrix: Mat3): Partial<SceneNode> {
   const determinant = matrix[0] * matrix[4] - matrix[1] * matrix[3]
   const flipX = determinant < 0
   const rotation = Math.atan2(matrix[3], flipX ? matrix[4] : matrix[0])
@@ -249,11 +250,13 @@ function applyWorldTransform(node: SceneNode, matrix: Mat3): void {
   const m10 = sin
   const m11 = cos
 
-  node.x = matrix[2] - centerX + m00 * centerX + m01 * centerY
-  node.y = matrix[5] - centerY + m10 * centerX + m11 * centerY
-  node.rotation = rotation * (180 / Math.PI)
-  node.flipX = flipX
-  node.flipY = false
+  return {
+    x: matrix[2] - centerX + m00 * centerX + m01 * centerY,
+    y: matrix[5] - centerY + m10 * centerX + m11 * centerY,
+    rotation: rotation * (180 / Math.PI),
+    flipX,
+    flipY: false
+  }
 }
 
 export function renderNodesToImage(
