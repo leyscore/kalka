@@ -1,10 +1,14 @@
+import { EXPERIMENTAL } from '../../edition'
 import { runCLI, type RunCLI } from './cli'
 import { FORMATS, type BridgeCommand, type ClientDefinition } from './config/clients'
 import { ConfigFileError } from './config/edit'
 import { writeServer } from './config/file'
 
-/** The name Kalka's tools appear under in a client: `mcp__kalka__*`. */
-export const MCP_SERVER_NAME = 'kalka'
+/**
+ * The name Kalka's tools appear under in a client: `mcp__kalka__*`. Kalka Experimental writes its
+ * own entry, so connecting it never replaces the one that runs Kalka.
+ */
+export const MCP_SERVER_NAME = EXPERIMENTAL ? 'kalka-experimental' : 'kalka'
 
 /**
  * Why a client could not be connected, as a code the page words in the user's language

@@ -78,32 +78,49 @@ export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted |
 /** The prefix the engine puts on a number JSON cannot hold, which no Kiwi string can start with. */
 const SPECIAL = '\0'
 
+/** The prefix the engine puts on a message blob it names by index. */
+const BLOB = 'blob:'
+
 /**
- * Turns the numbers the engine writes as strings back into numbers: NaN and the infinities as
- * numbers, big integers as `bigint`s. A reviver for `JSON.parse` of an engine answer.
+ * A reviver for `JSON.parse` of an engine answer: turns the numbers the engine writes as strings
+ * back into numbers, NaN and the infinities as numbers and big integers as `bigint`s, and a blob
+ * it names by index into that blob of `blobs`, the same bytes rather than a copy.
  */
-export function reviveEngineJSON(_key: string, value: unknown): unknown {
-  if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
-  const text = value.slice(1)
-  if (text === 'NaN') return Number.NaN
-  if (text === 'Infinity') return Number.POSITIVE_INFINITY
-  if (text === '-Infinity') return Number.NEGATIVE_INFINITY
-  return BigInt(text)
+export function engineJSONReviver(
+  blobs: readonly Uint8Array[] = []
+): (key: string, value: unknown) => unknown {
+  return (_key, value) => {
+    if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
+    const text = value.slice(1)
+    if (text === 'NaN') return Number.NaN
+    if (text === 'Infinity') return Number.POSITIVE_INFINITY
+    if (text === '-Infinity') return Number.NEGATIVE_INFINITY
+    if (text.startsWith(BLOB)) {
+      const blob = blobs.at(Number(text.slice(BLOB.length)))
+      if (!blob)
+        throw new Error(`The engine named blob ${text.slice(BLOB.length)}, which is missing`)
+      return blob
+    }
+    return BigInt(text)
+  }
 }
 
 /**
  * The layer fields of every record of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
- * constraints, size limits, mask, auto and grid layout, layout grids and guides. Undefined
- * without the engine; throws when the message does not match its schema.
+ * constraints, size limits, mask, auto and grid layout, layout grids, guides, vector network,
+ * outlines, stroke shape, text, font and saved glyphs. An outline's or a glyph's commands are
+ * the message's own blob from `blobs`, the message's `blobs` as `parseFigBuffer` decodes them.
+ * Undefined without the engine; throws when the message does not match its schema.
  */
 export function convertFigRecords(
   schema: Uint8Array,
-  message: Uint8Array
+  message: Uint8Array,
+  blobs: readonly Uint8Array[] = []
 ): Array<Record<string, unknown>> | undefined {
   const answer = run('engine_fig_convert', [...lengthPrefixed(schema), message])
   if (!answer) return undefined
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), reviveEngineJSON)
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), engineJSONReviver(blobs))
   if (!Array.isArray(parsed) || !parsed.every(isFieldRecord))
     throw new Error('The engine answered with something other than layer fields')
   return parsed
