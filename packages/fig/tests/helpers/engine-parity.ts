@@ -3,7 +3,6 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -106,6 +105,7 @@ export const ENGINE_FIELDS = [
   'textDirection',
   'derivedTextGlyphs',
   'textPathBox',
+  'textPathData',
   // Paints, effects, shared styles and video playback.
   'fills',
   'strokes',
@@ -199,7 +199,6 @@ function same(left: unknown, right: unknown): boolean {
   if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
-    if (left === right) return true
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
   }
   if (ArrayBuffer.isView(left) && ArrayBuffer.isView(right)) return sameBytes(left, right)
@@ -222,15 +221,6 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
   const chunks = canvas ? parseFigKiwiChunks(canvas) : null
   if (!chunks || chunks.length < 2) throw new Error('No fig-kiwi canvas in the file')
   return { schema: inflateSync(chunks[0]), message: decompressFigKiwiData(chunks[1]) }
-}
-
-/**
- * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path that widens its box to the left or
- * top moves its outlines with it.
- */
-function deferredFields(record: NodeChange): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['fillGeometry', 'strokeGeometry']) : new Set()
 }
 
 /** How many records the engine converts per answer. */
@@ -265,9 +255,8 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     }
     const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
     const actual = converted[index - first]
-    const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      if (deferred.has(field) || same(expected[field], actual[field])) continue
+      if (same(expected[field], actual[field])) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }

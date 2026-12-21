@@ -56,14 +56,19 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) -> Result<
     text::write(json, &record, layout.as_ref());
     font::write(json, &record);
     derived_text::write_glyphs(json, &glyphs);
-    if let Some(path_text_box) = path_text_box {
+    if let Some(path_text_box) = &path_text_box {
         path_text_box.write(json);
+        vector::write_text_path_data(json, &record, &vector);
     }
     layout::write(json, &record);
     grid::write_layout_grids(json, &record);
     guides::write(json, &record);
     vector::write_network(json, &record, &vector);
-    vector::write_geometry(json, &record, &vector, blobs);
+    // Text on a path moves its outlines as far as its box grew left and up.
+    let shift = path_text_box
+        .as_ref()
+        .map_or([0.0, 0.0], |text_box| text_box.shift);
+    vector::write_geometry(json, &record, &vector, blobs, shift);
     stroke::write(json, &record, join);
     component::write(json, &record, node_type);
     variables::write(json, &record)?;
