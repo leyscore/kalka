@@ -62,6 +62,18 @@ describe('diffLayers', () => {
     ])
     expect(changes.every((change) => change.groups.includes('order'))).toBe(true)
   })
+
+  test('does not read the neighbours of an added or removed layer as moved', () => {
+    const { graph, card, title } = sample()
+    const after = copyOf(graph)
+    after.deleteNode(title.id)
+    const first = after.createNode('RECTANGLE', card.id, { name: 'First' })
+    after.reorderChild(first.id, card.id, 0)
+    expect(diffLayers(graph, after).map(({ name, kind }) => [name, kind])).toEqual([
+      ['First', 'added'],
+      ['Title', 'removed']
+    ])
+  })
 })
 
 describe('layerMerge and applyLayerChanges', () => {

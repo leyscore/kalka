@@ -40,6 +40,7 @@
 
 ### Performance
 
+- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
 - The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
