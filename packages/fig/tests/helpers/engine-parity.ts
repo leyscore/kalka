@@ -3,6 +3,7 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -73,7 +74,20 @@ export const ENGINE_FIELDS = [
   'derivedLayout',
   // Layout grids and ruler guides.
   'layoutGrids',
-  'guides'
+  'guides',
+  // Paints, effects, shared styles and video playback.
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeAlign',
+  'effects',
+  'fillStyleId',
+  'strokeStyleId',
+  'textStyleId',
+  'effectStyleId',
+  'gridStyleId',
+  'sharedStyleType',
+  'videoPlayback'
 ] as const
 
 /**
@@ -108,10 +122,17 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering.
+ * for those until the engine has that part: a text on a path widens its box to its lettering,
+ * and a stroke without a join of its own takes the first one its vector network sets.
  */
-function deferredFields(record: { type?: string }): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['x', 'y', 'width', 'height']) : new Set()
+function deferredFields(record: NodeChange): ReadonlySet<string> {
+  const deferred = new Set<string>()
+  if (record.type === 'TEXT_PATH')
+    for (const field of ['x', 'y', 'width', 'height']) deferred.add(field)
+  const vectorData = record.vectorData as { vectorNetworkBlob?: number } | undefined
+  if (record.strokeJoin === undefined && vectorData?.vectorNetworkBlob !== undefined)
+    deferred.add('strokes')
+  return deferred
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */

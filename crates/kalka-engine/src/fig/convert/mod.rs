@@ -8,8 +8,10 @@ mod basics;
 mod grid;
 mod guides;
 mod layout;
+pub mod paint;
 pub mod plugin_data;
 pub mod record;
+mod styles;
 
 use crate::json::Json;
 use crate::kiwi::Object;
@@ -22,6 +24,8 @@ pub fn write_record(json: &mut Json, object: Object) {
     json.begin_object();
     json.key("nodeType").string(node_type);
     basics::write(json, &record, node_type);
+    paint::write(json, &record, None);
+    styles::write(json, &record);
     layout::write(json, &record);
     grid::write_layout_grids(json, &record);
     guides::write(json, &record);
