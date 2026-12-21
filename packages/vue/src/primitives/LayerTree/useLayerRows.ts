@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
@@ -10,6 +10,7 @@ import {
   patchLayerNode,
   visibleLayerRows
 } from '#vue/primitives/LayerTree/model'
+import { OpenLayers } from '#vue/primitives/LayerTree/open'
 import type { LayerNode, LayerTreeRows } from '#vue/primitives/LayerTree/types'
 
 /** Moves the layer, or takes it in or out of the tree. */
@@ -30,8 +31,15 @@ const touches = (changes: Partial<SceneNode>, fields: readonly (keyof SceneNode)
 
 /** The rows of the current page, kept up with the document, and which of them are open. */
 export function useLayerRows(editor: Editor) {
-  const items = ref<LayerNode[]>([])
-  const expanded = ref<string[]>([])
+  // Shallow, as a page can hold a hundred thousand layers: only the rows on screen are reactive.
+  const items = shallowRef<LayerNode[]>([])
+  const open = shallowRef(new OpenLayers())
+  const expanded = computed<string[]>({
+    get: () => open.value,
+    set: (ids) => {
+      open.value = new OpenLayers(ids)
+    }
+  })
   const treeVersion = ref(0)
   const visibleRows = computed(() => visibleLayerRows(items.value, new Set(expanded.value)))
 
@@ -78,12 +86,11 @@ export function useLayerRows(editor: Editor) {
   }
 
   function expand(...ids: string[]) {
-    const open = new Set([...expanded.value, ...ids])
-    if (open.size !== expanded.value.length) expanded.value = [...open]
+    if (ids.some((id) => !open.value.includes(id))) expanded.value = [...open.value, ...ids]
   }
 
   function toggle(id: string) {
-    if (expanded.value.includes(id)) expanded.value = expanded.value.filter((open) => open !== id)
+    if (expanded.value.includes(id)) expanded.value = expanded.value.filter((other) => other !== id)
     else expand(id)
   }
 

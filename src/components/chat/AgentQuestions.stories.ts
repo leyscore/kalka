@@ -46,6 +46,29 @@ type Story = StoryObj<typeof meta>
 /** An agent's kickoff: each question with its suggested answers, and a field for one's own. */
 export const Kickoff: Story = {}
 
+/** A recommended answer that wraps keeps the full width, its tag on the corner. */
+export const LongRecommendation: Story = {
+  beforeEach: () => {
+    skipQuestions()
+    answered = askUserInPanel(
+      [
+        {
+          question: 'No photo service is set up. How should the “Beach” image be replaced?',
+          options: [
+            'I add a Pexels or Unsplash key in the AI chat settings, then you look for a brighter surf photo',
+            'I send my own image',
+            'Keep the current image'
+          ],
+          recommended:
+            'I add a Pexels or Unsplash key in the AI chat settings, then you look for a brighter surf photo',
+          multiple: true
+        }
+      ],
+      'Pebble'
+    )
+  }
+}
+
 /** A pick answers a single-choice question and moves on; several picks answer a multiple one. */
 export const Answering: Story = {
   play: async ({ canvasElement }) => {

@@ -12,9 +12,9 @@ import { useI18n, vTestId } from '@kalka/vue'
 import { useMotionTransition } from '@/app/shell/motion/transitions'
 import CodePanel from '@/components/CodePanel.vue'
 import DesignPanel from '@/components/DesignPanel.vue'
-import LayerTree from '@/components/LayerTree/LayerTree.vue'
+import LayerTree from '@/components/layers/LayerTree.vue'
 import { useMobileDrawer, type DrawerTab } from '@/components/mobile-hud/drawer'
-import PagesPanel from '@/components/PagesPanel.vue'
+import PagesPanel from '@/components/pages/PagesPanel.vue'
 import { mobileDrawer } from '@/theme/mobile/drawer'
 
 // The chat loads with its tab, the only place the drawer shows it.

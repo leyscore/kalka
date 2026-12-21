@@ -3,10 +3,10 @@ import { tv } from 'tailwind-variants'
 
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { slotClasses } from '@/components/ui/styles'
-import pageListTheme from '@/theme/page-list'
+import { pageRow } from '@/theme/layers/pages'
 import tabBarTheme from '@/theme/tab-bar'
 
-const pageList = tv(pageListTheme)
+const page = slotClasses(pageRow())
 const tabBar = tv(tabBarTheme)
 
 interface PageState {
@@ -23,18 +23,12 @@ const PAGE_STATES: PageState[] = [
   { name: 'Drop before', dropPosition: 'before' },
   { name: 'Drop after', dropPosition: 'after' }
 ]
-const pages = PAGE_STATES.map(({ name, ...state }) => ({
-  name,
-  state,
-  classes: slotClasses(pageList(state))
-}))
 const tabs = [true, false].map((active) => ({
   name: active ? 'Active' : 'Inactive',
   active,
   classes: slotClasses(tabBar({ active }))
 }))
 
-const renaming = slotClasses(pageList())
 const bar = slotClasses(tabBar())
 const card = 'rounded-lg border border-border p-3 shadow-lg'
 const title = 'mb-3 text-[11px] font-semibold tracking-wider text-muted uppercase'
@@ -55,21 +49,21 @@ const title = 'mb-3 text-[11px] font-semibold tracking-wider text-muted uppercas
       />
       <div class="mt-3 space-y-1">
         <div
-          v-for="{ name, state, classes } in pages"
+          v-for="{ name, active, dragging, dropPosition } in PAGE_STATES"
           :key="name"
           :aria-label="name"
-          :class="classes.row"
-          :data-active="state.active"
-          :data-dragging="state.dragging"
-          :data-drop-position="state.dropPosition"
+          :class="page.root"
+          :data-active="active"
+          :data-dragging="dragging"
+          :data-drop-position="dropPosition"
         >
-          <div v-if="state.dropPosition" :class="classes.dropIndicator" />
-          <button :class="classes.item">
-            <span :class="classes.label">{{ name }}</span>
+          <div v-if="dropPosition" :data-side="dropPosition" :class="page.drop" />
+          <button :aria-current="active ? 'page' : undefined" :class="page.button">
+            <span :class="page.name">{{ name }}</span>
           </button>
         </div>
-        <div aria-label="Rename" :class="renaming.renameRow">
-          <input :class="renaming.renameInput" value="Rename page" aria-label="Page name" />
+        <div aria-label="Rename" :class="page.renaming">
+          <input :class="page.field" value="Rename page" aria-label="Page name" />
         </div>
       </div>
     </section>
