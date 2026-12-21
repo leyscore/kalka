@@ -38,6 +38,7 @@
 
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
+- Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
 
 ## 0.2.0 — 2026-12-18
 

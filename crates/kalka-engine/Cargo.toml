@@ -11,6 +11,7 @@ crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+rstar = { version = "0.14.0", default-features = false }
 sha1_smol = "1"
 
 [profile.release]
