@@ -10,14 +10,18 @@ mod guides;
 mod layout;
 pub mod plugin_data;
 pub mod record;
+mod stroke;
+mod vector;
 
 use crate::json::Json;
 use crate::kiwi::Object;
 use record::Record;
 
-/// Writes the layer fields of one record as a JSON object.
-pub fn write_record(json: &mut Json, object: Object) {
+/// Writes the layer fields of one record as a JSON object. `blobs` are the message's blobs,
+/// which vector networks and outlines name by index.
+pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
     let record = Record::new(object);
+    let vector = vector::VectorData::of(&record, blobs);
     let node_type = basics::node_type(&record);
     json.begin_object();
     json.key("nodeType").string(node_type);
@@ -25,5 +29,8 @@ pub fn write_record(json: &mut Json, object: Object) {
     layout::write(json, &record);
     grid::write_layout_grids(json, &record);
     guides::write(json, &record);
+    vector::write_network(json, &record, &vector);
+    vector::write_geometry(json, &record, &vector, blobs);
+    stroke::write(json, &record, stroke::stroke_join(&record, &vector));
     json.end_object();
 }

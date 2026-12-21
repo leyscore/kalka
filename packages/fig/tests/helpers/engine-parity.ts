@@ -73,7 +73,23 @@ export const ENGINE_FIELDS = [
   'derivedLayout',
   // Layout grids and ruler guides.
   'layoutGrids',
-  'guides'
+  'guides',
+  // Vector network, outlines and stroke shape.
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'arcData',
+  'strokeCap',
+  'strokeJoin',
+  'dashPattern',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'independentStrokeWeights',
+  'strokeMiterLimit',
+  'strokeWidthProfile',
+  'strokeBrush'
 ] as const
 
 /**
@@ -81,6 +97,8 @@ export const ENGINE_FIELDS = [
  * engine's sine and arc tangent are not V8's.
  */
 function same(left: unknown, right: unknown): boolean {
+  // An outline's commands are the very blob both conversions read.
+  if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
@@ -108,10 +126,30 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering.
+ * for those until the engine has that part: a text on a path widens its box to its lettering
+ * and moves its outlines with it.
  */
 function deferredFields(record: { type?: string }): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['x', 'y', 'width', 'height']) : new Set()
+  return record.type === 'TEXT_PATH'
+    ? new Set(['x', 'y', 'width', 'height', 'fillGeometry', 'strokeGeometry'])
+    : new Set()
+}
+
+/**
+ * A converted value without the parts the engine does not write yet: the fills a vector's
+ * style overrides give its regions and outlines, which need the paint conversion.
+ */
+function withoutDeferredParts(field: string, value: unknown): unknown {
+  const withoutFills = (items: unknown) =>
+    Array.isArray(items)
+      ? items.map((item: unknown) =>
+          item && typeof item === 'object' ? { ...item, fills: undefined } : item
+        )
+      : items
+  if (field === 'fillGeometry') return withoutFills(value)
+  if (field === 'vectorNetwork' && value && typeof value === 'object' && 'regions' in value)
+    return { ...value, regions: withoutFills(value.regions) }
+  return value
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */
@@ -128,9 +166,9 @@ export interface EngineMismatch {
  */
 export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[] {
   const { schema, message } = canvasParts(file)
-  const converted = convertFigRecords(schema, message)
-  if (!converted) throw new Error('The engine is not available')
   const parsed = parseFigBuffer(file.slice().buffer)
+  const converted = convertFigRecords(schema, message, parsed.blobs)
+  if (!converted) throw new Error('The engine is not available')
   if (converted.length !== parsed.nodeChanges.length)
     throw new Error(`${converted.length} records converted, ${parsed.nodeChanges.length} decoded`)
   const mismatches: EngineMismatch[] = []
@@ -139,7 +177,8 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
     const actual = converted[index]
     const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      if (deferred.has(field) || same(expected[field], actual[field])) continue
+      const javascript = withoutDeferredParts(field, expected[field])
+      if (deferred.has(field) || same(javascript, actual[field])) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }
