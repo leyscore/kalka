@@ -70,6 +70,26 @@ describe('room sessions', () => {
     })
   })
 
+  test('a file opened in the tab before sharing it syncs its edits both ways', async () => {
+    await withRooms(async (open, settle) => {
+      const host = newStore()
+      const file = new SceneGraph()
+      const card = file.createNode('RECTANGLE', expectDefined(file.getPages()[0], 'page').id)
+      host.replaceGraph(file)
+      open({ roomId: ROOM_A, store: host, origin: 'shared' }).shareDocument()
+      const guest = newStore()
+      open({ roomId: ROOM_A, store: guest, origin: 'joined' })
+      await settle()
+
+      host.graph.updateNode(card.id, { name: 'From the host' })
+      await settle()
+      expect(getNodeOrThrow(guest.graph, card.id).name).toBe('From the host')
+      guest.graph.updateNode(card.id, { name: 'From the guest' })
+      await settle()
+      expect(getNodeOrThrow(host.graph, card.id).name).toBe('From the guest')
+    })
+  })
+
   test('a room nobody with the document is in waits, then opens when the sharer comes', async () => {
     await withRooms(async (open, settle) => {
       const guest = newStore()
