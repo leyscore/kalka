@@ -8,7 +8,6 @@ import {
   RULER_BG_COLOR,
   RULER_HIGHLIGHT_ALPHA,
   RULER_MAJOR_TICK,
-  RULER_MAJOR_TOLERANCE,
   RULER_MINOR_TICK,
   RULER_SIZE,
   RULER_TARGET_PIXEL_SPACING,
@@ -18,257 +17,177 @@ import {
   SELECTION_COLOR,
   SIZE_FONT_SIZE
 } from '@kalka/core/constants'
-import type { SceneNode } from '@kalka/scene-graph'
 import { computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 
+import { box, lineAt, nodesOf, screenRect, type Axis } from '#vue/canvas/svg-overlay/draw'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
+const BASELINE = RULER_SIZE * RULER_TEXT_BASELINE
+const AXES = ['x', 'y'] as const
+/** How many short ticks a labelled one is split into. */
+const TICKS_PER_STEP = 5
 
 export interface RulerContext extends OverlayContext {
   viewportSize: { width: number; height: number }
   theme?: RulerTheme | null
 }
 
+/** Where the selection starts and ends along a ruler, in screen pixels and as its labels read. */
+interface Extent {
+  from: number
+  to: number
+  labels: readonly [string, string]
+}
+
 /** World units between major ticks: 1, 2 or 5 times a power of ten, about 100px apart. */
 export function rulerStep(zoom: number): number {
-  const raw = RULER_TARGET_PIXEL_SPACING / zoom
-  const magnitude = 10 ** Math.floor(Math.log10(raw))
-  const normalized = raw / magnitude
-  if (normalized <= 1) return magnitude
-  if (normalized <= 2) return 2 * magnitude
-  if (normalized <= 5) return 5 * magnitude
-  return 10 * magnitude
+  const spacing = RULER_TARGET_PIXEL_SPACING / zoom
+  const decade = 10 ** Math.floor(Math.log10(spacing))
+  const multiple = [1, 2, 5].find((candidate) => spacing <= candidate * decade) ?? 10
+  return multiple * decade
 }
 
-/** Turned a quarter counterclockwise around a point, for the vertical ruler's text. */
-function vertical(x: number, y: number) {
-  return Matrix.multiply(Matrix.translated(x, y), Matrix.rotated(-Math.PI / 2))
+/** Shapes drawn around a point and turned to read upwards, as the left ruler's do. */
+function upwards(x: number, y: number, children: OverlayShape[]): OverlayShape {
+  const matrix = Matrix.multiply(Matrix.translated(x, y), Matrix.rotated(-Math.PI / 2))
+  return { type: 'group', matrix, children }
 }
 
-interface Span {
-  start: number
-  end: number
+/** A position's label just past its tick. */
+function tickLabel(axis: Axis, at: number, text: string, fill: string): OverlayShape {
+  const label = { type: 'text', text, fill, fontSize: SIZE_FONT_SIZE } as const
+  return axis === 'x'
+    ? { ...label, x: at + 2, y: BASELINE }
+    : upwards(BASELINE, at, [{ ...label, x: 2, y: 3 }])
 }
 
 function ticks(
-  context: RulerContext,
-  axis: 'x' | 'y',
-  step: number,
-  selection: Span | null,
+  { view, viewportSize }: RulerContext,
+  axis: Axis,
+  extent: Extent | null,
   colors: { tick: string; text: string }
 ): OverlayShape[] {
-  const R = RULER_SIZE
-  const { panX, panY, zoom } = context.view
-  const pan = axis === 'x' ? panX : panY
-  const length = axis === 'x' ? context.viewportSize.width : context.viewportSize.height
-  const minor = step / 5
-  const from = Math.floor(-pan / zoom / step) * step
-  const to = (length - pan) / zoom
+  const { zoom } = view
+  const [pan, length] =
+    axis === 'x' ? [view.panX, viewportSize.width] : [view.panY, viewportSize.height]
+  const step = rulerStep(zoom)
+  // Labels make way for the selection's own.
+  const isCovered = (at: number) =>
+    extent !== null &&
+    Math.min(Math.abs(at - extent.from), Math.abs(at - extent.to)) < RULER_BADGE_EXCLUSION
   const shapes: OverlayShape[] = []
-  for (let world = from; world <= to; world += minor) {
-    const screen = world * zoom + pan
-    if (screen < R) continue
-    const major = Math.abs(world % step) < RULER_MAJOR_TOLERANCE
-    const tick = R * (major ? RULER_MAJOR_TICK : RULER_MINOR_TICK)
-    shapes.push(
-      axis === 'x'
-        ? {
-            type: 'line',
-            x1: screen,
-            y1: R - tick,
-            x2: screen,
-            y2: R,
-            stroke: colors.tick,
-            strokeWidth: 1
-          }
-        : {
-            type: 'line',
-            x1: R - tick,
-            y1: screen,
-            x2: R,
-            y2: screen,
-            stroke: colors.tick,
-            strokeWidth: 1
-          }
-    )
-    const nearBadge =
-      selection !== null &&
-      (Math.abs(screen - selection.start) < RULER_BADGE_EXCLUSION ||
-        Math.abs(screen - selection.end) < RULER_BADGE_EXCLUSION)
-    if (!major || nearBadge) continue
-    const text = {
-      type: 'text',
-      text: String(Math.round(world)),
-      fill: colors.text,
-      fontSize: SIZE_FONT_SIZE
-    } as const
-    shapes.push(
-      axis === 'x'
-        ? { ...text, x: screen + 2, y: R * RULER_TEXT_BASELINE }
-        : {
-            type: 'group',
-            matrix: vertical(R * RULER_TEXT_BASELINE, screen - 2),
-            children: [{ ...text, x: 0, y: 3 }]
-          }
-    )
+  const last = (length - pan) / zoom
+  const paint = { stroke: colors.tick, strokeWidth: 1 }
+  for (let major = Math.floor(-pan / zoom / step) * step; major <= last; major += step) {
+    for (let part = 0; part < TICKS_PER_STEP; part++) {
+      const position = major + (part * step) / TICKS_PER_STEP
+      const at = position * zoom + pan
+      if (at < RULER_SIZE || position > last) continue
+      const size = RULER_SIZE * (part === 0 ? RULER_MAJOR_TICK : RULER_MINOR_TICK)
+      shapes.push(lineAt(axis, at, [RULER_SIZE - size, RULER_SIZE], paint))
+      if (part === 0 && !isCovered(at))
+        shapes.push(tickLabel(axis, at, String(Math.round(position)), colors.text))
+    }
   }
   return shapes
 }
 
-function badge(context: RulerContext, label: string, at: number, axis: 'x' | 'y'): OverlayShape {
-  const R = RULER_SIZE
-  const width = context.measureText(label, SIZE_FONT_SIZE) + RULER_BADGE_PADDING * 2
-  const h = RULER_BADGE_HEIGHT
-  const fill = css(SELECTION_COLOR)
-  if (axis === 'x') {
-    const x = at - width / 2
-    const y = (R - h) / 2
-    return {
-      type: 'group',
-      children: [
-        { type: 'rect', x, y, width, height: h, rx: RULER_BADGE_RADIUS, fill },
-        {
-          type: 'text',
-          x: x + RULER_BADGE_PADDING,
-          y: R * RULER_TEXT_BASELINE,
-          text: label,
-          fill: WHITE,
-          fontSize: SIZE_FONT_SIZE
-        }
-      ]
+/** An end of the selection, as a badge centred on it. */
+function badge({ measureText }: RulerContext, axis: Axis, at: number, text: string): OverlayShape {
+  const width = measureText(text, SIZE_FONT_SIZE) + RULER_BADGE_PADDING * 2
+  const height = RULER_BADGE_HEIGHT
+  const onTop = axis === 'x'
+  const [x, y] = onTop ? [at - width / 2, (RULER_SIZE - height) / 2] : [-width / 2, -height / 2]
+  const shapes: OverlayShape[] = [
+    box({ x, y, width, height }, { rx: RULER_BADGE_RADIUS, fill: css(SELECTION_COLOR) }),
+    {
+      type: 'text',
+      x: x + RULER_BADGE_PADDING,
+      y: onTop ? BASELINE : height / 2 - 3,
+      text,
+      fill: WHITE,
+      fontSize: SIZE_FONT_SIZE
     }
-  }
+  ]
+  return onTop ? { type: 'group', children: shapes } : upwards(RULER_SIZE / 2, at, shapes)
+}
+
+/** The part of a ruler the selection spans, and a badge at either end. */
+function extentShapes(context: RulerContext, axis: Axis, extent: Extent) {
+  const from = Math.max(RULER_SIZE, extent.from)
+  const length = Math.max(0, extent.to - from)
+  const band =
+    axis === 'x'
+      ? { x: from, y: 0, width: length, height: RULER_SIZE }
+      : { x: 0, y: from, width: RULER_SIZE, height: length }
   return {
-    type: 'group',
-    matrix: vertical(R / 2, at),
-    children: [
-      { type: 'rect', x: -width / 2, y: -h / 2, width, height: h, rx: RULER_BADGE_RADIUS, fill },
-      {
-        type: 'text',
-        x: -width / 2 + RULER_BADGE_PADDING,
-        y: h / 2 - 3,
-        text: label,
-        fill: WHITE,
-        fontSize: SIZE_FONT_SIZE
-      }
+    band: box(band, { fill: css(SELECTION_COLOR, RULER_HIGHLIGHT_ALPHA) }),
+    badges: [
+      badge(context, axis, from, extent.labels[0]),
+      badge(context, axis, extent.to, extent.labels[1])
     ]
   }
 }
 
-function guidePositions(context: RulerContext): OverlayShape[] {
-  const { graph, overlays, view } = context
-  const guides = overlays.guides
-  const viewport = { ...view, ...context.viewportSize }
-  const fill = css(MEASUREMENT_COLOR, 1)
-  const label = (axis: 'x' | 'y', position: number, screen: number): OverlayShape => {
-    const text = String(Math.round(position * 100) / 100)
-    return axis === 'x'
-      ? {
-          type: 'text',
-          x: screen,
-          y: RULER_SIZE * RULER_TEXT_BASELINE,
-          text,
-          fill,
-          fontSize: SIZE_FONT_SIZE,
-          anchor: 'middle'
-        }
-      : {
-          type: 'group',
-          matrix: vertical(RULER_SIZE * RULER_TEXT_BASELINE, screen),
-          children: [{ type: 'text', x: 2, y: 3, text, fill, fontSize: SIZE_FONT_SIZE }]
-        }
-  }
-  if (guides?.preview) {
-    const owner = graph.getNode(guides.preview.ownerId)
-    if (!owner) return []
-    const segment = getGuideScreenSegment(graph, owner, guides.preview, viewport)
-    return [
-      label(
-        guides.preview.axis,
-        guides.preview.position,
-        guides.preview.axis === 'x' ? segment.x1 : segment.y1
-      )
-    ]
-  }
-  const selections = [guides?.selected, guides?.hovered].filter(
-    (selection, index, all): selection is NonNullable<typeof selection> =>
-      !!selection &&
-      (index === 0 || selection.ownerId !== all[0]?.ownerId || selection.guideId !== all[0].guideId)
-  )
-  return selections.flatMap((selection) => {
-    const owner = graph.getNode(selection.ownerId)
-    const guide = owner?.guides.find((candidate) => candidate.id === selection.guideId)
-    if (!owner || !guide) return []
-    const segment = getGuideScreenSegment(graph, owner, guide, viewport)
-    return [label(guide.axis, guide.position, guide.axis === 'x' ? segment.x1 : segment.y1)]
+function selectionExtents({ graph, view, selectedIds }: RulerContext): Record<Axis, Extent> | null {
+  const nodes = nodesOf(graph, selectedIds)
+  if (nodes.length === 0) return null
+  const bounds = computeAbsoluteBounds(nodes, (id) => graph.getAbsolutePosition(id))
+  const shown = screenRect(view, bounds)
+  const extent = (axis: Axis, size: 'width' | 'height'): Extent => ({
+    from: shown[axis],
+    to: shown[axis] + shown[size],
+    labels: [String(Math.round(bounds[axis])), String(Math.round(bounds[axis] + bounds[size]))]
   })
+  return { x: extent('x', 'width'), y: extent('y', 'height') }
+}
+
+/** The positions of the guide being dragged, or else of the selected and the hovered one. */
+function guidePositions({ graph, overlays, view, viewportSize }: RulerContext): OverlayShape[] {
+  const { preview, selected, hovered } = overlays.guides ?? {}
+  const isSame = selected?.ownerId === hovered?.ownerId && selected?.guideId === hovered?.guideId
+  const marked = [selected, isSame ? null : hovered].flatMap((reference) =>
+    nodesOf(graph, [reference?.ownerId]).flatMap((owner) =>
+      owner.guides
+        .filter(({ id }) => id === reference?.guideId)
+        .map(({ axis, position }) => ({ ownerId: owner.id, axis, position }))
+    )
+  )
+  const fill = css(MEASUREMENT_COLOR, 1)
+  return (preview ? [preview] : marked).flatMap((guide) =>
+    nodesOf(graph, [guide.ownerId]).map((owner): OverlayShape => {
+      const { x1, y1 } = getGuideScreenSegment(graph, owner, guide, { ...view, ...viewportSize })
+      const text = String(Math.round(guide.position * 100) / 100)
+      if (guide.axis === 'y') return tickLabel('y', y1, text, fill)
+      const place = { x: x1, y: BASELINE, anchor: 'middle' } as const
+      return { type: 'text', text, fill, fontSize: SIZE_FONT_SIZE, ...place }
+    })
+  )
 }
 
 /** The rulers along the top and left edges, with the selection's extent and guide positions. */
 export function rulersLayer(context: RulerContext): OverlayShape[] {
-  const { width, height } = context.viewportSize
+  const { viewportSize, theme } = context
+  const { width, height } = viewportSize
   if (width === 0 || height === 0) return []
-  const R = RULER_SIZE
-  const theme = context.theme
-  const background = css(theme?.background ?? RULER_BG_COLOR, 1)
+  const background = { fill: css(theme?.background ?? RULER_BG_COLOR, 1) }
   const colors = {
     tick: css(theme?.tick ?? RULER_TICK_COLOR),
     text: css(theme?.text ?? RULER_TEXT_COLOR)
   }
-  const { graph, view } = context
-  const nodes = [...context.selectedIds]
-    .map((id) => graph.getNode(id))
-    .filter((node): node is SceneNode => !!node)
-  const bounds =
-    nodes.length > 0 ? computeAbsoluteBounds(nodes, (id) => graph.getAbsolutePosition(id)) : null
-  const x = bounds && {
-    start: bounds.x * view.zoom + view.panX,
-    end: (bounds.x + bounds.width) * view.zoom + view.panX
-  }
-  const y = bounds && {
-    start: bounds.y * view.zoom + view.panY,
-    end: (bounds.y + bounds.height) * view.zoom + view.panY
-  }
-  const step = rulerStep(view.zoom)
-  const shapes: OverlayShape[] = [
-    { type: 'rect', x: 0, y: 0, width, height: R, fill: background },
-    { type: 'rect', x: 0, y: R, width: R, height: height - R, fill: background },
-    ...ticks(context, 'x', step, x, colors),
-    ...ticks(context, 'y', step, y, colors)
-  ]
-  if (x && y) {
-    const highlight = css(SELECTION_COLOR, RULER_HIGHLIGHT_ALPHA)
-    const world = (screen: number, pan: number) => String(Math.round((screen - pan) / view.zoom))
-    shapes.push(
-      {
-        type: 'rect',
-        x: Math.max(R, x.start),
-        y: 0,
-        width: Math.max(0, x.end - Math.max(R, x.start)),
-        height: R,
-        fill: highlight
-      },
-      {
-        type: 'rect',
-        x: 0,
-        y: Math.max(R, y.start),
-        width: R,
-        height: Math.max(0, y.end - Math.max(R, y.start)),
-        fill: highlight
-      },
-      badge(context, world(x.start, view.panX), Math.max(R, x.start), 'x'),
-      badge(context, world(x.end, view.panX), x.end, 'x'),
-      badge(context, world(y.start, view.panY), Math.max(R, y.start), 'y'),
-      badge(context, world(y.end, view.panY), y.end, 'y')
-    )
-  }
-  // The corner square sits over both rulers' ends.
-  shapes.push(
-    { type: 'rect', x: 0, y: 0, width: R, height: R, fill: background },
+  const extents = selectionExtents(context)
+  const marks = extents ? AXES.map((axis) => extentShapes(context, axis, extents[axis])) : []
+  const corner = { x: 0, y: 0, width: RULER_SIZE, height: RULER_SIZE }
+  return [
+    box({ ...corner, width }, background),
+    box({ ...corner, y: RULER_SIZE, height: height - RULER_SIZE }, background),
+    ...AXES.flatMap((axis) => ticks(context, axis, extents?.[axis] ?? null, colors)),
+    ...marks.map(({ band }) => band),
+    ...marks.flatMap(({ badges }) => badges),
+    // The corner covers both rulers' ends.
+    box(corner, background),
     ...guidePositions(context)
-  )
-  return shapes
+  ]
 }

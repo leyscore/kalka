@@ -4,7 +4,7 @@ import type { Color } from '@kalka/scene-graph/primitives'
 
 import { fitLabel } from '#vue/canvas/svg-overlay/layers/presence'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
 /** A layer an agent is building, marked with its name until it lets go. */
 export interface AgentWorkMark {
@@ -68,8 +68,6 @@ const LABEL_RADIUS = 4
 const LABEL_MAX_WIDTH = 120
 /** Baseline below the tag's vertical center for 10px Inter. */
 const LABEL_TEXT_BASELINE = 3.5
-
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 
 /** Which step the loaders are at `now`; the overlay redraws only when it changes. */
 export function loaderStep(now: number): number {
