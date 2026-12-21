@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 
 import { confirmAppExit } from '@/app/document/close/exit'
-import { useListening } from '@/app/runtime/listen'
+import { useSubscriptions } from '@/app/runtime/listen'
 import { isTauri } from '@/app/tauri/env'
 
 import { RESTART_REPLY_EVENT, RESTART_REQUEST_EVENT, RestartRequest } from './restart'
@@ -29,7 +29,8 @@ async function answerRequest(payload: unknown): Promise<void> {
 /** Lets the editor window answer restart requests from the Software Update window. */
 export function useRestartApprovals(): void {
   if (!isTauri()) return
-  void useListening(async () => {
+  const keep = useSubscriptions()
+  void keep(async () => {
     const { listen } = await import('@tauri-apps/api/event')
     return listen<unknown>(RESTART_REQUEST_EVENT, ({ payload }) => void answerRequest(payload))
   })

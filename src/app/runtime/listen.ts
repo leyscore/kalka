@@ -1,22 +1,23 @@
 import { onScopeDispose } from 'vue'
 
-type Unlisten = () => void
+type Unsubscribe = () => void
 
 /**
- * Listens to the desktop app for as long as the calling component lives. Its events are
- * subscribed to over the bridge, so the component can be gone before the subscription is there:
- * it is then dropped as it arrives.
+ * Keeps subscriptions to the desktop app for as long as the calling component lives. They are
+ * made over the bridge, so the component can be gone before one is there: it is then dropped as
+ * it arrives. The function returned can be called at any time, such as after other work.
  */
-export function useListening(subscribe: () => Promise<Unlisten>): Promise<void> {
+export function useSubscriptions() {
+  const active: Unsubscribe[] = []
   let disposed = false
-  let unlisten: Unlisten | undefined
   onScopeDispose(() => {
     disposed = true
-    unlisten?.()
+    for (const unsubscribe of active.splice(0)) unsubscribe()
   })
-  return subscribe().then((stop) => {
-    if (disposed) stop()
-    else unlisten = stop
-    return undefined
-  })
+
+  return async (subscribe: () => Promise<Unsubscribe>): Promise<void> => {
+    const unsubscribe = await subscribe()
+    if (disposed) unsubscribe()
+    else active.push(unsubscribe)
+  }
 }

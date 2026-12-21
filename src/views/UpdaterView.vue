@@ -4,7 +4,7 @@ import { onMounted } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import { useListening } from '@/app/runtime/listen'
+import { useSubscriptions } from '@/app/runtime/listen'
 import { APP_VERSION } from '@/app/runtime/version'
 import { animationsEnabled } from '@/app/shell/motion'
 import { useAppTheme } from '@/app/shell/theme'
@@ -27,7 +27,8 @@ const { state, check, install, cancel, restart, retry, dismiss } = createUpdater
 
 onMounted(check)
 // Closing mid-install would leave the app half replaced.
-void useListening(async () => {
+const keep = useSubscriptions()
+void keep(async () => {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   return getCurrentWindow().onCloseRequested((event) => {
     if (state.value.status === 'installing') event.preventDefault()
