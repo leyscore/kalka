@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
+
 ### Fixed
 
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
