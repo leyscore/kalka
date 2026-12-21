@@ -10,8 +10,10 @@ mod font;
 mod grid;
 mod guides;
 mod layout;
+pub mod paint;
 pub mod plugin_data;
 pub mod record;
+mod styles;
 mod text;
 mod text_path;
 
@@ -31,6 +33,8 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
     json.begin_object();
     json.key("nodeType").string(node_type);
     basics::write(json, &record, node_type, &place);
+    paint::write(json, &record, None);
+    styles::write(json, &record);
     text::write(json, &record, layout.as_ref());
     font::write(json, &record);
     derived_text::write_glyphs(json, &glyphs);

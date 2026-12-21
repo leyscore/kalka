@@ -3,6 +3,7 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -104,7 +105,20 @@ export const ENGINE_FIELDS = [
   'textTruncation',
   'textDirection',
   'derivedTextGlyphs',
-  'textPathBox'
+  'textPathBox',
+  // Paints, effects, shared styles and video playback.
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeAlign',
+  'effects',
+  'fillStyleId',
+  'strokeStyleId',
+  'textStyleId',
+  'effectStyleId',
+  'gridStyleId',
+  'sharedStyleType',
+  'videoPlayback'
 ] as const
 
 /**
@@ -139,6 +153,19 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
   return { schema: inflateSync(chunks[0]), message: decompressFigKiwiData(chunks[1]) }
 }
 
+/**
+ * Fields a later part of the conversion changes on some records, left out of the comparison
+ * for those until the engine has that part: a stroke without a join of its own takes the first
+ * one its vector network sets.
+ */
+function deferredFields(record: NodeChange): ReadonlySet<string> {
+  const deferred = new Set<string>()
+  const vectorData = record.vectorData as { vectorNetworkBlob?: number } | undefined
+  if (record.strokeJoin === undefined && vectorData?.vectorNetworkBlob !== undefined)
+    deferred.add('strokes')
+  return deferred
+}
+
 /** One field where the engine and the JavaScript conversion disagree. */
 export interface EngineMismatch {
   record: number
@@ -162,8 +189,9 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
   for (const [index, record] of parsed.nodeChanges.entries()) {
     const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
     const actual = converted[index]
+    const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      if (same(expected[field], actual[field], parsed.blobs)) continue
+      if (deferred.has(field) || same(expected[field], actual[field], parsed.blobs)) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }
