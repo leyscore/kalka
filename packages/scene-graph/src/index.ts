@@ -393,7 +393,8 @@ export class SceneGraph {
    * when it is idle. Returns whether the round has more to pack; the next call starts another.
    */
   packIdleNodes(limit: number): boolean {
-    return this.nodes instanceof PackedNodeMap && this.nodes.settle(limit)
+    if (!(this.nodes instanceof PackedNodeMap)) return false
+    return this.nodes.settle(limit)
   }
   /** Tells a packing graph a node is about to be written, for writes no observer hears of. */
   private keepNodeObject(id: string): void {
