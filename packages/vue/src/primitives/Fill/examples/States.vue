@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 
 import type { Fill, Variable } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
-import type { BindingProvider, BindingTarget } from '#vue/controls/binding-provider/types'
+import type { BindingProvider } from '#vue/controls/binding-provider/types'
 import BindableValueRoot from '#vue/primitives/BindableValue/BindableValueRoot.vue'
 import ChannelSliderRoot from '#vue/primitives/ChannelSlider/ChannelSliderRoot.vue'
 import ChannelSliderThumb from '#vue/primitives/ChannelSlider/ChannelSliderThumb.vue'
@@ -12,47 +12,49 @@ import ChannelSliderTrack from '#vue/primitives/ChannelSlider/ChannelSliderTrack
 import FillRoot from '#vue/primitives/Fill/FillRoot.vue'
 import FillSwatch from '#vue/primitives/Fill/FillSwatch.vue'
 
-const solid: Fill = {
-  type: 'SOLID',
-  color: { r: 0.22, g: 0.48, b: 0.96, a: 1 },
-  opacity: 1,
-  visible: true
-}
-const transparent: Fill = {
-  ...solid,
-  color: { ...solid.color, a: 0.45 }
-}
-const gradient: Fill = {
-  ...solid,
+const rgba = (r: number, g: number, b: number, a = 1): Color => ({ r, g, b, a })
+const solid = (color: Color): Fill => ({ type: 'SOLID', color, opacity: 1, visible: true })
+
+const blue = rgba(0.22, 0.48, 0.96)
+const violetToTeal: Fill = {
+  ...solid(blue),
   type: 'GRADIENT_LINEAR',
   gradientStops: [
-    { color: { r: 0.55, g: 0.24, b: 0.98, a: 1 }, position: 0 },
-    { color: { r: 0.08, g: 0.72, b: 0.65, a: 0.65 }, position: 1 }
+    { position: 0, color: rgba(0.55, 0.24, 0.98) },
+    { position: 1, color: rgba(0.08, 0.72, 0.65, 0.65) }
   ]
 }
-const editableFill = ref<Fill>(structuredClone(solid))
-const chroma = ref(0.16)
-const target: BindingTarget[] = [{ nodeId: 'example', path: 'fills/0/color' }]
-const variable: Variable = {
+const swatches = [
+  { label: 'Solid fill', fill: solid(blue) },
+  { label: 'Transparent fill', fill: solid({ ...blue, a: 0.45 }) },
+  { label: 'Gradient fill', fill: violetToTeal }
+]
+
+const brandColor = rgba(0.65, 0.3, 0.95)
+const brand: Variable = {
   id: 'color/brand',
   name: 'Color/Brand',
   type: 'COLOR',
   collectionId: 'example',
-  valuesByMode: { default: { r: 0.65, g: 0.3, b: 0.95, a: 1 } },
+  valuesByMode: { default: brandColor },
   description: '',
   hiddenFromPublishing: false
 }
-const boundColor: Color = { r: 0.65, g: 0.3, b: 0.95, a: 1 }
-const provider: BindingProvider<Color> = {
-  listVariables: () => [variable],
-  filterVariables: () => [variable],
-  getBindingId: () => variable.id,
-  getBound: () => variable,
+/** Has every color bound to the brand variable, for good. */
+const brandProvider: BindingProvider<Color> = {
+  listVariables: () => [brand],
+  filterVariables: () => [brand],
   getState: () => 'bound',
-  resolve: (variableId) => (variableId === variable.id ? boundColor : undefined),
+  getBindingId: () => brand.id,
+  getBound: () => brand,
+  resolve: (id) => (id === brand.id ? brandColor : undefined),
   bind: () => undefined,
   unbind: () => undefined
 }
+
+const editable = shallowRef(solid(blue))
+const chroma = shallowRef(0.16)
+const percent = (value: number) => `${Math.round(value * 100)}%`
 </script>
 
 <template>
@@ -63,23 +65,27 @@ const provider: BindingProvider<Color> = {
       <h3 class="mb-2 text-sm font-semibold">Fill swatches</h3>
       <div class="flex flex-wrap gap-4">
         <FillSwatch
-          v-for="(item, name) in { Solid: solid, Transparent: transparent, Gradient: gradient }"
-          :key="name"
-          v-slot="swatch"
-          :fill="item"
-          :label="`${name} fill`"
+          v-for="{ fill, label } in swatches"
+          :key="label"
+          v-slot="{ background }"
           class="relative size-10 overflow-hidden rounded-md border border-[var(--vp-c-divider)] bg-[conic-gradient(#ddd_25%,#fff_0_50%,#ddd_0_75%,#fff_0)] bg-[size:10px_10px]"
+          :fill
+          :label
         >
-          <span class="absolute inset-0" :style="{ background: swatch.background }" />
+          <span class="absolute inset-0" :style="{ background }" />
         </FillSwatch>
-        <BindableValueRoot :provider="provider" :targets="target" :value="solid.color">
+        <BindableValueRoot
+          :provider="brandProvider"
+          :targets="[{ nodeId: 'example', path: 'fills/0/color' }]"
+          :value="blue"
+        >
           <FillSwatch
-            v-slot="swatch"
-            :fill="solid"
+            v-slot="{ background }"
             label="Bound token fill"
             class="relative size-10 overflow-hidden rounded-md border border-[var(--vp-c-divider)]"
+            :fill="solid(blue)"
           >
-            <span class="absolute inset-0" :style="{ background: swatch.background }" />
+            <span class="absolute inset-0" :style="{ background }" />
           </FillSwatch>
         </BindableValueRoot>
       </div>
@@ -87,24 +93,27 @@ const provider: BindingProvider<Color> = {
 
     <section>
       <h3 class="mb-2 text-sm font-semibold">Fill state</h3>
-      <FillRoot v-slot="fillModel" :fill="editableFill" @update="editableFill = $event">
+      <FillRoot v-slot="{ actions }" :fill="editable" @update="editable = $event">
         <div class="flex items-center gap-2">
           <FillSwatch
-            v-slot="swatch"
-            :fill="editableFill"
+            v-slot="{ background }"
             label="Editable fill"
             class="relative size-8 overflow-hidden rounded border border-[var(--vp-c-divider)]"
+            :fill="editable"
           >
-            <span class="absolute inset-0" :style="{ background: swatch.background }" />
+            <span class="absolute inset-0" :style="{ background }" />
           </FillSwatch>
-          <button class="rounded border px-2 py-1 text-xs" @click="fillModel.actions.toSolid">
-            Solid
-          </button>
-          <button class="rounded border px-2 py-1 text-xs" @click="fillModel.actions.toGradient">
-            Gradient
-          </button>
-          <button class="rounded border px-2 py-1 text-xs" @click="fillModel.actions.toImage">
-            Image
+          <button
+            v-for="(convert, name) in {
+              Solid: actions.toSolid,
+              Gradient: actions.toGradient,
+              Image: actions.toImage
+            }"
+            :key="name"
+            class="rounded border px-2 py-1 text-xs"
+            @click="convert"
+          >
+            {{ name }}
           </button>
         </div>
       </FillRoot>
@@ -113,14 +122,14 @@ const provider: BindingProvider<Color> = {
     <section>
       <h3 class="mb-2 text-sm font-semibold">OkHCL channel</h3>
       <ChannelSliderRoot
+        v-slot="{ value }"
         v-model="chroma"
-        v-slot="slider"
         label="Chroma"
+        class="relative flex h-4 touch-none items-center"
         :min="0"
         :max="0.4"
         :step="0.001"
-        :format-value-text="(value) => `${Math.round(value * 100)}%`"
-        class="relative flex h-4 touch-none items-center"
+        :format-value-text="percent"
       >
         <ChannelSliderTrack
           class="absolute h-3 w-full rounded bg-[linear-gradient(to_right,#ddd,#7c3aed)]"
@@ -128,9 +137,7 @@ const provider: BindingProvider<Color> = {
         <ChannelSliderThumb
           class="block size-4 rounded-full border-2 border-white bg-violet-600 shadow outline-none focus-visible:ring-2"
         />
-        <output class="ml-auto pl-4 text-xs tabular-nums"
-          >{{ Math.round(slider.value * 100) }}%</output
-        >
+        <output class="ml-auto pl-4 text-xs tabular-nums">{{ percent(value) }}</output>
       </ChannelSliderRoot>
     </section>
   </div>
