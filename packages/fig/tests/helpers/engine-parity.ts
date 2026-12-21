@@ -3,6 +3,7 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -74,6 +75,84 @@ export const ENGINE_FIELDS = [
   // Layout grids and ruler guides.
   'layoutGrids',
   'guides',
+  // Text, its font and its saved glyphs; text on a path grows its box to its lettering.
+  'text',
+  'fontSize',
+  'fontFamily',
+  'fontWeight',
+  'italic',
+  'textAlignHorizontal',
+  'textAlignVertical',
+  'textAutoResize',
+  'textCase',
+  'textDecoration',
+  'textDecorationStyle',
+  'textDecorationThickness',
+  'textDecorationSkipInk',
+  'textUnderlineOffset',
+  'leadingTrim',
+  'lineHeight',
+  'lineHeightUnit',
+  'letterSpacing',
+  'letterSpacingUnit',
+  'paragraphSpacing',
+  'paragraphIndent',
+  'listSpacing',
+  'listLines',
+  'maxLines',
+  'fontVariations',
+  'fontFeatures',
+  'textTruncation',
+  'textDirection',
+  'derivedTextGlyphs',
+  'textPathBox',
+  // Paints, effects, shared styles and video playback.
+  'fills',
+  'strokes',
+  'strokeWeight',
+  'strokeAlign',
+  'effects',
+  'fillStyleId',
+  'strokeStyleId',
+  'textStyleId',
+  'effectStyleId',
+  'gridStyleId',
+  'sharedStyleType',
+  'videoPlayback',
+  // Vector network, outlines and stroke shape.
+  'vectorNetwork',
+  'fillGeometry',
+  'strokeGeometry',
+  'arcData',
+  'strokeCap',
+  'strokeJoin',
+  'dashPattern',
+  'borderTopWeight',
+  'borderRightWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'independentStrokeWeights',
+  'strokeMiterLimit',
+  'strokeWidthProfile',
+  'strokeBrush',
+  // Components, component sets and instances.
+  'componentId',
+  'componentPropertyDefinitions',
+  'componentPropertyReferences',
+  'componentPropertyAssignments',
+  'componentPropertyValues',
+  'componentKey',
+  'sourceLibraryKey',
+  'publishId',
+  'overrideKey',
+  'sharedSymbolVersion',
+  'publishedVersion',
+  'isPublishable',
+  'isSymbolPublishable',
+  'isExposedInstance',
+  'symbolDescription',
+  'symbolLinks',
+  'variantPropSpecs',
   // Variables.
   'boundVariables',
   'variableAssignmentScales',
@@ -96,6 +175,8 @@ export const ENGINE_FIELDS = [
  * engine's sine and arc tangent are not V8's.
  */
 function same(left: unknown, right: unknown): boolean {
+  // An outline's or a glyph's commands are the very blob both conversions read.
+  if (left === right) return true
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
@@ -123,10 +204,11 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 
 /**
  * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path widens its box to its lettering.
+ * for those until the engine has that part: a text on a path that widens its box to the left or
+ * top moves its outlines with it.
  */
-function deferredFields(record: { type?: string }): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['x', 'y', 'width', 'height']) : new Set()
+function deferredFields(record: NodeChange): ReadonlySet<string> {
+  return record.type === 'TEXT_PATH' ? new Set(['fillGeometry', 'strokeGeometry']) : new Set()
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */
@@ -143,9 +225,9 @@ export interface EngineMismatch {
  */
 export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[] {
   const { schema, message } = canvasParts(file)
-  const converted = convertFigRecords(schema, message)
-  if (!converted) throw new Error('The engine is not available')
   const parsed = parseFigBuffer(file.slice().buffer)
+  const converted = convertFigRecords(schema, message, parsed.blobs)
+  if (!converted) throw new Error('The engine is not available')
   if (converted.length !== parsed.nodeChanges.length)
     throw new Error(`${converted.length} records converted, ${parsed.nodeChanges.length} decoded`)
   const mismatches: EngineMismatch[] = []

@@ -15,14 +15,31 @@ pub fn convert_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     let root = schema
         .find("Message")
         .ok_or_else(|| "The schema has no Message".to_string())?;
-    let records = Value::root(&schema, root, message)
+    let message = Value::root(&schema, root, message);
+    let blobs = blobs(&message);
+    let records = message
         .find("nodeChanges")
         .and_then(|records| records.objects());
     let mut json = Json::new();
     json.begin_array();
     for record in records.into_iter().flatten() {
-        convert::write_record(&mut json, record?)?;
+        convert::write_record(&mut json, record?, &blobs)?;
     }
     json.end_array();
     Ok(json.finish().into_bytes())
+}
+
+/// The message's blobs, by index: the bytes records name by number, such as glyph outlines.
+fn blobs<'a>(message: &Value<'a>) -> Vec<&'a [u8]> {
+    message
+        .find("blobs")
+        .and_then(|blobs| blobs.items())
+        .into_iter()
+        .flatten()
+        .map(|blob| {
+            blob.get("bytes")
+                .and_then(|bytes| bytes.bytes())
+                .unwrap_or_default()
+        })
+        .collect()
 }

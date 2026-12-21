@@ -9,7 +9,7 @@
 use super::plugin_data::kalka_value;
 use super::record::{guid_string, Record};
 use crate::json::Json;
-use crate::json_read::{self, JsonValue};
+use crate::json_parse::{self, JsonValue};
 use crate::kiwi::{Object, Value};
 
 /// `VARIABLE_BINDING_FIELDS_INVERSE`: Figma's `VariableField` as the layer field it binds.
@@ -264,7 +264,7 @@ fn consumptions(record: &Record) -> Result<Vec<Consumption>, String> {
 fn plugin_bindings(record: &Record) -> Entries<String> {
     let mut bindings = Entries::default();
     let Some(JsonValue::Object(entries)) =
-        kalka_value(record, "boundVariables").and_then(json_read::parse)
+        kalka_value(record, "boundVariables").and_then(json_parse::parse)
     else {
         return bindings;
     };

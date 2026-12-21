@@ -56,6 +56,7 @@
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",
     "package:desktop": "vite build && bun run --cwd electron package",
+    "package:experimental": "vite build && bun run --cwd electron package:experimental",
     "build-storybook": "storybook build",
     "bench": "bun tools/dev/app-benchmark/src/cli.ts",
     "bench:engine": "bun tools/dev/engine-bench/src/cli.ts",
