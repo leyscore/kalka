@@ -7,9 +7,7 @@ import {
   ListboxItem,
   ListboxRoot
 } from 'reka-ui'
-import { provide, toRef } from 'vue'
 
-import { COMMAND_PALETTE_KEY } from './context'
 import type {
   CommandPaletteGroup,
   CommandPaletteItem,
@@ -18,93 +16,74 @@ import type {
 } from './types'
 import { useCommandPalette } from './useCommandPalette'
 
-const {
-  groups,
-  labels,
-  ui,
-  placeholder,
-  resultLimit = 12
-} = defineProps<{
+const { groups, labels, ui, placeholder, resultLimit } = defineProps<{
   groups: CommandPaletteGroup[]
   labels: CommandPaletteLabels
   ui?: CommandPaletteUI
   placeholder?: string
   resultLimit?: number
 }>()
-
 const emit = defineEmits<{ select: [item: CommandPaletteItem] }>()
-const palette = useCommandPalette(() => ({ groups, resultLimit }))
 
-provide(COMMAND_PALETTE_KEY, {
-  groups: toRef(() => groups),
-  searchTerm: palette.searchTerm,
-  isNested: palette.isNested,
-  labels: toRef(() => labels),
-  ui: toRef(() => ui),
-  navigate: palette.navigate,
-  navigateBack: palette.navigateBack,
-  select: palette.select
-})
+const { searchTerm, selectedId, filteredGroups, isNested, navigateBack, select } =
+  useCommandPalette(() => ({ groups, resultLimit }))
 
-function select(item: CommandPaletteItem) {
-  // Opening a nested step is navigation, not a selection the host should close on.
-  if (palette.select(item)) emit('select', item)
+/** Reports a command that ran, which closes the host; opening a step keeps the palette there. */
+function run(item: CommandPaletteItem) {
+  if (select(item)) emit('select', item)
+}
+
+/** Backspace leaves a step once there is no search left to erase. */
+function onBackspace() {
+  if (!searchTerm.value) navigateBack()
 }
 </script>
 
 <template>
-  <ListboxRoot
-    v-model="palette.selectedId.value"
-    :class="ui?.root"
-    :data-searching="palette.searchTerm.value ? '' : undefined"
-  >
-    <div v-if="palette.isNested.value" :class="ui?.back">
-      <button type="button" @click="palette.navigateBack()">{{ labels.back }}</button>
+  <ListboxRoot v-model="selectedId" :class="ui?.root" :data-searching="searchTerm ? '' : undefined">
+    <div v-if="isNested" :class="ui?.back">
+      <button type="button" @click="navigateBack">{{ labels.back }}</button>
     </div>
+
     <div :class="ui?.searchWrapper">
       <slot name="search-leading" />
-      <ListboxFilter v-model="palette.searchTerm.value" as-child>
+      <ListboxFilter v-model="searchTerm" as-child>
         <input
           type="search"
-          :value="palette.searchTerm.value"
-          :placeholder="placeholder ?? labels.searchPlaceholder"
-          :aria-label="labels.searchLabel"
-          :class="ui?.search"
           autocomplete="off"
-          @keydown.backspace="palette.searchTerm.value || palette.navigateBack()"
+          :value="searchTerm"
+          :aria-label="labels.searchLabel"
+          :placeholder="placeholder ?? labels.searchPlaceholder"
+          :class="ui?.search"
+          @keydown.backspace="onBackspace"
         />
       </ListboxFilter>
       <slot name="search-trailing" />
     </div>
-    <ListboxContent :class="ui?.content" :aria-label="labels.paletteLabel">
-      <template v-if="palette.filteredGroups.value.length">
-        <ListboxGroup
-          v-for="group in palette.filteredGroups.value"
-          :key="group.id"
-          :class="ui?.group"
+
+    <ListboxContent :aria-label="labels.paletteLabel" :class="ui?.content">
+      <slot v-if="filteredGroups.length === 0" name="empty" :search-term="searchTerm">
+        {{ labels.empty }}
+      </slot>
+      <ListboxGroup v-for="{ id, label, items } in filteredGroups" :key="id" :class="ui?.group">
+        <ListboxGroupLabel v-if="label" :class="ui?.label">{{ label }}</ListboxGroupLabel>
+        <ListboxItem
+          v-for="item in items"
+          :key="item.id"
+          :value="item.id"
+          :disabled="item.disabled"
+          :aria-disabled="item.disabled || undefined"
+          :class="ui?.item"
+          @select="run(item)"
         >
-          <ListboxGroupLabel v-if="group.label" :class="ui?.label">{{
-            group.label
-          }}</ListboxGroupLabel>
-          <ListboxItem
-            v-for="item in group.items"
-            :key="item.id"
-            :value="item.id"
-            :disabled="item.disabled"
-            :aria-disabled="item.disabled || undefined"
-            :class="ui?.item"
-            @select="select(item)"
-          >
-            <span :class="ui?.itemIcon"><slot name="item-icon" :item="item" /></span>
-            <span :class="ui?.itemLabel">{{ item.label }}</span>
-            <span v-if="item.description" :class="ui?.itemDescription">{{ item.description }}</span>
-            <span v-if="item.shortcut" :class="ui?.shortcut">
-              <kbd v-for="key in item.shortcut.keys" :key="key" :class="ui?.key">{{ key }}</kbd>
-            </span>
-          </ListboxItem>
-        </ListboxGroup>
-      </template>
-      <slot v-else name="empty" :search-term="palette.searchTerm.value">{{ labels.empty }}</slot>
+          <span :class="ui?.itemIcon"><slot name="item-icon" :item="item" /></span>
+          <span :class="ui?.itemLabel">{{ item.label }}</span>
+          <span v-if="item.description" :class="ui?.itemDescription">{{ item.description }}</span>
+          <span v-if="item.shortcut" :class="ui?.shortcut">
+            <kbd v-for="part in item.shortcut.keys" :key="part" :class="ui?.key">{{ part }}</kbd>
+          </span>
+        </ListboxItem>
+      </ListboxGroup>
     </ListboxContent>
   </ListboxRoot>
 </template>

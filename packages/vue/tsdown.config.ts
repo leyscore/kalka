@@ -1,8 +1,8 @@
 import { createRequire } from 'node:module'
 
+import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 import vue from 'unplugin-vue/rolldown'
-import { defineConfig } from 'tsdown'
 
 const require = createRequire(import.meta.url)
 
@@ -89,7 +89,8 @@ export default defineConfig({
             const cleanId = id.split('?')[0]
             const parts = cleanId.split(/[\\/]/g)
             const srcIndex = parts.lastIndexOf('src')
-            const file = srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : parts.at(-1) ?? 'index'
+            const file =
+              srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : (parts.at(-1) ?? 'index')
             return file.replace(/\.(vue|ts)$/, '')
           }
         }
