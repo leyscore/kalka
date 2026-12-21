@@ -1,12 +1,10 @@
-import { writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import path from 'node:path'
 
-import { readReleaseNotes } from './release-notes'
+import { releaseNotes } from './changelog/notes.ts'
 
-const [version, outputPath] = process.argv.slice(2)
-if (!version || !outputPath) {
-  throw new Error('Usage: bun extract-release-notes.ts <version> <output-path>')
-}
+const [version, output] = Bun.argv.slice(2)
+if (!version || !output)
+  throw new Error('Usage: bun extract-release-notes.ts <version> <output file>')
 
-const notes = await readReleaseNotes(resolve('CHANGELOG.md'), version)
-await writeFile(resolve(outputPath), notes)
+const changelog = await Bun.file(path.resolve('CHANGELOG.md')).text()
+await Bun.write(path.resolve(output), releaseNotes(changelog, version))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { resolve } from 'node:path'
+import path from 'node:path'
 
 import { EN, EN_PROG } from '#docs-config/labels'
 import { sdkSidebar } from '#docs-config/sdk-sidebar'
@@ -7,47 +7,32 @@ import { developmentSidebar, programmableSidebar, referenceSidebar } from '#docs
 
 import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-import { checkGuideMap } from './guides'
-import { checkDocsIntegrity } from './integrity'
+import { guideErrors, guidesOf } from './guides.ts'
+import { linkErrors } from './links.ts'
+import { openSite } from './pages.ts'
+import { redirectErrors } from './redirects.ts'
+import { sidebarErrors } from './sidebars.ts'
 
-interface SidebarItem {
-  items?: SidebarItem[]
-  link?: string
-}
+const root = await resolveWorkspaceRoot(import.meta.dir)
+const site = await openSite(path.join(root, 'packages/docs'))
+const guides = await guidesOf(root)
 
-function sidebarLinks(items: SidebarItem[]): string[] {
-  return items.flatMap((item) => [
-    ...(item.link ? [item.link] : []),
-    ...(item.items ? sidebarLinks(item.items) : [])
-  ])
-}
-
-const repoRoot = await resolveWorkspaceRoot(import.meta.dir)
-const docsRoot = resolve(repoRoot, 'packages/docs')
-const result = checkDocsIntegrity({
-  docsRoot,
-  // The site is English only; translations of the product live on kalka.design.
-  localePrefixes: [],
-  redirectsPath: resolve(docsRoot, 'public/_redirects'),
-  sidebarLinks: sidebarLinks([
+const errors = [
+  ...(await linkErrors(site)),
+  ...sidebarErrors(site, [
     ...programmableSidebar('', EN_PROG),
     ...sdkSidebar(''),
     ...referenceSidebar('', 'Reference', EN),
     ...developmentSidebar('', 'Development', EN)
-  ])
-})
-
-const guides = checkGuideMap({ repoRoot })
-const errors = [...result.errors, ...guides.errors]
+  ]),
+  ...(await redirectErrors(site)),
+  ...guideErrors(guides)
+]
 
 if (errors.length > 0) {
-  console.error('\nDocumentation integrity check failed:')
-  for (const error of errors) console.error(`- ${error}`)
+  console.error(['Documentation check failed:', ...errors.sort()].join('\n- '))
   process.exit(1)
 }
-
-console.log(`Guide map check passed for ${guides.guides.length} AGENTS.md guides.`)
-
 console.log(
-  `Documentation integrity check passed for ${result.markdownFiles.length} Markdown files.`
+  `Documentation check passed: ${site.pages.length} pages, ${guides.found.length} guides.`
 )

@@ -2,8 +2,8 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 
-import { architecture } from '../../src/plugin.ts'
-import type { TreeNode } from '../../src/tree.ts'
+import { architecture } from '#architecture/plugin.ts'
+import type { TreeNode } from '#architecture/tree.ts'
 
 function treeAt(path: string): TreeNode {
   const children = readdirSync(path, { withFileTypes: true }).map((entry): TreeNode => {

@@ -25,7 +25,9 @@ async function typeErrors(files: string[]): Promise<string> {
       [
         process.execPath,
         inRepository('node_modules/@typescript/native-preview/bin/tsgo'),
-        ...['--noEmit', '--project', config]
+        '--noEmit',
+        '--project',
+        config
       ],
       { cwd: root, stdout: 'pipe', stderr: 'pipe', timeout: 20_000 }
     )
