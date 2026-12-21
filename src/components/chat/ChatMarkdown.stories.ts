@@ -1,49 +1,40 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
 import ChatMarkdown from './ChatMarkdown.vue'
+import { framed } from './stories/frame'
 
-type ChatMarkdownStoryArgs = {
+interface Args {
   content: string
   mode?: 'static' | 'streaming'
 }
 
 /**
- * vue-stream-markdown wraps each code block in its own <header> and <main>, which its component
- * overrides cannot replace; until upstream drops them they read as page landmarks.
+ * Each code block comes in a <header> and a <main> of vue-stream-markdown, which read as page
+ * landmarks and which its component overrides cannot replace.
  */
-const codeBlockLandmarks = {
-  a11y: {
-    config: {
-      rules: [
-        'landmark-banner-is-top-level',
-        'landmark-main-is-top-level',
-        'landmark-no-duplicate-banner',
-        'landmark-no-duplicate-main',
-        'landmark-unique'
-      ].map((id) => ({ id, enabled: false }))
-    }
-  }
+const LANDMARK_RULES = [
+  'landmark-banner-is-top-level',
+  'landmark-main-is-top-level',
+  'landmark-no-duplicate-banner',
+  'landmark-no-duplicate-main',
+  'landmark-unique'
+]
+const withCodeBlock = {
+  a11y: { config: { rules: LANDMARK_RULES.map((id) => ({ enabled: false, id })) } }
 }
-
-type Story = StoryObj<ChatMarkdownStoryArgs>
 
 const meta = {
   title: 'App/Chat/Markdown',
-  component: ChatMarkdown,
   parameters: { layout: 'centered' },
-  render: (args) => ({
-    components: { ChatMarkdown },
-    setup: () => ({ args }),
-    template:
-      '<div class="w-80 rounded-xl bg-hover px-3 py-2 text-surface"><ChatMarkdown v-bind="args" /></div>'
-  })
-} satisfies Meta<ChatMarkdownStoryArgs>
-
+  args: { content: '' },
+  render: framed(ChatMarkdown, 'w-80 rounded-xl bg-hover px-3 py-2 text-surface')
+} satisfies Meta<Args>
 export default meta
+type Story = StoryObj<Args>
 
-export const Prose: Story = {
-  args: {
-    content: `# Compact heading
+const writing = (content: string): Story => ({ args: { content } })
+
+export const Prose: Story = writing(`# Compact heading
 
 A paragraph with **bold text**, *emphasis*, and [a link](https://kalka.design).
 
@@ -54,19 +45,14 @@ A paragraph with **bold text**, *emphasis*, and [a link](https://kalka.design).
 
 ---
 
-Closing paragraph.`
-  }
-}
+Closing paragraph.`)
 
-export const InlineCode: Story = {
-  args: {
-    content:
-      'Rename cells using `Cell_R{row}C{col}`. Rows run from `Row_1` through `Row_4`; for example, use `Cell_R2C3`.'
-  }
-}
+export const InlineCode: Story = writing(
+  'Rename cells using `Cell_R{row}C{col}`. Rows run from `Row_1` through `Row_4`; for example, use `Cell_R2C3`.'
+)
 
 export const CodeBlock: Story = {
-  parameters: codeBlockLandmarks,
+  parameters: withCodeBlock,
   args: {
     content: `\`\`\`typescript
 const button = {
@@ -78,7 +64,7 @@ const button = {
 }
 
 export const MixedContent: Story = {
-  parameters: codeBlockLandmarks,
+  parameters: withCodeBlock,
   args: {
     content: `## Updated layout
 
@@ -93,26 +79,18 @@ const rows = 4
   }
 }
 
-export const Table: Story = {
-  args: {
-    content: `The button now has these states:
+export const Table: Story = writing(`The button now has these states:
 
 | State | Look |
 | --- | --- |
 | Default | Burnt orange \`#c2410c\` with the soft glow |
 | Hover | Brighter \`#ea580c\` with a bigger glow |
-| Disabled | Muted \`#374151\` with grey text |`
-  }
-}
+| Disabled | Muted \`#374151\` with grey text |`)
 
-export const TaskList: Story = {
-  args: {
-    content: `- [x] Variants created
+export const TaskList: Story = writing(`- [x] Variants created
 - [ ] Checked in preview
 
-See [the guide](https://github.com/leyscore/kalka/blob/main/packages/docs/guide.md).`
-  }
-}
+See [the guide](https://github.com/leyscore/kalka/blob/main/packages/docs/guide.md).`)
 
 export const Streaming: Story = {
   args: {
