@@ -1,45 +1,31 @@
 <script setup lang="ts">
 import { useAppearance } from '#vue/controls/appearance/use'
-import type { AppearanceControlsRootSlots } from '#vue/primitives/AppearanceControls/types'
+import { slotModel } from '#vue/internal/slot-model'
+import {
+  APPEARANCE_STATE,
+  type AppearanceControlsRootSlots
+} from '#vue/primitives/AppearanceControls/types'
 
-const ctx = useAppearance()
 defineSlots<AppearanceControlsRootSlots>()
-const actions = {
-  updateProp: ctx.updateProp,
-  commitProp: ctx.commitProp,
-  setBlendMode: ctx.setBlendMode,
-  previewBlendMode: ctx.previewBlendMode,
-  toggleVisibility: ctx.toggleVisibility,
-  toggleIndependentCorners: ctx.toggleIndependentCorners,
-  updateUniformRadius: ctx.updateUniformRadius,
-  commitUniformRadius: ctx.commitUniformRadius,
-  updateCornerProp: ctx.updateCornerProp,
-  commitCornerProp: ctx.commitCornerProp,
-  updatePointCount: ctx.updatePointCount,
-  commitPointCount: ctx.commitPointCount,
-  updateStarRatio: ctx.updateStarRatio,
-  commitStarRatio: ctx.commitStarRatio
-}
+
+const { state, actions } = slotModel(useAppearance(), APPEARANCE_STATE, [
+  'updateProp',
+  'commitProp',
+  'toggleVisibility',
+  'setBlendMode',
+  'previewBlendMode',
+  'toggleIndependentCorners',
+  'updateUniformRadius',
+  'commitUniformRadius',
+  'updateCornerProp',
+  'commitCornerProp',
+  'updatePointCount',
+  'commitPointCount',
+  'updateStarRatio',
+  'commitStarRatio'
+])
 </script>
 
 <template>
-  <slot
-    :node="ctx.node.value"
-    :is-multi="ctx.isMulti.value"
-    :active="ctx.active.value"
-    :has-corner-radius="ctx.hasCornerRadius.value"
-    :independent-corners="ctx.independentCorners.value"
-    :show-independent-corners="ctx.showIndependentCorners.value"
-    :corner-radius-value="ctx.cornerRadiusValue.value"
-    :corner-radius-binding-paths="ctx.cornerRadiusBindingPaths.value"
-    :corner-smoothing-percent="ctx.cornerSmoothingPercent.value"
-    :opacity-percent="ctx.opacityPercent.value"
-    :blend-mode-value="ctx.blendModeValue.value"
-    :visibility-state="ctx.visibilityState.value"
-    :has-point-count="ctx.hasPointCount.value"
-    :has-star-ratio="ctx.hasStarRatio.value"
-    :point-count-value="ctx.pointCountValue.value"
-    :star-ratio-percent="ctx.starRatioPercent.value"
-    :actions="actions"
-  />
+  <slot v-bind="state" :actions="actions" />
 </template>

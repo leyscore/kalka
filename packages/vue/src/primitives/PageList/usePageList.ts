@@ -12,10 +12,8 @@ function pageListKey(pages: readonly SceneNode[]): string {
 }
 
 /**
- * Returns reactive page state and page-management actions.
- *
- * Use this composable to build page switchers, page lists, or navigation
- * panels without manually reading the graph in each component.
+ * The document's pages, the one on the canvas, and the edits of them, for page lists and menus.
+ * `pages` is the same array until what a list shows of it changes.
  */
 export function usePageList() {
   const editor = useEditor()
@@ -32,17 +30,16 @@ export function usePageList() {
     shownKey = key
     return next
   })
-  const currentPageId = computed(() => editor.state.currentPageId)
 
   return {
     editor,
     pages,
-    currentPageId,
-    switchPage: editor.switchPage,
+    currentPageId: computed(() => editor.state.currentPageId),
     addPage: editor.addPage,
-    duplicatePage: editor.duplicatePage,
-    deletePage: editor.deletePage,
+    switchPage: editor.switchPage,
+    renamePage: editor.renamePage,
     movePage: editor.movePage,
-    renamePage: editor.renamePage
+    duplicatePage: editor.duplicatePage,
+    deletePage: editor.deletePage
   }
 }

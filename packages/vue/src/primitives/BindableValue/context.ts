@@ -1,20 +1,20 @@
-import { inject, provide } from 'vue'
-import type { InjectionKey } from 'vue'
-
+import { createContext } from '#vue/internal/create-context'
 import type { BindableValueContext } from '#vue/primitives/BindableValue/types'
 
-export const BINDABLE_VALUE_KEY: InjectionKey<BindableValueContext> = Symbol('BindableValue')
+const [useAnyBinding, provideAnyBinding, useAnyOptionalBinding] =
+  createContext<BindableValueContext>('BindableValue')
 
-export function provideBindableValue<V>(context: BindableValueContext<V>) {
-  provide(BINDABLE_VALUE_KEY, context as BindableValueContext)
+// Injection cannot carry the value's type, so it is erased here; each reader names the type its
+// field edits, a number or a color.
+export function provideBindableValue<V>(binding: BindableValueContext<V>) {
+  provideAnyBinding(binding as BindableValueContext)
 }
 
 export function useBindableValue<V>(): BindableValueContext<V> {
-  const context = inject(BINDABLE_VALUE_KEY)
-  if (!context) throw new Error('[kalka] BindableValue part must be used inside BindableValueRoot')
-  return context as BindableValueContext<V>
+  return useAnyBinding() as BindableValueContext<V>
 }
 
+/** For parts that also work outside a binding, such as number fields and swatches. */
 export function useOptionalBindableValue<V>(): BindableValueContext<V> | undefined {
-  return inject(BINDABLE_VALUE_KEY, undefined) as BindableValueContext<V> | undefined
+  return useAnyOptionalBinding() as BindableValueContext<V> | undefined
 }

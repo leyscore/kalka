@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="K extends PropertyListKey">
 import { Primitive } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, mergeProps } from 'vue'
 
-import { usePropertyListPart } from '#vue/primitives/PropertyList/context'
+import { usePropertyListButton } from '#vue/primitives/PropertyList/context'
 
 import type { PropertyListKey, PropertyListPartProps } from './types'
 
@@ -11,32 +11,28 @@ const {
   index,
   as = 'button',
   asChild = false,
-  disabled: disabledProp = false
+  disabled = false
 } = defineProps<PropertyListPartProps<K> & { index: number }>()
 const emit = defineEmits<{ toggle: [index: number] }>()
-const context = usePropertyListPart(propKey)
-const disabled = computed(() => disabledProp || context.disabled.value)
-const visible = computed(() => context.items.value[index]?.visible !== false)
 defineOptions({ inheritAttrs: false })
 
-function toggle() {
-  if (disabled.value) return
-  emit('toggle', index)
-  context.actions.toggleVisibility(index)
-}
+const { list, button } = usePropertyListButton(
+  'visibility',
+  () => ({ propKey, as, asChild, disabled }),
+  ({ actions }) => {
+    emit('toggle', index)
+    actions.toggleVisibility(index)
+  }
+)
+/** An item without the flag is visible, as is the row of one just removed. */
+const visible = computed(() => list.items.value[index]?.visible !== false)
 </script>
 
 <template>
   <Primitive
-    v-bind="$attrs"
-    :as="as"
-    :as-child="asChild"
-    :type="!asChild && as === 'button' ? 'button' : undefined"
-    :disabled="disabled"
+    v-bind="mergeProps($attrs, button)"
     :aria-pressed="visible"
     :data-hidden="visible ? undefined : ''"
-    data-slot="visibility"
-    @click="toggle"
   >
     <slot :visible="visible" />
   </Primitive>
