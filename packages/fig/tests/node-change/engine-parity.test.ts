@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
+import { nodeChangeToProps } from '#fig/node-change/index'
 import { encodePathCommandsBlob } from '#fig/node-change/path/commands'
 import { encodeVectorNetworkBlob } from '#fig/node-change/vector/network'
 
@@ -286,6 +287,263 @@ const RECORDS: NodeChange[] = [
   }
 ] as NodeChange[]
 
+/** Prototype settings, scrolling, overlays and variable bindings. */
+const PROTOTYPE_RECORDS: NodeChange[] = [
+  {
+    guid: guid(10),
+    type: 'CANVAS',
+    prototypeDevice: { type: 'PRESET', size: { x: 390, y: 844 }, rotation: 'CCW_90' },
+    prototypeBackgroundColor: { r: 0.5, g: Number.NaN, b: 1, a: 1 },
+    prototypeStartingPoint: { name: 'Flow' }
+  },
+  { guid: guid(11), type: 'CANVAS', prototypeDevice: { type: 'CUSTOM', size: { x: 0, y: 5 } } },
+  {
+    guid: guid(12),
+    type: 'FRAME',
+    scrollDirection: 'BOTH',
+    scrollBehavior: 'FIXED_WHEN_CHILD_OF_SCROLLING_FRAME',
+    overlayPositionType: 'MANUAL',
+    overlayBackgroundInteraction: 'CLOSE_ON_CLICK_OUTSIDE',
+    overlayBackgroundAppearance: {
+      backgroundType: 'SOLID_COLOR',
+      backgroundColor: { r: 0, g: 0, b: 0, a: 0.4 }
+    },
+    prototypeInteractions: [
+      {
+        event: { interactionType: 'AFTER_TIMEOUT', keyTrigger: { keyCodes: [13, 16] } },
+        actions: [
+          { connectionType: 'BACK' },
+          { connectionType: 'URL', connectionURL: 'https://kalka.design', openUrlInNewTab: false },
+          {
+            connectionType: 'UPDATE_MEDIA_RUNTIME',
+            mediaAction: 'SKIP_FORWARD',
+            mediaSkipByAmount: Number.NaN,
+            transitionNodeID: { sessionID: 4294967295, localID: 4294967295 }
+          },
+          {
+            connectionType: 'INTERNAL_NODE',
+            transitionNodeID: guid(3),
+            navigationType: 'OVERLAY',
+            transitionType: 'SLIDE_FROM_LEFT',
+            transitionDuration: 0.30000001192092896,
+            transitionShouldSmartAnimate: true,
+            easingType: 'CUSTOM_SPRING',
+            easingFunction: [1, 300, 20, 0],
+            transitionPreserveScroll: true,
+            overlayRelativePosition: { x: 4, y: Number.POSITIVE_INFINITY }
+          },
+          {
+            connectionType: 'INTERNAL_NODE',
+            transitionNodeID: guid(4),
+            transitionType: 'MOVE_OUT_TO_TOP',
+            easingType: 'CUSTOM_CUBIC',
+            easingFunction: [0.1, 0.2, 0.3, 0.4]
+          },
+          {
+            connectionType: 'INTERNAL_NODE',
+            navigationType: 'SCROLL_TO',
+            transitionType: 'INSTANT_TRANSITION'
+          }
+        ]
+      },
+      {
+        isDeleted: true,
+        event: { interactionType: 'ON_CLICK' },
+        actions: [{ connectionType: 'BACK' }]
+      },
+      { event: { interactionType: 'ON_CLICK' }, actions: [{ connectionType: 'URL' }] },
+      {
+        event: { interactionType: 'ON_MEDIA_HIT', mediaHitTime: -2 },
+        actions: [{ connectionType: 'CLOSE' }]
+      },
+      { event: { interactionType: 'ON_VOICE' }, actions: [{ connectionType: 'BACK' }] },
+      { event: { interactionType: 'ON_CLICK' }, actions: [{ connectionType: 'NONE' }] },
+      {
+        event: { interactionType: 'ON_KEY_DOWN', transitionTimeout: 1.2345678 },
+        actions: [
+          {
+            connectionType: 'SET_VARIABLE',
+            targetVariable: { id: { guid: guid(40) } },
+            targetVariableData: {
+              dataType: 'EXPRESSION',
+              resolvedDataType: 'FLOAT',
+              value: {
+                expressionValue: {
+                  expressionFunction: 'ADDITION',
+                  expressionArguments: [
+                    { dataType: 'ALIAS', value: { alias: { guid: guid(40) } } },
+                    { dataType: 'FLOAT', value: { floatValue: 0.1 } }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            connectionType: 'SET_VARIABLE',
+            targetVariableID: guid(41),
+            targetVariableData: {
+              dataType: 'EXPRESSION',
+              value: {
+                expressionValue: {
+                  expressionFunction: 'VAR_MODE_LOOKUP',
+                  expressionArguments: [
+                    { dataType: 'ALIAS', value: { alias: { guid: guid(42) } } },
+                    { dataType: 'STRING', value: { textValue: '1:7' } }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            connectionType: 'SET_VARIABLE',
+            targetVariable: { id: { assetRef: { key: 'library' } } },
+            targetVariableData: { dataType: 'MAP' }
+          },
+          {
+            connectionType: 'SET_VARIABLE_MODE',
+            targetVariableSetID: { guid: guid(50) },
+            targetVariableModeID: guid(51)
+          },
+          {
+            connectionType: 'CONDITIONAL',
+            conditionalActions: [
+              {
+                condition: {
+                  dataType: 'EXPRESSION',
+                  value: {
+                    expressionValue: {
+                      expressionFunction: 'EQUALS',
+                      expressionArguments: [
+                        { dataType: 'BOOLEAN', value: { boolValue: true } },
+                        {
+                          dataType: 'COLOR',
+                          value: { colorValue: { r: 1, g: 0.5, b: 0, a: Number.NaN } }
+                        }
+                      ]
+                    }
+                  }
+                },
+                actions: [{ connectionType: 'CLOSE' }, { connectionType: 'NONE' }]
+              },
+              { actions: [{ connectionType: 'BACK' }] }
+            ]
+          },
+          {
+            connectionType: 'CONDITIONAL',
+            conditionalActions: [{ condition: { dataType: 'FONT_STYLE' }, actions: [] }]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    guid: guid(13),
+    type: 'RECTANGLE',
+    pluginData: [
+      kalka('boundVariables', '{"opacity":"1:90","width":"1:91","x":3,"x":"1:92","y":"1:93","y":4}')
+    ],
+    variableConsumptionMap: {
+      entries: [
+        {
+          variableField: 'OPACITY',
+          variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(60) } } }
+        },
+        { variableField: 'WIDTH', variableData: { dataType: 'FLOAT', value: { floatValue: 3 } } },
+        { variableField: 'CORNER_RADIUS', variableData: { dataType: 'ALIAS', value: {} } },
+        { variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(61) } } } }
+      ]
+    },
+    parameterConsumptionMap: {
+      entries: [
+        {
+          variableField: 'STACK_SPACING',
+          variableData: {
+            dataType: 'EXPRESSION',
+            value: {
+              expressionValue: {
+                expressionFunction: 'MULTIPLY',
+                expressionArguments: [
+                  { dataType: 'FLOAT', value: { floatValue: 2 } },
+                  { dataType: 'ALIAS', value: { alias: { guid: guid(62) } } }
+                ]
+              }
+            }
+          }
+        },
+        {
+          variableField: 'VISIBLE',
+          variableData: {
+            dataType: 'EXPRESSION',
+            value: {
+              expressionValue: {
+                expressionFunction: 'IS_TRUTHY',
+                expressionArguments: [{ dataType: 'ALIAS', value: { alias: { guid: guid(63) } } }]
+              }
+            }
+          }
+        },
+        {
+          variableField: 'OPACITY',
+          variableData: { dataType: 'ALIAS', value: { alias: { guid: guid(64) } } }
+        }
+      ]
+    },
+    variableModeBySetMap: {
+      entries: [
+        { variableSetID: { guid: guid(70) }, variableModeID: guid(71) },
+        { variableSetID: { guid: guid(70) }, variableModeID: guid(72) },
+        { variableSetID: { assetRef: { key: 'library' } }, variableModeID: guid(73) }
+      ]
+    },
+    fillPaints: [
+      { type: 'SOLID', colorVar: { dataType: 'ALIAS', value: { alias: { guid: guid(80) } } } },
+      { type: 'SOLID' }
+    ],
+    strokePaints: [
+      { type: 'SOLID', colorVar: { dataType: 'ALIAS', value: { alias: { guid: guid(81) } } } }
+    ],
+    effects: [
+      {
+        type: 'DROP_SHADOW',
+        radiusVar: { dataType: 'ALIAS', value: { alias: { guid: guid(82) } } },
+        yVar: { dataType: 'ALIAS', value: { alias: { guid: guid(83) } } }
+      }
+    ]
+  },
+  {
+    guid: guid(14),
+    type: 'RECTANGLE',
+    pluginData: [kalka('boundVariables', '["1:1"]')]
+  }
+] as NodeChange[]
+
+/** Bindings the JavaScript conversion refuses, which the engine must refuse the same way. */
+const REFUSED: NodeChange[] = [
+  {
+    guid: guid(1),
+    type: 'RECTANGLE',
+    variableConsumptionMap: {
+      entries: [
+        {
+          variableField: 'WIDTH',
+          variableData: {
+            dataType: 'EXPRESSION',
+            value: {
+              expressionValue: {
+                expressionFunction: 'MULTIPLY',
+                expressionArguments: [
+                  { dataType: 'FLOAT', value: { floatValue: 2 } },
+                  { dataType: 'FLOAT', value: { floatValue: 3 } }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+] as NodeChange[]
+
 const triangle = encodeVectorNetworkBlob(
   {
     vertices: [
@@ -537,6 +795,18 @@ describe('the engine converts records as the JavaScript conversion does', () => 
   test('text edge cases', async () => {
     const file = new Uint8Array(await figArchiveOf(TEXT_RECORDS, TEXT_BLOBS))
     expect(engineMismatches(file)).toEqual([])
+  })
+
+  test('prototype and variable bindings', async () => {
+    const file = new Uint8Array(await figArchiveOf(PROTOTYPE_RECORDS))
+    expect(engineMismatches(file)).toEqual([])
+  })
+
+  test('a binding neither can read', async () => {
+    const file = new Uint8Array(await figArchiveOf(REFUSED))
+    const message = 'Variable expression must contain one alias'
+    expect(() => nodeChangeToProps(REFUSED[0], [])).toThrow(message)
+    expect(() => engineMismatches(file)).toThrow(message)
   })
 
   for (const name of [

@@ -13,11 +13,13 @@ mod guides;
 mod layout;
 pub mod paint;
 pub mod plugin_data;
+mod prototype;
 pub mod record;
 mod stroke;
 mod styles;
 mod text;
 mod text_path;
+mod variables;
 mod vector;
 
 use crate::json::Json;
@@ -25,8 +27,9 @@ use crate::kiwi::Object;
 use record::Record;
 
 /// Writes the layer fields of one record as a JSON object. `blobs` are the message's blobs,
-/// which vector networks, outlines and glyphs name by index.
-pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
+/// which vector networks, outlines and glyphs name by index. Fails where the JavaScript
+/// conversion throws, with its message.
+pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) -> Result<(), String> {
     let record = Record::new(object);
     let vector = vector::VectorData::of(&record, blobs);
     let node_type = basics::node_type(&record);
@@ -58,5 +61,8 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) {
     vector::write_geometry(json, &record, &vector, blobs, shift);
     stroke::write(json, &record, join);
     component::write(json, &record, node_type);
+    variables::write(json, &record)?;
+    prototype::write(json, &record);
     json.end_object();
+    Ok(())
 }

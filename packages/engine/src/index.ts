@@ -109,9 +109,11 @@ export function engineJSONReviver(
  * The layer fields of every record of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
  * constraints, size limits, mask, auto and grid layout, layout grids, guides, vector network,
- * outlines, stroke shape, text, font and saved glyphs. An outline's or a glyph's commands are
- * the message's own blob from `blobs`, the message's `blobs` as `parseFigBuffer` decodes them.
- * Undefined without the engine; throws when the message does not match its schema.
+ * outlines, stroke shape, text, font, saved glyphs, components, variable bindings and modes, and
+ * prototype. An outline's or a glyph's commands are the message's own blob from `blobs`, the
+ * message's `blobs` as `parseFigBuffer` decodes them. Undefined without the engine; throws when
+ * the message does not match its schema, or with the JavaScript conversion's message where it
+ * throws, such as on a variable binding it cannot read.
  */
 export function convertFigRecords(
   schema: Uint8Array,

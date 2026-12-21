@@ -152,7 +152,22 @@ export const ENGINE_FIELDS = [
   'isExposedInstance',
   'symbolDescription',
   'symbolLinks',
-  'variantPropSpecs'
+  'variantPropSpecs',
+  // Variables.
+  'boundVariables',
+  'variableAssignmentScales',
+  'variableBindingScales',
+  'variableModes',
+  // Prototype.
+  'reactions',
+  'overflowDirection',
+  'scrollBehavior',
+  'overlayPositionType',
+  'overlayBackground',
+  'overlayBackgroundInteraction',
+  'prototypeStartingPoint',
+  'prototypeDevice',
+  'prototypeBackground'
 ] as const
 
 /**
