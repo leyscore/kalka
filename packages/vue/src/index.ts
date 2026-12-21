@@ -149,6 +149,12 @@ export type {
   DocumentWorkspaceSource,
   UseDocumentWorkspaceOptions
 } from '#vue/document/workspace/use'
+export {
+  addExportSetting,
+  changeExportSetting,
+  removeExportSetting,
+  type ExportSettingsEdit
+} from '#vue/document/export/settings'
 export { useExport } from '#vue/document/export/use'
 export type { ExportFormatId, ExportFormatOption, ExportSetting } from '#vue/document/export/use'
 export { useFillControls } from '#vue/controls/fill/use'

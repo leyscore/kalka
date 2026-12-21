@@ -1,21 +1,6 @@
 <script setup lang="ts">
-import { closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands'
-import { html } from '@codemirror/lang-html'
-import { javascript } from '@codemirror/lang-javascript'
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
-import { lintKeymap } from '@codemirror/lint'
-import { searchKeymap } from '@codemirror/search'
-import { EditorState, Transaction, type Extension } from '@codemirror/state'
-import {
-  drawSelection,
-  EditorView,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  highlightSpecialChars,
-  keymap,
-  lineNumbers
-} from '@codemirror/view'
+import { Transaction } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { useTemplateRef, watch } from 'vue'
 
 import { DESIGN_JSX_ELEMENTS, type DesignJSXElement } from '@kalka/design-jsx'
@@ -23,19 +8,19 @@ import { useI18n } from '@kalka/vue'
 
 import type { LayerIssue } from '@/app/code/layers/issues'
 import type { LayerLinkSource } from '@/app/code/layers/links'
-import { designJSXExtensions } from '@/components/code-editor/extensions'
-import type { LayerSnippet } from '@/components/code-editor/layers/context'
-import { layerIssueDiagnostics, setLayerIssues } from '@/components/code-editor/layers/issues'
-import {
-  layerLinks as layerLinksExtension,
-  setLayerLinks
-} from '@/components/code-editor/layers/links'
-import { fromLayers, layerPatch } from '@/components/code-editor/layers/patch'
-import { staleAttributes } from '@/components/code-editor/layers/stale'
-import type { CodeEditorLanguage } from '@/components/code-editor/types'
-import { useCodeMirror } from '@/components/code-editor/useCodeMirror'
+import type { CodeSource } from '@/app/code/source'
 import { codeEditorTheme } from '@/theme/code/editor'
 
+import type { LayerSnippet } from './layers/draft'
+import { layerDiagnostics, setLayerIssues } from './layers/issues'
+import { layerLinks as linkLayers, setLayerLinks } from './layers/links'
+import { fromLayers, layerPatch } from './layers/patch'
+import type { StaleCode } from './layers/stale'
+import { editable, editing, languageOf } from './setup'
+import { changeTo } from './text-change'
+import { useCodeMirror } from './use-code-mirror'
+
+/** The Code tab's editor: code whose elements know their layers on the canvas. */
 const {
   modelValue,
   language = 'design-jsx',
@@ -48,7 +33,7 @@ const {
   layerSnippet
 } = defineProps<{
   modelValue: string
-  language?: CodeEditorLanguage
+  language?: CodeSource
   readOnly?: boolean
   label?: string
   /** How elements in the code map to canvas layers; `null` when they do not. */
@@ -62,7 +47,6 @@ const {
   /** Design JSX for a layer added on the canvas, with the layer of each element. */
   layerSnippet?: LayerSnippet
 }>()
-
 const emit = defineEmits<{
   /** Text changed: typed by the person, or patched from the canvas (`layers`). */
   'update:modelValue': [value: string, origin: 'user' | 'layers']
@@ -71,147 +55,80 @@ const emit = defineEmits<{
 }>()
 
 const { code } = useI18n()
-
-const RUNTIME_TYPES = new Map(
+const runtimeTypes = new Map(
   DESIGN_JSX_ELEMENTS.map(({ name, runtimeType }) => [name, runtimeType])
 )
 
-let externalUpdate = false
-
-function languageExtensions(language: CodeEditorLanguage): Extension {
-  if (language === 'html-css') return html()
-  return [
-    javascript({ jsx: true, typescript: true }),
-    ...(language === 'design-jsx' ? designJSXExtensions() : [])
-  ]
+function explainStale(stale: StaleCode): string {
+  if (stale.kind === 'order') return code.value.canvasChangedOrder
+  return code.value.canvasChangedExpression({ value: stale.value })
 }
 
-/** Read-only code still takes a cursor, which picks the layer to mark on the canvas. */
-function editableExtensions(readOnly: boolean): Extension {
-  return [
-    EditorState.readOnly.of(readOnly),
-    EditorView.contentAttributes.of({ 'aria-readonly': String(readOnly) })
-  ]
-}
+/** The model's own text being shown, which is no news to its owner. */
+let showingModel = false
 
 const view = useCodeMirror(useTemplateRef('host'), {
   doc: () => modelValue,
   label: () => label,
   theme: codeEditorTheme,
   extensions: [
-    lineNumbers(),
-    highlightActiveLineGutter(),
-    highlightSpecialChars(),
-    history(),
-    foldGutter(),
-    drawSelection(),
-    EditorState.allowMultipleSelections.of(true),
-    indentOnInput(),
-    bracketMatching(),
-    closeBrackets(),
-    highlightActiveLine(),
-    keymap.of([
-      { key: 'Ctrl-z', run: undo },
-      { key: 'Ctrl-Shift-z', run: redo },
-      ...closeBracketsKeymap,
-      ...defaultKeymap,
-      ...searchKeymap,
-      ...historyKeymap,
-      ...foldKeymap,
-      ...completionKeymap,
-      ...lintKeymap
-    ]),
-    layerLinksExtension({
-      typeOf: (tagName) => RUNTIME_TYPES.get(tagName),
-      onActive: (nodeIds) => emit('activeLayers', nodeIds),
-      describe: (nodeId) => describeLayer?.(nodeId) ?? null,
-      staleMessage: (stale) =>
-        stale.kind === 'value'
-          ? code.value.canvasChangedExpression({ value: stale.value })
-          : code.value.canvasChangedOrder
+    editing,
+    linkLayers({
+      typeOf: (tagName) => runtimeTypes.get(tagName),
+      onActive: (layerIds) => emit('activeLayers', layerIds),
+      describe: (layerId) => describeLayer?.(layerId) ?? null,
+      staleMessage: explainStale
     }),
-    staleAttributes,
-    layerIssueDiagnostics(),
-    EditorView.lineWrapping,
-    EditorView.updateListener.of((update) => {
-      if (!update.docChanged || externalUpdate) return
-      const patched = update.transactions.some((tr) => tr.annotation(fromLayers))
-      emit('update:modelValue', update.state.doc.toString(), patched ? 'layers' : 'user')
+    layerDiagnostics(),
+    EditorView.updateListener.of(({ docChanged, state, transactions }) => {
+      if (!docChanged || showingModel) return
+      const patched = transactions.some((transaction) => transaction.annotation(fromLayers))
+      emit('update:modelValue', state.doc.toString(), patched ? 'layers' : 'user')
     })
   ],
-  reactive: [() => languageExtensions(language), () => editableExtensions(readOnly)]
+  live: [() => languageOf(language), () => editable(readOnly)]
 })
 
-/** Links and issues describe the current text, so they follow a text replacement. */
-function syncLayers() {
-  view.value?.dispatch({
-    effects: [setLayerLinks.of(layerLinks), setLayerIssues.of(layerIssues)]
-  })
-}
-
-function focusEnd() {
-  const editor = view.value
-  if (!editor) return
-  editor.focus()
-  editor.dispatch({ selection: { anchor: editor.state.doc.length } })
-}
+const linksEffect = () => setLayerLinks.of(layerLinks)
+const issuesEffect = () => setLayerIssues.of(layerIssues)
 
 // The view exists once mounted; it then takes the links, issues and focus it was given.
 watch(
   view,
   (editor) => {
     if (!editor) return
-    syncLayers()
-    if (autofocus) focusEnd()
+    editor.dispatch({ effects: [linksEffect(), issuesEffect()] })
+    if (!autofocus) return
+    editor.focus()
+    editor.dispatch({ selection: { anchor: editor.state.doc.length } })
   },
   { once: true }
 )
 
-/**
- * Replaces only the span that differs, so the cursor and scroll position outside it stay put
- * when regenerated code changes one value.
- */
-function minimalChange(current: string, next: string) {
-  let start = 0
-  while (start < current.length && current[start] === next[start]) start++
-  let end = 0
-  while (
-    end < current.length - start &&
-    end < next.length - start &&
-    current[current.length - 1 - end] === next[next.length - 1 - end]
-  ) {
-    end++
-  }
-  return { from: start, to: current.length - end, insert: next.slice(start, next.length - end) }
-}
-
 watch(
   () => modelValue,
   (value) => {
-    const editor = view.value
-    if (!editor || editor.state.doc.toString() === value) return
-    externalUpdate = true
+    const changes = view.value && changeTo(view.value.state.doc, value)
+    if (!changes) return
+    showingModel = true
     try {
-      editor.dispatch({
-        changes: minimalChange(editor.state.doc.toString(), value),
-        annotations: Transaction.addToHistory.of(false)
-      })
+      view.value?.dispatch({ changes, annotations: Transaction.addToHistory.of(false) })
     } finally {
-      externalUpdate = false
+      showingModel = false
     }
-    syncLayers()
+    // Links and issues describe the text they came with, so they are read again in the new one.
+    view.value?.dispatch({ effects: [linksEffect(), issuesEffect()] })
   }
 )
-
-// A link source describes the text it arrived with; re-applying it after patches would link
-// elements by stale lines, so only a new source re-links.
+// Links name lines of the text they came with. Patches move those lines, so the same links are
+// never applied twice: only new ones are.
 watch(
   () => layerLinks,
-  (links) => view.value?.dispatch({ effects: setLayerLinks.of(links) })
+  () => view.value?.dispatch({ effects: linksEffect() })
 )
 watch(
   () => layerIssues,
-  (issues) => view.value?.dispatch({ effects: setLayerIssues.of(issues) })
+  () => view.value?.dispatch({ effects: issuesEffect() })
 )
 
 /**
@@ -221,14 +138,14 @@ watch(
 function patchFromLayers(): boolean {
   const editor = view.value
   if (!editor || !layerSnippet) return false
-  const spec = layerPatch(editor.state, layerSnippet)
-  if (!spec) return false
-  const before = editor.state.doc
-  editor.dispatch({
-    ...spec,
-    annotations: [fromLayers.of(true), Transaction.addToHistory.of(false)]
-  })
-  return editor.state.doc !== before
+  const { doc } = editor.state
+  const annotations = [fromLayers.of(true), Transaction.addToHistory.of(false)]
+  let patch = layerPatch(editor.state, layerSnippet)
+  while (patch) {
+    editor.dispatch({ ...patch, annotations })
+    patch = layerPatch(editor.state, layerSnippet)
+  }
+  return editor.state.doc !== doc
 }
 
 defineExpose({ patchFromLayers })
