@@ -123,7 +123,6 @@ const height = CELL_H * rows
 const surface = expectDefined(ck.MakeSurface(width, height), 'surface')
 const renderer = new SkiaRenderer(ck, surface)
 renderer.dpr = 1
-renderer.worldViewport = { x: -1e9, y: -1e9, w: 2e9, h: 2e9 }
 
 const canvas = surface.getCanvas()
 canvas.clear(ck.WHITE)

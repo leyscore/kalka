@@ -4,14 +4,7 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import { MAX_AGENTS } from '@/app/ai/chat/team'
-
-/** One agent in the chat's tab strip: the main chat, or one the person named with @Name. */
-export interface AgentTab {
-  /** Null for the main chat. */
-  name: string | null
-  label: string
-  working: boolean
-}
+import type { AgentTab } from '@/components/chat/panel/useAgentTeam'
 
 const { tabs, selected } = defineProps<{ tabs: readonly AgentTab[]; selected: string | null }>()
 const emit = defineEmits<{ select: [name: string | null]; close: [name: string] }>()

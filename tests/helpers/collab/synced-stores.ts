@@ -4,12 +4,10 @@ import * as Y from 'yjs'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import {
-  bindCollabGraphEvents,
-  createYjsGraphSync,
-  registerYjsObservers
-} from '@/app/collab/yjs-sync'
-import { createEditorStore } from '@/app/editor/session'
+import { mirrorDocument } from '@/app/collab/graph-mirror'
+import { createLocalEdit } from '@/app/collab/shared-tree/edit'
+import { openSharedDocument } from '@/app/collab/shared-tree/fields'
+import { createEditorStore, type EditorStore } from '@/app/editor/session'
 
 import { getNodeOrThrow } from '#tests/helpers/assert'
 import { connectYDocs } from '#tests/helpers/yjs'
@@ -25,77 +23,25 @@ export type SyncedStoreOptions = {
   bindGraphEvents?: boolean
 }
 
+/** A store's side of a room, without its connection: the mirror a collab session opens. */
+function syncStore(store: EditorStore, ydoc: Y.Doc) {
+  const mirror = mirrorDocument({ store, document: openSharedDocument(ydoc) })
+  return {
+    ...mirror,
+    syncAllNodesToYjs: mirror.share,
+    syncNodeToYjs: (nodeId: string) => mirror.send(createLocalEdit([nodeId]))
+  }
+}
+
 export function createSyncedStores(options: SyncedStoreOptions = {}) {
   const hostStore = createEditorStore(new SceneGraph())
   const peerStore = createEditorStore(new SceneGraph())
   const hostDoc = options.hostDoc ?? new Y.Doc()
   const peerDoc = options.peerDoc ?? new Y.Doc()
-  const hostNodes = hostDoc.getMap<Y.Map<unknown>>('nodes')
-  const peerNodes = peerDoc.getMap<Y.Map<unknown>>('nodes')
-  const hostImages = hostDoc.getMap<Uint8Array>('images')
-  const peerImages = peerDoc.getMap<Uint8Array>('images')
-  let hostSuppressYjsEvents = false
-  let peerSuppressYjsEvents = false
-  let hostSuppressGraphSync = false
-  let peerSuppressGraphSync = false
-
-  const hostSync = createYjsGraphSync({
-    getStore: () => hostStore,
-    getYdoc: () => hostDoc,
-    getYnodes: () => hostNodes,
-    getYimages: () => hostImages,
-    setSuppressYjsEvents: (value) => {
-      hostSuppressYjsEvents = value
-    }
-  })
-  const peerSync = createYjsGraphSync({
-    getStore: () => peerStore,
-    getYdoc: () => peerDoc,
-    getYnodes: () => peerNodes,
-    getYimages: () => peerImages,
-    setSuppressYjsEvents: (value) => {
-      peerSuppressYjsEvents = value
-    }
-  })
-
-  registerYjsObservers({
-    store: hostStore,
-    ynodes: hostNodes,
-    yimages: hostImages,
-    getSuppressYjsEvents: () => hostSuppressYjsEvents,
-    setSuppressGraphSync: (value) => {
-      hostSuppressGraphSync = value
-    },
-    applyYjsToGraph: hostSync.applyYjsToGraph
-  })
-  registerYjsObservers({
-    store: peerStore,
-    ynodes: peerNodes,
-    yimages: peerImages,
-    getSuppressYjsEvents: () => peerSuppressYjsEvents,
-    setSuppressGraphSync: (value) => {
-      peerSuppressGraphSync = value
-    },
-    applyYjsToGraph: peerSync.applyYjsToGraph
-  })
-
-  const unbindGraphEvents = options.bindGraphEvents
-    ? [
-        bindCollabGraphEvents({
-          store: hostStore,
-          getYdoc: () => hostDoc,
-          getYnodes: () => hostNodes,
-          getSuppressGraphSync: () => hostSuppressGraphSync,
-          syncLocalEdit: hostSync.syncLocalEdit
-        }),
-        bindCollabGraphEvents({
-          store: peerStore,
-          getYdoc: () => peerDoc,
-          getYnodes: () => peerNodes,
-          getSuppressGraphSync: () => peerSuppressGraphSync,
-          syncLocalEdit: peerSync.syncLocalEdit
-        })
-      ]
+  const hostSync = syncStore(hostStore, hostDoc)
+  const peerSync = syncStore(peerStore, peerDoc)
+  const stopFollowing = options.bindGraphEvents
+    ? [hostSync.followEdits(hostSync.send), peerSync.followEdits(peerSync.send)]
     : []
 
   const disconnectYDocs =
@@ -109,14 +55,8 @@ export function createSyncedStores(options: SyncedStoreOptions = {}) {
     hostDoc,
     peerDoc,
     disconnectYDocs,
-    get hostSuppressGraphSync() {
-      return hostSuppressGraphSync
-    },
-    get peerSuppressGraphSync() {
-      return peerSuppressGraphSync
-    },
     cleanup: () => {
-      for (const unbind of unbindGraphEvents) unbind()
+      for (const stop of stopFollowing) stop()
       hostStore.preparationController.dispose()
       peerStore.preparationController.dispose()
       disconnectYDocs?.()

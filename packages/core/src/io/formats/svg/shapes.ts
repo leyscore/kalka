@@ -1,7 +1,7 @@
 import type { ArcData, SceneNode, Vector } from '@kalka/scene-graph'
 import { polygonVertices } from '@kalka/scene-graph/geometry'
 
-import { nodeHasRadius } from '#core/canvas/shapes'
+import { nodeHasRadius } from '#core/canvas/shape/corners'
 
 import { svg, type SVGAttrs, type SVGNode } from './node'
 import { round } from './paths'

@@ -1,150 +1,115 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, proxyRefs } from 'vue'
 
 import { selectTarget } from '@kalka/vue'
 
-import { useCollabPanelContext } from '@/components/collab-panel/context'
+import CopyLinkButton from '@/components/collab-room/CopyLinkButton.vue'
+import DesktopLinks from '@/components/collab-room/DesktopLinks.vue'
 import { roomStatusText } from '@/components/collab-room/statusText'
 import { useRoomActions } from '@/components/collab-room/useRoomActions'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
-import { roomStatus } from '@/theme/collaboration/room-status'
+import { slotClasses } from '@/components/ui/styles'
+import { roomStatusLine } from '@/theme/collaboration/room'
 
+import { useCollabPanelContext } from './context'
+import RoomName from './RoomName.vue'
 import SharePermission from './SharePermission.vue'
 
-const collab = useCollabPanelContext()
-const room = useRoomActions()
-const ui = roomStatus()
+/**
+ * The Share panel in a room. A live room has a link, a name for you, and a way out. A server
+ * keeps its files in a room for good and names people by their account, so it only has a link.
+ */
+const panel = useCollabPanelContext()
+const room = proxyRefs(useRoomActions())
+const status = slotClasses(roomStatusLine())
 
-const statusText = computed(() =>
+const summary = computed(() =>
   roomStatusText(
-    collab.messages,
-    collab.state.status ?? 'connecting',
-    collab.state.peers.length,
-    collab.inServerRoom ? (collab.serverName ?? null) : null
+    panel.messages,
+    panel.state.status ?? 'connecting',
+    panel.state.peers.length,
+    panel.inServerRoom ? panel.serverName : null
   )
 )
 </script>
 
 <template>
-  <p :class="ui.root()" :data-status="collab.state.status" data-test-id="collab-room-status">
-    <span :class="ui.dot()" aria-hidden="true" />
-    {{ statusText }}
+  <p data-test-id="collab-room-status" :data-status="panel.state.status" :class="status.root">
+    <span aria-hidden="true" :class="status.dot" />
+    {{ summary }}
   </p>
 
-  <template v-if="collab.inServerRoom">
+  <template v-if="panel.inServerRoom">
     <AppAlert
-      v-if="collab.viewOnly"
-      tone="warning"
+      v-if="panel.viewOnly"
       class="mb-3"
-      :heading="collab.messages.serverViewOnlyBadge"
-      :description="collab.messages.serverViewOnly"
+      tone="warning"
+      :heading="panel.messages.serverViewOnlyBadge"
+      :description="panel.messages.serverViewOnly"
     />
-    <AppButton
-      v-if="collab.serverLink"
-      color="neutral"
-      variant="outline"
+    <CopyLinkButton
+      v-if="panel.serverLink"
       class="mb-3 w-full"
+      variant="outline"
+      color="neutral"
+      :copied="panel.copied"
+      :label="panel.messages.serverCopyFileLink"
       data-test-id="collab-copy-server-link"
-      @click="collab.copyServerLink"
-    >
-      <template #leading>
-        <icon-hugeicons-check v-if="collab.copied" class="size-3" />
-        <icon-hugeicons-copy v-else class="size-3" />
-      </template>
-      {{ collab.copied ? collab.messages.linkCopied : collab.messages.serverCopyFileLink }}
-    </AppButton>
-  </template>
-  <div v-if="!collab.inServerRoom" class="mb-1.5 text-xs font-medium text-surface">
-    {{ collab.messages.roomLink }}
-  </div>
-  <SharePermission
-    v-if="!collab.inServerRoom || collab.serverName"
-    class="mb-1.5"
-    :server="collab.inServerRoom ? (collab.serverName ?? undefined) : undefined"
-    :link-role="collab.linkRole"
-    :editable="collab.canChangeLinkRole"
-    @update:link-role="collab.setLinkRole"
-  />
-  <div v-if="!collab.inServerRoom" class="mb-3 flex items-center gap-1.5">
-    <AppInput
-      :model-value="collab.shareURL"
-      readonly
-      :aria-label="collab.messages.roomLink"
-      data-test-id="collab-room-link"
-      class="min-w-0 flex-1"
-      @focus="selectTarget($event)"
+      @click="panel.copyLink(panel.serverLink)"
     />
-    <AppButton
-      color="primary"
-      variant="solid"
-      data-test-id="collab-copy-link"
-      @click="collab.copyLink"
-    >
-      <template #leading>
-        <icon-hugeicons-check v-if="collab.copied" class="size-3" />
-        <icon-hugeicons-copy v-else class="size-3" />
-      </template>
-      {{ collab.copied ? collab.messages.linkCopied : collab.messages.copyLink }}
-    </AppButton>
-  </div>
+    <SharePermission
+      v-if="panel.serverName"
+      class="mb-1.5"
+      :server="panel.serverName"
+      :link-role="panel.linkRole"
+      :editable="panel.canChangeLinkRole"
+      @update:link-role="panel.setLinkRole"
+    />
+  </template>
 
-  <!-- On a server, people appear under their account's name. -->
-  <label
-    v-if="!collab.inServerRoom"
-    for="collab-room-name-input"
-    class="mb-1 block text-xs text-muted"
-  >
-    {{ collab.messages.yourName }}
-  </label>
-  <AppInput
-    v-if="!collab.inServerRoom"
-    id="collab-room-name-input"
-    v-model="collab.nameDraft"
-    data-test-id="collab-name-input"
-    :placeholder="collab.state.localName"
-    @enter="collab.saveName"
-    @change="collab.saveName"
-  />
+  <template v-else>
+    <div class="mb-1.5 text-xs font-medium text-surface">{{ panel.messages.roomLink }}</div>
+    <SharePermission class="mb-1.5" />
+    <div class="mb-3 flex items-center gap-1.5">
+      <AppInput
+        class="min-w-0 flex-1"
+        readonly
+        :model-value="panel.shareURL"
+        :aria-label="panel.messages.roomLink"
+        data-test-id="collab-room-link"
+        @focus="selectTarget($event)"
+      />
+      <CopyLinkButton
+        variant="solid"
+        color="primary"
+        :copied="panel.copied"
+        :label="panel.messages.copyLink"
+        data-test-id="collab-copy-link"
+        @click="panel.copyLink(panel.shareURL)"
+      />
+    </div>
+    <RoomName input-id="collab-room-name-input" @enter="panel.saveName" @change="panel.saveName" />
+  </template>
 
   <div
     class="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border pt-3"
   >
-    <p
-      v-if="room.desktopLink.value"
-      class="flex shrink-0 items-center gap-3 text-[11px] whitespace-nowrap text-muted"
-    >
-      <a
-        :href="room.desktopLink.value"
-        class="text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-        data-test-id="collab-open-desktop"
-      >
-        {{ collab.messages.openInDesktopApp }}
-      </a>
-      <template v-if="room.downloadURL.value">
-        <a
-          :href="room.downloadURL.value"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-primary underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-          data-test-id="collab-download-desktop"
-        >
-          {{ collab.messages.downloadDesktopApp }}
-        </a>
-      </template>
-    </p>
-    <span v-else />
-    <!-- A file saved on a server stays in its room; leaving would detach it from the server. -->
+    <DesktopLinks
+      v-if="room.desktopLink"
+      place="panel"
+      :openURL="room.desktopLink"
+      :downloadURL="room.downloadURL"
+    />
     <AppButton
-      v-if="!collab.inServerRoom"
-      color="neutral"
-      variant="ghost"
+      v-if="!panel.inServerRoom"
       class="ml-auto shrink-0"
+      color="neutral"
       data-test-id="collab-leave"
-      @click="collab.disconnect"
+      @click="panel.leave"
     >
-      {{ collab.messages.leaveRoom }}
+      {{ panel.messages.leaveRoom }}
     </AppButton>
   </div>
 </template>

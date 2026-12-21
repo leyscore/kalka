@@ -4,133 +4,142 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import type { EditorStore } from '@/app/editor/active-store'
 import { animationsEnabled } from '@/app/shell/motion'
 
-import { CURSOR_GLIDE_MS, FOLLOW_GLIDE_MS, glideAt, retarget, type Glide } from './motion'
+import {
+  CURSOR_GLIDE_MS,
+  FOLLOW_GLIDE_MS,
+  glideAt,
+  glideProgress,
+  retarget,
+  type Glide
+} from './motion'
 
-/** A cursor with the identity it keeps between updates, so it can glide rather than jump. */
+/** `id` ties a cursor to its previous position, which it glides from. */
 export type TrackedCursor = PresenceCursor & { id: string }
 
-interface ViewGlide {
-  center: Glide
-  fromZoom: number
-  toZoom: number
-  /** Applies one step; the registry marks it as following's own viewport change. */
-  move: (x: number, y: number, zoom: number) => void
+type MoveView = (x: number, y: number, zoom: number) => void
+
+interface ViewMotion {
+  path: Glide
+  zoom: { from: number; to: number }
+  move: MoveView
 }
 
-interface Motion {
-  targets: TrackedCursor[]
-  glides: Map<string, Glide>
-  view: ViewGlide | null
-  frame: number | null
+/** Everything that moves on one document's canvas, drawn by a single animation frame loop. */
+interface Stage {
+  cursors: readonly TrackedCursor[]
+  paths: Map<string, Glide>
+  view: ViewMotion | null
+  frameRequested: boolean
 }
 
-const motions = new WeakMap<EditorStore, Motion>()
+const stages = new WeakMap<EditorStore, Stage>()
 
-function motionOf(store: EditorStore): Motion {
-  let motion = motions.get(store)
-  if (!motion) {
-    motion = { targets: [], glides: new Map(), view: null, frame: null }
-    motions.set(store, motion)
-  }
-  return motion
+function stageOf(store: EditorStore): Stage {
+  const known = stages.get(store)
+  if (known) return known
+  const stage: Stage = { cursors: [], paths: new Map(), view: null, frameRequested: false }
+  stages.set(store, stage)
+  return stage
 }
 
-/** Whether cursors and the view glide here: animations on, in a page that draws frames. */
+/** False with animations off, and where nothing draws frames, as in a unit test. */
 export function canAnimate(): boolean {
   return animationsEnabled.value && typeof requestAnimationFrame === 'function'
 }
 
-function schedule(store: EditorStore, motion: Motion): void {
-  if (motion.frame !== null) return
-  motion.frame = requestAnimationFrame(() => {
-    motion.frame = null
-    step(store, motion, performance.now())
+function requestStep(store: EditorStore, stage: Stage): void {
+  if (stage.frameRequested) return
+  stage.frameRequested = true
+  requestAnimationFrame(() => {
+    stage.frameRequested = false
+    step(store, stage, performance.now())
   })
 }
 
-/** Draws every cursor where its glide is now, moves a following view, and asks for the next frame. */
-function step(store: EditorStore, motion: Motion, now: number): void {
+/** Places the cursors for `now`, and says whether any is still on its way. */
+function stepCursors(store: EditorStore, { cursors, paths }: Stage, now: number): boolean {
   let moving = false
-  store.state.presenceCursors = motion.targets.map((cursor) => {
-    const glide = motion.glides.get(cursor.id)
-    if (!glide) return cursor
-    const { point, done } = glideAt(glide, now)
-    if (!done) moving = true
-    return { ...cursor, x: point.x, y: point.y }
+  store.state.presenceCursors = cursors.map((cursor) => {
+    const path = paths.get(cursor.id)
+    if (!path) return cursor
+    const { point, done } = glideAt(path, now)
+    moving ||= !done
+    return { ...cursor, ...point }
   })
   store.requestRepaint()
-  const view = motion.view
-  if (view) {
-    const { point, done } = glideAt(view.center, now)
-    const t = done ? 1 : (now - view.center.start) / view.center.duration
-    // Zoom changes by ratio, so it eases evenly whether it doubles or halves.
-    const zoom = view.fromZoom * (view.toZoom / view.fromZoom) ** Math.min(1, Math.max(0, t))
-    view.move(point.x, point.y, zoom)
-    if (done) motion.view = null
-    else moving = true
-  }
-  if (moving) schedule(store, motion)
+  return moving
+}
+
+/** Moves the view for `now`, and says whether it is still on its way. */
+function stepView(stage: Stage, now: number): boolean {
+  if (!stage.view) return false
+  const { path, zoom, move } = stage.view
+  const { point, done } = glideAt(path, now)
+  // A constant ratio per frame, so zooming in looks as steady as zooming out.
+  move(point.x, point.y, zoom.from * (zoom.to / zoom.from) ** glideProgress(path, now))
+  if (done) stage.view = null
+  return !done
+}
+
+function step(store: EditorStore, stage: Stage, now: number): void {
+  const cursorsMoving = stepCursors(store, stage, now)
+  const viewMoving = stepView(stage, now)
+  if (cursorsMoving || viewMoving) requestStep(store, stage)
 }
 
 /**
- * Show people's and agents' cursors at `targets`. Each one glides from where it is drawn now;
- * a new one appears in place. With animations off, they move at once.
+ * Makes `cursors` the ones on the canvas. One already there glides on from where it is drawn, a
+ * new one appears in place, and without animations all of them jump.
  */
-export function showCursors(store: EditorStore, targets: TrackedCursor[]): void {
-  const motion = motionOf(store)
+export function showCursors(store: EditorStore, cursors: readonly TrackedCursor[]): void {
+  const stage = stageOf(store)
   const now = performance.now()
-  const animate = canAnimate()
-  const ids = new Set(targets.map((cursor) => cursor.id))
-  for (const id of motion.glides.keys()) if (!ids.has(id)) motion.glides.delete(id)
-  for (const cursor of targets) {
-    const to = { x: cursor.x, y: cursor.y }
-    const previous = animate ? motion.glides.get(cursor.id) : undefined
-    motion.glides.set(cursor.id, retarget(previous, to, now, CURSOR_GLIDE_MS))
-  }
-  motion.targets = targets
-  step(store, motion, now)
+  const previous = canAnimate() ? stage.paths : null
+  stage.cursors = cursors
+  stage.paths = new Map(
+    cursors.map((cursor) => [
+      cursor.id,
+      retarget(previous?.get(cursor.id), { x: cursor.x, y: cursor.y }, now, CURSOR_GLIDE_MS)
+    ])
+  )
+  step(store, stage, now)
 }
 
-/** The world point at the center of the view. */
 function viewCenter(store: EditorStore): Vector {
-  const screen = store.viewportCanvasCenter()
-  return {
-    x: (screen.x - store.state.panX) / store.state.zoom,
-    y: (screen.y - store.state.panY) / store.state.zoom
-  }
+  const { panX, panY, zoom } = store.state
+  const middle = store.viewportCanvasCenter()
+  return { x: (middle.x - panX) / zoom, y: (middle.y - panY) / zoom }
 }
 
 /**
- * Pan the view so `point` is centered, at `zoom`, gliding there from where it looks now. `move`
- * applies each step. With animations off, the view moves at once.
+ * Brings `target` to the center of the view at `zoom`, calling `move` for every step on the way,
+ * or once when nothing animates. A glide under way bends toward the new target.
  */
 export function glideViewTo(
   store: EditorStore,
-  point: Vector,
+  target: Vector,
   zoom: number,
-  move: (x: number, y: number, zoom: number) => void
+  move: MoveView
 ): void {
-  const motion = motionOf(store)
+  const stage = stageOf(store)
   if (!canAnimate()) {
-    motion.view = null
-    move(point.x, point.y, zoom)
+    stage.view = null
+    move(target.x, target.y, zoom)
     return
   }
   const now = performance.now()
-  const current = motion.view
-    ? { center: glideAt(motion.view.center, now).point, zoom: store.state.zoom }
-    : { center: viewCenter(store), zoom: store.state.zoom }
-  if (current.center.x === point.x && current.center.y === point.y && current.zoom === zoom) return
-  motion.view = {
-    center: { from: current.center, to: point, start: now, duration: FOLLOW_GLIDE_MS },
-    fromZoom: current.zoom,
-    toZoom: zoom,
+  const from = stage.view ? glideAt(stage.view.path, now).point : viewCenter(store)
+  const zoomNow = store.state.zoom
+  if (from.x === target.x && from.y === target.y && zoomNow === zoom) return
+  stage.view = {
+    path: { from, to: target, start: now, duration: FOLLOW_GLIDE_MS },
+    zoom: { from: zoomNow, to: zoom },
     move
   }
-  schedule(store, motion)
+  requestStep(store, stage)
 }
 
-/** Stop a view glide in place, as when following ends. */
+/** Leaves the view where its glide has brought it. */
 export function stopViewGlide(store: EditorStore): void {
-  motionOf(store).view = null
+  stageOf(store).view = null
 }
