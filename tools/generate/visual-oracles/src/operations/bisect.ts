@@ -175,7 +175,7 @@ async function exportKalkaSubset(indices: number[], path: string): Promise<void>
     const node = graph.getNode(childIds[index])
     if (!node) continue
     changed.push({ id: node.id, visible: node.visible })
-    node.visible = indexSet.has(index)
+    graph.setNodeFieldsRaw(node.id, { visible: indexSet.has(index) })
   }
 
   try {
@@ -188,10 +188,7 @@ async function exportKalkaSubset(indices: number[], path: string): Promise<void>
     if (!data) throw new Error(`Kalka render produced no image for ${indices.join(',')}`)
     await Bun.write(path, data)
   } finally {
-    for (const entry of changed) {
-      const node = graph.getNode(entry.id)
-      if (node) node.visible = entry.visible
-    }
+    for (const entry of changed) graph.setNodeFieldsRaw(entry.id, { visible: entry.visible })
   }
 }
 

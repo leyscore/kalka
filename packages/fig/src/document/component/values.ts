@@ -30,7 +30,7 @@ export function linkComponentPropertyValues(
       linked ??= [...node.componentPropertyDefinitions]
       linked[index] = { ...definition, defaultValue: target }
     })
-    if (linked) node.componentPropertyDefinitions = linked
+    if (linked) graph.setNodeFieldsRaw(node.id, { componentPropertyDefinitions: linked })
   }
   for (const node of materialized) {
     let linked: typeof node.componentPropertyAssignments | undefined
@@ -42,7 +42,7 @@ export function linkComponentPropertyValues(
       linked ??= { ...node.componentPropertyAssignments }
       linked[propertyId] = target
     }
-    if (linked) node.componentPropertyAssignments = linked
+    if (linked) graph.setNodeFieldsRaw(node.id, { componentPropertyAssignments: linked })
   }
 }
 
