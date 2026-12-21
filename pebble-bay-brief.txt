@@ -1,0 +1,9 @@
+Pebble Bay is an imaginary seaside town drawn in Kalka. Each shop of the town gets its own website, and each website is one frame placed on a map of the town.
+
+Fifty shops, fifty completely different websites. Nobody should guess that the same designer made two of them. Each has its own idea, layout, typefaces, palette and voice, coming from what that shop really sells.
+
+Go bold: the site must read as a strong colour and shape from very far away (the town is seen from the sky) and be a joy to read up close.
+
+Draw the shop's hero artwork yourself as inline SVG or CSS: big, crafted, specific to the shop. There are no photos.
+
+Real copy: names, prices, opening hours, small funny true-to-life details. No lorem ipsum, no emoji, no real brands, no real people.
