@@ -1,10 +1,4 @@
-import type {
-  Canvas,
-  CanvasKit,
-  Paragraph,
-  Surface,
-  TypefaceFontProvider
-} from 'canvaskit-wasm'
+import type { Canvas, CanvasKit, Paragraph, Surface, TypefaceFontProvider } from 'canvaskit-wasm'
 
 import {
   DEFAULT_INTER_VERSION,

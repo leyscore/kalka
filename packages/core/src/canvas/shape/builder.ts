@@ -3,17 +3,16 @@ import type { Path } from 'canvaskit-wasm'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 
-import { drawsStrokeOutline } from '#core/vector/stroke-outline'
-
 import {
   baseShapePath,
   canMakeBooleanSourceNode,
   makeBooleanSourcePath,
   makeStrokeOutlinePath,
   nodeHasVisibleStroke
-} from './boolean'
-import { strokeOutlinePath } from './paint/strokes'
-import type { SkiaRenderer } from './renderer'
+} from '#core/canvas/boolean'
+import { strokeOutlinePath } from '#core/canvas/paint/strokes'
+import type { SkiaRenderer } from '#core/canvas/renderer'
+import { drawsStrokeOutline } from '#core/vector/stroke-outline'
 
 /** Areas smaller than this, in square pixels of their bounds, are slivers left by the ops. */
 const MIN_FACE_AREA = 0.5

@@ -29,12 +29,7 @@ function grainColor(noise: Effect, grain: number): Color {
 }
 
 /** Grains of the noise's size, over the share of the layer its density sets. */
-export function drawNoise(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  noise: Effect
-): void {
+export function drawNoise(r: SkiaRenderer, canvas: Canvas, node: SceneNode, noise: Effect): void {
   const { ck } = r
   const { width, height } = node
   const density = Math.min(1, Math.max(0, noise.density ?? 0.5))

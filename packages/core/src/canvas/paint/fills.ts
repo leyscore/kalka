@@ -14,9 +14,10 @@ import type { SkiaRenderer } from '#core/canvas/renderer'
 import { resolvePaintColor, resolveStopColor } from '#core/canvas/renderer/colors'
 import { drawShape, fillShape, withShape } from '#core/canvas/shape'
 import { renderText } from '#core/canvas/text/draw'
+import { BLACK } from '#core/constants'
 
 import { skiaBlend } from './blend'
-import { INK, type Coat } from './brushes'
+import type { Coat } from './brushes'
 import { drawsGradient } from './gradient'
 
 /** The layers whose patterns are being drawn: a pattern never tiles itself. */
@@ -48,7 +49,7 @@ function fillCoat(
   } else if (fill.type === 'PATTERN') {
     shader = patternShader(r, fill, node, graph, trail)
   }
-  if (shader) return { color: INK, shader }
+  if (shader) return { color: BLACK, shader }
   if (!drawsColor(fill)) return null
   return { color: resolvePaintColor('fills', fill.color, index, node, graph), shader }
 }

@@ -6,10 +6,7 @@ import type { CanvasGuide } from '@kalka/scene-graph/guides'
 import { createSceneGeometry, type ViewportTransform } from '#core/geometry'
 
 /** A view of the page, with its size on screen. */
-export interface GuideViewport extends ViewportTransform {
-  width: number
-  height: number
-}
+export type GuideViewport = ViewportTransform & Pick<SceneNode, 'width' | 'height'>
 
 /** A line on screen, from its first point to its second. */
 export type GuideScreenSegment = Record<'x1' | 'y1' | 'x2' | 'y2', number>

@@ -4,7 +4,7 @@ import type { Effect, SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { skiaBlend } from '#core/canvas/paint/blend'
-import { INK, skiaColor } from '#core/canvas/paint/brushes'
+import { skiaColor } from '#core/canvas/paint/brushes'
 import type { SkiaRenderer } from '#core/canvas/renderer'
 import {
   bodyPath,
@@ -17,6 +17,7 @@ import {
   withShape
 } from '#core/canvas/shape'
 import { renderText } from '#core/canvas/text/draw'
+import { BLACK } from '#core/constants'
 import { nodeOrientationMatrix } from '#core/geometry'
 
 /** Which layer an effect's shadow follows: its own, or its first child's when it draws nothing. */
@@ -98,7 +99,7 @@ function cutOutLayer(
   effect: Effect,
   saved: boolean
 ): void {
-  const eraser = r.brushes.shadeWith({ color: INK, blend: r.ck.BlendMode.DstOut })
+  const eraser = r.brushes.shadeWith({ color: BLACK, blend: r.ck.BlendMode.DstOut })
   canvas.save()
   canvas.translate(-effect.offset.x, -effect.offset.y)
   if (saved) for (const path of r.paths.fillGeometry(node) ?? []) canvas.drawPath(path, eraser)
@@ -135,16 +136,11 @@ function drawShapeDropShadow(
 
 /** Text casts its shadow as solid ink, whatever the brush drew before. */
 function inkText(r: SkiaRenderer, canvas: Canvas, text: SceneNode, opacity = 1): void {
-  r.brushes.fill.setColor(skiaColor(r.ck, INK, opacity))
+  r.brushes.fill.setColor(skiaColor(r.ck, BLACK, opacity))
   renderText(r, canvas, text)
 }
 
-function drawTextDropShadow(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  caster: Caster,
-  effect: Effect
-): void {
+function drawTextDropShadow(r: SkiaRenderer, canvas: Canvas, caster: Caster, effect: Effect): void {
   canvas.save()
   enterCaster(canvas, caster, effect.offset)
   const layer = r.brushes.layerWith({
@@ -183,7 +179,7 @@ function drawTextInnerShadow(
   const bounds = shadowBounds(r, text, effect)
   const opacity = text.fills.findLast((fill) => fill.visible)?.opacity
   const tint = ck.ColorFilter.MakeBlend(skiaColor(ck, effect.color), SrcIn)
-  const black = ck.ColorFilter.MakeBlend(skiaColor(ck, INK), SrcIn)
+  const black = ck.ColorFilter.MakeBlend(skiaColor(ck, BLACK), SrcIn)
   const { x, y } = offsetInside(caster, effect.offset)
   const reach = effect.radius * 2 + Math.max(Math.abs(x), Math.abs(y))
 
@@ -196,7 +192,7 @@ function drawTextInnerShadow(
   canvas.saveLayer(brushes.layerWith({ filter: r.filters.fadingBlur(effect.radius / 2) }), bounds)
   canvas.drawRect(
     ck.LTRBRect(-reach, -reach, text.width + reach, text.height + reach),
-    brushes.shadeWith({ color: INK })
+    brushes.shadeWith({ color: BLACK })
   )
   canvas.saveLayer(brushes.layerWith({ blend: DstOut, tint: black }), bounds)
   inkText(r, canvas, text, opacity)

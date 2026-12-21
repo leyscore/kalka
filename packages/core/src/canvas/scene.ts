@@ -8,9 +8,9 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import { nodeOrientationMatrix } from '#core/geometry'
 import { fontManager } from '#core/text/fonts'
 
+import { drawBooleanOperation } from './boolean'
 import { drawEffectsBehind, drawEffectsInFront, effectReach, shadowChild } from './effects'
 import { layerFilter } from './effects/layer'
-import { drawBooleanOperation } from './boolean'
 import { drawLayoutGrids } from './layout-grids'
 import { drawMasked } from './masks'
 import { blendsAsLayer, skiaBlend } from './paint/blend'
@@ -39,12 +39,7 @@ function strokesFirst(node: SceneNode): boolean {
 }
 
 /** A layer with its effects, fills and strokes, but neither its children nor its opacity. */
-function drawShapeLayer(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
+function drawShapeLayer(r: SkiaRenderer, canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
   const caster = { node, shape: shadowChild(node, graph) ?? node }
   const strokes = () => paintStrokes(r, canvas, node, graph, strokeLayer)
   drawEffectsBehind(r, canvas, caster)
@@ -100,12 +95,7 @@ function drawPlate(
   paintStrokes(r, canvas, node, graph, stroke)
 }
 
-function drawOwnContent(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  graph: SceneGraph
-): void {
+function drawOwnContent(r: SkiaRenderer, canvas: Canvas, node: SceneNode, graph: SceneGraph): void {
   if (node.type === 'SECTION') drawPlate(r, canvas, node, graph, strokeSection)
   else if (node.type === 'COMPONENT_SET') drawPlate(r, canvas, node, graph, strokeComponentSet)
   else if (node.type === 'BOOLEAN_OPERATION') drawBooleanOperation(r, canvas, node, graph)
@@ -189,7 +179,8 @@ function drawNode(
   node: SceneNode,
   parent: Vector
 ): void {
-  if (!node.visible || node.internalOnly || node.isMask || fontManager.isNodeBlocked(node.id)) return
+  if (!node.visible || node.internalOnly || node.isMask || fontManager.isNodeBlocked(node.id))
+    return
   const { ck, brushes } = r
   const origin = { x: parent.x + node.x, y: parent.y + node.y }
   const depth = canvas.save()

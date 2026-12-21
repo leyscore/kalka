@@ -1,6 +1,12 @@
 /* eslint-disable max-lines -- text rendering scenarios share CanvasKit setup and fixtures */
 
-import { describe, test, expect, mock, spyOn } from 'bun:test'
+import { describe, test, expect, spyOn } from 'bun:test'
+import { join } from 'node:path'
+
+import { expectDefined } from '#core-tests/helpers/assert'
+import { expectRgbaPixels } from '#core-tests/helpers/canvas/pixels'
+import { INK, solid, withStage } from '#core-tests/helpers/canvas/stage'
+import { workspaceRoot } from '#core-tests/helpers/paths'
 
 import {
   detectTextDirection,
@@ -11,90 +17,18 @@ import {
 import type { SceneNode } from '@kalka/scene-graph'
 import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
 
-import { initCanvasKit } from '#cli/headless'
-import type { SkiaRenderer } from '#core/canvas/renderer'
-import { renderText } from '#core/canvas/scene'
+import { initCanvasKit } from '@kalka/core/io'
 import {
   buildParagraph,
   isNodeFontLoaded,
   nodeFontReadiness,
-  textVerticalOffset
+  textVerticalOffset,
+  type NodeFontReadiness
 } from '#core/canvas/text'
+import { renderText } from '#core/canvas/text/draw'
 import { transformTextCase } from '#core/text/case'
 import { fontManager } from '#core/text/fonts'
 import { fontFaceDemand, fontResolver, missingGlyphCharacters } from '#core/text/resolver'
-
-import { expectDefined } from '#tests/helpers/assert'
-import { repoPath } from '#tests/helpers/paths'
-
-import { asDouble, expectRgbaPixels } from './helpers'
-
-function createMockCanvas() {
-  return {
-    drawParagraph: mock(() => undefined),
-    drawPicture: mock(() => undefined),
-    drawText: mock(() => undefined),
-    drawPath: mock(() => undefined),
-    drawRect: mock(() => undefined),
-    save: mock(() => undefined),
-    saveLayer: mock(() => undefined),
-    restore: mock(() => undefined),
-    clipRect: mock(() => undefined),
-    translate: mock(() => undefined),
-    scale: mock(() => undefined),
-    rotate: mock(() => undefined)
-  }
-}
-
-function createMockParagraph() {
-  return { delete: mock(() => undefined), getHeight: mock(() => 20) }
-}
-
-function createMockPicture() {
-  return { delete: mock(() => undefined) }
-}
-
-function createMockRenderer(overrides: Partial<Record<string, unknown>> = {}) {
-  const paragraph = createMockParagraph()
-  return asDouble<SkiaRenderer & { _paragraph: ReturnType<typeof createMockParagraph> }>({
-    fontsLoaded: true,
-    fontProvider: {},
-    textFont: {},
-    fillPaint: { getColor: () => new Float32Array([0, 0, 0, 1]) },
-    effectLayerPaint: {
-      setBlendMode: mock(() => undefined),
-      setColorFilter: mock(() => undefined),
-      setImageFilter: mock(() => undefined)
-    },
-    ck: {
-      MakePicture: mock(() => createMockPicture()),
-      PathBuilder: class {
-        moveTo = mock(() => this)
-        lineTo = mock(() => this)
-        cubicTo = mock(() => this)
-        quadTo = mock(() => this)
-        close = mock(() => this)
-        setFillType = mock(() => this)
-        delete = mock(() => undefined)
-        detachAndDelete = mock(() => ({
-          delete: mock(() => undefined),
-          setFillType: mock(() => undefined)
-        }))
-      },
-      LTRBRect: mock((...args: number[]) => args),
-      Color4f: mock((...args: number[]) => new Float32Array(args)),
-      BlendMode: { SrcOver: 0, SrcIn: 1 },
-      ClipOp: { Intersect: 0 }
-    },
-    DEFAULT_FONT_SIZE: 14,
-    isNodeFontLoaded: mock(() => true),
-    nodeFontReadiness: mock(() => 'ready'),
-    isTextPictureCurrent: mock(() => true),
-    buildParagraph: mock(() => paragraph),
-    _paragraph: paragraph,
-    ...overrides
-  })
-}
 
 function textNode(overrides: Partial<SceneNode> = {}): SceneNode {
   return {
@@ -140,179 +74,84 @@ describe('text case and vertical alignment', () => {
   })
 })
 
-describe('renderText', () => {
-  test('uses buildParagraph when fonts are loaded and node font is available', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
-
-    renderText(r, canvas as never, textNode())
-
-    expect(r.buildParagraph).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      halfLeading: true
+describe('what draws a text', () => {
+  /** Draws `Hi` with a renderer that says its font is `readiness`, and tells what drew it. */
+  async function drawnBy(readiness: NodeFontReadiness, props: Partial<SceneNode> = {}) {
+    return withStage(async (stage) => {
+      const { ck, renderer } = stage
+      await renderer.loadFonts()
+      renderer.nodeFontReadiness = () => readiness
+      const build = spyOn(renderer, 'buildParagraph')
+      // A picture that fills the box, unlike the text it stands for.
+      const recorder = new ck.PictureRecorder()
+      const paint = new ck.Paint()
+      recorder.beginRecording(ck.LTRBRect(0, 0, 60, 40)).drawRect4f(0, 0, 60, 40, paint)
+      const picture = recorder.finishRecordingAsPicture()
+      const textPicture = picture.serialize()
+      for (const made of [recorder, paint, picture]) made.delete()
+      stage.add('TEXT', {
+        text: 'Hi',
+        width: 60,
+        height: 40,
+        fontSize: 20,
+        fills: [solid(INK)],
+        textPicture,
+        ...props
+      })
+      const filled = stage.draw().count(([, , , alpha]) => alpha === 255)
+      const by = { 0: 'nothing', 2400: 'picture' }[filled] ?? 'glyphs'
+      return { by, paragraphs: build.mock.calls.length }
     })
-    expect(canvas.drawParagraph).toHaveBeenCalledTimes(1)
-    expect(canvas.drawText).not.toHaveBeenCalled()
-    expect(r._paragraph.delete).toHaveBeenCalledTimes(1)
+  }
+
+  test('its font, once loaded or replaced, before a picture sent along', async () => {
+    expect(await drawnBy('ready')).toEqual({ by: 'glyphs', paragraphs: 1 })
+    expect(await drawnBy('substituted')).toEqual({ by: 'glyphs', paragraphs: 1 })
   })
 
-  test('skips text while the node font is not available', () => {
-    const r = createMockRenderer({ nodeFontReadiness: mock(() => 'pending') })
-    const canvas = createMockCanvas()
-
-    renderText(r, canvas as never, textNode())
-
-    expect(r.buildParagraph).not.toHaveBeenCalled()
-    expect(canvas.drawParagraph).not.toHaveBeenCalled()
-    expect(canvas.drawText).not.toHaveBeenCalled()
+  test('nothing while its font is on its way, or when it is empty', async () => {
+    expect(await drawnBy('pending')).toEqual({ by: 'nothing', paragraphs: 0 })
+    expect(await drawnBy('ready', { text: '' })).toEqual({ by: 'nothing', paragraphs: 0 })
   })
 
-  test('paints gradients through native paragraphs without outline font data', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
-
-    renderText(r, canvas as never, textNode(), {
-      type: 'GRADIENT_LINEAR',
-      visible: true,
-      opacity: 1,
-      color: { r: 0, g: 0, b: 0, a: 1 },
-      gradientStops: [],
-      gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-    })
-
-    expect(r.buildParagraph).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
-      halfLeading: true,
-      foregroundPaint: r.fillPaint
-    })
-    expect(canvas.saveLayer).not.toHaveBeenCalled()
-    expect(canvas.drawParagraph).toHaveBeenCalledTimes(1)
-    expect(canvas.drawRect).not.toHaveBeenCalled()
-    expect(r._paragraph.delete).toHaveBeenCalledTimes(1)
-  })
-
-  test('keeps native paragraph layout even when outline font data is available', async () => {
-    const interData = await Bun.file(repoPath('public/Inter-Regular.ttf')).arrayBuffer()
-    fontManager.markLoaded('Inter', 'Regular', interData)
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
-
-    renderText(
-      r,
-      canvas as never,
-      textNode({ text: 'OPEN', fontFamily: 'Inter', width: 120, height: 40 }),
-      {
-        type: 'GRADIENT_LINEAR',
-        visible: true,
-        opacity: 1,
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        gradientStops: [],
-        gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-      }
-    )
-
-    expect(canvas.drawPath).not.toHaveBeenCalled()
-    expect(r.buildParagraph).toHaveBeenCalledTimes(1)
-    expect(canvas.saveLayer).not.toHaveBeenCalled()
-  })
-
-  test('prefers resolved fonts over baked text pictures', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
-    const node = textNode({ textPicture: new Uint8Array([1, 2, 3]) })
-
-    renderText(r, canvas as never, node)
-
-    expect(canvas.drawPicture).not.toHaveBeenCalled()
-    expect(r.buildParagraph).toHaveBeenCalledTimes(1)
-  })
-
-  test('renders a live paragraph for finalized default-family substitution', () => {
-    const r = createMockRenderer({ nodeFontReadiness: mock(() => 'substituted') })
-    const canvas = createMockCanvas()
-    const node = textNode({
-      fontFamily: 'Geist',
-      text: 'Edited text',
-      textPicture: null,
-      derivedTextGlyphs: null
-    })
-
-    renderText(r, canvas as never, node)
-
-    expect(r.buildParagraph).toHaveBeenCalledTimes(1)
-    expect(canvas.drawParagraph).toHaveBeenCalledTimes(1)
+  test('the picture sent along once no font can be found', async () => {
+    expect(await drawnBy('exhausted')).toEqual({ by: 'picture', paragraphs: 0 })
   })
 
   test.each(['ready', 'substituted'] as const)(
-    'keeps derived path-text glyphs when its face is %s',
-    (readiness) => {
-      const base = createMockRenderer()
-      const r = createMockRenderer({
-        nodeFontReadiness: mock(() => readiness),
-        ck: { ...base.ck, FillType: { EvenOdd: 0, Winding: 1 } }
-      })
-      const canvas = createMockCanvas()
-      const node = textNode({
-        fontFamily: 'Missing Path Font',
+    'the glyphs a file placed on a path, though its font is %s',
+    async (readiness) => {
+      const commandsBlob = new Uint8Array(1 + 3 * 9)
+      const view = new DataView(commandsBlob.buffer)
+      for (const [index, [x, y]] of [
+        [0, 0],
+        [1, 0],
+        [0, 1]
+      ].entries()) {
+        commandsBlob[index * 9] = index === 0 ? 1 : 2
+        view.setFloat32(index * 9 + 1, x, true)
+        view.setFloat32(index * 9 + 5, y, true)
+      }
+      const drawn = await drawnBy(readiness, {
         textPathData: {
           network: { vertices: [], segments: [], regions: [] },
-          normalizedSize: { x: 100, y: 20 },
+          normalizedSize: { x: 60, y: 40 },
           tValue: 0,
           forward: true
         },
-        derivedTextGlyphs: [
-          {
-            commandsBlob: new Uint8Array(),
-            x: 0,
-            y: 0,
-            rotation: 0,
-            fontSize: 12
-          }
-        ]
+        derivedTextGlyphs: [{ commandsBlob, x: 5, y: 30, rotation: 0, fontSize: 20 }]
       })
-
-      renderText(r, canvas as never, node)
-
-      expect(r.buildParagraph).not.toHaveBeenCalled()
+      expect(drawn).toEqual({ by: 'glyphs', paragraphs: 0 })
     }
   )
-  test('uses baked text pictures after font resolution is exhausted', () => {
-    const r = createMockRenderer({ nodeFontReadiness: mock(() => 'exhausted') })
-    const canvas = createMockCanvas()
-    const node = textNode({ textPicture: new Uint8Array([1, 2, 3]) })
-
-    renderText(r, canvas as never, node)
-
-    expect(canvas.drawPicture).toHaveBeenCalledTimes(1)
-    expect(r.buildParagraph).not.toHaveBeenCalled()
-  })
-
-  test('falls back to drawText only when fonts are NOT loaded', () => {
-    const r = createMockRenderer({ fontsLoaded: false, fontProvider: null })
-    const canvas = createMockCanvas()
-
-    renderText(r, canvas as never, textNode())
-
-    expect(canvas.drawText).toHaveBeenCalledTimes(1)
-    expect(r.buildParagraph).not.toHaveBeenCalled()
-  })
-
-  test('does nothing for empty text', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
-
-    renderText(r, canvas as never, textNode({ text: '' }))
-
-    expect(r.buildParagraph).not.toHaveBeenCalled()
-    expect(canvas.drawText).not.toHaveBeenCalled()
-    expect(canvas.drawPicture).not.toHaveBeenCalled()
-  })
 })
 
 describe('paragraph font weights', () => {
   test('bold Inter paragraph is wider than regular Inter', async () => {
     const { renderer, surface } = await createTextRenderer()
     await renderer.loadFonts()
-    const regular = await Bun.file(repoPath('public/Inter-Regular.ttf')).arrayBuffer()
-    const bold = await Bun.file(repoPath('public/Inter-Bold.ttf')).arrayBuffer()
+    const regular = await Bun.file(join(workspaceRoot(), 'public/Inter-Regular.ttf')).arrayBuffer()
+    const bold = await Bun.file(join(workspaceRoot(), 'public/Inter-Bold.ttf')).arrayBuffer()
     fontManager.markLoaded('Inter', 'Regular', regular)
     fontManager.markLoaded('Inter', 'Bold', bold)
 
@@ -337,7 +176,7 @@ describe('paragraph font weights', () => {
   test('shapes italic text when only the regular family face is available', async () => {
     const { renderer, surface } = await createTextRenderer()
     await renderer.loadFonts()
-    const regular = await Bun.file(repoPath('public/Inter-Regular.ttf')).arrayBuffer()
+    const regular = await Bun.file(join(workspaceRoot(), 'public/Inter-Regular.ttf')).arrayBuffer()
     fontManager.markLoaded('Inter', 'Regular', regular)
     const demand = fontFaceDemand('Inter', 'Regular Italic', 'Synthetic italic')
     fontResolver.reset(demand)
@@ -432,7 +271,7 @@ describe('renderText headless visual', () => {
   })
 
   test('does not require fallback families when the primary font covers CJK glyphs', async () => {
-    const notoPath = repoPath('tests/fixtures/fonts/NotoSansSC-Regular.ttf')
+    const notoPath = join(workspaceRoot(), 'tests/fixtures/fonts/NotoSansSC-Regular.ttf')
     const notoData = await Bun.file(notoPath).arrayBuffer()
     fontManager.markLoaded('Noto Sans SC', 'Regular', notoData)
     const fallbackFamilies = fontManager.getCJKFallbackFamilies()
@@ -459,7 +298,7 @@ describe('renderText headless visual', () => {
     const interData = await Bun.file('public/Inter-Regular.ttf').arrayBuffer()
     fontManager.markLoaded('Inter', 'Regular', interData)
 
-    const notoPath = repoPath('tests/fixtures/fonts/NotoSansSC-Regular.ttf')
+    const notoPath = join(workspaceRoot(), 'tests/fixtures/fonts/NotoSansSC-Regular.ttf')
     const notoData = await Bun.file(notoPath).arrayBuffer()
     fontManager.markLoaded('Noto Sans SC', 'Regular', notoData)
     fontManager.setCJKFallbackFamily('Noto Sans SC')
@@ -562,7 +401,7 @@ describe('renderText headless visual', () => {
 
     const canvas = surface.getCanvas()
     canvas.clear(ck.WHITE)
-    renderer.renderShape(canvas, expectDefined(graph.getNode(node.id), 'text node'), graph)
+    renderer.renderNode(canvas, graph, node.id)
     surface.flush()
 
     const image = surface.makeImageSnapshot()
@@ -607,7 +446,7 @@ describe('renderText headless visual', () => {
     fontProvider.registerFont(interData, 'Inter')
     fontManager.markLoaded('Inter', 'Regular', interData)
 
-    const arabicPath = repoPath('tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf')
+    const arabicPath = join(workspaceRoot(), 'tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf')
     const arabicData = await Bun.file(arabicPath).arrayBuffer()
     fontProvider.registerFont(arabicData, 'Noto Naskh Arabic')
     fontManager.setArabicFallbackFamily('Noto Naskh Arabic')

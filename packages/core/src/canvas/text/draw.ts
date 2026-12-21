@@ -2,8 +2,9 @@ import type { Canvas } from 'canvaskit-wasm'
 
 import type { Fill, SceneNode } from '@kalka/scene-graph'
 
-import { INK, skiaColor } from '#core/canvas/paint/brushes'
+import { skiaColor } from '#core/canvas/paint/brushes'
 import type { SkiaRenderer } from '#core/canvas/renderer'
+import { BLACK } from '#core/constants'
 
 import { textVerticalOffset } from './paragraph'
 import { withTextParagraph } from './prepared'
@@ -26,7 +27,7 @@ function drawParagraph(r: SkiaRenderer, canvas: Canvas, node: SceneNode, fill?: 
   const { fill: brush } = r.brushes
   // Letters take a gradient or an image straight from the brush; masking them would blur edges.
   const shaded = fill !== undefined && fill.type !== 'SOLID'
-  const color = shaded ? skiaColor(r.ck, INK) : brush.getColor()
+  const color = shaded ? skiaColor(r.ck, BLACK) : brush.getColor()
   const options = { halfLeading: true, foregroundPaint: shaded ? brush : undefined }
   withTextParagraph(r, node, color, options, (paragraph) =>
     canvas.drawParagraph(paragraph, 0, textVerticalOffset(node, paragraph.getHeight()))

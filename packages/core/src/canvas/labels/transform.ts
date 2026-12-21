@@ -77,11 +77,7 @@ export function labelScreenMatrix(label: LabelPlacement, view: ViewportTransform
 }
 
 /** A point of the page in a label's own screen pixels, or null when the view has no size. */
-export function labelLocalPoint(
-  label: LabelPlacement,
-  zoom: number,
-  point: Vector
-): Vector | null {
+export function labelLocalPoint(label: LabelPlacement, zoom: number, point: Vector): Vector | null {
   const toLabel = Matrix.invert(labelToPage(label, zoom))
   return toLabel && Matrix.mapPoint(toLabel, point)
 }

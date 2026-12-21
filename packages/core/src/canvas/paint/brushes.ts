@@ -10,8 +10,6 @@ import type {
 
 import type { Color } from '@kalka/scene-graph/primitives'
 
-export const INK: Color = { r: 0, g: 0, b: 0, a: 1 }
-
 /** A color as Skia takes it, with `alpha` in place of its own when given. */
 export function skiaColor(ck: CanvasKit, { r, g, b, a }: Color, alpha = a): Float32Array {
   return ck.Color4f(r, g, b, alpha)

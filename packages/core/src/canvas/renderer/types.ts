@@ -1,5 +1,5 @@
 import type { VectorNetwork } from '@kalka/scene-graph'
-import type { Color, Rect } from '@kalka/scene-graph/primitives'
+import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import type { EditorState } from '#core/editor/types'
 import type { TextEditor } from '#core/text/editor'
@@ -86,7 +86,7 @@ export interface RenderOverlays extends DrawnState {
   /** The path being drawn, up to the pointer. */
   penState?:
     | (PenState & {
-        vertices: { x: number; y: number }[]
+        vertices: Vector[]
         oppositeDragTangent?: PenState['dragTangent']
         cursorX?: number
         cursorY?: number

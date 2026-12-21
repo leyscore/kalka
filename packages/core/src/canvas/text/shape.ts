@@ -47,7 +47,9 @@ const isDecorated = (decoration: SceneNode['textDecoration'] | undefined) =>
   decoration !== undefined && decoration !== 'NONE'
 
 function hasDecoration({ textDecoration, styleRuns }: SceneNode): boolean {
-  return isDecorated(textDecoration) || styleRuns.some((run) => isDecorated(run.style.textDecoration))
+  return (
+    isDecorated(textDecoration) || styleRuns.some((run) => isDecorated(run.style.textDecoration))
+  )
 }
 
 /**

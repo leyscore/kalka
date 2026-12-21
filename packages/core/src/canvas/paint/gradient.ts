@@ -45,11 +45,9 @@ export class Gradients {
     const colors = gradientStops.map(({ color }, stop) => skiaColor(this.ck, resolve(color, stop)))
     const at = gradientStops.map(({ position }) => position)
     const unit = invertGradientTransform(gradientTransform)
-    const toLayer = [
-      ...[unit.m00, unit.m01, unit.m02].map((value) => value * width),
-      ...[unit.m10, unit.m11, unit.m12].map((value) => value * height),
-      ...[0, 0, 1]
-    ]
+    const across = [unit.m00, unit.m01, unit.m02].map((value) => value * width)
+    const down = [unit.m10, unit.m11, unit.m12].map((value) => value * height)
+    const toLayer = [...across, ...down, 0, 0, 1]
     const edge = TileMode.Clamp
     switch (type) {
       case 'GRADIENT_LINEAR':
@@ -78,7 +76,8 @@ export class Gradients {
     if (this.diamond) return this.diamond
     const problems: string[] = []
     this.diamond = this.ck.RuntimeEffect.Make(DIAMOND, (problem) => problems.push(problem))
-    if (!this.diamond) throw new Error(`The diamond gradient does not compile: ${problems.join()}`)
+    if (!this.diamond)
+      throw new Error(`The diamond gradient does not compile: ${problems.join(', ')}`)
     return this.diamond
   }
 }

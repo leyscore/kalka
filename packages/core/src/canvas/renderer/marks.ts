@@ -5,11 +5,10 @@ import {
   FLASH_RELEASE_MS
 } from '#core/constants'
 
-/** A layer lit up for a moment, from `startTime` on the page's clock. */
-interface Flash {
-  nodeId: string
-  startTime: number
-}
+/** Lights a layer up for a moment, from now on the page's clock. */
+const flash = (nodeId: string) => ({ nodeId, startTime: performance.now() })
+
+type Flash = ReturnType<typeof flash>
 
 const FLASH_MS = FLASH_ATTACK_MS + FLASH_HOLD_MS + FLASH_RELEASE_MS
 
@@ -20,7 +19,7 @@ export class LayerMarks {
   _aiDoneFlashes: Flash[] = []
 
   flashNode(nodeId: string): void {
-    this._flashes.push({ nodeId, startTime: performance.now() })
+    this._flashes.push(flash(nodeId))
   }
 
   aiMarkActive(nodeIds: string[]): void {

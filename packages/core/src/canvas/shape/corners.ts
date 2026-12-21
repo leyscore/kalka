@@ -45,10 +45,7 @@ function fitCorners(radii: CornerRadii, width: number, height: number): Corner[]
   const biggestFirst = [0, 1, 2, 3].sort((a, b) => radii[b] - radii[a])
   for (const corner of biggestFirst) {
     const before = (corner + 3) % 4
-    const reach = Math.min(
-      share(corner, (corner + 1) % 4, corner),
-      share(corner, before, before)
-    )
+    const reach = Math.min(share(corner, (corner + 1) % 4, corner), share(corner, before, before))
     fitted[corner] = { radius: Math.min(radii[corner], reach), reach }
   }
   return fitted.map((corner) => corner ?? { radius: 0, reach: 0 })
@@ -126,7 +123,10 @@ export function smoothBoxPath(
     const y = (onBottom ? bottom : top) - along[1] * curve.length
     if (index === 1) path.moveTo(x, y)
     else path.lineTo(x, y)
-    addCorner(path, curve, (a, b) => [x + along[0] * a + into[0] * b, y + along[1] * a + into[1] * b])
+    addCorner(path, curve, (a, b) => [
+      x + along[0] * a + into[0] * b,
+      y + along[1] * a + into[1] * b
+    ])
   }
   path.close()
   return path.detachAndDelete()

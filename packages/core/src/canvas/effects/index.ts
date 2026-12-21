@@ -36,12 +36,7 @@ function drawBackdrop(
   canvas.restore()
 }
 
-function drawBackgroundBlur(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  blur: Effect
-): void {
+function drawBackgroundBlur(r: SkiaRenderer, canvas: Canvas, node: SceneNode, blur: Effect): void {
   if (!isProgressiveBlur(blur, node)) {
     // A layer too thin for a ramp takes the average of a progressive blur's two ends.
     const progressive = blur.blurType === 'PROGRESSIVE'
@@ -49,9 +44,9 @@ function drawBackgroundBlur(
     drawBackdrop(r, canvas, node, r.filters.blur(radius / 2))
     return
   }
-  const { filter, release } = progressiveBlurFilter(r, blur, node.width, node.height)
-  drawBackdrop(r, canvas, node, filter)
-  release()
+  const ramp = progressiveBlurFilter(r, blur, node.width, node.height)
+  drawBackdrop(r, canvas, node, ramp.filter)
+  ramp.release()
 }
 
 /** What lies behind a glass, bent at its edges and then frosted by its radius. */

@@ -3,10 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createDefaultNode } from '@kalka/scene-graph'
 import type { SceneNode } from '@kalka/scene-graph'
 
-import { drawLayoutGrids } from '#core/canvas/layout-grids'
-
-import { createMockCanvas, createMockRenderer, mockCalls } from './effects/helpers'
-import { asCanvas } from './helpers'
+import { hasLayoutGrids, layoutGridPaints } from '#core/canvas/layout-grids'
 
 function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
   const node = createDefaultNode(() => 'frame', 'FRAME', { width: 240, height: 160 })
@@ -14,10 +11,10 @@ function nodeWithLayoutGrids(layoutGrids: unknown[]): SceneNode {
   return node
 }
 
-describe('layout grid rendering', () => {
+const bands = (node: SceneNode) => layoutGridPaints(node).flatMap(({ rects }) => rects)
+
+describe('layout grids', () => {
   test('renders Figma plugin column grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'COLUMNS',
@@ -31,16 +28,15 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
-
-    expect(mockCalls(canvas.drawRect)).toHaveLength(4)
-    expect(mockCalls(r.ck.LTRBRect)[0]).toEqual([16, 0, 64, 160])
-    expect(mockCalls(r.ck.LTRBRect)[3]).toEqual([208, 0, 256, 160])
+    expect(bands(node)).toEqual([
+      [16, 0, 48, 160],
+      [80, 0, 48, 160],
+      [144, 0, 48, 160],
+      [208, 0, 48, 160]
+    ])
   })
 
   test('renders stretched column grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'COLUMNS',
@@ -53,19 +49,12 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
-
-    expect(mockCalls(canvas.drawRect)).toHaveLength(3)
-    expect(mockCalls(r.ck.LTRBRect)).toEqual([
-      [15, 0, 78.33333333333334, 160],
-      [88.33333333333334, 0, 151.66666666666669, 160],
-      [161.66666666666669, 0, 225.00000000000003, 160]
-    ])
+    const column = (240 - 2 * 15 - 2 * 10) / 3
+    expect(bands(node).map(([, , width]) => width)).toEqual([column, column, column])
+    expect(bands(node)[2][0] + column).toBeCloseTo(240 - 15, 9)
   })
 
   test('renders Kiwi row grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([
       {
         pattern: 'STRIPES',
@@ -80,32 +69,21 @@ describe('layout grid rendering', () => {
       }
     ])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
-
-    expect(mockCalls(canvas.drawRect)).toHaveLength(2)
-    expect(mockCalls(r.ck.LTRBRect)).toEqual([
-      [0, 5, 240, 25],
-      [0, 35, 240, 55]
+    expect(bands(node)).toEqual([
+      [0, 5, 240, 20],
+      [0, 35, 240, 20]
     ])
   })
 
   test('skips malformed square grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ pattern: 'GRID', alignment: 'STRETCH', sectionSize: 0 }])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
-
-    expect(canvas.drawRect).not.toHaveBeenCalled()
+    expect(hasLayoutGrids(node)).toBe(false)
   })
 
   test('skips hidden grids', () => {
-    const r = createMockRenderer()
-    const canvas = createMockCanvas()
     const node = nodeWithLayoutGrids([{ visible: false, sectionSize: 20, count: 2 }])
 
-    drawLayoutGrids(r, asCanvas(canvas), node)
-
-    expect(canvas.drawRect).not.toHaveBeenCalled()
+    expect(hasLayoutGrids(node)).toBe(false)
   })
 })

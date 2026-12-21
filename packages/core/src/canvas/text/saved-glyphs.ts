@@ -56,7 +56,9 @@ export class ThickGlyphs {
 
 /** Text on a path has glyphs that turn with it; other text runs along level lines. */
 export function followsPath({ derivedTextGlyphs }: Pick<SceneNode, 'derivedTextGlyphs'>): boolean {
-  return derivedTextGlyphs?.some(({ rotation }) => rotation !== undefined && rotation !== 0) ?? false
+  return (
+    derivedTextGlyphs?.some(({ rotation }) => rotation !== undefined && rotation !== 0) ?? false
+  )
 }
 
 /**

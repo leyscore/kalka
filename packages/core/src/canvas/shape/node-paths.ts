@@ -1,6 +1,7 @@
 import type { CanvasKit, Path } from 'canvaskit-wasm'
 
 import type { SceneNode } from '@kalka/scene-graph'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { geometryBlobToPath, vectorNetworkToPath } from '#core/vector'
 
@@ -17,7 +18,7 @@ type VectorNetwork = NonNullable<SceneNode['vectorNetwork']>
 
 const FLAT_TANGENT = 0.001
 
-function isFlat({ x, y }: { x: number; y: number }): boolean {
+function isFlat({ x, y }: Vector): boolean {
   return Math.abs(x) < FLAT_TANGENT && Math.abs(y) < FLAT_TANGENT
 }
 
@@ -86,7 +87,7 @@ export class NodePaths {
   }
 
   clear(): void {
-    for (const id of [...this.layers.keys()]) this.drop(id)
+    for (const id of this.layers.keys()) this.drop(id)
   }
 
   private layer(node: SceneNode): LayerPaths {

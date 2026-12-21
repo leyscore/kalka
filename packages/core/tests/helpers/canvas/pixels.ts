@@ -1,23 +1,3 @@
-import type { Canvas, CanvasKit } from 'canvaskit-wasm'
-
-import type { SkiaRenderer } from '#core/canvas/renderer'
-
-import { asDouble } from '#tests/helpers/doubles'
-
-export { asDouble }
-
-export function asCanvas(double: object): Canvas {
-  return asDouble<Canvas>(double)
-}
-
-export function asCanvasKit(double: object): CanvasKit {
-  return asDouble<CanvasKit>(double)
-}
-
-export function asRenderer(double: object): SkiaRenderer {
-  return asDouble<SkiaRenderer>(double)
-}
-
 /**
  * `Image.readPixels` is typed for every colour type CanvasKit supports, so an 8-bit RGBA
  * read still widens to `Float32Array | Uint8Array | null`. Renderer tests always ask for

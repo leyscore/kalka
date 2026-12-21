@@ -23,7 +23,7 @@ function boxOnScreen(node: SceneNode, geometry: SceneGeometry, view: ViewportTra
 /** A layer and what holds it, outermost first, or null when one is hidden or off the page. */
 function shownPath(graph: SceneGraph, pageId: string, node: SceneNode): SceneNode[] | null {
   const path: SceneNode[] = []
-  for (let layer: SceneNode | undefined = node; layer?.visible; ) {
+  for (let layer: SceneNode | undefined = node; layer?.visible;) {
     path.unshift(layer)
     if (layer.parentId === pageId) return path
     layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
@@ -31,8 +31,7 @@ function shownPath(graph: SceneGraph, pageId: string, node: SceneNode): SceneNod
   return null
 }
 
-const isBigEnough = ({ width, height }: Rect) =>
-  Math.max(width, height) >= ISSUE_MARKER_MIN_TARGET
+const isBigEnough = ({ width, height }: Rect) => Math.max(width, height) >= ISSUE_MARKER_MIN_TARGET
 
 /**
  * The box on screen a layer's marker goes on: what shows of the layer, or of the nearest layer

@@ -50,8 +50,7 @@ export function layerFilter(r: SkiaRenderer, node: SceneNode): LayerFilter | nul
     ? progressiveBlurFilter(r, blur, node.width, node.height)
     : null
   const blurred: ImageFilter | null = progressive?.filter ?? r.filters.blur(radius / 2)
-  const both =
-    textured && blurred ? r.ck.ImageFilter.MakeCompose(blurred, textured.filter) : null
+  const both = textured && blurred ? r.ck.ImageFilter.MakeCompose(blurred, textured.filter) : null
   const filter = both ?? blurred ?? textured?.filter
   if (!filter) return null
   return {

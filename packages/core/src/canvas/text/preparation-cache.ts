@@ -130,7 +130,7 @@ export class TextPreparationCache {
     if (!keepShaping) this.voided.add(id)
     // Nobody asked about these layers again, so forget every fact rather than grow the list.
     if (this.voided.size > this.maxParagraphs) this.forgetFacts()
-    for (const key of [...(this.keysByNode.get(id) ?? [])]) this.paragraphs.delete(key)
+    for (const key of this.keysByNode.get(id) ?? []) this.paragraphs.delete(key)
   }
 
   clear(): void {

@@ -18,8 +18,7 @@ export function createImageCache<T extends CachedImage = Image>(maxWeight = IMAG
   return new ResourceCache<string, T>({
     maxEntries: MAX_CACHED_IMAGES,
     maxWeight,
-    weight: (image) =>
-      Math.ceil(image.width() * image.height() * BYTES_PER_PIXEL * WITH_MIPMAPS),
+    weight: (image) => Math.ceil(image.width() * image.height() * BYTES_PER_PIXEL * WITH_MIPMAPS),
     dispose: (image) => image.delete()
   })
 }

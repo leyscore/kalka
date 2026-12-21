@@ -12,6 +12,7 @@ import {
   fontResolver,
   missingGlyphOccurrences,
   missingGlyphsByScript,
+  type FontResolutionCandidate,
   type FontResolutionDemand,
   type FontResolutionSettled,
   type MissingGlyphOccurrence
@@ -37,10 +38,7 @@ type LoadedFonts = TextFonts & Required<Pick<ParagraphFonts, 'ck' | 'fontProvide
  */
 export type NodeFontReadiness = 'ready' | 'substituted' | 'pending' | 'exhausted'
 
-interface Face {
-  family: string
-  style: string
-}
+type Face = Pick<FontResolutionCandidate, 'family' | 'style'>
 
 /** Every font face a layer's text uses, once each. */
 function facesOf(fonts: TextFonts, node: SceneNode): Face[] {
@@ -82,17 +80,15 @@ function faceReadiness(fonts: TextFonts, node: SceneNode): NodeFontReadiness {
 /** For each character of the text as its case draws it, where it stands in the layer's own text. */
 function sourceOffsets({ text, textCase }: SceneNode): number[] {
   let offset = 0
-  return [...text].flatMap((character) => {
-    const drawn = [...transformTextCase(character, textCase)].map(() => offset)
+  return Array.from(text).flatMap((character) => {
+    const drawn = Array.from(transformTextCase(character, textCase), () => offset)
     offset += character.length
     return drawn
   })
 }
 
 function languageAt(node: SceneNode, offset: number): string | null {
-  const run = node.styleRuns.find(
-    ({ start, length }) => offset >= start && offset < start + length
-  )
+  const run = node.styleRuns.find(({ start, length }) => offset >= start && offset < start + length)
   return run?.style.textLanguage ?? node.textLanguage
 }
 

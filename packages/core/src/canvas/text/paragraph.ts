@@ -15,8 +15,8 @@ import { resolveRGBAForPreview } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 import { resolveNodeTextDirection } from '@kalka/scene-graph/text-direction'
 
-import { INK, skiaColor } from '#core/canvas/paint/brushes'
-import { DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE } from '#core/constants'
+import { skiaColor } from '#core/canvas/paint/brushes'
+import { BLACK, DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE } from '#core/constants'
 import { transformTextCase } from '#core/text/case'
 import { fontManager, weightToStyle } from '#core/text/fonts'
 
@@ -93,9 +93,11 @@ export function textDecorationStyleValue<T>(
   { DecorationStyle }: { DecorationStyle: Record<'Solid' | 'Dotted' | 'Wavy', T> },
   style: SceneNode['textDecorationStyle']
 ): T {
-  return { SOLID: DecorationStyle.Solid, DOTTED: DecorationStyle.Dotted, WAVY: DecorationStyle.Wavy }[
-    style
-  ]
+  return {
+    SOLID: DecorationStyle.Solid,
+    DOTTED: DecorationStyle.Dotted,
+    WAVY: DecorationStyle.Wavy
+  }[style]
 }
 
 export function textHeightBehaviorValue<T>(
@@ -146,7 +148,6 @@ class CharacterStyles {
     const fontSize = run.fontSize ?? (node.fontSize || DEFAULT_FONT_SIZE)
     // A run may set its line height back to automatic, which is null rather than unset.
     const lineHeight = run.lineHeight === undefined ? node.lineHeight : run.lineHeight
-    const lines = run.textDecorationFills ?? node.textDecorationFills
     return new ck.TextStyle({
       color: solidColor(ck, run.fills, this.color),
       fontFamilies: this.families(family, weight, italic),
@@ -164,15 +165,20 @@ class CharacterStyles {
       letterSpacing: run.letterSpacing ?? (node.letterSpacing || 0),
       heightMultiplier: lineHeight ? lineHeight / fontSize : undefined,
       halfLeading: this.halfLeading,
-      decoration: decorationLine(ck, run.textDecoration ?? node.textDecoration),
-      decorationStyle: textDecorationStyleValue(
-        ck,
-        run.textDecorationStyle ?? node.textDecorationStyle
-      ),
-      decorationThickness:
-        run.textDecorationThickness ?? node.textDecorationThickness ?? undefined,
-      decorationColor: solidColor(ck, lines, this.color)
+      ...this.decoration(run)
     })
+  }
+
+  private decoration(run: StyleRun['style']) {
+    const { ck, node } = this
+    const style = run.textDecorationStyle ?? node.textDecorationStyle
+    const fills = run.textDecorationFills ?? node.textDecorationFills
+    return {
+      decoration: decorationLine(ck, run.textDecoration ?? node.textDecoration),
+      decorationStyle: textDecorationStyleValue(ck, style),
+      decorationThickness: run.textDecorationThickness ?? node.textDecorationThickness ?? undefined,
+      decorationColor: solidColor(ck, fills, this.color)
+    }
   }
 }
 
@@ -208,7 +214,7 @@ function layOut(paragraph: Paragraph, node: ParagraphNode): void {
 export function buildParagraph(
   { ck, fontProvider, interVersion }: ParagraphFonts,
   node: ParagraphNode,
-  color: Float32Array = skiaColor(ck, INK),
+  color: Float32Array = skiaColor(ck, BLACK),
   { halfLeading = false, foregroundPaint }: ParagraphBuildOptions = {}
 ): Paragraph {
   if (!fontProvider) throw new Error('A paragraph needs a font provider')
