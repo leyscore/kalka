@@ -3,7 +3,6 @@ import { nodeChangeToProps } from '#fig/node-change/index'
 import { inflateSync, unzipSync } from 'fflate'
 
 import { convertFigRecords } from '@kalka/engine'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decompressFigKiwiData, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 
 /**
@@ -106,6 +105,7 @@ export const ENGINE_FIELDS = [
   'textDirection',
   'derivedTextGlyphs',
   'textPathBox',
+  'textPathData',
   // Paints, effects, shared styles and video playback.
   'fills',
   'strokes',
@@ -177,6 +177,7 @@ export const ENGINE_FIELDS = [
 function same(left: unknown, right: unknown): boolean {
   // An outline's or a glyph's commands are the very blob both conversions read.
   if (left === right) return true
+  if (left instanceof Uint8Array) return sameBytes(left, right)
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
@@ -203,12 +204,15 @@ function canvasParts(file: Uint8Array): { schema: Uint8Array; message: Uint8Arra
 }
 
 /**
- * Fields a later part of the conversion changes on some records, left out of the comparison
- * for those until the engine has that part: a text on a path that widens its box to the left or
- * top moves its outlines with it.
+ * Whether the engine wrote the same bytes where they are not one of the file's blobs: the
+ * outlines a text on a path moved, which it writes out.
  */
-function deferredFields(record: NodeChange): ReadonlySet<string> {
-  return record.type === 'TEXT_PATH' ? new Set(['fillGeometry', 'strokeGeometry']) : new Set()
+function sameBytes(bytes: Uint8Array, engine: unknown): boolean {
+  return (
+    Array.isArray(engine) &&
+    engine.length === bytes.length &&
+    bytes.every((byte, index) => byte === engine[index])
+  )
 }
 
 /** One field where the engine and the JavaScript conversion disagree. */
@@ -234,9 +238,8 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
   for (const [index, record] of parsed.nodeChanges.entries()) {
     const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
     const actual = converted[index]
-    const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
-      if (deferred.has(field) || same(expected[field], actual[field])) continue
+      if (same(expected[field], actual[field])) continue
       mismatches.push({ record: index, field, javascript: expected[field], engine: actual[field] })
       if (mismatches.length >= limit) return mismatches
     }
