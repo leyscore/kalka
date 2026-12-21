@@ -8,9 +8,12 @@
 mod buffer;
 mod compact;
 mod schema;
+pub mod value;
 
+pub use buffer::Reader;
 pub use compact::{compact, CompactRequest, Compacted};
-pub use schema::Schema;
+pub use schema::{Kind, Schema, Type};
+pub use value::{Object, Objects, Shape, Value};
 
 /// Reads a packed request: `[u32 config length][config][u32 schema length][schema][message]`,
 /// all lengths little-endian. The config is NUL-separated names: root type, records field,
@@ -51,7 +54,7 @@ pub fn compact_packed(input: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn take_part(input: &[u8]) -> Result<(&[u8], &[u8]), String> {
+pub(crate) fn take_part(input: &[u8]) -> Result<(&[u8], &[u8]), String> {
     let length_bytes: [u8; 4] = input
         .get(..4)
         .and_then(|bytes| bytes.try_into().ok())

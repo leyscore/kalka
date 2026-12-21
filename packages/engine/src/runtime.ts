@@ -13,9 +13,15 @@ interface EngineExports {
   engine_deflate_raw(ptr: number, len: number, level: number): number
   engine_sha1(ptr: number, len: number): number
   engine_kiwi_compact(ptr: number, len: number): number
+  engine_fig_convert(ptr: number, len: number): number
 }
 
-type Operation = 'engine_inflate_raw' | 'engine_deflate_raw' | 'engine_sha1' | 'engine_kiwi_compact'
+type Operation =
+  | 'engine_inflate_raw'
+  | 'engine_deflate_raw'
+  | 'engine_sha1'
+  | 'engine_kiwi_compact'
+  | 'engine_fig_convert'
 
 let instance: EngineExports | null | undefined
 let enabled = true

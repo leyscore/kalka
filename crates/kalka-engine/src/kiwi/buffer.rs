@@ -1,4 +1,4 @@
-//! A cursor over Kiwi bytes. Values are skipped, not built: only positions matter here.
+//! A cursor over Kiwi bytes.
 
 pub struct Reader<'a> {
     pub data: &'a [u8],
@@ -63,6 +63,35 @@ impl<'a> Reader<'a> {
             self.skip(3)?;
         }
         Ok(())
+    }
+
+    /// Kiwi's float, as `ByteBuffer.readVarFloat` reads it.
+    #[inline(always)]
+    pub fn var_float(&mut self) -> ReadResult<f32> {
+        let first = self.byte()?;
+        if first == 0 {
+            return Ok(0.0);
+        }
+        let rest = self
+            .data
+            .get(self.pos..self.pos + 3)
+            .ok_or_else(truncated)?;
+        self.pos += 3;
+        let bits = u32::from_le_bytes([first, rest[0], rest[1], rest[2]]);
+        Ok(f32::from_bits(bits.rotate_left(23)))
+    }
+
+    /// A 64-bit LEB128 value, as `ByteBuffer.readVarUint64` reads it.
+    pub fn var_uint64(&mut self) -> ReadResult<u64> {
+        let mut value: u64 = 0;
+        let mut shift = 0;
+        let mut byte = self.byte()?;
+        while byte & 128 != 0 && shift < 56 {
+            value |= u64::from(byte & 127) << shift;
+            shift += 7;
+            byte = self.byte()?;
+        }
+        Ok(value | (u64::from(byte) << shift))
     }
 
     /// A 64-bit LEB128 value: at most nine bytes, the ninth taken whole.

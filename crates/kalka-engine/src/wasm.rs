@@ -90,3 +90,10 @@ pub unsafe extern "C" fn engine_sha1(ptr: *const u8, len: usize) -> u32 {
 pub unsafe extern "C" fn engine_kiwi_compact(ptr: *const u8, len: usize) -> u32 {
     finish(crate::kiwi::compact_packed(input(ptr, len)))
 }
+
+/// # Safety
+/// See `input`. The request and answer are laid out as `fig::convert_packed` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fig_convert(ptr: *const u8, len: usize) -> u32 {
+    finish(crate::fig::convert_packed(input(ptr, len)))
+}

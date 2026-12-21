@@ -1,0 +1,221 @@
+//! A small JSON writer for answers JavaScript reads with `JSON.parse`.
+//!
+//! Numbers JSON cannot hold are written as strings that start with a NUL character, which no
+//! Kiwi string can hold: `"\u0000NaN"`, `"\u0000Infinity"` and `"\u0000-Infinity"` for floats,
+//! and big integers as `"\u0000123"`. The reader revives them (`reviveEngineJSON`).
+
+use std::fmt::Write;
+
+use crate::kiwi::{Shape, Value};
+
+#[derive(Default)]
+pub struct Json {
+    out: String,
+    /// Whether the open object or array has an entry yet, innermost last.
+    started: Vec<bool>,
+    /// Whether a key was just written, so its value needs no comma.
+    after_key: bool,
+}
+
+impl Json {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn finish(self) -> String {
+        self.out
+    }
+
+    fn separate(&mut self) {
+        if self.after_key {
+            self.after_key = false;
+            return;
+        }
+        if let Some(started) = self.started.last_mut() {
+            if *started {
+                self.out.push(',');
+            }
+            *started = true;
+        }
+    }
+
+    pub fn begin_object(&mut self) -> &mut Self {
+        self.separate();
+        self.out.push('{');
+        self.started.push(false);
+        self
+    }
+
+    pub fn end_object(&mut self) -> &mut Self {
+        self.started.pop();
+        self.out.push('}');
+        self
+    }
+
+    pub fn begin_array(&mut self) -> &mut Self {
+        self.separate();
+        self.out.push('[');
+        self.started.push(false);
+        self
+    }
+
+    pub fn end_array(&mut self) -> &mut Self {
+        self.started.pop();
+        self.out.push(']');
+        self
+    }
+
+    /// Writes an object key; the value written next belongs to it.
+    pub fn key(&mut self, key: &str) -> &mut Self {
+        self.separate();
+        write_string(&mut self.out, key);
+        self.out.push(':');
+        self.after_key = true;
+        self
+    }
+
+    pub fn null(&mut self) -> &mut Self {
+        self.separate();
+        self.out.push_str("null");
+        self
+    }
+
+    pub fn bool(&mut self, value: bool) -> &mut Self {
+        self.separate();
+        self.out.push_str(if value { "true" } else { "false" });
+        self
+    }
+
+    pub fn number(&mut self, value: f64) -> &mut Self {
+        self.separate();
+        write_number(&mut self.out, value);
+        self
+    }
+
+    /// A number, or `null` for none.
+    pub fn number_or_null(&mut self, value: Option<f64>) -> &mut Self {
+        match value {
+            Some(value) => self.number(value),
+            None => self.null(),
+        }
+    }
+
+    pub fn string(&mut self, value: &str) -> &mut Self {
+        self.separate();
+        write_string(&mut self.out, value);
+        self
+    }
+
+    /// A Kiwi value as the JavaScript codec decodes it.
+    pub fn value(&mut self, value: &Value) -> &mut Self {
+        match value.shape() {
+            Shape::Bool(flag) => self.bool(flag),
+            Shape::Number(number) => self.number(number),
+            Shape::BigInt(number) => {
+                self.separate();
+                let _ = write!(self.out, "\"\\u0000{number}\"");
+                self
+            }
+            Shape::String(text) => self.string(text),
+            Shape::Enum(Some(name)) => self.string(name),
+            Shape::Enum(None) => self.null(),
+            Shape::Bytes(bytes) => {
+                self.begin_array();
+                for &byte in bytes {
+                    self.number(f64::from(byte));
+                }
+                self.end_array()
+            }
+            Shape::Array => {
+                self.begin_array();
+                for item in value.items().into_iter().flatten() {
+                    self.value(&item);
+                }
+                self.end_array()
+            }
+            Shape::Object => {
+                self.begin_object();
+                if let Some(object) = value.object() {
+                    for (name, item) in object.entries() {
+                        self.key(name).value(&item);
+                    }
+                }
+                self.end_object()
+            }
+        }
+    }
+}
+
+fn write_number(out: &mut String, value: f64) {
+    if value.is_nan() {
+        out.push_str("\"\\u0000NaN\"");
+    } else if value.is_infinite() {
+        out.push_str(if value > 0.0 {
+            "\"\\u0000Infinity\""
+        } else {
+            "\"\\u0000-Infinity\""
+        });
+    } else if value == 0.0 && value.is_sign_negative() {
+        // JSON.parse("-0") gives -0, which JavaScript's own decoder can give too.
+        out.push_str("-0");
+    } else if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        // Most saved numbers are whole: written as integers, they skip float formatting.
+        let _ = write!(out, "{}", value as i64);
+    } else {
+        // Rust writes the shortest digits that read back as the same double.
+        let _ = write!(out, "{value}");
+    }
+}
+
+fn write_string(out: &mut String, value: &str) {
+    out.push('"');
+    // Names and most saved strings need no escape: copied whole.
+    if !value
+        .bytes()
+        .any(|byte| byte < 0x20 || byte == b'"' || byte == b'\\')
+    {
+        out.push_str(value);
+        out.push('"');
+        return;
+    }
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", ch as u32);
+            }
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_nested_values() {
+        let mut json = Json::new();
+        json.begin_object()
+            .key("a")
+            .number(1.5)
+            .key("b")
+            .begin_array()
+            .bool(true)
+            .null()
+            .string("x\"y")
+            .end_array()
+            .key("c")
+            .number(f64::NAN)
+            .end_object();
+        assert_eq!(
+            json.finish(),
+            r#"{"a":1.5,"b":[true,null,"x\"y"],"c":"\u0000NaN"}"#
+        );
+    }
+}
