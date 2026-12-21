@@ -97,3 +97,259 @@ pub unsafe extern "C" fn engine_kiwi_compact(ptr: *const u8, len: usize) -> u32 
 pub unsafe extern "C" fn engine_fig_convert(ptr: *const u8, len: usize) -> u32 {
     finish(crate::fig::convert_packed(input(ptr, len)))
 }
+
+// The graph store: one key table, and the stores of the documents open in this context, by
+// handle. Strings and values come in through the scratch buffer, so the many small calls a
+// graph makes allocate nothing.
+
+use crate::graph::{Keys, Store, NONE};
+
+thread_local! {
+    static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static KEYS: RefCell<Keys> = RefCell::new(Keys::default());
+    static STORES: RefCell<Vec<Option<Store>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A buffer of at least `len` bytes for the next call's input, valid until the next call here.
+#[no_mangle]
+pub extern "C" fn engine_scratch(len: usize) -> *mut u8 {
+    SCRATCH.with(|scratch| {
+        let mut scratch = scratch.borrow_mut();
+        if scratch.len() < len {
+            scratch.resize(len, 0);
+        }
+        scratch.as_mut_ptr()
+    })
+}
+
+fn scratch<T>(len: usize, read: impl FnOnce(&[u8]) -> T) -> T {
+    SCRATCH.with(|scratch| read(&scratch.borrow()[..len]))
+}
+
+fn scratch_text<T>(len: usize, read: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
+    scratch(len, |bytes| {
+        let text = std::str::from_utf8(bytes).map_err(|_| "The text is not UTF-8".to_string())?;
+        read(text)
+    })
+}
+
+fn with_store<T>(
+    handle: u32,
+    run: impl FnOnce(&mut Store) -> Result<T, String>,
+) -> Result<T, String> {
+    STORES.with(|stores| {
+        let mut stores = stores.borrow_mut();
+        let store = stores
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| format!("No graph store {handle}"))?;
+        run(store)
+    })
+}
+
+fn status(result: Result<(), String>) -> u32 {
+    finish(result.map(|()| Vec::new()))
+}
+
+/// The number of the key named by the scratch buffer's `len` bytes, added if new; `NONE` when
+/// they are not UTF-8.
+#[no_mangle]
+pub extern "C" fn engine_graph_key(len: usize) -> u32 {
+    scratch_text(len, |name| Ok(KEYS.with(|keys| keys.borrow_mut().id(name)))).unwrap_or(NONE)
+}
+
+/// How many keys the table holds: the ones JavaScript has not learned yet come after its own.
+#[no_mangle]
+pub extern "C" fn engine_graph_key_count() -> u32 {
+    KEYS.with(|keys| keys.borrow().len() as u32)
+}
+
+/// A key's name, in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_key_name(key: u32) -> u32 {
+    finish(KEYS.with(|keys| {
+        keys.borrow()
+            .name(key)
+            .map(|name| name.as_bytes().to_vec())
+            .ok_or_else(|| format!("No key {key}"))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_new() -> u32 {
+    let store = KEYS.with(|keys| Store::new(&mut keys.borrow_mut()));
+    STORES.with(|stores| {
+        let mut stores = stores.borrow_mut();
+        match stores.iter().position(Option::is_none) {
+            Some(handle) => {
+                stores[handle] = Some(store);
+                handle as u32
+            }
+            None => {
+                stores.push(Some(store));
+                (stores.len() - 1) as u32
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_drop(handle: u32) {
+    STORES.with(|stores| {
+        if let Some(store) = stores.borrow_mut().get_mut(handle as usize) {
+            *store = None;
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_set_default(handle: u32, key: u32, len: usize) -> u32 {
+    status(scratch(len, |bytes| {
+        with_store(handle, |store| store.set_default(key, bytes))
+    }))
+}
+
+/// A new layer's slot, its id in the scratch buffer; `NONE` with the reason in the result when
+/// the id is taken.
+#[no_mangle]
+pub extern "C" fn engine_graph_create(handle: u32, len: usize) -> u32 {
+    match scratch_text(len, |id| with_store(handle, |store| store.create(id))) {
+        Ok(slot) => slot,
+        Err(message) => {
+            finish(Err(message));
+            NONE
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_slot(handle: u32, len: usize) -> u32 {
+    scratch_text(len, |id| {
+        with_store(handle, |store| Ok(store.slot(id).unwrap_or(NONE)))
+    })
+    .unwrap_or(NONE)
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_id(handle: u32, slot: u32) -> u32 {
+    finish(with_store(handle, |store| {
+        store
+            .id(slot)
+            .map(|id| id.as_bytes().to_vec())
+            .ok_or_else(|| format!("No layer in slot {slot}"))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_delete(handle: u32, slot: u32) -> u32 {
+    status(with_store(handle, |store| store.delete(slot)))
+}
+
+/// A number column's value; NaN for a slot or column the store does not have, which callers
+/// avoid by asking only for layers they hold.
+#[no_mangle]
+pub extern "C" fn engine_graph_number(handle: u32, slot: u32, column: u32) -> f64 {
+    with_store(handle, |store| store.number(slot, column as usize)).unwrap_or(f64::NAN)
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_set_number(handle: u32, slot: u32, column: u32, number: f64) -> u32 {
+    status(with_store(handle, |store| {
+        store.set_number(slot, column as usize, number)
+    }))
+}
+
+/// A field's value in the result: 0 when the layer or its default has one, 2 when neither does,
+/// 1 with the reason when the slot is free.
+#[no_mangle]
+pub extern "C" fn engine_graph_get(handle: u32, slot: u32, key: u32) -> u32 {
+    let mut out = Vec::new();
+    match with_store(handle, |store| store.get(slot, key, &mut out)) {
+        Ok(true) => finish(Ok(out)),
+        Ok(false) => {
+            finish(Ok(Vec::new()));
+            2
+        }
+        Err(message) => finish(Err(message)),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_set(handle: u32, slot: u32, key: u32, len: usize) -> u32 {
+    status(scratch(len, |bytes| {
+        with_store(handle, |store| store.set(slot, key, bytes))
+    }))
+}
+
+/// Sets the fields the scratch buffer's `len` bytes hold as `[varint key][value]…`.
+#[no_mangle]
+pub extern "C" fn engine_graph_set_many(handle: u32, slot: u32, len: usize) -> u32 {
+    status(scratch(len, |bytes| {
+        with_store(handle, |store| store.set_many(slot, bytes))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_clear(handle: u32, slot: u32, key: u32) -> u32 {
+    status(with_store(handle, |store| store.clear(slot, key)))
+}
+
+/// Every field the layer sets itself, as `[varint key][value]…`, in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_own_fields(handle: u32, slot: u32) -> u32 {
+    finish(with_store(handle, |store| {
+        store.own_fields(slot).map(<[u8]>::to_vec)
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_parent(handle: u32, slot: u32) -> u32 {
+    with_store(handle, |store| store.parent(slot)).unwrap_or(NONE)
+}
+
+fn slot_list(slots: impl Iterator<Item = u32>) -> Vec<u8> {
+    slots.flat_map(u32::to_le_bytes).collect()
+}
+
+/// The layer's children's slots, in order, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_children(handle: u32, slot: u32) -> u32 {
+    finish(with_store(handle, |store| {
+        store
+            .children(slot)
+            .map(|children| slot_list(children.iter().copied()))
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_insert_child(
+    handle: u32,
+    parent: u32,
+    slot: u32,
+    position: u32,
+) -> u32 {
+    status(with_store(handle, |store| {
+        store.insert_child(parent, slot, position as usize)
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_detach(handle: u32, slot: u32) -> u32 {
+    status(with_store(handle, |store| store.detach(slot)))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_len(handle: u32) -> u32 {
+    with_store(handle, |store| Ok(store.len() as u32)).unwrap_or(0)
+}
+
+/// Every live slot, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots(handle: u32) -> u32 {
+    finish(with_store(handle, |store| Ok(slot_list(store.slots()))))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_graph_byte_size(handle: u32) -> u32 {
+    with_store(handle, |store| Ok(store.byte_size() as u32)).unwrap_or(0)
+}

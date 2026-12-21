@@ -1,0 +1,231 @@
+/**
+ * Layer values in the compact binary form the engine's graph store keeps
+ * (`crates/kalka-engine/src/graph/value.rs` describes it): a tag byte, then the value's body.
+ * Object keys are numbers from the store's key table, which `keys` resolves.
+ */
+
+const NULL = 0
+const FALSE = 1
+const TRUE = 2
+const NUMBER = 3
+const INT = 4
+const STRING = 5
+const ARRAY = 6
+const OBJECT = 7
+const BYTES = 8
+const BIGINT = 9
+const UNDEFINED = 10
+
+/** A value the store can keep: what a layer's fields hold. */
+export type GraphValue =
+  | null
+  | undefined
+  | boolean
+  | number
+  | string
+  | bigint
+  | Uint8Array
+  | readonly GraphValue[]
+  | { readonly [key: string]: GraphValue }
+
+/** Turns object keys into the store's numbers and back. */
+export interface GraphKeys {
+  id(name: string): number
+  name(id: number): string
+}
+
+const textEncoder = new TextEncoder()
+const textDecoder = new TextDecoder()
+const numberView = new DataView(new ArrayBuffer(8))
+
+function varintWidth(value: number): number {
+  let width = 1
+  for (let rest = value; rest >= 0x80; rest = Math.floor(rest / 0x80)) width++
+  return width
+}
+
+/** Writes values into one buffer that grows as needed. */
+export class ValueWriter {
+  private bytes = new Uint8Array(256)
+  length = 0
+
+  constructor(private readonly keys: GraphKeys) {}
+
+  /** The bytes written since the last `reset`, a view valid until the next write. */
+  view(): Uint8Array {
+    return this.bytes.subarray(0, this.length)
+  }
+
+  reset(): void {
+    this.length = 0
+  }
+
+  private reserve(count: number): void {
+    if (this.length + count <= this.bytes.length) return
+    const grown = new Uint8Array(Math.max(this.bytes.length * 2, this.length + count))
+    grown.set(this.bytes.subarray(0, this.length))
+    this.bytes = grown
+  }
+
+  private byte(value: number): void {
+    this.reserve(1)
+    this.bytes[this.length++] = value
+  }
+
+  private varint(value: number): void {
+    let rest = value
+    while (rest >= 0x80) {
+      this.byte((rest % 0x80) | 0x80)
+      rest = Math.floor(rest / 0x80)
+    }
+    this.byte(rest)
+  }
+
+  private raw(bytes: Uint8Array): void {
+    this.varint(bytes.length)
+    this.reserve(bytes.length)
+    this.bytes.set(bytes, this.length)
+    this.length += bytes.length
+  }
+
+  private text(text: string): void {
+    // Up to three bytes per UTF-16 unit, encoded in place after room for the longest length,
+    // then moved back to sit right after the length's own bytes.
+    const most = text.length * 3
+    const room = varintWidth(most)
+    this.reserve(most + room)
+    const start = this.length
+    const { written } = textEncoder.encodeInto(text, this.bytes.subarray(start + room))
+    this.varint(written)
+    if (this.length !== start + room)
+      this.bytes.copyWithin(this.length, start + room, start + room + written)
+    this.length += written
+  }
+
+  /** A key number, as a field list writes it before each value. */
+  writeKey(key: number): void {
+    this.varint(key)
+  }
+
+  write(value: GraphValue): void {
+    if (value === null) this.byte(NULL)
+    else if (value === undefined) this.byte(UNDEFINED)
+    else if (value === true) this.byte(TRUE)
+    else if (value === false) this.byte(FALSE)
+    else if (typeof value === 'number') this.number(value)
+    else if (typeof value === 'string') {
+      this.byte(STRING)
+      this.text(value)
+    } else if (typeof value === 'bigint') {
+      this.byte(BIGINT)
+      this.raw(textEncoder.encode(value.toString()))
+    } else if (value instanceof Uint8Array) {
+      this.byte(BYTES)
+      this.raw(value)
+    } else if (Array.isArray(value)) {
+      this.byte(ARRAY)
+      this.varint(value.length)
+      for (const item of value as readonly GraphValue[]) this.write(item)
+    } else {
+      const entries = Object.entries(value)
+      this.byte(OBJECT)
+      this.varint(entries.length)
+      for (const [key, item] of entries) {
+        this.varint(this.keys.id(key))
+        this.write(item)
+      }
+    }
+  }
+
+  private number(value: number): void {
+    if (
+      Number.isInteger(value) &&
+      value >= -0x8000_0000 &&
+      value <= 0x7fff_ffff &&
+      !Object.is(value, -0)
+    ) {
+      this.byte(INT)
+      this.varint(value >= 0 ? value * 2 : -value * 2 - 1)
+      return
+    }
+    this.byte(NUMBER)
+    numberView.setFloat64(0, value, true)
+    this.reserve(8)
+    for (let index = 0; index < 8; index++) this.bytes[this.length++] = numberView.getUint8(index)
+  }
+}
+
+/** Reads one value from `bytes` at `start`; throws on bytes that are not a value. */
+export class ValueReader {
+  at = 0
+
+  constructor(
+    private readonly bytes: Uint8Array,
+    private readonly keys: GraphKeys
+  ) {}
+
+  varint(): number {
+    let value = 0
+    let scale = 1
+    for (;;) {
+      if (this.at >= this.bytes.length) throw new Error('A graph value ends early')
+      const byte = this.bytes[this.at++]
+      value += (byte & 0x7f) * scale
+      if (byte < 0x80) return value
+      scale *= 0x80
+    }
+  }
+
+  private slice(): Uint8Array {
+    const length = this.varint()
+    const end = this.at + length
+    if (end > this.bytes.length) throw new Error('A graph value ends early')
+    const part = this.bytes.subarray(this.at, end)
+    this.at = end
+    return part
+  }
+
+  read(): GraphValue {
+    const tag = this.bytes[this.at++]
+    switch (tag) {
+      case NULL:
+        return null
+      case UNDEFINED:
+        return undefined
+      case FALSE:
+        return false
+      case TRUE:
+        return true
+      case INT: {
+        const zigzag = this.varint()
+        return zigzag % 2 === 0 ? zigzag / 2 : -(zigzag + 1) / 2
+      }
+      case NUMBER: {
+        const view = new DataView(this.bytes.buffer, this.bytes.byteOffset + this.at, 8)
+        this.at += 8
+        return view.getFloat64(0, true)
+      }
+      case STRING:
+        return textDecoder.decode(this.slice())
+      case BIGINT:
+        return BigInt(textDecoder.decode(this.slice()))
+      case BYTES:
+        return this.slice().slice()
+      case ARRAY: {
+        const count = this.varint()
+        const items: GraphValue[] = []
+        for (let index = 0; index < count; index++) items.push(this.read())
+        return items
+      }
+      case OBJECT: {
+        const count = this.varint()
+        const object: Record<string, GraphValue> = {}
+        for (let index = 0; index < count; index++)
+          object[this.keys.name(this.varint())] = this.read()
+        return object
+      }
+      default:
+        throw new Error(`Unknown graph value tag ${String(tag)}`)
+    }
+  }
+}

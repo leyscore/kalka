@@ -2,7 +2,7 @@ import { toUint8Array } from 'js-base64'
 
 import { ENGINE_WASM_BASE64 } from './wasm.generated'
 
-interface EngineExports {
+export interface EngineExports {
   memory: WebAssembly.Memory
   engine_alloc(len: number): number
   engine_free(ptr: number, len: number): void
@@ -14,6 +14,31 @@ interface EngineExports {
   engine_sha1(ptr: number, len: number): number
   engine_kiwi_compact(ptr: number, len: number): number
   engine_fig_convert(ptr: number, len: number): number
+  engine_scratch(len: number): number
+  engine_graph_key(len: number): number
+  engine_graph_key_count(): number
+  engine_graph_key_name(key: number): number
+  engine_graph_new(): number
+  engine_graph_drop(handle: number): void
+  engine_graph_set_default(handle: number, key: number, len: number): number
+  engine_graph_create(handle: number, len: number): number
+  engine_graph_slot(handle: number, len: number): number
+  engine_graph_id(handle: number, slot: number): number
+  engine_graph_delete(handle: number, slot: number): number
+  engine_graph_number(handle: number, slot: number, column: number): number
+  engine_graph_set_number(handle: number, slot: number, column: number, value: number): number
+  engine_graph_get(handle: number, slot: number, key: number): number
+  engine_graph_set(handle: number, slot: number, key: number, len: number): number
+  engine_graph_set_many(handle: number, slot: number, len: number): number
+  engine_graph_clear(handle: number, slot: number, key: number): number
+  engine_graph_own_fields(handle: number, slot: number): number
+  engine_graph_parent(handle: number, slot: number): number
+  engine_graph_children(handle: number, slot: number): number
+  engine_graph_insert_child(handle: number, parent: number, slot: number, position: number): number
+  engine_graph_detach(handle: number, slot: number): number
+  engine_graph_len(handle: number): number
+  engine_graph_slots(handle: number): number
+  engine_graph_byte_size(handle: number): number
 }
 
 type Operation =
@@ -50,6 +75,11 @@ function load(): EngineExports | null {
 /** Turns the engine off, or back on, for this context, as a comparison or a way out. */
 export function setEngineEnabled(value: boolean): void {
   enabled = value
+}
+
+/** The engine's exports for code that calls them directly, such as the graph store; null when off. */
+export function engineExports(): EngineExports | null {
+  return enabled ? load() : null
 }
 
 /** Whether calls go to the Rust engine here, rather than returning undefined. */

@@ -161,3 +161,6 @@ export function convertFigRecords(
 function isFieldRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+export { GRAPH_NUMBER_FIELDS, GraphStore, type GraphNumberField } from './graph/store'
+export type { GraphValue } from './graph/value'
