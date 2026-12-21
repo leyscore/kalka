@@ -18,7 +18,7 @@ function setup(importedInstance = false) {
     boundVariables: { paddingLeft: alias.id },
     variableBindingScales: { paddingLeft: 0.25 }
   })
-  if (importedInstance) frame.source.format = 'fig'
+  if (importedInstance) graph.setNodeFieldsRaw(frame.id, { source: { ...frame.source, format: 'fig' } })
   const child = graph.createNode('RECTANGLE', frame.id, { width: 5, height: 5 })
   return { graph, collection, variable, alias, frame, child, editor: createEditor({ graph }) }
 }
@@ -84,12 +84,16 @@ test('portable graph transfer retains conversions and accepts older snapshots', 
 
 test('clones isolate conversion metadata and unbinding undo restores it', () => {
   const { graph, editor, frame, alias, collection, variable } = setup()
-  frame.variableAssignmentScales = { paddingLeft: 0.5 }
+  graph.setNodeFieldsRaw(frame.id, { variableAssignmentScales: { paddingLeft: 0.5 } })
   const clone = graph.cloneTree(frame.id, graph.getPages()[0].id)
   if (!clone) throw new Error('Missing clone')
-  clone.variableAssignmentScales.paddingLeft = 0.75
+  expect(clone.variableAssignmentScales).not.toBe(frame.variableAssignmentScales)
+  expect(clone.variableBindingScales).not.toBe(frame.variableBindingScales)
+  graph.setNodeFieldsRaw(clone.id, {
+    variableAssignmentScales: { ...clone.variableAssignmentScales, paddingLeft: 0.75 },
+    variableBindingScales: { ...clone.variableBindingScales, paddingLeft: 0.5 }
+  })
   expect(frame.variableAssignmentScales.paddingLeft).toBe(0.5)
-  clone.variableBindingScales.paddingLeft = 0.5
   expect(frame.variableBindingScales.paddingLeft).toBe(0.25)
   editor.unbindVariable(frame.id, 'paddingLeft')
   expect(frame.variableBindingScales).toEqual({})

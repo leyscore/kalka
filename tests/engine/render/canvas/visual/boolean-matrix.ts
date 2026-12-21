@@ -53,37 +53,49 @@ function makePair(name: CaseName, x: number, y: number) {
     first.cornerRadius = 18
     second.cornerRadius = 18
   } else if (name === 'ellipse' || name === 'arc') {
-    firstNode.type = 'ELLIPSE'
-    secondNode.type = 'ELLIPSE'
+    api.graph.setNodeFieldsRaw(firstNode.id, { type: 'ELLIPSE' })
+    api.graph.setNodeFieldsRaw(secondNode.id, { type: 'ELLIPSE' })
     if (name === 'arc') {
-      firstNode.arcData = { startingAngle: 0, endingAngle: Math.PI * 1.5, innerRadius: 0.35 }
-      secondNode.arcData = {
-        startingAngle: Math.PI * 0.25,
-        endingAngle: Math.PI * 1.75,
-        innerRadius: 0.2
-      }
+      api.graph.setNodeFieldsRaw(firstNode.id, {
+        arcData: { startingAngle: 0, endingAngle: Math.PI * 1.5, innerRadius: 0.35 }
+      })
+      api.graph.setNodeFieldsRaw(secondNode.id, {
+        arcData: {
+          startingAngle: Math.PI * 0.25,
+          endingAngle: Math.PI * 1.75,
+          innerRadius: 0.2
+        }
+      })
     }
   } else if (name === 'line') {
-    firstNode.type = 'LINE'
-    secondNode.type = 'LINE'
-    firstNode.height = 54
-    secondNode.height = 54
-    firstNode.strokes = [
-      { type: 'SOLID', color: color(1), opacity: 1, visible: true, weight: 14, align: 'CENTER' }
-    ]
-    secondNode.strokes = [
-      { type: 'SOLID', color: color(2), opacity: 1, visible: true, weight: 14, align: 'CENTER' }
-    ]
+    api.graph.setNodeFieldsRaw(firstNode.id, { type: 'LINE' })
+    api.graph.setNodeFieldsRaw(secondNode.id, { type: 'LINE' })
+    api.graph.setNodeFieldsRaw(firstNode.id, { height: 54 })
+    api.graph.setNodeFieldsRaw(secondNode.id, { height: 54 })
+    api.graph.setNodeFieldsRaw(firstNode.id, {
+      strokes: [
+        { type: 'SOLID', color: color(1), opacity: 1, visible: true, weight: 14, align: 'CENTER' }
+      ]
+    })
+    api.graph.setNodeFieldsRaw(secondNode.id, {
+      strokes: [
+        { type: 'SOLID', color: color(2), opacity: 1, visible: true, weight: 14, align: 'CENTER' }
+      ]
+    })
   } else if (name === 'polygon' || name === 'star') {
-    firstNode.type = name === 'polygon' ? 'POLYGON' : 'STAR'
-    secondNode.type = name === 'polygon' ? 'POLYGON' : 'STAR'
-    firstNode.pointCount = name === 'polygon' ? 6 : 5
-    secondNode.pointCount = name === 'polygon' ? 6 : 5
+    api.graph.setNodeFieldsRaw(firstNode.id, { type: name === 'polygon' ? 'POLYGON' : 'STAR' })
+    api.graph.setNodeFieldsRaw(secondNode.id, { type: name === 'polygon' ? 'POLYGON' : 'STAR' })
+    api.graph.setNodeFieldsRaw(firstNode.id, { pointCount: name === 'polygon' ? 6 : 5 })
+    api.graph.setNodeFieldsRaw(secondNode.id, { pointCount: name === 'polygon' ? 6 : 5 })
   } else if (name === 'vector') {
-    firstNode.type = 'VECTOR'
-    secondNode.type = 'VECTOR'
-    firstNode.vectorNetwork = parseSVGPath('M 0 72 L 41 0 L 82 72 Z')
-    secondNode.vectorNetwork = parseSVGPath('M 0 0 L 82 0 L 41 72 Z')
+    api.graph.setNodeFieldsRaw(firstNode.id, { type: 'VECTOR' })
+    api.graph.setNodeFieldsRaw(secondNode.id, { type: 'VECTOR' })
+    api.graph.setNodeFieldsRaw(firstNode.id, {
+      vectorNetwork: parseSVGPath('M 0 72 L 41 0 L 82 72 Z')
+    })
+    api.graph.setNodeFieldsRaw(secondNode.id, {
+      vectorNetwork: parseSVGPath('M 0 0 L 82 0 L 41 72 Z')
+    })
   }
 
   setSolidFill(firstNode, 0)

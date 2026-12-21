@@ -1,3 +1,4 @@
+import { omit } from 'es-toolkit/object'
 import { toRaw } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
@@ -47,14 +48,14 @@ function resizedFields(node: SceneNode): Partial<SceneNode> {
 function forgetImportedGeometry(nodeId: string, editor: Editor) {
   const node = editor.graph.getNode(nodeId)
   if (!node) return
-  const { fig } = node.source
-  fig.rawSize = null
-  fig.rawTransform = null
-  delete fig.rawNodeFields.fillGeometry
-  delete fig.rawNodeFields.strokeGeometry
-  delete fig.rawNodeFields.strokeWeight
+  const stale = ['fillGeometry', 'strokeGeometry', 'strokeWeight']
   // On a vector it is the old shape. On text it is the path the letters follow, which stays.
-  if (node.type !== 'TEXT') delete fig.rawNodeFields.vectorData
+  if (node.type !== 'TEXT') stale.push('vectorData')
+  const { fig } = node.source
+  const rawNodeFields = omit(fig.rawNodeFields, stale)
+  editor.graph.setNodeFieldsRaw(nodeId, {
+    source: { ...node.source, fig: { ...fig, rawSize: null, rawTransform: null, rawNodeFields } }
+  })
 }
 
 /**
