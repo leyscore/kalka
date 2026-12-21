@@ -1,3 +1,5 @@
+import { toUint8Array } from 'js-base64'
+
 import { run } from './runtime'
 
 export { engineAvailable, setEngineEnabled } from './runtime'
@@ -75,52 +77,80 @@ export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted |
   }
 }
 
-/** The prefix the engine puts on a number JSON cannot hold, which no Kiwi string can start with. */
+/** The prefix the engine puts on a value JSON cannot hold, which no Kiwi string can start with. */
 const SPECIAL = '\0'
+
+const BYTES = 'b64:'
 
 /** The prefix the engine puts on a message blob it names by index. */
 const BLOB = 'blob:'
 
 /**
- * A reviver for `JSON.parse` of an engine answer: turns the numbers the engine writes as strings
- * back into numbers, NaN and the infinities as numbers and big integers as `bigint`s, and a blob
- * it names by index into that blob of `blobs`, the same bytes rather than a copy.
+ * Turns the values the engine writes as strings back into what they stand for: NaN and the
+ * infinities as numbers, big integers as `bigint`s, bytes as a `Uint8Array`. A reviver for
+ * `JSON.parse` of an engine answer that names no blob; see {@link engineJSONReviver}.
+ */
+export function reviveEngineJSON(_key: string, value: unknown): unknown {
+  if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
+  const text = value.slice(1)
+  if (text === 'NaN') return Number.NaN
+  if (text === 'Infinity') return Number.POSITIVE_INFINITY
+  if (text === '-Infinity') return Number.NEGATIVE_INFINITY
+  if (text.startsWith(BYTES)) return toUint8Array(text.slice(BYTES.length))
+  return BigInt(text)
+}
+
+/**
+ * A reviver for `JSON.parse` of an engine answer that may name a `.fig` message's blobs by
+ * index: each becomes that blob of `blobs`, the same bytes rather than a copy, as the JavaScript
+ * conversion shares one `Uint8Array` per blob. Other values revive as {@link reviveEngineJSON}.
  */
 export function engineJSONReviver(
   blobs: readonly Uint8Array[] = []
 ): (key: string, value: unknown) => unknown {
-  return (_key, value) => {
-    if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
-    const text = value.slice(1)
-    if (text === 'NaN') return Number.NaN
-    if (text === 'Infinity') return Number.POSITIVE_INFINITY
-    if (text === '-Infinity') return Number.NEGATIVE_INFINITY
-    if (text.startsWith(BLOB)) {
-      const blob = blobs.at(Number(text.slice(BLOB.length)))
-      if (!blob)
-        throw new Error(`The engine named blob ${text.slice(BLOB.length)}, which is missing`)
-      return blob
-    }
-    return BigInt(text)
+  return (key, value) => {
+    if (typeof value !== 'string' || !value.startsWith(SPECIAL + BLOB))
+      return reviveEngineJSON(key, value)
+    const index = value.slice(SPECIAL.length + BLOB.length)
+    const blob = blobs.at(Number(index))
+    if (!blob) throw new Error(`The engine named blob ${index}, which is missing`)
+    return blob
   }
 }
 
+/** Which records of a message to convert: `count` of them from index `first`. */
+export interface FigRecordRange {
+  first: number
+  count: number
+}
+
 /**
- * The layer fields of every record of a decompressed `.fig` message, in record order, as the
+ * The layer fields of the records of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
  * constraints, size limits, mask, auto and grid layout, layout grids, guides, vector network,
- * outlines, stroke shape, text, font, saved glyphs, components, variable bindings and modes, and
- * prototype. An outline's or a glyph's commands are the message's own blob from `blobs`, the
- * message's `blobs` as `parseFigBuffer` decodes them. Undefined without the engine; throws when
- * the message does not match its schema, or with the JavaScript conversion's message where it
- * throws, such as on a variable binding it cannot read.
+ * outlines, stroke shape, text, font, saved glyphs, components, variable bindings and modes,
+ * prototype, plugin data, export settings, dev resources and source metadata. An outline's or a
+ * glyph's commands are the message's own blob from `blobs`, the message's `blobs` as
+ * `parseFigBuffer` decodes them. Every record without `range`; a large file's records are better
+ * asked for in parts, as one answer for all of them can pass the longest string JavaScript holds.
+ * Undefined without the engine; throws when the message does not match its schema, or with the
+ * JavaScript conversion's message where it throws, such as on a variable binding it cannot read.
  */
 export function convertFigRecords(
   schema: Uint8Array,
   message: Uint8Array,
-  blobs: readonly Uint8Array[] = []
+  blobs: readonly Uint8Array[] = [],
+  range: FigRecordRange = { first: 0, count: 0xffff_ffff }
 ): Array<Record<string, unknown>> | undefined {
-  const answer = run('engine_fig_convert', [...lengthPrefixed(schema), message])
+  const bounds = new Uint8Array(8)
+  const view = new DataView(bounds.buffer)
+  view.setUint32(0, range.first, true)
+  view.setUint32(4, Math.min(range.count, 0xffff_ffff), true)
+  const answer = run('engine_fig_convert', [
+    ...lengthPrefixed(schema),
+    ...lengthPrefixed(bounds),
+    message
+  ])
   if (!answer) return undefined
   const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), engineJSONReviver(blobs))
   if (!Array.isArray(parsed) || !parsed.every(isFieldRecord))

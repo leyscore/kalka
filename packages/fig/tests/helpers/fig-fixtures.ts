@@ -31,10 +31,7 @@ export function readFixtureArrayBuffer(name: string): ArrayBuffer {
   return copy.buffer
 }
 
-/**
- * A `.fig` archive of `records`, as a file read from disk gives it, with `blobs` for records
- * that name outlines or networks by index.
- */
+/** A `.fig` archive of `records` and the `blobs` they name, as a file read from disk gives it. */
 export async function figArchiveOf(
   records: NodeChange[],
   blobs: Uint8Array[] = []

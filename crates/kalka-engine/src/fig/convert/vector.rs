@@ -403,12 +403,8 @@ fn write_paths(
         if shift == [0.0, 0.0] {
             json.blob(path.blob);
         } else {
-            // Moved outlines are new bytes, written out as a list of them.
-            json.begin_array();
-            for byte in moved_commands(path.bytes, shift) {
-                json.number(f64::from(byte));
-            }
-            json.end_array();
+            // Moved outlines are new bytes, written out whole.
+            json.bytes(&moved_commands(path.bytes, shift));
         }
         if let Some(paints) = styles.and_then(|styles| styles.outline_paints(path.style_id)) {
             json.key("fills");

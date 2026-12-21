@@ -7,14 +7,18 @@
 mod basics;
 mod component;
 mod derived_text;
+mod export;
 mod font;
 mod grid;
 mod guides;
+mod handoff;
+mod json_value;
 mod layout;
 pub mod paint;
 pub mod plugin_data;
 mod prototype;
 pub mod record;
+mod source;
 mod stroke;
 mod styles;
 mod text;
@@ -25,6 +29,12 @@ mod vector;
 use crate::json::Json;
 use crate::kiwi::Object;
 use record::Record;
+
+/// The blob a field's number names, as `blobs[number]` finds it in JavaScript.
+fn blob_index(blobs: &[&[u8]], number: f64) -> Option<usize> {
+    (number >= 0.0 && number.fract() == 0.0 && number < blobs.len() as f64)
+        .then_some(number as usize)
+}
 
 /// Writes the layer fields of one record as a JSON object. `blobs` are the message's blobs,
 /// which vector networks, outlines and glyphs name by index. Fails where the JavaScript
@@ -63,6 +73,10 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) -> Result<
     component::write(json, &record, node_type);
     variables::write(json, &record)?;
     prototype::write(json, &record);
+    plugin_data::write(json, &record);
+    export::write(json, &record);
+    handoff::write(json, &record);
+    source::write(json, &record, blobs);
     json.end_object();
     Ok(())
 }

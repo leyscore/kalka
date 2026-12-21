@@ -3,7 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { sha1 as nobleSha1 } from '@noble/hashes/legacy.js'
 import { deflateSync, inflateSync } from 'fflate'
 
-import { deflateRaw, engineAvailable, inflateRaw, setEngineEnabled, sha1 } from '../src'
+import {
+  deflateRaw,
+  engineAvailable,
+  engineJSONReviver,
+  inflateRaw,
+  setEngineEnabled,
+  sha1
+} from '../src'
 
 function randomBytes(length: number, seed: number): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(length)
@@ -54,5 +61,16 @@ describe('@kalka/engine', () => {
     } finally {
       setEngineEnabled(true)
     }
+  })
+
+  test('revives bytes, and a blob named by index as the very bytes given for it', () => {
+    const blob = new Uint8Array([1, 2])
+    const text = '{"a":"\\u0000blob:1","b":["\\u0000blob:1"],"c":"\\u0000b64:/w==","d":"\\u00007"}'
+    const parsed: unknown = JSON.parse(text, engineJSONReviver([new Uint8Array(), blob]))
+    expect(parsed).toEqual({ a: blob, b: [blob], c: new Uint8Array([255]), d: 7n })
+    const { a, b } = parsed as { a: Uint8Array; b: Uint8Array[] }
+    expect(a).toBe(blob)
+    expect(b[0]).toBe(blob)
+    expect(() => JSON.parse('"\\u0000blob:2"', engineJSONReviver([blob]))).toThrow()
   })
 })

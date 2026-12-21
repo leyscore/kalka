@@ -93,6 +93,67 @@ const RECORDS: NodeChange[] = [
     layoutGrids: [{ type: 'STRETCH', axis: 'X', numSections: 3, gutterSize: 20 }]
   },
   {
+    guid: guid(10),
+    type: 'FRAME',
+    parentIndex: { guid: guid(2), position: 'a' },
+    pluginData: [
+      kalka('htmlTag', 'section'),
+      kalka('htmlClasses', '["card  md:px-4", "card", "bad\\"one", "w-1/2"]'),
+      kalka('keptHTML', '[{"html":"<script></script>","after":null,"inHead":true,"x":1}]'),
+      kalka('style', '{"width":"50%","width":"60%","__proto__":"x"}'),
+      kalka(
+        'shader',
+        '{"preset":"warp","colors":[{"r":1,"g":0,"b":0,"a":1}],"speed":0.5,"params":{"a":0.2}}'
+      ),
+      kalka('librarySource', '{"identity":{"libraryId":"l","assetKey":"k","revisionId":"r"}}'),
+      kalka('exportSettings', '[{"scale":5000,"format":"webp"}]'),
+      { pluginID: 'open-pencil', key: 'note', value: 'old id' },
+      { pluginID: 'open-pencil', key: 'note', value: 'old id' },
+      { pluginID: 'other', key: 'note' }
+    ],
+    pluginRelaunchData: [
+      { pluginID: 'other', command: 'open', message: 'Open', isDeleted: false },
+      { pluginID: 'other', command: 'open', message: 'Open', isDeleted: false }
+    ],
+    developerRelatedLinks: [
+      { linkName: 'Storybook', linkUrl: 'https://example.com/story' },
+      { linkUrl: 'HTTPS:example.com' },
+      { linkName: 'Mail', linkUrl: 'mailto:a@b.c' },
+      { linkName: 'Broken', linkUrl: 'https://exa mple.com' }
+    ],
+    exportSettings: [{ imageType: 'PNG', constraint: { type: 'CONTENT_SCALE', value: 2 } }]
+  },
+  {
+    guid: guid(11),
+    type: 'INSTANCE',
+    size: { x: 10, y: 20 },
+    pluginData: [
+      kalka('shader', '{"preset":"warp","colors":[],"speed":"fast","params":{}}'),
+      kalka('style', '["only"]'),
+      kalka('htmlTag', 'marquee'),
+      kalka('exportSettings', '[{"scale":1,"format":"gif"}]')
+    ],
+    exportSettings: [
+      { imageType: 'SVG' },
+      { imageType: 'JPEG', constraint: { type: 'CONTENT_WIDTH', value: 300 } },
+      { imageType: 'MP4' }
+    ],
+    symbolData: {
+      symbolID: guid(10),
+      uniformScaleFactor: 2,
+      symbolOverrides: [{ guidPath: { guids: [guid(3)] }, fillGeometry: [{ commandsBlob: 0 }] }]
+    },
+    derivedSymbolData: [
+      {
+        guidPath: { guids: [guid(4)] },
+        fillGeometry: [{ commandsBlob: 0, windingRule: 'NONZERO' }]
+      }
+    ],
+    fillGeometry: [{ commandsBlob: 1 }, { commandsBlob: 7 }],
+    vectorData: { vectorNetworkBlob: 1, normalizedSize: { x: 1, y: 1 } },
+    derivedSymbolDataLayoutVersion: 3
+  },
+  {
     guid: guid(30),
     type: 'FRAME',
     name: 'Button',
@@ -781,9 +842,12 @@ const TEXT_RECORDS: NodeChange[] = [
   textPath(36, 1, { pluginData: [kalka('textPathBox', '{"x": 1, "width": 9, "height": 9}')] })
 ] as NodeChange[]
 
+/** The blobs the records above name; index 7 is missing on purpose. */
+const BLOBS = [new Uint8Array([1, 2, 3, 4, 5]), new Uint8Array([9])]
+
 describe('the engine converts records as the JavaScript conversion does', () => {
   test('edge cases', async () => {
-    const file = new Uint8Array(await figArchiveOf(RECORDS))
+    const file = new Uint8Array(await figArchiveOf(RECORDS, BLOBS))
     expect(engineMismatches(file)).toEqual([])
   })
 
