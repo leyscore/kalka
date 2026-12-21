@@ -1,57 +1,60 @@
 import { invoke } from '@tauri-apps/api/core'
 
+import { invalidateNativeCredentialAccess } from './access-state'
 import {
   CredentialStoreError,
-  type CredentialErrorCode,
   type CredentialRef,
   type CredentialStatus,
   type CredentialStore,
   type CredentialStoreAvailability
-} from '@/app/settings/credentials/types'
+} from './types'
 
-import { invalidateNativeCredentialAccess } from './access-state'
-
-type NativeCredentialError = {
-  code?: CredentialErrorCode
-  message?: string
+/** Asks the desktop app, which answers a refusal with a code and a message. */
+async function ask<Answer>(command: string, details?: Record<string, unknown>): Promise<Answer> {
+  try {
+    return await invoke<Answer>(command, details)
+  } catch (refusal) {
+    const { code, message } = (refusal ?? {}) as Partial<CredentialStoreError>
+    throw new CredentialStoreError(
+      code ?? 'failed',
+      message ?? 'System credential operation failed'
+    )
+  }
 }
 
+/** Touching a secret can make the system ask the person, whose answer changes Kalka's access. */
+async function askForSecret<Answer>(
+  command: string,
+  details: { reference: CredentialRef; value?: string }
+): Promise<Answer> {
+  try {
+    return await ask<Answer>(command, details)
+  } finally {
+    invalidateNativeCredentialAccess()
+  }
+}
+
+/** The system keychain. When it fails, so does the operation: secrets never go elsewhere. */
 export class NativeCredentialStore implements CredentialStore {
-  readonly backend = 'native' as const
+  readonly backend = 'native'
 
-  async availability(): Promise<CredentialStoreAvailability> {
-    return this.#invoke('credential_store_availability')
+  availability() {
+    return ask<CredentialStoreAvailability>('credential_store_availability')
   }
 
-  async status(reference: CredentialRef): Promise<CredentialStatus> {
-    return this.#invoke('credential_status', { reference })
+  status(reference: CredentialRef) {
+    return ask<CredentialStatus>('credential_status', { reference })
   }
 
-  async read(reference: CredentialRef): Promise<string | null> {
-    return this.#invoke('credential_read', { reference })
+  read(reference: CredentialRef) {
+    return askForSecret<string | null>('credential_read', { reference })
   }
 
-  async write(reference: CredentialRef, value: string): Promise<void> {
-    await this.#invoke('credential_write', { reference, value })
+  async write(reference: CredentialRef, value: string) {
+    await askForSecret('credential_write', { reference, value })
   }
 
-  async remove(reference: CredentialRef): Promise<void> {
-    await this.#invoke('credential_remove', { reference })
-  }
-
-  async #invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-    try {
-      return await invoke<T>(command, args)
-    } catch (error) {
-      const nativeError = error as NativeCredentialError
-      throw new CredentialStoreError(
-        nativeError.code ?? 'failed',
-        nativeError.message ?? 'System credential operation failed'
-      )
-    } finally {
-      if (['credential_read', 'credential_write', 'credential_remove'].includes(command)) {
-        invalidateNativeCredentialAccess()
-      }
-    }
+  async remove(reference: CredentialRef) {
+    await askForSecret('credential_remove', { reference })
   }
 }
