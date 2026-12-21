@@ -1,3 +1,5 @@
+import { toUint8Array } from 'js-base64'
+
 import { run } from './runtime'
 
 export { engineAvailable, setEngineEnabled } from './runtime'
@@ -75,12 +77,16 @@ export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted |
   }
 }
 
-/** The prefix the engine puts on a number JSON cannot hold, which no Kiwi string can start with. */
+/** The prefix the engine puts on a value JSON cannot hold, which no Kiwi string can start with. */
 const SPECIAL = '\0'
 
+const BYTES = 'b64:'
+const BLOB = /^blob:(\d+)(?::(.*))?$/s
+
 /**
- * Turns the numbers the engine writes as strings back into numbers: NaN and the infinities as
- * numbers, big integers as `bigint`s. A reviver for `JSON.parse` of an engine answer.
+ * Turns the values the engine writes as strings back into what they stand for: NaN and the
+ * infinities as numbers, big integers as `bigint`s, bytes as a `Uint8Array`. A reviver for
+ * `JSON.parse` of an engine answer that holds no blobs; see {@link engineJSONReviver}.
  */
 export function reviveEngineJSON(_key: string, value: unknown): unknown {
   if (typeof value !== 'string' || !value.startsWith(SPECIAL)) return value
@@ -88,22 +94,61 @@ export function reviveEngineJSON(_key: string, value: unknown): unknown {
   if (text === 'NaN') return Number.NaN
   if (text === 'Infinity') return Number.POSITIVE_INFINITY
   if (text === '-Infinity') return Number.NEGATIVE_INFINITY
+  if (text.startsWith(BYTES)) return toUint8Array(text.slice(BYTES.length))
   return BigInt(text)
 }
 
 /**
- * The layer fields of every record of a decompressed `.fig` message, in record order, as the
+ * A reviver for one engine answer that may name a `.fig` message's blobs: the answer carries a
+ * blob's bytes where it first names it and only its index after, and every place gets the same
+ * `Uint8Array`, as the JavaScript conversion shares one per blob.
+ */
+export function engineJSONReviver(): (key: string, value: unknown) => unknown {
+  const blobs = new Map<number, Uint8Array>()
+  return (key, value) => {
+    const blob = typeof value === 'string' && value.startsWith(SPECIAL) && BLOB.exec(value.slice(1))
+    if (!blob) return reviveEngineJSON(key, value)
+    const index = Number(blob[1])
+    // Unmatched where the answer names a blob it sent before.
+    const encoded = blob.at(2)
+    const bytes = encoded === undefined ? blobs.get(index) : toUint8Array(encoded)
+    if (!bytes) throw new Error(`The engine named blob ${index} before sending it`)
+    blobs.set(index, bytes)
+    return bytes
+  }
+}
+
+/** Which records of a message to convert: `count` of them from index `first`. */
+export interface FigRecordRange {
+  first: number
+  count: number
+}
+
+/**
+ * The layer fields of the records of a decompressed `.fig` message, in record order, as the
  * engine's conversion writes them: so far the fields of a layer's type, name, place, corners,
- * constraints, size limits, mask, auto and grid layout, layout grids and guides. Undefined
- * without the engine; throws when the message does not match its schema.
+ * constraints, size limits, mask, auto and grid layout, layout grids, guides, plugin data,
+ * export settings, dev resources and source metadata. Every record without `range`; a large
+ * file's records are better asked for in parts, as one answer for all of them can pass the
+ * longest string JavaScript holds. Undefined without the engine; throws when the message does
+ * not match its schema.
  */
 export function convertFigRecords(
   schema: Uint8Array,
-  message: Uint8Array
+  message: Uint8Array,
+  range: FigRecordRange = { first: 0, count: 0xffff_ffff }
 ): Array<Record<string, unknown>> | undefined {
-  const answer = run('engine_fig_convert', [...lengthPrefixed(schema), message])
+  const bounds = new Uint8Array(8)
+  const view = new DataView(bounds.buffer)
+  view.setUint32(0, range.first, true)
+  view.setUint32(4, Math.min(range.count, 0xffff_ffff), true)
+  const answer = run('engine_fig_convert', [
+    ...lengthPrefixed(schema),
+    ...lengthPrefixed(bounds),
+    message
+  ])
   if (!answer) return undefined
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), reviveEngineJSON)
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(answer), engineJSONReviver())
   if (!Array.isArray(parsed) || !parsed.every(isFieldRecord))
     throw new Error('The engine answered with something other than layer fields')
   return parsed

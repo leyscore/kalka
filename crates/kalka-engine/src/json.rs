@@ -2,10 +2,14 @@
 //!
 //! Numbers JSON cannot hold are written as strings that start with a NUL character, which no
 //! Kiwi string can hold: `"\u0000NaN"`, `"\u0000Infinity"` and `"\u0000-Infinity"` for floats,
-//! and big integers as `"\u0000123"`. The reader revives them (`reviveEngineJSON`).
+//! and big integers as `"\u0000123"`. Bytes are written as `"\u0000b64:"` and their Base64, and a
+//! `.fig` blob as `"\u0000blob:3:"` and its Base64 the first time and `"\u0000blob:3"` after,
+//! so every reference to it reads back as the same bytes. The reader revives them
+//! (`reviveEngineJSON`, `engineJSONReviver`).
 
 use std::fmt::Write;
 
+use crate::json_read::JsonValue;
 use crate::kiwi::{Shape, Value};
 
 #[derive(Default)]
@@ -119,13 +123,7 @@ impl Json {
             Shape::String(text) => self.string(text),
             Shape::Enum(Some(name)) => self.string(name),
             Shape::Enum(None) => self.null(),
-            Shape::Bytes(bytes) => {
-                self.begin_array();
-                for &byte in bytes {
-                    self.number(f64::from(byte));
-                }
-                self.end_array()
-            }
+            Shape::Bytes(bytes) => self.bytes(bytes),
             Shape::Array => {
                 self.begin_array();
                 for item in value.items().into_iter().flatten() {
@@ -137,10 +135,79 @@ impl Json {
                 self.begin_object();
                 if let Some(object) = value.object() {
                     for (name, item) in object.entries() {
-                        self.key(name).value(&item);
+                        // JavaScript's decoder leaves an enum it cannot name unset.
+                        if !item.is_unknown_enum() {
+                            self.key(name).value(&item);
+                        }
                     }
                 }
                 self.end_object()
+            }
+        }
+    }
+}
+
+impl Json {
+    /// Bytes, read back as a `Uint8Array`.
+    pub fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
+        self.separate();
+        self.out.push_str("\"\\u0000b64:");
+        write_base64(&mut self.out, bytes);
+        self.out.push('"');
+        self
+    }
+
+    /// Blob `index` of a `.fig` message: its bytes when `bytes` holds them, which the first
+    /// reference of an answer does, and only its index after.
+    pub fn blob(&mut self, index: usize, bytes: Option<&[u8]>) -> &mut Self {
+        self.separate();
+        let _ = write!(self.out, "\"\\u0000blob:{index}");
+        if let Some(bytes) = bytes {
+            self.out.push(':');
+            write_base64(&mut self.out, bytes);
+        }
+        self.out.push('"');
+        self
+    }
+
+    /// A parsed JSON value, written back as it was.
+    pub fn json(&mut self, value: &JsonValue) -> &mut Self {
+        match value {
+            JsonValue::Null => self.null(),
+            JsonValue::Bool(flag) => self.bool(*flag),
+            JsonValue::Number(number) => self.number(*number),
+            JsonValue::String(text) => self.string(text),
+            JsonValue::Array(items) => {
+                self.begin_array();
+                for item in items {
+                    self.json(item);
+                }
+                self.end_array()
+            }
+            JsonValue::Object(entries) => {
+                self.begin_object();
+                for (key, item) in entries {
+                    self.key(key).json(item);
+                }
+                self.end_object()
+            }
+        }
+    }
+}
+
+const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn write_base64(out: &mut String, bytes: &[u8]) {
+    out.reserve(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let triple = (u32::from(chunk[0]) << 16)
+            | (u32::from(chunk.get(1).copied().unwrap_or(0)) << 8)
+            | u32::from(chunk.get(2).copied().unwrap_or(0));
+        for index in 0..4 {
+            if index <= chunk.len() {
+                out.push(BASE64[(triple >> (18 - 6 * index) & 63) as usize] as char);
+            } else {
+                out.push('=');
             }
         }
     }
@@ -216,6 +283,23 @@ mod tests {
         assert_eq!(
             json.finish(),
             r#"{"a":1.5,"b":[true,null,"x\"y"],"c":"\u0000NaN"}"#
+        );
+    }
+
+    #[test]
+    fn writes_bytes_as_base64() {
+        let mut json = Json::new();
+        json.begin_array()
+            .bytes(b"")
+            .bytes(b"f")
+            .bytes(b"fo")
+            .bytes(b"foo")
+            .blob(2, Some(b"ab"))
+            .blob(2, None)
+            .end_array();
+        assert_eq!(
+            json.finish(),
+            r#"["\u0000b64:","\u0000b64:Zg==","\u0000b64:Zm8=","\u0000b64:Zm9v","\u0000blob:2:YWI=","\u0000blob:2"]"#
         );
     }
 }

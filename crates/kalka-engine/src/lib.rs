@@ -8,6 +8,7 @@ pub mod compression;
 pub mod fig;
 pub mod hash;
 pub mod json;
+pub mod json_read;
 pub mod kiwi;
 
 #[cfg(target_arch = "wasm32")]

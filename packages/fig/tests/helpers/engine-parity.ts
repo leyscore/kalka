@@ -73,8 +73,28 @@ export const ENGINE_FIELDS = [
   'derivedLayout',
   // Layout grids and ruler guides.
   'layoutGrids',
-  'guides'
+  'guides',
+  // Plugin data, export settings, dev handoff and where the layer came from.
+  'pluginData',
+  'pluginRelaunchData',
+  'htmlTag',
+  'htmlClasses',
+  'keptHTML',
+  'style',
+  'shader',
+  'librarySource',
+  'exportSettings',
+  'devResources',
+  'source'
 ] as const
+
+/** Whether two byte views hold the same bytes, such as a blob both conversions carried. */
+function sameBytes(left: ArrayBufferView, right: ArrayBufferView): boolean {
+  const bytes = (view: ArrayBufferView) =>
+    new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
+  const [a, b] = [bytes(left), bytes(right)]
+  return a.length === b.length && a.every((byte, index) => byte === b[index])
+}
 
 /**
  * Whether two converted values are the same. Numbers may differ in their last bits, as the
@@ -83,8 +103,10 @@ export const ENGINE_FIELDS = [
 function same(left: unknown, right: unknown): boolean {
   if (typeof left === 'number' && typeof right === 'number') {
     if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right)
+    if (left === right) return true
     return Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right))
   }
+  if (ArrayBuffer.isView(left) && ArrayBuffer.isView(right)) return sameBytes(left, right)
   if (Array.isArray(left) || Array.isArray(right)) {
     if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
     return left.every((item, index) => same(item, right[index]))
@@ -114,6 +136,9 @@ function deferredFields(record: { type?: string }): ReadonlySet<string> {
   return record.type === 'TEXT_PATH' ? new Set(['x', 'y', 'width', 'height']) : new Set()
 }
 
+/** How many records the engine converts per answer. */
+const PART_SIZE = 20_000
+
 /** One field where the engine and the JavaScript conversion disagree. */
 export interface EngineMismatch {
   record: number
@@ -128,15 +153,21 @@ export interface EngineMismatch {
  */
 export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[] {
   const { schema, message } = canvasParts(file)
-  const converted = convertFigRecords(schema, message)
-  if (!converted) throw new Error('The engine is not available')
   const parsed = parseFigBuffer(file.slice().buffer)
-  if (converted.length !== parsed.nodeChanges.length)
-    throw new Error(`${converted.length} records converted, ${parsed.nodeChanges.length} decoded`)
   const mismatches: EngineMismatch[] = []
+  let converted: Array<Record<string, unknown>> = []
+  let first = 0
   for (const [index, record] of parsed.nodeChanges.entries()) {
+    // Asked for in parts, as the app will: a large file's answer is too long for one string.
+    if (index === first + converted.length) {
+      first = index
+      const part = convertFigRecords(schema, message, { first, count: PART_SIZE })
+      if (!part) throw new Error('The engine is not available')
+      if (part.length === 0) throw new Error(`The engine converted no record from ${first}`)
+      converted = part
+    }
     const expected: Record<string, unknown> = nodeChangeToProps(record, parsed.blobs)
-    const actual = converted[index]
+    const actual = converted[index - first]
     const deferred = deferredFields(record)
     for (const field of ENGINE_FIELDS) {
       if (deferred.has(field) || same(expected[field], actual[field])) continue
@@ -144,5 +175,11 @@ export function engineMismatches(file: Uint8Array, limit = 20): EngineMismatch[]
       if (mismatches.length >= limit) return mismatches
     }
   }
+  const extra = convertFigRecords(schema, message, {
+    first: parsed.nodeChanges.length,
+    count: 1
+  })
+  if (extra?.length)
+    throw new Error(`The engine converted more than ${parsed.nodeChanges.length} records`)
   return mismatches
 }

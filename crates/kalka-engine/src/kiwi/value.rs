@@ -307,6 +307,17 @@ pub struct Objects<'a> {
     items: Items<'a>,
 }
 
+impl Objects<'_> {
+    /// Passes over the next `count` items without reading their fields.
+    pub fn skip_unread(&mut self, count: usize) {
+        for _ in 0..count {
+            if self.items.next().is_none() {
+                return;
+            }
+        }
+    }
+}
+
 impl<'a> Iterator for Objects<'a> {
     type Item = ReadResult<Object<'a>>;
 
