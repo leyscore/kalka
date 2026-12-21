@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
 
@@ -17,33 +17,20 @@ import PropertySectionTitle from '#vue/primitives/PropertySection/PropertySectio
 import SegmentedControlItem from '#vue/primitives/SegmentedControl/SegmentedControlItem.vue'
 import SegmentedControlRoot from '#vue/primitives/SegmentedControl/SegmentedControlRoot.vue'
 
-const alignment = ref('left')
-const empty = ref(true)
-const lastAction = ref('None')
-const defaultFill: Fill = {
+const hasEffect = shallowRef(false)
+const alignment = shallowRef('left')
+const lastAction = shallowRef('None')
+
+const fill = (visible = true): Fill => ({
   type: 'SOLID',
   color: { r: 0.4, g: 0.5, b: 1, a: 1 },
   opacity: 1,
-  visible: true,
-  blendMode: 'NORMAL'
-}
-const fills = ref<Fill[]>([
-  structuredClone(defaultFill),
-  { ...structuredClone(defaultFill), visible: false }
-])
+  blendMode: 'NORMAL',
+  visible
+})
+const fills = ref([fill(), fill(false)])
 
-function addFill(fill: Fill) {
-  fills.value.push(structuredClone(fill))
-}
-
-function removeFill(index: number) {
-  fills.value.splice(index, 1)
-}
-
-function toggleFill(index: number) {
-  const fill = fills.value[index]
-  fill.visible = !fill.visible
-}
+const segments = 'grid grid-cols-3 rounded bg-[var(--vp-c-bg-alt)] p-0.5'
 </script>
 
 <template>
@@ -52,8 +39,8 @@ function toggleFill(index: number) {
   >
     <div class="space-y-3">
       <PropertySectionRoot
-        class="rounded border border-[var(--vp-c-divider)]"
         aria-label="Layer section"
+        class="rounded border border-[var(--vp-c-divider)]"
       >
         <PropertySectionHeader class="flex items-center justify-between px-3 py-2">
           <PropertySectionTitle class="font-semibold">Layer</PropertySectionTitle>
@@ -65,8 +52,8 @@ function toggleFill(index: number) {
       </PropertySectionRoot>
 
       <PropertySectionRoot
-        :empty="empty"
         class="rounded border border-[var(--vp-c-divider)] px-3 py-2"
+        :empty="!hasEffect"
       >
         <PropertySectionHeader>
           <PropertySectionTitle class="font-semibold">Effects</PropertySectionTitle>
@@ -74,44 +61,40 @@ function toggleFill(index: number) {
         <PropertySectionContent>
           <PropertySectionEmptyAction
             class="mt-2 rounded bg-[var(--vp-c-bg-alt)] px-2 py-1"
-            @activate="empty = false"
+            @activate="hasEffect = true"
           >
             Add first effect
           </PropertySectionEmptyAction>
-          <p v-if="!empty" class="mt-2 text-[var(--vp-c-text-2)]">Drop shadow</p>
+          <p v-if="hasEffect" class="mt-2 text-[var(--vp-c-text-2)]">Drop shadow</p>
         </PropertySectionContent>
       </PropertySectionRoot>
     </div>
 
     <div class="space-y-3">
-      <SegmentedControlRoot
-        v-model="alignment"
-        aria-label="Alignment"
-        class="grid grid-cols-3 rounded bg-[var(--vp-c-bg-alt)] p-0.5"
-      >
+      <SegmentedControlRoot v-model="alignment" aria-label="Alignment" :class="segments">
         <SegmentedControlItem
-          v-for="value in ['left', 'center', 'right']"
-          :key="value"
-          :value="value"
+          v-for="side in ['left', 'center', 'right']"
+          :key="side"
           class="rounded px-2 py-1 capitalize data-[state=on]:bg-[var(--vp-c-bg-soft)]"
+          :value="side"
         >
-          {{ value }}
+          {{ side }}
         </SegmentedControlItem>
       </SegmentedControlRoot>
 
       <SegmentedControlRoot
         mode="action"
         aria-label="Transform actions"
-        class="grid grid-cols-3 rounded bg-[var(--vp-c-bg-alt)] p-0.5"
+        :class="segments"
         @action="lastAction = $event"
       >
         <SegmentedControlItem
-          v-for="value in ['flip-x', 'flip-y', 'rotate-90']"
-          :key="value"
-          :value="value"
+          v-for="action in ['flip-x', 'flip-y', 'rotate-90']"
+          :key="action"
           class="rounded px-2 py-1"
+          :value="action"
         >
-          {{ value }}
+          {{ action }}
         </SegmentedControlItem>
       </SegmentedControlRoot>
       <p aria-live="polite" class="text-[var(--vp-c-text-2)]">Action: {{ lastAction }}</p>
@@ -121,9 +104,9 @@ function toggleFill(index: number) {
       v-slot="{ items }"
       prop-key="fills"
       :items="fills"
-      @add="addFill"
-      @remove="removeFill"
-      @toggle-visibility="toggleFill"
+      @add="fills.push({ ...$event })"
+      @remove="fills.splice($event, 1)"
+      @toggle-visibility="fills[$event].visible = !fills[$event].visible"
     >
       <div class="space-y-1 rounded border border-[var(--vp-c-divider)] p-2 sm:col-span-2">
         <PropertyListItem
@@ -131,19 +114,19 @@ function toggleFill(index: number) {
           :key="index"
           v-slot="{ hidden }"
           prop-key="fills"
-          :index="index"
           class="flex items-center gap-2 rounded bg-[var(--vp-c-bg-alt)] px-2 py-1 data-[hidden]:opacity-50"
+          :index
         >
           <span class="min-w-0 flex-1 truncate">Fill {{ index + 1 }}</span>
-          <PropertyListVisibility prop-key="fills" :index="index">
+          <PropertyListVisibility prop-key="fills" :index>
             {{ hidden ? 'Show' : 'Hide' }}
           </PropertyListVisibility>
-          <PropertyListRemove prop-key="fills" :index="index">Remove</PropertyListRemove>
+          <PropertyListRemove prop-key="fills" :index>Remove</PropertyListRemove>
         </PropertyListItem>
         <PropertyListAdd
           prop-key="fills"
-          :item="defaultFill"
           class="rounded bg-[var(--vp-c-bg-alt)] px-2 py-1"
+          :item="fill()"
         >
           Add fill
         </PropertyListAdd>
