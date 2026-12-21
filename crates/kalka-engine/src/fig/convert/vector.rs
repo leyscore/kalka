@@ -2,7 +2,8 @@
 //! `alignGeometryWindingRules` in `packages/fig/src/node-change/vector/geometry.ts`.
 //!
 //! The network blob is read where it lies, checked once for its length, then written straight
-//! to the answer; the outlines' command blobs are not copied at all, only named by index.
+//! to the answer; the outlines' command blobs are named by index, not copied, unless a text on a
+//! path moved them.
 
 use super::paint::write_fills;
 use super::record::Record;
@@ -286,14 +287,46 @@ pub fn write_network(json: &mut Json, record: &Record, vector: &VectorData) {
     network.write(json, &vector.styles, scale("x"), scale("y"));
 }
 
+/// `convertTextPathData`: the path a text follows, its network as drawn (not scaled to the
+/// layer), the size it was drawn at, and where along it the text starts.
+pub fn write_text_path_data(json: &mut Json, record: &Record, vector: &VectorData) {
+    let Some(network) = &vector.network else {
+        return;
+    };
+    let data = record.get("vectorData");
+    let size = |axis: &str| {
+        data.as_ref()
+            .and_then(|data| data.get("normalizedSize")?.get(axis)?.number())
+            .unwrap_or(f64::NAN)
+    };
+    let start = record.get("textPathStart");
+    let start_field = |name: &str| start.as_ref().and_then(|start| start.get(name));
+    json.key("textPathData").begin_object();
+    json.key("network");
+    network.write(json, &vector.styles, 1.0, 1.0);
+    json.key("normalizedSize").begin_object();
+    json.key("x").number(size("x"));
+    json.key("y").number(size("y"));
+    json.end_object();
+    json.key("tValue")
+        .number(start_field("tValue").map_or(0.0, |value| value.number().unwrap_or(f64::NAN)));
+    json.key("forward").bool(
+        start_field("forward")
+            .and_then(|value| value.boolean())
+            .unwrap_or(true),
+    );
+    json.end_object();
+}
+
 /// A geometry path whose commands blob exists and is not empty.
-struct GeometryPath {
+struct GeometryPath<'b> {
     winding_rule: &'static str,
     blob: usize,
+    bytes: &'b [u8],
     style_id: u32,
 }
 
-fn geometry_paths(record: &Record, field: &str, blobs: &[&[u8]]) -> Vec<GeometryPath> {
+fn geometry_paths<'b>(record: &Record, field: &str, blobs: &[&'b [u8]]) -> Vec<GeometryPath<'b>> {
     record
         .get(field)
         .and_then(|paths| paths.items())
@@ -302,13 +335,10 @@ fn geometry_paths(record: &Record, field: &str, blobs: &[&[u8]]) -> Vec<Geometry
         .filter_map(|path| {
             let path = path.object()?;
             let blob = path.get("commandsBlob")?.number()?;
-            if blob < 0.0
-                || blobs
-                    .get(blob as usize)
-                    .is_none_or(|bytes| bytes.is_empty())
-            {
+            if blob < 0.0 {
                 return None;
             }
+            let bytes = *blobs.get(blob as usize).filter(|bytes| !bytes.is_empty())?;
             let winding_rule = match path.get("windingRule").and_then(|rule| rule.text()) {
                 Some("ODD") | Some("EVENODD") => "EVENODD",
                 _ => "NONZERO",
@@ -322,23 +352,64 @@ fn geometry_paths(record: &Record, field: &str, blobs: &[&[u8]]) -> Vec<Geometry
             Some(GeometryPath {
                 winding_rule,
                 blob: blob as usize,
+                bytes,
                 style_id,
             })
         })
         .collect()
 }
 
+/// A commands blob with every point moved by `shift`, as `transformGeometryBlob` moves it: each
+/// coordinate in single precision, a command it does not know ending the walk.
+fn moved_commands(blob: &[u8], [dx, dy]: [f64; 2]) -> Vec<u8> {
+    let mut out = blob.to_vec();
+    let mut offset = 0;
+    while offset < out.len() {
+        let command = out[offset];
+        offset += 1;
+        let points = match command {
+            0 => 0,
+            1 | 2 => 1,
+            3 => 2,
+            4 => 3,
+            _ => break,
+        };
+        for _ in 0..points {
+            if offset + 8 > out.len() {
+                break;
+            }
+            for (at, delta) in [(offset, dx), (offset + 4, dy)] {
+                let value = f32_at(&out, at) + delta;
+                out[at..at + 4].copy_from_slice(&(value as f32).to_le_bytes());
+            }
+            offset += 8;
+        }
+    }
+    out
+}
+
 fn write_paths(
     json: &mut Json,
     paths: &[GeometryPath],
     styles: Option<&Styles>,
+    shift: [f64; 2],
     rule: impl Fn(usize) -> &'static str,
 ) {
     json.begin_array();
     for (index, path) in paths.iter().enumerate() {
         json.begin_object();
         json.key("windingRule").string(rule(index));
-        json.key("commandsBlob").blob(path.blob);
+        json.key("commandsBlob");
+        if shift == [0.0, 0.0] {
+            json.blob(path.blob);
+        } else {
+            // Moved outlines are new bytes, written out as a list of them.
+            json.begin_array();
+            for byte in moved_commands(path.bytes, shift) {
+                json.number(f64::from(byte));
+            }
+            json.end_array();
+        }
         if let Some(paints) = styles.and_then(|styles| styles.outline_paints(path.style_id)) {
             json.key("fills");
             write_fills(json, Some(paints));
@@ -349,7 +420,13 @@ fn write_paths(
 }
 
 /// `fillGeometry` with each path's winding rule taken from its region, and `strokeGeometry`.
-pub fn write_geometry(json: &mut Json, record: &Record, vector: &VectorData, blobs: &[&[u8]]) {
+pub fn write_geometry(
+    json: &mut Json,
+    record: &Record,
+    vector: &VectorData,
+    blobs: &[&[u8]],
+    shift: [f64; 2],
+) {
     let fills = geometry_paths(record, "fillGeometry", blobs);
     let rules: Vec<&'static str> = vector
         .network
@@ -367,15 +444,19 @@ pub fn write_geometry(json: &mut Json, record: &Record, vector: &VectorData, blo
     json.key("fillGeometry");
     let styles = Some(&vector.styles);
     if fills.len() == rules.len() {
-        write_paths(json, &fills, styles, |index| rules[index]);
+        write_paths(json, &fills, styles, shift, |index| rules[index]);
     } else if let (1, Some(rule)) = (fills.len(), one_rule) {
-        write_paths(json, &fills, styles, |_| rule);
+        write_paths(json, &fills, styles, shift, |_| rule);
     } else {
-        write_paths(json, &fills, styles, |index| fills[index].winding_rule);
+        write_paths(json, &fills, styles, shift, |index| {
+            fills[index].winding_rule
+        });
     }
     let strokes = geometry_paths(record, "strokeGeometry", blobs);
     json.key("strokeGeometry");
-    write_paths(json, &strokes, None, |index| strokes[index].winding_rule);
+    write_paths(json, &strokes, None, shift, |index| {
+        strokes[index].winding_rule
+    });
 }
 
 #[cfg(test)]
