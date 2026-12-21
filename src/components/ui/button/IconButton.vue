@@ -1,53 +1,53 @@
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { computed, normalizeClass, useAttrs } from 'vue'
+import { normalizeClass, type HTMLAttributes } from 'vue'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
 import theme from '@/theme/button/icon-button'
 import type { ControlSize } from '@/theme/control'
 
+/** A square button holding only an icon; its label is both its accessible name and its tooltip. */
+defineOptions({ inheritAttrs: false })
 const {
   active = false,
   disabled = false,
-  label,
   side = 'top',
   size = 'xs',
-  type = 'button'
+  type = 'button',
+  class: className,
+  label
 } = defineProps<{
+  label: string
+  /** A toggle that is on: announced as pressed and drawn highlighted. */
   active?: boolean
   disabled?: boolean
-  /** Accessible name and tooltip; every icon-only button needs one. */
-  label: string
   side?: 'top' | 'bottom' | 'left' | 'right'
   size?: ControlSize
   type?: 'button' | 'submit' | 'reset'
+  class?: HTMLAttributes['class']
 }>()
 
-const attrs = useAttrs()
-
-defineOptions({ inheritAttrs: false })
-
-const buttonAttrs = computed(() => {
-  const { class: _class, ...rest } = attrs
-  return rest
-})
-
-const cls = computed(() =>
-  tv(theme)({ size, active, disabled, class: normalizeClass(attrs.class) })
-)
+const iconButton = tv(theme)
 </script>
 
 <template>
   <Tip as-child :label="label" :side="side" :disabled="disabled">
     <button
-      v-bind="buttonAttrs"
+      v-bind="$attrs"
       data-slot="icon-button"
       :type="type"
       :disabled="disabled"
       :aria-label="label"
       :aria-pressed="active ? 'true' : undefined"
       :data-state="active ? 'on' : 'off'"
-      :class="cls"
+      :class="
+        iconButton({
+          size: size,
+          active: active,
+          disabled: disabled,
+          class: normalizeClass(className)
+        })
+      "
     >
       <slot />
     </button>

@@ -20,69 +20,66 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** The page, where a dialog lands through its portal. */
+const page = () => within(document.body)
+
+/** A dialog assembled from its parts: root, header, body and footer. */
 export const Standard: Story = {
   render: () => ({
-    components: { AppDialogBody, AppDialogFooter, AppDialogHeader, AppDialogRoot, AppButton },
-    setup() {
-      const open = ref(false)
-      return { open }
-    },
+    components: { AppButton, AppDialogRoot, AppDialogHeader, AppDialogBody, AppDialogFooter },
+    setup: () => ({ open: ref(false) }),
     template: `
-      <AppButton @click="open = true">Open dialog</AppButton>
+      <AppButton @click="open = true">Rename page</AppButton>
       <AppDialogRoot v-model:open="open" size="sm">
-        <AppDialogHeader heading="Integration settings" description="Configure a reusable provider." close-label="Close" />
-        <AppDialogBody><p class="text-xs text-surface">Dialog content.</p></AppDialogBody>
-        <AppDialogFooter><AppButton color="primary" @click="open = false">Done</AppButton></AppDialogFooter>
+        <AppDialogHeader heading="Rename page" description="Links to this page keep working." close-label="Close" />
+        <AppDialogBody><p class="text-xs text-surface">The new name shows in the pages list and in exports.</p></AppDialogBody>
+        <AppDialogFooter><AppButton color="primary" variant="solid" @click="open = false">Done</AppButton></AppDialogFooter>
       </AppDialogRoot>
     `
   }),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Open dialog' }))
-    const body = within(document.body)
-    await expect(body.getByRole('dialog')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Done' }))
-    await expect(body.queryByRole('dialog')).not.toBeInTheDocument()
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Rename page' }))
+    await expect(page().getByRole('dialog')).toBeVisible()
+    await userEvent.click(page().getByRole('button', { name: 'Done' }))
+    await expect(page().queryByRole('dialog')).not.toBeInTheDocument()
   }
 }
 
+/** Asking before a step that cannot be undone; cancelling leaves everything as it was. */
 export const Confirmation: Story = {
   render: () => ({
     components: { AppButton, AppConfirmationDialog },
-    setup() {
-      const open = ref(false)
-      return { open }
-    },
+    setup: () => ({ open: ref(false) }),
     template: `
-      <AppButton color="error" @click="open = true">Clear diagnostics</AppButton>
-      <AppConfirmationDialog v-model:open="open" heading="Clear diagnostics" description="Remove local diagnostics from this device?" cancel-label="Cancel" confirm-label="Clear" tone="danger" />
+      <AppButton color="error" @click="open = true">Delete page</AppButton>
+      <AppConfirmationDialog
+        v-model:open="open"
+        heading="Delete this page?"
+        description="Its frames and comments are deleted with it."
+        cancel-label="Cancel"
+        confirm-label="Delete"
+        tone="danger"
+      />
     `
   }),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Clear diagnostics' }))
-    const body = within(document.body)
-    await expect(body.getByRole('alertdialog')).toBeVisible()
-    await userEvent.click(body.getByRole('button', { name: 'Cancel' }))
-    await expect(body.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Delete page' }))
+    await expect(page().getByRole('alertdialog')).toBeVisible()
+    await userEvent.click(page().getByRole('button', { name: 'Cancel' }))
+    await expect(page().queryByRole('alertdialog')).not.toBeInTheDocument()
   }
 }
 
+/** `AppDialog` builds the same frame from props and slots. */
 export const SemanticWrapper: Story = {
   render: () => ({
     components: { AppButton, AppDialog },
-    setup() {
-      const open = ref(false)
-      return { open }
-    },
+    setup: () => ({ open: ref(false) }),
     template: `
-      <AppButton @click="open = true">Open semantic dialog</AppButton>
-      <AppDialog v-model:open="open">
-        <template #header>
-          <AppDialogHeader heading="Semantic dialog" description="Composed with the shared wrapper." close-label="Close" />
-        </template>
-        <p class="text-xs text-surface">Content slot.</p>
-        <template #footer><AppButton color="primary" @click="open = false">Done</AppButton></template>
+      <AppButton @click="open = true">Share prototype</AppButton>
+      <AppDialog v-model:open="open" heading="Share prototype" description="Anyone with the link can view it." close-label="Close">
+        <p class="text-xs text-surface">The link opens the first frame of the flow.</p>
+        <template #footer><AppButton color="primary" variant="solid" @click="open = false">Copy link</AppButton></template>
       </AppDialog>
     `
   })

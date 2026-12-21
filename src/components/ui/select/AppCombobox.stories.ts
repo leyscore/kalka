@@ -4,44 +4,15 @@ import { ref } from 'vue'
 
 import AppCombobox from './AppCombobox.vue'
 
-const models = [
-  {
-    value: 'anthropic/claude-sonnet-5.5',
-    label: 'Claude Sonnet 5.5',
-    meta: 'Recommended',
-    group: 'Recommended'
-  },
-  {
-    value: 'openai/gpt-6.1-sol',
-    label: 'GPT-6.1 Sol',
-    meta: 'Latest',
-    group: 'Latest'
-  },
-  {
-    value: 'google/gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash',
-    meta: 'Latest',
-    group: 'Latest'
-  },
-  {
-    value: 'deepseek/deepseek-v4-pro',
-    label: 'DeepSeek V4 Pro',
-    group: 'All models'
-  },
-  {
-    value: 'z-ai/glm-5.3-flash',
-    label: 'GLM-5.3 Flash',
-    group: 'All models'
-  }
-]
+interface ModelOption {
+  value: string
+  label: string
+  meta?: string
+  group?: string
+}
 
-type AppComboboxStoryArgs = {
-  options: Array<{
-    value: string
-    label: string
-    meta?: string
-    group?: string
-  }>
+interface ComboboxArgs {
+  options: ModelOption[]
   label: string
   placeholder: string
   searchPlaceholder: string
@@ -50,63 +21,68 @@ type AppComboboxStoryArgs = {
   resultLimit: number
 }
 
-type Story = StoryObj<AppComboboxStoryArgs>
+function model(value: string, label: string, group: string, tag?: string): ModelOption {
+  return tag ? { value, label, meta: tag, group } : { value, label, group }
+}
+
+const MODELS: ModelOption[] = [
+  model('anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5', 'Recommended', 'Recommended'),
+  model('openai/gpt-6.1-sol', 'GPT-6.1 Sol', 'Latest', 'Latest'),
+  model('google/gemini-3.8-flash', 'Gemini 3.8 Flash', 'Latest', 'Latest'),
+  model('deepseek/deepseek-v4-pro', 'DeepSeek V4 Pro', 'All models'),
+  model('z-ai/glm-5.3-flash', 'GLM-5.3 Flash', 'All models')
+]
+
+const LONG_MODEL = model(
+  'provider/an-unusually-long-model-identifier-for-testing-overflow',
+  'An unusually long model name for testing overflow behavior',
+  'All models'
+)
 
 const meta = {
   title: 'Design System/Selection/Combobox',
   component: AppCombobox,
   parameters: { layout: 'centered' },
+  args: {
+    options: MODELS,
+    label: 'Model',
+    placeholder: 'Select a model',
+    searchPlaceholder: 'Search models…',
+    emptyLabel: 'No matching models',
+    resultLimit: 100
+  },
   render: (args) => ({
     components: { AppCombobox },
-    setup() {
-      const value = ref('anthropic/claude-sonnet-5.5')
-      return { args, value }
-    },
+    setup: () => ({ args, value: ref(MODELS[0].value) }),
     template: `
       <div class="w-80 bg-app p-6 text-surface">
         <AppCombobox v-model="value" v-bind="args" />
         <p class="mt-3 font-mono text-[10px] text-muted">{{ value }}</p>
       </div>
     `
-  }),
-  args: {
-    options: models,
-    label: 'Model',
-    placeholder: 'Select a model',
-    searchPlaceholder: 'Search models…',
-    emptyLabel: 'No matching models',
-    resultLimit: 100
-  }
-} satisfies Meta<AppComboboxStoryArgs>
+  })
+} satisfies Meta<ComboboxArgs>
 
 export default meta
+type Story = StoryObj<ComboboxArgs>
 
 export const Default: Story = {}
 
 export const KeyboardSelection: Story = {
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Model' }))
-    const body = within(document.body)
-    const search = body.getByRole('combobox', { name: 'Search models…' })
-    await userEvent.type(search, 'gemni')
-    await expect(body.getByRole('option', { name: /Gemini 3\.8 Flash/ })).toBeVisible()
-    await expect(body.queryByRole('option', { name: /Claude Sonnet 5/ })).not.toBeInTheDocument()
+    const story = within(canvasElement)
+    const page = within(document.body)
+    await userEvent.click(story.getByRole('button', { name: 'Model' }))
+    await userEvent.type(page.getByRole('combobox', { name: 'Search models…' }), 'gemni')
+    await expect(page.getByRole('option', { name: /Gemini 3\.8 Flash/ })).toBeVisible()
+    await expect(page.queryByRole('option', { name: /Claude Sonnet 5/ })).not.toBeInTheDocument()
     await userEvent.keyboard('{ArrowDown}{Enter}')
-    await expect(canvas.getByText('google/gemini-3.8-flash')).toBeVisible()
+    await expect(story.getByText('google/gemini-3.8-flash')).toBeVisible()
   }
 }
+
 export const Disabled: Story = { args: { disabled: true } }
+
 export const Empty: Story = { args: { options: [] } }
-export const LongLabels: Story = {
-  args: {
-    options: [
-      ...models,
-      {
-        value: 'provider/an-unusually-long-model-identifier-for-testing-overflow',
-        label: 'An unusually long model name for testing overflow behavior',
-        group: 'All models'
-      }
-    ]
-  }
-}
+
+export const LongLabels: Story = { args: { options: [...MODELS, LONG_MODEL] } }

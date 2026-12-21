@@ -1,12 +1,13 @@
 <script lang="ts">
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { SwitchTheme } from '@/theme/toggle/switch'
 
-export type AppSwitchUI = ComponentUI<SwitchTheme>
+export type AppSwitchUI = ThemeUI<SwitchTheme>
 
 export interface AppSwitchProps {
   label: string
   size?: keyof SwitchTheme['variants']['size']
+  /** `mixed` when the selection holds both on and off: the thumb waits in the middle. */
   state?: keyof SwitchTheme['variants']['state']
   ui?: AppSwitchUI
 }
@@ -15,22 +16,27 @@ export interface AppSwitchProps {
 <script setup lang="ts">
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 
+import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/toggle/switch'
 
-const { label, size = 'sm', state = 'idle', ui } = defineProps<AppSwitchProps>()
-const modelValue = defineModel<boolean>({ required: true })
-const styles = computed(() => tv(theme)({ size, state }))
+const { size = 'sm', state = 'idle', label, ui } = defineProps<AppSwitchProps>()
+const on = defineModel<boolean>({ required: true })
+
+const switchStyles = tv(theme)
+const classes = useSlotClasses(
+  () => switchStyles({ size: size, state: state }),
+  () => ui
+)
 </script>
 
 <template>
   <SwitchRoot
-    v-model="modelValue"
+    v-model="on"
     :aria-label="label"
     :data-mixed="state === 'mixed' || undefined"
-    :class="styles.root({ class: ui?.root })"
+    :class="classes.root"
   >
-    <SwitchThumb :class="styles.thumb({ class: ui?.thumb })" />
+    <SwitchThumb :class="classes.thumb" />
   </SwitchRoot>
 </template>

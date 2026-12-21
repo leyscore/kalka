@@ -5,64 +5,74 @@ import {
   AlertDialogDescription,
   AlertDialogTitle
 } from 'reka-ui'
-import { computed } from 'vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import type { AppButtonColor } from '@/theme/button/button'
 
 import AppAlertDialogRoot from './AppAlertDialogRoot.vue'
 import AppDialogBody from './AppDialogBody.vue'
 import AppDialogFooter from './AppDialogFooter.vue'
 
+type Tone = 'neutral' | 'primary' | 'warning' | 'danger'
+
+/** Asks before something that cannot be taken back, such as deleting; cancel comes first. */
 const {
-  heading,
-  description,
+  confirmDisabled = false,
+  confirmLoading = false,
+  tone = 'primary',
   cancelLabel,
   confirmLabel,
-  tone = 'primary',
-  confirmDisabled = false,
-  confirmLoading = false
+  description,
+  heading
 } = defineProps<{
   heading: string
   description?: string
   cancelLabel: string
   confirmLabel: string
-  tone?: 'neutral' | 'primary' | 'warning' | 'danger'
+  /** `danger` paints the confirm button red; a warning still confirms in the accent. */
+  tone?: Tone
   confirmDisabled?: boolean
   confirmLoading?: boolean
 }>()
-
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const open = defineModel<boolean>('open', { default: false })
-const confirmColor = computed(() => {
-  if (tone === 'danger') return 'error'
-  if (tone === 'neutral') return 'neutral'
-  return 'primary'
-})
+
+const CONFIRM_COLOR: Record<Tone, AppButtonColor> = {
+  neutral: 'neutral',
+  primary: 'primary',
+  warning: 'primary',
+  danger: 'error'
+}
 </script>
 
 <template>
   <AppAlertDialogRoot v-model:open="open">
     <div class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-sm font-semibold text-surface">{{ heading }}</AlertDialogTitle>
+      <AlertDialogTitle class="text-sm font-semibold text-surface">
+        {{ heading }}
+      </AlertDialogTitle>
     </div>
     <AppDialogBody v-if="description">
-      <AlertDialogDescription class="text-xs text-muted">{{ description }}</AlertDialogDescription>
+      <AlertDialogDescription class="text-xs text-muted">
+        {{ description }}
+      </AlertDialogDescription>
     </AppDialogBody>
     <AppDialogFooter>
       <AlertDialogCancel as-child>
-        <AppButton color="neutral" variant="ghost" @click="emit('cancel')">{{
-          cancelLabel
-        }}</AppButton>
+        <AppButton color="neutral" variant="ghost" @click="emit('cancel')">
+          {{ cancelLabel }}
+        </AppButton>
       </AlertDialogCancel>
       <AlertDialogAction as-child>
         <AppButton
-          :color="confirmColor"
+          :color="CONFIRM_COLOR[tone]"
           variant="solid"
           :disabled="confirmDisabled"
           :loading="confirmLoading"
           @click="emit('confirm')"
-          >{{ confirmLabel }}</AppButton
         >
+          {{ confirmLabel }}
+        </AppButton>
       </AlertDialogAction>
     </AppDialogFooter>
   </AppAlertDialogRoot>

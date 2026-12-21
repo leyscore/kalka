@@ -44,7 +44,15 @@ function cornersOf(node: Pick<SceneNode, 'width' | 'height'>): number[] {
 }
 
 export function getAxisAlignedWorldBounds(node: SceneNode, graph: Pick<SceneGraph, 'getNode'>) {
-  return boundsOfPoints(Matrix.mapPoints(getWorldMatrix(node, graph), cornersOf(node)))
+  return getAxisAlignedBoundsThrough(getWorldMatrix(node, graph), node)
+}
+
+/** Axis-aligned box of the node's bounds mapped through `matrix`, such as its world matrix. */
+export function getAxisAlignedBoundsThrough(
+  matrix: Mat3,
+  node: Pick<SceneNode, 'width' | 'height'>
+): Rect {
+  return boundsOfPoints(Matrix.mapPoints(matrix, cornersOf(node)))
 }
 
 /** World matrix of a parent; the document root and a missing parent are the identity. */

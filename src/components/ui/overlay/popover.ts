@@ -1,30 +1,11 @@
 import { tv } from 'tailwind-variants'
 
-import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import { slotClasses, type ThemeUI } from '@/components/ui/styles'
+import { popoverTheme } from '@/theme/overlay'
 
-export const popover = tv({
-  slots: {
-    content: ['z-[100]', floatingSurface, motionStyles.floating],
-    header: '',
-    body: '',
-    footer: ''
-  }
-})
+const popover = tv(popoverTheme)
 
-interface PopoverUI {
-  content?: string
-  header?: string
-  body?: string
-  footer?: string
-}
-
-export function usePopoverUI(ui?: PopoverUI) {
-  const cls = popover()
-  return {
-    content: cls.content({ class: ui?.content }),
-    header: cls.header({ class: ui?.header }),
-    body: cls.body({ class: ui?.body }),
-    footer: cls.footer({ class: ui?.footer })
-  }
+/** The parts of a popover's panel with the caller's classes, typically its width and padding. */
+export function usePopoverUI(ui?: ThemeUI<typeof popoverTheme>) {
+  return slotClasses(popover(), ui)
 }

@@ -5,6 +5,7 @@ import type { PropertyGridRootSlots } from '@kalka/vue'
 
 export interface PanelGridProps {
   columns?: 1 | 2 | 3
+  /** `wide-first` gives the first field the room, such as a value beside its unit. */
   distribution?: 'equal' | 'wide-first'
   class?: ClassValue
 }
@@ -19,20 +20,19 @@ import { PropertyGridRoot } from '@kalka/vue'
 
 import theme from '@/theme/panel/grid'
 
+/** Fields side by side in the properties panel, with room for actions at the end. */
 const { columns = 1, distribution = 'equal', class: className } = defineProps<PanelGridProps>()
 defineSlots<PanelGridSlots>()
-const panelGrid = tv(theme)
+const grid = tv(theme)
 </script>
 
 <template>
   <PropertyGridRoot
     :columns="columns"
     :distribution="distribution"
-    :class="panelGrid({ columns, distribution, class: className })"
+    :class="grid({ columns: columns, distribution: distribution, class: className })"
   >
     <slot />
-    <template v-if="$slots.actions" #actions>
-      <slot name="actions" />
-    </template>
+    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
   </PropertyGridRoot>
 </template>

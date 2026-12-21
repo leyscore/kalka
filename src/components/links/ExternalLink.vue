@@ -3,13 +3,13 @@ import { tv } from 'tailwind-variants'
 import { computed } from 'vue'
 
 import { openExternalLink } from '@/app/shell/ui'
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import { IS_TAURI } from '@/constants'
 import linkTheme from '@/theme/link'
 
 const { href, ui } = defineProps<{
   href: string
-  ui?: ComponentUI<typeof linkTheme>
+  ui?: ThemeUI<typeof linkTheme>
 }>()
 
 const styles = computed(() => {

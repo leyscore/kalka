@@ -41,6 +41,17 @@ export interface EngineExports {
   engine_graph_slots(handle: number): number
   engine_graph_byte_size(handle: number): number
   engine_graph_load_fig(handle: number, ptr: number, len: number): number
+  engine_spatial_new(): number
+  engine_spatial_drop(handle: number): void
+  engine_spatial_load(handle: number, ptr: number, len: number): number
+  engine_spatial_update(handle: number, ptr: number, len: number): number
+  engine_spatial_query(
+    handle: number,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+  ): number
 }
 
 type Operation =
@@ -124,6 +135,11 @@ export function run(
   } finally {
     engine.engine_free(ptr, length)
   }
+  return takeResult(engine, status)
+}
+
+/** Copies the last operation's result out of the engine; throws its message when it failed. */
+export function takeResult(engine: EngineExports, status: number): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(
     engine.memory.buffer,
     engine.engine_result_ptr(),

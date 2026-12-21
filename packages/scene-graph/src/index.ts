@@ -108,6 +108,7 @@ import { styleAfterFieldChanges } from './css-model/sync'
 import { bindNodeEvents } from './events'
 import type { ProjectFont } from './fonts'
 import * as HitTest from './hit-test'
+import { LayerIndex } from './spatial'
 export type { DropTargetOptions } from './hit-test'
 import * as Instances from './instances'
 import Matrix, { type Mat3 } from './matrix'
@@ -232,6 +233,12 @@ export class SceneGraph {
   enabledLibraries = new Map<string, EnabledLibraryBinding>()
   readonly emitter = new BufferedSceneEmitter()
   private absPosCache = new Map<string, Vector>()
+  /**
+   * Where layers sit on the canvas, for hit testing a large document. Not
+   * enumerable: it points back at the graph, and code that walks or
+   * serializes the graph's own fields must not loop through it.
+   */
+  declare readonly layerIndex: LayerIndex
   private previewMutationDepth = 0
   private previewObservers: NodePreviewObserver[] = []
   private readonly changeObservers = new Set<NodeChangeObserver>()
@@ -244,6 +251,7 @@ export class SceneGraph {
   instanceIndex = new Map<string, Set<string>>()
 
   constructor(private readonly idGenerator: () => string = generateId) {
+    Object.defineProperty(this, 'layerIndex', { value: new LayerIndex(this) })
     const root = createDefaultNode(this.idGenerator, 'FRAME', {
       name: 'Document',
       width: 0,
@@ -312,15 +320,18 @@ export class SceneGraph {
    */
   setNodeRaw(node: SceneNode): void {
     this.nodes.set(node.id, node)
+    this.layerIndex.reset()
   }
   /** Drops a node without events or touching its parent; the raw counterpart of `deleteNode`. */
   deleteNodeRaw(id: string): boolean {
+    this.layerIndex.reset()
     return this.nodes.delete(id)
   }
   /** Replaces every node at once, as a snapshot restore or a library revision load does. */
   replaceNodes(nodes: Map<string, SceneNode>): void {
     this.nodes = nodes
     this.absPosCache.clear()
+    this.layerIndex.reset()
   }
   onNodeEvents(handlers: SceneGraphEventHandlers): () => void {
     return bindNodeEvents(this.emitter, handlers)
@@ -591,6 +602,7 @@ export class SceneGraph {
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
     this.nodes.set(node.id, node)
+    this.layerIndex.moved(node.id)
     for (const observer of this.changeObservers) observer.created(node)
     if (node.type === 'INSTANCE' && node.componentId) {
       let set = this.instanceIndex.get(node.componentId)
@@ -649,6 +661,27 @@ export class SceneGraph {
   static TEXT_PICTURE_KEYS: ReadonlySet<string> = TEXT_PICTURE_KEYS
   static GLYPH_AFFECTING_KEYS: ReadonlySet<string> = GLYPH_AFFECTING_KEYS
 
+  /** Fields that move a layer, or the layers inside it, on the canvas. */
+  private static readonly PLACEMENT_KEYS: ReadonlySet<string> = new Set([
+    ...TRANSFORM_FIELDS,
+    ...SIZE_FIELDS,
+    'parentId',
+    'childIds',
+    'type'
+  ])
+
+  /**
+   * Tells the layer index what an edit of `keys` moves. A new size of a layer that is neither
+   * rotated nor flipped moves its own box only: its layers stay where they are, as they turn
+   * and flip around its center only when it does.
+   */
+  private placementChanged(node: SceneNode, keys: readonly string[]): void {
+    const placement = keys.filter((key) => SceneGraph.PLACEMENT_KEYS.has(key))
+    if (placement.length === 0) return
+    const sizeOnly = placement.every((key) => key === 'width' || key === 'height')
+    if (sizeOnly && !node.rotation && !node.flipX && !node.flipY) this.layerIndex.resized(node.id)
+    else this.layerIndex.moved(node.id)
+  }
   static LAYOUT_AFFECTING_KEYS: ReadonlySet<string> = new Set([
     ...TRANSFORM_FIELDS,
     ...SIZE_FIELDS,
@@ -738,7 +771,10 @@ export class SceneGraph {
     const appliedChanges = updateNodePreview(this, id, changes, (node, applied) => {
       for (const observe of this.previewObservers) observe(node, applied)
     })
-    if (appliedChanges) this.emitter.emit('node:previewUpdated', id, appliedChanges)
+    if (!appliedChanges) return
+    const changed = this.nodes.get(id)
+    if (changed) this.placementChanged(changed, Object.keys(appliedChanges))
+    this.emitter.emit('node:previewUpdated', id, appliedChanges)
   }
 
   updateNode(id: string, changes: Partial<SceneNode>): void {
@@ -791,6 +827,7 @@ export class SceneGraph {
     // Fills, strokes, effects, plugin data changes do NOT affect absolute position.
     const affectsLayout = Object.keys(changes).some((k) => SceneGraph.LAYOUT_AFFECTING_KEYS.has(k))
     if (affectsLayout) this.absPosCache.clear()
+    this.placementChanged(node, Object.keys(changes))
     if (
       node.type === 'INSTANCE' &&
       'componentId' in changes &&
@@ -838,6 +875,7 @@ export class SceneGraph {
     this.willChangeNode(oldParent)
     this.willChangeNode(newParent)
     this.absPosCache.clear()
+    this.layerIndex.moved(nodeId)
 
     const oldParentWorld = this.parentWorldMatrix(oldParent)
     const newParentWorld = this.parentWorldMatrix(newParent)
@@ -893,6 +931,7 @@ export class SceneGraph {
 
     node.parentId = parentId
     this.absPosCache.clear()
+    this.layerIndex.moved(nodeId)
     idx = Math.min(idx, newParent.childIds.length)
     newParent.childIds.splice(idx, 0, nodeId)
 
@@ -915,6 +954,7 @@ export class SceneGraph {
     newParent.childIds.splice(index, 0, childId)
     node.parentId = parentId
     this.clearAbsPosCache()
+    this.layerIndex.moved(childId)
     this.emitter.emit('node:reordered', childId, parentId, index, previousParentId)
   }
 
@@ -939,6 +979,7 @@ export class SceneGraph {
       this.instanceIndex.get(node.componentId)?.delete(id)
     }
     this.nodes.delete(id)
+    this.layerIndex.moved(id)
     this.emitter.emit('node:deleted', id, node.parentId)
   }
 

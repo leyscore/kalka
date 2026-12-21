@@ -1,59 +1,70 @@
-<script setup lang="ts">
-import { computed, useId, useSlots } from 'vue'
+<script lang="ts">
+import type { ThemeUI } from '@/components/ui/styles'
+import type alertTheme from '@/theme/feedback/alert'
 
-import { alert, type AlertProps } from './alert'
-const { heading, description, tone = 'info', ui } = defineProps<AlertProps>()
-const slots = useSlots()
-const id = useId()
-const role = computed(() => (tone === 'error' || tone === 'warning' ? 'alert' : 'status'))
-const styles = computed(() => {
-  const theme = alert({ tone })
-  return {
-    root: theme.root({ class: ui?.root }),
-    icon: theme.icon({ class: ui?.icon }),
-    content: theme.content({ class: ui?.content }),
-    heading: theme.heading({ class: ui?.heading }),
-    description: theme.description({ class: ui?.description }),
-    details: theme.details({ class: ui?.details }),
-    actions: theme.actions({ class: ui?.actions })
-  }
-})
+export interface AlertProps {
+  heading: string
+  /** Plain text under the heading; the default slot replaces it with richer content. */
+  description?: string
+  tone?: keyof (typeof alertTheme)['variants']['tone']
+  ui?: ThemeUI<typeof alertTheme>
+}
+</script>
+
+<script setup lang="ts">
+import { tv } from 'tailwind-variants'
+import { computed, useId } from 'vue'
+
+import { useSlotClasses } from '@/components/ui/styles'
+import theme from '@/theme/feedback/alert'
+
+const { tone = 'info', description, heading, ui } = defineProps<AlertProps>()
+const alert = tv(theme)
+const classes = useSlotClasses(
+  () => alert({ tone: tone }),
+  () => ui
+)
+const headingId = `${useId()}-heading`
+/** Errors and warnings interrupt a screen reader; information waits its turn. */
+const urgent = computed(() => tone === 'error' || tone === 'warning')
 </script>
 
 <template>
   <div
-    :class="styles.root"
-    :role="role"
-    :data-tone="tone"
     data-slot="alert"
-    :aria-labelledby="`${id}-heading`"
+    :data-tone="tone"
+    :role="urgent ? 'alert' : 'status'"
+    :aria-labelledby="headingId"
     aria-atomic="true"
+    :class="classes.root"
   >
-    <icon-hugeicons-alert-circle v-if="tone === 'error'" :class="styles.icon" aria-hidden="true" />
+    <icon-hugeicons-alert-circle v-if="tone === 'error'" aria-hidden="true" :class="classes.icon" />
     <icon-hugeicons-triangle-alert
       v-else-if="tone === 'warning'"
-      :class="styles.icon"
       aria-hidden="true"
+      :class="classes.icon"
     />
     <icon-hugeicons-circle-check
       v-else-if="tone === 'success'"
-      :class="styles.icon"
       aria-hidden="true"
+      :class="classes.icon"
     />
-    <icon-hugeicons-info v-else :class="styles.icon" aria-hidden="true" />
-    <div :class="styles.content">
-      <p :id="`${id}-heading`" :class="styles.heading" data-slot="alert-heading">{{ heading }}</p>
+    <icon-hugeicons-info v-else aria-hidden="true" :class="classes.icon" />
+    <div :class="classes.content">
+      <p :id="headingId" data-slot="alert-heading" :class="classes.heading">
+        {{ heading }}
+      </p>
       <div
-        v-if="description || slots.default"
-        :class="styles.description"
+        v-if="description || $slots.default"
         data-slot="alert-description"
+        :class="classes.description"
       >
         <slot>{{ description }}</slot>
       </div>
-      <div v-if="slots.details" :class="styles.details" data-slot="alert-details">
+      <div v-if="$slots.details" data-slot="alert-details" :class="classes.details">
         <slot name="details" />
       </div>
-      <div v-if="slots.actions" :class="styles.actions" data-slot="alert-actions">
+      <div v-if="$slots.actions" data-slot="alert-actions" :class="classes.actions">
         <slot name="actions" />
       </div>
     </div>

@@ -1,32 +1,34 @@
 <script setup lang="ts">
 import { TabsContent } from 'reka-ui'
-import { normalizeClass, type HTMLAttributes } from 'vue'
+import type { HTMLAttributes } from 'vue'
 
+import { useSlotClasses } from '@/components/ui/styles'
 import { tabs } from '@/theme/tabs/tabs'
 
-// Inactive panels unmount, matching settings' previous v-if lifecycle.
-// In particular, credentials must not be retained by force-mounting hidden forms.
+/**
+ * A tab's panel. Hidden panels are unmounted, never kept alive: a settings form holding a
+ * credential must not linger in the page once its tab is left.
+ */
 const {
-  value,
-  asChild = false,
+  asChild,
   class: className,
-  ui
+  ui,
+  value
 } = defineProps<{
   value: string
   asChild?: boolean
   class?: HTMLAttributes['class']
   ui?: { content?: string }
 }>()
-const styles = tabs()
+const classes = useSlotClasses(
+  tabs,
+  () => ui,
+  () => ({ slot: 'content', class: className })
+)
 </script>
 
 <template>
-  <TabsContent
-    :value="value"
-    :as-child="asChild"
-    data-slot="content"
-    :class="styles.content({ class: [ui?.content, normalizeClass(className)] })"
-  >
+  <TabsContent :value="value" :as-child="asChild" data-slot="content" :class="classes.content">
     <slot />
   </TabsContent>
 </template>

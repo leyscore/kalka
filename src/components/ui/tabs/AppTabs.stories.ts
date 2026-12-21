@@ -8,15 +8,16 @@ import AppTabsList from './AppTabsList.vue'
 import AppTabsRoot from './AppTabsRoot.vue'
 import AppTabsTrigger from './AppTabsTrigger.vue'
 
-type Args = {
+interface TabsArgs {
   orientation: 'horizontal' | 'vertical'
   activationMode: 'automatic' | 'manual'
   constrained: boolean
 }
+
 const meta = {
   title: 'Design System/Navigation/Tabs',
   args: { orientation: 'horizontal', activationMode: 'automatic', constrained: false },
-  render: (args: Args) => ({
+  render: (args: TabsArgs) => ({
     components: {
       AppTabsRoot,
       AppTabsList,
@@ -25,13 +26,17 @@ const meta = {
       IconSettings,
       IconImage
     },
-    setup: () => ({ selected: ref('general'), args }),
+    setup: () => ({
+      args,
+      selected: ref('general'),
+      generalLabel: args.constrained ? '非常に長い一般設定のラベル' : 'General'
+    }),
     template: `
       <AppTabsRoot v-model="selected" :orientation="args.orientation" :activation-mode="args.activationMode" class="h-64 max-w-xl bg-panel text-surface">
         <AppTabsList label="Settings">
           <AppTabsTrigger value="general">
             <template #leading><IconSettings class="size-3.5" /></template>
-            {{ args.constrained ? '非常に長い一般設定のラベル' : 'General' }}
+            {{ generalLabel }}
           </AppTabsTrigger>
           <AppTabsTrigger value="media">
             <template #leading><IconImage class="size-3.5" /></template>
@@ -45,12 +50,15 @@ const meta = {
       </AppTabsRoot>
     `
   })
-} satisfies Meta<Args>
+} satisfies Meta<TabsArgs>
 
 export default meta
-export const Default: StoryObj<typeof meta> = { name: 'Horizontal' }
-export const Vertical: StoryObj<typeof meta> = { args: { orientation: 'vertical' } }
-export const ConstrainedLabels: StoryObj<typeof meta> = {
-  args: { orientation: 'vertical', constrained: true }
-}
-export const ManualActivation: StoryObj<typeof meta> = { args: { activationMode: 'manual' } }
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = { name: 'Horizontal' }
+
+export const Vertical: Story = { args: { orientation: 'vertical' } }
+
+export const ConstrainedLabels: Story = { args: { orientation: 'vertical', constrained: true } }
+
+export const ManualActivation: Story = { args: { activationMode: 'manual' } }

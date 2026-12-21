@@ -1,28 +1,25 @@
 <script lang="ts">
 import type { HTMLAttributes } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { PresetNumberTheme } from '@/theme/input/preset-number'
 
-export type PresetNumberUI = ComponentUI<PresetNumberTheme> & {
-  /** Width overrides forwarded to the child controls. */
+export type PresetNumberUI = ThemeUI<PresetNumberTheme> & {
+  /** Widths handed to the select and to the custom field. */
   select?: string
   field?: string
 }
 
-/** Sentinel option value; never a real number so it cannot collide with a preset. */
-const CUSTOM_OPTION = 'custom'
-
 export interface PresetNumberFieldProps {
-  /** Values offered directly; the current value selects one of them when it matches. */
+  /** The values offered in the list. */
   presets: readonly number[]
   min: number
   max: number
-  /** Accessible name shared by the preset select and the custom field. */
+  /** Names both the list and the custom field. */
   label: string
-  /** Translated label for the escape-hatch option. */
+  /** The list's last option, which opens a field for any whole number in range. */
   customLabel: string
-  /** Translated message shown when a custom value is outside the range. */
+  /** Shown under the field when a custom value falls outside `min` to `max`. */
   rangeMessage: string
   disabled?: boolean
   class?: HTMLAttributes['class']
@@ -31,88 +28,94 @@ export interface PresetNumberFieldProps {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, normalizeClass, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 import { presetNumber, presetNumberSizes } from '@/theme/input/preset-number'
 
-const {
-  presets,
-  min,
-  max,
-  label,
-  customLabel,
-  rangeMessage,
-  disabled = false,
-  ui,
-  class: className
-} = defineProps<PresetNumberFieldProps>()
+/** The list's value for "Custom": a word, so it can never be mistaken for a preset number. */
+const CUSTOM = 'custom'
 
-const emit = defineEmits<{ commit: [value: number] }>()
+/**
+ * A number picked from a short list of presets, or typed in when none fits. A value from the
+ * owner that is not a preset opens the custom field by itself.
+ */
 defineOptions({ inheritAttrs: false })
-
-const errorID = `${useId()}-range`
-
+const {
+  disabled = false,
+  class: className,
+  customLabel,
+  label,
+  max,
+  min,
+  presets,
+  rangeMessage,
+  ui
+} = defineProps<PresetNumberFieldProps>()
+const emit = defineEmits<{ commit: [value: number] }>()
 const value = defineModel<number>('number', { required: true })
-const styles = computed(() => presetNumber())
-const custom = ref(!presets.includes(value.value))
-const draft = ref(String(value.value))
-const invalid = ref(false)
+
+const classes = useSlotClasses(
+  presetNumber,
+  () => ui,
+  () => ({ slot: 'root', class: className })
+)
+const errorId = `${useId()}-range`
 const field = useTemplateRef<{ focus: (options?: FocusOptions) => void }>('field')
 
-const selection = computed({
-  get: () => (custom.value ? CUSTOM_OPTION : String(value.value)),
-  set: (next: string) => {
-    if (next === CUSTOM_OPTION) {
+const isPreset = (number: number) => presets.includes(number)
+const custom = ref(!isPreset(value.value))
+const draft = ref(String(value.value))
+const outOfRange = ref(false)
+
+const options = computed(() => [
+  ...presets.map((preset) => ({ value: String(preset), label: String(preset) })),
+  { value: CUSTOM, label: customLabel }
+])
+
+function set(number: number) {
+  value.value = number
+  emit('commit', number)
+}
+
+const choice = computed({
+  get: () => (custom.value ? CUSTOM : String(value.value)),
+  set: (picked: string) => {
+    outOfRange.value = false
+    if (picked === CUSTOM) {
       custom.value = true
-      invalid.value = false
       draft.value = String(value.value)
       void nextTick(() => field.value?.focus())
       return
     }
-    const parsed = Number(next)
-    if (!Number.isFinite(parsed)) return
+    const number = Number(picked)
+    if (!Number.isFinite(number)) return
     custom.value = false
-    invalid.value = false
-    value.value = parsed
-    emit('commit', parsed)
+    set(number)
   }
 })
 
-const options = computed(() => [
-  ...presets.map((preset) => ({ value: String(preset), label: String(preset) })),
-  { value: CUSTOM_OPTION, label: customLabel }
-])
-
-/** Selecting a preset again, or a value arriving from elsewhere, exits custom mode. */
-watch(value, (next) => {
-  // Follow the model in both directions: a non-preset value arriving from the
-  // owner must reveal the field instead of leaving the select without a match.
-  custom.value = !presets.includes(next)
-  invalid.value = false
-  draft.value = String(next)
+// The field follows the model both ways: a preset arriving closes it, any other value opens it.
+watch(value, (number) => {
+  custom.value = !isPreset(number)
+  outOfRange.value = false
+  draft.value = String(number)
 })
 
-function commitDraft(): void {
-  const parsed = Number(draft.value)
-  const valid = Number.isInteger(parsed) && parsed >= min && parsed <= max
-  invalid.value = !valid
-  if (!valid || parsed === value.value) return
-  value.value = parsed
-  emit('commit', parsed)
+function commitDraft() {
+  const number = Number(draft.value)
+  outOfRange.value = !(Number.isInteger(number) && number >= min && number <= max)
+  if (!outOfRange.value && number !== value.value) set(number)
 }
 </script>
 
 <template>
-  <div
-    v-bind="$attrs"
-    :class="styles.root({ class: [ui?.root, normalizeClass(className)] })"
-    data-slot="root"
-  >
-    <div :class="styles.row({ class: ui?.row })">
+  <div v-bind="$attrs" data-slot="root" :class="classes.root">
+    <div :class="classes.row">
       <AppSelect
-        v-model="selection"
+        v-model="choice"
         :options="options"
         :label="label"
         :disabled="disabled"
@@ -128,15 +131,15 @@ function commitDraft(): void {
         :step="1"
         :disabled="disabled"
         :aria-label="`${label}: ${customLabel}`"
-        :aria-invalid="invalid"
-        :aria-describedby="invalid ? errorID : undefined"
-        :state="invalid ? 'invalid' : 'idle'"
+        :aria-invalid="outOfRange"
+        :aria-describedby="outOfRange ? errorId : undefined"
+        :state="outOfRange ? 'invalid' : 'idle'"
         :class="ui?.field ?? presetNumberSizes.field"
         @enter="commitDraft"
         @blur="commitDraft"
       />
     </div>
-    <p v-if="invalid" :id="errorID" :class="styles.error({ class: ui?.error })" role="alert">
+    <p v-if="outOfRange" :id="errorId" role="alert" :class="classes.error">
       {{ rangeMessage }}
     </p>
   </div>

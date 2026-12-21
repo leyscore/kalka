@@ -1,5 +1,4 @@
 <script lang="ts">
-import { compact } from 'es-toolkit/array'
 import type { PrimitiveProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
 
@@ -8,8 +7,10 @@ import type { BindingState } from '@kalka/vue'
 import type { BindingFieldUI } from './ui'
 
 export interface BindingTriggerProps extends PrimitiveProps {
+  /** The accessible name, such as "Bind to variable". */
   label: string
   state?: BindingState
+  /** Its picker is open. */
   open?: boolean
   disabled?: boolean
   derived?: boolean
@@ -22,28 +23,29 @@ export interface BindingTriggerProps extends PrimitiveProps {
 import { Primitive } from 'reka-ui'
 import { computed, normalizeClass } from 'vue'
 
-import { useBindingFieldUI } from '@/components/ui/binding/ui'
+import { useBindingFieldUI } from './ui'
 
+/** The diamond beside a field that binds it to a variable, filled once it is bound. */
+defineOptions({ inheritAttrs: false })
 const {
   as = 'button',
   asChild = false,
-  label,
-  state = 'unbound',
-  open = false,
-  disabled = false,
   derived = false,
+  disabled = false,
+  open = false,
+  state = 'unbound',
   class: className,
+  label,
   ui
 } = defineProps<BindingTriggerProps>()
-
-const styles = computed(() =>
+const classes = computed(() =>
   useBindingFieldUI(
-    { state, open, disabled, derived },
-    { ...ui, trigger: compact([ui?.trigger, normalizeClass(className)]).join(' ') }
+    { state: state, open: open, disabled: disabled, derived: derived },
+    { ...ui, trigger: [ui?.trigger, normalizeClass(className)].join(' ') }
   )
 )
-
-defineOptions({ inheritAttrs: false })
+/** Only a real button takes `type` and `disabled`; another element is disabled by ARIA alone. */
+const nativeButton = computed(() => !asChild && as === 'button')
 </script>
 
 <template>
@@ -51,16 +53,16 @@ defineOptions({ inheritAttrs: false })
     v-bind="$attrs"
     :as="as"
     :as-child="asChild"
-    :class="styles.trigger"
-    :type="!asChild && as === 'button' ? 'button' : undefined"
-    :disabled="!asChild && as === 'button' ? disabled : undefined"
+    data-slot="trigger"
+    :type="nativeButton ? 'button' : undefined"
+    :disabled="nativeButton ? disabled : undefined"
     :aria-label="label"
     :aria-disabled="disabled ? 'true' : undefined"
     :data-state="state"
     :data-open="open ? '' : undefined"
     :data-disabled="disabled ? '' : undefined"
     :data-derived="derived ? '' : undefined"
-    data-slot="trigger"
+    :class="classes.trigger"
   >
     <slot>
       <icon-hugeicons-diamond v-if="state === 'bound'" class="size-3" />

@@ -6,13 +6,14 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger
 } from 'reka-ui'
+import { tv } from 'tailwind-variants'
 import { onDeactivated, ref, watch } from 'vue'
 
 import { normalizeDecimalComma, useRetainedPopup } from '@kalka/vue'
 
-import { useInputUI } from '@/components/ui/input/input'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import Tip from '@/components/ui/overlay/Tip.vue'
+import inputTheme from '@/theme/input/input'
 
 interface ExportScaleInputProps {
   presets: readonly number[]
@@ -36,10 +37,10 @@ onDeactivated(() => {
 // Keep the editable text in sync with the committed scale (e.g. 1.5 -> "1.5x").
 watch(modelValue, (value) => (text.value = `${value}x`), { immediate: true })
 
-const inputClass = useInputUI({
+const inputClass = tv(inputTheme)({
   size: 'sm',
-  ui: { base: 'min-w-0 flex-1 rounded-none border-0 bg-transparent focus:border-transparent' }
-}).base
+  class: 'min-w-0 flex-1 rounded-none border-0 bg-transparent focus:border-transparent'
+})
 const menuCls = useMenuUI({ content: 'min-w-[7rem]' })
 const itemCls = menuItem({ justify: 'between' })
 

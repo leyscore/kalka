@@ -1,7 +1,7 @@
 <script lang="ts">
 import type { VNode } from 'vue'
 
-import type { ComponentUI } from '@/components/ui/types'
+import type { ThemeUI } from '@/components/ui/styles'
 import type { SegmentedControlTheme } from '@/theme/select/segmented-control'
 
 export interface SegmentedControlOption {
@@ -10,7 +10,7 @@ export interface SegmentedControlOption {
   disabled?: boolean
 }
 
-export type SegmentedControlUI = ComponentUI<SegmentedControlTheme>
+export type SegmentedControlUI = ThemeUI<SegmentedControlTheme>
 
 export interface SegmentedControlProps {
   options: SegmentedControlOption[]
@@ -18,8 +18,8 @@ export interface SegmentedControlProps {
   size?: keyof SegmentedControlTheme['variants']['size']
   ui?: SegmentedControlUI
   /**
-   * Shows an option on the canvas while the pointer is over it, and `null` when the pointer leaves
-   * or an option is chosen.
+   * Tries an option out on the canvas while the pointer is over it, and is called with `null`
+   * when the pointer leaves or an option is chosen.
    */
   preview?: (value: string | null) => void
 }
@@ -36,17 +36,22 @@ import { computed, shallowRef, useTemplateRef } from 'vue'
 import { SegmentedControlItem, SegmentedControlRoot } from '@kalka/vue'
 
 import { useGlide } from '@/components/ui/motion/useGlide'
+import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
 import theme from '@/theme/select/segmented-control'
 
-const { options, label, size = 'sm', ui, preview } = defineProps<SegmentedControlProps>()
+const { size = 'sm', label, options, preview, ui } = defineProps<SegmentedControlProps>()
 defineSlots<SegmentedControlSlots>()
-const modelValue = defineModel<string>({ required: true })
+const value = defineModel<string>({ required: true })
 const emit = defineEmits<{ change: [value: string] }>()
 
-const styles = computed(() => tv(theme)({ size }))
+const segmented = tv(theme)
+const classes = useSlotClasses(
+  () => segmented({ size: size }),
+  () => ui
+)
 
-// The chosen option's pill slides to the next choice.
+// A pill slides from the chosen segment to the next choice.
 const root = useTemplateRef<{ $el: HTMLElement }>('root')
 useGlide(
   computed(() => root.value?.$el ?? null),
@@ -54,41 +59,40 @@ useGlide(
 )
 
 /**
- * The value the pointer came in on. A preview feeds the hovered value back into `modelValue`, so
- * while previewing the control keeps showing this one, and choosing the hovered option is still a
- * change.
+ * The value when the pointer came in. A preview writes the hovered segment into the model; the
+ * control keeps showing this one meanwhile, and choosing the hovered segment is still a change.
  */
-const heldOn = shallowRef<string>()
-const shownValue = computed(() => heldOn.value ?? modelValue.value)
+const valueBeforePreview = shallowRef<string>()
+const shown = computed(() => valueBeforePreview.value ?? value.value)
 
-function hover(option: SegmentedControlOption) {
+function tryOut(option: SegmentedControlOption) {
   if (!preview || option.disabled) return
-  heldOn.value ??= modelValue.value
+  valueBeforePreview.value ??= value.value
   preview(option.value)
 }
 
-function leave() {
-  if (heldOn.value === undefined) return
-  heldOn.value = undefined
+function endPreview() {
+  if (valueBeforePreview.value === undefined) return
+  valueBeforePreview.value = undefined
   preview?.(null)
 }
 
-function select(value: string | string[] | undefined) {
-  if (typeof value !== 'string') return
-  leave()
-  modelValue.value = value
-  emit('change', value)
+function choose(picked: string | string[] | undefined) {
+  if (typeof picked !== 'string') return
+  endPreview()
+  value.value = picked
+  emit('change', picked)
 }
 </script>
 
 <template>
   <SegmentedControlRoot
     ref="root"
-    :model-value="shownValue"
+    :model-value="shown"
     :aria-label="label"
-    :class="styles.root({ class: ui?.root })"
-    @update:model-value="select"
-    @pointerleave="leave"
+    :class="classes.root"
+    @update:model-value="choose"
+    @pointerleave="endPreview"
   >
     <SegmentedControlItem
       v-for="option in options"
@@ -97,8 +101,8 @@ function select(value: string | string[] | undefined) {
       :value="option.value"
       :aria-label="option.label"
       :disabled="option.disabled"
-      :class="styles.item({ class: ui?.item })"
-      @pointerenter="hover(option)"
+      :class="classes.item"
+      @pointerenter="tryOut(option)"
     >
       <slot name="option" :option="option" :selected="selected">
         <span class="truncate">{{ option.label }}</span>

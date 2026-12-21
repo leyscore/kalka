@@ -20,6 +20,12 @@ import PanelGrid from './PanelGrid.vue'
 import PanelHeader from './PanelHeader.vue'
 import PanelSection from './PanelSection.vue'
 
+const PANEL_HEIGHT = '24px'
+
+function options(...labels: string[]) {
+  return labels.map((label) => ({ value: label.toUpperCase(), label }))
+}
+
 const meta = {
   title: 'Design System/Layout/Panel Foundation',
   tags: ['autodocs'],
@@ -36,24 +42,22 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** Swapping the selection swaps the section title and its action without a jump. */
 export const SelectionTransition: Story = {
   render: () => ({
     components: { AppButton, IconButton, LayoutPanelTopIcon, PanelSection },
-    setup() {
-      const container = ref(false)
-      return { container }
-    },
+    setup: () => ({ frame: ref(false) }),
     template: `
       <div class="w-72 bg-panel text-surface">
-        <AppButton @click="container = !container">Switch selection</AppButton>
-        <PanelSection :label="container ? 'Auto layout' : 'Layout'">
-          <template v-if="container" #actions>
+        <AppButton @click="frame = !frame">Switch selection</AppButton>
+        <PanelSection :label="frame ? 'Auto layout' : 'Layout'">
+          <template v-if="frame" #actions>
             <IconButton label="Remove auto layout" active>
               <LayoutPanelTopIcon class="size-3.5" />
             </IconButton>
           </template>
           <p class="text-xs text-muted">
-            {{ container ? 'Frame selection' : 'Rectangle selection' }}
+            {{ frame ? 'Frame selection' : 'Rectangle selection' }}
           </p>
         </PanelSection>
       </div>
@@ -61,6 +65,7 @@ export const SelectionTransition: Story = {
   })
 }
 
+/** Every field state on one panel; each control must keep the 24px row height. */
 export const StateMatrix: Story = {
   render: () => ({
     components: {
@@ -79,35 +84,19 @@ export const StateMatrix: Story = {
       SquareIcon,
       TooltipProvider
     },
-    setup() {
-      const width = ref<string | number>(320)
-      const height = ref<string | number>(240)
-      const mixed = ref<string | number>('Mixed')
-      const bound = ref<string | number>('spacing/md')
-      const disabled = ref<string | number>(16)
-      const blendMode = ref('NORMAL')
-      const alignment = ref('left')
-
-      return {
-        width,
-        height,
-        mixed,
-        bound,
-        disabled,
-        blendMode,
-        alignment,
-        blendModes: [
-          { value: 'NORMAL', label: 'Normal' },
-          { value: 'MULTIPLY', label: 'Multiply' },
-          { value: 'SCREEN', label: 'Screen' }
-        ],
-        alignmentOptions: [
-          { value: 'left', label: 'Left' },
-          { value: 'center', label: 'Center' },
-          { value: 'right', label: 'Right' }
-        ]
-      }
-    },
+    setup: () => ({
+      fields: ref<Record<string, string | number>>({
+        width: 320,
+        height: 240,
+        opacity: 'Mixed',
+        bound: 'spacing/md',
+        disabled: 16
+      }),
+      blendMode: ref('NORMAL'),
+      alignment: ref('CENTER'),
+      blendModes: options('Normal', 'Multiply', 'Screen'),
+      alignments: options('Left', 'Center', 'Right')
+    }),
     template: `
       <TooltipProvider>
         <div class="w-[320px] overflow-hidden rounded-lg border border-border bg-panel shadow-xl">
@@ -125,10 +114,10 @@ export const StateMatrix: Story = {
             </template>
             <PanelGrid :columns="2">
               <PanelFieldGroup label="Width">
-                <AppInput v-model="width" tone="panel" size="xs" data-story-control data-state="idle" aria-label="Width" />
+                <AppInput v-model="fields.width" tone="panel" size="xs" data-story-control data-state="idle" aria-label="Width" />
               </PanelFieldGroup>
               <PanelFieldGroup label="Height">
-                <AppInput v-model="height" tone="panel" size="xs" data-story-control data-state="focus" aria-label="Height" />
+                <AppInput v-model="fields.height" tone="panel" size="xs" data-story-control data-state="focus" aria-label="Height" />
               </PanelFieldGroup>
               <template #actions>
                 <IconButton label="Constrain proportions" size="md"><LinkIcon class="size-3.5" /></IconButton>
@@ -142,7 +131,7 @@ export const StateMatrix: Story = {
                 <AppSelect v-model="blendMode" :options="blendModes" data-story-control label="Blend mode" />
               </PanelFieldGroup>
               <PanelFieldGroup label="Opacity">
-                <AppInput v-model="mixed" tone="panel" size="xs" state="mixed" readonly data-story-control aria-label="Mixed opacity" />
+                <AppInput v-model="fields.opacity" tone="panel" size="xs" state="mixed" readonly data-story-control aria-label="Mixed opacity" />
               </PanelFieldGroup>
               <template #actions>
                 <IconButton label="Toggle visibility"><EyeIcon class="size-3.5" /></IconButton>
@@ -153,13 +142,13 @@ export const StateMatrix: Story = {
           <PanelSection label="States">
             <div class="grid grid-cols-2 gap-1.5">
               <PanelFieldGroup label="Bound">
-                <AppInput v-model="bound" tone="panel" size="xs" state="bound" readonly data-story-control aria-label="Bound value" />
+                <AppInput v-model="fields.bound" tone="panel" size="xs" state="bound" readonly data-story-control aria-label="Bound value" />
               </PanelFieldGroup>
               <PanelFieldGroup label="Disabled">
-                <AppInput v-model="disabled" tone="panel" size="xs" disabled data-story-control aria-label="Disabled value" />
+                <AppInput v-model="fields.disabled" tone="panel" size="xs" disabled data-story-control aria-label="Disabled value" />
               </PanelFieldGroup>
               <PanelFieldGroup label="Alignment" class="col-span-2">
-                <SegmentedControl v-model="alignment" class="w-full" :options="alignmentOptions" label="Alignment" data-story-control />
+                <SegmentedControl v-model="alignment" class="w-full" :options="alignments" label="Alignment" data-story-control />
               </PanelFieldGroup>
             </div>
           </PanelSection>
@@ -168,12 +157,11 @@ export const StateMatrix: Story = {
     `
   }),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const controls = Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-story-control]'))
-
-    for (const control of controls) await expect(control).toHaveStyle({ height: '24px' })
-
-    await userEvent.click(canvas.getByLabelText('Height'))
-    await userEvent.hover(canvas.getByLabelText('Width'))
+    const story = within(canvasElement)
+    for (const control of canvasElement.querySelectorAll<HTMLElement>('[data-story-control]')) {
+      await expect(control).toHaveStyle({ height: PANEL_HEIGHT })
+    }
+    await userEvent.click(story.getByLabelText('Height'))
+    await userEvent.hover(story.getByLabelText('Width'))
   }
 }
