@@ -1,64 +1,47 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, shallowRef, type ComponentPublicInstance } from 'vue'
 
 import { useLayerTree } from '#vue/primitives/LayerTree/context'
-import type { LayerNode } from '#vue/primitives/LayerTree/context'
+import type { LayerRow, LayerTreeEmits } from '#vue/primitives/LayerTree/types'
 
-const { node, level, hasChildren } = defineProps<{
-  node: LayerNode
-  level: number
-  hasChildren: boolean
-}>()
+const { node, level, hasChildren } = defineProps<LayerRow>()
+const emit = defineEmits<LayerTreeEmits>()
 
-const emit = defineEmits<{
-  select: [id: string, additive: boolean]
-  toggleExpand: [id: string]
-  toggleVisibility: [id: string]
-  toggleLock: [id: string]
-  rename: [id: string, name: string]
-}>()
+const tree = useLayerTree()
+const { draggingId, focused, instruction, instructionTargetId } = tree
+const isSelected = computed(() => tree.selectedIds.value.has(node.id))
+const isDragging = computed(() => draggingId.value === node.id)
+const padLeft = computed(() => `${tree.indentPerLevel * (level - 1)}px`)
 
-const ctx = useLayerTree()
+const rowEl = shallowRef<HTMLElement | null>(null)
 
-const isSelected = computed(() => ctx.selectedIds.value.has(node.id))
-const isDragging = computed(() => ctx.draggingId.value === node.id)
-const padLeft = computed(() => `${(level - 1) * ctx.indentPerLevel}px`)
-
-const rowEl = ref<HTMLElement | null>(null)
-
-function onRef(el: unknown) {
-  const htmlEl = el as HTMLElement | null
-  rowEl.value = htmlEl
-  ctx.setRowRef(node.id, htmlEl)
+function holdRow(element: Element | ComponentPublicInstance | null) {
+  rowEl.value = element instanceof HTMLElement ? element : null
+  tree.setRowRef(node.id, rowEl.value)
 }
 
-ctx.setupDrag(rowEl, () => ({
-  id: node.id,
-  level,
-  hasChildren,
-  parentId: null
-}))
+tree.setupDrag(rowEl, () => ({ id: node.id, level, hasChildren, parentId: null }))
 
 const actions = {
-  select: (additive: boolean) => {
+  select(additive: boolean) {
     emit('select', node.id, additive)
-    ctx.select(node.id, additive)
+    tree.select(node.id, additive)
   },
-  toggleExpand: () => {
+  toggleExpand() {
     emit('toggleExpand', node.id)
-    ctx.toggleExpand(node.id)
+    tree.toggleExpand(node.id)
   },
-  toggleVisibility: () => {
+  toggleVisibility() {
     emit('toggleVisibility', node.id)
-    ctx.toggleVisibility(node.id)
+    tree.toggleVisibility(node.id)
   },
-  toggleLock: () => {
+  toggleLock() {
     emit('toggleLock', node.id)
-    ctx.toggleLock(node.id)
+    tree.toggleLock(node.id)
   },
-  rename: (name: string) => {
+  rename(name: string) {
     emit('rename', node.id, name)
-    ctx.rename(node.id, name)
+    tree.rename(node.id, name)
   }
 }
 
@@ -66,18 +49,18 @@ defineExpose({ rowEl })
 </script>
 
 <template>
-  <div :ref="onRef" :data-node-id="node.id" class="w-full">
+  <div :ref="holdRow" class="w-full" :data-node-id="node.id">
     <slot
-      :node="node"
-      :level="level"
-      :has-children="hasChildren"
-      :is-selected="isSelected"
-      :is-dragging="isDragging"
-      :instruction="ctx.instruction.value"
-      :instruction-target-id="ctx.instructionTargetId.value"
-      :focused="ctx.focused.value"
-      :pad-left="padLeft"
-      :actions="actions"
+      :node
+      :level
+      :has-children
+      :is-selected
+      :is-dragging
+      :instruction
+      :instruction-target-id
+      :focused
+      :pad-left
+      :actions
     />
   </div>
 </template>

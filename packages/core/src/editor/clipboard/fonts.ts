@@ -23,7 +23,8 @@ export function createClipboardFontActions(ctx: EditorContext) {
         (script) => (fallbacks[script]?.length ?? 0) === 0
       )
       if (failed.length === 0 && !missingFallback) {
-        for (const node of requirements.nodes) if (node.type === 'TEXT') node.textPicture = null
+        for (const node of requirements.nodes)
+          if (node.type === 'TEXT') ctx.graph.setNodeFieldsRaw(node.id, { textPicture: null })
       }
       computeAllLayouts(ctx.graph, ctx.state.currentPageId)
       return failed

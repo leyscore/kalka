@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { clamp } from 'es-toolkit/math'
 import { Primitive } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, mergeProps } from 'vue'
 
 import { colorToCSS, colorToHexRaw } from '@kalka/scene-graph/color'
 
+import { presenceAttrs } from '#vue/internal/part-attrs'
 import type {
   GradientEditorStopActions,
   GradientEditorStopProps,
+  GradientEditorStopSlotProps,
   GradientEditorStopSlots
 } from '#vue/primitives/GradientEditor/types'
 
@@ -22,7 +25,6 @@ const {
   as = 'div',
   asChild = false
 } = defineProps<GradientEditorStopProps>()
-
 const emit = defineEmits<{
   select: [index: number]
   updatePosition: [index: number, position: number]
@@ -30,76 +32,89 @@ const emit = defineEmits<{
   updateOpacity: [index: number, opacity: number]
   remove: [index: number]
 }>()
-
 defineSlots<GradientEditorStopSlots>()
 defineOptions({ inheritAttrs: false })
 
-const positionPercent = computed(() => Math.round(stop.position * 100))
-const opacityPercent = computed(() => Math.round(stop.color.a * 100))
-const hex = computed(() => colorToHexRaw(stop.color))
-const css = computed(() => colorToCSS(stop.color))
-const accessibleLabel = computed(() => label ?? `Gradient stop ${index + 1}`)
 const actions: GradientEditorStopActions = {
   select: () => emit('select', index),
-  updatePosition: (position) => emit('updatePosition', index, position),
-  updateColor: (hexValue) => emit('updateColor', index, hexValue),
-  updateOpacity: (opacity) => emit('updateOpacity', index, opacity),
+  updatePosition: (percent) => emit('updatePosition', index, percent),
+  updateColor: (hex) => emit('updateColor', index, hex),
+  updateOpacity: (percent) => emit('updateOpacity', index, percent),
   remove: () => emit('remove', index)
 }
 
+const handle = computed<GradientEditorStopSlotProps>(() => ({
+  stop,
+  index,
+  active,
+  selected: active,
+  dragging,
+  positionPercent: Math.round(stop.position * 100),
+  opacityPercent: Math.round(stop.color.a * 100),
+  hex: colorToHexRaw(stop.color),
+  css: colorToCSS(stop.color),
+  actions
+}))
+
+/** Where a key sends the stop, in percent, or nothing for a key that does not move it. */
+function keyTarget({ code, shiftKey }: KeyboardEvent): number | undefined {
+  const from = handle.value.positionPercent
+  const distance = shiftKey ? positionStep * 10 : positionStep
+  switch (code) {
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      return from - distance
+    case 'ArrowRight':
+    case 'ArrowUp':
+      return from + distance
+    case 'Home':
+      return 0
+    case 'End':
+      return 100
+    default:
+      return undefined
+  }
+}
+
+/** Keys the stop answers go no further: the canvas would nudge or delete the layer with them. */
 function onKeydown(event: KeyboardEvent) {
   if (!interactive) return
-  const amount = positionStep * (event.shiftKey ? 10 : 1)
-  let nextPosition: number | undefined
-  if (event.code === 'ArrowLeft' || event.code === 'ArrowDown')
-    nextPosition = positionPercent.value - amount
-  else if (event.code === 'ArrowRight' || event.code === 'ArrowUp')
-    nextPosition = positionPercent.value + amount
-  else if (event.code === 'Home') nextPosition = 0
-  else if (event.code === 'End') nextPosition = 100
-  else if ((event.code === 'Delete' || event.code === 'Backspace') && removable) {
-    event.preventDefault()
-    event.stopPropagation()
-    actions.remove()
-    return
-  }
-  if (nextPosition === undefined) return
+  const removes = removable && (event.code === 'Delete' || event.code === 'Backspace')
+  const target = keyTarget(event)
+  if (!removes && target === undefined) return
   event.preventDefault()
   event.stopPropagation()
-  actions.updatePosition(Math.max(0, Math.min(100, nextPosition)))
+  if (target === undefined) actions.remove()
+  else actions.updatePosition(clamp(target, 0, 100))
 }
+
+const slider = computed(() => {
+  if (!interactive) return {}
+  const { positionPercent } = handle.value
+  return {
+    role: 'slider',
+    tabindex: 0,
+    'aria-label': label ?? `Gradient stop ${index + 1}`,
+    'aria-valuemin': 0,
+    'aria-valuemax': 100,
+    'aria-valuenow': positionPercent,
+    'aria-valuetext': `${positionPercent}%`
+  }
+})
+const part = computed(() => ({
+  as,
+  asChild,
+  ...presenceAttrs({ selected: active, dragging }),
+  ...slider.value,
+  'data-slot': 'stop',
+  onClick: actions.select,
+  onFocus: actions.select,
+  onKeydown
+}))
 </script>
 
 <template>
-  <Primitive
-    v-bind="$attrs"
-    :as="as"
-    :as-child="asChild"
-    :data-selected="active ? '' : undefined"
-    :data-dragging="dragging ? '' : undefined"
-    :role="interactive ? 'slider' : undefined"
-    :tabindex="interactive ? 0 : undefined"
-    :aria-label="interactive ? accessibleLabel : undefined"
-    :aria-valuemin="interactive ? 0 : undefined"
-    :aria-valuemax="interactive ? 100 : undefined"
-    :aria-valuenow="interactive ? positionPercent : undefined"
-    :aria-valuetext="interactive ? `${positionPercent}%` : undefined"
-    data-slot="stop"
-    @click="actions.select"
-    @focus="actions.select"
-    @keydown="onKeydown"
-  >
-    <slot
-      :stop="stop"
-      :index="index"
-      :active="active"
-      :selected="active"
-      :dragging="dragging"
-      :position-percent="positionPercent"
-      :opacity-percent="opacityPercent"
-      :hex="hex"
-      :css="css"
-      :actions="actions"
-    />
+  <Primitive v-bind="mergeProps($attrs, part)">
+    <slot v-bind="handle" />
   </Primitive>
 </template>

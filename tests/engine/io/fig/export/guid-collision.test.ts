@@ -78,7 +78,7 @@ describe('export: GUID collision prevention', () => {
   test('cross-page cloned frames survive export roundtrip', async () => {
     const graph = new SceneGraph()
     const page1 = graph.getPages()[0]
-    page1.name = 'Page 1'
+    graph.setNodeFieldsRaw(page1.id, { name: 'Page 1' })
     const frame = graph.createNode('FRAME', page1.id, {
       name: 'A',
       width: 200,
