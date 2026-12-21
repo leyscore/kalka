@@ -1,28 +1,30 @@
 <script setup lang="ts">
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import { useToolNodes } from '@/components/chat/tool/useToolNodes'
+import { slotClasses } from '@/components/ui/styles'
 import { chatToolTheme } from '@/theme/chat/tool'
 
-const { ids } = defineProps<{ ids: string[] }>()
-const { ai } = useI18n()
-const ui = chatToolTheme()
-const { nodes, show } = useToolNodes(() => ids)
+/** The layers a tool call touched, each leading to its place on the canvas. */
+const { ids } = defineProps<{ ids: readonly string[] }>()
+const t = useAIMessages()
+const classes = slotClasses(chatToolTheme())
+const { nodes: layers, show } = useToolNodes(() => ids)
 </script>
 
 <template>
-  <div v-if="nodes.length" :class="ui.nodes()" data-slot="chat-tool-nodes">
+  <div v-if="layers.length > 0" data-slot="chat-tool-nodes" :class="classes.nodes">
     <button
-      v-for="node in nodes"
-      :key="node.id"
+      v-for="{ id, label, present } in layers"
+      :key="id"
       type="button"
-      :class="ui.node()"
-      :disabled="!node.present"
-      :aria-label="ai.showNodeOnCanvas({ name: node.label })"
-      @click="void show(node.id)"
+      :class="classes.node"
+      :aria-label="t.showNodeOnCanvas({ name: label })"
+      :disabled="!present"
+      @click="show(id)"
     >
-      <icon-hugeicons-crosshair :class="ui.nodeIcon()" aria-hidden="true" />
-      <span :class="ui.nodeLabel()">{{ node.label }}</span>
+      <icon-hugeicons-crosshair :class="classes.nodeIcon" aria-hidden="true" />
+      <span :class="classes.nodeLabel">{{ label }}</span>
     </button>
   </div>
 </template>
