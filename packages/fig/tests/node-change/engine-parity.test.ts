@@ -87,6 +87,92 @@ const RECORDS: NodeChange[] = [
     guid: guid(9),
     type: 'REGULAR_POLYGON',
     layoutGrids: [{ type: 'STRETCH', axis: 'X', numSections: 3, gutterSize: 20 }]
+  },
+  {
+    guid: guid(30),
+    type: 'FRAME',
+    name: 'Button',
+    componentPropDefs: [
+      { id: guid(40), name: 'Size', type: 'VARIANT', preferredValues: {} },
+      { id: guid(41), name: 'Icon', type: 'INSTANCE_SWAP', initialValue: { guidValue: guid(50) } },
+      {
+        id: guid(42),
+        name: 'Content',
+        type: 'SLOT',
+        description: 'Goes inside',
+        preferredValues: { instanceSwapValues: [{ key: 'abc' }, { type: 'COMPONENT' }] },
+        slotPropConfig: { displayByDefault: true, maxChildren: 3 }
+      },
+      { id: guid(43), name: '', type: 'TEXT' },
+      { name: 'No id', type: 'BOOL' },
+      {
+        id: guid(44),
+        name: 'Label',
+        type: 'TEXT',
+        initialValue: { textValue: { characters: 'Go' } }
+      },
+      { id: guid(45), name: 'Shown', type: 'BOOL', initialValue: { boolValue: false } },
+      { id: guid(46), name: 'Tint', type: 'COLOR', description: '' }
+    ],
+    stateGroupPropertyValueOrders: [
+      { property: 'Size', values: ['Small', 'Large'] },
+      { property: 'Size', values: ['Ignored'] }
+    ],
+    publishID: { sessionID: 0xffffffff, localID: 0xffffffff },
+    overrideKey: guid(60),
+    symbolDescription: '',
+    description: 'Only for styles',
+    isSymbolPublishable: true,
+    symbolLinks: [{ uri: 'https://example.com', displayName: 'Docs' }, { displayText: 'No uri' }]
+  },
+  {
+    guid: guid(31),
+    type: 'INSTANCE',
+    name: '\uFEFFSize = Large ,\u00A0State=On, broken, __proto__=x',
+    symbolData: { symbolID: guid(30) },
+    componentPropDefs: [{ id: guid(40), name: 'Size', type: 'VARIANT' }],
+    componentPropRefs: [
+      { defID: guid(44), componentPropNodeField: 'TEXT_DATA' },
+      { defID: guid(45), componentPropNodeField: 'VISIBLE', isDeleted: true },
+      { defID: guid(41), componentPropNodeField: 'INHERIT_FILL_STYLE_ID' },
+      { componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }
+    ],
+    componentPropAssignments: [
+      { defID: guid(44), value: { textValue: { characters: 'Buy' } } },
+      { defID: guid(45), varValue: { value: { boolValue: true } } },
+      { defID: guid(41), varValue: { value: { symbolIdValue: { guid: guid(70) } } } },
+      { defID: guid(46), varValue: { value: { textDataValue: { characters: 'Red' } } } },
+      { defID: guid(47), value: { floatValue: 2 }, varValue: { value: { textValue: 'Bound' } } },
+      { defID: guid(44), value: { boolValue: true } },
+      { value: { boolValue: true } }
+    ],
+    propsAreBubbled: true,
+    componentKey: 'key-1',
+    sourceLibraryKey: 'lib-1',
+    sharedSymbolVersion: 'v1',
+    publishedVersion: 'p1'
+  },
+  {
+    guid: guid(32),
+    type: 'SYMBOL',
+    name: 'Size=Small',
+    componentPropDefs: [
+      { id: guid(40), name: 'Size', type: 'VARIANT' },
+      { id: guid(40), name: 'Renamed', type: 'VARIANT' }
+    ],
+    variantPropSpecs: [
+      { propDefId: guid(40), value: 'Small' },
+      { propDefId: guid(48) },
+      { value: 'No id' }
+    ],
+    publishID: guid(80),
+    description: 'Shown'
+  },
+  {
+    guid: guid(33),
+    type: 'SYMBOL',
+    name: 'Size=Large',
+    variantPropSpecs: [{ propDefId: guid(40), value: 'Large' }]
   }
 ] as NodeChange[]
 

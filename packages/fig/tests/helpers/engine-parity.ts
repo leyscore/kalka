@@ -73,7 +73,25 @@ export const ENGINE_FIELDS = [
   'derivedLayout',
   // Layout grids and ruler guides.
   'layoutGrids',
-  'guides'
+  'guides',
+  // Components, component sets and instances.
+  'componentId',
+  'componentPropertyDefinitions',
+  'componentPropertyReferences',
+  'componentPropertyAssignments',
+  'componentPropertyValues',
+  'componentKey',
+  'sourceLibraryKey',
+  'publishId',
+  'overrideKey',
+  'sharedSymbolVersion',
+  'publishedVersion',
+  'isPublishable',
+  'isSymbolPublishable',
+  'isExposedInstance',
+  'symbolDescription',
+  'symbolLinks',
+  'variantPropSpecs'
 ] as const
 
 /**

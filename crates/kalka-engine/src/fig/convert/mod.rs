@@ -5,6 +5,7 @@
 //! default the JavaScript code gives it; a field no module owns yet is left out of the answer.
 
 mod basics;
+mod component;
 mod grid;
 mod guides;
 mod layout;
@@ -25,5 +26,6 @@ pub fn write_record(json: &mut Json, object: Object) {
     layout::write(json, &record);
     grid::write_layout_grids(json, &record);
     guides::write(json, &record);
+    component::write(json, &record, node_type);
     json.end_object();
 }
