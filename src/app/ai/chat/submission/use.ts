@@ -61,7 +61,7 @@ export function useChatSubmission(options: SubmissionOptions) {
     const abandoned = latest !== attempt || chat.value !== to
     if (submission.images.length > 0 && abandoned) return
     attempt.sent = true
-    sending()
+    sending?.()
     await reply(to, () => to.sendMessage(request))
   }
 

@@ -31,7 +31,7 @@ export async function showAttachments(
   chat: ChatInstance,
   editor: EditorStore,
   { modelText, displayText, images, nodes }: ChatSubmission
-): Promise<{ request: AttachedRequest; sending: () => void }> {
+): Promise<{ request: AttachedRequest; sending?: () => void }> {
   const messageId = crypto.randomUUID()
   // Layer attachments are pictured with Skia, loaded the first time a message carries one.
   if (nodes.length > 0) await editor.loadCanvasKit()
@@ -43,7 +43,7 @@ export async function showAttachments(
   ]
   setVisibleMessageText(messageId, displayText)
   setMessageAttachments(messageId, [...layers, ...imageDraftPresentations(messageId, images)])
-  if (images.length === 0) return { request: { messageId, text: modelText }, sending() {} }
+  if (images.length === 0) return { request: { messageId, text: modelText } }
 
   try {
     const { prepared, text, files } = await prepareSubmittedImages(editor, modelText, images)

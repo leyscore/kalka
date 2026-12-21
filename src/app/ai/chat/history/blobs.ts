@@ -27,11 +27,10 @@ export async function toStorableBlobs(value: unknown): Promise<unknown> {
   const store = (entry: unknown): unknown => {
     if (!(entry instanceof Blob)) return mapEntries(entry, store)
     const stored = { storedBlob: true, type: entry.type, bytes: new ArrayBuffer(0) }
-    reads.push(
-      entry.arrayBuffer().then((bytes) => {
-        stored.bytes = bytes
-      })
-    )
+    const read = async () => {
+      stored.bytes = await entry.arrayBuffer()
+    }
+    reads.push(read())
     return stored
   }
   const storable = store(value)
