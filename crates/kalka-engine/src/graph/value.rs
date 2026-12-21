@@ -15,6 +15,7 @@
 //! | 8 | bytes (`Uint8Array`) | varint length, the bytes |
 //! | 9 | big integer | varint byte length, its decimal digits |
 //! | 10 | `undefined` | none |
+//! | 11 | one of the file's blobs, by index | varint index |
 //!
 //! Object keys are numbers from the store's key table, the same numbers that name a layer's
 //! fields, so a key's text is kept once however many values use it.
@@ -30,6 +31,7 @@ pub const OBJECT: u8 = 7;
 pub const BYTES: u8 = 8;
 pub const BIGINT: u8 = 9;
 pub const UNDEFINED: u8 = 10;
+pub const BLOB: u8 = 11;
 
 /// Nesting deeper than this is refused rather than risk the stack.
 const MAX_DEPTH: usize = 256;
@@ -80,7 +82,7 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
     match tag {
         NULL | FALSE | TRUE | UNDEFINED => Some(at),
         NUMBER => (at + 8 <= bytes.len()).then_some(at + 8),
-        INT => read_varint(bytes, at).map(|(_, end)| end),
+        INT | BLOB => read_varint(bytes, at).map(|(_, end)| end),
         STRING | BYTES | BIGINT => {
             let (len, at) = read_len(bytes, at)?;
             if tag == STRING {
@@ -145,6 +147,23 @@ pub fn write_string(out: &mut Vec<u8>, text: &str) {
     out.push(STRING);
     write_varint(out, text.len() as u64);
     out.extend_from_slice(text.as_bytes());
+}
+
+pub fn write_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.push(BYTES);
+    write_varint(out, bytes.len() as u64);
+    out.extend_from_slice(bytes);
+}
+
+pub fn write_bigint(out: &mut Vec<u8>, digits: &str) {
+    out.push(BIGINT);
+    write_varint(out, digits.len() as u64);
+    out.extend_from_slice(digits.as_bytes());
+}
+
+pub fn write_blob(out: &mut Vec<u8>, index: usize) {
+    out.push(BLOB);
+    write_varint(out, index as u64);
 }
 
 #[cfg(test)]

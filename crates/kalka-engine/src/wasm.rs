@@ -353,3 +353,17 @@ pub extern "C" fn engine_graph_slots(handle: u32) -> u32 {
 pub extern "C" fn engine_graph_byte_size(handle: u32) -> u32 {
     with_store(handle, |store| Ok(store.byte_size() as u32)).unwrap_or(0)
 }
+
+/// # Safety
+/// See `input`. Converts `.fig` records into store `handle`, the request laid out as
+/// `fig::convert_into_store` describes; the result holds each record's slot.
+#[no_mangle]
+pub unsafe extern "C" fn engine_graph_load_fig(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let request = input(ptr, len);
+    finish(KEYS.with(|keys| {
+        let mut keys = keys.borrow_mut();
+        with_store(handle, |store| {
+            crate::fig::convert_into_store(request, store, &mut keys)
+        })
+    }))
+}

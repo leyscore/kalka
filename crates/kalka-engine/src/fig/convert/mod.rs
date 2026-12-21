@@ -40,6 +40,17 @@ fn blob_index(blobs: &[&[u8]], number: f64) -> Option<usize> {
 /// which vector networks, outlines and glyphs name by index. Fails where the JavaScript
 /// conversion throws, with its message.
 pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) -> Result<(), String> {
+    write_record_fields(json, object, blobs, true)
+}
+
+/// `write_record`, leaving out `source` when `source` is false: a store keeps a reference to
+/// the record instead of copies of its raw fields.
+pub fn write_record_fields(
+    json: &mut Json,
+    object: Object,
+    blobs: &[&[u8]],
+    source: bool,
+) -> Result<(), String> {
     let record = Record::new(object);
     let vector = vector::VectorData::of(&record, blobs);
     let node_type = basics::node_type(&record);
@@ -76,7 +87,9 @@ pub fn write_record(json: &mut Json, object: Object, blobs: &[&[u8]]) -> Result<
     plugin_data::write(json, &record);
     export::write(json, &record);
     handoff::write(json, &record);
-    source::write(json, &record, blobs);
+    if source {
+        source::write(json, &record, blobs);
+    }
     json.end_object();
     Ok(())
 }

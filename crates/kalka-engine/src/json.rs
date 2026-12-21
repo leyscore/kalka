@@ -3,9 +3,11 @@
 //! Numbers JSON cannot hold are written as strings that start with a NUL character, which no
 //! Kiwi string can hold: `"\u0000NaN"`, `"\u0000Infinity"` and `"\u0000-Infinity"` for floats,
 //! and big integers as `"\u0000123"`. Bytes are written as `"\u0000b64:"` and their Base64, and a
-//! `.fig` blob as `"\u0000blob:3:"` and its Base64 the first time and `"\u0000blob:3"` after,
-//! so every reference to it reads back as the same bytes. The reader revives them
+//! `.fig` blob as `"\u0000blob:3"`, its index in the file's blobs. The reader revives them
 //! (`reviveEngineJSON`, `engineJSONReviver`).
+//!
+//! `Json::values` makes the same calls write the graph store's binary values instead
+//! (`graph::value`), so the converters fill a store without going through text.
 
 use std::fmt::Write;
 
@@ -19,6 +21,16 @@ pub struct Json {
     started: Vec<bool>,
     /// Whether a key was just written, so its value needs no comma.
     after_key: bool,
+    /// Set when the writer writes graph values instead of JSON text.
+    values: Option<ValueOut>,
+}
+
+/// The graph-value form of `graph::value`, written as the converters call the same methods.
+struct ValueOut {
+    bytes: Vec<u8>,
+    keys: crate::graph::Keys,
+    /// Per open array or object: where its count goes and how many items it has so far.
+    open: Vec<(usize, u64)>,
 }
 
 impl Json {
@@ -28,6 +40,74 @@ impl Json {
 
     pub fn finish(self) -> String {
         self.out
+    }
+
+    /// A writer of graph values, numbering object keys with `keys`.
+    pub fn values(keys: crate::graph::Keys) -> Self {
+        Json {
+            values: Some(ValueOut {
+                bytes: Vec::new(),
+                keys,
+                open: Vec::new(),
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// The values written, and the key table back; empty for a text writer.
+    pub fn finish_values(self) -> (Vec<u8>, crate::graph::Keys) {
+        match self.values {
+            Some(values) => (values.bytes, values.keys),
+            None => (Vec::new(), crate::graph::Keys::default()),
+        }
+    }
+
+    /// Starts a value in value mode: counts it in its container. True when writing values.
+    fn value_start(&mut self) -> bool {
+        let after_key = std::mem::take(&mut self.after_key);
+        let Some(values) = self.values.as_mut() else {
+            self.after_key = after_key;
+            return false;
+        };
+        if !after_key {
+            if let Some((_, count)) = values.open.last_mut() {
+                *count += 1;
+            }
+        }
+        true
+    }
+
+    fn push_value(&mut self, write: impl FnOnce(&mut Vec<u8>)) -> bool {
+        if !self.value_start() {
+            return false;
+        }
+        if let Some(values) = self.values.as_mut() {
+            write(&mut values.bytes);
+        }
+        true
+    }
+
+    fn open_value(&mut self, tag: u8) -> bool {
+        if !self.value_start() {
+            return false;
+        }
+        if let Some(values) = self.values.as_mut() {
+            values.bytes.push(tag);
+            values.open.push((values.bytes.len(), 0));
+        }
+        true
+    }
+
+    fn close_value(&mut self) -> bool {
+        let Some(values) = self.values.as_mut() else {
+            return false;
+        };
+        if let Some((at, count)) = values.open.pop() {
+            let mut varint = Vec::new();
+            crate::graph::value::write_varint(&mut varint, count);
+            values.bytes.splice(at..at, varint);
+        }
+        true
     }
 
     fn separate(&mut self) {
@@ -44,6 +124,9 @@ impl Json {
     }
 
     pub fn begin_object(&mut self) -> &mut Self {
+        if self.open_value(crate::graph::value::OBJECT) {
+            return self;
+        }
         self.separate();
         self.out.push('{');
         self.started.push(false);
@@ -51,12 +134,18 @@ impl Json {
     }
 
     pub fn end_object(&mut self) -> &mut Self {
+        if self.close_value() {
+            return self;
+        }
         self.started.pop();
         self.out.push('}');
         self
     }
 
     pub fn begin_array(&mut self) -> &mut Self {
+        if self.open_value(crate::graph::value::ARRAY) {
+            return self;
+        }
         self.separate();
         self.out.push('[');
         self.started.push(false);
@@ -64,6 +153,9 @@ impl Json {
     }
 
     pub fn end_array(&mut self) -> &mut Self {
+        if self.close_value() {
+            return self;
+        }
         self.started.pop();
         self.out.push(']');
         self
@@ -71,6 +163,15 @@ impl Json {
 
     /// Writes an object key; the value written next belongs to it.
     pub fn key(&mut self, key: &str) -> &mut Self {
+        if let Some(values) = self.values.as_mut() {
+            if let Some((_, count)) = values.open.last_mut() {
+                *count += 1;
+            }
+            let id = values.keys.id(key);
+            crate::graph::value::write_varint(&mut values.bytes, u64::from(id));
+            self.after_key = true;
+            return self;
+        }
         self.separate();
         write_string(&mut self.out, key);
         self.out.push(':');
@@ -79,18 +180,33 @@ impl Json {
     }
 
     pub fn null(&mut self) -> &mut Self {
+        if self.push_value(|out| out.push(crate::graph::value::NULL)) {
+            return self;
+        }
         self.separate();
         self.out.push_str("null");
         self
     }
 
     pub fn bool(&mut self, value: bool) -> &mut Self {
+        if self.push_value(|out| {
+            out.push(if value {
+                crate::graph::value::TRUE
+            } else {
+                crate::graph::value::FALSE
+            })
+        }) {
+            return self;
+        }
         self.separate();
         self.out.push_str(if value { "true" } else { "false" });
         self
     }
 
     pub fn number(&mut self, value: f64) -> &mut Self {
+        if self.push_value(|out| crate::graph::value::write_number(out, value)) {
+            return self;
+        }
         self.separate();
         write_number(&mut self.out, value);
         self
@@ -105,6 +221,9 @@ impl Json {
     }
 
     pub fn string(&mut self, value: &str) -> &mut Self {
+        if self.push_value(|out| crate::graph::value::write_string(out, value)) {
+            return self;
+        }
         self.separate();
         write_string(&mut self.out, value);
         self
@@ -113,6 +232,9 @@ impl Json {
     /// A blob of the message, by its index: `"\u0000blob:3"`, which the reader turns back into
     /// the same bytes it decoded, so the answer never copies them.
     pub fn blob(&mut self, index: usize) -> &mut Self {
+        if self.push_value(|out| crate::graph::value::write_blob(out, index)) {
+            return self;
+        }
         self.separate();
         let _ = write!(self.out, "\"\\u0000blob:{index}\"");
         self
@@ -124,6 +246,10 @@ impl Json {
             Shape::Bool(flag) => self.bool(flag),
             Shape::Number(number) => self.number(number),
             Shape::BigInt(number) => {
+                let digits = number.to_string();
+                if self.push_value(|out| crate::graph::value::write_bigint(out, &digits)) {
+                    return self;
+                }
                 self.separate();
                 let _ = write!(self.out, "\"\\u0000{number}\"");
                 self
@@ -158,6 +284,9 @@ impl Json {
 impl Json {
     /// Bytes, read back as a `Uint8Array`.
     pub fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
+        if self.push_value(|out| crate::graph::value::write_bytes(out, bytes)) {
+            return self;
+        }
         self.separate();
         self.out.push_str("\"\\u0000b64:");
         write_base64(&mut self.out, bytes);

@@ -15,6 +15,7 @@ const OBJECT = 7
 const BYTES = 8
 const BIGINT = 9
 const UNDEFINED = 10
+const BLOB = 11
 
 /** A value the store can keep: what a layer's fields hold. */
 export type GraphValue =
@@ -161,7 +162,9 @@ export class ValueReader {
 
   constructor(
     private readonly bytes: Uint8Array,
-    private readonly keys: GraphKeys
+    private readonly keys: GraphKeys,
+    /** The file's blobs, which values name by index: each reads as that very `Uint8Array`. */
+    private readonly blobs: readonly Uint8Array[] = []
   ) {}
 
   varint(): number {
@@ -211,6 +214,12 @@ export class ValueReader {
         return BigInt(textDecoder.decode(this.slice()))
       case BYTES:
         return this.slice().slice()
+      case BLOB: {
+        const index = this.varint()
+        const blob = this.blobs.at(index)
+        if (!blob) throw new Error(`A graph value names blob ${index}, which is missing`)
+        return blob
+      }
       case ARRAY: {
         const count = this.varint()
         const items: GraphValue[] = []
