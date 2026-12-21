@@ -9,19 +9,15 @@ import { getActiveEditorStore, type EditorStore } from '@/app/editor/active-stor
  * Canvases read the editor through a proxy that follows the active tab, which no room is keyed
  * by. Every canvas is keyed by its tab, so the tab's own store is the active one while it mounts.
  */
-export function useCanvasCollaborationAwareness(store: EditorStore) {
-  const tabStore = getActiveEditorStore()
+export function useCanvasCollaborationAwareness({ state }: EditorStore) {
+  const tab = getActiveEditorStore()
+  const room = () => roomForStore(tab)
+  tryOnScopeDispose(tab.onEditorEvent('selection:changed', (ids) => room()?.updateSelection(ids)))
 
-  function updateCursor(cx: number, cy: number) {
-    store.state.cursorCanvasX = cx
-    store.state.cursorCanvasY = cy
-    roomForStore(tabStore)?.updateCursor(cx, cy, tabStore.state.currentPageId)
+  return {
+    updateCursor(x: number, y: number) {
+      Object.assign(state, { cursorCanvasX: x, cursorCanvasY: y })
+      room()?.updateCursor(x, y, tab.state.currentPageId)
+    }
   }
-
-  const stopSelection = tabStore.onEditorEvent('selection:changed', (ids) =>
-    roomForStore(tabStore)?.updateSelection(ids)
-  )
-  tryOnScopeDispose(stopSelection)
-
-  return { updateCursor }
 }

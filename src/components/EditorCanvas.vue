@@ -1,44 +1,20 @@
 <script setup lang="ts">
-import {
-  ContextMenuPortal,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  PopoverContent,
-  PopoverPortal,
-  PopoverRoot
-} from 'reka-ui'
-import { computed, onUnmounted, ref, useTemplateRef, watch, type Component } from 'vue'
-import IconLucideAlignHorizontalSpaceBetween from '~icons/hugeicons/align-horizontal-space-between'
-import IconLucideAlignVerticalSpaceBetween from '~icons/hugeicons/align-vertical-space-between'
-import IconLucidePanelBottom from '~icons/hugeicons/panel-bottom'
-import IconLucidePanelLeft from '~icons/hugeicons/panel-left'
-import IconLucidePanelRight from '~icons/hugeicons/panel-right'
-import IconLucidePanelTop from '~icons/hugeicons/panel-top'
+import { ContextMenuPortal, ContextMenuRoot, ContextMenuTrigger } from 'reka-ui'
+import { computed, onUnmounted, useTemplateRef, watch } from 'vue'
 
 import { hitTestIssueMarkers } from '@kalka/core/canvas'
-import {
-  AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X,
-  AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y,
-  COMPONENT_LABEL_ICON_GAP,
-  COMPONENT_LABEL_ICON_SIZE,
-  SECTION_TITLE_GAP,
-  SECTION_TITLE_HEIGHT
-} from '@kalka/core/constants'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import {
-  autoLayoutValueAnchor,
+  domSceneVectorElement,
   PlayIslands,
   PrototypePresenter,
-  domSceneVectorElement,
   toolCursor,
   useCanvasDrop,
   useCanvasInput,
   useCanvasIssueMarkers,
-  useCanvasVirtualReference,
   useDomScene,
   useSVGOverlay,
   useViewportSize,
-  type AutoLayoutValueField,
   type PresentTargets
 } from '@kalka/vue'
 
@@ -62,233 +38,159 @@ import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
 import { useFollowView } from '@/app/presence/follow-view'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { artboardThumbnails } from '@/app/storage/thumbnails'
+import AutoLayoutValueEditor from '@/components/canvas/AutoLayoutValueEditor.vue'
+import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
+import CanvasLabelEditor from '@/components/canvas/labels/CanvasLabelEditor.vue'
+import AnnotationLayer from '@/components/comments/AnnotationLayer.vue'
+import CommentLayer from '@/components/comments/CommentLayer.vue'
+import FrameReviewBadges from '@/components/comments/FrameReviewBadges.vue'
+import PresenterComments from '@/components/comments/PresenterComments.vue'
 import IssueMarkerTooltip from '@/components/design-check/IssueMarkerTooltip.vue'
 import DocumentPreview from '@/components/preparation/canvas/DocumentPreview.vue'
 import PreparationOverlay from '@/components/preparation/canvas/Overlay.vue'
+import AgentDoneBadges from '@/components/presence/AgentDoneBadges.vue'
+import AgentGhostFrames from '@/components/presence/AgentGhostFrames.vue'
 import FollowFrame from '@/components/presence/FollowFrame.vue'
+import NewDocumentPrompt from '@/components/prompt-bar/NewDocumentPrompt.vue'
+import SelectionPromptBar from '@/components/prompt-bar/SelectionPromptBar.vue'
+import CompareView from '@/components/review/CompareView.vue'
+import ReviewLayer from '@/components/review/ReviewLayer.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
-import { motionStyles } from '@/theme/motion/styles'
-import { floatingSurface } from '@/theme/overlay'
+import VersionBar from '@/components/versions/VersionBar.vue'
 
-import CanvasMenu from './canvas/CanvasMenu.vue'
-import CanvasLabelEditor from './canvas/labels/CanvasLabelEditor.vue'
-import { canvasLabelPresentation } from './canvas/labels/presentation'
-import AnnotationLayer from './comments/AnnotationLayer.vue'
-import CommentLayer from './comments/CommentLayer.vue'
-import FrameReviewBadges from './comments/FrameReviewBadges.vue'
-import PresenterComments from './comments/PresenterComments.vue'
-import NumberField from './inputs/NumberField.vue'
-import AgentDoneBadges from './presence/AgentDoneBadges.vue'
-import AgentGhostFrames from './presence/AgentGhostFrames.vue'
-import NewDocumentPrompt from './prompt-bar/NewDocumentPrompt.vue'
-import SelectionPromptBar from './prompt-bar/SelectionPromptBar.vue'
-import CompareView from './review/CompareView.vue'
-import ReviewLayer from './review/ReviewLayer.vue'
-import VersionBar from './versions/VersionBar.vue'
-
-const { paneId } = defineProps<{
-  paneId?: string
-}>()
+/**
+ * The canvas of the document, or of one pane of a split view. The DOM scene draws the design, an
+ * SVG overlay draws the editor's chrome over it, and a canvas element on top takes the input.
+ */
+const { paneId } = defineProps<{ paneId?: string }>()
 
 const store = useEditorStore()
-const domSceneRef = ref<HTMLElement | null>(null)
-const svgOverlayRef = ref<HTMLElement | null>(null)
-const canvasRef = ref<HTMLCanvasElement | null>(null)
-
-const isActivePane = computed(() => !paneId || store.activePaneId.value === paneId)
+const sceneRef = useTemplateRef<HTMLElement>('scene')
+const overlayRef = useTemplateRef<HTMLElement>('overlay')
+const canvasRef = useTemplateRef<HTMLCanvasElement>('canvas')
 /** The presented prototype, which comments in the presenter pin onto. */
 const presenterRef = useTemplateRef<PresentTargets>('presenter')
 const followView = useFollowView(useTemplateRef<HTMLElement>('area'))
 
-function activatePane() {
+// ------------------------------------------------------------------ view
+
+const isActive = computed(() => !paneId || store.activePaneId.value === paneId)
+const getRenderState = paneId ? () => store.getPaneRenderState(paneId) : undefined
+/** This pane's view: its pan, zoom, page, and whether it previews. */
+const view = computed(() => getRenderState?.() ?? store.state)
+const presented = computed(() => view.value.play?.present)
+/** What the DOM scene shows behind the artboards. */
+const background = computed(() =>
+  showsKalkaCanvas.value ? 'var(--color-design-canvas)' : colorToCSS(store.state.pageColor)
+)
+/** What the document showed the last time it was open, drawn until its artboards are. */
+const lastSeen = documentPreviewOf(store)
+
+function activate() {
   if (paneId) store.setActivePane(paneId)
 }
 
-function updatePaneCursor(cx: number, cy: number) {
-  if (isActivePane.value) updateCursor(cx, cy)
-}
-
-const getRenderState = paneId ? () => store.getPaneRenderState(paneId) : undefined
-/** This pane's view: its pan, zoom, page, and whether it previews. */
-const paneView = computed(() => (paneId ? store.getPaneRenderState(paneId) : store.state))
-/** What the DOM scene shows behind the artboards. */
-const pageBackground = computed(() =>
-  showsKalkaCanvas.value ? 'var(--color-design-canvas)' : colorToCSS(store.state.pageColor)
-)
-const onViewportResize = (width: number, height: number) => {
+useViewportSize(canvasRef, (width, height) => {
   if (paneId) store.resizePane(paneId, width, height)
-  if (isActivePane.value) store.setViewportSize(width, height)
-}
+  if (isActive.value) store.setViewportSize(width, height)
+})
 
-const { updateCursor } = useCanvasCollaborationAwareness(store)
+// ------------------------------------------------------------------ drawing
 
-/** What the document showed the last time it was open, drawn until its artboards are. */
-const documentPreview = documentPreviewOf(store)
-
-// Where floating UI sits over the canvas, read again only when it may have moved.
-const overlayObstacles = useCanvasOverlayObstacles(canvasRef)
-// Editor chrome over the DOM scene: selection, labels, rulers and every other overlay.
-const svgOverlay = useSVGOverlay(svgOverlayRef, store, {
+const overlay = useSVGOverlay(overlayRef, store, {
   getRenderState,
   showRulers: () =>
-    appRuntimeConfig.showRulers && store.state.showRulers && paneView.value.play === null,
-  getOverlayObstacles: overlayObstacles,
+    appRuntimeConfig.showRulers && store.state.showRulers && view.value.play === null,
+  // Where floating UI sits over the canvas, read again only when it may have moved.
+  getOverlayObstacles: useCanvasOverlayObstacles(canvasRef),
   getCanvasColor: canvasBackgroundColor,
   // Layers agents are still building, with their names.
   getAgentWork: (pageId) => workingMarks(store, pageId)
 })
-const { selectAtContextPoint } = createCanvasContextSelection(
-  canvasRef,
-  store,
-  (cx, cy) =>
-    svgOverlay.hitTestComponentLabel(cx, cy) ??
-    svgOverlay.hitTestSectionTitle(cx, cy) ??
-    svgOverlay.hitTestFrameTitle(cx, cy)
-)
 
-let presented = false
-const scene = useDomScene(domSceneRef, store, {
+/** Ready once the page shows and the overlay's labels have their font. */
+async function markReady() {
+  await overlay.fontsReady
+  store.markCanvasReady()
+  // Tests and the navigation benchmark wait for this.
+  if (canvasRef.value) canvasRef.value.dataset.ready = '1'
+}
+
+let isShown = false
+const scene = useDomScene(sceneRef, store, {
   getRenderState,
   vectorElement: domSceneVectorElement(store),
   onPresented: ({ sceneVersion }) => {
     store.preparationController.acknowledgePresentation(sceneVersion)
-    if (presented) return
-    presented = true
-    // Ready once the page shows and the overlay's labels have their font.
-    void svgOverlay.fontsReady.then(() => {
-      store.markCanvasReady()
-      // Tests and the navigation benchmark wait for this.
-      if (canvasRef.value) canvasRef.value.dataset.ready = '1'
-      return undefined
-    })
+    if (!isShown) void markReady()
+    isShown = true
   },
   // What agents are still writing draws over the document, in every pane.
   previews: () => scenePreviews(store),
-  // Tests start from a canvas that has kept nothing, as every run did before.
+  // Tests start from a canvas that has kept nothing.
   thumbnails: appRuntimeConfig.test ? undefined : artboardThumbnails()
 })
 onUnmounted(attachCanvasScene(store, scene))
-// Nothing on screen is drawn by Skia: the canvas element only takes input. CanvasKit loads when
-// a feature needs it, such as a boolean operation, which draws its saved geometry until then and
-// its computed outline once it has loaded.
-onUnmounted(store.onCanvasKitReady(() => scene.redrawBooleanOperations()))
-useBooleanOperationsCanvasKit(store)
-// Browser tests load it with the canvas, as every editor did before it loaded on demand: the
-// headless test browser crashes now and then when it reloads a page that never loaded it.
-if (appRuntimeConfig.test) void store.loadCanvasKit()
-useViewportSize(canvasRef, onViewportResize)
 
-const {
-  cursorOverride,
-  canvasLabelEdit,
-  updateCanvasLabelEdit,
-  commitCanvasLabelEdit,
-  cancelCanvasLabelEdit,
-  autoLayoutValueEdit,
-  updateAutoLayoutValueEdit,
-  commitAutoLayoutValueEdit,
-  cancelAutoLayoutValueEdit,
-  cleanupInteractions
-} = useCanvasInput(
+// The browser draws everything on screen. CanvasKit loads when a feature needs it, such as a
+// boolean operation, which draws its saved geometry until then and its computed outline after.
+useBooleanOperationsCanvasKit(store)
+onUnmounted(store.onCanvasKitReady(() => scene.redrawBooleanOperations()))
+// The headless test browser crashes now and then when it reloads a page that never loaded it.
+if (appRuntimeConfig.test) void store.loadCanvasKit()
+
+// ------------------------------------------------------------------ input
+
+const { updateCursor } = useCanvasCollaborationAwareness(store)
+const input = useCanvasInput(
   canvasRef,
   store,
-  svgOverlay.hitTestSectionTitle,
-  svgOverlay.hitTestComponentLabel,
-  svgOverlay.hitTestFrameTitle,
-  updatePaneCursor,
-  activatePane,
-  () => isActivePane.value,
+  overlay.hitTestSectionTitle,
+  overlay.hitTestComponentLabel,
+  overlay.hitTestFrameTitle,
+  (x, y) => {
+    if (isActive.value) updateCursor(x, y)
+  },
+  activate,
+  () => isActive.value,
   (from, measurement) => pinMeasurement(store, from, measurement) !== null
 )
-
-watch(isActivePane, (active) => {
-  if (!active) cleanupInteractions()
+const { canvasLabelEdit: labelEdit, autoLayoutValueEdit: valueEdit } = input
+watch(isActive, (active) => {
+  if (!active) input.cleanupInteractions()
 })
-onUnmounted(cleanupInteractions)
+onUnmounted(input.cleanupInteractions)
 
-const hitTestDrawnIssueMarker = (x: number, y: number) =>
-  hitTestIssueMarkers(svgOverlay.issueMarkers(), x, y)
-
-const { activeTab: propertiesTab } = useAIChat()
-const { detailMarker: hoveredIssueMarker, cursor: issueMarkerCursor } = useCanvasIssueMarkers(
+const { selectAtContextPoint } = createCanvasContextSelection(
   canvasRef,
   store,
-  {
-    hitTest: hitTestDrawnIssueMarker,
-    onHover: (marker) => store.designCheck.highlightMarker(marker?.nodeIds ?? null),
-    onActivate: (marker) => {
-      activatePane()
-      propertiesTab.value = 'lint'
-      // An edge pin leads to its nearest issue; a marker opens every layer it covers.
-      const nodeIds = marker.direction ? marker.nodeIds.slice(0, 1) : marker.nodeIds
-      store.designCheck.openMarker(nodeIds)
-      if (marker.direction) store.revealNodes(nodeIds)
-    }
-  }
+  (x, y) =>
+    overlay.hitTestComponentLabel(x, y) ??
+    overlay.hitTestSectionTitle(x, y) ??
+    overlay.hitTestFrameTitle(x, y)
 )
 
-const libraryService = useLibraryService()
-const { isDraggingOver } = useCanvasDrop(canvasRef, store, activatePane, {
-  resolveLibraryAsset: (asset) => libraryService.materializeEnabledAsset(store, asset)
+const libraries = useLibraryService()
+const { isDraggingOver } = useCanvasDrop(canvasRef, store, activate, {
+  resolveLibraryAsset: (asset) => libraries.materializeEnabledAsset(store, asset)
 })
 
-const valueFieldIcons = {
-  paddingTop: IconLucidePanelTop,
-  paddingRight: IconLucidePanelRight,
-  paddingBottom: IconLucidePanelBottom,
-  paddingLeft: IconLucidePanelLeft
-} satisfies Record<Exclude<AutoLayoutValueField, 'itemSpacing'>, Component>
-
-const canvasLabelEditNode = computed(() => {
-  const edit = canvasLabelEdit.value
-  return edit ? store.graph.getNode(edit.nodeId) : null
-})
-const canvasLabelEditAnchor = computed(() => {
-  const node = canvasLabelEditNode.value
-  if (!node) return null
-  const origin = store.graph.getAbsolutePosition(node.id)
-  const { zoom, panX, panY } = store.state
-  const kind = canvasLabelEdit.value?.kind
-  // The canvas starts an upright label on a whole screen pixel; the field starts on the same one.
-  const abs = {
-    x: (Math.round(origin.x * zoom + panX) - panX) / zoom,
-    y: (Math.round(origin.y * zoom + panY) - panY) / zoom
+const { activeTab } = useAIChat()
+const { detailMarker, cursor: markerCursor } = useCanvasIssueMarkers(canvasRef, store, {
+  hitTest: (x, y) => hitTestIssueMarkers(overlay.issueMarkers(), x, y),
+  onHover: (marker) => store.designCheck.highlightMarker(marker?.nodeIds ?? null),
+  onActivate: ({ direction, nodeIds }) => {
+    activate()
+    activeTab.value = 'lint'
+    // An edge pin leads to its nearest issue; a marker opens every layer it covers.
+    const opened = direction ? nodeIds.slice(0, 1) : nodeIds
+    store.designCheck.openMarker(opened)
+    if (direction) store.revealNodes(opened)
   }
-  // A component's name starts after its diamond, which keeps its screen size at any zoom.
-  if (kind === 'component-label')
-    return { x: abs.x + (COMPONENT_LABEL_ICON_SIZE + COMPONENT_LABEL_ICON_GAP) / zoom, y: abs.y }
-  // A section inside another draws its title inside its top-left corner instead of above it.
-  const nested = node.parentId && store.graph.closest(node.parentId, (n) => n.type === 'SECTION')
-  if (kind === 'section-title' && nested) {
-    const inset = SECTION_TITLE_GAP / zoom
-    return {
-      x: abs.x + inset,
-      y: abs.y + inset + (SECTION_TITLE_HEIGHT + SECTION_TITLE_GAP) / zoom
-    }
-  }
-  return { x: abs.x, y: abs.y }
-})
-const canvasLabelEditReference = useCanvasVirtualReference(canvasRef, store, canvasLabelEditAnchor)
-const canvasLabelEditPresentation = computed(() =>
-  canvasLabelPresentation(store, canvasLabelEditNode.value ?? null, canvasLabelEdit.value?.kind)
-)
-
-const valueEditorAnchor = computed(() => {
-  const edit = autoLayoutValueEdit.value
-  return edit ? autoLayoutValueAnchor(store, edit.nodeId, edit.field, edit.gap) : null
-})
-const valueEditorReference = useCanvasVirtualReference(canvasRef, store, valueEditorAnchor)
-const valueEditorIcon = computed(() => {
-  const edit = autoLayoutValueEdit.value
-  if (!edit) return IconLucidePanelTop
-  if (edit.field !== 'itemSpacing') return valueFieldIcons[edit.field]
-  return store.graph.getNode(edit.nodeId)?.layoutMode === 'VERTICAL'
-    ? IconLucideAlignVerticalSpaceBetween
-    : IconLucideAlignHorizontalSpaceBetween
 })
 
 const cursor = computed(() =>
-  toolCursor(store.state.activeTool, issueMarkerCursor.value ?? cursorOverride.value)
+  toolCursor(store.state.activeTool, markerCursor.value ?? input.cursorOverride.value)
 )
 </script>
 
@@ -298,120 +200,94 @@ const cursor = computed(() =>
       <div
         ref="area"
         data-test-id="canvas-area"
-        :data-pane-id="paneId"
-        :data-active-pane="isActivePane ? 'true' : 'false'"
         class="canvas-area relative min-h-0 min-w-0 flex-1 overflow-hidden"
-        @pointerdown.capture="activatePane"
-        @focusin.capture="activatePane"
-        @wheel.capture="activatePane"
-        @dragenter.capture="activatePane"
+        :data-pane-id="paneId"
+        :data-active-pane="isActive"
+        @pointerdown.capture="activate"
+        @focusin.capture="activate"
+        @wheel.capture="activate"
+        @dragenter.capture="activate"
       >
         <div
-          ref="domSceneRef"
-          :data-pane-id="paneId"
+          ref="scene"
           data-test-id="dom-scene"
           aria-hidden="true"
           class="pointer-events-none absolute inset-0 overflow-hidden"
-          :style="{ background: pageBackground }"
+          :data-pane-id="paneId"
+          :style="{ background }"
         />
         <div
-          ref="svgOverlayRef"
-          :data-pane-id="paneId"
+          ref="overlay"
           data-test-id="svg-overlay"
           class="pointer-events-none absolute inset-0 overflow-hidden"
+          :data-pane-id="paneId"
         />
         <canvas
-          ref="canvasRef"
-          :data-pane-id="paneId"
+          ref="canvas"
           data-test-id="canvas-element"
           tabindex="-1"
-          :style="{ cursor }"
           class="absolute inset-0 block size-full touch-none outline-none"
+          :data-pane-id="paneId"
+          :style="{ cursor }"
         />
-        <PlayIslands v-if="!paneView.play?.present" :view="paneView" :canvas="canvasRef" />
-        <PrototypePresenter
-          v-if="paneView.play?.present"
-          class="z-10"
-          :page-id="paneView.currentPageId"
-          :start-id="paneView.play.present.startId"
-          ref="presenter"
-          :revision="paneView.play.revision"
-          :persona="paneView.play.persona"
-        />
-        <PresenterComments
-          v-if="paneView.play?.present"
-          class="z-20"
-          :presenter="presenterRef"
-          :page-id="paneView.currentPageId"
-        />
-        <AgentGhostFrames v-if="!paneView.play" :view="paneView" />
-        <FrameReviewBadges v-if="!paneView.play" :view="paneView" />
-        <AgentDoneBadges v-if="!paneView.play" :view="paneView" />
-        <VersionBar v-if="!paneView.play" :view="paneView" />
-        <SelectionPromptBar v-if="!paneView.play && isActivePane" :view="paneView" />
-        <NewDocumentPrompt v-if="!paneView.play && isActivePane && !documentPreview" />
-        <AnnotationLayer v-if="!paneView.play" :view="paneView" />
-        <ReviewLayer v-if="!paneView.play" :view="paneView" />
-        <CompareView v-if="!paneView.play" />
-        <CommentLayer v-if="!paneView.play" :view="paneView" />
+
+        <template v-if="presented">
+          <PrototypePresenter
+            ref="presenter"
+            class="z-10"
+            :page-id="view.currentPageId"
+            :start-id="presented.startId"
+            :revision="view.play?.revision ?? 0"
+            :persona="view.play?.persona"
+          />
+          <PresenterComments class="z-20" :presenter="presenterRef" :page-id="view.currentPageId" />
+        </template>
+        <PlayIslands v-else :view="view" :canvas="canvasRef" />
+
+        <template v-if="!view.play">
+          <AgentGhostFrames :view="view" />
+          <FrameReviewBadges :view="view" />
+          <AgentDoneBadges :view="view" />
+          <VersionBar :view="view" />
+          <template v-if="isActive">
+            <SelectionPromptBar :view="view" />
+            <NewDocumentPrompt v-if="!lastSeen" />
+          </template>
+          <AnnotationLayer :view="view" />
+          <ReviewLayer :view="view" />
+          <CompareView />
+          <CommentLayer :view="view" />
+        </template>
+
         <AppDropOverlay :visible="isDraggingOver" />
-        <IssueMarkerTooltip :marker="hoveredIssueMarker" :canvas="canvasRef" />
+        <IssueMarkerTooltip :marker="detailMarker" :canvas="canvasRef" />
         <CanvasLabelEditor
-          :edit="canvasLabelEdit"
-          :presentation="canvasLabelEditPresentation"
-          :reference="canvasLabelEditReference"
-          @update="updateCanvasLabelEdit"
-          @commit="commitCanvasLabelEdit"
-          @cancel="cancelCanvasLabelEdit"
+          :edit="labelEdit"
+          :canvas="canvasRef"
+          @update="input.updateCanvasLabelEdit"
+          @commit="input.commitCanvasLabelEdit"
+          @cancel="input.cancelCanvasLabelEdit"
         />
-        <PopoverRoot :open="!!autoLayoutValueEdit">
-          <PopoverPortal>
-            <PopoverContent
-              v-if="autoLayoutValueEdit && valueEditorReference"
-              :reference="valueEditorReference"
-              side="top"
-              align="center"
-              :side-offset="AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y"
-              :align-offset="AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X"
-              :collision-padding="8"
-              :class="['z-50 w-20 p-1', floatingSurface, motionStyles.floating]"
-              data-test-id="auto-layout-value-editor"
-              @keydown.escape.prevent="cancelAutoLayoutValueEdit"
-              @open-auto-focus.prevent
-            >
-              <NumberField
-                :model-value="autoLayoutValueEdit.value"
-                :min="0"
-                :step="1"
-                data-test-id="auto-layout-value-input"
-                @update:model-value="updateAutoLayoutValueEdit"
-                @commit="(value: number) => commitAutoLayoutValueEdit(value)"
-                @editing-change="
-                  (editing: boolean) =>
-                    !editing &&
-                    autoLayoutValueEdit &&
-                    commitAutoLayoutValueEdit(autoLayoutValueEdit.value)
-                "
-              >
-                <template #icon>
-                  <component :is="valueEditorIcon" class="size-3.5" />
-                </template>
-              </NumberField>
-            </PopoverContent>
-          </PopoverPortal>
-        </PopoverRoot>
+        <AutoLayoutValueEditor
+          :edit="valueEdit"
+          :canvas="canvasRef"
+          @update="input.updateAutoLayoutValueEdit"
+          @commit="input.commitAutoLayoutValueEdit"
+          @cancel="input.cancelAutoLayoutValueEdit"
+        />
         <FollowFrame
-          v-if="isActivePane && followView.label.value && !followView.label.value.auto"
+          v-if="isActive && followView.label.value && !followView.label.value.auto"
           :followed="followView.label.value"
           @stop="followView.stop"
         />
+
         <DocumentPreview
-          v-if="documentPreview"
-          :preview="documentPreview"
+          v-if="lastSeen"
+          :preview="lastSeen"
           :preparation="store.state.preparation"
-          :draw="(artboard, scale) => drawPreviewArtboard(documentPreview, artboard, scale)"
-          @move="(view) => movePreview(store, view)"
-          @pick="(id) => pickInPreview(store, id)"
+          :draw="(artboard, scale) => drawPreviewArtboard(lastSeen, artboard, scale)"
+          @move="movePreview(store, $event)"
+          @pick="pickInPreview(store, $event)"
         />
         <PreparationOverlay
           v-else-if="store.state.preparation && store.state.preparation.kind !== 'font-retry'"
@@ -419,7 +295,6 @@ const cursor = computed(() =>
         />
       </div>
     </ContextMenuTrigger>
-
     <ContextMenuPortal>
       <CanvasMenu />
     </ContextMenuPortal>
