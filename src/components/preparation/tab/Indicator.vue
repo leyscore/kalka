@@ -7,23 +7,24 @@ import type { EditorPreparationProgress } from '@/app/editor/preparation/types'
 import { preparationPercent } from '@/components/preparation/presentation'
 import { motionStyles } from '@/theme/motion/styles'
 
-const { progress } = defineProps<{
-  progress: EditorPreparationProgress | null
-}>()
+/** The turning ring on the tab of a document that is still opening, with how far it has come. */
+const { progress } = defineProps<{ progress: EditorPreparationProgress | null }>()
 
 const { diagnostics } = useI18n()
-const percent = computed(() => preparationPercent(progress))
+/** The range is given only once the total is known; until then the ring just says it is busy. */
+const range = computed(() => {
+  const now = preparationPercent(progress)
+  return now === null ? {} : { 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': now }
+})
 </script>
 
 <template>
   <span
+    v-bind="range"
     role="progressbar"
-    :aria-valuenow="percent ?? undefined"
-    :aria-valuemin="percent === null ? undefined : 0"
-    :aria-valuemax="percent === null ? undefined : 100"
-    :aria-label="diagnostics.preparingDocument"
     class="relative flex size-3 shrink-0 items-center justify-center text-primary"
+    :aria-label="diagnostics.preparingDocument"
   >
-    <icon-hugeicons-loader-circle class="size-3" :class="motionStyles.spinner" />
+    <icon-hugeicons-loader-circle :class="['size-3', motionStyles.spinner]" />
   </span>
 </template>
