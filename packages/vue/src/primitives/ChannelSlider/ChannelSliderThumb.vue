@@ -8,25 +8,18 @@ import type {
 } from '#vue/primitives/ChannelSlider/types'
 
 const { as = 'span', asChild = false } = defineProps<ChannelSliderPartProps>()
-const context = useChannelSlider()
+defineSlots<{ default?: (thumb: ChannelSliderThumbSlotProps) => unknown }>()
 
-defineSlots<{
-  default?: (props: ChannelSliderThumbSlotProps) => unknown
-}>()
+const channel = useChannelSlider()
 </script>
 
 <template>
   <SliderThumb
-    :as="as"
-    :as-child="asChild"
-    :aria-label="context.label.value"
-    :aria-valuetext="context.valueText.value"
+    v-bind="{ as, asChild }"
+    :aria-label="channel.label"
+    :aria-valuetext="channel.valueText"
     data-slot="thumb"
   >
-    <slot
-      :value="context.value.value"
-      :value-text="context.valueText.value"
-      :label="context.label.value"
-    />
+    <slot v-bind="channel" />
   </SliderThumb>
 </template>

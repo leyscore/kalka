@@ -3,59 +3,44 @@ import { computed } from 'vue'
 
 import { MIXED } from '#vue/controls/node-props/use'
 import { usePosition } from '#vue/controls/position/use'
+import { slotModel } from '#vue/internal/slot-model'
 
-const {
-  updateProp,
-  commitProp,
-  cancelProp,
-  ids,
-  align,
-  flip,
-  rotate,
-  isMulti,
-  active,
-  prop: multiProp,
-  panelProp,
-  x,
-  y,
-  rotation,
-  canPositionAbsolutely,
-  absolute,
-  toggleAbsolute
-} = usePosition()
+const position = usePosition()
+const { isMulti, prop, panelProp } = position
 
-const multiX = panelProp('x')
-const multiY = panelProp('y')
-const multiRotation = panelProp('rotation')
-const xValue = computed(() => (isMulti.value ? multiX.value : x.value))
-const yValue = computed(() => (isMulti.value ? multiY.value : y.value))
-const wValue = multiProp('width')
-const hValue = multiProp('height')
-const rotationValue = computed(() => (isMulti.value ? multiRotation.value : rotation.value))
-const actions = {
-  updateProp,
-  commitProp,
-  cancelProp,
-  align,
-  flip,
-  rotate,
-  toggleAbsolute
+/** A field shows the layer's own value, or with several layers the one they share, if any. */
+const field = (key: 'x' | 'y' | 'rotation') => {
+  const shared = panelProp(key)
+  const own = position[key]
+  return computed(() => (isMulti.value ? shared.value : own.value))
 }
+const fields = {
+  xValue: field('x'),
+  yValue: field('y'),
+  wValue: prop('width'),
+  hValue: prop('height'),
+  rotationValue: field('rotation')
+}
+
+const { state, actions } = slotModel(
+  { ...position, ...fields, mixed: MIXED },
+  [
+    'active',
+    'isMulti',
+    'ids',
+    'xValue',
+    'yValue',
+    'wValue',
+    'hValue',
+    'rotationValue',
+    'canPositionAbsolutely',
+    'absolute',
+    'mixed'
+  ],
+  ['updateProp', 'commitProp', 'cancelProp', 'align', 'flip', 'rotate', 'toggleAbsolute']
+)
 </script>
 
 <template>
-  <slot
-    :active="active"
-    :is-multi="isMulti"
-    :ids="ids"
-    :x-value="xValue"
-    :y-value="yValue"
-    :w-value="wValue"
-    :h-value="hValue"
-    :rotation-value="rotationValue"
-    :can-position-absolutely="canPositionAbsolutely"
-    :absolute="absolute"
-    :mixed="MIXED"
-    :actions="actions"
-  />
+  <slot v-bind="state" :actions="actions" />
 </template>

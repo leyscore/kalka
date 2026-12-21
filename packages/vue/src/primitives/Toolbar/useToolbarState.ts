@@ -1,55 +1,51 @@
+import { clamp } from 'es-toolkit/math'
 import { computed, ref } from 'vue'
 
-import type { Tool, EditorToolDef } from '@kalka/core/editor'
+import type { EditorToolDef, Tool } from '@kalka/core/editor'
 
-const CATEGORY_COUNT = 3
+/** The pages a phone's toolbar is split into, one shown at a time. */
+const MOBILE_CATEGORIES = 3
 
-export function isToolbarToolActive(tool: EditorToolDef, activeTool: Tool): boolean {
-  return tool.key === activeTool || (tool.flyout?.includes(activeTool) ?? false)
+const offers = ({ flyout }: EditorToolDef, tool: Tool) => flyout?.includes(tool) === true
+
+/** Whether a toolbar button stands for the active tool, itself or one in its flyout. */
+export function isToolbarToolActive(button: EditorToolDef, activeTool: Tool): boolean {
+  return button.key === activeTool || offers(button, activeTool)
 }
 
+/** The tool a button shows: the active one if its flyout has it, else the last one chosen there. */
 export function getToolbarToolSelection(
-  tool: EditorToolDef,
+  button: EditorToolDef,
   activeTool: Tool,
   flyoutSelections?: ReadonlyMap<Tool, Tool>
 ): Tool {
-  if (tool.flyout?.includes(activeTool)) return activeTool
-  return flyoutSelections?.get(tool.key) ?? tool.key
+  return offers(button, activeTool) ? activeTool : (flyoutSelections?.get(button.key) ?? button.key)
 }
 
 /**
- * Returns responsive toolbar UI state for mobile category paging.
- *
- * This composable is presentation-oriented and complements {@link useToolbar}
- * when building toolbar shells.
+ * What a toolbar shell keeps for itself, beside {@link useToolbar}: the page of tools a phone
+ * shows and which way it last moved, for the slide between pages.
  */
 export function useToolbarState() {
   const mobileCategory = ref(0)
   const slideDirection = ref(1)
+  const last = MOBILE_CATEGORIES - 1
 
-  const hasPrev = computed(() => mobileCategory.value > 0)
-  const hasNext = computed(() => mobileCategory.value < CATEGORY_COUNT - 1)
-
-  function goPrev() {
-    if (!hasPrev.value) return
-    slideDirection.value = -1
-    mobileCategory.value--
-  }
-
-  function goNext() {
-    if (!hasNext.value) return
-    slideDirection.value = 1
-    mobileCategory.value++
+  function go(direction: 1 | -1) {
+    const next = clamp(mobileCategory.value + direction, 0, last)
+    if (next === mobileCategory.value) return
+    slideDirection.value = direction
+    mobileCategory.value = next
   }
 
   return {
     mobileCategory,
     slideDirection,
-    hasPrev,
-    hasNext,
+    hasPrev: computed(() => mobileCategory.value > 0),
+    hasNext: computed(() => mobileCategory.value < last),
     isActive: isToolbarToolActive,
     activeKeyForTool: getToolbarToolSelection,
-    goPrev,
-    goNext
+    goPrev: () => go(-1),
+    goNext: () => go(1)
   }
 }

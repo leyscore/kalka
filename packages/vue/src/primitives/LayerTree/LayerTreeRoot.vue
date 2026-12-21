@@ -1,279 +1,68 @@
 <script setup lang="ts">
 import { TreeRoot } from 'reka-ui'
-import { computed, nextTick, onScopeDispose, reactive, ref } from 'vue'
-
-import type { SceneNode } from '@kalka/scene-graph'
+import { computed, proxyRefs, ref } from 'vue'
 
 import { useEditor } from '#vue/editor/context'
 import { provideLayerTree } from '#vue/primitives/LayerTree/context'
-import type {
-  LayerNode,
-  LayerSelectionMode,
-  LayerTreeVirtualizer
-} from '#vue/primitives/LayerTree/context'
-import {
-  createLayerTreeIndex,
-  layerSelectionForTarget,
-  patchLayerNode,
-  visibleLayerRows
-} from '#vue/primitives/LayerTree/model'
+import type { LayerNode, LayerTreeActions, LayerTreeEmits } from '#vue/primitives/LayerTree/types'
 import { useLayerDrag } from '#vue/primitives/LayerTree/useLayerDrag'
+import { useLayerRows } from '#vue/primitives/LayerTree/useLayerRows'
+import { useLayerSelection } from '#vue/primitives/LayerTree/useLayerSelection'
 
 const { indentPerLevel = 16 } = defineProps<{
+  /** How far each level is set in, in pixels. */
   indentPerLevel?: number
 }>()
-
-const emit = defineEmits<{
-  select: [id: string, additive: boolean]
-  toggleExpand: [id: string]
-  toggleVisibility: [id: string]
-  toggleLock: [id: string]
-  rename: [id: string, name: string]
-}>()
+const emit = defineEmits<LayerTreeEmits>()
 
 const editor = useEditor()
-const items = ref<LayerNode[]>([])
-const expanded = ref<string[]>([])
-const treeVersion = ref(0)
+const { expand, reveal, toggle, ...rows } = useLayerRows(editor)
+const { expanded, items, visibleRows } = rows
+const { setupItem, ...drag } = useLayerDrag(editor, indentPerLevel, (id) => expand(id))
+const selection = useLayerSelection(editor, { rows: () => visibleRows.value, reveal })
 const selectedIds = computed(() => editor.state.selectedIds)
 const focused = ref(false)
-const visibleRows = computed(() => visibleLayerRows(items.value, new Set(expanded.value)))
-let nodesById = new Map<string, LayerNode>()
-let virtualizer: LayerTreeVirtualizer | null = null
-let selectionAnchorId: string | null = null
-let applyingSelection = false
 
-function expandNode(id: string) {
-  if (!expanded.value.includes(id)) expanded.value = [...expanded.value, id]
-}
-
-const { draggingId, instruction, instructionTargetId, setupItem } = useLayerDrag(
-  editor,
-  indentPerLevel,
-  expandNode
-)
-
-let rebuildPending = false
-let rebuildToken = 0
-
-let index = createLayerTreeIndex(editor.graph, editor.state.currentPageId)
-
-/** Lists again the top-level layers an edit touched; the rest of the page keeps its rows. */
-function rebuildTree() {
-  rebuildPending = false
-  rebuildToken++
-  items.value = index.items()
-  nodesById = index.byId
-  expanded.value = expanded.value.filter((id) => nodesById.has(id))
-  treeVersion.value++
-}
-
-/** Lists the whole page again: another page, or another document. */
-function resetTree() {
-  index = createLayerTreeIndex(editor.graph, editor.state.currentPageId)
-  rebuildTree()
-}
-
-function touchTree(...ids: (string | null | undefined)[]) {
-  for (const id of ids) index.touch(id)
-  scheduleTreeRebuild()
-}
-
-function scheduleTreeRebuild() {
-  if (rebuildPending) return
-  rebuildPending = true
-  const token = ++rebuildToken
-  queueMicrotask(() => {
-    if (!rebuildPending || token !== rebuildToken) return
-    rebuildTree()
-  })
-}
-
-rebuildTree()
-
-const PATCHABLE_NODE_KEYS = new Set<keyof SceneNode>([
-  'name',
-  'type',
-  'layoutMode',
-  'visible',
-  'locked',
-  'pluginData',
-  'componentPropertyReferences'
-])
-
-function patchTreeNode(id: string, changes: Partial<SceneNode>) {
-  if ('childIds' in changes || 'parentId' in changes || 'internalOnly' in changes) {
-    index.touch(id)
-    rebuildTree()
-    return
-  }
-  if (!(Object.keys(changes) as (keyof SceneNode)[]).some((key) => PATCHABLE_NODE_KEYS.has(key))) {
-    return
-  }
-  const target = nodesById.get(id)
-  const source = editor.graph.getNode(id)
-  // The rows render the reactive copy of the item, so the patch goes through it: a rename shows
-  // at once rather than when something else redraws the row.
-  if (target && source) patchLayerNode(reactive(target), source)
-}
-
-const rowRefs = new Map<string, HTMLElement>()
-
-function setRowRef(id: string, el: HTMLElement | null) {
-  if (el) rowRefs.set(id, el)
-  else rowRefs.delete(id)
-}
-
-function expandSelectionAncestors(ids: readonly string[]) {
-  const next = new Set(expanded.value)
-  for (const id of ids) {
-    let node = editor.graph.getNode(id)
-    while (node?.parentId && node.parentId !== editor.state.currentPageId) {
-      next.add(node.parentId)
-      node = editor.graph.getNode(node.parentId)
-    }
-  }
-  if (next.size !== expanded.value.length) expanded.value = [...next]
-}
-
-function scrollToNode(id: string) {
-  void nextTick(() => {
-    const index = visibleRows.value.findIndex((row) => row.node.id === id)
-    if (index !== -1 && virtualizer) {
-      virtualizer.scrollToIndex(index, { align: 'auto' })
-      return
-    }
-    rowRefs.get(id)?.scrollIntoView({ block: 'nearest' })
-  })
-}
-
-function onSelectionChanged(ids: string[]) {
-  expandSelectionAncestors(ids)
-  if (applyingSelection) return
-  const visibleIds = new Set(visibleRows.value.map((row) => row.node.id))
-  selectionAnchorId = ids.find((id) => visibleIds.has(id)) ?? null
-  if (selectionAnchorId) scrollToNode(selectionAnchorId)
-}
-
-const unsubscribe = [
-  editor.onEditorEvent('graph:replaced', resetTree),
-  editor.onEditorEvent('page:changed', resetTree),
-  editor.onEditorEvent('node:created', (node) => touchTree(node.parentId)),
-  editor.onEditorEvent('nodes:loaded', (_ids, parentIds) => touchTree(...parentIds)),
-  editor.onEditorEvent('node:deleted', (_id, parentId) => touchTree(parentId)),
-  editor.onEditorEvent('node:reparented', (id, from, to) => touchTree(id, from, to)),
-  editor.onEditorEvent('node:reordered', (id, parentId, _index, from) =>
-    touchTree(id, parentId, from)
-  ),
-  editor.onEditorEvent('node:updated', patchTreeNode),
-  editor.onEditorEvent('selection:changed', onSelectionChanged),
-  // Figma's Collapse layers folds every layer, the selected ones too.
-  editor.onEditorEvent('layers:collapse-requested', () => {
-    expanded.value = []
-  })
-]
-
-onScopeDispose(() => {
-  for (const stop of unsubscribe) stop()
-})
-
-function syncCanvasScope(nodeId: string) {
-  const node = editor.graph.getNode(nodeId)
-  if (!node) return
-  let parentId = node.parentId
-  while (parentId && parentId !== editor.state.currentPageId) {
-    if (editor.graph.isContainer(parentId)) {
-      editor.enterContainer(parentId)
-      return
-    }
-    const parent = editor.graph.getNode(parentId)
-    parentId = parent?.parentId ?? null
-  }
-  editor.state.enteredContainerId = null
-}
-
-function select(id: string, selection: boolean | LayerSelectionMode) {
-  const mode = typeof selection === 'boolean' ? { additive: selection, range: false } : selection
-  emit('select', id, mode.additive)
-  const visibleIds = visibleRows.value.map((row) => row.node.id)
-  // A range runs from the layer clicked last in the panel while it is still selected, else from
-  // the layer selected last anywhere, such as the one just drawn on the canvas.
-  const anchorId =
-    selectionAnchorId && editor.state.selectedIds.has(selectionAnchorId)
-      ? selectionAnchorId
-      : ([...editor.state.selectedIds].at(-1) ?? null)
-  const next = layerSelectionForTarget(visibleIds, editor.state.selectedIds, anchorId, id, mode)
-  if (!mode.range) selectionAnchorId = id
-  applyingSelection = true
-  try {
-    // Adding a layer goes through the editor, which drops its selected ancestors and descendants.
-    if (mode.additive && !mode.range) editor.select([id], true)
-    else editor.select([...next])
-  } finally {
-    applyingSelection = false
-  }
-  if (!mode.additive && !mode.range) syncCanvasScope(id)
-  scrollToNode(id)
-}
-
-function toggleExpand(id: string) {
-  emit('toggleExpand', id)
-  const index = expanded.value.indexOf(id)
-  if (index !== -1) expanded.value = expanded.value.filter((expandedId) => expandedId !== id)
-  else expandNode(id)
-}
-
-function getKey(node: LayerNode) {
-  return node.id
-}
-
-function getChildren(node: LayerNode) {
-  return node.children
-}
-
-function setVirtualizer(next: LayerTreeVirtualizer) {
-  virtualizer = next
-}
-
-const actions = {
-  select,
-  toggleExpand,
-  setFocused: (value: boolean) => {
+const actions: LayerTreeActions = {
+  select(id, keys) {
+    const mode = typeof keys === 'boolean' ? { additive: keys, range: false } : keys
+    emit('select', id, mode.additive)
+    selection.select(id, mode)
+  },
+  toggleExpand(id) {
+    emit('toggleExpand', id)
+    toggle(id)
+  },
+  setFocused(value) {
     focused.value = value
   },
-  setVirtualizer
+  setVirtualizer: selection.setVirtualizer
 }
 
+const slotState = proxyRefs({ ...rows, ...drag, selectedIds, focused })
+
 provideLayerTree({
+  ...rows,
+  ...drag,
+  ...actions,
   editor,
-  items,
-  expanded,
-  visibleRows,
-  treeVersion,
   selectedIds,
   focused,
   indentPerLevel,
-  draggingId,
-  instruction,
-  instructionTargetId,
   setupDrag: setupItem,
-  select,
-  toggleExpand,
-  setFocused: actions.setFocused,
-  setVirtualizer,
-  toggleVisibility: (id: string) => {
+  setRowRef: selection.setRowRef,
+  toggleVisibility(id) {
     emit('toggleVisibility', id)
     editor.toggleNodeVisibility(id)
   },
-  toggleLock: (id: string) => {
+  toggleLock(id) {
     emit('toggleLock', id)
     editor.toggleNodeLock(id)
   },
-  rename: (id: string, name: string) => {
+  rename(id, name) {
     emit('rename', id, name)
     editor.renameNode(id, name)
-  },
-  setRowRef
+  }
 })
 </script>
 
@@ -283,22 +72,10 @@ provideLayerTree({
     v-model:expanded="expanded"
     as="div"
     class="flex min-h-0 flex-1 flex-col overflow-hidden"
-    :items="items"
-    :get-key="getKey"
-    :get-children="getChildren"
+    :items
+    :get-key="(layer: LayerNode) => layer.id"
+    :get-children="(layer: LayerNode) => layer.children"
   >
-    <slot
-      :items="items"
-      :flatten-items="flattenItems"
-      :visible-rows="visibleRows"
-      :expanded="expanded"
-      :tree-version="treeVersion"
-      :selected-ids="selectedIds"
-      :focused="focused"
-      :dragging-id="draggingId"
-      :instruction="instruction"
-      :instruction-target-id="instructionTargetId"
-      :actions="actions"
-    />
+    <slot v-bind="slotState" :flatten-items :actions />
   </TreeRoot>
 </template>

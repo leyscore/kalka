@@ -1,92 +1,94 @@
 import type { ComputedRef, Ref, VNode } from 'vue'
 
 import type { NumberExpressionError } from '#vue/controls/number-expression'
+import type { PresenceAttrs } from '#vue/internal/part-attrs'
 
+/** What may be done to a bound value: change it, only look at it, or change it once detached. */
 export type NumberFieldEditPolicy = 'editable' | 'readonly' | 'detach-on-edit'
+/** How a change was made: typed, dragged, or with the arrow keys. */
 export type NumberFieldMutationSource = 'edit' | 'scrub' | 'step'
 
 export interface NumberFieldRootProps {
-  /** Current numeric value or the mixed-value sentinel. */
+  /** The number, or a symbol such as `MIXED` when the selected layers do not share one. */
   modelValue: number | symbol
-  /** Minimum allowed value. */
+  /** Lowest value the field accepts. */
   min?: number
-  /** Maximum allowed value and percentage-expression basis. */
+  /** Highest value the field accepts, and what a percentage typed in it is a part of. */
   max?: number
-  /** Pointer-scrub and Arrow-key increment. */
+  /** What one arrow key, or one pixel of a drag, adds. */
   step?: number
-  /** Multiplier applied to pointer-scrub movement. */
+  /** Makes a drag change the value faster, above 1, or slower. */
   sensitivity?: number
-  /** Text shown when modelValue is mixed. */
+  /** Shown in place of a mixed value. */
   placeholder?: string
-  /** Accessible name for the spinbutton. */
+  /** Accessible name of the field. */
   ariaLabel?: string
-  /** Prevents editing, scrubbing, and keyboard stepping. */
+  /** Turns off typing, dragging and the arrow keys. */
   disabled?: boolean
-  /** Marks the value as controlled by an external binding. */
-  /** Consume the enclosing BindableValue context. Disable for independent sibling values. */
+  /** Edit through the BindableValue around the field. Turn off for a value beside the bound one. */
   inheritBinding?: boolean
+  /** The value comes from a binding the owner keeps itself. */
   bound?: boolean
-  /** Mutation policy used when the value is bound. */
+  /** What may be done to a value the owner bound itself. */
   editPolicy?: NumberFieldEditPolicy
 }
 
 export interface NumberFieldRootEmits {
-  /** Emitted for live numeric updates and committed expression results. */
+  /** The value while it changes, and once an expression is worked out. */
   (event: 'update:modelValue', value: number): void
-  /** Emitted once after a changed interaction is committed. */
+  /** An edit that changed the value is over; both values make one step to undo. */
   (event: 'commit', value: number, previous: number): void
-  /** Emitted after restoring a cancelled or invalid interaction. */
+  /** An edit was given up, or could not be read, and the value put back. */
   (event: 'cancel'): void
-  /** Emitted when the inline editing state changes. */
+  /** The text field was opened or closed. */
   (event: 'editing-change', editing: boolean): void
-  /** Emitted when a committed expression cannot be evaluated. */
+  /** What was typed cannot be worked out. */
   (event: 'invalid', expression: string, reason: NumberExpressionError): void
-  /** Emitted before detach-on-edit mutates a bound value. */
+  /** A value the owner bound itself is about to change and has to be detached. */
   (event: 'detach-request', source: NumberFieldMutationSource): void
 }
 
-export interface NumberFieldState {
-  editing: boolean
-  scrubbing: boolean
-  mixed: boolean
-  disabled: boolean
-  bound: boolean
-}
+export type NumberFieldState = Record<
+  'editing' | 'scrubbing' | 'mixed' | 'disabled' | 'bound',
+  boolean
+>
 
-export interface NumberFieldStateAttrs {
-  'data-editing'?: ''
-  'data-scrubbing'?: ''
-  'data-mixed'?: ''
-  'data-disabled'?: ''
-  'data-bound'?: ''
-}
+export type NumberFieldStateAttrs = PresenceAttrs<keyof NumberFieldState>
 
+/** For the element around the field, which is the spinbutton until its text field opens. */
 export interface NumberFieldRootAttrs extends NumberFieldStateAttrs {
   role: 'spinbutton' | undefined
   tabindex: 0 | -1 | undefined
+  'aria-label'?: string
   'aria-valuenow'?: number
   'aria-valuemin'?: number
   'aria-valuemax'?: number
   'aria-disabled'?: 'true'
-  'aria-label'?: string
+  'aria-readonly'?: true
   onFocus: () => void
   onKeydown: (event: KeyboardEvent) => void
 }
 
 export interface NumberFieldActions {
+  /** Follows the pointer from here; released without moving, it opens the text field instead. */
   startScrub(event: PointerEvent): void
   startEdit(): void
-  cancelEdit(): void
-  commitEdit(event?: Event): void
+  /** Replaces what is typed; a plain number shows on the canvas at once. */
   setDraft(value: string): void
+  commitEdit(event?: Event): void
+  cancelEdit(): void
+  /** Listeners for the text field. */
   input(event: Event): void
   keydown(event: KeyboardEvent): void
 }
 
 export interface NumberFieldSlotProps extends NumberFieldState {
   modelValue: number | symbol
+  /** The value as text, empty when it is mixed. */
   displayValue: string
+  /** What is typed so far. */
   draftValue: string
+  /** The same as `mixed`. */
   isMixed: boolean
   placeholder: string
   state: NumberFieldState
@@ -95,34 +97,42 @@ export interface NumberFieldSlotProps extends NumberFieldState {
 }
 
 export interface NumberFieldRootSlots {
-  /** Complete render contract for composing a numeric field. */
-  default(props: NumberFieldSlotProps): VNode[]
+  /** The field's state and actions, for the elements the owner renders. */
+  default(field: NumberFieldSlotProps): VNode[]
 }
 
 export interface NumberFieldValueSlots {
-  /** Non-editing display value plus the complete field render contract. */
-  default(props: NumberFieldSlotProps & { value: string }): VNode[]
+  /** The value shown while the text field is closed. */
+  default(field: NumberFieldSlotProps & { value: string }): VNode[]
 }
 
-export interface NumberFieldContext {
-  modelValue: ComputedRef<number | symbol>
-  numericValue: ComputedRef<number>
-  displayValue: ComputedRef<string>
+/** What the field's parts read besides what its slot gets. */
+interface NumberFieldReading {
+  modelValue: number | symbol
+  numericValue: number
+  displayValue: string
+  isMixed: boolean
+  disabled: boolean
+  bound: boolean
+  min: number
+  max: number
+  step: number
+  ariaLabel: string | undefined
+  state: NumberFieldState
+  stateAttrs: NumberFieldStateAttrs
+  rootAttrs: NumberFieldRootAttrs
+  slotProps: NumberFieldSlotProps
+}
+
+type Computed<T> = { [Name in keyof T]: ComputedRef<T[Name]> }
+
+export interface NumberFieldContext extends Computed<NumberFieldReading> {
   draftValue: Ref<string>
-  isMixed: ComputedRef<boolean>
   editing: Ref<boolean>
   scrubbing: Ref<boolean>
-  disabled: ComputedRef<boolean>
-  bound: ComputedRef<boolean>
-  min: ComputedRef<number>
-  max: ComputedRef<number>
-  step: ComputedRef<number>
-  ariaLabel: ComputedRef<string | undefined>
+  /** The text field, while it is open. */
   inputRef: Ref<HTMLInputElement | null>
-  state: ComputedRef<NumberFieldState>
-  stateAttrs: ComputedRef<NumberFieldStateAttrs>
-  rootAttrs: ComputedRef<NumberFieldRootAttrs>
-  slotProps: ComputedRef<NumberFieldSlotProps>
-  actions: NumberFieldActions
+  /** Why the last expression typed could not be worked out. */
   invalidReason: Ref<NumberExpressionError | null>
+  actions: NumberFieldActions
 }

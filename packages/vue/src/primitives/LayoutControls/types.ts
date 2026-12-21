@@ -2,36 +2,42 @@ import type { ShallowUnwrapRef, VNode } from 'vue'
 
 import type { useLayout } from '#vue/controls/layout/use'
 
-type LayoutContext = ShallowUnwrapRef<ReturnType<typeof useLayout>>
-type LayoutActionKey =
-  | 'cancelPreview'
-  | 'updateProp'
-  | 'updateSizeLimit'
-  | 'setSizeLimitToCurrent'
-  | 'commitSizeLimit'
-  | 'addSizeLimit'
-  | 'removeSizeLimit'
-  | 'commitProp'
-  | 'setAxisSizing'
-  | 'updateAxisSize'
-  | 'commitAxisSize'
-  | 'setHorizontalPadding'
-  | 'commitHorizontalPadding'
-  | 'setVerticalPadding'
-  | 'commitVerticalPadding'
-  | 'setAlignment'
-  | 'setGapAuto'
-  | 'setLayoutDirection'
-  | 'updateGridTrack'
-  | 'addTrack'
-  | 'removeTrack'
-  | 'toggleIndividualPadding'
+type LayoutControls = ReturnType<typeof useLayout>
 
-export type LayoutControlsRootSlotProps = Omit<LayoutContext, LayoutActionKey> & {
-  actions: Pick<LayoutContext, LayoutActionKey>
+/** The layout edits a panel makes, which the slot gets as `actions`. */
+export const LAYOUT_ACTIONS = [
+  'setLayoutDirection',
+  'setAlignment',
+  'setGapAuto',
+  'updateProp',
+  'commitProp',
+  'cancelPreview',
+  'setAxisSizing',
+  'updateAxisSize',
+  'commitAxisSize',
+  'addSizeLimit',
+  'removeSizeLimit',
+  'updateSizeLimit',
+  'commitSizeLimit',
+  'setSizeLimitToCurrent',
+  'toggleIndividualPadding',
+  'setHorizontalPadding',
+  'commitHorizontalPadding',
+  'setVerticalPadding',
+  'commitVerticalPadding',
+  'addTrack',
+  'removeTrack',
+  'updateGridTrack'
+] as const satisfies readonly (keyof LayoutControls)[]
+
+type LayoutAction = (typeof LAYOUT_ACTIONS)[number]
+
+/** Everything else the control returns: what the panel shows. */
+export type LayoutControlsRootSlotProps = ShallowUnwrapRef<Omit<LayoutControls, LayoutAction>> & {
+  actions: Pick<LayoutControls, LayoutAction>
 }
 
 export interface LayoutControlsRootSlots {
-  /** Current layout state and mutation actions for the active selection. */
-  default(props: LayoutControlsRootSlotProps): VNode[]
+  /** The selected layer's layout, and the edits of it. */
+  default(layout: LayoutControlsRootSlotProps): VNode[]
 }
