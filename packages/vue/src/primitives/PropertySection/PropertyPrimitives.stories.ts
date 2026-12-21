@@ -1,51 +1,57 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import PropertyPrimitivesStates from './examples/States.vue'
+import States from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'Vue SDK/Primitives/Property Primitives',
-  component: PropertyPrimitivesStates,
+  component: States,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Headless PropertySection, SegmentedControl, and typed PropertyList composition states.'
+          'What a property panel is made of, without styles: sections, segmented controls, and typed lists of fills, strokes or effects.'
       }
     }
   }
-} satisfies Meta<typeof PropertyPrimitivesStates>
-
+}
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const StateMatrix: Story = {
-  play: async ({ canvasElement }) => {
+export const StateMatrix: StoryObj = {
+  async play({ canvasElement, step }) {
     const canvas = within(canvasElement)
+    const button = (name: string) => canvas.getByRole('button', { name })
 
-    // Section titles are static, as in Figma: clicking one keeps the section open.
-    await userEvent.click(canvas.getByText('Layer', { exact: true }))
-    await expect(canvas.getByText('Section content')).toBeVisible()
+    await step('a section stays open when its title is clicked, as in Figma', async () => {
+      await userEvent.click(canvas.getByText('Layer', { exact: true }))
+      await expect(canvas.getByText('Section content')).toBeVisible()
+    })
 
-    await userEvent.click(canvas.getByRole('button', { name: 'Add first effect' }))
-    await expect(canvas.getByText('Drop shadow')).toBeVisible()
+    await step('an empty section offers its first item', async () => {
+      await userEvent.click(button('Add first effect'))
+      await expect(canvas.getByText('Drop shadow')).toBeVisible()
+    })
 
-    const center = canvas.getByRole('button', { name: 'center' })
-    await userEvent.click(center)
-    await expect(center).toHaveAttribute('data-state', 'on')
-    await userEvent.keyboard('{ArrowRight}{Enter}')
-    await expect(canvas.getByRole('button', { name: 'right' })).toHaveAttribute('data-state', 'on')
+    await step('one segment is on, by pointer or keyboard', async () => {
+      await userEvent.click(button('center'))
+      await expect(button('center')).toHaveAttribute('data-state', 'on')
+      await userEvent.keyboard('{ArrowRight}{Enter}')
+      await expect(button('right')).toHaveAttribute('data-state', 'on')
+    })
 
-    await userEvent.click(canvas.getByRole('button', { name: 'rotate-90' }))
-    await expect(canvas.getByText('Action: rotate-90')).toBeVisible()
+    await step('segments can also be plain actions', async () => {
+      await userEvent.click(button('rotate-90'))
+      await expect(canvas.getByText('Action: rotate-90')).toBeVisible()
+    })
 
-    const hiddenItem = canvas.getByText('Fill 2').closest('[data-slot="item"]')
-    await expect(hiddenItem).toHaveAttribute('data-hidden')
-    await userEvent.click(canvas.getByRole('button', { name: 'Show' }))
-    await expect(hiddenItem).not.toHaveAttribute('data-hidden')
-
-    await userEvent.click(canvas.getByRole('button', { name: 'Add fill' }))
-    await expect(canvas.getByText('Fill 3')).toBeVisible()
+    await step('a list shows, hides and adds items', async () => {
+      const second = canvas.getByText('Fill 2').closest('[data-slot="item"]')
+      await expect(second).toHaveAttribute('data-hidden')
+      await userEvent.click(button('Show'))
+      await expect(second).not.toHaveAttribute('data-hidden')
+      await userEvent.click(button('Add fill'))
+      await expect(canvas.getByText('Fill 3')).toBeVisible()
+    })
   }
 }

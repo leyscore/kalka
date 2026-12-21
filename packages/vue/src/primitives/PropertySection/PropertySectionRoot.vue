@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { CollapsibleRoot } from 'reka-ui'
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, shallowRef } from 'vue'
 
+import { presenceAttrs } from '#vue/internal/part-attrs'
 import { providePropertySection } from '#vue/primitives/PropertySection/context'
 import type {
-  PropertySectionActionAPI,
   PropertySectionRootProps,
   PropertySectionRootSlots,
   PropertySectionSlotProps,
@@ -14,63 +14,56 @@ import type {
 const {
   open: openProp,
   defaultOpen = true,
-  empty: emptyProp = false,
-  disabled: disabledProp = false,
+  empty = false,
+  disabled = false,
   unmountOnHide = false
 } = defineProps<PropertySectionRootProps>()
-
-const emit = defineEmits<{
-  'update:open': [open: boolean]
-}>()
+const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 defineSlots<PropertySectionRootSlots>()
 defineOptions({ inheritAttrs: false })
 
-const vnodeProps = getCurrentInstance()?.vnode.props
-const controlled = vnodeProps ? Object.hasOwn(vnodeProps, 'open') : false
-const uncontrolledOpen = ref(defaultOpen)
-const open = computed({
-  get: () => (controlled ? openProp : uncontrolledOpen.value),
-  set: (value: boolean) => {
-    if (!controlled) uncontrolledOpen.value = value
-    emit('update:open', value)
-  }
-})
-const empty = computed(() => emptyProp)
-const disabled = computed(() => disabledProp)
-const stateAttrs = computed<PropertySectionStateAttrs>(() => ({
-  'data-state': open.value ? 'open' : 'closed',
-  'data-empty': empty.value ? '' : undefined,
-  'data-disabled': disabled.value ? '' : undefined
-}))
+// Vue reads a missing boolean prop as `false`, so whether the owner controls the section shows
+// only in what it passed.
+const controlled = Object.hasOwn(getCurrentInstance()?.vnode.props ?? {}, 'open')
+const ownOpen = shallowRef(defaultOpen)
+const isOpen = computed(() => (controlled ? openProp : ownOpen.value))
 
-const actions: PropertySectionActionAPI = {
-  open: () => {
-    if (!disabled.value) open.value = true
-  },
-  close: () => {
-    if (!disabled.value) open.value = false
-  },
-  toggle: () => {
-    if (!disabled.value) open.value = !open.value
-  }
+function setOpen(next: boolean) {
+  if (!controlled) ownOpen.value = next
+  emit('update:open', next)
 }
+
+const actions = {
+  open: () => disabled || setOpen(true),
+  close: () => disabled || setOpen(false),
+  toggle: () => disabled || setOpen(!isOpen.value)
+}
+
+const stateAttrs = computed<PropertySectionStateAttrs>(() => ({
+  'data-state': isOpen.value ? 'open' : 'closed',
+  ...presenceAttrs({ empty, disabled })
+}))
 const slotProps = computed<PropertySectionSlotProps>(() => ({
-  open: open.value,
-  empty: empty.value,
+  open: isOpen.value,
+  empty,
   stateAttrs: stateAttrs.value,
   actions
 }))
 
-providePropertySection({ open, empty, disabled, stateAttrs, slotProps, actions })
+providePropertySection({
+  open: isOpen,
+  empty: computed(() => empty),
+  disabled: computed(() => disabled),
+  stateAttrs,
+  slotProps,
+  actions
+})
 </script>
 
 <template>
   <CollapsibleRoot
-    v-bind="{ ...$attrs, ...stateAttrs }"
-    :open="open"
-    :disabled="disabled"
-    :unmount-on-hide="unmountOnHide"
-    @update:open="open = $event"
+    v-bind="{ ...$attrs, ...stateAttrs, open: isOpen, disabled, unmountOnHide }"
+    @update:open="setOpen"
   >
     <slot v-bind="slotProps" />
   </CollapsibleRoot>
