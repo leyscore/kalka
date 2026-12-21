@@ -19,6 +19,8 @@ struct Config<'a> {
     id_attribute: &'a str,
     /// The attribute of a `<template>` holding a layer's children.
     children_of: &'a str,
+    /// The attribute holding a layer's saved fields as JSON.
+    props: &'a str,
     /// Every type a layer can have, in capitals.
     layer_types: Vec<&'a str>,
 }
@@ -57,17 +59,19 @@ impl Config<'_> {
 }
 
 /// The request is `[u32 length][names joined by NUL][page HTML in UTF-8]`, the names being the
-/// type attribute, the id attribute, the children-of attribute, then every layer type. The answer
-/// is JSON:
+/// type attribute, the id attribute, the children-of attribute, the props attribute, then every
+/// layer type. The answer is JSON:
 ///
 /// ```text
 /// { "head": Fragment | null, "body": Element }
 /// Fragment = { "children": [Node], "comments"?: [[index, text]] }
-/// Element  = { "type": "element", "tagName", "attrs": {}, "inlineStyle": {}, "children": [Node],
-///              "comments"?, "content"?: Fragment, "html"?: string }
+/// Element  = { "type": "element", "tagName", "attrs": {}, "inlineStyle": {}, "props"?,
+///              "children": [Node], "comments"?, "content"?: Fragment, "html"?: string }
 /// Text     = { "type": "text", "text" }
 /// ```
 ///
+/// `attrs` leaves out `style`, read into `inlineStyle`, and the props attribute when it holds
+/// valid JSON, which is `props` itself, parsed once with the answer.
 /// Children are elements and text; a comment sits apart, at the index of the child it comes
 /// before. A template's children are in `content`, its own `children` empty. An element the
 /// reader keeps as written, and every element of `<head>`, carries its markup as `html`.
@@ -84,6 +88,7 @@ pub fn parse_packed(input: &[u8]) -> Result<Vec<u8>, String> {
         type_attribute: next()?,
         id_attribute: next()?,
         children_of: next()?,
+        props: next()?,
         layer_types: names.collect(),
     };
     // A byte order mark is the decoder's, not the page's, as `TextDecoder` takes it.
@@ -198,10 +203,26 @@ impl<'a> Page<'a> {
         self.json.key("type").string("element");
         self.json.key("tagName").string(tag);
         self.json.key("attrs").begin_object();
+        let mut props = None;
         for attr in attrs {
-            self.json.key(&attr.name.local).string(&attr.value);
+            let name = &*attr.name.local;
+            // An attribute in a namespace, such as `xlink:href`, is never one of these.
+            if attr.name.ns == ns!() && name == "style" {
+                continue;
+            }
+            if attr.name.ns == ns!()
+                && name == self.config.props
+                && crate::json_parse::parse(&attr.value).is_some()
+            {
+                props = Some(&*attr.value);
+                continue;
+            }
+            self.json.key(name).string(&attr.value);
         }
         self.json.end_object();
+        if let Some(props) = props {
+            self.json.key("props").raw(props);
+        }
         self.json.key("inlineStyle").begin_object();
         if let Some(text) = attr(attrs, "style") {
             for (property, value) in style::declarations(text) {

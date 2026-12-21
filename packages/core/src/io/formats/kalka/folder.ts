@@ -274,8 +274,11 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
       artboards: new Map((saved.artboards ?? []).map(({ id, x, y }) => [id, { x, y }])),
       resolveImage,
       classRules,
-      residual: (node, attrs) => {
-        return ATTR.props in attrs ? parseResidualAttribute(attrs[ATTR.props], node) : null
+      residual: (node, element) => {
+        if (element.props !== undefined) return decodeResidual(element.props, node)
+        return ATTR.props in element.attrs
+          ? parseResidualAttribute(element.attrs[ATTR.props], node)
+          : null
       }
     })
   }

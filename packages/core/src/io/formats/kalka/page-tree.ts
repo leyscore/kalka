@@ -1,4 +1,5 @@
 import { html as parse5HTML, parse, serializeOuter, type DefaultTreeAdapterTypes } from 'parse5'
+import * as v from 'valibot'
 
 import { parseStyleDeclarations, type DesignElement, type DesignNode } from '@kalka/dom-css/import'
 import { parseKalkaPage } from '@kalka/engine'
@@ -14,11 +15,16 @@ export interface PageFragment {
   comments?: Array<[number, string]>
 }
 
-/** An element of a page: as dom-css reads it, its `style` already read into declarations. */
+/**
+ * An element of a page as dom-css reads it. Its `style` attribute is read into `inlineStyle` and
+ * left out of `attrs`, and so is the props attribute when it holds valid JSON: `props` is that
+ * JSON, parsed.
+ */
 export interface PageElement extends DesignElement {
   children: PageNode[]
   comments?: PageFragment['comments']
   inlineStyle: NonNullable<DesignElement['inlineStyle']>
+  props?: unknown
   /** A template's contents, which browsers keep apart from its children, left empty. */
   content?: PageFragment
   /** The element as written, where the reader keeps it rather than reading a layer from it. */
@@ -78,17 +84,28 @@ function fragmentOf(nodes: readonly ParsedNode[], keepAll: boolean): PageFragmen
   return comments.length > 0 ? { children, comments } : { children }
 }
 
+const JSONText = v.pipe(v.string(), v.parseJson())
+
 function elementOf(node: ParsedElement, keepAll: boolean): PageElement {
   // The HTML standard and browsers spell this SVG element in camel case; parse5's table lacks it.
   if (node.namespaceURI === parse5HTML.NS.SVG && node.tagName === 'fedropshadow')
     node.tagName = 'feDropShadow'
-  const attrs = Object.fromEntries(node.attrs.map((attr) => [attr.name, attr.value]))
+  const valueOf = (name: string) => node.attrs.find((attr) => attr.name === name)?.value
+  const propsText = valueOf(ATTR.props)
+  const props = propsText === undefined ? undefined : v.safeParse(JSONText, propsText)
+  // The style and valid props are handed over parsed, as the engine does.
+  const handed = (name: string) => name === 'style' || (name === ATTR.props && props?.success)
+  const attrs = Object.fromEntries(
+    node.attrs.filter((attr) => !handed(attr.name)).map((attr) => [attr.name, attr.value])
+  )
   const template = isTemplate(node) ? node : null
+  const inlineStyle = parseStyleDeclarations(valueOf('style'))
   const element: PageElement = {
     type: 'element',
     tagName: node.tagName,
     attrs,
-    inlineStyle: parseStyleDeclarations(attrs.style),
+    inlineStyle,
+    ...(props?.success ? { props: props.output } : {}),
     ...fragmentOf(template ? [] : node.childNodes, false)
   }
   if (template) element.content = fragmentOf(template.content.childNodes, false)
@@ -141,6 +158,7 @@ export function parsePage(html: string | Uint8Array, engine = true): PageTree {
         type: ATTR.type,
         id: ATTR.id,
         childrenOf: ATTR.childrenOf,
+        props: ATTR.props,
         layerTypes: LAYER_TYPES
       })
     : undefined

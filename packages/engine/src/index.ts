@@ -160,6 +160,8 @@ export interface KalkaPageNames {
   id: string
   /** The attribute of a `<template>` that holds a layer's children. */
   childrenOf: string
+  /** The attribute holding a layer's saved fields as JSON, handed over parsed. */
+  props: string
   /** Every type a layer can have, in capitals. */
   layerTypes: readonly string[]
 }
@@ -172,7 +174,7 @@ export interface KalkaPageNames {
  * engine.
  */
 export function parseKalkaPage(html: Uint8Array, names: KalkaPageNames): unknown {
-  const list = [names.type, names.id, names.childrenOf, ...names.layerTypes]
+  const list = [names.type, names.id, names.childrenOf, names.props, ...names.layerTypes]
   if (list.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
   const answer = run('engine_page_parse', [
     ...lengthPrefixed(new TextEncoder().encode(list.join('\0'))),

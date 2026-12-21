@@ -32,7 +32,7 @@ export interface ReadLayersOptions {
    * The fields to set after the CSS: the props a page saved when opening it, or, when saving,
    * what the CSS failed to give back, which the writer then saves.
    */
-  residual: (node: SceneNode, attrs: Readonly<Record<string, string>>) => Residual | null
+  residual: (node: SceneNode, element: PageElement) => Residual | null
   /** Where each artboard sits on the canvas, from `project.json`. */
   artboards: ReadonlyMap<string, Vector>
   resolveImage: ImageSourceResolver
@@ -243,7 +243,7 @@ class LayerReader {
       node.x = artboard.x
       node.y = artboard.y
     }
-    const residual = this.options.residual(node, attrs)
+    const residual = this.options.residual(node, element)
     if (residual) Object.assign(node, residual)
 
     const created = this.graph.adoptNode(node, parent.id)
