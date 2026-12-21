@@ -66,6 +66,8 @@ function then(step: () => unknown) {
   revision.value++
 }
 
+const removeVariable = () => graph.variables.delete(space.id)
+
 /** What a selection and a mode changed in the middle of an edit look like. */
 function moveAway() {
   graph.updateNode(inLarge, { variableModes: {} })
@@ -89,9 +91,7 @@ function moveAway() {
       <button @click="then(actions.cancelMutation)">Cancel</button>
       <button @click="actions.commitMutation()">Commit</button>
       <button @click="then(() => editor.undo.undo())">Undo</button>
-      <button @click="then(() => graph.variables.delete(space.id))">
-        Remove variable definition
-      </button>
+      <button @click="then(removeVariable)">Remove variable definition</button>
       <button @click="then(actions.unbind)">Detach</button>
       <output aria-label="Binding state">{{ state }}</output>
       <output aria-label="Binding identity">{{ bindingId }}</output>
