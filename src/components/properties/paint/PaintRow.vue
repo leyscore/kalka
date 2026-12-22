@@ -41,6 +41,8 @@ const emit = defineEmits<{
 defineSlots<{
   /** A second line under the paint. */
   details?(): VNode[]
+  /** Settings of the paint inside its picker. */
+  settings?(): VNode[]
 }>()
 
 const { panels } = useI18n()
@@ -82,7 +84,9 @@ function recolor(binding: BindableValueActions<Color>, color: Color) {
             @open-change="!$event && actions.commitMutation()"
             @settle="actions.commitMutation()"
             @cancel="actions.cancelMutation()"
-          />
+          >
+            <template v-if="$slots.settings" #settings><slot name="settings" /></template>
+          </FillPicker>
         </template>
 
         <template #value>

@@ -282,11 +282,13 @@ test('mask action toggles mask section and mask type control', async () => {
   await editor.canvas.drawRect(500, 100, 60, 60)
   await editor.canvas.waitForRender()
   const id = await getSelectedId()
-  const maskAction = editor.page.getByTestId('selection-toggle-mask')
-  await expect(maskAction).toBeVisible()
+  const toggleMask = async () => {
+    await editor.page.getByTestId('layer-more').click()
+    await editor.page.getByTestId('selection-toggle-mask').click()
+  }
 
   await expect(propertySection(editor.page, 'Mask')).toHaveCount(0)
-  await maskAction.click()
+  await toggleMask()
   await editor.canvas.waitForRender()
 
   let node = await getNode(expectDefined(id, 'selected id'))
@@ -302,7 +304,7 @@ test('mask action toggles mask section and mask type control', async () => {
   node = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(node, 'node').maskType).toBe('LUMINANCE')
 
-  await maskAction.click()
+  await toggleMask()
   await editor.canvas.waitForRender()
   node = await getNode(expectDefined(id, 'selected id'))
   expect(expectDefined(node, 'node').isMask).toBe(false)

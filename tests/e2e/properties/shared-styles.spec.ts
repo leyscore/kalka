@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { shadow, solid, usePanel, type Sketch } from '#tests/helpers/panel'
-import { propertySection } from '#tests/helpers/properties'
+import { openLayerSection, propertySection } from '#tests/helpers/properties'
 
 /** Where a style is kept: a hidden layer that wears it, found by the id its file gave it. */
 const STYLES = {
@@ -65,6 +65,7 @@ test('unbound paint styles use one Style button in the section header', async ()
 test('applies fill, stroke, effect, and grid styles from local definitions', async () => {
   const { page } = bench()
   const { EFFECT, FILL, GRID } = STYLES
+  await openLayerSection(page, 'guides')
   for (const [kind, { name }] of Object.entries({
     fill: FILL,
     stroke: FILL,

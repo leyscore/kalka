@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import { DEFAULT_SHAPE_FILL } from '@kalka/core/constants'
-import type { BlendMode } from '@kalka/scene-graph'
-import { useHoverPreview, useI18n, useOkHCL } from '@kalka/vue'
+import type { BlendMode, Fill } from '@kalka/scene-graph'
+import { useHoverPreview, useOkHCL } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { useBlendModeOptions } from '@/components/properties/blend-mode/use'
+import FillBlendMode from '@/components/properties/blend-mode/FillBlendMode.vue'
 import ListSection from '@/components/properties/item-list/ListSection.vue'
 import { topFirst } from '@/components/properties/item-list/order'
 import { paintOkHCL } from '@/components/properties/paint/okhcl'
 import PaintRow from '@/components/properties/paint/PaintRow.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
 
-const { panels } = useI18n()
 const store = useEditorStore()
 const okhcl = useOkHCL()
-const blendModes = useBlendModeOptions()
 const preview = useHoverPreview(store, 'Preview fill')
 
 /** Shows a fill's blend mode on the selection while it is hovered; `null` takes it away. */
@@ -27,6 +23,19 @@ function previewBlend(index: number, blendMode: BlendMode | null) {
       fills: fills.map((fill, at) => (at === index ? { ...fill, blendMode } : fill))
     }
   })
+}
+
+/** A fill that mixes in its own way says so in its row; the others keep it in their picker. */
+const blends = ({ blendMode = 'NORMAL' }: Fill) => blendMode !== 'NORMAL'
+
+function chooseBlend(
+  actions: { patch: (index: number, changes: Partial<Fill>) => void },
+  index: number,
+  blendMode: BlendMode,
+  flush: () => void
+) {
+  actions.patch(index, { blendMode })
+  flush()
 }
 </script>
 
@@ -52,22 +61,20 @@ function previewBlend(index: number, blendMode: BlendMode | null) {
         @recolor="actions.update(index, { ...fill, color: $event })"
         @opacity="actions.patch(index, { opacity: $event })"
       >
-        <template #details>
-          <PanelFieldGroup :label="panels.blendMode">
-            <AppSelect
-              :model-value="fill.blendMode ?? 'NORMAL'"
-              :options="blendModes"
-              :label="panels.blendMode"
-              data-property="fill-blend-mode"
-              :preview="(blendMode: BlendMode | null) => previewBlend(index, blendMode)"
-              @update:model-value="
-                (blendMode: BlendMode) => {
-                  actions.patch(index, { blendMode })
-                  flush()
-                }
-              "
-            />
-          </PanelFieldGroup>
+        <template #settings>
+          <FillBlendMode
+            compact
+            :mode="fill.blendMode"
+            :preview="(mode) => previewBlend(index, mode)"
+            @choose="chooseBlend(actions, index, $event, flush)"
+          />
+        </template>
+        <template v-if="blends(fill)" #details>
+          <FillBlendMode
+            :mode="fill.blendMode"
+            :preview="(mode) => previewBlend(index, mode)"
+            @choose="chooseBlend(actions, index, $event, flush)"
+          />
         </template>
       </PaintRow>
     </div>

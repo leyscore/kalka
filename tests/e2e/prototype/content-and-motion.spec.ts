@@ -63,6 +63,7 @@ test('the canvas menu fills a list with examples, which undo takes back', async 
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('canvas bounds')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-with-ai').click()
   await page.getByTestId('context-fill-examples').click()
   await page.getByTestId('context-fill-realistic').click()
 
@@ -123,6 +124,7 @@ test('the canvas menu fills a list with pasted data, a row per card, adding the 
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('canvas bounds')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-with-ai').click()
   await page.getByTestId('context-fill-examples').click()
   await page.getByTestId('context-fill-data').click()
 
