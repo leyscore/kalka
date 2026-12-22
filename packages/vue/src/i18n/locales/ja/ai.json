@@ -61,6 +61,7 @@
   "turnReverted": "変更を取り消しました",
   "turnPartlyUndone": "{total} 件中 {undone} 件の変更を取り消しました",
   "turnStopped": "停止しました",
+  "turnCutOff": "途中で切れました",
   "restoreTurn": "変更を元に戻す",
   "regenerate": "再生成",
   "revertAndRegenerate": "元に戻して再生成",

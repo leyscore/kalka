@@ -1,12 +1,12 @@
 import type { UIMessage } from 'ai'
 import { toRaw } from 'vue'
 
-import { wasStopped, withMetadata } from '@/app/ai/chat/metadata'
+import { earlyEndOf, withEarlyEnd, type EarlyEnd } from '@/app/ai/chat/metadata'
 import { isReasoningUIPart, isTextUIPart, isToolUIPart } from '@/app/ai/chat/parts'
 
 export interface SettleOptions {
-  /** Whether the user stopped the reply, rather than it failing or being cut off. */
-  stopped: boolean
+  /** How the reply ended, when that is known; one left mid-way counts as cut off. */
+  end?: EarlyEnd
   /** Whether a call changed the document; unknown for a conversation reopened later. */
   changed?: (toolCallId: string) => boolean
 }
@@ -23,7 +23,7 @@ function unfinishedCallError(toolCallId: string, changed: SettleOptions['changed
  * reads as running. Reasoning and text are done, and a call that never reported back fails
  * with what happened to the document, which the model reads on the next request.
  */
-export function settleMessage(live: UIMessage, { stopped, changed }: SettleOptions): UIMessage {
+export function settleMessage(live: UIMessage, { end, changed }: SettleOptions = {}): UIMessage {
   // The chat's messages are reactive; the settled one is built from plain values, so the
   // conversation can still be saved with `structuredClone`.
   const message = toRaw(live)
@@ -44,8 +44,13 @@ export function settleMessage(live: UIMessage, { stopped, changed }: SettleOptio
     }
     return part
   })
-  const unchanged = parts.every((part, index) => part === message.parts[index])
-  if (unchanged && (!stopped || wasStopped(message))) return live
-  const settled = { ...message, parts }
-  return stopped ? withMetadata(settled, { stopped: true }) : settled
+  const settled = parts.some((part, index) => part !== message.parts[index])
+  // A saved reply says how it ended. One without content has nothing to say was cut off.
+  const known = earlyEndOf(message)
+  const written = parts.some(({ type }) => type !== 'step-start')
+  const ended = known ?? end ?? (settled ? 'cut-off' : null)
+  const told = ended === known || (ended === 'cut-off' && !written)
+  if (!settled && told) return live
+  const reply = { ...message, parts }
+  return told || !ended ? reply : withEarlyEnd(reply, ended)
 }

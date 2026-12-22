@@ -12,6 +12,9 @@
 
 ### Fixed
 
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
 - Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.

@@ -61,6 +61,7 @@
   "turnReverted": "Cambios revertidos",
   "turnPartlyUndone": "{undone} de {total} cambios deshechos",
   "turnStopped": "Detenida",
+  "turnCutOff": "Cortada",
   "restoreTurn": "Restaurar cambios",
   "regenerate": "Regenerar",
   "revertAndRegenerate": "Revertir y regenerar",

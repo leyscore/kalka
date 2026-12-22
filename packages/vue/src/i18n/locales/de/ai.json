@@ -61,6 +61,7 @@
   "turnReverted": "Änderungen rückgängig gemacht",
   "turnPartlyUndone": "{undone} von {total} Änderungen rückgängig gemacht",
   "turnStopped": "Gestoppt",
+  "turnCutOff": "Abgebrochen",
   "restoreTurn": "Änderungen wiederherstellen",
   "regenerate": "Neu generieren",
   "revertAndRegenerate": "Zurücknehmen und neu generieren",

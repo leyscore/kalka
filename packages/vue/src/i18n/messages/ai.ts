@@ -158,6 +158,7 @@ export const aiMessageDefaults = {
   turnReverted: 'Changes reverted',
   turnPartlyUndone: params('{undone} of {total} changes undone'),
   turnStopped: 'Stopped',
+  turnCutOff: 'Cut off',
   restoreTurn: 'Restore changes',
   regenerate: 'Regenerate',
   revertAndRegenerate: 'Revert and regenerate',
