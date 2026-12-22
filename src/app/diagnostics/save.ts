@@ -1,7 +1,7 @@
 import { deliverFile } from '@/app/document/export/deliver'
 
 import { diagnosticsEnvironment } from './environment'
-import { diagnostics } from './recorder'
+import { diagnostics } from './journal'
 
 /** Saves the diagnostics report Copy diagnostics copies; `false` means the person cancelled. */
 export async function saveDiagnosticsReport(): Promise<boolean> {

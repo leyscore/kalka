@@ -1,4 +1,4 @@
-import { describeDiagnosticError, recordStorageFailure } from '@/app/diagnostics'
+import { describeDiagnosticError, recordFailure } from '@/app/diagnostics'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { notificationMessages } from '@/app/i18n/notifications'
 import {
@@ -68,9 +68,8 @@ async function download(
 
 function reportFailure(load: EditorPreparationHandle, name: string, error: unknown): void {
   if (load.signal.aborted) return
-  const diagnostic = describeDiagnosticError(error)
-  failLoad(load, 'read-failed', error, diagnostic.retryable ?? true)
-  recordStorageFailure({ operation: 'download', ...diagnostic })
+  failLoad(load, 'read-failed', error, describeDiagnosticError(error).retryable ?? true)
+  recordFailure('storage.operation.failed', { operation: 'download' }, error)
   toast.error(notificationMessages.get().openFileFailed({ name, error: errorFacts(error).message }))
 }
 
