@@ -1,257 +1,212 @@
-import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-test('storage settings keep secrets behind the credential manager', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-storage').click()
-  const connection = page.getByRole('button', { name: /S3 storage/ })
-  await connection.click()
-  await page.getByLabel('Endpoint', { exact: true }).fill('https://s3.example.com')
-  await page.getByLabel('Bucket', { exact: true }).fill('designs')
-  await expect(page.getByRole('button', { name: 'Copy CORS JSON' })).toBeHidden()
-  const secret = page.getByLabel('Secret access key', { exact: true })
+const REMEMBER = 'Remember API keys on this device'
+
+test('the secret of a shared storage never shows, and clearing it waits for Save', async ({
+  page,
+  settings
+}) => {
+  const storage = settings.window.getByRole('button', { name: /S3 storage/ })
+  const secret = settings.window.getByLabel('Secret access key', { exact: true })
+  await settings.open('Shared storage')
+  await storage.click()
+  await settings.field('Endpoint').fill('https://s3.example.com')
+  await settings.field('Bucket').fill('designs')
+  await expect(settings.button('Copy CORS JSON')).toBeHidden()
   await secret.fill('storage-secret')
-  const save = page.getByRole('button', { name: 'Save', exact: true })
-  await save.click()
-  await connection.click()
+  await settings.button('Save').click()
+
+  await storage.click()
   await expect(secret).toHaveValue('')
   await expect(secret).toHaveAttribute('placeholder', /Key saved/)
-  expect(
-    await page.evaluate(() => {
-      // oxlint-disable-next-line kalka/no-direct-storage-access -- Inspect persisted bytes to detect plaintext credential leaks.
-      return Object.values(localStorage).some((value) => value.includes('storage-secret'))
-    })
-  ).toBe(false)
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await connection.click()
+  expect(await isReadable(page, 'storage-secret')).toBe(false)
+
+  await settings.button('Clear').click()
+  await settings.button('Cancel').click()
+  await storage.click()
   await expect(secret).toHaveAttribute('placeholder', /Key saved/)
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  await save.click()
-  await page.getByTestId('app-settings-back').click()
-  await page.reload()
-  await canvas.waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-storage').click()
-  await connection.click()
-  await expect(page.getByLabel('Endpoint', { exact: true })).toHaveValue('https://s3.example.com')
+
+  await settings.button('Clear').click()
+  await settings.button('Save').click()
+  await settings.comeBack('Shared storage')
+  await storage.click()
+  await expect(settings.field('Endpoint')).toHaveValue('https://s3.example.com')
   await expect(secret).not.toHaveAttribute('placeholder', /Key saved/)
 })
 
-test('MCP connections keep bearer tokens out of ordinary settings', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+test('an MCP connection keeps its token to itself until it is deleted', async ({ settings }) => {
+  const connection = settings.window.getByRole('button', { name: /GitHub/ })
+  const saved = settings.window.getByPlaceholder(/Key saved/)
+  const url = settings.field('MCP server URL')
+  await settings.open('MCP')
+  await settings.draftConnection({
+    name: 'GitHub',
+    url: 'http://example.com/mcp',
+    used: true,
+    token: 'secret-mcp-token'
+  })
+  await settings.button('Save').click()
+  await expect(url).toHaveAttribute('aria-invalid', 'true')
+  await url.fill('https://example.com/mcp')
+  await settings.button('Save').click()
+  await expect(connection).toContainText('Enabled')
+  await expect(settings.window).not.toContainText('secret-mcp-token')
 
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-mcp').click()
-  const section = page.getByTestId('app-settings')
-  await section.getByRole('button', { name: 'Add connection' }).click()
-  await section.getByLabel('Connection name').fill('GitHub')
-  await section.getByLabel('MCP server URL').fill('http://example.com/mcp')
-  await section.getByRole('button', { name: 'Save' }).click()
-  await expect(section.getByLabel('MCP server URL')).toHaveAttribute('aria-invalid', 'true')
+  await settings.comeBack('MCP')
+  await expect(connection).toContainText('https://example.com/mcp')
+  await expect(connection).toContainText('Enabled')
 
-  await section.getByLabel('MCP server URL').fill('https://example.com/mcp')
-  await section.getByRole('switch', { name: 'Use with the AI and agents' }).click()
-  await section.getByRole('button', { name: 'Token', exact: true }).click()
-  await section.getByLabel('Bearer token').fill('secret-mcp-token')
-  await section.getByRole('button', { name: 'Save' }).click()
+  // Clearing the token is one more change to the form: Cancel gives it back, Save does not.
+  for (const [end, left] of [
+    ['Cancel', 1],
+    ['Save', 0]
+  ] as const) {
+    await connection.click()
+    await expect(saved).toBeVisible()
+    await settings.button('Clear').click()
+    await settings.button(end).click()
+    await connection.click()
+    await expect(saved).toHaveCount(left)
+    if (left) await settings.button('Cancel').click()
+  }
 
-  await expect(section).toContainText('GitHub')
-  await expect(section).toContainText('Enabled')
-  await expect(section).not.toContainText('secret-mcp-token')
-
-  await page.getByTestId('app-settings-back').click()
-  await page.reload()
-  await canvas.waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-mcp').click()
-  await expect(section).toContainText('https://example.com/mcp')
-  await expect(section).toContainText('Enabled')
-  await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
-  await section.getByRole('button', { name: 'Clear', exact: true }).click()
-  await section.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toBeVisible()
-  await section.getByRole('button', { name: 'Clear', exact: true }).click()
-  await section.getByRole('button', { name: 'Save', exact: true }).click()
-  await section.getByRole('button', { name: /GitHub/ }).click()
-  await expect(section.getByPlaceholder(/Key saved/)).toHaveCount(0)
-  await section.getByRole('button', { name: 'Delete connection' }).click()
-  const confirmation = page.getByRole('alertdialog')
-  await expect(confirmation).toContainText('remove its saved bearer token')
-  await confirmation.getByRole('button', { name: 'Delete connection' }).click()
-  await expect(section).toContainText('No external MCP connections configured')
+  await settings.button('Delete connection').click()
+  await expect(settings.question).toContainText('remove its saved bearer token')
+  await settings.question.getByRole('button', { name: 'Delete connection' }).click()
+  await expect(settings.window).toContainText('No external MCP connections configured')
 })
 
-test('MCP automation settings filter and persist tool availability', async ({ page }) => {
+test('the tools offered to other apps are found by name, turned off and restored', async ({
+  page,
+  settings
+}) => {
+  const offered = (name: string, effect: 'read' | 'write') => ({
+    name,
+    effect,
+    description: `About ${name}`,
+    availability: 'default',
+    capabilities: [`document:${effect}`],
+    enabled: true
+  })
   await page.route('**/health', (route) =>
     route.fulfill({
       json: {
         status: 'ok',
-        tools: [
-          {
-            name: 'create_shape',
-            description: 'Create a shape',
-            effect: 'write',
-            availability: 'default',
-            capabilities: ['document:write'],
-            enabled: true
-          },
-          {
-            name: 'get_page_tree',
-            description: 'Inspect the page',
-            effect: 'read',
-            availability: 'default',
-            capabilities: ['document:read'],
-            enabled: true
-          }
-        ]
+        tools: [offered('create_shape', 'write'), offered('get_page_tree', 'read')]
       }
     })
   )
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-mcp').click()
-
-  const authentication = page.getByTestId('settings-mcp-authentication')
-  await expect(authentication).toHaveAttribute('data-state', 'checked')
-  await authentication.click()
-  await page.reload()
-  await canvas.waitForInit()
-  // Settings has an address, so a reload reopens it.
-  await expect(page.getByTestId('app-settings')).toBeVisible()
-  await page.getByTestId('settings-section-mcp').click()
-  await expect(authentication).toHaveAttribute('data-state', 'unchecked')
-  await authentication.click()
-
-  await page.getByTestId('settings-choose-tools').click()
+  const signIn = page.getByTestId('settings-mcp-authentication')
   const search = page.getByRole('searchbox', { name: 'Search tools' })
-  await search.fill('create_shape')
-  await expect(search).toHaveValue('create_shape')
-  const createShape = page.getByRole('switch', { name: 'create_shape', exact: true })
-  await expect(createShape).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'get_page_tree', exact: true })).toBeHidden()
+  const createShape = settings.toggle('create_shape')
+  await settings.reload()
+  await settings.open('MCP')
 
-  await createShape.click()
-  await page.reload()
-  await canvas.waitForInit()
-  await expect(page.getByTestId('app-settings')).toBeVisible()
-  await page.getByTestId('settings-section-mcp').click()
+  await expect(signIn).toBeChecked()
+  await signIn.click()
+  await settings.reload()
+  await settings.turnTo('MCP')
+  await expect(signIn).not.toBeChecked()
+  await signIn.click()
+
   await page.getByTestId('settings-choose-tools').click()
-  await expect(createShape).toHaveAttribute('data-state', 'unchecked')
+  await search.fill('create_shape')
+  await expect(createShape).toBeVisible()
+  await expect(settings.toggle('get_page_tree')).toBeHidden()
+  await createShape.click()
 
-  await page.getByRole('button', { name: 'Restore defaults' }).click()
-  await expect(createShape).toHaveAttribute('data-state', 'checked')
+  await settings.reload()
+  await settings.turnTo('MCP')
+  await page.getByTestId('settings-choose-tools').click()
+  await expect(createShape).not.toBeChecked()
+  await settings.button('Restore defaults').click()
+  await expect(createShape).toBeChecked()
 })
 
-test('model library keeps reusable profiles and role assignments', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+test('models are kept with the tasks they were given', async ({ page, settings }) => {
+  const forTask = (task: string) => page.getByTestId(`settings-model-assignment-${task}`)
+  // The design model comes first; the other tasks are folded under it.
+  const unfoldTasks = () =>
+    page.getByTestId('settings-model-per-task').getByRole('button').first().click()
+  const team = [
+    { task: 'fast', name: 'Fast model', provider: 'Google AI' },
+    { task: 'vision', name: 'Vision model', provider: 'OpenRouter' }
+  ]
+  await settings.open('Models')
+  for (const model of team) {
+    await settings.draftModel(model)
+    await settings.button('Save model').click()
+  }
+  await unfoldTasks()
+  for (const { task, name } of team) await settings.pick(forTask(task), name)
 
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-ai').click()
-  await page.getByTestId('settings-add-model').click()
-  await page.getByLabel('Name').fill('Fast model')
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'Google AI' }).click()
-  await page.getByLabel('Model ID').click()
-  await page.getByRole('option').first().click()
-  await page.getByRole('button', { name: 'Save model' }).click()
-
-  await page.getByTestId('settings-add-model').click()
-  await page.getByLabel('Name').fill('Vision model')
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'OpenRouter' }).click()
-  await page.getByLabel('Model ID').first().click()
-  await page.getByRole('option').first().click()
-  await page.getByRole('button', { name: 'Save model' }).click()
-
-  // Models for other tasks wait behind their disclosure, the design model comes first.
-  await page.getByTestId('settings-model-per-task').getByRole('button').first().click()
-  await page.getByTestId('settings-model-assignment-fast').click()
-  await page.getByRole('option', { name: 'Fast model' }).click()
-  await page.getByTestId('settings-model-assignment-vision').click()
-  await page.getByRole('option', { name: 'Vision model' }).click()
-  await page.getByTestId('app-settings-back').click()
-
-  await page.reload()
-  await canvas.waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-ai').click()
-  await page.getByTestId('settings-model-per-task').getByRole('button').first().click()
-  await expect(page.getByTestId('settings-model-list')).toContainText('Fast model')
-  await expect(page.getByTestId('settings-model-list')).toContainText('Vision model')
-  await expect(page.getByTestId('settings-model-assignment-fast')).toContainText('Fast model')
-  await expect(page.getByTestId('settings-model-assignment-vision')).toContainText('Vision model')
+  await settings.comeBack('Models')
+  await unfoldTasks()
+  for (const { task, name } of team) {
+    await expect(settings.model(name)).toBeVisible()
+    await expect(forTask(task)).toContainText(name)
+  }
 })
 
-test('remembered browser credentials survive reload and clear centrally', async ({ page }) => {
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
+test('a key is remembered until it is cleared and keys stop being remembered', async ({
+  page,
+  settings
+}) => {
+  const agent = page.getByRole('tab', { name: 'AI' })
+  const setUp = page.getByTestId('provider-setup-open-settings')
+  const ask = page.getByTestId('chat-input')
+  const firstModel = page.getByTestId('settings-model-list').locator('[data-model-id]').first()
+  await agent.click()
+  await setUp.click()
+  await expect(settings.toggle(REMEMBER)).toBeChecked()
+  await firstModel.click()
+  await settings.pick(page.getByTestId('settings-model-provider'), 'OpenRouter')
+  await settings.field('Name').fill('Claude Sonnet')
+  await settings.modelKey.fill('sk-or-remembered-test-key')
+  await settings.button('Save model').click()
+  await settings.leave()
+  await expect(ask).toBeVisible()
 
-  await page.getByRole('tab', { name: 'AI' }).click()
-  await page.getByTestId('provider-setup-open-settings').click()
+  await settings.reload()
+  await agent.click()
+  await expect(ask).toBeVisible()
 
-  const remember = page.getByRole('switch', { name: 'Remember API keys on this device' })
-  await expect(remember).toHaveAttribute('aria-checked', 'true')
-
-  await page.locator('[data-model-id]').first().click()
-  await page.getByTestId('settings-model-provider').click()
-  await page.getByRole('option', { name: 'OpenRouter' }).click()
-  await page.getByLabel('Name').fill('Claude Sonnet')
-  await page.getByTestId('provider-settings-api-key').fill('sk-or-remembered-test-key')
-  await page.getByRole('button', { name: 'Save model' }).click()
-  await page.getByTestId('app-settings-back').click()
-  await expect(page.getByTestId('chat-input')).toBeVisible()
-
-  await page.reload()
-  await canvas.waitForInit()
-  await page.getByRole('tab', { name: 'AI' }).click()
-  await expect(page.getByTestId('chat-input')).toBeVisible()
-
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-ai').click()
-  await page.locator('[data-model-id]').first().click()
+  await settings.open('Models')
+  await firstModel.click()
   await page.getByTestId('provider-settings-clear-key').click()
-  await page
-    .getByTestId('settings-model-editor')
-    .getByRole('button', { name: 'Cancel', exact: true })
-    .click()
-  await remember.click()
-  await page.getByTestId('app-settings-back').click()
-
-  await page.reload()
-  await canvas.waitForInit()
-  await page.getByRole('tab', { name: 'AI' }).click()
-  await expect(page.getByTestId('provider-setup-open-settings')).toBeVisible()
+  await settings.button('Cancel').click()
+  await settings.toggle(REMEMBER).click()
+  await settings.leave()
+  await settings.reload()
+  await agent.click()
+  await expect(setUp).toBeVisible()
 })
 
-test('browser credential preferences live with the models, not the footer', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.keyboard.press('ControlOrMeta+,')
-  await page.getByTestId('settings-section-ai').click()
+test('how long keys are kept is said beside the models', async ({ page, settings }) => {
   const panel = page.getByTestId('settings-ai-panel')
-  const remember = panel.getByRole('switch', { name: 'Remember API keys on this device' })
-  await expect(remember).toBeVisible()
-  if ((await remember.getAttribute('aria-checked')) === 'true') await remember.click()
-  await expect(remember).toHaveAttribute('aria-checked', 'false')
-  await expect(panel.getByText('Keys are kept only until you close this session.')).toBeVisible()
+  const remember = panel.getByRole('switch', { name: REMEMBER })
+  const forNow = panel.getByText('Keys are kept only until you close this session.')
+  await settings.open('Models')
+  await expect(remember).toBeChecked()
+  await expect(forNow).toBeHidden()
+
   await remember.click()
-  await expect(remember).toHaveAttribute('aria-checked', 'true')
-  await expect(panel.getByText('Keys are kept only until you close this session.')).toBeHidden()
+  await expect(remember).not.toBeChecked()
+  await expect(forNow).toBeVisible()
+
+  await remember.click()
+  await expect(remember).toBeChecked()
+  await expect(forNow).toBeHidden()
+  // A browser has no such thing.
   await expect(page.getByText('system credential store', { exact: false })).toHaveCount(0)
-  await page.getByTestId('app-settings-back').click()
 })
+
+/** Whether what the browser keeps for the app holds these words as they were typed. */
+function isReadable(page: Page, words: string): Promise<boolean> {
+  return page.evaluate((secret) => {
+    // oxlint-disable-next-line kalka/no-direct-storage-access -- Looks for a leaked secret in what the browser keeps.
+    return Object.values(localStorage).some((kept: string) => kept.includes(secret))
+  }, words)
+}

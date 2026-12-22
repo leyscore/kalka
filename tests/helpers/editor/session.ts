@@ -38,7 +38,8 @@ const REFUSED_REQUEST = /^Failed to load resource/
  */
 export class EditorSession {
   readonly canvas: CanvasHelper
-  private readonly crashes: string[] = []
+  /** What the app logged as an error or threw since the test began. */
+  readonly crashes: string[] = []
 
   constructor(readonly page: Page) {
     this.canvas = new CanvasHelper(page)

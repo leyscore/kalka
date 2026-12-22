@@ -1,46 +1,39 @@
-import { expect, test } from '@playwright/test'
-
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test } from '#tests/helpers/editor/settings'
 
 for (const width of [1280, 390]) {
-  test(`AI and MCP tool settings remain independent across reload at ${width}px`, async ({
-    page
+  test(`the built-in AI and MCP each keep their own tools, at ${width}px`, async ({
+    page,
+    settings
   }) => {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto('/?test')
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
-    async function open() {
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-      // The agent's tools are a page inside Agent.
-      if (width < 640) {
-        await page.getByTestId('app-settings').getByTestId('shell-menu').click()
-        await page.getByRole('tab', { name: 'Agent', exact: true }).click()
-      } else await page.getByTestId('settings-section-agent').click()
-      await page.getByTestId('settings-agent-tools').click()
-    }
-    await open()
     const search = page.getByRole('searchbox', { name: 'Search tools' })
-    const create = page.getByRole('switch', { name: 'create_slot', exact: true })
-    await search.fill('create_slot')
-    await expect(create).toHaveAttribute('data-state', 'unchecked')
-    await create.click()
-    await page.getByRole('button', { name: 'Local MCP', exact: true }).click()
-    await expect(search).toHaveValue('create_slot')
-    await expect(create).toHaveAttribute('data-state', 'checked')
-    await create.click()
-    await page.getByRole('button', { name: 'Built-in AI', exact: true }).click()
-    await expect(create).toHaveAttribute('data-state', 'checked')
-    await page.reload()
-    await canvas.waitForInit()
-    await open()
-    await search.fill('create_slot')
-    await expect(create).toHaveAttribute('data-state', 'checked')
-    await page.getByRole('button', { name: 'Restore defaults' }).click()
-    await expect(create).toHaveAttribute('data-state', 'unchecked')
-    await page.getByRole('button', { name: 'Local MCP', exact: true }).click()
-    await expect(create).toHaveAttribute('data-state', 'unchecked')
-    await page.getByRole('button', { name: 'Restore defaults' }).click()
-    await expect(create).toHaveAttribute('data-state', 'checked')
+    const tool = settings.toggle('create_slot')
+    const openTools = async () => {
+      await settings.open('Agent')
+      await page.getByTestId('settings-agent-tools').click()
+      await search.fill('create_slot')
+    }
+    /** Turns to the tools of one of the two, where the search stays as it was. */
+    const show = async (who: 'Built-in AI' | 'Local MCP', on: boolean) => {
+      await settings.button(who).click()
+      await expect(search).toHaveValue('create_slot')
+      await expect(tool).toBeChecked({ checked: on })
+    }
+    await page.setViewportSize({ width, height: 900 })
+
+    await openTools()
+    await expect(tool).not.toBeChecked()
+    await tool.click()
+    await show('Local MCP', true)
+    await tool.click()
+    await show('Built-in AI', true)
+
+    await settings.reload()
+    await openTools()
+    await expect(tool).toBeChecked()
+    await settings.button('Restore defaults').click()
+    await expect(tool).not.toBeChecked()
+    await show('Local MCP', false)
+    await settings.button('Restore defaults').click()
+    await expect(tool).toBeChecked()
   })
 }

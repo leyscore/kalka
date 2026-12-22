@@ -1,68 +1,75 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { openEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 
-test('font settings popover exposes web font access without desktop-only cache actions', async ({
+const MISSING = 'Missing Test Sans'
+
+/** Opens the app on a text whose font nobody has. */
+async function openOnMissingFont(page: Page) {
+  const editor = await openEditor(page, '/')
+  const { Sample: text } = await editor.arrange([
+    textLayer('Font settings', { name: 'Sample', fontFamily: MISSING })
+  ])
+  return { editor, text }
+}
+
+test('a missing font is told on the text and over the canvas, down to the layer', async ({
   page
 }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('TEXT', 120, 120, 240, 40)
-    store.updateNode(id, {
-      text: 'Font settings smoke',
-      fontFamily: 'Missing Test Sans'
-    })
-    store.select([id])
-  })
-
-  const typography = page.getByRole('region', { name: 'Typography' })
-  await expect(typography).toBeVisible()
-  await expect(
-    typography.getByRole('img', { name: /Missing font: Missing Test Sans/ })
-  ).toBeVisible()
-  const fontBanner = page.getByTestId('font-status-banner')
-  await expect(fontBanner).toContainText('1 font face is unavailable or substituted')
+  const { editor, text } = await openOnMissingFont(page)
+  const notice = page.getByTestId('font-status-banner')
+  await expect(notice).toContainText('1 font face is unavailable or substituted')
   await page.getByTestId('font-status-toggle').click()
-  await expect(page.getByTestId('font-status-issue')).toContainText(
-    'Missing Test Sans Regular → Inter'
-  )
-  await page.getByTestId('font-status-select').click()
-  await expect(page.getByTestId('font-status-banner')).toBeVisible()
-  const selected = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    return store ? [...store.state.selectedIds] : []
-  })
-  expect(selected).toHaveLength(1)
-  const fontSettings = page.getByRole('button', { name: 'Font settings' })
-  await expect(fontSettings).toHaveAttribute('data-test-id', 'font-settings-trigger')
-  await fontSettings.hover()
-  await expect(page.locator('[role=tooltip]').filter({ hasText: 'Font settings' })).toBeVisible()
-  await fontSettings.click()
-  await expect(page.locator('[role=tooltip]').filter({ hasText: 'Font settings' })).toHaveCount(0)
+  await expect(page.getByTestId('font-status-issue')).toContainText(`${MISSING} Regular → Inter`)
 
-  await expect(page.getByText('Allow browser access to local fonts')).toBeVisible()
-  await expect(page.getByTestId('font-settings-request-access')).toBeVisible()
-  await expect(page.getByTestId('font-settings-toggle-online-fonts')).toHaveText('Disable')
-  await expect(page.getByTestId('font-settings-provider-google')).toBeChecked()
-  await expect(page.getByTestId('font-settings-provider-fontsource')).toBeChecked()
-  await expect(page.getByTestId('font-settings-provider-bunny')).not.toBeChecked()
-  await expect(page.getByTestId('font-settings-provider-fontshare')).not.toBeChecked()
-  await page.getByTestId('font-settings-toggle-online-fonts').click()
-  await expect(page.getByTestId('font-settings-toggle-online-fonts')).toHaveText('Enable')
-  await expect(page.getByTestId('font-settings-provider-google')).toBeDisabled()
-  await page.getByTestId('font-settings-toggle-online-fonts').click()
-  await expect(page.getByTestId('font-settings-toggle-online-fonts')).toHaveText('Disable')
-  await expect(page.getByTestId('font-settings-download-fallbacks')).toHaveCount(0)
-  await expect(page.getByTestId('font-settings-refresh-cache')).toHaveCount(0)
-  await expect(page.getByTestId('font-settings-clear-cache')).toHaveCount(0)
+  await page.getByTestId('font-status-select').click()
+  await expect.poll(() => editor.selection()).toEqual([text])
+  await expect(notice).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Typography' })
+      .getByRole('img', { name: new RegExp(`Missing font: ${MISSING}`) })
+  ).toBeVisible()
+})
+
+test('in a browser, the font settings choose who is asked for fonts, and keep no cache', async ({
+  page
+}) => {
+  const { editor, text } = await openOnMissingFont(page)
+  await editor.select(text)
+  const button = page.getByRole('button', { name: 'Font settings' })
+  const hint = page.locator('[role=tooltip]').filter({ hasText: 'Font settings' })
+  const part = (name: string) => page.getByTestId(`font-settings-${name}`)
+  await button.hover()
+  await expect(hint).toBeVisible()
+  await button.click()
+  await expect(hint).toHaveCount(0)
+
+  await expect(part('panel')).toContainText('Allow browser access to local fonts')
+  await expect(part('request-access')).toBeVisible()
+  const asked = { google: true, fontsource: true, bunny: false, fontshare: false }
+  for (const [provider, checked] of Object.entries(asked)) {
+    await expect(part(`provider-${provider}`)).toBeChecked({ checked })
+  }
+
+  // Online fonts are turned off and on as a whole.
+  const online = part('toggle-online-fonts')
+  await expect(online).toHaveText('Disable')
+  await online.click()
+  await expect(online).toHaveText('Enable')
+  await expect(part('provider-google')).toBeDisabled()
+  await online.click()
+  await expect(online).toHaveText('Disable')
+  await expect(part('provider-google')).toBeEnabled()
+
+  // Only the desktop app keeps fonts on disk.
+  for (const action of ['download-fallbacks', 'refresh-cache', 'clear-cache']) {
+    await expect(part(action)).toHaveCount(0)
+  }
   await expect(page.getByText('Download CJK and Arabic fallbacks')).toHaveCount(0)
 
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('font-settings-panel')).toBeHidden()
-  await expect(typography).toBeVisible()
+  await editor.press('Escape')
+  await expect(part('panel')).toBeHidden()
+  await expect(page.getByRole('region', { name: 'Typography' })).toBeVisible()
 })

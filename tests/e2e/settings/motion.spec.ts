@@ -1,58 +1,44 @@
-import { expect, test } from '@playwright/test'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+const DAMAGED = [
+  { was: 'missing', appearance: undefined },
+  { was: 'empty', appearance: null },
+  { was: 'unknown', appearance: { animations: 'invalid' } }
+]
 
-for (const appearance of [undefined, null, { animations: 'invalid' }]) {
-  test.describe(`legacy animation preferences ${JSON.stringify(appearance)}`, () => {
+for (const { was, appearance } of DAMAGED) {
+  test.describe(`animations kept by an older version, now ${was}`, () => {
     test.use({
-      storageState: async ({ baseURL }, use) => {
-        if (!baseURL) throw new Error('Browser test baseURL is required')
-        await use({
-          cookies: [],
-          origins: [
-            {
-              origin: new URL(baseURL).origin,
-              localStorage: [
-                {
-                  name: 'kalka:preferences:v1',
-                  value: JSON.stringify({ version: 1, appearance })
-                }
-              ]
-            }
-          ]
-        })
-      }
+      contextOptions: { reducedMotion: 'no-preference' },
+      storageState: browserHolding({ [PREFERENCES]: { version: 1, appearance } })
     })
-    test('normalizes the preference', async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
-      await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
+
+    test('play as they do by default', async ({ settings }) => {
+      await expect(settings.page.locator('html')).toHaveAttribute('data-motion', 'full')
     })
   })
 }
 
-test('animation preference follows live system changes and persists the Off override', async ({
-  page
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByRole('combobox', { name: 'Animations', exact: true }).click()
-  await page.getByRole('option', { name: 'Off', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off')
-  await expect(page.getByTestId('app-settings')).toHaveCSS('animation-name', 'none')
-  await page.reload()
-  await new CanvasHelper(page).waitForInit()
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off')
-  // Settings has an address, so a reload reopens it.
-  await expect(page.getByTestId('app-settings')).toBeVisible()
-  await page.getByRole('combobox', { name: 'Animations', exact: true }).click()
-  await page.getByRole('option', { name: 'Follow system', exact: true }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
+test('animations follow the system until they are turned off here', async ({ page, settings }) => {
+  const app = page.locator('html')
+  const animations = settings.choice('Animations')
+  for (const [reducedMotion, motion] of [
+    ['no-preference', 'full'],
+    ['reduce', 'off'],
+    ['no-preference', 'full']
+  ] as const) {
+    await page.emulateMedia({ reducedMotion })
+    await expect(app).toHaveAttribute('data-motion', motion)
+  }
+
+  await settings.open()
+  await settings.pick(animations, 'Off')
+  await expect(app).toHaveAttribute('data-motion', 'off')
+  await expect(settings.window).toHaveCSS('animation-name', 'none')
+
+  await settings.reload()
+  await expect(app).toHaveAttribute('data-motion', 'off')
+  await settings.pick(animations, 'Follow system')
+  await expect(app).toHaveAttribute('data-motion', 'full')
 })
