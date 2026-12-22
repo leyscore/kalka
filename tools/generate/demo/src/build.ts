@@ -4,77 +4,65 @@ import { computeAllLayouts, installTextMeasurer } from '@kalka/core/layout'
 import { fontManager, prepareGraphFonts } from '@kalka/core/text'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { createAnnouncementSection } from './document/announcement/section'
-import { createControlsSection } from './document/controls/section'
-import { createPaintSection } from './document/paint/section'
-import { createComponentsSection } from './document/sections/components'
-import { createDemoVariables } from './document/sections/variables'
-import { createTypographySection } from './document/typography/section'
+import { drawAnnouncements } from './document/announcement.ts'
+import { drawComponents } from './document/components.ts'
+import { drawControls } from './document/controls.tsx'
+import { drawPaint } from './document/paint.ts'
+import { drawTypography } from './document/typography.ts'
+import { addDemoVariables } from './document/variables.ts'
 
-const PAGE_ORIGIN = 60
-const PAGE_GAP = 64
-const INTER_STYLES = ['Regular', 'Medium', 'SemiBold', 'Bold']
+const LEFT = 60
+const GAP = 64
 
-/** A renderer on a 1×1 surface, for measuring text while laying the document out. */
-export async function measuringRenderer() {
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('CanvasKit could not create a surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  await renderer.loadFonts()
-  return { ck, renderer }
+/** Fills the first page: announcements, then the components that follow them. */
+async function drawFirstPage(graph: SceneGraph, pageId: string): Promise<void> {
+  const announcements = await drawAnnouncements(graph, pageId)
+  graph.updateNode(announcements.id, { x: LEFT, y: LEFT })
+  computeAllLayouts(graph, pageId)
+  const height = graph.getNode(announcements.id)?.height ?? 0
+  const components = await drawComponents(graph, pageId)
+  graph.updateNode(components.id, { x: LEFT, y: LEFT + height + GAP })
+  addDemoVariables(graph)
 }
 
-/** Runs `build` with Inter loaded and text measured by `renderer`, as demo layout needs. */
-export async function withMeasuredText<T>(
-  renderer: SkiaRenderer,
-  build: () => Promise<T>
-): Promise<T> {
-  const uninstall = installTextMeasurer((node, maxWidth) =>
-    renderer.measureTextNode(node, maxWidth)
-  )
+const PAGES: Record<string, (graph: SceneGraph, pageId: string) => Promise<void>> = {
+  '01 · Components & variables': drawFirstPage,
+  '02 · Typography': drawTypography,
+  '03 · Paint & effects': drawPaint,
+  '04 · Controls': drawControls
+}
+
+/** Draws pages in a new document, laid out with the metrics of the fonts that they use. */
+export async function drawPages(pages: typeof PAGES) {
+  const ck = await initCanvasKit()
+  const surface = ck.MakeSurface(1, 1)
+  if (!surface) throw new Error('CanvasKit has no surface to measure text on')
+  const renderer = new SkiaRenderer(ck, surface)
+  await renderer.loadFonts()
+  const uninstall = installTextMeasurer((node, width) => renderer.measureTextNode(node, width))
   try {
-    await Promise.all(INTER_STYLES.map((style) => fontManager.loadFont('Inter', style)))
-    return await build()
+    for (const style of ['Regular', 'Medium', 'SemiBold', 'Bold'])
+      await fontManager.loadFont('Inter', style)
+
+    const graph = new SceneGraph()
+    const [first] = graph.getPages()
+    const drawn: string[] = []
+    for (const [index, name] of Object.keys(pages).entries()) {
+      if (index === 0) graph.updateNode(first.id, { name })
+      drawn.push(index === 0 ? first.id : graph.addPage(name).id)
+    }
+    for (const [index, drawPage] of Object.values(pages).entries())
+      await drawPage(graph, drawn[index])
+    await prepareGraphFonts(graph, drawn)
+    for (const page of drawn) computeAllLayouts(graph, page)
+    return { graph, bytes: await exportFigFile(graph, { ck, renderer }) }
   } finally {
     uninstall()
   }
 }
 
-/** Builds every page of the demo into a fresh graph, laid out with `renderer`'s text metrics. */
-function buildDemoGraph(renderer: SkiaRenderer): Promise<SceneGraph> {
-  return withMeasuredText(renderer, async () => {
-    const graph = new SceneGraph()
-    const [first] = graph.getPages()
-    graph.updateNode(first.id, { name: '01 · Components & variables' })
-    const typography = graph.addPage('02 · Typography')
-    const paint = graph.addPage('03 · Paint & effects')
-    const controls = graph.addPage('04 · Controls')
-
-    const announcement = await createAnnouncementSection(graph, first.id)
-    graph.updateNode(announcement.rootId, { x: PAGE_ORIGIN, y: PAGE_ORIGIN })
-    computeAllLayouts(graph, first.id)
-    await createComponentsSection(graph, first.id, {
-      x: PAGE_ORIGIN,
-      y: PAGE_ORIGIN + (graph.getNode(announcement.rootId)?.height ?? 0) + PAGE_GAP
-    })
-    createDemoVariables(graph)
-    await createTypographySection(graph, typography.id)
-    await createPaintSection(graph, paint.id)
-    await createControlsSection(graph, controls.id)
-
-    const pages = graph.getPages()
-    await prepareGraphFonts(
-      graph,
-      pages.map((page) => page.id)
-    )
-    for (const page of pages) computeAllLayouts(graph, page.id)
-    return graph
-  })
-}
-
-/** The demo document as `.fig` bytes, as `/demo` opens it. */
-export async function buildDemoDocument(): Promise<Uint8Array> {
-  const { ck, renderer } = await measuringRenderer()
-  return exportFigFile(await buildDemoGraph(renderer), { ck, renderer })
+/** The document of the browser tests, as `/demo?fixture` opens it. */
+export async function buildFixture(): Promise<Uint8Array> {
+  const { bytes } = await drawPages(PAGES)
+  return bytes
 }

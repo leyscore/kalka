@@ -3,66 +3,66 @@ import * as v from 'valibot'
 import type { VariableType, VariableValue } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 
-import { defineTool } from '#core/tools/schema'
+import { oneOf, text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
-function parseVariableValue(type: VariableType, value: string): VariableValue {
-  if (type === 'COLOR') return parseColor(value)
-  if (type === 'FLOAT') return Number(value)
-  if (type === 'BOOLEAN') return value === 'true'
-  return value
+/** Models write every value as text; its variable's type says how to read it. */
+const READ_VALUE: Record<VariableType, (written: string) => VariableValue> = {
+  COLOR: parseColor,
+  FLOAT: Number,
+  STRING: (written) => written,
+  BOOLEAN: (written) => written === 'true'
 }
+
+/** The types a tool names. */
+export const VARIABLE_TYPES = [
+  'COLOR',
+  'FLOAT',
+  'STRING',
+  'BOOLEAN'
+] as const satisfies VariableType[]
 
 export const createVariable = defineTool({
   name: 'create_variable',
-
   description: 'Create a new variable in a collection.',
-  execution: { kind: 'sync', mutation: 'document' },
+  execution: RUN.edit,
   input: v.strictObject({
-    name: v.pipe(v.string(), v.description('Variable name')),
-    type: v.pipe(
-      v.picklist(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']),
-      v.description('Variable type')
-    ),
-    collection_id: v.pipe(v.string(), v.description('Collection ID')),
-    value: v.optional(
-      v.pipe(v.string(), v.description('Initial value (hex for COLOR, number for FLOAT, etc.)'))
-    )
+    name: text('Variable name'),
+    type: oneOf(VARIABLE_TYPES, 'Variable type'),
+    collection_id: text('Collection ID'),
+    value: v.optional(text('Initial value (hex for COLOR, number for FLOAT, etc.)'))
   }),
-  execute: (figma, args) => {
-    const type = args.type as VariableType
-    const parsedValue = args.value === undefined ? undefined : parseVariableValue(type, args.value)
-    return figma.createVariable(args.name, type, args.collection_id, parsedValue)
+  execute(figma, { name, type, collection_id: collection, value: written }) {
+    const value = written === undefined ? undefined : READ_VALUE[type](written)
+    return figma.createVariable(name, type, collection, value)
   }
 })
 
 export const setVariable = defineTool({
   name: 'set_variable',
-
   description: 'Set the value of a variable for a specific mode.',
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Variable ID')),
-    mode: v.pipe(v.string(), v.description('Mode ID')),
-    value: v.pipe(v.string(), v.description('Value (hex for COLOR, number for FLOAT, etc.)'))
+    id: text('Variable ID'),
+    mode: text('Mode ID'),
+    value: text('Value (hex for COLOR, number for FLOAT, etc.)')
   }),
-  execute: (figma, args) => {
-    const variable = figma.getVariableById(args.id)
-    if (!variable) return { error: `Variable "${args.id}" not found` }
-    const parsedValue = parseVariableValue(variable.type, args.value)
-    figma.setVariableValue(args.id, args.mode, parsedValue)
-    return { id: args.id, mode: args.mode, value: parsedValue }
+  execute(figma, { id, mode, value: written }) {
+    const target = figma.getVariableById(id)
+    if (!target) return notFound(id, 'Variable')
+    const value = READ_VALUE[target.type](written)
+    figma.setVariableValue(id, mode, value)
+    return { id, mode, value }
   }
 })
 
 export const deleteVariable = defineTool({
   name: 'delete_variable',
-
   description: 'Delete a variable.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Variable ID'))
-  }),
-  execute: (figma, { id }) => {
+  execution: RUN.edit,
+  input: v.strictObject({ id: text('Variable ID') }),
+  execute(figma, { id }) {
     figma.deleteVariable(id)
     return { deleted: id }
   }

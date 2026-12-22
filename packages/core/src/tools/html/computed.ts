@@ -2,7 +2,8 @@ import * as v from 'valibot'
 
 import { computedStyleWithEngines, drawLayerWithEngines } from '#core/layout/engine'
 import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 /** What an agent usually needs to check a layout: the box, flex, type and paint. */
 const DEFAULT_PROPERTIES = [
@@ -49,7 +50,7 @@ export const getComputedStyles = defineTool({
   name: 'get_computed_styles',
   description:
     'Get the CSS the browser computed for a layer as the canvas draws it: the final values after layout, inheritance and defaults, such as resolved widths in px. Use it to check why a layout looks the way it does. Works on layers of the page shown on the canvas.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({
     id: nodeIdInput,
@@ -63,7 +64,7 @@ export const getComputedStyles = defineTool({
   }),
   execute: async (figma, { id, properties }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return notFound(id)
     // An artboard the canvas holds asleep, far from the view, is woken to be read.
     await drawLayerWithEngines(figma.graph, id)
     const styles = computedStyleWithEngines(figma.graph, id, properties ?? DEFAULT_PROPERTIES)

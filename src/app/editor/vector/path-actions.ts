@@ -5,56 +5,41 @@ import {
   reversePathDirection,
   simplifyVectorNetwork
 } from '@kalka/core/vector'
-import type { VectorNetwork } from '@kalka/scene-graph'
 
-import { pushNodeEditHistory } from './history'
-import { getLiveNetwork, setNodeEditNetwork } from './network'
+import { createPathStep } from './session'
 import type { VectorEditState } from './types'
 
 /**
  * Figma's Vector menu inside the path being edited: Join selection, Smooth join selection and
  * Delete and heal selection act on the chosen points; Simplify and Reverse path direction on the
- * whole path. Each is one step of the edit session's undo.
+ * whole path. Each says whether it changed the path.
  */
 export function createVectorEditPathActions(editor: Editor, state: VectorEditState) {
-  function apply(next: VectorNetwork | null, selected: number[] = []): boolean {
-    const es = state.nodeEditState
-    if (!es || !next) return false
-    pushNodeEditHistory(es)
-    setNodeEditNetwork(es, next)
-    es.selectedVertexIndices = new Set(selected)
-    es.selectedHandles = new Set()
-    editor.requestRender()
-    return true
-  }
+  const step = createPathStep(editor, state)
 
-  function nodeEditJoinSelected(smooth: boolean): boolean {
-    const es = state.nodeEditState
-    if (!es || es.selectedVertexIndices.size < 2) return false
-    const joined = joinVertices(getLiveNetwork(es), [...es.selectedVertexIndices], { smooth })
-    return apply(joined?.network ?? null, joined?.vertices)
-  }
+  return {
+    nodeEditJoinSelected: (smooth: boolean) =>
+      step((shape, { selectedVertexIndices: points }) => {
+        const joined = points.size < 2 ? null : joinVertices(shape, [...points], { smooth })
+        return joined && { network: joined.network, selected: joined.vertices }
+      }),
 
-  function nodeEditHealSelected(): boolean {
-    const es = state.nodeEditState
-    if (!es || es.selectedVertexIndices.size === 0) return false
-    return apply(healVertices(getLiveNetwork(es), [...es.selectedVertexIndices]))
-  }
+    nodeEditHealSelected: () =>
+      step((shape, { selectedVertexIndices: points }) => {
+        const network = points.size === 0 ? null : healVertices(shape, [...points])
+        return network && { network }
+      }),
 
-  function nodeEditSimplify(): boolean {
-    const es = state.nodeEditState
-    if (!es) return false
-    const live = getLiveNetwork(es)
-    const next = simplifyVectorNetwork(live)
-    return next === live ? false : apply(next)
-  }
+    nodeEditSimplify: () =>
+      step((shape) => {
+        const network = simplifyVectorNetwork(shape)
+        return network === shape ? null : { network }
+      }),
 
-  function nodeEditReversePath(): boolean {
-    const es = state.nodeEditState
-    if (!es) return false
-    const selected = [...es.selectedVertexIndices]
-    return apply(reversePathDirection(getLiveNetwork(es)), selected)
+    nodeEditReversePath: () =>
+      step((shape, { selectedVertexIndices }) => ({
+        network: reversePathDirection(shape),
+        selected: selectedVertexIndices
+      }))
   }
-
-  return { nodeEditJoinSelected, nodeEditHealSelected, nodeEditSimplify, nodeEditReversePath }
 }

@@ -23,13 +23,7 @@ It handles interaction concerns like:
 This composable is typically paired with `useDomScene()` and the label hit tests of `useSVGOverlay()`.
 
 ```ts
-useCanvasInput(
-  canvasRef,
-  editor,
-  hitTestSectionTitle,
-  hitTestComponentLabel,
-  hitTestFrameTitle,
-)
+useCanvasInput(canvasRef, editor, hitTestSectionTitle, hitTestComponentLabel, hitTestFrameTitle)
 ```
 
 ## Basic example
@@ -43,7 +37,7 @@ useCanvasInput(
   editor,
   overlay.hitTestSectionTitle,
   overlay.hitTestComponentLabel,
-  overlay.hitTestFrameTitle,
+  overlay.hitTestFrameTitle
 )
 ```
 
@@ -60,7 +54,7 @@ useCanvasInput(
   hitTestFrameTitle,
   (cx, cy) => {
     console.log(cx, cy)
-  },
+  }
 )
 ```
 

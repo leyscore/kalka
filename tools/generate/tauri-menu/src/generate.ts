@@ -1,10 +1,8 @@
-import { mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import path from 'node:path'
 
-import { MENU_ARTIFACTS } from './menu'
+import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-/** Writes the menus the native side reads, from the schema the app's own menu uses. */
-for (const [path, render] of Object.entries(MENU_ARTIFACTS)) {
-  await mkdir(dirname(path), { recursive: true })
-  await Bun.write(path, render())
-}
+import { nativeMenuFiles } from './menu.ts'
+
+const root = await resolveWorkspaceRoot(import.meta.dir)
+for (const [file, content] of nativeMenuFiles()) await Bun.write(path.join(root, file), content)

@@ -3,16 +3,20 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#visual/manifest": "./src/document/manifest.ts",
-    "#visual/capture/scene": "./src/document/capture/scene.ts",
-    "#visual/path-diagnostics": "./src/document/path-diagnostics.ts",
-    "#visual/scene-oracle": "./src/document/scene-oracle.ts",
-    "#visual/capture/document": "./src/document/capture/document.ts"
+    "#visual/*": "./src/*.ts"
   },
   "scripts": {
     "test": "bun test tests"
   },
   "dependencies": {
-    "citty": "^0.1.6"
+    "@kalka/core": "workspace:*",
+    "@kalka/fig": "workspace:*",
+    "@kalka/kiwi": "workspace:*",
+    "@kalka/scene-graph": "workspace:*",
+    "@playwright/test": "^1.63.0",
+    "citty": "^0.1.6",
+    "es-toolkit": "^1.52.0",
+    "js-base64": "^3.9.3",
+    "valibot": "^1.5.0"
   }
 }
