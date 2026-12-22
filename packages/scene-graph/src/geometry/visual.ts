@@ -4,12 +4,13 @@ import type { VisualBounds } from './extent'
 import { computeBounds, Extent, intersectVisualBounds } from './extent'
 import { effectOverflow, strokeOverflow } from './overflow'
 import { geometryBlobBounds } from './path-blob'
-import { degToRad, rotatedBBox, rotatePoint } from './rotation'
+import { degToRad, rotatePoint, turnedLayerBox, turningPoint } from './rotation'
 
 type PositionOf = (id: string) => Vector
 
 interface PaintedBox {
   id: string
+  type?: string
   width: number
   height: number
   rotation?: number
@@ -27,7 +28,6 @@ export interface VisualBoundsNode extends PaintedBox {
   strokeGeometry?: Array<{ commandsBlob: Uint8Array }>
   childIds?: string[]
   visible?: boolean
-  type?: string
   clipsContent?: boolean
   fontSize?: number
   textDecoration?: string
@@ -52,7 +52,7 @@ export function computeAbsoluteBounds(
 }
 
 function addPaintedBox(extent: Extent, node: PaintedBox, position: Vector): void {
-  const box = rotatedBBox(position.x, position.y, node.width, node.height, node.rotation ?? 0)
+  const box = turnedLayerBox(node, position)
   const stroke = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
   const effect = effectOverflow(node.effects)
   extent.addEdges(
@@ -78,12 +78,13 @@ function placedBounds(node: VisualBoundsNode, local: Rect, position: Vector): Vi
   const { width, height, flipX, flipY } = node
   const rotation = node.rotation ?? 0
   const radians = degToRad(rotation)
+  const pivot = turningPoint(node)
   const extent = new Extent()
   for (const localX of [local.x, local.x + local.width]) {
     for (const localY of [local.y, local.y + local.height]) {
       const x = flipX ? width - localX : localX
       const y = flipY ? height - localY : localY
-      const placed = rotation === 0 ? { x, y } : rotatePoint(x, y, width / 2, height / 2, radians)
+      const placed = rotation === 0 ? { x, y } : rotatePoint(x, y, pivot.x, pivot.y, radians)
       extent.addPoint(placed.x, placed.y)
     }
   }

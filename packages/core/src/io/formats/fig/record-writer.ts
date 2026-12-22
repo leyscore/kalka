@@ -10,6 +10,7 @@ import {
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString, stringToGuid } from '@kalka/kiwi/fig/guid'
 import {
+  INTERNAL_PAGE_NAME,
   ownsSlotContent,
   readBehaviour,
   renameBehaviourProperties,
@@ -157,9 +158,8 @@ export class FigRecordWriter {
   private addHiddenPage(): FigCanvas {
     const guid = this.ids.mint()
     const position = fractionalPosition(this.canvases.length)
-    const name = 'Internal Only Canvas'
     const extra = { internalOnly: true }
-    const record = makeCanvasNodeChange(guid, DOCUMENT_GUID, position, name, extra)
+    const record = makeCanvasNodeChange(guid, DOCUMENT_GUID, position, INTERNAL_PAGE_NAME, extra)
     const canvas = { pageId: null, guid, record, hidden: true }
     this.canvases.push(canvas)
     return canvas
