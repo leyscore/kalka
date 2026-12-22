@@ -22,6 +22,8 @@ export interface CodeEdit {
    * about to change the edited layers, which it then does within the same task.
    */
   preview: (code: string, onSettle: () => void) => Promise<CodeLayer[]>
+  /** Whether a layer is one the code describes, or in one, so that a preview draws over it. */
+  edits: (id: string) => boolean
   /** Makes canvas edits again that a preview, written before them, drew over. */
   reapply: (edits: CanvasEdits) => void
   /** Undoes everything this edit did to the page, in a single step. */
@@ -120,6 +122,13 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
   }
 
   return {
+    edits(id) {
+      let node = store.graph.getNode(id)
+      while (node && !rootIds.includes(node.id))
+        node = node.parentId ? store.graph.getNode(node.parentId) : undefined
+      return node !== undefined
+    },
+
     async preview(code, onSettle) {
       const program = await evaluateDesignJSX(code)
       if (!program.ok) throw new Error(program.error)

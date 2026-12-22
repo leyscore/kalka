@@ -47,14 +47,10 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
   let missed = new Map<string, Partial<SceneNode>>()
   /** The preview puts what it drew in the edited layers, which is no edit of theirs. */
   let settling = false
-  /** Layers a preview draws in, before they become the edited ones. */
-  const drawnApart = new Set<string>()
-  useEditorEvent('node:created', ({ id }) => {
-    if (running) drawnApart.add(id)
-  })
   useEditorEvent('node:updated', (id, changes) => {
-    if (settling || drawnApart.has(id) || !(waiting || running)) return
-    missed.set(id, { ...missed.get(id), ...structuredClone(changes) })
+    // A preview draws in layers of its own until it settles, beside those it is an edit of.
+    const isMissed = running ? !settling && edit?.edits(id) : waiting
+    if (isMissed) missed.set(id, { ...missed.get(id), ...structuredClone(changes) })
   })
 
   function takeMissed(): CanvasEdits {
@@ -105,7 +101,6 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
     } finally {
       running = false
       settling = false
-      drawnApart.clear()
       onEnd()
     }
     if (edits.size === 0) return
