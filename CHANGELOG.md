@@ -60,6 +60,7 @@
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
 - A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 - In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
 - Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
