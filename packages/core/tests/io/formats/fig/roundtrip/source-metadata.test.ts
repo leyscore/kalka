@@ -1,591 +1,309 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
+import { add, box, color, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
+import { pick } from 'es-toolkit/object'
+import * as v from 'valibot'
+
+import { exportFigFile, parseFigFile } from '@kalka/core'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@kalka/fig'
 import { guidToString } from '@kalka/fig/node-change'
-import type { Vector } from '@kalka/scene-graph'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-/** The codec types only the fields it writes; raw passthrough metadata is read through these. */
-interface RawLayoutGrid {
-  type?: string
-  axis?: string
-  color?: { a?: number }
+import { named, reopen, savedRecords } from './reopen'
+
+type RawFields = SceneNode['source']['fig']['rawNodeFields']
+
+const ID = '4:500'
+
+/** The record that the document saves for the layer that a file had with this id. */
+async function savedRecord(graph: SceneGraph, id = ID): Promise<NodeChange> {
+  const records = await savedRecords(graph)
+  const record = records.find(({ guid }) => guid && guidToString(guid) === id)
+  if (!record) throw new Error(`Nothing is saved as ${id}`)
+  return record
 }
 
-interface RawRepeatEffect {
-  type?: string
-  count?: number
-  repeatType?: string
-  axis?: string
+/** A layer that a file had with fields of its own. */
+function layerOfFile(type: SceneNode['type'], raw: RawFields, fields: Partial<SceneNode> = {}) {
+  const graph = new SceneGraph()
+  return { graph, layer: readFrom(graph, add(graph, type, 'Layer', fields), ID, { raw }) }
 }
 
-interface RawVectorData {
-  normalizedSize?: Vector
-  vectorNetworkBlob?: number
-}
-
-interface RawTransitionInfo {
-  type?: string
-}
-
-function decodeExport(bytes: Uint8Array) {
-  return parseFigBuffer(new Uint8Array(bytes).buffer)
-}
-
-describe('fig roundtrip source metadata', () => {
-  beforeAll(async () => {
-    await initCodec()
+describe('what Kalka does not draw stays in the file', () => {
+  test.each<[string, SceneNode['type'], RawFields, Partial<SceneNode>?]>([
+    [
+      'the finer points of a text',
+      'TEXT',
+      {
+        leadingTrim: 'CAP_HEIGHT',
+        textDecorationStyle: 'WAVY',
+        textDecorationFillPaints: [
+          {
+            type: 'PATTERN',
+            color: color(1, 0, 0),
+            opacity: 1,
+            sourceNodeId: { sessionID: 4, localID: 900 }
+          }
+        ],
+        textUnderlineOffset: { value: 2, units: 'PIXELS' },
+        textDecorationThickness: { value: 1.5, units: 'PIXELS' },
+        toggledOnOTFeatures: ['DLIG'],
+        toggledOffOTFeatures: ['LIGA'],
+        semanticWeight: 'BOLD',
+        semanticItalic: 'ITALIC'
+      },
+      { text: 'Decorated', textDecoration: 'UNDERLINE' }
+    ],
+    [
+      'the size that Figma gave to a text',
+      'TEXT',
+      {
+        derivedTextData: { layoutSize: { x: 80, y: 20 }, derivedLines: [{ directionality: 'LTR' }] }
+      },
+      { text: 'Decorated' }
+    ],
+    [
+      'grids, exports and prototypes',
+      'FRAME',
+      {
+        layoutGrids: [
+          {
+            type: 'MIN',
+            axis: 'X',
+            visible: true,
+            numSections: 12,
+            offset: 16,
+            sectionSize: 64,
+            gutterSize: 24,
+            color: color(1, 0, 0, 0.125),
+            pattern: 'STRIPES'
+          }
+        ],
+        exportSettings: [
+          {
+            suffix: '@2x',
+            imageType: 'PNG',
+            constraint: { type: 'CONTENT_SCALE', value: 2 },
+            contentsOnly: true,
+            useAbsoluteBounds: false
+          }
+        ],
+        prototypeStartNodeID: { sessionID: 4, localID: 900 },
+        transitionInfo: { type: 'DISSOLVE', duration: 0.25 }
+      }
+    ],
+    [
+      'an effect that Kalka has not',
+      'RECTANGLE',
+      {
+        effects: [
+          {
+            type: 'REPEAT',
+            visible: true,
+            offset: { x: 24, y: 0 },
+            radius: 0,
+            spread: 0,
+            count: 3,
+            repeatType: 'LINEAR',
+            axis: 'X'
+          }
+        ]
+      },
+      { effects: [shadow(2, 4)] }
+    ]
+  ])('%s', async (_, type, raw, fields) => {
+    expect(await savedRecord(layerOfFile(type, raw, fields).graph)).toMatchObject(raw)
   })
 
-  test('preserves imported document, canvas, and sibling ordering metadata', async () => {
-    const graph = new SceneGraph()
-    const root = graph.getNode(graph.rootId)
-    const page = graph.getPages()[0]
-
-    expect(root).toBeDefined()
-    if (!root) return
-
-    graph.editNodeRaw(root.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.fig.rawNodeFields.strokeJoin = 'BEVEL'
-      draft.source.fig.rawNodeFields.strokeWeight = 0
-    })
-
-    graph.editNodeRaw(page.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:463'
-      draft.source.orderKey = '~"'
-      draft.source.fig.rawNodeFields.backgroundColor = {
-        r: 0.9750000238418579,
-        g: 0.9750000238418579,
-        b: 0.9750000238418579,
-        a: 1
-      }
-      draft.source.fig.rawNodeFields.backgroundPaints = [
-        {
-          type: 'SOLID',
-          color: { r: 0.5, g: 0.75, b: 1, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
+  test('the bytes of a vector, which are not written anew from its points', async () => {
+    const bytes = new Uint8Array([1, 2, 3, 4, 5])
+    const straight = { tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+    const { graph } = layerOfFile(
+      'VECTOR',
+      {
+        vectorData: {
+          normalizedSize: { x: 0, y: 0 },
+          vectorNetworkBlob: { __kalkaFigmaBlob: bytes }
         }
-      ]
-    })
+      },
+      {
+        vectorNetwork: {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 }
+          ],
+          segments: [{ start: 0, end: 1, ...straight }],
+          regions: []
+        }
+      }
+    )
+    const { nodeChanges, blobs } = parseFigBuffer((await exportFigFile(graph)).slice().buffer)
+    const saved = nodeChanges.find(({ name }) => name === 'Layer')
+    expect(saved?.vectorData).toMatchObject({ normalizedSize: { x: 0, y: 0 } })
+    const { vectorNetworkBlob } = v.parse(
+      v.object({ vectorNetworkBlob: v.number() }),
+      saved?.vectorData
+    )
+    expect(blobs[vectorNetworkBlob]).toEqual(bytes)
+  })
+
+  test('the strokes and backgrounds of the document and its pages, and the order of layers', async () => {
+    const graph = new SceneGraph()
+    const [page] = graph.getPages()
+    const root = graph.getNode(graph.rootId) ?? page
+    const strokes = { strokeJoin: 'BEVEL', strokeWeight: 0 }
+    const background = {
+      backgroundColor: color(0.9750000238418579, 0.9750000238418579, 0.9750000238418579),
+      backgroundPaints: [solid(0.5, 0.75, 1)]
+    }
+    readFrom(graph, root, null, { raw: strokes })
+    readFrom(graph, page, '4:463', { orderKey: '~"', raw: { ...strokes, ...background } })
     graph.setNodeFieldsRaw(page.id, {
       guides: [
         { id: 'x', axis: 'x', position: 42 },
         { id: 'y', axis: 'y', position: 84 }
       ]
     })
-    graph.editNodeRaw(page.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.fig.rawNodeFields.strokeJoin = 'BEVEL'
-      draft.source.fig.rawNodeFields.strokeWeight = 0
-    })
+    const orderKeys = { '4:4812': '~~~~~~~~~~1', '4:4813': '~~~~~~~~~~3' }
+    for (const [id, orderKey] of Object.entries(orderKeys))
+      readFrom(graph, add(graph, 'COMPONENT', id), id, { orderKey })
 
-    const first = graph.createNode('COMPONENT', page.id, { name: 'icon/accessibility' })
-    graph.editNodeRaw(first.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:4812'
-      draft.source.orderKey = '~~~~~~~~~~1'
-    })
-
-    const second = graph.createNode('COMPONENT', page.id, { name: 'icon/align-center' })
-    graph.editNodeRaw(second.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:4813'
-      draft.source.orderKey = '~~~~~~~~~~3'
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const changes = new Map(
-      decoded.nodeChanges.flatMap((nodeChange) =>
-        nodeChange.guid ? [[guidToString(nodeChange.guid), nodeChange] as const] : []
-      )
-    )
-
-    expect(changes.get('0:0')?.strokeJoin).toBe('BEVEL')
-    expect(changes.get('0:0')?.strokeWeight).toBe(0)
-
-    const canvas = changes.get('4:463')
-    expect(canvas?.parentIndex?.position).toBe('~"')
-    expect(canvas?.strokeJoin).toBe('BEVEL')
-    expect(canvas?.strokeWeight).toBe(0)
-    expect(canvas?.backgroundColor).toEqual(page.source.fig.rawNodeFields.backgroundColor)
-    expect<unknown>(canvas?.backgroundPaints).toEqual(
-      page.source.fig.rawNodeFields.backgroundPaints
-    )
-    expect(canvas?.guides).toEqual([
+    expect(await savedRecord(graph, '0:0')).toMatchObject(strokes)
+    const canvas = await savedRecord(graph, '4:463')
+    expect(canvas).toMatchObject({ ...strokes, ...background })
+    expect(canvas.parentIndex?.position).toBe('~"')
+    expect(canvas.guides).toEqual([
       { axis: 'X', offset: 42 },
       { axis: 'Y', offset: 84 }
     ])
-
-    // Export generates a consistent sequence rather than mixing saved and generated keys.
-    const firstPosition = changes.get('4:4812')?.parentIndex?.position
-    const secondPosition = changes.get('4:4813')?.parentIndex?.position
-    expect(typeof firstPosition).toBe('string')
-    expect(typeof secondPosition).toBe('string')
-    if (firstPosition === undefined || secondPosition === undefined)
-      throw new Error('Missing exported sibling positions')
-    expect(firstPosition < secondPosition).toBe(true)
-  })
-
-  test('edited imported nodes export current geometry and paints', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Edited imported rect',
-      x: 10,
-      y: 20,
-      width: 100,
-      height: 50,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 1, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
-    graph.editNodeRaw(rect.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:500'
-      draft.source.fig.rawSize = { x: 80, y: 40 }
-      draft.source.fig.rawTransform = { m00: 1, m01: 0, m02: 1, m10: 0, m11: 1, m12: 2 }
-      draft.source.fig.rawNodeFields.fillPaints = [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
-
-    graph.updateNode(rect.id, {
-      x: 30,
-      width: 120,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 1, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ]
-    })
-
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const exportedRect = [...reimported.getAllNodes()].find((node) => node.name === rect.name)
-
-    expect(exportedRect?.x).toBe(30)
-    expect(exportedRect?.width).toBe(120)
-    expect(exportedRect?.fills[0]?.type).toBe('SOLID')
-    if (exportedRect?.fills[0]?.type === 'SOLID') {
-      expect(exportedRect.fills[0].color).toEqual({ r: 0, g: 1, b: 0, a: 1 })
-    }
-  })
-
-  test('does not restore cleared imported size constraints from raw metadata', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, { name: 'Cleared constraints' })
-    graph.editNodeRaw(frame.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:501'
-      draft.source.fig.rawNodeFields.minSize = { value: { x: 120, y: 80 } }
-      draft.source.fig.rawNodeFields.maxSize = {
-        value: { x: 500, y: Number.POSITIVE_INFINITY }
-      }
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:501'
+    // The places of layers may be new ones, in the same order.
+    const [first = '', second = ''] = await Promise.all(
+      Object.keys(orderKeys).map(async (id) => (await savedRecord(graph, id)).parentIndex?.position)
     )
-
-    expect(exported).toBeDefined()
-    expect(exported?.minSize).toBeUndefined()
-    expect(exported?.maxSize).toBeUndefined()
-    expect(frame.source.fig.rawNodeFields.minSize).toBeDefined()
-    expect(frame.source.fig.rawNodeFields.maxSize).toBeDefined()
-  })
-
-  test('preserves imported rich text schema metadata for round-trip', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const text = graph.createNode('TEXT', page.id, {
-      name: 'Rich text metadata',
-      text: 'Decorated',
-      textDecoration: 'UNDERLINE'
-    })
-    graph.editNodeRaw(text.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:502'
-      draft.source.fig.rawNodeFields.leadingTrim = 'CAP_HEIGHT'
-      draft.source.fig.rawNodeFields.textDecorationStyle = 'WAVY'
-      draft.source.fig.rawNodeFields.textDecorationFillPaints = [
-        {
-          type: 'PATTERN',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          sourceNodeId: { sessionID: 4, localID: 900 }
-        }
-      ]
-      draft.source.fig.rawNodeFields.textUnderlineOffset = { value: 2, units: 'PIXELS' }
-      draft.source.fig.rawNodeFields.textDecorationThickness = { value: 1.5, units: 'PIXELS' }
-      draft.source.fig.rawNodeFields.toggledOnOTFeatures = ['DLIG']
-      draft.source.fig.rawNodeFields.toggledOffOTFeatures = ['LIGA']
-      draft.source.fig.rawNodeFields.semanticWeight = 'BOLD'
-      draft.source.fig.rawNodeFields.semanticItalic = 'ITALIC'
-      draft.source.fig.rawNodeFields.derivedTextData = {
-        layoutSize: { x: 80, y: 20 },
-        derivedLines: [{ directionality: 'LTR' }]
-      }
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:502'
-    )
-
-    expect(exported?.leadingTrim).toBe('CAP_HEIGHT')
-    expect(exported?.textDecorationStyle).toBe('WAVY')
-    expect<unknown>(exported?.textDecorationFillPaints).toEqual(
-      text.source.fig.rawNodeFields.textDecorationFillPaints
-    )
-    expect(exported?.textUnderlineOffset).toEqual({ value: 2, units: 'PIXELS' })
-    expect(exported?.textDecorationThickness).toEqual({ value: 1.5, units: 'PIXELS' })
-    expect(exported?.toggledOnOTFeatures).toEqual(['DLIG'])
-    expect(exported?.toggledOffOTFeatures).toEqual(['LIGA'])
-    expect(exported?.semanticWeight).toBe('BOLD')
-    expect(exported?.semanticItalic).toBe('ITALIC')
-    expect(exported?.derivedTextData?.layoutSize).toEqual({ x: 80, y: 20 })
-  })
-
-  test('preserves imported grid, export, and prototype metadata for round-trip', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, { name: 'Imported metadata frame' })
-    graph.editNodeRaw(frame.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:505'
-      draft.source.fig.rawNodeFields.layoutGrids = [
-        {
-          type: 'MIN',
-          axis: 'X',
-          visible: true,
-          numSections: 12,
-          offset: 16,
-          sectionSize: 64,
-          gutterSize: 24,
-          color: { r: 1, g: 0, b: 0, a: 0.1 },
-          pattern: 'STRIPES'
-        }
-      ]
-      draft.source.fig.rawNodeFields.exportSettings = [
-        {
-          suffix: '@2x',
-          imageType: 'PNG',
-          constraint: { type: 'CONTENT_SCALE', value: 2 },
-          contentsOnly: true,
-          useAbsoluteBounds: false
-        }
-      ]
-      draft.source.fig.rawNodeFields.prototypeStartNodeID = { sessionID: 4, localID: 900 }
-      draft.source.fig.rawNodeFields.transitionInfo = { type: 'DISSOLVE', duration: 0.2 }
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:505'
-    )
-
-    const grid = exported?.layoutGrids?.[0] as RawLayoutGrid | undefined
-    expect(grid?.type).toBe('MIN')
-    expect(grid?.axis).toBe('X')
-    expect(grid?.color?.a).toBeCloseTo(0.1)
-    expect<unknown>(exported?.exportSettings).toEqual(frame.source.fig.rawNodeFields.exportSettings)
-    expect(exported?.prototypeStartNodeID).toEqual({ sessionID: 4, localID: 900 })
-    expect((exported?.transitionInfo as RawTransitionInfo | undefined)?.type).toBe('DISSOLVE')
-  })
-
-  test('preserves unrelated raw metadata when visual fields are edited', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, { name: 'Edited metadata frame' })
-    graph.editNodeRaw(frame.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:506'
-      draft.source.fig.rawNodeFields.fillPaints = [{ type: 'SOLID' }]
-      draft.source.fig.rawNodeFields.layoutGrids = [{ type: 'MIN', axis: 'X', visible: true }]
-      draft.source.fig.rawNodeFields.exportSettings = [{ suffix: '@2x' }]
-      draft.source.fig.rawNodeFields.prototypeInteractions = [{ trigger: 'ON_CLICK' }]
-    })
-
-    graph.updateNode(frame.id, {
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 0.2, g: 0.4, b: 0.8, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
-    })
-
-    expect(effectiveFigmaRawNodeFields(frame)).toEqual({
-      layoutGrids: [{ type: 'MIN', axis: 'X', visible: true }],
-      exportSettings: [{ suffix: '@2x' }],
-      prototypeInteractions: [{ trigger: 'ON_CLICK' }]
-    })
-    expect(frame.source.fig.rawNodeFields.fillPaints).toEqual([{ type: 'SOLID' }])
-  })
-
-  test('preserves imported unsupported effect payloads for round-trip', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Repeat effect metadata',
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.25 },
-          offset: { x: 0, y: 2 },
-          radius: 4,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-    graph.editNodeRaw(rect.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:503'
-      draft.source.fig.rawNodeFields.effects = [
-        {
-          type: 'REPEAT',
-          visible: true,
-          offset: { x: 24, y: 0 },
-          radius: 0,
-          spread: 0,
-          count: 3,
-          repeatType: 'LINEAR',
-          axis: 'X'
-        }
-      ]
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:503'
-    )
-
-    const repeat = exported?.effects?.[0] as RawRepeatEffect | undefined
-    expect(repeat?.type).toBe('REPEAT')
-    expect(repeat?.count).toBe(3)
-    expect(repeat?.repeatType).toBe('LINEAR')
-    expect(repeat?.axis).toBe('X')
-  })
-
-  test('ignores raw unsupported effects when normalized effects are edited', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, { name: 'Edited effect metadata' })
-    graph.editNodeRaw(rect.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:504'
-      draft.source.fig.rawNodeFields.effects = [
-        {
-          type: 'NOISE',
-          visible: true,
-          offset: { x: 0, y: 0 },
-          radius: 0,
-          spread: 0,
-          noiseSize: { x: 0.5, y: 0.5 },
-          noiseType: 'MONOTONE',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          density: 0.4
-        }
-      ]
-    })
-
-    graph.updateNode(rect.id, {
-      effects: [
-        {
-          type: 'DROP_SHADOW',
-          color: { r: 0, g: 0, b: 0, a: 0.2 },
-          offset: { x: 0, y: 4 },
-          radius: 8,
-          spread: 0,
-          visible: true
-        }
-      ]
-    })
-
-    expect(effectiveFigmaRawNodeFields(rect).effects).toBeUndefined()
-    expect(rect.source.fig.rawNodeFields.effects).toBeDefined()
-  })
-
-  test('ignores raw geometry payloads when independent stroke weights are edited', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, { name: 'Independent stroke metadata' })
-    graph.editNodeRaw(rect.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:507'
-      draft.source.fig.rawNodeFields.fillGeometry = [{ windingRule: 'NONZERO', commands: [] }]
-      draft.source.fig.rawNodeFields.strokeGeometry = [{ windingRule: 'NONZERO', commands: [] }]
-    })
-
-    graph.updateNode(rect.id, {
-      independentStrokeWeights: true,
-      borderTopWeight: 2,
-      borderRightWeight: 4,
-      borderBottomWeight: 6,
-      borderLeftWeight: 8
-    })
-
-    expect(effectiveFigmaRawNodeFields(rect)).toEqual({
-      fillGeometry: [{ windingRule: 'NONZERO', commands: [] }]
-    })
-    expect(rect.source.fig.rawNodeFields.strokeGeometry).toBeDefined()
-  })
-
-  test('ignores raw font variation payloads when normalized axes are edited', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const text = graph.createNode('TEXT', page.id, {
-      name: 'Variable font text',
-      text: 'Axis',
-      fontVariations: [{ axis: 'wght', value: 400 }]
-    })
-    graph.editNodeRaw(text.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:501'
-      draft.source.fig.rawNodeFields.fontVariations = [{ axisName: 'wght', value: 900 }]
-    })
-
-    graph.updateNode(text.id, { fontVariations: [{ axis: 'wght', value: 650 }] })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:501'
-    )
-
-    expect(effectiveFigmaRawNodeFields(text).fontVariations).toBeUndefined()
-    expect(text.source.fig.rawNodeFields.fontVariations).toBeDefined()
-    expect(exported?.fontVariations).toEqual([
-      { axisTag: 0x77676874, axisName: 'wght', value: 650 }
-    ])
-  })
-
-  test('exports imported raw vector payloads without regenerating vector data', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const rawVectorBlob = new Uint8Array([1, 2, 3, 4, 5])
-
-    const vector = graph.createNode('VECTOR', page.id, {
-      name: 'Imported vector',
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 100, y: 0 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-        regions: []
-      }
-    })
-    graph.editNodeRaw(vector.id, (draft) => {
-      draft.source = structuredClone(draft.source)
-      draft.source.format = 'fig'
-      draft.source.id = '4:465'
-      draft.source.fig.rawNodeFields.vectorData = {
-        normalizedSize: { x: 0, y: 0 },
-        vectorNetworkBlob: { __kalkaFigmaBlob: rawVectorBlob }
-      }
-    })
-
-    const decoded = decodeExport(await exportFigFile(graph))
-    const exported = decoded.nodeChanges.find(
-      (nodeChange) => nodeChange.guid && guidToString(nodeChange.guid) === '4:465'
-    )
-
-    const vectorData = exported?.vectorData as RawVectorData | undefined
-    expect(vectorData?.normalizedSize).toEqual({ x: 0, y: 0 })
-    const blobIndex = vectorData?.vectorNetworkBlob
-    expect(typeof blobIndex).toBe('number')
-    expect(decoded.blobs[blobIndex as number]).toEqual(rawVectorBlob)
-  })
-
-  test('keeps saved GUIDs of reopened nodes when a sibling is inserted before them', async () => {
-    const graph = new SceneGraph()
-    graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Card' })
-    const saved = await exportFigFile(graph)
-
-    const reopened = await parseFigFile(saved.slice().buffer)
-    const page = reopened.getPages()[0]
-    const inserted = reopened.createNode('RECTANGLE', page.id, { name: 'Inserted' })
-    reopened.reorderChild(inserted.id, page.id, 0)
-    const resaved = await exportFigFile(reopened)
-
-    const cardGuid = savedGuidOf(saved, 'Card')
-    expect(cardGuid).toBeDefined()
-    expect(savedGuidOf(resaved, 'Card')).toBe(cardGuid)
-    const insertedGuid = savedGuidOf(resaved, 'Inserted')
-    expect(insertedGuid).toBeDefined()
-    expect(insertedGuid).not.toBe(cardGuid)
-  })
-
-  test('keeps the GUIDs of new layers across saves when a sibling is inserted before them', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    graph.createNode('FRAME', page.id, { name: 'Card' })
-    const cardGuid = savedGuidOf(await exportFigFile(graph), 'Card')
-
-    const inserted = graph.createNode('RECTANGLE', page.id, { name: 'Inserted' })
-    graph.reorderChild(inserted.id, page.id, 0)
-    const resaved = await exportFigFile(graph)
-
-    expect(cardGuid).toBeDefined()
-    expect(savedGuidOf(resaved, 'Card')).toBe(cardGuid)
-    const insertedGuid = savedGuidOf(resaved, 'Inserted')
-    expect(insertedGuid).toBeDefined()
-    expect(insertedGuid).not.toBe(cardGuid)
-  })
-
-  test('gives an opened layer its saved GUID when a new layer has the same ID', async () => {
-    let next = 0
-    const graph = new SceneGraph(() => `9:${++next}`)
-    const page = graph.getPages()[0]
-    const created = graph.createNode('FRAME', page.id, { name: 'Created' })
-    const opened = graph.createNode('FRAME', page.id, { name: 'Opened' })
-    graph.updateNode(opened.id, { source: { ...opened.source, id: created.id } })
-    const saved = await exportFigFile(graph)
-
-    expect(savedGuidOf(saved, 'Opened')).toBe(created.id)
-    expect(savedGuidOf(saved, 'Created')).toBeDefined()
-    expect(savedGuidOf(saved, 'Created')).not.toBe(created.id)
+    expect(first).not.toBe('')
+    expect(first < second).toBe(true)
   })
 })
 
-function savedGuidOf(bytes: Uint8Array, name: string): string | undefined {
-  const nodeChange = decodeExport(bytes).nodeChanges.find((change) => change.name === name)
-  return nodeChange?.guid ? guidToString(nodeChange.guid) : undefined
-}
+describe('what was edited is saved in place of what the file had', () => {
+  test('its size and paint', async () => {
+    const graph = new SceneGraph()
+    const layer = add(graph, 'RECTANGLE', 'Layer', {
+      ...box(10, 20, 100, 50),
+      fills: [solid(0, 0, 1)]
+    })
+    readFrom(graph, layer, ID, {
+      size: { x: 80, y: 40 },
+      transform: { m00: 1, m01: 0, m02: 1, m10: 0, m11: 1, m12: 2 },
+      raw: { fillPaints: [solid(1, 0, 0)] }
+    })
+    const edit = { x: 30, width: 120, fills: [solid(0, 1, 0)] }
+    graph.updateNode(layer.id, edit)
+    expect(named(await reopen(graph), 'Layer')).toMatchObject(edit)
+  })
+
+  test('limits of its size that it has no more', async () => {
+    const { graph, layer } = layerOfFile('FRAME', {
+      minSize: { value: { x: 120, y: 80 } },
+      maxSize: { value: { x: 500, y: Number.POSITIVE_INFINITY } }
+    })
+    const { minSize, maxSize } = await savedRecord(graph)
+    expect([minSize, maxSize]).toEqual([undefined, undefined])
+    expect(Object.keys(layer.source.fig.rawNodeFields)).toEqual(['minSize', 'maxSize'])
+  })
+
+  test('the axes of its font', async () => {
+    const { graph, layer } = layerOfFile(
+      'TEXT',
+      { fontVariations: [{ axisName: 'wght', value: 900 }] },
+      { text: 'Axis', fontVariations: [{ axis: 'wght', value: 400 }] }
+    )
+    graph.updateNode(layer.id, { fontVariations: [{ axis: 'wght', value: 650 }] })
+    // A tag is the four letters of the axis as one number.
+    const wght = Buffer.from('wght').readUInt32BE()
+    expect((await savedRecord(graph)).fontVariations).toEqual([
+      { axisTag: wght, axisName: 'wght', value: 650 }
+    ])
+  })
+
+  const geometry = [{ windingRule: 'NONZERO', commands: [] }]
+  test.each<[string, RawFields, Partial<SceneNode>, stale: string]>([
+    [
+      'a fill',
+      {
+        fillPaints: [{ type: 'SOLID' }],
+        layoutGrids: [{ type: 'MIN', axis: 'X', visible: true }],
+        exportSettings: [{ suffix: '@2x' }],
+        prototypeInteractions: [{ trigger: 'ON_CLICK' }]
+      },
+      { fills: [solid(0.25, 0.5, 0.75)] },
+      'fillPaints'
+    ],
+    ['an effect', { effects: [{ type: 'NOISE' }] }, { effects: [shadow(4, 8)] }, 'effects'],
+    [
+      'the weight of each side',
+      { fillGeometry: geometry, strokeGeometry: geometry },
+      {
+        independentStrokeWeights: true,
+        borderTopWeight: 2,
+        borderRightWeight: 4,
+        borderBottomWeight: 6,
+        borderLeftWeight: 8
+      },
+      'strokeGeometry'
+    ],
+    [
+      'an axis of the font',
+      { fontVariations: [{ axisName: 'wght', value: 900 }] },
+      { fontVariations: [{ axis: 'wght', value: 650 }] },
+      'fontVariations'
+    ]
+  ])('%s, and nothing else that the file had', (_, raw, edit, stale) => {
+    const { graph, layer } = layerOfFile('FRAME', raw)
+    graph.updateNode(layer.id, edit)
+    const others = Object.keys(raw).filter((field) => field !== stale)
+    expect(effectiveFigmaRawNodeFields(layer)).toEqual(pick(raw, others))
+    // The layer still knows what the file had, for when the edit is undone.
+    expect(layer.source.fig.rawNodeFields).toEqual(raw)
+  })
+})
+
+describe('the id of a layer in the file', () => {
+  async function savedIds(graph: SceneGraph) {
+    const bytes = await exportFigFile(graph)
+    const { nodeChanges } = parseFigBuffer(bytes.slice().buffer)
+    const idOf = (name: string) => {
+      const guid = nodeChanges.find((change) => change.name === name)?.guid
+      if (!guid) throw new Error(`${name} is saved without an id`)
+      return guidToString(guid)
+    }
+    return { bytes, idOf }
+  }
+
+  test.each([
+    ['this document was opened again', true],
+    ['this document was saved once', false]
+  ])('stays when another layer comes before it, after %s', async (_, opens) => {
+    const graph = new SceneGraph()
+    add(graph, 'FRAME', 'Card')
+    const { bytes, idOf } = await savedIds(graph)
+    const later = opens ? await parseFigFile(bytes.slice().buffer) : graph
+    const first = add(later, 'RECTANGLE', 'First')
+    later.reorderChild(first.id, later.getPages()[0].id, 0)
+
+    const { idOf: laterIdOf } = await savedIds(later)
+    expect(laterIdOf('Card')).toBe(idOf('Card'))
+    expect(laterIdOf('First')).not.toBe(idOf('Card'))
+  })
+
+  test('is the one that it was opened with, even if a new layer has that id here', async () => {
+    let next = 0
+    const graph = new SceneGraph(() => `9:${++next}`)
+    const created = add(graph, 'FRAME', 'Created')
+    readFrom(graph, add(graph, 'FRAME', 'Opened'), created.id)
+    const { idOf } = await savedIds(graph)
+    expect(idOf('Opened')).toBe(created.id)
+    expect(idOf('Created')).not.toBe(created.id)
+  })
+})

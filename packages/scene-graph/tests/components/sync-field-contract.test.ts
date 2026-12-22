@@ -3,39 +3,29 @@ import { expect, test } from 'bun:test'
 import { SceneGraph, setInstanceOverride, type SceneNode } from '@kalka/scene-graph'
 
 import { expectDefined } from '../helpers/assert'
+import { component, stage, text } from '../helpers/stage'
 
-for (const protectedField of ['width', 'text'] as const) {
-  test(`component synchronization preserves ${protectedField} without freezing other fields`, () => {
-    const graph = new SceneGraph()
-    const component = graph.createNode('COMPONENT', graph.getPages()[0].id)
-    const source = graph.createNode('TEXT', component.id, {
-      text: 'Source',
-      visible: false,
-      width: 80
-    })
-    const instance = expectDefined(graph.createInstance(component.id, graph.getPages()[0].id))
-    const clone = graph.getChildren(instance.id)[0]
-    graph.updateNode(clone.id, { text: 'Override', visible: true, width: 160 })
-    setInstanceOverride(instance.instanceOverrides, instance.id, clone.id, protectedField, true)
-    graph.syncInstances(component.id)
-    expect(clone.text).toBe(protectedField === 'text' ? 'Override' : source.text)
-    expect(clone.width).toBe(protectedField === 'width' ? 160 : 80)
-    expect(clone.visible).toBe(false)
-  })
-}
+test.each(['width', 'text'] as const)(
+  'a sync leaves an overridden %s, and no other field',
+  (own) => {
+    const source = { text: 'Source', visible: false, width: 80 }
+    const s = stage(component('Card', {}, text('Label', source)))
+    const instance = s.instance('Card')
+    const label = s.within(instance, 'Label')
+    const changed = { text: 'Changed', visible: true, width: 160 }
+    s.graph.updateNode(label.id, changed)
+    setInstanceOverride(instance.instanceOverrides, instance.id, label.id, own, true)
 
-test('component synchronization updates and removes opacity bindings while preserving a claimed width binding', () => {
-  const graph = new SceneGraph()
-  const component = graph.createNode('COMPONENT', graph.getPages()[0].id, {
-    opacity: 0.5,
-    boundVariables: { opacity: 'opacity-var' }
-  })
-  const instance = expectDefined(graph.createInstance(component.id, graph.getPages()[0].id))
-  expect(instance.opacity).toBe(0.5)
-  expect(instance.boundVariables.opacity).toBe('opacity-var')
-  graph.updateNode(instance.id, {
-    boundVariables: { ...instance.boundVariables, width: 'width-var' }
-  })
+    s.graph.syncInstances(s.id('Card'))
+    expect(label).toMatchObject({ ...source, [own]: changed[own] })
+  }
+)
+
+test('a sync takes over what the component is bound to, but not a field bound in the instance', () => {
+  const s = stage(component('Card', { opacity: 0.5, boundVariables: { opacity: 'faint' } }))
+  const instance = s.instance('Card')
+  expect(instance).toMatchObject({ opacity: 0.5, boundVariables: { opacity: 'faint' } })
+  s.graph.updateNode(instance.id, { boundVariables: { opacity: 'faint', width: 'wide' } })
   setInstanceOverride(
     instance.instanceOverrides,
     instance.id,
@@ -43,9 +33,10 @@ test('component synchronization updates and removes opacity bindings while prese
     'boundVariables/width',
     true
   )
-  graph.updateNode(component.id, { opacity: 1, boundVariables: {} })
-  graph.syncInstances(component.id)
-  expect(instance.boundVariables).toEqual({ width: 'width-var' })
+
+  s.graph.updateNode(s.id('Card'), { opacity: 1, boundVariables: {} })
+  s.graph.syncInstances(s.id('Card'))
+  expect(instance.boundVariables).toEqual({ width: 'wide' })
   expect(instance.opacity).toBe(1)
 })
 
@@ -289,6 +280,12 @@ test('a component line, with no height, still reaches its instances', () => {
   ])
 })
 
+const HUGGING_ROW = {
+  layoutMode: 'HORIZONTAL',
+  primaryAxisSizing: 'HUG',
+  counterAxisSizing: 'HUG'
+} as const
+
 test('a copy that sizes itself to its own content keeps that size through a component edit', () => {
   // A badge's count, as in gold-preview's lists: the instance's text is its own, the component's
   // a longer placeholder, and Figma sizes the count and its hugging frame to the instance's text.
@@ -297,16 +294,12 @@ test('a copy that sizes itself to its own content keeps that size through a comp
   const badge = graph.createNode('COMPONENT', page, {
     width: 76,
     height: 18,
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG'
+    ...HUGGING_ROW
   })
   const label = graph.createNode('FRAME', badge.id, {
     width: 60,
     height: 16,
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG'
+    ...HUGGING_ROW
   })
   const text = graph.createNode('TEXT', label.id, {
     text: 'Badge-sm',
@@ -336,9 +329,7 @@ test('a copy takes the component’s size once the component stops hugging its l
   const label = graph.createNode('FRAME', badge.id, {
     width: 60,
     height: 16,
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG'
+    ...HUGGING_ROW
   })
   const instance = expectDefined(graph.createInstance(badge.id, page))
   const [copyLabel] = graph.getChildren(instance.id)

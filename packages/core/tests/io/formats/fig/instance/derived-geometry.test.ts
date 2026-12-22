@@ -1,98 +1,72 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { guid } from '#core-tests/helpers/fig/guid'
+import { at, instanceRecord, record } from '#core-tests/helpers/fig/records'
+import { add } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core'
 import { interpretInstance, materializeInstance } from '@kalka/fig/instance-overrides'
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
 
-test('text overrides discard inherited glyph data but accept occurrence-derived replacement data', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'TEXT',
-      parentIndex: { guid: guid(1), position: '!' },
-      textData: { characters: 'Typography' },
-      derivedTextData: { layoutSize: { x: 415, y: 94 } }
-    },
-    {
-      guid: guid(3),
-      type: 'INSTANCE',
-      symbolData: {
-        symbolID: guid(1),
-        symbolOverrides: [{ guidPath: { guids: [guid(2)] }, textData: { characters: 'Toolbars' } }]
-      },
-      derivedSymbolData: [
-        { guidPath: { guids: [guid(2)] }, derivedTextData: { layoutSize: { x: 310, y: 94 } } }
-      ]
-    }
-  ] as NodeChange[]
-  expect(interpretInstance(changes, '1:3').children[0].properties.derivedTextData).toBeUndefined()
-  expect(
-    interpretInstance(changes, '1:3', { derivedBounds: true }).children[0].properties
-      .derivedTextData?.layoutSize
-  ).toEqual({ x: 310, y: 94 })
-  expect(changes[1].derivedTextData?.layoutSize).toEqual({ x: 415, y: 94 })
-})
+// Figma stores what it laid out: for a component, and again for each instance where it differs.
 
-test('occurrence text size replaces source cache and is invalidated by a text edit', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'TEXT',
-      parentIndex: { guid: guid(1), position: '!' },
-      size: { x: 67, y: 24 },
-      textData: { characters: 'Source' },
-      derivedTextData: { layoutSize: { x: 67, y: 24 } }
-    },
-    {
-      guid: guid(3),
-      type: 'INSTANCE',
-      symbolData: { symbolID: guid(1) },
-      derivedSymbolData: [{ guidPath: { guids: [guid(2)] }, size: { x: 213, y: 24 } }]
-    }
-  ] as NodeChange[]
-  const occurrence = interpretInstance(changes, '1:3', { derivedBounds: true })
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const component = graph.createNode('COMPONENT', page.id)
-  const result = materializeInstance(graph, page.id, occurrence, new Map([['1:1', component.id]]))
-  const label = graph.getChildren(result.root.id)[0]
-  expect(label.derivedLayout).toEqual({ width: 213, height: 24 })
-  new FigmaAPI(graph).wrapNode(label.id).characters = 'Edited'
-  expect(label.derivedLayout).toBeNull()
-})
+describe('what Figma laid out in an instance', () => {
+  test('replaces the letters of the component when its text does', () => {
+    const laidOut = (x: number) => ({ derivedTextData: { layoutSize: { x, y: 94 } } })
+    const records = [
+      record(1, 'SYMBOL'),
+      record(2, 'TEXT', { textData: { characters: 'Typography' }, ...laidOut(415) }, 1),
+      instanceRecord(3, 1, {
+        symbolOverrides: [{ guidPath: at(2), textData: { characters: 'Toolbars' } }],
+        derivedSymbolData: [{ guidPath: at(2), ...laidOut(310) }]
+      })
+    ]
+    const lettersWith = (derivedBounds: boolean) =>
+      interpretInstance(records, '1:3', { derivedBounds }).children[0].properties.derivedTextData
 
-test('uses explicit derived geometry with its bounds instead of the oversized source path', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'VECTOR',
-      parentIndex: { guid: guid(1), position: '!' },
-      size: { x: 2650, y: 44 },
-      fillGeometry: [{ commandsBlob: 0, windingRule: 'NONZERO' }]
-    },
-    {
-      guid: guid(3),
-      type: 'INSTANCE',
-      symbolData: { symbolID: guid(1) },
-      derivedSymbolData: [
-        {
-          guidPath: { guids: [guid(2)] },
-          size: { x: 375, y: 39 },
-          fillGeometry: [{ commandsBlob: 1, windingRule: 'NONZERO' }]
-        }
-      ]
-    }
-  ] as NodeChange[]
-  const before = structuredClone(changes)
-  const node = interpretInstance(changes, '1:3', { derivedBounds: true }).children[0]
-  expect(node.properties.size).toEqual({ x: 375, y: 39 })
-  expect(node.properties.fillGeometry).toEqual([{ commandsBlob: 1, windingRule: 'NONZERO' }])
-  expect(interpretInstance(changes, '1:3').children[0].properties.size).toEqual({ x: 2650, y: 44 })
-  expect(changes).toEqual(before)
+    // Without it there are none: those of the component spell something else.
+    expect(lettersWith(false)).toBeUndefined()
+    expect(lettersWith(true)?.layoutSize).toEqual({ x: 310, y: 94 })
+    expect(records[1].derivedTextData?.layoutSize).toEqual({ x: 415, y: 94 })
+  })
+
+  test('is the size of its text until the text is edited', () => {
+    const size = { x: 67, y: 24 }
+    const textData = { characters: 'Source' }
+    const records = [
+      record(1, 'SYMBOL'),
+      record(2, 'TEXT', { size, textData, derivedTextData: { layoutSize: size } }, 1),
+      instanceRecord(3, 1, { derivedSymbolData: [{ guidPath: at(2), size: { x: 213, y: 24 } }] })
+    ]
+    const graph = new SceneGraph()
+    const component = add(graph, 'COMPONENT', 'Button')
+    const { root } = materializeInstance(
+      graph,
+      graph.getPages()[0].id,
+      interpretInstance(records, '1:3', { derivedBounds: true }),
+      new Map([['1:1', component.id]])
+    )
+
+    const [label] = graph.getChildren(root.id)
+    expect(label.derivedLayout).toEqual({ width: 213, height: 24 })
+    new FigmaAPI(graph).wrapNode(label.id).characters = 'Edited'
+    expect(label.derivedLayout).toBeNull()
+  })
+
+  test('is the outline and size of a shape, and leaves the records alone', () => {
+    const outline = (commandsBlob: number) => [{ commandsBlob, windingRule: 'NONZERO' as const }]
+    const own = { size: { x: 375, y: 39 }, fillGeometry: outline(1) }
+    const shared = { size: { x: 2650, y: 44 }, fillGeometry: outline(0) }
+    const records = [
+      record(1, 'SYMBOL'),
+      record(2, 'VECTOR', shared, 1),
+      instanceRecord(3, 1, { derivedSymbolData: [{ guidPath: at(2), ...own }] })
+    ]
+    const asRead = structuredClone(records)
+    const shapeWith = (derivedBounds: boolean) =>
+      interpretInstance(records, '1:3', { derivedBounds }).children[0].properties
+
+    expect(shapeWith(true)).toMatchObject(own)
+    expect(shapeWith(false).size).toEqual(shared.size)
+    expect(records).toEqual(asRead)
+  })
 })

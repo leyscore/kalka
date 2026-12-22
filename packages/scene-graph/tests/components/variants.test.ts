@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  defaultVariant,
-  SceneGraph,
-  variantDefaultValue,
-  variantOptions
-} from '@kalka/scene-graph'
+import { defaultVariant, SceneGraph, variantDefaultValue, variantOptions } from '@kalka/scene-graph'
 
 /** A set of sizes laid out with Large first in its children but Small in the top-left corner. */
 function sizes(defaultValue: string) {

@@ -1,34 +1,22 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { renderTree } from '@kalka/core/design-jsx'
-import type { TreeNode } from '@kalka/design-jsx'
+import { Frame, Text } from '@kalka/design-jsx'
 import { SceneGraph } from '@kalka/scene-graph'
 
-describe('renderTree onNode', () => {
-  test('reports every element with the layer rendered from it', async () => {
-    const graph = new SceneGraph()
-    const text: TreeNode = {
-      type: 'text',
-      props: { name: 'Title' },
-      children: ['Hi'],
-      source: { line: 2 }
+test('whoever renders elements is told the layer that each became, the inner ones first', async () => {
+  const graph = new SceneGraph()
+  const words = { ...Text({ name: 'Greeting', children: 'Hello' }), source: { line: 7 } }
+  const card = { ...Frame({ name: 'Card' }), children: [words], source: { line: 6 } }
+  const told: Record<number, string> = {}
+  const order: string[] = []
+  const { id } = await renderTree(graph, card, {
+    onNode({ source }, { name }) {
+      order.push(name)
+      told[source?.line ?? 0] = name
     }
-    const root: TreeNode = {
-      type: 'frame',
-      props: { name: 'Card' },
-      children: [text],
-      source: { line: 1 }
-    }
-    const seen: Array<[number | undefined, string]> = []
-
-    const result = await renderTree(graph, root, {
-      onNode: (tree, node) => seen.push([tree.source?.line, node.name])
-    })
-
-    expect(seen).toEqual([
-      [2, 'Title'],
-      [1, 'Card']
-    ])
-    expect(graph.getNode(result.id)?.name).toBe('Card')
   })
+  expect(graph.getNode(id)?.name).toBe('Card')
+  expect(order).toEqual(['Greeting', 'Card'])
+  expect(told).toEqual({ 6: 'Card', 7: 'Greeting' })
 })

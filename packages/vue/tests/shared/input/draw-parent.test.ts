@@ -1,31 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import type { Tool } from '@kalka/core/editor'
-
-import { handleDrawMove, startShapeDraw } from '#vue/shared/input/draw'
-import type { DragState } from '#vue/shared/input/types'
-
-import { setStage, strikeStages, type Point, type Sketch, type Stage } from './stage'
+import { draw } from '#vue-tests/shared/input/drawing'
+import { setStage, strikeStages, type Point, type Sketch } from '#vue-tests/shared/input/stage'
 
 // What Figma desktop 126 makes of the same strokes drawn with a mouse.
 
 afterEach(strikeStages)
-
-/** Draws with a tool from one point to another, or clicks when there is only one. */
-function draw({ editor }: Stage, tool: Tool, from: Point, to?: Point, shiftKey = false) {
-  const started: DragState[] = []
-  editor.setTool(tool)
-  startShapeDraw(...from, editor, (drag) => {
-    if (drag) started.push(drag)
-  })
-  const [drag] = started
-  if (drag?.type !== 'draw') throw new Error(`${tool} started no drawing`)
-  if (to) handleDrawMove(drag, ...to, shiftKey)
-  drag.commit()
-  const drawn = editor.graph.getNode(drag.nodeId)
-  if (!drawn) throw new Error(`${tool} left nothing`)
-  return drawn
-}
 
 const dot = (x: number, y: number, side = 40, props = {}): Sketch => [
   'RECTANGLE',

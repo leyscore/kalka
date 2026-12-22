@@ -7,176 +7,116 @@ import {
   siblingOrderKeys
 } from '@kalka/scene-graph/order-keys'
 
-function expectStrictlyIncreasing(keys: string[]) {
-  for (let i = 1; i < keys.length; i++) expect(keys[i] > keys[i - 1]).toBe(true)
+type Bounds = readonly [low: string | null, high: string | null]
+
+/** Fails unless these keys, without the open ends, each come after the one before. */
+function expectInOrder(...keys: (string | null)[]) {
+  const given = keys.filter((key) => key !== null)
+  expect(given.slice(1).filter((key, index) => key <= given[index])).toEqual([])
 }
 
-function expectBetween(key: string, lo: string | null, hi: string | null) {
-  if (lo !== null) expect(key > lo).toBe(true)
-  if (hi !== null) expect(key < hi).toBe(true)
+/** The key made between two, after checking that it is. */
+function between([low, high]: Bounds, suffix?: string) {
+  const key = orderKeyBetween(low, high, suffix)
+  expectInOrder(low, key, high)
+  return key
 }
 
-describe('fractionalPosition', () => {
-  test('numbers siblings with printable keys that sort in index order', () => {
-    expect([0, 93, 94, 188].map(fractionalPosition)).toEqual(['!', '~', '~!', '~~!'])
+test('siblings are numbered with printable keys, in their order', () => {
+  expect([0, 93, 94, 188].map(fractionalPosition)).toEqual(['!', '~', '~!', '~~!'])
+})
+
+describe('a key between two others', () => {
+  const open: Bounds[] = [
+    [null, null],
+    [null, '#'],
+    [null, '"'],
+    ['~', null],
+    ['!', '"'],
+    ['a', 'b'],
+    ['a', 'a!!!'],
+    // Figma's own keys can have spaces, which come before all printable characters.
+    ['&RQTOt7CO', '&RQTOt7CO O']
+  ]
+  test.each(open)('fits between %p and %p, with and without a suffix', (low, high) => {
+    expect(hasOrderKeyBetween(low, high)).toBe(true)
+    between([low, high])
+    between([low, high], 'xyz')
+  })
+
+  test('ends with its suffix, unless only a bare key fits', () => {
+    expect(between(['!', '#'], 'xyz')).toBe('"xyz')
+    expect(between(['a', 'a!!'], 'xyz')).toBe('a!')
+  })
+
+  test('is the start of the higher one if nothing else is lower', () => {
+    expect(between(['a', 'a!!'])).toBe('a!')
+    expect(between([null, '!!'])).toBe('!')
+  })
+
+  const full: Bounds[] = [
+    [null, '!'],
+    ['a', 'a!'],
+    ['b', 'a'],
+    ['a', 'a']
+  ]
+  test.each(full)(
+    'only comes after the lower one when none fits, as with %p and %p',
+    (low, high) => {
+      expect(hasOrderKeyBetween(low, high)).toBe(false)
+      expect(orderKeyBetween(low, high)).toBe(between([low, null]))
+    }
+  )
+
+  test('leaves room for one between two made in the same place by different people', () => {
+    const [first, second] = [between(['!', '#'], 'AAA'), between(['!', '#'], 'zzz')]
+    expectInOrder(first, between([first, second], 'mmm'), second)
+  })
+
+  test('stays short, whether many are added at the end or into one gap', () => {
+    let last = '$'
+    for (let count = 0; count < 500; count++) last = between([last, null])
+    expect(last.length).toBeLessThan(100)
+
+    // A character halves the gap about six times, so keys get longer every few of them.
+    const people = ['Kq7', '#a~', 'P0P', '!!z', '~~~']
+    let high = '#'
+    for (let count = 0; count < 1000; count++)
+      high = between(['!', high], people[count % people.length])
+    expect(high.length).toBeLessThan(250)
   })
 })
 
-describe('orderKeyBetween', () => {
-  test('returns a key strictly between its bounds', () => {
-    for (const [lo, hi] of [
-      [null, '#'],
-      ['!', '"'],
-      ['~', null],
-      ['a', 'b'],
-      [null, null]
-    ] as const) {
-      expectBetween(orderKeyBetween(lo, hi), lo, hi)
-    }
+describe('the keys of siblings', () => {
+  test('are their places when none was imported', () => {
+    expect(siblingOrderKeys([undefined, undefined, undefined])).toEqual(['!', '"', '#'])
   })
 
-  test('stops at a longer prefix of hi when no character can be lowered', () => {
-    expect(orderKeyBetween('a', 'a!!')).toBe('a!')
-    expect(orderKeyBetween(null, '!!')).toBe('!')
+  /** Imported keys, and those that have to stay. A `·` stands for one that is made. */
+  const cases: [title: string, imported: (string | null | undefined)[], kept: string[]][] = [
+    ['those in order', ['!', '#', '%', undefined], ['!', '#', '%', '·']],
+    ['all, before which a layer is added', [undefined, '!', '"', '#'], ['·', '·', '·', '·']],
+    ['those around an added layer', ['!', undefined, '"'], ['!', '·', '"']],
+    ['the others when one was moved first', ['$', '!O', '"', '#'], ['·', '!O', '"', '#']],
+    ['those that a moved layer passed', [null, '~', '!O', '"', '#'], ['·', '·', '!O', '"', '#']],
+    ['the first over a lower one after it', ['"', '!', '#'], ['"', '·', '#']],
+    ['what it can when no key fits', ['a', undefined, 'a!'], ['·', '·', '·']],
+    [
+      'those with spaces',
+      ['&RQTOt7CO', null, '&RQTOt7CO O', '&RQTOt7CO f', null],
+      ['&RQTOt7CO', '·', '&RQTOt7CO O', '&RQTOt7CO f', '·']
+    ]
+  ]
+  test.each(cases)('keep %s', (_, imported, kept) => {
+    const keys = siblingOrderKeys(imported)
+    expect(keys.map((key, index) => (kept[index] === '·' ? '·' : key))).toEqual(kept)
+    expect(keys).toHaveLength(imported.length)
+    expectInOrder(...keys)
   })
 
-  test('keeps keys short when many keys are appended one after another', () => {
-    let lo = '$'
-    for (let n = 0; n < 500; n++) {
-      const key = orderKeyBetween(lo, null)
-      expect(key > lo).toBe(true)
-      lo = key
-    }
-    expect(lo.length).toBeLessThan(100)
-  })
-
-  test('returns a key above lo when no printable key fits below hi', () => {
-    for (const [lo, hi] of [
-      [null, '!'],
-      ['a', 'a!'],
-      ['b', 'a'],
-      ['a', 'a']
-    ] as const) {
-      expect(hasOrderKeyBetween(lo, hi)).toBe(false)
-      const key = orderKeyBetween(lo, hi)
-      expect(key).toBe(orderKeyBetween(lo, null))
-      if (lo !== null) expect(key > lo).toBe(true)
-    }
-  })
-
-  test('appends a suffix that keeps the key between its bounds', () => {
-    for (const [lo, hi] of [
-      [null, null],
-      ['!', '#'],
-      ['a', 'a!!!'],
-      ['~', null],
-      [null, '"']
-    ] as const) {
-      expectBetween(orderKeyBetween(lo, hi, 'xyz'), lo, hi)
-    }
-    expect(orderKeyBetween('!', '#', 'xyz')).toBe('"xyz')
-  })
-
-  test('drops the suffix when only a bare key fits', () => {
-    // 'a!' is the only printable key between these bounds; nothing can follow it.
-    expect(orderKeyBetween('a', 'a!!', 'xyz')).toBe('a!')
-  })
-
-  test('gives inserts at one spot with different suffixes distinct keys with room between', () => {
-    const first = orderKeyBetween('!', '#', 'AAA')
-    const second = orderKeyBetween('!', '#', 'zzz')
-    expect(first < second).toBe(true)
-    expectBetween(orderKeyBetween(first, second, 'mmm'), first, second)
-  })
-
-  test('keeps keys bounded when many keys are inserted into one gap', () => {
-    const suffixes = ['Kq7', '#a~', 'P0P', '!!z', '~~~']
-    let hi = '#'
-    for (let n = 0; n < 1000; n++) {
-      const key = orderKeyBetween('!', hi, suffixes[n % suffixes.length])
-      expectBetween(key, '!', hi)
-      hi = key
-    }
-    // Each character halves the gap about six times, so a key grows by one every few inserts.
-    expect(hi.length).toBeLessThan(250)
-  })
-})
-
-describe('siblingOrderKeys', () => {
-  test('keeps index keys when no sibling has an imported key', () => {
-    expect(siblingOrderKeys([undefined, undefined, undefined])).toEqual([
-      fractionalPosition(0),
-      fractionalPosition(1),
-      fractionalPosition(2)
-    ])
-  })
-
-  test('keeps imported keys that are still in order', () => {
-    const keys = siblingOrderKeys(['!', '#', '%', undefined])
-    expect(keys.slice(0, 3)).toEqual(['!', '#', '%'])
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('gives a layer inserted before imported siblings a key of its own', () => {
-    const keys = siblingOrderKeys([undefined, '!', '"', '#'])
-    expect(new Set(keys).size).toBe(4)
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('gives a layer inserted between imported siblings a key between them', () => {
-    const keys = siblingOrderKeys(['!', undefined, '"'])
-    expect(keys[0]).toBe('!')
-    expect(keys[2]).toBe('"')
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('re-keys only the sibling that was moved out of order', () => {
-    const keys = siblingOrderKeys(['$', '!O', '"', '#'])
-    expect(keys.slice(1)).toEqual(['!O', '"', '#'])
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('does not anchor on the lowest key when a sibling has to precede it', () => {
-    const keys = siblingOrderKeys(['"', '!', '#'])
-    expect(keys[0]).toBe('"')
-    expect(keys[2]).toBe('#')
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('keeps the siblings a moved layer jumped over', () => {
-    const keys = siblingOrderKeys([null, '~', '!O', '"', '#'])
-    expect(keys.slice(2)).toEqual(['!O', '"', '#'])
-    expect(new Set(keys).size).toBe(keys.length)
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('re-keys a sibling that leaves no room before the next key', () => {
-    const keys = siblingOrderKeys(['a', undefined, 'a!'])
-    expect(new Set(keys).size).toBe(3)
-    expectStrictlyIncreasing(keys)
-  })
-
-  test('suffixes the keys it makes up when asked to', () => {
+  test('end with a suffix if they are made and one is asked for', () => {
     const keys = siblingOrderKeys(['!', undefined, undefined, '%'], { suffix: () => 'Q' })
-    expect(keys[0]).toBe('!')
-    expect(keys[3]).toBe('%')
-    expect(keys[1].endsWith('Q')).toBe(true)
-    expectStrictlyIncreasing(keys)
-  })
-})
-
-describe('Figma keys containing spaces', () => {
-  // Real Figma files use keys such as '&RQTOt7CO O'; the space sorts below the printable range.
-  test('finds a key between a key and its space-extended successor', () => {
-    expectBetween(orderKeyBetween('&RQTOt7CO', '&RQTOt7CO O'), '&RQTOt7CO', '&RQTOt7CO O')
-  })
-
-  test('keeps space-bearing imported keys and fits new layers between them', () => {
-    const keys = siblingOrderKeys(['&RQTOt7CO', null, '&RQTOt7CO O', '&RQTOt7CO f', null])
-    expect(keys[0]).toBe('&RQTOt7CO')
-    expect(keys[2]).toBe('&RQTOt7CO O')
-    expect(keys[3]).toBe('&RQTOt7CO f')
-    expect(new Set(keys).size).toBe(keys.length)
-    expectStrictlyIncreasing(keys)
+    expect(keys.map((key) => key.endsWith('Q'))).toEqual([false, true, true, false])
+    expectInOrder(...keys)
   })
 })

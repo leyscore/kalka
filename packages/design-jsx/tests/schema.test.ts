@@ -2,38 +2,30 @@ import { describe, expect, test } from 'bun:test'
 
 import { DESIGN_JSX_SUPPORTED_PROPERTIES, transformDesignJSXExpression } from '#design-jsx/index'
 
-describe('Design JSX schema', () => {
-  test('includes renderer compatibility properties', () => {
-    for (const property of [
-      'name',
-      'columnGap',
-      'backgroundColor',
-      'cornerSmoothing',
-      'textDecoration',
-      'componentId'
-    ]) {
-      expect(DESIGN_JSX_SUPPORTED_PROPERTIES.has(property)).toBe(true)
-    }
-  })
+test.each([
+  'name',
+  'componentId',
+  'backgroundColor',
+  'columnGap',
+  'cornerSmoothing',
+  'textDecoration'
+])('%s is an attribute, though the reference may name it otherwise', (attribute) => {
+  expect(DESIGN_JSX_SUPPORTED_PROPERTIES).toContain(attribute)
 })
 
-describe('Design JSX transform', () => {
-  test('transforms a JSX expression', () => {
-    const code = transformDesignJSXExpression('<Frame><Text>Hello</Text></Frame>')
-    expect(code).toContain('__h(Frame')
-    expect(code).toContain('__h(Text')
+describe('design JSX is compiled', () => {
+  test('from elements', () => {
+    const code = transformDesignJSXExpression('<Frame><Rect /></Frame>')
+    for (const call of ['__h(Frame', '__h(Rect']) expect(code).toContain(call)
   })
 
-  test('transforms declarations followed by a final expression', () => {
-    const code = transformDesignJSXExpression(
-      `const Card = ({ title }) => <Text>{title}</Text>
-<Card title="Hello" />`
-    )
-    expect(code).toContain('const Card')
-    expect(code).toContain('return (__h(Card')
+  test('from declarations with an element after them, which is what they draw', () => {
+    const declaration = 'const Tag = ({ label }) => <Text>{label}</Text>'
+    const code = transformDesignJSXExpression(`${declaration}\n<Tag label="New" />`)
+    expect(code).toMatch(/const Tag = [^]*return \(__h\(Tag/)
   })
 
-  test('rejects declarations without a final expression', () => {
-    expect(() => transformDesignJSXExpression('const value = 1')).toThrow()
+  test('not from declarations that draw nothing', () => {
+    expect(() => transformDesignJSXExpression('const size = 12')).toThrow()
   })
 })
