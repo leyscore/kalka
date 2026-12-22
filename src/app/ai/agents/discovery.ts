@@ -163,7 +163,7 @@ export function createAgentDiscovery(computer: AgentComputer | null) {
 
   return {
     supported: computer !== null,
-    /** A look has finished, so a later one can keep showing its results. */
+    /** True from the first completed scan on, including while another one runs. */
     checked: computed(() => found.value !== null),
     scanning,
     installing,

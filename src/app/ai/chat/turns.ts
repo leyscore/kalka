@@ -16,7 +16,7 @@ interface TurnRecord {
   undone: ReadonlySet<string>
 }
 
-/** Keyed by the assistant message the turn produced. The undo stack lives as long as the session. */
+/** By reply id. Kept in memory only, like the undo stacks these records point into. */
 const turns = shallowReactive(new Map<string, TurnRecord>())
 const undoListeners = new Set<(messageId: string, undone: readonly string[]) => void>()
 
@@ -122,7 +122,10 @@ function split(turn: TurnRecord) {
   return { undone, applied }
 }
 
-/** Reactive: follows both the recorded turns and the store's undo stack. */
+/**
+ * What a reply edited and how much of it is still applied. It is computed again when the turn or
+ * the document's undo stack changes.
+ */
 export function turnEdits(messageId: string): TurnEdits | null {
   const turn = turns.get(messageId)
   if (!turn) return null
@@ -156,7 +159,7 @@ function replay(messageId: string, way: 'undo' | 'redo'): boolean {
   return true
 }
 
-/** Undoes the turn's edits still applied, when nothing has been pushed on top of them. */
+/** Does nothing and returns false if other edits came after the reply's. */
 export const revertTurn = (messageId: string): boolean => replay(messageId, 'undo')
 
 /** Redoes the turn's undone edits while nothing has been edited since they were undone. */

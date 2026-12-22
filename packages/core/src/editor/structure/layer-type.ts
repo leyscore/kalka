@@ -12,6 +12,7 @@ import {
 
 import { groupFitOptions } from '#core/canvas/boolean'
 import { CORNER_RADII } from '#core/constants/box-fields'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 
 import { editLayersIn } from './selection'
@@ -61,7 +62,9 @@ export function layerTypeOptions(graph: SceneGraph, node: SceneNode): Record<Lay
   const topLevel = parent?.type === 'CANVAS' || parent?.type === 'SECTION'
   // A frame cannot hold a section, so a section holding one stays a section.
   const holdsSection = node.childIds.some((id) => graph.getNode(id)?.type === 'SECTION')
-  const isFixed = parent !== undefined && slotScope(graph, parent.id).kind === 'locked'
+  const isLocked = parent !== undefined && slotScope(graph, parent.id).kind === 'locked'
+  // An SVG of a page stays one, with groups in it and nothing else.
+  const isFixed = isLocked || drawingHolding(graph, node.id) !== null
   const isSlot = !!slotPropertyId(node)
   return {
     FRAME: !isFixed && !holdsSection,

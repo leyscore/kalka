@@ -64,6 +64,7 @@ export * from './behaviours/model'
 export * from './behaviours/spec'
 export * from './copy'
 export * from './image-filters'
+export { doubleBlurRadii } from './older-blurs'
 export {
   createDefaultNode,
   defaultStrokeAlign,
@@ -1092,6 +1093,7 @@ export * from './prototype-expression-text'
 export * from './fonts'
 export * from './html-element'
 export * from './written'
+export * from './opened'
 export { pageMoves } from './written-motion'
 export * from './written-states'
 export * from './responsive'

@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 import { codePlace, writeCode } from '#core/tools/html/code'
+import { withRemoteFiles } from '#core/tools/html/remote'
 import { nodeIdInput, text } from '#core/tools/input'
 import { notFound } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
@@ -42,7 +43,9 @@ export const editHTML = defineTool({
       return {
         error: `find occurs ${count} times: include more surrounding markup so it occurs once.`
       }
-    const edited = html.replace(find, () => replace)
+    const { html: edited } = await withRemoteFiles(figma.graph, {
+      html: html.replace(find, () => replace)
+    })
     const layers = codePlace(figma.graph, { replace: id })
       ? await writeCode(figma.graph, { replace: id }, edited)
       : null

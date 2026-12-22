@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCollaborationMessages } from '@kalka/vue'
+import { useCollaborationMessages, vTestId } from '@kalka/vue'
 
 import { slotClasses } from '@/components/ui/styles'
 import { roomLinks } from '@/theme/collaboration/room'

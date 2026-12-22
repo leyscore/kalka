@@ -17,6 +17,8 @@ export interface LayoutBox {
 interface Rendered {
   /** Where the browser put it. */
   layoutBox?: LayoutBox
+  /** Whether it only shows once the `<dialog>` or popover it is, or the `<details>` it is in, opens. */
+  isClosed?: boolean
 }
 
 export interface DesignText extends Rendered {
@@ -79,6 +81,8 @@ export interface CSSComputeOptions {
    * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
    */
   windowWidth?: number
+  /** Loads nothing from the network, for a page that has all it shows, and waits for all of that. */
+  offline?: boolean
   /**
    * The layer the content is written into. A root with `inset: 0` fills its content box, and the
    * content inherits its text styles, such as `color`.

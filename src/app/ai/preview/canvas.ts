@@ -68,8 +68,8 @@ export interface CanvasPreviewOptions {
 }
 
 /**
- * Bind speculative pictures to this editor. Previews belong to `pageId()`, the run's page:
- * the renderer shows them only while that page is on screen, so page switches hide them.
+ * Shows drafts of unfinished calls on the canvas, without touching the document. They stay tied to
+ * the page the run works on, even if the person looks at another.
  */
 export function createCanvasPreview(
   store: EditorStore,

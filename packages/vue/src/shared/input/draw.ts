@@ -37,7 +37,7 @@ const MIN_DRAWN_SIDE = 2
 /** Shift turns a line by these steps. */
 const LINE_ANGLE_STEP = 45
 
-/** Maps canvas points into the axes of the parent a layer is drawn in. */
+/** The parent may be rotated or flipped, so pointer positions go through its inverse matrix. */
 function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
   const parent = editor.graph.getNode(parentId)
   const toLocal =
@@ -45,7 +45,9 @@ function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
   return (x, y) => (toLocal ? Matrix.mapPoint(toLocal, { x, y }) : { x, y })
 }
 
-/** A line from the start to the pointer: its length, no height, and the angle as rotation. */
+/**
+ * A line layer has no height: the drag sets its length and rotation. Shift keeps to fixed angles.
+ */
 function lineChanges(d: DragDraw, dx: number, dy: number, shiftKey: boolean): Partial<SceneNode> {
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI
   const rotation = shiftKey ? Math.round(angle / LINE_ANGLE_STEP) * LINE_ANGLE_STEP : angle
@@ -146,7 +148,7 @@ function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
     if (!open) return
     close()
     preview.cancel()
-    // Never replay an old document's creation undo against a replacement graph.
+    // Opening another document mid-drag swaps the graph; its history has no such batch to undo.
     if (editor.graph === graph) editor.undo.rollbackBatch()
   }
 
@@ -157,7 +159,7 @@ function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
     if (size) preview.update(nodeId, size)
     preview.commit()
     if (node) placeInFlow(editor, node, pressedAt)
-    // A frame made by a click, not drawn over anything, takes nothing in.
+    // Only a frame dragged out by hand adopts what it covers. One placed with a click does not.
     if (node?.type === 'SECTION' || (node?.type === 'FRAME' && !clicked))
       editor.adoptCoveredLayers(nodeId)
     editor.undo.commitBatch()
@@ -184,7 +186,7 @@ function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
     if (isText) editor.startTextEditing(nodeId)
   }
 
-  // Creation itself is already an edit: avoid rebuilding the backing on the first held frame.
+  // The new layer gets its first size as a preview, which is cheap enough to repeat on every move.
   try {
     preview.update(nodeId, { ...start })
   } catch (error) {
@@ -220,7 +222,7 @@ function startDraw(
   editor.undo.beginBatch(label)
   const parentId = findDrawParent(pressedAt.x, pressedAt.y, type, editor)
   const toLocal = parentSpace(editor, parentId)
-  // Figma rounds both corners of a drawn layer to whole pixels.
+  // Pixel snapping applies to the start as well, so a drawn layer never has fractional bounds.
   const snap = editor.state.snappingPreferences.pixelGrid ? Math.round : (value: number) => value
   const local = toLocal(pressedAt.x, pressedAt.y)
   const pressed = { x: snap(local.x), y: snap(local.y) }

@@ -1,4 +1,12 @@
-import { animationKeyframesCSS, imageDataURL, LAYER_ID_ATTR } from '@kalka/dom-css/export'
+import {
+  animationKeyframesCSS,
+  encodedImageDataURL,
+  imageDataURL,
+  LAYER_ID_ATTR,
+  mediaURL,
+  offlineCSS,
+  takeOffline
+} from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
   WRITTEN_PAGE_CSS,
@@ -29,14 +37,21 @@ const STILL_CSS =
 const BARE_BODY_CSS =
   'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
 
+/** A page without scripts shows the controls of any clip, asked for or not. */
+const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:none!important}'
+
 /** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
 const UNTRANSFORMED_CSS =
-  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
+  ':not(svg *){transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
 
 const PAGE_STYLE_ATTR = 'data-kalka-page'
 
-const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
+/** An image the code names; inside the data URL of an SVG file its colon is encoded. */
+const IMAGE_REFERENCE = /kalka-image(:|%3A)([0-9A-Za-z_-]+)/g
 const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
+
+/** SVG elements whose content is only drawn where another refers to it. */
+const UNDRAWN = 'defs, symbol, clipPath, mask, pattern, marker'
 
 function layersByElement(graph: SceneGraph, artboard: SceneNode): Map<string, string> {
   const layers = new Map<string, string>()
@@ -66,16 +81,17 @@ export function rewriteSheets(page: ParentNode, change: (css: string) => string)
 /** Puts the document's images where the code names them; one it cannot load is a placeholder. */
 function resolveImages(page: ParentNode, graph: SceneGraph): void {
   const resolve = (text: string) =>
-    text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
+    text.replace(IMAGE_REFERENCE, (reference, colon: string, hash: string) => {
       const bytes = graph.images.get(hash)
-      return bytes ? imageDataURL(bytes) : reference
+      if (!bytes) return reference
+      return colon === ':' ? mediaURL(bytes) : encodedImageDataURL(bytes)
     })
   for (const element of page.querySelectorAll('*'))
     for (const name of IMAGE_ATTRIBUTES) {
       const value = element.getAttribute(name)
-      if (value?.includes('kalka-image:')) element.setAttribute(name, resolve(value))
+      if (value?.includes('kalka-image')) element.setAttribute(name, resolve(value))
     }
-  rewriteSheets(page, (css) => (css.includes('kalka-image:') ? resolve(css) : css))
+  rewriteSheets(page, (css) => (css.includes('kalka-image') ? resolve(css) : css))
 }
 
 /**
@@ -92,6 +108,36 @@ function fillImages(page: Document, graph: SceneGraph): void {
     if (bytes) image.setAttribute('src', imageDataURL(bytes))
     else image.removeAttribute('src')
   }
+}
+
+/** Gives each element the id of its layer, and returns the one of `artboard`, if it has its own. */
+function tieLayers(page: Document, graph: SceneGraph, artboard: SceneNode): Element | null {
+  const layers = layersByElement(graph, artboard)
+  let root: Element | null = null
+  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
+    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
+    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
+    // What a `<use>` draws is only shown by it: its own element has no place on the page.
+    if (!layer || element.closest(UNDRAWN)) continue
+    element.setAttribute(LAYER_ID_ATTR, layer)
+    if (layer === artboard.id) root = element
+  }
+  return root
+}
+
+/** The `<svg>` whose layer is `root`, read from `markup` as `writtenPage` reads a page. */
+export function writtenDrawing(
+  owner: Document,
+  graph: SceneGraph,
+  root: SceneNode,
+  markup: string
+): Element | null {
+  const Parser = owner.defaultView?.DOMParser
+  if (!Parser) return null
+  const page = new Parser().parseFromString(markup, 'text/html')
+  inertPage(page)
+  resolveImages(page, graph)
+  return tieLayers(page, graph, root)
 }
 
 export interface WrittenPage {
@@ -112,10 +158,10 @@ const AT_REST: PageShowing = { in: 'frame', plays: false }
 const isAtRest = (showing: PageShowing) => showing.in === 'frame' && !showing.plays
 
 function baseCSS(html: string, showing: PageShowing): string {
-  if (isAtRest(showing)) return FRAME_CSS + STILL_CSS + WRITTEN_PAGE_CSS
+  if (isAtRest(showing)) return FRAME_CSS + CLIP_CSS + STILL_CSS + WRITTEN_PAGE_CSS
   // The code names the animations of the Prototype tab, and whoever plays it brings them.
   const base = WRITTEN_PAGE_CSS + animationKeyframesCSS(html)
-  return showing.in === 'frame' ? FRAME_CSS + base : base
+  return showing.in === 'frame' ? FRAME_CSS + CLIP_CSS + base : base
 }
 
 /** The page an artboard was written as, each element carrying the id of its layer. */
@@ -134,21 +180,19 @@ export function writtenPage(
   const roots = openShadowRoots(page, isAtRest(showing) ? STILL_CSS : '')
   for (const root of [page, ...roots]) resolveImages(root, graph)
 
-  const layers = layersByElement(graph, artboard)
-  let root: Element | null = null
-  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
-    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
-    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
-    if (!layer) continue
-    element.setAttribute(LAYER_ID_ATTR, layer)
-    if (layer === artboard.id) root = element
-  }
+  let root = tieLayers(page, graph, artboard)
   if (artboard.writtenElement === null) {
     root = page.body
     root.setAttribute(LAYER_ID_ATTR, artboard.id)
   }
   if (!root) return null
   fillImages(page, graph)
+  for (const part of [page, ...roots]) {
+    takeOffline(part)
+    rewriteSheets(part, offlineCSS)
+  }
+  // A clip at rest shows its first frame, once it has it.
+  for (const clip of page.querySelectorAll('video')) clip.preload = 'auto'
 
   const style = page.createElement('style')
   style.setAttribute(PAGE_STYLE_ATTR, '')

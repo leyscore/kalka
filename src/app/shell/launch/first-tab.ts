@@ -38,7 +38,7 @@ function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-/** What the tab is called until the server document brings its own name. */
+/** Makes a title from the link while the document loads. */
 function nameFromSlug(slug: string): string {
   return upperFirst(slug.replaceAll('-', ' ').trim()) || collaborationMessages.get().sharedFile
 }

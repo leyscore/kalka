@@ -37,6 +37,7 @@ import {
 } from '#core/tools/html/class-css'
 import { codePlace, writeCode } from '#core/tools/html/code'
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
+import { addDrawing } from '#core/tools/html/drawing'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
 import {
@@ -48,6 +49,7 @@ import {
   styleSheets,
   variablesInScope
 } from '#core/tools/html/page-css'
+import { withRemoteFiles } from '#core/tools/html/remote'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 import { keptCode } from '#core/tools/html/written'
@@ -261,9 +263,10 @@ export const writeHTML = defineTool({
         import('#core/tools/html/images')
       ])
     // Images `get_html` named by reference come back as the document's own.
-    const written = unescapedHTML(args.html)
+    const sent = unescapedHTML(args.html)
+    const written = { ...sent, ...(await withRemoteFiles(figma.graph, { html: sent.html })) }
     const placeholders = instancePlaceholders(figma.graph, written.html)
-    const html = resolveHTMLImageReferences(figma.graph, placeholders.html)
+    const html = resolveHTMLImageReferences(figma.graph, placeholders.html, { shown: true })
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
     const page = parsePageRules(styleSheets(html))
@@ -292,13 +295,14 @@ export const writeHTML = defineTool({
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {
       const shown = code ? writtenMarkup(code, width) : undefined
-      return shown === undefined ? html : resolveHTMLImageReferences(graph, shown)
+      return shown === undefined ? html : resolveHTMLImageReferences(graph, shown, { shown: true })
     }
     const bare = code ? BARE_BOX_CSS : BARE_PAGE_CSS
     const importHTML = async (source: string) => {
       const imported = await htmlToSceneGraph(`${sheet}${source}<style>${bare}</style>`, {
         pageName: 'HTML',
-        compute: { windowWidth: width, container }
+        compute: { windowWidth: width, container, offline: code !== null },
+        addDrawing: code ? addDrawing : undefined
       })
       return {
         imported,

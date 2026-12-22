@@ -21,6 +21,12 @@
     "#cli-tests/*": "./tests/*"
   },
   "exports": {
+    "./command": {
+      "types": "./dist/command.d.mts",
+      "bun": "./src/command.ts",
+      "import": "./dist/command.mjs",
+      "default": "./dist/command.mjs"
+    },
     "./layout": {
       "types": "./dist/render/layout.d.mts",
       "bun": "./src/render/layout.ts",

@@ -4,6 +4,7 @@ import { tokenStylesheet } from '@kalka/dom-css/export'
 import {
   createDefaultNode,
   DEFAULT_INTER_VERSION,
+  doubleBlurRadii,
   generateId,
   moveStylesToInternalPage,
   projectFontFiles,
@@ -12,6 +13,8 @@ import {
   type EnabledLibraryBinding,
   type SceneNode
 } from '@kalka/scene-graph'
+
+import { withPagesClosed } from '#core/io/pages-closed'
 
 import { imageFilePath, imageHashFromPath, imageSourceResolver } from './assets'
 import { readClassRules, reconcileClasses, stylesFile } from './classes'
@@ -28,7 +31,7 @@ import {
 import { readPageLayers } from './layers-read'
 import { artboardPositions, pageWriteContext, writePageHTML, writePageSteps } from './layers-write'
 import { parseProject, type Project, type SavedPage } from './project'
-import { decodeResidual, layerResidual, parseResidualAttribute } from './residual'
+import { decodeResidual, layerResidual, parseResidualAttribute, type Residual } from './residual'
 import { readTokensFile, tokensDocument } from './tokens-file'
 import { decodeValue, encodeValue } from './values'
 import { readVariables, savedCollections } from './variables'
@@ -116,7 +119,8 @@ function propsOf(residual: Record<string, unknown> | null) {
 function settings(graph: SceneGraph): NonNullable<Project['settings']> {
   const saved: NonNullable<Project['settings']> = {
     colorSpace: graph.documentColorSpace,
-    activeModes: Object.fromEntries(graph.activeMode)
+    activeModes: Object.fromEntries(graph.activeMode),
+    blurRadius: 'figma'
   }
   if (graph.enabledLibraries.size > 0) saved.libraries = encodeValue(graph.enabledLibraries)
   if (graph.interVersion !== DEFAULT_INTER_VERSION) saved.interVersion = graph.interVersion
@@ -156,9 +160,10 @@ async function pageHTML(
 }
 
 export async function writeKalkaFolder(
-  graph: SceneGraph,
+  source: SceneGraph,
   options: KalkaWriteOptions = {}
 ): Promise<KalkaFile[]> {
+  const graph = withPagesClosed(source)
   const files: KalkaFile[] = []
   const text = (path: string, content: string) =>
     files.push({ path, content: encoder.encode(content) })
@@ -276,6 +281,11 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
   readVariables(graph, readTokensFile(textOf(TOKENS_FILE) ?? '{}'), project.variables ?? [])
   applySettings(graph, project.settings)
 
+  // The CSS of a page still draws the blurs it holds as it did; those in props need twice the radius.
+  const withFigmaBlurs = (residual: Residual): Residual => {
+    if (project.settings?.blurRadius === undefined) doubleBlurRadii(residual)
+    return residual
+  }
   const resolveImage = imageSourceResolver(graph.images)
   const classRules = readClassRules(textOf(STYLES_FILE))
   for (const saved of [...project.pages, ...unlistedPages(files, project)]) {
@@ -288,9 +298,9 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
       resolveImage,
       classRules,
       residual: (node, element) => {
-        if (element.props !== undefined) return decodeResidual(element.props, node)
+        if (element.props !== undefined) return withFigmaBlurs(decodeResidual(element.props, node))
         return ATTR.props in element.attrs
-          ? parseResidualAttribute(element.attrs[ATTR.props], node)
+          ? withFigmaBlurs(parseResidualAttribute(element.attrs[ATTR.props], node))
           : null
       }
     })

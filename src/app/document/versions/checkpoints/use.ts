@@ -65,7 +65,7 @@ export function keepsCheckpoints(store: EditorStore): boolean {
   return (!roomId || !isServerRoom(roomId)) && !previewEntry(store) && !store.state.viewOnly
 }
 
-/** Keeps the document as it is now. */
+/** Adds the current state to the version history, under `label` if one is given. */
 export async function captureCheckpoint(
   store: EditorStore,
   kind: CheckpointKind,

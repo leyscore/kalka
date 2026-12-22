@@ -88,8 +88,8 @@ export function useChatSubmission(options: SubmissionOptions) {
   }
 
   /**
-   * Resolves to false when the message never reached the chat. The composer then takes the
-   * submission back, attachments included, so their previews stay alive until it decides.
+   * True once the chat holds the message. On false the composer still owns the text and images, and
+   * must not release their previews.
    */
   async function submit(submission: ChatSubmission): Promise<boolean> {
     const withImages = submission.images.length > 0
@@ -127,15 +127,15 @@ export function useChatSubmission(options: SubmissionOptions) {
   }
 
   /**
-   * The chat to ask again with. A key or model changed since the chat was made, such as after a
-   * failure that sent the user to Settings, makes `ensureChat` rebuild it with the same messages.
+   * Settings may have changed since the failure being retried, so the chat goes through
+   * `ensureChat`, which carries its messages over to a new one when needed.
    */
   async function chatToAskAgain(): Promise<ChatInstance | null> {
     const ready = readyChat()
     if (!ready) return null
     try {
       const rebuilt = await options.ensureChat()
-      // Another tab or a new message took the chat over while it was being made.
+      // `ensureChat` can take a while, and the person may have moved on in the meantime.
       if (chat.value !== ready) return null
       if (rebuilt && rebuilt !== ready) chat.value = markRaw(rebuilt)
       return rebuilt
@@ -145,7 +145,10 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
-  /** Asks again for the last reply, undoing its edits when it can, or for an unanswered request. */
+  /**
+   * Runs the last request again. The edits of the reply it replaces are undone first, if nothing
+   * was built on them.
+   */
   async function regenerate(): Promise<void> {
     const to = await chatToAskAgain()
     const last = to?.messages.at(-1)
@@ -159,7 +162,7 @@ export function useChatSubmission(options: SubmissionOptions) {
     }
   }
 
-  /** Replaces the last user message and asks again, undoing the old reply's edits when it can. */
+  /** Edits the last request and runs it, treating the old reply as `regenerate` does. */
   async function resend(messageId: string, text: string): Promise<void> {
     const to = await chatToAskAgain()
     const reworded = text.trim()

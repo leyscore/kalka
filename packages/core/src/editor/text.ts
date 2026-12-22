@@ -12,10 +12,12 @@ import {
 } from '@kalka/scene-graph'
 
 import { wordsPlace } from '#core/editor/history/written/typed'
+import { drawingAround } from '#core/editor/page-elements/drawings'
 import { emptyFieldText } from '#core/editor/page-elements/fields'
 import { weightToStyle } from '#core/text/fonts'
 import { hasGlyphOutlines } from '#core/text/opentype'
 
+import { textAutoResizeChanges } from './text/auto-resize'
 import { pathTextEditChanges } from './text/path-edit'
 import { recordTextEdit } from './text/record'
 import {
@@ -101,10 +103,17 @@ export function createTextActions(ctx: EditorContext, { deleteNodes }: TextActio
       readingWritten(ctx.graph, () => updateTextEditNode(layer.id, { text: placeholder }))
     const now = typedText(layer)
     if (isSameText(typed, now)) return false
-    const fields = ['text', 'styleRuns', 'listLines'] as const
+    const words = ['text', 'styleRuns', 'listLines'] as const
+    // The browser lays every text out but those of an SVG, whose size is worked out here.
+    const isDrawn = drawingAround(ctx.graph, layer) !== null
+    const fields = isDrawn ? ([...words, 'width', 'height'] as const) : words
+    if (isDrawn) {
+      const size = pick(textAutoResizeChanges(layer, pick(now, words)), ['width', 'height'])
+      updateTextEditNode(layer.id, size)
+    }
     recordTextEdit(ctx, layer, {
       before: { ...pick(typed, fields), ...lettering },
-      after: { ...pick(now, fields), ...(lettering && pathLettering(layer)) },
+      after: { ...pick(typedText(layer), fields), ...(lettering && pathLettering(layer)) },
       written: () => ctx.runLayoutForNode(layer.id)
     })
     return true

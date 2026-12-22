@@ -1,106 +1,114 @@
 ---
 title: Scene Graph
-description: Technical reference for Kalka's flat scene graph, node lookup, tree relationships, mutations, events, and traversal APIs.
+description: How Kalka holds a document in memory, and how to read it, change it and hear of its changes.
 ---
 
 # Scene Graph
 
-## In-Memory Representation
+A document in memory is a `SceneGraph`, from `@kalka/scene-graph`. The editor, the command line, the file formats and the tools of agents all work on it. It knows nothing of the screen: what is selected, where the view is and what the pointer is over belong to the editor.
 
-Nodes live in a flat `Map<string, Node>` keyed by `GUID` string. The tree structure is maintained via `parentIndex` references. This gives O(1) lookup by ID and efficient traversal.
+```ts
+import { SceneGraph } from '@kalka/scene-graph'
 
-```typescript
-interface SceneGraph {
-  nodes: Map<string, Node>
-  root: string
+const graph = new SceneGraph()
+const [page] = graph.getPages()
 
-  getNode(id: string): Node
-  getChildren(id: string): Node[]
-  getParent(id: string): Node | null
-  getPages(): Node[]
+const card = graph.createNode('FRAME', page.id, { name: 'Card', width: 320, height: 200 })
+graph.createNode('TEXT', card.id, { text: 'Hello' })
 
-  createNode(type: NodeType, parent: string, props: Partial<NodeChange>): Node
-  updateNode(id: string, changes: Partial<NodeChange>): void
-  deleteNode(id: string): void
-  moveNode(id: string, newParent: string, position: string): void
-  addPage(name: string): Node
-  deletePage(id: string): void
-  renamePage(id: string, name: string): void
-
-  findByType(type: NodeType): Node[]
-  findByName(pattern: string): Node[]
-  hitTest(point: Vector, canvas: string): Node | null
-  getNodesInRect(rect: Rect, canvas: string): Node[]
-}
+graph.updateNode(card.id, { cornerRadius: 16 })
+graph.getChildren(card.id).map((layer) => layer.text) // ['Hello']
 ```
 
-## Pages
+## Layers
 
-Documents support multiple pages (`CANVAS` nodes as direct children of the `DOCUMENT` root). Each page has its own child tree and independent viewport state (panX, panY, zoom, pageColor). The editor tracks `currentPageId` and renders only the active page's children.
+Everything in the tree is a `SceneNode`: the root, the pages under it, and the layers in each page. All of them sit in one map by id, and point at each other with `parentId` and `childIds`, first child at the back. Every layer has every field, whatever its type; those a type has no use for keep their default.
 
-## Sections
+An id is two numbers, such as `0:12`: one for the session that made it, one that counts. It holds within one document, and copies of a layer get new ones.
 
-`SECTION` nodes are top-level organizational containers (direct children of `CANVAS` only). They cannot nest inside frames or groups. Creating a section auto-adopts overlapping siblings. Sections display a title pill with luminance-adaptive text color.
+| Type                             | What it is                                                                                            |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `CANVAS`                         | A page                                                                                                |
+| `SECTION`                        | A titled area that groups artboards on a page                                                         |
+| `FRAME`                          | A box that holds layers. Directly on a page, it is an artboard, and is drawn as a web page of its own |
+| `GROUP`                          | Layers that move together, as large as what they hold                                                 |
+| `COMPONENT`                      | A main component                                                                                      |
+| `COMPONENT_SET`                  | The variants of one component                                                                         |
+| `INSTANCE`                       | A copy that follows its component                                                                     |
+| `TEXT`                           | A text, with styles of its own on any run of characters                                               |
+| `RECTANGLE`, `ROUNDED_RECTANGLE` | A rectangle. Files may use either, and both have corner radii                                         |
+| `ELLIPSE`                        | An ellipse, a ring or a slice of one                                                                  |
+| `POLYGON`, `STAR`                | A shape by its number of points                                                                       |
+| `LINE`                           | A line, with or without arrowheads                                                                    |
+| `VECTOR`                         | Free paths, as points joined by segments                                                              |
+| `BOOLEAN_OPERATION`              | Shapes united, subtracted, intersected or excluded, and still editable                                |
+| `CONNECTOR`, `SHAPE_WITH_TEXT`   | FigJam's, read from files. No tool draws them                                                         |
 
-## Hover State
+What a text and an artboard look like comes from fields and CSS that stand for each other: see [Layers and CSS](./dom-css-mapping).
 
-The editor state tracks `hoveredNodeId` — the node currently under the cursor. The renderer draws a shape-aware hover outline (following actual geometry for ellipses, rounded rects, vectors) for visual feedback before selection.
+## Reading
 
-## Undo/Redo
+| To get                  | Call                                                                      |
+| ----------------------- | ------------------------------------------------------------------------- |
+| One layer               | `getNode(id)`, or `hasNode(id)` to know whether it is there               |
+| The layers in another   | `getChildren(id)`, or `flattenTree(id)` for all the way down, with depths |
+| The pages               | `getPages()`, or `getPages(true)` with those Figma hides                  |
+| Layers of a type        | `nodesOfType('TEXT', 'INSTANCE')`                                         |
+| Layers that use a field | `nodesSetting('shader')`                                                  |
+| A layer around this one | `closest(id, match)`, and `isDescendant(id, ancestorId)`                  |
+| Where it is on the page | `getAbsolutePosition(id)` and `getAbsoluteBounds(id)`                     |
 
-The system uses Figma's **inverse command** pattern. Each undo entry contains the forward changes and their automatically-computed inverse:
+The layers you get are for reading. Prefer `nodesOfType` and `nodesSetting` to a filter over every layer: a large document keeps layers that nobody touches packed in memory, and these two answer without unpacking them.
 
-| Operation | Forward | Inverse |
-|-----------|---------|---------|
-| Create node | `{guid, phase: CREATED, ...props}` | `{guid, phase: REMOVED}` |
-| Delete node | `{guid, phase: REMOVED}` | `{guid, phase: CREATED, ...allProps}` |
-| Change prop | `{guid, fill: "#F00"}` | `{guid, fill: "#00F"}` |
-| Move node | `{guid, parentIndex: newParent}` | `{guid, parentIndex: oldParent}` |
+## Changing
 
-Before applying any change, affected fields are snapshotted. The snapshot becomes the inverse.
+Never assign to a layer. Ask the graph, which keeps the CSS of the layer in step, forgets what it had worked out from the old values, and tells whoever listens. In the tests, a layer changed any other way throws.
 
-**Batching** — operations like drag-to-move produce hundreds of position changes per second. These are debounced into a single undo entry. `beginBatch`/`commitBatch` wraps multi-step operations.
+| To                                            | Call                                                  |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Add a layer or a page                         | `createNode(type, parentId, fields)`, `addPage(name)` |
+| Change fields                                 | `updateNode(id, fields)`                              |
+| Move it to another parent, drawn where it was | `reparentNode(id, parentId)`                          |
+| Put it at a place among others                | `reorderChild(id, parentId, index)`                   |
+| Copy it with all it holds                     | `cloneTree(id, parentId, fields)`                     |
+| Delete it with all it holds                   | `deleteNode(id)`                                      |
+| Show a change while a gesture lasts           | `updateNodePreview(id, fields)`                       |
 
-## Layout Engine
+Give new lists and objects rather than changing the ones a layer has: `updateNode(id, { fills: [...layer.fills, fill] })`.
 
-The browser lays layers out from their CSS, on the canvas and off it, and the measured boxes are written back to `x`, `y`, `width` and `height`. Figma's auto-layout properties map to CSS flexbox and grid through the CSS model (`@kalka/scene-graph/css-model`):
+The graph has no undo. In the editor, each action records how to go back in an `UndoManager`, from `@kalka/scene-graph/undo`. Changes made in one batch are one step.
 
-| Figma Property | CSS |
-|---|---|
-| `stackMode: HORIZONTAL` | `flex-direction: row` |
-| `stackMode: VERTICAL` | `flex-direction: column` |
-| `stackSpacing` | `gap` |
-| `stackPadding` | `padding` |
-| `stackJustify: MIN/CENTER/MAX/SPACE_BETWEEN` | `justify-content` |
-| `stackCounterAlign` | `align-items` |
-| `stackPrimarySizing: FIXED/HUG/FILL` | `width`/`height` + `flex-grow` |
-| `stackChildPrimaryGrow` | `flex-grow` |
-| `stackChildAlignSelf` | `align-self` |
-| `stackPositioning: ABSOLUTE` | `position: absolute` |
+## Listening
 
-See [Architecture](/development/architecture#layout) for the engines that lay layers out.
+`onNodeEvents` takes a function by event and returns the one that stops listening.
 
-## Hit Testing
+```ts
+const stop = graph.onNodeEvents({
+  updated: (id, changes) => console.log(id, Object.keys(changes)),
+  deleted: (id) => console.log('gone', id)
+})
+```
 
-Given a point in canvas coordinates, the scene graph returns the topmost visible node at that position. The algorithm:
+| Event                     | When                                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| `created`, `deleted`      | A layer comes or goes. Deleting a frame says so for each layer in it               |
+| `loaded`                  | Many layers came in at once from a file. Without this one, `created` hears of each |
+| `updated`                 | Fields changed, with the new and the previous values                               |
+| `previewUpdated`          | The same, while a gesture lasts                                                    |
+| `reparented`, `reordered` | A layer changed parent, or place                                                   |
+| `styleGaveWay`            | CSS that was kept as written was replaced by fields set after it                   |
+| `fontsChanged`            | The document gained or lost a font of its own                                      |
 
-1. Traverse visible nodes in reverse z-order (top to bottom)
-2. Transform the test point into each node's local coordinate system
-3. Check if the point is within the node's bounds (including rotation)
-4. Return the first match
+Events come at once, during the change. Inside `withBufferedEvents(action)` they wait until `action` succeeds, and none comes if it throws.
 
-For marquee selection, `getNodesInRect` returns all nodes whose bounds intersect the given rectangle.
+## What else a document holds
 
-## Extended Fill Types
+- `images`: pictures by the hash of their bytes, which image fills point at.
+- `fonts`: font files the document carries with it.
+- `variables` and `variableCollections`: made with `createCollection`, `createMode` and `createVariable`. A layer follows a variable by `boundVariables`, and picks the mode of a collection by `variableModes`, for itself and what it holds.
+- `enabledLibraries`: the component libraries in use, each at the version chosen.
+- The root layer also holds the document's CSS classes, comments, reviews and what its agents should know.
 
-Fills support six types: `SOLID`, `GRADIENT_LINEAR`, `GRADIENT_RADIAL`, `GRADIENT_ANGULAR`, `GRADIENT_DIAMOND`, and `IMAGE`. Gradient fills carry `gradientStops` (color + position pairs) and a `gradientTransform` (2×3 matrix). Image fills reference blob data via `imageHash` with scale modes (`FILL`, `FIT`, `CROP`, `TILE`).
+## Instances
 
-## Extended Stroke Properties
-
-Strokes support `cap` (`NONE`, `ROUND`, `SQUARE`, `ARROW_LINES`, `ARROW_EQUILATERAL`), `join` (`MITER`, `BEVEL`, `ROUND`), and `dashPattern` (array of dash/gap lengths) in addition to the base `color`, `weight`, `opacity`, `visible`, and `align` properties.
-
-## Coordinate System
-
-Nodes store position and size relative to their parent. To get absolute (canvas) coordinates, walk up the parent chain applying transforms. The renderer uses this to draw nested frames with correct positioning.
-
-Rotation is stored in degrees and applied as part of the 2×3 transform matrix. Snap guides and hit testing account for rotation when computing visual bounds.
+An instance has layers of its own, copies of its component's, and each remembers which one it copies in `componentId`. What someone changed on the instance is recorded as an override, by layer and by field. When the component changes, the fields without an override follow. `@kalka/scene-graph/instances` has the functions for this; the editor calls them after every edit of a component.

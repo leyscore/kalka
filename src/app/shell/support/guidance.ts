@@ -11,7 +11,7 @@ export type { SupportLink } from './advice'
  * exist, so it is plain English by design.
  */
 export interface SupportNotice extends Required<Advice> {
-  /** Technical facts shown behind a disclosure and prefilled into a bug report. */
+  /** For the bug report; the page keeps them folded. */
   readonly details: readonly string[]
 }
 
@@ -108,7 +108,7 @@ function errorDetails(error: unknown): string[] {
   if (!(error instanceof Error)) return [String(error)]
   const summary = `${error.name}: ${error.message}`
   const [first = '', ...rest] = (error.stack ?? '').split('\n')
-  // V8 repeats the summary as the first stack line; WebKit and Gecko do not.
+  // In Chrome the stack starts with the message, which is already in `summary`.
   const frames = first.trim() === summary ? rest : [first, ...rest]
   return [summary, ...frames.filter((frame) => frame.trim()).slice(0, STACK_FRAMES)]
 }
@@ -121,7 +121,7 @@ function bootFailureHint({ host, os }: SupportEnvironment): string {
   return 'Kalka renders with the system WebView engine. If your operating system has pending updates, install them first.'
 }
 
-/** Notice for an app that failed while loading and left the window blank. */
+/** What to show and suggest when the app threw an error before it could draw. */
 export function bootFailureNotice(env: SupportEnvironment, error: unknown): SupportNotice {
   const advice = {
     heading: "Kalka couldn't start",

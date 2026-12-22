@@ -1,4 +1,4 @@
-/** Stable names for the app's independent IndexedDB databases. */
+/** Changing a name abandons the data people already have under the old one. */
 export const APP_DATABASE_NAMES = {
   chats: 'kalka-chats',
   credentials: 'kalka-credentials',
@@ -14,6 +14,6 @@ export const APP_DATABASE_NAMES = {
   displayLists: 'kalka-display-lists',
   /** One picture of each recent document's first view, shown while the file is read. */
   documentPreviews: 'kalka-document-previews',
-  /** Written and deleted once per page, to learn whether the engine stores Blobs. */
+  /** Holds one test Blob for a moment, as some browsers refuse to store them. */
   blobProbe: 'kalka-blob-probe'
 } as const

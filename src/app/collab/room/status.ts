@@ -1,6 +1,6 @@
-/** The states a room tab shows its own screen for, until the room's file arrives. */
+/** Why a room tab has no document to show yet. Each state has its own screen. */
 export type PendingRoomStatus =
-  /** The saved copy is loading, or the service that introduces peers has not answered yet. */
+  /** Loading the saved copy, or waiting for the signaling service. */
   | 'connecting'
   /** The service answered; people already in the room may not have met this peer yet. */
   | 'looking'
@@ -40,7 +40,7 @@ export interface RoomStatusInput {
   hasDocument: boolean
   /** Whether this device's copy of the room was read, whatever it held. */
   savedCopyLoaded: boolean
-  /** How long the tab has been in the room, in milliseconds. */
+  /** Milliseconds since the tab entered the room. */
   openFor: number
   /** How long the service that introduces peers has been heard; null while it is not. */
   connectedFor: number | null
