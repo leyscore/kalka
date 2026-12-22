@@ -22,10 +22,10 @@ function fontDocument() {
   class FontFace {
     constructor(readonly family: string) {}
   }
-  const doc = {
+  const doc: Document = Object.assign(Object.create(null), {
     defaultView: { FontFace },
     fonts: { add: (font: FontFace) => added.push(font.family) }
-  } as unknown as Document
+  })
   return { doc, added }
 }
 
