@@ -1,56 +1,46 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { drawnStage } from '#core-tests/helpers/canvas/editor'
+import { at, box, frame, type Drawing } from '#core-tests/helpers/stage'
 
-describe('editor scoped hit testing', () => {
-  test('uses world coordinates inside entered containers', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, {
-      x: 100,
-      y: 100,
-      width: 200,
-      height: 200
-    })
-    const child = editor.graph.createNode('RECTANGLE', frame.id, {
-      x: 20,
-      y: 20,
-      width: 40,
-      height: 40,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-    })
+import { BLACK } from '@kalka/core/constants'
+import type { SceneNode } from '@kalka/scene-graph'
 
-    editor.state.enteredContainerId = frame.id
-    editor.setCanvasKit(
-      {} as Parameters<typeof editor.setCanvasKit>[0],
-      {} as Parameters<typeof editor.setCanvasKit>[1]
+const filled = (name: string, look: Partial<SceneNode>) =>
+  box(name, { fills: [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }], ...look })
+
+async function pointer(...drawings: Drawing[]) {
+  const drawn = await drawnStage(...drawings)
+  const { editor, selected } = drawn
+  return {
+    ...drawn,
+    under: (x: number, y: number, deep?: boolean) => editor.hitTestAtPoint(x, y, deep)?.name,
+    press: (x: number, y: number) => {
+      editor.selectAtPoint(x, y)
+      return selected()
+    }
+  }
+}
+
+describe('the layer under the pointer', () => {
+  test('is found inside a frame that was entered, wherever that frame is', async () => {
+    const { editor, id, under } = await pointer(
+      frame('Card', at(100, 100, 200, 200), filled('Tag', at(20, 20, 40, 40)))
     )
-
-    expect(editor.hitTestAtPoint(130, 130)?.id).toBe(child.id)
+    editor.state.enteredContainerId = id('Card')
+    expect(under(130, 130)).toBe('Tag')
+    expect(under(30, 30)).not.toBe('Tag')
   })
 
-  // Figma desktop: a locked layer is not selectable on the canvas, only from the layers panel.
-  test('passes clicks through locked layers, but a right-click keeps a locked selection', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const fills = [
-      { type: 'SOLID' as const, color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-    ]
-    const below = editor.graph.createNode('RECTANGLE', pageId, { width: 100, height: 100, fills })
-    const locked = editor.graph.createNode('RECTANGLE', pageId, {
-      width: 100,
-      height: 100,
-      fills,
-      locked: true
-    })
-
-    expect(editor.hitTestAtPoint(50, 50)?.id).toBe(below.id)
-    expect(editor.hitTestAtPoint(50, 50, true)?.id).toBe(below.id)
-    editor.selectAtPoint(50, 50)
-    expect(editor.state.selectedIds).toEqual(new Set([below.id]))
-
-    editor.select([locked.id])
-    editor.selectAtPoint(50, 50)
-    expect(editor.state.selectedIds).toEqual(new Set([locked.id]))
+  // As in Figma desktop, which selects a locked layer from the layers panel only.
+  test('is the one below a locked layer, unless the locked one is already selected', async () => {
+    const { select, under, press } = await pointer(
+      filled('Below', at(0, 0, 100, 100)),
+      filled('Locked', { ...at(0, 0, 100, 100), locked: true })
+    )
+    expect([under(50, 50), under(50, 50, true)]).toEqual(['Below', 'Below'])
+    expect(press(50, 50)).toEqual(['Below'])
+    select('Locked')
+    expect(press(50, 50)).toEqual(['Locked'])
   })
 })
