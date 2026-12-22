@@ -102,6 +102,12 @@
 - Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- One library missing on this device no longer hides the assets and updates of a document's other libraries.
+- Shared libraries can be published and used when this device has no room left to keep a copy of them. Publishing used to say it failed although it had worked.
+- A shared library is checked before it is published, so that one nobody could open, for example a too large one, is refused right away.
+- The library updates list, with all pages shown, leaves out instances inside the document's hidden copies of library components.
+- Switching documents quickly no longer leaves the assets panel with the other document's libraries.
+- Publishing a component for the first time no longer takes along another library's component that has the same key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
 - Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
 - Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.

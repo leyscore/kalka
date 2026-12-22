@@ -1,19 +1,21 @@
 import { shallowRef } from 'vue'
 
-export interface LibraryReviewRequest {
-  libraryId: string
-  assetKey: string
-  instanceIds: string[]
+import type { LibraryAssetInstances } from './updates'
+
+/** Instances of one library asset to compare with its latest version. */
+export interface LibraryReviewRequest extends LibraryAssetInstances {
+  /** The one to show first. */
   initialInstanceId: string
 }
 
+/** What the review window shows; it is open while there is something. */
 export const libraryReviewRequest = shallowRef<LibraryReviewRequest | null>(null)
 
-export function openLibraryReview(request: LibraryReviewRequest): void {
-  libraryReviewRequest.value = request
+export const openLibraryReview = (toReview: LibraryReviewRequest): void => {
+  libraryReviewRequest.value = toReview
 }
 
-export function closeLibraryReview(): void {
+export const closeLibraryReview = (): void => {
   libraryReviewRequest.value = null
 }
 
