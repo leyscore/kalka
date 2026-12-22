@@ -18,34 +18,46 @@ import {
 import { cloneRecord } from '../clone'
 import { linearVariableExpression } from './expression'
 
-/** The fields of a layer records name as Kalka does, but for the case: `minWidth`, `MIN_WIDTH`. */
-const SAME_NAMED = [
+/** Every field of a layer a variable can set. Layers list their factors in this order. */
+const BOUND_FIELDS = [
+  'cornerRadius',
+  'topLeftRadius',
+  'topRightRadius',
+  'bottomLeftRadius',
+  'bottomRightRadius',
+  'strokeWeight',
+  'borderTopWeight',
+  'borderBottomWeight',
+  'borderLeftWeight',
+  'borderRightWeight',
+  'itemSpacing',
+  'paddingLeft',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'counterAxisSpacing',
+  'gridRowGap',
+  'gridColumnGap',
+  'text',
   'visible',
   'opacity',
-  'rotation',
   'width',
   'height',
   'minWidth',
-  'minHeight',
   'maxWidth',
+  'minHeight',
   'maxHeight',
-  'cornerRadius',
-  'strokeWeight',
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight',
-  'gridRowGap',
-  'gridColumnGap',
-  'fontFamily',
+  'x',
+  'y',
+  'rotation',
   'fontSize',
   'letterSpacing',
-  'lineHeight'
+  'lineHeight',
+  'fontFamily'
 ]
 
-/** The name records give each field of a layer a variable can set. */
-export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
-  ...Object.fromEntries(SAME_NAMED.map((field) => [field, constantCase(field)])),
+/** The fields records name otherwise than Kalka, and not only by the case, as in `MIN_WIDTH`. */
+const RENAMED: Partial<Record<string, string>> = {
   x: 'X_POSITION',
   y: 'Y_POSITION',
   text: 'TEXT_DATA',
@@ -61,10 +73,15 @@ export const VARIABLE_BINDING_FIELDS: Record<string, string> = {
   bottomRightRadius: 'RECTANGLE_BOTTOM_RIGHT_CORNER_RADIUS'
 }
 
+/** The name records give each of those fields. */
+export const VARIABLE_BINDING_FIELDS: Record<string, string> = Object.fromEntries(
+  BOUND_FIELDS.map((field) => [field, RENAMED[field] ?? constantCase(field)])
+)
+
 export const VARIABLE_BINDING_FIELDS_INVERSE: Record<string, string> =
   invert(VARIABLE_BINDING_FIELDS)
 
-const NUMERIC_FIELDS = Object.keys(VARIABLE_BINDING_FIELDS).filter(isNumericVariableBindingField)
+const NUMERIC_FIELDS = BOUND_FIELDS.filter(isNumericVariableBindingField)
 
 /** The field of a record's effect that names the variable each part is bound to. */
 export const EFFECT_VARIABLE_KEYS = {
