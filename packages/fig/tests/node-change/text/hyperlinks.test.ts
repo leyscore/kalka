@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { importStyleRuns } from '#fig/node-change/convert'
+import { importStyleRuns } from '#fig/node-change/style/runs'
 import { exportTextData } from '#fig/node-change/text/data-export'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
