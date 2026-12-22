@@ -153,7 +153,7 @@ export function composeOverlay(input: ComposeInput): ComposedOverlay {
     ...frameTitlesLayer(input),
     ...sectionTitlesLayer(input),
     ...componentLabelsLayer(input),
-    // Structure, over the design and under every editing outline.
+    // Grids come before the outlines below, which must stay visible across them.
     ...(input.overlays.showLayoutGrids === false
       ? []
       : layoutGridsLayer(input, input.pageId, input.gridFrames)),

@@ -16,12 +16,11 @@ const {
   modelValue: string
   /** The field's accessible name. */
   label: string
-  /** A section title's pill, or a frame's plain name above it. */
   variant?: 'section' | 'name'
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; commit: []; cancel: [] }>()
 
-/** The canvas sets section titles in 11px semibold with 6px padding, names in 11px regular. */
+/** Must match the text the canvas draws, or it would change size when editing starts. */
 const TYPE = {
   section: 'px-1.5 text-[11px] font-semibold leading-6',
   name: 'px-0.5 text-[11px] font-normal leading-[18px]'

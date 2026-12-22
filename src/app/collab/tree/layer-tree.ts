@@ -74,7 +74,7 @@ export class LayerTree {
     return this.records.get(layerId)?.orderKey
   }
 
-  /** Null for the root, undefined for a layer the tree does not hold. */
+  /** Tells the root (null) apart from an unknown layer (undefined). */
   parentOf(layerId: string): string | null | undefined {
     return this.records.get(layerId)?.parent
   }

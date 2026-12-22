@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
-import { setKeepsWrittenHTML } from '@kalka/scene-graph'
 
 const PAGE = `<!-- The home page -->
 <style>
@@ -41,9 +40,6 @@ async function setup() {
 }
 
 describe('agents on a page kept as it was written', () => {
-  beforeEach(() => setKeepsWrittenHTML(true))
-  afterEach(() => setKeepsWrittenHTML(false))
-
   test('read the code its author wrote, each element with its layer', async () => {
     const { run, artboard, named } = await setup()
     const whole = await run('get_html', { id: artboard })

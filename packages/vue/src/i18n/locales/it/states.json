@@ -25,6 +25,10 @@
   "playing": "Animazioni in corso",
   "playBrief": "Riproduci",
   "stopBrief": "Ferma",
+  "files": "File di altri siti",
+  "filesFrom": "Questa pagina usa file di {sites}. Non sono caricati: il sito saprebbe chi apre il documento. Una volta caricati, restano nel documento.",
+  "filesLoad": "Carica nel documento",
+  "filesLoading": "Caricamento…",
   "refused": "Il codice della pagina non accetta questo valore.",
   "shared": {
     "one": "Modifica anche {count} altro livello",

@@ -24,7 +24,7 @@ function flowOf(id: string | null | undefined, editor: Editor): SceneNode | null
   return node && node.layoutMode !== 'NONE' ? node : null
 }
 
-/** Control into auto layout: absolute first, so layout keeps the positions the move writes. */
+/** Must run before positions are written, or auto layout would overwrite them. */
 function leaveFlowOfTarget(d: DragMove, editor: Editor) {
   if (!d.ignoreAutoLayout || d.keepParents || !flowOf(editor.state.dropTargetId, editor)) return
   for (const id of d.originals.keys()) {
@@ -47,7 +47,7 @@ function writePositions(d: DragMove, editor: Editor) {
     graph.updateNodePreview(id, { x, y, ...(style && { style: { ...style } }) })
   for (const [id, { x, y }] of d.originals) {
     const position = { x: x + d.offset.x, y: y + d.offset.y }
-    // Laying out now would snap the layer back into its slot before it leaves the frame.
+    // `updateNode` on the editor also runs layout, which would put a leaving layer back in line.
     if (leavesItsFlow(d, id, editor)) graph.updateNode(id, position)
     else editor.updateNode(id, position)
   }
@@ -62,7 +62,7 @@ function changeParents(d: DragMove, editor: Editor) {
   }
 }
 
-/** Closes the gaps moved layers leave in auto layout frames. */
+/** Lays out again the frames the layers came from. */
 function closeGaps(d: DragMove, editor: Editor) {
   const parents = new Set([...d.originals.values()].map(({ parentId }) => parentId))
   for (const id of parents) {
@@ -98,7 +98,7 @@ export function dropMovedLayers(d: DragMove, editor: Editor) {
     if (d.copiedFrom) discardCopies(d, editor)
     return
   }
-  // The batch keeps a slot claim in the same undo step; it carries the edit's own name.
+  // Everything below undoes together, under the name of what the person did.
   editor.undo.runBatch(d.copiedFrom ? 'Duplicate' : 'Move', () => {
     leaveFlowOfTarget(d, editor)
     writePositions(d, editor)
@@ -110,9 +110,8 @@ export function dropMovedLayers(d: DragMove, editor: Editor) {
     } else {
       editor.commitMoveWithReparent(d.originals)
     }
-    // After the move is recorded, so undo restores the order before taking the layers back out.
+    // Order matters for undo: the children must be back in order before their parent changes.
     if (!d.keepParents) stackAbsoluteLayers(d, editor)
-    // Groups and booleans the layers left or moved inside fit their children again.
     editor.fitEnclosingGroups(touchedParents(d, editor))
   })
 }

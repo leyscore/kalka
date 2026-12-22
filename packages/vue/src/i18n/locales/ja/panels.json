@@ -886,5 +886,9 @@
   "tableColumnRight": "列を右へ移動",
   "tableColumnDelete": "列を削除",
   "tableColumnWidth": "列の幅",
-  "tableColumnAlignment": "列の配置"
+  "tableColumnAlignment": "列の配置",
+  "pageDialog": "ダイアログ",
+  "pageDetails": "折りたたみコンテンツ",
+  "pageStartsOpen": "ページ読み込み時に開く",
+  "pageShowContent": "内容を表示"
 }

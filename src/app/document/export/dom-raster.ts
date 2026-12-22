@@ -1,6 +1,6 @@
 import type { NodePrinter, NodeRasterizer, NodeRasterRequest } from '@kalka/core/io'
 import { fontManager } from '@kalka/core/text'
-import { rasterDocument } from '@kalka/vue'
+import { rasterDocument, readClipFrames } from '@kalka/vue'
 
 import { isTauri } from '@/app/tauri/env'
 
@@ -22,6 +22,10 @@ async function drawInDesktop(
       command === 'render_html_image' && typeof options.scale === 'number'
         ? options.scale
         : undefined
+    await readClipFrames(
+      graph,
+      nodeIds.map((id) => graph.getNode(id))
+    )
     const page = rasterDocument(
       graph,
       nodeIds,

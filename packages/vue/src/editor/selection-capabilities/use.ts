@@ -26,8 +26,8 @@ export function useSelectionCapabilities() {
   const hasOutline = (node: SceneNode) => canMakeBooleanSourceNode(node, editor.graph)
   const canFlatten = every(hasOutline)
 
-  // A counter that history events move, not the undo manager itself: an editor that follows the
-  // active document must answer for the document that is active now.
+  // `editor` may forward to whichever document is active, so its undo manager can be replaced.
+  // Counting history events keeps the computed values below fresh either way.
   const historyVersion = shallowRef(0)
   useEditorEvent('history:changed', () => {
     historyVersion.value++

@@ -63,7 +63,7 @@ export function languageOf(source: CodeSource): Extension {
   return source === 'design-jsx' ? [jsx(), designJSX()] : jsx()
 }
 
-/** Read-only code still takes a cursor, which picks the layer to mark on the canvas. */
+/** The content stays focusable when it is read-only, because the caret selects layers. */
 export function editable(readOnly: boolean): Extension {
   return [
     EditorState.readOnly.of(readOnly),

@@ -47,7 +47,10 @@ export async function modelConnectionCredentialStatus(
   return key ? appCredentialServices.manager.status(key) : 'missing'
 }
 
-/** Changes whenever a model connection's key is saved or cleared, so status views can refresh. */
+/**
+ * Keys live in the credential store, which is not reactive. Reading this counter makes a view
+ * follow them.
+ */
 export const modelCredentialRevision = ref(0)
 
 /** Saves a connection's key, or clears it when `value` is blank. */

@@ -35,7 +35,7 @@ const classes = slotClasses(chatToolTheme())
 const failure = computed(() => toolErrorText(part))
 const layers = computed(() => (toolCallState(part) === 'pending' ? [] : toolNodeIds(part)))
 const change = computed(() => readToolChange(part.toolCallId))
-// Error results such as `diff_apply`'s mismatch report stay inspectable next to the alert.
+// A failed call can also have an answer: `diff_apply` explains which lines did not match.
 const output = computed(() => displayedToolOutput(part))
 
 /** What there is to look at. The first listed in `PREFERRED` shows until the person picks one. */

@@ -2,12 +2,12 @@ import { ACP_AGENTS, type ACPAgentID } from '@kalka/core/constants'
 
 import { MCP_INSTALL_TARGET } from '@/app/automation/mcp/failure'
 
-/** Installs Kalka's MCP server at the version that matches the app. */
+/** The target names the app's own version, not the latest one. */
 export const MCP_INSTALL_COMMAND = `npm i -g ${MCP_INSTALL_TARGET}`
 
 const MCP_COMMAND = 'kalka-mcp-http'
 
-/** The public guide for connecting a coding agent, one section per agent. */
+/** Has one section for each agent. */
 const GUIDE_URL =
   'https://github.com/leyscore/kalka/blob/main/packages/docs/programmable/coding-agents.md'
 
@@ -22,8 +22,8 @@ export function codingAgentGuideURL(agentID: ACPAgentID): string {
 }
 
 /**
- * Markdown to paste into a coding agent the person already uses, asking it to install what
- * Kalka needs to start it. Written for the agent, so it stays in English.
+ * Kalka shows this prompt for people to copy into Claude Code, Codex and others; the agent then
+ * does the installing. Its reader is a model, so it is never translated.
  */
 export function codingAgentSetupPrompt(
   agentID: ACPAgentID,

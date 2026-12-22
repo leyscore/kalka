@@ -7,7 +7,7 @@ const formatIn = memoize(
   (language: string) => new Intl.NumberFormat(language, { maximumFractionDigits: 2 })
 )
 
-/** Numbers follow the app's language, not the browser's, like the rest of the interface. */
+/** Formats for the language chosen in Kalka, which can differ from the browser's. */
 export function formatNumber(value: number): string {
   return formatIn(locale.get()).format(value)
 }

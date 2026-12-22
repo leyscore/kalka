@@ -12,7 +12,7 @@ import { useEditor } from '#vue/editor/context'
 interface IslandProps {
   /** The top-level layer shown, one that holds controls. */
   rootId: string
-  /** Changing it starts every control again as designed. */
+  /** A new number resets the controls to their designed state. */
   revision: number
 }
 

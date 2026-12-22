@@ -30,7 +30,7 @@ const COLORS: Record<DesignIssueSeverity, Color> = {
   warning: { r: 1, g: 0.702, b: 0.078, a: 1 },
   info: { r: 0.55, g: 0.55, b: 0.55, a: 1 }
 }
-/** Amber needs dark text; red and gray read best with white. */
+/** White is hard to read on the warning color, so its count is drawn in black. */
 const ON_WARNING = css({ r: 0, g: 0, b: 0, a: 0.85 })
 
 export function issueSeverityColor(severity: DesignIssueSeverity): Color {
@@ -98,8 +98,8 @@ function capsule({ x, y, width, height }: Rect, grow: number, fill: string): Ove
 }
 
 /**
- * The chevron an edge pin points with: a triangle from the pill's border toward the issues,
- * outlined in white like the pill so it reads on any canvas.
+ * A small triangle on the pill's edge, aimed at issues outside the view. Its white outline matches
+ * the pill's.
  */
 function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): OverlayShape[] {
   if (!direction) return []
@@ -152,7 +152,9 @@ function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlaySha
   ]
 }
 
-/** Draws placed markers so the first placed, most severe marker ends up on top. */
+/**
+ * Markers arrive most severe first and SVG paints the last on top, so they are drawn in reverse.
+ */
 export function issueLayer(
   _context: OverlayContext,
   markers: readonly PlacedIssueMarker[],

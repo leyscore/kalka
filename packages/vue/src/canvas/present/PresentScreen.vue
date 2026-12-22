@@ -30,7 +30,7 @@ import { playsFromCode, useWrittenScreen } from './written'
  */
 const { rootId, revision, variants, variables, persona, width } = defineProps<{
   rootId: string
-  /** Changing it starts every control again as designed. */
+  /** A new number resets the controls to their designed state. */
   revision: number
   /** Change to: variant values by the layer path of each changed instance. */
   variants?: Readonly<Record<string, Record<string, string>>>

@@ -36,7 +36,7 @@ const {
 } = defineProps<{
   status: ChatStatus
   disabled?: boolean
-  /** Whether images are being dragged over the chat, which shows where they will go. */
+  /** Shows the drop hint over the field. */
   dragging?: boolean
   /** What the empty field says, in place of asking for a change. */
   placeholder?: string
@@ -83,7 +83,7 @@ function pointFromMenu(close: () => void) {
   references.togglePoint()
 }
 
-/** Why images dropped now would not be attached, or null when they would. */
+/** The reason shown while images are dragged over a chat that cannot take them now. */
 const dropRefusal = computed(() => {
   if (busy.value) return t.value.dropImagesAfterReply
   return full.value ? t.value.dropImagesLimit({ count: MAX_IMAGE_ATTACHMENTS }) : null

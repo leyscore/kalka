@@ -49,5 +49,9 @@ export const panelPageElementMessages = {
   tableColumnRight: 'Move column right',
   tableColumnDelete: 'Delete column',
   tableColumnWidth: 'Column width',
-  tableColumnAlignment: 'Column alignment'
+  tableColumnAlignment: 'Column alignment',
+  pageDialog: 'Dialog',
+  pageDetails: 'Collapsible content',
+  pageStartsOpen: 'Open when the page loads',
+  pageShowContent: 'Show content'
 } as const

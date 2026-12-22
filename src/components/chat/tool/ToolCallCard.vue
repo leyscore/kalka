@@ -34,7 +34,7 @@ const outcome = computed(
     ]
 )
 const view = ref('')
-// Streaming source is worth watching; other pending calls have nothing to show yet.
+// A pending call can be unfolded only when it has source code to show arriving.
 const opens = computed(() => state.value !== 'pending' || toolSource(part) !== null)
 </script>
 
@@ -45,7 +45,7 @@ const opens = computed(() => state.value !== 'pending' || toolSource(part) !== n
     :data-tool-state="state"
     :data-undone="undone"
   >
-    <!-- Start loading CodeMirror on hover, so it is ready by the time the call opens. -->
+    <!-- Hover and focus announce a click, which gives the code viewer time to download. -->
     <CollapsibleTrigger
       :class="classes.trigger"
       :disabled="!opens"
