@@ -14,6 +14,7 @@
 ### Fixed
 
 - `@media` rules and viewport units in HTML an agent writes read the width of the screen being written, instead of the editor window. A page of one element keeps the background its `body` paints, and an SVG symbol takes the color of the icon that uses it instead of turning black.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and opening a Kalka folder while it is being saved waits for the save.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
 - A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML.
