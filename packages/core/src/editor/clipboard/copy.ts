@@ -39,6 +39,7 @@ function documentOf(source: SceneGraph, snapshot: ClipboardSnapshot): SceneGraph
     graph.setNodeRaw(layer)
   }
   ;[...nodes, ...componentDependencies, ...styleDefinitions].forEach(add)
+  graph.indexInstances()
   const { collections, variables } = variableDependencies
   for (const collection of collections) graph.variableCollections.set(collection.id, collection)
   for (const variable of variables) graph.variables.set(variable.id, variable)
