@@ -1,5 +1,3 @@
-import { markRaw } from 'vue'
-
 import { smartGapPositions, smartReorder, smartSlotAt } from '@kalka/core/editor'
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -68,11 +66,10 @@ export function tryStartSmartSelection(
   if (!grid) return null
   editor.setSmartSelectionHandle({ ...hit, dragging: true })
   const ids = grid.rows.flat().map((item) => item.id)
-  // The drag lives in a ref; kept raw, the layout it starts from stays plain data.
   const base = {
-    grid: markRaw(grid),
+    grid,
     start: { x: cx, y: cy },
-    original: markRaw(positionsOf(editor, ids))
+    original: positionsOf(editor, ids)
   }
   if (hit.kind === 'gap') {
     const startGap = hit.axis === 'x' ? grid.columnGap : grid.rowGap

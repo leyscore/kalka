@@ -2,29 +2,23 @@ import type { SnappingPreferences } from '@kalka/core/editor'
 
 import { isTauri } from '@/app/tauri/env'
 
-export const DESIGN_ISSUES_MENU_ID = 'view-design-issues'
-
-const SNAPPING_MENU_IDS = {
-  geometry: 'snap-geometry',
-  objects: 'snap-objects',
-  pixelGrid: 'snap-pixel-grid'
-} satisfies Record<keyof SnappingPreferences, string>
-
-export async function syncNativeSnappingMenu(preferences: SnappingPreferences): Promise<void> {
+/** Checks items of the desktop app's own menu, or clears them. In a browser there is none. */
+async function checkMenuItems(items: Record<string, boolean>): Promise<void> {
   if (!isTauri()) return
   const { invoke } = await import('@tauri-apps/api/core')
   await Promise.all(
-    Object.entries(SNAPPING_MENU_IDS).map(([preference, id]) =>
-      invoke('set_native_menu_checked', {
-        id,
-        checked: preferences[preference as keyof SnappingPreferences]
-      })
-    )
+    Object.entries(items).map(([id, checked]) => invoke('set_native_menu_checked', { id, checked }))
   )
 }
 
-export async function syncNativeDesignIssuesMenu(showOnCanvas: boolean): Promise<void> {
-  if (!isTauri()) return
-  const { invoke } = await import('@tauri-apps/api/core')
-  await invoke('set_native_menu_checked', { id: DESIGN_ISSUES_MENU_ID, checked: showOnCanvas })
+export function syncNativeSnappingMenu(snapping: SnappingPreferences): Promise<void> {
+  return checkMenuItems({
+    'snap-geometry': snapping.geometry,
+    'snap-objects': snapping.objects,
+    'snap-pixel-grid': snapping.pixelGrid
+  })
+}
+
+export function syncNativeDesignIssuesMenu(shown: boolean): Promise<void> {
+  return checkMenuItems({ 'view-design-issues': shown })
 }

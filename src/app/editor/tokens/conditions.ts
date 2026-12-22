@@ -1,7 +1,7 @@
 /**
- * Plain-language presets for a mode's condition, so a designer picks "System is in dark mode"
- * and the stylesheet still gets the exact CSS a developer expects. Presets only write the
- * condition string a mode already stores; anything they do not recognize stays custom CSS.
+ * What turns a mode on, in words a designer picks from. Most choices test one feature of the
+ * browser (`PRESETS`); the others leave the mode to an attribute of the page, or to CSS written
+ * by hand. Only the CSS is stored, so a condition written elsewhere reads back as its preset.
  */
 import { isEqual } from 'es-toolkit/predicate'
 
@@ -11,112 +11,90 @@ import {
   type FeatureCondition
 } from '@kalka/dom-css/export'
 
-export const CONDITION_KINDS = [
-  'manual',
-  'dark',
-  'light',
-  'contrast',
-  'reduced-motion',
-  'screen-narrower',
-  'screen-wider',
-  'container-narrower',
-  'container-wider',
-  'custom'
-] as const
-export type ConditionKind = (typeof CONDITION_KINDS)[number]
-
-/** Presets that take a width in pixels. */
-export const WIDTH_CONDITION_KINDS = [
-  'screen-narrower',
-  'screen-wider',
-  'container-narrower',
-  'container-wider'
-] as const satisfies readonly ConditionKind[]
-type WidthConditionKind = (typeof WIDTH_CONDITION_KINDS)[number]
-
-export type ModeCondition =
-  | { kind: Exclude<ConditionKind, WidthConditionKind | 'custom'> }
-  | { kind: WidthConditionKind; width: number }
-  | { kind: 'custom'; css: string }
-
-/** The width a new width preset starts at. */
-export const DEFAULT_CONDITION_WIDTH = 640
-
-type FixedConditionKind = 'dark' | 'light' | 'contrast' | 'reduced-motion'
-
-function keyword(feature: string, name: string): FeatureCondition {
-  return { rule: 'media', feature, value: { type: 'keyword', name } }
-}
-
-const FIXED: Record<FixedConditionKind, FeatureCondition> = {
-  dark: keyword('prefers-color-scheme', 'dark'),
-  light: keyword('prefers-color-scheme', 'light'),
-  contrast: keyword('prefers-contrast', 'more'),
-  'reduced-motion': keyword('prefers-reduced-motion', 'reduce')
-}
-
-const WIDTH: Record<WidthConditionKind, Pick<FeatureCondition, 'rule' | 'feature'>> = {
+/** The feature each preset tests, in menu order. One without a keyword takes a width in pixels. */
+const PRESETS = {
+  dark: { rule: 'media', feature: 'prefers-color-scheme', keyword: 'dark' },
+  light: { rule: 'media', feature: 'prefers-color-scheme', keyword: 'light' },
+  contrast: { rule: 'media', feature: 'prefers-contrast', keyword: 'more' },
+  'reduced-motion': { rule: 'media', feature: 'prefers-reduced-motion', keyword: 'reduce' },
   'screen-narrower': { rule: 'media', feature: 'max-width' },
   'screen-wider': { rule: 'media', feature: 'min-width' },
   'container-narrower': { rule: 'container', feature: 'max-width' },
   'container-wider': { rule: 'container', feature: 'min-width' }
+} as const satisfies Record<
+  string,
+  Pick<FeatureCondition, 'rule' | 'feature'> & { keyword?: string }
+>
+
+type Presets = typeof PRESETS
+type PresetKind = keyof Presets
+type KeywordKind = {
+  [Kind in PresetKind]: Presets[Kind] extends { keyword: string } ? Kind : never
+}[PresetKind]
+type WidthKind = Exclude<PresetKind, KeywordKind>
+
+export type ConditionKind = 'manual' | PresetKind | 'custom'
+
+export type ModeCondition =
+  | { kind: 'manual' }
+  | { kind: KeywordKind }
+  | { kind: WidthKind; width: number }
+  | { kind: 'custom'; css: string }
+
+const PRESET_KINDS = Object.keys(PRESETS) as PresetKind[]
+
+export const CONDITION_KINDS: readonly ConditionKind[] = ['manual', ...PRESET_KINDS, 'custom']
+
+/** Where a width starts when the mode had none. */
+const STARTING_WIDTH = 640
+
+function takesWidth(kind: ConditionKind): kind is WidthKind {
+  return kind in PRESETS && !('keyword' in PRESETS[kind as PresetKind])
 }
 
-function isWidthKind(kind: ConditionKind): kind is WidthConditionKind {
-  return WIDTH_CONDITION_KINDS.some((candidate) => candidate === kind)
-}
-
-/** The preset a parsed condition is, if any: spacing, case and comments do not matter. */
-function presetOf(query: FeatureCondition): ModeCondition | undefined {
-  const fixed = Object.entries(FIXED).find(([, preset]) => isEqual(preset, query))
-  if (fixed) return { kind: fixed[0] as FixedConditionKind }
-  if (query.value.type !== 'dimension' || query.value.unit !== 'px') return undefined
-  const kind = WIDTH_CONDITION_KINDS.find(
-    (candidate) =>
-      WIDTH[candidate].rule === query.rule && WIDTH[candidate].feature === query.feature
-  )
-  return kind && { kind, width: query.value.value }
-}
-
-/** Reads a stored condition back into the preset that writes it, or custom CSS. */
-export function parseModeCondition(condition: string | undefined): ModeCondition {
-  const css = condition?.trim() ?? ''
-  if (!css) return { kind: 'manual' }
-  const query = parseFeatureCondition(css)
-  return (query && presetOf(query)) ?? { kind: 'custom', css }
-}
-
-/** The condition to store; `undefined` keeps the mode switched manually by its attribute. */
-export function modeConditionCSS(condition: ModeCondition): string | undefined {
-  switch (condition.kind) {
-    case 'manual':
-      return undefined
-    case 'custom':
-      return condition.css.trim() || undefined
-    case 'dark':
-    case 'light':
-    case 'contrast':
-    case 'reduced-motion':
-      return featureConditionCSS(FIXED[condition.kind])
-    default:
-      return featureConditionCSS({
-        ...WIDTH[condition.kind],
-        value: { type: 'dimension', value: condition.width, unit: 'px' }
-      })
+function presetTest(preset: { kind: KeywordKind } | { kind: WidthKind; width: number }) {
+  const { rule, feature } = PRESETS[preset.kind]
+  const test: FeatureCondition = {
+    rule,
+    feature,
+    value:
+      'width' in preset
+        ? { type: 'dimension', value: preset.width, unit: 'px' }
+        : { type: 'keyword', name: PRESETS[preset.kind].keyword }
   }
+  return test
 }
 
-/** Switching presets keeps what still applies: a width carries over between width presets. */
-export function changeConditionKind(current: ModeCondition, kind: ConditionKind): ModeCondition {
-  if (kind === 'custom') return { kind, css: modeConditionCSS(current) ?? '' }
-  if (isWidthKind(kind))
-    return { kind, width: 'width' in current ? current.width : DEFAULT_CONDITION_WIDTH }
-  return { kind }
+/** Reads the CSS a mode stores; what no preset would write stays custom. */
+export function parseModeCondition(stored: string | undefined): ModeCondition {
+  const css = stored?.trim()
+  if (!css) return { kind: 'manual' }
+  const tested = parseFeatureCondition(css)
+  if (tested) {
+    const width = tested.value.type === 'dimension' ? tested.value.value : 0
+    for (const kind of PRESET_KINDS) {
+      const preset = takesWidth(kind) ? { kind, width } : { kind }
+      if (isEqual(presetTest(preset), tested)) return preset
+    }
+  }
+  return { kind: 'custom', css }
 }
 
-/** Whether the browser turns the mode on by itself, rather than an attribute in the page. */
+/** The CSS to store. None leaves the mode to the attribute its collection is switched by. */
+export function modeConditionCSS(condition: ModeCondition): string | undefined {
+  if (condition.kind === 'manual') return undefined
+  if (condition.kind === 'custom') return condition.css.trim() || undefined
+  return featureConditionCSS(presetTest(condition))
+}
+
+/** Another kind of condition that keeps what still means something: the width, or the CSS. */
+export function changeConditionKind(from: ModeCondition, kind: ConditionKind): ModeCondition {
+  if (kind === 'custom') return { kind, css: modeConditionCSS(from) ?? '' }
+  if (!takesWidth(kind)) return { kind }
+  return { kind, width: 'width' in from ? from.width : STARTING_WIDTH }
+}
+
+/** Whether the browser alone decides, as it does for any at-rule but never for a selector. */
 export function isAutomaticCondition(condition: ModeCondition): boolean {
-  if (condition.kind === 'manual') return false
-  if (condition.kind === 'custom') return condition.css.trimStart().startsWith('@')
-  return true
+  return modeConditionCSS(condition)?.startsWith('@') ?? false
 }

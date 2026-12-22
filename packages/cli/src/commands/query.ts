@@ -1,56 +1,25 @@
-import { defineCommand } from 'citty'
-
 import type { QueryNodeResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { printNodeResults, printError } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
 
-export default defineCommand({
-  meta: {
-    description: 'Query nodes using XPath selectors'
+import { layersFound, searchOptions, searchRequest } from './found'
+
+const options = {
+  selector: {
+    type: 'positional',
+    description: 'XPath selector (e.g., //FRAME[@width < 300], //TEXT[contains(@name, "Label")])',
+    required: true
   },
-  args: {
-    file: {
-      type: 'positional',
-      description: 'Document file path (omit to connect to running app)',
-      required: false
-    },
-    selector: {
-      type: 'positional',
-      description: 'XPath selector (e.g., //FRAME[@width < 300], //TEXT[contains(@name, "Label")])',
-      required: true
-    },
-    page: { type: 'string', description: 'Page name (default: all pages)' },
-    limit: { type: 'string', description: 'Max results (default: 1000)', default: '1000' },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const results = await loadRPCData<QueryNodeResult[] | { error: string }>(
-      args.file,
-      'query',
-      {
-        selector: args.selector,
-        page: args.page,
-        limit: args.limit ? Number(args.limit) : undefined
-      },
-      args
+  ...searchOptions('1000')
+} as const
+
+export default documentCommand({
+  description: 'Query nodes using XPath selectors',
+  options,
+  rpc: 'query',
+  request: (args) => ({ selector: args.selector, ...searchRequest(args) }),
+  report: (layers: QueryNodeResult[]) =>
+    layersFound(
+      layers.map((layer) => ({ ...layer, name: `${layer.name}  ${layer.width}×${layer.height}` }))
     )
-
-    if ('error' in results) {
-      printError(results.error)
-      process.exit(1)
-    }
-
-    if (args.json) {
-      console.log(JSON.stringify(results, null, 2))
-      return
-    }
-
-    printNodeResults(results, (n) => {
-      const q = n as { width?: number; height?: number; name: string }
-      return `${q.name}  ${q.width}×${q.height}`
-    })
-  }
 })

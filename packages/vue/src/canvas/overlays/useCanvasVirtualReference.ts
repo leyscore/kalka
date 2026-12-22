@@ -1,32 +1,24 @@
-import { computed, type ComputedRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-type CanvasVirtualReference = {
-  getBoundingClientRect: () => DOMRect
-}
+import { screenPoint } from '#vue/canvas/svg-overlay/draw'
 
+/** What a popover opens against: a point of the canvas, wherever the view shows it now. */
 export function useCanvasVirtualReference(
-  canvasRef: Ref<HTMLElement | null>,
-  editor: Editor,
-  anchor: ComputedRef<Vector | null>
+  canvasRef: Readonly<Ref<HTMLElement | null>>,
+  { state }: Pick<Editor, 'state'>,
+  anchor: Readonly<Ref<Vector | null>>
 ) {
-  return computed<CanvasVirtualReference | null>(() => {
-    const point = anchor.value
+  return computed(() => {
     const canvas = canvasRef.value
-    if (!point || !canvas) return null
-
-    const zoom = editor.state.zoom
-    const panX = editor.state.panX
-    const panY = editor.state.panY
-
+    if (!anchor.value || !canvas) return null
+    const { x, y } = screenPoint(state, anchor.value)
     return {
-      getBoundingClientRect() {
-        const rect = canvas.getBoundingClientRect()
-        const x = rect.left + point.x * zoom + panX
-        const y = rect.top + point.y * zoom + panY
-        return new DOMRect(x, y, 0, 0)
+      getBoundingClientRect: () => {
+        const { left, top } = canvas.getBoundingClientRect()
+        return new DOMRect(left + x, top + y)
       }
     }
   })

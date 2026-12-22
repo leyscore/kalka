@@ -1,22 +1,22 @@
 import { getGuideScreenSegment } from '@kalka/core/canvas'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { guideOwnersOnPage } from '@kalka/scene-graph/guides'
-import type { Color } from '@kalka/scene-graph/primitives'
 
+import { box, lineAt, nodesOf, type Axis } from '#vue/canvas/svg-overlay/draw'
 import { measurementSegmentShapes } from '#vue/canvas/svg-overlay/layers/measurement'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
 
-const GUIDE_COLOR = { r: 0.85, g: 0.29, b: 0.2, a: 0.78 }
-const HOVERED_GUIDE_COLOR = { r: 0.96, g: 0.4, b: 0.26, a: 1 }
-const SELECTED_GUIDE_COLOR = { r: 0.1, g: 0.45, b: 0.95, a: 1 }
-const GUIDE_DASH = [3, 4] as const
-
-type GuideVisualState = 'idle' | 'hovered' | 'selected'
+const COLORS = {
+  idle: css({ r: 0.85, g: 0.29, b: 0.2, a: 0.78 }),
+  hovered: css({ r: 0.96, g: 0.4, b: 0.26, a: 1 }),
+  selected: css({ r: 0.1, g: 0.45, b: 0.95, a: 1 })
+}
+const DRAG_DASH = [3, 4] as const
 
 /** What guides need beyond the overlay context: the page they belong to and the view's size. */
 export interface GuideViewportSize {
-  /** The page shown; the graph's root when absent, as in the Skia renderer. */
+  /** The page shown; the graph's root when absent. */
   pageId?: string | null
   /** Screen pixels. */
   width: number
@@ -24,87 +24,34 @@ export interface GuideViewportSize {
   height: number
 }
 
-function guideColor(state: GuideVisualState): Color {
-  if (state === 'selected') return SELECTED_GUIDE_COLOR
-  if (state === 'hovered') return HOVERED_GUIDE_COLOR
-  return GUIDE_COLOR
-}
-
-function guideState(selected: boolean, hovered: boolean): GuideVisualState {
-  if (selected) return 'selected'
-  if (hovered) return 'hovered'
-  return 'idle'
-}
-
-function guideShapes(
-  context: OverlayContext,
-  size: GuideViewportSize,
-  graph: SceneGraph,
+/** A guide where it shows on screen: across the view on a page, across its frame on a frame. */
+function guideShape(
+  { graph, view }: OverlayContext,
+  { width, height }: GuideViewportSize,
   owner: SceneNode,
-  axis: 'x' | 'y',
-  position: number,
-  preview: boolean,
-  state: GuideVisualState
-): OverlayShape[] {
-  const stroke = css(guideColor(state))
-  const segment = getGuideScreenSegment(
-    graph,
-    owner,
-    { axis, position },
-    { ...context.view, width: size.width, height: size.height }
-  )
-  // Page guides are a one-pixel-wide stroked box, as Skia draws them.
-  if (owner.type === 'CANVAS') {
-    return [
-      axis === 'x'
-        ? {
-            type: 'rect',
-            x: segment.x1,
-            y: segment.y1,
-            width: 1,
-            height: segment.y2 - segment.y1,
-            stroke,
-            strokeWidth: 1
-          }
-        : {
-            type: 'rect',
-            x: segment.x1,
-            y: segment.y1,
-            width: segment.x2 - segment.x1,
-            height: 1,
-            stroke,
-            strokeWidth: 1
-          }
-    ]
-  }
-  const shapes: OverlayShape[] = [{ type: 'line', ...segment, stroke, strokeWidth: 1 }]
-  // A frame guide being dragged also extends across the whole view, dashed.
-  if (preview) {
-    shapes.push(
-      axis === 'x'
-        ? {
-            type: 'line',
-            x1: segment.x1,
-            y1: 0,
-            x2: segment.x1,
-            y2: size.height,
-            stroke,
-            strokeWidth: 1,
-            dash: GUIDE_DASH
-          }
-        : {
-            type: 'line',
-            x1: 0,
-            y1: segment.y1,
-            x2: size.width,
-            y2: segment.y1,
-            stroke,
-            strokeWidth: 1,
-            dash: GUIDE_DASH
-          }
-    )
-  }
-  return shapes
+  guide: { axis: Axis; position: number },
+  stroke: string
+): OverlayShape {
+  const { x1, y1, x2, y2 } = getGuideScreenSegment(graph, owner, guide, { ...view, width, height })
+  const paint = { stroke, strokeWidth: 1 }
+  if (owner.type !== 'CANVAS') return { type: 'line', x1, y1, x2, y2, ...paint }
+  // A page's guide is the outline of a box one pixel thick, which reads heavier than a frame's.
+  const isUpright = guide.axis === 'x'
+  const size = { width: isUpright ? 1 : x2 - x1, height: isUpright ? y2 - y1 : 1 }
+  return box({ x: x1, y: y1, ...size }, paint)
+}
+
+/** The guide being dragged, which a frame's extends across the whole view with dashes. */
+function draggedGuide(context: OverlayContext, size: GuideViewportSize): OverlayShape[] {
+  const guide = context.overlays.guides?.preview
+  if (!guide) return []
+  return nodesOf(context.graph, [guide.ownerId]).flatMap((owner) => {
+    const shape = guideShape(context, size, owner, guide, COLORS.selected)
+    if (shape.type !== 'line') return [shape]
+    const [at, length] = guide.axis === 'x' ? [shape.x1, size.height] : [shape.y1, size.width]
+    const paint = { stroke: COLORS.selected, strokeWidth: 1, dash: DRAG_DASH }
+    return [shape, lineAt(guide.axis, at, [0, length], paint)]
+  })
 }
 
 /**
@@ -112,50 +59,25 @@ function guideShapes(
  * drawn at its preview position instead of where it was.
  */
 export function guidesLayer(context: OverlayContext, size: GuideViewportSize): OverlayShape[] {
-  const { graph } = context
+  const { graph, overlays } = context
   const page = graph.getNode(size.pageId ?? graph.rootId)
   if (!page) return []
-  const guides = context.overlays.guides
-  const preview = guides?.preview
-  const hovered = guides?.hovered
-  const selected = guides?.selected
-
-  const shapes: OverlayShape[] = []
-  for (const owner of guideOwnersOnPage(graph, page.id)) {
-    for (const guide of owner.guides) {
-      if (preview?.source?.ownerId === owner.id && preview.source.guideId === guide.id) continue
-      const state = guideState(
-        selected?.ownerId === owner.id && selected.guideId === guide.id,
-        hovered?.ownerId === owner.id && hovered.guideId === guide.id
-      )
-      shapes.push(
-        ...guideShapes(context, size, graph, owner, guide.axis, guide.position, false, state)
-      )
-    }
-  }
-
-  if (preview) {
-    const owner = graph.getNode(preview.ownerId)
-    if (owner)
-      shapes.push(
-        ...guideShapes(
-          context,
-          size,
-          graph,
-          owner,
-          preview.axis,
-          preview.position,
-          true,
-          'selected'
-        )
-      )
-  }
-  return shapes
+  const { preview, selected, hovered } = overlays.guides ?? {}
+  const shapes = guideOwnersOnPage(graph, page.id).flatMap((owner) =>
+    owner.guides.flatMap((guide) => {
+      const isGuide = (reference: typeof selected) =>
+        reference?.ownerId === owner.id && reference.guideId === guide.id
+      if (isGuide(preview?.source)) return []
+      let color = isGuide(hovered) ? COLORS.hovered : COLORS.idle
+      if (isGuide(selected)) color = COLORS.selected
+      return [guideShape(context, size, owner, guide, color)]
+    })
+  )
+  return [...shapes, ...draggedGuide(context, size)]
 }
 
 /** The distance from a guide being dragged to the layer it measures against. */
-export function guideRedlineLayer(context: OverlayContext): OverlayShape[] {
-  const redline = context.overlays.guides?.redline
-  if (!redline) return []
-  return measurementSegmentShapes(context.view, context.measureText, redline.segment)
+export function guideRedlineLayer({ overlays, view, measureText }: OverlayContext): OverlayShape[] {
+  const redline = overlays.guides?.redline
+  return redline ? measurementSegmentShapes(view, measureText, redline.segment) : []
 }

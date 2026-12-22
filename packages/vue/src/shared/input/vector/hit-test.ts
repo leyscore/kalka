@@ -1,100 +1,77 @@
 import type { Editor } from '@kalka/core/editor'
 import { vectorHandleParts } from '@kalka/core/vector'
-import type { VectorSegment, VectorVertex } from '@kalka/scene-graph'
+import type { VectorSegment } from '@kalka/scene-graph'
 
-export type NodeEditState = {
-  nodeId: string
-  vertices: VectorVertex[]
-  segments: VectorSegment[]
-  selectedVertexIndices: Set<number>
-  selectedHandles: Set<number>
-  hoveredHandleInfo: {
-    segmentIndex: number
-    tangentField: 'tangentStart' | 'tangentEnd'
-  } | null
+import {
+  getNodeEditState,
+  type NodeEditState,
+  type TangentHandle
+} from '#vue/shared/input/vector/state'
+
+/** Screen pixels around a point of the path, and around a Bézier handle, that pick it up. */
+const VERTEX_REACH = 8
+const HANDLE_REACH = 6
+
+/** Whether a point ends an open path: one segment reaches it. */
+export function isEndpoint(vertexIndex: number, segments: readonly VectorSegment[]): boolean {
+  const reaching = segments.filter(({ start, end }) => start === vertexIndex || end === vertexIndex)
+  return reaching.length === 1
 }
 
-export function getNodeEditState(editor: Editor): NodeEditState | null {
-  return (editor.state.nodeEditState as NodeEditState | null) ?? null
-}
-
-export const NODE_HIT_THRESHOLD = 8
-const HANDLE_HIT_THRESHOLD_NE = 6
-
-export function isEndpoint(vertexIndex: number, segments: VectorSegment[]): boolean {
-  let count = 0
-  for (const seg of segments) {
-    if (seg.start === vertexIndex || seg.end === vertexIndex) count++
-  }
-  return count === 1
+/** How far, in the document's coordinates, a point of the path picks up the pointer. */
+export function vertexReach(editor: Editor): number {
+  return VERTEX_REACH / editor.state.zoom
 }
 
 export function hitTestEditVertex(editor: Editor, cx: number, cy: number): number | null {
-  const es = getNodeEditState(editor)
-  if (!es) return null
-  const iz = 1 / editor.state.zoom
-  for (let i = 0; i < es.vertices.length; i++) {
-    const v = es.vertices[i]
-    if (Math.hypot(cx - v.x, cy - v.y) < NODE_HIT_THRESHOLD * iz) return i
-  }
-  return null
+  const reach = vertexReach(editor)
+  const index = getNodeEditState(editor)?.vertices.findIndex(
+    ({ x, y }) => Math.hypot(cx - x, cy - y) < reach
+  )
+  return index === undefined || index < 0 ? null : index
 }
 
-function getHandleVisibleVertices(editor: Editor): Set<number> {
-  const es = getNodeEditState(editor)
-  if (!es) return new Set()
-  const seed = new Set(es.selectedVertexIndices)
-  for (const handleId of es.selectedHandles) {
-    const handle = vectorHandleParts(handleId)
-    if (!handle || handle.segmentIndex >= es.segments.length) continue
-    const seg = es.segments[handle.segmentIndex]
-    seed.add(handle.tangentField === 'tangentStart' ? seg.start : seg.end)
+/**
+ * The points whose Bézier handles show: the selected ones, those of selected handles, and the
+ * points at the other end of their segments.
+ */
+function verticesWithHandles({
+  segments,
+  selectedVertexIndices,
+  selectedHandles
+}: NodeEditState): Set<number> {
+  const active = new Set(selectedVertexIndices)
+  for (const id of selectedHandles) {
+    const handle = vectorHandleParts(id)
+    const segment = handle && segments.at(handle.segmentIndex)
+    if (segment) active.add(handle.tangentField === 'tangentStart' ? segment.start : segment.end)
   }
-  const visible = new Set(seed)
-  for (const seg of es.segments) {
-    if (seed.has(seg.start)) visible.add(seg.end)
-    if (seed.has(seg.end)) visible.add(seg.start)
+  const shown = new Set(active)
+  for (const { start, end } of segments) {
+    if (active.has(start)) shown.add(end)
+    if (active.has(end)) shown.add(start)
   }
-  return visible
+  return shown
 }
 
 export function hitTestEditHandle(
   editor: Editor,
   cx: number,
   cy: number
-): {
-  segmentIndex: number
-  tangentField: 'tangentStart' | 'tangentEnd'
-  vertexIndex: number
-} | null {
-  const es = getNodeEditState(editor)
-  if (!es) return null
-  const iz = 1 / editor.state.zoom
-  const visible = getHandleVisibleVertices(editor)
-
-  for (let si = 0; si < es.segments.length; si++) {
-    const seg = es.segments[si]
-
-    if (visible.has(seg.start)) {
-      const ts = seg.tangentStart
-      if (ts.x !== 0 || ts.y !== 0) {
-        const hx = es.vertices[seg.start].x + ts.x
-        const hy = es.vertices[seg.start].y + ts.y
-        if (Math.hypot(cx - hx, cy - hy) < HANDLE_HIT_THRESHOLD_NE * iz) {
-          return { segmentIndex: si, tangentField: 'tangentStart', vertexIndex: seg.start }
-        }
-      }
-    }
-
-    if (visible.has(seg.end)) {
-      const te = seg.tangentEnd
-      if (te.x !== 0 || te.y !== 0) {
-        const hx = es.vertices[seg.end].x + te.x
-        const hy = es.vertices[seg.end].y + te.y
-        if (Math.hypot(cx - hx, cy - hy) < HANDLE_HIT_THRESHOLD_NE * iz) {
-          return { segmentIndex: si, tangentField: 'tangentEnd', vertexIndex: seg.end }
-        }
-      }
+): (TangentHandle & { vertexIndex: number }) | null {
+  const state = getNodeEditState(editor)
+  if (!state) return null
+  const reach = HANDLE_REACH / editor.state.zoom
+  const shown = verticesWithHandles(state)
+  for (const [segmentIndex, segment] of state.segments.entries()) {
+    for (const tangentField of ['tangentStart', 'tangentEnd'] as const) {
+      const vertexIndex = tangentField === 'tangentStart' ? segment.start : segment.end
+      const { x, y } = segment[tangentField]
+      // A tangent of no length is a sharp corner, which draws no handle.
+      if ((x === 0 && y === 0) || !shown.has(vertexIndex)) continue
+      const vertex = state.vertices[vertexIndex]
+      if (Math.hypot(cx - vertex.x - x, cy - vertex.y - y) < reach)
+        return { segmentIndex, tangentField, vertexIndex }
     }
   }
   return null

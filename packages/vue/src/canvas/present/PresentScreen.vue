@@ -97,7 +97,6 @@ function Layers() {
         {
           graph,
           rootId,
-          controls: controls.value,
           roles: roles.value,
           state: state.value,
           media: (nodeId) => videos.videoOf(graph, nodeId)

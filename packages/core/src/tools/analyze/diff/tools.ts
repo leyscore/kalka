@@ -1,42 +1,27 @@
+import { countBy } from 'es-toolkit/array'
 import * as v from 'valibot'
 
-import { parseJSXAttributes, sceneNodeAttributes, sceneNodeToJSX } from '@kalka/design-jsx'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { parseJSXAttributes, sceneNodeAttributes } from '@kalka/design-jsx'
 
 import { toolNumber, nodeIdInput, nodeComparisonInput } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
 
-import { applyOperations, planOperations, type ApplyStatus } from './apply'
-import { formatOperations, parseOperations } from './format'
-import { deltaOperations, type DiffOperation } from './operations'
-import { DEFAULT_DIFF_DEPTH, diffProjections, projectTree, type ProjectOptions } from './projection'
+import { applyEdits } from './apply'
+import { checkEdits, messageOf } from './check'
+import { treeEdits, type TreeEdit } from './edits'
+import { parsePatch, printPatch } from './patch'
+import { patchResult } from './result'
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
+const DEFAULT_DEPTH = 10
 
-/** Operations that turn the `from` tree into the `to` tree, matching children by name path. */
-function treeOperations(
-  graph: SceneGraph,
-  from: string,
-  to: string,
-  options: ProjectOptions
-): DiffOperation[] {
-  const before = projectTree(graph, from, options)
-  const after = projectTree(graph, to, options)
-  if (!before || !after) return []
-  // Compare the trees, not their roots' names: a copy is usually renamed.
-  const { name: _name, ...attributes } = after.attributes
-  const name = before.attributes.name as string | undefined
-  const target = {
-    ...after,
-    name: before.name,
-    attributes: name ? { ...attributes, name } : attributes
-  }
-  return deltaOperations(diffProjections(before, target), before, target, (id) =>
-    sceneNodeToJSX(id, graph)
-  )
-}
+const notFound = (id: string) => ({ error: `Node "${id}" not found` })
+
+const depthInput = v.pipe(
+  v.number(),
+  v.integer(),
+  v.minValue(0),
+  v.description(`Max tree depth (default: ${DEFAULT_DEPTH})`)
+)
 
 export const diffCreate = defineTool({
   name: 'diff_create',
@@ -45,27 +30,16 @@ export const diffCreate = defineTool({
   execution: { kind: 'sync', mutation: 'none' },
   input: v.strictObject({
     ...nodeComparisonInput.entries,
-    depth: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(0),
-          v.description(`Max tree depth (default: ${DEFAULT_DIFF_DEPTH})`)
-        )
-      )
-    )
+    depth: v.optional(toolNumber(depthInput))
   }),
-  execute: (figma, args) => {
-    if (!figma.graph.getNode(args.from)) return { error: `Node "${args.from}" not found` }
-    if (!figma.graph.getNode(args.to)) return { error: `Node "${args.to}" not found` }
-    const operations = treeOperations(figma.graph, args.from, args.to, {
-      match: 'path',
-      depth: args.depth ?? DEFAULT_DIFF_DEPTH
-    })
-    return operations.length === 0
-      ? { diff: null, message: 'No differences found' }
-      : { diff: formatOperations(operations) }
+  execute: ({ graph }, { from, to, depth = DEFAULT_DEPTH }) => {
+    const missing = [from, to].find((id) => !graph.hasNode(id))
+    if (missing !== undefined) return notFound(missing)
+    const roots = [
+      { graph, id: from },
+      { graph, id: to }
+    ] as const
+    return patchResult(treeEdits(...roots, { match: 'path', depth, ignoreRootName: true }))
   }
 })
 
@@ -83,31 +57,29 @@ export const diffShow = defineTool({
       )
     )
   }),
-  execute: (figma, args) => {
-    const node = figma.graph.getNode(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
-    const current = sceneNodeAttributes(node.id, figma.graph)
-    if (!current) return { error: `${node.type} nodes have no JSX attributes` }
-    let proposed
+  execute: ({ graph }, { id, attributes }) => {
+    const layer = graph.getNode(id)
+    if (!layer) return notFound(id)
+    const printed = sceneNodeAttributes(id, graph)
+    if (!printed) return { error: `${layer.type} nodes have no JSX attributes` }
+    const current = new Map(printed.map(({ name, source }) => [name, source]))
+    const removed: string[] = []
+    const added: string[] = []
     try {
-      proposed = parseJSXAttributes(args.attributes)
+      for (const { name, source } of parseJSXAttributes(attributes)) {
+        const old = current.get(name)
+        if (old === source) continue
+        if (old !== undefined) removed.push(old)
+        added.push(source)
+      }
     } catch (error) {
-      return { error: errorMessage(error) }
+      return { error: messageOf(error) }
     }
-    const sources = new Map(current.map(({ name, source }) => [name, source]))
-    const changed = proposed.filter(({ name, source }) => sources.get(name) !== source)
-    if (changed.length === 0) return { diff: null, message: 'No changes' }
-    const operation: DiffOperation = {
-      kind: 'update',
-      path: `/${node.name}`,
-      id: node.id,
-      removed: changed.flatMap(({ name }) => sources.get(name) ?? []),
-      added: changed.map(({ source }) => source)
-    }
-    // Check the change the way diff_apply would, so invalid values surface here.
-    const [plan] = planOperations(figma.graph, [operation], false)
-    if (plan.result.error) return { error: plan.result.error }
-    return { diff: formatOperations([operation]) }
+    if (added.length === 0) return { diff: null, message: 'No changes' }
+    const edits: TreeEdit[] = [{ kind: 'update', path: `/${layer.name}`, id, removed, added }]
+    // Checked the way diff_apply would, so an invalid value is reported here.
+    const [{ result }] = checkEdits(graph, edits, false)
+    return result.error ? { error: result.error } : { diff: printPatch(edits) }
   }
 })
 
@@ -130,29 +102,20 @@ export const diffApply = defineTool({
       false
     )
   }),
-  execute: async (figma, args) => {
-    let operations: DiffOperation[]
+  execute: async (figma, { patch, dryRun, force }) => {
+    let edits: TreeEdit[]
     try {
-      operations = parseOperations(args.patch)
+      edits = parsePatch(patch)
     } catch (error) {
-      return { error: errorMessage(error) }
+      return { error: messageOf(error) }
     }
-    if (operations.length === 0) return { error: 'No hunks found' }
-    const results = await applyOperations(figma, operations, {
-      dryRun: args.dryRun,
-      force: args.force
-    })
-    const count = (...statuses: ApplyStatus[]) =>
-      results.filter((result) => statuses.includes(result.status)).length
-    const failed = count('failed')
-    if (failed > 0 && !args.dryRun) {
-      return { error: 'Patch does not apply', results: results.filter((r) => r.error) }
-    }
-    return {
-      dryRun: args.dryRun,
-      applied: count('applied', 'removed', 'moved', 'added'),
-      failed,
-      results
-    }
+    if (edits.length === 0) return { error: 'No hunks found' }
+    const results = await applyEdits(figma, edits, { dryRun, force })
+    const { failed = 0, unchanged = 0 } = countBy(results, ({ status }) => status) as Partial<
+      Record<string, number>
+    >
+    if (failed > 0 && !dryRun)
+      return { error: 'Patch does not apply', results: results.filter(({ error }) => error) }
+    return { dryRun, applied: results.length - failed - unchanged, failed, results }
   }
 })

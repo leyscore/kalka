@@ -5,22 +5,15 @@ export interface SettingsValidationMessages {
   invalidURL: string
 }
 
-export function requiredSetting(message: string) {
-  return v.pipe(v.string(), v.trim(), v.nonEmpty(message))
+/** A web address, without a name or password in it: those belong with the saved keys. */
+export function validSettingsURL(address: string): boolean {
+  if (!URL.canParse(address)) return false
+  const { protocol, username, password } = new URL(address)
+  return ['http:', 'https:'].includes(protocol) && username + password === ''
 }
 
-export function validSettingsURL(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password
-  } catch {
-    return false
-  }
-}
+export const requiredSetting = (complaint: string) =>
+  v.pipe(v.string(), v.trim(), v.nonEmpty(complaint))
 
-export function requiredSettingsURL(messages: SettingsValidationMessages) {
-  return v.pipe(
-    requiredSetting(messages.requiredField),
-    v.check(validSettingsURL, messages.invalidURL)
-  )
-}
+export const requiredSettingsURL = ({ requiredField, invalidURL }: SettingsValidationMessages) =>
+  v.pipe(requiredSetting(requiredField), v.check(validSettingsURL, invalidURL))
