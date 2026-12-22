@@ -1,3 +1,5 @@
+import { isNil, mapValues, omitBy } from 'es-toolkit'
+
 import {
   createComponentPropertyId,
   DEFAULT_SLOT_SETTINGS,
@@ -18,85 +20,70 @@ import type { LayerHandle } from './layer'
 import type { MethodTable, PropertyTable } from './property'
 import type { FigmaNodeProxy } from './proxy'
 
-/** Figma's slot limits, where an unset count reads as null. */
-export interface FigmaSlotSettings {
-  stretchChildOnInsert?: boolean
-  displayEmptyByDefault?: boolean
-  minChildren?: number | null
-  maxChildren?: number | null
-  allowPreferredValuesOnly?: boolean
+/** Figma's slot settings; a limit it reads as null is unset. */
+export type FigmaSlotSettings = {
+  [Name in keyof SlotSettings]?: Name extends SlotLimit ? number | null : SlotSettings[Name]
 }
 
-/** A count after a Figma change: null clears it, undefined keeps the current one. */
-function count(change: number | null | undefined, current: number | undefined) {
-  return change === null ? undefined : (change ?? current)
-}
+type SlotLimit = 'maxChildren' | 'minChildren'
 
-/** Apply Figma slot settings to a definition's own. */
+/** Settings after a Figma change: null lifts a limit, and what is left out stays as it was. */
 export function mergeSlotSettings(
   current: SlotSettings | undefined,
   changes: FigmaSlotSettings
 ): SlotSettings {
-  const base = { ...DEFAULT_SLOT_SETTINGS, ...current }
-  const next: SlotSettings = {
-    stretchChildOnInsert: changes.stretchChildOnInsert ?? base.stretchChildOnInsert,
-    displayEmptyByDefault: changes.displayEmptyByDefault ?? base.displayEmptyByDefault,
-    allowPreferredValuesOnly: changes.allowPreferredValuesOnly ?? base.allowPreferredValuesOnly
-  }
-  const minChildren = count(changes.minChildren, base.minChildren)
-  const maxChildren = count(changes.maxChildren, base.maxChildren)
-  if (minChildren !== undefined) next.minChildren = minChildren
-  if (maxChildren !== undefined) next.maxChildren = maxChildren
-  return next
+  const base: SlotSettings = { ...DEFAULT_SLOT_SETTINGS, ...current }
+  const flags = mapValues(
+    { stretchChildOnInsert: 0, displayEmptyByDefault: 0, allowPreferredValuesOnly: 0 },
+    (_unset, name) => changes[name] ?? base[name]
+  )
+  const limits = mapValues({ minChildren: 0, maxChildren: 0 }, (_unset, name) =>
+    changes[name] === undefined ? base[name] : (changes[name] ?? undefined)
+  )
+  return { ...flags, ...omitBy(limits, isNil) }
 }
 
-export function figmaSlotSettings(settings: SlotSettings): FigmaSlotSettings {
-  return {
-    ...settings,
-    minChildren: settings.minChildren ?? null,
-    maxChildren: settings.maxChildren ?? null
-  }
-}
+export const figmaSlotSettings = (settings: SlotSettings): FigmaSlotSettings => ({
+  ...settings,
+  minChildren: settings.minChildren ?? null,
+  maxChildren: settings.maxChildren ?? null
+})
 
 export function assertSlotSettings(
   type: ComponentPropertyType,
   settings: FigmaSlotSettings | undefined
 ): void {
-  if (settings && type !== 'SLOT')
-    throw new Error("slotSettings is only supported for 'SLOT' properties")
+  if (!settings || type === 'SLOT') return
+  throw new Error("slotSettings is only supported for 'SLOT' properties")
 }
 
 /**
- * Ready a move of `childId` into `parentId` the way Figma's appendChild does: the locked part
- * of an instance refuses it, and a slot on either side becomes the instance's own content.
+ * Makes sure the children of a layer may change. Those a component gives its instances may not,
+ * which `refusal` says; those of a slot become the instance's own first, as in Figma.
  */
+function claimChildren(scene: SceneGraph, parentId: string, refusal: string | null): void {
+  const scope = slotScope(scene, parentId)
+  if (scope.kind === 'locked' && refusal) throw new Error(refusal)
+  if (scope.kind === 'slot') claimSlotContent(scene, scope)
+}
+
+/** Readies moving a layer into another the way Figma's `appendChild` and `insertChild` do. */
 export function prepareSlotMove(
-  g: SceneGraph,
+  scene: SceneGraph,
   parentId: string,
   childId: string,
   method: 'appendChild' | 'insertChild'
 ): void {
-  const target = slotScope(g, parentId)
-  if (target.kind === 'locked')
-    throw new Error(
-      `in ${method}: Cannot move node. New parent is an instance or is inside of an instance`
-    )
-  const sourceParentId = g.getNode(childId)?.parentId
-  const source = sourceParentId ? slotScope(g, sourceParentId) : undefined
-  if (target.kind === 'slot') claimSlotContent(g, target)
-  if (source?.kind === 'slot') claimSlotContent(g, source)
+  const reason = 'New parent is an instance or is inside of an instance'
+  claimChildren(scene, parentId, `in ${method}: Cannot move node. ${reason}`)
+  const left = scene.getNode(childId)?.parentId
+  if (left) claimChildren(scene, left, null)
 }
 
-/**
- * Ready removing a layer the way Figma's remove() does: the locked part of an instance,
- * slot frames included, refuses it, and slot content becomes the instance's own first.
- */
-export function prepareSlotRemoval(g: SceneGraph, nodeId: string): void {
-  const parentId = g.getNode(nodeId)?.parentId
-  if (!parentId) return
-  const scope = slotScope(g, parentId)
-  if (scope.kind === 'locked') throw new Error('in remove: Removing this node is not allowed')
-  if (scope.kind === 'slot') claimSlotContent(g, scope)
+/** Readies removing a layer the way Figma's `remove` does; a slot's own frame stays too. */
+export function prepareSlotRemoval(scene: SceneGraph, layerId: string): void {
+  const parentId = scene.getNode(layerId)?.parentId
+  if (parentId) claimChildren(scene, parentId, 'in remove: Removing this node is not allowed')
 }
 
 /** The slot of an instance a layer is the frame of. */

@@ -10,19 +10,19 @@ import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import { figmaRotation } from '#core/geometry/figma'
 
 /**
- * A node's transform into its container's space, which Figma's plugin API reports as
- * `relativeTransform` and reads `x`, `y`, and `rotation` from. Groups and booleans set no space of
- * their own, so the container is the nearest ancestor that is neither.
+ * A layer's transform into its container, which Figma's plugin API reports as `relativeTransform`
+ * and reads `x`, `y`, and `rotation` from. Groups and booleans set no space of their own, so the
+ * container is the nearest ancestor that is neither.
  */
-export function containerTransform(node: SceneNode, scene: SceneGraph): Mat3 {
-  return Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
-}
+export const containerTransform = (node: SceneNode, scene: SceneGraph): Mat3 =>
+  Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
 
-/** Places a node so its transform into its container's space is `matrix`; scale and skew drop. */
+/** Places a layer where its transform into its container is `matrix`; scale and skew drop. */
 export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix: Mat3): void {
-  const toParent = Matrix.invert(getParentToContainerMatrix(node, scene)) ?? Matrix.identity()
-  const local = localTransformFromWorld(node, Matrix.multiply(toParent, matrix), Matrix.identity())
-  if (local) scene.updateNode(node.id, local)
+  const { invert, identity, multiply } = Matrix
+  const intoParent = invert(getParentToContainerMatrix(node, scene)) ?? identity()
+  const place = localTransformFromWorld(node, multiply(intoParent, matrix), identity())
+  if (place) scene.updateNode(node.id, place)
 }
 
 /**

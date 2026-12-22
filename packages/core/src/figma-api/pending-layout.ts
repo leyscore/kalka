@@ -1,28 +1,36 @@
 import {
   createSceneMutationImpact,
   recordSceneMutations,
-  type SceneGraph,
-  type SceneMutationImpact
+  type SceneGraph
 } from '@kalka/scene-graph'
 
 import { createLayoutRunner } from '#core/layout/mutations'
 
-interface PendingLayout {
-  impact: SceneMutationImpact
-  flushing: boolean
-}
+/** The edits of one document that are not laid out yet. */
+class PendingLayout {
+  private readonly edits = createSceneMutationImpact()
+  private running = false
 
-const pendingByGraph = new WeakMap<SceneGraph, PendingLayout>()
+  constructor(private readonly scene: SceneGraph) {
+    // Layout's own writes are its result, not new edits.
+    recordSceneMutations(scene, this.edits, () => !this.running && !scene.isApplyingLayout)
+  }
 
-function clearImpact(impact: SceneMutationImpact): void {
-  for (const ids of Object.values(impact)) ids.clear()
-}
-
-function mergeImpact(into: SceneMutationImpact, from: SceneMutationImpact): void {
-  for (const key of Object.keys(into) as (keyof SceneMutationImpact)[]) {
-    for (const id of from[key]) into[key].add(id)
+  flush(): void {
+    if (this.running || this.edits.changedNodeIds.size === 0) return
+    this.running = true
+    try {
+      // The recorder writes nothing meanwhile, so the edits are still whole if layout fails and
+      // the next read tries again.
+      createLayoutRunner(() => this.scene).runLayoutForImpact(structuredClone(this.edits))
+      for (const ids of Object.values(this.edits)) ids.clear()
+    } finally {
+      this.running = false
+    }
   }
 }
+
+const pending = new WeakMap<SceneGraph, PendingLayout>()
 
 /**
  * Records the graph's edits so that reading geometry lays out what they touched first, as Figma
@@ -30,28 +38,11 @@ function mergeImpact(into: SceneMutationImpact, from: SceneMutationImpact): void
  * one recorder for its lifetime, kept across APIs: a script that failed before its tool laid
  * out its edits leaves them for the next read to lay out.
  */
-export function startPendingLayout(graph: SceneGraph): void {
-  if (pendingByGraph.has(graph)) return
-  const pending: PendingLayout = { impact: createSceneMutationImpact(), flushing: false }
-  pendingByGraph.set(graph, pending)
-  // Layout's own writes are its result, not new edits.
-  recordSceneMutations(graph, pending.impact, () => !pending.flushing && !graph.isApplyingLayout)
+export function startPendingLayout(scene: SceneGraph): void {
+  if (!pending.has(scene)) pending.set(scene, new PendingLayout(scene))
 }
 
 /** Lays out the edits recorded since the last geometry read. */
-export function flushPendingLayout(graph: SceneGraph): void {
-  const pending = pendingByGraph.get(graph)
-  if (!pending || pending.flushing || pending.impact.changedNodeIds.size === 0) return
-  const impact = structuredClone(pending.impact)
-  clearImpact(pending.impact)
-  pending.flushing = true
-  try {
-    createLayoutRunner(() => graph).runLayoutForImpact(impact)
-  } catch (error) {
-    // The edits are still unlaid out, so the next read tries again.
-    mergeImpact(pending.impact, impact)
-    throw error
-  } finally {
-    pending.flushing = false
-  }
+export function flushPendingLayout(scene: SceneGraph): void {
+  pending.get(scene)?.flush()
 }
