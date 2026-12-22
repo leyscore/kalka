@@ -164,16 +164,13 @@ describe('openFileInNewTab deduplication', () => {
 
   test('reuses the existing New tab when navigating to the files workspace', () => {
     const initialCount = tabCount()
-    // The tabs are the app's, so other tests may have left some, New tabs among them.
     const initialHomeCount = getTabsSnapshot().filter((tab) => tab.kind === 'home').length
 
     showNewTab()
     showNewTab()
 
     expect(tabCount()).toBe(initialCount + (initialHomeCount === 0 ? 1 : 0))
-    expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(
-      Math.max(initialHomeCount, 1)
-    )
+    expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(1)
   })
 
   test('converts the current New tab into a blank document', () => {

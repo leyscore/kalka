@@ -1,350 +1,49 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { TypographyControlsRoot, useI18n, useSharedStyleBinding } from '@kalka/vue'
+import { useI18n, useSharedStyleBinding, useTypography } from '@kalka/vue'
 
 import { loadFont } from '@/app/editor/fonts'
-import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
-import FontPicker from '@/components/font-picker/FontPicker.vue'
-import FontSettingsPopover from '@/components/font-settings/FontSettingsPopover.vue'
-import NumberField from '@/components/inputs/NumberField.vue'
 import AppliedStyle from '@/components/properties/styles/AppliedStyle.vue'
 import StylePicker from '@/components/properties/styles/StylePicker.vue'
-import LetterSpacingField from '@/components/properties/typography/LetterSpacingField.vue'
-import LineHeightField from '@/components/properties/typography/LineHeightField.vue'
+import FontFeatures from '@/components/properties/typography/FontFeatures.vue'
 import ParagraphFields from '@/components/properties/typography/ParagraphFields.vue'
-import VariableNumberField from '@/components/properties/VariableNumberField.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
+import TextAlignment from '@/components/properties/typography/TextAlignment.vue'
+import TextFonts from '@/components/properties/typography/TextFonts.vue'
+import TextFormatting from '@/components/properties/typography/TextFormatting.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
-import AppSelect from '@/components/ui/select/AppSelect.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
-import AppSwitch from '@/components/ui/toggle/AppSwitch.vue'
 
 import PropertyBindButton from './component-properties/PropertyBindButton.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 
-const { panels, menu } = useI18n()
-const fontLoader = { load: loadFont }
-const textStyle = useSharedStyleBinding('text')
+/** How a text layer is set: its font, paragraphs, alignment and marks. */
+const { panels } = useI18n()
+const text = useTypography({ fontLoader: { load: loadFont } })
+const { node } = text
+const style = useSharedStyleBinding('text')
+const { styleId } = style
 /** The style the text uses, or null; an applied style stands in for the font fields. */
-const appliedStyleId = computed(() => {
-  const id = textStyle.styleId.value
-  return typeof id === 'string' ? id : null
-})
-const alignmentOptions = computed(() => [
-  { value: 'LEFT', label: panels.value.alignLeft },
-  { value: 'CENTER', label: panels.value.alignCenterHorizontally },
-  { value: 'RIGHT', label: panels.value.alignRight },
-  { value: 'JUSTIFIED', label: panels.value.textAlignment }
-])
-const verticalAlignmentOptions = computed(() => [
-  { value: 'TOP', label: panels.value.alignTop },
-  { value: 'CENTER', label: panels.value.alignCenterVertically },
-  { value: 'BOTTOM', label: panels.value.alignBottom }
-])
-const textCaseOptions = computed(() => [
-  { value: 'ORIGINAL', label: panels.value.textCaseOriginal },
-  { value: 'UPPER', label: panels.value.textCaseUpper },
-  { value: 'LOWER', label: panels.value.textCaseLower },
-  { value: 'TITLE', label: panels.value.textCaseTitle }
-])
-const truncationOptions = computed(() => [
-  { value: 'DISABLED', label: panels.value.truncationDisabled },
-  { value: 'ENDING', label: panels.value.truncationEnding }
-])
-const commonFeatures = computed(() => [
-  { tag: 'LIGA', label: panels.value.standardLigatures },
-  { tag: 'CALT', label: panels.value.contextualAlternates },
-  { tag: 'KERN', label: panels.value.kerning }
-])
-
-function featureEnabled(features: Array<{ tag: string; enabled: boolean }>, tag: string) {
-  return features.find((feature) => feature.tag === tag)?.enabled ?? true
-}
+const appliedId = computed(() => (typeof styleId.value === 'string' ? styleId.value : null))
 </script>
 
 <template>
-  <TypographyControlsRoot v-slot="ctx" :font-loader="fontLoader">
-    <PanelSection v-if="ctx.node.value" :label="panels.typography">
-      <template #actions>
-        <StylePicker
-          kind="text"
-          :current-style-id="appliedStyleId"
-          @apply="textStyle.bind"
-          @create="textStyle.createStyle"
-        />
-        <PropertyBindButton field="TEXT" />
-      </template>
-      <PropertyBoundField field="TEXT" :label="panels.content" />
-
-      <AppliedStyle :binding="textStyle" />
-
-      <template v-if="textStyle.styleId.value === null">
-        <div class="mb-1.5 flex min-w-0 items-center gap-1.5">
-          <FontPicker
-            class="min-w-0 flex-1"
-            :model-value="ctx.node.value.fontFamily"
-            :label="panels.fontFamily"
-            :preview="ctx.actions.previewFamily"
-            @select="ctx.actions.setFamily"
-          />
-          <FontSettingsPopover />
-          <Tip
-            v-if="ctx.hasMissingFonts.value"
-            :label="
-              'Missing font' +
-              (ctx.missingFonts.value.length > 1 ? 's' : '') +
-              ': ' +
-              ctx.missingFonts.value.join(', ')
-            "
-          >
-            <icon-hugeicons-alert-02
-              role="img"
-              :aria-label="
-                'Missing font' +
-                (ctx.missingFonts.value.length > 1 ? 's' : '') +
-                ': ' +
-                ctx.missingFonts.value.join(', ')
-              "
-              class="size-3.5 shrink-0 text-[var(--color-warning-action)]"
-            />
-          </Tip>
-        </div>
-
-        <PanelGrid :columns="2" class="mb-3">
-          <PanelFieldGroup :label="panels.fontWeight">
-            <AppSelect
-              :label="panels.fontWeight"
-              :model-value="ctx.node.value.fontWeight"
-              :options="ctx.weights"
-              :preview="(weight: number | null) => ctx.actions.previewWeight(weight)"
-              @update:model-value="ctx.actions.setWeight(+$event)"
-            />
-          </PanelFieldGroup>
-          <PanelFieldGroup :label="panels.fontSize">
-            <VariableNumberField
-              :model-value="ctx.node.value.fontSize"
-              :aria-label="panels.fontSize"
-              :min="1"
-              :max="1000"
-              :node-id="ctx.node.value.id"
-              binding-path="fontSize"
-              @update:model-value="ctx.actions.updateProp('fontSize', $event)"
-              @commit="(v: number, p: number) => ctx.actions.commitProp('fontSize', v, p)"
-            />
-          </PanelFieldGroup>
-        </PanelGrid>
-
-        <PanelGrid :columns="2" class="mb-3">
-          <PanelFieldGroup :label="panels.lineHeight">
-            <LineHeightField
-              :node="ctx.node.value"
-              @update="ctx.actions.updateProp('lineHeight', $event)"
-              @commit="(v, p) => ctx.actions.commitProp('lineHeight', v, p)"
-            />
-          </PanelFieldGroup>
-          <PanelFieldGroup :label="panels.letterSpacing">
-            <LetterSpacingField
-              :node="ctx.node.value"
-              @update="ctx.actions.updateProp('letterSpacing', $event)"
-              @commit="(v, p) => ctx.actions.commitProp('letterSpacing', v, p)"
-            />
-          </PanelFieldGroup>
-        </PanelGrid>
-      </template>
-
-      <ParagraphFields
-        :node="ctx.node.value"
-        :list-type="ctx.listType.value"
-        @update="(field, value) => ctx.actions.updateProp(field, value)"
-        @commit="(field, value, previous) => ctx.actions.commitProp(field, value, previous)"
-        @list="ctx.actions.setListType"
+  <PanelSection v-if="node" :label="panels.typography">
+    <template #actions>
+      <StylePicker
+        kind="text"
+        :current-style-id="appliedId"
+        @apply="style.bind"
+        @create="style.createStyle"
       />
+      <PropertyBindButton field="TEXT" />
+    </template>
+    <PropertyBoundField field="TEXT" :label="panels.content" />
+    <AppliedStyle :binding="style" />
 
-      <div class="border-t border-border pt-3">
-        <PanelFieldGroup :label="panels.direction" class="mb-3">
-          <AppSelect
-            :label="panels.direction"
-            :model-value="ctx.node.value.textDirection"
-            :options="[
-              { value: 'AUTO', label: panels.auto },
-              { value: 'LTR', label: 'LTR' },
-              { value: 'RTL', label: 'RTL' }
-            ]"
-            @update:model-value="ctx.actions.setDirection($event as 'AUTO' | 'LTR' | 'RTL')"
-          />
-        </PanelFieldGroup>
-
-        <PanelFieldGroup :label="panels.textAlignment" class="mb-3">
-          <SegmentedControl
-            :model-value="ctx.node.value.textAlignHorizontal"
-            :options="alignmentOptions"
-            :label="panels.textAlignment"
-            :preview="
-              (value) =>
-                ctx.actions.previewText(
-                  value
-                    ? { textAlignHorizontal: value as 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED' }
-                    : null
-                )
-            "
-            @change="ctx.actions.align($event as 'LEFT' | 'CENTER' | 'RIGHT' | 'JUSTIFIED')"
-          >
-            <template #option="{ option }">
-              <icon-hugeicons-align-left v-if="option.value === 'LEFT'" class="size-3.5" />
-              <icon-hugeicons-text-align-center
-                v-else-if="option.value === 'CENTER'"
-                class="size-3.5"
-              />
-              <icon-hugeicons-align-right v-else-if="option.value === 'RIGHT'" class="size-3.5" />
-              <icon-hugeicons-text-align-justify-center v-else class="size-3.5" />
-            </template>
-          </SegmentedControl>
-        </PanelFieldGroup>
-
-        <PanelFieldGroup :label="panels.verticalTextAlignment" class="mb-3">
-          <SegmentedControl
-            :model-value="ctx.node.value.textAlignVertical"
-            :options="verticalAlignmentOptions"
-            :label="panels.verticalTextAlignment"
-            :preview="
-              (value) =>
-                ctx.actions.previewText(
-                  value ? { textAlignVertical: value as 'TOP' | 'CENTER' | 'BOTTOM' } : null
-                )
-            "
-            @change="ctx.actions.setVerticalAlign($event as 'TOP' | 'CENTER' | 'BOTTOM')"
-          >
-            <template #option="{ option }">
-              <icon-hugeicons-align-vertical-justify-start
-                v-if="option.value === 'TOP'"
-                class="size-3.5"
-              />
-              <icon-hugeicons-align-vertical-justify-center
-                v-else-if="option.value === 'CENTER'"
-                class="size-3.5"
-              />
-              <icon-hugeicons-align-vertical-justify-end v-else class="size-3.5" />
-            </template>
-          </SegmentedControl>
-        </PanelFieldGroup>
-      </div>
-
-      <div class="border-t border-border pt-3">
-        <PanelFieldGroup
-          :label="panels.textFormatting"
-          class="mb-3"
-          :ui="{ container: 'flex-row gap-1.5' }"
-        >
-          <div
-            class="inline-flex items-center gap-0.5 rounded bg-panel-field p-0.5 hover:bg-panel-field-hover"
-            role="toolbar"
-            :aria-label="panels.textFormatting"
-          >
-            <IconButton
-              :label="`${menu.bold} (${appMenuShortcutLabel('text.bold')})`"
-              size="xs"
-              :active="ctx.activeFormatting.value.includes('bold')"
-              @click="ctx.actions.toggleBold"
-            >
-              <icon-hugeicons-bold class="size-3.5" />
-            </IconButton>
-            <IconButton
-              :label="`${menu.italic} (${appMenuShortcutLabel('text.italic')})`"
-              size="xs"
-              :active="ctx.activeFormatting.value.includes('italic')"
-              @click="ctx.actions.toggleItalic"
-            >
-              <icon-hugeicons-italic class="size-3.5" />
-            </IconButton>
-            <IconButton
-              :label="`${menu.underline} (${appMenuShortcutLabel('text.underline')})`"
-              size="xs"
-              :active="ctx.activeFormatting.value.includes('underline')"
-              @click="ctx.actions.toggleDecoration('UNDERLINE')"
-            >
-              <icon-hugeicons-underline class="size-3.5" />
-            </IconButton>
-            <IconButton
-              :label="menu.strikethrough"
-              size="xs"
-              :active="ctx.activeFormatting.value.includes('strikethrough')"
-              @click="ctx.actions.toggleDecoration('STRIKETHROUGH')"
-            >
-              <icon-hugeicons-strikethrough class="size-3.5" />
-            </IconButton>
-          </div>
-        </PanelFieldGroup>
-
-        <PanelGrid :columns="2" class="mb-3">
-          <PanelFieldGroup :label="panels.textCase">
-            <AppSelect
-              :label="panels.textCase"
-              :model-value="ctx.node.value.textCase"
-              :options="textCaseOptions"
-              :preview="
-                (value: string | null) =>
-                  ctx.actions.previewText(
-                    value === null
-                      ? null
-                      : { textCase: value as 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' }
-                  )
-              "
-              @update:model-value="
-                ctx.actions.setTextCase($event as 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE')
-              "
-            />
-          </PanelFieldGroup>
-          <PanelFieldGroup :label="panels.truncation">
-            <AppSelect
-              :label="panels.truncation"
-              :model-value="ctx.node.value.textTruncation"
-              :options="truncationOptions"
-              @update:model-value="ctx.actions.setTruncation($event as 'DISABLED' | 'ENDING')"
-            />
-          </PanelFieldGroup>
-        </PanelGrid>
-
-        <PanelFieldGroup
-          v-if="ctx.node.value.textTruncation === 'ENDING'"
-          :label="panels.maxLines"
-          class="mb-3"
-        >
-          <NumberField
-            :model-value="ctx.node.value.maxLines ?? 1"
-            :aria-label="panels.maxLines"
-            :min="1"
-            :step="1"
-            data-property="max-lines"
-            @update:model-value="
-              ctx.actions.updateProp('maxLines', Math.max(1, Math.round($event)))
-            "
-            @commit="
-              (value: number, previous: number) =>
-                ctx.actions.commitProp('maxLines', value, previous)
-            "
-          />
-        </PanelFieldGroup>
-      </div>
-
-      <div class="grid gap-2.5 border-t border-border pt-3">
-        <label
-          v-for="feature in commonFeatures"
-          :key="feature.tag"
-          class="flex items-center justify-between gap-1.5 text-[11px] text-muted"
-        >
-          <span>{{ feature.label }}</span>
-          <AppSwitch
-            :model-value="featureEnabled(ctx.node.value.fontFeatures, feature.tag)"
-            :label="feature.label"
-            :data-property="`font-feature-${feature.tag.toLowerCase()}`"
-            @update:model-value="ctx.actions.setFontFeature(feature.tag, $event)"
-          />
-        </label>
-      </div>
-    </PanelSection>
-  </TypographyControlsRoot>
+    <TextFonts v-if="styleId === null" :node="node" :text="text" />
+    <ParagraphFields :node="node" :text="text" />
+    <TextAlignment :node="node" :text="text" />
+    <TextFormatting :node="node" :text="text" />
+    <FontFeatures :font-features="node.fontFeatures" @change="text.setFontFeature" />
+  </PanelSection>
 </template>

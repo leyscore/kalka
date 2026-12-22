@@ -10,22 +10,16 @@ import {
 import { blendModeToCSS, fillLayerToCSS } from '@kalka/scene-graph/css-model'
 import { imageTileSize } from '@kalka/scene-graph/images'
 
-import type { DesignElement, DesignStyleDeclaration } from '../types'
+import type { DesignStyleDeclaration } from '../types'
 import { imageDataURL } from './data-url'
-import { serializeNode } from './html'
 import type { VectorElementRenderer } from './projection'
-
-const SVG_NS = 'http://www.w3.org/2000/svg'
+import { svgElement, svgImage, thousandths } from './svg'
 
 interface BackgroundLayer {
   image: string
   size: string
   position: string
   blend: string
-}
-
-function round(value: number): number {
-  return Math.round(value * 1000) / 1000
 }
 
 /**
@@ -44,37 +38,18 @@ function patternLayer(
   const drawn = vectorElement(graph, { ...source, visible: true, opacity: 1, rotation: 0 })
   if (drawn?.tagName !== 'svg') return null
   const layout = patternTileLayout(source, fill)
-  const width = round(layout.rect.width)
-  const height = round(layout.rect.height)
-  if (width <= 0 || height <= 0) return null
-  const copy: DesignElement = { ...drawn, inlineStyle: undefined }
-  const tile: DesignElement = {
-    type: 'element',
-    tagName: 'svg',
-    attrs: {
-      xmlns: SVG_NS,
-      width: String(width),
-      height: String(height),
-      viewBox: `0 0 ${width} ${height}`
-    },
-    children: [
-      {
-        type: 'element',
-        tagName: 'g',
-        attrs: fill.opacity < 1 ? { opacity: String(round(fill.opacity)) } : {},
-        children: patternTileCopies(source, layout).map((position) => ({
-          type: 'element',
-          tagName: 'g',
-          attrs: {
-            transform: `translate(${round(position.x)} ${round(position.y)}) scale(${round(layout.scale)})`
-          },
-          children: [{ ...copy, attrs: { ...copy.attrs, overflow: 'visible' } }]
-        }))
-      }
-    ]
-  }
+  const width = thousandths(layout.rect.width)
+  const height = thousandths(layout.rect.height)
+  if (Math.min(width, height) <= 0) return null
+  const copy = svgElement('svg', { ...drawn.attrs, overflow: 'visible' }, drawn.children)
+  const copies = patternTileCopies(source, layout).map(({ x, y }) => {
+    const transform = `translate(${thousandths(x)} ${thousandths(y)}) scale(${thousandths(layout.scale)})`
+    return svgElement('g', { transform }, [copy])
+  })
+  const group = svgElement('g', {}, copies)
+  if (fill.opacity < 1) group.attrs.opacity = String(thousandths(fill.opacity))
   return {
-    image: `url("data:image/svg+xml,${encodeURIComponent(serializeNode(tile))}")`,
+    image: svgImage({ left: 0, top: 0, width, height }, group),
     size: `${width}px ${height}px`,
     position: '0 0',
     blend: blendModeToCSS(fill.blendMode) ?? 'normal'
@@ -143,7 +118,7 @@ export function tiledImageStyle(
   if (!bytes || !size) return undefined
   return {
     'background-image': `url("${imageDataURL(bytes)}")`,
-    'background-size': `${round(size.width)}px ${round(size.height)}px`,
+    'background-size': `${thousandths(size.width)}px ${thousandths(size.height)}px`,
     'background-repeat': 'repeat',
     'background-origin': 'border-box',
     'object-fit': 'none',
@@ -172,8 +147,8 @@ export function croppedImageStyle(
   const height = node.height / transform.m11
   return {
     'background-image': `url("${imageDataURL(bytes)}")`,
-    'background-size': `${round(width)}px ${round(height)}px`,
-    'background-position': `${round(-transform.m02 * width)}px ${round(-transform.m12 * height)}px`,
+    'background-size': `${thousandths(width)}px ${thousandths(height)}px`,
+    'background-position': `${thousandths(-transform.m02 * width)}px ${thousandths(-transform.m12 * height)}px`,
     'background-repeat': 'no-repeat',
     'background-origin': 'border-box',
     'object-fit': 'none',

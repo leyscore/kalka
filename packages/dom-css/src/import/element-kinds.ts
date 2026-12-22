@@ -1,71 +1,31 @@
+/** What an element that no browser has measured is taken for: some text, or a box. */
 import { pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
 
-/** What kind of layer an element becomes in an unmeasured import: text or a box. */
+const TEXT_TAGS = /^(?:a|button|em|h[1-6]|label|p|span|strong)$/i
+
+/** Properties that only make sense for a box, so an element that sets one is not just its text. */
+const BOX_PROPERTIES = [
+  ['display', 'position', 'top', 'right', 'bottom', 'left', 'align-self', 'flex-wrap'],
+  ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height'],
+  ['aspect-ratio', 'object-fit', 'overflow', 'background-color', 'box-shadow', 'border-radius'],
+  ['padding', 'padding-block', 'padding-inline', 'border-color', 'border-style', 'border-width'],
+  ...['top', 'right', 'bottom', 'left'].map((side) => [
+    `padding-${side}`,
+    `border-${side}-style`,
+    `border-${side}-width`
+  ])
+].flat()
 
 export function textContent(node: DesignNode): string {
-  if (node.type === 'text') return node.text
-  return node.children.map(textContent).join('')
+  return node.type === 'text' ? node.text : node.children.map(textContent).join('')
 }
 
-export function isTextLikeElement(node: DesignElement): boolean {
-  return [
-    'span',
-    'p',
-    'label',
-    'strong',
-    'em',
-    'button',
-    'a',
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6'
-  ].includes(node.tagName.toLowerCase())
+export function isTextLikeElement({ tagName }: DesignElement): boolean {
+  return TEXT_TAGS.test(tagName)
 }
 
 export function hasBoxStyle(style: DesignStyleDeclaration): boolean {
-  return [
-    'aspect-ratio',
-    'background-color',
-    'border-color',
-    'border-style',
-    'border-width',
-    'border-top-style',
-    'border-top-width',
-    'border-right-style',
-    'border-right-width',
-    'border-bottom-style',
-    'border-bottom-width',
-    'border-left-style',
-    'border-left-width',
-    'border-radius',
-    'box-shadow',
-    'display',
-    'height',
-    'padding',
-    'padding-top',
-    'padding-right',
-    'padding-bottom',
-    'padding-left',
-    'padding-block',
-    'padding-inline',
-    'width',
-    'min-width',
-    'max-width',
-    'min-height',
-    'max-height',
-    'object-fit',
-    'overflow',
-    'position',
-    'top',
-    'right',
-    'bottom',
-    'left',
-    'flex-wrap',
-    'align-self'
-  ].some((property) => pickStyle(style, property) !== undefined)
+  return BOX_PROPERTIES.some((property) => pickStyle(style, property) !== undefined)
 }
