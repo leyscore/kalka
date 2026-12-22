@@ -72,25 +72,12 @@ function resolveTargetSpace(options?: ColorPreviewOptions): RenderColorSpace {
   return options?.colorSpace ?? options?.documentColorSpace ?? DEFAULT_COLOR_SPACE
 }
 
+/** Writes a color whose components are already those of the target space. */
 function formatCSSForTarget(color: Color, targetSpace: RenderColorSpace): string {
-  if (targetSpace === 'display-p3') {
-    const p3 = toP3({ mode: 'rgb', r: color.r, g: color.g, b: color.b, alpha: color.a })
-    return formatCss({
-      mode: 'p3',
-      r: p3.r,
-      g: p3.g,
-      b: p3.b,
-      alpha: p3.alpha ?? color.a
-    })
-  }
-
-  return formatRgb({
-    mode: 'rgb',
-    r: color.r,
-    g: color.g,
-    b: color.b,
-    alpha: color.a
-  })
+  const { r, g, b, a: alpha } = color
+  return targetSpace === 'display-p3'
+    ? formatCss({ mode: 'p3', r, g, b, alpha })
+    : formatRgb({ mode: 'rgb', r, g, b, alpha })
 }
 
 export function resolveOkHCLForPreview(
