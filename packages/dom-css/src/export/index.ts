@@ -82,12 +82,6 @@ export { serializeHTML } from './html'
 export { characterStyleToCSS, LIST_INDENT, textRunChildren } from './text-runs'
 export * from '../tokens'
 export * from '../behaviours'
-export type {
-  ExportHTMLBundle,
-  ExportHTMLBundleOptions,
-  ExportHTMLFile,
-  WebFontFaceAsset,
-  WebFontFaceRequest,
-  WebFontFaceResolver
-} from './bundle'
+export type { ExportHTMLBundle, ExportHTMLBundleOptions, ExportHTMLFile } from './bundle'
+export type { WebFontFaceAsset, WebFontFaceRequest, WebFontFaceResolver } from './page/fonts'
 export type { DesignDocument, DesignElement, DesignNode, DesignStyleDeclaration } from '../types'

@@ -1,128 +1,103 @@
-import { difference } from '#dom-css/behaviours/states/model'
+import { difference } from '#dom-css/behaviours/states/rules'
 import type { StateElement, StateNode } from '#dom-css/behaviours/states/types'
+import { claimName } from '#dom-css/names'
 import type { DesignStyleDeclaration } from '#dom-css/types'
 import { isEmptyObject } from 'es-toolkit/predicate'
 import { kebabCase } from 'es-toolkit/string'
 
-import { claimName } from '../storybook/names'
-import { isPlacement } from './references'
+import { declarationsWhere, isPlacement } from './placement'
+import type { LayerRoles } from './roles'
+import type { Choice, LayerRole } from './types'
 
-/** A layer drawn once per value, such as a tab's trigger or its panel, and the value it is. */
-export interface RepeatedPart {
-  part: string
-  value: string
-}
+/** A part there is one of for every value, such as the trigger of each tab. */
+export type RepeatedPart = Required<Pick<LayerRole, 'part' | 'value'>>
 
-/**
- * The string a component chooses among, such as the open tab, and the one it starts on, or
- * none, as a radio group with no item chosen.
- */
-export interface ChoiceModel {
-  options: string[]
-  default: string | null
-}
+export const childElements = (parent: StateElement | undefined): StateElement[] =>
+  parent?.children.filter((child) => child.type === 'element') ?? []
 
-/** The words a layer reads, joined across its text. */
-export function textOf(node: StateNode): string {
-  if (node.type === 'text') return node.text
-  return node.children.map(textOf).join(' ')
-}
+/** All the words in a layer. */
+export const wordsOf = (node: StateNode): string =>
+  node.type === 'text' ? node.text : node.children.map(wordsOf).join(' ')
 
-const elementsOf = (element: StateElement | undefined) =>
-  (element?.children ?? []).filter((child): child is StateElement => child.type === 'element')
-
-/**
- * The value each label stands for: the label as a slug, such as `account`, apart from the
- * others, or its position when it has no words.
- */
-export function slugValues(labels: readonly string[]): string[] {
+/** Makes a value of each label, such as `account`; one without words goes by its position. */
+export function valuesOf(labels: readonly string[]): string[] {
   const taken = new Set<string>()
-  return labels.map((label, index) => claimName(kebabCase(label) || String(index), taken))
+  return labels.map((label, at) => claimName(kebabCase(label) || `${at}`, taken))
 }
 
 /**
- * Tabs' triggers, the layers in its list, and its panels, the layers in its panels slot, each
- * with the value of the tab it belongs to, matched by position. The tabs start on the first.
+ * Pairs the layers in the list of tabs with those in the panels, by position, under a value made
+ * of what the tab reads. The first is open at the start; null when there are no tabs.
  */
-export function tabParts(parts: ReadonlyMap<StateElement, string>): {
-  repeated: Map<StateElement, RepeatedPart>
-  choice: ChoiceModel | null
-} {
-  const partElement = (id: string) => [...parts].find(([, part]) => part === id)?.[0]
-  const triggers = elementsOf(partElement('list'))
-  const values = slugValues(triggers.map(textOf))
-  const repeated = new Map<StateElement, RepeatedPart>()
-  for (const [index, trigger] of triggers.entries())
-    repeated.set(trigger, { part: 'trigger', value: values[index] ?? String(index) })
-  for (const [index, panel] of elementsOf(partElement('panels')).entries()) {
-    const value = values.at(index)
-    if (value !== undefined) repeated.set(panel, { part: 'content', value })
+export function pairTabs(roles: LayerRoles): Choice | null {
+  const triggers = childElements(roles.part('list'))
+  const panels = childElements(roles.part('panels'))
+  const options = valuesOf(triggers.map(wordsOf))
+  for (const [at, value] of options.entries()) {
+    roles.add(triggers[at], { part: 'trigger', value })
+    if (at < panels.length) roles.add(panels[at], { part: 'content', value })
   }
-  const first = values.at(0)
-  return { repeated, choice: first === undefined ? null : { options: values, default: first } }
+  return options.length > 0 ? { options, default: options[0] } : null
 }
 
-/** How `drawn` looks different from `base`, leaving out where each is placed. */
-function lookChange(
-  base: DesignStyleDeclaration,
-  drawn: DesignStyleDeclaration
-): DesignStyleDeclaration {
-  const changed = Object.entries(difference(base, drawn))
-  return Object.fromEntries(changed.filter(([property]) => !isPlacement(property)))
-}
+/** What makes a layer that looks like `from` look like `to`, wherever either is placed. */
+const lookChange = (from: DesignStyleDeclaration, to: DesignStyleDeclaration) =>
+  declarationsWhere(difference(from, to), (property) => !isPlacement(property))
 
-/** `base` with `change` applied, where `unset` drops a declaration. */
-function applied(
-  base: DesignStyleDeclaration,
-  change: DesignStyleDeclaration
-): DesignStyleDeclaration {
-  return Object.fromEntries([
-    ...Object.entries(base).filter(([property]) => change[property] !== 'unset'),
-    ...Object.entries(change).filter(([, value]) => value !== 'unset')
-  ])
-}
-
-/** The layer of `into` where `from` has `child`: the same name, and the same one of that name. */
-function counterpart(
+/** Finds in `parent` what `child` is among `siblings`: the first Icon, or the second Label. */
+function namesake(
   child: StateElement,
-  from: StateElement,
-  into: StateElement
+  siblings: StateElement,
+  parent: StateElement
 ): StateElement | undefined {
-  const named = (element: StateElement) =>
-    elementsOf(element).filter((item) => item.name === child.name)
-  return named(into).at(named(from).indexOf(child))
+  const sameName = (it: StateElement) => it.name === child.name
+  const position = childElements(siblings).filter(sameName).indexOf(child)
+  return childElements(parent).filter(sameName).at(position)
+}
+
+/** The looks of an open and a closed tab, being given to one trigger and the layers inside it. */
+interface TriggerLooks {
+  trigger: StateElement
+  /** Whether the trigger is the one the design draws open, which has to rest closed too. */
+  drawnOpen: boolean
+}
+
+function giveLooks(
+  layer: StateElement,
+  open: StateElement,
+  closed: StateElement,
+  looks: TriggerLooks
+): void {
+  if (looks.drawnOpen) {
+    const change = lookChange(open.base, closed.base)
+    const kept = declarationsWhere(layer.base, (property) => change[property] !== 'unset')
+    layer.base = { ...kept, ...declarationsWhere(change, (_, value) => value !== 'unset') }
+  }
+  // Measured from how this very layer rests, which may be unlike the other closed ones.
+  const style = lookChange(layer.base, open.base)
+  if (!isEmptyObject(style))
+    layer.rules.push({
+      conditions: [{ type: 'state', value: 'active' }],
+      on: looks.trigger,
+      style
+    })
+  for (const child of childElements(layer)) {
+    const inOpen = namesake(child, layer, open)
+    const inClosed = namesake(child, layer, closed)
+    if (inOpen && inClosed) giveLooks(child, inOpen, inClosed, looks)
+  }
 }
 
 /**
- * Tabs draw the first trigger chosen and the others not. Every trigger rests with the look of
- * the others and takes the first one's, layer by layer, while Reka or Radix marks it active;
- * each keeps its own place. A layer is matched across triggers by name, and one without a
- * counterpart keeps its own styles.
+ * The design draws the first tab open and the rest closed. Here any of them can be either: all
+ * rest closed, and take the look of the first while Reka or Radix marks them active. Layers inside
+ * go by their names, and one that has no namesake in the first two stays as it was drawn.
  */
-export function activeTriggers(repeated: ReadonlyMap<StateElement, RepeatedPart>): void {
-  const triggers = [...repeated].filter(([, item]) => item.part === 'trigger').map(([el]) => el)
-  const first = triggers.at(0)
-  const second = triggers.at(1)
-  if (!first || !second) return
-  // The two looks as drawn, before the first trigger rests with the others' look.
-  const [active, inactive] = structuredClone([first, second])
-  for (const trigger of triggers) {
-    const visit = (layer: StateElement, drawn: StateElement, other: StateElement) => {
-      if (trigger === first) layer.base = applied(layer.base, lookChange(drawn.base, other.base))
-      // From the layer's own rest, so a trigger drawn apart still takes the chosen look.
-      const look = lookChange(layer.base, drawn.base)
-      if (!isEmptyObject(look))
-        layer.rules.push({
-          conditions: [{ type: 'state', value: 'active' }],
-          on: trigger,
-          style: look
-        })
-      for (const child of elementsOf(layer)) {
-        const drawnChild = counterpart(child, layer, drawn)
-        const otherChild = counterpart(child, layer, other)
-        if (drawnChild && otherChild) visit(child, drawnChild, otherChild)
-      }
-    }
-    visit(trigger, active, inactive)
-  }
+export function activeTriggers(roles: ReadonlyMap<StateElement, LayerRole>): void {
+  const triggers = [...roles].flatMap(([layer, { part }]) => (part === 'trigger' ? [layer] : []))
+  if (triggers.length < 2) return
+  // Copies, since the first two are about to change along with the others.
+  const [open, closed] = structuredClone(triggers.slice(0, 2))
+  for (const trigger of triggers)
+    giveLooks(trigger, open, closed, { trigger, drawnOpen: trigger === triggers[0] })
 }

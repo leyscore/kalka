@@ -5,11 +5,9 @@ import { colorToHex } from '@kalka/scene-graph/color'
 import { invertGradientTransform, isIdentityGradientTransform } from '@kalka/scene-graph/gradient'
 import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 
-import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
-import { serializeNode } from './html'
+import type { DesignElement, DesignStyleDeclaration } from '../types'
 import type { VectorElementRenderer } from './projection'
-
-const SVG_NS = 'http://www.w3.org/2000/svg'
+import { matrixTransform, svgElement, svgImage, thousandths, type ViewBox } from './svg'
 
 /** A mask applies while it is shown; a hidden one masks nothing, as on the canvas. */
 function maskTypeOf(node: SceneNode | undefined): MaskType | null {
@@ -20,17 +18,14 @@ function maskTypeOf(node: SceneNode | undefined): MaskType | null {
  * The masks a layer is drawn through: the run of masks nearest below it among its siblings.
  * A mask clips every sibling above it up to the next mask; consecutive masks add up.
  */
-export function masksOf(graph: SceneGraph, node: SceneNode): SceneNode[] {
-  const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-  if (!parent || maskTypeOf(node)) return []
-  const index = parent.childIds.indexOf(node.id)
-  const masks: SceneNode[] = []
-  for (let at = index - 1; at >= 0; at--) {
-    const sibling = graph.getNode(parent.childIds[at])
-    if (sibling && maskTypeOf(sibling)) masks.unshift(sibling)
-    else if (masks.length > 0) break
-  }
-  return masks
+function masksOf(graph: SceneGraph, layer: SceneNode): SceneNode[] {
+  const parent = graph.getNode(layer.parentId ?? '')
+  if (!parent || maskTypeOf(layer)) return []
+  const below = parent.childIds.slice(0, Math.max(0, parent.childIds.indexOf(layer.id)))
+  const isMask = (id: string) => maskTypeOf(graph.getNode(id)) !== null
+  const top = below.findLastIndex(isMask)
+  const under = below.slice(0, top + 1).findLastIndex((id) => !isMask(id))
+  return compact(below.slice(under + 1, top + 1).map((id) => graph.getNode(id)))
 }
 
 /** Where CSS draws a layer's box in its parent: placed at its position, turned about its center. */
@@ -41,49 +36,58 @@ function boxMatrix(node: SceneNode): Mat3 {
   return Matrix.multiply(placed, turn)
 }
 
-function round(value: number): number {
-  return Math.round(value * 1000) / 1000
-}
-
 /** The mask's own drawing, in its box: the SVG export's, or its box as a plain shape. */
 function maskShape(
   graph: SceneGraph,
   mask: SceneNode,
-  vectorElement: VectorElementRenderer | undefined
-): DesignNode {
+  vectorElement?: VectorElementRenderer
+): DesignElement {
   const drawn = vectorElement?.(graph, mask)
   if (drawn?.tagName === 'svg') return drawn
-  if (mask.type === 'GROUP') return groupMaskShape(graph, mask, vectorElement)
-  const paint = maskPaint(mask)
-  const shape = (tagName: string, attrs: Record<string, string>): DesignElement => ({
-    type: 'element',
-    tagName,
-    attrs: { ...attrs, ...paint.attrs },
-    children: []
-  })
-  let outline: DesignElement
-  if (mask.type === 'ELLIPSE') {
-    const rx = String(mask.width / 2)
-    const ry = String(mask.height / 2)
-    outline = shape('ellipse', { cx: rx, cy: ry, rx, ry })
-  } else {
-    const radius = Math.min(mask.cornerRadius, mask.width / 2, mask.height / 2)
-    const corners: Record<string, string> = radius > 0 ? { rx: String(radius) } : {}
-    outline = shape('rect', { width: String(mask.width), height: String(mask.height), ...corners })
-  }
-  if (!paint.defs) return outline
-  return { type: 'element', tagName: 'g', attrs: {}, children: [paint.defs, outline] }
+  if (mask.type === 'GROUP')
+    // A group masks with what its layers draw, as in Figma, where an SVG clip path becomes one.
+    return svgElement(
+      'g',
+      {},
+      graph
+        .getChildren(mask.id)
+        .filter((child) => child.visible)
+        .map((child) => placedShape(graph, child, boxMatrix(child), vectorElement))
+    )
+  const { paint, defs } = maskPaint(mask)
+  const outline = maskOutline(mask, paint)
+  return defs ? svgElement('g', {}, [defs, outline]) : outline
+}
+
+/** A mask's drawing moved by `matrix` out of its own box. */
+const placedShape = (
+  graph: SceneGraph,
+  mask: SceneNode,
+  matrix: Mat3,
+  vectorElement?: VectorElementRenderer
+) =>
+  svgElement('g', { transform: matrixTransform(matrix) }, [maskShape(graph, mask, vectorElement)])
+
+/** The box of a mask no drawing exists for: an ellipse, or a rectangle with its corners. */
+function maskOutline(
+  { type, width, height, cornerRadius }: SceneNode,
+  paint: Record<string, string>
+): DesignElement {
+  const rx = width / 2
+  const ry = height / 2
+  if (type === 'ELLIPSE') return svgElement('ellipse', { cx: rx, cy: ry, rx, ry, ...paint })
+  const radius = Math.min(cornerRadius, rx, ry)
+  return svgElement('rect', { width, height, ...(radius > 0 ? { rx: radius } : {}), ...paint })
 }
 
 const MASK_GRADIENT_ID = 'kalka-mask-paint'
 
-function svgColor(color: Fill['color'], luminance: boolean): string {
-  return luminance ? colorToHex({ ...color, a: 1 }) : '#fff'
-}
+const WHITE = { fill: '#fff' }
 
-const GRADIENT_ELEMENTS: Partial<Record<Fill['type'], string>> = {
-  GRADIENT_LINEAR: 'linearGradient',
-  GRADIENT_RADIAL: 'radialGradient'
+/** Each gradient SVG can draw: its element, and the unit shape Figma's transform starts from. */
+const GRADIENTS: Partial<Record<Fill['type'], [string, Record<string, number>]>> = {
+  GRADIENT_LINEAR: ['linearGradient', { x1: 0, y1: 0.5, x2: 1, y2: 0.5 }],
+  GRADIENT_RADIAL: ['radialGradient', { cx: 0.5, cy: 0.5, r: 0.5 }]
 }
 
 /**
@@ -91,83 +95,52 @@ const GRADIENT_ELEMENTS: Partial<Record<Fill['type'], string>> = {
  * takes the paint's opacity, a gradient's included; a luminance mask takes its colours too. A
  * mask with no shown paint, or one SVG cannot draw, masks with its whole shape.
  */
-function maskPaint(mask: SceneNode): { attrs: Record<string, string>; defs?: DesignElement } {
-  const fill = mask.fills.findLast((paint) => paint.visible)
-  const luminance = mask.maskType === 'LUMINANCE'
-  if (!fill) return { attrs: { fill: '#fff' } }
+function maskPaint(mask: SceneNode): { paint: Record<string, string>; defs?: DesignElement } {
+  const fill = mask.fills.findLast((candidate) => candidate.visible)
+  if (!fill) return { paint: WHITE }
+  const hue = (color: Fill['color']) =>
+    mask.maskType === 'LUMINANCE' ? colorToHex({ ...color, a: 1 }) : WHITE.fill
   if (fill.type === 'SOLID') {
     const alpha = fill.color.a * fill.opacity
-    const attrs: Record<string, string> = { fill: svgColor(fill.color, luminance) }
-    if (alpha < 1) attrs['fill-opacity'] = String(round(alpha))
-    return { attrs }
+    const paint: Record<string, string> = { fill: hue(fill.color) }
+    if (alpha < 1) paint['fill-opacity'] = String(thousandths(alpha))
+    return { paint }
   }
-  const stops = fill.gradientStops
-  const transform = fill.gradientTransform
-  const kind = GRADIENT_ELEMENTS[fill.type]
-  if (!kind || !stops || !transform) return { attrs: { fill: '#fff' } }
-  const toLayer = invertGradientTransform(transform)
-  const units: Record<string, string> = { gradientUnits: 'objectBoundingBox' }
-  if (!isIdentityGradientTransform(toLayer)) {
-    const m = [toLayer.m00, toLayer.m10, toLayer.m01, toLayer.m11, toLayer.m02, toLayer.m12]
-    units.gradientTransform = `matrix(${m.map(round).join(' ')})`
-  }
-  const geometry: Record<string, string> =
-    kind === 'linearGradient'
-      ? { x1: '0', y1: '0.5', x2: '1', y2: '0.5' }
-      : { cx: '0.5', cy: '0.5', r: '0.5' }
-  const gradient: DesignElement = {
-    type: 'element',
-    tagName: kind,
-    attrs: { id: MASK_GRADIENT_ID, ...geometry, ...units },
-    children: stops.map((stop): DesignElement => ({
-      type: 'element',
-      tagName: 'stop',
-      attrs: {
-        offset: String(round(stop.position)),
-        'stop-color': svgColor(stop.color, luminance),
-        'stop-opacity': String(round(stop.color.a * fill.opacity))
-      },
-      children: []
-    }))
-  }
+  const { gradientStops, gradientTransform, opacity } = fill
+  const drawn = GRADIENTS[fill.type]
+  if (!drawn || !gradientStops || !gradientTransform) return { paint: WHITE }
+  const [tagName, shape] = drawn
+  const placed = invertGradientTransform(gradientTransform)
+  const { m00, m01, m02, m10, m11, m12 } = placed
+  const gradient = svgElement(
+    tagName,
+    {
+      id: MASK_GRADIENT_ID,
+      ...shape,
+      gradientUnits: 'objectBoundingBox',
+      ...(isIdentityGradientTransform(placed)
+        ? {}
+        : { gradientTransform: matrixTransform([m00, m01, m02, m10, m11, m12, 0, 0, 1]) })
+    },
+    gradientStops.map(({ position, color }) =>
+      svgElement('stop', {
+        offset: thousandths(position),
+        'stop-color': hue(color),
+        'stop-opacity': thousandths(color.a * opacity)
+      })
+    )
+  )
   return {
-    attrs: { fill: `url(#${MASK_GRADIENT_ID})` },
-    defs: { type: 'element', tagName: 'defs', attrs: {}, children: [gradient] }
+    paint: { fill: `url(#${MASK_GRADIENT_ID})` },
+    defs: svgElement('defs', {}, [gradient])
   }
 }
 
-/**
- * A group used as a mask masks with what its layers draw, as in Figma, where an SVG clip path
- * becomes such a group: each shown layer's drawing placed in the group's box.
- */
-function groupMaskShape(
-  graph: SceneGraph,
-  group: SceneNode,
-  vectorElement: VectorElementRenderer | undefined
-): DesignElement {
-  const children = graph
-    .getChildren(group.id)
-    .filter((child) => child.visible)
-    .map((child): DesignNode => {
-      const m = boxMatrix(child)
-      const transform = [m[0], m[3], m[1], m[4], m[2], m[5]].map(round)
-      return {
-        type: 'element',
-        tagName: 'g',
-        attrs: { transform: `matrix(${transform.join(' ')})` },
-        children: [maskShape(graph, child, vectorElement)]
-      }
-    })
-  return { type: 'element', tagName: 'g', attrs: {}, children }
-}
-
+/** One mask as a CSS mask layer, and the area it covers in the target's box. */
 interface MaskLayer {
   image: string
-  position: string
-  size: string
   mode: string
-  /** The mask's area in the target's box. */
-  area: { left: number; top: number; right: number; bottom: number }
+  area: ViewBox
 }
 
 /**
@@ -178,44 +151,33 @@ function maskLayer(
   graph: SceneGraph,
   mask: SceneNode,
   target: SceneNode,
-  vectorElement: VectorElementRenderer | undefined
+  vectorElement?: VectorElementRenderer
 ): MaskLayer | null {
-  const inverse = Matrix.invert(boxMatrix(target))
-  if (!inverse) return null
-  const local = Matrix.multiply(inverse, boxMatrix(mask))
-  const { width: w, height: h } = mask
-  const corners = Matrix.mapPoints(local, [0, 0, w, 0, w, h, 0, h])
-  const xs = corners.filter((_, at) => at % 2 === 0)
-  const ys = corners.filter((_, at) => at % 2 === 1)
-  const left = Math.floor(Math.min(...xs))
-  const top = Math.floor(Math.min(...ys))
-  const width = Math.max(1, Math.ceil(Math.max(...xs)) - left)
-  const height = Math.max(1, Math.ceil(Math.max(...ys)) - top)
-  const transform = [local[0], local[3], local[1], local[4], local[2], local[5]].map(round)
-  const svg: DesignElement = {
-    type: 'element',
-    tagName: 'svg',
-    attrs: {
-      xmlns: SVG_NS,
-      width: String(width),
-      height: String(height),
-      viewBox: `${left} ${top} ${width} ${height}`
-    },
-    children: [
-      {
-        type: 'element',
-        tagName: 'g',
-        attrs: { transform: `matrix(${transform.join(' ')})` },
-        children: [maskShape(graph, mask, vectorElement)]
-      }
-    ]
+  const toTarget = Matrix.invert(boxMatrix(target))
+  if (!toTarget) return null
+  const placed = Matrix.multiply(toTarget, boxMatrix(mask))
+  const [x1, y1, x2, y2, x3, y3, x4, y4] = Matrix.mapPoints(placed, [
+    0,
+    0,
+    mask.width,
+    0,
+    mask.width,
+    mask.height,
+    0,
+    mask.height
+  ])
+  const left = Math.floor(Math.min(x1, x2, x3, x4))
+  const top = Math.floor(Math.min(y1, y2, y3, y4))
+  const area = {
+    left,
+    top,
+    width: Math.max(1, Math.ceil(Math.max(x1, x2, x3, x4)) - left),
+    height: Math.max(1, Math.ceil(Math.max(y1, y2, y3, y4)) - top)
   }
   return {
-    image: `url("data:image/svg+xml,${encodeURIComponent(serializeNode(svg))}")`,
-    position: `${left}px ${top}px`,
-    size: `${width}px ${height}px`,
+    image: svgImage(area, placedShape(graph, mask, placed, vectorElement)),
     mode: mask.maskType === 'LUMINANCE' ? 'luminance' : 'alpha',
-    area: { left, top, right: left + width, bottom: top + height }
+    area
   }
 }
 
@@ -224,13 +186,14 @@ function maskLayer(
  * Chromium leaves children far outside the box unmasked, so light rays in a masked background
  * showed beside the page. Masks in a run add up, so the cut holds all of them.
  */
-function maskArea(layers: MaskLayer[], target: SceneNode): string {
-  const left = Math.min(...layers.map((layer) => layer.area.left))
-  const top = Math.min(...layers.map((layer) => layer.area.top))
-  const right = Math.max(...layers.map((layer) => layer.area.right))
-  const bottom = Math.max(...layers.map((layer) => layer.area.bottom))
-  const insets = [top, target.width - right, target.height - bottom, left]
-  return `inset(${insets.map((inset) => `${round(inset)}px`).join(' ')})`
+function maskArea(areas: ViewBox[], target: SceneNode): string {
+  const insets = [
+    Math.min(...areas.map((area) => area.top)),
+    target.width - Math.max(...areas.map((area) => area.left + area.width)),
+    target.height - Math.max(...areas.map((area) => area.top + area.height)),
+    Math.min(...areas.map((area) => area.left))
+  ]
+  return `inset(${insets.map((inset) => `${thousandths(inset)}px`).join(' ')})`
 }
 
 /**
@@ -240,22 +203,26 @@ function maskArea(layers: MaskLayer[], target: SceneNode): string {
  */
 export function maskStyle(
   graph: SceneGraph,
-  node: SceneNode,
-  vectorElement: VectorElementRenderer | undefined
+  layer: SceneNode,
+  vectorElement?: VectorElementRenderer
 ): DesignStyleDeclaration {
-  if (maskTypeOf(node)) return { visibility: 'hidden' }
-  const layers = compact(
-    masksOf(graph, node).map((mask) => maskLayer(graph, mask, node, vectorElement))
+  if (maskTypeOf(layer)) return { visibility: 'hidden' }
+  const masks = compact(
+    masksOf(graph, layer).map((mask) => maskLayer(graph, mask, layer, vectorElement))
   )
-  if (layers.length === 0) return {}
+  if (masks.length === 0) return {}
+  const list = (write: (mask: MaskLayer) => string) => masks.map(write).join(', ')
   return {
-    'mask-image': layers.map((layer) => layer.image).join(', '),
-    'mask-mode': layers.map((layer) => layer.mode).join(', '),
-    'mask-position': layers.map((layer) => layer.position).join(', '),
-    'mask-size': layers.map((layer) => layer.size).join(', '),
+    'mask-image': list((mask) => mask.image),
+    'mask-mode': list((mask) => mask.mode),
+    'mask-position': list(({ area }) => `${area.left}px ${area.top}px`),
+    'mask-size': list(({ area }) => `${area.width}px ${area.height}px`),
     'mask-repeat': 'no-repeat',
     // What the layer draws past its box, such as its children or shadow, is masked, not cut.
     'mask-clip': 'no-clip',
-    'clip-path': maskArea(layers, node)
+    'clip-path': maskArea(
+      masks.map((mask) => mask.area),
+      layer
+    )
   }
 }
