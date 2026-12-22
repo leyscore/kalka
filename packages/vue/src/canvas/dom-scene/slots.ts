@@ -697,12 +697,7 @@ export class ArtboardSlots {
     const source = this.host.snapshotSource(slot.id)
     const clips = readClipFrames(source.graph, [source.graph.getNode(slot.id)])
     if (clips) await clips
-    const image = snapshotImage(
-      source,
-      scale,
-      this.embeddedFonts,
-      this.host.ownerDocument
-    )
+    const image = snapshotImage(source, scale, this.embeddedFonts, this.host.ownerDocument)
     return image ? rasterizeSnapshot(image) : null
   }
 

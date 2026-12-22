@@ -18,7 +18,7 @@ export const IMAGE_REFERENCE_SCHEME = 'kalka-image:'
 const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
 const REFERENCE_HASH = /^[0-9A-Za-z_-]+$/
 
-const MIME_TYPES: Readonly<Record<string, string>> = {
+const MIME_TYPES: Readonly<Partial<Record<string, string>>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   gif: 'image/gif',
@@ -61,7 +61,8 @@ export function referenceHTMLImages(
       const size = imageDimensions(bytes)
       images.set(src, {
         src,
-        mimeType: MIME_TYPES[imageExtension(bytes)] ?? 'application/octet-stream',
+        mimeType:
+          MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'application/octet-stream',
         ...size,
         byteLength: bytes.length
       })

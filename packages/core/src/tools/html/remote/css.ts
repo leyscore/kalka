@@ -45,19 +45,24 @@ export function mapImports(
   css: string,
   change: (sheet: ImportedSheet) => string | undefined
 ): string {
-  return css.replace(IMPORT, (whole: string, ...groups: (string | undefined)[]) => {
-    const address = groups.slice(0, 5).find((group) => group !== undefined)
+  return css.replace(IMPORT, (whole: string, ...parts: (string | undefined)[]) => {
+    const address = parts.slice(0, 5).find((part) => part !== undefined)
     if (address === undefined) return whole
-    return change({ address, condition: groups[5]?.trim() ?? '' }) ?? whole
+    return change({ address, condition: parts[5]?.trim() ?? '' }) ?? whole
   })
+}
+
+/** What each group of a pattern holds in `text`; one that takes no part holds nothing. */
+function groups(text: string, pattern: RegExp): readonly (string | undefined)[] {
+  return pattern.exec(text) ?? []
 }
 
 /** The rules of a sheet brought in under `condition`, written out where its `@import` was. */
 export function underCondition(css: string, condition: string): string {
-  const [, layer, layerName, supports, media] =
-    /^(layer(?:\(\s*([^)]*)\))?)?\s*(?:supports\(((?:[^()]|\([^()]*\))*)\))?\s*([\s\S]*)$/i.exec(
-      condition
-    ) ?? []
+  const [, layer, layerName, supports, media] = groups(
+    condition,
+    /^(layer(?:\(\s*([^)]*)\))?)?\s*(?:supports\(((?:[^()]|\([^()]*\))*)\))?\s*([\s\S]*)$/i
+  )
   let rules = css
   if (media) rules = `@media ${media} {\n${rules}\n}`
   if (supports) {
@@ -97,7 +102,10 @@ export function fontFaces(css: string): FontFaceRule[] {
     if (!body || !family) return []
     // An address can hold the `;` that ends a declaration, so they are read from the whole rule.
     const sources = [...body.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)[^,;}]*/gi)]
-      .map((match) => ({ whole: match[0], address: match.slice(1).find((it) => it !== undefined) }))
+      .map(([whole, ...addresses]: (string | undefined)[]) => ({
+        whole: whole ?? '',
+        address: addresses.find((it) => it !== undefined)
+      }))
       .toSorted((a, b) => preference(a.whole) - preference(b.whole))
     const unicodeRange = descriptor(body, 'unicode-range')
     return {
@@ -122,7 +130,7 @@ export function onlyDeclaresFonts(css: string): boolean {
 export function rangeHolds(range: string | undefined, characters: ReadonlySet<number>): boolean {
   if (!range) return true
   return range.split(',').some((part) => {
-    const [, from, to] = /^\s*U\+([0-9A-F?]+)(?:-([0-9A-F]+))?\s*$/i.exec(part) ?? []
+    const [, from, to] = groups(part, /^\s*U\+([0-9A-F?]+)(?:-([0-9A-F]+))?\s*$/i)
     if (!from) return false
     const first = Number.parseInt(from.replaceAll('?', '0'), 16)
     const last = Number.parseInt(to ?? from.replaceAll('?', 'F'), 16)

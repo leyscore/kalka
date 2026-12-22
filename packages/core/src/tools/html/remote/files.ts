@@ -33,7 +33,8 @@ const PATIENCE_MS = 12_000
 
 const ACCEPTED: Readonly<Record<RemoteKind, (file: RemoteFile) => boolean>> = {
   // A page that says the sheet is gone is no style sheet.
-  sheet: ({ bytes }) => !new TextDecoder().decode(bytes.subarray(0, 256)).trimStart().startsWith('<'),
+  sheet: ({ bytes }) =>
+    !new TextDecoder().decode(bytes.subarray(0, 256)).trimStart().startsWith('<'),
   font: ({ bytes }) => fontFileFormat(bytes) !== null,
   image: ({ bytes }) => imageExtension(bytes) !== 'bin',
   video: ({ bytes }) => videoType(bytes) !== null
@@ -44,8 +45,9 @@ function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase()
   if (host.startsWith('[') || !host.includes('.')) return true
   if (/\.(?:localhost|local|internal|lan|home\.arpa)\.?$/.test(host)) return true
-  const [a, b] = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host)?.slice(1).map(Number) ?? []
-  if (a === undefined) return false
+  const address = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host)
+  if (!address) return false
+  const [a, b] = address.slice(1).map(Number)
   return (
     a === 0 ||
     a === 10 ||
@@ -87,10 +89,14 @@ async function read(url: URL, kind: RemoteKind): Promise<RemoteFile | null> {
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(PATIENCE_MS)
     })
-    if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES[kind]) return null
+    if (!response.ok || Number(response.headers.get('content-length')) > MAX_BYTES[kind])
+      return null
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES[kind]) return null
-    const file = { bytes, address: response.url ? new URL(response.url) : url }
+    // A site can send on to an address that is not to be asked for.
+    const address = response.url ? remoteAddress(response.url) : url
+    if (!address) return null
+    const file = { bytes, address }
     return ACCEPTED[kind](file) ? file : null
   } catch {
     // A site that does not answer leaves the page without that file, never unwritten.

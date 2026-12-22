@@ -1,7 +1,7 @@
 import { isValid, toUint8Array } from 'js-base64'
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 
-import { computeImageHash, imageExtension } from '@kalka/scene-graph/images'
+import { computeImageHash, imageExtension, videoType } from '@kalka/scene-graph/images'
 
 import type { ExportHTMLFile } from './bundle'
 
@@ -9,11 +9,15 @@ type ParseNode = DefaultTreeAdapterTypes.Node
 type ParseElement = DefaultTreeAdapterTypes.Element
 
 /**
- * An image a page embeds as Base64: every raster format and SVG files. SVG written out as text,
+ * An image or a clip a page embeds as Base64: every raster format, SVG files and videos. SVG written out as text,
  * such as the tiles of patterns and the shapes of masks, is a few lines of vector code and stays
  * in the page.
  */
-const DATA_IMAGE = /data:image\/[\w.+-]+;base64,([^"'\s()&<>]*)/g
+const DATA_IMAGE = /data:(?:image|video)\/[\w.+-]+;base64,([^"'\s()&<>]*)/g
+
+const EMBEDS_MEDIA = /data:(?:image|video)\//
+
+const VIDEO_EXTENSIONS = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/ogg': 'ogv' } as const
 
 /** The attributes that can hold an image: its source, an SVG `<image>`'s link, or CSS. */
 const IMAGE_ATTRIBUTES = new Set(['src', 'srcset', 'poster', 'href', 'xlink:href', 'style'])
@@ -23,7 +27,7 @@ export type DataImageReplacer = (bytes: Uint8Array) => string | undefined
 
 /** `text` with each embedded image, in CSS or an attribute value, replaced. */
 export function replaceDataImages(text: string, replace: DataImageReplacer): string {
-  if (!text.includes('data:image/')) return text
+  if (!EMBEDS_MEDIA.test(text)) return text
   return text.replace(DATA_IMAGE, (url, base64: string) => {
     // Documents can come from parsed HTML; an invalid payload stays rather than decode to other bytes.
     const bytes = isValid(base64) ? decoded(base64) : undefined
@@ -84,7 +88,7 @@ export function rewriteHTMLImageSources(html: string, rewrite: (text: string) =>
 
 /** Each embedded image of an HTML page or fragment replaced, in attributes and `<style>`. */
 export function replaceHTMLDataImages(html: string, replace: DataImageReplacer): string {
-  if (!html.includes('data:image/')) return html
+  if (!EMBEDS_MEDIA.test(html)) return html
   return rewriteHTMLImageSources(html, (text) => replaceDataImages(text, replace))
 }
 
@@ -94,7 +98,7 @@ export function relativeURL(path: string): string {
 }
 
 /**
- * Collects the images a bundle links instead of embedding: each one a file under
+ * Collects the images and clips a bundle links instead of embedding: each one a file under
  * `<folder>/images/` named by the SHA-1 of its bytes and the extension they call for, so the same
  * image is one file however often it is used and exporting again writes the same names.
  */
@@ -106,7 +110,8 @@ export function imageFileCollector(folder: string) {
     /** A replacer linking images from a file in the folder `from`; `''` for the page's own. */
     linkFrom(from: string): DataImageReplacer {
       return (bytes) => {
-        const extension = imageExtension(bytes)
+        const clip = videoType(bytes)
+        const extension = clip ? VIDEO_EXTENSIONS[clip] : imageExtension(bytes)
         if (extension === 'bin') return undefined
         const path = `${folder}/images/${computeImageHash(bytes)}.${extension}`
         if (!files.has(path)) files.set(path, { path, content: bytes })

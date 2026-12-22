@@ -4,6 +4,8 @@ import {
   isSafeAttribute,
   LAYER_ID_ATTR,
   mediaURL,
+  offlineCSS,
+  takeOffline,
   UNSAFE_OR_HIDDEN_TAGS
 } from '@kalka/dom-css/export'
 import {
@@ -131,7 +133,8 @@ export type PageShowing =
 const AT_REST: PageShowing = { in: 'frame', plays: false }
 
 function baseCSS(html: string, showing: PageShowing): string {
-  if (showing.in === 'frame' && !showing.plays) return FRAME_CSS + CLIP_CSS + STILL_CSS + WRITTEN_PAGE_CSS
+  if (showing.in === 'frame' && !showing.plays)
+    return FRAME_CSS + CLIP_CSS + STILL_CSS + WRITTEN_PAGE_CSS
   // The code names the animations of the Prototype tab, and whoever plays it brings them.
   const base = WRITTEN_PAGE_CSS + animationKeyframesCSS(html)
   return showing.in === 'frame' ? FRAME_CSS + CLIP_CSS + base : base
@@ -167,6 +170,8 @@ export function writtenPage(
   }
   if (!root) return null
   fillImages(page, graph)
+  takeOffline(page)
+  rewriteSheets(page, offlineCSS)
   // A clip at rest shows its first frame, once it has it.
   for (const clip of page.querySelectorAll('video')) clip.preload = 'auto'
 

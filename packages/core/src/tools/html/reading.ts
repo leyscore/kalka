@@ -40,7 +40,10 @@ async function read(
   })
   const importHTML = async (html: string) => {
     const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
-    const read = await htmlToSceneGraph(page, { pageName: 'HTML', compute: { windowWidth: width, offline: true } })
+    const read = await htmlToSceneGraph(page, {
+      pageName: 'HTML',
+      compute: { windowWidth: width, offline: true }
+    })
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }
   const whole = () => asOnePage(markup, parsePageRules(styleSheets(markup)), width)

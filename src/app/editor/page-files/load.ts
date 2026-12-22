@@ -9,7 +9,6 @@ import './read'
 export function bringPageFiles(store: EditorStore, artboardId: string): Promise<void> {
   const pageId = store.state.currentPageId
   const selected = new Set(store.state.selectedIds)
-  const run = () =>
-    runAgentMutation(store, pageId, () => loadRemoteFiles(store.graph, artboardId))
+  const run = () => runAgentMutation(store, pageId, () => loadRemoteFiles(store.graph, artboardId))
   return executeWithDocumentUndo(store, pageId, 'Load files', run, undefined, selected)
 }

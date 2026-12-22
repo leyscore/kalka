@@ -11,7 +11,8 @@ const CLIP = readFileSync('tests/fixtures/clip.webm')
 const FONT = readFileSync(
   'node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2'
 )
-const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="lime"/></svg>'
+const PICTURE =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="30" height="20"><rect width="30" height="20" fill="lime"/></svg>'
 
 const FILES: Record<string, { body: string | Buffer; contentType: string }> = {
   '/site.css': {
@@ -82,12 +83,20 @@ function drawn(page: Page, where: 'dom-scene' | 'state-preview' = 'dom-scene') {
   }, where)
 }
 
-const COMPLETE = { color: 'rgb(1, 2, 3)', textWidth: 192, hasPicture: true, clip: [160, 90], scripts: 0 }
+const COMPLETE = {
+  color: 'rgb(1, 2, 3)',
+  textWidth: 192,
+  hasPicture: true,
+  clip: [160, 90],
+  scripts: 0
+}
 
 const isRed = ([red, , blue]: number[]) => red > 200 && blue < 60
 const isBlue = ([red, , blue]: number[]) => blue > 200 && red < 60
 
-test('a page brings its style sheet, font, picture and clip into the document', async ({ page }) => {
+test('a page brings its style sheet, font, picture and clip into the document', async ({
+  page
+}) => {
   const asked = await serve(page)
   const canvas = await open(page)
   await write(page, PAGE)
@@ -118,7 +127,9 @@ test('a clip plays with its page, and is in its picture from afar', async ({ pag
   })
   await page.getByTestId('states-play').click()
   await expect
-    .poll(async () => isBlue((await drawn(page, 'state-preview'))?.pixel ?? []), { intervals: [50] })
+    .poll(async () => isBlue((await drawn(page, 'state-preview'))?.pixel ?? []), {
+      intervals: [50]
+    })
     .toBe(true)
   // It rests once the clip has played.
   await expect(page.getByTestId('state-preview')).toHaveCount(0)

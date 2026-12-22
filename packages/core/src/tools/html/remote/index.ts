@@ -1,12 +1,7 @@
 import { groupBy } from 'es-toolkit'
 
 import type { HTMLEdit, HTMLElementNode, HTMLSource } from '@kalka/engine'
-import {
-  editWritten,
-  writtenSource,
-  type SceneGraph,
-  type WrittenHTML
-} from '@kalka/scene-graph'
+import { editWritten, writtenSource, type SceneGraph, type WrittenHTML } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
 import { fontManager } from '#core/text/fonts'
@@ -22,13 +17,7 @@ import {
   underCondition,
   type FontFaceRule
 } from './css'
-import {
-  keepMedia,
-  readsRemoteFiles,
-  remoteAddress,
-  RemoteReader,
-  type RemoteKind
-} from './files'
+import { keepMedia, readsRemoteFiles, remoteAddress, RemoteReader, type RemoteKind } from './files'
 
 export { setRemoteFileFetch } from './files'
 
@@ -53,7 +42,7 @@ const FONT_SERVICES = new Set(['fonts.googleapis.com'])
 /** The width a picture of a `srcset` should have: a wide column on a sharp screen. */
 const PREFERRED_WIDTH = 1600
 
-const MEDIA_ATTRIBUTES: Readonly<Record<string, Readonly<Record<string, RemoteKind>>>> = {
+const MEDIA_ATTRIBUTES: Readonly<Partial<Record<string, Readonly<Record<string, RemoteKind>>>>> = {
   img: { src: 'image' },
   input: { src: 'image' },
   image: { href: 'image', 'xlink:href': 'image' },
@@ -61,9 +50,8 @@ const MEDIA_ATTRIBUTES: Readonly<Record<string, Readonly<Record<string, RemoteKi
   video: { poster: 'image', src: 'video' }
 }
 
-type ElementWithAttributes = HTMLElementNode & Required<Pick<HTMLElementNode, 'attributes'>>
-
-interface PageElement extends ElementWithAttributes {
+interface PageElement extends Omit<HTMLElementNode, 'attributes'> {
+  attributes: Readonly<Partial<Record<string, string>>>
   /** The words of a `<style>`. */
   css: string
   parentName: string | undefined
@@ -72,7 +60,9 @@ interface PageElement extends ElementWithAttributes {
 function pageElements(source: HTMLSource): PageElement[] {
   const nodes = source.elements(source.outline()[0].id)
   const names = new Map(nodes.map((node) => [node.id, node.name]))
-  const texts = groupBy(nodes, ({ parent, text }) => (text === undefined ? 'none' : String(parent)))
+  const texts: Partial<Record<string, HTMLElementNode[]>> = groupBy(nodes, ({ parent, text }) =>
+    text === undefined ? 'none' : String(parent)
+  )
   return nodes.flatMap((node) => {
     const { attributes, parent } = node
     if (!attributes || !node.written) return []
@@ -143,7 +133,7 @@ class PageFiles {
   ) {
     // The letters that `text-transform` gives count too; markup among them does no harm.
     this.characters = new Set(
-      [...html, ...html.toUpperCase()].map((character) => character.codePointAt(0) ?? 0)
+      Array.from(html + html.toUpperCase(), (character) => character.codePointAt(0) ?? 0)
     )
   }
 
@@ -264,9 +254,7 @@ class PageFiles {
     if (urls.size === 0) return css
     const kept = new Map(
       await Promise.all(
-        [...urls].map(
-          async ([address, url]) => [address, await this.media(url, 'image')] as const
-        )
+        [...urls].map(async ([address, url]) => [address, await this.media(url, 'image')] as const)
       )
     )
     return mapURLs(css, (address) => kept.get(address) ?? undefined)
@@ -284,7 +272,11 @@ class PageFiles {
       const { family, weight, style, unicodeRange } = face
       const existing = this.graph.fonts.get(family)
       if (existing && existing.source !== 'file') return
-      const name = [weight.replaceAll(/[^\w]+/g, '-'), style, computeImageHash(file.bytes).slice(0, 8)]
+      const name = [
+        weight.replaceAll(/[^\w]+/g, '-'),
+        style,
+        computeImageHash(file.bytes).slice(0, 8)
+      ]
       this.hasNewFonts = true
       this.graph.setProjectFont(
         mergeProjectFont(existing, {

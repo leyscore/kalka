@@ -3,6 +3,7 @@
 import { ARTBOARD_CSP } from '#dom-css/export/canvas/markup'
 import type { CSSComputeOptions } from '#dom-css/types'
 
+import { offlineCSS, takeOffline } from '../offline'
 import { MEASURING_SHEET } from './rules'
 
 /** As wide as a desktop page, for content that does not say how wide its window is. */
@@ -69,7 +70,9 @@ async function mediaReady(content: HTMLElement): Promise<void> {
   if (!view) return
   const loading = [
     ...[...content.querySelectorAll('img')].filter((image) => image.src && !image.complete),
-    ...[...content.querySelectorAll('video')].filter((video) => video.src || video.querySelector('source'))
+    ...[...content.querySelectorAll('video')].filter(
+      (video) => video.src || video.querySelector('source')
+    )
   ]
   const ready = loading.map(
     (media) =>
@@ -120,6 +123,14 @@ function styleElement(page: Document, cssText: string): HTMLStyleElement {
   const style = page.createElement('style')
   style.textContent = cssText
   return style
+}
+
+/** Read where nothing loads, to be looked through before anything does. */
+function offlineHTML(page: Document, html: string): string {
+  const read = page.implementation.createHTMLDocument('')
+  read.body.innerHTML = html
+  takeOffline(read.body)
+  return read.body.innerHTML
 }
 
 function contentElement(page: Document, html: string): HTMLElement {
@@ -198,9 +209,9 @@ export const inFrame: Stage = async (page, scene, read) => {
 
     const atRest = styleElement(inside, AT_REST_CSS)
     atRest.setAttribute(MEASURING_SHEET, '')
-    inside.head.append(styleElement(inside, cssText), atRest)
+    inside.head.append(styleElement(inside, offline ? offlineCSS(cssText) : cssText), atRest)
     shareFonts(page, inside)
-    const content = contentElement(inside, html)
+    const content = contentElement(inside, offline ? offlineHTML(inside, html) : html)
     inside.body.append(contained(content, { container, width }))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
