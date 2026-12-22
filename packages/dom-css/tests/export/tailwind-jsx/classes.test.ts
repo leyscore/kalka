@@ -193,7 +193,7 @@ describe('a layer', () => {
     ],
     ['half through and turned', { opacity: 0.5, rotation: 45 }, 'opacity-50 rotate-45'],
     ['less than half through', { opacity: 0.37, rotation: 13 }, 'opacity-37 rotate-13'],
-    ['with a blur', effect('LAYER_BLUR', [0, 0, 4, 0], 0), 'blur-[4px]'],
+    ['with a blur', effect('LAYER_BLUR', [0, 0, 4, 0], 0), 'blur-[2px]'],
     [
       'with nothing but what every layer has',
       { opacity: 1, rotation: 0, cornerRadius: 0 },

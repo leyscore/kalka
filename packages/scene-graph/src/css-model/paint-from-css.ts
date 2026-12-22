@@ -2,6 +2,7 @@ import { TRANSPARENT } from '../constants'
 import { parseCSSColor, parseCSSNumber, splitCSSValue } from '../css'
 import type { Color } from '../primitives'
 import type { BlendMode, Effect, Stroke } from '../types'
+import { BLUR_RADIUS_DEVIATIONS } from './effects'
 import type { CSSDeclarations } from './types'
 
 const LINE_STYLES = new Set([
@@ -85,11 +86,14 @@ export function outlineStroke(style: CSSDeclarations): { stroke: Stroke; dashed:
   }
 }
 
-/** The blur in `blur(8px)`, or null. */
-/** The radius of the `blur()` in a filter list, such as `blur(150px) brightness(1.1)`. */
+/**
+ * The radius of the `blur()` in a filter list, such as `blur(150px) brightness(1.1)`, or null. CSS
+ * gives the standard deviation, half the radius.
+ */
 function blurRadius(value: string | undefined): number | null {
   const match = value ? /(?:^|\s)blur\(([^)]*)\)/i.exec(value) : null
-  return match ? parseCSSNumber(match[1]) : null
+  const deviation = match ? parseCSSNumber(match[1]) : null
+  return deviation === null ? null : deviation * BLUR_RADIUS_DEVIATIONS
 }
 
 function blurEffect(type: Effect['type'], radius: number): Effect {

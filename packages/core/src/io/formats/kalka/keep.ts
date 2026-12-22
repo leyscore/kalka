@@ -65,6 +65,12 @@ function sameJSON(a: Uint8Array, b: Uint8Array): boolean {
   return left.success && right.success && isEqual(left.output, right.output)
 }
 
+/** Whether a page may say a blur in the props of a layer that `project.json` will not tell apart. */
+function hasOlderBlurs({ settings }: Project, page: Uint8Array | undefined): boolean {
+  if (settings?.blurRadius !== undefined || !page) return false
+  return /_BLUR|GLASS/.test(decoder.decode(page))
+}
+
 /**
  * A save of a Kalka folder that leaves alone what did not change. `written` is the folder as
  * `writeKalkaFolder` makes it from `graph`; `previous` is the folder as it is now, before the
@@ -96,6 +102,7 @@ export function keepUnchangedKalkaFiles(
     const previousFiles = new Map(previousProject.pages.map((page) => [page.id, page.file]))
     for (const page of writtenProject.pages) {
       if (previousFiles.get(page.id) !== page.file) continue
+      if (hasOlderBlurs(previousProject, previous.get(page.file))) continue
       const a = before.getNode(page.id)
       const b = graph.getNode(page.id)
       if (!a || !b) continue
