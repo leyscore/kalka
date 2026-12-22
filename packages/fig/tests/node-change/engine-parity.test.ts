@@ -19,6 +19,15 @@ const bothMismatches = (file: Uint8Array) => [
 ]
 
 /** Texts whose line height is read as set, by its mark, or from the saved lines without it. */
+const ONE_LINE = {
+  firstCharacter: 0,
+  endCharacter: 2,
+  position: { x: 0, y: 44 },
+  width: 60,
+  lineY: 0,
+  lineHeight: 59,
+  lineAscent: 44
+}
 const SET_HEIGHTS: Array<NodeChange['lineHeight']> = [
   undefined,
   { value: 48, units: 'PIXELS' },
@@ -35,7 +44,7 @@ const LINE_HEIGHTS = SET_HEIGHTS.flatMap((lineHeight, index) =>
     textData: { characters: 'Hi' },
     ...(variant % 2 && { pluginData: [kalka('lineHeight', 'AS_SET')] }),
     ...(variant > 1 && {
-      derivedTextData: { layoutSize: { x: 60, y: 59 }, baselines: [{ lineHeight: 59, lineY: 0 }] }
+      derivedTextData: { layoutSize: { x: 60, y: 59 }, baselines: [ONE_LINE] }
     })
   }))
 )
