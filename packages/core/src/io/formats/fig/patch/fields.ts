@@ -28,8 +28,8 @@ const VARIABLE_TYPES = new Set(['VARIABLE', 'VARIABLE_SET'])
 
 /**
  * The document as the archive holds it, for the pages that have loaded: a copy with the layers
- * edits changed as they were, without the layers added since, and with the variables it opened
- * with. It shares the rest with the document, which it does not write to.
+ * edits changed as they were, without the layers added since, and with the variables and settings
+ * it opened with. It shares the rest with the document, which it does not write to.
  */
 function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGraph {
   const graph = cloneSceneGraphForFigExport(source)
@@ -37,15 +37,7 @@ function archivedGraph(source: SceneGraph, baseline: ArchiveBaseline): SceneGrap
   for (const node of baseline.before.values()) graph.setNodeRaw(structuredClone(node))
   graph.instanceIndex = new Map()
   graph.indexInstances()
-  graph.variables = new Map(
-    [...baseline.variables].map(([id, variable]) => [id, structuredClone(variable)])
-  )
-  graph.variableCollections = new Map(structuredClone(baseline.collections.collections))
-  graph.activeMode = new Map(baseline.collections.activeMode)
-  // The document record compares with the settings the archive saved, as the layers do.
-  graph.documentColorSpace = baseline.settings.colorSpace
-  graph.enabledLibraries = new Map(structuredClone(baseline.settings.libraries))
-  graph.thumbnailNodeId = baseline.settings.thumbnail
+  Object.assign(graph, structuredClone(baseline.settings))
   return graph
 }
 

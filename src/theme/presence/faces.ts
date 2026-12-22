@@ -11,7 +11,7 @@ export const agentFacesTheme = tv({
     creature: 'size-6 motion-safe:data-[state=working]:animate-creature-bob',
     dot: [
       'absolute top-0.5 right-0.5 size-2 rounded-full ring-2 ring-panel',
-      'data-[state=ready]:hidden data-[state=review]:bg-accent data-[state=waiting]:bg-accent data-[state=working]:bg-success'
+      'data-[state=ready]:hidden data-[state=review]:bg-accent data-[state=stopped]:bg-error data-[state=waiting]:bg-accent data-[state=working]:bg-success'
     ],
     waiting:
       'ml-1 max-w-44 cursor-pointer truncate rounded-md px-1.5 py-1 text-xs font-medium text-link outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus @max-[70rem]/islands:hidden',

@@ -1,169 +1,193 @@
-import { createFigDocumentSession, type FigSessionCheckpoint } from '@kalka/fig'
+import {
+  createFigDocumentSession,
+  type FigDocumentSession,
+  type FigSessionCheckpoint
+} from '@kalka/fig'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
-/**
- * Per-graph reader state: the archive bytes, the live session or its checkpoint, and the
- * records that session skipped. Page population, diagnostics and recovery all read it.
- */
-interface ReaderState {
-  /** The archive, until every page is in the graph and nothing is left to read from it. */
-  bytes?: ArrayBuffer
-  checkpoint?: FigSessionCheckpoint
-  session?: ReturnType<typeof createFigDocumentSession>
-  /** Records skipped by sessions this recovery state has opened. */
-  diagnostics: FigReaderDiagnostic[]
-  /** Every page is loaded and the reader released; only the diagnostics remain. */
-  complete?: true
-}
-const states = new WeakMap<SceneGraph, ReaderState>()
+/** Whether every page of the file is loaded, those Figma keeps to itself included. */
+const hasLoadedAll = ({ pages, loadedPageIds }: FigDocumentSession) =>
+  pages.every(({ id }) => loadedPageIds.has(id))
 
+/**
+ * Loads pages on this thread. The file is only opened here for the first of them when a worker
+ * read the document, from where that worker got to.
+ */
+interface PageSource {
+  bytes: ArrayBuffer
+  session?: FigDocumentSession
+}
+
+/** What is left to read of the file a document was opened from. */
+class DocumentReading {
+  /** Where pages still come from; none once they are all loaded. */
+  #source: PageSource | undefined
+  /** How far a worker got, or this thread before it let go of the file. */
+  #reached: FigSessionCheckpoint | undefined
+
+  constructor(
+    readonly graph: SceneGraph,
+    source: PageSource,
+    readonly skipped: FigReaderDiagnostic[],
+    reached?: FigSessionCheckpoint
+  ) {
+    this.#source = source
+    this.#reached = reached
+  }
+
+  /** Which records became which layers, and which pages are loaded. */
+  get checkpoint(): FigSessionCheckpoint | undefined {
+    return this.#source?.session?.checkpoint() ?? this.#reached
+  }
+
+  /** A worker loaded a page into the document. */
+  advance(checkpoint: FigSessionCheckpoint): void {
+    if (this.#source && !this.#source.session) this.#reached = checkpoint
+  }
+
+  isPending(pageId: string): boolean {
+    if (!this.#source) return false
+    const { session } = this.#source
+    const { checkpoint } = this
+    const source = checkpoint?.sources.find(([, graphId]) => graphId === pageId)
+    if (!checkpoint || !source) return false
+    const [sourceId] = source
+    if (!session) return !checkpoint.loadedPageIds.includes(sourceId)
+    return session.pages.some(({ id }) => id === sourceId) && !session.loadedPageIds.has(sourceId)
+  }
+
+  /** Loads what a page still lacks; false when that was nothing. */
+  load(pageId: string): boolean {
+    const source = this.#source
+    if (!source) return false
+    const session = (source.session ??= this.#open(source.bytes, this.graph))
+    const page = session.pages.find(({ id }) => session.graphPageId(id) === pageId)
+    if (!page) throw new Error(`Unknown graph page ${pageId}`)
+    const isNew = !session.loadedPageIds.has(page.id)
+    this.#loadInto(session, [page.id])
+    return isNew
+  }
+
+  /**
+   * Loads the pages no one is shown, such as the one where Figma keeps styles, so that saving
+   * need not read them into a copy of the document each time. Left alone while a worker loads
+   * pages, as two readers must not fill one document.
+   */
+  loadHidden(): boolean {
+    const session = this.#source?.session
+    if (!session) return false
+    const hidden = session.pages.filter(
+      ({ id, internalOnly }) => internalOnly && !session.loadedPageIds.has(id)
+    )
+    this.#loadInto(
+      session,
+      hidden.map(({ id }) => id)
+    )
+    return hidden.length > 0
+  }
+
+  /** Whether the file holds a page that the document lacks, as far as this thread can tell. */
+  get isPartial(): boolean {
+    if (!this.#source) return false
+    const { session } = this.#source
+    return !session || !hasLoadedAll(session)
+  }
+
+  /** Completes a copy of the document, and leaves the document itself as it is. */
+  completeCopy(copy: SceneGraph): boolean {
+    if (!this.#source || !this.isPartial) return false
+    const session = this.#open(this.#source.bytes, copy)
+    for (const { id } of session.pages) session.loadPage(id)
+    return true
+  }
+
+  #open(bytes: ArrayBuffer, graph: SceneGraph): FigDocumentSession {
+    const { checkpoint } = this
+    if (!checkpoint) throw new Error('Missing reader checkpoint')
+    return createFigDocumentSession(bytes, readerSessionOptions(this.skipped), {
+      graph,
+      checkpoint
+    })
+  }
+
+  #loadInto(session: FigDocumentSession, pageIds: readonly string[]): void {
+    // What the file holds is no edit.
+    for (const id of pageIds) this.graph.applyImportedStateDuring(() => session.loadPage(id))
+    if (!hasLoadedAll(session)) return
+    // The session holds every record decoded, gigabytes for a large kit. Saving only what changed
+    // still needs to know which record each layer came from.
+    this.#reached = session.checkpoint()
+    this.#source = undefined
+  }
+}
+
+const readings = new WeakMap<SceneGraph, DocumentReading>()
+
+/** A worker read the document this far, and loads its other pages for as long as it can. */
 export function registerReaderRecovery(
   graph: SceneGraph,
   bytes: ArrayBuffer,
   checkpoint: FigSessionCheckpoint
 ): void {
-  states.set(graph, { bytes, checkpoint, diagnostics: [] })
+  readings.set(graph, new DocumentReading(graph, { bytes }, [], checkpoint))
 }
 
+/** This thread read the document, with a session that can load its other pages. */
 export function registerReaderSession(
   bytes: ArrayBuffer,
-  session: ReturnType<typeof createFigDocumentSession>,
-  diagnostics: FigReaderDiagnostic[] = []
+  session: FigDocumentSession,
+  skipped: FigReaderDiagnostic[] = []
 ): void {
-  states.set(session.graph, { bytes, session, diagnostics })
-}
-
-/** Records skipped while opening, recovering, or exporting this graph's document. */
-export function readerDiagnostics(graph: SceneGraph): readonly FigReaderDiagnostic[] {
-  return states.get(graph)?.diagnostics ?? []
-}
-
-export function isReaderPagePending(graph: SceneGraph, pageId: string): boolean {
-  const state = states.get(graph)
-  if (!state || state.complete) return false
-  const checkpoint = state.session?.checkpoint() ?? state.checkpoint
-  const sourceId = checkpoint?.sources.find(([, graphId]) => graphId === pageId)?.[0]
-  if (!sourceId) return false
-  const session = state.session
-  return session
-    ? session.pages.some((page) => page.id === sourceId) && !session.loadedPageIds.has(sourceId)
-    : !checkpoint.loadedPageIds.includes(sourceId)
-}
-
-/** Where the reader stands: which records became which layers, and which pages it loaded. */
-export function readerCheckpoint(graph: SceneGraph): FigSessionCheckpoint | undefined {
-  const state = states.get(graph)
-  return state?.session?.checkpoint() ?? state?.checkpoint
-}
-
-export function hasReaderSession(graph: SceneGraph): boolean {
-  return states.has(graph)
-}
-
-export function populateFigPage(graph: SceneGraph, pageId: string): boolean {
-  return isReaderPagePending(graph, pageId) ? recoverReaderPage(graph, pageId) : false
-}
-
-export function populateAllFigPages(graph: SceneGraph): boolean {
-  let changed = false
-  for (const page of graph.getPages()) {
-    if (populateFigPage(graph, page.id)) changed = true
-  }
-  return changed
-}
-
-/**
- * Drop the session and the archive once every page is in the graph, internal ones included, which
- * the first full save loads. The session keeps every record of the file decoded, which for a
- * large design kit is gigabytes, and no page is pending. The checkpoint stays: it says which
- * record each layer came from, which saving only the changed records still reads.
- */
-function releaseLoadedReader(state: ReaderState): void {
-  const session = state.session
-  if (!session?.pages.every((page) => session.loadedPageIds.has(page.id))) return
-  state.checkpoint = session.checkpoint()
-  state.session = undefined
-  state.bytes = undefined
-  state.complete = true
-}
-
-/**
- * Load the pages the editor never shows, such as Figma's internal canvas, into the document's own
- * graph, so a save no longer opens a second session to read them into its copy. Their layers
- * never draw and loading them is not an edit. Only a live session loads them: while a population
- * worker still fills the graph, a second session must not, and the export reads them as before.
- */
-export function populateFigInternalPages(graph: SceneGraph): boolean {
-  const state = states.get(graph)
-  const session = state?.session
-  if (!state || !session) return false
-  let changed = false
-  for (const page of session.pages) {
-    if (!page.internalOnly || session.loadedPageIds.has(page.id)) continue
-    graph.applyImportedStateDuring(() => session.loadPage(page.id))
-    changed = true
-  }
-  releaseLoadedReader(state)
-  return changed
-}
-
-/**
- * Whether a save still has pages to read from the archive, which it reads into a copy of the
- * document: a population worker still fills the graph, or a page is not loaded yet.
- */
-export function hasPendingReaderPages(graph: SceneGraph): boolean {
-  const state = states.get(graph)
-  if (!state || state.complete) return false
-  const session = state.session
-  return !session || !session.pages.every((page) => session.loadedPageIds.has(page.id))
-}
-
-export function populateReaderExport(source: SceneGraph, target: SceneGraph): boolean {
-  const state = states.get(source)
-  if (!state || state.complete) return false
-  const live = state.session
-  // Every page is already in the graph the target was copied from.
-  if (live?.pages.every((page) => live.loadedPageIds.has(page.id))) return false
-  const checkpoint = live?.checkpoint() ?? state.checkpoint
-  if (!checkpoint || !state.bytes) throw new Error('Missing reader checkpoint')
-  const session = createFigDocumentSession(state.bytes, readerSessionOptions(state.diagnostics), {
-    graph: target,
-    checkpoint
-  })
-  // Export must include internal content too, not just the dependency closure needed
-  // for visible pages. Loading happens on the isolated target, never the live graph.
-  for (const page of session.pages) session.loadPage(page.id)
-  return true
+  const { graph } = session
+  readings.set(graph, new DocumentReading(graph, { bytes, session }, skipped))
 }
 
 export function updateReaderRecovery(graph: SceneGraph, checkpoint: FigSessionCheckpoint): void {
-  const state = states.get(graph)
-  if (state && !state.session) state.checkpoint = checkpoint
+  readings.get(graph)?.advance(checkpoint)
 }
 
 export function releaseReaderRecovery(graph: SceneGraph): void {
-  states.delete(graph)
+  readings.delete(graph)
 }
 
+export const hasReaderSession = (graph: SceneGraph): boolean => readings.has(graph)
+
+export const readerCheckpoint = (graph: SceneGraph): FigSessionCheckpoint | undefined =>
+  readings.get(graph)?.checkpoint
+
+/** The records of the document's file that could not be used, those met while saving included. */
+export const readerDiagnostics = (graph: SceneGraph): readonly FigReaderDiagnostic[] =>
+  readings.get(graph)?.skipped ?? []
+
+/** Whether the file holds more of a page than the document does. */
+export const isReaderPagePending = (graph: SceneGraph, pageId: string): boolean =>
+  readings.get(graph)?.isPending(pageId) ?? false
+
+/** Loads a page of a document that was opened from a file, on this thread. */
 export function recoverReaderPage(graph: SceneGraph, pageId: string): boolean {
-  const state = states.get(graph)
-  if (!state) throw new Error('No reader recovery state')
-  if (state.complete) return false
-  if (!state.session) {
-    if (!state.checkpoint || !state.bytes) throw new Error('Missing reader checkpoint')
-    state.session = createFigDocumentSession(state.bytes, readerSessionOptions(state.diagnostics), {
-      graph,
-      checkpoint: state.checkpoint
-    })
-  }
-  const page = state.session.pages.find((page) => state.session?.graphPageId(page.id) === pageId)
-  if (!page) throw new Error(`Unknown graph page ${pageId}`)
-  const session = state.session
-  const populated = !session.loadedPageIds.has(page.id)
-  // The layers come from the opened file, as they do through the population worker's delta.
-  graph.applyImportedStateDuring(() => session.loadPage(page.id))
-  releaseLoadedReader(state)
-  return populated
+  const reading = readings.get(graph)
+  if (!reading) throw new Error('No reader recovery state')
+  return reading.load(pageId)
 }
+
+/** Loads a page if any of it is left to load, and tells whether there was. */
+export const populateFigPage = (graph: SceneGraph, pageId: string): boolean =>
+  isReaderPagePending(graph, pageId) && recoverReaderPage(graph, pageId)
+
+export const populateAllFigPages = (graph: SceneGraph): boolean =>
+  graph
+    .getPages()
+    .map(({ id }) => populateFigPage(graph, id))
+    .includes(true)
+
+export const populateFigInternalPages = (graph: SceneGraph): boolean =>
+  readings.get(graph)?.loadHidden() ?? false
+
+export const hasPendingReaderPages = (graph: SceneGraph): boolean =>
+  readings.get(graph)?.isPartial ?? false
+
+/** Loads into `copy`, a copy of `graph`, the pages that `graph` lacks. */
+export const populateReaderExport = (graph: SceneGraph, copy: SceneGraph): boolean =>
+  readings.get(graph)?.completeCopy(copy) ?? false

@@ -1,5 +1,5 @@
+import type { DocumentAssemblyOptions } from '#fig/document/assembly'
 import { materializeDocument } from '#fig/document/materialize'
-import type { DocumentAssemblyOptions } from '#fig/document/materialize'
 import { sceneNodeToKiwi } from '#fig/node-change/index'
 
 import type { GUID, NodeChange, Paint } from '@kalka/kiwi/fig/codec'

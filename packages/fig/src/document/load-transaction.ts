@@ -1,7 +1,7 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
+import type { AssemblyState } from './assembly'
 import type { SceneDependencyClosure } from './dependency-closure'
-import type { AssemblyState } from './materialize'
 
 /**
  * Watches a load: `added` gets the layers it adds, and `copies` a page the document had, just

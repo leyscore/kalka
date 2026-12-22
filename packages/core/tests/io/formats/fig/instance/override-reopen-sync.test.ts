@@ -9,11 +9,7 @@ import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
-import {
-  applyFigPopulationDelta,
-  buildFigPopulationDelta,
-  installFigMutationJournal
-} from '#core/kiwi/fig/population/delta'
+import { applyFigPopulationDelta, recordPopulation } from '#core/kiwi/fig/population/delta'
 import { populateFigPage } from '#core/kiwi/fig/session/document-state'
 
 import { named } from '../roundtrip/reopen'
@@ -63,10 +59,10 @@ test('it stays as well in an instance on a page that was read later, by the work
   const graph = deserializeSceneGraph(structuredClone(serializeSceneGraph(inWorker)))
   const pageId = graph.getPages()[1].id
   const editor = createEditor({ graph })
-  const journal = installFigMutationJournal(inWorker)
+  const journal = recordPopulation(inWorker)
   try {
     expect(populateFigPage(inWorker, pageId)).toBe(true)
-    applyFigPopulationDelta(graph, buildFigPopulationDelta(inWorker, journal, [pageId]))
+    applyFigPopulationDelta(graph, journal.delta())
     expect(texts(graph)).toEqual(['Own text', 'Default'])
     await editComponent(graph)
     expect(texts(graph)).toEqual(['Own text', 'Changed'])

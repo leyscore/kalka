@@ -8,10 +8,7 @@ import { exportFigFile } from '@kalka/core/io'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { parseFigFileViaWorker } from '#core/io/formats/fig/read'
-import {
-  createFigPopulationWorker,
-  releaseFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { figPopulationWorker, releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
 setDefaultTimeout(20_000)
 
@@ -31,7 +28,7 @@ async function openInWorker() {
   const pageIds = graph.getPages().map(({ id }) => id)
   const rename = () =>
     graph.updateNode(graph.getChildren(pageIds[0])[0].id, { name: 'Renamed shape' })
-  return { file, graph, pageIds, rename, worker: createFigPopulationWorker(graph) }
+  return { file, graph, pageIds, rename, worker: figPopulationWorker(graph) }
 }
 
 const namesIn = (file: Uint8Array) => [...recordsIn(file).values()].map(({ name }) => name)
