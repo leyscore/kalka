@@ -15,6 +15,7 @@ import { createServerIdentity } from '#mcp/server/identity'
 import { createPendingRequests } from '#mcp/server/pending-requests'
 import { MCP_AGENT_KINDS, type MCPAgentKind, type MCPAgentSession } from '#mcp/tool/metadata'
 import type { MCPToolSettled } from '#mcp/tool/registration'
+import type { MCPToolList } from '#mcp/tool/short-list'
 
 type Session = {
   id: string
@@ -31,10 +32,13 @@ type Session = {
 
 interface MCPSessionsOptions {
   serverVersion: string
+  /** What agents on this computer are told about; the app's chats and remote agents get it all. */
+  toolList?: MCPToolList
   /** `streams` says whether the session can carry requests from the server during a call. */
   registerTools: (
     server: McpServer,
     session: MCPAgentSession,
+    toolList: MCPToolList,
     streams: boolean,
     onToolSettled: MCPToolSettled
   ) => void | Promise<void>
@@ -146,6 +150,7 @@ export type MCPSessions = ReturnType<typeof createMCPSessions>
 /** The HTTP clients connected to the server, each with an MCP server of its own. */
 export function createMCPSessions({
   serverVersion,
+  toolList = 'full',
   registerTools,
   onSessionClosed
 }: MCPSessionsOptions) {
@@ -211,7 +216,8 @@ export function createMCPSessions({
     id: string,
     { kind, streams, remote = false, readOnly = false }: NewSession
   ) {
-    const server = new McpServer(...createServerIdentity(serverVersion))
+    const listed = kind === 'mcp' && !remote ? toolList : 'full'
+    const server = new McpServer(...createServerIdentity(serverVersion, listed))
     // Plain JSON has no room for the server's own requests, such as a form for the user, so a
     // client that can answer those gets its results as event streams.
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -223,6 +229,7 @@ export function createMCPSessions({
       await registerTools(
         server,
         { id, kind, remote, readOnly },
+        listed,
         streams,
         requests.releaseCancelled
       )

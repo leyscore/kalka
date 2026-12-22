@@ -20,6 +20,7 @@ import {
   looseText,
   paintOrder,
   placeAtMeasure,
+  placeInFlow,
   placementOf,
   rotationFromTransform,
   type Placement
@@ -99,12 +100,23 @@ export class LayerBuilder {
     if (isNotRendered(node)) return null
     if (node.type === 'text') {
       if (node.text.trim() === '') return null
-      return this.#looseText(parentId, node, around, placement)
+      return this.#inFlow(this.#looseText(parentId, node, around, placement), node, placement)
     }
     const style = mergedStyle(node)
     const layer = this.#element(parentId, { element: node, style, placement })
+    this.#inFlow(layer, node, placement)
     if (isHidden(style) || isForScreenReaders(node))
       this.#graph.setNodeFieldsRaw(layer.id, { visible: false })
+    return layer
+  }
+
+  #inFlow(
+    layer: Readonly<SceneNode>,
+    { layoutBox }: DesignNode,
+    placement: Placement | undefined
+  ): Readonly<SceneNode> {
+    if (layoutBox && placement && !placement.byMeasure)
+      this.#graph.editNodeRaw(layer.id, (draft) => placeInFlow(draft, layoutBox, placement))
     return layer
   }
 

@@ -90,6 +90,11 @@ const appPreferencesSchema = group({
     web: choice(WEB_ACCESS, 'ask'),
     /** Each one costs its own tokens, so agents do not get to raise it either. */
     agentsAtOnce: v.fallback(v.picklist(AGENTS_AT_ONCE), 3),
+    /**
+     * Claude Code and Codex bring the person's own skills, and the agents they start, to the chat.
+     * Off until asked: each is described to the model at every call, and a design uses none.
+     */
+    agentOwnSkills: flag(false),
     /** Where the agent looks for references before the others. */
     firstLibrary: choice(REFERENCE_LIBRARIES, 'inspo'),
     reasoningDisplay: choice(REASONING_DISPLAYS, 'collapsed'),

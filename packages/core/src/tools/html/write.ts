@@ -6,6 +6,7 @@ import {
   cssClassKind,
   findCSSClass,
   setCSSClass,
+  WRITTEN_PAGE_CSS,
   writtenMarkup,
   type CSSDeclarations,
   type SceneGraph,
@@ -41,7 +42,6 @@ import {
   asOnePage,
   BARE_BOX_CSS,
   BARE_PAGE_CSS,
-  KEPT_CODE_FONT,
   pageBackground,
   rootRule,
   styleSheets,
@@ -50,7 +50,7 @@ import {
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
 import { keptCode } from '#core/tools/html/written'
-import { insertIndexInput, number, text } from '#core/tools/input'
+import { flag, insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
 
 /** Said once for every class, so the result names only the properties. */
@@ -228,7 +228,7 @@ async function inPageCode(
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
-    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. data-kalka-name="Hero" names an element\'s layer. Use parent_id to write into a frame and replace_id to replace a layer, by its id, or by its name while it is empty. Build a new page or screen so the person sees it grow, in one turn: the first call writes its frame with the shared classes in <style> and one empty, named placeholder per section or region at its size, and the next calls, sent together with it, write each section with replace_id set to its placeholder\'s name, top to bottom. A dialog, a card or a single section is one call.',
+    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. data-kalka-name="Hero" names an element\'s layer. Use parent_id to write into a frame and replace_id to replace a layer, by its id, or by its name while it is empty. Build a new page or screen so the person sees it grow, in one turn: the first call writes its frame with the shared classes in <style> and one empty, named placeholder per section or region at its size, and the next calls, sent together with it, write each section with replace_id set to its placeholder\'s name, top to bottom. A dialog, a card or a single section is one call. Set done on the last call: its result shows the finished screen as get_screenshot does, and ends your work on it.',
   requiresCanvasKit: false,
   execution: RUN.editAsync,
   input: v.strictObject({
@@ -245,7 +245,12 @@ export const writeHTML = defineTool({
     ),
     insert_index: insertIndexInput,
     x: v.optional(number('X position of the first layer')),
-    y: v.optional(number('Y position of the first layer'))
+    y: v.optional(number('Y position of the first layer')),
+    done: v.optional(
+      flag(
+        'True on the write that completes the screen: the result comes with its picture, lint and layers, so no get_screenshot or finish_working_on_nodes is needed'
+      )
+    )
   }),
   execute: async (figma, args) => {
     const [{ htmlToSceneGraph }, { parsePageRules }, { resolveHTMLImageReferences }] =
@@ -280,8 +285,8 @@ export const writeHTML = defineTool({
       onPage && !placesInstances
         ? await keptCode(graph, written.html, classes.written + classes.edited)
         : null
-    const font = code ? KEPT_CODE_FONT : ''
-    const sheet = `<style>${font}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
+    const pageCSS = code ? WRITTEN_PAGE_CSS : ''
+    const sheet = `<style>${pageCSS}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
     const container = frameContainer(graph, placement)
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {

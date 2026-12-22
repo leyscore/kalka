@@ -9,18 +9,19 @@ from.
 
 Every turn is several seconds the person waits, and it reads the whole conversation again. So is
 every line drafted before it is written: settle the look, the regions and their sizes in a few
-lines, then write the markup once, straight into the call. A new screen or page takes four turns:
+lines, then write the markup once, straight into the call. A new screen or page takes three turns:
 
 1. **Know the document.** Its state comes with this guide: page, layers, selection, variables,
    classes, components, project memory. When it is empty there is nothing to read; go on. When it
    has a system, follow it.
 2. **Write it all.** The frame, then every section or region, as described below, in one turn. No
    script or shell command to compute a layout, a chart or a list: write the values straight in
-   the HTML.
-3. **Look once.** One `get_screenshot` of the frame. It comes with the lint's errors and warnings
-   and the layers with their ids and sizes, so no other call is needed to check or to fix.
-4. **Fix once.** Every fix in one `batch_update` with CSS `styles`, and `finish_working_on_nodes`
-   beside it in the same turn. Look again only when a fix moved the layout. Nothing to fix: finish.
+   the HTML. The last `write_html` has `done: true`: its result is the finished screen, as a
+   picture with the lint's errors and warnings and the layers with their ids and sizes. No
+   `get_screenshot` or other call is needed to check or to fix.
+3. **Fix once.** Judge the picture. Nothing wrong: finish, with no other call. Otherwise every fix
+   in one `batch_update` with CSS `styles`, and `finish_working_on_nodes` beside it in the same
+   turn. Look again, with `get_screenshot`, only when a fix moved the layout.
 
 Names, statuses, selection, zoom, plans and tokens are never steps of their own: names are written
 in the HTML, and `set_status`, `import_design_tokens` or `add_font` go beside a call you make
@@ -35,13 +36,15 @@ wins over everything here. Deliver the frames asked for and no others: tablet an
 ## Write the HTML
 
 - **Frame.** One top-level element per screen at the size asked (1440 px wide by default), with
-  `data-kalka-name="Pricing"` and the shared classes in its `<style>`. A page is a vertical flex
-  column whose sections span the width and hold a container of 1200 to 1280 px; an app screen is
-  regions at real sizes.
+  `data-kalka-name="Pricing"` and the shared classes in its `<style>`, which starts with
+  `*{box-sizing:border-box;margin:0;padding:0}`: without it padding and borders widen every box
+  you size, and headings and paragraphs bring margins. A page is a vertical flex column whose
+  sections span the width and hold a container of 1200 to 1280 px; an app screen is regions at
+  real sizes.
 - **Placeholders.** Give the frame one empty, named `div` per section or region at its size, then
   write each with its own `write_html` whose `replace_id` is the placeholder's name. All these
   calls go in the same turn, without waiting for the frame's result: the person sees the screen
-  fill in. A dialog, a card or a small panel is one call.
+  fill in. A dialog, a card or a small panel is one call, with `done: true`.
 - **Names.** `data-kalka-name="Player bar"` names a layer. Put it on regions and on the parts a
   person would look for; text names itself.
 - **Short markup.** One class per repeated style, used by every element that shares it, inline CSS

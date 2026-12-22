@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
+
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { renderNodesToHTML } from '#core/io/formats/html'
 import { fontManager } from '#core/text/fonts'
-import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
 
 function page(fonts = true) {
   const graph = new SceneGraph()

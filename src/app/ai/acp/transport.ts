@@ -13,7 +13,7 @@ import { isValid } from 'js-base64'
 import type { ACPAgentDef } from '@kalka/core/constants'
 
 import { AgentExitedError } from '@/app/ai/agents/exited'
-import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
+import { agentAccess, agentOwnSkills, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
 import type { AgentRights } from '@/app/ai/rights/tools'
@@ -408,7 +408,9 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       authorizationToken,
       readOnly: rights.access === 'read'
     })
-    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights)
+    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights, {
+      ownSkills: agentOwnSkills.value
+    })
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
