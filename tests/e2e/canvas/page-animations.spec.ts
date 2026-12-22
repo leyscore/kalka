@@ -95,7 +95,9 @@ test('an animation of the Prototype tab plays from the code of its page', async 
   await play(page).click()
   const running = () =>
     page.evaluate(() => {
-      const frame = document.querySelector<HTMLIFrameElement>('[data-test-id="state-preview"] iframe')
+      const frame = document.querySelector<HTMLIFrameElement>(
+        '[data-test-id="state-preview"] iframe'
+      )
       return frame?.contentDocument?.getAnimations().map(({ playState }) => playState)
     })
   await expect.poll(running).toEqual(['running'])

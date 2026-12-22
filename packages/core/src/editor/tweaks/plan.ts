@@ -9,6 +9,8 @@ import {
 } from '@kalka/scene-graph'
 import { colorToHex8 } from '@kalka/scene-graph/color'
 
+import { CORNER_RADII, PADDINGS } from '#core/constants/box-fields'
+
 /** Text at this size and above is a heading; smaller text is body text. */
 export const HEADING_FONT_SIZE = 24
 /** Corners this round or rounder are pills, which stay pills whatever the radius slider says. */
@@ -22,23 +24,7 @@ const ACCENT_TINT_CHROMA = 0.02
 /** How far in hue a color may sit from the main accent and still move with it. */
 const ACCENT_HUE_SPREAD = 25
 
-const SPACING_FIELDS = [
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'gridRowGap',
-  'gridColumnGap'
-] as const satisfies readonly (keyof SceneNode)[]
-
-const CORNER_FIELDS = [
-  'topLeftRadius',
-  'topRightRadius',
-  'bottomRightRadius',
-  'bottomLeftRadius'
-] as const satisfies readonly (keyof SceneNode)[]
+const GAPS = ['itemSpacing', 'counterAxisSpacing', 'gridRowGap', 'gridColumnGap'] as const
 
 /** One binding a tweak makes: a layer's field and the value it holds now. */
 export interface TweakBinding {
@@ -133,28 +119,25 @@ function paintColor(paint: SceneNode['fills'][number]): Color | undefined {
 }
 
 /** The layers a tweak reaches: the artboard and everything inside it but instance contents. */
-function tweakableNodes(graph: SceneGraph, artboardId: string): SceneNode[] {
-  const nodes: SceneNode[] = []
-  const pending = [artboardId]
-  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
-    const node = graph.getNode(id)
-    if (!node) continue
-    nodes.push(node)
-    // An instance's layers follow its component; binding them would detach them as overrides.
-    if (node.type !== 'INSTANCE') pending.push(...node.childIds)
-  }
-  return nodes
+function* tweakableNodes(graph: SceneGraph, id: string): Generator<SceneNode> {
+  const node = graph.getNode(id)
+  if (!node) return
+  yield node
+  // An instance's layers follow its component; binding them would detach them as overrides.
+  if (node.type === 'INSTANCE') return
+  // The topmost layers come first, which orders and names the variables a tweak makes.
+  for (const childId of node.childIds.toReversed()) yield* tweakableNodes(graph, childId)
 }
 
 function collectLengths(collector: Collector, node: SceneNode) {
   const free = (field: string) => !(field in node.boundVariables)
   if (node.layoutMode !== 'NONE') {
-    for (const field of SPACING_FIELDS) {
+    for (const field of [...PADDINGS, ...GAPS]) {
       if (free(field)) collector.addNumber('spacing', node, field, node[field])
     }
   }
   if (node.independentCorners) {
-    for (const field of CORNER_FIELDS) {
+    for (const field of CORNER_RADII) {
       if (free(field) && node[field] < PILL_RADIUS)
         collector.addNumber('radius', node, field, node[field])
     }

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 import { frame, stage, words } from '#core-tests/helpers/stage'
 
 import { graphFromPageSnapshot } from '@kalka/core/editor'
@@ -19,7 +20,7 @@ function card() {
     ...drawn,
     paint: (grey: number) => {
       const color = { r: grey, g: grey, b: grey, a: 1 }
-      const fills = [{ type: 'SOLID' as const, color, opacity: 1, visible: true }]
+      const fills = [paintOf(color)]
       editor.graph.updateNode(id('Card'), { fills })
     },
     remember: () => {
@@ -48,9 +49,12 @@ test('two moments of the page are drawn alike and compared by their pixels', asy
   const grey = remember()
 
   const kit = await initCanvasKit()
-  const area = { minX: -10, minY: -10, maxX: 130, maxY: 90 }
+  const bounds = { minX: -10, minY: -10, maxX: 130, maxY: 90 }
   const draw = async (moment: typeof white) =>
-    expectDefined(await renderRegionToImage(kit, moment(), page, area, 0.5), 'the picture')
+    expectDefined(
+      await renderRegionToImage(kit, { graph: moment(), pageId: page, bounds, scale: 0.5 }),
+      'the picture'
+    )
   const compare = async (a: typeof white, b: typeof white) =>
     expectDefined(
       comparePNGs(createCanvasKitRasterCodec(kit), await draw(a), await draw(b)),

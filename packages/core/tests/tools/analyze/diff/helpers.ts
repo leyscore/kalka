@@ -1,4 +1,5 @@
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
@@ -40,7 +41,7 @@ export async function patchFrom(
 }
 
 export function solid(r: number, g: number, b: number): Fill[] {
-  return [{ type: 'SOLID', color: { r, g, b, a: 1 }, opacity: 1, visible: true }]
+  return [paintOf({ r, g, b, a: 1 })]
 }
 
 /** A page with a white menu, 200 by 100, holding a `Logo` rectangle and a `Dot` ellipse. */

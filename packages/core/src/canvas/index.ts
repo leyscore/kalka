@@ -52,6 +52,5 @@ export { issueMarkerLabel, issueSeverityRank } from './issues/label'
 export {
   hitTestIssueMarkers,
   layoutIssueMarkers,
-  type IssueMarkerLayoutOptions,
-  type IssueMarkerView
+  type IssueMarkerLayoutOptions
 } from './issues/layout'

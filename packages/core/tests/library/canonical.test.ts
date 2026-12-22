@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { canonicalJSONString, canonicalLibraryNode, LayerWriter } from '#core/library/canonical'
@@ -84,12 +86,7 @@ describe('canonical text', () => {
 
   test('takes what a .fig file rewrites for the same layer', () => {
     const graph = new SceneGraph()
-    const plain = {
-      type: 'SOLID',
-      color: { r: 1, g: 0, b: 0, a: 1 },
-      opacity: 1,
-      visible: true
-    } as const
+    const plain = paintOf({ r: 1, g: 0, b: 0, a: 1 })
     const label = graph.createNode('TEXT', pageOf(graph), { lineHeight: null, fills: [plain] })
     const reread = graph.createNode('TEXT', pageOf(graph), {
       lineHeight: 17,

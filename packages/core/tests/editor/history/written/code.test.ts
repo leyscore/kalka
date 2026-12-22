@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
@@ -64,7 +65,7 @@ describe('edits of a page written as HTML', () => {
   test('keep what the element is under the pointer', async () => {
     const { editor, code, card } = await setup()
     editor.graph.updateNode(card.id, {
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 0, g: 0, b: 1, a: 1 })]
     })
     expect(code()).toContain('.card:hover { background: red !important; }')
     editor.graph.updateNode(card.id, { opacity: 0.5 })
@@ -77,7 +78,7 @@ describe('edits of a page written as HTML', () => {
     editor.setOpacity(0.5)
     expect(code()).not.toContain('!important')
     editor.updateNodeWithUndo(card.id, {
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 0, g: 0, b: 1, a: 1 })]
     })
     expect(code()).toContain('!important')
     editor.undo.undo()

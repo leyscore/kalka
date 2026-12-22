@@ -1,18 +1,26 @@
 import { groupBy } from 'es-toolkit/array'
 
-import { fitEnclosingGroups, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  fitEnclosingGroups,
+  type Fill,
+  type SceneGraph,
+  type SceneNode,
+  type VectorNetwork
+} from '@kalka/scene-graph'
+import type { Mat3 } from '@kalka/scene-graph/matrix'
 
 import { BLACK } from '#core/constants'
 import type { SVGElementLayer } from '#core/icons/types'
-import { createPlacedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
+import { placedVector, vectorizedPathPaints } from '#core/vector/vectorize/placement'
 import type {
   SVGVectorizeResult,
   VectorizedClip,
   VectorizedPath,
-  VectorizedText
+  VectorizedText,
+  VectorizedTextPiece
 } from '#core/vector/vectorize/svg/to-vectors'
 
-import { addTextPiece } from './text'
+import { placedText } from './text'
 
 /** An SVG element whose layers are still being added, with the group that takes them. */
 interface OpenElement {
@@ -36,12 +44,8 @@ class SVGLayerBuilder {
 
   addPath(path: VectorizedPath): void {
     this.enter(path, (parentId, { name, opacity }) => {
-      const vector = createPlacedVector(this.graph, parentId, path.vectorNetwork, {
-        name: name ?? 'Vector',
-        opacity,
-        ...vectorizedPathPaints(path)
-      })
-      if (vector) this.filled.add(parentId)
+      const look = { opacity, ...vectorizedPathPaints(path) }
+      if (this.vector(parentId, name, path.vectorNetwork, look)) this.filled.add(parentId)
     })
   }
 
@@ -50,15 +54,25 @@ class SVGLayerBuilder {
     const { pieces, matrix } = text
     this.enter(text, (parentId, { name, opacity }) => {
       if (pieces.length === 1) {
-        const props = name ? { name, opacity } : { opacity }
-        addTextPiece(this.graph, parentId, pieces[0], matrix, props)
+        this.text(parentId, pieces[0], matrix, name ? { name, opacity } : { opacity })
       } else {
         const groupId = this.group(parentId, { name: name ?? 'Group', opacity })
         this.filled.add(groupId)
-        for (const piece of pieces) addTextPiece(this.graph, groupId, piece, matrix)
+        for (const piece of pieces) this.text(groupId, piece, matrix)
       }
       this.filled.add(parentId)
     })
+  }
+
+  private text(
+    parentId: string,
+    piece: VectorizedTextPiece,
+    matrix: Mat3,
+    look?: Partial<SceneNode>
+  ) {
+    const { layout, place } = placedText(piece, matrix)
+    const layer = this.graph.createNode('TEXT', parentId, { name: layout.text, ...look, ...layout })
+    this.graph.updateNode(layer.id, place(layer))
   }
 
   fitGroups(): void {
@@ -88,6 +102,19 @@ class SVGLayerBuilder {
     return this.open.at(-1)?.groupId ?? this.rootId
   }
 
+  /** Adds a vector drawing `network`; false when there is nothing to draw. */
+  private vector(
+    parentId: string,
+    name: string | null,
+    network: VectorNetwork,
+    look: Partial<SceneNode>
+  ): boolean {
+    if (network.vertices.length === 0) return false
+    const props = { ...placedVector(network), name: name ?? 'Vector', ...look }
+    this.graph.createNode('VECTOR', parentId, props)
+    return true
+  }
+
   private group(parentId: string, props: Partial<SceneNode>): string {
     return this.graph.createNode('GROUP', parentId, { x: 0, y: 0, ...props }).id
   }
@@ -107,10 +134,8 @@ class SVGLayerBuilder {
     const mask = { name: clip.id, isMask: true, maskType: 'VECTOR' } as const
     const maskId = this.group(wrapperId, mask)
     for (const shape of clip.shapes) {
-      createPlacedVector(this.graph, maskId, shape, {
-        name: 'Vector',
-        fills: [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }]
-      })
+      const fills: Fill[] = [{ type: 'SOLID', color: BLACK, opacity: 1, visible: true }]
+      this.vector(maskId, null, shape, { fills })
     }
     this.filled.add(maskId)
     return wrapperId

@@ -1,6 +1,6 @@
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-import { createSVGNodes } from '#core/io/formats/svg/import'
+import { SVGDrawing } from '#core/io/formats/svg/import'
 
 /** What a drawing becomes once imported on an empty page. */
 export class ImportedSVG {
@@ -9,8 +9,9 @@ export class ImportedSVG {
 
   /** The markup inside `<svg>`, with the attributes that size it. */
   constructor(drawing: string, attributes = 'viewBox="0 0 100 100"') {
-    const page = this.graph.getPages()[0]
-    const root = createSVGNodes(this.graph, page.id, `<svg ${attributes}>${drawing}</svg>`)
+    const parentId = this.graph.getPages()[0].id
+    const markup = `<svg ${attributes}>${drawing}</svg>`
+    const root = SVGDrawing.read(markup)?.addTo(this.graph, { parentId })
     if (!root) throw new Error('Nothing was imported')
     this.root = root
   }

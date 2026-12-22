@@ -3,9 +3,5 @@ export {
   resolveVectorFramePlacement,
   type VectorFramePlacement
 } from './placement'
-export {
-  preprocessForVectorize,
-  type GetCanvasKit,
-  type PreprocessForVectorizeResult
-} from './preprocess'
+export { traceableImage, type GetCanvasKit, type TraceableImage } from './preprocess'
 export { svgToVectorPaths, type SVGVectorizeResult, type VectorizedPath } from './svg/to-vectors'

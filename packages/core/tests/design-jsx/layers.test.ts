@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { drawn } from '#core-tests/helpers/drawn'
+import { paddedBy } from '#core-tests/helpers/sketch'
 
 import { Frame, Rectangle, sceneNodeToJSX, Text } from '@kalka/design-jsx'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
@@ -135,10 +136,7 @@ describe('properties', () => {
     expect(layer).toMatchObject({
       layoutMode: 'VERTICAL',
       itemSpacing: 13,
-      paddingTop: 21,
-      paddingRight: 21,
-      paddingBottom: 21,
-      paddingLeft: 21
+      ...paddedBy(21)
     })
     expect([children[1].y, children[1].fontWeight]).toEqual([84, 700])
   })

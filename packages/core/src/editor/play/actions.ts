@@ -17,6 +17,12 @@ export interface PlayState {
 }
 
 export function createPlayActions(ctx: EditorContext) {
+  /** Turns the canvas into this preview, or null to edit. */
+  function show(play: PlayState | null) {
+    ctx.state.play = play
+    ctx.requestRepaint()
+  }
+
   /**
    * Preview this canvas: layers holding controls run as live components. A page with
    * interactions or flows is presented as a prototype, from `startId` or the selected screen.
@@ -29,34 +35,32 @@ export function createPlayActions(ctx: EditorContext) {
         ? presentationStart(graph, state.currentPageId, state.selectedIds)
         : null
     const first = startId ?? firstScreen()
-    state.play = { revision: 0, present: first ? { startId: first } : null }
     state.hoveredNodeId = null
-    ctx.requestRepaint()
+    show({ revision: 0, present: first ? { startId: first } : null })
   }
 
   /** Go back to editing; the canvas draws every layer again. */
-  function stopPlay(): void {
-    if (!ctx.state.play) return
-    ctx.state.play = null
-    ctx.requestRepaint()
+  const stopPlay = () => {
+    if (ctx.state.play) show(null)
   }
 
-  function togglePlay(): void {
-    if (ctx.state.play) stopPlay()
-    else startPlay()
+  const togglePlay = () => (ctx.state.play ? stopPlay() : startPlay())
+
+  /** Runs the islands of a preview afresh, with what `changes` about it. */
+  function restart(play: PlayState, changes: Partial<PlayState> = {}) {
+    ctx.state.play = { ...play, ...changes, revision: play.revision + 1 }
   }
 
-  /** Put every control back as designed by running the islands afresh; a prototype restarts. */
-  function resetPlay(): void {
-    if (ctx.state.play)
-      ctx.state.play = { ...ctx.state.play, revision: ctx.state.play.revision + 1 }
+  /** Put every control back as designed; a prototype restarts. */
+  const resetPlay = () => {
+    if (ctx.state.play) restart(ctx.state.play)
   }
 
   /** Present from another frame, such as another flow's start, as a fresh presentation. */
   function presentFrom(startId: string): void {
     const play = ctx.state.play
     if (!play?.present || !ctx.graph.getNode(startId)) return
-    ctx.state.play = { ...play, revision: play.revision + 1, present: { startId } }
+    restart(play, { present: { startId } })
   }
 
   /**
@@ -70,12 +74,7 @@ export function createPlayActions(ctx: EditorContext) {
     const startId =
       play.present?.startId ??
       presentationStart(ctx.graph, ctx.state.currentPageId, ctx.state.selectedIds)
-    ctx.state.play = {
-      ...play,
-      revision: play.revision + 1,
-      persona,
-      present: startId ? { startId } : null
-    }
+    restart(play, { persona, present: startId ? { startId } : null })
   }
 
   // Another document's layers start from their designed state, not from the old islands'.

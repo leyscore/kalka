@@ -74,10 +74,10 @@ function copyIntoDocument(
   const asset = assets.find(({ key }) => key === assetKey)
   if (!asset)
     throw new Error(`Library asset not found: ${libraryAssetIdentityKey(libraryId, assetKey)}`)
-  const pageId = definitionsPageId(consumer)
+  const page = { graph: consumer, id: definitionsPageId(consumer) }
   const copied: CopiedIds = new Map()
   for (const { id } of libraryDependencyRoots(revision, asset))
-    copyLibraryTree(revision.graph, consumer, id, pageId, copied)
+    copyLibraryTree({ graph: revision.graph, id }, page, copied)
   markAsLibraryCopies(consumer, revision, copied)
   copyUsedImages(revision.graph, consumer, copied.keys())
 
@@ -100,7 +100,7 @@ export function materializeLibraryAsset(
   assertLibraryAssetKey(assetKey)
   consumer.enabledLibraries.set(libraryId, { libraryId, revisionId, enabled: true })
 
-  const present = findLibraryDefinition(consumer, libraryId, assetKey, revisionId)
+  const present = findLibraryDefinition(consumer, { libraryId, assetKey, revisionId })
   const root = present ?? copyIntoDocument(consumer, revision, assetKey)
   const component = firstVariant(variantsOf(consumer, root))
   if (!component) {

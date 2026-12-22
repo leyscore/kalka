@@ -79,6 +79,6 @@ export function createEditorActions(ctx: EditorContext) {
     ...createClipboardPropertiesActions(ctx, updateNodeWithUndo, clipboard.loadFontsForNodes),
     ...createComponentBridge(createComponentActions(ctx), selection, pages),
     ...createStructureBridge(structure, selection),
-    ...createLintFixBridge(ctx, nodes, structure, clipboard)
+    ...createLintFixBridge(ctx, { ...nodes, ...structure, ...clipboard })
   }
 }

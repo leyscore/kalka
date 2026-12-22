@@ -1,6 +1,6 @@
 import { createNanoEvents } from 'nanoevents'
 
-import type { EditorContext, EditorEvents, EditorState } from '#core/editor/types'
+import type { EditorEventName, EditorEvents, EditorState } from '#core/editor/types'
 import { emitNavigationTrace } from '#core/profiler'
 
 type NavigationPhase = EditorState['navigation']['phase']
@@ -16,8 +16,10 @@ export function createEditorSignals(state: EditorState) {
   const events = createNanoEvents<EditorEvents>()
   const edits = new Set<symbol>()
 
-  const emitEditorEvent: EditorContext['emitEditorEvent'] = (event, ...args) =>
-    events.emit(event, ...args)
+  const emitEditorEvent = <Name extends EditorEventName>(
+    event: Name,
+    ...news: Parameters<EditorEvents[Name]>
+  ): void => events.emit(event, ...news)
 
   function announceDrawing(kind: 'render' | 'repaint') {
     const { renderVersion, sceneVersion } = state
@@ -41,10 +43,12 @@ export function createEditorSignals(state: EditorState) {
 
   return {
     emitEditorEvent,
-    onEditorEvent: ((event, handler) =>
-      events.on(event, handler)) as EditorContext['onEditorEvent'],
+    /** Calls `listener` each time, until what it returns is called. */
+    onEditorEvent: <Name extends EditorEventName>(event: Name, listener: EditorEvents[Name]) =>
+      events.on(event, listener),
     requestRender,
     requestRepaint,
+    /** The document changed in a way the canvas does not draw: only views and saving follow. */
     requestRefresh: () => {
       state.sceneVersion += 1
     },
@@ -93,3 +97,8 @@ export function createEditorSignals(state: EditorState) {
     }
   }
 }
+
+type AllSignals = ReturnType<typeof createEditorSignals>
+
+/** What commands tell the editor with. Whether an edit is under way is for the editor to know. */
+export type EditorSignals = Omit<AllSignals, 'isInteractiveEditing' | 'forgetInteractiveEdits'>

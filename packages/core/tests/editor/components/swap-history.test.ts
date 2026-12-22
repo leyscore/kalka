@@ -1,12 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { stacked } from '#core-tests/helpers/sketch'
 import { at, box, component, doAndUndo, stage, words } from '#core-tests/helpers/stage'
 
 const HUG = {
-  layoutMode: 'HORIZONTAL',
-  primaryAxisSizing: 'HUG',
-  counterAxisSizing: 'HUG'
+  ...stacked('HORIZONTAL')
 } as const
 
 /** A button as wide as its icon, which is a property like its label, and an instance of it. */

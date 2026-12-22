@@ -1,11 +1,11 @@
 import type { Canvas, CanvasKit, Path } from 'canvaskit-wasm'
 import { fromUint8Array } from 'js-base64'
 
-import type { DerivedTextGlyph, Fill, SceneNode, Stroke } from '@kalka/scene-graph'
-import type { Color } from '@kalka/scene-graph/primitives'
+import type { DerivedTextGlyph, Fill, SceneNode } from '@kalka/scene-graph'
 
 import { ResourceCache } from '#core/cache/resource'
 import { skiaColor } from '#core/canvas/paint/brushes'
+import type { Stroking } from '#core/canvas/paint/strokes'
 import type { SkiaRenderer } from '#core/canvas/renderer'
 import { geometryBlobToPath } from '#core/vector'
 
@@ -110,13 +110,8 @@ function inGlyphSpace(
 }
 
 /** Draws a stroke of text that was laid out again along its path, behind its letters. */
-export function strokeSavedGlyphs(
-  r: SkiaRenderer,
-  canvas: Canvas,
-  node: SceneNode,
-  { weight, opacity }: Stroke,
-  color: Color
-): void {
+export function strokeSavedGlyphs({ r, canvas, node, stroke, color }: Stroking): void {
+  const { weight, opacity } = stroke
   if (weight <= 0) return
   const paint = new r.ck.Paint()
   paint.setAntiAlias(true)

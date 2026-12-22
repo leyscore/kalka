@@ -32,7 +32,7 @@ import {
   measureTextNode,
   nodeFontReadiness,
   type NodeFontReadiness,
-  type ParagraphBuildOptions
+  type TextLook
 } from './text'
 import { changesShaping } from './text/paragraph-inputs'
 import { TextPreparationCache } from './text/preparation-cache'
@@ -100,13 +100,13 @@ export class SkiaRenderer extends LayerMarks {
     nodeId: string,
     parent: Partial<Vector> = {}
   ): void {
-    renderNode(this, canvas, graph, nodeId, parent)
+    renderNode({ r: this, canvas, graph }, nodeId, parent)
   }
 
   /** Draws every layer of a page. */
   renderSceneToCanvas(canvas: Canvas, graph: SceneGraph, pageId: string): void {
     this.useDocumentFonts(graph)
-    renderPage(this, canvas, graph, pageId)
+    renderPage({ r: this, canvas, graph }, pageId)
   }
 
   async loadFonts(onArrived?: () => void): Promise<void> {
@@ -155,12 +155,8 @@ export class SkiaRenderer extends LayerMarks {
     return measureTextNode(this, node, maxWidth)
   }
 
-  buildParagraph(
-    node: SceneNode,
-    color?: Float32Array,
-    options?: ParagraphBuildOptions
-  ): Paragraph {
-    return buildParagraph(this, node, color, options)
+  buildParagraph(node: SceneNode, ...look: TextLook): Paragraph {
+    return buildParagraph(this, node, ...look)
   }
 
   resolveFillColor(fill: Fill, index: number, node: SceneNode, graph: SceneGraph): Color {

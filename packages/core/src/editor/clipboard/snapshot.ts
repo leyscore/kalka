@@ -13,13 +13,19 @@ import { captureClipboardVariables, type ClipboardVariables } from './variables'
 
 export type ClipboardNodeTree = SceneNode & { children?: ClipboardNodeTree[] }
 
-export interface ClipboardSnapshot {
-  sourceRootId: string
-  componentDependencies: ClipboardNodeTree[]
-  styleDefinitions: SceneNode[]
-  variableDependencies: ClipboardVariables
-  nodes: ClipboardNodeTree[]
+/** What copied layers point at, for a document that does not have it. */
+export interface ClipboardNeeds {
+  components: ClipboardNodeTree[]
+  styles: SceneNode[]
+  variables: ClipboardVariables
   images: Map<string, Uint8Array>
+}
+
+export interface ClipboardSnapshot {
+  /** The root of the document the layers are from, which has all they point at. */
+  sourceRootId: string
+  nodes: ClipboardNodeTree[]
+  needs: ClipboardNeeds
   /** Written by Copy properties: Paste skips it and Paste properties reads it, as in Figma. */
   properties?: boolean
   /** The copied layers' annotations and measurements, which their pasted copies take. */
@@ -66,10 +72,12 @@ export function captureClipboardSnapshot(
   return {
     sourceRootId: graph.rootId,
     nodes,
-    componentDependencies: Array.from(components.values()),
-    styleDefinitions: styles.map((style) => structuredClone(style)),
-    variableDependencies: captureClipboardVariables(graph, copied),
-    images: imagesOf(graph, copied),
+    needs: {
+      components: [...components.values()],
+      styles: styles.map((style) => structuredClone(style)),
+      variables: captureClipboardVariables(graph, copied),
+      images: imagesOf(graph, copied)
+    },
     handoff: structuredClone(threads)
   }
 }

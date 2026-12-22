@@ -109,6 +109,10 @@ export interface LintConfig {
  */
 export interface Rule {
   meta: { id: string; category: Category; description: string }
+  /** How serious a finding is in the Recommended preset. */
+  severity: Exclude<Severity, 'off'>
+  /** Options that a preset gives the rule in place of its own. */
+  presetOptions?: { recommended?: RuleOptions; strict?: RuleOptions }
   /** The layer types the rule is about; without it, every layer. */
   types?: readonly NodeType[]
   /** Set when the rule reads the document's components, which are listed only for such rules. */

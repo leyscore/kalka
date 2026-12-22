@@ -6,16 +6,15 @@ import type { createStructureActions } from '#core/editor/structure'
 import type { EditorContext } from '#core/editor/types'
 import { applyLintFixes as applyFixes, type LintFixRequest } from '#core/lint/fixes'
 
-type NodeActions = ReturnType<typeof createNodeActions>
-type StructureActions = ReturnType<typeof createStructureActions>
-type ClipboardActions = ReturnType<typeof createClipboardActions>
+/** The editor's commands that fixes are made of. */
+type FixCommands = Pick<
+  ReturnType<typeof createNodeActions> &
+    ReturnType<typeof createStructureActions> &
+    ReturnType<typeof createClipboardActions>,
+  'updateNodeWithUndo' | 'bindVariable' | 'convertLayerType' | 'deleteNodes'
+>
 
-export function createLintFixBridge(
-  ctx: EditorContext,
-  nodes: NodeActions,
-  structure: StructureActions,
-  clipboard: ClipboardActions
-) {
+export function createLintFixBridge(ctx: EditorContext, commands: FixCommands) {
   /** Puts an instance where a copy of a component's element is, as a step of the fix. */
   function useComponent(nodeId: string, componentId: string): boolean {
     const selection = new Set(ctx.state.selectedIds)
@@ -29,22 +28,20 @@ export function createLintFixBridge(
     return true
   }
 
-  /** Applies lint fixes that still hold as one undo step; returns how many applied. */
-  function applyLintFixes(requests: readonly LintFixRequest[]): number {
-    return ctx.undo.runBatch('Fix design issues', () =>
-      applyFixes(
-        {
-          graph: ctx.graph,
-          updateNode: (id, changes) => nodes.updateNodeWithUndo(id, changes, 'Fix design issue'),
-          bindVariable: nodes.bindVariable,
-          convertToFrame: (id) => structure.convertLayerType(id, 'FRAME'),
-          deleteNodes: (ids) => clipboard.deleteNodes(ids),
-          replaceWithInstance: useComponent
-        },
-        requests
-      )
-    )
+  const { updateNodeWithUndo, bindVariable, convertLayerType, deleteNodes } = commands
+  const fixer: Omit<Parameters<typeof applyFixes>[0], 'graph'> = {
+    bindVariable,
+    deleteNodes,
+    updateNode: (id, changes) => updateNodeWithUndo(id, changes, 'Fix design issue'),
+    convertToFrame: (id) => convertLayerType(id, 'FRAME'),
+    replaceWithInstance: useComponent
   }
 
-  return { applyLintFixes }
+  return {
+    /** Applies lint fixes that still hold as one undo step; returns how many applied. */
+    applyLintFixes: (requests: readonly LintFixRequest[]): number =>
+      ctx.undo.runBatch('Fix design issues', () =>
+        applyFixes({ ...fixer, graph: ctx.graph }, requests)
+      )
+  }
 }
