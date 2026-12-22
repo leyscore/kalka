@@ -25,9 +25,11 @@ const NATIVE_BINDING = '__playwrightKalkaNative'
 const APP_CALL_RESULTS: Record<string, unknown> = {
   'command.take_pending_open': [],
   'command.take_pending_rooms': [],
+  'command.take_pending_servers': [],
   'command.credential_status': 'missing',
   'command.set_native_menu_checked': null,
   'window.interceptClose': null,
+  'window.setTheme': null,
   'process.exit': null,
   'process.relaunch': null
 }
