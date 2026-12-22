@@ -4,8 +4,8 @@ import type { SessionUpdate } from '@agentclientprotocol/sdk'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
-import { createUpdateMapper } from '@/app/ai/acp/map-update'
 import { formatConnectionError } from '@/app/ai/acp/connection'
+import { createUpdateMapper } from '@/app/ai/acp/map-update'
 
 const text = (t: string): SessionUpdate => ({
   sessionUpdate: 'agent_message_chunk',
