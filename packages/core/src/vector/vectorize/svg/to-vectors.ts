@@ -1,69 +1,40 @@
 /**
- * Maps vendor SVG into scene-graph vector networks.
+ * SVG drawings as vector networks, in the box of the layer they go in.
  *
- * Raster vectorizers often return paths in viewBox user units while width/height
- * reflect the input pixel size. Scale path data from the SVG coordinate space
- * (viewBox, else width/height) into the target node bounds before parsing.
+ * Tools that trace images often draw in the units of their `viewBox` and give the image's pixels
+ * as width and height, so path data is scaled from the first before it is read.
  */
 import svgpath from 'svgpath'
 
-import type { Fill, Stroke, VectorNetwork, WindingRule } from '@kalka/scene-graph'
+import type { Fill, Stroke, VectorNetwork } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import { computeBounds } from '@kalka/scene-graph/geometry'
 import type { Mat3 } from '@kalka/scene-graph/matrix'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
-import type { Rect, Size, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
 import { createPathStroke } from '#core/icons/path-style'
 import { extractSVGContent } from '#core/icons/svg'
-import type { IconPathInfo, SVGElementLayer, SVGTextPiece, SVGTextRun } from '#core/icons/types'
+import type {
+  IconPathInfo,
+  SVGClipPathInfo,
+  SVGClipPathRegion,
+  SVGElementLayer,
+  SVGTextInfo,
+  SVGTextPiece,
+  SVGTextRun
+} from '#core/icons/types'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
-import { parseSVGGradients, resolveGradientFill } from './gradients'
+import { parseSVGGradients, resolveGradientFill, type SVGGradients } from './gradients'
 import {
   type SVGViewportMapping,
   applySVGTransformToPath,
   mapSVGPathToViewport,
-  resolveSVGViewportMapping
+  resolveSVGViewportMapping,
+  subpathStarts
 } from './transform'
-
-function parseSVGCoordinateSpace(svg: string): Rect {
-  const viewBox = parseSVGViewBox(svg)
-  if (viewBox && viewBox.width > 0 && viewBox.height > 0) return viewBox
-  const size = parseSVGSize(svg)
-  return { x: 0, y: 0, width: size.width, height: size.height }
-}
-
-function unionPathBounds(paths: VectorizedPath[]): Rect {
-  const rects = paths
-    .map((path) => computeAccurateBounds(path.vectorNetwork))
-    .filter((bounds) => bounds.width > 0 && bounds.height > 0)
-  return computeBounds(rects)
-}
-
-function resolveFill(path: IconPathInfo, defaultColor: string): Fill[] {
-  if (path.fill && path.fill !== 'none') {
-    const color = path.fill === 'currentColor' ? parseColor(defaultColor) : parseColor(path.fill)
-    return [{ type: 'SOLID', color, opacity: path.fillOpacity, visible: true }]
-  }
-  if (path.fill === null && !path.stroke) {
-    return [{ type: 'SOLID', color: parseColor(defaultColor), opacity: 1, visible: true }]
-  }
-  return []
-}
-
-function resolveStrokes(path: IconPathInfo, defaultColor: string, strokeScale = 1): Stroke[] {
-  if (!path.stroke || path.stroke === 'none') return []
-  const color = path.stroke === 'currentColor' ? parseColor(defaultColor) : parseColor(path.stroke)
-  const stroke = createPathStroke(
-    color,
-    path.strokeWidth * strokeScale,
-    path.strokeCap,
-    path.strokeJoin
-  )
-  return [{ ...stroke, opacity: path.strokeOpacity }]
-}
 
 export interface VectorizedClip {
   /** The `<clipPath>` element's `id`. */
@@ -102,141 +73,143 @@ export interface SVGVectorizeResult {
   contentBounds: Rect
 }
 
+/** Everything the paths and texts of one SVG are drawn with. */
+interface Drawing {
+  viewport: SVGViewportMapping
+  gradients: SVGGradients
+  /** What `currentColor` stands for, and what a shape without a fill is painted with. */
+  defaultColor: string
+  /** Clips already drawn, which many paths can share. */
+  clips: Map<SVGClipPathRegion[], VectorizedClip[]>
+}
+
+/** An SVG drawn in a box of this size, or null when it holds nothing to draw. */
 export function svgToVectorPaths(
   svgText: string,
   bounds: Size,
-  options?: { defaultColor?: string; preserveAspectRatio?: boolean }
+  options: { defaultColor?: string; preserveAspectRatio?: boolean } = {}
 ): SVGVectorizeResult | null {
-  const { paths, texts } = extractSVGContent(svgText)
-  if (paths.length === 0 && texts.length === 0) return null
+  const content = extractSVGContent(svgText)
+  if (content.paths.length === 0 && content.texts.length === 0) return null
 
-  const space = parseSVGCoordinateSpace(svgText)
-  if (space.width <= 0 || space.height <= 0) return null
-
-  const defaultColor = options?.defaultColor ?? '#000000'
-  const gradients = parseSVGGradients(svgText)
-  const viewport = resolveSVGViewportMapping(
-    svgText,
-    space,
-    bounds,
-    options?.preserveAspectRatio ?? false
-  )
-  const strokeScale = Math.min(viewport.scaleX, viewport.scaleY)
-
-  const vectorized: VectorizedPath[] = []
-  const clipCache: ClipCache = new WeakMap()
-  for (const path of paths) {
-    const fillRule: WindingRule = path.fillRule
-    const transform = path.transform ?? null
-    const pathData = applySVGTransformToPath(path.d, transform)
-    const scaledD = mapSVGPathToViewport(pathData, viewport)
-    const solidFills = resolveFill(path, defaultColor)
-    const strokes = resolveStrokes(path, defaultColor, strokeScale)
-    // A stroke would also trace the closing edge of an open subpath in the fill region.
-    const network = parseSVGPath(scaledD, fillRule, {
-      includeOpenRegions: solidFills.length > 0 && strokes.length === 0
-    })
-    const pathBounds = computeAccurateBounds(network)
-    const gradientFill =
-      gradients.size > 0
-        ? resolveGradientFill(
-            path.fill,
-            gradients,
-            transform,
-            viewport,
-            computeAccurateBounds(network)
-          )
-        : null
-    const clips = path.clipPaths && vectorizeClips(path.clipPaths, viewport, pathBounds, clipCache)
-    vectorized.push({
-      vectorNetwork: network,
-      fills: gradientFill ? [{ ...gradientFill, opacity: path.fillOpacity }] : solidFills,
-      strokes,
-      clips,
-      elements: path.elements
-    })
+  const { defaultColor = '#000000', preserveAspectRatio = false } = options
+  const space = parseSVGViewBox(svgText) ?? { x: 0, y: 0, ...parseSVGSize(svgText) }
+  const drawing: Drawing = {
+    viewport: resolveSVGViewportMapping(svgText, space, bounds, preserveAspectRatio),
+    gradients: parseSVGGradients(svgText),
+    defaultColor,
+    clips: new Map()
   }
-
+  const drawn = content.paths.map((path) => drawPath(path, drawing))
+  const boxes = drawn.map(({ box }) => box).filter(({ width, height }) => width > 0 && height > 0)
   return {
-    paths: vectorized,
-    texts: texts.map((text) => ({
-      pieces: text.pieces.map((piece) => ({
-        ...piece,
-        runs: piece.runs.map((run) => ({ ...run, fills: resolveTextFill(run, defaultColor) }))
-      })),
-      matrix: transformMatrix(text.transform, viewport),
-      clips: text.clipPaths && vectorizeClips(text.clipPaths, viewport, null, clipCache),
-      elements: text.elements,
-      pathIndex: text.pathIndex
-    })),
-    contentBounds: unionPathBounds(vectorized)
+    paths: drawn.map(({ path }) => path),
+    texts: content.texts.map((text) => drawText(text, drawing)),
+    contentBounds: computeBounds(boxes)
   }
 }
 
-type ClipCache = WeakMap<NonNullable<IconPathInfo['clipPaths']>, VectorizedClip[]>
+function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath; box: Rect } {
+  const { viewport, gradients, defaultColor } = drawing
+  const transform = path.transform ?? null
+  const strokes = strokesOf(path, drawing)
+  const solid = solidFillsOf(path, defaultColor)
+  const data = mapSVGPathToViewport(applySVGTransformToPath(path.d, transform), viewport)
+  const vectorNetwork = parseSVGPath(data, path.fillRule, {
+    // A stroke would also trace the edge that closes an open subpath in the fill.
+    includeOpenRegions: solid.length > 0 && strokes.length === 0
+  })
+  const box = computeAccurateBounds(vectorNetwork)
+  const gradient = resolveGradientFill(path.fill, gradients, transform, viewport, box)
+  const drawn = {
+    vectorNetwork,
+    fills: gradient ? [{ ...gradient, opacity: path.fillOpacity }] : solid,
+    strokes,
+    clips: path.clipPaths && drawClips(path.clipPaths, drawing, box),
+    elements: path.elements
+  }
+  return { path: drawn, box }
+}
+
+function drawText(text: SVGTextInfo, drawing: Drawing): VectorizedText {
+  const pieces = text.pieces.map((piece) => ({
+    ...piece,
+    runs: piece.runs.map((run) => ({
+      ...run,
+      fills: [solidFill(run.fill ?? 'currentColor', run.fillOpacity, drawing.defaultColor)]
+    }))
+  }))
+  return {
+    pieces,
+    matrix: matrixOf(text.transform, drawing.viewport),
+    clips: text.clipPaths && drawClips(text.clipPaths, drawing, null),
+    elements: text.elements,
+    pathIndex: text.pathIndex
+  }
+}
+
+function colorOf(paint: string, defaultColor: string) {
+  return parseColor(paint === 'currentColor' ? defaultColor : paint)
+}
+
+function solidFill(paint: string, opacity: number, defaultColor: string): Fill {
+  return { type: 'SOLID', color: colorOf(paint, defaultColor), opacity, visible: true }
+}
+
+function solidFillsOf({ fill, stroke, fillOpacity }: IconPathInfo, defaultColor: string): Fill[] {
+  if (fill === null && !stroke) return [solidFill(defaultColor, 1, defaultColor)]
+  return fill && fill !== 'none' ? [solidFill(fill, fillOpacity, defaultColor)] : []
+}
+
+function strokesOf(path: IconPathInfo, { viewport, defaultColor }: Drawing): Stroke[] {
+  if (!path.stroke || path.stroke === 'none') return []
+  const color = colorOf(path.stroke, defaultColor)
+  const weight = path.strokeWidth * Math.min(viewport.scaleX, viewport.scaleY)
+  const stroke = createPathStroke(color, weight, path.strokeCap, path.strokeJoin)
+  return [{ ...stroke, opacity: path.strokeOpacity }]
+}
 
 /**
- * Clip regions as networks in the target space. An objectBoundingBox clip follows the bounds of
- * what it clips, which text has only once laid out, so without bounds such a clip has no shapes.
+ * The clips around a path or a text. Some are given as fractions of the box of what they clip:
+ * those are drawn for each, and have no shape around a text, whose box only its layout tells.
  */
-function vectorizeClips(
-  clipPaths: NonNullable<IconPathInfo['clipPaths']>,
-  viewport: SVGViewportMapping,
-  objectBounds: Rect | null,
-  cache: ClipCache
+function drawClips(
+  regions: SVGClipPathRegion[],
+  { viewport, clips }: Drawing,
+  box: Rect | null
 ): VectorizedClip[] {
-  const hasObjectBoundingBoxClip = clipPaths.some(({ units }) => units === 'objectBoundingBox')
-  const cached = hasObjectBoundingBoxClip ? undefined : cache.get(clipPaths)
-  if (cached) return cached
-  const clips = clipPaths.map((clipRegion) => ({
-    id: clipRegion.id,
-    shapes:
-      clipRegion.units === 'objectBoundingBox' && !objectBounds
-        ? []
-        : clipRegion.paths.map((clipPath) => {
-            let clipData = applySVGTransformToPath(clipPath.d, clipPath.transform ?? null)
-            if (clipRegion.units === 'objectBoundingBox' && objectBounds) {
-              clipData = svgpath(clipData)
-                .scale(objectBounds.width, objectBounds.height)
-                .translate(objectBounds.x, objectBounds.y)
-                .toString()
-              return parseSVGPath(clipData, clipPath.fillRule, { includeOpenRegions: true })
-            }
-            return parseSVGPath(mapSVGPathToViewport(clipData, viewport), clipPath.fillRule, {
-              includeOpenRegions: true
-            })
-          })
-  }))
-  if (!hasObjectBoundingBoxClip) cache.set(clipPaths, clips)
-  return clips
+  const known = clips.get(regions)
+  if (known) return known
+  const inViewport = (data: string) => mapSVGPathToViewport(data, viewport)
+  const inBox = ({ x, y, width, height }: Rect) => {
+    return (data: string) => svgpath(data).scale(width, height).translate(x, y).toString()
+  }
+  const drawn = regions.map(({ id, units, paths }) => {
+    if (units === 'userSpaceOnUse') return { id, shapes: drawClipShapes(paths, inViewport) }
+    return { id, shapes: box ? drawClipShapes(paths, inBox(box)) : [] }
+  })
+  if (regions.every(({ units }) => units === 'userSpaceOnUse')) clips.set(regions, drawn)
+  return drawn
 }
 
-/** The matrix taking an element's own coordinates, under `transform`, into the target space. */
-function transformMatrix(transform: string | null, viewport: SVGViewportMapping): Mat3 {
-  const points: Vector[] = []
-  svgpath(mapSVGPathToViewport(applySVGTransformToPath('M0 0M1 0M0 1', transform), viewport))
-    .abs()
-    .iterate((segment) => {
-      if (segment[0] === 'M') points.push({ x: segment[1], y: segment[2] })
+function drawClipShapes(
+  shapes: SVGClipPathInfo[],
+  place: (data: string) => string
+): VectorNetwork[] {
+  return shapes.map(({ d, transform, fillRule }) =>
+    parseSVGPath(place(applySVGTransformToPath(d, transform ?? null)), fillRule, {
+      includeOpenRegions: true
     })
-  const [origin = { x: 0, y: 0 }, unitX = { x: 1, y: 0 }, unitY = { x: 0, y: 1 }] = points
-  return [
-    unitX.x - origin.x,
-    unitY.x - origin.x,
-    origin.x,
-    unitX.y - origin.y,
-    unitY.y - origin.y,
-    origin.y,
-    0,
-    0,
-    1
-  ]
+  )
 }
 
-function resolveTextFill(run: SVGTextRun, defaultColor: string): Fill[] {
-  const color =
-    run.fill === null || run.fill === 'currentColor'
-      ? parseColor(defaultColor)
-      : parseColor(run.fill)
-  return [{ type: 'SOLID', color, opacity: run.fillOpacity, visible: true }]
+/** The matrix from an element's own coordinates, under `transform`, to the box drawn in. */
+function matrixOf(transform: string | null, viewport: SVGViewportMapping): Mat3 {
+  // The origin and the ends of both axes, each as a subpath of its own.
+  const data = applySVGTransformToPath('M0 0M1 0M0 1', transform)
+  const starts = subpathStarts(svgpath(mapSVGPathToViewport(data, viewport)))
+  const [origin = { x: 0, y: 0 }, right = { x: 1, y: 0 }, down = { x: 0, y: 1 }] = starts
+  const x = { x: right.x - origin.x, y: right.y - origin.y }
+  const y = { x: down.x - origin.x, y: down.y - origin.y }
+  return [x.x, y.x, origin.x, x.y, y.y, origin.y, 0, 0, 1]
 }

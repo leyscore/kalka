@@ -1,6 +1,6 @@
 import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
-import { computed, shallowRef, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
@@ -16,22 +16,30 @@ import {
   MAX_AGENTS,
   MAX_TEAM,
   namesLeadAgent,
+  shownAgent,
   teamOf,
   workingTeamAgents
 } from '@/app/ai/chat/team'
 import { runAgentName } from '@/app/ai/tools/run'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
+import { presenceOf } from '@/app/presence/registry'
 import { toast } from '@/app/shell/ui'
 import { activeTab } from '@/app/tabs'
 import { releaseImages } from '@/components/chat/input/useImageDrafts'
+import type { AgentFaceState } from '@/components/presence/faces'
+import { agentFacesOf } from '@/components/presence/useAgentFaces'
 
-/** One agent in the chat's tab strip: the main chat, or one the person named with @Name. */
+/** One agent in the chat's list of them: the main chat, or one the person named with @Name. */
 export interface AgentTab {
   /** Null for the main chat. */
   name: string | null
   label: string
-  working: boolean
+  /** Its color, as a CSS color. */
+  color: string
+  state: AgentFaceState
+  /** What it says it is doing; empty while it has not said. */
+  note: string
 }
 
 /** Where a message ended up: with a named agent, nowhere, or left for the main chat. */
@@ -49,26 +57,31 @@ export function openDocumentStore() {
  */
 export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
   const t = useAIMessages()
-  const shown = shallowRef<string | null>(null)
   const mainWorking = () => isChatWorking(chat.value?.status ?? '')
 
   const team = computed(() => {
     const store = openDocumentStore()
     return store ? teamOf(store).value : []
   })
-  const current = computed(() => team.value.find(({ name }) => name === shown.value))
+  const current = computed(() => {
+    const store = openDocumentStore()
+    return store ? team.value.find(({ name }) => name === shownAgent(store).value) : undefined
+  })
+  function show(name: string | null) {
+    const store = openDocumentStore()
+    if (store) shownAgent(store).value = name
+  }
 
-  /** The strip of tabs, which a document without named agents does without. */
+  /** The list of agents, which a document without named agents does without. */
   const tabs = computed<AgentTab[]>(() => {
     const store = openDocumentStore()
     if (!store || !team.value.length) return []
-    const named = team.value.map(({ chat: own, name }) => ({
-      name,
-      label: name,
-      working: isChatWorking(own.status)
-    }))
-    const main = { name: null, label: runAgentName(store) ?? t.value.mainAgent }
-    return [{ ...main, working: mainWorking() }, ...named]
+    const present = presenceOf(store).agents.value
+    return agentFacesOf(store).flatMap(({ color, conversation, name, state }) => {
+      if (!conversation) return []
+      const note = present.find((agent) => agent.name === name)?.note ?? ''
+      return [{ name: conversation.agent, label: name, color, state, note }]
+    })
   })
 
   /**
@@ -104,7 +117,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
       )
       return 'refused'
     }
-    shown.value = joined.agent.name
+    show(joined.agent.name)
     flyToNextCreation(store)
     const reply = sendShowing(joined.agent.chat, message.modelText, message.displayText)
     releaseImages(message.images)
@@ -123,7 +136,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     if (mention && !namesLeadAgent(mention, runAgentName(store))) {
       return sendTo(findTeamAgent(store, mention)?.name ?? mention, message)
     }
-    shown.value = null
+    show(null)
     return 'main'
   }
 
@@ -133,11 +146,9 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     current,
     mainWorking,
     route,
-    show(name: string | null) {
-      shown.value = name
-    },
+    show,
     async close(name: string) {
-      if (shown.value === name) shown.value = null
+      if (current.value?.name === name) show(null)
       await leaveTeam(getActiveEditorStore(), name)
     }
   }

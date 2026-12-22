@@ -3,7 +3,7 @@ import {
   MAX_REMOTE_DOCUMENT_BYTES,
   readBoundedBody,
   resolveBrowserFileURL
-} from '@/app/document/io/browser'
+} from '@/app/document/io/web/body'
 import { capturedPageDocument, captureWebPage } from '@/app/document/io/web/capture'
 import {
   inlineWebPage,

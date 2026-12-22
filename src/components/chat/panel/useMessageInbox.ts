@@ -23,7 +23,7 @@ export function useMessageInbox(
   send: (message: ChatSubmission) => Promise<void>
 ) {
   const t = useAIMessages()
-  const { history } = useAIChat()
+  const { history, warmAgent } = useAIChat()
   let conversationReady = false
   let draft: ChatSubmission | null = null
 
@@ -38,8 +38,8 @@ export function useMessageInbox(
     const prompt = takeQueuedChatPrompt(store)
     if (!prompt) return
     await store.canvasReady
-    const { displayText = prompt.text, nodes = [], text: modelText } = prompt
-    const message = { displayText, images: [], modelText, nodes }
+    const { displayText = prompt.text, images = [], nodes = [], text: modelText } = prompt
+    const message = { displayText, images, modelText, nodes }
     if (!prompt.draft) return send(message)
     draft = message
     placeDraft()
@@ -53,6 +53,8 @@ export function useMessageInbox(
   void history.initialize().then(
     () => {
       conversationReady = true
+      // A connected agent starts while the person writes; the direct models need no warm-up.
+      warmAgent()
       return collect()
     },
     () => void toast.error(t.value.chatHistoryFailed)

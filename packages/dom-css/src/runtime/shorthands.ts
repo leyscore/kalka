@@ -10,6 +10,7 @@ const isColor = (part: string) => tryParseColor(part) !== null
 const EXPANSIONS: Record<string, (parts: string[]) => Record<string, string | undefined>> = {
   margin: (parts) => sides('margin', parts),
   padding: (parts) => sides('padding', parts),
+  gap: ([row, column = row]) => ({ 'row-gap': row, 'column-gap': column }),
   border: (parts) => ({
     'border-color': parts.find(isColor),
     'border-width': parts.find((part) => parseCSSNumber(part) !== null)

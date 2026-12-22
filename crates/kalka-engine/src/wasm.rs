@@ -304,9 +304,7 @@ pub extern "C" fn engine_graph_clear(handle: u32, slot: u32, key: u32) -> u32 {
 /// Every field the layer sets itself, as `[varint key][value]…`, in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_own_fields(handle: u32, slot: u32) -> u32 {
-    finish(with_store(handle, |store| {
-        store.own_fields(slot).map(<[u8]>::to_vec)
-    }))
+    finish(with_store(handle, |store| store.own_fields(slot)))
 }
 
 #[no_mangle]
@@ -387,6 +385,17 @@ pub extern "C" fn engine_graph_slots_starting(handle: u32, key: u32, len: usize)
     finish(scratch_text(len, |prefix| {
         with_store(handle, |store| {
             Ok(slot_list(store.slots_starting(key, prefix).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers with the text of the scratch buffer's `len` bytes somewhere in field
+/// `key`, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_holding(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |text| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_holding(key, text).into_iter()))
         })
     }))
 }
@@ -553,5 +562,62 @@ pub extern "C" fn engine_spatial_query(
     finish(with_spatial(handle, |index| {
         index.query(min_x, min_y, max_x, max_y, &mut found);
         Ok(found.iter().flat_map(|slot| slot.to_le_bytes()).collect())
+    }))
+}
+
+thread_local! {
+    /// Open `.fig` messages by handle; a closed one leaves a hole that the next one fills.
+    static FIG_READERS: RefCell<Vec<Option<crate::fig::reader::Reader>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+/// # Safety
+/// See `input`. Opens a message, the request laid out as `fig::reader` describes; `NONE` with
+/// the reason in the result when it cannot be read.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fig_open(ptr: *const u8, len: usize) -> u32 {
+    let reader = match crate::fig::reader::Reader::open(input(ptr, len)) {
+        Ok(reader) => Some(reader),
+        Err(message) => {
+            finish(Err(message));
+            return NONE;
+        }
+    };
+    FIG_READERS.with(|readers| {
+        let mut readers = readers.borrow_mut();
+        match readers.iter().position(Option::is_none) {
+            Some(free) => {
+                readers[free] = reader;
+                free as u32
+            }
+            None => {
+                readers.push(reader);
+                (readers.len() - 1) as u32
+            }
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn engine_fig_close(handle: u32) {
+    FIG_READERS.with(|readers| {
+        if let Some(reader) = readers.borrow_mut().get_mut(handle as usize) {
+            *reader = None;
+        }
+    });
+}
+
+/// # Safety
+/// See `input`. The request and answer are laid out as `Reader::layers` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fig_layers(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let request = input(ptr, len);
+    finish(FIG_READERS.with(|readers| {
+        readers
+            .borrow_mut()
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+            .ok_or_else(|| format!("No open .fig message {handle}"))?
+            .layers(request)
     }))
 }

@@ -1,190 +1,84 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetup()
+import { placeInstance } from '#tests/helpers/editor/components'
+import { box, place } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
+import { openAppMenu } from '#tests/helpers/menu'
 
-function getNodeById(id: string) {
-  return editor.page.evaluate((nodeId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const n = store.graph.getNode(nodeId)
-    if (!n) return null
-    return { type: n.type, name: n.name, componentId: n.componentId, childIds: n.childIds }
-  }, id)
+const editor = useEditor('/')
+
+/** A Tile component holding a box, and one instance of it beside, selected. */
+async function tileAndInstance() {
+  const { Tile, Box } = await editor.arrange([
+    {
+      type: 'COMPONENT',
+      name: 'Tile',
+      ...place(100, 100, 120, 80),
+      holds: [box('Box', 120, 80)]
+    }
+  ])
+  const instance = await placeInstance(editor, Tile, { x: 300, y: 100 })
+  await editor.select(instance)
+  return { component: Tile, componentBox: Box, instance }
 }
-
-function getSelectedIds() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.state.selectedIds]
-  })
-}
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      componentId: n.componentId
-    }))
-  })
-}
-
-let componentId: string
 
 test('create component from selection (⌘⌥K)', async () => {
-  await editor.canvas.drawRect(100, 100, 120, 80)
-  await editor.canvas.waitForRender()
+  const { page } = editor
+  const drawn = await editor.draw('r', 100, 100, 120, 80)
+  await editor.press('Mod+Alt+k')
 
-  await editor.page.keyboard.press('Meta+Alt+k')
-  await editor.canvas.waitForRender()
+  await expect.poll(async () => (await editor.selected()).type).toBe('COMPONENT')
+  const component = await editor.selected()
+  expect(await editor.layers()).toMatchObject([{ id: component.id, width: 120, height: 80 }])
+  expect([component.id, ...component.childIds]).toContain(drawn.id)
 
-  const ids = await getSelectedIds()
-  expect(ids).toHaveLength(1)
-
-  const selectedId = expectDefined(ids[0], 'selected component id')
-  const node = await getNodeById(selectedId)
-  expect(node?.type).toBe('COMPONENT')
-  componentId = selectedId
+  // The design panel and the layers panel both show it as a component.
+  await expect(page.getByRole('img', { name: 'COMPONENT' })).toBeVisible()
+  await expect(page.locator(`[data-node-id="${component.id}"]`)).toBeVisible()
 })
 
-test('component shows its type icon in the design panel', async () => {
-  await expect(editor.page.getByRole('img', { name: 'COMPONENT' })).toBeVisible()
+test('create instance from component (Object menu)', async () => {
+  const { component } = await tileAndInstance()
+  await editor.select(component)
+  const menu = await openAppMenu(editor.page, 'Object')
+  await menu.getByRole('menuitem', { name: 'Create Instance' }).click()
+
+  await expect.poll(async () => (await editor.layers()).length).toBe(3)
+  expect(await editor.selected()).toMatchObject({ type: 'INSTANCE', componentId: component })
 })
 
-test('component visible in layers panel', async () => {
-  const layers = editor.page.locator('[data-node-id]')
-  const count = await layers.count()
-  expect(count).toBeGreaterThan(0)
+test('instance shows its type and what can be done with it in design panel', async () => {
+  const { component } = await tileAndInstance()
+  const { page } = editor
+  await expect(page.getByRole('img', { name: 'INSTANCE' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Detach instance' })).toBeVisible()
 
-  const types = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => n.type)
-  })
-  expect(types).toContain('COMPONENT')
-})
-
-test('create instance from component (context menu)', async () => {
-  const children = await getPageChildren()
-  const comp = children.find((c) => c.type === 'COMPONENT')
-  expect(comp).toBeTruthy()
-
-  // Use store directly to create instance
-  await editor.page.evaluate((compId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.createInstanceFromComponent(compId, 300, 100)
-  }, expectDefined(comp, 'component').id)
-  await editor.canvas.waitForRender()
-
-  const updated = await getPageChildren()
-  const instance = updated.find((c) => c.type === 'INSTANCE')
-  expect(instance).toBeTruthy()
-  expect(instance?.componentId).toBe(expectDefined(comp, 'component').id)
-})
-
-test('instance shows INSTANCE type in design panel', async () => {
-  const children = await getPageChildren()
-  const instance = expectDefined(
-    children.find((c) => c.type === 'INSTANCE'),
-    'instance node'
-  )
-
-  await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([id])
-  }, instance.id)
-  await editor.canvas.waitForRender()
-
-  await expect(editor.page.getByRole('img', { name: 'INSTANCE' })).toBeVisible()
-})
-
-test('instance has "Go to main component" button', async () => {
-  await expect(editor.page.getByRole('button', { name: 'Go to main component' })).toBeVisible()
-})
-
-test('instance has "Detach" button', async () => {
-  await expect(editor.page.getByRole('button', { name: 'Detach instance' })).toBeVisible()
+  await page.getByRole('button', { name: 'Go to main component' }).click()
+  await expect.poll(() => editor.selection()).toEqual([component])
 })
 
 test('modifying component propagates to instance', async () => {
-  // Select the component
-  await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([id])
-  }, componentId)
-  await editor.canvas.waitForRender()
-
-  // Change component fill
-  await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.updateNodeWithUndo(
-      id,
-      {
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 1, g: 0, b: 0, a: 1 },
-            opacity: 1,
-            visible: true,
-            blendMode: 'NORMAL'
-          }
-        ]
-      },
-      'Change fill'
-    )
-  }, componentId)
-  await editor.canvas.waitForRender()
-
-  // Check instance got the same fill
-  const children = await getPageChildren()
-  const instance = expectDefined(
-    children.find((c) => c.type === 'INSTANCE'),
-    'instance node'
+  const { componentBox, instance } = await tileAndInstance()
+  const fills = [solidPaint(1, 0, 0)]
+  await editor.page.evaluate(
+    ([id, paint]) => window.kalka?.getStore?.()?.updateNodeWithUndo(id, { fills: paint }, 'Fill'),
+    [componentBox, fills] as const
   )
-  const instanceNode = await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const n = store.graph.getNode(id)
-    const child = store.graph.getChildren(id)[0]
-    return child ? { fills: child.fills } : { fills: n?.fills ?? [] }
-  }, instance.id)
 
-  expect(instanceNode.fills.length).toBeGreaterThan(0)
+  const [instanceBox] = (await editor.layer(instance)).childIds
+  await expect.poll(async () => (await editor.layer(instanceBox)).fills).toMatchObject(fills)
+  await editor.press('Mod+z')
+  await expect.poll(async () => (await editor.layer(instanceBox)).fills).not.toMatchObject(fills)
 })
 
 test('detach instance converts to frame', async () => {
-  const children = await getPageChildren()
-  const instance = expectDefined(
-    children.find((c) => c.type === 'INSTANCE'),
-    'instance node'
-  )
+  await tileAndInstance()
+  await editor.page.getByRole('button', { name: 'Detach instance' }).click()
 
-  await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.select([id])
-  }, instance.id)
-  await editor.canvas.waitForRender()
-
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.detachInstance()
-  })
-  await editor.canvas.waitForRender()
-
-  const ids = await getSelectedIds()
-  const detached = await getNodeById(expectDefined(ids[0], 'detached selected id'))
-  expect(detached?.type).toBe('FRAME')
-
-  editor.canvas.assertNoErrors()
+  await expect.poll(async () => (await editor.selected()).type).toBe('FRAME')
+  const detached = await editor.selected()
+  expect(detached.componentId).toBeNull()
+  expect(detached.childIds).toHaveLength(1)
+  expect(detached.x).toBe(300)
 })

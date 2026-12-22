@@ -4,6 +4,7 @@ import type { DocumentChange } from '@kalka/core/editor'
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { AgentWorkMark } from '@kalka/vue'
 
+import { pixelAvatarGrid } from '@/app/collab/avatar'
 import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
 import { afterAgentWork } from '@/app/editor/agent-work/finished'
@@ -270,13 +271,15 @@ export function workingMarks(store: EditorStore, pageId: string): readonly Agent
   if (cached?.key.every((value, index) => Object.is(value, key[index]))) return cached.value
   const marks: AgentWorkMark[] = []
   const add = (agent: AgentPresence, color: AgentWorkMark['color']) => {
+    const { id: agentId, name } = agent
+    const creature = pixelAvatarGrid(name)
     const working = agent.working ?? []
     // Where an agent at work builds now: the newest layer it holds, which carries its loader.
     const current = agent.status === 'idle' ? undefined : working.at(-1)
     for (const nodeId of working) {
       if (pageOf(store.graph, nodeId) !== pageId) continue
       // Its name alone: what it is doing reads in the chat, so several agents stay legible.
-      const mark: AgentWorkMark = { nodeId, agentId: agent.id, name: agent.name, color }
+      const mark: AgentWorkMark = { nodeId, agentId, name, color, creature }
       marks.push(nodeId === current ? { ...mark, busy: true } : mark)
     }
   }

@@ -1,6 +1,14 @@
 export type { VisualBounds } from './extent'
-export { computeBounds, intersectVisualBounds, unionVisualBounds } from './extent'
-export { degToRad, radToDeg, rotatePoint, rotatedBBox, rotatedCorners } from './rotation'
+export { computeBounds, Extent, intersectVisualBounds, unionVisualBounds } from './extent'
+export {
+  degToRad,
+  radToDeg,
+  rotatePoint,
+  rotatedBBox,
+  rotatedCorners,
+  turnedLayerBox,
+  turningPoint
+} from './rotation'
 export { polygonVertices } from './polygon'
 export { effectOverflow, strokeOverflow } from './overflow'
 export { geometryBlobBounds, geometryCommandCoordCount } from './path-blob'

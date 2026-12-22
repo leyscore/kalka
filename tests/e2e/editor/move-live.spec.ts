@@ -1,51 +1,26 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-let page: Page
-let canvas: CanvasHelper
-
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/?test&no-chrome&no-rulers')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-test.beforeEach(async () => {
-  await canvas.clearCanvas()
-})
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
 test('scene canvas repaints selected node during drag', async () => {
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.createShape('RECTANGLE', 120, 120, 80, 80)
-    store.updateNode(id, {
-      fills: [{ type: 'SOLID', color: { r: 0.1, g: 0.45, b: 1, a: 1 }, opacity: 1, visible: true }]
-    })
-    store.select([id])
-  })
-  await canvas.waitForRender()
+  const { Tile } = await editor.arrange([
+    { ...box('Tile', 80, 80, 120, 120), fills: [solidPaint(0.1, 0.45, 1)] }
+  ])
+  await editor.select(Tile)
+  const scene = editor.page.getByTestId('dom-scene')
+  const atRest = await scene.screenshot()
 
-  const scene = page.getByTestId('dom-scene')
-  const beforeDrag = await scene.screenshot()
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('No canvas')
+  const { x, y } = await editor.spot(160, 160)
+  await editor.page.mouse.move(x, y)
+  await editor.page.mouse.down()
+  await editor.page.mouse.move(x + 100, y, { steps: 12 })
+  await editor.canvas.waitForRender()
+  const onTheWay = await scene.screenshot()
+  await editor.page.mouse.up()
 
-  await page.mouse.move(box.x + 160, box.y + 160)
-  await page.mouse.down()
-  await page.mouse.move(box.x + 260, box.y + 160, { steps: 12 })
-  await canvas.waitForRender()
-  const duringDrag = await scene.screenshot()
-  await page.mouse.up()
-
-  expect(Buffer.compare(beforeDrag, duringDrag)).not.toBe(0)
-  canvas.assertNoErrors()
+  expect(onTheWay.equals(atRest)).toBe(false)
 })

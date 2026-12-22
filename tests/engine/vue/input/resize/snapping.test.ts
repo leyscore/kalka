@@ -18,19 +18,26 @@ function setup(handle: DragResize['handle'] = 'se') {
   const drag: DragResize = {
     type: 'resize',
     handle,
-    startX: handle.includes('w') ? node.x : node.x + node.width,
-    startY: handle.includes('n') ? node.y : node.y + node.height,
-    origRect: { x: node.x, y: node.y, width: node.width, height: node.height },
+    start: {
+      x: handle.includes('w') ? node.x : node.x + node.width,
+      y: handle.includes('n') ? node.y : node.y + node.height
+    },
     nodeId: node.id,
-    origVectorNetwork: null,
-    origFillGeometry: [],
-    origStrokeGeometry: [],
-    origDerivedTextGlyphs: null,
-    origStrokes: [],
-    origTextPathData: null,
-    origTextPathBox: null,
-    origStyle: {},
-    origChildren: null
+    before: {
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height,
+      vectorNetwork: null,
+      fillGeometry: [],
+      strokeGeometry: [],
+      derivedTextGlyphs: null,
+      strokes: [],
+      textPathData: null,
+      textPathBox: null,
+      style: {}
+    },
+    inside: null
   }
   return { editor, nodeId: node.id, drag }
 }
@@ -42,7 +49,7 @@ describe('resize snapping preferences', () => {
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: true }
     editor.state.zoom = 16
 
-    applyResize(drag, drag.startX + 0.4, drag.startY + 0.4, false, editor)
+    applyResize(drag, drag.start.x + 0.4, drag.start.y + 0.4, false, editor)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)).toMatchObject({ width: 100.75, height: 80.75 })
@@ -52,7 +59,7 @@ describe('resize snapping preferences', () => {
     const { editor, nodeId, drag } = setup()
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: false }
 
-    applyResize(drag, drag.startX + 6.3, drag.startY + 7.4, false, editor)
+    applyResize(drag, drag.start.x + 6.3, drag.start.y + 7.4, false, editor)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)).toMatchObject({ width: 106.3, height: 87.4 })
@@ -62,7 +69,7 @@ describe('resize snapping preferences', () => {
     const { editor, nodeId, drag } = setup()
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: true }
 
-    applyResize(drag, drag.startX + 6.3, drag.startY + 7.4, false, editor)
+    applyResize(drag, drag.start.x + 6.3, drag.start.y + 7.4, false, editor)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)).toMatchObject({ width: 106.75, height: 87.75 })
@@ -72,7 +79,7 @@ describe('resize snapping preferences', () => {
     const { editor, nodeId, drag } = setup('w')
     editor.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: true }
 
-    applyResize(drag, drag.startX + 4.3, drag.startY, false, editor)
+    applyResize(drag, drag.start.x + 4.3, drag.start.y, false, editor)
     commitResizePreview(drag, editor)
 
     const resized = editor.graph.getNode(nodeId)
@@ -84,7 +91,7 @@ describe('resize snapping preferences', () => {
     const { editor, nodeId, drag } = setup()
     editor.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: true }
 
-    applyResize(drag, drag.startX + 6.3, drag.startY + 7.4, false, editor, true)
+    applyResize(drag, drag.start.x + 6.3, drag.start.y + 7.4, false, editor, true)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)).toMatchObject({ width: 106.3, height: 87.4 })
@@ -101,7 +108,7 @@ describe('resize snapping preferences', () => {
       height: 50
     })
 
-    applyResize(drag, 148, drag.startY, false, editor)
+    applyResize(drag, 148, drag.start.y, false, editor)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)?.width).toBeCloseTo(137.75)
@@ -113,7 +120,7 @@ describe('resize snapping preferences', () => {
     const pageId = editor.state.currentPageId
     editor.graph.createNode('RECTANGLE', pageId, { x: 150.4, y: 0, width: 50, height: 50 })
 
-    applyResize(drag, 148, drag.startY, false, editor)
+    applyResize(drag, 148, drag.start.y, false, editor)
     commitResizePreview(drag, editor)
 
     expect(editor.graph.getNode(nodeId)).toMatchObject({ width: 140.15 })
