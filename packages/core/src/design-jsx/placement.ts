@@ -53,6 +53,19 @@ function replacedLayer(
   )
 }
 
+/** The space left between a page's content and a design placed beside it. */
+const DESIGN_GAP = 100
+
+/** Where a design with no position of its own goes on a page: right of what is already there. */
+function besideContent(graph: SceneGraph, page: SceneNode): Pick<RenderPlacement, 'x' | 'y'> {
+  const placed = graph.getChildren(page.id).filter((node) => node.visible)
+  if (placed.length === 0) return {}
+  return {
+    x: Math.max(...placed.map((node) => node.x + node.width)) + DESIGN_GAP,
+    y: Math.min(...placed.map((node) => node.y))
+  }
+}
+
 /** Resolve before creating nodes: replacement geometry/order must come from the original layout. */
 export function resolveRenderPlacement(
   graph: SceneGraph,
@@ -70,13 +83,16 @@ export function resolveRenderPlacement(
   if (!parent || !pageId) throw new Error('Render parent does not belong to a page')
   const insertIndex = replacement ? parent.childIds.indexOf(replacement.id) : input.insert_index
   validateInsertIndex(insertIndex)
+  const unplaced = input.x === undefined && input.y === undefined
+  const position =
+    replacement ?? (unplaced && parent.type === 'CANVAS' ? besideContent(graph, parent) : {})
   return {
     parentId,
     pageId,
     replaceId: replacement?.id,
     insertIndex,
-    x: input.x ?? replacement?.x,
-    y: input.y ?? replacement?.y
+    x: input.x ?? position.x,
+    y: input.y ?? position.y
   }
 }
 

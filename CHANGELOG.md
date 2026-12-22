@@ -18,6 +18,9 @@
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
 - A section an agent writes into a page follows the page's own stylesheet and takes the width it has there. The page grows with its sections, sections written without a height no longer land on one another, and one pinned to the bottom stays there.
+- Two pages of a document that use the same class name for different things no longer mix their styles when an agent writes the second.
+- A page an agent writes without saying where goes beside the ones already there, instead of on top of them.
+- A picture of the design, exported or looked at by an agent, always shows it as it is: on a large page or a busy computer it could come out at the wrong scale, cut off, or without its text.
 - A skewed layer keeps its width instead of growing each time the page is laid out, a rotated layer no longer pushes its neighbors away, and a layer pinned to the right or bottom of a frame with a border sits where it should.
 - The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
 - Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.

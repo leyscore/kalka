@@ -32,13 +32,27 @@ function lineage(graph: SceneGraph, layerId: string): SceneNode[] {
   return layers
 }
 
-/** The stylesheets of the HTML a layer and those around it were written with. */
+/**
+ * The stylesheets of the page a layer is in, in the order its HTML was written: as in a browser,
+ * a section's rules reach the sections written after it.
+ */
 export function frameSheet(graph: SceneGraph, parentId: string): string {
   const known = sheets.get(graph)
-  if (!known) return ''
-  return lineage(graph, parentId)
-    .flatMap((layer) => known.get(layer.id) ?? [])
+  const root = lineage(graph, parentId).at(0)
+  if (!known || !root) return ''
+  return [...known]
+    .flatMap(([layerId, css]) => (lineage(graph, layerId).at(0)?.id === root.id ? css : []))
     .join('\n')
+}
+
+/** Whether a layer of the page `layerId` is in has the class `name`. */
+export function pageUsesClass(graph: SceneGraph, layerId: string, name: string): boolean {
+  const root = lineage(graph, layerId).at(0)
+  return (
+    root !== undefined &&
+    (root.htmlClasses.includes(name) ||
+      graph.flattenTree(root.id).some(({ node }) => node.htmlClasses.includes(name)))
+  )
 }
 
 /** The text styles and variables HTML written into a layer inherits. */
