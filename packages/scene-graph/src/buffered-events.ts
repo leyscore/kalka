@@ -2,63 +2,70 @@ import { createNanoEvents, type Emitter } from 'nanoevents'
 
 import type { SceneGraphEvents } from './types'
 
+/** Listeners that failed on events held back until a change was made. The change stands. */
 export class CommittedGraphEventError extends AggregateError {
   readonly committed = true
+  override readonly name = 'CommittedGraphEventError'
 
-  constructor(errors: readonly unknown[]) {
-    super(errors, 'Committed graph event delivery failed')
-    this.name = 'CommittedGraphEventError'
+  constructor(failures: readonly unknown[]) {
+    super(failures, 'Committed graph event delivery failed')
   }
 }
 
-/** Stable emitter identity with synchronous, nestable event buffering. */
+/** Calls each of `deliveries`, whatever the ones before did, then reports those that failed. */
+function deliverAll(deliveries: ReadonlyArray<() => void>): void {
+  const failures = deliveries.flatMap((deliver) => {
+    try {
+      deliver()
+      return []
+    } catch (failure) {
+      return [failure]
+    }
+  })
+  if (failures.length > 0) throw new CommittedGraphEventError(failures)
+}
+
+/** The graph's events, which `batch` can hold back until a whole change is made. */
 export class BufferedSceneEmitter implements Emitter<SceneGraphEvents> {
-  private readonly delegate = createNanoEvents<SceneGraphEvents>()
-  private readonly buffers: Array<Array<() => void>> = []
+  private readonly listeners = createNanoEvents<SceneGraphEvents>()
+  /** The events held back, in order; null outside a batch. */
+  private held: Array<() => void> | null = null
 
-  get events(): Emitter<SceneGraphEvents>['events'] {
-    return this.delegate.events
+  get events() {
+    return this.listeners.events
   }
 
-  set events(events: Emitter<SceneGraphEvents>['events']) {
-    this.delegate.events = events
+  set events(events) {
+    this.listeners.events = events
   }
 
-  on<K extends keyof SceneGraphEvents>(event: K, listener: SceneGraphEvents[K]) {
-    return this.delegate.on(event, listener)
-  }
+  on: Emitter<SceneGraphEvents>['on'] = (event, listener) => this.listeners.on(event, listener)
 
   emit<K extends keyof SceneGraphEvents>(event: K, ...args: Parameters<SceneGraphEvents[K]>): void {
-    const buffer = this.buffers.at(-1)
-    if (buffer) buffer.push(() => this.delegate.emit(event, ...args))
-    else this.delegate.emit(event, ...args)
+    const deliver = () => this.listeners.emit(event, ...args)
+    if (this.held) this.held.push(deliver)
+    else deliver()
   }
 
-  /** Buffers events, not mutations. Callers own rollback if the action throws. */
-  batch<T>(action: () => T): T {
-    const pending: Array<() => void> = []
-    this.buffers.push(pending)
+  /**
+   * Runs `change`, and sends its events once it is done. If it throws, its events are dropped;
+   * undoing what it did is up to the caller. A batch in another sends its events with it.
+   */
+  batch<T>(change: () => T): T {
+    const outer = this.held
+    const held = outer ?? []
+    const before = held.length
+    this.held = held
     let result: T
     try {
-      result = action()
+      result = change()
     } catch (error) {
-      this.buffers.pop()
+      held.length = before
       throw error
+    } finally {
+      this.held = outer
     }
-    this.buffers.pop()
-    const outer = this.buffers.at(-1)
-    if (outer) outer.push(...pending)
-    else {
-      const errors: unknown[] = []
-      for (const publish of pending) {
-        try {
-          publish()
-        } catch (error) {
-          errors.push(error)
-        }
-      }
-      if (errors.length) throw new CommittedGraphEventError(errors)
-    }
+    if (!outer) deliverAll(held)
     return result
   }
 }
