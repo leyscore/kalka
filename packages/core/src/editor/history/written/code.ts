@@ -82,7 +82,7 @@ export function createWrittenCodeJournal() {
       for (const [name, value] of styles) {
         source.edit({ op: 'style', id: element, name, value })
         // A button painted anew still changes under the pointer.
-        if (value !== null) source.edit({ op: 'outrank', id: element, name, width })
+        source.edit({ op: 'outrank', id: element, name, width })
       }
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
