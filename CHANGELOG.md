@@ -21,6 +21,8 @@
 
 ### Fixed
 
+- A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
+- An instance that holds another one, or whose component was deleted, copies and pastes into another window and Figma.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
