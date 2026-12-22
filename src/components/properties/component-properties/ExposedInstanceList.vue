@@ -13,7 +13,7 @@ const panels = usePanelMessages()
 
 <template>
   <div class="flex flex-col gap-0.5">
-    <span class="text-[11px] text-muted">{{ panels.nestedInstances }}</span>
+    <span class="text-2xs text-muted">{{ panels.nestedInstances }}</span>
     <ul class="-mx-1.5 flex flex-col">
       <li
         v-for="{ id, name } in instances"

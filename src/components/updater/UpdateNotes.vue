@@ -28,7 +28,7 @@ function follow(event: MouseEvent) {
 <template>
   <div :class="classes.notesHeader">
     <h2 :class="classes.notesLabel">{{ messages.whatsNew }}</h2>
-    <ExternalLink :href="releaseNotesURL(release.version)" class="text-[11px]">
+    <ExternalLink :href="releaseNotesURL(release.version)" class="text-2xs">
       {{ messages.fullReleaseNotes }}
     </ExternalLink>
   </div>

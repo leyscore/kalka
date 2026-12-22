@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { openLayerSection } from '#tests/helpers/properties'
 
 /**
  * The Project panel: what Kalka knows about the project, kept in the document. A brief written,
@@ -90,6 +91,7 @@ test('a component says how it is used, in its Design tab', async ({ page }) => {
     store.select([node.id])
     return node.id
   })
+  await openLayerSection(page, 'usage')
   const section = page.getByTestId('component-usage')
   await section.getByTestId('component-usage-add').click()
   await section.getByTestId('component-usage-when').fill('The one main action of a screen')

@@ -7,6 +7,7 @@ export const fillPicker = tv({
     swatch: 'size-full',
     swatchColor: 'pointer-events-none absolute inset-0',
     kinds: 'mb-2 flex items-center gap-0.5',
+    settings: 'ml-auto flex items-center',
     kind: [
       'flex size-6 cursor-pointer items-center justify-center rounded border-none p-0 text-muted',
       'transition-colors outline-none hover:bg-hover hover:text-surface',
@@ -19,9 +20,9 @@ export const fillPicker = tv({
     choose: 'w-full',
     adjustments: 'flex flex-col gap-1',
     heading: 'flex items-center justify-between',
-    headingText: 'text-[11px] text-muted',
+    headingText: 'text-2xs text-muted',
     playback: 'flex flex-col gap-0.5',
-    option: 'flex cursor-pointer items-center gap-2 py-0.5 text-[11px] text-surface'
+    option: 'flex cursor-pointer items-center gap-2 py-0.5 text-2xs text-surface'
   }
 })
 
@@ -37,12 +38,12 @@ export const gradientEditor = tv({
     ],
     stops: 'mb-2',
     stopsHeader: 'mb-1 flex items-center justify-between',
-    stopsLabel: 'text-[11px] text-muted',
+    stopsLabel: 'text-2xs text-muted',
     stop: 'flex items-center gap-1 py-0.5 data-selected:rounded data-selected:bg-hover/50',
     position: 'w-11',
     swatch: 'size-4 shrink-0 cursor-pointer rounded border border-border p-0',
     hex: [
-      'min-w-0 flex-1 rounded border border-border bg-input px-1 py-0.5 font-mono text-[11px]',
+      'min-w-0 flex-1 rounded border border-border bg-input px-1 py-0.5 font-mono text-2xs',
       'text-surface'
     ],
     opacity: 'w-9'

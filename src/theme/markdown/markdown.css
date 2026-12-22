@@ -9,7 +9,7 @@
    A density is a set of measures; the rules below are written once and read them. */
 
 .markdown-content[data-markdown-density='comfortable'] {
-  --reply-size: 0.75rem;
+  --reply-size: var(--text-xs);
   --reply-line: --spacing(5);
   --reply-paragraph-gap: --spacing(2);
   --reply-block-gap: --spacing(3);
@@ -20,7 +20,7 @@
 }
 
 .markdown-content[data-markdown-density='compact'] {
-  --reply-size: 11px;
+  --reply-size: var(--text-2xs);
   --reply-line: --spacing(4);
   --reply-paragraph-gap: --spacing(1.5);
   --reply-block-gap: --spacing(2);
@@ -78,7 +78,7 @@
   }
 
   :is([data-stream-markdown='image-caption'], [data-stream-markdown='error-component']) {
-    font-size: 11px;
+    font-size: var(--text-2xs);
   }
 
   [data-stream-markdown='footnote-definition-button'] {

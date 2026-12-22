@@ -15,6 +15,12 @@
 
 ### Changed
 
+- Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
+- Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
+- Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
+- The Design panel keeps to what a layer uses: a name, its position, layout, appearance, fill, stroke, effects, theme and export. Frame presets, tweaks, component behaviour and usage, shader, HTML and layout guides wait in the menu beside the name until the layer has some. Blend modes are a drop beside the opacity and in the paint picker, corner smoothing opens with the corners, and a field offers its variables under the pointer.
+- The right-click menu is shorter and has icons: what the AI can do, arranging and masking, and what is for developers each open from one line.
+- Components of Kalka Fresh link to the work they were made from: open one in Assets and follow the name of its library.
 - Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
 - Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
 - The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
@@ -37,6 +43,8 @@
 
 ### Fixed
 
+- What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
@@ -101,6 +109,7 @@
 - A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
 - A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- A document with a text set to cut what does not fit can be saved as `.fig` again, and a wrapping row keeps its lines spread apart there.
 - Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
 - Move to page leaves the layers of an instance in place instead of taking them out of it.
 - Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.

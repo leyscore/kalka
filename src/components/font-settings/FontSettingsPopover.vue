@@ -79,8 +79,8 @@ onMounted(() => void settings.refreshSummary())
               <icon-hugeicons-type class="size-4" />
             </span>
             <div>
-              <h3 class="text-[11px] font-semibold text-surface">{{ fonts.settingsTitle }}</h3>
-              <p class="mt-0.5 text-[10px] leading-relaxed text-muted">
+              <h3 class="text-2xs font-semibold text-surface">{{ fonts.settingsTitle }}</h3>
+              <p class="mt-0.5 text-3xs leading-relaxed text-muted">
                 {{
                   keepsFonts ? fonts.settingsDesktopDescription : fonts.settingsBrowserDescription
                 }}
@@ -89,7 +89,7 @@ onMounted(() => void settings.refreshSummary())
           </header>
 
           <dl
-            class="grid gap-1.5 text-[11px] *:flex *:justify-between *:gap-3 *:text-muted [&_dd]:text-surface"
+            class="grid gap-1.5 text-2xs *:flex *:justify-between *:gap-3 *:text-muted [&_dd]:text-surface"
             :class="card"
           >
             <div v-for="[label, value] in facts" :key="label">
@@ -177,7 +177,7 @@ onMounted(() => void settings.refreshSummary())
 
           <p
             v-if="settings.status"
-            class="rounded bg-input px-2 py-1.5 text-[10px] leading-relaxed text-muted"
+            class="rounded bg-input px-2 py-1.5 text-3xs leading-relaxed text-muted"
           >
             {{ settings.status }}
           </p>

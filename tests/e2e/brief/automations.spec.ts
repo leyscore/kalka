@@ -43,6 +43,7 @@ test('marking a frame ready runs the automations that are on', async ({ configur
 
   await page.evaluate((id) => window.kalka?.getStore?.()?.select([id]), frame)
   await openMenu(page)
+  await page.getByTestId('context-with-ai').click()
   await page.getByTestId('context-frame-automations').click()
 
   const dialog = page.getByTestId('frame-automations-dialog')
@@ -56,6 +57,7 @@ test('marking a frame ready runs the automations that are on', async ({ configur
   await expect(dialog).toBeHidden()
 
   await openMenu(page)
+  await page.getByTestId('context-for-dev').click()
   await page.getByTestId('context-frame-review').click()
 
   await expect(chat.userMessage()).toContainText('Launch banner')

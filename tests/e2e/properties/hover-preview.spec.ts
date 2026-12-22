@@ -56,7 +56,8 @@ test('choosing a hovered blend mode commits it as one undoable change', async ()
 })
 
 test('a fill blend mode previews on hover and commits on choice', async () => {
-  await blendModes('Fill').click()
+  await propertySection(bench().page, 'Fill').getByTestId('fill-picker-swatch').click()
+  await bench().page.getByTestId('fill-picker-blend-mode').click()
   await option('Multiply').hover()
   await expect.poll(fillBlend).toBe('MULTIPLY')
   await option('Screen').click()

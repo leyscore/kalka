@@ -1,5 +1,5 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { borderInset, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
 import { isOneLine, roomyWidth } from './text-box'
@@ -55,10 +55,7 @@ export function placementOf(
 ): Placement | undefined {
   if (!parentBox) return undefined
   const byMeasure = parent.layoutMode === 'NONE' || (child.type === 'element' && isOutOfFlow(child))
-  // A border that takes room is drawn as one, and CSS places a child from inside it.
-  const x = parentBox.x + borderInset(parent, 'left')
-  const y = parentBox.y + borderInset(parent, 'top')
-  return { parentBox: { ...parentBox, x, y }, byMeasure }
+  return { parentBox, byMeasure }
 }
 
 /** Puts a layer at the box the browser measured, at that size. */

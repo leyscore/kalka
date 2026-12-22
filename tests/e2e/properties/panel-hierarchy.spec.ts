@@ -3,16 +3,16 @@ import { expect, test } from '@playwright/test'
 import { PanelBench } from '#tests/helpers/panel'
 import { propertySection } from '#tests/helpers/properties'
 
-/** The heading above a layer's width and height. */
-const HEADINGS = { TEXT: 'Resizing', RECTANGLE: 'Dimensions', FRAME: 'Dimensions' } as const
+/** Only a text says how it resizes: a width and a height need no heading of their own. */
+const HEADINGS = { TEXT: 'Resizing', RECTANGLE: undefined, FRAME: undefined } as const
 
 for (const type of ['TEXT', 'RECTANGLE', 'FRAME'] as const)
-  test(`${type} layout uses one appropriate sizing heading`, async ({ page }) => {
+  test(`${type} layout names its sizing only when it needs to`, async ({ page }) => {
     const bench = await new PanelBench(page).open()
     const look = type === 'TEXT' ? { text: 'Sizing', fontSize: 24 } : {}
     await bench.shape(type, [100, 100, 240, 80], look)
     const layout = propertySection(page, 'Layout')
-    for (const heading of new Set(Object.values(HEADINGS)))
+    for (const heading of ['Resizing', 'Dimensions'])
       await expect(layout.getByText(heading, { exact: true })).toHaveCount(
         heading === HEADINGS[type] ? 1 : 0
       )

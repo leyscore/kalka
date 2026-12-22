@@ -6,8 +6,8 @@ defineSlots<{ default(): unknown }>()
 <template>
   <div class="grid grid-cols-[1fr_auto] gap-2">
     <div>
-      <p class="text-[10px] font-medium text-surface">{{ label }}</p>
-      <p class="mt-0.5 text-[10px] leading-relaxed text-muted">{{ description }}</p>
+      <p class="text-3xs font-medium text-surface">{{ label }}</p>
+      <p class="mt-0.5 text-3xs leading-relaxed text-muted">{{ description }}</p>
     </div>
     <slot />
   </div>

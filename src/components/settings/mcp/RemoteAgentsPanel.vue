@@ -118,7 +118,7 @@ watch(
         </SettingsRow>
         <template v-if="remoteAgentsEnabled">
           <SettingsRow :label="automation.remoteConnection">
-            <span class="text-[13px] text-surface" role="status">{{ statusMessage }}</span>
+            <span class="text-sm text-surface" role="status">{{ statusMessage }}</span>
           </SettingsRow>
           <div class="px-4 py-2.5">
             <p class="mb-1 text-xs font-medium text-surface">{{ automation.remoteAddress }}</p>
@@ -128,7 +128,7 @@ watch(
               :copy-label="common.copy"
               :copied-label="common.copied"
             />
-            <p class="mt-1 text-[11px] leading-relaxed text-muted">
+            <p class="mt-1 text-2xs leading-relaxed text-muted">
               {{ automation.remoteAddressHint }}
             </p>
           </div>
@@ -151,7 +151,7 @@ watch(
         <div class="px-4 pt-2.5 text-xs font-medium text-surface">
           {{ automation.remoteAllowed }}
         </div>
-        <p v-if="remoteAgents.data.grants.length === 0" class="px-4 pb-2.5 text-[13px] text-muted">
+        <p v-if="remoteAgents.data.grants.length === 0" class="px-4 pb-2.5 text-sm text-muted">
           {{ automation.remoteNone }}
         </p>
         <SettingsRow
@@ -173,9 +173,9 @@ watch(
       <SettingsGroup v-if="remoteAgentsEnabled" data-test-id="settings-mcp-remote-activity">
         <div class="px-4 pt-2.5">
           <p class="text-xs font-medium text-surface">{{ automation.remoteActivity }}</p>
-          <p class="text-[11px] leading-relaxed text-muted">{{ automation.remoteActivityHint }}</p>
+          <p class="text-2xs leading-relaxed text-muted">{{ automation.remoteActivityHint }}</p>
         </div>
-        <p v-if="remoteActivity.length === 0" class="px-4 pb-2.5 text-[13px] text-muted">
+        <p v-if="remoteActivity.length === 0" class="px-4 pb-2.5 text-sm text-muted">
           {{ automation.remoteActivityNone }}
         </p>
         <SettingsRow
@@ -184,7 +184,7 @@ watch(
           :label="entry.tool"
           :description="activityLine(entry.agent, entry.at)"
         >
-          <span v-if="entry.failed" class="text-[12px] text-error">{{
+          <span v-if="entry.failed" class="text-xs text-error">{{
             automation.remoteActivityFailed
           }}</span>
         </SettingsRow>

@@ -11,9 +11,9 @@ export const agentGhostTheme = tv({
     section:
       'absolute rounded-[calc(10px*var(--ghost-scale))] border-[length:calc(1.5px*var(--ghost-scale))] border-dashed border-accent/70 bg-accent/8 transition-opacity duration-300',
     label:
-      'absolute top-[calc(10px*var(--ghost-scale))] left-[calc(12px*var(--ghost-scale))] origin-top-left scale-(--ghost-scale) rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-white',
+      'absolute top-[calc(10px*var(--ghost-scale))] left-[calc(12px*var(--ghost-scale))] origin-top-left scale-(--ghost-scale) rounded-full bg-accent px-2 py-0.5 text-2xs font-medium whitespace-nowrap text-white',
     badge:
-      'absolute flex origin-bottom-right scale-(--ghost-scale) gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] whitespace-nowrap text-white',
+      'absolute flex origin-bottom-right scale-(--ghost-scale) gap-1 rounded bg-accent px-1.5 py-0.5 text-3xs whitespace-nowrap text-white',
     badgeName: 'font-semibold',
     enter: 'opacity-0',
     leave: 'opacity-0'
