@@ -6,6 +6,11 @@ import { applyFontFeaturesToKiwi } from '../font/features'
 import { weightToFigmaStyle } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
 
+/** `TRUNCATE` is the plugin API's word for a fixed box, which files have no name for. */
+export function writtenTextAutoResize({ textAutoResize }: Pick<SceneNode, 'textAutoResize'>) {
+  return textAutoResize === 'TRUNCATE' ? 'NONE' : textAutoResize
+}
+
 export function fontVariationToKiwi(variation: SceneNode['fontVariations'][number]) {
   const axisTag = stringToFigmaAxisTag(variation.axis)
   return axisTag === undefined

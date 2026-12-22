@@ -15,6 +15,7 @@ import {
 import type { GUID, Vector } from '@kalka/scene-graph/primitives'
 
 import { instanceExportAddress, sourceOf } from '../instance/geometry'
+import { writtenTextAutoResize } from '../text/data-export'
 import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
 import {
   createFillPaints,
@@ -63,6 +64,7 @@ function layoutModeClaim(
     const hugs = value === 'HUG' && !fillsOwnSizingAxis(graph, target, raw)
     return { [raw]: hugs ? 'RESIZE_TO_FIT_WITH_IMPLICIT_SIZE' : 'FIXED' }
   }
+  if (raw === 'textAutoResize') return { [raw]: writtenTextAutoResize(target) }
   return { [raw]: value }
 }
 
