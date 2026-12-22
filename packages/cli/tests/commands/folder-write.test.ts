@@ -1,59 +1,33 @@
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { CLI_ENTRY } from '#cli-tests/helpers/paths'
+import { openTerminal } from '#cli-tests/helpers/terminal'
 
-import { readKalkaFolder, writeKalkaFolder } from '@kalka/core/io/formats/kalka'
-import { SceneGraph } from '@kalka/scene-graph'
+import { readKalkaFolder } from '@kalka/core/io/formats/kalka'
+
+import { readFolderFiles } from '#cli/kalka-folder'
 
 setDefaultTimeout(120_000)
 
-async function cli(args: string[]) {
-  const proc = Bun.spawn([process.execPath, CLI_ENTRY, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, KALKA_LAYOUT: 'stored' }
+const kalka = openTerminal({ env: { KALKA_LAYOUT: 'stored' } })
+
+test('--write on a Kalka folder rewrites only the page that changed', async () => {
+  const site = await kalka.document('site', (graph, home) => {
+    const look = { width: 320, height: 200 }
+    graph.updateNode(home, { name: 'Home' })
+    graph.createNode('FRAME', home, { name: 'Hero', ...look })
+    graph.createNode('FRAME', graph.addPage('About').id, { name: 'Story', ...look })
   })
-  const stderr = await new Response(proc.stderr).text()
-  return { stderr, exitCode: await proc.exited }
-}
+  const about = await kalka.text('site/pages/about.html')
+  const byHand = about.replace('<body', '<!-- by hand -->\n<body')
+  await kalka.write('site/pages/about.html', byHand)
+  const styles = await kalka.text('site/styles.css')
 
-/** A two-page Kalka folder, the second page edited by hand. */
-async function folder(): Promise<{ dir: string; edited: string }> {
-  const graph = new SceneGraph()
-  const home = graph.getPages()[0]
-  graph.updateNode(home.id, { name: 'Home' })
-  graph.createNode('FRAME', home.id, { name: 'Hero', width: 320, height: 200 })
-  const about = graph.addPage('About')
-  graph.createNode('FRAME', about.id, { name: 'Story', width: 320, height: 200 })
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-folder-write-'))
-  for (const file of await writeKalkaFolder(graph)) {
-    await mkdir(dirname(join(dir, file.path)), { recursive: true })
-    await writeFile(join(dir, file.path), file.content)
-  }
-  const aboutPath = join(dir, 'pages/about.html')
-  const edited = (await readFile(aboutPath, 'utf8')).replace('<body', '<!-- by hand -->\n<body')
-  await writeFile(aboutPath, edited)
-  return { dir, edited }
-}
+  const rename = "figma.root.children[0].children[0].name = 'Renamed hero'"
+  await kalka.print(['eval', 'site', '-c', rename, '-w', '-q'])
 
-describe('--write on a Kalka folder', () => {
-  test('saves the folder in place, rewriting only the page the script changed', async () => {
-    const { dir, edited } = await folder()
-    const styles = await readFile(join(dir, 'styles.css'), 'utf8')
-    const script = "figma.root.children[0].children[0].name = 'Renamed hero'"
-    const run = await cli(['eval', dir, '-c', script, '-w', '-q'])
-    expect(run.exitCode).toBe(0)
-
-    expect(await readFile(join(dir, 'pages/home.html'), 'utf8')).toContain('Renamed hero')
-    expect(await readFile(join(dir, 'pages/about.html'), 'utf8')).toBe(edited)
-    expect(await readFile(join(dir, 'styles.css'), 'utf8')).toBe(styles)
-    const files = new Map<string, Uint8Array>()
-    for (const path of ['project.json', 'pages/home.html', 'pages/about.html'])
-      files.set(path, new Uint8Array(await readFile(join(dir, path))))
-    const names = [...readKalkaFolder(files).getAllNodes()].map((node) => node.name)
-    expect(names).toContain('Renamed hero')
-  })
+  expect(await kalka.text('site/pages/home.html')).toContain('Renamed hero')
+  expect(await kalka.text('site/pages/about.html')).toBe(byHand)
+  expect(await kalka.text('site/styles.css')).toBe(styles)
+  const saved = readKalkaFolder(await readFolderFiles(site))
+  expect([...saved.getAllNodes()].map((layer) => layer.name)).toContain('Renamed hero')
 })
