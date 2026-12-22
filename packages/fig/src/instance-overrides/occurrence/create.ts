@@ -4,120 +4,86 @@ import { omit } from 'es-toolkit/object'
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 
-import type { BoundPropertyClaim } from '../bindings/properties'
+import { namesOfComponent, readOverrideKey } from '../addresses'
+import type { ComponentChoice } from '../component-choice'
 import { UNINHERITED_COMPONENT_FIELDS } from '../fields'
-import type { AssignmentGroup, StructuralLayer } from '../layers'
-import { componentKeys, readOverrideKey, type SourceIndex } from '../source-index'
+import type { BoundRecord } from '../record'
+import type { SourceIndex } from '../source-index'
 import { assignedSlotContent, type ComponentPropAssignment } from '../types'
 import type { InstanceOccurrence } from './types'
 
-/** Where an occurrence's root lands once its own and outer structural layers apply. */
-export interface RootResolution {
-  effective: GUID | undefined
-  /** Components superseded on the way to `effective`, innermost decision first. */
-  replaced: GUID[]
-  /** The owner whose swap layer chose `effective`, when one did. */
-  swappedBy?: { id: string; rank: number }
-  groups: AssignmentGroup[]
-  descendant: StructuralLayer[]
-}
-
-/** What an occurrence expands to beneath its own record. */
-export interface Subtree {
-  base: InstanceOccurrence | null
+/** What a layer holds: its component's expansion for an instance, else its own layers. */
+export interface Contents {
+  component: InstanceOccurrence | null
   children: InstanceOccurrence[]
-  /** The component is gone; only the record itself remains addressable. */
-  dangling?: true
+  /** There is no component to show, so that only the instance itself can be changed. */
+  isEmptyInstance?: true
 }
 
-function defaultInstanceName(
-  { sources }: SourceIndex,
-  occurrence: InstanceOccurrence
-): string | undefined {
-  const source = sources.get(occurrence.sourceId)
-  if (source?.type === 'INSTANCE') return occurrence.properties.name
-  const parentGuid = source?.parentIndex?.guid
-  const parent = parentGuid ? sources.get(guidToString(parentGuid)) : undefined
-  return parent?.isStateGroup === true ? parent.name : occurrence.properties.name
+/** The record of a layer over the look of the component it shows. */
+function shownProperties(
+  record: NodeChange,
+  component: GUID | undefined,
+  look: NodeChange | undefined
+): NodeChange {
+  const properties: NodeChange = {
+    ...(look && omit(look, UNINHERITED_COMPONENT_FIELDS)),
+    ...record,
+    ...mergeVariableConsumptionMaps(look ?? {}, record)
+  }
+  if (component && record.symbolData)
+    properties.symbolData = { ...record.symbolData, symbolID: component }
+  return properties
 }
 
-function namesMissingSlotContent(
+/** Whether an assignment fills a slot with a frame that is gone, which leaves it as it was. */
+function fillsWithNothing(
   { sources }: SourceIndex,
-  assignment: ComponentPropAssignment
+  { varValue }: ComponentPropAssignment
 ): boolean {
-  const content = assignedSlotContent(assignment.varValue?.value)
-  return !!content && !sources.has(guidToString(content))
+  const content = assignedSlotContent(varValue?.value)
+  return content !== undefined && !sources.has(guidToString(content))
 }
 
-/** Identity and provenance an occurrence inherits from the subtree it expands. */
-function inheritedFromBase(
-  { sources }: SourceIndex,
-  base: InstanceOccurrence | null
-): Pick<
-  InstanceOccurrence,
-  | 'mainComponentId'
-  | 'mainComponentOverrideKey'
-  | 'propertyClaims'
-  | 'variableBindingScales'
-  | 'hasOwnName'
-> {
-  if (!base) {
-    return {
-      mainComponentId: null,
-      mainComponentOverrideKey: undefined,
-      propertyClaims: [],
-      variableBindingScales: {},
-      hasOwnName: false
-    }
-  }
-  return {
-    mainComponentId: base.mainComponentId ?? base.sourceId,
-    mainComponentOverrideKey: base.mainComponentOverrideKey ?? base.overrideKey,
-    propertyClaims: structuredClone(base.propertyClaims),
-    variableBindingScales: { ...base.variableBindingScales },
-    hasOwnName: sources.get(base.sourceId)?.type === 'INSTANCE' && base.hasOwnName
-  }
+/** The name that instances of a layer take: a variant's is its set's. */
+function nameForInstances({ sources }: SourceIndex, saved: NodeChange, name?: string) {
+  const parent = saved.parentIndex?.guid
+  const set = parent && saved.type !== 'INSTANCE' ? sources.get(guidToString(parent)) : undefined
+  return set?.isStateGroup === true ? set.name : name
 }
 
-/** An occurrence from its record, its resolved root, and the subtree it expanded. */
 export function createOccurrence(
   index: SourceIndex,
   id: string,
-  raw: NodeChange,
-  source: NodeChange,
-  { effective, replaced, groups }: RootResolution,
-  { base, children: expanded }: Subtree,
-  bindingClaims: BoundPropertyClaim[]
+  { saved, record, claims, slotContentId }: BoundRecord,
+  { component: shown, replaced, groups }: ComponentChoice,
+  { component, children }: Contents
 ): InstanceOccurrence {
-  const original = raw.symbolData?.symbolID
-  const [, sourceComponentOverrideKey] = componentKeys(index, original)
-  const occurrence: InstanceOccurrence = {
+  const properties = shownProperties(record, shown, component?.properties)
+  if (record.type === 'INSTANCE')
+    properties.componentPropAssignments = groups
+      .flatMap(({ assignments }) => assignments)
+      .filter((assignment) => !fillsWithNothing(index, assignment))
+  // A component that is itself an instance may have been named; a definition's name is no claim.
+  const isNamed =
+    component?.hasOwnName === true && index.sources.get(component.sourceId)?.type === 'INSTANCE'
+  if (component && replaced.length > 0 && !isNamed)
+    properties.name = component.defaultInstanceName ?? component.properties.name
+  const sourceComponentId = saved.symbolData?.symbolID
+  return {
     sourceId: id,
-    sourceComponentId: original,
-    sourceComponentOverrideKey,
-    ...inheritedFromBase(index, base),
-    bindingClaims,
-    overrideKey: readOverrideKey(source.overrideKey),
-    // The record is the top layer of its own root: its fields are placed state.
-    properties: {
-      // The component's look carries over; its identity and its place in its own parent do not.
-      ...(base && omit(base.properties, UNINHERITED_COMPONENT_FIELDS)),
-      ...source,
-      ...(effective && source.symbolData
-        ? { symbolData: { ...source.symbolData, symbolID: effective } }
-        : {}),
-      ...mergeVariableConsumptionMaps(base?.properties ?? {}, source)
-    },
-    children: expanded
+    overrideKey: readOverrideKey(record),
+    properties,
+    children,
+    mainComponentId: component && (component.mainComponentId ?? component.sourceId),
+    mainComponentOverrideKey: component?.mainComponentOverrideKey ?? component?.overrideKey,
+    sourceComponentId,
+    sourceComponentOverrideKey: namesOfComponent(index, sourceComponentId).at(1),
+    propertyClaims: structuredClone(component?.propertyClaims ?? []),
+    bindingClaims: claims,
+    hasOwnName: isNamed,
+    defaultInstanceName: nameForInstances(index, saved, properties.name),
+    variableBindingScales: { ...component?.variableBindingScales },
+    ...(slotContentId && { slotContentId })
   }
-  if (source.type === 'INSTANCE')
-    occurrence.properties.componentPropAssignments = groups
-      .flatMap((g) => g.assignments)
-      // A slot whose content frame is gone falls back to its component's content.
-      .filter((assignment) => !namesMissingSlotContent(index, assignment))
-  // A swapped instance without a name of its own takes the replacement's default name.
-  if (base && replaced.length && !occurrence.hasOwnName)
-    occurrence.properties.name = base.defaultInstanceName ?? base.properties.name
-  occurrence.defaultInstanceName = defaultInstanceName(index, occurrence)
-  return occurrence
 }

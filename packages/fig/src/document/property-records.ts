@@ -1,39 +1,43 @@
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
-import type { ComponentPropAssignment, ComponentPropRef } from '../instance-overrides/types'
+import type {
+  ComponentPropAssignment,
+  ComponentPropDef,
+  ComponentPropRef
+} from '../instance-overrides/types'
 
-interface PropertyDefinition {
-  initialValue?: ComponentPropAssignment['value']
-  varValue?: ComponentPropAssignment['varValue']
-}
+/** The fields of a layer that can follow a property. */
+const FOLLOWING = new Set(['TEXT_DATA', 'VISIBLE', 'SLOT_CONTENT_ID', 'OVERRIDDEN_SYMBOL_ID'])
 
-const BOUND_FIELDS = new Set(['VISIBLE', 'TEXT_DATA', 'OVERRIDDEN_SYMBOL_ID', 'SLOT_CONTENT_ID'])
+type SavedDefinition = ComponentPropDef & Pick<ComponentPropAssignment, 'varValue'>
 
-/** Adapt current typed property values to the interpreter's common representation. */
-function normalizeDefaults(node: NodeChange): void {
-  for (const definition of (node.componentPropDefs as PropertyDefinition[] | undefined) ?? []) {
-    const value = definition.varValue?.value
-    if (definition.initialValue || !value) continue
-    definition.initialValue = value.symbolIdValue?.guid
-      ? { guidValue: structuredClone(value.symbolIdValue.guid) }
-      : structuredClone(value)
-  }
+/** Figma writes a property's default as a variable's value would be; this gives it as a value. */
+function readDefault(definition: SavedDefinition): void {
+  const current = definition.varValue?.value
+  if (definition.initialValue || !current) return
+  const { symbolIdValue, ...value } = current
+  const component = symbolIdValue?.guid
+  definition.initialValue = structuredClone(component ? { guidValue: component } : value)
 }
 
 /**
- * Figma binds a layer to component properties through its parameter map alone: a legacy
- * `componentPropRefs` entry draws nothing, whether or not the map repeats it, so the references
- * are the map's.
+ * Writes a record's properties in place in the one form the rest of the reading knows.
+ *
+ * What a layer follows is only in its map of parameters: Figma draws nothing for an older
+ * `componentPropRefs`, whether or not the map says the same.
  */
-export function normalizeComponentPropertyRecords(node: NodeChange): void {
-  normalizeDefaults(node)
-  const refs: ComponentPropRef[] = []
-  for (const entry of node.parameterConsumptionMap?.entries ?? []) {
-    const id = entry.variableData?.value?.propRefValue?.defId
-    if (entry.variableData?.dataType !== 'PROP_REF' || !id || !entry.variableField) continue
-    if (!BOUND_FIELDS.has(entry.variableField)) continue
-    refs.push({ defID: structuredClone(id), componentPropNodeField: entry.variableField })
-  }
-  if (refs.length) node.componentPropRefs = refs
-  else Reflect.deleteProperty(node, 'componentPropRefs')
+export function normalizeComponentPropertyRecords(record: NodeChange): void {
+  const definitions = (record.componentPropDefs ?? []) as SavedDefinition[]
+  definitions.forEach(readDefault)
+  const followed = (record.parameterConsumptionMap?.entries ?? []).flatMap(
+    ({ variableField: field, variableData }): ComponentPropRef[] => {
+      const property = variableData?.value?.propRefValue?.defId
+      const follows = variableData?.dataType === 'PROP_REF' && property && field
+      return follows && FOLLOWING.has(field)
+        ? [{ defID: { ...property }, componentPropNodeField: field }]
+        : []
+    }
+  )
+  if (followed.length > 0) record.componentPropRefs = followed
+  else Reflect.deleteProperty(record, 'componentPropRefs')
 }
