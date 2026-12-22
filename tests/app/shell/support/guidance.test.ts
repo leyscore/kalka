@@ -21,9 +21,9 @@ const inDesktopApp = (known: Partial<SupportEnvironment>) => on({ host: 'desktop
 const adviceFor = (environment: SupportEnvironment) => unsupportedNotice(environment, ['toSorted'])
 
 /** What the bug report form opens filled in with. */
-function report({ links }: SupportNotice) {
-  const [link] = links.filter(({ label }) => label === 'Report a problem')
-  const { origin, pathname, searchParams } = new URL(link.url)
+function report({ links }: SupportNotice): Record<string, string> {
+  const link = links.find(({ label }) => label === 'Report a problem')
+  const { origin, pathname, searchParams } = new URL(link?.url ?? 'none:')
   return { form: origin + pathname, ...Object.fromEntries(searchParams) }
 }
 
@@ -48,7 +48,7 @@ describe('someone whose browser is too old', () => {
   test('is sent to the system update on an iPhone, whatever the browser', () => {
     const notice = adviceFor(on({ os: 'ios', browser: 'safari', browserVersion: 15 }))
     expect(notice.heading).toBe('Update iOS to run Kalka')
-    expect(notice.paragraphs.join()).toContain(`iOS ${OLDEST.ios}`)
+    expect(notice.paragraphs.join('\n')).toContain(`iOS ${OLDEST.ios}`)
   })
 
   test('is told every browser that will do when theirs is not known', () => {

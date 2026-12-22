@@ -15,7 +15,9 @@ const named = (tools: readonly { name: string }[]) => tools.map(({ name }) => na
 
 describe('the list of tools', () => {
   const tool = (name: string, description: string, effect: 'read' | 'write') => ({
-    ...{ name, description, effect },
+    name,
+    description,
+    effect,
     availability: 'default' as const,
     capabilities: [],
     enabled: true
@@ -86,7 +88,9 @@ describe("the agent's tools", () => {
     expect(given({})).toEqual(
       expect.arrayContaining([
         ...named(CORE_TOOLS.filter((tool) => isToolExposed(tool, 'ai'))),
-        ...['get_components', 'list_libraries', 'insert_library_component']
+        'get_components',
+        'list_libraries',
+        'insert_library_component'
       ])
     )
   })

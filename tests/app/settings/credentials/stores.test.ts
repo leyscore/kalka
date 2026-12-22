@@ -134,8 +134,8 @@ describe('secrets kept in the browser', () => {
       database.get('credentials', credentialKey(MODELS))
     )
     const bytes = Object.values(sealed).map((part) => Buffer.from(part as Uint8Array).toString())
-    expect(bytes.join().length).toBeGreaterThan(1)
-    expect(bytes.join()).not.toContain('sk-models')
+    expect(bytes.join('').length).toBeGreaterThan(1)
+    expect(bytes.join('')).not.toContain('sk-models')
 
     await store.remove(MODELS)
     expect(await store.status(MODELS)).toBe('missing')

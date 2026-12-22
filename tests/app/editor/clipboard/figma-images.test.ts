@@ -27,7 +27,7 @@ function figma({
   }
   return { asked, answer }
 }
-const silence = () => new Promise<Response>(() => undefined)
+const silence = () => Promise.withResolvers<Response>().promise
 
 let warn = spyOn(console, 'warn')
 beforeEach(() => {

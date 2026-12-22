@@ -28,16 +28,19 @@ function openWindow({
   install = async () => undefined
 }: Desk = {}) {
   const did: string[] = []
-  const downloads: { tell: (event: DownloadEvent) => void; end: PromiseWithResolvers<void> }[] = []
+  const downloads: {
+    tell: (event: DownloadEvent) => void
+    end: ReturnType<typeof Promise.withResolvers<undefined>>
+  }[] = []
   const update: PendingUpdate = {
     version: '2.0.0',
     currentVersion: '1.9.0',
     body: '\n### Fixed\n\n- A bug.\n',
     download(tell = () => undefined) {
       did.push('download')
-      const { promise, resolve, reject } = Promise.withResolvers<undefined>()
-      downloads.push({ tell, end: { promise, resolve: () => resolve(undefined), reject } })
-      return promise
+      const end = Promise.withResolvers<undefined>()
+      downloads.push({ tell, end })
+      return end.promise
     },
     async install() {
       did.push('install')
@@ -170,7 +173,9 @@ describe('downloading', () => {
     lose('Connection lost')
     await failing
     expect(session.state.value).toMatchObject({
-      ...{ status: 'failed', step: 'download', error: 'Connection lost' },
+      status: 'failed',
+      step: 'download',
+      error: 'Connection lost',
       release: { version: '2.0.0' }
     })
     const again = session.retry()
@@ -210,25 +215,29 @@ describe('restarting on an update already installed', () => {
 
 describe('installing', () => {
   test('says why it failed, and of which release', async () => {
-    const install = () => Promise.reject(new Error('Bad signature'))
+    const install = async () => {
+      throw new Error('Bad signature')
+    }
     const { session, upToInstall } = openWindow({ install })
     await upToInstall()
     expect(session.state.value).toMatchObject({
-      ...{ status: 'failed', step: 'install', error: 'Bad signature' },
+      status: 'failed',
+      step: 'install',
+      error: 'Bad signature',
       release: { version: '2.0.0' }
     })
   })
 
   // There the installer quits the app, so the documents close first or it does not start.
+  const agree = async () => true
+  const refuse = async () => false
+  const fail = async (): Promise<boolean> => {
+    throw new Error('No editor')
+  }
   test.each([
-    ['starts once they agreed', async () => true, 'installed', ['download', 'ask', 'install']],
-    ['does not start when one stays open', async () => false, 'available', ['download', 'ask']],
-    [
-      'does not start when the editor cannot answer',
-      () => Promise.reject(new Error('No editor')),
-      'failed',
-      ['download', 'ask']
-    ]
+    ['starts once they agreed', agree, 'installed', ['download', 'ask', 'install']],
+    ['does not start when one stays open', refuse, 'available', ['download', 'ask']],
+    ['does not start when the editor cannot answer', fail, 'failed', ['download', 'ask']]
   ] as const)('on Windows, %s', async (_, closing, ends, steps) => {
     const { status, did, upToInstall } = openWindow({ installQuitsApp: true, closing })
     await upToInstall()

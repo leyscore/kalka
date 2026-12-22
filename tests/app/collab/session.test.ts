@@ -21,7 +21,10 @@ function network() {
     const store = createEditorStore(new SceneGraph())
     store.state.documentName = name
     const session = openRoomSession({
-      ...{ roomId: room.repeat(32), store, origin, joinRoom },
+      roomId: room.repeat(32),
+      store,
+      origin,
+      joinRoom,
       openSavedCopy: () => ({ whenSynced: Promise.resolve(), destroy: () => undefined })
     })
     cleanUp.push(

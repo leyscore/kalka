@@ -172,11 +172,12 @@ test.each([11, 23, 37, 41, 59, 67, 73, 89])(
     network.flushAllMessages()
 
     let drawn = 0
+    const nextId = () => `layer-${++drawn}`
     for (let round = 0; round < 6; round++) {
       for (const doc of docs) doc.disconnect()
       for (let step = 0; step < 8; step++) {
         for (const { graph } of [pair.host, pair.guest]) {
-          editAtRandom(random, graph, pair.page, () => `layer-${++drawn}`)
+          editAtRandom(random, graph, pair.page, nextId)
           await settleGraphSync()
         }
       }
@@ -184,7 +185,7 @@ test.each([11, 23, 37, 41, 59, 67, 73, 89])(
       while (network.flushRandomMessage()) await settleGraphSync()
       const layers = await pair.layers()
       // None is left out of the page, as the layers of a loop would be.
-      const inOutline = layers.split(/[\s()]+/).filter(Boolean)
+      const inOutline = layers.match(/[^\s()]+/g) ?? []
       const all = [...pair.guest.graph.getAllNodes()].map(({ id }) => id)
       expect(all.filter((id) => id.startsWith('layer-')).sort()).toEqual(inOutline.sort())
     }

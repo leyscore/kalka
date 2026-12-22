@@ -38,14 +38,21 @@ export function openDocument() {
   }
 
   return {
-    ...{ store, here, there, agent, goTo },
+    store,
+    here,
+    there,
+    agent,
+    goTo,
     rest: (handle: AgentHandle) => handle.update({ status: 'idle', cursor: undefined }),
     /** Puts other people around, replacing those there were. */
     people: (...people: (Partial<RemotePeer> & { clientId: number })[]) =>
       setPeers(
         store,
         people.map((person) => ({
-          ...{ name: 'Ana', color: RED, agents: [], hasFile: true },
+          name: 'Ana',
+          color: RED,
+          agents: [],
+          hasFile: true,
           ...person
         }))
       ),

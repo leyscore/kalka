@@ -37,7 +37,7 @@ async function besideEditors(editors: Record<string, Answer>) {
   )
 
   const sent: string[] = []
-  const { __TAURI_INTERNALS__: bridge } = globalThis as unknown as {
+  const { __TAURI_INTERNALS__: bridge } = window as typeof window & {
     __TAURI_INTERNALS__: { invoke: Invoke }
   }
   const { invoke } = bridge

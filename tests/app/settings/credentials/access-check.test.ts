@@ -4,7 +4,7 @@ import { createCredentialAccessCheck } from '@/app/settings/credentials/preferen
 
 /** A check whose questions the test answers itself, in any order. */
 function askedByHand() {
-  const questions: PromiseWithResolvers<boolean>[] = []
+  const questions: ReturnType<typeof Promise.withResolvers<boolean>>[] = []
   const { check, invalidate, paused, checkFailed } = createCredentialAccessCheck(() => {
     const question = Promise.withResolvers<boolean>()
     questions.push(question)

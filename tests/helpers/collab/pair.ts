@@ -62,7 +62,10 @@ export async function openPair(outline = '', options: SyncedStoreOptions = {}) {
   await settleGraphSync()
 
   return {
-    ...{ host, guest, hostDoc, page },
+    host,
+    guest,
+    hostDoc,
+    page,
     guestDoc: peerDoc,
     /** Sends what was drawn, and gives the layers both then have. */
     async layers(): Promise<string> {

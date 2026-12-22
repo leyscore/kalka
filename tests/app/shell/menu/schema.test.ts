@@ -28,8 +28,15 @@ describe('the menus', () => {
   test('offer what is done to a selection', () => {
     const commands = items.map(({ command }) => command)
     const expected = [
-      ...['frameSelection', 'toggleMask', 'toggleVisibility', 'toggleLock', 'flipHorizontal'],
-      ...['flipVertical', 'createInstance', 'goToMainComponent', 'moveToPage']
+      'frameSelection',
+      'toggleMask',
+      'toggleVisibility',
+      'toggleLock',
+      'flipHorizontal',
+      'flipVertical',
+      'createInstance',
+      'goToMainComponent',
+      'moveToPage'
     ] as const
     for (const name of expected) expect(commands).toContain(`selection.${name}`)
   })
@@ -41,9 +48,15 @@ describe('the menus', () => {
     expect(byWindow.sort()).toEqual(
       [
         ...toggles,
-        ...['theme-light', 'theme-dark', 'theme-auto'],
-        ...['open-storage-workspace', 'view-design-issues', 'rename-duplicated-layers'],
-        ...['nudge-amount', 'settings', 'documentation']
+        'theme-light',
+        'theme-dark',
+        'theme-auto',
+        'open-storage-workspace',
+        'view-design-issues',
+        'rename-duplicated-layers',
+        'nudge-amount',
+        'settings',
+        'documentation'
       ].sort()
     )
   })
@@ -54,8 +67,8 @@ describe('the menus', () => {
     // Its list of pages is drawn by the app, which a native menu could not follow.
     ['Object', 'selection.moveToPage', 'browser']
   ])('%s has %s, shown in %p', (label, id, target) => {
-    const [menu] = APP_MENU_SCHEMA.filter((group) => group.label === label)
-    const found = menuItems(menu.items).filter((item) => item.id.startsWith(id))
+    const menu = APP_MENU_SCHEMA.find((group) => group.label === label)
+    const found = menuItems(menu?.items ?? []).filter((item) => item.id.startsWith(id))
     expect(found.map((item) => [item.id, item.target])).toEqual([[id, target]])
   })
 })

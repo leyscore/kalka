@@ -45,7 +45,10 @@ function openFlag({ frame = 0, flag = 0 } = {}, layer: Partial<SceneNode> = {}) 
   const place = { x: 300, y: 200, width: 400, height: 300, rotation: frame }
   const { id: parentId } = editor.graph.createNode('FRAME', editor.state.currentPageId, place)
   const { id } = editor.graph.createNode('VECTOR', parentId, {
-    ...{ x: 40, y: 60, rotation: flag, vectorNetwork: structuredClone(FLAG) },
+    x: 40,
+    y: 60,
+    rotation: flag,
+    vectorNetwork: structuredClone(FLAG),
     width: 100,
     height: 50,
     ...layer
@@ -54,7 +57,9 @@ function openFlag({ frame = 0, flag = 0 } = {}, layer: Partial<SceneNode> = {}) 
   const path = createVectorEditLifecycle(editor, state)
   path.enterNodeEditMode(id)
   return {
-    ...{ editor, id, path },
+    editor,
+    id,
+    path,
     layer: () => getNodeOrThrow(editor.graph, id),
     session: () => expectDefined(state.nodeEditState, 'the open path'),
     isOpen: () => state.nodeEditState !== null,

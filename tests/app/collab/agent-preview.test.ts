@@ -88,8 +88,13 @@ describe('what agents of others draw', () => {
     receive(finish, 'Ana')
     receive(said('/>'), 'Bo')
     expect(drawn).toEqual([
-      ...['page 0:1', 'start 1', 'page 0:2', 'start 2'],
-      ...['2: <Frame', 'finish 1', '2: />']
+      'page 0:1',
+      'start 1',
+      'page 0:2',
+      'start 2',
+      '2: <Frame',
+      'finish 1',
+      '2: />'
     ])
   })
 
@@ -119,7 +124,10 @@ describe('in a room', () => {
     const enter = () => {
       const ydoc = new Y.Doc()
       const room = connectCollabRoom({
-        ...{ roomId: 'c'.repeat(32), ydoc, awareness: new Awareness(ydoc), joinRoom: rooms.join },
+        roomId: 'c'.repeat(32),
+        ydoc,
+        awareness: new Awareness(ydoc),
+        joinRoom: rooms.join,
         updatePeersList: () => undefined
       })
       const store = createEditorStore(new SceneGraph())

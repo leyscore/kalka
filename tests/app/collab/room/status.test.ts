@@ -7,7 +7,8 @@ const unreachableMs = 20_000
 
 /** A tab just opened on a room, on a device that has no copy of it. */
 const OPENED: RoomStatusInput = {
-  ...{ discoveryMs, unreachableMs },
+  discoveryMs,
+  unreachableMs,
   hasDocument: false,
   savedCopyLoaded: true,
   openFor: 0,
