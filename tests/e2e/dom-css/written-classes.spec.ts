@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { drawFromLayers } from '#tests/helpers/written-html'
 
 const FRAME = `<style>
   .portrait { width: 26px; height: 26px; border-radius: 50%; background: #9a86ce }
@@ -70,6 +71,7 @@ const NIGHT_SECTION = `<div data-kalka-name="Bar" style="width: 300px; height: 6
 test('a section written into a frame takes its color, font and box as if nested in its HTML', async ({
   page
 }) => {
+  await drawFromLayers(page)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()

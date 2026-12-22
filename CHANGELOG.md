@@ -4,6 +4,8 @@
 
 ### Added
 
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
+- Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
 - Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
@@ -19,6 +21,8 @@
 
 - The pointer over the canvas is Kalka's own arrow, the same on Mac, Windows and Linux, and the move tool wears it in the toolbar.
 - The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
+- Agents use fewer tokens. The write that completes a screen returns its picture, its problems and its layers, so an agent no longer spends a step on looking. A coding agent connected to Kalka from your computer gets a short list of tools and searches for the others; set `KALKA_MCP_TOOL_LIST=full` to list them all.
+- The skills and helper agents of Claude Code and Codex stay out of Kalka's chat, where they weighed on every reply. Settings › Agent brings them back; files, Git and the terminal work as before.
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
@@ -54,12 +58,16 @@
 
 ### Fixed
 
+- A list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
+- Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
+- When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
-- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
+- Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.

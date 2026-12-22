@@ -39,7 +39,10 @@ function resize(chosen: string) {
       :display-value="matched?.name ?? panels.framePresetCustom"
       :groups="menu"
       :model-value="matched?.name ?? CUSTOM"
-      :ui="{ content: 'max-h-80', viewport: 'max-h-80' }"
+      :ui="{
+        content: 'max-h-[min(20rem,var(--reka-popper-available-height))]',
+        viewport: 'max-h-80'
+      }"
       @update:model-value="resize"
     />
   </PanelSection>

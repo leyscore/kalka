@@ -1,6 +1,7 @@
 /** The mapping between layer fields and CSS, and the conversions it is built on. */
 export type { CSSDeclarations, FieldCSS, PropertyFamily, ReadContext, WriteContext } from './types'
 export { hugs } from './size'
+export { laidOutByPage, pageStyleEdits } from './page-edits'
 export {
   cssWrite,
   familyFields,

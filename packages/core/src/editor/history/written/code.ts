@@ -9,12 +9,13 @@ import {
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
-import { styleEdits } from '@kalka/scene-graph/css-model'
+import { pageStyleEdits } from '@kalka/scene-graph/css-model'
 import type { UndoEntry } from '@kalka/scene-graph/undo'
 
 import type { EditorContext } from '#core/editor/types'
 
-import { styleable, writeStructure, type LayerBefore, type StructureChanges } from './structure'
+import { inlineStyleOf, styleable } from './element'
+import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { writeWords } from './words'
 
 /**
@@ -70,12 +71,19 @@ export function createWrittenCodeJournal() {
     // A gesture that ends publishes fields its previews already set.
     const from = { ...node, ...previous, ...previewed.before(id) }
     previewed.forget(id)
-    const styles = Object.entries(styleEdits(from, node, parent))
-    const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
     let element = node.writtenElement
     const written = editWritten(artboard.written, (source) => {
+      const moved = from.x !== node.x || from.y !== node.y
+      const inline = moved ? inlineStyleOf(source, element) : ''
+      const styles = Object.entries(pageStyleEdits(from, node, parent, inline))
+      const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
-      for (const [name, value] of styles) source.edit({ op: 'style', id: element, name, value })
+      const { width } = artboard
+      for (const [name, value] of styles) {
+        source.edit({ op: 'style', id: element, name, value })
+        // A button painted anew still changes under the pointer.
+        source.edit({ op: 'outrank', id: element, name, width })
+      }
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
     if (element !== node.writtenElement) setElement(id, element)
