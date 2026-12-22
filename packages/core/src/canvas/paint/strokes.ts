@@ -275,7 +275,7 @@ export function strokeComponentSet(stroking: Stroking): void {
 function drawArrowHead({ r, canvas, stroke, color }: Stroking, end: ArrowEndpoint): void {
   const { x, y, angle, cap } = end
   if (cap === 'ARROW_EQUILATERAL') {
-    const points = equilateralArrowPoints(x, y, angle, stroke.weight)
+    const points = equilateralArrowPoints({ x, y, angle }, stroke.weight)
     const outline = new r.ck.PathBuilder()
     outline.addPolygon(
       points.flatMap((point) => [point.x, point.y]),
@@ -288,7 +288,7 @@ function drawArrowHead({ r, canvas, stroke, color }: Stroking, end: ArrowEndpoin
     return
   }
   const pen = setPen(r, { color, opacity: stroke.opacity, width: stroke.weight })
-  for (const { from, to } of arrowLinesSegments(x, y, angle, stroke.weight))
+  for (const { from, to } of arrowLinesSegments({ x, y, angle }, stroke.weight))
     canvas.drawLine(from.x, from.y, to.x, to.y, pen)
 }
 

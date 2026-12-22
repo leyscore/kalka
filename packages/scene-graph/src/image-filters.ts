@@ -1,17 +1,4 @@
-import type { ImageFilters } from './types'
-
-/** Figma's image adjustments, in the order its panel lists them. */
-export const IMAGE_FILTER_KEYS = [
-  'exposure',
-  'contrast',
-  'saturation',
-  'temperature',
-  'tint',
-  'highlights',
-  'shadows'
-] as const satisfies readonly (keyof ImageFilters)[]
-
-export type ImageFilterKey = (typeof IMAGE_FILTER_KEYS)[number]
+import { IMAGE_FILTER_KEYS, type ImageFilterKey, type ImageFilters } from './types'
 
 /** An adjustment as drawn: within -1 to 1, 0 when unset or not a number. */
 export function imageFilterValue(filters: ImageFilters | undefined, key: ImageFilterKey): number {

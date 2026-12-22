@@ -5,7 +5,7 @@ import { writeFigArchive } from '#fig/archive'
 import { deflateSync } from 'fflate'
 
 import {
-  createNodeChangesMessage,
+  nodeChangesMessage,
   encodeMessage,
   getSchemaBytes,
   initCodec,
@@ -28,7 +28,7 @@ export async function figArchiveOf(
   blobs: Uint8Array[] = []
 ): Promise<ArrayBuffer> {
   await initCodec()
-  const message = createNodeChangesMessage(0, 0, records)
+  const message = nodeChangesMessage(records)
   if (blobs.length > 0) message.blobs = blobs.map((bytes) => ({ bytes }))
   const archive = writeFigArchive({
     schemaDeflated: deflateSync(getSchemaBytes()),

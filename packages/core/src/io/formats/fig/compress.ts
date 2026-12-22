@@ -1,4 +1,4 @@
-import { writeFigArchive, type FigImageEntry, type WriteFigArchiveInput } from '@kalka/fig'
+import { writeFigArchive, type WriteFigArchiveInput } from '@kalka/fig'
 
 import { IS_BROWSER } from '#core/constants/environment'
 
@@ -16,23 +16,4 @@ export async function packFigArchive(contents: WriteFigArchiveInput): Promise<Ui
   } finally {
     worker.terminate()
   }
-}
-
-/** {@link packFigArchive}, with each part as an argument. */
-export function compressFigData(
-  schemaDeflated: Uint8Array,
-  kiwiData: Uint8Array,
-  thumbnailPNG: Uint8Array,
-  metaJSON: string,
-  images: FigImageEntry[],
-  figKiwiVersion?: number
-): Promise<Uint8Array> {
-  return packFigArchive({
-    schemaDeflated,
-    kiwiData,
-    thumbnailPNG,
-    metaJSON,
-    images,
-    figKiwiVersion
-  })
 }

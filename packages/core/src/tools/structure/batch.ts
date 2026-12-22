@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { layoutSizingError } from '@kalka/scene-graph'
+import { LayerSizing } from '@kalka/scene-graph'
 
 import { declarationChanges } from '#core/editor/css-writes'
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
@@ -65,7 +65,7 @@ function refusedSizing({ graph }: FigmaAPI, edits: readonly Edit[]): ToolFailure
     const node = graph.getNode(layer.id)
     if (!node) continue
     for (const sizing of [changes.sizing_horizontal, changes.sizing_vertical]) {
-      const reason = sizing && layoutSizingError(graph, node, sizing)
+      const reason = sizing && LayerSizing.of(graph, node).refusal(sizing)
       if (reason)
         return {
           error: `"${node.name}" (${node.id}) cannot be ${sizing}: ${reason}. Nothing changed.`

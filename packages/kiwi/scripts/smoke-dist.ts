@@ -1,11 +1,6 @@
 import { deepStrictEqual } from 'node:assert/strict'
 
-import {
-  createNodeChangesMessage,
-  encodeMessage,
-  getSchemaBytes,
-  initCodec
-} from '../dist/fig/codec.js'
+import { nodeChangesMessage, encodeMessage, getSchemaBytes, initCodec } from '../dist/fig/codec.js'
 import { buildFigKiwi } from '../dist/fig/container.js'
 import { stringToGuid } from '../dist/fig/guid.js'
 import { decodeFigKiwiCanvas } from '../dist/fig/parse.js'
@@ -17,7 +12,7 @@ await initCodec()
 expectEnumValue(figmaSchema, 'NodeType', 'FRAME', NODE_TYPES.FRAME)
 
 const record = { guid: stringToGuid('1:2'), type: 'FRAME', name: 'Smoke' }
-const message = encodeMessage(createNodeChangesMessage(1, 0, [record]))
+const message = encodeMessage(nodeChangesMessage([record], { sessionID: 1 }))
 const { nodeChanges } = decodeFigKiwiCanvas(
   buildFigKiwi(Bun.deflateSync(getSchemaBytes()), message)
 )

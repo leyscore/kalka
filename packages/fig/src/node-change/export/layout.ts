@@ -1,9 +1,9 @@
 import {
   KALKA_PLUGIN_DATA,
-  layoutSizing,
   type FigmaLayoutMetadata,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  LayerSizing
 } from '@kalka/scene-graph'
 
 import { keepPluginData } from '../plugin-export'
@@ -94,7 +94,9 @@ export function fillsOwnSizingAxis(
   const { layoutMode } = node
   if (layoutMode !== 'HORIZONTAL' && layoutMode !== 'VERTICAL') return false
   const across = layoutMode === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL'
-  return layoutSizing(graph, node, field === 'stackPrimarySizing' ? layoutMode : across) === 'FILL'
+  return (
+    LayerSizing.of(graph, node).on(field === 'stackPrimarySizing' ? layoutMode : across) === 'FILL'
+  )
 }
 
 /** Figma stretches children one by one, where Kalka's frames can stretch all of theirs. */

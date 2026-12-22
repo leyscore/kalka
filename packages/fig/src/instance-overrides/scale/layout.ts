@@ -2,6 +2,7 @@ import { scaledTrackSizes } from '#fig/node-change/grid'
 import { mapValues, pickBy } from 'es-toolkit/object'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { BORDER_WEIGHTS } from '@kalka/scene-graph'
 
 import { isBoundLength } from '../bindings/variables'
 import { LAYOUT_DISTANCE_FIELDS } from '../fields'
@@ -16,15 +17,11 @@ const LENGTHS = [
   ...LAYOUT_DISTANCE_FIELDS,
   'stackPadding',
   'cornerRadius',
-  'rectangleTopLeftCornerRadius',
-  'rectangleTopRightCornerRadius',
-  'rectangleBottomLeftCornerRadius',
-  'rectangleBottomRightCornerRadius',
+  ...(['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'] as const).map(
+    (corner) => `rectangle${corner}CornerRadius` as const
+  ),
   'strokeWeight',
-  'borderTopWeight',
-  'borderRightWeight',
-  'borderBottomWeight',
-  'borderLeftWeight',
+  ...BORDER_WEIGHTS,
   'gridColumnGap',
   'gridRowGap'
 ] as const

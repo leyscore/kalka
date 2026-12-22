@@ -28,7 +28,8 @@ import { FigIdentities } from '#core/io/formats/fig/identities'
 import {
   makeCanvasNodeChange,
   makeDocumentNodeChange,
-  sceneNodeToKiwi,
+  ExportSession,
+  writeLayer,
   settleFontDigestMap,
   type SceneNodeToKiwiOptions
 } from '#core/kiwi/fig/node-change/serialize'
@@ -134,18 +135,23 @@ export class FigRecordWriter {
   ): FigRecord[] {
     const { graph, blobs, ids } = this
     const all = { ...this.#layerOptions, ...options }
-    return sceneNodeToKiwi(node, parent, index, ids.nextLocalId, graph, blobs, all)
+    return writeLayer(new ExportSession(graph, blobs, ids.nextLocalId, all), node, parent, index)
   }
 
   private addPage(page: SceneNode, index: number): void {
     const { rawNodeFields: raw } = page.source.fig
     const guid = this.ids.assignPage(page)
     const position = page.source.orderKey ?? fractionalPosition(index)
-    const record: FigRecord = makeCanvasNodeChange(guid, DOCUMENT_GUID, position, page.name, {
-      backgroundOpacity: 1,
-      backgroundColor: { ...CANVAS_BG_COLOR },
-      backgroundEnabled: true
-    })
+    const record: FigRecord = makeCanvasNodeChange(
+      guid,
+      { parent: DOCUMENT_GUID, position: position },
+      {
+        name: page.name,
+        backgroundOpacity: 1,
+        backgroundColor: { ...CANVAS_BG_COLOR },
+        backgroundEnabled: true
+      }
+    )
     for (const field of ['backgroundColor', 'backgroundPaints'] as const)
       if (field in raw) Object.assign(record, { [field]: structuredClone(raw[field]) })
     if (page.source.id) keepReadFields(page, record)
@@ -159,7 +165,11 @@ export class FigRecordWriter {
     const guid = this.ids.mint()
     const position = fractionalPosition(this.canvases.length)
     const extra = { internalOnly: true }
-    const record = makeCanvasNodeChange(guid, DOCUMENT_GUID, position, INTERNAL_PAGE_NAME, extra)
+    const record = makeCanvasNodeChange(
+      guid,
+      { parent: DOCUMENT_GUID, position: position },
+      { name: INTERNAL_PAGE_NAME, ...extra }
+    )
     const canvas = { pageId: null, guid, record, hidden: true }
     this.canvases.push(canvas)
     return canvas
