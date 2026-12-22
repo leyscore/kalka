@@ -86,6 +86,7 @@ function styledRanges({ textData, fontSize }: NodeChange): StyleRun[] {
 export function importStyleRuns(record: NodeChange): StyleRun[] {
   const runs = styledRanges(record)
   const link = webLink(record)
-  const length = record.textData?.characters.length ?? 0
+  // A text can come without its characters.
+  const { length } = record.textData?.characters ?? ''
   return link && length > 0 ? runsWithHyperlink(runs, length, link) : runs
 }
