@@ -101,8 +101,10 @@ export function addPseudoElements(
       added.push([layer, drawn])
     }
   }
-  const hidden = (root instanceof Document ? root : root.ownerDocument).createElement('style')
+  // Not `instanceof Document`: a page measured in a frame has its frame's own.
+  const page = 'head' in root ? root : root.ownerDocument
+  const hidden = page.createElement('style')
   hidden.textContent = HIDDEN_CSS
-  ;(root instanceof Document ? root.head : root).append(hidden)
+  ;('head' in root ? root.head : root).append(hidden)
   return added
 }
