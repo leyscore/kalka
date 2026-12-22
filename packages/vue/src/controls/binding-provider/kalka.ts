@@ -19,13 +19,13 @@ import { useSceneComputed } from '#vue/internal/scene-computed/use'
 export interface KalkaBindingProviderOptions<V> {
   type: VariableType
   /** The variable's value, or nothing when it has none of this type. */
-  resolve(editor: Editor, variableId: string, target?: BindingTarget): V | undefined
-  create?(editor: Editor, target: BindingTarget, value: V, name: string): void
-  prepareEdit?(
+  resolve: (editor: Editor, variableId: string, target?: BindingTarget) => V | undefined
+  create?: (editor: Editor, target: BindingTarget, value: V, name: string) => void
+  prepareEdit?: (
     editor: Editor,
     variableId: string,
     target: BindingTarget
-  ): BindingValueEdit<V> | undefined
+  ) => BindingValueEdit<V> | undefined
 }
 
 /** Binds values to the variables of the document open in an editor. */
