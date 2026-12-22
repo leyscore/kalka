@@ -14,6 +14,6 @@ export function evenPadding(size: number) {
 export const HUGS_BOTH = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
 
 /** A grey box, the usual thing to lay out. */
-export function box(name: string, width: number, height: number, x = 0, y = 0): LayerPlan {
-  return { type: 'RECTANGLE', name, x, y, width, height }
+export function box(name: string, width: number, height: number, x = 0, y = 0) {
+  return { type: 'RECTANGLE', name, x, y, width, height } satisfies LayerPlan
 }

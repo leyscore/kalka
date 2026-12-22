@@ -37,6 +37,14 @@ const FRAMES: Record<string, Partial<SceneNode>> = {
       'border-left-style': 'solid'
     }
   },
+  'its own CSS under a thicker side': {
+    strokes: [stroke(3)],
+    ...inLayout,
+    independentStrokeWeights: true,
+    borderTopWeight: 3,
+    borderLeftWeight: 9,
+    style: { border: '3px solid red' }
+  },
   'its own CSS and no stroke': { style: { border: '2px dashed currentcolor' } },
   'its own CSS in a unit': { style: { border: '0.1em solid red' } },
   'its own CSS that hides it': { strokes: [stroke(3)], ...inLayout, style: { border: 'none' } }
