@@ -106,7 +106,8 @@ export async function measureDocument(
   const measured = structuredClone(document)
   const elements = markElements(measured)
   const { viewportWidth: width } = options
-  return stage(page, { html: serializeHTML(measured), cssText, width }, (content) => {
+  const scene = { html: serializeHTML(measured), cssText, width: width ?? options.windowWidth }
+  return stage(page, scene, (content) => {
     readPage(elements, content, options)
     if (width !== undefined) {
       const { body, defaultView } = content.ownerDocument

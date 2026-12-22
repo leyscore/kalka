@@ -1,257 +1,235 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 
 import type { DesignJSXElement } from '@kalka/design-jsx'
 
-import type { PatchContext, Rewrite } from './context'
+import type { LayerSnippet, PatchDraft, TextLinks } from './draft'
 import type { LinkedElement } from './links'
-import { indentAt, reindent, removal, type SyntaxNode } from './syntax'
+import { indentAt, reindent, textOf, wholeLines, type SyntaxNode, type TextRange } from './syntax'
 
-function linkedChildren(
-  elements: readonly LinkedElement[],
+/** An element whose child layers changed, and what the code holds of them. */
+interface Parent {
+  node: SyntaxNode
   element: LinkedElement
-): Map<string, LinkedElement> {
-  const children = new Map<string, LinkedElement>()
-  for (const candidate of elements) {
-    if (candidate === element || candidate.from < element.from || candidate.to > element.to)
-      continue
-    const nodeId = candidate.nodeIds[0]
-    if (!children.has(nodeId)) children.set(nodeId, candidate)
-  }
-  return children
+  /** The elements written inside it, by layer. */
+  written: ReadonlyMap<string, LinkedElement>
 }
 
-function insertChild(
-  ctx: PatchContext,
-  node: SyntaxNode,
-  element: LinkedElement,
-  written: Map<string, LinkedElement>,
-  order: readonly string[],
-  nodeId: string
+/** The code of layers the canvas added, one under another, as elements to link. */
+function newLayers(layerIds: readonly string[], indent: string, snippet: LayerSnippet) {
+  const links: TextLinks[] = []
+  let text = ''
+  for (const layerId of layerIds) {
+    const added = snippet(layerId)
+    if (!added) continue
+    if (text) text += `\n${indent}`
+    const code = reindent(added.code, indent)
+    links.push({ offset: text.length, length: code.length, layerIds: added.layerIds })
+    text += code
+  }
+  return { text, links }
+}
+
+const shift = (links: TextLinks[], by: number) =>
+  links.map((link) => ({ ...link, offset: link.offset + by }))
+
+/** Writes new layers under the sibling before them, or else above the one after them. */
+function writeBeside(
+  draft: PatchDraft,
+  sibling: LinkedElement,
+  side: 'after' | 'before',
+  layerIds: readonly string[],
+  snippet: LayerSnippet
 ) {
-  const snippet = ctx.snippet(nodeId)
-  if (!snippet) return
-  const { state } = ctx
-  const index = order.indexOf(nodeId)
-  const previous = order
-    .slice(0, index)
-    .toReversed()
-    .map((id) => written.get(id))
-    .find(Boolean)
-  const following = order
-    .slice(index + 1)
-    .map((id) => written.get(id))
-    .find(Boolean)
-  const parentIndent = indentAt(state, element.from)
-  const sibling = previous ?? following
-  const indent = sibling ? indentAt(state, sibling.from) : `${parentIndent}  `
-  const code = reindent(snippet.code, indent)
-  if (previous) {
-    const text = `\n${indent}${code}`
-    ctx.insertions.push({
-      at: previous.to,
-      text,
-      offset: 1 + indent.length,
-      layerIds: snippet.layerIds
-    })
+  const indent = indentAt(draft.state, sibling.from)
+  const { text, links } = newLayers(layerIds, indent, snippet)
+  if (!text) return
+  const lineBreak = `\n${indent}`
+  if (side === 'before') {
+    draft.replace({ from: sibling.from, to: sibling.from }, text + lineBreak, { links })
     return
   }
-  if (following) {
-    const at = state.doc.lineAt(following.from).from
-    ctx.insertions.push({
-      at,
-      text: `${indent}${code}\n`,
-      offset: indent.length,
-      layerIds: snippet.layerIds
-    })
-    return
-  }
+  draft.replace({ from: sibling.to, to: sibling.to }, lineBreak + text, {
+    links: shift(links, lineBreak.length)
+  })
+}
+
+/** Writes new layers into an element that has none in the code yet. */
+function writeInside(
+  draft: PatchDraft,
+  { node, element }: Parent,
+  layerIds: readonly string[],
+  snippet: LayerSnippet
+) {
+  const { state } = draft
+  const outer = indentAt(state, element.from)
+  const lineBreak = `\n${outer}  `
+  const { text, links } = newLayers(layerIds, `${outer}  `, snippet)
+  if (!text) return
   const open = node.getChild('JSXOpenTag')
   if (open) {
-    ctx.insertions.push({
-      at: open.to,
-      text: `\n${indent}${code}`,
-      offset: 1 + indent.length,
-      layerIds: snippet.layerIds
+    draft.replace({ from: open.to, to: open.to }, lineBreak + text, {
+      links: shift(links, lineBreak.length)
     })
     return
   }
-  // A self-closing parent opens up to hold its first child.
-  const selfClosing = node.getChild('JSXSelfClosingTag')
-  const end = selfClosing?.lastChild
-  if (!selfClosing || !end) return
-  const before = state.doc.sliceString(selfClosing.from, end.from)
-  const from = selfClosing.from + before.trimEnd().length
-  const tag = state.doc.sliceString(element.nameFrom, element.nameTo)
-  const text = `>\n${indent}${code}\n${parentIndent}</${tag}>`
-  ctx.changes.push({ from, to: end.to })
-  ctx.insertions.push({ at: end.to, text, offset: 2 + indent.length, layerIds: snippet.layerIds })
-}
-
-/** A blank line or a JSX comment, which travels with the element below it. */
-const TRIVIA_LINE = /^\s*(\{\s*\/\*.*\*\/\s*\})?\s*$/
-
-/** Layer ids of the elements in a range, in pre-order, `null` for unlinked ones. */
-function layerIdsWithin(
-  state: EditorState,
-  elements: readonly LinkedElement[],
-  from: number,
-  to: number
-): Array<string | null> {
-  const ids: Array<string | null> = []
-  const tree = ensureSyntaxTree(state, state.doc.length, 250) ?? syntaxTree(state)
-  tree.iterate({
-    from,
-    to,
-    enter(node) {
-      if (node.name !== 'JSXElement' || node.from < from || node.to > to) return
-      const linked = elements.find((e) => e.from === node.from && e.to === node.to)
-      ids.push(linked?.nodeIds[0] ?? null)
-    }
-  })
-  return ids
-}
-
-/** A child element with the blank lines and comments above it, kept exactly as written. */
-interface Block {
-  /** Where the block, comments included, starts in the document. */
-  start: number
-  text: string
-  /** Where the element starts in the block's text, and its length. */
-  offset: number
-  length: number
-  /** Where the element starts in the document. */
-  from: number
-}
-
-/** Whether only blank lines and JSX comments sit between two child elements. */
-function isTrivia(text: string): boolean {
-  return (
-    !text ||
-    text
-      .slice(0, -1)
-      .split('\n')
-      .every((line) => TRIVIA_LINE.test(line))
+  // A self-closing element opens up to hold its first children.
+  const tag = node.getChild('JSXSelfClosingTag')
+  const end = tag?.lastChild
+  if (!tag || !end) return
+  const head = textOf(state, { from: tag.from, to: end.from }).trimEnd()
+  draft.replace(
+    { from: tag.from + head.length, to: end.to },
+    `>${lineBreak}${text}\n${outer}</${textOf(state, element.name)}>`,
+    { links: shift(links, lineBreak.length + 1) }
   )
 }
 
+/** Writes the layers the canvas added, each run of them beside the nearest child in the code. */
+function addChildren(
+  draft: PatchDraft,
+  parent: Parent,
+  known: ReadonlySet<string>,
+  order: readonly string[],
+  snippet: LayerSnippet
+) {
+  const { written } = parent
+  /** New layers since the last child in the code, which is `previous`. */
+  let run: string[] = []
+  let previous: LinkedElement | undefined
+  for (const layerId of order) {
+    const child = written.get(layerId)
+    if (!known.has(layerId)) run.push(layerId)
+    else if (child) {
+      if (run.length > 0) {
+        if (previous) writeBeside(draft, previous, 'after', run, snippet)
+        else writeBeside(draft, child, 'before', run, snippet)
+      }
+      run = []
+      previous = child
+    }
+  }
+  if (run.length === 0) return
+  if (previous) writeBeside(draft, previous, 'after', run, snippet)
+  else writeInside(draft, parent, run, snippet)
+}
+
+/** A blank line or a JSX comment, the only code that may sit between children that move. */
+const TRIVIA_LINE = /^\s*(?:\{\s*\/\*.*\*\/\s*\}\s*)?$/
+const isTrivia = (text: string) => text.split('\n').every((line) => TRIVIA_LINE.test(line))
+
 /**
- * Splits the children span into blocks, or returns `null` when a child shares its lines with
- * other code or something other than comments sits between children.
+ * Cuts the children, which follow one another from a line's start, into blocks: each with the
+ * blank lines and comments above it, which move with it as written. Nothing when a child shares a
+ * line with other code, or when more than comments sits between two of them.
  */
-function childBlocks(
+function blocksOf(
   state: EditorState,
   start: number,
-  children: ReadonlyArray<{ id: string; child: LinkedElement }>
-): Map<string, Block> | null {
+  children: ReadonlyMap<string, LinkedElement>
+): Map<string, TextRange> | null {
   const { doc } = state
-  const blocks = new Map<string, Block>()
-  let leadFrom = start
-  for (const { id, child } of children) {
+  const blocks = new Map<string, TextRange>()
+  let from = start
+  for (const [layerId, child] of children) {
     const first = doc.lineAt(child.from)
     const last = doc.lineAt(child.to)
-    const aloneOnLines =
-      !doc.sliceString(first.from, child.from).trim() && !doc.sliceString(child.to, last.to).trim()
-    if (!aloneOnLines || leadFrom > first.from) return null
-    if (!isTrivia(doc.sliceString(leadFrom, first.from))) return null
-    blocks.set(id, {
-      start: leadFrom,
-      text: doc.sliceString(leadFrom, last.to),
-      offset: child.from - leadFrom,
-      length: child.to - child.from,
-      from: child.from
-    })
-    leadFrom = last.to + 1
+    if (first.from < from) return null
+    const beside = doc.sliceString(first.from, child.from) + doc.sliceString(child.to, last.to)
+    if (beside.trim() || !isTrivia(doc.sliceString(from, first.from))) return null
+    blocks.set(layerId, { from, to: last.to })
+    from = last.to + 1
   }
   return blocks
 }
 
 /**
- * Moves child elements into the canvas order: each child, with the blank lines and comments
- * above it, is a block kept exactly as written, and the span of all blocks is written again in
- * the new order, with added layers generated and removed ones left out. Returns `false` when
- * the children cannot be moved safely, such as code between them that is not a layer.
+ * Writes the children again in the canvas's order: those in the code move as they are written,
+ * with the comments above them, added layers are generated and deleted ones left out. False when
+ * they cannot move safely.
  */
 function reorderChildren(
-  ctx: PatchContext,
-  node: SyntaxNode,
-  elements: readonly LinkedElement[],
-  written: Map<string, LinkedElement>,
+  draft: PatchDraft,
+  { node, written }: Parent,
   base: DesignJSXElement,
-  next: DesignJSXElement
+  next: DesignJSXElement,
+  snippet: LayerSnippet
 ): boolean {
-  const { doc } = ctx.state
-  const open = node.getChild('JSXOpenTag')
-  const children = base.childIds.flatMap((id) => {
-    const child = written.get(id)
-    return child ? [{ id, child }] : []
-  })
-  const last = children.at(-1)
-  if (!open || !last || doc.sliceString(open.to, doc.lineAt(open.to).to).trim()) return false
-  const from = doc.lineAt(open.to).to + 1
-  const blocks = childBlocks(ctx.state, from, children)
-  if (!blocks) return false
-  const indent = indentAt(ctx.state, children[0].child.from)
-  const rewrite: Rewrite = {
-    from,
-    to: doc.lineAt(last.child.to).to,
-    text: '',
-    links: [],
-    moves: []
-  }
-  const parts: string[] = []
-  let offset = 0
-  for (const id of next.childIds) {
-    const block = blocks.get(id)
-    const snippet = block ? null : ctx.snippet(id)
-    const text = block?.text ?? (snippet && `${indent}${reindent(snippet.code, indent)}`)
-    if (!text) continue
-    if (block) rewrite.moves.push({ from: block.start, to: block.start + text.length, offset })
-    rewrite.links.push({
-      offset: offset + (block?.offset ?? indent.length),
-      length: block?.length ?? text.length - indent.length,
-      layerIds: block
-        ? layerIdsWithin(ctx.state, elements, block.from, block.from + block.length)
-        : (snippet?.layerIds ?? [])
+  const { state } = draft
+  const children = new Map(
+    base.childIds.flatMap((id) => {
+      const child = written.get(id)
+      return child ? [[id, child] as const] : []
     })
-    parts.push(text)
+  )
+  const [first] = children.values()
+  const open = node.getChild('JSXOpenTag')
+  if (!open) return false
+  const openLine = state.doc.lineAt(open.to)
+  if (state.doc.sliceString(open.to, openLine.to).trim()) return false
+  const from = openLine.to + 1
+  const blocks = blocksOf(state, from, children)
+  if (!blocks) return false
+
+  const indent = indentAt(state, first.from)
+  const span = { from, to: Math.max(...Array.from(blocks.values(), (block) => block.to)) }
+  const links: TextLinks[] = []
+  const kept: Array<TextRange & { offset: number }> = []
+  const lines: string[] = []
+  let offset = 0
+  function append(text: string) {
+    lines.push(text)
     offset += text.length + 1
   }
-  rewrite.text = parts.join('\n')
-  ctx.rewrites.push(rewrite)
-  ctx.removed.push({ from: rewrite.from, to: rewrite.to })
+  for (const layerId of next.childIds) {
+    const block = blocks.get(layerId)
+    if (block) {
+      kept.push({ ...block, offset })
+      append(textOf(state, block))
+      continue
+    }
+    const added = snippet(layerId)
+    if (!added) continue
+    const code = reindent(added.code, indent)
+    links.push({ offset: offset + indent.length, length: code.length, layerIds: added.layerIds })
+    append(indent + code)
+  }
+  draft.replace(span, lines.join('\n'), { links, kept })
+  draft.settle(span)
   return true
 }
 
+/** Brings the layers added to, deleted from and moved within an element into its code. */
 export function patchChildren(
-  ctx: PatchContext,
+  draft: PatchDraft,
   node: SyntaxNode,
   element: LinkedElement,
   elements: readonly LinkedElement[],
   base: DesignJSXElement,
-  next: DesignJSXElement
+  next: DesignJSXElement,
+  snippet: LayerSnippet
 ) {
-  const written = linkedChildren(elements, element)
-  const survivors = new Set(next.childIds.filter((id) => base.childIds.includes(id)))
-  const before = base.childIds.filter((id) => survivors.has(id) && written.has(id))
-  const after = next.childIds.filter((id) => survivors.has(id) && written.has(id))
-  if (before.some((id, index) => id !== after[index])) {
-    // A reorder rewrites the children with their additions and removals included.
-    if (reorderChildren(ctx, node, elements, written, base, next)) return
-    // Children that cannot move keep their order, which is marked; layers added or deleted
-    // in the same change still reach the code.
-    ctx.stale.push({ kind: 'order', from: element.nameFrom, to: element.nameTo })
+  const written = new Map<string, LinkedElement>()
+  for (const inner of elements) {
+    const [layerId] = inner.layerIds
+    const inside = inner !== element && element.from <= inner.from && inner.to <= element.to
+    if (inside && !written.has(layerId)) written.set(layerId, inner)
   }
-  const kept = new Set(next.childIds)
-  for (const id of base.childIds) {
-    const child = written.get(id)
-    if (kept.has(id) || !child) continue
-    const change = removal(ctx.state, child.from, child.to)
-    ctx.changes.push(change)
-    ctx.removed.push({ from: child.from, to: child.to })
+  const parent: Parent = { node, element, written }
+  const before = new Set(base.childIds)
+  const after = new Set(next.childIds)
+  const stayed = (id: string) => before.has(id) && after.has(id) && written.has(id)
+  const order = next.childIds.filter(stayed)
+  if (base.childIds.filter(stayed).some((id, at) => id !== order[at])) {
+    // A reorder writes the additions and leaves out the deletions too.
+    if (reorderChildren(draft, parent, base, next, snippet)) return
+    // Children that cannot move stay where they are, and the parent says so.
+    draft.leave({ kind: 'order', ...element.name })
   }
-  const previous = new Set(base.childIds)
-  for (const id of next.childIds) {
-    if (!previous.has(id)) insertChild(ctx, node, element, written, next.childIds, id)
+  for (const layerId of base.childIds) {
+    const child = written.get(layerId)
+    if (!child || after.has(layerId)) continue
+    draft.replace(wholeLines(draft.state, child))
+    draft.settle(child)
   }
+  addChildren(draft, parent, before, next.childIds, snippet)
 }

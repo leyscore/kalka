@@ -1,0 +1,55 @@
+import type { PageRules } from '@kalka/dom-css/import'
+import type { CSSDeclarations, SceneGraph } from '@kalka/scene-graph'
+
+/**
+ * What written HTML's style sheets say of the page around it: its custom properties, which the
+ * layers' own CSS reads, and what its `body` paints and lays out.
+ */
+
+/** The text of the `<style>` elements of written HTML. */
+export function styleSheets(html: string): string {
+  return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
+}
+
+/** A rule for the custom properties, or nothing without any. */
+export function rootRule(variables: CSSDeclarations): string {
+  const body = Object.entries(variables)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('; ')
+  return body ? `:root { ${body} }` : ''
+}
+
+/** Declarations as the text of a double-quoted `style` attribute. */
+export function inlineCSS(declarations: CSSDeclarations): string {
+  return Object.entries(declarations)
+    .map(([name, value]) => `${name}:${value};`)
+    .join('')
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+}
+
+/** The custom properties a layer's CSS can read: its own, then those of the layers around it. */
+export function variablesInScope(graph: SceneGraph, id: string): CSSDeclarations {
+  const node = graph.getNode(id)
+  if (!node) return {}
+  const own = Object.fromEntries(
+    Object.entries(node.style).filter(([property]) => property.startsWith('--'))
+  )
+  return node.parentId ? { ...variablesInScope(graph, node.parentId), ...own } : own
+}
+
+/**
+ * The page the HTML is measured in keeps no box of its own: the frame written for the page holds
+ * what its `body` paints and lays out, or nothing does. What text inherits from it stays.
+ */
+export const BARE_PAGE_CSS =
+  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}html{font-size:16px!important}'
+
+/** The background a page's `body` paints, its variables read; none when it paints none. */
+export function pageBackground({ variables, body }: PageRules): string | undefined {
+  const names = ['background', 'background-color'].filter((name) => name in body)
+  if (names.length === 0) return undefined
+  return body[names[0]].replaceAll(/var\(\s*(--[\w-]+)\s*\)/g, (reference, name: string) =>
+    name in variables ? variables[name] : reference
+  )
+}
