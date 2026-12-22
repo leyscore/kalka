@@ -13,7 +13,7 @@ import { useI18n, variablesAddTestId, vTestId } from '@kalka/vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { useMenuUI } from '@/components/ui/menu/menu'
-import { useAfterClose } from '@/components/variables/menu/useAfterClose'
+import { useAfterClose } from '@/components/ui/menu/useAfterClose'
 import { TOKEN_TYPE_ORDER, TOKEN_TYPES } from '@/components/variables/token-types'
 import { useTokensPanel } from '@/components/variables/useTokensPanel'
 

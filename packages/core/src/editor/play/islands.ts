@@ -1,9 +1,7 @@
 import { hasBehaviour, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-function containsControl(graph: SceneGraph, node: SceneNode): boolean {
-  if (hasBehaviour(graph, node)) return true
-  return graph.getChildren(node.id).some((child) => containsControl(graph, child))
-}
+/** A component draws what its instances run; it does not run itself. */
+const isDefinition = ({ type }: SceneNode) => type === 'COMPONENT' || type === 'COMPONENT_SET'
 
 /**
  * The layers a previewing canvas runs as live islands: each top-level layer of the page that
@@ -11,9 +9,10 @@ function containsControl(graph: SceneGraph, node: SceneNode): boolean {
  * as real components. The canvas leaves them to the islands.
  */
 export function playIslandRoots(graph: SceneGraph, pageId: string): string[] {
+  const runs = (node: SceneNode): boolean =>
+    hasBehaviour(graph, node) || graph.getChildren(node.id).some(runs)
   return graph
     .getChildren(pageId)
-    .filter((node) => node.visible && node.type !== 'COMPONENT' && node.type !== 'COMPONENT_SET')
-    .filter((node) => containsControl(graph, node))
-    .map((node) => node.id)
+    .filter((node) => node.visible && !isDefinition(node) && runs(node))
+    .map(({ id }) => id)
 }

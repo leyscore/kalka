@@ -9,11 +9,13 @@ import { EditorState, type Extension } from '@codemirror/state'
 import { EditorView, highlightSpecialChars, keymap } from '@codemirror/view'
 import { useTemplateRef, watch } from 'vue'
 
-import { useCodeMirror } from '@/components/code-editor/useCodeMirror'
 import { codeEditorTheme, codeViewerFillTheme, codeViewerTheme } from '@/theme/code/editor'
+
+import { useCodeMirror } from './use-code-mirror'
 
 export type CodeViewerLanguage = 'json' | 'design-jsx' | 'javascript' | 'css'
 
+/** Code to read: highlighted, folding and searchable, alone or as what changed in it. */
 const {
   code,
   language,
@@ -30,46 +32,46 @@ const {
   fill?: boolean
 }>()
 
-function languageExtension(language: CodeViewerLanguage): Extension {
-  if (language === 'json') return json()
-  if (language === 'css') return css()
-  return javascript({ jsx: true, typescript: true })
+const script = () => javascript({ jsx: true, typescript: true })
+const languages: Record<CodeViewerLanguage, () => Extension> = {
+  json,
+  css,
+  javascript: script,
+  'design-jsx': script
 }
+
+const reading: Extension = [
+  EditorState.readOnly.of(true),
+  // The content is already a tab stop; saying so lets checkers see the scroller is reachable.
+  EditorView.contentAttributes.of({ tabindex: '0' }),
+  EditorView.lineWrapping,
+  highlightSpecialChars(),
+  foldGutter(),
+  search({ top: true }),
+  keymap.of(searchKeymap)
+]
 
 const view = useCodeMirror(useTemplateRef('host'), {
   doc: () => code,
   label: () => label,
   // Earlier extensions win in CodeMirror, so the fill theme goes before the 16rem cap.
   theme: (dark) => [fill ? codeViewerFillTheme : [], codeEditorTheme(dark), codeViewerTheme],
-  extensions: [
-    EditorState.readOnly.of(true),
-    // The content is already a tab stop; saying so lets checkers see the scroller is reachable.
-    EditorView.contentAttributes.of({ tabindex: '0' }),
-    highlightSpecialChars(),
-    foldGutter(),
-    search({ top: true }),
-    keymap.of(searchKeymap),
-    EditorView.lineWrapping,
+  extensions:
     original === undefined
-      ? []
-      : unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {} })
-  ],
-  reactive: [() => languageExtension(language)]
+      ? reading
+      : [reading, unifiedMergeView({ original, mergeControls: false, collapseUnchanged: {} })],
+  live: [() => languages[language]()]
 })
 
-// Streamed tool input only grows; append when possible so folds and scroll survive.
 watch(
   () => code,
   (next) => {
     const editor = view.value
-    if (!editor) return
-    const current = editor.state.doc.toString()
-    if (current === next) return
-    editor.dispatch(
-      next.startsWith(current)
-        ? { changes: { from: current.length, insert: next.slice(current.length) } }
-        : { changes: { from: 0, to: current.length, insert: next } }
-    )
+    const shown = editor?.state.doc.toString()
+    if (!editor || shown === undefined || shown === next) return
+    // Streamed code only grows: adding what is new keeps the folds and the scroll.
+    const from = next.startsWith(shown) ? shown.length : 0
+    editor.dispatch({ changes: { from, to: shown.length, insert: next.slice(from) } })
   }
 )
 </script>

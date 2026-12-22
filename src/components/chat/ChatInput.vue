@@ -129,7 +129,7 @@ const placeholder = computed(() => {
     :placeholder="placeholder"
     :status="status"
     @paste="drafts.paste"
-    @settings="openSettings('ai')"
+    @settings="openSettings('agent')"
     @stop="emit('stop')"
     @submit="submit"
     @suggest="instructions.refresh"

@@ -1,4 +1,3 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import {
   Facet,
   StateEffect,
@@ -14,28 +13,28 @@ import {
   type DecorationSet,
   type ViewUpdate
 } from '@codemirror/view'
+import { groupBy } from 'es-toolkit/array'
 
 import type { DesignJSXElement } from '@kalka/design-jsx'
 
-import type { LayerLinkSource } from '@/app/code/layers/links'
+import type { CodeLayer, LayerLinkSource } from '@/app/code/layers/links'
 
-import type { StaleAttribute } from './stale'
+import { movedBlocks, moveOf } from './moves'
+import type { StaleCode } from './stale'
+import { documentTree, openingTagOf, tagNameOf, textOf, type TextRange } from './syntax'
 
 /** A JSX element in the document and the layers it produced. */
-export interface LinkedElement {
-  from: number
-  to: number
-  /** End of the opening tag, where issues on the element's attributes are underlined. */
+export interface LinkedElement extends TextRange {
+  /** Where the opening tag ends: an issue with an attribute is underlined before it. */
   openTo: number
-  nameFrom: number
-  nameTo: number
-  /** The closing tag's name; an empty range for a self-closing element. */
-  closeNameFrom: number
-  closeNameTo: number
-  nodeIds: string[]
+  name: TextRange
+  /** The closing tag's name; a self-closing element has none. */
+  closingName: TextRange | null
+  /** At least one; a component used twice has a layer for each use. */
+  layerIds: readonly string[]
   /**
-   * The layer as Design JSX wrote it when the code was last in sync with it; a canvas change
-   * patches the code where the layer's description differs from this base.
+   * The first layer as Design JSX wrote it when the code last matched it. Where the layer's
+   * description differs from it since, the canvas has changed and the code is to be patched.
    */
   base: DesignJSXElement | null
 }
@@ -44,251 +43,230 @@ export interface LayerLinkConfig {
   /** Runtime type of a tag name, to tell elements on the same line apart. */
   typeOf?: (tagName: string) => string | undefined
   /** The layers of the element around the cursor while the editor has focus, else `null`. */
-  onActive: (nodeIds: readonly string[] | null) => void
+  onActive: (layerIds: readonly string[] | null) => void
   /** The layer as Design JSX writes it now, or `null` when it cannot be patched. */
-  describe?: (nodeId: string) => DesignJSXElement | null
+  describe?: (layerId: string) => DesignJSXElement | null
   /** Explains code the canvas has changed since but could not patch. */
-  staleMessage?: (stale: StaleAttribute) => string
+  staleMessage?: (stale: StaleCode) => string
 }
-
-type SyntaxNode = ReturnType<typeof syntaxTree>['topNode']
-
-export const setLayerLinks = StateEffect.define<LayerLinkSource | null>()
-
-/** The code now matches these layers as described: the new base of each. */
-export const setLayerBases = StateEffect.define<ReadonlyMap<string, DesignJSXElement | null>>()
-
-/** Links elements written into `from`..`to` of the new document to layers, in element order. */
-export const linkInsertedElements = StateEffect.define<{
-  from: number
-  to: number
-  layerIds: ReadonlyArray<string | null>
-}>()
 
 export const layerLinkConfig = Facet.define<LayerLinkConfig, LayerLinkConfig | null>({
-  combine: (values) => values.at(-1) ?? null
+  combine: (configs) => configs.at(-1) ?? null
 })
 
-const TAG_NAMES = new Set([
-  'JSXIdentifier',
-  'JSXBuiltin',
-  'JSXMemberExpression',
-  'JSXNamespacedName'
-])
+/** Links the document anew. */
+export const setLayerLinks = StateEffect.define<LayerLinkSource | null>()
+export const relinks = (effect: StateEffect<unknown>) => effect.is(setLayerLinks)
 
-interface ParsedElement {
-  from: number
-  to: number
-  openTo: number
-  nameFrom: number
-  nameTo: number
-  closeNameFrom: number
-  closeNameTo: number
-  name: string
-  line: number
-}
+/** The code now matches these layers as described: the new base of each. */
+export const setLayerBases = StateEffect.define<ReadonlyMap<string, DesignJSXElement>>()
 
-function openingTag(element: SyntaxNode): SyntaxNode | null {
-  return element.getChild('JSXOpenTag') ?? element.getChild('JSXSelfClosingTag')
-}
+/** Links the elements written into a range of the new document to layers, in element order. */
+export const linkWritten = StateEffect.define<TextRange & { layerIds: readonly string[] }>()
 
-function tagName(tag: SyntaxNode): SyntaxNode | null {
-  for (let child = tag.firstChild; child; child = child.nextSibling) {
-    if (TAG_NAMES.has(child.name)) return child
-  }
-  return null
-}
+type WrittenElement = Omit<LinkedElement, 'layerIds' | 'base'>
 
-/** JSX elements in pre-order, the order in which exporters write layers. */
-function parseElements(state: EditorState, from = 0, to = state.doc.length): ParsedElement[] {
-  const tree = ensureSyntaxTree(state, state.doc.length, 250) ?? syntaxTree(state)
-  const elements: ParsedElement[] = []
-  tree.iterate({
+/** The JSX elements inside a range in pre-order, the order in which exporters write layers. */
+function elementsWithin(state: EditorState, { from, to }: TextRange): WrittenElement[] {
+  const elements: WrittenElement[] = []
+  documentTree(state).iterate({
     from,
     to,
-    enter(node) {
-      if (node.from < from || node.to > to) return
-      if (node.name !== 'JSXElement') return
-      const tag = openingTag(node.node)
-      const name = tag && tagName(tag)
+    enter({ name: kind, from: start, to: end, node }) {
+      if (kind !== 'JSXElement' || start < from || end > to) return
+      const tag = openingTagOf(node)
+      const name = tagNameOf(tag)
       if (!tag || !name) return
-      const closeTag = node.node.getChild('JSXCloseTag')
-      const closeName = closeTag && tagName(closeTag)
+      const closing = tagNameOf(node.getChild('JSXCloseTag'))
       elements.push({
-        from: node.from,
-        to: node.to,
+        from: start,
+        to: end,
         openTo: tag.to,
-        nameFrom: name.from,
-        nameTo: name.to,
-        closeNameFrom: closeName?.from ?? name.to,
-        closeNameTo: closeName?.to ?? name.to,
-        name: state.doc.sliceString(name.from, name.to),
-        line: state.doc.lineAt(node.from).number
+        name: { from: name.from, to: name.to },
+        closingName: closing && { from: closing.from, to: closing.to }
       })
     }
   })
   return elements
 }
 
-function linkByOrder(
-  elements: ParsedElement[],
+/** Gives elements their layers, with each first layer as it is now for its base. */
+function link(
+  state: EditorState,
+  elements: WrittenElement[],
+  layersOf: (element: WrittenElement, index: number) => readonly string[]
+): LinkedElement[] {
+  const describe = state.facet(layerLinkConfig)?.describe
+  return elements.flatMap((element, index) => {
+    const layerIds = layersOf(element, index)
+    if (layerIds.length === 0) return []
+    return { ...element, layerIds, base: describe?.(layerIds[0]) ?? null }
+  })
+}
+
+/** The nth element made the nth layer. */
+function linkInOrder(
+  state: EditorState,
+  range: TextRange,
   layerIds: ReadonlyArray<string | null>
 ): LinkedElement[] {
-  const linked: LinkedElement[] = []
-  for (const [index, element] of elements.entries()) {
-    const nodeId = layerIds[index]
-    if (nodeId) linked.push({ ...element, nodeIds: [nodeId], base: null })
+  return link(state, elementsWithin(state, range), (_, index) => {
+    const id = layerIds[index]
+    return id ? [id] : []
+  })
+}
+
+/** A layer came from the element of its type on its line, or else from the first one there. */
+function linkByLine(
+  state: EditorState,
+  range: TextRange,
+  layers: readonly CodeLayer[]
+): LinkedElement[] {
+  const typeOf = state.facet(layerLinkConfig)?.typeOf
+  const elements = elementsWithin(state, range)
+  const byLine = groupBy(elements, ({ from }) => state.doc.lineAt(from).number)
+  const owned = new Map<WrittenElement, string[]>()
+  for (const { line, type, nodeId } of layers) {
+    const candidates = Object.hasOwn(byLine, line) ? byLine[line] : []
+    const owner =
+      candidates.find(({ name }) => typeOf?.(textOf(state, name)) === type) ?? candidates.at(0)
+    if (owner) owned.set(owner, [...(owned.get(owner) ?? []), nodeId])
   }
-  return linked
+  return link(state, elements, (element) => owned.get(element) ?? [])
 }
 
-function linkByLines(
-  elements: ParsedElement[],
-  layers: ReadonlyArray<{ line: number; type: string; nodeId: string }>,
-  typeOf: LayerLinkConfig['typeOf']
-) {
-  const byElement = new Map<ParsedElement, string[]>()
-  for (const layer of layers) {
-    const onLine = elements.filter((element) => element.line === layer.line)
-    const element =
-      onLine.find((candidate) => typeOf?.(candidate.name) === layer.type) ?? onLine.at(0)
-    if (!element) continue
-    const ids = byElement.get(element) ?? []
-    ids.push(layer.nodeId)
-    byElement.set(element, ids)
-  }
-  return [...byElement].map(([element, nodeIds]): LinkedElement => ({
-    ...element,
-    nodeIds,
-    base: null
-  }))
-}
-
-/** Records what each layer looks like now, which is what the code was linked against. */
-function withBases(state: EditorState, elements: LinkedElement[]): LinkedElement[] {
-  const describe = state.facet(layerLinkConfig)?.describe
-  if (!describe) return elements
-  return elements.map((element) => ({ ...element, base: describe(element.nodeIds[0]) }))
-}
-
-function resolveLinks(state: EditorState, source: LayerLinkSource | null): LinkedElement[] {
+function linkDocument(state: EditorState, source: LayerLinkSource | null): LinkedElement[] {
+  const all = { from: 0, to: state.doc.length }
   if (!source) return []
-  const elements = parseElements(state)
-  const linked =
-    source.kind === 'order'
-      ? linkByOrder(elements, source.layerIds)
-      : linkByLines(elements, source.layers, state.facet(layerLinkConfig)?.typeOf)
-  return withBases(state, linked)
+  return source.kind === 'order'
+    ? linkInOrder(state, all, source.layerIds)
+    : linkByLine(state, all, source.layers)
+}
+
+/** A range after an edit; what is typed at its edges stays outside it. */
+function mapRange({ from, to }: TextRange, changes: ChangeDesc): TextRange {
+  return { from: changes.mapPos(from, 1), to: changes.mapPos(to, -1) }
 }
 
 function mapElement(element: LinkedElement, changes: ChangeDesc): LinkedElement | null {
-  const from = changes.mapPos(element.from, 1)
-  const to = changes.mapPos(element.to, -1)
-  if (to <= from) return null
+  const range = mapRange(element, changes)
+  if (range.to <= range.from) return null
   return {
     ...element,
-    from,
-    to,
+    ...range,
     openTo: changes.mapPos(element.openTo, -1),
-    nameFrom: changes.mapPos(element.nameFrom, 1),
-    nameTo: changes.mapPos(element.nameTo, -1),
-    closeNameFrom: changes.mapPos(element.closeNameFrom, 1),
-    closeNameTo: changes.mapPos(element.closeNameTo, -1)
+    name: mapRange(element.name, changes),
+    closingName: element.closingName && mapRange(element.closingName, changes)
+  }
+}
+
+/** An element inside a block of text that moved, as it was in its new place. */
+function shiftElement(element: LinkedElement, by: number): LinkedElement {
+  const shift = ({ from, to }: TextRange) => ({ from: from + by, to: to + by })
+  return {
+    ...element,
+    ...shift(element),
+    openTo: element.openTo + by,
+    name: shift(element.name),
+    closingName: element.closingName && shift(element.closingName)
   }
 }
 
 /** Linked elements, kept in place through edits until the next source replaces them. */
 export const linkedElements = StateField.define<LinkedElement[]>({
   create: () => [],
-  update(value, transaction) {
-    for (const effect of transaction.effects) {
-      if (effect.is(setLayerLinks)) return resolveLinks(transaction.state, effect.value)
+  update(current, { state, changes, docChanged, effects }) {
+    for (const effect of effects) {
+      if (effect.is(setLayerLinks)) return linkDocument(state, effect.value)
     }
-    let next = value
-    if (transaction.docChanged) {
-      next = next.flatMap((element) => mapElement(element, transaction.changes) ?? [])
+    let elements = current
+    if (docChanged) {
+      const moved = movedBlocks(effects)
+      elements = elements.flatMap((element) => {
+        const by = moveOf(moved, element)
+        return (by === null ? mapElement(element, changes) : shiftElement(element, by)) ?? []
+      })
+      if (moved.length > 0) elements.sort((a, b) => a.from - b.from)
     }
-    for (const effect of transaction.effects) {
+    for (const effect of effects) {
       if (effect.is(setLayerBases)) {
-        const bases = effect.value
-        next = next.map((element) => {
-          const id = element.nodeIds[0]
-          return bases.has(id) ? { ...element, base: bases.get(id) ?? null } : element
+        elements = elements.map((element) => {
+          const base = effect.value.get(element.layerIds[0])
+          return base ? { ...element, base } : element
         })
-      }
-      if (effect.is(linkInsertedElements)) {
-        const { from, to, layerIds } = effect.value
-        const inserted = linkByOrder(parseElements(transaction.state, from, to), layerIds)
-        next = [...next, ...withBases(transaction.state, inserted)].sort((a, b) => a.from - b.from)
+      } else if (effect.is(linkWritten)) {
+        const written = linkInOrder(state, effect.value, effect.value.layerIds)
+        elements = [...elements, ...written].sort((a, b) => a.from - b.from)
       }
     }
-    return next
+    return elements
   }
 })
 
-/** The innermost linked element around a document position. */
-export function linkedElementAt(state: EditorState, pos: number): LinkedElement | null {
-  let best: LinkedElement | null = null
+/** The innermost linked element around a position. */
+function linkedElementAt(state: EditorState, pos: number): LinkedElement | null {
+  let innermost: LinkedElement | null = null
   for (const element of state.field(linkedElements)) {
-    if (pos < element.from || pos >= element.to) continue
-    if (!best || element.to - element.from < best.to - best.from) best = element
+    if (pos < element.from || element.to <= pos) continue
+    const size = element.to - element.from
+    if (!innermost || size < innermost.to - innermost.from) innermost = element
   }
-  return best
+  return innermost
 }
 
-const activeTheme = EditorView.baseTheme({
+const tagMark = Decoration.mark({ class: 'cm-layer-tag' })
+const tagTheme = EditorView.baseTheme({
   '.cm-layer-tag': { backgroundColor: 'rgb(59 130 246 / 0.22)', borderRadius: '2px' }
 })
 
-/** Marks the tag names of the element, opening and closing, like an editor's matching tag. */
-function tagDecorations(element: LinkedElement | null): DecorationSet {
+/** Marks the names of an element's tags, as an editor marks matching tags. */
+function markTags(element: LinkedElement | null): DecorationSet {
   if (!element) return Decoration.none
-  const mark = Decoration.mark({ class: 'cm-layer-tag' })
-  const ranges = [mark.range(element.nameFrom, element.nameTo)]
-  if (element.closeNameTo > element.closeNameFrom) {
-    ranges.push(mark.range(element.closeNameFrom, element.closeNameTo))
+  const { name, closingName } = element
+  const names = closingName && closingName.from < closingName.to ? [name, closingName] : [name]
+  return Decoration.set(names.map(({ from, to }) => tagMark.range(from, to)))
+}
+
+/** The element the cursor is in is the active one, while the editor has focus. */
+class ActiveElement {
+  decorations = Decoration.none
+  /** What was last reported: where the element starts and its layers. */
+  private active: { from: number; layers: string } | null = null
+
+  constructor(private readonly view: EditorView) {
+    this.follow()
   }
-  return Decoration.set(ranges)
+
+  update({ docChanged, selectionSet, focusChanged, transactions }: ViewUpdate) {
+    const relinked = transactions.some(({ effects }) => effects.some(relinks))
+    if (docChanged || selectionSet || focusChanged || relinked) this.follow()
+  }
+
+  destroy() {
+    if (this.active) this.report(null)
+  }
+
+  private follow() {
+    const { state, hasFocus } = this.view
+    const element = hasFocus ? linkedElementAt(state, state.selection.main.head) : null
+    this.decorations = markTags(element)
+    const active = element && { from: element.from, layers: element.layerIds.join(',') }
+    const same = active?.from === this.active?.from && active?.layers === this.active?.layers
+    this.active = active
+    if (!same) this.report(element?.layerIds ?? null)
+  }
+
+  private report(layerIds: readonly string[] | null) {
+    this.view.state.facet(layerLinkConfig)?.onActive(layerIds)
+  }
 }
-
-function sameElement(a: LinkedElement | null, b: LinkedElement | null): boolean {
-  return a?.from === b?.from && a?.nodeIds.join(',') === b?.nodeIds.join(',')
-}
-
-/** Follows the cursor: the element it is in while the editor has focus is the active one. */
-const activeElement = ViewPlugin.fromClass(
-  class {
-    active: LinkedElement | null = null
-    decorations: DecorationSet = Decoration.none
-
-    constructor(readonly view: EditorView) {
-      this.refresh()
-    }
-
-    update(update: ViewUpdate) {
-      const replaced = update.transactions.some((tr) => tr.effects.some((e) => e.is(setLayerLinks)))
-      if (update.docChanged || update.selectionSet || update.focusChanged || replaced) {
-        this.refresh()
-      }
-    }
-
-    destroy() {
-      if (this.active) this.view.state.facet(layerLinkConfig)?.onActive(null)
-    }
-
-    refresh() {
-      const { state } = this.view
-      const element = this.view.hasFocus ? linkedElementAt(state, state.selection.main.head) : null
-      const changed = !sameElement(element, this.active)
-      this.active = element
-      this.decorations = tagDecorations(element)
-      if (changed) state.facet(layerLinkConfig)?.onActive(element?.nodeIds ?? null)
-    }
-  },
-  { decorations: (plugin) => plugin.decorations }
-)
 
 /** Links JSX elements to canvas layers: the element around the cursor marks its layer. */
 export function layerLinks(config: LayerLinkConfig): Extension {
-  return [layerLinkConfig.of(config), linkedElements, activeElement, activeTheme]
+  return [
+    layerLinkConfig.of(config),
+    linkedElements,
+    ViewPlugin.fromClass(ActiveElement, { decorations: ({ decorations }) => decorations }),
+    tagTheme
+  ]
 }
