@@ -2,57 +2,48 @@ import * as v from 'valibot'
 
 import { BEHAVIOUR_KINDS, type InteractionState } from './kinds'
 
-const BooleanBinding = v.object({
-  propertyId: v.string(),
-  /** For a variant property: the values that mean on and off. */
-  on: v.optional(v.string()),
-  off: v.optional(v.string())
-})
+const finite = v.pipe(v.number(), v.finite())
+const optionalText = v.optional(v.string())
+/** A record keyed by the id of one of the control's values or parts. */
+const byId = <T extends v.GenericSchema>(entry: T) => v.record(v.string(), entry)
 
-/** Whether a number value's range can be stepped through: `max` above `min`, a positive step. */
-export function isNumberRange(settings: { min: number; max: number; step: number }): boolean {
-  return settings.max > settings.min && settings.step > 0
+/** `on` and `off` name the values that mean them when the property is a variant one. */
+const booleanBinding = v.object({ propertyId: v.string(), on: optionalText, off: optionalText })
+const textBinding = v.object({ propertyId: v.string() })
+
+/** Whether a control can step from `min` to `max`. */
+export function isNumberRange({ min, max, step }: Record<'min' | 'max' | 'step', number>): boolean {
+  return min < max && step > 0
 }
 
-const NumberSettings = v.pipe(
-  v.object({
-    min: v.pipe(v.number(), v.finite()),
-    max: v.pipe(v.number(), v.finite()),
-    step: v.pipe(v.number(), v.finite()),
-    default: v.pipe(v.number(), v.finite())
-  }),
-  v.check(
-    (settings) => isNumberRange(settings),
-    'A number value needs max above min and a positive step'
-  )
+const numberRange = v.pipe(
+  v.object({ min: finite, max: finite, step: finite, default: finite }),
+  v.check((range) => isNumberRange(range), 'A number value needs max above min and a positive step')
 )
 
-/** Each interaction state's variant value, by state; a state left out shows the rest value. */
+/** The variant value that draws each state. One that is left out looks like the control at rest. */
 export const interactionStateValues = {
-  rest: v.optional(v.string()),
-  hover: v.optional(v.string()),
-  pressed: v.optional(v.string()),
-  focus: v.optional(v.string()),
-  disabled: v.optional(v.string())
+  rest: optionalText,
+  hover: optionalText,
+  pressed: optionalText,
+  focus: optionalText,
+  disabled: optionalText
 } satisfies Record<InteractionState, unknown>
 
-const InteractionStates = v.object({ propertyId: v.string(), ...interactionStateValues })
+const interactionStates = v.object({ propertyId: v.string(), ...interactionStateValues })
 
+/** The control a main component works as, and which of its properties and slots play each role. */
 export const behaviourSchema = v.object({
   kind: v.picklist(BEHAVIOUR_KINDS),
-  /** Boolean values, by value id, bound to component properties. */
-  booleans: v.record(v.string(), BooleanBinding),
-  /** Text values, by value id, bound to text properties. */
-  texts: v.optional(v.record(v.string(), v.object({ propertyId: v.string() })), {}),
-  /** Number values, by value id: the range the behaviour keeps itself. */
-  numbers: v.record(v.string(), NumberSettings),
-  /** Parts, by part id, bound to slot properties. */
-  parts: v.record(v.string(), v.string()),
-  states: v.optional(InteractionStates)
+  booleans: byId(booleanBinding),
+  // Behaviours saved before text fields existed have no texts.
+  texts: v.optional(byId(textBinding), {}),
+  numbers: byId(numberRange),
+  parts: byId(v.string()),
+  states: v.optional(interactionStates)
 })
 
-/** How a main component behaves as a control, as kept in its plugin data. */
 export type Behaviour = v.InferOutput<typeof behaviourSchema>
-export type BehaviourBooleanBinding = v.InferOutput<typeof BooleanBinding>
-export type BehaviourNumberSettings = v.InferOutput<typeof NumberSettings>
-export type BehaviourInteractionStates = v.InferOutput<typeof InteractionStates>
+export type BehaviourBooleanBinding = v.InferOutput<typeof booleanBinding>
+export type BehaviourNumberSettings = v.InferOutput<typeof numberRange>
+export type BehaviourInteractionStates = v.InferOutput<typeof interactionStates>

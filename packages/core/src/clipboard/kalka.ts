@@ -9,196 +9,173 @@ import {
   handoffThreadsOn,
   serializeInstanceOverrideState,
   setInstanceOverride,
-  type InstanceOverrideState,
-  type GeometryPath,
-  type NodeType,
   type SceneGraph,
-  type SceneNode,
-  type WindingRule
+  type SceneNode
 } from '@kalka/scene-graph'
-import type { JSONObject } from '@kalka/scene-graph/primitives'
 
-import type { ClipboardSnapshot } from '#core/editor/clipboard/copy'
+import type { ClipboardNodeTree, ClipboardSnapshot } from '#core/editor/clipboard/snapshot'
+import { LAYER_TYPES } from '#core/io/formats/kalka/constants'
 
-const NODE_TYPES: Record<NodeType, true> = {
-  CANVAS: true,
-  FRAME: true,
-  RECTANGLE: true,
-  ROUNDED_RECTANGLE: true,
-  ELLIPSE: true,
-  TEXT: true,
-  LINE: true,
-  STAR: true,
-  POLYGON: true,
-  VECTOR: true,
-  BOOLEAN_OPERATION: true,
-  GROUP: true,
-  SECTION: true,
-  COMPONENT: true,
-  COMPONENT_SET: true,
-  INSTANCE: true,
-  CONNECTOR: true,
-  SHAPE_WITH_TEXT: true
-}
+/**
+ * Kalka's own clipboard format: the copied layers and their images as deflated JSON, in Base64,
+ * inside an HTML comment that other applications ignore.
+ */
+const FORMAT = 'kalka/v1'
 
-interface SerializedGeometryPath {
-  windingRule: WindingRule
-  commandsBlob: Record<string, number>
-  [key: string]: unknown
-}
-
-/** The node fields paste dereferences; the remaining SceneNode fields pass through. */
-interface SerializedClipboardNode {
-  id: string
-  type: NodeType
-  x: number
-  y: number
-  overrides?: Record<string, unknown>
-  instanceOverrides?: unknown
-  textPicture?: string | null
-  fillGeometry?: SerializedGeometryPath[]
-  strokeGeometry?: SerializedGeometryPath[]
-  children?: SerializedClipboardNode[]
-  [key: string]: unknown
-}
-
-const finiteNumber = v.pipe(v.number(), v.finite())
-const byte = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(255))
-
-const SerializedGeometry = v.optional(
-  v.array(
-    v.looseObject({
-      windingRule: v.picklist(['NONZERO', 'EVENODD']),
-      commandsBlob: v.record(v.string(), byte)
-    })
-  )
-)
-
-const SerializedClipboardNodeSchema: v.GenericSchema<unknown, SerializedClipboardNode> =
-  v.looseObject({
-    id: v.string(),
-    type: v.custom<NodeType>(
-      (value) => typeof value === 'string' && Object.hasOwn(NODE_TYPES, value)
-    ),
-    // Older clipboard payloads may omit a position; paste offsets from the origin then.
-    x: v.optional(finiteNumber, 0),
-    y: v.optional(finiteNumber, 0),
-    overrides: v.optional(v.record(v.string(), v.unknown())),
-    instanceOverrides: v.optional(v.unknown()),
-    textPicture: v.optional(v.nullable(v.string())),
-    fillGeometry: SerializedGeometry,
-    strokeGeometry: SerializedGeometry,
-    children: v.optional(v.array(v.lazy(() => SerializedClipboardNodeSchema)))
-  })
-
-/** Clipboard HTML is writable by any application, so the payload is validated before paste. */
-const KalkaClipboardJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({
-    // `openpencil/v1` is the same format, copied before the app was renamed Kalka.
-    format: v.picklist(['kalka/v1', 'openpencil/v1']),
-    nodes: v.array(SerializedClipboardNodeSchema),
-    images: v.optional(v.record(v.string(), v.unknown())),
-    // The copied layers' annotations and measurements; a malformed list is dropped, not the paste.
-    handoff: v.optional(v.fallback(commentThreadsSchema, []))
-  })
-)
-
-type ClipboardNode = SceneNode & { children?: ClipboardNode[] }
+/** The first group names the marker: the app was called OpenPencil before it was Kalka. */
+const PAYLOAD = /<!--\((kalka|openpencil)\)(.*?)\(\/\1\)-->/s
 
 export type KalkaClipboardData = Pick<ClipboardSnapshot, 'nodes' | 'images' | 'handoff'>
 
-export function parseKalkaClipboard(html: string): KalkaClipboardData | null {
-  const match = html.match(/<!--\((kalka|openpencil)\)(.*?)\(\/\1\)-->/s)
-  if (!match) return null
+/** Draws a text layer's picture, for one that has none yet. */
+export type TextPictureBuilder = (node: SceneNode) => Uint8Array | null
 
-  try {
-    const raw = clipboardBytes(match[2])
-    let bytes: Uint8Array
-    try {
-      bytes = inflateSync(raw)
-    } catch {
-      bytes = raw
-    }
-    const decoded = v.safeParse(KalkaClipboardJSON, new TextDecoder().decode(bytes))
-    if (!decoded.success) {
-      console.warn('Ignoring malformed Kalka clipboard data:', v.summarize(decoded.issues))
-      return null
-    }
-    const nodes = restoreNodeData(decoded.output.nodes)
-    const images = new Map<string, Uint8Array>()
-    for (const [hash, b64] of Object.entries(decoded.output.images ?? {})) {
-      if (typeof b64 === 'string') images.set(hash, clipboardBytes(b64))
-    }
-    const handoff = decoded.output.handoff
-    return handoff?.length ? { nodes, images, handoff } : { nodes, images }
-  } catch (e) {
-    console.warn('Failed to parse Kalka clipboard data:', e)
-  }
-  return null
+/* Reading. Any application can write the clipboard, so nothing in it is trusted. */
+
+function decodeBase64(text: string): Uint8Array {
+  // The decoder skips characters it does not know, and would return garbage.
+  if (!isValid(text)) throw new TypeError('Invalid Base64 string')
+  return toUint8Array(text)
 }
 
-function legacyInstanceOverrides(
-  nodeId: string,
-  overrides: Record<string, unknown> | undefined
-): InstanceOverrideState {
-  const state = createInstanceOverrideState()
-  for (const [key, value] of Object.entries(overrides ?? {})) {
-    const separator = key.lastIndexOf(':')
-    if (separator === -1) {
-      setInstanceOverride(state, nodeId, nodeId, key, value)
-    } else {
-      setInstanceOverride(state, nodeId, key.slice(0, separator), key.slice(separator + 1), value)
+/** Bytes as JSON writes a `Uint8Array`: an object from each index to its byte. */
+const bytesSchema = v.pipe(
+  v.record(v.string(), v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(255))),
+  v.transform((byIndex) => Uint8Array.from(Object.values(byIndex)))
+)
+
+const geometrySchema = v.optional(
+  v.array(
+    v.looseObject({ windingRule: v.picklist(['NONZERO', 'EVENODD']), commandsBlob: bytesSchema })
+  ),
+  []
+)
+
+/** Copies from before positions were always written land at the origin. */
+const positionSchema = v.optional(v.pipe(v.number(), v.finite()), 0)
+
+/** The fields a paste reads into are checked and restored; the layer's others pass as they are. */
+const layerSchema = v.pipe(
+  v.looseObject({
+    id: v.string(),
+    type: v.picklist(['CANVAS', ...LAYER_TYPES]),
+    x: positionSchema,
+    y: positionSchema,
+    fillGeometry: geometrySchema,
+    strokeGeometry: geometrySchema,
+    textPicture: v.optional(v.nullable(v.string())),
+    instanceOverrides: v.optional(v.unknown()),
+    overrides: v.optional(v.record(v.string(), v.unknown())),
+    children: v.optional(
+      v.array(v.lazy((): v.GenericSchema<unknown, ClipboardNodeTree> => layerSchema))
+    )
+  }),
+  v.transform(({ overrides, instanceOverrides, textPicture, ...layer }): ClipboardNodeTree => {
+    const restored: Partial<ClipboardNodeTree> = {
+      ...layer,
+      textPicture: typeof textPicture === 'string' ? decodeBase64(textPicture) : textPicture,
+      instanceOverrides: instanceOverrides
+        ? deserializeInstanceOverrideState(instanceOverrides)
+        : flatOverrides(layer.id, overrides)
     }
+    // A copy may predate some fields; pasting fills those in from the defaults.
+    return restored as ClipboardNodeTree
+  })
+)
+
+const payloadSchema = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({
+    format: v.picklist([FORMAT, 'openpencil/v1']),
+    nodes: v.array(layerSchema),
+    images: v.optional(v.record(v.string(), v.unknown()), {}),
+    // Notes that cannot be read are left out; the layers they were on still paste.
+    handoff: v.optional(v.fallback(commentThreadsSchema, []), [])
+  })
+)
+
+/** Overrides as older copies list them: `layer:field`, or the field alone for the instance's own. */
+function flatOverrides(instanceId: string, overrides: Record<string, unknown> = {}) {
+  const state = createInstanceOverrideState()
+  for (const [path, value] of Object.entries(overrides)) {
+    const fieldAt = path.lastIndexOf(':') + 1
+    const layerId = fieldAt === 0 ? instanceId : path.slice(0, fieldAt - 1)
+    setInstanceOverride(state, instanceId, layerId, path.slice(fieldAt), value)
   }
   return state
 }
 
-function restoreGeometry(paths: SerializedGeometryPath[] | undefined): GeometryPath[] {
-  return (paths ?? []).map((path) => ({
-    ...path,
-    commandsBlob: Uint8Array.from(Object.values(path.commandsBlob))
-  }))
+/** The bytes of the JSON a payload holds, which the first versions did not compress. */
+function payloadJSON(payload: string): Uint8Array {
+  const bytes = decodeBase64(payload)
+  try {
+    return inflateSync(bytes)
+  } catch {
+    return bytes
+  }
 }
 
-/** Clipboard HTML comes from other applications, so its Base64 is checked before decoding. */
-function clipboardBytes(value: string): Uint8Array {
-  if (!isValid(value)) throw new TypeError('Invalid Base64 string')
-  return toUint8Array(value)
+function readPayload(payload: string): KalkaClipboardData | null {
+  const read = v.safeParse(payloadSchema, new TextDecoder().decode(payloadJSON(payload)))
+  if (!read.success) {
+    console.warn('Ignoring malformed Kalka clipboard data:', v.summarize(read.issues))
+    return null
+  }
+  const { nodes, handoff } = read.output
+  const images = new Map<string, Uint8Array>()
+  for (const [hash, image] of Object.entries(read.output.images))
+    if (typeof image === 'string') images.set(hash, decodeBase64(image))
+  return handoff.length > 0 ? { nodes, images, handoff } : { nodes, images }
 }
 
-function restoreNodeData(nodes: SerializedClipboardNode[]): ClipboardNode[] {
-  return nodes.map((node) => {
-    const { children, instanceOverrides, overrides, textPicture, ...rest } = node
-    const overrideState = instanceOverrides
-      ? deserializeInstanceOverrideState(instanceOverrides)
-      : legacyInstanceOverrides(rest.id, overrides)
+/** The layers a Kalka copy left in clipboard HTML; null when there are none it can read. */
+export function parseKalkaClipboard(html: string): KalkaClipboardData | null {
+  const payload = PAYLOAD.exec(html)?.[2]
+  if (payload === undefined) return null
+  try {
+    return readPayload(payload)
+  } catch (error) {
+    console.warn('Failed to parse Kalka clipboard data:', error)
+    return null
+  }
+}
+
+/* Writing. */
+
+/** Turns layers into JSON, noting on the way which layers and images went in. */
+class LayerWriter {
+  readonly written = new Set<string>()
+  readonly images: Record<string, string> = {}
+
+  constructor(
+    private readonly graph: SceneGraph,
+    private readonly drawText: TextPictureBuilder | undefined
+  ) {}
+
+  write(node: SceneNode): Record<string, unknown> {
+    this.written.add(node.id)
+    for (const { imageHash } of node.fills) this.addImage(imageHash)
+    const children = this.graph.getChildren(node.id).map((child) => this.write(child))
     return {
-      ...rest,
-      fillGeometry: restoreGeometry(rest.fillGeometry),
-      strokeGeometry: restoreGeometry(rest.strokeGeometry),
-      instanceOverrides: overrideState,
-      textPicture: typeof textPicture === 'string' ? clipboardBytes(textPicture) : textPicture,
-      ...(children ? { children: restoreNodeData(children) } : {})
-    } as ClipboardNode
-  })
-}
-
-export type TextPictureBuilder = (node: SceneNode) => Uint8Array | null
-
-function collectImageHashes(nodes: SceneNode[], graph: SceneGraph): Set<string> {
-  const hashes = new Set<string>()
-  function walk(nodeList: SceneNode[]) {
-    for (const node of nodeList) {
-      for (const fill of node.fills) {
-        if (fill.imageHash) hashes.add(fill.imageHash)
-      }
-      walk(graph.getChildren(node.id))
+      ...node,
+      instanceOverrides: serializeInstanceOverrideState(node.instanceOverrides),
+      textPicture: this.textPicture(node),
+      // JSON leaves out what is undefined.
+      children: children.length > 0 ? children : undefined
     }
   }
-  walk(nodes)
-  return hashes
+
+  private addImage(hash: string | undefined): void {
+    const bytes = hash ? this.graph.images.get(hash) : undefined
+    if (hash && bytes) this.images[hash] ??= fromUint8Array(bytes)
+  }
+
+  private textPicture(node: SceneNode): string | null | undefined {
+    if (node.type !== 'TEXT' || !node.text || !this.drawText) return undefined
+    const picture = node.textPicture ?? this.drawText(node)
+    return picture ? fromUint8Array(picture) : null
+  }
 }
 
 export function buildKalkaClipboardHTML(
@@ -206,50 +183,16 @@ export function buildKalkaClipboardHTML(
   graph: SceneGraph,
   textPictureBuilder?: TextPictureBuilder
 ): string {
-  const copiedIds = new Set<string>()
-  const nodeTree = collectNodeTree(nodes, graph, textPictureBuilder, copiedIds)
-  const hashes = collectImageHashes(nodes, graph)
-  // Annotations and measurements travel with their layers, as Figma's copy and paste keep them.
-  const handoff = handoffThreadsOn(graph, copiedIds)
-  const images: Record<string, string> = {}
-  for (const hash of hashes) {
-    const bytes = graph.images.get(hash)
-    if (bytes) images[hash] = fromUint8Array(bytes)
-  }
-  const data = {
-    format: 'kalka/v1',
-    nodes: nodeTree,
-    images,
-    ...(handoff.length > 0 ? { handoff } : {})
-  }
-  const compressed = deflateSync(new TextEncoder().encode(JSON.stringify(data)))
-  return `<!--(kalka)${fromUint8Array(compressed)}(/kalka)-->`
-}
-
-function collectNodeTree(
-  nodes: SceneNode[],
-  graph: SceneGraph,
-  textPictureBuilder: TextPictureBuilder | undefined,
-  copiedIds: Set<string>
-): JSONObject[] {
-  return nodes.map((node) => {
-    copiedIds.add(node.id)
-    const children = graph.getChildren(node.id)
-    const serialized: Record<string, unknown> = {
-      ...node,
-      instanceOverrides: serializeInstanceOverrideState(node.instanceOverrides)
-    }
-
-    if (node.type === 'TEXT' && node.text && textPictureBuilder) {
-      const pic = node.textPicture ?? textPictureBuilder(node)
-      if (pic) serialized.textPicture = fromUint8Array(pic)
-    } else {
-      delete serialized.textPicture
-    }
-
-    if (children.length > 0) {
-      serialized.children = collectNodeTree(children, graph, textPictureBuilder, copiedIds)
-    }
-    return serialized
+  const writer = new LayerWriter(graph, textPictureBuilder)
+  const layers = nodes.map((node) => writer.write(node))
+  // A copied layer brings its annotations and measurements along, as in Figma.
+  const handoff = handoffThreadsOn(graph, writer.written)
+  const json = JSON.stringify({
+    format: FORMAT,
+    nodes: layers,
+    images: writer.images,
+    handoff: handoff.length > 0 ? handoff : undefined
   })
+  const payload = fromUint8Array(deflateSync(new TextEncoder().encode(json)))
+  return `<!--(kalka)${payload}(/kalka)-->`
 }

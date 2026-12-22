@@ -1,7 +1,5 @@
-export { emitNavigationTrace, subscribeNavigationTrace } from './navigation-trace'
-export type {
-  NavigationTraceEvent,
-  NavigationTraceEventName,
-  NavigationTraceListener,
-  RecordedWheelSample
+export {
+  emitNavigationTrace,
+  subscribeNavigationTrace,
+  type NavigationTraceEvent
 } from './navigation-trace'
