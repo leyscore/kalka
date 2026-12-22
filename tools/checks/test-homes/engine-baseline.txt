@@ -62,11 +62,6 @@ tests/engine/app/external-link.test.ts
 tests/engine/app/font-loading.test.ts
 tests/engine/app/integrations/mcp-connections.test.ts
 tests/engine/app/integrations/pi-mcp.test.ts
-tests/engine/app/integrations/storage/cancellation.test.ts
-tests/engine/app/integrations/storage/cors.test.ts
-tests/engine/app/integrations/storage/namespace.test.ts
-tests/engine/app/integrations/storage/region.test.ts
-tests/engine/app/integrations/storage/registry.test.ts
 tests/engine/app/recent-files/store.test.ts
 tests/engine/app/runtime/config.test.ts
 tests/engine/app/settings/ai-tool-access.test.ts
@@ -86,13 +81,6 @@ tests/engine/app/shell/menu/file-batch.test.ts
 tests/engine/app/shell/menu/schema.test.ts
 tests/engine/app/shell/menu/shortcut.test.ts
 tests/engine/app/shell/toast.test.ts
-tests/engine/app/storage/cache-eviction.test.ts
-tests/engine/app/storage/format-bytes.test.ts
-tests/engine/app/storage/local-store.test.ts
-tests/engine/app/storage/persist.test.ts
-tests/engine/app/storage/reconcile.test.ts
-tests/engine/app/storage/sync-outbox.test.ts
-tests/engine/app/storage/unique-name.test.ts
 tests/engine/app/tabs/open-file-dedup.test.ts
 tests/engine/app/tauri/http.test.ts
 tests/engine/app/usage/summarize.test.ts
