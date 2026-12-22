@@ -7,6 +7,7 @@ import { ACP_AGENTS, type AIProviderID } from '@kalka/core/constants'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
+import { createRunPreview } from '@/app/ai/preview/run'
 import { restAgents } from '@/app/automation/agents'
 import { builtInAgentName } from '@/app/comments/service'
 import { diagnosticErrorDetails } from '@/app/diagnostics'
@@ -29,14 +30,24 @@ type Transport = ChatTransport<UIMessage>
 type ReportError = (error: unknown) => void
 
 /** A coding agent on this computer, reached over the Agent Client Protocol. */
-export async function createACPTransport(providerID: AIProviderID, onError?: ReportError) {
+export async function createACPTransport(
+  providerID: AIProviderID,
+  onError?: ReportError,
+  /** The document the agent works on: the HTML it writes in its reply is drawn there. */
+  store?: EditorStore
+) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
   const [{ ACPChatTransport }, { homeDir }] = await Promise.all([
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
-  return new ACPChatTransport({ agentDef, cwd: await homeDir(), onError })
+  return new ACPChatTransport({
+    agentDef,
+    cwd: await homeDir(),
+    onError,
+    replyHTML: store && createRunPreview(store).html
+  })
 }
 
 /** The model Pi runs, and what it signs in with: a saved AI Gateway key, or its CLI's own sign-in. */
@@ -129,8 +140,10 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError)
+      const transport = await createACPTransport(providerID.value, onError, store)
       stopAgent = () => transport.destroy()
+      // The agent starts now, before the first message needs it.
+      transport.warm()
       return { transport, agentKind: 'acp' as const }
     }
     if (isHarnessProvider.value) {

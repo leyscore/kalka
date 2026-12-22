@@ -1,10 +1,8 @@
 import { uniq } from 'es-toolkit/array'
 
-import type { DesignNode, DesignStyleDeclaration } from '../types'
+import { isGenericFontFamily } from '@kalka/scene-graph/css'
 
-/** Families that stand for a kind of font. They are keywords, and quotes would make them names. */
-const GENERIC_FAMILY =
-  /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|fangsong|ui-[a-z-]+)$/
+import type { DesignNode, DesignStyleDeclaration } from '../types'
 
 function withFallbacks(
   style: DesignStyleDeclaration | undefined,
@@ -15,7 +13,7 @@ function withFallbacks(
     .split(',')
     .map((family) => family.trim().replace(/^(["'])(.*)\1$/, '$2'))
   const families = uniq([...named, ...fallbacks])
-  const written = families.map((it) => (GENERIC_FAMILY.test(it) ? it : JSON.stringify(it)))
+  const written = families.map((it) => (isGenericFontFamily(it) ? it : JSON.stringify(it)))
   return { ...style, 'font-family': written.join(', ') }
 }
 
