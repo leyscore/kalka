@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { APICallError, StreamProviderError } from 'ai'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import {
   classifyAIChatError,
   classifyAIChatFinish,
@@ -16,6 +17,12 @@ describe('AI chat failures', () => {
     expect(isInsufficientCreditError(new Error('Insufficient balance. Please top up.'))).toBe(true)
     expect(isInsufficientCreditError(new Error('Quota exceeded for this account'))).toBe(true)
     expect(isInsufficientCreditError(new Error('Rate limit reached'))).toBe(false)
+  })
+
+  test('recognizes an agent that exited, also from the text of its reply', () => {
+    expect(classifyAIChatError(new AgentExitedError())?.reason).toBe('agent-exited')
+    const shown = new Error('Agent process exited unexpectedly.')
+    expect(classifyAIChatError(shown)?.reason).toBe('agent-exited')
   })
 
   test('classifies output-limit finishes', () => {

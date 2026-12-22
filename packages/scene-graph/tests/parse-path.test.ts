@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { parseSVGPath } from '@kalka/scene-graph/parse-path'
+import { parsePluginVectorPath, parseSVGPath } from '@kalka/scene-graph/parse-path'
 
 /** A network's points, and its segments as the points they join. */
 function drawn(d: string) {
@@ -95,5 +95,26 @@ describe('path data as a vector network', () => {
     expect(parseSVGPath(ring).regions.map(({ loops }) => loops)).toEqual([[inner]])
     const filled = parseSVGPath(ring, 'EVENODD', { includeOpenRegions: true })
     expect(filled.regions).toEqual([{ windingRule: 'EVENODD', loops: [[0, 1, 2], inner] }])
+  })
+})
+
+describe('path data from a plugin', () => {
+  test('fills its open subpaths by the rule given, or by none', () => {
+    const open = 'M 0 0 L 10 0 L 10 10'
+    const filled = parsePluginVectorPath(open, 'EVENODD')
+    expect(filled).toMatchObject({
+      ok: true,
+      network: { regions: [{ windingRule: 'EVENODD', loops: [[0, 1]] }] }
+    })
+    const outline = parsePluginVectorPath(`${open} Z`, 'NONE')
+    expect(outline).toMatchObject({ ok: true, network: { regions: [] } })
+  })
+
+  test('is refused with the first command that Figma does not take', () => {
+    expect(parsePluginVectorPath('M 0 0 H 10 l 5 5', 'NONZERO')).toEqual({
+      ok: false,
+      error: 'Unsupported path command H'
+    })
+    expect(parsePluginVectorPath('M 0', 'NONZERO')).toMatchObject({ ok: false })
   })
 })

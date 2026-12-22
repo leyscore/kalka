@@ -32,6 +32,8 @@ const isDocumentPanel = (panel: RailPanel): panel is DocumentPanel => panel in D
 // The chat, its model SDKs and markdown load when the agent first opens, then stay mounted.
 const ChatPanel = defineAsyncComponent(() => import('@/components/ChatPanel.vue'))
 
+/** Over the full-screen canvas the agent has a card of its own, so the panel leaves it out. */
+const { withoutAgent = false } = defineProps<{ withoutAgent?: boolean }>()
 const { panels } = useI18n()
 const { activePanel } = useLeftPanel()
 const { root, column, view, kept } = leftPanel()
@@ -43,7 +45,9 @@ const documentPanel = computed(() => {
   return panel === 'file' && findState.open.value ? FindPanel : DOCUMENT_PANELS[panel]
 })
 // A request sent from the canvas, such as the field under the selection, mounts it out of sight.
-const chatUsed = latch(() => activePanel.value === 'ai' || queuedChatPrompt().value !== null)
+const chatUsed = latch(
+  () => !withoutAgent && (activePanel.value === 'ai' || queuedChatPrompt().value !== null)
+)
 </script>
 
 <template>
