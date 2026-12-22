@@ -1,3 +1,4 @@
+import { isPlainObject, isString } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import { annotationCategoriesSchema } from '../annotations/model'
@@ -39,87 +40,71 @@ const DIRECTIONS = ['AUTO', 'LTR', 'RTL'] as const satisfies readonly (
   | LayoutDirection
 )[]
 
-const strokeBrushSchema: v.GenericSchema<unknown, StrokeBrush> = v.object({
+const finite = v.pipe(v.number(), v.finite())
+/** True, or false for anything else, a missing value included. */
+const flag = v.fallback(v.boolean(), false)
+
+const strokeBrush: v.GenericSchema<unknown, StrokeBrush> = v.object({
   type: v.picklist(['STRETCH', 'SCATTER']),
   id: v.string(),
-  gap: v.pipe(v.number(), v.finite()),
-  wiggle: v.pipe(v.number(), v.finite()),
-  sizeJitter: v.pipe(v.number(), v.finite()),
-  angularJitter: v.pipe(v.number(), v.finite()),
-  rotation: v.pipe(v.number(), v.finite()),
+  gap: finite,
+  wiggle: finite,
+  sizeJitter: finite,
+  angularJitter: finite,
+  rotation: finite,
   reverse: v.boolean(),
-  seed: v.pipe(v.number(), v.finite())
+  seed: finite
 })
 
-const textPathBox: v.GenericSchema<unknown, Rect> = v.pipe(
-  v.object({ x: v.number(), y: v.number(), width: v.number(), height: v.number() }),
-  v.check(
-    ({ x, y, width, height }) => Number.isFinite(x + y + width + height) && width > 0 && height > 0
-  )
+const side = v.pipe(finite, v.gtValue(0))
+const textPathBox: v.GenericSchema<unknown, Rect> = v.object({
+  x: finite,
+  y: finite,
+  width: side,
+  height: side
+})
+
+/** Variable ids by field. An entry that isn't one is left out, and the others still count. */
+const boundVariables: v.GenericSchema<unknown, Record<string, string>> = v.pipe(
+  v.custom<Record<string, unknown>>((value) => isPlainObject(value)),
+  v.transform((bindings) => {
+    const ids: Record<string, string> = {}
+    for (const [field, id] of Object.entries(bindings)) if (isString(id)) ids[field] = id
+    return ids
+  })
 )
 
-/** String-valued entries of a JSON object; other entries are dropped, not rejected. */
-const boundVariables = v.pipe(
-  v.custom<Record<string, unknown>>(
-    (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-  ),
-  v.transform((value) =>
-    Object.fromEntries(
-      Object.entries(value).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string'
-      )
-    )
-  )
-)
-
-/** Every entry must be valid, or the whole value is ignored in favour of native settings. */
+/** One setting that can't be read discards them all, and the file's own settings count instead. */
 const exportSettings: v.GenericSchema<unknown, ExportSetting[]> = v.array(
-  v.pipe(
-    v.object({
-      scale: v.pipe(v.number(), v.finite()),
-      format: v.custom<ExportFormatId>(isExportFormatId)
-    }),
-    // Clamp at the file boundary: imported plugin data may carry a scale the UI never produces.
-    v.transform(({ scale, format }) => ({ scale: clampExportScale(scale), format }))
-  )
-)
-
-const librarySource: v.GenericSchema<unknown, LibraryAssetSource> = v.pipe(
   v.object({
-    identity: v.object({ libraryId: v.string(), assetKey: v.string(), revisionId: v.string() }),
-    sourceNodeId: v.optional(v.unknown()),
-    readOnly: v.optional(v.unknown())
-  }),
-  v.transform(({ identity, sourceNodeId, readOnly }) => ({
-    identity,
-    sourceNodeId: typeof sourceNodeId === 'string' ? sourceNodeId : null,
-    readOnly: readOnly === true
-  }))
+    // The app never writes a scale out of range, but a file can hold any.
+    scale: v.pipe(finite, v.transform(clampExportScale)),
+    format: v.custom<ExportFormatId>(isExportFormatId)
+  })
 )
 
-const enabledLibrary = v.object({
+const librarySource: v.GenericSchema<unknown, LibraryAssetSource> = v.object({
+  identity: v.object({ libraryId: v.string(), assetKey: v.string(), revisionId: v.string() }),
+  sourceNodeId: v.fallback(v.nullable(v.string()), null),
+  readOnly: flag
+})
+
+const enabledLibrary: v.GenericSchema<unknown, EnabledLibraryBinding> = v.object({
   libraryId: v.string(),
   revisionId: v.string(),
-  enabled: v.optional(v.unknown())
+  enabled: flag
 })
 
-/** Invalid entries are skipped one by one, so one bad binding keeps the others. */
+/** A library that can't be read is left out, and the others stay enabled. */
 const enabledLibraries: v.GenericSchema<unknown, EnabledLibraryBinding[]> = v.pipe(
-  v.array(v.unknown()),
-  v.transform((items) =>
-    items.flatMap((item) => {
-      const parsed = v.safeParse(enabledLibrary, item)
-      if (!parsed.success) return []
-      const { libraryId, revisionId, enabled } = parsed.output
-      return [{ libraryId, revisionId, enabled: enabled === true }]
-    })
-  )
+  v.array(v.fallback(v.nullable(enabledLibrary), null)),
+  v.transform((libraries) => libraries.filter((library) => library !== null))
 )
 
-// Shape only. Whether a string is valid CSS is checked where it is written into a stylesheet.
+/** Some CSS. Only the code that writes it into a stylesheet can tell whether it is valid. */
 const cssText = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(1000))
 
-/** Token fields Figma has no slot for, with mode ids as the file spells them. */
+/** What a variable has beyond Figma's. Modes go by their ids in the file. */
 export interface StoredToken {
   unit?: TokenUnit
   expressions?: Record<string, { css: string; resolved: number }>
@@ -127,9 +112,7 @@ export interface StoredToken {
 
 const token: v.GenericSchema<unknown, StoredToken> = v.object({
   unit: v.optional(v.picklist(TOKEN_UNITS)),
-  expressions: v.optional(
-    v.record(v.string(), v.object({ css: cssText, resolved: v.pipe(v.number(), v.finite()) }))
-  )
+  expressions: v.optional(v.record(v.string(), v.object({ css: cssText, resolved: finite })))
 })
 
 const okhcl: v.GenericSchema<unknown, OkHCLPayload> = v.object({
@@ -140,6 +123,7 @@ const okhcl: v.GenericSchema<unknown, OkHCLPayload> = v.object({
     h: v.number(),
     c: v.number(),
     l: v.number(),
+    // An alpha that can't be read is a colour without one.
     a: v.fallback(v.optional(v.number()), undefined)
   })
 })
@@ -151,120 +135,109 @@ const sourceLibraryPublication: v.GenericSchema<unknown, SourceLibraryPublicatio
   catalogSource: v.optional(v.string())
 })
 
-/**
- * Every plugin-data entry Kalka writes under {@link KALKA_PLUGIN_ID}: state Figma's
- * format has no field for. Add a key here, never as a string elsewhere, so reading and writing
- * it share one schema.
- */
-export const KALKA_PLUGIN_DATA = {
-  /** A text node's direction, on TEXT nodes. */
+const designStyle = v.object({
+  style: v.pipe(v.string(), v.minLength(1)),
+  reason: v.optional(v.string()),
+  palette: v.optional(v.string())
+})
+
+const modeAttribute = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(100),
+  v.regex(MODE_ATTRIBUTE_PATTERN)
+)
+
+const documentId = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
+
+/** On layers. */
+const LAYER_DATA = {
   textDirection: textPluginDataField('textDirection', 'format', DIRECTIONS),
-  /** An auto-layout frame's direction. */
+  /** The direction of an auto layout. */
   layoutDirection: textPluginDataField('layoutDirection', 'format', DIRECTIONS),
-  /** Marks a component set Figma would read as a plain frame. */
+  /** Says that a frame is a component set, which it can't be told from in the format. */
   nodeType: textPluginDataField('nodeType', 'format', ['COMPONENT_SET']),
-  /** Variable bindings by field path, including those Figma cannot store natively. */
+  /** All of a layer's bindings, since the format has a place for some of them only. */
   boundVariables: jsonPluginDataField('boundVariables', 'format', boundVariables),
   exportSettings: jsonPluginDataField('exportSettings', 'format', exportSettings),
-  /** A shader drawn behind the layer's content, which Figma has no paint for. */
   shader: jsonPluginDataField('shader', 'format', shaderLayerSchema),
-  /** A brush the stroke is drawn with: Kalka's own brushes, which Figma has no asset for. */
-  strokeBrush: jsonPluginDataField('strokeBrush', 'format', strokeBrushSchema),
-  /** The HTML tag a layer is written as, which Figma has no field for. */
+  strokeBrush: jsonPluginDataField('strokeBrush', 'format', strokeBrush),
+  /** The part of the canvas that a text on a path was laid out in, from the layer's corner. */
+  textPathBox: jsonPluginDataField('textPathBox', 'format', textPathBox),
   htmlTag: textPluginDataField('htmlTag', 'format', HTML_TAGS),
-  /** The class names a layer's element carries. */
   htmlClasses: jsonPluginDataField('htmlClasses', 'format', htmlClassesSchema),
-  /** Markup a layer's element holds that Kalka does not edit, such as scripts and comments. */
+  /** Markup inside the layer's element that Kalka keeps without editing, such as scripts. */
   keptHTML: jsonPluginDataField('keptHTML', 'format', keptHTMLSchema),
-  /** The CSS a layer keeps beside its fields, such as `width: 50%`, which Figma has no notion of. */
+  /** CSS that no other field of the layer stands for, such as `width: 50%`. */
   style: jsonPluginDataField('style', 'format', v.record(v.string(), v.string())),
-  /** The document's CSS classes, on its root, which Figma has no notion of. */
+  /** One entry for each paint chosen in OkHCL, whose exact coordinates its RGB has lost. */
+  okhcl: jsonPluginDataField('okhcl', 'content', okhcl),
+  /** The control that a component or component set acts as in the preview. */
+  behaviour: jsonPluginDataField('behaviour', 'content', behaviourSchema),
+  /** On a frame, the name of the icon drawn in it, such as `lucide:home`. */
+  icon: jsonPluginDataField('icon', 'content', iconSchema),
+  /** On a path of an icon, which of its paints take the icon's colour. */
+  iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema),
+  /** The asset that the layer is a copy of, for one inserted from a library. */
+  librarySource: jsonPluginDataField('librarySource', 'bookkeeping', librarySource),
+  /** On a page, the style it was designed in, as the agent that designed it put it. */
+  designStyle: jsonPluginDataField('designStyle', 'bookkeeping', designStyle)
+}
+
+/** On variables and their collections, where it goes by the mode ids of the file. */
+const VARIABLE_DATA = {
+  token: jsonPluginDataField('token', 'format', token),
+  /** When each mode of the collection applies, as CSS conditions. */
+  modeConditions: jsonPluginDataField('modeConditions', 'format', v.record(v.string(), cssText)),
+  /** The HTML attribute that sets the collection's mode by hand. */
+  modeAttribute: jsonPluginDataField('modeAttribute', 'format', modeAttribute),
+  /** The sliders that drive the collection's variables, with their defaults and presets. */
+  tweaks: jsonPluginDataField('tweaks', 'content', tweaksSchema)
+}
+
+/** On the document's root. */
+const DOCUMENT_DATA = {
+  /** The root's own id, since every root is `0:0` in the format. */
+  documentId: jsonPluginDataField('documentId', 'bookkeeping', documentId),
+  /** Marks a document made with Inter 4. One without it is Figma's, and drawn with Inter 3.19. */
+  interVersion: textPluginDataField('interVersion', 'format', ['4']),
   cssClasses: jsonPluginDataField('cssClasses', 'format', cssClassesSchema),
-  /** The document's comment threads, on its root; Figma's own comments live outside the file. */
   comments: jsonPluginDataField('comments', 'bookkeeping', commentThreadsSchema),
-  /**
-   * The style a page was designed in, on the page: what an agent wrote in the HTML comment
-   * opening the page, read back so a later session keeps to it.
-   */
-  designStyle: jsonPluginDataField(
-    'designStyle',
-    'bookkeeping',
-    v.object({
-      style: v.pipe(v.string(), v.minLength(1)),
-      reason: v.optional(v.string()),
-      palette: v.optional(v.string())
-    })
-  ),
-  /** Which of the document's frames are ready for development, on its root. */
+  /** Which frames are ready for development. */
   frameReviews: jsonPluginDataField('frameReviews', 'bookkeeping', frameReviewsSchema),
-  /** What the project's agents know (brief, rules, decisions, references), on its root. */
+  /** The brief, rules, decisions and references that the project's agents go by. */
   projectMemory: jsonPluginDataField('projectMemory', 'bookkeeping', projectMemorySchema),
-  /** The document's own annotation categories, on its root. */
   annotationCategories: jsonPluginDataField(
     'annotationCategories',
     'bookkeeping',
     annotationCategoriesSchema
   ),
-  /** The node-local rect a TEXT_PATH layout maps onto, which Kiwi has no field for. */
-  textPathBox: jsonPluginDataField('textPathBox', 'format', textPathBox),
-  /** The library asset a node was inserted from. */
-  librarySource: jsonPluginDataField('librarySource', 'bookkeeping', librarySource),
-  /**
-   * The Inter a document made in Kalka uses, on the DOCUMENT node; a `.fig` without it is from
-   * Figma and keeps Figma's Inter 3.19.
-   */
-  interVersion: textPluginDataField('interVersion', 'format', ['4'] as const),
-  /**
-   * The document root's id, on the DOCUMENT node, whose own GUID is always Figma's `0:0`; the
-   * root keeps it across a save as every layer keeps its GUID.
-   */
-  documentId: jsonPluginDataField(
-    'documentId',
-    'bookkeeping',
-    v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
-  ),
-  /** Libraries enabled for the document, on the DOCUMENT node. */
   enabledLibraries: jsonPluginDataField('enabledLibraries', 'bookkeeping', enabledLibraries),
-  /** The library this document publishes as, on the DOCUMENT node. */
+  /** What the document is published as, for one that is a library. */
   sourceLibraryPublication: jsonPluginDataField(
     'sourceLibraryPublication',
     'bookkeeping',
     sourceLibraryPublication
-  ),
-  /** Unit and CSS expressions, on each VARIABLE. */
-  token: jsonPluginDataField('token', 'format', token),
-  /**
-   * An artboard's live tweaks, on the VARIABLE_SET whose variables they drive: the sliders, the
-   * values they started from, and saved presets.
-   */
-  tweaks: jsonPluginDataField('tweaks', 'content', tweaksSchema),
-  /** Mode conditions by mode id, on each VARIABLE_SET. */
-  modeConditions: jsonPluginDataField('modeConditions', 'format', v.record(v.string(), cssText)),
-  /** The attribute that switches manual modes, on each VARIABLE_SET. */
-  modeAttribute: jsonPluginDataField(
-    'modeAttribute',
-    'format',
-    v.pipe(v.string(), v.trim(), v.maxLength(100), v.regex(MODE_ATTRIBUTE_PATTERN))
-  ),
-  /** One entry per paint picked in OkHCL, so the picker reopens on the same coordinates. */
-  okhcl: jsonPluginDataField('okhcl', 'content', okhcl),
-  /** How a main component or component set behaves as a control in preview. */
-  behaviour: jsonPluginDataField('behaviour', 'content', behaviourSchema),
-  /** The icon a frame draws, such as `lucide:home`, on the frame its paths are in. */
-  icon: jsonPluginDataField('icon', 'content', iconSchema),
-  /** Which of an icon path's paints its icon's color sets, on each path the source drew in it. */
-  iconTint: jsonPluginDataField('iconTint', 'content', iconTintSchema)
-} satisfies Record<string, PluginDataKey>
-
-const NOT_CONTENT = Object.values(KALKA_PLUGIN_DATA).filter((field) => field.role !== 'content')
+  )
+}
 
 /**
- * A node's plugin data that is part of its content, in a stable order: Kalka's content
- * fields and every other plugin's entries, which the node carries wherever it goes. Format
- * copies of node fields and bookkeeping are left out.
+ * What Kalka stores as plugin data under {@link KALKA_PLUGIN_ID}, because `.fig` files have no
+ * place for it. Every key goes through here, so that whoever writes one agrees with its readers.
+ */
+export const KALKA_PLUGIN_DATA = {
+  ...LAYER_DATA,
+  ...VARIABLE_DATA,
+  ...DOCUMENT_DATA
+} satisfies Record<string, PluginDataKey>
+
+const LEFT_BEHIND = Object.values(KALKA_PLUGIN_DATA).filter(({ role }) => role !== 'content')
+
+/**
+ * What a layer's copy in another document needs of its plugin data: other plugins' entries, and
+ * Kalka's that are content. They are sorted, so that two layers that hold the same compare equal.
  */
 export function contentPluginData(entries: readonly PluginDataEntry[]): PluginDataEntry[] {
-  return withoutPluginData(entries, NOT_CONTENT).sort(
-    (a, b) => a.pluginId.localeCompare(b.pluginId) || a.key.localeCompare(b.key)
-  )
+  const content = withoutPluginData(entries, LEFT_BEHIND)
+  return content.sort((a, b) => a.pluginId.localeCompare(b.pluginId) || a.key.localeCompare(b.key))
 }

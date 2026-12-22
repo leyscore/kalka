@@ -20,126 +20,114 @@ export function canonicalPluginId(pluginId: string): string {
 }
 
 /**
- * What a field holds:
- * - `content` belongs to the node like its fills do and exists only as plugin data, so it
- *   travels with a component copied into a library or another document;
- * - `format` repeats a node or variable field for files that have no slot for it, where the
- *   node field is what counts;
- * - `bookkeeping` records where a node or document came from and stays behind.
+ * Whether a field goes along when its layer is copied to another document. `content` does: only
+ * plugin data holds it. `format` doesn't have to, since it writes down a field of the layer that
+ * `.fig` files have no place for, and the layer has it anyway. `bookkeeping` must not: it says
+ * where this very layer or document comes from.
  */
 export type PluginDataRole = 'content' | 'format' | 'bookkeeping'
 
-/** One Kalka plugin-data key. */
 export interface PluginDataKey {
   readonly key: string
   readonly role: PluginDataRole
 }
 
-/** A plugin-data key and how its string value is read and written. */
+/** A key of Kalka's, with what the text stored under it means. */
 export interface PluginDataField<T> extends PluginDataKey {
-  /** The stored value, or `undefined` when it is missing or not a valid value. */
+  /** The value of a stored text, or undefined for none or for one that Kalka can't have written. */
   decode(value: string | null | undefined): T | undefined
   encode(value: T): string
 }
 
-/**
- * A value stored as JSON. Invalid JSON and a wrong shape both read as missing: plugin data
- * comes from files anyone can edit, so a bad entry is ignored rather than thrown on.
- */
+/** Reads through `stored`. Anyone can edit a file, so what it refuses counts as not there. */
+function fieldReadBy<T>(
+  { key, role }: PluginDataKey,
+  stored: v.GenericSchema<unknown, T>,
+  encode: (value: T) => string
+): PluginDataField<T> {
+  const decode = (text: string | null | undefined) => {
+    const result = v.safeParse(stored, text)
+    return result.success ? result.output : undefined
+  }
+  return { key, role, decode, encode }
+}
+
+/** A field that holds JSON of a given shape. */
 export function jsonPluginDataField<T>(
   key: string,
   role: PluginDataRole,
-  schema: v.GenericSchema<unknown, T>
+  shape: v.GenericSchema<unknown, T>
 ): PluginDataField<T> {
-  const stored = v.pipe(v.string(), v.parseJson(), schema)
-  return {
-    key,
-    role,
-    decode(value) {
-      const parsed = v.safeParse(stored, value)
-      return parsed.success ? parsed.output : undefined
-    },
-    encode: (value) => JSON.stringify(value)
-  }
+  const stored = v.pipe(v.string(), v.parseJson(), shape)
+  return fieldReadBy({ key, role }, stored, (value) => JSON.stringify(value))
 }
 
-/** A value stored as one of a fixed set of plain strings. */
+/** A field that holds one of a few words, as they are. */
 export function textPluginDataField<const T extends string>(
   key: string,
   role: PluginDataRole,
-  values: readonly T[]
+  words: readonly T[]
 ): PluginDataField<T> {
-  const schema = v.picklist(values)
-  return {
-    key,
-    role,
-    decode(value) {
-      const parsed = v.safeParse(schema, value)
-      return parsed.success ? parsed.output : undefined
-    },
-    encode: (value) => value
-  }
+  return fieldReadBy({ key, role }, v.picklist(words), (word) => word)
 }
 
-export function isPluginDataEntry(entry: PluginDataEntry, field: PluginDataKey): boolean {
-  return entry.pluginId === KALKA_PLUGIN_ID && entry.key === field.key
+type Entries = readonly PluginDataEntry[]
+
+export function isPluginDataEntry(entry: PluginDataEntry, { key }: PluginDataKey): boolean {
+  return entry.key === key && entry.pluginId === KALKA_PLUGIN_ID
 }
 
-export function hasPluginData(
-  entries: readonly PluginDataEntry[] | undefined,
-  field: PluginDataKey
-): boolean {
+export function hasPluginData(entries: Entries | undefined, field: PluginDataKey): boolean {
   return entries?.some((entry) => isPluginDataEntry(entry, field)) ?? false
 }
 
+/** The value of a field kept once. Only its first entry counts, even when it can't be read. */
 export function readPluginData<T>(
-  entries: readonly PluginDataEntry[] | undefined,
+  entries: Entries | undefined,
   field: PluginDataField<T>
 ): T | undefined {
-  return field.decode(entries?.find((entry) => isPluginDataEntry(entry, field))?.value)
+  const entry = entries?.find((candidate) => isPluginDataEntry(candidate, field))
+  return field.decode(entry?.value)
 }
 
-/** Every valid value of a field kept as several entries under one key. */
-export function readAllPluginData<T>(
-  entries: readonly PluginDataEntry[] | undefined,
-  field: PluginDataField<T>
-): T[] {
-  return (entries ?? []).flatMap((entry) => {
-    if (!isPluginDataEntry(entry, field)) return []
-    const value = field.decode(entry.value)
-    return value === undefined ? [] : [value]
-  })
+/** The values of a field that has an entry for each, without those that can't be read. */
+export function readAllPluginData<T>(entries: Entries | undefined, field: PluginDataField<T>): T[] {
+  const values: T[] = []
+  for (const entry of entries ?? []) {
+    const value = isPluginDataEntry(entry, field) ? field.decode(entry.value) : undefined
+    if (value !== undefined) values.push(value)
+  }
+  return values
 }
 
 export function pluginDataEntry<T>(field: PluginDataField<T>, value: T): PluginDataEntry {
   return { pluginId: KALKA_PLUGIN_ID, key: field.key, value: field.encode(value) }
 }
 
-/** Entries other than those of `fields`; other plugins' entries are always kept. */
+/** The entries but for some of Kalka's fields. What other plugins stored is never touched. */
 export function withoutPluginData(
-  entries: readonly PluginDataEntry[],
+  entries: Entries,
   fields: readonly PluginDataKey[]
 ): PluginDataEntry[] {
-  return entries.filter((entry) => !fields.some((field) => isPluginDataEntry(entry, field)))
+  const removed = new Set(fields.map((field) => field.key))
+  return entries.filter(({ pluginId, key }) => pluginId !== KALKA_PLUGIN_ID || !removed.has(key))
 }
 
-/** Entries with `field` set to `value`, appended last; `undefined` removes the field. */
+/** The entries with a new value for a field, or without the field for `undefined`. */
 export function withPluginData<T>(
-  entries: readonly PluginDataEntry[],
+  entries: Entries,
   field: PluginDataField<T>,
   value: T | undefined
 ): PluginDataEntry[] {
   return withAllPluginData(entries, field, value === undefined ? [] : [value])
 }
 
-/** Entries with every entry of `field` replaced by one per value. */
+/** The entries with these values, and no other, for a field that has an entry for each. */
 export function withAllPluginData<T>(
-  entries: readonly PluginDataEntry[],
+  entries: Entries,
   field: PluginDataField<T>,
   values: readonly T[]
 ): PluginDataEntry[] {
-  return [
-    ...withoutPluginData(entries, [field]),
-    ...values.map((value) => pluginDataEntry(field, value))
-  ]
+  const others = withoutPluginData(entries, [field])
+  return others.concat(values.map((value) => pluginDataEntry(field, value)))
 }
