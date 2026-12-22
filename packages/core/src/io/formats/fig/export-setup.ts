@@ -17,6 +17,7 @@ import { getCompiledSchema, getSchemaBytes } from '@kalka/kiwi/fig/codec'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { decodeBinarySchema, compileSchema, ByteBuffer } from '@kalka/kiwi/schema-runtime'
 import {
+  INTERNAL_PAGE_NAME,
   ownsSlotContent,
   projectFontFiles,
   readBehaviour,
@@ -355,13 +356,13 @@ function buildCanvasEntries(
     internalCanvasGuid = { sessionID: 0, localID: localIdCounter.value++ }
     assignedGuidValues.add(`${internalCanvasGuid.sessionID}:${internalCanvasGuid.localID}`)
     canvasEntries.push({
-      page: { id: '', name: 'Internal Only Canvas', internalOnly: true } as FigExportPage,
+      page: { id: '', name: INTERNAL_PAGE_NAME, internalOnly: true } as FigExportPage,
       canvasGuid: internalCanvasGuid,
       canvasNc: makeCanvasNodeChange(
         internalCanvasGuid,
         docGuid,
         fractionalPosition(canvasEntries.length),
-        'Internal Only Canvas',
+        INTERNAL_PAGE_NAME,
         { internalOnly: true }
       )
     })

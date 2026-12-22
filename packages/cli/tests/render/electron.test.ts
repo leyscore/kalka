@@ -44,6 +44,64 @@ describe.skipIf(!canRender)('the CLI renders with Chromium', () => {
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([240, 120])
   }, 60_000)
 
+  test('an image filled to its far corner at 3x, every time', async () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0]
+    const { rasterize } = electronRenderContext()
+    const solid = (r: number, b: number) => [
+      { type: 'SOLID' as const, color: { r, g: 0.4, b, a: 1 }, opacity: 1, visible: true }
+    ]
+    const frame = graph.createNode('FRAME', page.id, {
+      name: 'Hero',
+      width: 1200,
+      height: 700,
+      clipsContent: true,
+      fills: solid(1, 1)
+    })
+    // A wide blur takes long to draw at 3x: a picture taken too soon is the page before scaling.
+    for (const x of [100, 800]) {
+      graph.createNode('ELLIPSE', frame.id, {
+        x,
+        width: 300,
+        height: 300,
+        fills: solid(0.2, 0.9),
+        effects: [
+          {
+            type: 'LAYER_BLUR',
+            color: { r: 0, g: 0, b: 0, a: 0 },
+            offset: { x: 0, y: 0 },
+            radius: 200,
+            spread: 0,
+            visible: true
+          }
+        ]
+      })
+    }
+    const ck = await initCanvasKit()
+    const corners: number[] = []
+    for (let round = 0; round < 4; round++) {
+      const png = await rasterize?.({
+        graph,
+        pageId: page.id,
+        nodeIds: [frame.id],
+        scale: 3,
+        format: 'PNG'
+      })
+      const image = png && ck.MakeImageFromEncoded(png)
+      if (!image) throw new Error('Undecodable PNG')
+      const corner = image.readPixels(image.width() - 1, image.height() - 1, {
+        ...image.getImageInfo(),
+        colorSpace: ck.ColorSpace.SRGB,
+        width: 1,
+        height: 1
+      })
+      image.delete()
+      corners.push(Number(corner?.[1]))
+    }
+    // The frame's own green at its last pixel, not the empty image around a small one.
+    for (const green of corners) expect(green).toBeCloseTo(102, -1)
+  }, 120_000)
+
   test('a PNG transparent where the layers draw nothing', async () => {
     const graph = new SceneGraph()
     const page = graph.getPages()[0]

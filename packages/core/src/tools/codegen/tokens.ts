@@ -104,7 +104,7 @@ export const importDesignTokens = defineTool({
       styles: args.styles
     }
     const plan = tokens.planTokenImport(figma.graph, bundle, options)
-    tokens.importTokensIntoGraph(figma.graph, figma.currentPageId, plan)
+    tokens.importTokensIntoGraph(figma.graph, plan)
     const read = plan.counts.added + plan.counts.updated + plan.counts.skipped
     return {
       ...plan.counts,

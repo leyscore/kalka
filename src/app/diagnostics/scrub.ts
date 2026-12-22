@@ -1,87 +1,95 @@
-/** A pattern and what replaces each match, applied with `String.replace`. */
-type ScrubRule = readonly [pattern: RegExp, replacement: string | ((match: string) => string)]
-
 export const REDACTED = '[redacted]'
 
-/** Queries, fragments, and inline credentials, which carry keys, tokens, and document names. */
-const URL_RULES: ScrubRule[] = [
-  [/\b((?:https?|tauri|file):\/\/[^\s?#'")]*)[?#][^\s'")]*/g, '$1'],
-  // A query on a bare path or file name, such as `/Designs/app.fig?token=…`. It needs a
-  // `name=` after the `?`, so optional chaining such as `a.b?.c` in a message stays.
-  [/([^\s?'"(]*[/.][^\s?#'")]*)\?[\w.~%-]+=[^\s'")]*/g, '$1'],
-  [/(\/\/)[^/\s:@]+:[^/\s@]+@/g, `$1${REDACTED}@`]
+type Rule = [pattern: RegExp, by: string | ((match: string) => string)]
+
+/** It ends where text can go on: at a blank, a quote or a closing bracket. */
+const ADDRESS = /\b(?:https?|tauri|file):\/\/[^\s'")]+/g
+
+/** Keys, tokens and document names travel in an address after its path. */
+const ADDRESS_RULES: Rule[] = [
+  [ADDRESS, (address) => address.split(/[?#]/, 1)[0]],
+  // The same on a bare path, such as `/Designs/app.fig?token=…`. What follows the `?` has to be
+  // `name=`, as `a.b?.c` is code.
+  [/(?<=[/.][^\s?#'")]*)\?[\w.~%-]+=[^\s'")]*/g, ''],
+  [/(?<=\/\/)[^/\s:@]+:[^/\s@]+@/g, `${REDACTED}@`]
 ]
 
-/** A path segment that reads as a key: very long, or long and mixing cases and digits. */
-function looksLikeToken(segment: string): boolean {
-  if (segment.length >= 40) return true
-  return (
-    segment.length >= 16 && /\d/.test(segment) && /[a-z]/.test(segment) && /[A-Z]/.test(segment)
-  )
+const pemEdge = (edge: 'BEGIN' | 'END') =>
+  `-----${edge}[ A-Z\\d_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`
+
+/** `name=value`, for names that hold a secret; the value may be quoted. */
+function assignment(names: string, sign: string): RegExp {
+  return new RegExp(`(\\b(?:${names})\\s*${sign}\\s*)["']?[^\\s&,"']+["']?`, 'gi')
 }
 
-/** A long run is a key or encoded content, unless it is a path such as a stack frame's. */
-function redactLongRun(run: string): string {
-  if (!run.includes('/')) return REDACTED
-  return run
-    .split('/')
-    .map((segment) => (looksLikeToken(segment) ? REDACTED : segment))
-    .join('/')
+const SECRET_NAMES = [
+  'api[_-]?key',
+  '(?:access|refresh)[_-]?token',
+  '(?:client[_-]?)?secret',
+  'passw(?:or)?d'
+].join('|')
+
+/** A folder or file name that looks like a key: endless, or long and mixing letters and digits. */
+function looksLikeKey(name: string): boolean {
+  const mixed = [/\d/, /[a-z]/, /[A-Z]/].every((kind) => kind.test(name))
+  return name.length >= (mixed ? 16 : 40)
+}
+
+/** A long run of characters is a key or encoded content, unless it is a path, as in a stack. */
+function withoutKeys(run: string): string {
+  const names = run.split('/')
+  if (names.length === 1) return REDACTED
+  return names.map((name) => (looksLikeKey(name) ? REDACTED : name)).join('/')
 }
 
 /**
- * Credentials the shape rules below miss, after gitleaks (MIT, https://github.com/gitleaks/gitleaks):
- * AWS access key IDs are too short for the long-run rule, and a JWT's dots split it into runs
- * while its payload can name the user.
+ * Secrets by their looks, some after gitleaks (MIT, https://github.com/gitleaks/gitleaks). An AWS
+ * key ID is too short to stand out as a long run, and dots cut a JWT, which can name its user,
+ * into short ones.
  */
-const CREDENTIAL_RULES: ScrubRule[] = [
+const SECRET_RULES: Rule[] = [
+  [new RegExp(`${pemEdge('BEGIN')}[^]*?${pemEdge('END')}`, 'g'), REDACTED],
+  [/\beyJ[\w-]{10,}(?:\.[\w-]{10,}){2}/g, REDACTED],
+  [/\bA(?:3T[A-Z\d]|KIA|SIA|BIA|CCA)[A-Z2-7]{16}\b/g, REDACTED],
   [
-    /-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S]*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----/g,
-    REDACTED
-  ],
-  [/\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/g, REDACTED],
-  [/\b(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}\b/g, REDACTED],
-  // An `Authorization` header value in any scheme; a bearer token anywhere.
-  [/(\bAuthorization["']?\s*[:=]\s*["']?(?:Basic|Bearer|Token)?\s*)[^\s"',]+/gi, `$1${REDACTED}`],
-  [/\bBearer\s+(?!\[redacted\])\S+/gi, `Bearer ${REDACTED}`],
-  // Assignments such as `api_key=…` or `password: …`. A bare `key` or `token` counts only
-  // with `=`, since messages such as `Missing key: fills` name code, not secrets.
-  [
-    /\b((?:api[_-]?key|(?:access|refresh)[_-]?token|(?:client[_-]?)?secret|passw(?:or)?d)\s*[=:]\s*)["']?[^\s&,"']+["']?/gi,
+    /(\bauthorization["']?\s*[:=]\s*["']?\s*(?:(?:basic|bearer|token)\b\s*)?)[^\s"',]+/gi,
     `$1${REDACTED}`
   ],
-  [/\b((?:key|token)\s*=\s*)["']?[^\s&,"']+["']?/gi, `$1${REDACTED}`],
-  // Prefixed keys such as `sk-ant-…`, `sk-proj-…`, `sk_live_…`, and `rk_live_…`.
-  [/\b(?:sk|pk|rk|key|token|secret)[-_][\w-]{8,}/gi, REDACTED],
-  [/[A-Za-z0-9+/_-]{40,}={0,2}/g, redactLongRun]
+  [/(?<=\bbearer\s+)(?!\[redacted\])\S+/gi, REDACTED],
+  [assignment(SECRET_NAMES, '[=:]'), `$1${REDACTED}`],
+  // `Missing key: fills` speaks of code, so these two need an equals sign.
+  [assignment('key|token', '='), `$1${REDACTED}`],
+  // Services put what a key is for in front of it, as in `sk-proj-…` and `rk_live_…`.
+  [/\b(?:[spr]k|key|token|secret)[-_][\w-]{8,}/gi, REDACTED],
+  [/[\w+/-]{40,}={0,2}/g, withoutKeys]
 ]
 
 /**
- * Details that identify a person. A domain needs a letter TLD, so `vue@3.5.41` stays. A home
- * folder name may contain spaces when a path continues after it, as in `/Users/Jane Doe/app`.
+ * The name of a person's home folder. It may have spaces in it when the path goes on after it;
+ * otherwise it ends at the first one, as the message may go on instead.
  */
-const PERSONAL_RULES: ScrubRule[] = [
-  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g, REDACTED],
-  [/(\/(?:Users|home)\/)[\w .-]{1,64}?(?=\/)/g, '$1~'],
-  [/(\/(?:Users|home)\/)[^/\s]+/g, '$1~'],
-  [/([A-Za-z]:\\Users\\)[\w .-]{1,64}?(?=\\)/g, '$1~'],
-  [/([A-Za-z]:\\Users\\)[^\\\s]+/g, '$1~']
-]
-
-// URL rules run first, so that `user:pass@host` is not left half-redacted as an email.
-const RULES: readonly ScrubRule[] = [...URL_RULES, ...CREDENTIAL_RULES, ...PERSONAL_RULES]
-
-function applyRule(text: string, [pattern, replacement]: ScrubRule): string {
-  return typeof replacement === 'string'
-    ? text.replace(pattern, replacement)
-    : text.replace(pattern, replacement)
+function homeFolderIn(parents: string, slash: string): RegExp {
+  return new RegExp(`(?<=${parents})(?:[\\w .-]{1,64}?(?=${slash})|[^${slash}\\s]+)`, 'g')
 }
 
+const PERSONAL_RULES: Rule[] = [
+  // The last part of a domain is letters, which `vue@3.5.41` has none of.
+  [/[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b/g, REDACTED],
+  [homeFolderIn('/(?:Users|home)/', '/'), '~'],
+  [homeFolderIn('[A-Za-z]:\\\\Users\\\\', '\\\\'), '~']
+]
+
+/** Addresses first, or `user:pass@host` would be taken for an email and half of it stay. */
+const RULES = [...ADDRESS_RULES, ...SECRET_RULES, ...PERSONAL_RULES]
+
 /**
- * Remove what could unlock an account or identify a person from an error message or stack
- * before it is stored: URL queries and credentials, keys and tokens, emails, and the user's
- * name in home folder paths.
+ * An error's message or stack without what could open an account or tell who someone is: what an
+ * address carries, keys and tokens, emails, and the name in a home folder's path.
  */
 export function scrubDiagnosticText(text: string): string {
-  return RULES.reduce(applyRule, text)
+  let clean = text
+  for (const [pattern, by] of RULES) {
+    clean = typeof by === 'string' ? clean.replace(pattern, by) : clean.replace(pattern, by)
+  }
+  return clean
 }

@@ -117,6 +117,12 @@ function serializeTextProps(
     KALKA_PLUGIN_DATA.textDirection,
     node.textDirection
   )
+  const isAutoOrMixed = node.lineHeight === null || node.styleRuns.length > 0
+  node.pluginData = withPluginData(
+    node.pluginData,
+    KALKA_PLUGIN_DATA.lineHeight,
+    isAutoOrMixed ? 'AS_SET' : undefined
+  )
   nc.fontSize = node.fontSize
   nc.fontName = {
     family: normalizeFontFamily(node.fontFamily),

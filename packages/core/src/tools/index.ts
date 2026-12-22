@@ -45,7 +45,13 @@ export type {
   ScriptLogEntry,
   ScriptOptions
 } from './analyze'
-export type { DocumentDiff, DocumentDiffOptions, LayerJSXChange } from './analyze'
+export type {
+  DocumentDiff,
+  DocumentDiffOptions,
+  LayerJSXChange,
+  PatchedLayer,
+  VisualDiff
+} from './analyze'
 export {
   VALID_OVERLAP_CATEGORIES,
   VALID_OVERLAP_SCOPES,

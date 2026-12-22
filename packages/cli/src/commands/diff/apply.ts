@@ -1,26 +1,21 @@
 import { defineCommand } from 'citty'
 
+import type { PatchedLayer } from '@kalka/core/tools'
+
 import { appOptions, documentArg, writeOptions } from '#cli/args'
 import { entity, fail, list, ok } from '#cli/format'
+import { flag, input } from '#cli/options'
 import { print, printError, printJSON } from '#cli/output'
 import { runTool } from '#cli/read-document'
 import { readText } from '#cli/read-text'
 import { saveChanges } from '#cli/save-document'
 
-/** What the patch did to one layer. */
-interface PatchedLayer {
-  path: string
-  id: string | null
-  status: string
-  changes?: string[]
-  error?: string
-}
-
 interface PatchReport {
   error?: string
+  /** What the patch did to each layer it names. */
+  results?: PatchedLayer[]
   applied?: number
   failed?: number
-  results?: PatchedLayer[]
 }
 
 function layerRow({ path, id, status, changes, error }: PatchedLayer) {
@@ -41,10 +36,10 @@ function printReport(report: PatchReport, dryRun: boolean): void {
 export default defineCommand({
   meta: { description: 'Apply a patch from diff create or diff show' },
   args: {
-    patch: { type: 'positional', description: 'Patch file path, or - for stdin', required: true },
+    patch: input('Patch file path, or - for stdin'),
     ...documentArg,
-    'dry-run': { type: 'boolean', description: 'Validate and list changes without applying' },
-    force: { type: 'boolean', description: 'Apply even when current values differ from the patch' },
+    'dry-run': flag('Validate and list changes without applying'),
+    force: flag('Apply even when current values differ from the patch'),
     ...writeOptions,
     ...appOptions
   },

@@ -2,18 +2,26 @@
 
 import type { FigmaNodeProxy } from './proxy'
 
-export type FigmaRectangleNode = FigmaNodeProxy & RectangleNode
-export type FigmaFrameNode = FigmaNodeProxy & FrameNode
-export type FigmaTextNode = FigmaNodeProxy & TextNode
-export type FigmaEllipseNode = FigmaNodeProxy & EllipseNode
-export type FigmaLineNode = FigmaNodeProxy & LineNode
-export type FigmaVectorNode = FigmaNodeProxy & VectorNode
-export type FigmaPolygonNode = FigmaNodeProxy & PolygonNode
-export type FigmaStarNode = FigmaNodeProxy & StarNode
-export type FigmaComponentNode = FigmaNodeProxy & ComponentNode
-export type FigmaComponentSetNode = FigmaNodeProxy & ComponentSetNode
-export type FigmaInstanceNode = FigmaNodeProxy & InstanceNode
-export type FigmaSlotNode = FigmaNodeProxy & SlotNode
-export type FigmaSectionNode = FigmaNodeProxy & SectionNode
-export type FigmaGroupNode = FigmaNodeProxy & GroupNode
-export type FigmaBooleanOperationNode = FigmaNodeProxy & BooleanOperationNode
+/** One of Figma's node types over Kalka's proxy. */
+type Figma<Node> = FigmaNodeProxy & Node
+
+// Containers.
+export type FigmaFrameNode = Figma<FrameNode>
+export type FigmaSectionNode = Figma<SectionNode>
+export type FigmaGroupNode = Figma<GroupNode>
+export type FigmaBooleanOperationNode = Figma<BooleanOperationNode>
+
+// Components, and what is made of them.
+export type FigmaComponentNode = Figma<ComponentNode>
+export type FigmaComponentSetNode = Figma<ComponentSetNode>
+export type FigmaInstanceNode = Figma<InstanceNode>
+export type FigmaSlotNode = Figma<SlotNode>
+
+// Shapes and text.
+export type FigmaRectangleNode = Figma<RectangleNode>
+export type FigmaEllipseNode = Figma<EllipseNode>
+export type FigmaPolygonNode = Figma<PolygonNode>
+export type FigmaStarNode = Figma<StarNode>
+export type FigmaLineNode = Figma<LineNode>
+export type FigmaVectorNode = Figma<VectorNode>
+export type FigmaTextNode = Figma<TextNode>
