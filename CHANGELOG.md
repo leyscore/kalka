@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.

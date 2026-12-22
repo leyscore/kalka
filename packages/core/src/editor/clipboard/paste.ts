@@ -92,6 +92,9 @@ export function createPasteActions(
     const dependencies = createComponents(components, made)
     const created = nodes.map((tree) => createCopiedTree(ctx.graph, tree, parentId, made))
     linkCopies(ctx.graph, made)
+    // A component can have changed since the copy. Clipboard HTML does not say which document the
+    // components are from, so it may name an unrelated one here.
+    if (copied.components) for (const id of made.values()) ctx.graph.syncInstance(id)
     if (components.length > 0) {
       dependencies.capture()
       const { redo, undo } = dependencies
