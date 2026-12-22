@@ -5,7 +5,7 @@ import type { AgentEdit } from '@kalka/vue'
 
 import { describeUndoneCalls, type CallRef } from '@/app/ai/chat/context'
 import { DEFAULT_AGENT_STEPS, resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
-import type { PreviewFocus } from '@/app/ai/preview/canvas'
+import type { PreviewFocus } from '@/app/ai/preview/focus'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import type { EditorStore } from '@/app/editor/active-store'
 import {

@@ -14,6 +14,12 @@ const MAX_TEXT_UNITS = 256 * 1024
 /** Layout measures a text at a few widths; past this many they are not coming back. */
 const MAX_SIZES = 16
 
+/** The fonts a text is shaped with: a renderer's, as they were at a font generation. */
+export interface FontSnapshot {
+  provider: TypefaceFontProvider
+  generation: number
+}
+
 export interface PreparedText {
   paragraph: Paragraph
   missingGlyphs?: MissingGlyphOccurrence[]
@@ -49,7 +55,7 @@ export class TextPreparationCache {
   private facts = new WeakMap<SceneNode, ShapingFacts>()
   /** Layers whose facts are void. Edits name a layer by ID, and facts are kept by the layer. */
   private readonly voided = new Set<string>()
-  private fonts: { generation: number; provider: TypefaceFontProvider } | null = null
+  private fonts: FontSnapshot | null = null
 
   constructor(
     private readonly maxParagraphs = MAX_PARAGRAPHS,
@@ -72,12 +78,11 @@ export class TextPreparationCache {
   use<T>(
     node: SceneNode,
     variant: string,
-    generation: number,
-    provider: TypefaceFontProvider,
+    fonts: FontSnapshot,
     build: () => Paragraph,
     consume: (prepared: PreparedText) => T
   ): T {
-    this.enter(generation, provider)
+    this.enter(fonts)
     const key = `${node.id}\0${variant}`
     const inputs = PARAGRAPH_INPUT_KEYS.map((name) => node[name])
     const kept = this.paragraphs.get(key)
@@ -94,9 +99,9 @@ export class TextPreparationCache {
     }
   }
 
-  hasGlyphCoverage(node: SceneNode, generation: number, provider: TypefaceFontProvider): boolean {
-    const current = this.fonts?.generation === generation && this.fonts.provider === provider
-    return current && this.knownFacts(node)?.covered === true
+  /** Whether shaping `node`'s text with these fonts showed a glyph for each character. */
+  hasGlyphCoverage(node: SceneNode, fonts: FontSnapshot): boolean {
+    return this.isCurrent(fonts) && this.knownFacts(node)?.covered === true
   }
 
   /** Call only once every glyph was seen to exist in the fonts this cache was last used with. */
@@ -105,14 +110,8 @@ export class TextPreparationCache {
   }
 
   /** The size of `node`'s text wrapped at `layoutWidth`, computed once per shaping and width. */
-  measure(
-    node: SceneNode,
-    layoutWidth: number,
-    generation: number,
-    provider: TypefaceFontProvider,
-    compute: () => Size
-  ): Size {
-    this.enter(generation, provider)
+  measure(node: SceneNode, layoutWidth: number, fonts: FontSnapshot, compute: () => Size): Size {
+    this.enter(fonts)
     const { sizes } = this.factsOf(node)
     const known = sizes.get(layoutWidth)
     if (known) return known
@@ -138,10 +137,14 @@ export class TextPreparationCache {
     this.paragraphs.clear()
   }
 
-  private enter(generation: number, provider: TypefaceFontProvider): void {
-    if (this.fonts?.generation === generation && this.fonts.provider === provider) return
+  private isCurrent({ generation, provider }: FontSnapshot): boolean {
+    return this.fonts?.generation === generation && this.fonts.provider === provider
+  }
+
+  private enter(fonts: FontSnapshot): void {
+    if (this.isCurrent(fonts)) return
     this.clear()
-    this.fonts = { generation, provider }
+    this.fonts = fonts
   }
 
   private keep(key: string, text: KeptText): boolean {

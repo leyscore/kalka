@@ -5,120 +5,139 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { assertNodeEditable } from './capabilities'
 import type { EditorContext } from './types'
 
+type NodeFields = Partial<SceneNode>
+
 export interface NodePreview {
   readonly closed: boolean
-  update: (id: string, changes: Partial<SceneNode>) => void
+  update: (id: string, changes: NodeFields) => void
   commit: () => void
   cancel: () => void
 }
 
+/** What a preview has changed on one layer. */
+interface TouchedNode {
+  /** The fields it changed, as they were. */
+  before: NodeFields
+  /** Only layout moved the layer: the person did not edit it. */
+  byLayout: boolean
+}
+
+const copyFields = (node: SceneNode, like: NodeFields): NodeFields =>
+  structuredClone(pick(node, Object.keys(like) as (keyof SceneNode)[]))
+
+/** Editor events that end a preview: its layers are no longer the ones being edited. */
+const INTERRUPTIONS = ['selection:changed', 'page:changed', 'graph:replaced'] as const
+
 /** One owned numeric/property edit, including every node changed by its layout. */
 export function createNodePreviewActions(
   ctx: EditorContext,
-  updateNode: (id: string, changes: Partial<SceneNode>) => void
+  updateNode: (id: string, changes: NodeFields) => void
 ) {
-  let current: NodePreview | null = null
+  let open: NodePreview | null = null
 
   function cancelNodePreviews() {
-    current?.cancel()
+    open?.cancel()
   }
 
   function beginNodePreview(label = 'Update'): NodePreview {
     cancelNodePreviews()
-    const graph = ctx.graph
-    const originals = new Map<string, Partial<SceneNode>>()
+    const { graph } = ctx
+    const touched = new Map<string, TouchedNode>()
+    /** The layers updated here, which stay to be checked even when nothing on them changed. */
     const targets = new Set<string>()
-    const layoutOnly = new Set<string>()
     let closed = false
-    let endInteraction: (() => void) | undefined
-    const subscriptions: Array<() => void> = []
+    let releaseInteraction: (() => void) | undefined
 
-    function capture(node: SceneNode, changes: Partial<SceneNode>) {
-      if (!originals.has(node.id) && graph.isApplyingLayout) layoutOnly.add(node.id)
-      if (!graph.isApplyingLayout) layoutOnly.delete(node.id)
-      const previous = originals.get(node.id) ?? {}
-      const keys = (Object.keys(changes) as (keyof SceneNode)[]).filter(
-        (key) => !Object.hasOwn(previous, key)
-      )
-      if (keys.length) Object.assign(previous, structuredClone(pick(node, keys)))
-      originals.set(node.id, previous)
+    /** Remembers the fields about to change, the first time each one does. */
+    function remember(node: SceneNode, changes: NodeFields) {
+      const entry = touched.get(node.id) ?? { before: {}, byLayout: true }
+      entry.byLayout &&= graph.isApplyingLayout
+      for (const field of Object.keys(changes) as (keyof SceneNode)[])
+        if (!Object.hasOwn(entry.before, field))
+          Reflect.set(entry.before, field, structuredClone(node[field]))
+      touched.set(node.id, entry)
+    }
+
+    /** Runs a step of the edit, giving the whole edit up when a layer turns out read-only. */
+    function orCancel(step: () => void) {
+      try {
+        step()
+      } catch (error) {
+        cancel()
+        throw error
+      }
+    }
+
+    function update(id: string, changes: NodeFields) {
+      if (closed || graph !== ctx.graph || !graph.getNode(id)) return
+      targets.add(id)
+      releaseInteraction ??= ctx.beginInteractiveEdit()
+      orCancel(() => {
+        assertNodeEditable(graph, id)
+        graph.runPreviewUpdates(() => updateNode(id, changes), remember)
+        ctx.requestRepaint()
+      })
     }
 
     function close() {
       closed = true
-      for (const stop of subscriptions) stop()
-      endInteraction?.()
-      if (current === preview) current = null
+      for (const stop of listeners) stop()
+      releaseInteraction?.()
+      if (open === preview) open = null
     }
 
+    function commit() {
+      if (closed) return
+      orCancel(() => {
+        for (const id of targets) assertNodeEditable(graph, id)
+      })
+      const edits = [...touched].flatMap(([id, { before, byLayout }]) => {
+        const node = graph.getNode(id)
+        if (!node) return []
+        const after = copyFields(node, before)
+        return isEqual(before, after) ? [] : [{ id, byLayout, before, after }]
+      })
+      close()
+      if (edits.length === 0) {
+        if (touched.size > 0) ctx.requestRender()
+        return
+      }
+      const write = (state: 'before' | 'after') => {
+        for (const edit of edits) {
+          const writeLayer = () => graph.updateNode(edit.id, structuredClone(edit[state]))
+          if (edit.byLayout) graph.withLayoutMutations(writeLayer)
+          else writeLayer()
+        }
+        ctx.requestRender()
+      }
+      ctx.undo.push({ label, forward: () => write('after'), inverse: () => write('before') })
+      // Publish the complete preview delta, including layout children and implicit edits.
+      write('after')
+    }
+
+    function cancel() {
+      if (closed) return
+      close()
+      for (const [id, { before }] of touched) graph.updateNodePreview(id, structuredClone(before))
+      // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
+      if (touched.size > 0) ctx.requestRender()
+    }
+
+    const listeners = [
+      ...INTERRUPTIONS.map((event) => ctx.onEditorEvent(event, cancel)),
+      ctx.onEditorEvent('node:deleted', (id) => {
+        if (targets.has(id) || touched.has(id)) cancel()
+      })
+    ]
     const preview: NodePreview = {
       get closed() {
         return closed
       },
-      update(id, changes) {
-        if (closed || graph !== ctx.graph || !graph.getNode(id)) return
-        targets.add(id)
-        endInteraction ??= ctx.beginInteractiveEdit()
-        try {
-          assertNodeEditable(graph, id)
-          graph.runPreviewUpdates(() => updateNode(id, changes), capture)
-          ctx.requestRepaint()
-        } catch (error) {
-          preview.cancel()
-          throw error
-        }
-      },
-      commit() {
-        if (closed) return
-        try {
-          for (const id of targets) assertNodeEditable(graph, id)
-        } catch (error) {
-          preview.cancel()
-          throw error
-        }
-        const edits: Array<{ id: string; before: Partial<SceneNode>; after: Partial<SceneNode> }> =
-          []
-        for (const [id, before] of originals) {
-          const node = graph.getNode(id)
-          if (!node) continue
-          const after = structuredClone(pick(node, Object.keys(before) as (keyof SceneNode)[]))
-          if (!isEqual(before, after)) edits.push({ id, before, after })
-        }
-        close()
-        if (edits.length === 0) {
-          if (originals.size) ctx.requestRender()
-          return
-        }
-        function apply(direction: 'before' | 'after') {
-          for (const edit of edits) {
-            const update = () => graph.updateNode(edit.id, structuredClone(edit[direction]))
-            if (layoutOnly.has(edit.id)) graph.withLayoutMutations(update)
-            else update()
-          }
-          ctx.requestRender()
-        }
-        ctx.undo.push({ label, forward: () => apply('after'), inverse: () => apply('before') })
-        // Publish the complete preview delta, including layout children and implicit edits.
-        apply('after')
-      },
-      cancel() {
-        if (closed) return
-        close()
-        for (const [id, previous] of originals)
-          graph.updateNodePreview(id, structuredClone(previous))
-        // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
-        if (originals.size) ctx.requestRender()
-      }
+      update,
+      commit,
+      cancel
     }
-    for (const event of ['selection:changed', 'page:changed', 'graph:replaced'] as const) {
-      subscriptions.push(ctx.onEditorEvent(event, preview.cancel))
-    }
-    subscriptions.push(
-      ctx.onEditorEvent('node:deleted', (id) => {
-        if (targets.has(id) || originals.has(id)) preview.cancel()
-      })
-    )
-    current = preview
+    open = preview
     return preview
   }
 

@@ -1,3 +1,5 @@
+import { isEqual, pick } from 'es-toolkit'
+
 import type { SceneNode } from '@kalka/scene-graph'
 import {
   collectResizeDescendants,
@@ -6,6 +8,9 @@ import {
 } from '@kalka/scene-graph/resize'
 
 import type { EditorContext } from '#core/editor/types'
+import { viewCenter } from '#core/editor/viewport/center'
+
+import type { CreateShape } from './draw-path'
 
 export interface FramePresetDimensions {
   name: string
@@ -13,139 +18,102 @@ export interface FramePresetDimensions {
   height: number
 }
 
-type FrameResizePatch = Pick<
-  SceneNode,
-  'width' | 'height' | 'primaryAxisSizing' | 'counterAxisSizing' | 'layoutGrow' | 'layoutAlignSelf'
->
+/** The fields that decide a frame's size, by itself or through the auto layout around it. */
+const SIZE_FIELDS = [
+  'width',
+  'height',
+  'primaryAxisSizing',
+  'counterAxisSizing',
+  'layoutGrow',
+  'layoutAlignSelf'
+] as const satisfies readonly (keyof SceneNode)[]
+type FrameSize = Pick<SceneNode, (typeof SIZE_FIELDS)[number]>
 
-type CreateShape = (
-  type: 'FRAME',
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  parentId: string | undefined,
-  name: string
-) => string
-
-function fixedSizePatch(
-  ctx: EditorContext,
-  node: SceneNode,
-  preset: FramePresetDimensions
-): FrameResizePatch {
-  const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
-  // A flex parent set to stretch its children stretches this one too unless it opts out.
-  const inheritsStretch =
-    node.layoutPositioning !== 'ABSOLUTE' &&
-    (parent?.layoutMode === 'HORIZONTAL' || parent?.layoutMode === 'VERTICAL') &&
-    parent.counterAxisAlign === 'STRETCH'
-
-  return {
-    width: preset.width,
-    height: preset.height,
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED',
-    layoutGrow: 0,
-    layoutAlignSelf:
-      node.layoutAlignSelf === 'STRETCH' || (node.layoutAlignSelf === 'AUTO' && inheritsStretch)
-        ? 'MIN'
-        : node.layoutAlignSelf
-  }
-}
+type LayerSnapshots = ReadonlyMap<string, ResizeSnapshot>
 
 export function createFramePresetActions(ctx: EditorContext, createShape: CreateShape) {
-  function createFrameFromPreset(preset: FramePresetDimensions): string {
-    const { width: viewportWidth, height: viewportHeight } = ctx.getViewportSize()
-    const centerX = (viewportWidth / 2 - ctx.state.panX) / ctx.state.zoom
-    const centerY = (viewportHeight / 2 - ctx.state.panY) / ctx.state.zoom
-    const previousSelection = new Set(ctx.state.selectedIds)
+  /** Makes a frame of the preset's size in the middle of the view and selects it, as one step. */
+  function createFrameFromPreset({ name, width, height }: FramePresetDimensions): string {
+    const center = viewCenter(ctx)
+    const before = [...ctx.state.selectedIds]
+    const select = (ids: readonly string[]) => () => ctx.setSelectedIds(new Set(ids))
     const id = ctx.undo.runBatch('Create frame', () => {
-      const createdId = createShape(
-        'FRAME',
-        centerX - preset.width / 2,
-        centerY - preset.height / 2,
-        preset.width,
-        preset.height,
-        undefined,
-        preset.name
-      )
-      const createdSelection = new Set([createdId])
-      ctx.setSelectedIds(createdSelection)
-      ctx.undo.push({
+      const x = center.x - width / 2
+      const y = center.y - height / 2
+      const frameId = createShape('FRAME', x, y, width, height, undefined, name)
+      ctx.undo.execute({
         label: 'Select created frame',
-        forward: () => ctx.setSelectedIds(new Set(createdSelection)),
-        inverse: () => ctx.setSelectedIds(new Set(previousSelection))
+        forward: select([frameId]),
+        inverse: select(before)
       })
-      return createdId
+      return frameId
     })
-
     ctx.setActiveTool('SELECT')
     ctx.requestRender()
     return id
   }
 
-  function applyResize(
-    id: string,
-    root: Partial<SceneNode>,
-    descendants: ReadonlyMap<string, Partial<SceneNode> | ResizeSnapshot>
-  ) {
-    ctx.graph.updateNode(id, root)
-    for (const [childId, changes] of descendants) {
-      ctx.graph.updateNode(childId, changes)
-      if ('vectorNetwork' in changes) ctx.getRenderer()?.invalidateVectorPath(childId)
+  /** The frame at the preset's size, no longer hugging its layers or filling its parent. */
+  function fixedSize(node: SceneNode, { width, height }: FramePresetDimensions): FrameSize {
+    const parent = node.parentId ? ctx.graph.getNode(node.parentId) : undefined
+    const inFlow =
+      node.layoutPositioning !== 'ABSOLUTE' &&
+      (parent?.layoutMode === 'HORIZONTAL' || parent?.layoutMode === 'VERTICAL')
+    // A flex parent set to stretch its children stretches this one too unless it opts out.
+    const stretched =
+      node.layoutAlignSelf === 'STRETCH' ||
+      (node.layoutAlignSelf === 'AUTO' && inFlow && parent.counterAxisAlign === 'STRETCH')
+    return {
+      width,
+      height,
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'FIXED',
+      layoutGrow: 0,
+      layoutAlignSelf: stretched ? 'MIN' : node.layoutAlignSelf
+    }
+  }
+
+  const layersOf = (id: string): LayerSnapshots =>
+    collectResizeDescendants(ctx.graph, id) ?? new Map<string, ResizeSnapshot>()
+
+  function write(id: string, size: FrameSize, layers: ReadonlyMap<string, Partial<SceneNode>>) {
+    ctx.graph.updateNode(id, size)
+    for (const [layerId, changes] of layers) {
+      ctx.graph.updateNode(layerId, changes)
+      if ('vectorNetwork' in changes) ctx.getRenderer()?.invalidateVectorPath(layerId)
     }
     ctx.runLayoutForNode(id)
   }
 
-  function applyLayoutAwareResize(
-    id: string,
-    previous: FrameResizePatch,
-    next: FrameResizePatch,
-    originals: ReadonlyMap<string, ResizeSnapshot>
-  ) {
-    ctx.graph.updateNode(id, next)
-    const provisional = computeConstrainedResizeChanges(ctx.graph, id, previous, next, originals)
-    for (const [childId, changes] of provisional) ctx.graph.updateNode(childId, changes)
+  /**
+   * Resizes the frame with its layers following their constraints. What they follow is the
+   * frame's size once laid out, so they are placed, laid out, then placed again.
+   */
+  function resize(id: string, from: FrameSize, to: FrameSize, layers: LayerSnapshots) {
+    ctx.graph.updateNode(id, to)
+    const constrained = () => computeConstrainedResizeChanges(ctx.graph, id, from, to, layers)
+    for (const [layerId, changes] of constrained()) ctx.graph.updateNode(layerId, changes)
     ctx.runLayoutForNode(id)
-
-    const final = computeConstrainedResizeChanges(ctx.graph, id, previous, next, originals)
-    applyResize(id, next, final)
+    write(id, to, constrained())
   }
 
   function resizeFrameToPreset(id: string, preset: FramePresetDimensions) {
     const node = ctx.graph.getNode(id)
     if (node?.type !== 'FRAME') return
+    const from = pick(node, SIZE_FIELDS)
+    const to = fixedSize(node, preset)
+    if (isEqual(from, to)) return
 
-    const previous = {
-      width: node.width,
-      height: node.height,
-      primaryAxisSizing: node.primaryAxisSizing,
-      counterAxisSizing: node.counterAxisSizing,
-      layoutGrow: node.layoutGrow,
-      layoutAlignSelf: node.layoutAlignSelf
-    }
-    const next = fixedSizePatch(ctx, node, preset)
-    if (
-      previous.width === next.width &&
-      previous.height === next.height &&
-      previous.primaryAxisSizing === next.primaryAxisSizing &&
-      previous.counterAxisSizing === next.counterAxisSizing &&
-      previous.layoutGrow === next.layoutGrow &&
-      previous.layoutAlignSelf === next.layoutAlignSelf
-    ) {
-      return
-    }
-
-    const originalDescendants = collectResizeDescendants(ctx.graph, id) ?? new Map()
-    applyLayoutAwareResize(id, previous, next, originalDescendants)
-    const resizedDescendants = collectResizeDescendants(ctx.graph, id) ?? new Map()
+    const before = layersOf(id)
+    resize(id, from, to, before)
+    const after = layersOf(id)
     ctx.undo.push({
       label: 'Resize frame to preset',
-      forward: () => applyLayoutAwareResize(id, previous, next, originalDescendants),
+      forward: () => resize(id, from, to, before),
       inverse: () => {
-        applyLayoutAwareResize(id, next, previous, resizedDescendants)
+        resize(id, to, from, after)
         // Constraint math rounds and clamps, so only the captured snapshot can restore exactly.
-        applyResize(id, previous, originalDescendants)
+        write(id, from, before)
       }
     })
     ctx.requestRender()
