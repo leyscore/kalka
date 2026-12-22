@@ -28,6 +28,7 @@ import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/mcp/client'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
+import { countUsage } from '@/app/usage'
 
 import { resumableTransport } from './history/continuation'
 import { resolveLanguageModelID } from './model'
@@ -199,6 +200,13 @@ export function createToolLoopTransport({
     }
   }
 
+  /** Whose use each count is. */
+  const used = {
+    provider: providerID,
+    model: effectiveModelID,
+    conversation: diagnosticContext.sessionId ?? null
+  }
+
   const agent = new ToolLoopAgent({
     model,
     instructions,
@@ -228,9 +236,20 @@ export function createToolLoopTransport({
         { provider: providerID, model: effectiveModelID, ...tokenCounts(step.usage) },
         diagnosticContext
       )
+      const { cacheReadTokens, cacheWriteTokens, inputTokens, outputTokens } = tokenCounts(
+        step.usage
+      )
+      countUsage({
+        ...used,
+        input: inputTokens ?? 0,
+        output: outputTokens ?? 0,
+        cacheRead: cacheReadTokens ?? 0,
+        cacheWrite: cacheWriteTokens ?? 0
+      })
     },
     onFinish() {
       preview.clear()
+      countUsage({ ...used, replies: 1 })
       endRun(store, reply.run, lane)
       reply.recording?.end('completed')
     }

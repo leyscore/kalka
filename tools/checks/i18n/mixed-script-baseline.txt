@@ -227,8 +227,11 @@ ja:diagnostics.eventCount
 ja:diagnostics.mcpFailed
 ja:diagnostics.preparationClaudeDesignImport
 ja:diagnostics.preparationDomImport
+ja:diagnostics.usageAPIKey
 ja:diagnostics.usageDescription
 ja:diagnostics.usageHistoryDescription
+ja:diagnostics.usageOff
+ja:diagnostics.usagePaid
 ja:editor.showUI
 ja:files.browserFileAPINotSupported
 ja:files.clipboardImageFetchFailed
@@ -634,8 +637,11 @@ zh-cn:diagnostics.eventCount
 zh-cn:diagnostics.mcpFailed
 zh-cn:diagnostics.preparationClaudeDesignImport
 zh-cn:diagnostics.preparationDomImport
+zh-cn:diagnostics.usageAPIKey
 zh-cn:diagnostics.usageDescription
 zh-cn:diagnostics.usageHistoryDescription
+zh-cn:diagnostics.usageOff
+zh-cn:diagnostics.usagePaid
 zh-cn:files.browserFileAPINotSupported
 zh-cn:files.clipboardImageFetchFailed
 zh-cn:files.clipboardImagesFetchFailed

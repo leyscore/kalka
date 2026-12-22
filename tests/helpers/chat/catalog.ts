@@ -12,7 +12,8 @@ const CATALOG = {
         attachment: true,
         release_date: '2026-01-01',
         modalities: { output: ['text'] },
-        limit: { output: 16384 }
+        limit: { output: 16384 },
+        cost: { input: 2, output: 8, cache_read: 0.5 }
       }
     }
   }

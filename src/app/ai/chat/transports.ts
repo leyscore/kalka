@@ -14,6 +14,7 @@ import { recordChatCompleted, recordChatFailed, recordChatStopped } from '@/app/
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
+import { countUsage } from '@/app/usage'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
@@ -27,14 +28,25 @@ type Transport = ChatTransport<UIMessage>
 type ReportError = (error: unknown) => void
 
 /** A coding agent on this computer, reached over the Agent Client Protocol. */
-export async function createACPTransport(providerID: AIProviderID, onError?: ReportError) {
+export async function createACPTransport(
+  providerID: AIProviderID,
+  onError?: ReportError,
+  conversation: string | null = null
+) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
   const [{ ACPChatTransport }, { homeDir }] = await Promise.all([
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
-  return new ACPChatTransport({ agentDef, cwd: await homeDir(), onError })
+  // The agent picks its own model and does not say which.
+  const used = { provider: providerID, model: agentDef.name, conversation }
+  return new ACPChatTransport({
+    agentDef,
+    cwd: await homeDir(),
+    onError,
+    onUsage: (counts) => countUsage({ ...used, ...counts })
+  })
 }
 
 /** The model Pi runs, and what it signs in with: a saved AI Gateway key, or its CLI's own sign-in. */
@@ -138,7 +150,7 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError)
+      const transport = await createACPTransport(providerID.value, onError, sessionId)
       stopAgent = () => transport.destroy()
       return { transport, agentKind: 'acp' as const }
     }

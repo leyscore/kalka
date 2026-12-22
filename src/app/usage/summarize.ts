@@ -1,57 +1,88 @@
-import type { DiagnosticEvent } from '@/app/diagnostics/types'
+import { groupBy, sumBy } from 'es-toolkit'
 
-export type UsageModelSummary = {
-  provider: string
-  model: string
-  requests: number
+import type { UsageRow } from './ledger'
+
+/** US dollars for a million tokens. */
+export interface ModelPrice {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
 }
 
-export type UsageSummary = {
-  requests: number
-  completedRequests: number
-  failedRequests: number
-  inputTokens: number | null
-  outputTokens: number | null
-  cacheReadTokens: number | null
-  cacheWriteTokens: number | null
-  unavailableCacheTelemetry: number
-  models: UsageModelSummary[]
+export interface UsageTotals {
+  tokens: number
+  /** The part of what was read that came from the provider's cache, 0 to 1; null without any. */
+  cached: number | null
+  replies: number
+  /** In US dollars; null when no price is known. */
+  cost: number | null
 }
 
-function sumAttribute(events: DiagnosticEvent[], name: string): number | null {
-  const values = events
-    .map((event) => event.attributes[name])
-    .filter((value): value is number => typeof value === 'number')
-  return values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0)
+export interface UsageGroup extends UsageTotals {
+  key: string
+  rows: readonly UsageRow[]
+  /** Its part of all the tokens, 0 to 1. */
+  share: number
 }
 
-export function summarizeUsage(events: DiagnosticEvent[]): UsageSummary {
-  const steps = events.filter((event) => event.name === 'model.step.completed')
-  const completedRequests = events.filter((event) => event.name === 'chat.completed').length
-  const failedRequests = events.filter((event) => event.name === 'chat.failed').length
-  const modelCounts = new Map<string, UsageModelSummary>()
+/** The agents that run on this computer work on a subscription; the others on an API key. */
+export function onSubscription({ provider }: Pick<UsageRow, 'provider'>): boolean {
+  return provider.startsWith('acp:') || provider.startsWith('harness:')
+}
 
-  for (const step of steps) {
-    const provider = String(step.attributes.provider ?? 'unknown')
-    const model = String(step.attributes.model ?? 'unknown')
-    const key = `${provider}\u0000${model}`
-    const current = modelCounts.get(key)
-    if (current) current.requests++
-    else modelCounts.set(key, { provider, model, requests: 1 })
-  }
+const tokensOf = ({ input, output }: UsageRow) => input + output
 
+/** What a row cost: as its agent said, or worked out from the model's price. */
+function costOf(row: UsageRow, price: ModelPrice | null): number | null {
+  if (row.cost !== null) return row.cost
+  if (!price || onSubscription(row)) return null
+  const { cacheRead, cacheWrite, input, output } = row
+  const fresh = Math.max(0, input - cacheRead - cacheWrite)
+  const millionths =
+    fresh * price.input +
+    output * price.output +
+    cacheRead * price.cacheRead +
+    cacheWrite * price.cacheWrite
+  return millionths / 1_000_000
+}
+
+export type PriceOf = (row: Pick<UsageRow, 'provider' | 'model'>) => ModelPrice | null
+
+export function totalUsage(rows: readonly UsageRow[], priceOf: PriceOf): UsageTotals {
+  const read = sumBy(rows, ({ input }) => input)
+  const costs = rows.map((row) => costOf(row, priceOf(row))).filter((cost) => cost !== null)
   return {
-    requests: completedRequests + failedRequests,
-    completedRequests,
-    failedRequests,
-    inputTokens: sumAttribute(steps, 'inputTokens'),
-    outputTokens: sumAttribute(steps, 'outputTokens'),
-    cacheReadTokens: sumAttribute(steps, 'cacheReadTokens'),
-    cacheWriteTokens: sumAttribute(steps, 'cacheWriteTokens'),
-    unavailableCacheTelemetry: steps.filter(
-      (event) =>
-        event.attributes.cacheReadTokens === null && event.attributes.cacheWriteTokens === null
-    ).length,
-    models: [...modelCounts.values()].sort((left, right) => right.requests - left.requests)
+    tokens: sumBy(rows, tokensOf),
+    cached: read > 0 ? sumBy(rows, ({ cacheRead }) => cacheRead) / read : null,
+    replies: sumBy(rows, ({ replies }) => replies),
+    cost: costs.length > 0 ? sumBy(costs, (cost) => cost) : null
   }
+}
+
+/** The rows sorted under the keys `keyOf` gives, the largest first; a null key is left out. */
+export function groupUsage(
+  rows: readonly UsageRow[],
+  keyOf: (row: UsageRow) => string | null,
+  priceOf: PriceOf
+): UsageGroup[] {
+  const all = sumBy(rows, tokensOf)
+  const kept = rows.filter((row) => keyOf(row) !== null)
+  return Object.entries(groupBy(kept, (row) => keyOf(row) ?? ''))
+    .map(([key, group]) => {
+      const totals = totalUsage(group, priceOf)
+      return { ...totals, key, rows: group, share: all > 0 ? totals.tokens / all : 0 }
+    })
+    .sort((left, right) => right.tokens - left.tokens)
+}
+
+/** The tokens of each day, days without any included. */
+export function usageByDay(rows: readonly UsageRow[], days: readonly string[]) {
+  return days.map((day) => ({
+    day,
+    tokens: sumBy(
+      rows.filter((row) => row.day === day),
+      tokensOf
+    )
+  }))
 }
