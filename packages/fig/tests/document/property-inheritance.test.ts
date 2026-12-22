@@ -2,57 +2,35 @@ import { expect, test } from 'bun:test'
 
 import { propertyBinding } from '#fig-tests/helpers/component-props'
 import { guid } from '#fig-tests/helpers/guid'
+import { documentOf, idOf, instanceOf, layer } from '#fig-tests/helpers/records'
 import { createDocumentReader } from '#fig/document/read'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+// A variant only says which property of its component set each of its own stands for.
+test('a property of a variant is what its component set says, under the id it has there', () => {
+  const [ofSet, ofVariant] = [guid(10, 3), guid(11, 3)]
+  const star = layer('SYMBOL', { name: 'Star' })
+  const heart = layer('SYMBOL', { name: 'Heart' })
+  const swap = {
+    name: 'Icon',
+    type: 'INSTANCE_SWAP',
+    initialValue: { guidValue: star.record.guid }
+  }
+  const own = { id: ofVariant, parentPropDefId: ofSet }
+  const icon = instanceOf(star, propertyBinding(ofVariant, 'OVERRIDDEN_SYMBOL_ID'))
+  const variant = layer('SYMBOL', { componentPropDefs: [own] }, [icon])
+  const set = { isStateGroup: true, componentPropDefs: [{ id: ofSet, ...swap }] }
+  const placed = instanceOf(variant, {
+    componentPropAssignments: [{ defID: ofVariant, value: { guidValue: heart.record.guid } }]
+  })
+  const page = layer('CANVAS', {}, [placed])
+  const records = documentOf([star, heart, layer('FRAME', set, [variant]), page])
+  const asRead = structuredClone(records)
 
-test('inherits parent definition semantics without replacing local property identity', () => {
-  const changes = [
-    {
-      guid: guid(1),
-      type: 'FRAME',
-      isStateGroup: true,
-      componentPropDefs: [
-        { id: guid(10), name: 'Icon', type: 'INSTANCE_SWAP', initialValue: { guidValue: guid(4) } }
-      ]
-    },
-    {
-      guid: guid(2),
-      type: 'SYMBOL',
-      parentIndex: { guid: guid(1), position: '!' },
-      componentPropDefs: [{ id: guid(11), parentPropDefId: guid(10) }]
-    },
-    {
-      guid: guid(3),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(2), position: '!' },
-      symbolData: { symbolID: guid(4) },
-      ...propertyBinding(guid(11), 'OVERRIDDEN_SYMBOL_ID')
-    },
-    { guid: guid(4), type: 'SYMBOL', name: 'Default' },
-    { guid: guid(5), type: 'SYMBOL', name: 'Replacement' },
-    { guid: guid(6), type: 'CANVAS' },
-    {
-      guid: guid(7),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(6), position: '!' },
-      symbolData: { symbolID: guid(2) },
-      componentPropAssignments: [{ defID: guid(11), value: { guidValue: guid(5) } }]
-    }
-  ] as NodeChange[]
-  const before = structuredClone(changes)
-  const reader = createDocumentReader(changes)
-  const component = reader.readComponent('1:2')
-  expect(component.properties.componentPropDefs).toEqual([
-    {
-      id: guid(11),
-      parentPropDefId: guid(10),
-      name: 'Icon',
-      type: 'INSTANCE_SWAP',
-      initialValue: { guidValue: guid(4) }
-    }
-  ])
-  expect(component.children[0].mainComponentId).toBe('1:4')
-  expect(reader.readPage('1:6').children[0].children[0].mainComponentId).toBe('1:5')
-  expect(changes).toEqual(before)
+  const reader = createDocumentReader(records)
+  const { properties, children } = reader.readComponent(idOf(variant))
+  expect(properties.componentPropDefs).toEqual([{ ...own, ...swap }])
+  expect(children[0].mainComponentId).toBe(idOf(star))
+  const [shown] = reader.readPage(idOf(page)).children
+  expect(shown.children[0].mainComponentId).toBe(idOf(heart))
+  expect(records).toEqual(asRead)
 })
