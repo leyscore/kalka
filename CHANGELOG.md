@@ -4,6 +4,7 @@
 
 ### Added
 
+- Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
 - Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
@@ -53,12 +54,15 @@
 
 ### Fixed
 
+- Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
+- When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
-- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
+- Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.

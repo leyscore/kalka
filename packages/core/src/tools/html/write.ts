@@ -6,6 +6,7 @@ import {
   cssClassKind,
   findCSSClass,
   setCSSClass,
+  WRITTEN_PAGE_CSS,
   writtenMarkup,
   type CSSDeclarations,
   type SceneGraph,
@@ -41,7 +42,6 @@ import {
   asOnePage,
   BARE_BOX_CSS,
   BARE_PAGE_CSS,
-  KEPT_CODE_FONT,
   pageBackground,
   rootRule,
   styleSheets,
@@ -280,8 +280,8 @@ export const writeHTML = defineTool({
       onPage && !placesInstances
         ? await keptCode(graph, written.html, classes.written + classes.edited)
         : null
-    const font = code ? KEPT_CODE_FONT : ''
-    const sheet = `<style>${font}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
+    const pageCSS = code ? WRITTEN_PAGE_CSS : ''
+    const sheet = `<style>${pageCSS}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
     const container = frameContainer(graph, placement)
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {

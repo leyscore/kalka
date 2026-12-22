@@ -1,5 +1,5 @@
 import { PreviewedLayers, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
-import { styleEdits } from '@kalka/scene-graph/css-model'
+import { pageStyleEdits } from '@kalka/scene-graph/css-model'
 
 interface StyledElement {
   element: Element
@@ -39,10 +39,9 @@ export class WrittenGesture {
     if (!element || node.writtenElement === null) return
     const before = { ...node, ...this.layers.before(node.id) }
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
-    const edits = Object.entries(patched(() => styleEdits(before, node, parent)))
-
     const styled = this.styled.get(node.id)
     const written = styled?.element === element ? styled.written : element.getAttribute('style')
+    const edits = Object.entries(patched(() => pageStyleEdits(before, node, parent, written ?? '')))
     if (styled?.element === element) {
       if (written === null) element.removeAttribute('style')
       else element.setAttribute('style', written)
