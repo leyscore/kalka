@@ -3,8 +3,8 @@ import { centered } from '../vocabulary'
 /** The transparent edge keeps the button's size when keyboard focus colours it. */
 const squares = {
   md: 'size-8 text-base leading-none',
-  sm: 'size-7 text-sm leading-none',
-  xs: 'size-6 text-sm leading-none'
+  sm: 'size-7 text-md leading-none',
+  xs: 'size-6 text-md leading-none'
 }
 
 export default {

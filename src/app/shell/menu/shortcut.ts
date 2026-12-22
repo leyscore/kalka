@@ -46,12 +46,9 @@ export function appMenuShortcut(id: string): string | undefined {
   return item && menuItemShortcut(item)
 }
 
+/** The same key as the person reads it, such as ⇧⌘S on a Mac. */
 export function appMenuShortcutLabel(id: string): string | undefined {
   return formatShortcut(appMenuShortcut(id))
-}
-
-export function appMenuTinykeysShortcut(id: string): string | undefined {
-  return shortcutTokenToTinykeys(appMenuShortcut(id))
 }
 
 export function appMenuAccelerator(id: string): string | undefined {

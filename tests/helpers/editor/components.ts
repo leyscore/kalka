@@ -2,7 +2,7 @@ import { expect, type Locator } from '@playwright/test'
 
 import type { ComponentPropertyDefinition } from '@kalka/scene-graph'
 
-import { propertySection } from '#tests/helpers/properties'
+import { openLayerSection, propertySection } from '#tests/helpers/properties'
 
 import type { EditorSession, LayerPlan, Point } from './session'
 
@@ -71,6 +71,7 @@ export class PreviewDesk {
 
   /** Gives the selected component a behaviour, and returns the panel section that sets it up. */
   async addBehaviour(name: RegExp): Promise<Locator> {
+    await openLayerSection(this.editor.page, 'behaviour')
     const section = propertySection(this.editor.page, 'Behaviour')
     await section.getByRole('button', { name: 'Add behaviour' }).click()
     await this.editor.page.getByRole('option', { name }).click()

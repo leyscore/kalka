@@ -32,13 +32,16 @@ export async function settleReply(
   agent: { name?: string; lane?: string }
 ): Promise<void> {
   const failed = endedUnfinished(end)
-  const { message, isAbort: stopped } = end
+  const { message } = end
   const answered = settleAgentComments(store.graph, { failed, message, agentName: agent.name })
   if (answered.length > 0) store.requestRender()
   if (!failed) return
   const run = currentRun(store, agent.lane)
   await run.settled()
   updateMessage(chat, message.id, (reply) =>
-    settleMessage(reply, { stopped, changed: (toolCallId) => run.changedCalls.has(toolCallId) })
+    settleMessage(reply, {
+      end: end.isAbort ? 'stopped' : 'cut-off',
+      changed: (toolCallId) => run.changedCalls.has(toolCallId)
+    })
   )
 }

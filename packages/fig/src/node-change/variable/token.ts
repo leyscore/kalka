@@ -1,4 +1,3 @@
-import { mapKeys } from 'es-toolkit/object'
 import { isEmptyObject } from 'es-toolkit/predicate'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
@@ -14,76 +13,69 @@ import {
 
 import { readNodeChangePluginData } from '../plugin-data'
 
+/**
+ * What Figma has no fields for, kept as plugin data: a number's unit and the CSS expressions it
+ * was written as, and what in a page's CSS turns a collection's modes on.
+ */
 const { token, modeConditions, modeAttribute } = KALKA_PLUGIN_DATA
 
-type TokenFields = Pick<Variable, 'unit' | 'expressions'>
+/** The ID a file gives a mode of the document. */
+type ModeKey = (modeId: string) => string
 
-/** Plugin data other than the token entries, which are rebuilt on every save. */
-export function withoutTokenPluginData(pluginData: PluginDataEntry[]): PluginDataEntry[] {
-  return withoutPluginData(pluginData, [token, modeConditions, modeAttribute])
-}
-
-function nonEmpty<T extends object>(record: T): T | undefined {
-  return isEmptyObject(record) ? undefined : record
-}
-
-/** `.fig` stores numbers as float32, so compare at that precision, not the plugin data's double. */
-function sameNumber(a: VariableValue | undefined, b: number): boolean {
-  return typeof a === 'number' && Math.fround(a) === Math.fround(b)
+/** The plugin data a variable or a collection has besides these, which every save writes anew. */
+export function withoutTokenPluginData(entries: PluginDataEntry[]): PluginDataEntry[] {
+  return withoutPluginData(entries, [token, modeConditions, modeAttribute])
 }
 
 /**
- * The stored number stays authoritative: an expression whose mode value was edited elsewhere,
- * Figma included, no longer describes that value and is dropped rather than overriding it.
+ * A variable's unit and expressions. An expression is dropped once its mode holds another number
+ * than the one it stood for, as when the value was changed in Figma. Files hold numbers with
+ * half the digits, so both are compared at that precision.
  */
 export function readVariableToken(
   nc: NodeChange,
   valuesByMode: Record<string, VariableValue>
-): TokenFields {
-  const stored = readNodeChangePluginData(nc, token) ?? {}
-  const expressions = Object.entries(stored.expressions ?? {}).filter(([mode, expression]) =>
-    sameNumber(valuesByMode[mode], expression.resolved)
-  )
-  return { unit: stored.unit, expressions: nonEmpty(Object.fromEntries(expressions)) }
+): Pick<Variable, 'unit' | 'expressions'> {
+  const { unit, expressions = {} } = readNodeChangePluginData(nc, token) ?? {}
+  const current = Object.entries(expressions).filter(([mode, { resolved }]) => {
+    const value = valuesByMode[mode] as VariableValue | undefined
+    return typeof value === 'number' && Math.fround(value) === Math.fround(resolved)
+  })
+  return { unit, expressions: current.length > 0 ? Object.fromEntries(current) : undefined }
+}
+
+export function tokenPluginData(
+  { unit, expressions = {} }: Variable,
+  modeKey: ModeKey
+): PluginDataEntry | undefined {
+  if (!unit && isEmptyObject(expressions)) return undefined
+  const byMode = Object.entries(expressions).map(([mode, saved]) => [modeKey(mode), saved] as const)
+  return pluginDataEntry(token, {
+    unit,
+    expressions: byMode.length > 0 ? Object.fromEntries(byMode) : undefined
+  })
 }
 
 export function readModeConditions(nc: NodeChange): Record<string, string> {
   return readNodeChangePluginData(nc, modeConditions) ?? {}
 }
 
+export function modeConditionsPluginData(
+  { modes }: VariableCollection,
+  modeKey: ModeKey
+): PluginDataEntry | undefined {
+  const conditions = Object.fromEntries(
+    modes.flatMap(({ modeId, condition }) => (condition ? [[modeKey(modeId), condition]] : []))
+  )
+  return isEmptyObject(conditions) ? undefined : pluginDataEntry(modeConditions, conditions)
+}
+
 export function readModeAttribute(nc: NodeChange): string | undefined {
   return readNodeChangePluginData(nc, modeAttribute)
 }
 
-export function modeAttributePluginData(
-  collection: VariableCollection
-): PluginDataEntry | undefined {
-  return collection.modeAttribute
-    ? pluginDataEntry(modeAttribute, collection.modeAttribute)
-    : undefined
-}
-
-/** Mode ids in the file differ from the model's, so callers map them. */
-export function tokenPluginData(
-  variable: Variable,
-  modeKey: (modeId: string) => string
-): PluginDataEntry | undefined {
-  const stored = {
-    unit: variable.unit,
-    expressions: nonEmpty(mapKeys(variable.expressions ?? {}, (_, mode) => modeKey(mode)))
-  }
-  if (!stored.unit && !stored.expressions) return undefined
-  return pluginDataEntry(token, stored)
-}
-
-export function modeConditionsPluginData(
-  collection: VariableCollection,
-  modeKey: (modeId: string) => string
-): PluginDataEntry | undefined {
-  const conditions = collection.modes.flatMap((mode) =>
-    mode.condition ? [[modeKey(mode.modeId), mode.condition] as const] : []
-  )
-  return conditions.length > 0
-    ? pluginDataEntry(modeConditions, Object.fromEntries(conditions))
-    : undefined
+export function modeAttributePluginData({
+  modeAttribute: attribute
+}: VariableCollection): PluginDataEntry | undefined {
+  return attribute ? pluginDataEntry(modeAttribute, attribute) : undefined
 }

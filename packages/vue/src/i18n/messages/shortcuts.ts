@@ -1,10 +1,22 @@
+import { count } from '@nanostores/i18n'
+
 export const shortcuts = {
   title: 'Keyboard shortcuts',
-  description: 'Shortcuts you have already used are highlighted.',
+  description: 'Shortcuts you have already used have a check mark.',
   filter: 'Filter shortcuts',
   noMatches: 'No shortcut matches this search.',
   used: 'Already used',
   help: 'Help',
+  keyboard: 'Keyboard',
+  space: 'Space',
+  pressKey: 'Press a key or click one to see what it does.',
+  showing: count({ one: '{count} shortcut', many: '{count} shortcuts' }),
+  clearKeys: 'Show everything',
+  or: 'or',
+  families: 'Families of shortcuts',
+  tabAll: 'All',
+  tabTextShapes: 'Text and shapes',
+  tabFileAI: 'File and AI',
   categoryTools: 'Tools',
   categoryView: 'View',
   categoryZoom: 'Zoom',

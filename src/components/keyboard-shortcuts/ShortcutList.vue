@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { MenuEntry } from '@kalka/vue'
 import { shortcutPlatform, useShortcutsMessages } from '@kalka/vue'
@@ -11,16 +11,30 @@ import {
   type ShortcutEntry
 } from '@/app/shell/keyboard/catalog'
 import { usedShortcuts } from '@/app/shell/keyboard/help'
+import { readKeyLabels, shortcutKeys, type KeyLabels } from '@/app/shell/keyboard/keymap'
 import { editorShortcutDefinitions } from '@/app/shell/keyboard/registry'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
 import { useToolNames } from '@/components/Toolbar/tools'
 import AppInput from '@/components/ui/input/AppInput.vue'
+import Tip from '@/components/ui/overlay/Tip.vue'
+import AppTabsList from '@/components/ui/tabs/AppTabsList.vue'
+import AppTabsRoot from '@/components/ui/tabs/AppTabsRoot.vue'
+import AppTabsTrigger from '@/components/ui/tabs/AppTabsTrigger.vue'
+import { keycap, shortcutList } from '@/theme/keyboard-shortcuts'
 
-/** What the editor really binds, by family, with a filter: in its dialog and in Settings. */
+import DrawnKeyboard from './DrawnKeyboard.vue'
+import { useKeyPicking } from './useKeyPicking'
+
+/**
+ * What the editor really binds, by family: in its dialog and in Settings. A keyboard over the
+ * list narrows it to the shortcuts that take the keys pressed or clicked.
+ */
 const messages = useShortcutsMessages()
 const toolNames = useToolNames()
 const { topMenus } = useAppMenu()
 const query = ref('')
+const { picked, toggle, clear } = useKeyPicking()
+const ui = shortcutList()
 
 const { entries } = buildShortcutCatalog(editorShortcutDefinitions(), shortcutPlatform())
 
@@ -38,6 +52,25 @@ const CATEGORY_LABELS = {
   file: 'categoryFile',
   ai: 'categoryAI'
 } as const satisfies Record<ShortcutCategory, keyof typeof messages.value>
+
+/** The tabs, each with the families it holds. */
+const TABS = [
+  { id: 'all', label: 'tabAll', categories: SHORTCUT_CATEGORIES },
+  { id: 'tools', label: 'categoryTools', categories: ['tools'] },
+  { id: 'view', label: 'categoryView', categories: ['view', 'zoom'] },
+  { id: 'edit', label: 'categoryEdit', categories: ['selection', 'edit', 'transform'] },
+  { id: 'arrange', label: 'categoryArrange', categories: ['arrange', 'components'] },
+  { id: 'draw', label: 'tabTextShapes', categories: ['text', 'shape'] },
+  { id: 'file', label: 'tabFileAI', categories: ['file', 'ai'] }
+] as const satisfies readonly {
+  id: string
+  label: keyof typeof messages.value
+  categories: readonly ShortcutCategory[]
+}[]
+const tab = ref<string>('all')
+const shownCategories = computed<ReadonlySet<ShortcutCategory>>(
+  () => new Set((TABS.find(({ id }) => id === tab.value) ?? TABS[0]).categories)
+)
 
 /** The menus' own labels, translated, by item id. */
 const menuLabels = computed(() => {
@@ -63,22 +96,50 @@ function label(entry: ShortcutEntry): string {
 const used = computed(() => new Set(usedShortcuts.value))
 const isUsed = (entry: ShortcutEntry) => entry.ids.some((id) => used.value.has(id))
 
-const sections = computed(() => {
-  const search = query.value.trim().toLocaleLowerCase()
-  return SHORTCUT_CATEGORIES.flatMap((category) => {
-    const categoryLabel = messages.value[CATEGORY_LABELS[category]]
-    const rows = entries
-      .filter((entry) => entry.category === category)
-      .map((entry) => ({ entry, label: label(entry), used: isUsed(entry) }))
-      .filter(
-        (row) =>
-          !search ||
-          row.label.toLocaleLowerCase().includes(search) ||
-          categoryLabel.toLocaleLowerCase().includes(search)
-      )
-    return rows.length > 0 ? [{ category, label: categoryLabel, rows }] : []
-  })
+const typed = shallowRef<KeyLabels>(new Map())
+onMounted(async () => {
+  typed.value = await readKeyLabels()
 })
+
+/** The rows the tab and the words typed leave, before the keyboard narrows them. */
+const listed = computed(() => {
+  const search = query.value.trim().toLocaleLowerCase()
+  return entries
+    .filter(({ category }) => shownCategories.value.has(category))
+    .map((entry) => ({
+      entry,
+      label: label(entry),
+      family: messages.value[CATEGORY_LABELS[entry.category]],
+      used: isUsed(entry),
+      ways: shortcutKeys(entry, typed.value)
+    }))
+    .filter(
+      (row) =>
+        !search ||
+        row.label.toLocaleLowerCase().includes(search) ||
+        row.family.toLocaleLowerCase().includes(search)
+    )
+})
+type Row = (typeof listed.value)[number]
+
+/** The ways to press a row's shortcut that take every picked key. */
+function matchingWays(row: Row): Set<string>[] {
+  return row.ways.filter((way) => [...picked.value].every((key) => way.has(key)))
+}
+const keysOf = (ways: Set<string>[]) => new Set(ways.flatMap((way) => [...way]))
+
+const shown = computed(() =>
+  picked.value.size ? listed.value.filter((row) => matchingWays(row).length) : listed.value
+)
+const bound = computed(() => keysOf(listed.value.flatMap((row) => row.ways)))
+const near = computed(() => keysOf(picked.value.size ? shown.value.flatMap(matchingWays) : []))
+
+const sections = computed(() =>
+  SHORTCUT_CATEGORIES.flatMap((category) => {
+    const rows = shown.value.filter(({ entry }) => entry.category === category)
+    return rows.length ? [{ category, label: rows[0].family, rows }] : []
+  })
+)
 
 const filter = useTemplateRef<{ focus: () => void }>('filter')
 
@@ -86,54 +147,74 @@ defineExpose({ focusFilter: () => filter.value?.focus() })
 </script>
 
 <template>
-  <div class="@container/shortcuts flex min-h-0 flex-col gap-3">
-    <AppInput
-      ref="filter"
-      v-model="query"
-      type="search"
-      :placeholder="messages.filter"
-      :aria-label="messages.filter"
+  <div :class="ui.root()">
+    <DrawnKeyboard
+      :picked="picked"
+      :bound="bound"
+      :near="near"
+      :typed="typed"
+      :count="shown.length"
+      @toggle="toggle"
+      @clear="clear"
     />
-    <p v-if="sections.length === 0" class="py-6 text-center text-xs text-muted">
-      {{ messages.noMatches }}
-    </p>
-    <div class="columns-1 gap-6 @2xl/shortcuts:columns-2 @4xl/shortcuts:columns-3">
-      <section
-        v-for="section in sections"
-        :key="section.category"
-        :aria-label="section.label"
-        class="mb-4 break-inside-avoid"
-      >
-        <h3 class="mb-1 px-1.5 text-[11px] font-medium text-muted">{{ section.label }}</h3>
-        <ul>
-          <li
-            v-for="row in section.rows"
-            :key="row.entry.ids[0]"
-            :data-used="row.used ? '' : undefined"
-            class="flex min-h-7 items-center justify-between gap-3 rounded-md px-1.5 text-xs text-muted data-[used]:bg-accent/10 data-[used]:text-surface"
+    <div :class="ui.bar()">
+      <AppTabsRoot v-model="tab" :class="ui.tabs()">
+        <AppTabsList :label="messages.families" :class="ui.tabList()">
+          <AppTabsTrigger
+            v-for="{ id, label: name } in TABS"
+            :key="id"
+            :value="id"
+            :class="ui.tab()"
           >
-            <span class="min-w-0 truncate">
-              {{ row.label }}
-              <span v-if="row.used" class="sr-only">, {{ messages.used }}</span>
-            </span>
-            <span class="flex shrink-0 flex-wrap justify-end gap-x-3 gap-y-1">
-              <kbd
-                v-for="caps in row.entry.keys"
-                :key="caps.join(' ')"
-                class="flex gap-0.5 font-sans"
-              >
-                <kbd
-                  v-for="(cap, index) in caps"
-                  :key="index"
-                  class="min-w-5 rounded border border-hairline bg-panel-field px-1 text-center text-[11px] leading-[18px] text-surface"
-                >
-                  {{ cap }}
-                </kbd>
-              </kbd>
-            </span>
-          </li>
-        </ul>
-      </section>
+            {{ messages[name] }}
+          </AppTabsTrigger>
+        </AppTabsList>
+      </AppTabsRoot>
+      <div :class="ui.filter()">
+        <AppInput
+          ref="filter"
+          v-model="query"
+          type="search"
+          size="md"
+          :class="ui.field()"
+          :placeholder="messages.filter"
+          :aria-label="messages.filter"
+        />
+      </div>
     </div>
+    <p v-if="sections.length === 0" :class="ui.empty()">{{ messages.noMatches }}</p>
+    <section
+      v-for="section in sections"
+      :key="section.category"
+      :aria-label="section.label"
+      :class="ui.section()"
+    >
+      <h3 :class="ui.title()">
+        {{ section.label }}<span :class="ui.count()">{{ section.rows.length }}</span>
+      </h3>
+      <ul :class="ui.rows()">
+        <li
+          v-for="row in section.rows"
+          :key="row.entry.ids[0]"
+          :data-used="row.used ? '' : undefined"
+          :class="ui.row()"
+        >
+          <span :class="ui.name()">
+            {{ row.label }}
+            <Tip v-if="row.used" :label="messages.used">
+              <icon-hugeicons-tick-02 role="img" :aria-label="messages.used" :class="ui.used()" />
+            </Tip>
+          </span>
+          <span :class="ui.ways()">
+            <template v-for="(caps, way) in row.entry.keys" :key="way">
+              <span v-if="way > 0">{{ messages.or }}</span>
+              <kbd :class="ui.way()">
+                <kbd v-for="(cap, index) in caps" :key="index" :class="keycap">{{ cap }}</kbd>
+              </kbd>
+            </template>
+          </span>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

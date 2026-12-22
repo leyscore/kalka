@@ -18,8 +18,8 @@ export const presenceList = tv({
     // A callsign keeps its width; what the agent does beside it is cut short first.
     agentName: NAME,
     agentNameInput:
-      'h-6 min-w-0 flex-1 rounded border border-accent bg-input px-1.5 text-[11px] text-surface outline-none',
-    activity: 'min-w-0 flex-1 truncate text-right text-[10px] text-muted'
+      'h-6 min-w-0 flex-1 rounded border border-accent bg-input px-1.5 text-2xs text-surface outline-none',
+    activity: 'min-w-0 flex-1 truncate text-right text-3xs text-muted'
   }
 })
 
@@ -38,7 +38,7 @@ export const presenceMarkers = tv({
     root: 'flex shrink-0 items-center gap-1',
     person: 'size-2 rounded-full',
     agent: 'size-3',
-    rest: 'text-[10px] leading-none text-muted'
+    rest: 'text-3xs leading-none text-muted'
   }
 })
 

@@ -8,7 +8,7 @@ export const settingsColumn = 'mx-auto w-full max-w-[820px] @container/settings'
 /** What Settings adds to the app's shell: the path in the bar, and a phone's title and Close. */
 export const settingsShell = tv({
   slots: {
-    path: 'flex min-w-0 items-center gap-2 text-[13px] text-muted',
+    path: 'flex min-w-0 items-center gap-2 text-sm text-muted',
     pathIcon: 'size-4 shrink-0 text-surface',
     pathLink:
       'cursor-pointer rounded-sm border-0 bg-transparent p-0 text-muted outline-none hover:text-surface focus-visible:ring-2 focus-visible:ring-accent',

@@ -19,7 +19,7 @@ export const chatSkyTheme = tv({
     tile: 'grid size-[42px] shrink-0 place-items-center rounded-xl border border-(--chat-tile-edge) glass shadow-(--chat-tile-shadow)',
     creature: 'size-[26px] motion-safe:data-[state=working]:animate-creature-bob',
     others:
-      'ml-auto flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-full border border-(--chat-tile-edge) glass py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-surface tabular-nums hover:bg-surface/10 focus-visible:outline-2 focus-visible:outline-accent',
+      'ml-auto flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-full border border-(--chat-tile-edge) glass py-0.5 pr-2 pl-1.5 text-2xs font-medium text-surface tabular-nums hover:bg-surface/10 focus-visible:outline-2 focus-visible:outline-accent',
     othersDots: 'flex items-center gap-0.5',
     othersDot: 'size-1.5 rounded-full',
     otherRow:
@@ -31,7 +31,7 @@ export const chatSkyTheme = tv({
     otherShow: 'size-3.5 shrink-0 text-muted',
     text: 'flex min-w-0 flex-col gap-px',
     name: 'truncate font-display text-[17px] leading-[1.15] font-semibold tracking-[-0.01em] text-surface',
-    status: 'flex min-w-0 items-center gap-1.5 text-[11px] text-label',
+    status: 'flex min-w-0 items-center gap-1.5 text-2xs text-label',
     dot: 'size-1.5 shrink-0 rounded-full bg-success data-[state=offline]:bg-muted data-[state=waiting]:bg-warning-action data-[state=working]:bg-link',
     statusText: 'truncate',
     progress: 'absolute inset-x-3.5 bottom-2 h-[3px] overflow-hidden rounded-full bg-surface/10',

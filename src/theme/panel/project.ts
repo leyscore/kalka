@@ -21,11 +21,11 @@ export const projectPanel = tv({
     note: 'text-xs leading-relaxed text-muted',
     /** A brief field: its label above a borderless text area that grows with what is written. */
     field: 'flex flex-col gap-0.5 px-3 py-2 hover:bg-hover focus-within:bg-hover',
-    label: 'text-[11px] font-medium text-muted',
+    label: 'text-2xs font-medium text-muted',
     textarea:
       'w-full resize-none bg-transparent text-xs leading-relaxed text-surface outline-none placeholder:text-faint',
     /** A small action that reads as a button: a grey pill with an icon and a verb. */
-    pill: 'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-group px-2.5 text-[11px] font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
+    pill: 'flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-group px-2.5 text-2xs font-medium text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus',
     agent: 'mt-2 self-start',
     row: 'group/row flex min-h-7 items-start gap-1 px-3 py-2 text-xs text-surface hover:bg-hover',
     rowText: 'min-w-0 flex-1 cursor-text leading-relaxed break-words',
@@ -40,8 +40,8 @@ export const projectPanel = tv({
     undoText: 'min-w-0 flex-1 truncate',
     /** A decision of the journal. */
     entry: 'group/row relative flex flex-col gap-1 px-3 py-2 text-xs hover:bg-hover',
-    entryHead: 'flex items-center gap-1.5 text-[11px] text-muted',
-    entrySource: 'rounded bg-group px-1.5 py-px text-[10px]',
+    entryHead: 'flex items-center gap-1.5 text-2xs text-muted',
+    entrySource: 'rounded bg-group px-1.5 py-px text-3xs',
     entryTitle: 'min-w-0 truncate font-medium text-surface',
     entryLine: 'flex gap-1.5 leading-relaxed text-surface',
     entryKey: 'w-14 shrink-0 text-muted',
@@ -54,11 +54,11 @@ export const projectPanel = tv({
     tile: 'group/row relative flex aspect-[4/3] cursor-pointer flex-col overflow-hidden rounded-lg bg-group text-left outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
     tileImage: 'min-h-0 w-full flex-1 object-cover',
     tileSite: 'flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-2 text-muted',
-    tileCaption: 'shrink-0 truncate px-2 py-1 text-[11px] text-surface',
+    tileCaption: 'shrink-0 truncate px-2 py-1 text-2xs text-surface',
     tileRemove:
       'absolute top-1 right-1 size-6 rounded-md bg-panel/80 opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100',
     drop: 'data-dragging:rounded-lg data-dragging:bg-hover data-dragging:ring-1 data-dragging:ring-panel-focus',
-    error: 'pt-1 text-[11px] text-error'
+    error: 'pt-1 text-2xs text-error'
   }
 })
 
@@ -67,7 +67,7 @@ export const projectKnowledgeLine = tv({
   slots: {
     // The line's width is the chat's, so a narrow chat keeps the counts and drops “Kalka knows:”.
     frame: '@container/knowledge mx-3 mt-2 flex min-w-0 shrink-0',
-    root: 'flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full bg-group px-2.5 text-[11px] text-muted outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
+    root: 'flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full bg-group px-2.5 text-2xs text-muted outline-none hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus',
     icon: 'size-3 shrink-0',
     text: 'min-w-0 truncate',
     prefix: 'hidden @[18rem]/knowledge:inline',
@@ -78,11 +78,11 @@ export const projectKnowledgeLine = tv({
 /** How a component is used, in its Design tab: three fields that look like the panel's own. */
 export const componentUsageSection = tv({
   slots: {
-    hint: 'text-[11px] leading-relaxed text-muted',
+    hint: 'text-2xs leading-relaxed text-muted',
     field:
-      'flex flex-col gap-0.5 rounded-md bg-panel-field px-2 py-1.5 hover:bg-panel-field-hover focus-within:ring-1 focus-within:ring-panel-focus',
-    label: 'text-[11px] text-muted',
+      'flex flex-col gap-0.5 rounded-md bg-panel-field px-2 py-1.5 hover:bg-panel-field-hover tab-within:ring-1 tab-within:ring-panel-focus',
+    label: 'text-2xs text-muted',
     textarea:
-      'w-full resize-none bg-transparent text-[11px] leading-relaxed text-surface outline-none placeholder:text-faint'
+      'w-full resize-none bg-transparent text-2xs leading-relaxed text-surface outline-none placeholder:text-faint'
   }
 })

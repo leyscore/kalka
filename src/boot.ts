@@ -9,6 +9,7 @@ import { recordRuntimeError } from '@/app/diagnostics'
 import { preloadFonts } from '@/app/editor/fonts'
 import { installOffscreenLayout } from '@/app/editor/layout/offscreen'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { followTabFocus } from '@/app/shell/keyboard/tab-focus'
 import { observeBootErrors } from '@/app/shell/support/boot'
 import { reportBootFailure } from '@/app/shell/support/gate'
 import { releaseBootSplash } from '@/app/shell/support/splash'
@@ -39,6 +40,7 @@ export async function boot(): Promise<void> {
   preloadFonts()
   installOffscreenLayout()
   installDesignJSXSandbox()
+  followTabFocus()
 
   const app = createApp(App)
   const firstRender = observeBootErrors(app)

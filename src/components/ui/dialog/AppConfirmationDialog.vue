@@ -39,7 +39,7 @@ const open = defineModel<boolean>('open', { default: false })
 <template>
   <AppAlertDialogRoot v-model:open="open">
     <div class="border-b border-border px-4 py-3">
-      <AlertDialogTitle class="text-sm font-semibold text-surface">
+      <AlertDialogTitle class="text-md font-semibold text-surface">
         {{ heading }}
       </AlertDialogTitle>
     </div>

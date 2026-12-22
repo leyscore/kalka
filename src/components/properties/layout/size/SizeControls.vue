@@ -17,7 +17,7 @@ const limits = computed(() => SIZE_LIMITS.filter(({ prop }) => ctx.node[prop] !=
 </script>
 
 <template>
-  <PanelGrid>
+  <PanelGrid :columns="2">
     <SizeAxisField axis="width" icon="W" :label="panels.width" />
     <SizeAxisField axis="height" icon="H" :label="panels.height" />
   </PanelGrid>

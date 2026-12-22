@@ -14,7 +14,7 @@ import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 import { inStackOrder, recordWrap, spotOfTopmost, wrapNodes } from './container-wrap'
-import { replaceableSiblings } from './selection'
+import { editLayersIn, replaceableSiblings } from './selection'
 
 /** The operations, with the name Figma gives a layer made with each. */
 const OPERATION_NAMES = {
@@ -58,26 +58,28 @@ export function booleanOperationSelected(
   const { parent, siblings } = found
   if (!siblings.every((layer) => canMakeBooleanSourceNode(layer, ctx.graph))) return null
 
-  const operands = inStackOrder(ctx.graph, siblings, parent.id)
-  const spot = spotOfTopmost(parent, operands)
-  // Figma fills the result like the topmost layer, or like the base when it subtracts from it.
-  const painted = operation === 'SUBTRACT' ? operands[0] : operands[operands.length - 1]
-  const look = { fills: copyFills(painted.fills), strokes: [] }
-  const copies = snapshotSubtree(ctx.graph, ...operands.map(({ id }) => id))
-  let fit: GroupFit | null = null
+  return editLayersIn(ctx, parent.id, OPERATION_NAMES[operation], () => {
+    const operands = inStackOrder(ctx.graph, siblings, parent.id)
+    const spot = spotOfTopmost(parent, operands)
+    // Figma fills the result like the topmost layer, or like the base when it subtracts from it.
+    const painted = operation === 'SUBTRACT' ? operands[0] : operands[operands.length - 1]
+    const look = { fills: copyFills(painted.fills), strokes: [] }
+    const copies = snapshotSubtree(ctx.graph, ...operands.map(({ id }) => id))
+    let fit: GroupFit | null = null
 
-  const combine = (removed?: Partial<SceneNode>) => {
-    const present = operands.flatMap(({ id }) => ctx.graph.getNode(id) ?? [])
-    const options = groupFitOptions(ctx.getRenderer(), ctx.graph)
-    const made = combineLayers(ctx.graph, operation, present, spot, removed ?? look, options)
-    fit = made.fit
-    return made.node
-  }
-  return recordWrap(ctx, OPERATION_NAMES[operation], operands, combine, () => {
-    // The groups around the boolean go back first, so the operands' places mean what they did.
-    if (fit) undoGroupFit(ctx.graph, fit)
-    // An operand deleted since then, such as by someone else in the file, comes back too.
-    for (const { id } of operands)
-      if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, copies, id, parent.id)
+    const combine = (removed?: Partial<SceneNode>) => {
+      const present = operands.flatMap(({ id }) => ctx.graph.getNode(id) ?? [])
+      const options = groupFitOptions(ctx.getRenderer(), ctx.graph)
+      const made = combineLayers(ctx.graph, operation, present, spot, removed ?? look, options)
+      fit = made.fit
+      return made.node
+    }
+    return recordWrap(ctx, OPERATION_NAMES[operation], operands, combine, () => {
+      // The groups around the boolean go back first, so the operands' places mean what they did.
+      if (fit) undoGroupFit(ctx.graph, fit)
+      // An operand deleted since then, such as by someone else in the file, comes back too.
+      for (const { id } of operands)
+        if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, copies, id, parent.id)
+    })
   })
 }

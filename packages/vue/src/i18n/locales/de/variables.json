@@ -2,6 +2,7 @@
   "createCollection": "Sammlung erstellen",
   "theme": "Theme",
   "themeAuto": "Auto",
+  "themeLikePage": "wie die Seite",
   "themeOf": "Theme {collection}",
   "createTheme": "Theme erstellen",
   "createThemeDescription": "Wählen Sie für jeden Namen eine Farbe. Das Theme wird der Datei hinzugefügt und sofort angezeigt.",

@@ -38,7 +38,7 @@ function environmentDetails(env: SupportEnvironment): string[] {
   return facts.flatMap(([name, value]) => (value ? [`${name}: ${value}`] : []))
 }
 
-/** Option labels of the bug report form's Platform dropdown. */
+/** How the bug report form names each system the desktop app runs on, in its Platform list. */
 const DESKTOP_PLATFORMS: Partial<Record<OperatingSystem, string>> = {
   macos: 'macOS (Tauri)',
   windows: 'Windows (Tauri)',
@@ -92,12 +92,12 @@ function disabledFeatureAdvice(env: SupportEnvironment, missing: string): Advice
   }
 }
 
-/** Notice for an engine that fails the support sentinels before boot. */
+/** What an engine too old for Kalka is told; `lacks` names the capabilities it was found without. */
 export function unsupportedNotice(
   env: SupportEnvironment,
-  sentinels: readonly string[]
+  lacks: readonly string[]
 ): SupportNotice {
-  const missing = sentinels.join(', ')
+  const missing = lacks.join(', ')
   return compose(env, disabledFeatureAdvice(env, missing) ?? updateAdvice(env), {
     issue: 'bug: unsupported browser notice shown',
     facts: [`Missing: ${missing}`]

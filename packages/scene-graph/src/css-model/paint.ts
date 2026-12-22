@@ -1,10 +1,10 @@
 import { BLACK } from '../constants'
 import { parseCSSNumber } from '../css'
-import { drawsImage } from '../types'
+import { drawsImage, type Fill } from '../types'
 import { clipsBackgroundToText, colorToFillFromCSS, pickStyle } from './from-css'
 import { linearGradientFill } from './gradient'
 import { cssColor, fillToCSS, fillsToBackground } from './to-css'
-import type { PropertyFamily } from './types'
+import { declare, type PropertyFamily } from './types'
 
 const BACKGROUND = ['background-color', 'background-image', 'background-blend-mode']
 
@@ -37,6 +37,11 @@ export const fills: PropertyFamily = {
   }
 }
 
+const OBJECT_FIT: Partial<Record<NonNullable<Fill['imageScaleMode']>, string>> = {
+  FILL: 'cover',
+  FIT: 'contain'
+}
+
 /**
  * An image fill is an `<img>`: its scale mode as `object-fit`. Its source is the element's, which
  * DOM/CSS reads (`packages/dom-css/src/import/image.ts`).
@@ -47,10 +52,12 @@ export const image: PropertyFamily = {
   properties: ['aspect-ratio', 'object-fit'],
   write(style, node) {
     const fill = node.fills.at(0)
-    if (!fill || !drawsImage(fill) || !fill.visible) return
-    if (node.width > 0 && node.height > 0) style['aspect-ratio'] = `${node.width} / ${node.height}`
-    if (fill.imageScaleMode === 'FIT') style['object-fit'] = 'contain'
-    if (fill.imageScaleMode === 'FILL') style['object-fit'] = 'cover'
+    if (!fill?.visible || !drawsImage(fill)) return
+    declare(style, {
+      'aspect-ratio':
+        node.width > 0 && node.height > 0 ? `${node.width} / ${node.height}` : undefined,
+      'object-fit': fill.imageScaleMode && OBJECT_FIT[fill.imageScaleMode]
+    })
   }
 }
 

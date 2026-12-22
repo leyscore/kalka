@@ -10,9 +10,9 @@ export const assetTile = tv({
     title: 'flex min-w-0 items-center',
     name: 'max-w-full truncate',
     badge:
-      'shrink-0 rounded bg-component/15 px-1 py-px text-[10px] font-medium text-component uppercase',
-    note: 'mt-0.5 block truncate text-[10px] text-muted',
-    warning: 'mt-0.5 block truncate text-[10px] text-[var(--color-warning-text)]',
+      'shrink-0 rounded bg-component/15 px-1 py-px text-3xs font-medium text-component uppercase',
+    note: 'mt-0.5 block truncate text-3xs text-muted',
+    warning: 'mt-0.5 block truncate text-3xs text-[var(--color-warning-text)]',
     actions: 'flex shrink-0 items-center'
   },
   variants: {

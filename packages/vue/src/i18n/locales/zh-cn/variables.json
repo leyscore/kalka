@@ -2,6 +2,7 @@
   "createCollection": "创建集合",
   "theme": "主题",
   "themeAuto": "自动",
+  "themeLikePage": "与页面相同",
   "themeOf": "{collection} 主题",
   "createTheme": "创建主题",
   "createThemeDescription": "为每个名称选择一种颜色。主题会添加到文件中并立即显示。",
