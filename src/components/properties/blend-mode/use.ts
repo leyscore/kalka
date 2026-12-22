@@ -3,37 +3,32 @@ import { computed } from 'vue'
 import type { BlendMode } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
-export function commitDiscretePropertyListChange(flush: () => void, update: () => void): void {
-  update()
-  flush()
-}
+/** The blend modes in the order menus list them, with the text that names each. */
+const NAMES = {
+  PASS_THROUGH: 'blendModePassThrough',
+  NORMAL: 'blendModeNormal',
+  DARKEN: 'blendModeDarken',
+  MULTIPLY: 'blendModeMultiply',
+  COLOR_BURN: 'blendModeColorBurn',
+  LIGHTEN: 'blendModeLighten',
+  SCREEN: 'blendModeScreen',
+  COLOR_DODGE: 'blendModeColorDodge',
+  OVERLAY: 'blendModeOverlay',
+  SOFT_LIGHT: 'blendModeSoftLight',
+  HARD_LIGHT: 'blendModeHardLight',
+  DIFFERENCE: 'blendModeDifference',
+  EXCLUSION: 'blendModeExclusion',
+  HUE: 'blendModeHue',
+  SATURATION: 'blendModeSaturation',
+  COLOR: 'blendModeColor',
+  LUMINOSITY: 'blendModeLuminosity'
+} as const satisfies Record<BlendMode, string>
 
-export interface BlendModeOption {
-  value: BlendMode
-  label: string
-}
+const MODES = Object.keys(NAMES) as BlendMode[]
 
-export function useBlendModeOptions(includePassThrough = false) {
+/** Blend modes to choose from. Only a layer can pass its own through to what is below it. */
+export function useBlendModeOptions({ passThrough = false } = {}) {
   const { panels } = useI18n()
-  return computed<BlendModeOption[]>(() => [
-    ...(includePassThrough
-      ? [{ value: 'PASS_THROUGH' as const, label: panels.value.blendModePassThrough }]
-      : []),
-    { value: 'NORMAL', label: panels.value.blendModeNormal },
-    { value: 'DARKEN', label: panels.value.blendModeDarken },
-    { value: 'MULTIPLY', label: panels.value.blendModeMultiply },
-    { value: 'COLOR_BURN', label: panels.value.blendModeColorBurn },
-    { value: 'LIGHTEN', label: panels.value.blendModeLighten },
-    { value: 'SCREEN', label: panels.value.blendModeScreen },
-    { value: 'COLOR_DODGE', label: panels.value.blendModeColorDodge },
-    { value: 'OVERLAY', label: panels.value.blendModeOverlay },
-    { value: 'SOFT_LIGHT', label: panels.value.blendModeSoftLight },
-    { value: 'HARD_LIGHT', label: panels.value.blendModeHardLight },
-    { value: 'DIFFERENCE', label: panels.value.blendModeDifference },
-    { value: 'EXCLUSION', label: panels.value.blendModeExclusion },
-    { value: 'HUE', label: panels.value.blendModeHue },
-    { value: 'SATURATION', label: panels.value.blendModeSaturation },
-    { value: 'COLOR', label: panels.value.blendModeColor },
-    { value: 'LUMINOSITY', label: panels.value.blendModeLuminosity }
-  ])
+  const offered = passThrough ? MODES : MODES.filter((mode) => mode !== 'PASS_THROUGH')
+  return computed(() => offered.map((value) => ({ value, label: panels.value[NAMES[value]] })))
 }

@@ -1,188 +1,125 @@
 import type {
   FontResolutionDemand,
+  FontResolutionEvent,
   FontResolutionListener,
   FontResolutionLoader,
   FontResolutionSettled,
   FontResolutionSnapshot
-} from '#core/text/resolver/types'
+} from './types'
 
-interface FontResolutionEntry {
-  demand: FontResolutionDemand
+/** A demand made at least once, and how far it got. */
+interface Resolution {
   snapshot: FontResolutionSnapshot
-  promise: Promise<FontResolutionSnapshot>
-  callbacks: Map<FontResolutionSettled, Set<string>>
-  nodeIds: Set<string>
+  answer: Promise<FontResolutionSnapshot>
+  /** Who to tell when it settles, each with the layers they asked for. */
+  waiting: Map<FontResolutionSettled, Set<string>>
 }
 
-function idleSnapshot(key: string): FontResolutionSnapshot {
-  return { key, state: 'idle' }
-}
+const idle = (key: string): FontResolutionSnapshot => ({ key, state: 'idle' })
 
+/** Gets each font text needs once, however many layers need it, and remembers how it went. */
 export class FontResolver {
-  private readonly entries = new Map<string, FontResolutionEntry>()
-  private readonly listeners = new Set<FontResolutionListener>()
+  readonly #resolutions = new Map<string, Resolution>()
+  readonly #listeners = new Set<FontResolutionListener>()
 
   constructor(private readonly load: FontResolutionLoader) {}
 
+  /** Calls `listener` as demands move on, until the returned function is called. */
   subscribe(listener: FontResolutionListener): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
   }
 
-  state(demand: FontResolutionDemand | string): FontResolutionSnapshot {
-    const key = typeof demand === 'string' ? demand : demand.key
-    return this.entries.get(key)?.snapshot ?? idleSnapshot(key)
+  state({ key }: Pick<FontResolutionDemand, 'key'>): FontResolutionSnapshot {
+    return this.#resolutions.get(key)?.snapshot ?? idle(key)
   }
 
-  pendingNodeIds(demand: FontResolutionDemand | string): string[] {
-    const key = typeof demand === 'string' ? demand : demand.key
-    const entry = this.entries.get(key)
-    return entry?.snapshot.state === 'loading' ? [...entry.nodeIds] : []
-  }
-
+  /**
+   * Gets a font, or how it went when it was asked for before. `onSettled` is told only of a
+   * demand still under way, with every layer that asked with it.
+   */
   demand(
     demand: FontResolutionDemand,
-    onSettled?: FontResolutionSettled
-  ): Promise<FontResolutionSnapshot> {
-    return this.request(demand, onSettled)
-  }
-
-  demandForNode(
-    demand: FontResolutionDemand,
-    nodeId: string,
-    onSettled?: FontResolutionSettled
-  ): Promise<FontResolutionSnapshot> {
-    return this.request(demand, onSettled, nodeId)
-  }
-
-  retry(
-    demand: FontResolutionDemand,
-    onSettled?: FontResolutionSettled
-  ): Promise<FontResolutionSnapshot> {
-    if (this.state(demand).state !== 'failed') return this.demand(demand, onSettled)
-    this.entries.delete(demand.key)
-    return this.demand(demand, onSettled)
-  }
-
-  exhaust(demand: FontResolutionDemand): FontResolutionSnapshot {
-    const current = this.entries.get(demand.key)
-    if (current?.snapshot.state === 'loading') return current.snapshot
-    const snapshot: FontResolutionSnapshot = { key: demand.key, state: 'exhausted' }
-    if (current) {
-      current.snapshot = snapshot
-      current.promise = Promise.resolve(snapshot)
-      current.callbacks.clear()
-      current.nodeIds.clear()
-      return snapshot
-    }
-    const entry: FontResolutionEntry = {
-      demand,
-      snapshot,
-      promise: Promise.resolve(snapshot),
-      callbacks: new Map(),
-      nodeIds: new Set()
-    }
-    this.entries.set(demand.key, entry)
-    return snapshot
-  }
-
-  reset(demand?: FontResolutionDemand | string): void {
-    if (demand === undefined) {
-      this.entries.clear()
-      this.notify('reset', idleSnapshot('*'))
-      return
-    }
-    const key = typeof demand === 'string' ? demand : demand.key
-    this.entries.delete(key)
-    this.notify('reset', idleSnapshot(key))
-  }
-
-  private request(
-    demand: FontResolutionDemand,
     onSettled?: FontResolutionSettled,
     nodeId?: string
   ): Promise<FontResolutionSnapshot> {
-    const current = this.entries.get(demand.key)
-    if (current) {
-      if (current.snapshot.state === 'loading') this.addConsumer(current, onSettled, nodeId)
-      return current.promise
+    const known = this.#resolutions.get(demand.key)
+    const resolution = known ?? this.#start(demand)
+    if (onSettled && resolution.snapshot.state === 'loading') {
+      const nodeIds = resolution.waiting.get(onSettled) ?? new Set()
+      resolution.waiting.set(onSettled, nodeId ? nodeIds.add(nodeId) : nodeIds)
     }
+    if (!known) {
+      this.#notify('started', resolution.snapshot)
+      resolution.answer = this.#tryCandidates(demand, resolution)
+    }
+    return resolution.answer
+  }
 
-    const snapshot: FontResolutionSnapshot = { key: demand.key, state: 'loading' }
-    const entry: FontResolutionEntry = {
-      demand,
+  #start({ key }: FontResolutionDemand): Resolution {
+    const snapshot: FontResolutionSnapshot = { key, state: 'loading' }
+    const resolution = { snapshot, answer: Promise.resolve(snapshot), waiting: new Map() }
+    this.#resolutions.set(key, resolution)
+    return resolution
+  }
+
+  /** Gives up on a demand that is not under way, such as a font that loaded without helping. */
+  exhaust({ key }: Pick<FontResolutionDemand, 'key'>): void {
+    if (this.#resolutions.get(key)?.snapshot.state === 'loading') return
+    const snapshot: FontResolutionSnapshot = { key, state: 'exhausted' }
+    this.#resolutions.set(key, {
       snapshot,
-      callbacks: new Map(),
-      nodeIds: new Set(),
-      promise: Promise.resolve(snapshot)
-    }
-    this.addConsumer(entry, onSettled, nodeId)
-    this.entries.set(demand.key, entry)
-    this.notify('started', snapshot)
-    entry.promise = this.resolve(entry)
-    return entry.promise
+      answer: Promise.resolve(snapshot),
+      waiting: new Map()
+    })
   }
 
-  private addConsumer(
-    entry: FontResolutionEntry,
-    onSettled?: FontResolutionSettled,
-    nodeId?: string
-  ): void {
-    if (nodeId) entry.nodeIds.add(nodeId)
-    if (!onSettled) return
-    const callbackNodes = entry.callbacks.get(onSettled) ?? new Set<string>()
-    if (nodeId) callbackNodes.add(nodeId)
-    entry.callbacks.set(onSettled, callbackNodes)
+  /** Forgets one demand, or all of them, so the next one tries again. */
+  reset(demand?: Pick<FontResolutionDemand, 'key'>): void {
+    if (demand) this.#resolutions.delete(demand.key)
+    else this.#resolutions.clear()
+    this.#notify('reset', idle(demand?.key ?? '*'))
   }
 
-  private async resolve(entry: FontResolutionEntry): Promise<FontResolutionSnapshot> {
-    for (const candidate of entry.demand.candidates) {
-      if (this.entries.get(entry.demand.key) !== entry) return idleSnapshot(entry.demand.key)
-      entry.snapshot = { key: entry.demand.key, state: 'loading', candidate }
+  async #tryCandidates(
+    demand: FontResolutionDemand,
+    resolution: Resolution
+  ): Promise<FontResolutionSnapshot> {
+    const { key, candidates } = demand
+    // A demand reset meanwhile is no longer this one's to answer.
+    const current = () => this.#resolutions.get(key) === resolution
+    let settled: FontResolutionSnapshot | null = null
+    for (const candidate of candidates) {
+      if (!current()) return idle(key)
+      resolution.snapshot = { key, state: 'loading', candidate }
       try {
-        if (await this.load(candidate, entry.demand)) {
-          return this.settle(entry, {
-            key: entry.demand.key,
-            state: 'loaded',
-            candidate,
-            source: candidate.source
-          })
-        }
+        if (await this.load(candidate, demand)) settled = { key, state: 'loaded', candidate }
       } catch (error) {
-        return this.settle(entry, {
-          key: entry.demand.key,
-          state: 'failed',
-          candidate,
-          source: candidate.source,
-          error
-        })
+        settled = { key, state: 'failed', candidate, error }
       }
-      this.notify('progressed', entry.snapshot)
+      if (settled) break
+      this.#notify('progressed', resolution.snapshot)
     }
-
-    return this.settle(entry, { key: entry.demand.key, state: 'exhausted' })
+    if (!current()) return idle(key)
+    return this.#settle(resolution, settled ?? { key, state: 'exhausted' })
   }
 
-  private settle(
-    entry: FontResolutionEntry,
-    snapshot: FontResolutionSnapshot
-  ): FontResolutionSnapshot {
-    if (this.entries.get(entry.demand.key) !== entry) return idleSnapshot(entry.demand.key)
-    entry.snapshot = snapshot
-    this.notify('settled', snapshot)
-    for (const [callback, nodeIds] of entry.callbacks) {
+  #settle(resolution: Resolution, snapshot: FontResolutionSnapshot): FontResolutionSnapshot {
+    const { waiting } = resolution
+    resolution.snapshot = snapshot
+    resolution.waiting = new Map()
+    this.#notify('settled', snapshot)
+    for (const [onSettled, nodeIds] of waiting) {
       try {
-        callback(snapshot, [...nodeIds])
+        onSettled(snapshot, [...nodeIds])
       } catch (error) {
-        console.error('Font resolution callback failed:', error)
+        console.error('A layer waiting for a font could not be updated:', error)
       }
     }
-    entry.callbacks.clear()
-    entry.nodeIds.clear()
     return snapshot
   }
 
-  private notify(event: Parameters<FontResolutionListener>[0], snapshot: FontResolutionSnapshot) {
-    for (const listener of this.listeners) listener(event, snapshot)
+  #notify(event: FontResolutionEvent, snapshot: FontResolutionSnapshot): void {
+    for (const listener of this.#listeners) listener(event, snapshot)
   }
 }

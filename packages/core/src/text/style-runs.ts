@@ -1,29 +1,53 @@
-import { omit } from 'es-toolkit/object'
+import type { CharacterStyleOverride, StyleRun } from '@kalka/scene-graph'
 
-import type { CharacterStyleOverride, StyleRun, TextDecoration } from '@kalka/scene-graph'
-
-export function getStyleAt(runs: StyleRun[], index: number): CharacterStyleOverride {
-  for (const run of runs) {
-    if (index >= run.start && index < run.start + run.length) {
-      return run.style
-    }
-  }
-  return {}
+/** A stretch of text whose characters all have the same style, empty where no run covers it. */
+interface Stretch {
+  start: number
+  end: number
+  style: CharacterStyleOverride
 }
 
-function expandRuns(runs: StyleRun[], textLength: number): (CharacterStyleOverride | null)[] {
-  const chars: (CharacterStyleOverride | null)[] = Array.from(
-    { length: textLength },
-    (): CharacterStyleOverride | null => null
+/**
+ * The text cut wherever a run begins or ends, and at `cuts`. Where runs overlap, a later one
+ * wins for the fields it sets.
+ */
+function stretches(runs: StyleRun[], textLength: number, ...cuts: number[]): Stretch[] {
+  const edges = new Set([0, textLength, ...cuts])
+  for (const { start, length } of runs) edges.add(start).add(start + length)
+  const inside = [...edges]
+    .filter((edge) => edge >= 0 && edge <= textLength)
+    .toSorted((a, b) => a - b)
+  return inside.slice(1).map((end, index) => {
+    const start = inside[index]
+    const covering = runs.filter((run) => run.start <= start && run.start + run.length >= end)
+    return { start, end, style: Object.assign({}, ...covering.map((run) => run.style)) }
+  })
+}
+
+function sameStyle(a: CharacterStyleOverride, b: CharacterStyleOverride): boolean {
+  const fields = Object.entries(a)
+  return (
+    fields.length === Object.keys(b).length &&
+    fields.every(([field, value]) => Object.hasOwn(b, field) && Reflect.get(b, field) === value)
   )
-  for (const run of runs) {
-    for (let i = run.start; i < run.start + run.length && i < textLength; i++) {
-      chars[i] = { ...chars[i], ...run.style }
-    }
-  }
-  return chars
 }
 
+/** The runs of these stretches: none where there is no style, one where neighbours share it. */
+function toRuns(pieces: Stretch[]): StyleRun[] {
+  const runs: StyleRun[] = []
+  for (const { start, end, style } of pieces) {
+    if (start === end || Object.keys(style).length === 0) continue
+    const last = runs.at(-1)
+    if (last && last.start + last.length === start && sameStyle(last.style, style)) {
+      last.length = end - last.start
+    } else {
+      runs.push({ start, length: end - start, style })
+    }
+  }
+  return runs
+}
+
+/** The runs after `patch` is set on the characters from `start` to `end`. */
 export function applyStyleToRange(
   runs: StyleRun[],
   start: number,
@@ -31,220 +55,20 @@ export function applyStyleToRange(
   patch: CharacterStyleOverride,
   textLength: number
 ): StyleRun[] {
-  const chars = expandRuns(runs, textLength)
-
-  for (let i = start; i < end && i < textLength; i++) {
-    chars[i] = { ...chars[i], ...patch }
-  }
-
-  return compactRuns(chars)
-}
-
-export function removeStyleFromRange(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  keys: (keyof CharacterStyleOverride)[],
-  textLength: number
-): StyleRun[] {
-  const chars = expandRuns(runs, textLength)
-
-  for (let i = start; i < end && i < textLength; i++) {
-    if (chars[i]) {
-      const current = chars[i]
-      if (!current) continue
-      const copy = omit(current, keys) as CharacterStyleOverride
-      chars[i] = Object.keys(copy).length > 0 ? copy : null
-    }
-  }
-
-  return compactRuns(chars)
-}
-
-export function selectionHasStyle(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  key: keyof CharacterStyleOverride,
-  value: unknown
-): boolean {
-  for (let i = start; i < end; i++) {
-    const style = getStyleAt(runs, i)
-    if (style[key] !== value) return false
-  }
-  return true
-}
-
-function stylesEqual(a: CharacterStyleOverride | null, b: CharacterStyleOverride | null): boolean {
-  if (a === b) return true
-  if (!a || !b) return a === b
-  const aKeys = Object.keys(a) as (keyof CharacterStyleOverride)[]
-  const bKeys = Object.keys(b) as (keyof CharacterStyleOverride)[]
-  if (aKeys.length !== bKeys.length) return false
-  for (const k of aKeys) {
-    if (a[k] !== b[k]) return false
-  }
-  return true
-}
-
-function isEmptyStyle(style: CharacterStyleOverride | null): boolean {
-  return !style || Object.keys(style).length === 0
-}
-
-function compactRuns(chars: (CharacterStyleOverride | null)[]): StyleRun[] {
-  const result: StyleRun[] = []
-  let i = 0
-  while (i < chars.length) {
-    if (isEmptyStyle(chars[i])) {
-      i++
-      continue
-    }
-    const start = i
-    const style = chars[i]
-    if (!style) {
-      i++
-      continue
-    }
-    while (i < chars.length && stylesEqual(chars[i], style)) i++
-    result.push({ start, length: i - start, style: { ...style } })
-  }
-  return result
-}
-
-export function adjustRunsForInsert(
-  runs: StyleRun[],
-  pos: number,
-  insertLength: number
-): StyleRun[] {
-  return runs.map((run) => {
-    if (pos <= run.start) {
-      return { ...run, start: run.start + insertLength }
-    }
-    if (pos > run.start && pos < run.start + run.length) {
-      return { ...run, length: run.length + insertLength }
-    }
-    return run
-  })
-}
-
-export function adjustRunsForDelete(
-  runs: StyleRun[],
-  start: number,
-  deleteLength: number
-): StyleRun[] {
-  const end = start + deleteLength
-  const result: StyleRun[] = []
-  for (const run of runs) {
-    const runEnd = run.start + run.length
-    if (runEnd <= start) {
-      result.push(run)
-    } else if (run.start >= end) {
-      result.push({ ...run, start: run.start - deleteLength })
-    } else {
-      const newStart = Math.max(run.start, start)
-      const newEnd = Math.min(runEnd, end)
-      const removed = newEnd - newStart
-      const newLength = run.length - removed
-      if (newLength > 0) {
-        result.push({
-          ...run,
-          start: Math.min(run.start, start),
-          length: newLength
-        })
-      }
-    }
-  }
-  return result
-}
-
-export function toggleBoldInRange(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  nodeWeight: number,
-  textLength: number
-): { runs: StyleRun[]; newWeight: number } {
-  const allBold = selectionAllBold(runs, start, end, nodeWeight)
-  const targetWeight = allBold ? 400 : 700
-  const newRuns = allBold
-    ? removeStyleFromRange(runs, start, end, ['fontWeight'], textLength)
-    : applyStyleToRange(runs, start, end, { fontWeight: 700 }, textLength)
-  return { runs: newRuns, newWeight: targetWeight }
-}
-
-function selectionAllBold(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  nodeWeight: number
-): boolean {
-  for (let i = start; i < end; i++) {
-    const style = getStyleAt(runs, i)
-    const weight = style.fontWeight ?? nodeWeight
-    if (weight < 700) return false
-  }
-  return true
-}
-
-export function toggleItalicInRange(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  nodeItalic: boolean,
-  textLength: number
-): { runs: StyleRun[]; newItalic: boolean } {
-  const allItalic = selectionAllItalic(runs, start, end, nodeItalic)
-  const newRuns = allItalic
-    ? removeStyleFromRange(runs, start, end, ['italic'], textLength)
-    : applyStyleToRange(runs, start, end, { italic: true }, textLength)
-  return { runs: newRuns, newItalic: !allItalic }
-}
-
-function selectionAllItalic(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  nodeItalic: boolean
-): boolean {
-  for (let i = start; i < end; i++) {
-    const style = getStyleAt(runs, i)
-    if (!(style.italic ?? nodeItalic)) return false
-  }
-  return true
-}
-
-export function toggleDecorationInRange(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  deco: TextDecoration,
-  nodeDeco: TextDecoration,
-  textLength: number
-): { runs: StyleRun[]; newDeco: TextDecoration } {
-  const allHave = selectionAllHasDecoration(runs, start, end, deco, nodeDeco)
-  const newRuns = allHave
-    ? removeStyleFromRange(runs, start, end, ['textDecoration'], textLength)
-    : applyStyleToRange(runs, start, end, { textDecoration: deco }, textLength)
-  return { runs: newRuns, newDeco: allHave ? 'NONE' : deco }
-}
-
-function selectionAllHasDecoration(
-  runs: StyleRun[],
-  start: number,
-  end: number,
-  deco: TextDecoration,
-  nodeDeco: TextDecoration
-): boolean {
-  for (let i = start; i < end; i++) {
-    const style = getStyleAt(runs, i)
-    if ((style.textDecoration ?? nodeDeco) !== deco) return false
-  }
-  return true
+  const pieces = stretches(runs, textLength, start, end)
+  return toRuns(
+    pieces.map((piece) =>
+      piece.start >= start && piece.end <= end
+        ? { ...piece, style: { ...piece.style, ...patch } }
+        : piece
+    )
+  )
 }
 
 /**
- * The runs after `start`–`end` is replaced by `insertLength` characters. The new characters take
- * the style of the first one they replace, as a word typed over a selection does.
+ * The runs after the characters from `start` to `end` are replaced by `insertLength` others.
+ * Those take the style of the first one they replace, as a word typed over a selection does, or
+ * of the one before them at the end of the text.
  */
 export function replaceRangeInRuns(
   runs: StyleRun[],
@@ -253,13 +77,15 @@ export function replaceRangeInRuns(
   insertLength: number,
   textLength: number
 ): StyleRun[] {
-  const chars = expandRuns(runs, textLength)
-  // Typed at the very end, the characters carry on the style before them.
-  const style = (start < textLength ? chars[start] : chars[start - 1]) ?? null
-  chars.splice(
-    start,
-    end - start,
-    ...Array.from({ length: insertLength }, () => (style ? { ...style } : null))
-  )
-  return compactRuns(chars)
+  const pieces = stretches(runs, textLength, start, end)
+  const followed = Math.min(start, textLength - 1)
+  const style = pieces.find((piece) => followed >= piece.start && followed < piece.end)?.style ?? {}
+  const shift = insertLength - (end - start)
+  return toRuns([
+    ...pieces.filter((piece) => piece.end <= start),
+    { start, end: start + insertLength, style: { ...style } },
+    ...pieces
+      .filter((piece) => piece.start >= end)
+      .map((piece) => ({ ...piece, start: piece.start + shift, end: piece.end + shift }))
+  ])
 }

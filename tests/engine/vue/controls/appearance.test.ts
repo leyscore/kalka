@@ -6,7 +6,8 @@ import { createEditor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 import { MIXED, type MixedValue } from '@kalka/vue'
 
-import { createAppearanceActions, createAppearanceState } from '#vue/controls/appearance/helpers'
+import { createAppearanceActions } from '#vue/controls/appearance/actions'
+import { createAppearanceState } from '#vue/controls/appearance/state'
 
 import { createRect, firstPageId, makeSceneGraph } from '#tests/helpers/scene'
 
