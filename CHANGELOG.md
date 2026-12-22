@@ -4,10 +4,17 @@
 
 ### Changed
 
+- Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
+- `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
+- Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
 
+- A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
+- A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
+- The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
+- Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.

@@ -88,6 +88,36 @@ describe('color-contrast', () => {
       background: '#FFFFFF'
     })
   })
+
+  test('measures text over translucent paint, and leaves out gradients', () => {
+    const graph = new SceneGraph()
+    const ink = { r: 0.05, g: 0.06, b: 0.15, a: 1 }
+    const page = graph.createNode('FRAME', graph.getPages()[0].id, { fills: solid(ink) })
+    const label = (parentId: string, color: typeof WHITE) =>
+      graph.createNode('TEXT', parentId, { text: 'Start', fills: solid(color) }).id
+    const veil = graph.createNode('FRAME', page.id, {
+      fills: [{ type: 'SOLID', visible: true, opacity: 0.05, color: WHITE }]
+    })
+    label(veil.id, WHITE)
+    const dim = label(veil.id, { r: 0.2, g: 0.2, b: 0.3, a: 1 })
+    const button = graph.createNode('FRAME', page.id, {
+      fills: [
+        {
+          type: 'GRADIENT_LINEAR',
+          visible: true,
+          opacity: 1,
+          color: WHITE,
+          gradientStops: [
+            { position: 0, color: WHITE },
+            { position: 1, color: LIGHT_GRAY }
+          ]
+        }
+      ]
+    })
+    label(button.id, ink)
+
+    expect(lint(graph, 'color-contrast').map((message) => message.nodeId)).toEqual([dim])
+  })
 })
 
 describe('no-deeply-nested', () => {
@@ -301,7 +331,9 @@ describe('broken-image', () => {
 
 describe('button-glow', () => {
   function shadow(color: typeof BLUE, radius = 24): SceneNode['effects'] {
-    return [{ type: 'DROP_SHADOW', color, offset: { x: 0, y: 8 }, radius, spread: 0, visible: true }]
+    return [
+      { type: 'DROP_SHADOW', color, offset: { x: 0, y: 8 }, radius, spread: 0, visible: true }
+    ]
   }
 
   test('reports a button on a coloured shadow', () => {

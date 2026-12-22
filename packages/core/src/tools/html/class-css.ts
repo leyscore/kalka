@@ -33,6 +33,12 @@ const NOT_HELD: Record<CSSClassKind, string> = {
   text: 'a text class holds type and color: set the rest on the layers'
 }
 
+/** A corner radius written as a percentage. */
+const PERCENT_RADIUS = /^border(?:-\w+-\w+)?-radius:.*%/
+
+const BORDER_PROPERTY = /^border(?!.*radius)/
+const BORDER_FIELDS = ['strokes', 'strokeWeight', 'strokeAlign', 'dashPattern'] as const
+
 /** A length relative to the font size in pixels, or null when it is not one. */
 function resolvedAgainstFont(property: string, value: string, fontSize: number): string | null {
   const match = RELATIVE_TO_FONT.exec(value.trim())
@@ -111,6 +117,14 @@ export async function cssClassFromDeclarations(
       ignored[property] = NOT_HELD[kind]
       continue
     }
+    if (PERCENT_RADIUS.test(`${property}:${value}`)) {
+      // A percentage is of each layer's own box, which a class does not have.
+      const shares = value.trim().split(/[\s/]+/)
+      if (shares.every((share) => share.endsWith('%') && Number.parseFloat(share) >= 50))
+        kept[property] = '9999px'
+      else ignored[property] = "a share of each layer's size: set it in px, or on each layer"
+      continue
+    }
     if (property === 'line-height' || property === 'letter-spacing') {
       // Layers hold these in pixels, so a class resolves them against its own font size.
       const relative = RELATIVE_TO_FONT.test(value.trim()) && !/^0(?:px)?$/.test(value.trim())
@@ -144,6 +158,13 @@ export async function cssClassFromDeclarations(
   )
   const layer = findLayer(imported, kind)
   const read = layer ? classStyleFromNode(layer) : {}
+  if (layer?.independentStrokeWeights) {
+    // A class holds one border for the four sides, which would close a chevron or box a row.
+    for (const field of BORDER_FIELDS) Reflect.deleteProperty(read, field)
+    for (const property of Object.keys(kept))
+      if (BORDER_PROPERTY.test(property))
+        ignored[property] = 'a border on some sides only: set it on each layer'
+  }
   const style = Object.fromEntries(Object.entries(read).filter(([field]) => owned.includes(field)))
   return { cssClass: { name, kind, style }, ignored }
 }

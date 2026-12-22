@@ -494,6 +494,10 @@ function readElementStyle(
     designElement.computedStyle.display = 'none'
   if (rules.length === 0) return
   const declared = ruleDeclarations(domElement, rules, computed)
+  // The element's own style wins, and names what it sets by its shorthands: an inline
+  // `border-radius` must not leave a rule's four corners beside it.
+  if ('style' in domElement && domElement.style instanceof view.CSSStyleDeclaration)
+    for (const property of Array.from(domElement.style)) Reflect.deleteProperty(declared, property)
   if (Object.keys(declared).length > 0)
     designElement.inlineStyle = { ...declared, ...designElement.inlineStyle }
 }

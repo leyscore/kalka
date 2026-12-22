@@ -1,5 +1,5 @@
 import type { RenderResult } from '@kalka/design-jsx'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
@@ -31,15 +31,39 @@ function validateInsertIndex(index: number | undefined): void {
   }
 }
 
+/**
+ * The layer `replace_id` names: by id, or an empty layer by its name on the page, so a frame and
+ * the sections that fill its placeholders can be sent together, before the frame's ids are known.
+ * A name never reaches a layer that holds something, which only an id may replace.
+ */
+function replacedLayer(
+  graph: SceneGraph,
+  reference: string | undefined,
+  pageId: string
+): SceneNode | undefined {
+  if (!reference) return undefined
+  return (
+    graph.getNode(reference) ??
+    graph
+      .flattenTree(pageId)
+      .map((entry) => entry.node)
+      .findLast(
+        (node) => node.type === 'FRAME' && node.childIds.length === 0 && node.name === reference
+      )
+  )
+}
+
 /** Resolve before creating nodes: replacement geometry/order must come from the original layout. */
 export function resolveRenderPlacement(
   graph: SceneGraph,
   input: RenderPlacementInput,
   defaultPageId: string
 ): RenderPlacement {
-  const replacement = input.replace_id ? graph.getNode(input.replace_id) : undefined
+  const replacement = replacedLayer(graph, input.replace_id, defaultPageId)
   if (input.replace_id && !replacement?.parentId)
-    throw new Error('Render replacement target does not exist')
+    throw new Error(
+      `No layer has the id "${input.replace_id}", and no empty layer has that name, to replace`
+    )
   const parentId = replacement?.parentId ?? input.parent_id ?? defaultPageId
   const parent = graph.getNode(parentId)
   const pageId = parent?.type === 'CANVAS' ? parent.id : findPageId(graph, parentId)

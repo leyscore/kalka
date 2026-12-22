@@ -45,14 +45,14 @@ export async function afterAgentWork(
   store: EditorStore,
   released: readonly string[]
 ): Promise<void> {
-  const { autoResponsive, autoPrototype } = appPreferences.value.workflow
-  if ((!autoResponsive && !autoPrototype) || store.state.play) return
+  const { agentBreakpoints, autoPrototype } = appPreferences.value.workflow
+  if ((!agentBreakpoints && !autoPrototype) || store.state.play) return
   const screens = finishedScreens(store, released)
   if (screens.length === 0) return
   const seen = handledOf(store)
   try {
     let steps = 0
-    const desktops = autoResponsive
+    const desktops = agentBreakpoints
       ? screens.filter(
           (screen) => !seen.has(screen.id) && needsResponsiveVersions(store.graph, screen)
         )
