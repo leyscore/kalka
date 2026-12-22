@@ -496,6 +496,19 @@ test.describe('@kalka/dom-css browser CSS runtime oracle', () => {
     expect(card?.paddingLeft).toBe(24)
   })
 
+  test('an inline shorthand leaves none of the longhands a class set', async ({ page }) => {
+    const button = await publicBrowserHTMLSceneGraph(
+      page,
+      '<div class="glass" style="border-radius: 34px; padding: 4px">Pause</div>',
+      '.glass { width: 60px; height: 60px; border-radius: 24px; padding: 20px }'
+    )
+
+    expect(button?.cornerRadius).toBe(34)
+    expect(button?.style).not.toHaveProperty('border-top-left-radius')
+    expect(button?.style).not.toHaveProperty('padding-top')
+    expect(button?.width).toBe(68)
+  })
+
   test('projects embedded HTML styles through public browser helpers', async ({ page }) => {
     const card = await publicBrowserHTMLSceneGraph(
       page,

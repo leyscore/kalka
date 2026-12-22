@@ -30,6 +30,18 @@ export function sizeFlowText(
   node.textAutoResize = !keepsBox && isOneLine(node, box.height) ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
 }
 
+/**
+ * Measured words as a text layer draws them. A line height looser than the font's own leaves room
+ * over and under the glyphs, which the layer counts and the measure does not.
+ */
+export function lineBoxes({ lineHeight }: TextMetrics, words: LayoutBox): LayoutBox {
+  if (!lineHeight) return words
+  // Glyphs a little taller than their line are not a second one.
+  const lines = Math.ceil(words.height / lineHeight - 0.1)
+  const leading = Math.max(0, lines * lineHeight - words.height)
+  return { ...words, y: words.y - leading / 2, height: words.height + leading }
+}
+
 function* measuredTexts(nodes: readonly DesignNode[]): Generator<LayoutBox> {
   for (const node of nodes) {
     if (node.type === 'element') yield* measuredTexts(node.children)

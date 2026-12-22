@@ -1,4 +1,5 @@
 import type { Color, NodeType, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { compositeOver } from '@kalka/scene-graph/color'
 
 /** Whether what is inside a layer of this type belongs to a component. */
 export function ownsComponentTree(type: NodeType): boolean {
@@ -12,10 +13,35 @@ export function fillColor(graph: SceneGraph, layer: SceneNode, index: number): C
   return bound || layer.fills[index].color
 }
 
-/** The color of a layer's first visible solid fill. */
+/** A solid fill's color, as transparent as the fill draws it. */
+function drawnColor(graph: SceneGraph, layer: SceneNode, index: number): Color {
+  const color = fillColor(graph, layer, index)
+  return { ...color, a: color.a * layer.fills[index].opacity }
+}
+
+/** The color of a layer's first visible solid fill, as transparent as it is drawn. */
 export function solidColor(graph: SceneGraph, layer: SceneNode): Color | null {
   const index = layer.fills.findIndex((fill) => fill.visible && fill.type === 'SOLID')
-  return index === -1 ? null : fillColor(graph, layer, index)
+  return index === -1 ? null : drawnColor(graph, layer, index)
+}
+
+/**
+ * The one color a layer shows with `behind` under it. Null when there is none to measure: a
+ * gradient or a picture shows through, or nothing opaque is under translucent paint.
+ */
+function shownColor(graph: SceneGraph, layer: SceneNode, behind: () => Color | null): Color | null {
+  const translucent: Color[] = []
+  let ground: Color | null = null
+  for (let index = layer.fills.length - 1; index >= 0 && !ground; index--) {
+    const fill = layer.fills[index]
+    if (!fill.visible || fill.opacity === 0) continue
+    if (fill.type !== 'SOLID') return null
+    const color = drawnColor(graph, layer, index)
+    if (color.a >= 1) ground = color
+    else translucent.push(color)
+  }
+  ground ??= behind()
+  return ground && translucent.reduceRight((under, color) => compositeOver(color, under), ground)
 }
 
 /**
@@ -38,10 +64,10 @@ export class Place {
     this.inComponent = (outer?.inComponent ?? false) || ownsComponentTree(holder.type)
   }
 
-  /** The solid color behind the layers here, from the nearest ancestor that has one. */
+  /** The color behind the layers here, through translucent paint; null when it is not one color. */
   get backdrop(): Color | null {
     if (this.behind === undefined)
-      this.behind = solidColor(this.graph, this.holder) ?? this.outer?.backdrop ?? null
+      this.behind = shownColor(this.graph, this.holder, () => this.outer?.backdrop ?? null)
     return this.behind
   }
 
