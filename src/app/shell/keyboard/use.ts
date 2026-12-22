@@ -1,48 +1,51 @@
 import { useActiveElement } from '@vueuse/core'
-import { computed } from 'vue'
 
 import { useEditorCommands, useViewportKind } from '@kalka/vue'
 
-import { useAIChat } from '@/app/ai/chat/use'
 import { useEditorStore } from '@/app/editor/active-store'
-import { createKeyboardActions } from '@/app/shell/keyboard/actions'
+import { aiHidden } from '@/app/settings/preferences/store'
+import { bindShortcuts } from '@/app/shell/keyboard/bind'
 import { bindEditorClipboard } from '@/app/shell/keyboard/clipboard'
 import { isInputElement } from '@/app/shell/keyboard/focus'
 import { bindNudgeKeys } from '@/app/shell/keyboard/nudging'
-import { registerKeyboardShortcuts } from '@/app/shell/keyboard/registry'
-import { openFileDialog } from '@/app/shell/menu/use'
-import { closeTab, showNewTab, activeTab as activeTabRef } from '@/app/tabs'
+import { useOpacityTyping } from '@/app/shell/keyboard/opacity'
+import { useLeftPanel } from '@/app/shell/left-panel/use'
+import { createEditorMenuActions } from '@/app/shell/menu/actions'
 
-export function useKeyboard() {
-  const { activeTab } = useAIChat()
+/** ⌘J: the agent's conversation, in its panel or, on a phone, in the drawer. */
+function useAgentToggle(): () => void {
   const store = useEditorStore()
   const { isMobile } = useViewportKind()
-  const { runCommand, setOpacityTarget } = useEditorCommands()
-  const activeElement = useActiveElement({ triggerOnRemoval: true })
-  const inputFocused = computed(() => isInputElement(activeElement.value))
+  const { toggleAgent } = useLeftPanel()
 
-  const actions = createKeyboardActions({
-    store,
-    activeTab,
-    isMobile,
-    runCommand,
-    setOpacityTarget
-  })
+  return () => {
+    if (aiHidden.value) return
+    if (!isMobile.value) {
+      toggleAgent()
+      return
+    }
+    const { state } = store
+    state.activeRibbonTab = state.activeRibbonTab === 'ai' ? 'panels' : 'ai'
+    if (state.mobileDrawerSnap === 'closed') state.mobileDrawerSnap = 'half'
+  }
+}
+
+/** The editor's keyboard: its shortcuts, the arrows that nudge, and the clipboard's keys. */
+export function useKeyboard(): void {
+  const store = useEditorStore()
+  const commands = useEditorCommands()
+  const focused = useActiveElement({ triggerOnRemoval: true })
 
   bindEditorClipboard(store)
   bindNudgeKeys(store)
-
-  registerKeyboardShortcuts({
-    inputFocused,
-    store,
-    runCommand,
-    actions,
-    openFileDialog: () => {
-      void openFileDialog()
+  bindShortcuts(
+    {
+      store,
+      menu: createEditorMenuActions(store),
+      runCommand: commands.runCommand,
+      toggleAgent: useAgentToggle(),
+      typeOpacity: useOpacityTyping(store, commands)
     },
-    closeActiveTab: () => {
-      if (activeTabRef.value) void closeTab(activeTabRef.value.id)
-    },
-    createTab: () => showNewTab()
-  })
+    () => isInputElement(focused.value)
+  )
 }

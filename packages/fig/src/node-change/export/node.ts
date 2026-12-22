@@ -590,7 +590,7 @@ export function buildComponentPropIndex(
   graph: SceneGraph
 ): ReadonlyMap<string, ComponentPropertyDefinition> {
   const definitions = new Map<string, ComponentPropertyDefinition>()
-  for (const candidate of graph.getAllNodes()) {
+  for (const candidate of graph.nodesSetting('componentPropertyDefinitions')) {
     for (const definition of candidate.componentPropertyDefinitions) {
       if (!definitions.has(definition.id)) definitions.set(definition.id, definition)
     }

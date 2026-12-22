@@ -31,6 +31,7 @@ const MAX_ELEMENTS = 500
 /** Edits, including an earlier call committing, restage JSX drafts on the new document. */
 const DOCUMENT_EDITS = [
   'node:created',
+  'nodes:loaded',
   'node:updated',
   'node:deleted',
   'node:reparented',

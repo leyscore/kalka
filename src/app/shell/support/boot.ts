@@ -1,37 +1,23 @@
 import { ErrorCodes, type App } from 'vue'
 
 /**
- * Vue error sources whose failure during the first render leaves the initial
- * view missing. Hooks and event handlers that throw later degrade the app but
- * still show it, so they stay with the regular toast error handling.
+ * Where an error during the first render leaves the initial view missing, by the name Vue gives
+ * the place in development. A hook or an event handler that throws later degrades the app but
+ * still shows it, so those stay with the regular error notifications.
  */
-const FATAL_BOOT_ERROR_CODES: ReadonlySet<ErrorCodes> = new Set([
-  ErrorCodes.SETUP_FUNCTION,
-  ErrorCodes.RENDER_FUNCTION,
-  ErrorCodes.ASYNC_COMPONENT_LOADER,
-  ErrorCodes.SCHEDULER,
-  ErrorCodes.COMPONENT_UPDATE
+const FATAL_SOURCES: ReadonlyMap<string, ErrorCodes> = new Map([
+  ['setup function', ErrorCodes.SETUP_FUNCTION],
+  ['render function', ErrorCodes.RENDER_FUNCTION],
+  ['async component loader', ErrorCodes.ASYNC_COMPONENT_LOADER],
+  ['scheduler flush', ErrorCodes.SCHEDULER],
+  ['component update', ErrorCodes.COMPONENT_UPDATE]
 ])
 
-/** Development-build `info` strings for the codes above, in the same order. */
-const FATAL_BOOT_ERROR_INFO: ReadonlySet<string> = new Set([
-  'setup function',
-  'render function',
-  'async component loader',
-  'scheduler flush',
-  'component update'
-])
-
-/**
- * Production builds pass the error reference URL instead of the info string;
- * its fragment carries the numeric code.
- */
-const PRODUCTION_ERROR_INFO = /#runtime-(\d+)$/
+/** A production build names the place by a link to Vue's error reference, which ends in its code. */
+const FATAL_REFERENCES = [...FATAL_SOURCES.values()].map((code) => `#runtime-${code}`)
 
 export function isFatalBootErrorInfo(info: string): boolean {
-  if (FATAL_BOOT_ERROR_INFO.has(info)) return true
-  const match = PRODUCTION_ERROR_INFO.exec(info)
-  return match !== null && FATAL_BOOT_ERROR_CODES.has(Number(match[1]))
+  return FATAL_SOURCES.has(info) || FATAL_REFERENCES.some((reference) => info.endsWith(reference))
 }
 
 export interface BootFailure {
@@ -39,27 +25,28 @@ export interface BootFailure {
 }
 
 export interface BootErrorObserver {
-  /** Restore the previous handler and return the first fatal error, if any. */
-  stop(): BootFailure | undefined
+  /** Gives the app its own handler back and returns the first fatal error, if any. */
+  stop: () => BootFailure | undefined
 }
 
 /**
- * Capture render-blocking errors between `createApp()` and the first settled
- * route. Vue reports component errors through `errorHandler` rather than the
- * window, so without this a failed initial render is only a console entry and
- * a blank window.
+ * Catches the errors that keep the first screen from rendering, from `createApp()` until the
+ * first route settles. Vue hands component errors to `errorHandler` rather than to the window,
+ * so without this a failed first render is only a console entry and a blank window.
  */
-export function observeBootErrors(app: App): BootErrorObserver {
-  const previous = app.config.errorHandler
+export function observeBootErrors({ config }: App): BootErrorObserver {
+  const own = config.errorHandler
   let failure: BootFailure | undefined
-  app.config.errorHandler = (error, instance, info) => {
-    if (!failure && isFatalBootErrorInfo(info)) failure = { error }
-    if (previous) previous(error, instance, info)
+
+  config.errorHandler = (error, instance, info) => {
+    if (isFatalBootErrorInfo(info)) failure ??= { error }
+    if (own) own(error, instance, info)
     else console.error(error)
   }
+
   return {
     stop() {
-      app.config.errorHandler = previous
+      config.errorHandler = own
       return failure
     }
   }

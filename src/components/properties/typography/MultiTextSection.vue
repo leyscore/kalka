@@ -16,35 +16,33 @@ import PanelSection from '@/components/ui/panel/PanelSection.vue'
  * they differ.
  */
 const { panels } = useI18n()
-const textStyle = useSharedStyleBinding('text')
-const { merged, updateProp, commitProp } = useNodeProps()
-const appliedStyleId = computed(() => {
-  const id = textStyle.styleId.value
-  return typeof id === 'string' ? id : null
-})
-const fontSize = computed(() => merged('fontSize'))
+const { commitProp, merged, updateProp } = useNodeProps()
+const style = useSharedStyleBinding('text')
+const { active, styleId } = style
+const appliedId = computed(() => (typeof styleId.value === 'string' ? styleId.value : null))
+const size = computed(() => merged('fontSize'))
 </script>
 
 <template>
-  <PanelSection v-if="textStyle.active.value" :label="panels.typography">
+  <PanelSection v-if="active" :label="panels.typography">
     <template #actions>
       <StylePicker
         kind="text"
-        :current-style-id="appliedStyleId"
-        @apply="textStyle.bind"
-        @create="textStyle.createStyle"
+        :current-style-id="appliedId"
+        @apply="style.bind"
+        @create="style.createStyle"
       />
     </template>
-    <AppliedStyle :binding="textStyle" />
-    <PanelGrid v-if="textStyle.styleId.value === null" :columns="2">
+    <AppliedStyle :binding="style" />
+    <PanelGrid v-if="styleId === null" :columns="2">
       <PanelFieldGroup :label="panels.fontSize">
         <NumberField
           data-property="fontSize"
           :aria-label="panels.fontSize"
-          :model-value="fontSize"
+          :model-value="size"
           :min="1"
           @update:model-value="updateProp('fontSize', $event)"
-          @commit="(value: number, previous: number) => commitProp('fontSize', value, previous)"
+          @commit="(value, before) => commitProp('fontSize', value, before)"
         />
       </PanelFieldGroup>
     </PanelGrid>
