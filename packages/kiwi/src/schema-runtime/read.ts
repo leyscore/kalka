@@ -5,9 +5,9 @@ import { SchemaSkipper, unknownField } from './skip'
 import type { RuntimeMessage, RuntimeValue } from './values'
 
 /**
- * Message types decoded as headers: only the named fields are read, and the rest stay in the
- * message bytes until `decodeWhole` reads the message in full. A large message of many such
- * messages then holds a little of each rather than every value of every one.
+ * For some types of message, the only fields to read at first. The others wait in the bytes for
+ * `decodeWhole`, so a file with very many records does not fill the memory with values that nobody
+ * looks at.
  */
 export type HeaderFields = Readonly<Record<string, readonly string[]>>
 

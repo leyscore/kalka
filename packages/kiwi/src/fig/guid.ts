@@ -4,8 +4,8 @@ import type { GUID } from './types'
 const ALL_ONES = 0xffffffff
 
 /**
- * Kiwi's all-ones GUID names no node: a cleared style reference, a slot's own content, or a
- * layer without an override key.
+ * The GUID Figma writes for "none", with every bit set: no style, no override key, or a slot that
+ * keeps the content of its component.
  */
 export const UNSET_GUID: Readonly<GUID> = { sessionID: ALL_ONES, localID: ALL_ONES }
 

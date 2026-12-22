@@ -15,7 +15,7 @@ export const IMAGE_SOURCE_URL_KEY = 'image-source-url'
 /** What an `<img data-photo>` was written to show, kept so export writes it back. */
 export const PHOTO_DESCRIPTION_KEY = 'photo-description'
 
-/** Layers whose shape only paths describe, which CSS boxes cannot draw. */
+/** The shapes that become an `<svg>`, since no CSS box looks like them. */
 export const VECTOR_SHAPES = new Set<SceneNode['type']>([
   'VECTOR',
   'BOOLEAN_OPERATION',

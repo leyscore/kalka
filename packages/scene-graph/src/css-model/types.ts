@@ -4,7 +4,7 @@ import { pickStyle } from './from-css'
 
 export type { CSSDeclarations }
 
-/** A field's CSS: its token reference where one is faithful, otherwise the literal value. */
+/** Chooses between a field's token and its plain value, which it is given. */
 export type FieldCSS = (field: string, literal: string) => string
 
 export interface WriteContext {

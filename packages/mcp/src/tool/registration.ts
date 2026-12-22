@@ -314,7 +314,7 @@ async function runCoreTool(
     name,
     args,
     agent: workplace.agent(),
-    // Said by a client limited to the selection, whatever the server's own scope.
+    // Sent when the client holds itself to the selection, which the server may not know.
     ...(scope === 'selection' ? { scope } : {})
   }
   const reply = await replyTo(sendRPC({ command: 'tool', args: call }))

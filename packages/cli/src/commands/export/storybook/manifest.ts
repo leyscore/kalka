@@ -4,8 +4,8 @@ import { isAbsolute, join, posix } from 'node:path'
 import * as v from 'valibot'
 
 /**
- * Records which document and page generated each file in a Storybook output folder, so a
- * re-export replaces its own stories and leaves every other file alone.
+ * The list, kept in a Storybook folder, of what each document and page exported there. Exporting
+ * again only removes files on it, never one that a person added.
  */
 export const MANIFEST_FILE = '.kalka-stories.json'
 
@@ -57,7 +57,7 @@ export async function readManifest(outputDir: string): Promise<StoryManifest> {
   throw new Error(`${path} is not a valid Kalka stories manifest; ${advice}.`)
 }
 
-/** Written beside the stories and renamed into place, so a failed write keeps the old one. */
+/** Goes through a draft, since a list cut short would lose track of the files already there. */
 export async function writeManifest(outputDir: string, manifest: StoryManifest): Promise<void> {
   const [finished, draft] = ['', '.tmp'].map((end) => join(outputDir, MANIFEST_FILE + end))
   await writeFile(draft, `${JSON.stringify(manifest, null, 2)}\n`)

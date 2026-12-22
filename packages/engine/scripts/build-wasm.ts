@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 
 import { fromUint8Array } from 'js-base64'
 
-/** The workspace root, found by its lockfile rather than by counting directories. */
+/** The closest folder above with a `bun.lock`, which stays right if this script moves. */
 function workspaceRoot(): string {
   for (let dir = import.meta.dir; ; dir = dirname(dir)) {
     if (existsSync(join(dir, 'bun.lock'))) return dir

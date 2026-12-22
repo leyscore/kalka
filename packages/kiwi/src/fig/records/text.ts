@@ -16,7 +16,7 @@ type SavedGlyph = Record<'firstCharacter' | 'fontSize' | 'advance', number> & {
   position: Vector
   /** The glyph's outline, as the index of a blob of the message. */
   commandsBlob?: number
-  /** Radians along the text path; kiwi omits the field for axis-aligned text. */
+  /** How far the glyph is turned, in radians, on a text that follows a path; absent elsewhere. */
   rotation?: number
 }
 

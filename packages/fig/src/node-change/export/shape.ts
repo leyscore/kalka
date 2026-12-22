@@ -156,7 +156,7 @@ function writeSharedStyles({ session, node, record }: LayerDraft): void {
 /** How a layer looks, besides its strokes' paints and its outlines, and how it follows its parent. */
 export function writeAppearance(draft: LayerDraft): void {
   const { session, node, record } = draft
-  // Readers take a missing blend mode as pass-through, the layer default.
+  // Left out for a layer that passes through, as that is how Figma reads its absence.
   if (node.blendMode !== 'PASS_THROUGH') record.blendMode = node.blendMode
   if (node.locked) record.locked = true
   if (node.fills.length > 0) record.fillPaints = writtenPaints(session, node, 'fills')

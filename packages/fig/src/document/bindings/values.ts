@@ -1,11 +1,16 @@
 import { BoundValues, variableText, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
+/** The words a text layer's variable has for it, if it is bound to one that has any. */
+function boundText(graph: SceneGraph, { id, type, boundVariables }: SceneNode) {
+  const variableId = type === 'TEXT' ? boundVariables.text : undefined
+  return variableId ? variableText(graph.resolveVariableForNode(id, variableId)) : undefined
+}
+
 /**
- * Resolve values once occurrence hierarchy and modes exist; later variable and mode changes
- * re-resolve them through the editor's binding reconcile. Visibility uses the shared
- * override-aware resolver. Figma stores a bound layer's resolved characters, but an instance
- * override carries the binding alone, and a literal override of a bound layer is retired rather
- * than applied, so the binding, not the claim, decides what a bound layer reads.
+ * Gives each layer the visibility and words its variables say, once instances have their layers and
+ * modes are known; the editor takes over from there. An instance's override can name a variable
+ * without the words it stands for, so the words in the file are not to be trusted for a bound
+ * layer.
  */
 export function applyDocumentValueBindings(
   graph: SceneGraph,
@@ -16,11 +21,7 @@ export function applyDocumentValueBindings(
       const { visible } = new BoundValues(graph, node).content()
       if (visible !== undefined) graph.updateNode(node.id, { visible })
     }
-    if (node.type !== 'TEXT') continue
-    const variableId = node.boundVariables.text
-    if (!variableId) continue
-    const text = variableText(graph.resolveVariableForNode(node.id, variableId))
-    if (text === undefined || text === node.text) continue
-    graph.updateNode(node.id, { text })
+    const text = boundText(graph, node)
+    if (text !== undefined && text !== node.text) graph.updateNode(node.id, { text })
   }
 }
