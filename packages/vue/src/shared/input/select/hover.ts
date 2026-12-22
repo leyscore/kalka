@@ -5,9 +5,9 @@ import { hoverCornerRadiusHandle } from '#vue/shared/input/corner-radius'
 import { resizeCursor } from '#vue/shared/input/cursors'
 import {
   cornerRotationCursor,
-  hitTestCornerRotationByMatrix,
   liveGeometry,
-  resizeHandleAt
+  resizeHandleAt,
+  rotatingCornerAt
 } from '#vue/shared/input/geometry'
 import { hoverGradientHandle } from '#vue/shared/input/gradient'
 import { layerByName, type HitTestFns } from '#vue/shared/input/select/hit'
@@ -21,7 +21,7 @@ function resizingCursor(cx: number, cy: number, editor: Editor): string | null {
   const geometry = liveGeometry(editor)
   for (const id of editor.state.selectedIds) {
     const node = editor.graph.getNode(id)
-    const hit = node && resizeHandleAt(cx, cy, node, geometry, editor.state.zoom)
+    const hit = node && resizeHandleAt({ x: cx, y: cy }, node, geometry, editor.state.zoom)
     if (hit) return resizeCursor(hit.rotation)
   }
   return null
@@ -29,12 +29,13 @@ function resizingCursor(cx: number, cy: number, editor: Editor): string | null {
 
 /** The cursor just outside a corner of the one selected layer. */
 function rotatingCursor(cx: number, cy: number, editor: Editor): string | null {
-  const { selectedIds, zoom, rotationPreview } = editor.state
+  const { selectedIds, zoom } = editor.state
   const [id, other] = selectedIds
   const node = id && !other ? editor.graph.getNode(id) : undefined
   if (!node) return null
-  const corner = hitTestCornerRotationByMatrix(cx, cy, node, editor.graph, zoom, rotationPreview)
-  return corner && cornerRotationCursor(corner, node, liveGeometry(editor))
+  const geometry = liveGeometry(editor)
+  const corner = rotatingCornerAt({ x: cx, y: cy }, node, geometry, zoom)
+  return corner && cornerRotationCursor(corner, node, geometry)
 }
 
 /**

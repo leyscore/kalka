@@ -2,6 +2,8 @@ import { BUILTIN_IO_FORMATS, IORegistry, type BuiltinIOFormatId } from '@kalka/c
 import { EXPORT_FORMAT_IDS, clampExportScale } from '@kalka/scene-graph'
 import type { ExportFormatId, ExportSetting } from '@kalka/scene-graph'
 
+import type { Option } from '#vue/shared/options'
+
 /**
  * A layer's export settings are a list of files to write, each a format and a scale. These are
  * the edits of one list, free of the editor: they return the list to keep.
@@ -40,10 +42,7 @@ export const EXPORT_SCALES = [0.5, 0.75, 1, 1.5, 2, 3, 4] as const
 /** Formats a layer can keep, each of which has a writer. */
 export const EXPORT_FORMATS = EXPORT_FORMAT_IDS satisfies readonly BuiltinIOFormatId[]
 
-export interface ExportFormatOption {
-  value: ExportFormatId
-  label: string
-}
+export type ExportFormatOption = Option<ExportFormatId>
 
 const writers = new IORegistry(BUILTIN_IO_FORMATS)
 

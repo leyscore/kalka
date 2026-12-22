@@ -1,251 +1,157 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { reactive, useTemplateRef } from 'vue'
 
-import { createEditor, type Tool } from '@kalka/core/editor'
+import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
+import { SceneGraph } from '@kalka/scene-graph'
 import {
-  KalkaProvider,
   domSceneVectorElement,
-  useDomScene,
-  LayerTree,
-  ToolbarRoot,
+  inputNumberValue,
+  LayerTreeRoot,
+  PageListRoot,
+  PositionControlsRoot,
+  provideEditor,
   ToolbarItem,
-  NodeProperties
+  ToolbarRoot,
+  useDomScene
 } from '@kalka/vue'
 
-const editor = createEditor()
-const scene = ref<HTMLElement | null>(null)
-// The browser lays out and paints the page as real DOM inside `scene`.
-useDomScene(scene, editor, { vectorElement: domSceneVectorElement(editor) })
-const pages = () => editor.graph.getPages()
-const currentPageId = () => editor.state.currentPageId
+/** A small editor: tools above, pages and layers on the left, the selected layers on the right. */
+const graph = new SceneGraph()
+const editor = createEditor({
+  graph,
+  state: reactive(createDefaultEditorState(graph.getPages()[0].id))
+})
+provideEditor(editor)
 
-editor.createShape('FRAME', 100, 100, 400, 300)
-editor.createShape('RECTANGLE', 150, 150, 120, 80)
-editor.createShape('ELLIPSE', 350, 200, 100, 100)
+// A card with a picture on it, so that there is something to select.
+const card = editor.createShape('FRAME', 80, 80, 320, 360)
+editor.createShape('RECTANGLE', 24, 24, 272, 180, card)
+editor.createShape('ELLIPSE', 24, 228, 56, 56, card)
 
-editor.zoomToFit()
+// The browser lays out and paints the page as real DOM inside the stage.
+useDomScene(useTemplateRef<HTMLElement>('stage'), editor, {
+  vectorElement: domSceneVectorElement(editor)
+})
 
-const TOOL_LIST: Tool[] = [
-  'SELECT',
-  'FRAME',
-  'RECTANGLE',
-  'ELLIPSE',
-  'LINE',
-  'POLYGON',
-  'STAR',
-  'TEXT',
-  'PEN',
-  'HAND'
-]
+const PLACE = { X: ['x', 'xValue'], Y: ['y', 'yValue'] } as const
+const SIZE = { Width: ['width', 'wValue'], Height: ['height', 'hValue'] } as const
+const FIELDS = { ...PLACE, ...SIZE }
 </script>
 
 <template>
-  <KalkaProvider :editor="editor">
-    <div class="layout">
-      <ToolbarRoot>
-        <div class="toolbar">
-          <ToolbarItem
-            v-for="tool in TOOL_LIST"
-            :key="tool"
-            v-slot="{ active, select }"
-            :tool="tool"
-          >
-            <button :class="{ active }" @click="select">{{ tool }}</button>
-          </ToolbarItem>
-        </div>
+  <main>
+    <header>
+      <ToolbarRoot v-slot="{ tools }">
+        <ToolbarItem v-for="{ key, label } in tools" :key v-slot="{ active, actions }" :tool="key">
+          <button :aria-pressed="active" @click="actions.select">{{ label }}</button>
+        </ToolbarItem>
       </ToolbarRoot>
+    </header>
 
-      <div class="main">
-        <div class="panel left">
-          <div class="section">
-            <h3>Pages</h3>
-            <div
-              v-for="page in pages()"
-              :key="page.id"
-              :class="{ active: page.id === currentPageId() }"
-              class="list-item"
-              @click="editor.switchPage(page.id)"
-            >
-              {{ page.name }}
-            </div>
-          </div>
+    <aside>
+      <h2>Pages</h2>
+      <PageListRoot v-slot="{ pages, currentPageId, actions }">
+        <button
+          v-for="{ id, name } in pages"
+          :key="id"
+          :aria-pressed="id === currentPageId"
+          @click="actions.switch(id)"
+        >
+          {{ name }}
+        </button>
+      </PageListRoot>
 
-          <LayerTree v-slot="{ layers, selectedIds, select }">
-            <div class="section">
-              <h3>Layers</h3>
-              <div
-                v-for="layer in layers"
-                :key="layer.node.id"
-                :class="{ active: selectedIds.has(layer.node.id) }"
-                :style="{ paddingLeft: layer.depth * 12 + 8 + 'px' }"
-                class="list-item"
-                @click="select([layer.node.id])"
-              >
-                {{ layer.node.name }}
-              </div>
-            </div>
-          </LayerTree>
-        </div>
+      <h2>Layers</h2>
+      <LayerTreeRoot v-slot="{ visibleRows, selectedIds, actions }">
+        <button
+          v-for="{ node, level } in visibleRows"
+          :key="node.id"
+          :aria-pressed="selectedIds.has(node.id)"
+          :style="{ textIndent: `${level - 1}em` }"
+          @click="actions.select(node.id, $event.shiftKey)"
+          @dblclick="actions.toggleExpand(node.id)"
+        >
+          {{ node.name }}
+        </button>
+      </LayerTreeRoot>
+    </aside>
 
-        <div ref="scene" class="canvas-area" style="position: relative; overflow: hidden" />
+    <section ref="stage" />
 
-        <div class="panel right">
-          <NodeProperties v-slot="{ node, update }">
-            <div v-if="node" class="section">
-              <h3>{{ node.type }}</h3>
-              <label>
-                X
-                <input
-                  type="number"
-                  :value="node.x"
-                  @change="update({ x: +($event.target as HTMLInputElement).value })"
-                />
-              </label>
-              <label>
-                Y
-                <input
-                  type="number"
-                  :value="node.y"
-                  @change="update({ y: +($event.target as HTMLInputElement).value })"
-                />
-              </label>
-              <label>
-                W
-                <input
-                  type="number"
-                  :value="node.width"
-                  @change="update({ width: +($event.target as HTMLInputElement).value })"
-                />
-              </label>
-              <label>
-                H
-                <input
-                  type="number"
-                  :value="node.height"
-                  @change="update({ height: +($event.target as HTMLInputElement).value })"
-                />
-              </label>
-            </div>
-            <div v-else class="section">
-              <p class="muted">No selection</p>
-            </div>
-          </NodeProperties>
-        </div>
-      </div>
-    </div>
-  </KalkaProvider>
+    <aside>
+      <PositionControlsRoot v-slot="{ active, mixed, actions, ...values }">
+        <h2>{{ active ? 'Position and size' : 'Nothing selected' }}</h2>
+        <template v-if="active">
+          <label v-for="([field, value], name) in FIELDS" :key="field">
+            {{ name }}
+            <input
+              type="number"
+              :value="values[value] === mixed ? undefined : values[value]"
+              :placeholder="values[value] === mixed ? 'Mixed' : undefined"
+              @change="actions.updateProp(field, inputNumberValue($event))"
+            />
+          </label>
+        </template>
+      </PositionControlsRoot>
+    </aside>
+  </main>
 </template>
 
 <style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  color-scheme: dark;
+  font: 13px system-ui;
 }
+
 body {
-  font-family: system-ui, sans-serif;
-  background: #1e1e1e;
-  color: #e0e0e0;
+  margin: 0;
 }
 
-.layout {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
+main {
+  display: grid;
+  grid-template: auto 1fr / 14rem 1fr 14rem;
+  height: 100dvh;
 }
 
-.toolbar {
-  display: flex;
-  gap: 2px;
-  padding: 4px 8px;
-  background: #2a2a2a;
-  border-bottom: 1px solid #3a3a3a;
-}
-.toolbar button {
-  padding: 4px 10px;
-  font-size: 11px;
-  background: transparent;
-  color: #ccc;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.toolbar button:hover {
-  background: #3a3a3a;
-}
-.toolbar button.active {
-  background: #4a90d9;
-  color: white;
-  border-color: #5a9fe9;
+header {
+  grid-column: 1 / -1;
 }
 
-.main {
+header,
+aside {
+  padding: 0.5rem;
+  background: light-dark(#f4f4f4, #242424);
+}
+
+aside :is(button, label) {
   display: flex;
-  flex: 1;
+  justify-content: space-between;
+  width: 100%;
+  margin-block: 0.25rem;
+}
+
+h2 {
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+button {
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+}
+
+button:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, AccentColor 35%, transparent);
+}
+
+section {
+  position: relative;
   overflow: hidden;
 }
 
-.panel {
-  width: 220px;
-  background: #252525;
-  overflow-y: auto;
-  flex-shrink: 0;
-}
-.panel.left {
-  border-right: 1px solid #3a3a3a;
-}
-.panel.right {
-  border-left: 1px solid #3a3a3a;
-}
-
-.section {
-  padding: 8px;
-}
-.section h3 {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: #888;
-  margin-bottom: 6px;
-  letter-spacing: 0.5px;
-}
-
-.list-item {
-  padding: 4px 8px;
-  font-size: 13px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.list-item:hover {
-  background: #333;
-}
-.list-item.active {
-  background: #4a90d9;
-  color: white;
-}
-
-.canvas-area {
-  flex: 1;
-}
-
-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  margin-bottom: 4px;
-}
-label input {
-  flex: 1;
-  background: #1e1e1e;
-  border: 1px solid #3a3a3a;
-  color: #e0e0e0;
-  padding: 3px 6px;
-  border-radius: 3px;
-  font-size: 12px;
-}
-
-.muted {
-  color: #666;
-  font-size: 13px;
+input {
+  width: 6rem;
 }
 </style>

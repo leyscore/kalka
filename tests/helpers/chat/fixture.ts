@@ -1,38 +1,36 @@
-import { test as base, expect } from '@playwright/test'
+import { test as base } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { routeModelCatalog } from '#tests/helpers/chat/catalog'
-import { ChatHarness } from '#tests/helpers/chat/harness'
-import { injectMockChatTransport } from '#tests/helpers/chat/transport'
-import { routeVisionModel } from '#tests/helpers/chat/vision'
 
-interface ChatFixtures {
-  chat: ChatHarness
-  configuredChat: ChatHarness
-}
+import { routeModelCatalog } from './catalog'
+import { ChatHarness } from './harness'
+import { injectMockChatTransport } from './transport'
+import { routeVisionModel } from './vision'
 
-export const test = base.extend<ChatFixtures>({
+export { expect } from '@playwright/test'
+
+/**
+ * Tests of the chat, answered by a script and never by the network. `chat` is the app as it opens
+ * the first time; `configuredChat` has a model set up.
+ */
+export const test = base.extend<Record<'chat' | 'configuredChat', ChatHarness>>({
   chat: async ({ page }, use) => {
-    await routeModelCatalog(page)
-    await routeVisionModel(page)
-    // The reference-library offer opens over the canvas; these specs are not about it.
+    await Promise.all([routeModelCatalog(page), routeVisionModel(page)])
     await page.addInitScript(() => {
-      // Artboard frames are sandboxed and have no storage of their own.
-      if (window !== window.top) return
+      // Only the app: the frames that draw artboards are sandboxed and have no storage.
+      if (window.top !== window) return
+      // The offer of reference libraries would lie over the canvas.
       // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
       localStorage.setItem('kalka:reference-libraries-dismissed', 'true')
     })
-    const harness = new ChatHarness(page)
-    await harness.open()
-    const canvas = new CanvasHelper(page)
-    await canvas.waitForInit()
+    const chat = new ChatHarness(page)
+    await chat.open()
+    await new CanvasHelper(page).waitForInit()
     await injectMockChatTransport(page)
-    await use(harness)
+    await use(chat)
   },
   configuredChat: async ({ chat }, use) => {
     await chat.configureOpenRouter('sk-or-test-key-12345')
     await use(chat)
   }
 })
-
-export { expect }

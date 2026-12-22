@@ -1,3 +1,4 @@
+import { compact } from 'es-toolkit'
 import { isEqual } from 'es-toolkit/predicate'
 
 import {
@@ -8,6 +9,7 @@ import {
   type Stroke
 } from '@kalka/scene-graph'
 
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import { ungroupNode } from '#core/editor/structure/group'
 import { editableSelection, recordSelectionEdit } from '#core/editor/structure/selection-edit'
 import type { EditorContext } from '#core/editor/types'
@@ -96,15 +98,21 @@ export function createObjectCommandActions(ctx: EditorContext) {
     const frames = selection().filter(
       (node) => REMOVABLE_FRAME_TYPES.has(node.type) && node.parentId && node.childIds.length > 0
     )
+    const parentIds = compact(frames.map(({ parentId }) => parentId))
     if (frames.length === 0) return false
-    return record('Remove frame', () => {
-      const released = new Set<string>()
-      for (const frame of frames) {
-        for (const id of ungroupNode(ctx.graph, frame.id) ?? []) released.add(id)
-        if (frame.parentId) ctx.runLayoutForNode(frame.parentId)
-      }
-      return released.size > 0 ? released : null
-    })
+    return ctx.undo.runBatch(
+      'Remove frame',
+      () =>
+        prepareSlotEdits(ctx, parentIds) &&
+        record('Remove frame', () => {
+          const released = new Set<string>()
+          for (const frame of frames) {
+            for (const id of ungroupNode(ctx.graph, frame.id) ?? []) released.add(id)
+            if (frame.parentId) ctx.runLayoutForNode(frame.parentId)
+          }
+          return released.size > 0 ? released : null
+        })
+    )
   }
 
   function canResizeToFit(nodes = selection()): boolean {

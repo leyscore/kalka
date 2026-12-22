@@ -42,6 +42,16 @@ describe('without a browser', () => {
     })
   })
 
+  test('a semicolon inside a URL ends no declaration', () => {
+    const picture = "url('data:image/svg+xml;utf8,<svg></svg>')"
+    const parsed = headless.parseHTML(`<i style="background-image: ${picture}; width: 32px"></i>`)
+
+    expect(elementAt(parsed, 0).inlineStyle).toEqual({
+      'background-image': picture,
+      width: '32px'
+    })
+  })
+
   test('the blanks between tags are not text', () => {
     expect(headless.parseHTML('<ul>\n  <li>One</li>\n</ul>\n').children).toMatchObject([
       { tagName: 'ul', children: [{ tagName: 'li', children: [{ text: 'One' }] }] }

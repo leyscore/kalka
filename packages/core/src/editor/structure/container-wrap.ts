@@ -97,14 +97,18 @@ export function recordWrap(
   const container = make()
   const { id } = container
   const select = () => ctx.setSelectedIds(new Set([id]))
+  let inside: ReturnType<typeof placesOf> = []
   select()
   ctx.undo.push({
     label,
     forward: () => {
       make({ ...container, id, childIds: [] })
+      // Auto layout may have moved the container since it was made, away from its layers' places.
+      for (const { id: layer, x, y } of inside) ctx.graph.updateNode(layer, { x, y })
       select()
     },
     inverse: () => {
+      inside = placesOf(ctx.graph, ctx.graph.getChildren(id))
       beforeRelease?.()
       returnToPlaces(ctx.graph, places, id)
       ctx.setSelectedIds(new Set(selection))
