@@ -4,7 +4,7 @@ import { renderNodesToImage, SceneGraph, SkiaRenderer } from '@kalka/core'
 import { getWorldMatrix } from '@kalka/scene-graph'
 
 import { initCanvasKit } from '#cli/headless'
-import { prepareSelectionRenderGraph } from '#core/io/formats/raster/render'
+import { prepareSelectionRenderGraph } from '#core/io/formats/raster/selection'
 import { extractExportGraph } from '#core/io/subgraph'
 
 import { expectDefined } from '#tests/helpers/assert'
