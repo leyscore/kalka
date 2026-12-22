@@ -1,15 +1,5 @@
-export type FramePresetCategoryId =
-  | 'phone'
-  | 'tablet'
-  | 'desktop'
-  | 'presentation'
-  | 'watch'
-  | 'paper'
-  | 'social-media'
-  | 'figma-community'
-  | 'archive'
-
-export type FramePresetCategoryLabelKey =
+/** The groups that frame sizes are sorted in, each by the message that names it. */
+type CategoryLabel =
   | 'framePresetCategoryPhone'
   | 'framePresetCategoryTablet'
   | 'framePresetCategoryDesktop'
@@ -21,203 +11,163 @@ export type FramePresetCategoryLabelKey =
   | 'framePresetCategoryArchive'
 
 export interface FramePreset {
-  id: string
-  /** Canonical Figma preset label, kept verbatim across locales. */
+  /** What Figma calls the size, in every language. It also tells one preset from another. */
   name: string
   width: number
   height: number
 }
 
 export interface FramePresetCategory {
-  id: FramePresetCategoryId
-  labelKey: FramePresetCategoryLabelKey
+  labelKey: CategoryLabel
   presets: readonly FramePreset[]
 }
 
+/** One size per line: its width × its height, then its name. */
+function category(labelKey: CategoryLabel, sizes: string): FramePresetCategory {
+  const presets = Array.from(sizes.matchAll(/(\d+) × (\d+) +(.+)/g), ([, width, height, name]) => ({
+    name,
+    width: Number(width),
+    height: Number(height)
+  }))
+  return { labelKey, presets }
+}
+
+/** The sizes the Frame tool offers, the ones Figma has. */
 export const FRAME_PRESET_CATEGORIES: readonly FramePresetCategory[] = [
-  {
-    id: 'phone',
-    labelKey: 'framePresetCategoryPhone',
-    presets: [
-      { id: 'iphone-17', name: 'iPhone 17', width: 402, height: 874 },
-      { id: 'iphone-16-17-pro', name: 'iPhone 16 & 17 Pro', width: 402, height: 874 },
-      { id: 'iphone-16', name: 'iPhone 16', width: 393, height: 852 },
-      {
-        id: 'iphone-16-17-pro-max',
-        name: 'iPhone 16 & 17 Pro Max',
-        width: 440,
-        height: 956
-      },
-      { id: 'iphone-16-plus', name: 'iPhone 16 Plus', width: 430, height: 932 },
-      { id: 'iphone-air', name: 'iPhone Air', width: 420, height: 912 },
-      {
-        id: 'iphone-14-15-pro-max',
-        name: 'iPhone 14 & 15 Pro Max',
-        width: 430,
-        height: 932
-      },
-      { id: 'iphone-14-15-pro', name: 'iPhone 14 & 15 Pro', width: 393, height: 852 },
-      { id: 'iphone-13-14', name: 'iPhone 13 & 14', width: 390, height: 844 },
-      { id: 'iphone-14-plus', name: 'iPhone 14 Plus', width: 428, height: 926 },
-      { id: 'android-compact', name: 'Android Compact', width: 412, height: 917 },
-      { id: 'android-medium', name: 'Android Medium', width: 700, height: 840 }
-    ]
-  },
-  {
-    id: 'tablet',
-    labelKey: 'framePresetCategoryTablet',
-    presets: [
-      { id: 'ipad-mini-8-3', name: 'iPad mini 8.3', width: 744, height: 1133 },
-      { id: 'surface-pro-8', name: 'Surface Pro 8', width: 1440, height: 960 },
-      { id: 'ipad-pro-11', name: 'iPad Pro 11"', width: 834, height: 1194 },
-      { id: 'ipad-pro-12-9', name: 'iPad Pro 12.9"', width: 1024, height: 1366 },
-      { id: 'android-expanded', name: 'Android Expanded', width: 1280, height: 800 }
-    ]
-  },
-  {
-    id: 'desktop',
-    labelKey: 'framePresetCategoryDesktop',
-    presets: [
-      { id: 'macbook-air', name: 'MacBook Air', width: 1280, height: 832 },
-      { id: 'macbook-pro-14', name: 'MacBook Pro 14"', width: 1512, height: 982 },
-      { id: 'macbook-pro-16', name: 'MacBook Pro 16"', width: 1728, height: 1117 },
-      { id: 'desktop', name: 'Desktop', width: 1440, height: 1024 },
-      { id: 'wireframe', name: 'Wireframe', width: 1440, height: 1024 },
-      { id: 'tv', name: 'TV', width: 1280, height: 720 }
-    ]
-  },
-  {
-    id: 'presentation',
-    labelKey: 'framePresetCategoryPresentation',
-    presets: [
-      { id: 'slide-16-9', name: 'Slide 16:9', width: 1920, height: 1080 },
-      { id: 'slide-4-3', name: 'Slide 4:3', width: 1024, height: 768 }
-    ]
-  },
-  {
-    id: 'watch',
-    labelKey: 'framePresetCategoryWatch',
-    presets: [
-      {
-        id: 'apple-watch-series-10-42',
-        name: 'Apple Watch Series 10 42mm',
-        width: 187,
-        height: 223
-      },
-      {
-        id: 'apple-watch-series-10-46',
-        name: 'Apple Watch Series 10 46mm',
-        width: 208,
-        height: 248
-      },
-      { id: 'apple-watch-41', name: 'Apple Watch 41mm', width: 176, height: 215 },
-      { id: 'apple-watch-45', name: 'Apple Watch 45mm', width: 198, height: 242 },
-      { id: 'apple-watch-44', name: 'Apple Watch 44mm', width: 184, height: 224 },
-      { id: 'apple-watch-40', name: 'Apple Watch 40mm', width: 162, height: 197 }
-    ]
-  },
-  {
-    id: 'paper',
-    labelKey: 'framePresetCategoryPaper',
-    presets: [
-      { id: 'a4', name: 'A4', width: 595, height: 842 },
-      { id: 'a5', name: 'A5', width: 420, height: 595 },
-      { id: 'a6', name: 'A6', width: 297, height: 420 },
-      { id: 'letter', name: 'Letter', width: 612, height: 792 },
-      { id: 'tabloid', name: 'Tabloid', width: 792, height: 1224 }
-    ]
-  },
-  {
-    id: 'social-media',
-    labelKey: 'framePresetCategorySocialMedia',
-    presets: [
-      { id: 'twitter-post', name: 'Twitter post', width: 1200, height: 675 },
-      { id: 'twitter-header', name: 'Twitter header', width: 1500, height: 500 },
-      { id: 'facebook-post', name: 'Facebook post', width: 1200, height: 630 },
-      { id: 'facebook-cover', name: 'Facebook cover', width: 820, height: 312 },
-      { id: 'instagram-post', name: 'Instagram post', width: 1080, height: 1350 },
-      { id: 'instagram-story', name: 'Instagram story', width: 1080, height: 1920 },
-      { id: 'dribbble-shot', name: 'Dribbble shot', width: 400, height: 300 },
-      { id: 'dribbble-shot-hd', name: 'Dribbble shot HD', width: 800, height: 600 },
-      { id: 'linkedin-cover', name: 'LinkedIn cover', width: 1584, height: 396 }
-    ]
-  },
-  {
-    id: 'figma-community',
-    labelKey: 'framePresetCategoryFigmaCommunity',
-    presets: [
-      { id: 'plugin-icon', name: 'Plugin icon', width: 128, height: 128 },
-      { id: 'profile-banner', name: 'Profile banner', width: 1680, height: 240 },
-      { id: 'plugin-file-cover', name: 'Plugin / file cover', width: 1920, height: 1080 }
-    ]
-  },
-  {
-    id: 'archive',
-    labelKey: 'framePresetCategoryArchive',
-    presets: [
-      { id: 'iphone-13-mini', name: 'iPhone 13 mini', width: 375, height: 812 },
-      { id: 'iphone-se', name: 'iPhone SE', width: 320, height: 568 },
-      { id: 'iphone-13-pro-max', name: 'iPhone 13 Pro Max', width: 428, height: 926 },
-      { id: 'iphone-13-pro', name: 'iPhone 13 / 13 Pro', width: 390, height: 844 },
-      { id: 'iphone-11-pro-max', name: 'iPhone 11 Pro Max', width: 414, height: 896 },
-      { id: 'iphone-11-pro-x', name: 'iPhone 11 Pro / X', width: 375, height: 812 },
-      { id: 'iphone-8-plus', name: 'iPhone 8 Plus', width: 414, height: 736 },
-      { id: 'iphone-8', name: 'iPhone 8', width: 375, height: 667 },
-      { id: 'android-small', name: 'Android Small', width: 360, height: 640 },
-      { id: 'android-large', name: 'Android Large', width: 360, height: 800 },
-      { id: 'google-pixel-2', name: 'Google Pixel 2', width: 411, height: 731 },
-      { id: 'google-pixel-2-xl', name: 'Google Pixel 2 XL', width: 411, height: 823 },
-      { id: 'ipad-mini-5', name: 'iPad mini 5', width: 768, height: 1024 },
-      { id: 'surface-pro-4', name: 'Surface Pro 4', width: 1368, height: 912 },
-      { id: 'macbook', name: 'MacBook', width: 1152, height: 700 },
-      { id: 'macbook-pro', name: 'MacBook Pro', width: 1440, height: 900 },
-      { id: 'surface-book', name: 'Surface Book', width: 1500, height: 1000 },
-      { id: 'apple-watch-42', name: 'Apple Watch 42mm', width: 156, height: 195 },
-      { id: 'apple-watch-38', name: 'Apple Watch 38mm', width: 136, height: 170 },
-      { id: 'imac', name: 'iMac', width: 1280, height: 720 },
-      { id: 'macintosh-128k', name: 'Macintosh 128k', width: 512, height: 342 }
-    ]
-  }
+  category(
+    'framePresetCategoryPhone',
+    `
+     402 × 874   iPhone 17
+     402 × 874   iPhone 16 & 17 Pro
+     393 × 852   iPhone 16
+     440 × 956   iPhone 16 & 17 Pro Max
+     430 × 932   iPhone 16 Plus
+     420 × 912   iPhone Air
+     430 × 932   iPhone 14 & 15 Pro Max
+     393 × 852   iPhone 14 & 15 Pro
+     390 × 844   iPhone 13 & 14
+     428 × 926   iPhone 14 Plus
+     412 × 917   Android Compact
+     700 × 840   Android Medium
+    `
+  ),
+  category(
+    'framePresetCategoryTablet',
+    `
+     744 × 1133  iPad mini 8.3
+    1440 × 960   Surface Pro 8
+     834 × 1194  iPad Pro 11"
+    1024 × 1366  iPad Pro 12.9"
+    1280 × 800   Android Expanded
+    `
+  ),
+  category(
+    'framePresetCategoryDesktop',
+    `
+    1280 × 832   MacBook Air
+    1512 × 982   MacBook Pro 14"
+    1728 × 1117  MacBook Pro 16"
+    1440 × 1024  Desktop
+    1440 × 1024  Wireframe
+    1280 × 720   TV
+    `
+  ),
+  category(
+    'framePresetCategoryPresentation',
+    `
+    1920 × 1080  Slide 16:9
+    1024 × 768   Slide 4:3
+    `
+  ),
+  category(
+    'framePresetCategoryWatch',
+    `
+     187 × 223   Apple Watch Series 10 42mm
+     208 × 248   Apple Watch Series 10 46mm
+     176 × 215   Apple Watch 41mm
+     198 × 242   Apple Watch 45mm
+     184 × 224   Apple Watch 44mm
+     162 × 197   Apple Watch 40mm
+    `
+  ),
+  category(
+    'framePresetCategoryPaper',
+    `
+     595 × 842   A4
+     420 × 595   A5
+     297 × 420   A6
+     612 × 792   Letter
+     792 × 1224  Tabloid
+    `
+  ),
+  category(
+    'framePresetCategorySocialMedia',
+    `
+    1200 × 675   Twitter post
+    1500 × 500   Twitter header
+    1200 × 630   Facebook post
+     820 × 312   Facebook cover
+    1080 × 1350  Instagram post
+    1080 × 1920  Instagram story
+     400 × 300   Dribbble shot
+     800 × 600   Dribbble shot HD
+    1584 × 396   LinkedIn cover
+    `
+  ),
+  category(
+    'framePresetCategoryFigmaCommunity',
+    `
+     128 × 128   Plugin icon
+    1680 × 240   Profile banner
+    1920 × 1080  Plugin / file cover
+    `
+  ),
+  category(
+    'framePresetCategoryArchive',
+    `
+     375 × 812   iPhone 13 mini
+     320 × 568   iPhone SE
+     428 × 926   iPhone 13 Pro Max
+     390 × 844   iPhone 13 / 13 Pro
+     414 × 896   iPhone 11 Pro Max
+     375 × 812   iPhone 11 Pro / X
+     414 × 736   iPhone 8 Plus
+     375 × 667   iPhone 8
+     360 × 640   Android Small
+     360 × 800   Android Large
+     411 × 731   Google Pixel 2
+     411 × 823   Google Pixel 2 XL
+     768 × 1024  iPad mini 5
+    1368 × 912   Surface Pro 4
+    1152 × 700   MacBook
+    1440 × 900   MacBook Pro
+    1500 × 1000  Surface Book
+     156 × 195   Apple Watch 42mm
+     136 × 170   Apple Watch 38mm
+    1280 × 720   iMac
+     512 × 342   Macintosh 128k
+    `
+  )
 ]
 
-export const FRAME_PRESETS = FRAME_PRESET_CATEGORIES.flatMap((category) => category.presets)
+const sizeOf = ({ width, height }: Omit<FramePreset, 'name'>) => `${width} × ${height}`
 
-function uniquePresetCategoriesBySize(
-  categories: readonly FramePresetCategory[]
-): readonly FramePresetCategory[] {
-  const seenSizes = new Set<string>()
-  return categories
-    .map((category) => ({
-      ...category,
-      presets: category.presets.filter((preset) => {
-        const size = `${preset.width}x${preset.height}`
-        if (seenSizes.has(size)) return false
-        seenSizes.add(size)
-        return true
-      })
-    }))
-    .filter((category) => category.presets.length > 0)
-}
-
-export const FRAME_RESIZE_PRESET_CATEGORIES = uniquePresetCategoriesBySize(FRAME_PRESET_CATEGORIES)
-export const FRAME_RESIZE_PRESETS = FRAME_RESIZE_PRESET_CATEGORIES.flatMap(
-  (category) => category.presets
+/** The first preset of each size, which a frame of that size is said to have. */
+const PRESET_BY_SIZE = new Map(
+  FRAME_PRESET_CATEGORIES.flatMap(({ presets }) => presets)
+    .toReversed()
+    .map((preset) => [sizeOf(preset), preset])
 )
 
-function findPreset(
-  presets: readonly FramePreset[],
-  width: number,
-  height: number,
-  preferredName?: string
-): FramePreset | undefined {
-  const matches = presets.filter((preset) => preset.width === width && preset.height === height)
-  return matches.find((preset) => preset.name === preferredName) ?? matches[0]
-}
+/** The preset sizes a frame can be given, each offered once. */
+export const FRAME_SIZE_CATEGORIES: readonly FramePresetCategory[] = FRAME_PRESET_CATEGORIES.map(
+  ({ labelKey, presets }) => ({
+    labelKey,
+    presets: presets.filter((preset) => presetOfSize(preset) === preset)
+  })
+).filter(({ presets }) => presets.length > 0)
 
-export function findFrameResizePreset(
-  width: number,
-  height: number,
-  preferredName?: string
-): FramePreset | undefined {
-  return findPreset(FRAME_RESIZE_PRESETS, width, height, preferredName)
+/** The preset a frame of this size has, if any. */
+export function presetOfSize(size: Omit<FramePreset, 'name'>): FramePreset | undefined {
+  return PRESET_BY_SIZE.get(sizeOf(size))
 }
