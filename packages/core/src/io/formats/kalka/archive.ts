@@ -18,15 +18,31 @@ export function zipKalkaFiles(
   return zipSync(entries, { level })
 }
 
+const isProjectFile = (path: string) => path === PROJECT_FILE || path.endsWith(`/${PROJECT_FILE}`)
+
+/** Whether `data` is a `.kalka` archive, told by the files it lists, none of them read. */
+export function isKalkaArchive(data: Uint8Array): boolean {
+  let found = false
+  try {
+    unzipSync(data, {
+      filter({ name }) {
+        found ||= isProjectFile(name)
+        return false
+      }
+    })
+  } catch {
+    return false
+  }
+  return found
+}
+
 /**
  * The files of a `.kalka` archive by path. An archive made by zipping the folder itself keeps
  * it as one top-level directory; its files are read relative to it.
  */
 export function unzipKalkaFiles(data: Uint8Array): Map<string, Uint8Array> {
   const entries = Object.entries(unzipSync(data)).filter(([path]) => !path.endsWith('/'))
-  const project = entries.find(
-    ([path]) => path === PROJECT_FILE || path.endsWith(`/${PROJECT_FILE}`)
-  )
+  const project = entries.find(([path]) => isProjectFile(path))
   if (!project) throw new Error('Not a Kalka file: project.json is missing')
   const prefix = project[0].slice(0, -PROJECT_FILE.length)
   return new Map(
