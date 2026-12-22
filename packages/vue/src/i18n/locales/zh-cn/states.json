@@ -20,6 +20,11 @@
   "otherProperty": "其他 CSS 属性",
   "remove": "移除{name}",
   "preview": "预览：{state}",
+  "play": "播放动画",
+  "stop": "停止动画",
+  "playing": "正在播放动画",
+  "playBrief": "播放",
+  "stopBrief": "停止",
   "refused": "页面代码不接受此值。",
   "shared": {
     "many": "同时更改另外 {count} 个图层"
