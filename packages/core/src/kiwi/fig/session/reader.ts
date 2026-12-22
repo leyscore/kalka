@@ -69,6 +69,12 @@ export function openReaderSession(
     }
     if (session.pendingLayerIds(sourceId).length === 0) session.loadPage(sourceId, onProgress)
   }
+  /** Loads what is left of a page, the layers that can be read packed into `packed`. */
+  function loadRest(sourceId: string, onProgress?: () => void, packed?: PackedLayers[]): void {
+    const plain = packed && session.packLayers(sourceId)
+    if (plain?.packed) packed?.push(plain.packed)
+    session.loadPage(sourceId, onProgress)
+  }
   const loadedGraphIds = () =>
     [...session.loadedPageIds].flatMap((id) => {
       const graphId = session.graphPageId(id)
@@ -133,12 +139,8 @@ export function openReaderSession(
       const packed = prepared?.packed ?? (packs ? [] : undefined)
       try {
         if (prepared?.error) throw prepared.error
-        if (step && !readyStep) loadLayerStep(sourceId, onProgress, packed)
-        else if (!step) {
-          const plain = packed && session.packLayers(sourceId)
-          if (plain?.packed) packed?.push(plain.packed)
-          session.loadPage(sourceId, onProgress)
-        }
+        if (!step) loadRest(sourceId, onProgress, packed)
+        else if (!readyStep) loadLayerStep(sourceId, onProgress, packed)
         onProgress?.()
         return {
           checkpoint: session.checkpoint(),

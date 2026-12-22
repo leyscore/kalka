@@ -258,7 +258,7 @@ export function createFigDocumentSession(
         (id) => state.sources.has(id) || graph.isEntityIdTaken(id)
       )
       if (!packed) return { left }
-      state.savedOrderKey ??= archive.reader.orderKeyOf
+      state.savedOrderKey ??= (id) => archive.reader.orderKeyOf(id)
       const added = new Set(taken)
       const childIds = mergeSavedOrder(
         graph,
