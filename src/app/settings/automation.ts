@@ -53,7 +53,8 @@ const patchSchema = changes({
   }),
   rendering: changes({
     canvasBackground: v.picklist(CANVAS_BACKGROUNDS),
-    instantPreviews: v.boolean()
+    instantPreviews: v.boolean(),
+    compactLayers: v.boolean()
   }),
   recovery: changes({ enabled: v.boolean() }),
   chat: changes({

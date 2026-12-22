@@ -15,7 +15,7 @@ export {
 export { createDefaultEditorState, createEditor } from './create'
 export { fitViewport } from './viewport'
 export { executeAtomicTool } from './history/atomic-tool'
-export type { MoveOriginal } from './undo'
+export type { MoveOriginal } from './history/gestures'
 export { isEmptyDocumentChange, type DocumentChange } from './history/document-change'
 export type { PageSnapshot } from './history/snapshot'
 export { graphFromDocumentChange, graphFromPageSnapshot } from './history/snapshot-graph'

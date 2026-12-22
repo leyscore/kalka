@@ -6,7 +6,6 @@
   "recording": "正在录制",
   "recordingHint": "点击一个图层来展示它，然后讲讲它",
   "showing": "正在展示 {names}",
-  "showingPage": "正在展示整个页面",
   "moments": {
     "many": "{count} 个片段"
   },

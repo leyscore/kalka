@@ -24,5 +24,5 @@ test('a private window keeps saving a conversation that has a picture', async ({
       return messages.map(({ displayText }) => displayText)
     })
   await expect.poll(saved).toContain('And a caption below it')
-  await expect(page.getByText(/Chat history could not be saved/)).toHaveCount(0)
+  await expect(page.getByText(/couldn’t save the chat history/)).toHaveCount(0)
 })

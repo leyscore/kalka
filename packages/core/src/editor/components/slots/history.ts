@@ -1,17 +1,13 @@
-import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
+import { restoreSubtree, snapshotSubtree, type LayerCopies } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 /** Puts a layer and all it holds back as they were, at the place the live one has now. */
-function restoreInPlace(
-  { graph }: EditorContext,
-  id: string,
-  layers: ReturnType<typeof snapshotSubtree>
-): void {
+function restoreInPlace({ graph }: EditorContext, id: string, layers: LayerCopies): void {
   const root = layers.get(id)
   if (!root?.parentId) return
   const place = graph.getNode(root.parentId)?.childIds.indexOf(id) ?? -1
   graph.deleteNode(id)
-  restoreSubtree(graph, root, root.parentId, layers)
+  restoreSubtree(graph, layers, id, root.parentId)
   if (place !== -1) graph.insertChildAt(id, root.parentId, place)
 }
 

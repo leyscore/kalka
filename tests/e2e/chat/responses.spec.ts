@@ -71,7 +71,7 @@ test.describe('a request that fails', () => {
 
   test('for an unknown reason is told in plain words', async ({ configuredChat: chat }) => {
     await chat.submit('Trigger missing agent error')
-    const told = 'The model request failed. Check the provider settings and try again.'
+    const told = 'The model couldn’t answer. Look over the provider settings, then try again.'
     await expect(chat.toast.filter({ hasText: told })).toBeVisible()
   })
 

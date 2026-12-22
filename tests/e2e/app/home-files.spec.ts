@@ -64,7 +64,7 @@ test('each place in the sidebar lists its files at its own address', async ({ pa
   await sidebar.getByRole('button', { name: 'Cloud storage' }).click()
   await expect(page).toHaveURL(/\/files\/storage\?recent-files/)
   await expect(home.getByRole('heading', { name: 'Cloud storage' })).toBeVisible()
-  await expect(home.getByText('Configure storage before using this workspace.')).toBeVisible()
+  await expect(home.getByText('This workspace needs a storage. Set one up first.')).toBeVisible()
   await expect(home.getByRole('button', { name: /^Landing/ })).toHaveCount(0)
 
   await sidebar.getByRole('button', { name: 'Local files' }).click()

@@ -1,19 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  PEN_CLOSE_RADIUS_BOOST,
-  PEN_PATH_STROKE_WIDTH,
-  PEN_VERTEX_RADIUS,
-  SELECTION_COLOR
-} from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import {
+  CLOSING_GROWTH,
+  DRAWN_WIDTH,
   handleVisibleVertices,
   nodeEditLayer,
   penLayer,
-  vectorNetworkPathData
+  vectorNetworkPathData,
+  VERTEX_RADIUS
 } from '#vue/canvas/svg-overlay/layers/vector-edit'
 import { css } from '#vue/canvas/svg-overlay/shapes'
 
@@ -107,7 +105,7 @@ describe('vector edit overlay', () => {
     expect(vertices[0]).toMatchObject({
       cx: 10,
       cy: 20,
-      rx: PEN_VERTEX_RADIUS,
+      rx: VERTEX_RADIUS,
       fill: BLUE,
       stroke: BLUE
     })
@@ -143,7 +141,7 @@ describe('pen overlay', () => {
     const paths = penLayer(context({ penState: pen })).filter((s) => s.type === 'path')
     expect(paths).toHaveLength(3)
     expect(paths[0]).toMatchObject({
-      strokeWidth: PEN_PATH_STROKE_WIDTH,
+      strokeWidth: DRAWN_WIDTH,
       stroke: css({ r: 0, g: 0, b: 0, a: 1 })
     })
     expect(paths[0].type === 'path' && paths[0].d).toBe(
@@ -161,7 +159,7 @@ describe('pen overlay', () => {
     const paths = shapes.filter((s) => s.type === 'path')
     expect(paths[2].type === 'path' && paths[2].d).toBe('M110 120C110 120 20 20 10 20')
     const first = shapes.filter((s) => s.type === 'ellipse').at(-3)
-    expect(first).toMatchObject({ cx: 10, cy: 20, rx: PEN_VERTEX_RADIUS + PEN_CLOSE_RADIUS_BOOST })
+    expect(first).toMatchObject({ cx: 10, cy: 20, rx: VERTEX_RADIUS + CLOSING_GROWTH })
     // Drag handles sit on the first vertex: the dragged one and its mirror.
     expect(shapes.filter((s) => s.type === 'line').slice(-2)).toEqual([
       expect.objectContaining({ x1: 10, y1: 20, x2: 20, y2: 20 }),
