@@ -49,6 +49,7 @@
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
 - With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it. A new width for a page is the only thing that changes in its code, a card of a grid moves with the pointer or the arrow keys without the others, and grouping a few cards moves none of them.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.

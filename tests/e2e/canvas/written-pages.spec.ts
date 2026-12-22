@@ -527,7 +527,7 @@ test('the arrow keys move a card its page lays out, and the others stay', async 
   const moved = before.map((box, at) => (at === 1 && box ? [box[0] + 10, ...box.slice(1)] : box))
   await expect.poll(() => cardBoxes(page)).toEqual(moved)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
-  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  await page.evaluate(() => window.kalka?.getStore?.().undoAction())
   expect(await code(page)).toBe(written)
   canvas.assertNoErrors()
 })
