@@ -129,9 +129,6 @@ test('the tools offered to other apps are found by name, turned off and restored
 
 test('models are kept with the tasks they were given', async ({ page, settings }) => {
   const forTask = (task: string) => page.getByTestId(`settings-model-assignment-${task}`)
-  // The design model comes first; the other tasks are folded under it.
-  const unfoldTasks = () =>
-    page.getByTestId('settings-model-per-task').getByRole('button').first().click()
   const team = [
     { task: 'fast', name: 'Fast model', provider: 'Google AI' },
     { task: 'vision', name: 'Vision model', provider: 'OpenRouter' }
@@ -141,11 +138,9 @@ test('models are kept with the tasks they were given', async ({ page, settings }
     await settings.draftModel(model)
     await settings.button('Save model').click()
   }
-  await unfoldTasks()
   for (const { task, name } of team) await settings.pick(forTask(task), name)
 
   await settings.comeBack('Models')
-  await unfoldTasks()
   for (const { task, name } of team) {
     await expect(settings.model(name)).toBeVisible()
     await expect(forTask(task)).toContainText(name)

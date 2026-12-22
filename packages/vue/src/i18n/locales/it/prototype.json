@@ -231,5 +231,6 @@
   "flowMapNoLinks": "Nessuna schermata porta ancora a un’altra. Collega le schermate per disegnare la mappa.",
   "flowMapPresent": "Presenta da qui",
   "flowMapShow": "Mostra sulla tela",
-  "flowMapOverlay": "Si apre sopra la schermata"
+  "flowMapOverlay": "Si apre sopra la schermata",
+  "examples": "Esempi"
 }

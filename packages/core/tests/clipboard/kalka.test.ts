@@ -6,73 +6,42 @@ import { fromUint8Array } from 'js-base64'
 import { buildKalkaClipboardHTML, parseKalkaClipboard } from '@kalka/core/clipboard'
 import { SceneGraph } from '@kalka/scene-graph'
 
-function clipboardHTML(payload: string): string {
-  const compressed = deflateSync(new TextEncoder().encode(payload))
-  return `<!--(kalka)${fromUint8Array(compressed)}(/kalka)-->`
+/** A copy as Kalka writes it, whatever it holds. */
+function written(content: string): string {
+  const data = fromUint8Array(deflateSync(new TextEncoder().encode(content)))
+  return `<!--(kalka)${data}(/kalka)-->`
 }
 
-function copiedNode() {
+test('a copy holds its layers as they are', () => {
   const graph = new SceneGraph()
-  const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Card', x: 5, y: 6 })
-  return { graph, node }
-}
+  const card = graph.createNode('RECTANGLE', graph.getPages()[0].id, { name: 'Card', x: 5, y: 6 })
+  const { id, type, name, x, y } = card
+  const copy = parseKalkaClipboard(buildKalkaClipboardHTML([card], graph))
+  expect(copy?.nodes).toMatchObject([{ id, type, name, x, y }])
+})
 
-describe('Kalka clipboard parsing', () => {
-  test('restores nodes copied by Kalka', () => {
-    const { graph, node } = copiedNode()
-    const parsed = parseKalkaClipboard(buildKalkaClipboardHTML([node], graph))
-    expect(parsed?.nodes).toHaveLength(1)
-    expect(parsed?.nodes[0]).toMatchObject({ id: node.id, type: 'RECTANGLE', name: 'Card', x: 5 })
+describe('a copy is ignored', () => {
+  const layer = { id: '0:1', type: 'VECTOR', x: 0, y: 0 }
+  const outline = { windingRule: 'NONZERO', commandsBlob: { 0: 1, 1: 300 } }
+
+  test.each<[why: string, layer: object]>([
+    ['a coordinate is text', { x: '5' }],
+    ['a layer is of no known type', { type: 'WIDGET' }],
+    ['a layer inside is broken', { type: 'FRAME', children: [{ id: 7 }] }],
+    ['an outline is missing', { fillGeometry: [null] }],
+    ['an outline holds more than bytes', { fillGeometry: [outline] }]
+  ])('when %s', (_why, broken) => {
+    const html = (look: object) =>
+      written(JSON.stringify({ format: 'kalka/v1', nodes: [{ ...layer, ...look }] }))
+    expect(parseKalkaClipboard(html({}))).not.toBeNull()
+    expect(parseKalkaClipboard(html(broken))).toBeNull()
   })
 
   test.each([
-    ['malformed JSON', '{"format": "kalka/v1", "nodes": ['],
-    ['an unknown format', JSON.stringify({ format: 'kalka/v2', nodes: [] })],
-    ['non-array nodes', JSON.stringify({ format: 'kalka/v1', nodes: {} })],
-    [
-      'a node with a string coordinate',
-      JSON.stringify({
-        format: 'kalka/v1',
-        nodes: [{ id: '0:1', type: 'RECTANGLE', x: '5', y: 6 }]
-      })
-    ],
-    [
-      'a node with an unknown type',
-      JSON.stringify({
-        format: 'kalka/v1',
-        nodes: [{ id: '0:1', type: 'WIDGET', x: 5, y: 6 }]
-      })
-    ],
-    [
-      'a malformed child',
-      JSON.stringify({
-        format: 'kalka/v1',
-        nodes: [{ id: '0:1', type: 'FRAME', x: 0, y: 0, children: [{ id: 7 }] }]
-      })
-    ],
-    [
-      'malformed geometry',
-      JSON.stringify({
-        format: 'kalka/v1',
-        nodes: [{ id: '0:1', type: 'VECTOR', x: 0, y: 0, fillGeometry: [null] }]
-      })
-    ],
-    [
-      'geometry bytes outside 0-255',
-      JSON.stringify({
-        format: 'kalka/v1',
-        nodes: [
-          {
-            id: '0:1',
-            type: 'VECTOR',
-            x: 0,
-            y: 0,
-            fillGeometry: [{ windingRule: 'NONZERO', commandsBlob: { 0: 1, 1: 300 } }]
-          }
-        ]
-      })
-    ]
-  ])('ignores %s', (_label, payload) => {
-    expect(parseKalkaClipboard(clipboardHTML(payload))).toBeNull()
+    '{"format": "kalka/v1", "nodes": [',
+    '{"format": "kalka/v2", "nodes": []}',
+    '{"format": "kalka/v1", "nodes": {}}'
+  ])('when it is %s', (content) => {
+    expect(parseKalkaClipboard(written(content))).toBeNull()
   })
 })

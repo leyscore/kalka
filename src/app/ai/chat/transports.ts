@@ -19,9 +19,12 @@ import {
   type AIDiagnosticContext
 } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
+import type { AgentAccess } from '@/app/settings/preferences/choices'
+import { countUsage } from '@/app/usage'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
+import { agentAccess } from './preferences'
 import { CONNECTED_AGENT_PROMPT } from './system-prompt'
 import { createToolLoopTransport, directModelOptions } from './tool-loop'
 import { createRunRecorder } from './trace/recorder'
@@ -39,7 +42,8 @@ export async function createACPTransport(
   providerID: AIProviderID,
   onError?: ReportError,
   /** The document the agent works on: the HTML it writes in its reply is drawn there. */
-  store?: EditorStore
+  store?: EditorStore,
+  conversation: string | null = null
 ) {
   const agentDef = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID)
   if (!agentDef) throw new Error(`Unknown ACP agent: ${providerID}`)
@@ -47,10 +51,13 @@ export async function createACPTransport(
     import('@/app/ai/acp/transport'),
     import('@tauri-apps/api/path')
   ])
+  // The agent picks its own model and does not say which.
+  const used = { provider: providerID, model: agentDef.name, conversation }
   return new ACPChatTransport({
     agentDef,
     cwd: await homeDir(),
     onError,
+    onUsage: (counts) => countUsage({ ...used, ...counts }),
     replyHTML: store && createRunPreview(store).html,
     documentState: store && (() => JSON.stringify(openDocument(store)))
   })
@@ -73,6 +80,14 @@ async function piAccess({
   }
 }
 
+/** Pi works on files kept in memory, never the person's own, so it asks only before commands. */
+const PI_PERMISSIONS: Record<AgentAccess, string> = {
+  read: 'allow-reads',
+  ask: 'allow-edits',
+  auto: 'allow-edits',
+  full: 'allow-all'
+}
+
 async function createPiTransport(sessionId: string) {
   const runtime = await createAIModelRuntime('design')
   if (runtime?.kind !== 'harness') throw new Error('The Design agent is not configured for Pi')
@@ -83,15 +98,18 @@ async function createPiTransport(sessionId: string) {
     import('@/app/ai/harness/transport'),
     import('@/app/integrations/mcp')
   ])
-  const { thinkingLevel, harnessPermissionMode: permissionMode = 'allow-edits' } =
-    runtime.role.profile
+  const { thinkingLevel } = runtime.role.profile
+  const access = agentAccess.value
   const configuration = {
     adapter: 'pi' as const,
     sandbox: 'just-bash' as const,
     model,
-    settings: { ...(thinkingLevel !== 'default' && { thinkingLevel }), permissionMode },
+    settings: {
+      ...(thinkingLevel !== 'default' && { thinkingLevel }),
+      permissionMode: PI_PERMISSIONS[access]
+    },
     instructions: CONNECTED_AGENT_PROMPT,
-    mcpServers: await buildPiMCPServers()
+    mcpServers: await buildPiMCPServers({ readOnly: access === 'read' })
   }
   return new HarnessChatTransport(sessionId, configuration, environment)
 }
@@ -146,7 +164,7 @@ export function createChatSessionManager({
     if (isACPProvider.value) {
       await releaseAgent()
       await assertAgentReady('acp')
-      const transport = await createACPTransport(providerID.value, onError, store)
+      const transport = await createACPTransport(providerID.value, onError, store, sessionId)
       stopAgent = () => transport.destroy()
       // The agent starts now, before the first message needs it.
       transport.warm()

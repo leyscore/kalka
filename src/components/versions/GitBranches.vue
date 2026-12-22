@@ -77,7 +77,7 @@ async function compare(branch: string, kind: 'merge' | 'update' = 'merge') {
 
 <template>
   <section v-if="branches" class="flex flex-col pb-3" data-test-id="git-branches">
-    <h3 class="px-4 pt-2 pb-1.5 text-[11px] font-semibold text-muted">
+    <h3 class="px-4 pt-2 pb-1.5 text-xs font-semibold text-surface">
       {{ panels.versionsBranches }}
     </h3>
     <ul class="flex flex-col px-2">

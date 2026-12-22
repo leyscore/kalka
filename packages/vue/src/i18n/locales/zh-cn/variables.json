@@ -124,7 +124,7 @@
   "importSkipTarget": "不导入",
   "importAddMissing": "添加尚不存在的令牌",
   "importStyles": "创建文字和效果样式（{count}）",
-  "importSummary": "待添加 {added} · 待更新 {updated} · 已跳过 {skipped}",
+  "importSummary": "待添加 {added}，待更新 {updated}，已跳过 {skipped}",
   "importSkippedTitle": "已跳过",
   "importReasonUnsupportedType": "其类型没有对应的变量或样式",
   "importReasonInvalidValue": "无法读取其值",

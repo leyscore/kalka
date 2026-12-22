@@ -83,7 +83,7 @@ export function useIconPicker(open: Ref<boolean>, askedSet: () => string | undef
   })
 
   function origin(name: string): string {
-    return compact([search.setName(name), sets.licenseOf(name)]).join(' · ')
+    return compact([search.setName(name), sets.licenseOf(name)]).join(', ')
   }
 
   return { search, grid, status, origin, choose: sets.choose }

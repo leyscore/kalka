@@ -10,7 +10,7 @@ import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { slotClasses } from '@/components/ui/styles'
 import { roomLinks } from '@/theme/collaboration/room'
 
-/** "You'll appear as Teal Fox · Change": the name others will see, and a small form to set it. */
+/** "You'll appear as Teal Fox" and Change: the name others will see, and a small form to set it. */
 const { name } = defineProps<{ name: string }>()
 const emit = defineEmits<{ rename: [name: string] }>()
 
@@ -38,7 +38,6 @@ function save(): void {
 <template>
   <p data-test-id="room-name-line" :class="classes.root">
     <span>{{ messages.appearsAs({ name }) }}</span>
-    <span aria-hidden="true">·</span>
     <AppPopover :open="open" :offset="6" :surface="form.content" @update:open="toggle">
       <template #trigger>
         <button type="button" data-test-id="room-name-change" :class="classes.link">

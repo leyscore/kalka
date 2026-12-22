@@ -1,7 +1,7 @@
 import type { McpServer } from '@agentclientprotocol/sdk'
 import { compact } from 'es-toolkit'
 
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER } from '@kalka/core/constants'
 
 import { getMCPServerURL } from '@/app/automation/mcp/spawn'
 import { call } from '@/app/platform/tauri/bridge'
@@ -13,6 +13,8 @@ import { enabledMCPConnections } from './store'
 import type { MCPConnection } from './types'
 export type BuiltInMCPServerOptions = {
   authorizationToken: string | null
+  /** The agent looks and changes nothing: no outside server, and only the tools that read. */
+  readOnly?: boolean
 }
 
 export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
@@ -23,6 +25,7 @@ export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
     // An ACP chat's tool calls show as an ACP agent rather than an outside MCP client.
     headers: [
       { name: MCP_AGENT_HEADER, value: 'acp' },
+      ...(options.readOnly ? [{ name: MCP_READ_ONLY_HEADER, value: '1' }] : []),
       ...(options.authorizationToken
         ? [{ name: 'Authorization', value: `Bearer ${options.authorizationToken}` }]
         : [])
@@ -56,6 +59,7 @@ async function externalMCPServer(connection: MCPConnection): Promise<McpServer |
 }
 
 export async function buildACPMCPServers(options: BuiltInMCPServerOptions): Promise<McpServer[]> {
+  if (options.readOnly) return [builtInMCPServer(options)]
   const external = await Promise.all(enabledMCPConnections.value.map(externalMCPServer))
   return [builtInMCPServer(options), ...compact(external)]
 }

@@ -40,8 +40,8 @@ const kind = computed(() =>
         <div class="min-w-0">
           <DialogTitle :class="dialog.title" class="truncate">{{ asset.name }}</DialogTitle>
           <p :class="classes.kind">
-            {{ kind }}
-            <span v-if="own?.variants.count"> · {{ own.variants.count }} variants</span>
+            {{ kind
+            }}<template v-if="own?.variants.count">, {{ own.variants.count }} variants</template>
           </p>
         </div>
       </div>

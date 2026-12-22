@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { acpPermissionOptionTestId, useAIMessages, vTestId } from '@kalka/vue'
+import { acpPermissionOptionTestId, vTestId } from '@kalka/vue'
 
 import { respondToPermission } from '@/app/ai/acp/permission'
 import { slotClasses } from '@/components/ui/styles'
@@ -8,49 +8,38 @@ import { chatPermissionTheme } from '@/theme/chat/permission'
 import { usePermissionRequest } from './usePermissionRequest'
 
 /**
- * An agent asks before it runs a tool, inside its conversation: the canvas stays free to look at
- * before answering, where the dialog of the docked chat covers it.
+ * An agent asks before it does something, inside its conversation: what it wants, exactly with
+ * what, and the answers. The canvas stays free to look at before answering.
  */
-const t = useAIMessages()
 const classes = slotClasses(chatPermissionTheme())
-const { request, tool, answers, input } = usePermissionRequest()
+const { question, answers } = usePermissionRequest()
 </script>
 
 <template>
   <section
-    v-if="request"
+    v-if="question"
     role="group"
-    :aria-label="t.permissionRequestTitle"
+    :aria-label="question.title"
     :class="classes.card"
     data-test-id="acp-permission-card"
   >
-    <h3 :class="classes.cardTitle">
-      <icon-hugeicons-square-lock-01 :class="classes.cardIcon" aria-hidden="true" />
-      {{ t.permissionRequestTitle }}
+    <h3 :class="classes.title">
+      <component :is="question.icon" :class="classes.icon" aria-hidden="true" />
+      <span :class="classes.name">{{ question.title }}</span>
     </h3>
-    <p :class="classes.cardText">{{ t.permissionRequest({ tool }) }}</p>
-    <pre v-if="input" :class="classes.input">{{ input }}</pre>
-    <div :class="classes.cardAnswers">
+    <pre v-if="question.subject" :class="classes.subject">{{ question.subject }}</pre>
+    <p v-if="question.reason" :class="classes.reason">{{ question.reason }}</p>
+    <div :class="classes.answers">
       <button
-        v-for="({ kind, name, optionId }, index) in answers.allow"
+        v-for="({ kind, label, optionId }, index) in answers"
         :key="optionId"
         v-test-id="acpPermissionOptionTestId(kind)"
         type="button"
-        :class="classes.cardAnswer"
-        :data-first="index === 0 || undefined"
+        :class="classes.answer"
+        :data-first="(index === 0 && kind.startsWith('allow')) || undefined"
         @click="respondToPermission(optionId)"
       >
-        {{ name }}
-      </button>
-      <button
-        v-for="{ kind, name, optionId } in answers.reject"
-        :key="optionId"
-        v-test-id="acpPermissionOptionTestId(kind)"
-        type="button"
-        :class="classes.cardAnswer"
-        @click="respondToPermission(optionId)"
-      >
-        {{ name }}
+        {{ label }}
       </button>
     </div>
   </section>
