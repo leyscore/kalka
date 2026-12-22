@@ -11,19 +11,23 @@ function drag(node: SceneNode): DragResize {
   return {
     type: 'resize',
     handle: 'se',
-    startX: node.x + node.width,
-    startY: node.y + node.height,
-    origRect: { x: node.x, y: node.y, width: node.width, height: node.height },
+    start: { x: node.x + node.width, y: node.y + node.height },
     nodeId: node.id,
-    origVectorNetwork: null,
-    origFillGeometry: [],
-    origStrokeGeometry: [],
-    origDerivedTextGlyphs: null,
-    origStrokes: [],
-    origTextPathData: null,
-    origTextPathBox: null,
-    origStyle: {},
-    origChildren: null
+    before: {
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height,
+      vectorNetwork: null,
+      fillGeometry: [],
+      strokeGeometry: [],
+      derivedTextGlyphs: null,
+      strokes: [],
+      textPathData: null,
+      textPathBox: null,
+      style: {}
+    },
+    inside: null
   }
 }
 
@@ -62,7 +66,7 @@ describe('resizing an instance', () => {
       const [copy] = graph.getChildren(instance.id)
       const resize: DragResize = {
         ...drag(instance),
-        origChildren: new Map([[copy.id, createResizeSnapshot(copy)]])
+        inside: new Map([[copy.id, createResizeSnapshot(copy)]])
       }
       applyResize(resize, instance.x + 280, instance.y + 280, false, editor, true)
       commitResizePreview(resize, editor)
