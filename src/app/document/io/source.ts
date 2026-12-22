@@ -154,7 +154,8 @@ export function createDocumentSourceActions({
       (state.autosaveEnabled &&
         !autosave.isFailing() &&
         (!!getFileHandle() || !!getFilePath() || !!getStorageBinding())),
-    sourcePath: () => restorableFilePath(getFilePath())
+    sourcePath: () =>
+      getSourceFormat() === 'kalka-folder' ? null : restorableFilePath(getFilePath())
   })
 
   const { saveFigFile, writeFile } = createSaveActions({
