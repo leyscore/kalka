@@ -13,6 +13,8 @@ export const presencePopover = tv({
       'data-[status=live]:bg-success data-[status=unreachable]:bg-warning-text',
       'data-[status=connecting]:animate-pulse data-[status=looking]:animate-pulse data-[status=receiving]:animate-pulse motion-reduce:animate-none'
     ],
-    content: ['z-50 w-60 p-3', floatingSurface, motionStyles.floating]
+    content: ['z-50 w-60 p-3', floatingSurface, motionStyles.floating],
+    status: 'mb-2 text-xs text-surface',
+    leave: 'mt-3 w-full'
   }
 })

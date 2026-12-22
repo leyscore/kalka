@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import HudButton from '@/components/mobile-hud/HudButton.vue'
-import { useMobileHudContext } from '@/components/MobileHud/context'
+import { useI18n } from '@kalka/vue'
 
-const hud = useMobileHudContext()
+import HudButton from '@/components/mobile-hud/HudButton.vue'
+import { useShareLink } from '@/components/MobileHud/room'
+
+const { collaboration } = useI18n()
+const share = useShareLink()
 </script>
 
 <template>
-  <HudButton :label="hud.messages.share" @click="hud.share">
+  <HudButton :label="collaboration.share" @click="share">
     <template #leading><icon-hugeicons-share-01 class="size-3.5" /></template>
   </HudButton>
 </template>

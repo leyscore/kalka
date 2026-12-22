@@ -1,86 +1,48 @@
 import { locale, useI18n } from '@kalka/vue'
 
 import { requestAppExit } from '@/app/document/close/exit'
-import { openSettings } from '@/app/settings/open'
-import {
-  setDesignIssuesOnCanvas,
-  setEditingPreference,
-  setSnappingPreference
-} from '@/app/settings/preferences/apply'
 import {
   syncNativeDesignIssuesMenu,
   syncNativeSnappingMenu
 } from '@/app/settings/preferences/native-menu'
 import { appPreferences } from '@/app/settings/preferences/store'
+import type { MenuActions } from '@/app/shell/menu/actions'
 import { useNativeMenuEvents } from '@/app/shell/menu/native-events'
 import { openStorageWorkspace } from '@/app/shell/menu/navigation'
-import { APP_MENU_SCHEMA, type AppMenuEntry } from '@/app/shell/menu/schema'
-import { useAppTheme } from '@/app/shell/theme'
+import { PREFERENCE_MENU_ACTIONS } from '@/app/shell/menu/preference-actions'
 import { openExternalLink } from '@/app/shell/ui'
 import { checkForAppUpdate } from '@/app/shell/updater/check'
 import { isTauri } from '@/app/tauri/env'
 import { docsURL } from '@/constants'
 
-function shellMenuIds(entries: readonly AppMenuEntry[]): string[] {
-  return entries.flatMap((entry) => {
-    if (entry.type === 'separator') return []
-    return [...(entry.handler === 'shell' ? [entry.id] : []), ...shellMenuIds(entry.sub ?? [])]
-  })
+/** Shows the stored preferences in the native menu, which starts before they are read. */
+async function showStoredPreferences(): Promise<void> {
+  const { editing, designCheck } = appPreferences.value
+  const results = await Promise.allSettled([
+    syncNativeSnappingMenu(editing.snapping),
+    syncNativeDesignIssuesMenu(designCheck.showOnCanvas)
+  ])
+  for (const result of results)
+    if (result.status === 'rejected')
+      console.error('[Menu] Failed to show the preferences in the native menu:', result.reason)
 }
 
-export const SHELL_MENU_IDS = new Set([
-  ...APP_MENU_SCHEMA.flatMap((group) => shellMenuIds(group.items)),
-  // The macOS application menu is native-only; its custom entries come from
-  // APP_MENU_APP_ITEMS while the OS-predefined ones stay in Rust.
-  'check-updates',
-  'quit'
-])
-
+/**
+ * Connects the native menu's items that need no open editor: those the schema marks `shell`, and
+ * Kalka's own in the macOS application menu. Desktop only.
+ */
 export function useShellMenu() {
   if (!isTauri()) return
+  void showStoredPreferences()
 
-  void syncNativeSnappingMenu(appPreferences.value.editing.snapping).catch((error: unknown) => {
-    console.error('[Menu] Failed to synchronize native snapping preferences:', error)
-  })
-  void syncNativeDesignIssuesMenu(appPreferences.value.designCheck.showOnCanvas).catch(
-    (error: unknown) => {
-      console.error('[Menu] Failed to synchronize the native design issues menu:', error)
-    }
-  )
-
-  const { setTheme } = useAppTheme()
   const { updates } = useI18n()
-  const actions: Partial<Record<string, () => void>> = {
-    'open-storage-workspace': () => {
-      void import('@/router').then(({ default: router }) => openStorageWorkspace(router))
-    },
-    settings: openSettings,
-    'nudge-amount': openSettings,
-    'keep-tool-selected': () =>
-      setEditingPreference('keepToolSelected', !appPreferences.value.editing.keepToolSelected),
-    'rename-duplicated-layers': () =>
-      setEditingPreference('renameDuplicates', !appPreferences.value.editing.renameDuplicates),
+  const actions: MenuActions = {
+    ...PREFERENCE_MENU_ACTIONS,
+    'open-storage-workspace': () =>
+      void import('@/router').then(({ default: router }) => openStorageWorkspace(router)),
     documentation: () => void openExternalLink(docsURL(locale.get())),
-    'snap-geometry': () => {
-      const current = appPreferences.value.editing.snapping.geometry
-      setSnappingPreference('geometry', !current)
-    },
-    'snap-objects': () => {
-      const current = appPreferences.value.editing.snapping.objects
-      setSnappingPreference('objects', !current)
-    },
-    'snap-pixel-grid': () => {
-      const current = appPreferences.value.editing.snapping.pixelGrid
-      setSnappingPreference('pixelGrid', !current)
-    },
-    'view-design-issues': () =>
-      setDesignIssuesOnCanvas(!appPreferences.value.designCheck.showOnCanvas),
-    'theme-light': () => setTheme('light'),
-    'theme-dark': () => setTheme('dark'),
-    'theme-auto': () => setTheme('auto'),
     'check-updates': () => void checkForAppUpdate({ messages: updates }),
     quit: () => void requestAppExit()
   }
-
   useNativeMenuEvents((id) => actions[id]?.())
 }
