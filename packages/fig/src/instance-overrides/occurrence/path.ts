@@ -84,3 +84,14 @@ export function resolveOccurrencePath(
   }
   return target
 }
+
+/** Whether a path names a layer that the instance no longer has. */
+export function leadsNowhere(owner: InstanceOccurrence, path: readonly GUID[]): boolean {
+  try {
+    resolveOccurrencePath(owner, path)
+    return false
+  } catch (error) {
+    if (error instanceof SegmentError) return error.count === 0
+    throw error
+  }
+}
