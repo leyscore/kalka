@@ -51,7 +51,7 @@ async function populate(request: PopulateRequest): Promise<void> {
     reportedAt = now
     respond({ type: 'population-progress', requestId })
   }
-  if (packs) await session?.convertElsewhere(pageId, !step, onProgress)
+  if (packs) await session?.whenConverted(pageId, !step, onProgress)
   if (!session) throw new Error('FIG session has no retained reader')
   const result = session.populate(pageId, onProgress, step, packs)
   respond(
@@ -167,6 +167,20 @@ async function sendGraph(
   respond({ type: 'graph', graph: { ...serialized, nodes: [] }, checkpoint, archiveInfo })
 }
 
+/** Sends the document, then starts on the rest of its first page. */
+async function open(
+  opened: ReturnType<typeof openReaderSession>,
+  archiveInfo: GraphMessage['archiveInfo']
+): Promise<void> {
+  try {
+    await sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo)
+  } catch (error) {
+    respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
+    return
+  }
+  await queueLoad(() => session?.convertFirstPage())
+}
+
 self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
   const request = event.data
   port = request.port
@@ -175,18 +189,15 @@ self.onmessage = (event: MessageEvent<FigSessionOpenRequest>) => {
   // The worker copies the archive itself, so the main thread sends the file once.
   const archiveBytes = request.buffer.slice(0)
   try {
-    const opened = openReaderSession(request.buffer, request.options?.populate)
+    const { populate, conversionWorkers } = request.options ?? {}
+    const opened = openReaderSession(request.buffer, populate, conversionWorkers)
     const archiveInfo = opened.session.archiveRecordInfo()
     archive = createFigArchiveOperations(archiveBytes, () => archiveInfo)
     respond({ type: 'page-manifest', pages: opened.pages })
-    const lazy = request.options?.populate !== undefined && request.options.populate !== 'all'
+    const lazy = populate !== undefined && populate !== 'all'
     // A document already whole, such as one with a single page, keeps no reader.
     session = lazy && !opened.complete() ? opened : undefined
-    sendGraph(serializeSceneGraph(opened.graph), opened.checkpoint(), archiveInfo).catch(
-      (error: unknown) => {
-        respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
-      }
-    )
+    void open(opened, archiveInfo)
   } catch (error) {
     respond({ type: 'graph', error: error instanceof Error ? error.message : String(error) })
   }

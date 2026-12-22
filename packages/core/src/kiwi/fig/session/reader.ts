@@ -26,7 +26,9 @@ const MAX_LAYER_STEP_NODES = 32_000
 
 export function openReaderSession(
   bytes: ArrayBuffer,
-  populate: 'all' | 'first-page' | 'first-layers' | 'none' = 'all'
+  populate: 'all' | 'first-page' | 'first-layers' | 'none' = 'all',
+  /** How many other workers may convert layers for a graph that packs them. */
+  conversionWorkers = 0
 ) {
   const diagnostics: FigReaderDiagnostic[] = []
   const session = createFigDocumentSession(bytes, readerSessionOptions(diagnostics))
@@ -45,6 +47,14 @@ export function openReaderSession(
   const conversions = new Map<string, PageConversion>()
   /** Pages asked about, whether or not other workers convert them. */
   const tried = new Set<string>()
+  /** Has other workers convert the layers of a page that they can, when that is faster. */
+  function startConversion(sourceId: string): void {
+    if (conversionWorkers < 1 || tried.has(sourceId) || session.loadedPageIds.has(sourceId)) return
+    tried.add(sourceId)
+    const found = session.findPlainLayers(sourceId, CONVERSION_GROUP_LAYERS)
+    const conversion = found && startPageConversion(found, conversionWorkers)
+    if (conversion) conversions.set(sourceId, conversion)
+  }
   /** Adds up to about `limit` layers other workers converted to `packed`; how many it added. */
   function addConverted(sourceId: string, packed: PackedLayers[], limit: number): number {
     let count = 0
@@ -141,25 +151,23 @@ export function openReaderSession(
     /** Every page a person can open is loaded, so the session has nothing left to load. */
     complete: () =>
       pages.every((page) => page.internalOnly || session.loadedPageIds.has(page.sourceId)),
-    /**
-     * Has other workers convert the layers of a page that they can, and waits until `populate`
-     * has some to send, or with `whole` until they converted them all. Does nothing where the
-     * graph takes no packed layers, or no other worker would help.
-     */
-    async convertElsewhere(pageId: string, whole: boolean, onProgress?: () => void) {
-      const sourceId = sourceByGraph.get(pageId)
-      if (!sourceId || session.loadedPageIds.has(sourceId)) return
-      let conversion = conversions.get(sourceId)
-      if (!conversion && !tried.has(sourceId)) {
-        tried.add(sourceId)
-        const found = session.findPlainLayers(sourceId, CONVERSION_GROUP_LAYERS)
-        conversion = found && startPageConversion(found)
-        if (conversion) conversions.set(sourceId, conversion)
-      }
-      const prepared = ahead?.sourceId === sourceId && (ahead.packed?.length ?? 0) > 0
-      if (whole || !prepared) await conversion?.ready(whole, onProgress)
+    /** Has other workers start on the page a document opens at, before it is asked for. */
+    convertFirstPage() {
+      const page = pages.find((page) => !page.internalOnly)
+      if (page) startConversion(page.sourceId)
     },
-    /** Stops the workers `convertElsewhere` started. */
+    /**
+     * Waits until the layers of a page other workers convert are ready for `populate` to send
+     * some, or with `whole` all of them.
+     */
+    async whenConverted(pageId: string, whole: boolean, onProgress?: () => void) {
+      const sourceId = sourceByGraph.get(pageId)
+      if (!sourceId) return
+      startConversion(sourceId)
+      const prepared = ahead?.sourceId === sourceId && (ahead.packed?.length ?? 0) > 0
+      if (whole || !prepared) await conversions.get(sourceId)?.ready(whole, onProgress)
+    },
+    /** Stops the workers that convert layers. */
     dispose() {
       for (const conversion of conversions.values()) conversion.dispose()
     },

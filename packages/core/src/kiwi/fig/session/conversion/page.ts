@@ -1,7 +1,7 @@
 import type { FigLayers } from '@kalka/engine'
 import type { PlainLayerGroup, PlainLayerSource } from '@kalka/fig'
 
-import { createLayerConverter, type LayerConverter } from '#core/kiwi/fig/session/conversion/client'
+import { createLayerConverter } from '#core/kiwi/fig/session/conversion/client'
 
 /** About how many layers a worker converts at a time: a few tenths of a second of work. */
 export const CONVERSION_GROUP_LAYERS = 4000
@@ -27,7 +27,7 @@ export interface PageConversion {
   dispose(): void
 }
 
-/** Shares a page's groups out among workers; undefined where that is no faster or not possible. */
+/** Shares a page's groups out among at most `workers` workers; undefined where that is no faster or not possible. */
 export function startPageConversion(
   {
     graphPageId,
@@ -38,45 +38,44 @@ export function startPageConversion(
     groups: readonly PlainLayerGroup[]
     source: PlainLayerSource
   },
-  createConverter: (
-    source: PlainLayerSource,
-    most: number
-  ) => LayerConverter | undefined = createLayerConverter
+  workers: number,
+  createConverter: typeof createLayerConverter = createLayerConverter
 ): PageConversion | undefined {
   if (groups.length < FEWEST_GROUPS) return undefined
-  const converter = createConverter(source, groups.length)
+  const converter = createConverter(source, Math.min(workers, groups.length))
   if (!converter) return undefined
   const waiting = new Set(groups.flatMap(({ roots }) => [...roots.values()]))
   const converted = new Map<PlainLayerGroup, FigLayers>()
-  let unfinished = groups.length
-  /** Resolves the wait for the next group, while something waits. */
-  let arrive: (() => void) | undefined
   const forget = ({ roots }: PlainLayerGroup) => {
     for (const id of roots.values()) waiting.delete(id)
   }
-  const finish = () => {
-    unfinished--
-    if (unfinished === 0) converter.dispose()
-    arrive?.()
+  const convert = async (group: PlainLayerGroup): Promise<void> => {
+    try {
+      converted.set(group, await converter.convert(graphPageId, group))
+    } catch {
+      forget(group)
+    }
   }
-  for (const group of groups)
-    converter.convert(graphPageId, group).then(
-      (layers) => {
-        converted.set(group, layers)
-        finish()
-      },
-      () => {
-        forget(group)
-        finish()
-      }
-    )
+  /** The groups workers are still at, each until it can be taken or was given up. */
+  const pending = new Set<Promise<void>>()
+  for (const group of groups) {
+    const conversion = convert(group).finally(() => {
+      pending.delete(conversion)
+      if (pending.size === 0) converter.dispose()
+    })
+    pending.add(conversion)
+  }
+  const next = () => Promise.race(pending)
   return {
     waiting,
     async ready(all, onProgress) {
-      while (unfinished > 0 && (all || converted.size === 0)) {
-        await new Promise<void>((resolve) => {
-          arrive = resolve
-        })
+      if (!all) {
+        // One that was given up leaves nothing to take.
+        while (pending.size > 0 && converted.size === 0) await next()
+        return
+      }
+      while (pending.size > 0) {
+        await next()
         onProgress?.()
       }
     },

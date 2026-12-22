@@ -39,6 +39,7 @@ self.onmessage = ({ data }: MessageEvent<ConversionSource | ConversionRequest>) 
     self.postMessage(converted, { transfer: [converted.layers.buffer] })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    self.postMessage({ type: 'failed', error: message } satisfies ConversionResponse)
+    const failed: ConversionResponse = { type: 'failed', error: message }
+    self.postMessage(failed, { transfer: [] })
   }
 }
