@@ -47,11 +47,13 @@ function groupStyles(styles: readonly TypographyStyle[], property: 'family' | 's
 export const analyzeTypography = defineTool({
   name: 'analyze_typography',
   description:
-    'Analyze typography usage across the current page. Shows font families, sizes, weights, and their frequencies.',
+    'List the text styles the current page uses, and how many layers use each: family, size, weight and line height.',
   execution: RUN.read,
   input: v.strictObject({
     limit: analysisLimitInput,
-    group_by: v.optional(oneOf(['family', 'size', 'weight'], 'Group results by a property'))
+    group_by: v.optional(
+      oneOf(['family', 'size', 'weight'], 'Count by this property alone instead')
+    )
   }),
   execute(figma, { limit, group_by: property }) {
     const texts = pageLayers(figma).filter((layer) => layer.type === 'TEXT')

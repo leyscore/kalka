@@ -195,6 +195,7 @@ test('a slide takes a direction, and a hover effect plays in the preview', async
 
 test('the preview paints a fill bound to a colour variable', async () => {
   const { page } = editor
+  await page.evaluate(() => window.kalka?.getStore?.().stopPlay())
   const { screen } = await createList(page)
   const button = await page.evaluate((id) => {
     const store = window.kalka?.getStore?.()

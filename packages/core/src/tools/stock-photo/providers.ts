@@ -9,14 +9,15 @@ export interface PhotoSearch {
   targetDim: number
 }
 
-export interface StockPhotoResult {
+/** Whose photo it is, and what tells it apart at the service. */
+interface PhotoCredits {
+  photographer: string
+  sourceId: string
+}
+
+export interface StockPhotoResult extends PhotoCredits, Record<'width' | 'height', number> {
   /** Where to download the photo, at a size that suits the search. */
   url: string
-  width: number
-  height: number
-  photographer: string
-  /** The photo's ID at the service. */
-  sourceId: string
 }
 
 export interface StockPhotoProvider {

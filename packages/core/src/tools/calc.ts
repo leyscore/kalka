@@ -17,13 +17,13 @@ const ExpressionList = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
 export const calc = defineTool({
   name: 'calc',
   description:
-    'Arithmetic calculator. ALWAYS use instead of mental math. ' +
-    'Pass one expression or a JSON array of expressions — all evaluated in one call. ' +
-    `Supports: + - * / % ** ( ) ${CALC_FUNCTIONS.join(' ')}. ` +
-    'Examples: "844 - 56 - 96 - 82", \'["1440 * 8 / 12", "(952 - 16) / 2", "floor(390 * 0.6)"]\'',
+    'Work out sums. ALWAYS leave arithmetic to it, however easy it looks. ' +
+    `It knows + - * / % ** ( ) and ${CALC_FUNCTIONS.join(', ')}. ` +
+    'Give it "(1440 - 2 * 64) / 3", or several at once as a JSON array: ' +
+    '\'["375 - 2 * 16", "round(1200 * 0.618)"]\'.',
   execution: RUN.read,
   exposure: { webmcp: false },
-  input: v.strictObject({ expr: text('Single expression or JSON array of expressions') }),
+  input: v.strictObject({ expr: text('An expression, or a JSON array of them') }),
   execute(_figma, { expr }) {
     const list = v.safeParse(ExpressionList, expr)
     // Only an item of an array has a path; any other issue means the text is itself an expression.

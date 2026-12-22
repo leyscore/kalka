@@ -70,6 +70,15 @@ function blurEffect(args: EffectInput): FigmaEffect {
   }
 }
 
+function shadowEffect(
+  type: 'DROP_SHADOW' | 'INNER_SHADOW',
+  { color, offset_x: x, offset_y: y, radius, spread }: EffectInput
+): FigmaEffect {
+  const tint = color === undefined || color === '' ? { ...DEFAULT_SHADOW_COLOR } : parseColor(color)
+  const cast = { offset: { x, y }, radius, spread }
+  return { type, visible: true, blendMode: 'NORMAL', color: tint, ...cast }
+}
+
 function noiseEffect(args: EffectInput): FigmaEffect {
   const base = {
     type: 'NOISE' as const,
@@ -118,15 +127,7 @@ function effectFromInput(args: EffectInput): FigmaEffect {
       }
     case 'DROP_SHADOW':
     case 'INNER_SHADOW':
-      return {
-        type: args.type,
-        color: args.color ? parseColor(args.color) : { ...DEFAULT_SHADOW_COLOR },
-        offset: { x: args.offset_x, y: args.offset_y },
-        radius: args.radius,
-        spread: args.spread,
-        visible: true,
-        blendMode: 'NORMAL'
-      }
+      return shadowEffect(args.type, args)
     default: {
       const exhaustive: never = args.type
       return exhaustive

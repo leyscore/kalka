@@ -6,9 +6,9 @@ import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { acceptingParent } from '#core/editor/components/slots'
+import { recordCreated } from '#core/editor/history/created'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
-import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { viewCenter } from '#core/editor/viewport/center'
 import { matchIconSet } from '#core/icons/match'
 import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
@@ -47,10 +47,9 @@ export function createIconActions(ctx: EditorContext) {
     const drawn = icons.map((icon) => ({ ...icon, after: snapshotSubtree(ctx.graph, icon.id) }))
     const show = (state: 'before' | 'after') => () => {
       for (const { id, parentId, index, [state]: layers } of drawn) {
-        const frame = layers.get(id)
-        if (!frame) continue
+        if (!layers.has(id)) continue
         if (ctx.graph.getNode(id)) ctx.graph.deleteNode(id)
-        restoreSubtree(ctx.graph, frame, parentId, layers)
+        restoreSubtree(ctx.graph, layers, id, parentId)
         if (index !== -1) ctx.graph.insertChildAt(id, parentId, index)
       }
       ctx.requestRender()
@@ -97,7 +96,7 @@ export function createIconActions(ctx: EditorContext) {
         y: Math.round(middle.y - ICON_SIZE / 2)
       }
     })
-    pushCreatedSubtreesUndo(ctx, 'Insert icon', [id], selected)
+    recordCreated(ctx, 'Insert icon', [id], selected)
     ctx.setSelectedIds(new Set([id]))
     ctx.requestRender()
     return id
@@ -115,27 +114,19 @@ export function createIconActions(ctx: EditorContext) {
     return inside ? { x, y } : { x: width / 2, y: height / 2 }
   }
 
-  /** Draws the icon `name` fresh in the icon `frameId`, as one step called `label`. */
-  async function drawIcon(label: string, frameId: string, name: string) {
+  /**
+   * Draws an icon's paths anew as one step, from the icon `name` or else the one it was placed as.
+   * It keeps its size, position and color.
+   */
+  async function redraw(label: string, frameId: string, name?: string): Promise<void> {
     const { graph } = ctx
     const frame = graph.getNode(frameId)
-    if (!frame || !readIcon(frame)) return
-    const icon = await fetchIcon(name, sizeOf(frame))
+    const placed = frame && readIcon(frame)
+    if (!placed) return
+    const drawing = await fetchIcon(name ?? placed.name, sizeOf(frame))
     // The document or the frame may have been replaced while the icon loaded.
-    if (ctx.graph !== graph || graph.getNode(frameId) !== frame) return
-    changeIcons(label, [frameId], () => swapIcon(graph, frameId, icon))
-  }
-
-  /** Draws the icon `name` in the icon `frameId`, keeping its size, position, and color. */
-  async function swapIconGlyph(frameId: string, name: string) {
-    await drawIcon('Swap icon', frameId, name)
-  }
-
-  /** Draws the icon `frameId` was placed as afresh, undoing edits to its paths. */
-  async function resetIcon(frameId: string) {
-    const frame = ctx.graph.getNode(frameId)
-    const icon = frame && readIcon(frame)
-    if (icon) await drawIcon('Reset icon', frameId, icon.name)
+    const isThere = ctx.graph === graph && graph.getNode(frameId) === frame
+    if (isThere) changeIcons(label, [frameId], () => swapIcon(graph, frameId, drawing))
   }
 
   /** The icons inside `rootIds`, the roots included, each once. */
@@ -192,13 +183,6 @@ export function createIconActions(ctx: EditorContext) {
     return { swapped: swaps.size, missing: [...missing] }
   }
 
-  /** Makes the icon `frameId` plain artwork that keeps its paths; see `detachIcon`. */
-  function detachIconFrame(frameId: string) {
-    const frame = ctx.graph.getNode(frameId)
-    if (!frame || !readIcon(frame)) return
-    changeIcons('Detach icon', [frameId], () => detachIcon(ctx.graph, frameId))
-  }
-
   /**
    * Sets the color of the icon `frameId`'s tinted paths. Only their paints are recorded, so a
    * color drag batched into one step stays cheap.
@@ -224,10 +208,17 @@ export function createIconActions(ctx: EditorContext) {
     /** Where the editor's icons come from, for pickers to search and preview. */
     iconProvider: ctx.icons,
     insertIcon,
-    swapIconGlyph,
+    /** Turns an icon into the icon `name`. */
+    swapIconGlyph: (frameId: string, name: string) => redraw('Swap icon', frameId, name),
     swapIconSet,
-    resetIcon,
-    detachIcon: detachIconFrame,
+    /** Undoes edits to an icon's paths. */
+    resetIcon: (frameId: string) => redraw('Reset icon', frameId),
+    /** Makes an icon plain artwork that keeps its paths. */
+    detachIcon(frameId: string) {
+      const frame = ctx.graph.getNode(frameId)
+      if (frame && readIcon(frame))
+        changeIcons('Detach icon', [frameId], () => detachIcon(ctx.graph, frameId))
+    },
     setIconColor
   }
 }

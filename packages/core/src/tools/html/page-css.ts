@@ -42,8 +42,11 @@ export function variablesInScope(graph: SceneGraph, id: string): CSSDeclarations
  * The page the HTML is measured in keeps no box of its own: the frame written for the page holds
  * what its `body` paints and lays out, or nothing does. What text inherits from it stays.
  */
-export const BARE_PAGE_CSS =
-  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}html{font-size:16px!important}'
+export const BARE_BOX_CSS =
+  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}'
+
+/** The same for a page whose code is not kept: nothing would hold the root's font size for it. */
+export const BARE_PAGE_CSS = `${BARE_BOX_CSS}html{font-size:16px!important}`
 
 /** The background a page's `body` paints, its variables read; none when it paints none. */
 export function pageBackground({ variables, body }: PageRules): string | undefined {
