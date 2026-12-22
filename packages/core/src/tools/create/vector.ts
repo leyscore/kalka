@@ -9,7 +9,7 @@ import { nodeSummary, type ToolFailure } from '#core/tools/layers'
 import { solidPaint } from '#core/tools/paint'
 import { defineTool, RUN } from '#core/tools/schema'
 import { parseVectorNetworkJSON } from '#core/tools/vector/network'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 interface Outline {
   network: VectorNetwork
