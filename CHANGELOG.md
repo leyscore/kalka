@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
 - Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
