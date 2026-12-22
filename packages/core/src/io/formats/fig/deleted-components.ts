@@ -192,7 +192,7 @@ function rebuildComponent(
       const source = sourceIdOf(from, child)
       if (!source) continue
       const shownId = shown?.childIds.at(parent.childIds.indexOf(child.id))
-      const main = child.componentId === source ? undefined : mainOf(child)
+      const main = child.componentId === source ? mainOfMoved(source) : mainOf(child)
       const nested = child.type === 'INSTANCE' && !shown ? (main ?? copyAsComponent(child)) : null
       const layer = graph.createNode(child.type, targetId, {
         ...ownFields(child),
@@ -235,6 +235,13 @@ function rebuildComponent(
       }
     }
     return copy
+  }
+
+  /** The component of a nested instance that was moved out of the deleted one, and still shows it. */
+  const mainOfMoved = (source: string): Node | undefined => {
+    let node = graph.getNode(source)
+    while (node?.type === 'INSTANCE') node = graph.getNode(node.componentId ?? '')
+    return node?.type === 'COMPONENT' ? node : undefined
   }
 
   /** The component of a nested instance, made again first when it was deleted too. */
