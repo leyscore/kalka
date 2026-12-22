@@ -18,6 +18,7 @@
 - Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
+- Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
