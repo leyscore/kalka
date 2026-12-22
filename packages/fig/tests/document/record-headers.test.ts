@@ -22,8 +22,10 @@ const openGold = () => readFixtureArrayBuffer('gold-preview.fig')
 
 describe('records read as headers', () => {
   test('have nothing but the fields of a header, and all the others once decoded', () => {
-    const { nodeChanges: headers } = parseFigBuffer(openGold(), undefined, {
-      NodeChange: RECORD_HEADER_FIELDS
+    const { nodeChanges: headers } = parseFigBuffer(openGold(), {
+      headers: {
+        NodeChange: RECORD_HEADER_FIELDS
+      }
     })
     const decoded = new Set(headers.flatMap(Object.keys))
     for (const field of RECORD_HEADER_FIELDS) decoded.delete(field)

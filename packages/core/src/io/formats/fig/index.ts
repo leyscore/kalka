@@ -1,5 +1,5 @@
 export { readFigFile, parseFigFile, type ParseFigFileOptions } from './read'
-export { exportFigFile, compressFigDataSync } from './write'
+export { exportFigFile } from './write'
 export { findFigThumbnailPageId } from './thumbnail'
 export {
   isReaderPagePending as isFigPagePending,

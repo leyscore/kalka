@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, screen, userEvent } from 'storybook/test'
+import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
 import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 
@@ -38,9 +38,8 @@ export const HeldBack: Story = {
   play: async () => {
     agentAccess.value = 'read'
     webAccess.value = 'off'
-    await expect(screen.getByTestId('chat-options-trigger')).toHaveAttribute(
-      'data-restricted',
-      'true'
+    await waitFor(() =>
+      expect(screen.getByTestId('chat-options-trigger')).toHaveAttribute('data-restricted', 'true')
     )
   }
 }

@@ -8,15 +8,14 @@ const PROJECTS = [
    assert.equal(parseFigKiwiChunks(file)?.length, 2)`,
 
   `import * as fig from '@kalka/fig'
-   assert.equal(fig.FIG_PACKAGE_STATUS, 'document-reader')
    for (const name of ['effectiveFigmaRawNodeFields', 'parseFigBuffer', 'writeFigArchive'])
      assert.equal(typeof fig[name], 'function', name)
    const file = { schemaDeflated: Uint8Array.of(1), dataRaw: Uint8Array.of(2) }
    assert.equal(fig.readFigContainer(fig.writeFigContainer(file)).dataRaw[0], 2)`,
 
-  `import { convertLineHeight, sceneNodeToKiwi } from '@kalka/fig/node-change'
+  `import { convertLineHeight, writeLayer } from '@kalka/fig/node-change'
    assert.equal(convertLineHeight({ value: 120, units: 'PERCENT' }, 20), 24)
-   assert.equal(typeof sceneNodeToKiwi, 'function')`,
+   assert.equal(typeof writeLayer, 'function')`,
 
   `import { interpretInstance, materializeInstance } from '@kalka/fig/instance-overrides'
    assert.equal(typeof interpretInstance, 'function')

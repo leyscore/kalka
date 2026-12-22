@@ -64,16 +64,16 @@ describe('shape of an arrow head', () => {
   const LENGTH = 2 * Math.sqrt(3)
 
   test('a filled one has equal sides, four times the stroke, behind its tip', () => {
-    const [tip, left, right] = equilateralArrowPoints(10, 5, 0, 1)
+    const [tip, left, right] = equilateralArrowPoints({ x: 10, y: 5, angle: 0 }, 1)
     expect(tip).toEqual({ x: 10, y: 5 })
     expectClose(left, 10 - LENGTH, 3)
     expectClose(right, 10 - LENGTH, 7)
-    const [, thickLeft] = equilateralArrowPoints(0, 0, Math.PI / 2, 3)
+    const [, thickLeft] = equilateralArrowPoints({ x: 0, y: 0, angle: Math.PI / 2 }, 3)
     expectClose(thickLeft, 6, -3 * LENGTH)
   })
 
   test('an open one has its two sides, from the tip', () => {
-    const [left, right] = arrowLinesSegments(10, 5, 0, 1)
+    const [left, right] = arrowLinesSegments({ x: 10, y: 5, angle: 0 }, 1)
     expect([left.from, right.from]).toEqual([
       { x: 10, y: 5 },
       { x: 10, y: 5 }

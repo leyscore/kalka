@@ -1,4 +1,5 @@
 import { parseCSSNumber, parseCSSShadows } from '../css'
+import { CORNER_RADII } from '../fields/families'
 import { drawsImage, type SceneNode } from '../types'
 import { pickStyle } from './from-css'
 import { blendModeFromCSS, blurEffects } from './paint-from-css'
@@ -103,15 +104,7 @@ function cornerRadiusOf(node: SceneNode, style: CSSDeclarations, property: strin
 
 export const cornerRadii: PropertyFamily = {
   name: 'corner radii',
-  fields: [
-    'type',
-    'independentCorners',
-    'cornerRadius',
-    'topLeftRadius',
-    'topRightRadius',
-    'bottomRightRadius',
-    'bottomLeftRadius'
-  ],
+  fields: ['type', 'independentCorners', 'cornerRadius', ...CORNER_RADII],
   properties: ['border-radius', ...CORNERS.map(([property]) => property)],
   write(style, node, { css }) {
     if (node.type === 'ELLIPSE') {

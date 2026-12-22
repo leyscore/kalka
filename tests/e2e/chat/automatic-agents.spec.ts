@@ -64,8 +64,8 @@ test('an agent made from an example draws beside the frame when asked', async ({
   await expect(card(page)).toBeHidden()
 
   await agents(page).getByRole('button', { name: 'Start Translator' }).click()
-  const tab = page.getByRole('tab', { name: /Translator/ })
-  await expect(tab).toHaveAttribute('aria-selected', 'true')
+  const tab = page.locator('[data-slot="agent-tabs"] [data-agent="Translator"]')
+  await expect(tab).toHaveAttribute('aria-pressed', 'true')
   await expect(chat.assistantMessage()).toContainText('Drafts made.')
   expect(requests[0]).toContain('You are Translator')
   expect(requests[0]).toContain('Never change a frame you did not make')

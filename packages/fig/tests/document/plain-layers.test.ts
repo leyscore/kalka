@@ -137,8 +137,10 @@ describe('top-level layers that need only their own records', () => {
       }
     } as NodeChange
     const file = await figArchiveOf(RECORDS.with(4, refused), [])
-    const { records } = parseFigBuffer(new Uint8Array(file).slice().buffer, undefined, {
-      NodeChange: RECORD_HEADER_FIELDS
+    const { records } = parseFigBuffer(new Uint8Array(file).slice().buffer, {
+      headers: {
+        NodeChange: RECORD_HEADER_FIELDS
+      }
     })
     if (!records) throw new Error('Expected records')
     const { schema, message, start } = records

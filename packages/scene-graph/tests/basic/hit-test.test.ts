@@ -11,7 +11,7 @@ const RED: Fill[] = [
 /** The name of the layer hit at each point. */
 function hits(points: [x: number, y: number][], ...sketches: Sketch[]) {
   const { graph, page } = stage(...sketches)
-  return points.map(([x, y]) => graph.hitTest(x, y, page)?.name ?? null)
+  return points.map(([x, y]) => graph.hitTest({ x, y }, page)?.name ?? null)
 }
 
 describe('what a point hits', () => {
@@ -50,8 +50,8 @@ describe('what a point hits', () => {
       component('Button', { ...at(0, 0, 200), fills: [] }, box('Label', at(10, 10, 30)))
     )
     s.instance('Button', { x: 300, name: 'Instance' })
-    expect(s.graph.hitTest(320, 20, s.page)?.name).toBe('Instance')
-    expect(s.graph.hitTest(450, 150, s.page)).toBeNull()
+    expect(s.graph.hitTest({ x: 320, y: 20 }, s.page)?.name).toBe('Instance')
+    expect(s.graph.hitTest({ x: 450, y: 150 }, s.page)).toBeNull()
   })
 
   test('is not the part of a layer that its frame cuts off', () => {

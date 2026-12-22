@@ -4,7 +4,7 @@ import {
   applyComponentPropertyValue,
   componentPropertyDefinitions,
   componentPropertyOwners,
-  findComponentPropertyTarget,
+  findComponentPropertyTargets,
   getInstanceOverride,
   removeComponentProperty,
   resolveComponentPropertyValue,
@@ -56,7 +56,7 @@ describe('the properties of an instance', () => {
 
   test('set the text, the visibility and the instance that they are for', () => {
     const { s, instance } = iconButton()
-    const target = (id: string) => findComponentPropertyTarget(s.graph, instance, id)?.node
+    const target = (id: string) => findComponentPropertyTargets(s.graph, instance, id)[0]?.node
     assign(s, instance, 'label', 'Save')
     expect(target('label')?.text).toBe('Save')
     assign(s, instance, 'dot', 'false')

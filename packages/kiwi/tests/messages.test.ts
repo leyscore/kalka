@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from 'bun:test'
 
 import {
   createNodeChange,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   decodeMessage,
   encodeMessage,
   initCodec,
@@ -57,7 +57,7 @@ test('a message with a layer bound to a variable comes back as it went', () => {
       }
     ]
   }
-  const message = createNodeChangesMessage(4, 2, [layer])
+  const message = nodeChangesMessage([layer], { sessionID: 4, reconnectSequenceNumber: 2 })
 
   const bytes = encodeMessage(message)
 

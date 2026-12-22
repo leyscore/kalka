@@ -10,8 +10,11 @@ export function createSelectionHitTestActions(ctx: EditorContext, select: (ids: 
     if (scopeId && !ctx.graph.getNode(scopeId)) ctx.state.enteredContainerId = null
     const scope = ctx.state.enteredContainerId ?? ctx.state.currentPageId
     return deep
-      ? ctx.graph.hitTestDeep(cx, cy, scope, pad, { skipLocked: true })
-      : ctx.graph.hitTestSelectable(cx, cy, scope, ctx.state.selectedIds, pad)
+      ? ctx.graph.hitTestDeep({ x: cx, y: cy }, { scopeId: scope, pad, skipLocked: true })
+      : ctx.graph.hitTestSelectable({ x: cx, y: cy }, ctx.state.selectedIds, {
+          scopeId: scope,
+          pad
+        })
   }
 
   /**
@@ -21,11 +24,13 @@ export function createSelectionHitTestActions(ctx: EditorContext, select: (ids: 
   function selectAtPoint(cx: number, cy: number) {
     // A click passes through locked layers, but one picked in the layers panel keeps its menu.
     const lockedUnderPoint = [...ctx.state.selectedIds].some(
-      (id) => ctx.graph.closest(id, (node) => node.locked) && ctx.graph.isPointInNode(id, cx, cy)
+      (id) =>
+        ctx.graph.closest(id, (node) => node.locked) &&
+        ctx.graph.isPointInNode(id, { x: cx, y: cy })
     )
     if (lockedUnderPoint) return
     const scopeId = ctx.state.enteredContainerId ?? ctx.state.currentPageId
-    const hit = hitTestAtPoint(cx, cy) ?? ctx.graph.hitTestOpenContainer(cx, cy, scopeId)
+    const hit = hitTestAtPoint(cx, cy) ?? ctx.graph.hitTestOpenContainer({ x: cx, y: cy }, scopeId)
     if (!hit || !ctx.state.selectedIds.has(hit.id)) select(hit ? [hit.id] : [])
   }
 

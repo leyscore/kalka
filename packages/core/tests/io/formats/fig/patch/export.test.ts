@@ -6,7 +6,7 @@ import { deflateSync } from 'fflate'
 
 import { exportFigFile } from '@kalka/core/io'
 import { populateAllFigPages, populateFigPage } from '@kalka/core/io/formats/fig'
-import { compressFigDataSync, parseFigBuffer } from '@kalka/fig'
+import { writeFigArchive, parseFigBuffer } from '@kalka/fig'
 import { getCompiledSchema, getSchemaBytes, type NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import { computeImageHash, getSharedStyles, type SceneGraph } from '@kalka/scene-graph'
@@ -287,18 +287,18 @@ describe('a file whose images have names Figma cannot read', () => {
     for (const { fillPaints } of nodeChanges)
       for (const { image } of fillPaints ?? []) if (image) image.hash = Uint8Array.fromHex(OLD_NAME)
     if (!thumbnailPNG) throw new Error('No thumbnail')
-    return compressFigDataSync(
-      deflateSync(getSchemaBytes()),
-      getCompiledSchema().encodeMessage({
+    return writeFigArchive({
+      schemaDeflated: deflateSync(getSchemaBytes()),
+      kiwiData: getCompiledSchema().encodeMessage({
         type: 'NODE_CHANGES',
         sessionID: 0,
         ackID: 0,
         nodeChanges
       }),
       thumbnailPNG,
-      metaJSON ?? '{}',
-      [{ name: `images/${OLD_NAME}`, data: PHOTO }]
-    )
+      metaJSON: metaJSON ?? '{}',
+      images: [{ name: `images/${OLD_NAME}`, data: PHOTO }]
+    })
   }
 
   test.each<[string, Edit]>([

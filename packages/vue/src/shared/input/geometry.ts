@@ -67,8 +67,8 @@ export function hitTestInEditorScope(
   // Hit testing is the graph's; CanvasKit may not have loaded. The offscreen renderer behind the
   // DOM scene keeps a zoom of 1, so the pad stays the same whether it has loaded or not.
   const pad = LAYER_HIT_PAD / (editor.renderer?.zoom ?? 1)
-  if (deep) return graph.hitTestDeep(cx, cy, scope, pad, { skipLocked: true })
-  return graph.hitTestSelectable(cx, cy, scope, state.selectedIds, pad)
+  if (deep) return graph.hitTestDeep({ x: cx, y: cy }, { scopeId: scope, pad, skipLocked: true })
+  return graph.hitTestSelectable({ x: cx, y: cy }, state.selectedIds, { scopeId: scope, pad })
 }
 
 export function isInsideEditorContainerBounds(

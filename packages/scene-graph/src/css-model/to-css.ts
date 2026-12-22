@@ -1,5 +1,5 @@
 import { colorToCSS, colorToHex } from '../color'
-import { CSS_BLEND_MODES } from '../css'
+import { cssBlendMode } from '../css'
 import {
   IDENTITY_GRADIENT_TRANSFORM,
   gradientColorAt,
@@ -187,7 +187,7 @@ export function fillLayerToCSS(fill: Fill, width: number, height: number): strin
 
 /** A blend mode CSS can draw, or undefined for normal, pass-through, and the linear modes. */
 export function blendModeToCSS(mode: BlendMode | undefined): string | undefined {
-  return mode ? CSS_BLEND_MODES[mode] : undefined
+  return mode && cssBlendMode(mode)
 }
 
 /**

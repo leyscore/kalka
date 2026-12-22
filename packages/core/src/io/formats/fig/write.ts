@@ -1,1 +1,1 @@
-export { exportFigFile, compressFigDataSync, type FigFileExtrasOptions } from './export'
+export { exportFigFile, type FigFileExtrasOptions } from './export'

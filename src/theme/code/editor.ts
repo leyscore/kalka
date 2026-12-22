@@ -7,8 +7,8 @@ import { tags } from '@lezer/highlight'
 const SYNTAX = {
   keyword: { light: '#7947a7', dark: '#c4a7e7' },
   tag: { light: '#145ca4', dark: '#82aaff' },
-  text: { light: '#276b3b', dark: '#a3d9a5' },
-  number: { light: '#965212', dark: '#e5bc8b' },
+  text: { light: '#256638', dark: '#a3d9a5' },
+  number: { light: '#8c4c11', dark: '#e5bc8b' },
   comment: { light: '#69727f', dark: '#969eaa' }
 }
 

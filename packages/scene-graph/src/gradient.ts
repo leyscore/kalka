@@ -10,18 +10,10 @@ import type { Fill, GradientStop, GradientTransform } from './types'
  * clockwise. Every reader and writer of gradients goes through this module.
  */
 
-export type GradientFillType = Extract<
-  Fill['type'],
-  'GRADIENT_LINEAR' | 'GRADIENT_RADIAL' | 'GRADIENT_ANGULAR' | 'GRADIENT_DIAMOND'
->
+export type GradientFillType = Extract<Fill['type'], `GRADIENT_${string}`>
 
 export function isGradientFill(type: Fill['type']): type is GradientFillType {
-  return (
-    type === 'GRADIENT_LINEAR' ||
-    type === 'GRADIENT_RADIAL' ||
-    type === 'GRADIENT_ANGULAR' ||
-    type === 'GRADIENT_DIAMOND'
-  )
+  return type.startsWith('GRADIENT_')
 }
 
 /** Left to right for a linear gradient; centred and filling the layer for the others. */

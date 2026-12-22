@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { edges } from '#core-tests/helpers/sketch'
 
-import { sceneNodeToKiwi } from '@kalka/core'
+import { ExportSession, writeLayer } from '@kalka/fig/node-change'
 import type { SceneNode, Stroke } from '@kalka/scene-graph'
 
 import { type Kind, paint, Script, write } from './helpers/script'
@@ -143,7 +143,12 @@ describe('strokes in a .fig record', () => {
     const rect = figma.draw('RECTANGLE', { strokes: [{ ...BLACK, align }] })
     figma.graph.updateNode(rect.id, changes)
     const root = { sessionID: 1, localID: 0 }
-    return sceneNodeToKiwi(figma.stored(rect), root, 0, { value: 100 }, figma.graph, [])[0]
+    return writeLayer(
+      new ExportSession(figma.graph, [], { value: 100 }),
+      figma.stored(rect),
+      root,
+      0
+    )[0]
   }
 
   test.each(['CENTER', 'INSIDE', 'OUTSIDE'])('keep the alignment %s', (align) => {

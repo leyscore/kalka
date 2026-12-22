@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sceneNodeToKiwi } from '#fig/node-change/index'
+import { ExportSession, writeLayer } from '#fig/node-change/index'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
@@ -57,7 +57,7 @@ describe('a vector whose regions have their own colors', () => {
       ]
     })
     const blobs: Uint8Array[] = []
-    const [change] = sceneNodeToKiwi(node, ROOT_GUID, 0, { value: 100 }, graph, blobs)
+    const [change] = writeLayer(new ExportSession(graph, blobs, { value: 100 }), node, ROOT_GUID, 0)
     const vectorData = change.vectorData as {
       vectorNetworkBlob: number
       styleOverrideTable: Array<{ styleID: number }>

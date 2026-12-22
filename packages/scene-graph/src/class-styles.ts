@@ -1,6 +1,7 @@
 import { isEqual, pick } from 'es-toolkit'
 import * as v from 'valibot'
 
+import { CORNER_RADII, FONT_FIELDS, GAPS, PADDINGS } from './fields/families'
 import { isHTMLClassName, parseHTMLClasses } from './html-element'
 import type { SceneGraph } from './index'
 import { createDefaultNode } from './node-defaults'
@@ -20,49 +21,38 @@ import type { NodeType, SceneNode } from './types'
 export const CSS_CLASS_KINDS = ['box', 'text'] as const
 export type CSSClassKind = (typeof CSS_CLASS_KINDS)[number]
 
-/** The fields a class can set on layers of its kind: paint, corners, padding and type. */
+const CLASS_PAINTS = ['fills', 'effects', 'opacity', 'blendMode'] as const
+const CLASS_TEXT = [
+  ...FONT_FIELDS,
+  'lineHeight',
+  'letterSpacing',
+  'textAlignHorizontal',
+  'textDecoration',
+  'textCase'
+] as const
+const CLASS_LAYOUT = [
+  'layoutMode',
+  'layoutWrap',
+  'primaryAxisAlign',
+  'counterAxisAlign',
+  ...GAPS,
+  ...PADDINGS
+] as const
+
+/** The fields a class can set on layers of its kind. */
 export const CSS_CLASS_FIELDS = {
   box: [
-    'fills',
+    ...CLASS_PAINTS,
     'strokes',
     'strokeWeight',
     'strokeAlign',
     'dashPattern',
     'cornerRadius',
-    'topLeftRadius',
-    'topRightRadius',
-    'bottomRightRadius',
-    'bottomLeftRadius',
     'independentCorners',
-    'effects',
-    'opacity',
-    'blendMode',
-    'layoutMode',
-    'layoutWrap',
-    'primaryAxisAlign',
-    'counterAxisAlign',
-    'itemSpacing',
-    'counterAxisSpacing',
-    'paddingTop',
-    'paddingRight',
-    'paddingBottom',
-    'paddingLeft'
+    ...CORNER_RADII,
+    ...CLASS_LAYOUT
   ],
-  text: [
-    'fills',
-    'effects',
-    'opacity',
-    'blendMode',
-    'fontFamily',
-    'fontWeight',
-    'italic',
-    'fontSize',
-    'lineHeight',
-    'letterSpacing',
-    'textAlignHorizontal',
-    'textCase',
-    'textDecoration'
-  ]
+  text: [...CLASS_PAINTS, ...CLASS_TEXT]
 } as const satisfies Record<CSSClassKind, readonly (keyof SceneNode)[]>
 
 export type CSSClassField = (typeof CSS_CLASS_FIELDS)[CSSClassKind][number]
