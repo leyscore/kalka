@@ -7,7 +7,7 @@ import { setEngineEnabled } from '@kalka/engine'
 import { figmaSchema, type FigPageManifestEntry } from '../src/fig'
 import {
   createNodeChange,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   encodeMessage,
   getSchemaBytes,
   initCodec,
@@ -54,7 +54,8 @@ const PAGES: FigPageManifestEntry[] = [
   { sourceId: '0:1', name: 'Page 1', position: 'b', internalOnly: false }
 ]
 
-const encoded = (records: NodeChange[]) => encodeMessage(createNodeChangesMessage(1, 0, records))
+const encoded = (records: NodeChange[]) =>
+  encodeMessage(nodeChangesMessage(records, { sessionID: 1 }))
 const canvas = (records: NodeChange[]) =>
   buildFigKiwi(deflateSync(getSchemaBytes()), encoded(records))
 
@@ -91,7 +92,9 @@ describe('a canvas', () => {
   test('tells its pages, then gives its records', () => {
     const told: FigPageManifestEntry[][] = []
 
-    const { nodeChanges, blobs } = decodeFigKiwiCanvas(canvas(RECORDS), (pages) => told.push(pages))
+    const { nodeChanges, blobs } = decodeFigKiwiCanvas(canvas(RECORDS), {
+      onPages: (pages) => told.push(pages)
+    })
 
     expect(told).toEqual([PAGES])
     expect(nodeChanges).toHaveLength(RECORDS.length)
@@ -105,7 +108,9 @@ describe('a canvas', () => {
       throw new Error('no room for tabs')
     }
 
-    expect(decodeFigKiwiCanvas(canvas(RECORDS), fail).nodeChanges).toHaveLength(RECORDS.length)
+    expect(decodeFigKiwiCanvas(canvas(RECORDS), { onPages: fail }).nodeChanges).toHaveLength(
+      RECORDS.length
+    )
     expect(warn).toHaveBeenCalledTimes(1)
     warn.mockRestore()
   })

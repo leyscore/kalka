@@ -7,22 +7,22 @@ import { numberSettings, type BehaviourKind, type InteractionState } from '@kalk
 type Controls = ReadonlyMap<string, ControlModel>
 
 /** What one control of an island holds while it runs. */
-export interface ControlState {
+export interface ControlState extends Touched {
   booleans: Partial<Record<string, boolean>>
   texts: Partial<Record<string, string>>
   number: number
   /** The chosen tab, radio, toggle, or accordion item, as its index; '' when none is. */
   choice: string
-  /** The pointer is over it. */
-  hovered: boolean
-  /** It is held down. */
-  pressed: boolean
-  /** Whether the control shows focus: from the keyboard, or always for a text field. */
-  focused: boolean
 }
 
+/**
+ * Whether the pointer is over a control, whether it is held down, and whether it shows focus: from
+ * the keyboard, or always for a text field.
+ */
+type Touched = Record<'hovered' | 'pressed' | 'focused', boolean>
+
 /** How a control starts: the person has not come near it. */
-const UNTOUCHED = { hovered: false, pressed: false, focused: false }
+const UNTOUCHED: Touched = { hovered: false, pressed: false, focused: false }
 
 /** The fields whose Filled value follows whether they hold text. */
 const FIELDS: ReadonlySet<BehaviourKind> = new Set(['textField', 'textarea', 'numberField'])

@@ -19,7 +19,7 @@ import SetupCommands from './SetupCommands.vue'
 
 /** A coding agent of this computer: its own program, and Kalka's server that lets it draw. */
 const { agent, setup } = defineProps<{ agent: ACPAgentDef; setup: AgentSetupState }>()
-const emit = defineEmits<{ check: []; installAgent: []; installMcp: [] }>()
+const emit = defineEmits<{ check: []; install: [part: 'agent' | 'mcp'] }>()
 const ai = useAIMessages()
 const common = useCommonMessages()
 const ui = agentSetup()
@@ -64,7 +64,7 @@ function copyPrompt(): void {
         :fix="fixProgram"
         :fixing="view.installingAdapter"
         :disabled="view.busy"
-        @fix="emit('installAgent')"
+        @fix="emit('install', 'agent')"
       >
         {{ agent.name }}: {{ program.state }}
         <template v-if="program.download" #link>
@@ -79,7 +79,7 @@ function copyPrompt(): void {
         :install="ai.aiSetupAgentInstallMCP"
         :update="ai.aiSetupAgentUpdateMCP"
         :disabled="view.busy"
-        @fix="emit('installMcp')"
+        @fix="emit('install', 'mcp')"
       />
     </template>
   </SetupChecks>

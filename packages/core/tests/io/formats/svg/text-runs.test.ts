@@ -14,7 +14,7 @@ function content(text: string, styleRuns: StyleRun[]): string {
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
   const layer = graph.createNode('TEXT', page, { width: 200, height: 24, text, styleRuns })
-  const file = expectDefined(renderNodesToSVG(graph, page, [layer.id]))
+  const file = expectDefined(renderNodesToSVG(graph, [layer.id]))
   return expectDefined(/<text[^>]*>([^]*)<\/text>/.exec(file)?.[1])
 }
 

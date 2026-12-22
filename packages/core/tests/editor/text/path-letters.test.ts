@@ -90,9 +90,9 @@ describe('letters of text on a path, once its text changes', () => {
 })
 
 test('the font places each letter past the one before it', () => {
-  const places = expectDefined(getGlyphOutlineMetricsSync('Inter', 'Regular', 'AV ffi', 40)).map(
-    ({ x }) => x
-  )
+  const places = expectDefined(
+    getGlyphOutlineMetricsSync('AV ffi', { family: 'Inter', style: 'Regular', size: 40 })
+  ).map(({ x }) => x)
   expect(places.length).toBeGreaterThan(3)
   expect(new Set(places).size).toBe(places.length)
   expect(places).toEqual(places.toSorted((a, b) => a - b))

@@ -2,7 +2,7 @@
 import { useDevicePixelRatio } from '@vueuse/core'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 
-import { SECTION_TITLE_FONT_FAMILY } from '@kalka/core/constants'
+import { SECTION_TITLE } from '@kalka/core/constants'
 
 /**
  * Renames a label in place on the canvas, set in the same type as the label so the text does
@@ -36,7 +36,7 @@ const { pixelRatio } = useDevicePixelRatio()
 const face = computed(() =>
   variant === 'section'
     ? {
-        fontFamily: `'${SECTION_TITLE_FONT_FAMILY}', Inter, sans-serif`,
+        fontFamily: `'${SECTION_TITLE.font.family}', Inter, sans-serif`,
         transform: `translateY(${1 / pixelRatio.value}px)`
       }
     : undefined

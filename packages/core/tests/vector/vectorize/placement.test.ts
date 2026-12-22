@@ -31,11 +31,17 @@ test('an outline left open is filled as if it were closed, unless it has a strok
 
 describe('the frame that replaces an image', () => {
   const image = { x: 10, y: 20, width: 200, height: 100, rotation: 0 }
-  const untouched = { x: 10, y: 20, width: 200, height: 100, offsetX: 0, offsetY: 0 }
+  const untouched = {
+    frame: { x: 10, y: 20, width: 200, height: 100 },
+    inset: { x: 0, y: 0 }
+  }
 
   test('is as tight as what was drawn from it', () => {
     const content = { x: 25, y: 10, width: 150, height: 80 }
-    const expected = { x: 35, y: 30, width: 150, height: 80, offsetX: 25, offsetY: 10 }
+    const expected = {
+      frame: { x: 35, y: 30, width: 150, height: 80 },
+      inset: { x: 25, y: 10 }
+    }
     expect(resolveVectorFramePlacement(image, content)).toEqual(expected)
   })
 

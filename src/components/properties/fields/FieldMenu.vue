@@ -1,17 +1,10 @@
 <script setup lang="ts" generic="T extends string">
-import {
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectItemText,
-  SelectPortal,
-  SelectRoot,
-  SelectViewport
-} from 'reka-ui'
+import { SelectItem, SelectItemIndicator, SelectItemText, SelectRoot } from 'reka-ui'
 import { tv } from 'tailwind-variants'
 
 import { useRetainedPopup } from '@kalka/vue'
 
+import SelectList from '@/components/ui/select/SelectList.vue'
 import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/panel/field-menu'
 
@@ -50,22 +43,13 @@ function choose(value: unknown) {
   <!-- An empty value matches no row, so choosing the same action twice still counts. -->
   <SelectRoot v-model:open="open" :model-value="current ?? ''" @update:model-value="choose">
     <slot />
-    <SelectPortal v-if="portalActive && !disabled">
-      <SelectContent position="popper" align="start" :side-offset="4" :class="classes.content">
-        <SelectViewport :class="classes.viewport">
-          <SelectItem
-            v-for="option in options"
-            :key="option.value"
-            :value="option.value"
-            :class="classes.item"
-          >
-            <SelectItemIndicator :class="classes.indicator">
-              <icon-hugeicons-check class="size-3 text-primary" />
-            </SelectItemIndicator>
-            <SelectItemText>{{ option.label }}</SelectItemText>
-          </SelectItem>
-        </SelectViewport>
-      </SelectContent>
-    </SelectPortal>
+    <SelectList :active="portalActive && !disabled" :classes="classes" :gap="4">
+      <SelectItem v-for="{ label, value } in options" :key="value" :class="classes.item" :value>
+        <SelectItemIndicator :class="classes.indicator">
+          <icon-hugeicons-check class="size-3 text-primary" />
+        </SelectItemIndicator>
+        <SelectItemText>{{ label }}</SelectItemText>
+      </SelectItem>
+    </SelectList>
   </SelectRoot>
 </template>

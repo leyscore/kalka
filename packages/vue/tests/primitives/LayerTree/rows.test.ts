@@ -1,35 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createApp, effectScope, shallowReactive } from 'vue'
+import { liveEditor } from '#vue-tests/helpers/live-editor'
 
-import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
-import { SceneGraph } from '@kalka/scene-graph'
-
-import { EDITOR_KEY } from '#vue/editor/context'
 import { OpenLayers } from '#vue/primitives/LayerTree/open'
 import { useLayerRows } from '#vue/primitives/LayerTree/useLayerRows'
 import { useLayerSelection } from '#vue/primitives/LayerTree/useLayerSelection'
 
 /** A page with two frames: Card, holding Title in Header, and Footer. */
 function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
+  const { editor, graph, page, inside } = liveEditor()
   const card = graph.createNode('FRAME', page.id, { name: 'Card' })
   const header = graph.createNode('FRAME', card.id, { name: 'Header' })
   const title = graph.createNode('TEXT', header.id, { name: 'Title' })
   const footer = graph.createNode('FRAME', page.id, { name: 'Footer' })
-  const state = shallowReactive(createDefaultEditorState(page.id))
-  const editor = createEditor({ graph, state })
-  const app = createApp({ render: () => null })
-  app.provide(EDITOR_KEY, editor)
-  const scope = effectScope()
-  const scoped = <T>(use: () => T): T => {
-    const made = scope.run(() => app.runWithContext(use))
-    if (made === undefined) throw new Error('Expected the scope to be active')
-    return made
-  }
-  const rows = scoped(() => useLayerRows(editor))
-  const selection = scoped(() =>
+  const rows = inside(() => useLayerRows(editor))
+  const selection = inside(() =>
     useLayerSelection(editor, { rows: () => rows.visibleRows.value, reveal: rows.reveal })
   )
   const names = () => rows.visibleRows.value.map((row) => row.node.name)

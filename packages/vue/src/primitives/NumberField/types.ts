@@ -56,18 +56,17 @@ export type NumberFieldState = Record<
 export type NumberFieldStateAttrs = PresenceAttrs<keyof NumberFieldState>
 
 /** For the element around the field, which is the spinbutton until its text field opens. */
-export interface NumberFieldRootAttrs extends NumberFieldStateAttrs {
-  role: 'spinbutton' | undefined
-  tabindex: 0 | -1 | undefined
-  'aria-label'?: string
-  'aria-valuenow'?: number
-  'aria-valuemin'?: number
-  'aria-valuemax'?: number
-  'aria-disabled'?: 'true'
-  'aria-readonly'?: true
-  onFocus: () => void
-  onKeydown: (event: KeyboardEvent) => void
-}
+export type NumberFieldRootAttrs = NumberFieldStateAttrs &
+  Partial<Record<`aria-value${'now' | 'min' | 'max'}`, number>> & {
+    'aria-label'?: string
+    'aria-readonly'?: true
+    'aria-disabled'?: 'true'
+    /** Out of the tab order while the field is disabled. */
+    tabindex: 0 | -1 | undefined
+    role: 'spinbutton' | undefined
+    onKeydown(event: KeyboardEvent): void
+    onFocus(): void
+  }
 
 export interface NumberFieldActions {
   /** Follows the pointer from here; released without moving, it opens the text field instead. */
@@ -77,24 +76,25 @@ export interface NumberFieldActions {
   setDraft(value: string): void
   commitEdit(event?: Event): void
   cancelEdit(): void
-  /** Listeners for the text field. */
-  input(event: Event): void
+  /** Listens to the keys pressed in the text field. */
   keydown(event: KeyboardEvent): void
+  /** Listens to what is typed in the text field. */
+  input(event: Event): void
 }
 
-export interface NumberFieldSlotProps extends NumberFieldState {
-  modelValue: number | symbol
-  /** The value as text, empty when it is mixed. */
-  displayValue: string
-  /** What is typed so far. */
-  draftValue: string
-  /** The same as `mixed`. */
-  isMixed: boolean
-  placeholder: string
-  state: NumberFieldState
-  attrs: NumberFieldRootAttrs
-  actions: NumberFieldActions
-}
+export type NumberFieldSlotProps = NumberFieldState &
+  Required<Pick<NumberFieldRootProps, 'modelValue' | 'placeholder'>> & {
+    /** What is typed so far. */
+    draftValue: string
+    /** The value as text, empty when it is mixed. */
+    displayValue: string
+    /** The same as `mixed`. */
+    isMixed: boolean
+    /** For the element around the field. */
+    attrs: NumberFieldRootAttrs
+    state: NumberFieldState
+    actions: NumberFieldActions
+  }
 
 export interface NumberFieldRootSlots {
   /** The field's state and actions, for the elements the owner renders. */

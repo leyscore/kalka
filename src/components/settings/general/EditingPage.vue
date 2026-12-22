@@ -21,19 +21,17 @@ const { snapping, drawing } = usePreferenceToggles()
 <template>
   <SettingsPage>
     <div :class="settingsParts()" data-test-id="settings-editing-panel">
-      <SettingsSection>
-        <template #title>{{ settings.snapping }}</template>
-        <template #description>{{ settings.temporaryDisableSnappingHint }}</template>
+      <SettingsSection
+        :heading="settings.snapping"
+        :description="settings.temporaryDisableSnappingHint"
+      >
         <PreferenceToggles :toggles="snapping()" />
       </SettingsSection>
-      <SettingsSection>
-        <template #title>{{ settings.drawing }}</template>
-        <template #description>{{ settings.drawingDescription }}</template>
+      <SettingsSection :heading="settings.drawing" :description="settings.drawingDescription">
         <PreferenceToggles :toggles="drawing()"><NudgeAmount /></PreferenceToggles>
       </SettingsSection>
       <RenderingSettingsSection />
-      <SettingsSection>
-        <template #title>{{ recovery.settingsTitle }}</template>
+      <SettingsSection :heading="recovery.settingsTitle">
         <SettingsGroup>
           <SettingsSwitch
             :model-value="recoveryEnabled"

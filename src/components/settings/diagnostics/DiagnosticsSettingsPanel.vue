@@ -18,13 +18,13 @@ import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import SettingsSwitch from '@/components/settings/layout/SettingsSwitch.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import PresetNumberField from '@/components/ui/input/PresetNumberField.vue'
 
 import DiagnosticsEventList from './DiagnosticsEventList.vue'
 
 /** What Kalka records on this device to explain a problem: how much, for how long, and the list. */
-const { common, diagnostics: messages } = useI18n()
+const { diagnostics: messages } = useI18n()
 const {
   diagnosticsEnabled,
   usageEnabled,
@@ -55,9 +55,11 @@ async function clear(): Promise<void> {
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-diagnostics-panel">
-    <template #title>{{ messages.title }}</template>
-    <template #description>{{ messages.description }}</template>
+  <SettingsSection
+    data-test-id="settings-diagnostics-panel"
+    :heading="messages.title"
+    :description="messages.description"
+  >
     <SettingsGroup>
       <SettingsSwitch
         v-model="diagnosticsEnabled"
@@ -107,13 +109,10 @@ async function clear(): Promise<void> {
     </div>
   </SettingsSection>
 
-  <AppConfirmationDialog
+  <AppDeletionDialog
     v-model:open="confirmingClear"
-    tone="danger"
-    :heading="messages.clear"
+    :action="messages.clear"
     :description="messages.clearDescription"
-    :cancel-label="common.cancel"
-    :confirm-label="messages.clear"
     @confirm="clear"
   />
 </template>

@@ -13,7 +13,7 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { parseSVGDocument } from '#core/io/formats/svg/document'
 
-import { mapSVGPointToViewport, transformSVGPoint, type SVGViewportMapping } from './transform'
+import { mapSVGPointToViewport, transformSVGPoint, type SVGViewport } from './transform'
 
 interface SVGGradient {
   type: 'GRADIENT_LINEAR' | 'GRADIENT_RADIAL'
@@ -142,7 +142,7 @@ export function resolveGradientFill(
   fill: string | null,
   gradients: SVGGradients,
   pathTransform: string | null,
-  viewport: SVGViewportMapping,
+  viewport: SVGViewport,
   box: Rect
 ): Fill | null {
   const gradient = gradientOf(fill, gradients)

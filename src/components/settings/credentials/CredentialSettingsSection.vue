@@ -33,8 +33,7 @@ const obstacle = computed(() => {
 </script>
 
 <template>
-  <SettingsSection v-if="!IS_TAURI || obstacle || failed">
-    <template #title>{{ messages.settingsTitle }}</template>
+  <SettingsSection v-if="!IS_TAURI || obstacle || failed" :heading="messages.settingsTitle">
     <SettingsGroup v-if="!IS_TAURI">
       <SettingsSwitch
         v-model="remembered"

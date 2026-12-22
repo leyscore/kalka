@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { bufferOf } from '#core-tests/helpers/fig/file'
 import { record } from '#core-tests/helpers/fig/records'
-import { add, box } from '#core-tests/helpers/sketch'
+import { add, box, stacked } from '#core-tests/helpers/sketch'
 
 import { exportFigFile } from '@kalka/core/io'
 import { materializeDocument, parseFigBuffer } from '@kalka/fig'
@@ -81,9 +81,7 @@ test('a stretched instance that hugs, unlike its component, says it is fixed the
   const graph = new SceneGraph()
   const button = add(graph, 'COMPONENT', 'Button', {
     ...box(0, 0, 272, 48),
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED'
+    ...stacked('HORIZONTAL', 'FIXED', 'FIXED')
   })
   const card = add(graph, 'FRAME', 'Card', { ...box(400, 0, 320, 200), layoutMode: 'VERTICAL' })
   const placed = graph.createInstance(button.id, card.id, {

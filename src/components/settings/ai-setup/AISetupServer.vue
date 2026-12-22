@@ -3,13 +3,9 @@ import { computed } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import {
-  LOCAL_SERVERS,
-  localServerAt,
-  type OnboardingConnectionPatch,
-  type OnboardingConnectionState
-} from '@/app/ai/models/settings/onboarding/connections'
+import { LOCAL_SERVERS, localServerAt } from '@/app/ai/models/settings/onboarding/connections'
 import { ONBOARDING_SERVER_PROVIDER } from '@/app/ai/models/settings/onboarding/plan'
+import type { OnboardingWay } from '@/app/ai/models/settings/onboarding/way'
 import SettingsTextField from '@/components/settings/form/SettingsTextField.vue'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
@@ -17,12 +13,9 @@ import AppCheckboxCard from '@/components/ui/toggle/AppCheckboxCard.vue'
 import { aiSetupConnection } from '@/theme/settings/ai-setup'
 
 /** Where a server is and what it runs. Picking a well-known one fills in its address. */
-const { state, vision = false } = defineProps<{
-  state: Pick<OnboardingConnectionState, 'customBaseURL' | 'customModelID'>
-  /** Its model can look at pictures. */
-  vision?: boolean
-}>()
-const emit = defineEmits<{ update: [patch: OnboardingConnectionPatch]; vision: [value: boolean] }>()
+const { way } = defineProps<{ way: Pick<OnboardingWay, 'state' | 'type'> }>()
+/** Its model can look at pictures. */
+const vision = defineModel<boolean>('vision', { default: false })
 const ai = useAIMessages()
 const ui = aiSetupConnection()
 const OTHER = 'custom'
@@ -31,11 +24,11 @@ const servers = computed(() => [
   ...LOCAL_SERVERS,
   { value: OTHER, label: ai.value.aiSetupServerOther, address: '' }
 ])
-const server = computed(() => localServerAt(state.customBaseURL)?.value ?? OTHER)
+const server = computed(() => localServerAt(way.state.customBaseURL)?.value ?? OTHER)
 
 function pick(picked: string): void {
   const known = servers.value.find(({ value }) => value === picked)
-  emit('update', { customBaseURL: known?.address ?? '' })
+  way.type({ customBaseURL: known?.address ?? '' })
 }
 </script>
 
@@ -57,17 +50,13 @@ function pick(picked: string): void {
   <SettingsTextField
     :label="ai.baseURL"
     :placeholder="ai.baseURLPlaceholder"
-    :model-value="state.customBaseURL"
-    @update:model-value="emit('update', { customBaseURL: $event })"
+    :model-value="way.state.customBaseURL"
+    @update:model-value="way.type({ customBaseURL: $event })"
   />
   <SettingsTextField
     :label="ai.modelID"
-    :model-value="state.customModelID"
-    @update:model-value="emit('update', { customModelID: $event })"
+    :model-value="way.state.customModelID"
+    @update:model-value="way.type({ customModelID: $event })"
   />
-  <AppCheckboxCard
-    :label="ai.aiSetupServerVision"
-    :model-value="vision"
-    @update:model-value="emit('vision', $event)"
-  />
+  <AppCheckboxCard v-model="vision" :label="ai.aiSetupServerVision" />
 </template>

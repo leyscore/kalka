@@ -46,9 +46,10 @@ const focusDescription = computed(
 <template>
   <SettingsPage>
     <div :class="settingsParts()" data-test-id="settings-agent-panel">
-      <SettingsSection>
-        <template #title>{{ settings.agentRights }}</template>
-        <template #description>{{ settings.agentRightsDescription }}</template>
+      <SettingsSection
+        :heading="settings.agentRights"
+        :description="settings.agentRightsDescription"
+      >
         <SettingsGroup>
           <SettingsRow stacked :label="ai.accessHeading" :description="hintOf(access, agentAccess)">
             <AppSelect
@@ -91,14 +92,10 @@ const focusDescription = computed(
       </SettingsSection>
       <AgentTeamSection />
       <ChatSettingsSection />
-      <SettingsSection>
-        <template #title>{{ settings.agentDone }}</template>
-        <template #description>{{ settings.agentDoneDescription }}</template>
+      <SettingsSection :heading="settings.agentDone" :description="settings.agentDoneDescription">
         <PreferenceToggles :toggles="agentWork()" />
       </SettingsSection>
-      <SettingsSection>
-        <template #title>{{ settings.agentPlace }}</template>
-        <template #description>{{ settings.agentPlaceDescription }}</template>
+      <SettingsSection :heading="settings.agentPlace" :description="settings.agentPlaceDescription">
         <SettingsGroup>
           <div class="flex flex-col gap-3 px-4 py-3">
             <span>

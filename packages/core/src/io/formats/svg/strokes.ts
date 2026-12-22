@@ -106,11 +106,11 @@ export function arrowheads(node: SceneNode, { stroke, paint, opacity }: LayerStr
   const { weight } = stroke
   return arrowEnds(node, stroke).flatMap(({ cap, x, y, angle }) => {
     if (cap === 'ARROW_EQUILATERAL') {
-      const points = pointList(equilateralArrowPoints(x, y, angle, weight))
+      const points = pointList(equilateralArrowPoints({ x, y, angle }, weight))
       return [svg('polygon', { points, fill: paint, 'fill-opacity': opacity })]
     }
     const wingPaint = { stroke: paint, 'stroke-width': round(weight), 'stroke-opacity': opacity }
-    return arrowLinesSegments(x, y, angle, weight).map(({ from, to }) => {
+    return arrowLinesSegments({ x, y, angle }, weight).map(({ from, to }) => {
       const ends = { x1: round(from.x), y1: round(from.y), x2: round(to.x), y2: round(to.y) }
       return svg('line', { ...ends, ...wingPaint })
     })

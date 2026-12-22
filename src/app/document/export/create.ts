@@ -96,11 +96,12 @@ export function createDocumentExportActions(
     const drawn = nodeIds.length > 0 ? nodeIds : graph.getChildren(pageId).map(({ id }) => id)
     if (drawn.length === 0) return null
     const page = findPageId(graph, drawn[0]) ?? pageId
-    const byBrowser = await domRasterize({ graph, pageId: page, nodeIds: drawn, scale, format })
+    const layers = { graph, pageId: page, nodeIds: drawn }
+    const byBrowser = await domRasterize({ ...layers, scale, format })
     if (byBrowser) return byBrowser
     // Where the canvas cannot draw these layers itself, Skia does, loaded for it.
     const skia = await loadCanvasKit(editor)
-    return skia ? renderNodesToImage(skia.ck, skia, graph, page, drawn, { scale, format }) : null
+    return skia ? renderNodesToImage(skia, layers, { scale, format }) : null
   }
 
   async function exportFile({

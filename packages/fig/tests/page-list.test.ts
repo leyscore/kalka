@@ -9,7 +9,7 @@ test('the pages of a file are told once, the hidden one included, before its lay
   const bytes = await Bun.file(join(FIXTURES, 'gold-preview.fig')).arrayBuffer()
   const tell = mock()
 
-  expect(parseFigBuffer(bytes, tell).nodeChanges).not.toBeEmpty()
+  expect(parseFigBuffer(bytes, { onPages: tell }).nodeChanges).not.toBeEmpty()
 
   expect(tell.mock.calls).toEqual([
     [

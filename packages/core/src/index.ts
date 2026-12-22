@@ -201,7 +201,7 @@ export {
   buildStyleOverrideTable,
   regenerateFillGeometry
 } from './vector'
-export { cubicExtrema, evalCubic, splitCubicAt, type CubicPoints } from './vector/curve'
+export { cubicExtrema, pointOnCubic, splitCubicAt, type CubicPoints } from './vector/curve'
 export { findAllHandles, findOppositeHandle, mirrorHandle } from './vector/handles'
 export { extractSubNetwork, findConnectedComponents } from './vector/parts'
 export { breakAtVertex, deleteVertex, removeVertex, splitSegmentAt } from './vector/points'
@@ -217,7 +217,12 @@ export {
 export { computeSelectionBounds, computeSnap, type SnapGuide } from '@kalka/scene-graph/snap'
 export { UndoManager, type UndoEntry, type UndoManagerOptions } from '@kalka/scene-graph/undo'
 export { TextEditor, type TextEditorState } from './text/editor'
-export { applyStyleToRange, replaceRangeInRuns } from './text/style-runs'
+export {
+  replacedCharacters,
+  styledRange,
+  type CharacterRange,
+  type StyledText
+} from './text/style-runs'
 export {
   renderNodesToImage,
   renderThumbnail,
@@ -251,13 +256,12 @@ export {
   type IconSearchResult,
   type PlaceIconOptions
 } from './icons'
-export { exportFigFile, compressFigData, compressFigDataSync } from './io/formats/fig/export'
+export { exportFigFile } from './io/formats/fig/export'
 export {
   FIG_KIWI_DEFAULT_VERSION,
   buildFigKiwi,
   parseFigKiwiChunks,
   decompressFigKiwiDataAsync,
-  sceneNodeToKiwi,
   mapToFigmaType
 } from './kiwi/fig/node-change/serialize'
 export { fractionalPosition } from '@kalka/scene-graph/order-keys'
@@ -290,7 +294,7 @@ export {
   getSchemaBytes,
   isCodecReady,
   peekMessageType,
-  createNodeChangesMessage,
+  nodeChangesMessage,
   createNodeChange,
   parseVariableId,
   type NodeChange,

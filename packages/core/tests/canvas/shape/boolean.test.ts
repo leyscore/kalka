@@ -29,7 +29,7 @@ function combine(
 
 /** The box around the outline of a boolean: left, top, right and bottom. */
 function bounds({ renderer, graph }: Stage, layer: SceneNode) {
-  const path = makeBooleanOperationPath(renderer, layer, graph)
+  const path = makeBooleanOperationPath({ r: renderer, graph }, layer)
   const sides = path && [...path.getBounds()].map((side) => Math.round(side * 10) / 10)
   path?.delete()
   return sides
@@ -90,7 +90,9 @@ describe('the outline of two shapes', () => {
     await withStage((stage) => {
       const layer = combine(stage, 'SUBTRACT', [square(0), square(40)])
       stage.graph.updateNode(layer.id, { x: 500, y: 90 })
-      const { d } = booleanOperationOutline(stage.renderer, layer, stage.graph) ?? { d: '' }
+      const { d } = booleanOperationOutline({ r: stage.renderer, graph: stage.graph }, layer) ?? {
+        d: ''
+      }
       const { vertices } = parseSVGPath(d)
       const corners = new Set(vertices.map(({ x, y }) => `${x} ${y}`))
       expect([...corners].sort()).toEqual(['0 0', '0 60', '40 0', '40 60'])
@@ -106,7 +108,7 @@ describe('the outline of two shapes', () => {
       const empty = createDefaultNode(() => 'empty', 'BOOLEAN_OPERATION', {
         booleanOperation: 'UNION'
       })
-      const path = makeBooleanOperationPath(renderer, empty, graph)
+      const path = makeBooleanOperationPath({ r: renderer, graph }, empty)
       expect([...(path?.getBounds() ?? [])]).toEqual([3, 4, 13, 24])
       path?.delete()
       saved.delete()

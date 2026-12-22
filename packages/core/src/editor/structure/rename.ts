@@ -8,13 +8,13 @@ import type { EditorContext } from '#core/editor/types'
 import { selectedLayers } from './selection'
 
 /** Figma's Rename dialog: what to find, a regular expression, and what to put in its place. */
-export interface RenameSelectionOptions {
-  match: string
-  replacement: string
+export type RenameSelectionOptions = Record<'match' | 'replacement', string> & {
+  /** What the first of the numbers the replacement counts with is. */
   startNumber: number
 }
 
-export interface RenameSelectionPreview {
+/** The new name of each layer by its id: of none when what to find is no regular expression. */
+export type RenameSelectionPreview = {
   names: ReadonlyMap<string, string>
   error: 'invalid-pattern' | null
 }
@@ -25,10 +25,8 @@ export function defaultNodeName(type: SceneNode['type']): string {
 }
 
 /**
- * The name Figma gives a layer made on the canvas: its base name numbered one past the highest
- * number any layer on its page already has with it, so "Group 10" follows a "Group 9" anywhere on
- * that page, whatever that layer is. `parentId` is where the new layer goes, which decides the
- * page. Scripts get the bare base name instead.
+ * What Figma calls a layer drawn in `parentId`: "Group 10" on a page where "Group 9" is the last
+ * of its name, wherever and whatever that one is. A layer a script makes is only a "Group".
  */
 export function nextNumberedName(graph: SceneGraph, parentId: string, base: string): string {
   const pageOf = (id: string) => graph.closest(id, (node) => node.type === 'CANVAS')?.id

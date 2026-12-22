@@ -1,27 +1,16 @@
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
-import { populateFigPage } from '@kalka/core/io/formats/fig'
+import { add } from '#core-tests/helpers/sketch'
 
-describe('roundtrip: layer blend modes', () => {
-  beforeAll(async () => {
-    await initCodec()
-  })
+import { SceneGraph } from '@kalka/scene-graph'
 
-  test('a layer keeps its blend mode, and an unset one stays pass-through', async () => {
+import { named, reopen } from './reopen'
+
+test.each(['MULTIPLY', 'SCREEN', 'PASS_THROUGH'] as const)(
+  'a layer that blends as %s still does in the saved file',
+  async (blendMode) => {
     const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    for (const blendMode of ['MULTIPLY', 'SCREEN', 'PASS_THROUGH'] as const)
-      graph.createNode('ELLIPSE', page.id, { name: blendMode, width: 80, height: 80, blendMode })
-
-    const reImported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const [reImportedPage] = reImported.getPages()
-    populateFigPage(reImported, reImportedPage.id)
-
-    expect(reImported.getChildren(reImportedPage.id).map((node) => node.blendMode)).toEqual([
-      'MULTIPLY',
-      'SCREEN',
-      'PASS_THROUGH'
-    ])
-  })
-})
+    add(graph, 'ELLIPSE', 'Dot', { width: 80, height: 80, blendMode })
+    expect(named(await reopen(graph), 'Dot').blendMode).toBe(blendMode)
+  }
+)

@@ -1,9 +1,10 @@
 import type { Path } from 'canvaskit-wasm'
 
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { copyFills, copyStrokes } from '@kalka/scene-graph/copy'
 
 import { baseShapePath, makeBooleanOperationPath, nodePathTransform } from './boolean'
+import type { Studio } from './drawing'
 import { strokesAsFills, vectorFromPath, type VectorFlattenProps } from './flatten'
 import type { SkiaRenderer } from './renderer'
 
@@ -60,15 +61,15 @@ function offsetBand(
  * becomes the closed outline that surrounds it. The result is in the layer's parent frame.
  */
 export function offsetNodeToVectorProps(
-  r: SkiaRenderer,
-  graph: SceneGraph,
+  studio: Studio,
   node: SceneNode,
   options: OffsetPathOptions
 ): OffsetPathProps | null {
   if (!canOffsetNode(node) || options.offset === 0) return null
+  const { r } = studio
   const { Path: paths, PathOp } = r.ck
   const boolean = node.type === 'BOOLEAN_OPERATION'
-  const shape = boolean ? makeBooleanOperationPath(r, node, graph) : baseShapePath(r, node)
+  const shape = boolean ? makeBooleanOperationPath(studio, node) : baseShapePath(r, node)
   if (!shape) return null
   const closed = isClosedShape(node)
   const band = offsetBand(r, shape, options)

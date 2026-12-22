@@ -6,7 +6,7 @@
  * (`packages/core/src/canvas/effects.ts`).
  */
 import { colorToCSS, colorToHex } from '../color'
-import { CSS_BLEND_MODES } from '../css'
+import { cssBlendMode } from '../css'
 import { hasImageFilters, imageFilterMatrix } from '../image-filters'
 import type { Color, Vector } from '../primitives'
 import type { Effect, ImageFilters } from '../types'
@@ -96,7 +96,7 @@ function noiseFilter(effect: Effect, seed: number): string | undefined {
       flood(effect.color, 'c') +
       `<feComposite in='c' in2='m' operator='in' result='g'/>`
   }
-  const mode = (effect.blendMode && CSS_BLEND_MODES[effect.blendMode]) ?? 'normal'
+  const mode = (effect.blendMode && cssBlendMode(effect.blendMode)) ?? 'normal'
   return filterURL(
     `${grains}<feComposite in='g' in2='SourceAlpha' operator='in' result='k'/>` +
       `<feBlend in='k' in2='SourceGraphic' mode='${mode}' result='b'/>` +

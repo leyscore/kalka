@@ -9,9 +9,9 @@ import {
   resolveRenderPlacement,
   stageJSXPreview
 } from '@kalka/core/design-jsx'
+import type { PageRef } from '@kalka/core/io'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 import { previewHTML } from '@kalka/dom-css/import'
-import type { SceneGraph } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import {
@@ -25,11 +25,6 @@ import { hideScenePreview, showScenePreview } from '@/app/presence/canvas-scene'
 import { createPreviewController } from './controller'
 import { previewFocus, trailingCorner, type PreviewFocus } from './focus'
 import { draftCSS, draftFontFaces } from './fonts'
-
-interface PreviewTarget {
-  graph: SceneGraph
-  pageId: string
-}
 
 /** A larger draft waits for the real layers. */
 const MAX_ELEMENTS = 500
@@ -89,7 +84,7 @@ export function createCanvasPreview(
 
   const isShown = () => !activeTabOnly || getActiveEditorStoreOrNull() === store
 
-  function isCurrent({ graph, pageId: draftPage }: PreviewTarget): boolean {
+  function isCurrent({ graph, pageId: draftPage }: PageRef): boolean {
     return isShown() && store.graph === graph && graph.getNode(draftPage)?.type === 'CANVAS'
   }
 
@@ -109,7 +104,7 @@ export function createCanvasPreview(
     }
   }
 
-  const controller = createPreviewController<PreviewTarget>({
+  const controller = createPreviewController<PageRef>({
     capture() {
       if (!isShown()) return null
       stopFollowing ??= follow()
@@ -124,7 +119,7 @@ export function createCanvasPreview(
     /** The staged layers as DOM over the DOM scene, under one key per call so updates redraw in place. */
     async build(target, tree, input, signal, callId) {
       if (countElements(tree) > MAX_ELEMENTS) return null
-      const staged = await stageJSXPreview(target.graph, tree, input, target.pageId, signal)
+      const staged = await stageJSXPreview(target, { tree, input }, signal)
       if (!staged) return null
       const { graph, nodeIds, replaceId, insertIndex } = staged
       const focus = previewFocus(staged)

@@ -12,7 +12,7 @@ function card(fields: Sketch['fields'] = {}) {
     ...s,
     /** Whether a click in the card finds the icon. */
     hits: (x: number, y: number, inside = 'card') =>
-      s.graph.hitTest(x, y, s.id(inside))?.name === 'icon',
+      s.graph.hitTest({ x, y }, s.id(inside))?.name === 'icon',
     place: () => s.graph.getAbsolutePosition(s.id('icon'))
   }
 }

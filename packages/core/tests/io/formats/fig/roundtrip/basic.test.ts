@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { add, box, color, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
+import { add, box, color, paddedBy, readFrom, shadow, solid } from '#core-tests/helpers/sketch'
 
 import { populateFigPage } from '@kalka/core/io/formats/fig'
 import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
@@ -53,10 +53,7 @@ const CARD: Partial<SceneNode> = {
   ...box(0, 0, 400, 300),
   layoutMode: 'VERTICAL',
   itemSpacing: 16,
-  paddingTop: 24,
-  paddingRight: 24,
-  paddingBottom: 24,
-  paddingLeft: 24,
+  ...paddedBy(24),
   minWidth: 320,
   minHeight: 240,
   maxWidth: 500,

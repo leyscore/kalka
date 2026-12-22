@@ -10,13 +10,10 @@ const MOST_BYTES = 5 * 1024 * 1024
 
 export type GetCanvasKit = () => CanvasKit | null
 
-/** An image as PNG, at a size that can be traced. */
-export interface PreprocessForVectorizeResult {
-  pngBytes: Uint8Array
-  originalWidth: number
-  originalHeight: number
-  width: number
-  height: number
+/** An image as PNG, at a size that can be traced, and the size it had before. */
+export interface TraceableImage extends Size {
+  png: Uint8Array
+  original: Size
 }
 
 function scaled({ width, height }: Size, scale: number): Size {
@@ -70,10 +67,7 @@ function toResizedPNG(ck: CanvasKit, image: Image, { width, height }: Size): Uin
 }
 
 /** An image made ready for tracing, or null when it cannot be read or stays too heavy. */
-export function preprocessForVectorize(
-  bytes: Uint8Array,
-  getCk: GetCanvasKit
-): PreprocessForVectorizeResult | null {
+export function traceableImage(bytes: Uint8Array, getCk: GetCanvasKit): TraceableImage | null {
   const ck = getCk()
   const image = ck?.MakeImageFromEncoded(bytes)
   if (!ck || !image) return null
@@ -81,9 +75,8 @@ export function preprocessForVectorize(
     const original = { width: image.width(), height: image.height() }
     const size = traceableSize(original)
     const isKept = size.width === original.width && size.height === original.height
-    const pngBytes = isKept ? toPNG(ck, image) : toResizedPNG(ck, image, size)
-    if (!pngBytes || pngBytes.length === 0 || pngBytes.length > MOST_BYTES) return null
-    return { pngBytes, originalWidth: original.width, originalHeight: original.height, ...size }
+    const png = isKept ? toPNG(ck, image) : toResizedPNG(ck, image, size)
+    return png && png.length > 0 && png.length <= MOST_BYTES ? { png, original, ...size } : null
   } finally {
     image.delete()
   }

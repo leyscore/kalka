@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, test } from 'bun:test'
 
 import { drawn } from '#core-tests/helpers/drawn'
+import { variantProperty } from '#core-tests/helpers/sketch'
 
 import { Component, ComponentSet, Frame, Instance, node, Rectangle, Text } from '@kalka/design-jsx'
 import { SceneGraph, type ComponentPropertyDefinition, type SceneNode } from '@kalka/scene-graph'
@@ -130,13 +131,7 @@ describe('an instance', () => {
 })
 
 describe('a variant', () => {
-  const tone: ComponentPropertyDefinition = {
-    id: 'tone',
-    name: 'tone',
-    type: 'VARIANT',
-    defaultValue: 'Calm',
-    variantOptions: ['Calm', 'Loud']
-  }
+  const tone: ComponentPropertyDefinition = variantProperty('tone', ['Calm', 'Loud'])
 
   test.each([
     ['found in the names of the components', [TITLE]],

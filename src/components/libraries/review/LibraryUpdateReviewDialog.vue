@@ -34,19 +34,19 @@ const modes = computed(() => [
 ])
 const versions = computed(() => {
   if (!preview.value) return []
-  const { currentNodeId, updatedNodeId } = preview.value
+  const { current, updated } = preview.value.shown
   const covering = overlay.value ? { opacity: opacity.value / 100 } : undefined
   return [
     {
       side: 'current' as const,
       heading: panels.value.currentVersion,
-      nodeId: currentNodeId,
+      nodeId: current,
       style: undefined
     },
     {
       side: 'updated' as const,
       heading: panels.value.updatedVersion,
-      nodeId: updatedNodeId,
+      nodeId: updated,
       style: covering
     }
   ]

@@ -2,7 +2,7 @@ import type { Editor, NodePreview } from '@kalka/core/editor'
 import {
   isNumericVariableBindingField,
   parseEffectBindingField,
-  resolvedEffectBindings,
+  BoundValues,
   type SceneNode
 } from '@kalka/scene-graph'
 
@@ -33,7 +33,7 @@ function boundChanges(
   }
 
   const { effects } = parseEffectBindingField(path)
-    ? resolvedEffectBindings(editor.graph, { ...node, boundVariables })
+    ? new BoundValues(editor.graph, { ...node, boundVariables }).effects()
     : {}
   return effects ? { boundVariables, effects } : { boundVariables }
 }

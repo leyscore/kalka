@@ -81,7 +81,7 @@ test.describe('someone at work on a document who joins a room', () => {
   test('is told when the link leads to no room', async ({ company }) => {
     const guest = await company.arrives('Guest')
     await guest.pasteLink('https://example.test/share/nope')
-    await expect(guest.page.getByTestId('collab-join-error')).toBeVisible()
+    await expect(guest.page.getByRole('alert')).toBeVisible()
     await expect(guest.tabs).toHaveCount(1)
     expect(await guest.status()).toBeNull()
   })

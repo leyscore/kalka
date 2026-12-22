@@ -9,34 +9,46 @@ import {
 } from '@kalka/scene-graph'
 
 /** What a variant is worth for each variant property, by the property's name. */
-type VariantValues = Record<string, string>
+export type VariantValues = Record<string, string>
 
-/** Variants of a set that share all their values, so an instance cannot tell them apart. */
-export type VariantConflict = {
-  values: VariantValues
+/** Some variants of a set. */
+export interface SomeVariants {
   componentIds: string[]
 }
 
-export type VariantValidationIssue =
-  | ({ kind: 'duplicate-combination' } & VariantConflict)
-  | {
-      kind: 'missing-value'
-      propertyId: string
-      propertyName: string
-      componentIds: string[]
-    }
+/** Variants that share all their values, so an instance cannot tell them apart. */
+export interface VariantConflict extends SomeVariants {
+  values: VariantValues
+}
 
-export type VariantTransitionResult =
-  | { kind: 'changed'; componentId: string }
-  | { kind: 'unchanged'; componentId: string }
-  | { kind: 'unavailable'; requested: VariantValues }
-  | { kind: 'invalid' }
+/** Variants without a value for a property. */
+interface MissingValue extends SomeVariants {
+  propertyId: string
+  propertyName: string
+}
 
-export type VariantMutationResult =
-  | { kind: 'changed' }
-  | { kind: 'unchanged' }
-  | { kind: 'conflict'; componentIds: string[] }
-  | { kind: 'invalid' }
+/** One of several things something can be, by `kind`, with what there is to say of each. */
+type OneOf<Kinds extends object> = {
+  [Kind in keyof Kinds]: { kind: Kind } & Kinds[Kind]
+}[keyof Kinds]
+
+export type VariantValidationIssue = OneOf<{
+  'duplicate-combination': VariantConflict
+  'missing-value': MissingValue
+}>
+
+/** What came of asking an instance to show another variant. */
+export type VariantTransitionResult = OneOf<
+  Record<'changed' | 'unchanged', { componentId: string }> & {
+    unavailable: { requested: VariantValues }
+    invalid: object
+  }
+>
+
+/** What came of a change to the values of variants; two that would be alike stop it. */
+export type VariantMutationResult = OneOf<
+  Record<'changed' | 'unchanged' | 'invalid', object> & { conflict: SomeVariants }
+>
 
 export type VariantOptionAvailability = {
   value: string

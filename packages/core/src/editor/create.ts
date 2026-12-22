@@ -1,7 +1,6 @@
 import { SceneGraph } from '@kalka/scene-graph'
 import { UndoManager } from '@kalka/scene-graph/undo'
 
-import { createGuideOverlayState } from '#core/canvas/guides/types'
 import { prefetchFigmaSchema } from '#core/clipboard'
 import { IS_BROWSER } from '#core/constants'
 import {
@@ -27,6 +26,7 @@ import { createEditorActions } from './session/actions'
 import { createCanvases } from './session/canvases'
 import { createEditorSignals } from './session/signals'
 import { createDefaultEditorState } from './state'
+import { noDrag } from './state/view'
 import { createPendingTextLayout } from './text/pending-layout'
 import type { EditorContext, EditorOptions, ExternalTextEditor, TextCaretControl } from './types'
 
@@ -132,15 +132,7 @@ export function createEditor(options: EditorOptions = {}) {
     state.currentPageId = pageId
     signals.setSelectedIds(new Set())
     // What was drawn over the layers of the other document goes with it.
-    Object.assign(state, {
-      hoveredNodeId: null,
-      dropTargetId: null,
-      layoutInsertIndicator: null,
-      transforming: false,
-      measurementMode: 'off',
-      snapGuides: [],
-      guides: createGuideOverlayState()
-    } satisfies Partial<typeof state>)
+    Object.assign(state, noDrag())
     actions.clearPageViewports()
     emitEditorEvent('graph:replaced', graph)
     if (pageId !== leftId) emitEditorEvent('page:changed', pageId, leftId)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- `@kalka/vue` no longer exports `buildLayerTreeModel` and `indexLayerNodes`; `visibleLayerRows(items, open)` lists the rows of the open layers from the tree itself, and `layerSelectionForTarget(target, mode, { rows, selected, anchor })` takes the state of the selection as one object.
+
 ### Added
 
 - A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
@@ -27,6 +31,7 @@
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- A large Figma file shows its first artboards without waiting for fonts to download: each font takes its place as it arrives, and a slow or missing connection no longer holds the file back.
 - The assets tab of the editor wears the four diamonds of components instead of a puzzle piece, which looked like a plugin.
 - The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
 - The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.

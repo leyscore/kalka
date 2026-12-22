@@ -12,6 +12,7 @@ export const consistentFontSize: Rule = {
     category: 'typography',
     description: 'Text sizes should come from the design system'
   },
+  severity: 'info',
   types: ['TEXT'],
   check({ fontSize, boundVariables }, _place, system) {
     // There is no built-in type scale: without font size variables, any size is fine.
@@ -35,6 +36,7 @@ export const textStyleRequired: Rule = {
     category: 'typography',
     description: 'Text layers should use shared typography tokens or styles'
   },
+  severity: 'info',
   types: ['TEXT'],
   check({ text, boundVariables }, _place, system) {
     // Only a document with values to bind can act on this.
@@ -53,6 +55,7 @@ export const minTextSize: Rule = {
     category: 'accessibility',
     description: 'Text should be large enough to be readable (minimum 12px)'
   },
+  severity: 'warning',
   types: ['TEXT'],
   check({ fontSize }, _place, _system, options) {
     const minSize = numberOption(options, 'minSize', 12)
@@ -72,6 +75,7 @@ export const noMixedStyles: Rule = {
     category: 'typography',
     description: 'Text layers should not mix multiple styles in one node'
   },
+  severity: 'info',
   types: ['TEXT'],
   check({ text, styleRuns }) {
     if (styleRuns.length === 0 || text.length < 2) return null
@@ -95,6 +99,7 @@ export const headingTracking: Rule = {
     description:
       'Large headings should not be tracked or leaded so tightly that letters and lines collide'
   },
+  severity: 'info',
   types: ['TEXT'],
   check({ visible, fontSize, letterSpacing, lineHeight, height }, _place, _system, options) {
     if (!visible || fontSize < numberOption(options, 'minSize', 40)) return null
@@ -170,6 +175,7 @@ export const trackedCapsEyebrow: Rule = {
     category: 'typography',
     description: 'A small tracked capitals label above a heading reads as a template'
   },
+  severity: 'info',
   types: ['TEXT'],
   check(layer, place, _system, options) {
     const { text, fontSize, letterSpacing } = layer

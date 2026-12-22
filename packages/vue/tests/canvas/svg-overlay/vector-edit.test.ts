@@ -131,7 +131,7 @@ describe('pen overlay', () => {
       { start: 0, end: 1, tangentStart: ZERO, tangentEnd: ZERO },
       { start: 1, end: 2, tangentStart: { x: 0, y: 10 }, tangentEnd: ZERO }
     ],
-    dragTangent: null,
+    pulled: null,
     closingToFirst: false,
     cursorX: 100,
     cursorY: 50
@@ -153,7 +153,12 @@ describe('pen overlay', () => {
   test('closing previews back to the first vertex and enlarges it', () => {
     const shapes = penLayer(
       context({
-        penState: { ...pen, pendingClose: true, closingToFirst: true, dragTangent: { x: 5, y: 0 } }
+        penState: {
+          ...pen,
+          pendingClose: true,
+          closingToFirst: true,
+          pulled: { handle: { x: 5, y: 0 }, opposite: { x: -5, y: 0 } }
+        }
       })
     )
     const paths = shapes.filter((s) => s.type === 'path')

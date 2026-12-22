@@ -22,7 +22,7 @@ function holdRow(element: Element | ComponentPublicInstance | null) {
   tree.setRowRef(node.id, rowEl.value)
 }
 
-tree.setupDrag(rowEl, () => ({ id: node.id, level, hasChildren, parentId: null }))
+tree.setupDrag(rowEl, () => ({ id: node.id, level, hasChildren }))
 
 const actions = {
   select(additive: boolean) {

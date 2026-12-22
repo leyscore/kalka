@@ -102,8 +102,7 @@ export class WebFontResolver {
   async fetchFont(
     families: string[],
     style: string,
-    characters = '',
-    signal?: AbortSignal
+    { characters = '', signal }: { characters?: string; signal?: AbortSignal } = {}
   ): Promise<ResolvedWebFont | null> {
     signal?.throwIfAborted()
     if (!this.#reachable) return null

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { drawnStage } from '#core-tests/helpers/canvas/editor'
+import { paintOf } from '#core-tests/helpers/sketch'
 import {
   at,
   box,
@@ -60,7 +61,7 @@ const line = (weight: number, look: Partial<Stroke> = {}): Stroke => ({
   weight,
   ...look
 })
-const clear: Fill = { type: 'SOLID', color: TRANSPARENT, opacity: 1, visible: true }
+const clear: Fill = paintOf(TRANSPARENT)
 const image: Fill = { ...clear, type: 'IMAGE', imageHash: 'image', imageScaleMode: 'FILL' }
 
 const points = ({ vectorNetwork }: SceneNode) => vectorNetwork?.vertices.length ?? 0

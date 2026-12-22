@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  fillingParentUpdates,
-  layoutSizing,
-  layoutSizingUpdates,
-  type SceneNode
-} from '@kalka/scene-graph'
+import { type SceneNode, LayerSizing } from '@kalka/scene-graph'
 
 import { at, frame, stage } from './helpers/stage'
 
@@ -26,16 +21,16 @@ function nested(outer: Fields, inner: Fields = {}) {
 describe('a frame that is stretched across a row can be given a fixed height', () => {
   test('though the row stretches all it holds', () => {
     const { graph, inner } = nested({ layoutMode: 'HORIZONTAL', counterAxisAlign: 'STRETCH' })
-    expect(layoutSizing(graph, inner, 'VERTICAL')).toBe('FILL')
-    const updates = layoutSizingUpdates(graph, inner, 'VERTICAL', 'FIXED')
+    expect(LayerSizing.of(graph, inner).on('VERTICAL')).toBe('FILL')
+    const updates = LayerSizing.of(graph, inner).changes('VERTICAL', 'FIXED')
     expect(updates).toEqual({ layoutAlignSelf: 'MIN' })
     graph.updateNode(inner.id, updates)
-    expect(layoutSizing(graph, inner, 'VERTICAL')).toBe('FIXED')
+    expect(LayerSizing.of(graph, inner).on('VERTICAL')).toBe('FIXED')
   })
 
   test('by no longer stretching itself', () => {
     const { graph, inner } = nested({ layoutMode: 'HORIZONTAL' }, { layoutAlignSelf: 'STRETCH' })
-    const updates = layoutSizingUpdates(graph, inner, 'VERTICAL', 'FIXED')
+    const updates = LayerSizing.of(graph, inner).changes('VERTICAL', 'FIXED')
     expect(updates).toEqual({ layoutAlignSelf: 'AUTO' })
   })
 })
@@ -50,7 +45,7 @@ describe('to be filled, a frame', () => {
       primaryAxisSizing: 'HUG',
       counterAxisSizing: 'HUG'
     })
-    expect(fillingParentUpdates(graph, inner, axis)).toEqual({ id: outerId, updates })
+    expect(LayerSizing.filledParent(graph, inner, axis)).toEqual({ id: outerId, updates })
   })
 
   test.each<[string, Fields]>([
@@ -58,6 +53,6 @@ describe('to be filled, a frame', () => {
     ['has no auto layout', { layoutMode: 'NONE' }]
   ])('stays as it is if it %s', (_, outer) => {
     const { graph, inner } = nested(outer)
-    expect(fillingParentUpdates(graph, inner, 'HORIZONTAL')).toBeUndefined()
+    expect(LayerSizing.filledParent(graph, inner, 'HORIZONTAL')).toBeUndefined()
   })
 })

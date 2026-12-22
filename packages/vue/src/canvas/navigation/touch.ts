@@ -97,21 +97,13 @@ export function useTouchNavigation(
     else if (fingers.length === 1 && touching.mode !== 'tool') startPan(fingers[0])
   }
 
-  function listen(
-    names: Array<'touchstart' | 'touchmove' | 'touchend' | 'touchcancel'>,
-    handle: (fingers: Touch[]) => void
-  ) {
-    useEventListener(
-      canvas,
-      names,
-      (event) => {
-        event.preventDefault()
-        handle(Array.from(event.touches))
-      },
-      { passive: false }
-    )
+  const steps = { touchstart: onStart, touchmove: onMove, touchend: onEnd, touchcancel: onEnd }
+  /** Answers the fingers in place of the browser, which would scroll or zoom the page. */
+  function onTouch(event: TouchEvent) {
+    event.preventDefault()
+    steps[event.type as keyof typeof steps]([...event.touches])
   }
-  listen(['touchstart'], onStart)
-  listen(['touchmove'], onMove)
-  listen(['touchend', 'touchcancel'], onEnd)
+  useEventListener(canvas, Object.keys(steps) as (keyof typeof steps)[], onTouch, {
+    passive: false
+  })
 }

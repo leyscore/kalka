@@ -1,7 +1,8 @@
 import type { createComponentActions } from '#core/editor/components'
-import type { InstanceOverrideGroup } from '#core/editor/components/overrides'
 import type { createPageActions } from '#core/editor/pages'
 import type { createSelectionActions } from '#core/editor/selection'
+
+import { boundTo } from './bound'
 
 /**
  * The commands on components as the editor offers them: those that act on given layers take the
@@ -14,20 +15,20 @@ export function createComponentBridge(
 ) {
   return {
     ...components,
-
-    createComponentFromSelection: () => components.createComponentFromSelection(all()),
-    createMultipleComponents: () => components.createMultipleComponents(all()),
-    createComponentSetFromComponents: () => components.createComponentSetFromComponents(all()),
-    createSlot: () => components.createSlot(all()),
-
-    detachInstance: () => components.detachInstance(one()),
-    resetInstanceChanges: (group?: InstanceOverrideGroup) =>
-      components.resetInstanceChanges(all(), group),
-    canPushInstanceChanges: () => components.canPushInstanceChanges(one()),
-    pushChangesToMainComponent: () => components.pushChangesToMainComponent(one()),
-    canRestoreMainComponent: () => components.canRestoreMainComponent(one()),
-    restoreMainComponent: () => components.restoreMainComponent(one()),
-
+    ...boundTo(all, components, [
+      'createComponentFromSelection',
+      'createMultipleComponents',
+      'createComponentSetFromComponents',
+      'createSlot',
+      'resetInstanceChanges'
+    ]),
+    ...boundTo(one, components, [
+      'detachInstance',
+      'canPushInstanceChanges',
+      'pushChangesToMainComponent',
+      'canRestoreMainComponent',
+      'restoreMainComponent'
+    ]),
     focusComponent: (componentId: string) => components.focusComponent(componentId, switchPage),
     goToMainComponent: () => components.goToMainComponent(one(), switchPage)
   }

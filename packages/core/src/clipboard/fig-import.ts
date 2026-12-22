@@ -11,7 +11,8 @@ import {
   STYLE_LINK_FIELDS,
   type GeometryPath,
   type SceneGraph,
-  type SceneNode
+  type SceneNode,
+  type Vector
 } from '@kalka/scene-graph'
 
 import { regionFillGeometry } from '#core/vector/fill-geometry'
@@ -65,7 +66,7 @@ function outlineRegions(plan: TransferPlan): void {
   }
 }
 
-function moveRoots({ nodes, rootIds }: TransferPlan, dx: number, dy: number): void {
+function moveRoots({ nodes, rootIds }: TransferPlan, { x: dx, y: dy }: Vector): void {
   const roots = new Set(rootIds)
   for (const { id, props } of nodes) {
     if (!roots.has(id)) continue
@@ -74,24 +75,33 @@ function moveRoots({ nodes, rootIds }: TransferPlan, dx: number, dy: number): vo
   }
 }
 
+/** Layers as Figma copies them: their records, and the shapes and texts these point at. */
+export interface CopiedRecords {
+  nodes: NodeChange[]
+  blobs?: Uint8Array[]
+}
+
+/** The layer to paste into, and how far from where they were copied the layers go. */
+export interface PastePlace {
+  graph: SceneGraph
+  parentId: string
+  offset?: Vector
+}
+
 /**
  * Reads layers copied in Figma, without touching the document yet: a copy that cannot be read
  * must leave it as it was. The steps it returns put the layers in and take them out again.
  */
 export function prepareClipboardImport(
-  records: NodeChange[],
-  graph: SceneGraph,
-  parentId: string,
-  blobs: Uint8Array[] = [],
-  offsetX = 0,
-  offsetY = 0
+  { nodes: records, blobs = [] }: CopiedRecords,
+  { graph, parentId, offset }: PastePlace
 ) {
   const copied = materializeFigFragment(records, blobs, { missingComponent: 'detach-empty' })
   const { graph: source, rootIds, dependencyPageIds, sources: sourceIds } = copied
   dropUnknownLinks(source)
   const plan = prepareGraphTransfer({ source, rootIds, dependencyPageIds, target: graph, parentId })
   outlineRegions(plan)
-  moveRoots(plan, offsetX, offsetY)
+  if (offset) moveRoots(plan, offset)
 
   // Figma laid the copy out with its own Inter. A document whose text does not use Inter yet
   // takes that one, which changes nothing in it; any other keeps the Inter it has.

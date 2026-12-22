@@ -23,16 +23,19 @@ const { automation, settings } = useI18n()
 <template>
   <div :class="settingsFill" data-test-id="settings-mcp-panel">
     <MCPConnectionsSection>
-      <SettingsSection data-test-id="settings-mcp-clients">
-        <template #title>{{ automation.clientsTitle }}</template>
-        <template #description>{{ automation.clientsDescription }}</template>
+      <SettingsSection
+        data-test-id="settings-mcp-clients"
+        :heading="automation.clientsTitle"
+        :description="automation.clientsDescription"
+      >
         <MCPClientList />
       </SettingsSection>
       <RemoteAgentsPanel />
       <WebMCPSettingsPanel v-model="webmcpMode" :state="webmcpRuntime" />
-      <SettingsSection>
-        <template #title>{{ settings.agentRights }}</template>
-        <template #description>{{ settings.connectedAgentRightsDescription }}</template>
+      <SettingsSection
+        :heading="settings.agentRights"
+        :description="settings.connectedAgentRightsDescription"
+      >
         <SettingsGroup>
           <SettingsRow
             :label="settings.drawingTools"

@@ -14,7 +14,7 @@ import SetupCommands from './SetupCommands.vue'
 
 /** Pi runs through a program of Kalka's own, on the model chosen in Pi itself. */
 const { setup } = defineProps<{ setup: PiSetupState }>()
-const emit = defineEmits<{ check: []; installHarness: []; installMcp: [] }>()
+const emit = defineEmits<{ check: []; install: [part: 'agent' | 'mcp'] }>()
 const ai = useAIMessages()
 const ui = agentSetup()
 const view = computed(() => piSetupView(setup))
@@ -29,7 +29,7 @@ const view = computed(() => piSetupView(setup))
       :install="ai.aiSetupPiInstallCompanion"
       :update="ai.aiSetupPiUpdateCompanion"
       :disabled="view.busy"
-      @fix="emit('installHarness')"
+      @fix="emit('install', 'agent')"
     />
     <CompanionCheck
       :check="view.mcp"
@@ -37,7 +37,7 @@ const view = computed(() => piSetupView(setup))
       :install="ai.aiSetupAgentInstallMCP"
       :update="ai.aiSetupAgentUpdateMCP"
       :disabled="view.busy"
-      @fix="emit('installMcp')"
+      @fix="emit('install', 'mcp')"
     />
     <SetupCheck :ready="Boolean(setup.defaultModel)">
       <template v-if="setup.defaultModel">

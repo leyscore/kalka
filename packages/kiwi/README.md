@@ -52,19 +52,22 @@ const point = codec.decodePoint(bytes)
 ## Figma Kiwi codec
 
 ```ts
-import { createNodeChangesMessage, encodeMessage, initCodec } from '@kalka/kiwi/fig/codec'
+import { nodeChangesMessage, encodeMessage, initCodec } from '@kalka/kiwi/fig/codec'
 
 await initCodec()
 
-const message = createNodeChangesMessage(1, 1, [
-  {
-    guid: { sessionID: 1, localID: 1 },
-    phase: 'CREATED',
-    type: 'RECTANGLE',
-    name: 'Card',
-    size: { x: 320, y: 180 }
-  }
-])
+const message = nodeChangesMessage(
+  [
+    {
+      guid: { sessionID: 1, localID: 1 },
+      phase: 'CREATED',
+      type: 'RECTANGLE',
+      name: 'Card',
+      size: { x: 320, y: 180 }
+    }
+  ],
+  { sessionID: 1, reconnectSequenceNumber: 1 }
+)
 
 const bytes = encodeMessage(message)
 ```

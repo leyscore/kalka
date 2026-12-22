@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { bufferOf } from '#core-tests/helpers/fig/file'
 import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
 import { corePackagePath } from '#core-tests/helpers/paths'
-import { add, box } from '#core-tests/helpers/sketch'
+import { add, box, paddedBy } from '#core-tests/helpers/sketch'
 import { HEAVY_TEST_TIMEOUT_MS } from '#core-tests/helpers/test-utils'
 
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
@@ -60,10 +60,7 @@ describe('text drawn in Inter', () => {
     const card = add(graph, 'FRAME', 'Card', {
       ...box(0, 0, 260, 52),
       layoutMode: 'VERTICAL',
-      paddingTop: 10,
-      paddingRight: 10,
-      paddingBottom: 10,
-      paddingLeft: 10
+      ...paddedBy(10)
     })
     const wrapped: Partial<SceneNode> = {
       ...inter,

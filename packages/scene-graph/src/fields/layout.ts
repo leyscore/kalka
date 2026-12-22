@@ -1,32 +1,20 @@
 import type { SceneNode } from '../types'
+import { GAPS, GRID_GAPS, PADDINGS } from './families'
+
+const AXES = ['primaryAxis', 'counterAxis'] as const
 
 /** How a frame lays out its children: auto layout and its grid tracks. */
 export const AUTO_LAYOUT_FIELDS = [
   'layoutMode',
-  'layoutDirection',
   'layoutWrap',
-  'primaryAxisAlign',
-  'counterAxisAlign',
+  'layoutDirection',
+  ...AXES.map((axis) => `${axis}Sizing` as const),
+  ...AXES.map((axis) => `${axis}Align` as const),
   'counterAxisAlignContent',
-  'primaryAxisSizing',
-  'counterAxisSizing',
-  'itemSpacing',
-  'counterAxisSpacing',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'strokesIncludedInLayout',
+  ...GAPS,
+  ...PADDINGS,
   'gridTemplateColumns',
   'gridTemplateRows',
-  'gridColumnGap',
-  'gridRowGap'
-] as const satisfies readonly (keyof SceneNode)[]
-
-/** Size limits a layer keeps however it is resized. */
-export const SIZE_CONSTRAINT_FIELDS = [
-  'minWidth',
-  'maxWidth',
-  'minHeight',
-  'maxHeight'
+  ...GRID_GAPS,
+  'strokesIncludedInLayout'
 ] as const satisfies readonly (keyof SceneNode)[]

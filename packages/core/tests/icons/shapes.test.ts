@@ -18,8 +18,7 @@ describe('the shapes of an SVG', () => {
     expect(stroke).toMatchObject({
       d: 'M0,0L4,4',
       fill: '#f00',
-      stroke: '#00f',
-      strokeWidth: 2,
+      stroke: { paint: '#00f', width: 2 },
       transform: 'translate(4 5) scale(2)'
     })
     expect(rest).toEqual([])
@@ -82,6 +81,6 @@ describe('strokes of a scaled shape', () => {
     ['rotate(90)', 3]
   ])('%s makes a stroke of 3 a stroke of %d', (transform, width) => {
     const [path] = scalePathInfos(extractPaths(line(transform)), 1, 1)
-    expect(path.strokeWidth).toBeCloseTo(width, 6)
+    expect(path.stroke?.width).toBeCloseTo(width, 6)
   })
 })

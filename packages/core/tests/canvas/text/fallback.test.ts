@@ -64,7 +64,7 @@ describe('letters that the font of a text does not have', () => {
 
   test('are asked for, even when the font itself is another in its place', async () => {
     const load = spyOn(fontManager, 'ensureFallbackPack').mockResolvedValue({})
-    const face = fontFaceDemand('Nowhere Sans', 'Regular')
+    const face = fontFaceDemand({ family: 'Nowhere Sans', style: 'Regular' })
     fontResolver.exhaust(face)
     try {
       await withFonts(async (_, renderer) => {
@@ -136,7 +136,7 @@ describe('a text', () => {
 
   test('is set in the upright one where there is no italic', async () => {
     const text = textLayer('Leaning over', { fontFamily: LATIN, italic: true })
-    const italic = fontFaceDemand(LATIN, 'Regular Italic', text.text)
+    const italic = fontFaceDemand({ family: LATIN, style: 'Regular Italic' }, text.text)
     fontResolver.reset(italic)
     fontResolver.exhaust(italic)
     try {

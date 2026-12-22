@@ -1,3 +1,5 @@
+import { stacked, edges } from '#core-tests/helpers/sketch'
+
 import type { Effect, Fill, SceneGraph, SceneNode, Stroke } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
@@ -111,11 +113,7 @@ const STROKES = alone('RECTANGLE', {
   'a stroke dashed as its layer says': { strokes: [inside(1)], dashPattern: [6, 3] },
   'a weight for each side': {
     strokes: [inside(1)],
-    independentStrokeWeights: true,
-    borderTopWeight: 0,
-    borderRightWeight: 1,
-    borderBottomWeight: 2,
-    borderLeftWeight: 0
+    ...edges(0, 1, 2, 0)
   }
 })
 
@@ -136,9 +134,7 @@ const FRAMES = alone('FRAME', {
   'clipped content': { clipsContent: true },
   'limits to its size': { minWidth: 20, maxWidth: 400, minHeight: 10, maxHeight: 300 },
   'limits to a width its content decides': {
-    layoutMode: 'VERTICAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('VERTICAL'),
     minWidth: 40,
     maxWidth: 400
   }

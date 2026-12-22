@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 
@@ -11,7 +12,7 @@ function setup() {
   const brand = graph.createVariable('Brand', 'COLOR', collection.id, { r: 1, g: 0, b: 0, a: 1 })
   const width = graph.createVariable('Width', 'FLOAT', collection.id, 120)
   const card = graph.createNode('RECTANGLE', editor.state.currentPageId, {
-    fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
+    fills: [paintOf({ r: 0, g: 0, b: 0, a: 1 })]
   })
   editor.bindVariable(card.id, 'fills/0/color', brand.id)
   editor.bindVariable(card.id, 'width', width.id)

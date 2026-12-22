@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { renderNodesToHTML } from '@kalka/core'
 import { SceneGraph, type Fill } from '@kalka/scene-graph'
 
-const gray: Fill = {
-  type: 'SOLID',
-  color: { r: 0.85, g: 0.85, b: 0.85, a: 1 },
-  opacity: 1,
-  visible: true
-}
+const gray: Fill = paintOf({ r: 0.85, g: 0.85, b: 0.85, a: 1 })
 
 async function rootRule(graph: SceneGraph, id: string): Promise<string> {
   const { html, assets } = await renderNodesToHTML(graph, [id], {
