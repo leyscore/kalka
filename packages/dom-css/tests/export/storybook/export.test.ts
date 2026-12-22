@@ -1,480 +1,415 @@
-import { describe, expect, it } from 'bun:test'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BLUE_500, card, designSystem } from '#dom-css-tests/export/token-fixtures'
-import { exportStorybook } from '#dom-css/index'
+import { drawVariants, switchSet } from '#dom-css-tests/behaviours/library'
+import {
+  at,
+  component,
+  draw,
+  frame,
+  line,
+  size,
+  solid,
+  words,
+  type Sketch
+} from '#dom-css-tests/drawing'
+import { cardFields, designSystem } from '#dom-css-tests/tokens/design-system'
+import { exportStorybook, type ExportStorybookOptions } from '#dom-css/index'
 
 import { es } from '@kalka/emit'
-import { emptyBehaviour, SceneGraph, withBehaviour } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-function buttonGraph() {
-  const graph = new SceneGraph()
-  const page = graph.addPage('Library')
-  const set = graph.createNode('COMPONENT_SET', page.id, {
-    name: 'Button',
-    componentPropertyDefinitions: [
-      {
-        id: 'size',
-        name: 'Size',
-        type: 'VARIANT',
-        defaultValue: 'Small',
-        variantOptions: ['Small', 'Large']
-      }
-    ]
-  })
-  for (const [size, width, x] of [
-    ['Small', 80, 0],
-    ['Large', 160, 100]
-  ] as const) {
-    const variant = graph.createNode('COMPONENT', set.id, {
-      name: `Size=${size}`,
-      x,
-      width,
-      height: 40,
-      componentPropertyValues: { Size: size }
-    })
-    graph.createNode('TEXT', variant.id, { name: 'Label', text: `<b>${size}</b>` })
-  }
-  return { graph, page }
-}
+const folder = await mkdtemp(join(tmpdir(), 'kalka-storybook-'))
+afterAll(() => rm(folder, { recursive: true, force: true }))
+
+type Args = Record<string, string | boolean>
 
 interface Story {
   name: string
+  args: Args
   tags?: string[]
-  args: Record<string, string | boolean>
+  render?: () => string
   parameters?: { design: { name: string; type: string; url: string }[] }
 }
 
-interface StoryModule {
-  default: {
+/** A module of stories as Storybook loads it. */
+interface Stories {
+  meta: {
     title: string
     tags: string[]
-    args: Record<string, string | boolean>
+    args: Args
     argTypes: Record<string, unknown>
-    render: (args: object) => string
+    render: (args: Args) => string
   }
-  [story: string]: unknown
+  stories: Record<string, Story>
 }
 
-function storyExport(module: StoryModule, name: string): Story {
-  return module[name] as Story
+/** What an export wrote, by path. */
+class Files {
+  constructor(private readonly files: Awaited<ReturnType<typeof exportStorybook>>) {}
+
+  get paths(): string[] {
+    return this.files.map(({ path }) => path)
+  }
+
+  text(path: string): string {
+    const file = this.files.find((each) => each.path === path)
+    if (!file) throw new Error(`${path} is not among ${this.paths.join(', ')}`)
+    return String(file.content)
+  }
+
+  async stories(name: string): Promise<Stories> {
+    const path = join(await mkdtemp(join(folder, `${name}-`)), 'stories.ts')
+    await writeFile(path, this.text(`${name}.stories.ts`))
+    const { default: meta, ...stories } = await import(path)
+    return { meta, stories }
+  }
+
+  /** The files that a module imports. */
+  imports(path: string): string[] {
+    return es
+      .children(es.parseModule(this.text(path)), 'body')
+      .filter(({ type }) => type === 'ImportDeclaration')
+      .map((node) => String(es.child(node, 'source')?.value))
+  }
 }
 
-/** The modules a story file imports, read from its syntax rather than its text. */
-function importSources(content: string): string[] {
-  return es
-    .children(es.parseModule(content), 'body')
-    .filter((node) => node.type === 'ImportDeclaration')
-    .map((node) => String(es.child(node, 'source')?.value))
+async function exportHTML(
+  graph: SceneGraph,
+  options: Omit<ExportStorybookOptions, 'framework'> = {}
+): Promise<Files> {
+  return new Files(await exportStorybook(graph, { framework: 'html', ...options }))
 }
 
-async function importStory(content: string): Promise<StoryModule> {
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-storybook-'))
-  const path = join(dir, 'story.ts')
-  await writeFile(path, content)
-  return import(path)
+/** A document whose pages have these layers, by the name of the page. */
+function library(pages: Record<string, Sketch[]>): SceneGraph {
+  const graph = new SceneGraph()
+  for (const [name, sketches] of Object.entries(pages)) addPage(graph, name, ...sketches)
+  return graph
 }
 
-describe('exportStorybook', () => {
-  it('turns a component set into a story per variant with select controls', async () => {
-    const { graph } = buttonGraph()
-    const files = await exportStorybook(graph, { framework: 'html', linkPath: 'design/ui kit.fig' })
+function pageNamed(graph: SceneGraph, name: string): SceneNode {
+  const page = graph.getPages().find((each) => each.name === name)
+  if (!page) throw new Error(`There is no page ${name}`)
+  return page
+}
 
-    expect(files.map((file) => file.path)).toEqual(['Button.stories.ts'])
-    const content = String(files[0]?.content)
-    expect(content).toContain('kalka://open?file=design%2Fui%20kit.fig&node=Button')
-    // Variant layers named `Size=Small` are unique here, so each story links to its own.
-    expect(content).toContain('kalka://open?file=design%2Fui%20kit.fig&node=Size%3DLarge')
+function addPage(graph: SceneGraph, name: string, ...sketches: Sketch[]): SceneNode {
+  const page = graph.addPage(name)
+  for (const sketch of sketches) draw(graph, page.id, sketch)
+  return page
+}
 
-    const story = await importStory(content)
-    expect(story.default.title).toBe('Library/Button')
-    expect(story.default.argTypes).toEqual({
-      Size: { control: 'select', options: ['Small', 'Large'] }
+/** A button in two sizes, each of which says its own in what would be bold in HTML. */
+function buttons(): SceneGraph {
+  const { graph, set } = drawVariants('Button', {
+    axes: { Size: ['Small', 'Large'] },
+    look: ({ Size }) => [size(Size === 'Large' ? 160 : 80, 40), words('Label', `<b>${Size}</b>`)]
+  })
+  graph.insertChildAt(set.id, graph.addPage('Library').id, 0)
+  return graph
+}
+
+describe('the stories of a component set', () => {
+  test('show its variants, chosen by their properties', async () => {
+    const files = await exportHTML(buttons())
+    expect(files.paths).toEqual(['Button.stories.ts'])
+    const { meta, stories } = await files.stories('Button')
+    expect(meta).toMatchObject({
+      title: 'Library/Button',
+      args: { Size: 'Small' },
+      argTypes: { Size: { control: 'select', options: ['Small', 'Large'] } }
     })
-    expect(story.default.args).toEqual({ Size: 'Small' })
-    expect(content.indexOf('export const Small')).toBeLessThan(
-      content.indexOf('export const Large')
-    )
-    expect(story.Large).toMatchObject({ name: 'Size=Large', args: { Size: 'Large' } })
+    expect(stories.Default).toMatchObject({ name: 'Default', args: { Size: 'Small' } })
+    expect(stories.Large).toMatchObject({ name: 'Size=Large', args: { Size: 'Large' } })
 
-    const large = story.default.render({ Size: 'Large' })
+    const large = meta.render({ Size: 'Large' })
     expect(large).toContain('width: 160px')
     expect(large).toContain('&lt;b&gt;Large&lt;/b&gt;')
-    expect(() => story.default.render({ Size: 'Huge' })).toThrow('Button has no variant ["Huge"]')
+    expect(() => meta.render({ Size: 'Huge' })).toThrow('Button has no variant ["Huge"]')
   })
 
-  it('tags its stories so Storybook can show one per component, or hide a page', async () => {
-    const { graph } = buttonGraph()
-    const [file] = await exportStorybook(graph, { framework: 'html' })
-    const story = await importStory(String(file?.content))
-    expect(story.default.tags).toEqual(['kalka', 'page:library'])
-    // The variant the design shows at rest is the Default story; each other one is a variant.
-    expect(storyExport(story, 'Default')).toMatchObject({
-      name: 'Default',
-      args: { Size: 'Small' }
+  test('come in the order of the variants, which their module does not keep', async () => {
+    const { graph } = drawVariants('Button', {
+      axes: { Size: ['Small', 'Medium', 'Large'] },
+      look: () => [size(80, 40)]
     })
-    expect(storyExport(story, 'Default').tags).toBeUndefined()
-    expect(storyExport(story, 'Large').tags).toEqual(['variant'])
+    const text = (await exportHTML(graph)).text('Button.stories.ts')
+    const names = Array.from(text.matchAll(/^export const (\w+)/gm), ([, name]) => name)
+    expect(names).toEqual(['Default', 'Medium', 'Large'])
   })
 
-  it('writes each file as its plan says: renamed, Default alone, a gallery, or not at all', async () => {
-    const { graph, page } = buttonGraph()
-    graph.createNode('COMPONENT', page.id, { name: 'Badge', width: 10, height: 10 })
-    graph.createNode('COMPONENT', page.id, { name: 'Internal', width: 10, height: 10 })
-    const files = await exportStorybook(graph, {
-      framework: 'html',
-      renderDesignImage: () => Promise.resolve(new Uint8Array([1])),
-      plan: ({ name }) => {
+  test('have tags to hide a page by, or all but one story of a component', async () => {
+    const { meta, stories } = await (await exportHTML(buttons())).stories('Button')
+    expect(meta.tags).toEqual(['kalka', 'page:library'])
+    expect(stories.Default.tags).toBeUndefined()
+    expect(stories.Large.tags).toEqual(['variant'])
+  })
+
+  test('are told apart by layer when their properties do not do it', async () => {
+    const graph = new SceneGraph()
+    const set = graph.createNode('COMPONENT_SET', graph.addPage('Library').id, { name: 'Chip' })
+    for (const width of [40, 60]) draw(graph, set.id, component('Chip', size(width, 20)))
+    const { meta } = await (await exportHTML(graph)).stories('Chip')
+    expect(meta.args).toEqual({ Variant: 'Chip' })
+    expect(meta.render({ Variant: 'Chip 2' })).toContain('width: 60px')
+  })
+
+  test('have the props of its behaviour, in place of the properties that draw it', async () => {
+    const { graph, set } = switchSet()
+    // Each variant has a width of its own, to see which one a story shows.
+    const widths = new Map<string, number>()
+    for (const [index, variant] of graph.getChildren(set.id).entries()) {
+      widths.set(variant.name, 41 + index)
+      graph.updateNode(variant.id, { width: 41 + index })
+    }
+    const { meta, stories } = await (await exportHTML(graph)).stories('Switch')
+    const rest = { checked: false, Interaction: 'Default', disabled: false }
+    expect(meta.args).toEqual(rest)
+    expect(meta.argTypes).toEqual({
+      checked: { control: 'boolean' },
+      disabled: { control: 'boolean' },
+      Interaction: { table: { disable: true } }
+    })
+    for (const [args, variant] of [
+      [{ checked: true }, 'State=On, Interaction=Default'],
+      [{ Interaction: 'Hover' }, 'State=Off, Interaction=Hover'],
+      [{ checked: true, disabled: true }, 'State=On, Interaction=Disabled']
+    ] as const)
+      expect(meta.render({ ...rest, ...args })).toContain(`width: ${widths.get(variant)}px`)
+
+    // What is drawn as an interaction is one, except to be disabled, which is a prop.
+    expect(stories.OnHover.args).toEqual({ ...rest, checked: true, Interaction: 'Hover' })
+    expect(stories.OffDisabled.args).toEqual({ ...rest, disabled: true })
+  })
+})
+
+describe('the files of a library', () => {
+  test('are one for each component, and one for those named as a group', async () => {
+    const graph = library({
+      Icons: [
+        component('Icon/Arrow', size(16, 16)),
+        component('Icon/Check', size(24, 24)),
+        component('Badge', size(32, 16))
+      ]
+    })
+    const page = pageNamed(graph, 'Icons')
+    const files = await exportHTML(graph, { pageId: page.id })
+    expect(files.paths).toEqual(['Badge.stories.ts', 'Icon.stories.ts'])
+    const icon = await files.stories('Icon')
+    expect(icon.meta.title).toBe('Icons/Icon')
+    expect(icon.meta.render({ Variant: 'Check' })).toContain('width: 24px')
+    expect((await files.stories('Badge')).meta.render({})).toContain('width: 32px')
+  })
+
+  test('say which page they come from, and that they are generated', async () => {
+    const graph = buttons()
+    addPage(graph, 'Icons', component('Star', size(8, 8)))
+    const files = await exportStorybook(graph, { framework: 'html' })
+    expect(files.map(({ path, page }) => `${page}: ${path}`)).toEqual([
+      'Library: Button.stories.ts',
+      'Icons: Star.stories.ts'
+    ])
+    expect(String(files[0].content)).toStartWith(
+      '// Generated by Kalka. Re-export to update; edits are overwritten.\n'
+    )
+  })
+
+  test('are titled after the document, and after the page when there are several', async () => {
+    const graph = buttons()
+    const titleOf = async (name: string) =>
+      (await (await exportHTML(graph, { document: 'Kit' })).stories(name)).meta.title
+    expect(await titleOf('Button')).toBe('Kit/Button')
+    addPage(graph, 'Forms', component('Input', size(10, 10)))
+    expect(await titleOf('Button')).toBe('Kit/Library/Button')
+    expect(await titleOf('Input')).toBe('Kit/Forms/Input')
+  })
+
+  test('are numbered when components have the same name, on any page', async () => {
+    const card = component('Card', size(10, 10))
+    // Storybook makes no difference between capitals in the ids that it takes from titles.
+    const graph = library({ Library: [card, card], library: [card], Other: [card] })
+    const files = await exportHTML(graph)
+    const names = ['Card', 'Card2', 'Card3', 'Card4']
+    expect(files.paths).toEqual(names.map((name) => `${name}.stories.ts`))
+    const all = await Promise.all(names.map((name) => files.stories(name)))
+    expect(all.map(({ meta }) => meta.title)).toEqual([
+      'Library/Card',
+      'Library/Card 2',
+      'library/Card 3',
+      'Other/Card'
+    ])
+    // Exporting one page alone writes over the files of that page, and not of another.
+    const other = pageNamed(graph, 'Other')
+    expect((await exportHTML(graph, { pageId: other.id })).paths).toEqual(['Card4.stories.ts'])
+  })
+
+  test('are what the plan of the caller asks for', async () => {
+    const graph = buttons()
+    const page = pageNamed(graph, 'Library')
+    for (const name of ['Badge', 'Internal']) draw(graph, page.id, component(name, size(10, 10)))
+    const files = await exportHTML(graph, {
+      renderDesignImage: async () => new Uint8Array([1]),
+      plan({ name }) {
         if (name === 'Internal') return { stories: 'none' }
-        if (name === 'Badge') return { stories: 'single', title: 'Kit/Button' }
-        return { stories: 'gallery', title: 'Kit/Button' }
+        return { stories: name === 'Badge' ? 'single' : 'gallery', title: 'Kit/Button' }
       }
     })
-    // Only the Default story each file keeps gets a design image.
-    expect(files.map((file) => file.path)).toEqual([
+    // Neither has a story for each variant, so there is one image of each design.
+    expect(files.paths).toEqual([
       'Button.design/Default.png',
       'Button.stories.ts',
       'Badge.design/Default.png',
       'Badge.stories.ts'
     ])
-    const button = await importStory(String(files[1]?.content))
-    // A gallery keeps Default, with its controls, and lays every variant out in one story.
-    expect(
-      Object.keys(button)
-        .filter((key) => key !== 'default')
-        .sort()
-    ).toEqual(['Default', 'Gallery'])
-    const gallery = button.Gallery as { render: () => string }
-    expect(gallery.render()).toContain('&lt;b&gt;Small&lt;/b&gt;')
-    expect(gallery.render().match(/<figure/g)).toHaveLength(2)
-    expect(gallery.render()).toContain(
+    const button = await files.stories('Button')
+    const badge = await files.stories('Badge')
+    expect(Object.keys(button.stories).sort()).toEqual(['Default', 'Gallery'])
+    expect(Object.keys(badge.stories)).toEqual(['Default'])
+    // Titles that a caller chose are kept apart like any other.
+    expect([button.meta.title, badge.meta.title]).toEqual(['Kit/Button', 'Kit/Button 2'])
+
+    // The gallery has every variant with its name under it.
+    const gallery = button.stories.Gallery.render?.() ?? ''
+    expect(gallery.match(/<figure/g)).toHaveLength(2)
+    expect(gallery).toContain('&lt;b&gt;Small&lt;/b&gt;')
+    expect(gallery).toContain(
       '<figcaption style="font: 12px system-ui, sans-serif; color: #6b7280">Large</figcaption>'
     )
-    // Renamed titles stay apart, as titles that collide always do.
-    const badge = await importStory(String(files[3]?.content))
-    expect([button.default.title, badge.default.title]).toEqual(['Kit/Button', 'Kit/Button 2'])
-    expect(Object.keys(badge).filter((key) => key !== 'default')).toEqual(['Default'])
   })
 
-  it('ships the design tokens its styles refer to, which every story file loads', async () => {
-    const graph = designSystem()
-    const page = graph.addPage('Library')
-    const badge = graph.createNode('COMPONENT', page.id, { name: 'Badge' })
-    card(graph, badge.id, BLUE_500)
-    const files = await exportStorybook(graph, { framework: 'html', document: 'Kit' })
-    const tokens = String(files.find((file) => file.path === 'kalka/kit/tokens.css')?.content)
-    // The story refers to the variable; the tokens define it.
-    const story = String(files.find((file) => file.path === 'Badge.stories.ts')?.content)
-    expect(story).toContain('var(--color-primary)')
-    expect(tokens).toContain('--color-primary:')
-    expect(importSources(story)).toContain('./kalka/kit/tokens.css')
-  })
-
-  it("ships the fonts its text uses in the document's folder, loaded before text draws", async () => {
-    const { graph } = buttonGraph()
-    const requested: { family: string; weight: number }[] = []
-    const files = await exportStorybook(graph, {
-      framework: 'html',
-      document: 'Kit',
-      fonts: (fonts, folder) => {
-        requested.push(...fonts)
-        return Promise.resolve(
-          fonts.map((font) => ({
-            ...font,
-            style: font.style ?? 'normal',
-            format: 'woff2' as const,
-            path: `${folder}/${font.family.toLowerCase()}-${font.weight}.woff2`,
-            content: new Uint8Array([1])
-          }))
-        )
-      }
-    })
-    expect(requested.map((font) => font.family)).toEqual(['Inter'])
-    const css = String(files.find((file) => file.path === 'kalka/kit/fonts.css')?.content)
-    expect(files.map((file) => file.path)).toContain('kalka/kit/fonts/inter-400.woff2')
-    expect(css).toContain('url("fonts/inter-400.woff2")')
-    expect(css).toContain('font-display: block')
-    const story = String(files.find((file) => file.path === 'Button.stories.ts')?.content)
-    expect(importSources(story)).toContain('./kalka/kit/fonts.css')
-
-    // A caller exporting several documents into one place names each one's folder.
-    const named = await exportStorybook(graph, {
-      framework: 'html',
-      folder: 'kalka/kit-design',
-      fonts: (fonts, folder) =>
-        Promise.resolve(
-          fonts.map((font) => ({
-            ...font,
-            style: 'normal',
-            format: 'woff2' as const,
-            path: `${folder}/face.woff2`,
-            content: new Uint8Array([1])
-          }))
-        )
-    })
-    expect(named.map((file) => file.path)).toContain('kalka/kit-design/fonts.css')
-
-    // With no font files found, nothing is written and stories import nothing.
-    const without = await exportStorybook(graph, {
-      framework: 'html',
-      fonts: () => Promise.resolve([])
-    })
-    expect(without.map((file) => file.path)).toEqual(['Button.stories.ts'])
-    expect(importSources(String(without[0]?.content))).not.toContain('./kalka/kit/fonts.css')
-  })
-
-  it('gives a component with a behaviour its own props instead of variant selects', async () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Library')
-    const set = graph.createNode('COMPONENT_SET', page.id, {
-      name: 'Switch',
-      componentPropertyDefinitions: [
-        {
-          id: 'state',
-          name: 'State',
-          type: 'VARIANT',
-          defaultValue: 'Off',
-          variantOptions: ['Off', 'On']
-        },
-        {
-          id: 'interaction',
-          name: 'Interaction',
-          type: 'VARIANT',
-          defaultValue: 'Default',
-          variantOptions: ['Default', 'Hover', 'Disabled']
-        }
-      ]
-    })
-    // Each variant has its own width, so the rendered HTML shows which one a story picked.
-    let width = 40
-    for (const state of ['Off', 'On'])
-      for (const interaction of ['Default', 'Hover', 'Disabled'])
-        graph.createNode('COMPONENT', set.id, {
-          name: `State=${state}, Interaction=${interaction}`,
-          width: width++,
-          height: 20,
-          componentPropertyValues: { State: state, Interaction: interaction }
-        })
-    graph.updateNode(set.id, {
-      pluginData: withBehaviour(set, {
-        ...emptyBehaviour('switch'),
-        booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } },
-        states: { propertyId: 'interaction', rest: 'Default', hover: 'Hover', disabled: 'Disabled' }
-      })
-    })
-
-    const story = await importStory(
-      String((await exportStorybook(graph, { framework: 'html' }))[0]?.content)
-    )
-    expect(story.default.argTypes).toEqual({
-      checked: { control: 'boolean' },
-      Interaction: { table: { disable: true } },
-      disabled: { control: 'boolean' }
-    })
-    expect(story.default.args).toEqual({ checked: false, Interaction: 'Default', disabled: false })
-    const render = (args: object) => story.default.render(args)
-    expect(render({ checked: true, Interaction: 'Default', disabled: false })).toContain(
-      'width: 43px'
-    )
-    expect(render({ checked: false, Interaction: 'Hover', disabled: false })).toContain(
-      'width: 41px'
-    )
-    expect(render({ checked: true, Interaction: 'Default', disabled: true })).toContain(
-      'width: 45px'
-    )
-    // Each state remains a story; a disabled one clears to the rest state.
-    expect(storyExport(story, 'OnHover')).toMatchObject({
-      args: { checked: true, Interaction: 'Hover', disabled: false }
-    })
-    expect(storyExport(story, 'OffDisabled')).toMatchObject({
-      args: { checked: false, Interaction: 'Default', disabled: true }
-    })
-  })
-
-  it('draws a variant as it stands alone: hugging its content, sized with its borders', async () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Library')
-    const tag = graph.createNode('COMPONENT', page.id, {
-      name: 'Tag',
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'HUG',
-      paddingLeft: 8,
-      paddingRight: 8
-    })
-    graph.createNode('FRAME', tag.id, {
-      name: 'Dot',
-      width: 20,
-      height: 20,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          weight: 2,
-          opacity: 1,
-          visible: true,
-          align: 'INSIDE'
-        }
-      ]
-    })
-    const [file] = await exportStorybook(graph, { framework: 'html' })
-    const html = (await importStory(String(file?.content))).default.render({})
-    // The design hugs the tag, where a block would fill the story's canvas.
-    expect(html).toMatch(/^<div style="[^"]*width: fit-content/)
-    // The dot is 20px with its border, as the design draws it.
-    const dot = /<div style="([^"]*width: 20px[^"]*)">/.exec(html)?.[1] ?? ''
-    expect(dot).toContain('box-sizing: border-box')
-
-    // A set's variant drops where the set places it.
-    const { graph: buttons, page: library } = buttonGraph()
-    for (const [index, variant] of buttons
-      .getChildren(buttons.getChildren(library.id)[0]?.id ?? '')
-      .entries())
-      buttons.updateNode(variant.id, { x: 20 + index * 100, y: 20 })
-    const [set] = await exportStorybook(buttons, { framework: 'html' })
-    const large = (await importStory(String(set?.content))).default.render({ Size: 'Large' })
-    const root = /^<div style="([^"]*)"/.exec(large)?.[1] ?? ''
-    expect(root).not.toMatch(/(^|; )(left|top):/)
-    expect(root).not.toContain('position: absolute')
-  })
-
-  it('groups slash-named components and keeps standalone ones apart', async () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Icons')
-    graph.createNode('COMPONENT', page.id, { name: 'Icon/Arrow', width: 16, height: 16 })
-    graph.createNode('COMPONENT', page.id, { name: 'Icon/Check', width: 24, height: 24 })
-    graph.createNode('COMPONENT', page.id, { name: 'Badge', width: 32, height: 16 })
-
-    const files = await exportStorybook(graph, { framework: 'html', pageId: page.id })
-    expect(files.map((file) => file.path)).toEqual(['Badge.stories.ts', 'Icon.stories.ts'])
-
-    const icon = await importStory(String(files[1]?.content))
-    expect(icon.default.title).toBe('Icons/Icon')
-    expect(icon.default.render({ Variant: 'Check' })).toContain('width: 24px')
-    const badge = await importStory(String(files[0]?.content))
-    expect(badge.default.render({})).toContain('width: 32px')
-  })
-
-  it('keys variants by layer name when their property values collide', async () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Library')
-    const set = graph.createNode('COMPONENT_SET', page.id, { name: 'Chip' })
-    graph.createNode('COMPONENT', set.id, { name: 'Chip', width: 40, height: 20 })
-    graph.createNode('COMPONENT', set.id, { name: 'Chip', width: 60, height: 20 })
-
-    const story = await importStory(
-      String((await exportStorybook(graph, { framework: 'html' }))[0]?.content)
-    )
-    expect(story.default.args).toEqual({ Variant: 'Chip' })
-    expect(story.default.render({ Variant: 'Chip 2' })).toContain('width: 60px')
-  })
-
-  it('emits framework-specific render wrappers for components it does not generate', async () => {
-    const { graph } = buttonGraph()
-    const plan = () => ({ generate: false })
-    const react = String((await exportStorybook(graph, { framework: 'react', plan }))[0]?.content)
-    const vue = String((await exportStorybook(graph, { framework: 'vue', plan }))[0]?.content)
-
+  test('wrap the HTML for the framework, where no component is to be generated', async () => {
+    const wrapped = async (framework: 'react' | 'vue') => {
+      const plan = () => ({ generate: false })
+      const files = await exportStorybook(buttons(), { framework, plan })
+      return new Files(files).text('Button.stories.ts')
+    }
+    const react = await wrapped('react')
     expect(react).toContain("from '@storybook/react-vite'")
     expect(react).toContain('dangerouslySetInnerHTML')
     expect(react).not.toContain('kalka://')
+    const vue = await wrapped('vue')
     expect(vue).toContain("from '@storybook/vue3-vite'")
     expect(vue).toContain("h('div', { innerHTML: variantHTML(args) })")
   })
+})
 
-  it('writes a design image per variant and links stories to it', async () => {
-    const { graph } = buttonGraph()
-    graph.createNode('FRAME', graph.getPages()[0]?.id ?? '', { name: 'Size=Large' })
-    const rendered: string[] = []
-    const files = await exportStorybook(graph, {
-      framework: 'html',
-      linkPath: 'ui.pen',
-      renderDesignImage: async (nodeId) => {
-        rendered.push(nodeId)
-        return new Uint8Array([nodeId.length])
+describe('what stories load', () => {
+  test('has the tokens that their styles refer to', async () => {
+    const graph = designSystem()
+    addPage(graph, 'Library', component('Badge', {}, frame('Card', cardFields())))
+    const files = await exportHTML(graph, { document: 'Kit' })
+    expect(files.imports('Badge.stories.ts')).toContain('./kalka/kit/tokens.css')
+    expect(files.text('Badge.stories.ts')).toContain('var(--color-primary)')
+    expect(files.text('kalka/kit/tokens.css')).toContain('--color-primary:')
+  })
+
+  type FontSource = NonNullable<ExportStorybookOptions['fonts']>
+  const findAll: FontSource = async (fonts, into) =>
+    fonts.map((font) => ({
+      ...font,
+      style: 'normal',
+      format: 'woff2',
+      path: `${into}/${font.family.toLowerCase()}-${font.weight}.woff2`,
+      content: new Uint8Array([1])
+    }))
+
+  test('has the fonts of their text, which shows once they are there', async () => {
+    const files = await exportHTML(buttons(), { document: 'Kit', fonts: findAll })
+    expect(files.imports('Button.stories.ts')).toContain('./kalka/kit/fonts.css')
+    expect(files.paths.filter((path) => path.endsWith('.woff2'))).toEqual([
+      'kalka/kit/fonts/inter-400.woff2'
+    ])
+    const css = files.text('kalka/kit/fonts.css')
+    expect(css).toContain('url("fonts/inter-400.woff2")')
+    expect(css).toContain('font-display: block')
+  })
+
+  test('is in the folder that the caller names, when there is any', async () => {
+    const named = await exportHTML(buttons(), { folder: 'kalka/kit-design', fonts: findAll })
+    expect(named.paths).toContain('kalka/kit-design/fonts.css')
+    const none = await exportHTML(buttons(), { fonts: async () => [] })
+    expect(none.paths).toEqual(['Button.stories.ts'])
+    expect(none.imports('Button.stories.ts').filter((path) => path.endsWith('.css'))).toEqual([])
+  })
+})
+
+describe('the design of a story', () => {
+  const linkTo = (layer: string) => `kalka://open?file=design%2Fui%20kit.fig&node=${layer}`
+  const linkPath = 'design/ui kit.fig'
+
+  test('opens in Kalka at the variant, by its name', async () => {
+    const text = (await exportHTML(buttons(), { linkPath })).text('Button.stories.ts')
+    expect(text).toContain(linkTo('Button'))
+    expect(text).toContain(linkTo('Size%3DLarge'))
+  })
+
+  test('opens at the set when another layer has that name, and not at all when both are', async () => {
+    const graph = buttons()
+    addPage(graph, 'Other', frame('Size=Small'))
+    const design = async (story: string) => {
+      const { stories } = await (await exportHTML(graph, { linkPath })).stories('Button')
+      return stories[story].parameters?.design.map(({ url }) => url)
+    }
+    expect(await design('Default')).toEqual([linkTo('Button')])
+    expect(await design('Large')).toEqual([linkTo('Size%3DLarge')])
+
+    addPage(graph, 'More', frame('Button'))
+    const text = (await exportHTML(graph, { linkPath })).text('Button.stories.ts')
+    expect(text).toContain(linkTo('Size%3DLarge'))
+    expect(text).not.toContain(linkTo('Button'))
+    expect(text).not.toContain(linkTo('Size%3DSmall'))
+  })
+
+  test('is also an image of each variant', async () => {
+    const graph = buttons()
+    const drawn: (string | undefined)[] = []
+    const files = await exportHTML(graph, {
+      linkPath,
+      async renderDesignImage(nodeId) {
+        drawn.push(graph.getNode(nodeId)?.name)
+        return new Uint8Array([1])
       }
     })
-
-    expect(files.map((file) => file.path)).toEqual([
+    expect(drawn).toEqual(['Size=Small', 'Size=Large'])
+    expect(files.paths).toEqual([
       'Button.design/Default.png',
       'Button.design/Large.png',
       'Button.stories.ts'
     ])
-    expect(rendered).toHaveLength(2)
-    const story = await importStory(String(files[2]?.content))
-    const [link, image] = storyExport(story, 'Large').parameters?.design ?? []
+    const { stories } = await files.stories('Button')
+    const [link, image] = stories.Large.parameters?.design ?? []
+    expect(link.url).toBe(linkTo('Size%3DLarge'))
     expect(image).toMatchObject({ name: 'Design', type: 'image' })
-    expect(image?.url).toEndWith('/Button.design/Large.png')
-    // A second `Size=Large` layer makes that name ambiguous, so the story links to the set.
-    expect(link?.url).toEndWith('node=Button')
+    expect(image.url).toEndWith('/Button.design/Large.png')
   })
+})
 
-  it('titles stories by the document, and by page when several have components', async () => {
-    const { graph } = buttonGraph()
-    const title = async (files: { content: string | Uint8Array }[], index = 0) =>
-      (await importStory(String(files[index]?.content))).default.title
-    expect(await title(await exportStorybook(graph, { framework: 'html', document: 'Kit' }))).toBe(
-      'Kit/Button'
+describe('a component alone in a story', () => {
+  const rootStyle = (html: string) => /^<div style="([^"]*)"/.exec(html)?.[1].split('; ') ?? []
+
+  test('is as wide as its content where it hugs it, and as drawn with its borders', async () => {
+    const hugs = { primaryAxisSizing: 'HUG', counterAxisSizing: 'HUG' } as const
+    const dot = frame('Dot', { ...size(20, 20), strokes: [line(2, solid(0, 0, 0))] })
+    const tag = component('Tag', { layoutMode: 'HORIZONTAL', ...hugs, paddingLeft: 8 }, dot)
+    const { meta } = await (await exportHTML(library({ Library: [tag] }))).stories('Tag')
+    const html = meta.render({})
+    // A block would be as wide as the canvas of the story.
+    expect(rootStyle(html)).toContain('width: fit-content')
+    expect(html).toMatch(
+      /<div style="[^"]*width: 20px[^"]*box-sizing: border-box|<div style="[^"]*box-sizing: border-box[^"]*width: 20px/
     )
-
-    const forms = graph.addPage('Forms')
-    graph.createNode('COMPONENT', forms.id, { name: 'Input', width: 10, height: 10 })
-    const files = await exportStorybook(graph, { framework: 'html', document: 'Kit' })
-    expect([await title(files, 0), await title(files, 1)]).toEqual([
-      'Kit/Library/Button',
-      'Kit/Forms/Input'
-    ])
   })
 
-  it('gives same-named components on a page distinct titles', async () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Library')
-    graph.createNode('COMPONENT', page.id, { name: 'Card', width: 10, height: 10 })
-    graph.createNode('COMPONENT', page.id, { name: 'Card', width: 20, height: 10 })
-
-    const files = await exportStorybook(graph, { framework: 'html' })
-    expect(files.map((file) => file.path)).toEqual(['Card.stories.ts', 'Card2.stories.ts'])
-    expect((await importStory(String(files[1]?.content))).default.title).toBe('Library/Card 2')
-
-    // Storybook ids ignore case, so `library/Card` would collide with `Library/Card`.
-    const lower = graph.addPage('library')
-    graph.createNode('COMPONENT', lower.id, { name: 'Card', width: 5, height: 5 })
-    const withLower = await exportStorybook(graph, { framework: 'html' })
-    expect((await importStory(String(withLower[2]?.content))).default.title).toBe('library/Card 3')
-
-    // A one-page export names its files as the full export does.
-    const other = graph.addPage('Other')
-    graph.createNode('COMPONENT', other.id, { name: 'Card', width: 30, height: 10 })
-    const pageFiles = await exportStorybook(graph, { framework: 'html', pageId: other.id })
-    expect(pageFiles.map((file) => file.path)).toEqual(['Card4.stories.ts'])
-  })
-
-  it('tags every file with the page it was generated from', async () => {
-    const { graph } = buttonGraph()
-    graph.createNode('COMPONENT', graph.addPage('Icons').id, { name: 'Star', width: 8, height: 8 })
-
-    const files = await exportStorybook(graph, { framework: 'html' })
-    expect(files.map(({ path, page }) => [path, page])).toEqual([
-      ['Button.stories.ts', 'Library'],
-      ['Star.stories.ts', 'Icons']
-    ])
-    expect(String(files[0]?.content).split('\n', 1)).toEqual([
-      '// Generated by Kalka. Re-export to update; edits are overwritten.'
-    ])
-  })
-
-  it('omits the link when neither the variant nor its set has a unique name', async () => {
-    const { graph } = buttonGraph()
-    const other = graph.addPage('Other')
-    graph.createNode('FRAME', other.id, { name: 'Button' })
-    graph.createNode('FRAME', other.id, { name: 'Size=Small' })
-
-    const [story] = await exportStorybook(graph, { framework: 'html', linkPath: 'ui.fig' })
-    const content = String(story?.content)
-    expect(content).toContain('node=Size%3DLarge')
-    expect(content).not.toContain('node=Button')
-    expect(content).not.toContain('node=Size%3DSmall')
+  test('is not where its set has it', async () => {
+    const graph = buttons()
+    for (const variant of graph.nodesNamed('Size='))
+      graph.updateNode(variant.id, at(120, 20, variant.width, variant.height))
+    const { meta } = await (await exportHTML(graph)).stories('Button')
+    const style = rootStyle(meta.render({ Size: 'Large' }))
+    expect(style).toContain('width: 160px')
+    expect(style.filter((each) => /^(left|top|position: absolute)/.test(each))).toEqual([])
   })
 })

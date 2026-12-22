@@ -1,45 +1,45 @@
 import type { Page } from '@playwright/test'
 
-/** Own the instrumentation and remote handle for exactly one interaction. */
+import { editorStore } from '../editor/store'
+
+/**
+ * Counts what `run` costs: how often layers are edited through the editor and through the
+ * document, all of them or only `selectedId`, and how often the canvas is asked to draw again.
+ */
 export async function measureInteraction(
   page: Page,
   run: () => Promise<void>,
   selectedId?: string
 ) {
-  const probe = await page.evaluateHandle((selectedId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const update = store.updateNode
-    const graphUpdate = store.graph.updateNode
+  const store = await editorStore(page)
+  const meter = await store.evaluateHandle((editor, only) => {
     const counts = { storeUpdateCount: 0, graphUpdateCount: 0, repaintCount: 0 }
-    store.updateNode = (id, changes) => {
-      if (!selectedId || id === selectedId) counts.storeUpdateCount++
-      return update.call(store, id, changes)
+    const { graph } = editor
+    const [editorUpdate, graphUpdate] = [editor.updateNode, graph.updateNode]
+    const counted = (id: string) => Number(!only || id === only)
+    editor.updateNode = (...edit) => {
+      counts.storeUpdateCount += counted(edit[0])
+      return editorUpdate.apply(editor, edit)
     }
-    store.graph.updateNode = (id, changes) => {
-      if (!selectedId || id === selectedId) counts.graphUpdateCount++
-      return graphUpdate.call(store.graph, id, changes)
+    graph.updateNode = (...edit) => {
+      counts.graphUpdateCount += counted(edit[0])
+      return graphUpdate.apply(graph, edit)
     }
-    const unsubscribe = store.onEditorEvent('repaint:requested', () => {
-      counts.repaintCount++
+    const stopListening = editor.onEditorEvent('repaint:requested', () => {
+      counts.repaintCount += 1
     })
-    return {
-      read: () => ({ ...counts }),
-      dispose() {
-        store.updateNode = update
-        store.graph.updateNode = graphUpdate
-        unsubscribe()
-      }
+    const remove = () => {
+      stopListening()
+      Object.assign(editor, { updateNode: editorUpdate })
+      Object.assign(graph, { updateNode: graphUpdate })
     }
+    return { counts, remove }
   }, selectedId)
   try {
     await run()
-    return await probe.evaluate((probe) => probe.read())
+    return await meter.evaluate(({ counts }) => ({ ...counts }))
   } finally {
-    try {
-      await probe.evaluate((probe) => probe.dispose())
-    } finally {
-      await probe.dispose()
-    }
+    await meter.evaluate(({ remove }) => remove())
+    await meter.dispose()
   }
 }
