@@ -605,6 +605,8 @@ function authoredOverrides(graph: SceneGraph, node: SceneNode): DesignStyleDecla
   for (const [property, value] of Object.entries(node.style)) {
     if (placed && PLACEMENT_PROPERTIES.has(property)) continue
     if (placed && sharesContainer(property, value)) continue
+    // Sized by its insets on the page, it is placed by its corner here and keeps that size.
+    if (placed && (property === 'width' || property === 'height') && value === 'auto') continue
     if (placed && parent && isShareOfElsewhere(node, parent, property, value)) {
       // A layer that hugs its content, such as a table, has no size of its own to keep.
       if (!(property in written)) kept[property] = `${node[property]}px`

@@ -129,6 +129,7 @@ test('boxes keep the size the page gave them inside padding, borders and transfo
       html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
         <div style="padding: 20px"><div data-kalka-name="Full" style="width: 100%; height: 30px"></div></div>
         <div data-kalka-name="Bubble" style="max-width: 100px; padding: 10px; border: 2px solid">Did the kiln survive the night?</div>
+        <div style="position: relative; height: 60px"><i data-kalka-name="Inset" style="position: absolute; inset: 10px; height: auto; background: #f00"></i></div>
         <div data-kalka-name="Row" style="display: flex">
           <div data-kalka-name="Turned" style="width: 30px; height: 30px; transform: rotate(45deg)"></div>
           <div data-kalka-name="Skewed" style="width: 70px; height: 0; transform: skewX(-12deg)"></div>
@@ -139,6 +140,7 @@ test('boxes keep the size the page gave them inside padding, borders and transfo
     }
   ])
   expect(layers.Full?.width).toBe(360)
+  expect(layers.Inset).toMatchObject({ width: 380, height: 40 })
   expect(layers.Bubble?.width).toBeCloseTo(124, 0)
   expect(layers.Skewed?.width).toBe(70)
   expect((layers.Next?.x ?? 0) - (layers.Row?.x ?? 0)).toBe(100)
