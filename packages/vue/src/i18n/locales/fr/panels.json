@@ -656,7 +656,7 @@
   "loadingIcons": "Chargement des icônes…",
   "loadingIconSets": "Chargement des jeux d'icônes…",
   "noIconsFound": "Aucune icône trouvée",
-  "iconSearchHint": "Tapez pour rechercher parmi plus de 200 000 icônes open source",
+  "iconSearchHint": "Tapez pour rechercher parmi plus de 200 000 icônes open source",
   "iconSearchFailed": "Impossible de charger les icônes. Vérifiez votre connexion.",
   "insertIconFailed": "Impossible d'insérer l'icône.",
   "iconSet": "Jeu d'icônes",
