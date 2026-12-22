@@ -63,5 +63,5 @@ test('Clearing diagnostics clears the usage too', async ({ configuredChat: chat,
   await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Clear', exact: true }).click()
   await page.getByTestId('settings-section-usage').click()
-  await expect(page.getByText('No usage data recorded.')).toBeVisible()
+  await expect(page.getByText('Nothing has been used yet.')).toBeVisible()
 })
