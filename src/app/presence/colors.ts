@@ -24,8 +24,21 @@ function near(a: Color, b: Color): boolean {
   )
 }
 
-/** The first agent color unlike every color in `taken`; once all are used, they cycle. */
-export function pickAgentColor(taken: readonly Color[]): Color {
+/** The color an agent the person named starts from, so it looks the same wherever it is listed. */
+export function agentNameColor(name: string): Color {
+  let sum = 0
+  // Any multiplier would do; this one tells the example agents apart in most languages.
+  for (const letter of name) sum = (sum * 6153 + (letter.codePointAt(0) ?? 0)) % 9973
+  return AGENT_COLORS[sum % AGENT_COLORS.length]
+}
+
+/**
+ * The color of `name` unless someone in `taken` has it, then the first agent color unlike all of
+ * them; once every one is used, they cycle.
+ */
+export function pickAgentColor(taken: readonly Color[], name?: string): Color {
+  const own = name === undefined ? undefined : agentNameColor(name)
+  if (own && !taken.some((used) => near(own, used))) return own
   const free = AGENT_COLORS.find((color) => !taken.some((used) => near(color, used)))
   return free ?? AGENT_COLORS[taken.length % AGENT_COLORS.length]
 }

@@ -32,17 +32,6 @@ export const SANDBOX_WORKER_SOURCE = String.raw`(() => {
   const defineVars = (vars) =>
     Object.fromEntries(Object.entries(vars).map(([key, value]) => [key, helperCall('designVar')(value)]))
 
-  /** Elements by name. A dotted one, such as Button.Root, is a member of its namespace. */
-  function namespaces(elements) {
-    const tags = {}
-    for (const [name, type] of Object.entries(elements)) {
-      const [space, member] = name.split('.')
-      if (member === undefined) tags[space] = type
-      else (tags[space] ??= {})[member] = type
-    }
-    return tags
-  }
-
   function checkOutput(output, limits) {
     const encoder = new TextEncoder()
     let bytes = 0
@@ -90,7 +79,7 @@ export const SANDBOX_WORKER_SOURCE = String.raw`(() => {
       const scope = {
         __h: createElement,
         __fragment: '',
-        ...namespaces(elements),
+        ...elements,
         ...Object.fromEntries(helpers.map((name) => [name, helperCall(name)])),
         defineVars
       }

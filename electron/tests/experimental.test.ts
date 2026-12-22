@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { APP_NAME, EDITION } from '../src/edition'
+import { bridgeVariables, mcpHome, serverVariables } from '../src/handlers/mcp/home'
 
 interface BuilderConfig {
   appId: string
@@ -54,8 +56,18 @@ describe('Kalka Experimental', () => {
     }
   })
 
+  test('has an MCP server of its own, which its clients find', () => {
+    const home = mcpHome('experimental')
+    const found = { KALKA_MCP_DISCOVERY_PATH: join(homedir(), '.kalka-experimental', 'mcp.json') }
+    expect(home?.port).not.toBe(7600)
+    expect(bridgeVariables(home)).toEqual(found)
+    expect(serverVariables(home)).toMatchObject({ ...found, PORT: `${home?.port}` })
+  })
+
   test('the regular build stays Kalka', () => {
     expect(EDITION).toBe('stable')
     expect(APP_NAME).toBe('Kalka')
+    expect(mcpHome('stable')).toBeNull()
+    expect(serverVariables()).toEqual({})
   })
 })

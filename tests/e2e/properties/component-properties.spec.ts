@@ -1,194 +1,177 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { usePanel, type PanelBench } from '#tests/helpers/panel'
 import { propertySection } from '#tests/helpers/properties'
 
-let page: Page
-let canvas: CanvasHelper
-let instanceId = ''
+/** An instance of the Card drawn by `buildCard`, on the page and selected. */
+let card = ''
 
-async function selectOption(label: string, option: string) {
-  const section = propertySection(page, 'Component properties')
-  await section.getByRole('combobox', { name: label }).click()
-  await page.getByRole('option', { name: option, exact: true }).click()
-  await canvas.waitForRender()
+const bench = usePanel('/', async (opened) => {
+  card = await buildCard(opened)
+})
+
+/** The four kinds of property a component can have, by id. */
+const PROPERTY = { state: '30:1', label: '30:2', badge: '30:3', icon: '30:4' }
+
+/** Two icons, and a Card in two states whose text, badge and icon are its properties. */
+async function buildCard(opened: PanelBench) {
+  const [icon] = await opened.sketch(
+    { type: 'COMPONENT', name: 'Icon A', children: [{ type: 'RECTANGLE', name: 'A shape' }] },
+    { type: 'COMPONENT', name: 'Icon B', children: [{ type: 'ELLIPSE', name: 'B shape' }] }
+  )
+  const [set] = await opened.sketch({
+    type: 'COMPONENT_SET',
+    name: 'Card',
+    componentPropertyDefinitions: [
+      { id: PROPERTY.state, name: 'State', type: 'VARIANT', defaultValue: 'Default' },
+      { id: PROPERTY.label, name: 'Label', type: 'TEXT', defaultValue: 'Default label' },
+      { id: PROPERTY.badge, name: 'Show badge', type: 'BOOLEAN', defaultValue: 'true' },
+      { id: PROPERTY.icon, name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: icon }
+    ],
+    children: ['Default', 'Hover'].map((state, column) => ({
+      type: 'COMPONENT',
+      name: `${state} card`,
+      x: column * 260,
+      width: 220,
+      height: 100,
+      componentPropertyValues: { State: state },
+      children: [
+        {
+          type: 'TEXT',
+          name: 'Label',
+          text: `${state} label`,
+          componentPropertyReferences: [{ propertyId: PROPERTY.label, field: 'TEXT' }]
+        },
+        {
+          type: 'FRAME',
+          name: 'Badge',
+          componentPropertyReferences: [{ propertyId: PROPERTY.badge, field: 'VISIBLE' }]
+        }
+      ]
+    }))
+  })
+  return opened.ask(
+    ({ editor, with: made }) => {
+      const variants = editor.graph.getChildren(made.set)
+      for (const variant of variants) {
+        const icon = editor.graph.createInstance(made.icon, variant.id, { name: 'Icon' })
+        if (!icon) throw new Error('The icon has no instance')
+        editor.graph.updateNode(icon.id, {
+          componentPropertyReferences: [{ propertyId: made.property, field: 'INSTANCE_SWAP' }]
+        })
+      }
+      const place = { x: 200, y: 300 }
+      const card = editor.graph.createInstance(variants[0].id, editor.state.currentPageId, place)
+      if (!card) throw new Error('The card has no instance')
+      editor.select([card.id])
+      return card.id
+    },
+    { set, icon, property: PROPERTY.icon }
+  )
 }
 
-async function instanceState(id = instanceId) {
-  return page.evaluate((nodeId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const instance = store.graph.getNode(nodeId)
-    if (!instance) return null
-    const children = store.graph.getChildren(nodeId)
+/** What a card shows: its words, whether its badge is there, and the name of its icon. */
+function shows(id = card) {
+  return bench().ask(({ editor, with: instance }) => {
+    const parts = editor.graph.getChildren(instance)
+    const named = (name: string) => parts.find((part) => part.name === name)
     return {
-      componentId: instance.componentId,
-      assignments: instance.componentPropertyAssignments,
-      label: children.find((node) => node.name === 'Label')?.text,
-      badgeVisible: children.find((node) => node.name === 'Badge')?.visible,
-      iconName: children.find((node) => node.type === 'INSTANCE')?.name
+      label: named('Label')?.text,
+      badge: named('Badge')?.visible,
+      icon: parts.find(({ type }) => type === 'INSTANCE')?.name
     }
   }, id)
 }
+const label = async (id?: string) => (await shows(id)).label
 
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  instanceId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const iconA = store.graph.createNode('COMPONENT', pageId, { name: 'Icon A' })
-    store.graph.createNode('RECTANGLE', iconA.id, { name: 'A shape' })
-    const iconB = store.graph.createNode('COMPONENT', pageId, { name: 'Icon B' })
-    store.graph.createNode('ELLIPSE', iconB.id, { name: 'B shape' })
-    const componentSet = store.graph.createNode('COMPONENT_SET', pageId, {
-      name: 'Card',
-      componentPropertyDefinitions: [
-        { id: '30:1', name: 'State', type: 'VARIANT', defaultValue: 'Default' },
-        { id: '30:2', name: 'Label', type: 'TEXT', defaultValue: 'Default label' },
-        { id: '30:3', name: 'Show badge', type: 'BOOLEAN', defaultValue: 'true' },
-        { id: '30:4', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: iconA.id }
-      ]
-    })
-    const createVariant = (name: string, state: string, x: number) => {
-      const component = store.graph.createNode('COMPONENT', componentSet.id, {
-        name,
-        x,
-        width: 220,
-        height: 100,
-        componentPropertyValues: { State: state }
-      })
-      store.graph.createNode('TEXT', component.id, {
-        name: 'Label',
-        text: `${state} label`,
-        componentPropertyReferences: [{ propertyId: '30:2', field: 'TEXT' }]
-      })
-      store.graph.createNode('FRAME', component.id, {
-        name: 'Badge',
-        componentPropertyReferences: [{ propertyId: '30:3', field: 'VISIBLE' }]
-      })
-      const icon = store.graph.createInstance(iconA.id, component.id, { name: 'Icon' })
-      if (!icon) throw new Error('Expected nested icon')
-      store.graph.updateNode(icon.id, {
-        componentPropertyReferences: [{ propertyId: '30:4', field: 'INSTANCE_SWAP' }]
-      })
-      return component
-    }
-    const primary = createVariant('Default card', 'Default', 0)
-    createVariant('Hover card', 'Hover', 260)
-    const instance = store.graph.createInstance(primary.id, pageId, { x: 200, y: 300 })
-    if (!instance) throw new Error('Expected instance')
-    store.select([instance.id])
-    return instance.id
-  })
-  await canvas.waitForRender()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
+const panel = () => propertySection(bench().page, 'Component properties')
+const words = () => panel().getByRole('textbox', { name: 'Label' })
+const badge = () => panel().getByRole('switch', { name: 'Show badge' })
+const list = (name: string) => panel().getByRole('combobox', { name })
 
 test('updates text while typing and undoes a burst as one edit', async () => {
-  const text = propertySection(page, 'Component properties').getByRole('textbox', { name: 'Label' })
-  const before = await canvas.screenshotCanvas()
-  await text.fill('Live')
-  await expect(text).toBeFocused()
-  await expect.poll(instanceState).toMatchObject({ label: 'Live' })
-  await expect.poll(async () => (await canvas.screenshotCanvas()).equals(before)).toBe(false)
-  await text.blur()
+  const { canvas } = bench()
+  await canvas.waitForRender()
+  const drawn = await canvas.screenshotCanvas()
+  await words().fill('Live')
+  await expect(words()).toBeFocused()
+  await expect.poll(() => label()).toBe('Live')
+  await expect.poll(async () => drawn.equals(await canvas.screenshotCanvas())).toBe(false)
+  await words().blur()
 
-  await text.focus()
-  await text.pressSequentially(' typing')
-  await expect(text).toBeFocused()
-  await expect.poll(instanceState).toMatchObject({ label: 'Live typing' })
-  await text.press('Enter')
-  await text.blur()
-  await canvas.pressKey('Meta+z')
-  await expect.poll(instanceState).toMatchObject({ label: 'Live' })
-  await expect(text).toHaveValue('Live')
-  await canvas.pressKey('Meta+z')
-  await expect.poll(instanceState).toMatchObject({ label: 'Default label' })
-  await expect(text).toHaveValue('Default label')
+  await words().focus()
+  await words().pressSequentially(' typing')
+  await expect(words()).toBeFocused()
+  await expect.poll(() => label()).toBe('Live typing')
+  await words().press('Enter')
+  await words().blur()
+
+  // One step for each time the field was typed in, however many keys that took.
+  for (const earlier of ['Live', 'Default label']) {
+    await canvas.undo()
+    await expect.poll(() => label()).toBe(earlier)
+    await expect(words()).toHaveValue(earlier)
+  }
 })
 
 test('renders and applies all component property control types', async () => {
-  const section = propertySection(page, 'Component properties')
-  await expect(section).toBeVisible()
-  await expect(section.getByRole('combobox', { name: 'State' })).toBeVisible()
-  await expect(section.getByRole('textbox', { name: 'Label' })).toBeVisible()
-  await expect(section.getByRole('switch', { name: 'Show badge' })).toBeVisible()
-  await expect(section.getByRole('combobox', { name: 'Icon' })).toBeVisible()
+  for (const control of [list('State'), words(), badge(), list('Icon')])
+    await expect(control).toBeVisible()
 
-  const text = section.getByRole('textbox', { name: 'Label' })
-  await text.fill('Custom label')
-  await text.blur()
-  await canvas.waitForRender()
-  expect(await instanceState()).toMatchObject({ label: 'Custom label' })
+  await bench().type(words(), 'Custom label', 'Tab')
+  await badge().click()
+  await bench().choose(list('Icon'), 'Icon B')
+  const custom = { label: 'Custom label', badge: false, icon: 'Icon B' }
+  expect(await shows()).toEqual(custom)
 
-  await section.getByRole('switch', { name: 'Show badge' }).click()
-  await canvas.waitForRender()
-  expect(await instanceState()).toMatchObject({ badgeVisible: false })
-
-  await selectOption('Icon', 'Icon B')
-  expect(await instanceState()).toMatchObject({ iconName: 'Icon B' })
-
-  await selectOption('State', 'Hover')
-  expect(await instanceState()).toMatchObject({ label: 'Custom label' })
-  await expect(section).toHaveScreenshot('component-properties-controls.png')
+  // Another state of the card keeps the words given to this one.
+  await bench().choose(list('State'), 'Hover')
+  expect(await label()).toBe(custom.label)
+  await expect(panel()).toHaveScreenshot('component-properties-controls.png')
 })
 
-test('batches compatible mixed selection and undo', async () => {
-  const secondId = await page.evaluate((firstId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const first = store.graph.getNode(firstId)
-    if (!first?.componentId) throw new Error('Missing first instance')
-    const second = store.graph.createInstance(first.componentId, store.state.currentPageId, {
-      x: 500,
-      y: 300
-    })
-    if (!second) throw new Error('Expected second instance')
-    store.select([firstId, second.id])
-    return second.id
-  }, instanceId)
-  await canvas.waitForRender()
-  const toggle = propertySection(page, 'Component properties').getByRole('switch', {
-    name: 'Show badge'
+test.describe('two cards at once', () => {
+  let other = ''
+  const both = async <Part>(read: (id: string) => Promise<Part>) => [
+    await read(card),
+    await read(other)
+  ]
+  const badges = () => both(async (id) => (await shows(id)).badge)
+
+  test.beforeAll(async () => {
+    other = await bench().ask(({ editor, with: first }) => {
+      const component = editor.graph.getNode(first)?.componentId
+      const place = { x: 500, y: 300 }
+      const copy =
+        component && editor.graph.createInstance(component, editor.state.currentPageId, place)
+      if (!copy) throw new Error('The card has no second instance')
+      editor.select([first, copy.id])
+      return copy.id
+    }, card)
+    await bench().canvas.waitForRender()
   })
-  await expect(toggle).toHaveAttribute('data-mixed', 'true')
-  await toggle.click()
-  await canvas.waitForRender()
-  expect(await instanceState(instanceId)).toMatchObject({ badgeVisible: true })
-  expect(await instanceState(secondId)).toMatchObject({ badgeVisible: true })
 
-  await canvas.pressKey('Meta+z')
-  await canvas.waitForRender()
-  expect(await instanceState(instanceId)).toMatchObject({ badgeVisible: false })
-  expect(await instanceState(secondId)).toMatchObject({ badgeVisible: true })
+  test('a switch they differ on is mixed, sets both, and undoes at once', async () => {
+    await expect(badge()).toHaveAttribute('data-mixed', 'true')
+    await badge().click()
+    await expect.poll(badges).toEqual([true, true])
+    await bench().canvas.undo()
+    expect(await badges()).toEqual([false, true])
+  })
 
-  const text = propertySection(page, 'Component properties').getByRole('textbox', { name: 'Label' })
-  const originalLabels = [(await instanceState())?.label, (await instanceState(secondId))?.label]
-  await text.fill('Shared text')
-  await expect(text).toBeFocused()
-  await expect.poll(instanceState).toMatchObject({ label: 'Shared text' })
-  await expect.poll(() => instanceState(secondId)).toMatchObject({ label: 'Shared text' })
-  await text.blur()
-  await canvas.pressKey('Meta+z')
-  await expect
-    .poll(async () => [(await instanceState())?.label, (await instanceState(secondId))?.label])
-    .toEqual(originalLabels)
+  test('typing writes in both, and undoes at once', async () => {
+    const apart = await both(label)
+    await words().fill('Shared text')
+    await expect(words()).toBeFocused()
+    await expect.poll(() => both(label)).toEqual(['Shared text', 'Shared text'])
+    await words().blur()
+    await bench().canvas.undo()
+    await expect.poll(() => both(label)).toEqual(apart)
+  })
 
-  await page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const rectangle = store.graph.createNode('RECTANGLE', store.state.currentPageId)
-    store.select([id, rectangle.id])
-  }, instanceId)
-  await canvas.waitForRender()
-  await expect(propertySection(page, 'Component properties')).toHaveCount(0)
+  test('a layer that is no card takes the section away', async () => {
+    const [rectangle] = await bench().sketch({ type: 'RECTANGLE' })
+    await bench().select(card, rectangle)
+    await expect(panel()).toHaveCount(0)
+  })
 })

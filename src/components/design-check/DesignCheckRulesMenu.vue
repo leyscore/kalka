@@ -3,7 +3,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
@@ -25,61 +24,57 @@ import { appPreferences, DESIGN_CHECK_PRESETS } from '@/app/settings/preferences
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
+import MenuTick from './MenuTick.vue'
 import { usePresetLabels } from './usePresetLabels'
 
+/** Which rules the design check applies, and whether the canvas marks what they find. */
 const messages = useDesignCheckMessages()
-const presetLabels = usePresetLabels()
-const menuCls = useMenuUI({ content: 'min-w-56' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
-const preferences = computed(() => appPreferences.value.designCheck)
+const presets = usePresetLabels()
+const menu = useMenuUI({ content: 'min-w-56' })
+// Room on the left for the tick, on every item so their texts line up.
+const item = menuItem({ class: 'relative pl-7', justify: 'start' })
 
-const presetModel = computed({
-  get: () => preferences.value.preset,
-  set: (value: string) => {
-    const preset = DESIGN_CHECK_PRESETS.find((candidate) => candidate === value)
-    if (preset) setDesignCheckPreset(preset)
-  }
-})
+const chosen = computed(() => appPreferences.value.designCheck)
+const turnedOff = computed(() => chosen.value.disabledRules.length)
 </script>
 
 <template>
   <DropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
-      <IconButton size="xs" :label="messages.rules">
+      <IconButton :label="messages.rules" size="xs">
         <icon-hugeicons-settings-02 class="size-3.5" />
       </IconButton>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="menuCls.content">
-        <DropdownMenuLabel :class="menuCls.label">{{ messages.rules }}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup v-model="presetModel">
+      <DropdownMenuContent align="end" side="bottom" :side-offset="4" :class="menu.content">
+        <DropdownMenuLabel :class="menu.label">{{ messages.rules }}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup :model-value="chosen.preset">
           <DropdownMenuRadioItem
             v-for="preset in DESIGN_CHECK_PRESETS"
             :key="preset"
             :value="preset"
-            :class="itemCls"
+            :class="item"
+            @select="setDesignCheckPreset(preset)"
           >
-            <DropdownMenuItemIndicator class="absolute left-2">
-              <icon-hugeicons-check class="size-3.5" />
-            </DropdownMenuItemIndicator>
-            {{ presetLabels[preset] }}
+            <MenuTick />
+            {{ presets[preset] }}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
-        <template v-if="preferences.disabledRules.length > 0">
-          <DropdownMenuSeparator :class="menuCls.separator" />
-          <DropdownMenuItem :class="itemCls" @select="turnOnDesignCheckRules">
-            {{ messages.turnOnRules({ count: preferences.disabledRules.length }) }}
+
+        <template v-if="turnedOff > 0">
+          <DropdownMenuSeparator :class="menu.separator" />
+          <DropdownMenuItem :class="item" @select="turnOnDesignCheckRules">
+            {{ messages.turnOnRules({ count: turnedOff }) }}
           </DropdownMenuItem>
         </template>
-        <DropdownMenuSeparator :class="menuCls.separator" />
+
+        <DropdownMenuSeparator :class="menu.separator" />
         <DropdownMenuCheckboxItem
-          :model-value="preferences.showOnCanvas"
-          :class="itemCls"
+          :class="item"
+          :model-value="chosen.showOnCanvas"
           @update:model-value="setDesignIssuesOnCanvas"
         >
-          <DropdownMenuItemIndicator class="absolute left-2">
-            <icon-hugeicons-check class="size-3.5" />
-          </DropdownMenuItemIndicator>
+          <MenuTick />
           {{ messages.showOnCanvas }}
         </DropdownMenuCheckboxItem>
       </DropdownMenuContent>

@@ -1,17 +1,18 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
-import { createMoveHarness } from './harness'
+import { setStage, strikeStages } from '#vue-tests/shared/input/stage'
 
-test('a layer dragged near the edge of its frame snaps onto it, as in Figma', () => {
-  const { editor, page, node, drag } = createMoveHarness()
-  const frame = node('FRAME', page, { width: 400, height: 300 })
-  const box = node('RECTANGLE', frame.id, { x: 100, y: 100, width: 300, height: 40 })
-  // The box's right edge lands 3 pixels short of the frame's.
-  drag([box.id], [200, 120], [197, 120])
-  expect(editor.graph.getNode(box.id)?.x).toBe(100)
-  drag([box.id], [200, 120], [203, 120])
-  expect(editor.graph.getNode(box.id)?.x).toBe(100)
-  // Its left edge 3 pixels from the frame's catches on it too.
-  drag([box.id], [200, 120], [103, 120])
-  expect(editor.graph.getNode(box.id)?.x).toBe(0)
+afterEach(strikeStages)
+
+// The layer is 300 wide in a frame of 400, so it touches the frame's edges at x 0 and x 100.
+test.each([
+  ['its right edge falls short', 97, 100],
+  ['its right edge goes past', 103, 100],
+  ['its left edge falls short', 3, 0]
+])('a layer catches on the edge of its frame when %s, as in Figma', (_, shownAt, landsAt) => {
+  const stage = setStage({
+    frame: ['FRAME', [0, 0, 400, 300], {}, { box: ['RECTANGLE', [100, 100, 300, 40]] }]
+  })
+  stage.drag('box', [200, 120], [100 + shownAt, 120])
+  expect(stage.layer('box').x).toBe(landsAt)
 })
