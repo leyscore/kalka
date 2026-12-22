@@ -113,12 +113,14 @@ export function relockNode(node: object): void {
 }
 
 /**
- * An array or object of a layer that the graph may change in place: the value itself, or a
- * copy when the lock froze it. Assign the result back to the field.
+ * An array or object of a layer for the graph to change and assign back to the field: a copy, as
+ * undo steps keep `{ ...node }` and would otherwise see a list they hold change under them. Only
+ * an array too long to copy on every child added is changed in place, unless the lock froze it.
  */
 export function editableCopy<T extends object>(value: T): T {
-  if (!Object.isFrozen(value)) return value
-  return (Array.isArray(value) ? [...value] : { ...value }) as T
+  if (!Array.isArray(value)) return { ...value }
+  if (value.length > LONGEST_FROZEN_ARRAY && !Object.isFrozen(value)) return value
+  return [...value] as T
 }
 
 /**
