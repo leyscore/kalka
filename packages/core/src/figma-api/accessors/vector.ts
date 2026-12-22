@@ -25,8 +25,8 @@ import {
   type ProxyThis
 } from '#core/figma-api/accessor-utils'
 import { geometryBlobToSVGPath, vectorNetworkToSVGPaths } from '#core/io/formats/svg/paths'
-import { computeAccurateBounds } from '#core/vector/segment'
 import { regenerateFillGeometry } from '#core/vector/fill-geometry'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 export interface FigmaVectorPath {
   readonly windingRule: WindingRule | 'NONE'
