@@ -28,7 +28,7 @@ function attributeIn(source: string, name: string): string | null {
   const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(
     source
   )
-  return found?.slice(1).find((value) => value !== undefined) ?? null
+  return found && found.slice(1).join('')
 }
 
 /** The picture each image layer of the page holds. */
