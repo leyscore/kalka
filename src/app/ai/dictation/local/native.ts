@@ -15,12 +15,16 @@ function show(download: SpeechDownload): void {
  * computer that has none, and resolves once it can transcribe. A model already on its way, from
  * the welcome or Settings, is waited for instead.
  */
-export async function downloadLocalSpeech(id: SpeechModelID, lang: string): Promise<void> {
+export async function downloadLocalSpeech(
+  id: SpeechModelID,
+  lang: string,
+  start = startSpeechDownload
+): Promise<void> {
   localSpeech.status = 'downloading'
   localSpeech.progress = 0
   localSpeech.totalMB = 0
   try {
-    await startSpeechDownload(id, lang)
+    await start(id, lang)
     const ended = await until(speechDownload).toMatch((download) => {
       if (download?.status === 'downloading') show(download)
       return download?.status !== 'downloading'
