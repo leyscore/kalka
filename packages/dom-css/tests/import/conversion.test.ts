@@ -503,4 +503,17 @@ describe('@kalka/dom-css conversion', () => {
     expect(roundTripAbsolute.inlineStyle?.top).toBe('24px')
     expect(roundTripAbsolute.inlineStyle?.['align-self']).toBe('center')
   })
+  it('rounds a circle fully when its size is not in pixels', async () => {
+    const graph = await htmlToSceneGraph(
+      `<div style="position:relative;width:300px;height:300px">
+        <div style="position:absolute;inset:0;border-radius:50%;background:#111"></div>
+        <button style="display:flex;padding:40px;border-radius:50%;background:#111"></button>
+        <div style="width:64px;height:64px;border-radius:50%;background:#111"></div>
+      </div>`
+    )
+    const [page] = graph.getPages()
+    const [parent] = page ? graph.getChildren(page.id) : []
+    const radii = parent ? graph.getChildren(parent.id).map((node) => node.cornerRadius) : []
+    expect(radii).toEqual([9999, 9999, 32])
+  })
 })
