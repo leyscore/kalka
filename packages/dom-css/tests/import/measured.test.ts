@@ -463,6 +463,24 @@ describe('a measured table', () => {
     expect(cells.every((layer) => layer.layoutMode === 'HORIZONTAL')).toBe(true)
   })
 
+  test('keeps the widths of its columns where its author gave it a width', () => {
+    const wide = (text: string, x: number, width: number) =>
+      element('td', box(x, 0, width, 38), { ...BLOCK, display: 'table-cell' }, [
+        { type: 'text', text, layoutBox: box(x, 9, text.length * 8, 20) }
+      ])
+    const row = element('tr', box(0, 0, 900, 38), { ...BLOCK, display: 'table-row' }, [
+      wide('Invoice', 0, 220.836),
+      wide('Northwind Traders', 220.836, 679.164)
+    ])
+    const table = element('table', box(0, 0, 900, 38), { ...BLOCK, display: 'table' }, [row])
+    const { graph, artboard } = graphOf(measured([{ ...table, inlineStyle: { width: '100%' } }]))
+    const [grid] = graph.getChildren(artboard.id)
+    expect(grid.gridTemplateColumns).toEqual([
+      { sizing: 'FR', value: 220.875 },
+      { sizing: 'FR', value: 679.125 }
+    ])
+  })
+
   test('what auto layout places has the place it was drawn at before any layout runs', () => {
     const flex = { ...BLOCK, display: 'flex', 'align-items': 'center', 'line-height': '24px' }
     const link = element('a', box(100, 50, 224, 44), flex, [

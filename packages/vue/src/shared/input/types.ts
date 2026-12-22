@@ -1,5 +1,17 @@
-import type { Editor, MoveOriginal, ScaleSession, SmartGrid } from '@kalka/core/editor'
-import type { Effect, PrototypeReaction, SceneNode, StrokeWidthPoint } from '@kalka/scene-graph'
+import type {
+  Editor,
+  MoveOriginal,
+  PageTableEdit,
+  ScaleSession,
+  SmartGrid
+} from '@kalka/core/editor'
+import type {
+  Effect,
+  PrototypeReaction,
+  SceneNode,
+  StrokeWidthPoint,
+  WrittenHTML
+} from '@kalka/scene-graph'
 import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { ResizeSnapshot } from '@kalka/scene-graph/resize'
 
@@ -151,6 +163,8 @@ export interface DragResize {
   before: ResizeSnapshot
   /** The layers inside it at the press, which their constraints place; null when it has none. */
   inside: Map<string, ResizeSnapshot> | null
+  /** For a cell of a table, how the drag resizes it and the code its page had at the press. */
+  cell?: { edit: PageTableEdit; page: WrittenHTML }
 }
 
 /** A selection rectangle being drawn over empty canvas. */
