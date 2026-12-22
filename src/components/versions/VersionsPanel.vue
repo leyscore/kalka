@@ -143,7 +143,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <GitBranches :versions="versions" />
-        <h3 class="px-4 pt-2 pb-1.5 text-[11px] font-semibold text-muted">
+        <h3 class="px-4 pt-2 pb-1.5 text-xs font-semibold text-surface">
           {{ panels.versionsChanges }}
         </h3>
         <ul v-if="changes.length" class="flex flex-col px-2" data-test-id="versions-changes">
@@ -229,7 +229,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
           data-test-id="versions-connect"
           @submit.prevent="connect"
         >
-          <h3 class="text-[11px] font-semibold text-muted">{{ panels.versionsRemote }}</h3>
+          <h3 class="text-xs font-semibold text-surface">{{ panels.versionsRemote }}</h3>
           <p class="text-[11px] leading-relaxed text-muted">{{ panels.versionsRemoteHint }}</p>
           <AppInput
             v-model="remoteURL"
@@ -257,7 +257,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
           {{ remote }}
         </p>
 
-        <h3 class="px-4 pt-1 pb-1.5 text-[11px] font-semibold text-muted">
+        <h3 class="px-4 pt-1 pb-1.5 text-xs font-semibold text-surface">
           {{ panels.versionsHistory }}
         </h3>
         <!-- A timeline: each version a point on one line, the latest on top. -->

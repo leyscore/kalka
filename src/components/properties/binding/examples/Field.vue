@@ -60,7 +60,7 @@ function scrub(event: PointerEvent, start: (event: PointerEvent) => void) {
               v-if="variable && state === 'bound'"
               v-bind="flags"
               :label="variable.name"
-              :tooltip="`${variable.name} · ${resolvedValue}px`"
+              :tooltip="`${variable.name}: ${resolvedValue}px`"
             />
             <span v-else :class="['min-w-0 flex-1 truncate px-1', isMixed && 'text-muted']">
               {{ isMixed ? 'Mixed' : value }}

@@ -83,7 +83,8 @@ export class ChatHarness {
 
   async attach(...files: string[]): Promise<void> {
     const choosing = this.page.waitForEvent('filechooser')
-    await this.page.getByRole('button', { name: 'Attach images' }).click()
+    await this.page.getByRole('button', { name: 'Attach', exact: true }).click()
+    await this.page.getByRole('button', { name: 'An image or a screenshot' }).click()
     await (await choosing).setFiles(files)
   }
 
@@ -94,8 +95,8 @@ export class ChatHarness {
   // Settings
 
   async openSettings(): Promise<void> {
-    await this.page.getByTestId('chat-options-trigger').click()
-    await this.page.getByTestId('provider-settings-trigger').click()
+    await this.page.getByTestId('chat-access-trigger').click()
+    await this.page.getByTestId('chat-agent-settings').click()
   }
 
   /** Opens the first model of the list, from the chat. */

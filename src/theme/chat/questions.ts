@@ -31,6 +31,10 @@ export const chatQuestionsTheme = tv({
     tileBadgeIcon: 'size-3',
     tileName: 'block truncate px-2 pt-1.5 text-[11px] leading-tight font-medium text-surface',
     tileSource: 'block truncate px-2 pb-1.5 text-[10px] leading-tight text-muted',
+    onCanvas:
+      'flex flex-wrap items-center gap-x-2 rounded-lg border border-hairline bg-panel-field py-1.5 pr-1 pl-2.5 text-xs text-surface',
+    onCanvasIcon: 'size-3.5 shrink-0 text-muted',
+    toChat: 'ml-auto',
     own: 'flex min-w-0 flex-wrap items-center gap-1.5',
     ownImage: 'size-8 shrink-0 rounded-md border border-hairline object-cover',
     ownName: 'min-w-0 flex-1 truncate text-[11px] text-surface',

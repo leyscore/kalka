@@ -38,6 +38,7 @@ export const useCommonMessages = wordsOf(words.commonMessages)
 export const useCredentialMessages = wordsOf(words.credentialsMessages)
 export const useDesignCheckMessages = wordsOf(words.designCheckMessages)
 export const useDiagnosticsMessages = wordsOf(words.diagnosticsMessages)
+export const useDictationMessages = wordsOf(words.dictationMessages)
 export const useDrawingMessages = wordsOf(words.drawingMessages)
 export const useEditorMessages = wordsOf(words.editorMessages)
 export const useEffectMessages = wordsOf(words.effectMessages)
@@ -75,6 +76,7 @@ export function useI18n() {
     common: useCommonMessages(),
     credentials: useCredentialMessages(),
     diagnostics: useDiagnosticsMessages(),
+    dictation: useDictationMessages(),
     editor: useEditorMessages(),
     files: useFileMessages(),
     fonts: useFontMessages(),

@@ -1,34 +1,156 @@
-import { tryOnScopeDispose } from '@vueuse/core'
-import { onMounted, shallowRef } from 'vue'
+import { uniq } from 'es-toolkit'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 
+import type { AIProviderID } from '@kalka/core/constants'
+
+import { createConversationStore } from '@/app/ai/chat/history/idb'
+import { resolveModelPrice } from '@/app/ai/models/catalog'
+import { providerDefinition } from '@/app/ai/models/provider'
 import { diagnostics } from '@/app/diagnostics'
-import { isUsageEnabled } from '@/app/diagnostics/settings'
-import { useLatest } from '@/app/settings/latest'
-import { summarizeUsage } from '@/app/usage'
+import { useDiagnosticsSettings } from '@/app/diagnostics/settings'
+import { lastDays } from '@/app/usage/days'
+import { countEarlierUsage, usageRows, type UsageRow } from '@/app/usage/ledger'
+import {
+  groupUsage,
+  onSubscription,
+  totalUsage,
+  usageByDay,
+  type ModelPrice,
+  type PriceOf
+} from '@/app/usage/summarize'
 
-/** What AI has used, counted again with every event. Turning the count off empties it. */
+export const USAGE_PERIODS = ['1', '7', '30'] as const
+export type UsagePeriod = (typeof USAGE_PERIODS)[number]
+
+const modelKey = ({ provider, model }: Pick<UsageRow, 'provider' | 'model'>) =>
+  `${provider}\n${model}`
+
+/** Written only by `modelKey`. */
+function splitModelKey(key: string): { provider: string; model: string } {
+  const end = key.indexOf('\n')
+  return { provider: key.slice(0, end), model: key.slice(end + 1) }
+}
+
+/** What AI has used on this device over a period, for every model and file or only some. */
 export function useUsageSettings() {
-  const summary = shallowRef(summarizeUsage([]))
-  const { begin, supersede } = useLatest()
+  const { usageEnabled } = useDiagnosticsSettings()
+  const period = ref<UsagePeriod>('30')
+  /** A model's key, or a document's name; empty for all of them. */
+  const model = ref('')
+  const file = ref('')
 
-  async function count(): Promise<void> {
-    const wanted = begin()
-    const events = await diagnostics.list()
-    if (wanted() && isUsageEnabled()) summary.value = summarizeUsage(events)
-  }
+  const prices = shallowRef(new Map<string, ModelPrice | null>())
+  const priceOf: PriceOf = (row) => prices.value.get(modelKey(row)) ?? null
 
-  onMounted(() => {
-    if (isUsageEnabled()) void count()
+  /** Each saved conversation's name and document, by id. */
+  const conversations = shallowRef(new Map<string, { title: string; file: string }>())
+
+  const days = computed(() => lastDays(Number(period.value), Date.now()))
+  const recent = computed(() => {
+    const [first] = days.value
+    return usageEnabled.value && first ? usageRows.value.filter(({ day }) => day >= first) : []
   })
-  tryOnScopeDispose(
-    diagnostics.subscribe(() => {
-      if (isUsageEnabled()) {
-        void count()
-        return
+  const fileOf = ({ conversation }: UsageRow) =>
+    (conversation && conversations.value.get(conversation)?.file) || null
+
+  const rows = computed(() =>
+    recent.value.filter(
+      (row) =>
+        (!model.value || modelKey(row) === model.value) &&
+        (!file.value || fileOf(row) === file.value)
+    )
+  )
+
+  const totals = computed(() => totalUsage(rows.value, priceOf))
+  /** What was billed to the person's API keys, out of the whole estimate. */
+  const paid = computed(
+    () =>
+      totalUsage(
+        rows.value.filter((row) => !onSubscription(row)),
+        priceOf
+      ).cost
+  )
+  const byDay = computed(() => usageByDay(rows.value, days.value))
+  const byModel = computed(() =>
+    groupUsage(rows.value, modelKey, priceOf).map((group) => {
+      const { provider, model: name } = splitModelKey(group.key)
+      return {
+        ...group,
+        name,
+        provider: providerDefinition(provider as AIProviderID)?.name ?? provider,
+        subscription: onSubscription({ provider })
       }
-      supersede()
-      summary.value = summarizeUsage([])
     })
   )
-  return { summary }
+  const byConversation = computed(() =>
+    groupUsage(rows.value, ({ conversation }) => conversation, priceOf).map((group) => ({
+      ...group,
+      /** Absent once the conversation was deleted. */
+      title: conversations.value.get(group.key)?.title ?? null,
+      file: conversations.value.get(group.key)?.file ?? null
+    }))
+  )
+
+  /** What the filters offer: only what was used in the period. */
+  const models = computed(() => groupUsage(recent.value, modelKey, priceOf).map(({ key }) => key))
+  const files = computed(() =>
+    uniq(recent.value.map(fileOf).filter((name) => name !== null)).toSorted((a, b) =>
+      a.localeCompare(b)
+    )
+  )
+  // A choice the period no longer offers would leave the page empty without a reason.
+  watch(models, (offered) => {
+    if (model.value && !offered.includes(model.value)) model.value = ''
+  })
+  watch(files, (offered) => {
+    if (file.value && !offered.includes(file.value)) file.value = ''
+  })
+
+  watch(
+    models,
+    async (keys) => {
+      const missing = keys.filter((key) => !prices.value.has(key))
+      if (missing.length === 0) return
+      const found = await Promise.all(
+        missing.map(async (key) => {
+          const { provider, model: id } = splitModelKey(key)
+          const price = onSubscription({ provider })
+            ? null
+            : await resolveModelPrice(provider as AIProviderID, id).catch(() => null)
+          return [key, price] as const
+        })
+      )
+      prices.value = new Map([...prices.value, ...found])
+    },
+    { immediate: true }
+  )
+
+  onMounted(async () => {
+    const [events, saved] = await Promise.all([
+      diagnostics.list(),
+      createConversationStore()
+        .list()
+        .catch(() => [])
+    ])
+    countEarlierUsage(events)
+    conversations.value = new Map(
+      saved.map(({ id, title, documentName }) => [id, { title, file: documentName }])
+    )
+  })
+
+  return {
+    enabled: usageEnabled,
+    period,
+    model,
+    file,
+    models: computed(() =>
+      models.value.map((key) => ({ value: key, label: splitModelKey(key).model }))
+    ),
+    files: computed(() => files.value.map((name) => ({ value: name, label: name }))),
+    totals,
+    paid,
+    byDay,
+    byModel,
+    byConversation
+  }
 }

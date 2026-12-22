@@ -24,9 +24,6 @@ export const THINKING_LEVELS = [
   'xhigh'
 ] as const
 
-/** What Pi may do without asking. */
-export const HARNESS_PERMISSION_MODES = ['allow-reads', 'allow-edits', 'allow-all'] as const
-
 export const DEFAULT_MAX_OUTPUT_TOKENS = 16_384
 const FEWEST_OUTPUT_TOKENS = 1024
 const MOST_OUTPUT_TOKENS = 128_000
@@ -84,8 +81,6 @@ export const Profile = v.pipe(
     modelID: TextOrEmpty,
     customModelID: TextOrEmpty,
     maxOutputTokens: OutputTokens,
-    /** Only for Pi. */
-    harnessPermissionMode: v.fallback(v.optional(v.picklist(HARNESS_PERMISSION_MODES)), undefined),
     capabilities: v.fallback(Capabilities, () => ['tools' as const]),
     thinkingLevel: v.fallback(v.optional(Level), undefined),
     /** Before thinking levels: Pi's own level, and an effort typed for the provider. */

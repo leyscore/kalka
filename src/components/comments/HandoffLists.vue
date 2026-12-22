@@ -8,18 +8,20 @@ import { focusedAnnotation } from '@/app/comments/annotations'
 import { useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
+import { commentsPanel } from '@/theme/panel/comments'
+import { panelPage } from '@/theme/panel/page'
 
 /**
- * The comments panel's handoff lists: every annotation of the document, and the frames and
+ * The comments panel's handoff tab: every annotation of the document, then the frames and
  * sections with a dev status, filtered as Figma's Ready for dev view filters them. Choosing one
  * goes to its layer and selects it.
  */
-const { list } = defineProps<{ list: 'annotations' | 'dev' }>()
-
 const store = useEditorStore()
 const comments = useComments(store)
 const messages = useCommentsMessages()
 const { show } = useLeftPanel()
+const styles = commentsPanel()
+const shared = panelPage()
 
 const annotations = computed(() =>
   comments.handoffThreads.value.flatMap((thread) => {
@@ -68,80 +70,69 @@ async function revealAnnotation(threadId: string, nodeId: string) {
 </script>
 
 <template>
-  <template v-if="list === 'annotations'">
-    <div
-      v-if="annotations.length === 0"
-      class="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-10 text-center"
-      data-slot="comments-panel-empty"
-    >
-      <icon-hugeicons-note-edit class="size-5 text-surface/60" aria-hidden="true" />
-      <p class="max-w-56 text-sm text-surface/75">{{ messages.noAnnotations }}</p>
-    </div>
-    <ul v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2">
-      <li v-for="{ thread, node } in annotations" :key="thread.id">
+  <section class="px-4 pb-4">
+    <h4 :class="shared.heading()">{{ messages.annotations }}</h4>
+    <p v-if="annotations.length === 0" :class="styles.note()" data-slot="comments-panel-empty">
+      {{ messages.noAnnotations }}
+    </p>
+    <ul v-else class="divide-y divide-hairline">
+      <li v-for="{ thread, node } in annotations" :key="thread.id" :class="styles.row()">
         <button
           type="button"
-          class="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-left hover:bg-hover"
+          :class="styles.open()"
           data-slot="annotation-row"
           :data-category="thread.annotation?.category"
           @click="revealAnnotation(thread.id, node.id)"
         >
-          <span class="flex items-center gap-1 text-xs text-muted">
-            <span class="truncate font-medium text-surface">{{ node.name }}</span>
-            <span class="flex-1" />
-            {{ messages.pageLabel({ page: pageName(node.id) }) }}
+          <span :class="styles.head()">
+            <span :class="styles.name()">{{ node.name }}</span>
+            <span :class="styles.time()">
+              {{ messages.pageLabel({ page: pageName(node.id) }) }}
+            </span>
           </span>
-          <span v-if="handoffLabel(thread)" class="line-clamp-2 text-sm text-surface">
-            {{ handoffLabel(thread) }}
-          </span>
+          <span v-if="handoffLabel(thread)" :class="styles.text()">{{ handoffLabel(thread) }}</span>
         </button>
       </li>
     </ul>
-  </template>
-  <template v-else>
-    <div role="radiogroup" :aria-label="messages.devStatus" class="flex flex-wrap gap-1 px-3 pb-2">
+  </section>
+  <section :class="shared.section()">
+    <h4 :class="shared.heading()">{{ messages.devStatus }}</h4>
+    <div role="radiogroup" :aria-label="messages.devStatus" :class="styles.filters()">
       <button
         v-for="name in filters"
         :key="name"
         type="button"
         role="radio"
-        class="rounded-full border border-border px-2 py-0.5 text-[11px] text-surface/75 hover:bg-hover data-[active]:border-accent data-[active]:text-surface"
+        :class="styles.filter()"
         :aria-checked="filter === name"
-        :data-active="filter === name || undefined"
         :data-filter="name"
         @click="filter = name"
       >
         {{ filterLabel(name) }}
       </button>
     </div>
-    <div
-      v-if="reviews.length === 0"
-      class="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-10 text-center"
-      data-slot="comments-panel-empty"
-    >
-      <icon-hugeicons-checkmark-circle-02 class="size-5 text-surface/60" aria-hidden="true" />
-      <p class="max-w-56 text-sm text-surface/75">{{ messages.noReady }}</p>
-    </div>
-    <ul v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-2">
-      <li v-for="{ review, node } in reviews" :key="review.nodeId">
+    <p v-if="reviews.length === 0" :class="styles.note()" data-slot="comments-panel-empty">
+      {{ messages.noReady }}
+    </p>
+    <ul v-else class="divide-y divide-hairline">
+      <li v-for="{ review, node } in reviews" :key="review.nodeId" :class="styles.row()">
         <button
           type="button"
-          class="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-left hover:bg-hover"
+          :class="styles.open()"
           data-slot="dev-status-row"
           :data-status="review.status"
           @click="reveal(node.id)"
         >
-          <span class="flex items-center gap-1 text-xs text-muted">
-            <span class="truncate font-medium text-surface">{{ node.name }}</span>
-            <span class="flex-1" />
-            {{ filterLabel(review.status) }}
+          <span :class="styles.head()">
+            <span :class="styles.name()">{{ node.name }}</span>
+            <span :class="styles.time()">{{ filterLabel(review.status) }}</span>
           </span>
-          <span class="flex gap-2 text-xs text-muted">
-            <span>{{ messages.pageLabel({ page: pageName(node.id) }) }}</span>
-            <span class="truncate">{{ review.by }}</span>
+          <span :class="styles.note()">
+            {{ messages.pageLabel({ page: pageName(node.id) })
+            }}<template v-if="review.by">, {{ review.by }}</template>
           </span>
         </button>
       </li>
     </ul>
-  </template>
+  </section>
 </template>

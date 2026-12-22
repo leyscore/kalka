@@ -1,6 +1,6 @@
 import { isMatch } from 'es-toolkit/compat'
 
-import { DEFAULT_AI_PROVIDER, HARNESS_PROVIDER_ID } from '@kalka/core/constants'
+import { DEFAULT_AI_PROVIDER } from '@kalka/core/constants'
 
 import { isAgentProviderID, providerDefinition } from '@/app/ai/models/provider'
 import { DEFAULT_MAX_OUTPUT_TOKENS, outputTokensInRange } from '@/app/ai/models/shape'
@@ -51,7 +51,6 @@ const NEW_MODEL = {
   customModelID: '',
   capabilities: ['tools'],
   thinkingLevel: 'default',
-  harnessPermissionMode: 'allow-edits',
   maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS
 } satisfies Partial<AIModelProfileDraft>
 
@@ -86,7 +85,6 @@ export function createModelProfileDraft(profileId?: string): AIModelProfileDraft
     ...blank,
     ...profile,
     profileId: id,
-    harnessPermissionMode: saved.harnessPermissionMode ?? blank.harnessPermissionMode,
     capabilities: [...saved.capabilities]
   }
 }
@@ -125,8 +123,6 @@ export function saveModelProfileDraft(draft: AIModelProfileDraft): AIModelProfil
     customModelID: draft.customModelID.trim(),
     maxOutputTokens: outputTokensInRange(draft.maxOutputTokens),
     thinkingLevel: draft.thinkingLevel,
-    harnessPermissionMode:
-      providerID === HARNESS_PROVIDER_ID ? draft.harnessPermissionMode : undefined,
     capabilities: [...new Set(draft.capabilities)]
   }
   const { models } = aiModelSettings.value

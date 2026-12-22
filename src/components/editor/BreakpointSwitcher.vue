@@ -93,7 +93,7 @@ const menuStyles = useMenuUI()
       v-for="{ id, name, size, shown, device } in buttons"
       :key="id"
       side="bottom"
-      :label="`${name} · ${size}`"
+      :label="`${name}, ${size}`"
     >
       <button
         type="button"

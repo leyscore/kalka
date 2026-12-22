@@ -27,7 +27,6 @@ import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
-import ACPPermissionDialog from '@/components/chat/ACPPermissionDialog.vue'
 import AgentQuestions from '@/components/chat/AgentQuestions.vue'
 import AgentTabs from '@/components/chat/AgentTabs.vue'
 import ChatAgentBanner from '@/components/chat/ChatAgentBanner.vue'
@@ -311,8 +310,7 @@ useRunTimeLimit(() => {
           :progress="progress"
           @float="toggleFloating"
         />
-        <PermissionCard v-if="card" />
-        <ACPPermissionDialog v-else />
+        <PermissionCard />
         <ChatInput
           v-if="canWrite"
           ref="composer"

@@ -39,5 +39,12 @@
   "decisionTitle": "Wersje „{request}”",
   "decisionOriginal": "{name} (poprzedni ekran)",
   "decisionKeptAll": "Zostawiono wszystkie wersje do dalszej pracy.",
-  "handedBack": "Dalej: {names}"
+  "handedBack": "Dalej: {names}",
+  "states": "Stany",
+  "statesBeside": "Powstają obok ekranu",
+  "statesAll": "Wszystkie cztery",
+  "stateEmptyHint": "Nie ma jeszcze nic do pokazania",
+  "stateLoadingHint": "Treść już się ładuje",
+  "stateErrorHint": "Coś poszło nie tak",
+  "stateLongTextHint": "Bardzo długie nazwy i tytuły"
 }

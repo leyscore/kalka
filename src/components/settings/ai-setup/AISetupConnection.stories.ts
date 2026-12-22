@@ -163,7 +163,7 @@ export const PiOutdatedMCPFromBun: Story = {
     })
   ),
   play: shows([
-    /Kalka MCP server · update needed/,
+    /Kalka MCP server: update needed/,
     'Update MCP server',
     'bun add -g @kalka/mcp@0.15.1'
   ])

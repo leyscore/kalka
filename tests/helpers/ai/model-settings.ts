@@ -40,14 +40,21 @@ export function savedModel(
   }
 }
 
-/** Settings that design with the first model and leave the other roles empty. */
+/** Settings that design with the first model and leave the tasks empty. */
 export function modelSettings(
   connections: AIModelConnection[],
   models: AIModelProfile[],
   roles: Partial<AIModelAssignments> = {}
 ): AIModelSettings {
   const design = models[0].id
-  const assignments = { design, review: null, fast: null, vision: null, ...roles }
+  const assignments: AIModelAssignments = {
+    design,
+    team: 'design',
+    review: null,
+    fast: null,
+    vision: null,
+    ...roles
+  }
   return { version: 1, connections, models, assignments }
 }
 

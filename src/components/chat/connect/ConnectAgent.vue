@@ -31,8 +31,18 @@ import { connectAgent } from '@/theme/chat/connect'
  * The short way to an AI: pick an agent already on this computer and it connects, or pick a
  * provider, paste its key, test it and start. Roles and several models stay in Settings.
  */
-/** Where it shows: the agent's panel, a dialog over Home, or a section of the AI settings. */
-const { placement = 'panel' } = defineProps<{ placement?: 'panel' | 'dialog' | 'settings' }>()
+const {
+  placement = 'panel',
+  provider,
+  keepRoles
+} = defineProps<{
+  /** Where it shows: the agent's panel, a dialog over Home, or a page of the AI settings. */
+  placement?: 'panel' | 'dialog' | 'settings'
+  /** Settings has its own list to pick from, and opens this on the provider picked there. */
+  provider?: OnboardingAccess
+  /** Adds the provider without giving it the tasks another model does already. */
+  keepRoles?: boolean
+}>()
 const emit = defineEmits<{ connected: []; advanced: [] }>()
 const { ai, common } = useI18n()
 const onboarding = useAIOnboarding()
@@ -67,8 +77,9 @@ function addKey(profileId: string): void {
 }
 
 type Screen = 'kind' | 'agents' | 'providers' | 'detail'
-const screen = ref<Screen>('kind')
-const chosen = ref<OnboardingAccess | null>(null)
+const screen = ref<Screen>(provider ? 'detail' : 'kind')
+const chosen = ref<OnboardingAccess | null>(provider ?? null)
+if (provider) answers.access = [provider]
 
 const PROVIDERS: readonly OnboardingAccess[] = [
   ...ONBOARDING_API_PROVIDERS,
@@ -111,7 +122,7 @@ function connectKalkaAI(): void {
 }
 
 async function start(): Promise<void> {
-  if ((await onboarding.apply()) === 'saved') emit('connected')
+  if ((await onboarding.apply({ keepRoles })) === 'saved') emit('connected')
 }
 
 /** An installed agent connects at once; anything else shows what it still needs first. */
@@ -141,7 +152,7 @@ onMounted(() => {
 <template>
   <div data-test-id="provider-setup" :data-screen="screen" :class="styles.root()">
     <button
-      v-if="screen !== 'kind'"
+      v-if="screen !== 'kind' && !provider"
       type="button"
       data-test-id="connect-back"
       :class="styles.back()"
@@ -149,7 +160,7 @@ onMounted(() => {
     >
       <icon-hugeicons-arrow-left-01 class="size-3" />{{ common.back }}
     </button>
-    <!-- In Settings the section title and the model's Needs key already say it. -->
+    <!-- In Settings the page and the model's Needs key already say it. -->
     <p
       v-else-if="placement !== 'settings' && missingKey"
       data-test-id="connect-missing-key"
@@ -280,7 +291,7 @@ onMounted(() => {
         :loading="busy"
         @click="start"
       >
-        {{ ai.connectStart }}
+        {{ provider ? common.connect : ai.connectStart }}
       </AppButton>
     </template>
 

@@ -85,16 +85,17 @@ export async function startVersions(
   )
 }
 
-/** Writes the states of a screen beside it: empty, loading, error and long text. */
+/** Writes states of a screen beside it: empty, loading, error and long text, or some of them. */
 export async function startStates(
   store: EditorStore,
   screenId: string,
-  options: VersionStartOptions
+  options: VersionStartOptions,
+  states: readonly ScreenState[] = SCREEN_STATES
 ): Promise<boolean> {
   const screen = screenOf(store.graph, screenId)
   if (!screen?.parentId) return false
   const pageId = screen.parentId
-  const plans: VersionPlan[] = SCREEN_STATES.map((state) => ({
+  const plans: VersionPlan[] = states.map((state) => ({
     theme: state,
     letter: '',
     label: options.names.state(screen.name, state)

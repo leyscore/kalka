@@ -14,8 +14,7 @@ const panel = {
   root: [column, 'min-h-0 flex-1'],
   status: [labelText, 'px-3 py-2 text-muted'],
   list: 'scrollbar-thin min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2',
-  toolbar: [column, 'shrink-0 gap-2 border-b border-border px-3 pt-2 pb-2'],
-  toolbarRow: [row, 'min-w-0 gap-1'],
+  toolbar: [row, 'min-w-0 shrink-0 gap-1 border-b border-hairline px-2.5 pb-2'],
   filters: [row, fills, 'gap-0.5'],
   filter: [
     row,
@@ -30,7 +29,7 @@ const panel = {
  * count for the actions; most parts are passed on to AppCollapsible.
  */
 const issueGroup = {
-  group: 'group/issue border-b border-border/60 last:border-b-0',
+  group: 'group/issue border-b border-hairline py-1 last:border-b-0',
   groupHeader: 'group/header relative h-8 gap-0 pr-2 pl-1.5',
   groupActions: [
     row,
@@ -44,8 +43,7 @@ const issueGroup = {
   groupLabel: [row, fills, 'gap-1.5'],
   groupTitle: [clipped, 'block font-semibold'],
   groupTrigger: [
-    labelText,
-    'h-7 cursor-pointer gap-1.5 rounded pr-1 focus-visible:ring-1 focus-visible:ring-panel-focus'
+    'h-7 text-xs cursor-pointer gap-1.5 rounded pr-1 focus-visible:ring-1 focus-visible:ring-panel-focus'
   ],
   chevron: 'size-3 text-muted',
   more: 'mb-1 ml-6'
@@ -54,23 +52,23 @@ const issueGroup = {
 /** A layer with the issue: its name, the value found, and the fix that appears on hover. */
 const issueRow = {
   rows: 'pb-1',
-  rowItem: 'group/row relative',
+  rowItem: [
+    row,
+    'group/row gap-2 pr-4 hover:bg-hover focus-within:bg-hover has-data-selected:bg-row-selected'
+  ],
   row: [
     row,
-    labelText,
-    'h-7 w-full cursor-default gap-2 pr-2 pl-7 text-left text-surface outline-none hover:bg-hover focus-visible:bg-hover data-[missing]:text-muted data-[selected]:bg-panel-selected-muted'
+    fills,
+    'min-h-10 cursor-default gap-2 py-1 pl-7 text-left text-xs text-surface outline-none',
+    'focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:ring-inset data-missing:opacity-60'
   ],
-  rowName: [clipped, 'flex-1'],
+  rowName: clipped,
   rowIcon: 'size-3 shrink-0 text-muted',
-  rowDetail: [row, 'max-w-[50%] min-w-0 shrink gap-1.5 text-muted tabular-nums'],
+  rowText: [column, fills],
+  rowDetail: [row, labelText, 'min-w-0 gap-1.5 text-muted tabular-nums'],
   rowDetailText: 'truncate',
   rowTag: [noteText, 'shrink-0 text-muted'],
-  rowAction: [
-    focusRing,
-    'absolute top-1/2 right-1.5 hidden h-5 -translate-y-1/2 cursor-pointer items-center rounded-md px-1.5 text-primary hover:bg-hover',
-    'bg-float shadow-[0_0_0_1px_var(--color-float-border)] backdrop-blur-xl',
-    'group-focus-within/row:flex group-hover/row:flex'
-  ],
+  rowAction: 'max-w-[62%] shrink-0 truncate',
   swatch: ['size-2.5 shrink-0', sampleEdge],
   contrastSwatch: [row, noteText, sampleEdge, 'h-3.5 shrink-0 px-[3px] leading-none font-semibold']
 }

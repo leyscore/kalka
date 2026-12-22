@@ -37,7 +37,7 @@ export function renderSupportNotice(notice: SupportNotice, doc: Document = docum
     anchor.addEventListener('click', (event) => void openOnDesktop(event, url))
     return anchor
   }
-  const links = notice.links.flatMap((entry, index) => [...(index > 0 ? [' · '] : []), link(entry)])
+  const links = notice.links.flatMap((entry, index) => [...(index > 0 ? [', '] : []), link(entry)])
   const details =
     notice.details.length > 0
       ? [

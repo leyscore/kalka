@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test'
 
 import * as layoutModule from '@kalka/core/layout'
 
+import { agentAccess } from '@/app/ai/chat/preferences'
 import { makeFigmaFromStore } from '@/app/automation/bridge/figma-factory'
 import { createAutomationCommandHandlers } from '@/app/automation/bridge/handlers'
 import { createTab, getActiveStore, getActiveTabId, getTabById, getTabsSnapshot } from '@/app/tabs'
@@ -156,6 +157,24 @@ describe('undo and redo', () => {
     const tab = createTab()
     const response = await request('redo', { document_id: tab.id })
     expect(response.result).toEqual({ applied: false, label: null })
+  })
+
+  test('the app’s own chat keeps to looking, while an outside client keeps its tools', async () => {
+    const tab = createTab()
+    const draw = (kind: string) =>
+      request('tool', {
+        document_id: tab.id,
+        name: 'create_shape',
+        args: { type: 'RECTANGLE', x: 0, y: 0, width: 10, height: 10 },
+        agent: { session: `session-${kind}`, kind }
+      })
+    agentAccess.value = 'read'
+    try {
+      await expect(settle(draw('acp'))).rejects.toThrow('change nothing')
+      expect(await settle(draw('mcp'))).toMatchObject({ ok: true })
+    } finally {
+      agentAccess.value = 'ask'
+    }
   })
 
   test('undo reverts a layer an automation tool created', async () => {
