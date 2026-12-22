@@ -64,8 +64,11 @@ test('layers loaded together count once they are on the page', () => {
   const nested = graph.createNode('FRAME', frame.id)
   const title = graph.createNode('TEXT', nested.id, { name: 'Title', fontFamily: 'Missing Sans' })
   const elsewhere = graph.createNode('TEXT', other.id, { name: 'Else', fontFamily: 'Missing Sans' })
-  expect(uses.load([frame.id, nested.id, elsewhere.id])).toBe(false)
-  expect(uses.load([title.id])).toBe(true)
+  expect(uses.load([frame.id, nested.id, elsewhere.id], [pageId, other.id])).toBe(false)
+  expect(uses.load([elsewhere.id, title.id], [other.id, nested.id])).toBe(true)
+  expect(new PageFontUses(graph, other.id).load([frame.id, nested.id, title.id], [pageId])).toBe(
+    false
+  )
   const manager = new FontManager()
   expect(uses.status(manager)).toEqual(documentFontStatus(graph, pageId, manager))
   expect(uses.status(manager).faces.flatMap((face) => face.nodeIds)).toEqual([title.id])

@@ -68,6 +68,21 @@ impl Keys {
 /// The fields kept in number columns, in column order.
 pub const NUMBER_FIELDS: [&str; 6] = ["x", "y", "width", "height", "rotation", "opacity"];
 
+/// The fields most searches and partial reads are after. Their keys are the lowest, so they sit
+/// first in each layer's buffer and are found without stepping over the rest.
+const FIRST_FIELDS: [&str; 10] = [
+    "type",
+    "parentId",
+    "childIds",
+    "name",
+    "pluginData",
+    "fontFamily",
+    "fontWeight",
+    "italic",
+    "styleRuns",
+    "text",
+];
+
 /// One document's layers.
 pub struct Store {
     /// The key of each column of `NUMBER_FIELDS`.
@@ -84,14 +99,18 @@ pub struct Store {
     /// Per key, one bit per slot: whether the layer's buffer has the field. What makes finding
     /// layers by field a matter of reading bits rather than every buffer.
     setters: Vec<Vec<u64>>,
-    /// Per key, the value a layer has when its buffer leaves the field out.
-    defaults: HashMap<u32, Box<[u8]>>,
+    /// By key, the value a layer has when its buffer leaves the field out.
+    defaults: Vec<Option<Box<[u8]>>>,
 }
 
 impl Store {
     pub fn new(keys: &mut Keys) -> Self {
+        let number_keys = NUMBER_FIELDS.map(|name| keys.id(name));
+        for name in FIRST_FIELDS {
+            keys.id(name);
+        }
         Store {
-            number_keys: NUMBER_FIELDS.map(|name| keys.id(name)),
+            number_keys,
             by_id: HashMap::default(),
             ids: Vec::new(),
             free: Vec::new(),
@@ -100,7 +119,7 @@ impl Store {
             numbers: Default::default(),
             fields: Vec::new(),
             setters: Vec::new(),
-            defaults: HashMap::new(),
+            defaults: Vec::new(),
         }
     }
 
@@ -122,8 +141,16 @@ impl Store {
         if self.number_column(key).is_some() {
             return Err("A number column has no default".into());
         }
-        self.defaults.insert(key, value.into());
+        let index = key as usize;
+        if self.defaults.len() <= index {
+            self.defaults.resize_with(index + 1, || None);
+        }
+        self.defaults[index] = Some(value.into());
         Ok(())
+    }
+
+    fn default_of(&self, key: u32) -> Option<&[u8]> {
+        self.defaults.get(key as usize)?.as_deref()
     }
 
     fn number_column(&self, key: u32) -> Option<usize> {
@@ -245,7 +272,7 @@ impl Store {
             out.extend_from_slice(&buffer[entry.value..entry.end]);
             return Ok(true);
         }
-        match self.defaults.get(&key) {
+        match self.default_of(key) {
             Some(default) => {
                 out.extend_from_slice(default);
                 Ok(true)
@@ -264,7 +291,7 @@ impl Store {
                 value::write_number(out, self.numbers[column][index]);
             } else if let Ok(entry) = Self::locate(buffer, key) {
                 out.extend_from_slice(&buffer[entry.value..entry.end]);
-            } else if let Some(default) = self.defaults.get(&key) {
+            } else if let Some(default) = self.default_of(key) {
                 out.extend_from_slice(default);
             } else {
                 out.push(value::UNSET);
@@ -300,11 +327,8 @@ impl Store {
         let mut slots = self.slots_setting(&[key]);
         slots.retain(|&slot| {
             let buffer = &self.fields[slot as usize];
-            Self::locate(buffer, key).is_ok_and(|entry| {
-                buffer[entry.value..entry.end]
-                    .windows(sought.len())
-                    .any(|part| part == sought)
-            })
+            Self::locate(buffer, key)
+                .is_ok_and(|entry| holds(&buffer[entry.value..entry.end], &sought))
         });
         slots
     }
@@ -379,10 +403,7 @@ impl Store {
             self.numbers[column][index] = number;
             return Ok(());
         }
-        let is_default = self
-            .defaults
-            .get(&key)
-            .is_some_and(|default| **default == *bytes);
+        let is_default = self.default_of(key) == Some(bytes);
         let buffer = &mut self.fields[index];
         match Self::locate(buffer, key) {
             Ok(entry) if is_default => {
@@ -439,10 +460,7 @@ impl Store {
                 a += 1;
                 current[a - 1]
             };
-            let is_default = self
-                .defaults
-                .get(&key)
-                .is_some_and(|default| **default == *value);
+            let is_default = self.default_of(key) == Some(value);
             let kept = self.number_column(key).is_none() && !is_default;
             if kept {
                 write_entry(&mut buffer, key, value);
@@ -541,6 +559,18 @@ struct Entry {
     start: usize,
     value: usize,
     end: usize,
+}
+
+/// Whether `sought`, a text as `value` writes it, is somewhere in `bytes`. Its tag and length
+/// rule nearly every place out, which is far faster than comparing the whole at each.
+fn holds(bytes: &[u8], sought: &[u8]) -> bool {
+    let &[tag, length, ..] = sought else {
+        return false;
+    };
+    bytes
+        .windows(2)
+        .enumerate()
+        .any(|(at, pair)| pair == [tag, length] && bytes[at..].starts_with(sought))
 }
 
 /// The fields of a layer's buffer, which the store wrote, in key order.

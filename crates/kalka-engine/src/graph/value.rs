@@ -47,7 +47,16 @@ pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// A varint at `at`, and where it ends.
-pub fn read_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
+#[inline]
+pub fn read_varint(bytes: &[u8], at: usize) -> Option<(u64, usize)> {
+    // Most are a key or a short length, of one byte.
+    match *bytes.get(at)? {
+        byte if byte & 0x80 == 0 => Some((u64::from(byte), at + 1)),
+        _ => read_long_varint(bytes, at),
+    }
+}
+
+fn read_long_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
     let mut value = 0u64;
     let mut shift = 0;
     loop {
