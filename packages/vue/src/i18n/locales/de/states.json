@@ -25,6 +25,10 @@
   "playing": "Animationen laufen",
   "playBrief": "Abspielen",
   "stopBrief": "Stopp",
+  "files": "Dateien anderer Websites",
+  "filesFrom": "Diese Seite nutzt Dateien von {sites}. Sie sind nicht geladen: Die Website wüsste sonst, wer das Dokument öffnet. Einmal geladen, bleiben sie im Dokument.",
+  "filesLoad": "In das Dokument laden",
+  "filesLoading": "Wird geladen…",
   "refused": "Der Code der Seite nimmt diesen Wert nicht an.",
   "shared": {
     "one": "Ändert auch {count} weitere Ebene",

@@ -25,6 +25,10 @@
   "playing": "Animations en cours",
   "playBrief": "Jouer",
   "stopBrief": "Arrêter",
+  "files": "Fichiers d’autres sites",
+  "filesFrom": "Cette page utilise des fichiers de {sites}. Ils ne sont pas chargés : le site saurait qui ouvre le document. Une fois chargés, ils restent dans le document.",
+  "filesLoad": "Charger dans le document",
+  "filesLoading": "Chargement…",
   "refused": "Le code de la page n’accepte pas cette valeur.",
   "shared": {
     "one": "Modifie aussi {count} autre calque",

@@ -1,6 +1,7 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { readClipFrames } from './clips'
 import { composeOverview, type ArtboardOverview } from './overview'
 import {
   jobRank,
@@ -693,8 +694,11 @@ export class ArtboardSlots {
 
   /** A snapshot of an artboard taken in the page. */
   private async pagePicture(slot: ArtboardSlot, scale: number): Promise<ImageBitmap | null> {
+    const source = this.host.snapshotSource(slot.id)
+    const clips = readClipFrames(source.graph, [source.graph.getNode(slot.id)])
+    if (clips) await clips
     const image = snapshotImage(
-      this.host.snapshotSource(slot.id),
+      source,
       scale,
       this.embeddedFonts,
       this.host.ownerDocument

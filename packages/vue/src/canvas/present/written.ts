@@ -10,6 +10,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
+import { playClips } from '#vue/canvas/dom-scene/clips'
 import { writtenPage } from '#vue/canvas/dom-scene/written'
 
 /**
@@ -108,6 +109,7 @@ function show(graph: SceneGraph, screen: SceneNode, mount: HTMLElement): boolean
       const again = drawPage(graph, screen, mount, rem)
       if (again) settle(again)
     }
+    playClips(mount)
     return true
   } finally {
     size.close()

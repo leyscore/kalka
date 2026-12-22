@@ -5,6 +5,7 @@ import { loadDocumentFont } from '@kalka/core/text'
 import { renderAutomationImage } from '@/app/automation/bridge/export-handlers'
 import type { EditorStore } from '@/app/editor/active-store'
 import { listFamilies, listFonts, loadFont } from '@/app/editor/fonts'
+import '@/app/editor/page-files/read'
 
 /** Makes the `figma` of a document for a call on `pageId`, the page on screen by default. */
 export type FigmaFactory = (store: EditorStore, pageId?: string) => FigmaAPI

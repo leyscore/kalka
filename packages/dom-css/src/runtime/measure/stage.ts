@@ -1,5 +1,6 @@
 /** Somewhere out of sight, on a live page, to lay a design document out in. */
 
+import { ARTBOARD_CSP } from '#dom-css/export/canvas/markup'
 import type { CSSComputeOptions } from '#dom-css/types'
 
 import { MEASURING_SHEET } from './rules'
@@ -17,6 +18,9 @@ const AT_REST_CSS = '*,*::before,*::after{animation:none!important;transition:no
  */
 const BLANK_PAGE_CSS =
   'body{margin:0}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
+
+/** Keeps a page off the network, as the canvas that shows it does. */
+const OFFLINE_META = `<meta http-equiv="Content-Security-Policy" content="${ARTBOARD_CSP}">`
 
 /**
  * Text that names no font is in Inter, as on the canvas, when HTML is written into a design. A
@@ -54,6 +58,28 @@ async function nextFrame({ defaultView: view }: Document): Promise<void> {
 async function fontsReady(page: Document): Promise<void> {
   const view = page.defaultView
   if (view && 'fonts' in page) await atMost(FONT_PATIENCE_MS, view, page.fonts.ready)
+}
+
+/** Pictures and clips a page has with it take no longer than this to say their size. */
+const MEDIA_PATIENCE_MS = 1500
+
+/** Waits for pictures and clips to say how large they are, which a box without a size takes. */
+async function mediaReady(content: HTMLElement): Promise<void> {
+  const view = content.ownerDocument.defaultView
+  if (!view) return
+  const loading = [
+    ...[...content.querySelectorAll('img')].filter((image) => image.src && !image.complete),
+    ...[...content.querySelectorAll('video')].filter((video) => video.src || video.querySelector('source'))
+  ]
+  const ready = loading.map(
+    (media) =>
+      new Promise((resolve) => {
+        if ('readyState' in media && media.readyState > 0) resolve(null)
+        for (const event of ['load', 'loadedmetadata', 'error'])
+          media.addEventListener(event, resolve, { once: true })
+      })
+  )
+  if (ready.length > 0) await atMost(MEDIA_PATIENCE_MS, view, Promise.all(ready))
 }
 
 /** Gives a frame the faces the app loaded, for the text set in them. */
@@ -129,6 +155,7 @@ export interface Scene {
   /** HTML for a design, rather than a page brought in whole. */
   fragment?: boolean
   container: CSSComputeOptions['container']
+  offline?: boolean
 }
 
 /** Lays a scene out, hands its content over to be read, and clears it all away. */
@@ -156,7 +183,7 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
 export const inFrame: Stage = async (page, scene, read) => {
-  const { html, cssText, width, container, fragment } = scene
+  const { html, cssText, width, container, fragment, offline } = scene
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -165,7 +192,7 @@ export const inFrame: Stage = async (page, scene, read) => {
     if (!inside) throw new TypeError('Browser CSS runtime could not create iframe document')
     inside.open()
     inside.write(
-      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}${fragment ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
+      `<!doctype html><html><head>${offline ? OFFLINE_META : ''}<style>${BLANK_PAGE_CSS}${fragment ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
     )
     inside.close()
 
@@ -179,7 +206,7 @@ export const inFrame: Stage = async (page, scene, read) => {
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
     // load once some text needs them, so this has it laid out before waiting.
     void content.getBoundingClientRect()
-    await fontsReady(inside)
+    await Promise.all([fontsReady(inside), offline && mediaReady(content)])
     await nextFrame(inside)
     return read(content)
   } finally {

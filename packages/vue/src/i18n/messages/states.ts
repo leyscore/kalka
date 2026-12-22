@@ -28,6 +28,12 @@ export const states = {
   playing: 'Animations playing',
   playBrief: 'Play',
   stopBrief: 'Stop',
+  files: 'Files from other sites',
+  filesFrom: params(
+    'This page uses files from {sites}. They aren’t loaded: the site would know who opens the document. Once loaded, they stay in the document.'
+  ),
+  filesLoad: 'Load into the document',
+  filesLoading: 'Loading…',
   refused: 'The page’s code doesn’t take this value.',
   shared: count({
     one: 'Also changes {count} other layer',
