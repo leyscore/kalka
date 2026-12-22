@@ -57,6 +57,7 @@
 - Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
 - What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
 - Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.

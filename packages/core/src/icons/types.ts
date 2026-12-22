@@ -1,7 +1,8 @@
 import type { VectorNetwork, WindingRule } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
-export interface IconPath {
-  vectorNetwork: VectorNetwork
+/** How an SVG paints a path, with colors as it writes them and null for `none`. */
+interface PathPaint {
   fill: string | null
   stroke: string | null
   strokeWidth: number
@@ -9,7 +10,13 @@ export interface IconPath {
   strokeJoin: string
 }
 
+/** A path of an icon, at the icon's size. */
+export interface IconPath extends PathPaint {
+  vectorNetwork: VectorNetwork
+}
+
 export interface IconData {
+  /** The icon's set and its name there, as in `prefix:name`. */
   prefix: string
   name: string
   width: number
@@ -17,23 +24,26 @@ export interface IconData {
   paths: IconPath[]
 }
 
-export interface IconifyIconEntry {
+/** The box an icon is drawn in; an icon without one has its set's. */
+type IconBox = Partial<Size>
+
+export interface IconifyIconEntry extends IconBox {
+  /** The markup inside the icon's `<svg>`. */
   body: string
-  width?: number
-  height?: number
 }
 
-export interface IconifyResponse {
+/** Icons of one set, as the Iconify API sends them. */
+export interface IconifyResponse extends IconBox {
   prefix: string
-  width?: number
-  height?: number
-  icons: { [key: string]: IconifyIconEntry | undefined }
-  aliases?: { [key: string]: { parent: string } | undefined }
+  icons: Partial<Record<string, IconifyIconEntry>>
+  aliases?: Partial<Record<string, { parent: string }>>
 }
 
 export interface IconSearchResult {
+  /** The names found, as `prefix:name`. */
   icons: string[]
   total: number
+  /** The sets they are from, by prefix. */
   collections: Record<string, { name: string; total: number; category?: string }>
 }
 
@@ -43,48 +53,72 @@ export interface IconCollection {
   prefix: string
   name: string
   total: number
-  category: string | null
   /** The license's title, such as `MIT`. */
   license: string | null
+  category: string | null
   /** Drawn in the set's own colors, which an icon color does not change. */
   multicolor: boolean
 }
 
-export interface IconPathInfo {
+/** An element an import turns into a layer: a group or the shape. */
+export interface SVGElementLayer {
+  kind: 'group' | 'shape'
+  /** Shared by every path drawn inside the same element. */
+  key: number
+  /** The element's `id`, when it is drawn directly rather than through `<use>`. */
+  name: string | null
+  /** The clip region this element adds to `clipPaths`, by index. */
+  clip: number | null
+  opacity: number
+}
+
+/** Where a shape or text is in its SVG. */
+interface SVGPlace {
+  /** The `<g>` elements around it, outermost first, then the element itself. */
+  elements: SVGElementLayer[]
+  /** The transforms around it and its own, as the SVG writes them. */
+  transform: string | null
+  /** The clips around it, outermost first. */
+  clipPaths?: SVGClipPathRegion[]
+}
+
+/** A shape as a path, before its transform. */
+export interface IconPathInfo extends PathPaint, SVGPlace {
   d: string
-  fill: string | null
-  stroke: string | null
-  strokeWidth: number
-  strokeCap: string
-  strokeJoin: string
   fillRule: WindingRule
   fillOpacity: number
   strokeOpacity: number
-  /** Nested SVG clip regions, ordered from outermost to innermost. */
-  clipPaths?: SVGClipPathRegion[]
-  /** Raw transform attribute from the source SVG element. */
-  transform?: string | null
-  /** The `<g>` elements around the shape, outermost first, then the shape itself. */
-  elements: SVGElementLayer[]
 }
 
-/** An element an import turns into a layer: a group or the shape. */
-export interface SVGElementLayer {
-  /** Shared by every path drawn inside the same element. */
-  key: number
-  kind: 'group' | 'shape'
-  /** The element's `id`, when it is drawn directly rather than through `<use>`. */
-  name: string | null
-  opacity: number
-  /** The clip region this element adds to `clipPaths`, by index. */
-  clip: number | null
+export type SVGClipPathInfo = Pick<IconPathInfo, 'd' | 'fillRule' | 'transform'>
+
+/** The region a `<clipPath>` lets through. */
+export interface SVGClipPathRegion {
+  /** The element's `id`. */
+  id: string
+  units: 'userSpaceOnUse' | 'objectBoundingBox'
+  paths: SVGClipPathInfo[]
+}
+
+/** A `<text>` element. */
+export interface SVGTextInfo extends SVGPlace {
+  pieces: SVGTextPiece[]
+  /** How many paths come before the text in drawing order. */
+  pathIndex: number
+}
+
+/** Text that starts at one position: a `<text>`, or a `<tspan>` that moves to a new one. */
+export interface SVGTextPiece {
+  runs: SVGTextRun[]
+  anchor: 'start' | 'middle' | 'end'
+  /** The baseline origin, in the text element's own coordinates. */
+  x: number
+  y: number
 }
 
 /** A stretch of SVG text in one style, such as a `<tspan>` on the same line. */
 export interface SVGTextRun {
   text: string
-  fill: string | null
-  fillOpacity: number
   /** The first family the SVG names that is not a generic one such as `sans-serif`. */
   fontFamily: string | null
   fontSize: number
@@ -92,32 +126,12 @@ export interface SVGTextRun {
   italic: boolean
   letterSpacing: number
   textDecoration: 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH'
+  fill: string | null
+  fillOpacity: number
 }
 
-/** Text that starts at one position: a `<text>`, or a `<tspan>` that moves to a new one. */
-export interface SVGTextPiece {
-  /** The baseline origin, in the text element's own coordinates. */
-  x: number
-  y: number
-  anchor: 'start' | 'middle' | 'end'
-  runs: SVGTextRun[]
-}
-
-export interface SVGTextInfo {
-  pieces: SVGTextPiece[]
-  transform: string | null
-  clipPaths?: SVGClipPathRegion[]
-  /** As for a path; the last entry is the `<text>` element. */
-  elements: SVGElementLayer[]
-  /** How many paths come before the text in drawing order. */
-  pathIndex: number
-}
-
-export type SVGClipPathInfo = Pick<IconPathInfo, 'd' | 'fillRule' | 'transform'>
-
-export interface SVGClipPathRegion {
-  /** The `<clipPath>` element's `id`. */
-  id: string
-  paths: SVGClipPathInfo[]
-  units: 'userSpaceOnUse' | 'objectBoundingBox'
+/** The shapes and text an SVG draws, in drawing order. */
+export interface SVGContent {
+  paths: IconPathInfo[]
+  texts: SVGTextInfo[]
 }

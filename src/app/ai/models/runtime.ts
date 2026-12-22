@@ -80,7 +80,7 @@ export async function createAIModelRuntime(role: AIModelRole): Promise<AIModelRu
     throw new Error('Agents can only be assigned to the Design role')
   }
   if (agent) return agent
-  return directRuntime(resolved)
+  return directRuntime(role, resolved)
 }
 
 /** One model by itself, for an agent that was given its own; null when it is gone or cannot draw. */
@@ -88,15 +88,18 @@ export async function createProfileRuntime(
   profileId: string
 ): Promise<DirectAIModelRuntime | null> {
   const resolved = resolveTeamModel(profileId)
-  return resolved && directRuntime(resolved)
+  return resolved && directRuntime('team', resolved)
 }
 
-async function directRuntime(role: ResolvedAIModelRole): Promise<DirectAIModelRuntime> {
-  const { connection, profile } = role
+async function directRuntime(
+  role: AIModelRole,
+  resolved: ResolvedAIModelRole
+): Promise<DirectAIModelRuntime> {
+  const { connection, profile } = resolved
   const { providerID, customBaseURL, customAPIType } = connection
   const apiKey = await resolveModelConnectionAPIKey(connection.id)
   if (!apiKey && !isAPIKeyOptional(providerID)) {
-    throw new Error(`Credential is unavailable for the ${role.requestedRole} model role`)
+    throw new Error(`Credential is unavailable for the ${role} model role`)
   }
   // Provider SDKs load with the first model the app talks to.
   const { createLanguageModel } = await import('@/app/ai/chat/model')
@@ -108,5 +111,5 @@ async function directRuntime(role: ResolvedAIModelRole): Promise<DirectAIModelRu
     customBaseURL,
     customAPIType
   })
-  return { kind: 'direct', role, model }
+  return { kind: 'direct', role: resolved, model }
 }

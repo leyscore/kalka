@@ -1,72 +1,73 @@
+import { TimeoutError } from 'es-toolkit/error'
+import { withTimeout } from 'es-toolkit/promise'
+
 import type { EditorStore } from '@/app/editor/session/create'
-import type { NavigationRecording, NavigationRecorder } from '@/app/performance/navigation/recorder'
-import { startNavigationRecorder } from '@/app/performance/navigation/recorder'
 import { canvasScenesSettled } from '@/app/presence/canvas-scene'
 
+import { startNavigationRecorder, type NavigationRecording } from './recorder'
+
+/** What the navigation benchmark drives the page with, as `kalka.test.navigation`. */
 export interface NavigationBenchmarkHooks {
   startRecording: (name: string) => void
+  /** Resolves once the canvas shows the view the last gesture left, with nothing left to apply. */
   waitForSettlement: (timeoutMs?: number) => Promise<void>
   stopRecording: () => NavigationRecording
 }
 
-let recorder: NavigationRecorder | null = null
+/** Ends the recording under way; one at a time, whichever document it was started from. */
+let endRecording: (() => NavigationRecording) | null = null
 
-/** Whether the canvas shows the current view: every pane's scene with nothing left to apply. */
-function rendererSettled(store: EditorStore): boolean {
-  return canvasScenesSettled(store) === true
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve())
+  })
+}
+
+/** The canvas of the active tab; tabs behind it keep none. */
+function shownCanvas(): HTMLCanvasElement {
+  const canvas = document.querySelector('[data-test-id="canvas-element"]')
+  if (canvas instanceof HTMLCanvasElement) return canvas
+  throw new Error('Canvas element not found')
 }
 
 export function createNavigationBenchmarkHooks(store: EditorStore): NavigationBenchmarkHooks {
+  const progress = () => ({
+    navigationPhase: store.state.navigation.phase,
+    domScene: canvasScenesSettled(store)
+  })
+
   return {
     startRecording(name) {
-      if (recorder) throw new Error('A navigation recording is already active')
-      const canvas = document.querySelector<HTMLCanvasElement>('[data-test-id="canvas-element"]')
-      if (!canvas) throw new Error('Canvas element not found')
-      recorder = startNavigationRecorder(canvas, name, {
-        panX: store.state.panX,
-        panY: store.state.panY,
-        zoom: store.state.zoom
-      })
+      if (endRecording) throw new Error('A navigation recording is already active')
+      const { panX, panY, zoom } = store.state
+      endRecording = startNavigationRecorder(shownCanvas(), name, { panX, panY, zoom })
     },
+
     async waitForSettlement(timeoutMs = 30_000) {
-      await new Promise<void>((resolve, reject) => {
-        let frameId: number | null = null
-        let finished = false
-        const finish = (result: 'resolve' | 'reject', error?: Error) => {
-          if (finished) return
-          finished = true
-          if (frameId !== null) cancelAnimationFrame(frameId)
-          clearTimeout(timeout)
-          if (result === 'resolve') resolve()
-          else reject(error ?? new Error('Navigation settlement failed'))
+      const waiting = new AbortController()
+      const settle = async () => {
+        while (!waiting.signal.aborted) {
+          await nextFrame()
+          const { navigationPhase, domScene } = progress()
+          if (navigationPhase === 'idle' && domScene) return
         }
-        const timeout = setTimeout(() => {
-          finish(
-            'reject',
-            new Error(
-              `Navigation renderer did not settle within ${timeoutMs} ms: ${JSON.stringify({
-                navigationPhase: store.state.navigation.phase,
-                domScene: canvasScenesSettled(store)
-              })}`
-            )
-          )
-        }, timeoutMs)
-        const check = () => {
-          const settled = store.state.navigation.phase === 'idle' && rendererSettled(store)
-          if (settled) {
-            finish('resolve')
-            return
-          }
-          frameId = requestAnimationFrame(check)
-        }
-        frameId = requestAnimationFrame(check)
-      })
+      }
+      try {
+        await withTimeout(settle, timeoutMs, { signal: waiting.signal })
+      } catch (error) {
+        if (!(error instanceof TimeoutError)) throw error
+        const reached = JSON.stringify(progress())
+        throw new Error(`Navigation renderer did not settle within ${timeoutMs} ms: ${reached}`)
+      } finally {
+        waiting.abort()
+      }
     },
+
     stopRecording() {
-      if (!recorder) throw new Error('No navigation recording is active')
-      const result = recorder.stop()
-      recorder = null
-      return result
+      const recording = endRecording?.()
+      if (!recording) throw new Error('No navigation recording is active')
+      endRecording = null
+      return recording
     }
   }
 }

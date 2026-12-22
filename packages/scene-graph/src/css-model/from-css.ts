@@ -1,22 +1,12 @@
-import { parseCSSColor, parseCSSNumber } from '../css'
-import type { Fill, Stroke } from '../types'
+import { parseCSSColor } from '../css'
+import type { Fill } from '../types'
 import { paintColor } from './paint-from-css'
 import type { CSSDeclarations } from './types'
 
+/** A color as the only fill of a layer, or no fill for a color that can't be read. */
 export function colorToFillFromCSS(value: string | undefined): Fill[] {
   const color = parseCSSColor(value)
-  if (!color) return []
-  return [{ type: 'SOLID', ...paintColor(color), visible: true }]
-}
-
-export function colorToStrokeFromCSS(
-  colorValue: string | undefined,
-  weightValue: string | undefined
-): Stroke[] {
-  const color = parseCSSColor(colorValue)
-  const weight = parseCSSNumber(weightValue)
-  if (!color || weight === null || weight <= 0) return []
-  return [{ type: 'SOLID', ...paintColor(color), weight, visible: true, align: 'INSIDE' }]
+  return color ? [{ type: 'SOLID', ...paintColor(color), visible: true }] : []
 }
 
 export function pickStyle(elementStyle: CSSDeclarations | undefined, property: string) {

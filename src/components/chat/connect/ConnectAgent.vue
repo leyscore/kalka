@@ -20,7 +20,6 @@ import { useAIOnboarding } from '@/app/ai/models/settings/onboarding/use'
 import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { useKalkaAIForDesign } from '@/app/ai/providers/kalka/connect'
-import { OPENROUTER_KEY_LABEL } from '@/app/ai/providers/openrouter/sign-in'
 import { openSettings } from '@/app/settings/open'
 import AISetupConnection from '@/components/settings/ai-setup/AISetupConnection.vue'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
@@ -93,12 +92,12 @@ function installed(providerID: OnboardingAccess): boolean {
   const pi = onboarding.piSetup(providerID)
   if (pi) {
     const view = piSetupView(pi)
-    return view.companion.ready && view.bridge.ready
+    return view.harness.state === 'ready' && view.mcp.state === 'ready'
   }
   const setup = onboarding.agentSetup(providerID)
   const agent = ACP_AGENTS.find((candidate) => `acp:${candidate.id}` === providerID)
   if (!agent || setup.detected?.status !== 'available') return false
-  return agentSetupView(agent, setup).bridge.ready
+  return agentSetupView(agent, setup).mcp.state === 'ready'
 }
 
 function agentStatus(providerID: OnboardingAccess): { state: string; label: string } {
@@ -269,14 +268,14 @@ onMounted(() => {
         :disabled="busy"
         @update="onboarding.updateConnection(chosen, $event)"
         @test="onboarding.testConnection(chosen)"
-        @sign-in="onboarding.signIn(chosen, { keyLabel: OPENROUTER_KEY_LABEL })"
+        @sign-in="onboarding.signIn(chosen)"
         @reopen-sign-in="onboarding.reopenSignIn(chosen)"
         @cancel-sign-in="onboarding.cancelSignIn(chosen)"
         @sign-out="onboarding.signOut(chosen)"
         @server-vision="answers.serverVision = $event"
         @check-agent="onboarding.refreshAgents()"
         @install-agent="onboarding.installAgent(chosen)"
-        @install-bridge="onboarding.setupCanvasBridge()"
+        @install-mcp="onboarding.installMCP()"
       />
       <AppAlert
         v-if="saveResult === 'failed' || saveResult === 'partial'"

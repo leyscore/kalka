@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import {
-  aiSetupDialogOpen,
-  aiSetupEntry,
-  closeAISetup
-} from '@/app/ai/models/settings/onboarding/dialog'
+import { aiSetupDialog, closeAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import { openSettings } from '@/app/settings/open'
 import ConnectAgent from '@/components/chat/connect/ConnectAgent.vue'
 import { AppDialogRoot } from '@/components/ui/dialog'
@@ -21,15 +17,20 @@ function goToSettings(): void {
   <AppDialogRoot
     size="md"
     data-test-id="ai-setup-dialog"
-    :open="aiSetupDialogOpen"
+    :open="aiSetupDialog.open"
     @update:open="$event || closeAISetup()"
   >
     <ConnectAgent
-      v-if="aiSetupEntry === 'connect'"
+      v-if="aiSetupDialog.entry === 'connect'"
       placement="dialog"
       @advanced="goToSettings"
       @connected="closeAISetup"
     />
-    <AISetupFlow v-else :entry="aiSetupEntry" @advanced="goToSettings" @close="closeAISetup" />
+    <AISetupFlow
+      v-else
+      :entry="aiSetupDialog.entry"
+      @advanced="goToSettings"
+      @close="closeAISetup"
+    />
   </AppDialogRoot>
 </template>

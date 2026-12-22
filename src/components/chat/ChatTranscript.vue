@@ -5,7 +5,7 @@ import { computed, onMounted, useTemplateRef } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import { attachmentsForMessage } from '@/app/ai/attachment/presentation/store'
+import { messageAttachments } from '@/app/ai/attachment/presentation/store'
 import { isAwaitingAgent, turnOffers, type MessagePresentation } from '@/app/ai/chat/transcript'
 import BrandSpinner from '@/components/brand/BrandSpinner.vue'
 import ChatMessage from '@/components/chat/ChatMessage.vue'
@@ -63,7 +63,7 @@ const offers = computed(() => turnOffers(messages, interactive && settled.value)
 const editableId = computed(() => {
   const id = offers.value.edit
   if (id === undefined || presentations?.[id]?.attachments?.length) return undefined
-  return attachmentsForMessage(id).value.length === 0 ? id : undefined
+  return messageAttachments.get(id)?.length ? undefined : id
 })
 
 const scrollArea = useTemplateRef<{ viewportElement?: HTMLElement }>('scrollArea')

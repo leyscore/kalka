@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { reactive, readonly } from 'vue'
 
 import { aiModelSettings } from '@/app/ai/models/store'
 import { aiHidden, appPreferences, updateAISetupState } from '@/app/settings/preferences/store'
@@ -11,17 +11,17 @@ import { isUnconfiguredModelSettings } from './apply'
  */
 export type AISetupEntry = 'connect' | 'welcome' | 'guided'
 
-export const aiSetupDialogOpen = ref(false)
-export const aiSetupEntry = ref<AISetupEntry>('guided')
+const dialog = reactive({ open: false, entry: 'guided' as AISetupEntry })
+/** The app's one setup dialog. How it opened outlasts it, for its content to leave unchanged. */
+export const aiSetupDialog = readonly(dialog)
 
 export function openAISetup(entry: AISetupEntry = 'guided'): void {
-  aiSetupEntry.value = entry
-  aiSetupDialogOpen.value = true
+  Object.assign(dialog, { open: true, entry })
 }
 
 /** However it is closed, setup has been seen, and the welcome will not come back. */
 export function closeAISetup(): void {
-  aiSetupDialogOpen.value = false
+  dialog.open = false
   updateAISetupState('done')
 }
 

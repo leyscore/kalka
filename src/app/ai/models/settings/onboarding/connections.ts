@@ -12,9 +12,10 @@ import {
   resolveModelConnectionAPIKey,
   type AIModelConnection
 } from '@/app/ai/models'
-import type { OpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
+import type { OpenRouterAccount } from '@/app/ai/providers/openrouter/api'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 
+import type { OnboardingServer } from './apply'
 import {
   isOnboardingAgent,
   ONBOARDING_SERVER_PROVIDER,
@@ -23,11 +24,9 @@ import {
 } from './plan'
 
 /** What the person types to connect. */
-interface ConnectionEntry {
+interface ConnectionEntry extends OnboardingServer {
   /** Held only until it is stored or setup goes away. */
   apiKey: string
-  customBaseURL: string
-  customModelID: string
 }
 export type OnboardingConnectionPatch = Partial<ConnectionEntry>
 
@@ -37,21 +36,24 @@ export interface OnboardingConnectionState extends ConnectionEntry {
   test: ConnectionTestStatus
   reason: ProviderConnectionTestFailureReason | null
   /** Whose key it is, when it came from signing in rather than from pasting. */
-  account: OpenRouterKeyInfo | null
+  account: OpenRouterAccount | null
 }
 
+const localServer = (value: string, label: string, port: number) => ({
+  value,
+  label,
+  address: `http://localhost:${port}/v1`
+})
+
 /** The servers people run on their own computer, at the address each one uses. */
-export const ONBOARDING_SERVER_PRESETS = [
-  { id: 'ollama', name: 'Ollama', baseURL: 'http://localhost:11434/v1' },
-  { id: 'lmstudio', name: 'LM Studio', baseURL: 'http://localhost:1234/v1' }
-] as const
+export const LOCAL_SERVERS = [
+  localServer('ollama', 'Ollama', 11434),
+  localServer('lmstudio', 'LM Studio', 1234)
+]
 
-export type OnboardingServerPreset = (typeof ONBOARDING_SERVER_PRESETS)[number]['id'] | 'custom'
-
-/** Tells which of those servers an address belongs to. */
-export function serverPresetFor(address: string): OnboardingServerPreset {
-  const typed = address.trim()
-  return ONBOARDING_SERVER_PRESETS.find(({ baseURL }) => baseURL === typed)?.id ?? 'custom'
+/** Which of those servers an address belongs to, however it was filled in. */
+export function localServerAt(typed: string) {
+  return LOCAL_SERVERS.find(({ address }) => address === typed.trim())
 }
 
 /**
@@ -147,11 +149,6 @@ export function useOnboardingConnections({ plannedModel }: OnboardingConnections
     Object.assign(connection(providerID), { test: 'idle', reason: null })
   }
 
-  function updateConnection(providerID: OnboardingAccess, patch: OnboardingConnectionPatch): void {
-    Object.assign(connection(providerID), patch)
-    resetTest(providerID)
-  }
-
   async function testConnection(providerID: OnboardingAccess): Promise<void> {
     const state = connection(providerID)
     const run = Symbol(providerID)
@@ -164,13 +161,14 @@ export function useOnboardingConnections({ plannedModel }: OnboardingConnections
       const typedKey = state.apiKey.trim()
       const apiKey = typedKey || (saved && (await resolveModelConnectionAPIKey(saved.id))) || ''
       if (outdated()) return null
+      const { customBaseURL, customModelID } = state
       return testProviderConnection({
         providerID,
         apiKey,
-        modelID: plannedModel(providerID)?.modelID ?? '',
-        customModelID: state.customModelID.trim(),
-        customBaseURL: state.customBaseURL.trim(),
-        customAPIType: saved?.customAPIType ?? 'completions'
+        customAPIType: saved?.customAPIType ?? 'completions',
+        customBaseURL: customBaseURL.trim(),
+        customModelID: customModelID.trim(),
+        modelID: plannedModel(providerID)?.modelID ?? ''
       })
     }
 
@@ -185,7 +183,11 @@ export function useOnboardingConnections({ plannedModel }: OnboardingConnections
     hasSavedKey,
     ready,
     resetTest,
-    updateConnection,
+    /** Takes what was typed, which no test has tried yet. */
+    updateConnection(providerID: OnboardingAccess, typed: OnboardingConnectionPatch): void {
+      Object.assign(connection(providerID), typed)
+      resetTest(providerID)
+    },
     testConnection,
     /** Setup just stored a key there, which no one needs to look up. */
     markKeySaved: (connectionId: string) => savedKeys.set(connectionId, 'configured')
