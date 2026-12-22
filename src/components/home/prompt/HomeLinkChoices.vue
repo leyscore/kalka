@@ -2,7 +2,7 @@
 import { computed, ref, watch, type Component } from 'vue'
 import IconCopy from '~icons/hugeicons/layers-01'
 import IconSystem from '~icons/hugeicons/paint-board'
-import IconInspire from '~icons/hugeicons/sparkle'
+import IconInspire from '~icons/hugeicons/sparkles'
 
 import { useI18n, vTestId } from '@kalka/vue'
 

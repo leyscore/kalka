@@ -5,6 +5,7 @@ import type { UIMessage, UIMessageChunk } from 'ai'
 
 import { ACP_AGENTS } from '@kalka/core/constants'
 
+import type { AgentSettings } from '@/app/ai/acp/settings'
 import {
   ACPChatTransport,
   earlierConversation,
@@ -160,6 +161,9 @@ describe('promptStream', () => {
   })
 })
 
+/** The settings of an agent that is where the person wants it. */
+const settled: AgentSettings = { update: () => undefined, apply: async () => undefined }
+
 describe('ACPChatTransport', () => {
   test('starts again with the first message when the start ahead of it failed', async () => {
     const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
@@ -167,7 +171,11 @@ describe('ACPChatTransport', () => {
     Reflect.set(transport, 'startSession', async () => {
       starts += 1
       if (starts === 1) throw new Error('Not ready')
-      return { ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })), briefed: false }
+      return {
+        ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })),
+        settings: settled,
+        briefed: false
+      }
     })
     transport.warm()
     transport.warm()
@@ -187,7 +195,9 @@ describe('ACPChatTransport', () => {
   /** Sends a first message to an agent that is still starting. */
   function sendWhileStarting() {
     const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
-    const started = createDeferred<ACPPromptSession & { briefed: boolean }>()
+    const started = createDeferred<
+      ACPPromptSession & { briefed: boolean; settings: AgentSettings }
+    >()
     let starts = 0
     Reflect.set(transport, 'startSession', () => {
       starts += 1
@@ -213,6 +223,7 @@ describe('ACPChatTransport', () => {
     const next = send()
     started.resolve({
       ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })),
+      settings: settled,
       briefed: false
     })
     expect((await readAll(await next)).at(-1)).toMatchObject({ finishReason: 'stop' })
@@ -228,6 +239,35 @@ describe('ACPChatTransport', () => {
     expect(kills).toBe(1)
   })
 
+  test('changes the model before the message, and at once between two messages', async () => {
+    const said: string[] = []
+    const answer = createDeferred<PromptResponse>()
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    const session = fakeSession(answer.promise)
+    const prompt = session.connection.prompt
+    session.connection.prompt = (request) => {
+      said.push('message')
+      return prompt(request)
+    }
+    const settings = { ...settled, apply: async () => void said.push('settings') }
+    Reflect.set(transport, 'session', { ...session, settings, readsImages: false, briefed: true })
+    transport.choiceChanged()
+    const reply = await transport.sendMessages({
+      trigger: 'submit-message',
+      chatId: 'chat',
+      messageId: undefined,
+      messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+      abortSignal: undefined
+    })
+    // A reply keeps the model it started with.
+    transport.choiceChanged()
+    expect(said).toEqual(['settings', 'settings', 'message'])
+    answer.resolve({ stopReason: 'end_turn' })
+    await readAll(reply)
+    transport.choiceChanged()
+    expect(said).toHaveLength(4)
+  })
+
   test('still briefs the agent when the first message was stopped before it was sent', async () => {
     const prompts: string[] = []
     const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
@@ -236,6 +276,7 @@ describe('ACPChatTransport', () => {
       sessionId: 'session',
       onUpdate: null,
       readsImages: false,
+      settings: settled,
       briefed: false,
       connection: {
         prompt: async ({ prompt }: { prompt: { text: string }[] }) => {

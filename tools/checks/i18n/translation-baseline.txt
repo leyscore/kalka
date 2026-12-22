@@ -3,9 +3,9 @@ de:ai.completions
 de:ai.modelAgentConnection
 de:ai.modelCapabilityVisionShort
 de:ai.modelName
-de:ai.modelRoleVision
 de:ai.responses
 de:ai.suggestSkills
+de:ai.thinkingMax
 de:ai.thinkingMinimal
 de:ai.turnDurationSeconds
 de:automation.authenticationBearer
@@ -259,13 +259,13 @@ fr:ai.completions
 fr:ai.conversations
 fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
-fr:ai.modelRoleVision
 fr:ai.responses
 fr:ai.runTokens
 fr:ai.stepAsk
 fr:ai.stepStyle
 fr:ai.suggestDocuments
 fr:ai.suggestSkills
+fr:ai.thinkingMax
 fr:ai.thinkingMinimal
 fr:ai.toolActions
 fr:ai.turnDuration
@@ -449,6 +449,7 @@ fr:welcome.sourceX
 fr:welcome.sourceYoutube
 it:ai.completions
 it:ai.responses
+it:ai.thinkingMax
 it:ai.turnDuration
 it:ai.turnDurationMinutes
 it:ai.turnDurationSeconds

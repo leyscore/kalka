@@ -64,7 +64,7 @@ onPanelWidthsReset(([first, , last]) => {
 })
 
 const styles = dockedWorkspace()
-const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
+const splitter = tv(splitterTheme)({ direction: 'horizontal' })
 </script>
 
 <template>
@@ -76,7 +76,7 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
       <AppBanners />
     </div>
     <div :class="styles.body()">
-      <PanelRail />
+      <PanelRail :class="styles.rail()" />
       <div :class="styles.area()">
         <!-- Under the variables page the panels and canvas keep their state, out of reach. -->
         <SplitterGroup
@@ -100,7 +100,7 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
               <LayersPanel />
             </SplitterPanel>
             <SplitterResizeHandle data-test-id="left-splitter-handle" :class="splitter.handle()">
-              <div :class="splitter.divider()" />
+              <div :class="splitter.divider({ class: styles.line() })" />
             </SplitterResizeHandle>
           </template>
           <SplitterPanel
@@ -116,7 +116,7 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
           </SplitterPanel>
           <template v-if="workspaceLayout.right === 'docked'">
             <SplitterResizeHandle :class="splitter.handle()">
-              <div :class="splitter.divider()" />
+              <div :class="splitter.divider({ class: styles.line() })" />
             </SplitterResizeHandle>
             <SplitterPanel
               id="properties"
