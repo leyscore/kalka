@@ -48,6 +48,21 @@ describe('without a browser', () => {
     ])
   })
 
+  test('a gap may be written for rows and columns at once', async () => {
+    const styled = await headless.computeStyles(
+      headless.parseHTML('<ul style="gap: 20px 12px"></ul><ol style="gap: 8px"></ol>'),
+      ''
+    )
+    expect(elementAt(styled, 0).computedStyle).toMatchObject({
+      'row-gap': '20px',
+      'column-gap': '12px'
+    })
+    expect(elementAt(styled, 1).computedStyle).toMatchObject({
+      'row-gap': '8px',
+      'column-gap': '8px'
+    })
+  })
+
   test('the more specific rule wins, and children inherit the color it sets', async () => {
     const styled = await headless.computeStyles(
       headless.parseHTML(

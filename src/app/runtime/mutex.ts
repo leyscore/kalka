@@ -28,3 +28,16 @@ export function documentEditLock(document: object): ReturnType<typeof createMute
   }
   return lock
 }
+
+/** Runs the tasks it is given one at a time, in order; one that fails does not hold the next. */
+export function createTaskQueue() {
+  const acquire = createMutex()
+  return async function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const release = await acquire()
+    try {
+      return await task()
+    } finally {
+      release()
+    }
+  }
+}

@@ -5,12 +5,13 @@ import { calcClusterConfidence } from '@kalka/core/tools'
 
 import { documentCommand } from '#cli/document-command'
 import { list, summary } from '#cli/format'
+import { option } from '#cli/options'
 import { heading } from '#cli/output'
 
 const options = {
-  limit: { type: 'string', description: 'Max clusters to show', default: '20' },
-  'min-size': { type: 'string', description: 'Min node size in px', default: '30' },
-  'min-count': { type: 'string', description: 'Min instances to form cluster', default: '2' }
+  limit: option('Max clusters to show', { default: '20' }),
+  'min-size': option('Min node size in px', { default: '30' }),
+  'min-count': option('Min instances to form cluster', { default: '2' })
 } as const
 
 type Cluster = AnalyzeClustersResult['clusters'][number]

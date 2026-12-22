@@ -1,5 +1,5 @@
-import { getNodeRotationOrigin } from '../coordinate'
 import { parseCSSNumber } from '../css'
+import { turningPoint } from '../geometry'
 import { layoutSizingInParent } from '../layout-sizing'
 import { stacksFirstOnTop } from '../stacking'
 import { resolveNodeTextDirection } from '../text-direction'
@@ -97,7 +97,7 @@ function layerTransformToCSS(node: SceneNode): string | undefined {
   const turn = node.rotation !== 0 ? `rotate(${node.rotation}deg)` : undefined
   if (!node.flipX && !node.flipY) return turn
   const flip = `scale(${node.flipX ? -1 : 1}, ${node.flipY ? -1 : 1})`
-  const origin = getNodeRotationOrigin(node)
+  const origin = turningPoint(node)
   const dx = node.width / 2 - origin.x
   const dy = node.height / 2 - origin.y
   // A line's transform starts where it does, so its flip moves to its center and back.
@@ -177,7 +177,7 @@ export const layoutChild: PropertyFamily = {
       // CSS turns a box about its center, as the layers do, except a line, which turns about
       // where it starts.
       if (node.type === 'LINE') {
-        const origin = getNodeRotationOrigin(node)
+        const origin = turningPoint(node)
         style['transform-origin'] = `${origin.x}px ${origin.y}px`
       }
     }
@@ -212,10 +212,13 @@ export const direction: PropertyFamily = {
   fields: ['layoutDirection'],
   properties: ['direction'],
   write(style, node) {
-    if (node.layoutDirection === 'RTL') style.direction = 'rtl'
+    // Direction passes down in CSS: a frame set left to right says so, for the frames around it.
+    if (node.layoutDirection !== 'AUTO') style.direction = node.layoutDirection.toLowerCase()
   },
   read(style, node) {
-    if (pickStyle(style, 'direction') === 'rtl') node.layoutDirection = 'RTL'
+    const written = pickStyle(style, 'direction')
+    if (written === 'rtl') node.layoutDirection = 'RTL'
+    if (written === 'ltr') node.layoutDirection = 'LTR'
   }
 }
 

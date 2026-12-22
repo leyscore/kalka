@@ -14,7 +14,7 @@ import type { ACPAgentDef } from '@kalka/core/constants'
 import { AgentExitedError } from '@/app/ai/agents/exited'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
 
@@ -96,7 +96,7 @@ export function promptStream(
         end({ finishReason: 'stop' })
         return
       }
-      recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(error) })
+      recordFailure('acp.transport.failed', { operation: 'message' }, error)
       const errorText = describeFailure(error)
       if (errorText) write([{ type: 'error', errorText }])
       end({ finishReason: 'error' })
