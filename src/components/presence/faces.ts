@@ -1,5 +1,8 @@
-/** `waiting` on the person's answer, `review` once its screens are done and nobody saw them. */
-export type AgentFaceState = 'ready' | 'working' | 'waiting' | 'review'
+/**
+ * `waiting` on the person's answer, `review` once its screens are done and nobody saw them,
+ * `stopped` when its last reply failed.
+ */
+export type AgentFaceState = 'ready' | 'working' | 'waiting' | 'review' | 'stopped'
 
 /** An agent as its creature shows it: who, in which color, and what it is up to. */
 export interface AgentFace {
