@@ -70,9 +70,8 @@ class JSXPrinter {
       tag,
       this.#attributes(node),
       children.map((child) => this.print(child, depth + 1)),
-      depth,
       // Words alone stay on the element's line.
-      children.length === 1 && children[0].type === 'text'
+      children.length === 1 && children[0].type === 'text' ? 'inline' : depth
     )
   }
 }

@@ -70,17 +70,13 @@ describe('RTL auto-layout input', () => {
 
     const drag: DragMove = {
       type: 'move',
-      startX: 100,
-      startY: 40,
-      currentX: 100,
-      currentY: 40,
-      appliedDx: 0,
-      appliedDy: 0,
-      startScreenX: 100,
-      startScreenY: 40,
-      dragStarted: true,
+      start: { x: 100, y: 40 },
+      pointer: { x: 100, y: 40 },
+      pressed: { x: 100, y: 40 },
+      offset: { x: 0, y: 0 },
+      dragging: true,
       originals: new Map([[second.id, { x: second.x, y: second.y, parentId: frame.id }]]),
-      autoLayoutParentId: frame.id
+      flowId: frame.id
     }
 
     handleMoveUp(drag, editor)
