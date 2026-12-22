@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { useI18n } from '@kalka/vue'
 
 import type { Asset } from '@/app/editor/assets/catalog'
-import { NODE_ICONS } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import { openExternalLink } from '@/app/shell/ui'
 import AssetThumbnail from '@/components/assets-panel/AssetThumbnail.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -69,7 +69,12 @@ function onKeydown(event: KeyboardEvent) {
       :alt="`${asset.name} preview`"
       :size="view === 'grid' ? ASSET_GRID_THUMBNAIL_SIZE : ASSET_LIST_THUMBNAIL_SIZE"
     />
-    <component :is="NODE_ICONS[asset.type]" v-else :class="classes.glyph" aria-hidden="true" />
+    <component
+      :is="layerIcon({ type: asset.type, layoutMode: 'NONE' })"
+      v-else
+      :class="classes.glyph"
+      aria-hidden="true"
+    />
     <span :class="classes.text">
       <span :class="classes.title">
         <span data-test-id="asset-name" :class="classes.name">{{ asset.name }}</span>
