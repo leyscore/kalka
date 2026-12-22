@@ -43,39 +43,28 @@ export function createSelectionActions(ctx: EditorContext) {
     ctx.setSelectedIds(next)
   }
 
-  function clearSelection() {
-    ctx.setSelectedIds(new Set())
+  const clearSelection = () => ctx.setSelectedIds(new Set())
+
+  /** Selects the page's top-level layers that `wanted` keeps. */
+  function selectOnPage(wanted: (id: string) => boolean) {
+    const ids = ctx.graph.getChildren(ctx.state.currentPageId).map(({ id }) => id)
+    ctx.setSelectedIds(new Set(ids.filter(wanted)))
   }
 
-  function selectAll() {
-    const children = ctx.graph.getChildren(ctx.state.currentPageId)
-    ctx.setSelectedIds(new Set(children.map((n) => n.id)))
-  }
+  const selectAll = () => selectOnPage(() => true)
 
-  function selectInverse() {
-    const children = ctx.graph.getChildren(ctx.state.currentPageId)
-    ctx.setSelectedIds(
-      new Set(children.filter((node) => !ctx.state.selectedIds.has(node.id)).map((node) => node.id))
-    )
-  }
-
-  const containerActions = createSelectionContainerActions(ctx)
-  const hitTestActions = createSelectionHitTestActions(ctx, select, clearSelection)
-  const overlayActions = createSelectionOverlayActions(ctx)
-  const readActions = createSelectionReadActions(ctx)
-  const navigationActions = createSelectionNavigationActions(ctx, select)
-  const matchingActions = createSelectionMatchingActions(ctx, select)
+  const selectInverse = () => selectOnPage((id) => !ctx.state.selectedIds.has(id))
 
   return {
     select,
     clearSelection,
     selectAll,
     selectInverse,
-    ...overlayActions,
-    ...containerActions,
-    ...readActions,
-    ...navigationActions,
-    ...matchingActions,
-    ...hitTestActions
+    ...createSelectionOverlayActions(ctx),
+    ...createSelectionContainerActions(ctx),
+    ...createSelectionReadActions(ctx),
+    ...createSelectionNavigationActions(ctx, select),
+    ...createSelectionMatchingActions(ctx, select),
+    ...createSelectionHitTestActions(ctx, select, clearSelection)
   }
 }

@@ -41,35 +41,20 @@ export function createDefaultEditorViewState(pageId: string): EditorViewState {
   }
 }
 
+/** View fields a copy keeps as they are: a running preview belongs to the canvas that plays it. */
+const KEPT_FIELDS: ReadonlySet<string> = new Set<keyof EditorViewState>(['play', 'prototypeLink'])
+
+/** A view of its own, which changes without the one it was copied from. */
 export function copyEditorViewState(source: EditorViewState): EditorViewState {
-  return {
-    ...source,
-    selectedIds: new Set(source.selectedIds),
-    marquee: structuredClone(source.marquee),
-    snapGuides: structuredClone(source.snapGuides),
-    guides: structuredClone(source.guides),
-    rotationPreview: structuredClone(source.rotationPreview),
-    layoutInsertIndicator: structuredClone(source.layoutInsertIndicator),
-    penState: structuredClone(source.penState),
-    pencilStroke: structuredClone(source.pencilStroke),
-    shapeBuilder: structuredClone(source.shapeBuilder),
-    widthEdit: structuredClone(source.widthEdit),
-    autoLayoutHover: structuredClone(source.autoLayoutHover),
-    cornerRadiusHandle: structuredClone(source.cornerRadiusHandle),
-    gradientEdit: structuredClone(source.gradientEdit),
-    blurEdit: structuredClone(source.blurEdit),
-    smartSelectionHandle: structuredClone(source.smartSelectionHandle),
-    pageColor: { ...source.pageColor },
-    navigation: { ...source.navigation },
-    nodeEditState: structuredClone(source.nodeEditState)
-  }
+  const copy = { ...source }
+  for (const [field, value] of Object.entries(source))
+    if (!KEPT_FIELDS.has(field)) Reflect.set(copy, field, structuredClone(value))
+  return copy
 }
 
+/** The view's part of an editor's state, copied. */
 export function pickEditorViewState(state: EditorState): EditorViewState {
-  const defaults = createDefaultEditorViewState(state.currentPageId)
-  const view = {} as EditorViewState
-  for (const key of Object.keys(defaults) as Array<keyof EditorViewState>) {
-    Reflect.set(view, key, state[key])
-  }
+  const view = createDefaultEditorViewState(state.currentPageId)
+  for (const field of Object.keys(view)) Reflect.set(view, field, Reflect.get(state, field))
   return copyEditorViewState(view)
 }
