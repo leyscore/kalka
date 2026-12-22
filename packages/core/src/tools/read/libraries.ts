@@ -18,13 +18,14 @@ const TOOLBOX_NOTE =
 
 export const listLibraries = defineTool({
   name: 'list_libraries',
-  description: 'List available published component libraries.',
+  description: 'List the component libraries this document can use.',
   execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({}),
-  async execute(figma) {
-    const libraries = (await getComponentCatalog(figma.graph)?.listLibraries()) ?? []
-    return { count: libraries.length, libraries }
+  async execute({ graph }) {
+    const catalog = getComponentCatalog(graph)
+    const libraries = catalog ? await catalog.listLibraries() : []
+    return { libraries, count: libraries.length }
   }
 })
 

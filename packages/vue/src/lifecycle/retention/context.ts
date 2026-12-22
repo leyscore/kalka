@@ -1,21 +1,21 @@
 import { hasInjectionContext, inject, provide } from 'vue'
-import type { App, InjectionKey, Ref } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
 
-const RETAINED_ACTIVITY: InjectionKey<Readonly<Ref<boolean>>> = Symbol('retained-activity')
-const RETAINED_SCOPES_INSTALLED: InjectionKey<boolean> = Symbol('retained-scopes-installed')
+type Activity = Readonly<Ref<boolean>>
 
-export function installRetainedScopes(app: App): void {
-  app.provide(RETAINED_SCOPES_INSTALLED, true)
-}
+/**
+ * Whether the panel a component is in is shown: null in an app where panels can rest, outside of
+ * one that does. An app without the plugin that makes them rest provides nothing.
+ */
+export const RETAINED_ACTIVITY: InjectionKey<Activity | null> = Symbol('retained-activity')
 
-/** Opt a bounded KeepAlive subtree into suspended work while it is inactive. */
-export function provideRetainedActivity(active: Readonly<Ref<boolean>>): void {
-  if (!inject(RETAINED_SCOPES_INSTALLED, false)) {
+/** Lets the components kept alive below rest while `active` is off. */
+export function provideRetainedActivity(active: Activity): void {
+  if (inject(RETAINED_ACTIVITY, undefined) === undefined)
     throw new Error('Retained activity requires createRetainedScopePlugin')
-  }
   provide(RETAINED_ACTIVITY, active)
 }
 
-export function useRetainedActivity(): Readonly<Ref<boolean>> | undefined {
-  return hasInjectionContext() ? inject(RETAINED_ACTIVITY, undefined) : undefined
+export function useRetainedActivity(): Activity | undefined {
+  return (hasInjectionContext() && inject(RETAINED_ACTIVITY, null)) || undefined
 }

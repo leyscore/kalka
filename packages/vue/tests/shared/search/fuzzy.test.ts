@@ -1,30 +1,33 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { fuzzyFilter, fuzzySearch } from '#vue/shared/search/fuzzy'
 
-const items = [
-  { name: 'Zoom to fit', keywords: 'view' },
-  { name: 'Zoom in', keywords: 'view' },
-  { name: 'Variables', keywords: 'tokens design tokens' }
+const COMMANDS = [
+  { name: 'Export selection', about: 'save a file as png or svg' },
+  { name: 'Export page', about: 'save a file' },
+  { name: 'Guides', about: 'rulers and layout' }
 ]
+type Key = keyof (typeof COMMANDS)[number]
 
-describe('fuzzy search', () => {
-  test('ranks the closest match first and forgives a typo', () => {
-    expect(fuzzySearch(items, ['name'], 'zoom in').map((item) => item.name)[0]).toBe('Zoom in')
-    expect(fuzzySearch(items, ['name'], 'varibles').map((item) => item.name)).toEqual(['Variables'])
-  })
+const found = (query: string, ...keys: Key[]) =>
+  fuzzySearch(COMMANDS, keys, query).map(({ name }) => name)
+const kept = (query: string, ...keys: Key[]) =>
+  fuzzyFilter(COMMANDS, keys, query).map(({ name }) => name)
 
-  test('searches every key it is given', () => {
-    expect(fuzzySearch(items, ['name', 'keywords'], 'tokens').map((item) => item.name)).toEqual([
-      'Variables'
-    ])
-  })
+test('a search puts the closest match first', () => {
+  expect(found('export page', 'name').at(0)).toBe('Export page')
+})
 
-  test('filtering keeps the list order and an empty query keeps everything', () => {
-    expect(fuzzyFilter(items, ['name'], 'zoom').map((item) => item.name)).toEqual([
-      'Zoom to fit',
-      'Zoom in'
-    ])
-    expect(fuzzyFilter(items, ['name'], '  ')).toEqual(items)
-  })
+test('a search forgives a letter left out', () => {
+  expect(found('gudes', 'name')).toEqual(['Guides'])
+})
+
+test('a search looks only in the keys it is given', () => {
+  expect(found('rulers', 'name')).toEqual([])
+  expect(found('rulers', 'name', 'about')).toEqual(['Guides'])
+})
+
+test('a filter keeps the order of the list, and all of it until something is typed', () => {
+  expect(kept('export', 'name')).toEqual(['Export selection', 'Export page'])
+  expect(kept('  ', 'name')).toEqual(COMMANDS.map(({ name }) => name))
 })

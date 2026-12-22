@@ -1,27 +1,26 @@
 import 'fake-indexeddb/auto'
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { binaryStorage, readStoredBinary } from '@/app/storage/idb'
 
-const bytes = new Uint8Array([1, 2, 3, 4])
+const BYTES = Uint8Array.of(9, 0, 255, 4)
 
-describe('IndexedDB binary values', () => {
-  test('are stored as Blobs where the engine stores them', async () => {
-    const stored = (await binaryStorage())(bytes)
-    expect(stored).toBeInstanceOf(Blob)
-    expect(await readStoredBinary(stored)).toEqual(bytes)
-  })
+test('bytes are kept as a Blob where the browser keeps those, whatever memory they are in', async () => {
+  const store = await binaryStorage()
+  const shared = new Uint8Array(new SharedArrayBuffer(8)).subarray(2, 6)
+  shared.set(BYTES)
+  for (const bytes of [BYTES, shared]) {
+    const row = store(bytes)
+    expect(row).toBeInstanceOf(Blob)
+    expect(await readStoredBinary(row)).toEqual(BYTES)
+  }
+})
 
-  test('are stored from bytes over a shared buffer', async () => {
-    const shared = new Uint8Array(new SharedArrayBuffer(4))
-    shared.set(bytes)
-    expect(await readStoredBinary((await binaryStorage())(shared))).toEqual(bytes)
-  })
-
-  test('are read in every form earlier versions stored', async () => {
-    expect(await readStoredBinary(new Blob([bytes]))).toEqual(bytes)
-    expect(await readStoredBinary(bytes)).toEqual(bytes)
-    expect(await readStoredBinary(bytes.slice().buffer)).toEqual(bytes)
-    expect(await readStoredBinary(undefined)).toBeNull()
-  })
+test.each([
+  ['a Blob', new Blob([BYTES]), BYTES],
+  ['bytes', BYTES, BYTES],
+  ['a buffer, as early versions wrote', BYTES.slice().buffer, BYTES],
+  ['no row', undefined, null]
+])('%s can be read', async (_, row, bytes) => {
+  expect(await readStoredBinary(row)).toEqual(bytes)
 })

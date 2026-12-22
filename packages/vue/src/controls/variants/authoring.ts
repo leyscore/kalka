@@ -1,3 +1,4 @@
+import { pick } from 'es-toolkit/object'
 import { computed } from 'vue'
 
 import type { VariantConflict } from '@kalka/core/editor'
@@ -26,14 +27,7 @@ export function useVariantAuthoring() {
   })
   const componentSet = computed(() => selected.value?.set ?? null)
   const variant = computed(() => selected.value?.variant ?? null)
-  const {
-    addProperty,
-    renameProperty,
-    removeProperty,
-    reorderProperties,
-    renameValue,
-    reorderValues
-  } = variantPropertyEdits(editor, () => componentSet.value?.id)
+  const edits = variantPropertyEdits(editor, () => componentSet.value?.id)
 
   return {
     active: computed(() => selected.value !== null),
@@ -53,12 +47,14 @@ export function useVariantAuthoring() {
       componentSet.value ? editor.getComponentSetVariantConflicts(componentSet.value.id) : []
     ),
 
-    addProperty,
-    renameProperty,
-    removeProperty,
-    reorderProperties,
-    renameValue,
-    reorderValues,
+    ...pick(edits, [
+      'addProperty',
+      'renameProperty',
+      'reorderProperties',
+      'removeProperty',
+      'renameValue',
+      'reorderValues'
+    ]),
 
     setVariantValue: (propertyId: string, value: string) =>
       variant.value
