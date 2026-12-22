@@ -68,7 +68,7 @@ test.each([
     })
     const line = new WorkerLine(bufferOf(file), populate)
     const readPage = (requestId: string, pageId: string) =>
-      line.send({ type: 'populate', requestId, baseRevision: 0, pageId })
+      line.send({ type: 'populate', requestId, pageId })
     try {
       await line.next('page-manifest')
       const { graph: sent } = await line.next('graph')
@@ -82,8 +82,15 @@ test.each([
       expect(graph.interVersion).toBe('3.19')
       expect(graph.getChildren(first.id)).toHaveLength(layersRead)
 
-      line.send({ type: 'original-archive', requestId: 'archive' })
-      expect((await line.next('original-archive-result')).bytes).toEqual(file)
+      line.send({
+        type: 'archive',
+        requestId: 'archive',
+        question: { call: 'original', about: [] }
+      })
+      expect(await line.next('archive-answer')).toMatchObject({
+        requestId: 'archive',
+        answer: file
+      })
 
       readPage('unknown', 'missing')
       expect(await line.next('population-error')).toMatchObject({

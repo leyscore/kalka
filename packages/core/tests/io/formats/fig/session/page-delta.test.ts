@@ -3,11 +3,7 @@ import { expect, test } from 'bun:test'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { createEditor } from '#core/editor/create'
-import {
-  applyFigPopulationDelta,
-  buildFigPopulationDelta,
-  installFigMutationJournal
-} from '#core/kiwi/fig/population/delta'
+import { applyFigPopulationDelta, recordPopulation } from '#core/kiwi/fig/population/delta'
 
 /** A document held twice, as the worker and the editor hold it. */
 function twice(draw: (graph: SceneGraph, pageId: string) => void) {
@@ -23,10 +19,10 @@ function twice(draw: (graph: SceneGraph, pageId: string) => void) {
     pageId,
     /** What the worker sends after doing `work`. */
     changesOf(work: () => void) {
-      const journal = installFigMutationJournal(worker)
+      const journal = recordPopulation(worker)
       work()
       journal.stop()
-      return buildFigPopulationDelta(worker, journal, [pageId])
+      return journal.delta()
     }
   }
 }
