@@ -174,11 +174,13 @@ export const writeHTML = defineTool({
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
     const page = parsePageRules(styleSheets(html))
     const inherited = variablesInScope(graph, placement.parentId)
-    const sheet = `<style>${rootRule(inherited)}${classSheet}</style>`
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
     const placesInstances = placeholders.html !== written.html
     const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
+    // Kept code is drawn by the browser alone, whose own font its text falls back to.
+    const font = code ? 'html{font-family:initial}' : ''
+    const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {
       const shown = code ? writtenMarkup(code, width) : undefined

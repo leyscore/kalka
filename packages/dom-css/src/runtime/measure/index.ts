@@ -106,7 +106,12 @@ export async function measureDocument(
   const measured = structuredClone(document)
   const elements = markElements(measured)
   const { viewportWidth: width } = options
-  const scene = { html: serializeHTML(measured), cssText, width: width ?? options.windowWidth }
+  const scene = {
+    html: serializeHTML(measured),
+    cssText,
+    width: width ?? options.windowWidth,
+    fragment: width === undefined
+  }
   return stage(page, scene, (content) => {
     readPage(elements, content, options)
     if (width !== undefined) {
