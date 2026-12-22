@@ -11,6 +11,7 @@ export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from '.
 export { exportHTMLBundle } from './bundle'
 export { imageDataURL } from './data-url'
 export { escapeAttribute } from './markup-text'
+export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,
