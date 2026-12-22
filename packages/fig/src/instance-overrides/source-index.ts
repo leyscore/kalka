@@ -1,143 +1,70 @@
-import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
-import { guidToString, isUnsetGuid } from '@kalka/kiwi/fig/guid'
+import type { TextStyleLookup } from '#fig/node-change/style/lookup'
+
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { guidToString } from '@kalka/kiwi/fig/guid'
 import { compareOrderKeys } from '@kalka/scene-graph/order-keys'
 
-import type { TextStyleLookup } from '../node-change/style/lookup'
-import { findWithinBoundary, type TreeShape } from './tree'
+/** Looks things up by GUID, and may make each only when it is asked for. */
+export type GuidLookup<T> = Pick<ReadonlyMap<string, T>, 'get' | 'has' | 'keys'>
 
-/** Archive records indexed by GUID, with children in saved order. */
+/** The records of a document by GUID, and the layers in each in the order the file saved. */
 export interface SourceIndex {
-  readonly sources: ReadonlyMap<string, NodeChange>
-  readonly children: ReadonlyMap<string, readonly NodeChange[]>
-  /** The text styles a record names, so an instance text's claim can yield to its style. */
+  readonly sources: GuidLookup<NodeChange>
+  readonly children: GuidLookup<readonly NodeChange[]>
+  /** Finds text styles, which what an instance claims for a text gives way to. */
   readonly textStyle?: TextStyleLookup
 }
 
-/** A record's archive identity, or undefined for the rare record without a GUID. */
-export function idOf(record: NodeChange): string | undefined {
-  return record.guid ? guidToString(record.guid) : undefined
+export function idOf({ guid }: NodeChange): string | undefined {
+  return guid && guidToString(guid)
 }
 
-export function parentIdOf(record: NodeChange): string | undefined {
-  return record.parentIndex?.guid ? guidToString(record.parentIndex.guid) : undefined
+export function parentIdOf({ parentIndex }: NodeChange): string | undefined {
+  return parentIndex?.guid && guidToString(parentIndex.guid)
 }
 
-/** Records by identity, without the child ordering the full index also builds. */
-export function indexRecords(changes: readonly NodeChange[]): Map<string, NodeChange> {
-  const sources = new Map<string, NodeChange>()
-  for (const change of changes) {
-    const id = idOf(change)
-    if (id !== undefined) sources.set(id, change)
-  }
-  return sources
+/** Orders siblings as Figma does, by the text of their positions. */
+export function bySavedPosition(left: NodeChange, right: NodeChange): number {
+  const [a = '', b = ''] = [left.parentIndex?.position, right.parentIndex?.position]
+  return compareOrderKeys(a, b)
 }
 
-/** Saved sibling order: the fractional position string, compared as text. */
-export function bySavedPosition(a: NodeChange, b: NodeChange): number {
-  return compareOrderKeys(a.parentIndex?.position ?? '', b.parentIndex?.position ?? '')
+/** Only the records by GUID, the last one of each. */
+export function indexRecords(records: readonly NodeChange[]): Map<string, NodeChange> {
+  return new Map(records.flatMap((record) => (record.guid ? [[idOf(record) ?? '', record]] : [])))
 }
 
-export function createSourceIndex(changes: readonly NodeChange[]): SourceIndex {
+export function createSourceIndex(records: readonly NodeChange[]): SourceIndex {
   const sources = new Map<string, NodeChange>()
   const children = new Map<string, NodeChange[]>()
-  for (const change of changes) {
-    const id = idOf(change)
+  const childrenOf = (parent: string): NodeChange[] => {
+    const known = children.get(parent)
+    if (known) return known
+    const list: NodeChange[] = []
+    children.set(parent, list)
+    return list
+  }
+  for (const record of records) {
+    const id = idOf(record)
     if (id === undefined) continue
     if (sources.has(id)) throw new Error(`Duplicate source node ${id}`)
-    sources.set(id, change)
-    const parentId = parentIdOf(change)
-    if (parentId === undefined) continue
-    const siblings = children.get(parentId)
-    if (siblings) siblings.push(change)
-    else children.set(parentId, [change])
+    sources.set(id, record)
+    const parent = parentIdOf(record)
+    if (parent !== undefined) childrenOf(parent).push(record)
   }
-  for (const siblings of children.values()) siblings.sort(bySavedPosition)
+  for (const list of children.values()) list.sort(bySavedPosition)
   return { sources, children }
 }
 
-export function sameGuid(left: GUID | undefined, right: GUID): boolean {
-  return left?.sessionID === right.sessionID && left.localID === right.localID
-}
-
-export function readOverrideKey(value: unknown): GUID | undefined {
-  if (!value || typeof value !== 'object' || !('sessionID' in value) || !('localID' in value))
-    return undefined
-  if (typeof value.sessionID !== 'number' || typeof value.localID !== 'number') return undefined
-  const key = { sessionID: value.sessionID, localID: value.localID }
-  // Layers without an override key share the unset GUID, so it identifies none of them.
-  return isUnsetGuid(key) ? undefined : key
-}
-
-/** A path segment addresses a record by GUID or by its stable override key. */
-export function recordMatches(record: NodeChange, guid: GUID): boolean {
-  return sameGuid(record.guid, guid) || sameGuid(readOverrideKey(record.overrideKey), guid)
-}
-
-export interface StaticMatch {
-  count: number
-  /** The single matching record, when exactly one exists. */
-  record?: NodeChange
-  /** The direct child whose subtree holds that record. */
-  topChild?: NodeChange
-}
-
-/** Source records as a tree: children by saved order, instances as boundaries. */
-export function recordTree({ children }: SourceIndex): TreeShape<NodeChange> {
-  return {
-    childrenOf: (record) => children.get(idOf(record) ?? '') ?? [],
-    isInstance: (record) => record.symbolData?.symbolID !== undefined
-  }
-}
-
-/**
- * Find a segment among a record's static descendants, searching through ordinary
- * containers but never into an instance.
- */
-export function findStaticSegment(index: SourceIndex, parentId: string, guid: GUID): StaticMatch {
-  const { count, match, top } = findWithinBoundary(
-    index.children.get(parentId) ?? [],
-    recordTree(index),
-    (record) => recordMatches(record, guid)
-  )
-  return { count, record: match, topChild: top }
-}
-
-/** Whether a path resolves in a component's own source tree, following raw instance links. */
-export function resolvesInSourceComponent(
-  index: SourceIndex,
-  componentId: GUID,
-  path: readonly GUID[]
-): boolean {
-  let sourceId = guidToString(componentId)
-  for (const [position, segment] of path.entries()) {
-    const source = index.sources.get(sourceId)
-    if (!source) return false
-    if (position === 0 && recordMatches(source, segment)) continue
-    const { record } = findStaticSegment(index, sourceId, segment)
-    if (!record) return false
-    if (position === path.length - 1) return true
-    if (!record.symbolData?.symbolID) return false
-    sourceId = guidToString(record.symbolData.symbolID)
-  }
-  return false
-}
-
-/** Follow raw symbol references to the component definition an instance ultimately expands. */
-export function terminalComponent(index: SourceIndex, id: string): string {
+/** The definition behind a component's GUID, which may be that of an instance of it. */
+export function definitionId({ sources }: SourceIndex, id: string): string {
+  const passed = new Set<string>()
   let current = id
-  const seen = new Set<string>()
-  while (!seen.has(current)) {
-    seen.add(current)
-    const record = index.sources.get(current)
-    if (record?.type !== 'INSTANCE' || !record.symbolData?.symbolID) return current
-    current = guidToString(record.symbolData.symbolID)
+  while (!passed.has(current)) {
+    passed.add(current)
+    const record = sources.get(current)
+    const shown = record?.type === 'INSTANCE' ? record.symbolData?.symbolID : undefined
+    if (shown) current = guidToString(shown)
   }
   return current
-}
-
-/** A component and its override key both address the root of an instance's expansion. */
-export function componentKeys(index: SourceIndex, guid: GUID | undefined): GUID[] {
-  if (!guid) return []
-  const key = readOverrideKey(index.sources.get(guidToString(guid))?.overrideKey)
-  return key ? [guid, key] : [guid]
 }

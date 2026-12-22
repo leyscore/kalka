@@ -33,12 +33,12 @@ export function preparedImagePresentations(
   drafts: readonly ImageAttachmentDraft[],
   images: readonly PreparedImageAttachment[]
 ): ImagePresentation[] {
-  return images.map(({ blob, mediaType, originalWidth, originalHeight }, index) =>
+  return images.map(({ blob, mediaType, originalSize }, index) =>
     imagePresentation(messageId, {
       name: drafts.at(index)?.file.name ?? `Image ${index + 1}`,
       preview: blob,
       mediaType,
-      originalSize: { x: originalWidth, y: originalHeight }
+      originalSize
     })
   )
 }

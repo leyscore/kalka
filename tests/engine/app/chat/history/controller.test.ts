@@ -28,9 +28,8 @@ test('adopting recovery in the same editor loads its selection instead of moving
     {
       getEditor: () => active,
       ensureChat: async () => null,
-      profileId: () => null,
       resetChat: async () => undefined,
-      backend: () => 'direct'
+      answerer: () => ({ backend: 'direct', profileId: null })
     },
     store
   )
@@ -71,8 +70,7 @@ function fixture() {
       resetChat: async () => {
         resets++
       },
-      profileId: () => null,
-      backend: () => 'direct'
+      answerer: () => ({ backend: 'direct', profileId: null })
     },
     {
       ...store,
@@ -162,9 +160,8 @@ test('a pending transport is rejected when the active document changes', async (
         started.resolve(undefined)
         return pending.promise
       },
-      profileId: () => null,
       resetChat: async () => undefined,
-      backend: () => 'direct'
+      answerer: () => ({ backend: 'direct', profileId: null })
     },
     createConversationStore()
   )

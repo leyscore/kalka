@@ -1,78 +1,69 @@
 import type { Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { AgentCanvas } from '#tests/helpers/chat/agent-canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
-import { injectToolLoopTransport } from '#tests/helpers/chat/tool-loop'
+import { agentsIn } from '#tests/helpers/chat/in-page'
 
-const cardCount = (page: Page) =>
-  page.evaluate(() => {
-    const graph = window.kalka?.getStore?.().graph
-    return graph ? [...graph.nodes.values()].filter((node) => node.name === 'Card').length : -1
+/** How many of the agent's cards the document has. */
+async function cards(page: Page): Promise<number> {
+  const store = await new AgentCanvas(page).store()
+  return store.evaluate(({ graph }) => {
+    let found = 0
+    graph.forEachNode((layer) => {
+      if (layer.name === 'Card') found++
+    })
+    return found
   })
+}
 
-test('reverting a reply undoes its edits, marks it, saves the chat, and tells the model', async ({
+/** Whether a reply saved on this computer remembers edits that were undone. */
+function undoneIsSaved(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const path = '/src/app/ai/chat/history/idb.ts'
+    const { createConversationStore } = await import(path)
+    const store = createConversationStore()
+    const [latest] = await store.list(undefined)
+    const saved = JSON.stringify(latest && (await store.read(latest.id)))
+    return /"undone":\["/.test(saved ?? '')
+  })
+}
+
+test('a reply taken back is marked for the person, told to the model, and saved so', async ({
   configuredChat: chat,
   page
 }) => {
   const canvas = new CanvasHelper(page)
-  await injectToolLoopTransport(page)
-
+  const agents = await agentsIn(page)
+  await agents.evaluate((agent) => agent.drawCards())
   await chat.submit('Add a card')
-  await expect(chat.assistantMessage()).toContainText('Done')
-  expect(await cardCount(page)).toBe(1)
+  const reply = chat.messages('assistant').first()
+  await expect(reply).toContainText('Done')
+  expect(await cards(page)).toBe(1)
 
-  const content = chat.assistantMessage().locator('[data-slot="chat-reply-content"]')
-  await chat.assistantMessage().getByTestId('chat-revert-turn').click()
-  expect(await cardCount(page)).toBe(0)
+  const content = reply.locator('[data-slot="chat-reply-content"]')
+  const revert = reply.getByTestId('chat-revert-turn')
+  await revert.click()
+  expect(await cards(page)).toBe(0)
   await expect(content).toHaveAttribute('data-reverted', 'true')
-
-  // Restore redoes the edits, then reverting again leaves the reply marked.
-  await chat.assistantMessage().getByTestId('chat-restore-turn').click()
-  expect(await cardCount(page)).toBe(1)
+  await reply.getByTestId('chat-restore-turn').click()
+  expect(await cards(page)).toBe(1)
   await expect(content).toHaveAttribute('data-reverted', 'false')
-  await chat.assistantMessage().getByTestId('chat-revert-turn').click()
-  expect(await cardCount(page)).toBe(0)
+  await revert.click()
+  expect(await cards(page)).toBe(0)
 
   await chat.submit('Try something else')
-  await expect(page.getByTestId('chat-message-assistant')).toHaveCount(2)
+  await expect(chat.messages('assistant')).toHaveCount(2)
   await expect(chat.assistantMessage()).toContainText('Done')
-  const request = await page.evaluate(() => document.documentElement.dataset.lastModelRequest)
-  // The note names the undone call by its tool.
-  expect(request).toContain('- render (')
-  // The note is for the model only.
+  await expect(page.locator('html')).toHaveAttribute('data-last-model-request', /- render \(/)
   await expect(chat.userMessage()).toHaveText('Try something else')
-  // The second reply's edits closed Redo, so the first reply is marked instead.
-  await expect(
-    page.getByTestId('chat-message-assistant').first().locator('[data-slot="chat-turn-reverted"]')
-  ).toBeVisible()
-
-  // Saving the conversation, which every send and the revert trigger, must not fail.
+  // The new card took the way back to the first one, which now only says it was undone.
+  const undone = reply.locator('[data-slot="chat-turn-reverted"]')
+  await expect(undone).toBeVisible()
   canvas.assertNoErrors()
 
-  // The mark is stored with the conversation; wait for the save before reloading drops it.
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const historyPath = '/src/app/ai/chat/history/idb.ts'
-        const { createConversationStore } = await import(historyPath)
-        const store = createConversationStore()
-        const [latest] = await store.list(undefined)
-        const conversation = latest ? await store.read(latest.id) : null
-        return (
-          conversation?.messages.some(
-            (entry: { message: { metadata?: { undo?: { undone?: string[] } } } }) =>
-              (entry.message.metadata?.undo?.undone?.length ?? 0) > 0
-          ) ?? false
-        )
-      })
-    )
-    .toBe(true)
-  await page.reload()
-  await chat.chatTab.click()
-  await page.getByRole('button', { name: 'Conversation history', exact: true }).click()
-  await page.getByRole('button', { name: 'All documents', exact: true }).click()
-  await page.getByRole('button', { name: /Add a card/ }).click()
-  await expect(
-    page.getByTestId('chat-message-assistant').first().locator('[data-slot="chat-turn-reverted"]')
-  ).toBeVisible()
+  await expect.poll(() => undoneIsSaved(page)).toBe(true)
+  await chat.reloadToHistory()
+  await chat.conversation('Add a card').click()
+  await expect(undone).toBeVisible()
 })

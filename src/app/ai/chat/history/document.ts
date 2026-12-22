@@ -1,10 +1,13 @@
 import type { ConversationStore } from '@/app/ai/chat/history/types'
 import type { EditorStore } from '@/app/editor/active-store'
 
-export type ChatDocumentEditor = Pick<
-  EditorStore,
-  'getSourceIdentity' | 'getStorageBinding' | 'getDocumentFilePath' | 'getRecoveryId'
-> & { state: { documentName: string } }
+/** What tells one open document from another, and what it is called. */
+export interface ChatDocumentEditor
+  extends
+    Pick<EditorStore, 'getStorageBinding' | 'getDocumentFilePath'>,
+    Pick<EditorStore, 'getSourceIdentity' | 'getRecoveryId'> {
+  state: Pick<EditorStore['state'], 'documentName'>
+}
 
 /** The identity each file opened in a browser was given, once the chat database knows it. */
 const knownFiles = new WeakMap<FileSystemFileHandle, string>()
@@ -32,13 +35,11 @@ export function chatDocumentId(editor: ChatDocumentEditor): string {
 /** The same, after asking the store which file a browser's handle stands for. */
 export async function resolveChatDocumentId(
   editor: ChatDocumentEditor,
-  store: ConversationStore
+  resolveFile: ConversationStore['resolveFile']
 ): Promise<string> {
   const { handle } = editor.getSourceIdentity()
   if (handle && !savedPlace(editor) && !knownFiles.has(handle)) {
-    const id = await store.resolveFile(handle)
-    knownFiles.set(handle, id)
-    return id
+    knownFiles.set(handle, await resolveFile(handle))
   }
   return chatDocumentId(editor)
 }

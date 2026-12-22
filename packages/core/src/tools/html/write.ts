@@ -2,7 +2,6 @@ import { isEmptyObject } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
-import type { CSSComputeOptions } from '@kalka/dom-css'
 import {
   cssClassKind,
   findCSSClass,
@@ -14,17 +13,23 @@ import {
 } from '@kalka/scene-graph'
 
 import {
+  frameContainer,
+  frameSheet,
+  pageUsesClass,
+  rememberFrameSheet
+} from '#core/design-jsx/frame-css'
+import {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
-  inheritedTextStyle,
   resolveRenderPlacement,
   type RenderPlacement
 } from '#core/design-jsx/placement'
 import { declarationChanges } from '#core/editor/css-writes'
 import { computeAllLayouts } from '#core/layout'
+import { loadNewFaces } from '#core/text/prepare'
 import {
   cssClassFromDeclarations,
-  documentClassSheet,
+  documentClassSheets,
   inferredClassKind,
   rememberClassCSS
 } from '#core/tools/html/class-css'
@@ -88,12 +93,35 @@ function windowWidth(graph: SceneGraph, parentId: string): number {
   return Math.max(1, Math.round(node.width))
 }
 
-/** The frame HTML is written into, which places and styles it; a page does neither. */
-function containerOf(graph: SceneGraph, parentId: string): CSSComputeOptions['container'] {
-  const parent = graph.getNode(parentId)
-  if (!parent || parent.type === 'CANVAS') return undefined
-  const { width, height } = parent
-  return { width, height, style: inheritedTextStyle(graph, parentId) }
+/**
+ * The classes the page styles itself: those of its own sheet, and those of the HTML going into it
+ * that no layer there has yet.
+ */
+async function ownClasses(
+  graph: SceneGraph,
+  parentId: string,
+  pageSheet: string,
+  html: string
+): Promise<Set<string>> {
+  const { classesStyledBy } = await import('@kalka/dom-css/import')
+  const own = classesStyledBy(pageSheet)
+  for (const name of classesStyledBy(styleSheets(html)))
+    if (!own.has(name) && !pageUsesClass(graph, parentId, name)) own.add(name)
+  return own
+}
+
+/**
+ * Whether a section says itself where it goes in its frame, such as `bottom: 48px`, instead of
+ * where its placeholder was: placed from its own size, it can be taller than the placeholder.
+ */
+function placesItself(section: SceneNode, args: { replace_id?: string; x?: number; y?: number }) {
+  return (
+    args.replace_id !== undefined &&
+    args.x === undefined &&
+    args.y === undefined &&
+    section.layoutPositioning === 'ABSOLUTE' &&
+    (section.x !== 0 || section.y !== 0)
+  )
 }
 
 /** Gives a written layer the page's custom properties the layers around it do not define so. */
@@ -136,14 +164,15 @@ async function registerClasses(
     root,
     ...graph.flattenTree(root.id).map((entry) => entry.node)
   ])
+  const drawn = new Set(nodes.map((node) => node.id))
   const ignored: Record<string, string[]> = {}
   for (const rule of parseClassRules(styleSheets(html))) {
-    rememberClassCSS(graph, rule.name, rule.declarations)
     if (findCSSClass(graph, rule.name)) continue
     const user = nodes.find((node) => node.htmlClasses.includes(rule.name))
     const kind = user ? cssClassKind(user) : inferredClassKind(rule.declarations)
     const made = await cssClassFromDeclarations(rule.name, kind, rule.declarations, variables)
-    setCSSClass(graph, made.cssClass)
+    setCSSClass(graph, made.cssClass, drawn)
+    rememberClassCSS(graph, rule.name, rule.declarations)
     // What the browser inherits from the rule, such as a button's font for its label, the
     // layers already have; only a later layer naming the class relies on the class itself.
     const left = Object.keys(made.ignored)
@@ -165,8 +194,11 @@ async function writeInCode(
   const layer = codePlace(graph, place)
   if (!layer?.artboard.written || layer.artboard.id === replaceId) return null
   // The page is drawn from its code alone, so the document's classes come along.
-  const classSheet = await documentClassSheet(graph)
-  const kept = layer.artboard.written.html.includes(classSheet) ? '' : classSheet
+  const { html: pageCode } = layer.artboard.written
+  const own = await ownClasses(graph, parentId, styleSheets(pageCode), html)
+  const { written, edited } = await documentClassSheets(graph, own)
+  const classSheet = written + edited
+  const kept = pageCode.includes(classSheet) ? '' : classSheet
   const code = await keptCode(graph, html, kept)
   const layers = code && (await writeCode(graph, place, code.html))
   if (layers?.length === 1 && !replaceId && (x !== undefined || y !== undefined))
@@ -226,13 +258,10 @@ export const writeHTML = defineTool({
     const written = unescapedHTML(args.html)
     const placeholders = instancePlaceholders(figma.graph, written.html)
     const html = resolveHTMLImageReferences(figma.graph, placeholders.html)
-    // Classes written earlier style this HTML as they will on the canvas; its own rules win.
-    const classSheet = await documentClassSheet(figma.graph)
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
     const page = parsePageRules(styleSheets(html))
     const inherited = variablesInScope(graph, placement.parentId)
-    const container = containerOf(graph, placement.parentId)
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
     const placesInstances = placeholders.html !== written.html
@@ -243,9 +272,17 @@ export const writeHTML = defineTool({
           variables: { ...inherited, ...page.variables }
         })
     if (inCode) return { ...inCode, ...(written.decoded && { note: ESCAPED_HTML_NOTE }) }
-    const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
+    // Classes written earlier style this HTML as they will on the canvas; its own rules win.
+    const pageSheet = frameSheet(graph, placement.parentId)
+    const own = await ownClasses(graph, placement.parentId, pageSheet, html)
+    const classes = await documentClassSheets(graph, own)
+    const code =
+      onPage && !placesInstances
+        ? await keptCode(graph, written.html, classes.written + classes.edited)
+        : null
     const font = code ? KEPT_CODE_FONT : ''
-    const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
+    const sheet = `<style>${font}${classes.written}${pageSheet}${rootRule(inherited)}${classes.edited}</style>`
+    const container = frameContainer(graph, placement)
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {
       const shown = code ? writtenMarkup(code, width) : undefined
@@ -263,6 +300,8 @@ export const writeHTML = defineTool({
       }
     }
     let { imported, roots } = await importHTML(markup())
+    if (await loadNewFaces(imported, graph.interVersion))
+      ({ imported, roots } = await importHTML(markup()))
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const wrapped = onPage && roots.length > 1
     if (wrapped)
@@ -280,8 +319,10 @@ export const writeHTML = defineTool({
       if (wrapped) graph.updateNode(created.id, { name: 'Page' })
       else definePageVariables(graph, created.id, page.variables)
       if (onPage && !wrapped) paintPageBackground(graph, created.id, pageBackground(page))
+      rememberFrameSheet(graph, created.id, styleSheets(html))
       if (index === 0 && (placement.x !== undefined || placement.y !== undefined)) {
-        graph.updateNode(created.id, { x: placement.x ?? created.x, y: placement.y ?? created.y })
+        const { x, y } = placesItself(created, args) ? created : placement
+        graph.updateNode(created.id, { x: x ?? created.x, y: y ?? created.y })
       }
       return { id: created.id, name: created.name, type: created.type, childIds: created.childIds }
     })

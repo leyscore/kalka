@@ -1,70 +1,55 @@
-import type { NodeChange, Vector } from '@kalka/kiwi/fig/codec'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import type { Vector } from '@kalka/scene-graph'
 
 import type { InstanceOccurrence } from './occurrence/types'
 import { uniformScaleOf } from './types'
 
+/** Where a layer starts on one axis, and how long it is. */
+type Span = [start: number, length: number]
+
+/** The span of a layer once what holds it went from one length to another. */
+function constrain([start, length]: Span, from: number, to: number, constraint = 'MIN'): Span {
+  const grown = to - from
+  switch (constraint) {
+    case 'STRETCH':
+      return [start, Math.max(0, length + grown)]
+    case 'CENTER':
+      return [start + grown / 2, length]
+    case 'MAX':
+      return [start + grown, length]
+    case 'SCALE':
+      return from > 0 ? [start * (to / from), length * (to / from)] : [start, length]
+    default:
+      return [start, length]
+  }
+}
+
+function resizeContent(holder: InstanceOccurrence, from: Vector, to: Vector): void {
+  if (from.x === to.x && from.y === to.y) return
+  const { stackMode = 'NONE' } = holder.properties
+  for (const layer of holder.children) {
+    const { properties } = layer
+    const { size, stackPositioning, horizontalConstraint, verticalConstraint } = properties
+    // Auto layout places the rest, once everything is read.
+    const isFree = stackMode === 'NONE' || stackPositioning === 'ABSOLUTE'
+    if (!size || !isFree) continue
+    const transform = properties.transform ?? { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
+    const [m02, x] = constrain([transform.m02, size.x], from.x, to.x, horizontalConstraint)
+    const [m12, y] = constrain([transform.m12, size.y], from.y, to.y, verticalConstraint)
+    const resized = { x, y }
+    resizeContent(layer, size, resized)
+    Object.assign(properties, { size: resized, transform: { ...transform, m02, m12 } })
+  }
+}
+
+/** Moves and resizes an instance's layers for its own size, which may not be its component's. */
 export function applyPlacedConstraints(
-  root: InstanceOccurrence,
-  base: InstanceOccurrence | null,
-  source: NodeChange
+  instance: InstanceOccurrence,
+  component: InstanceOccurrence | null,
+  record: NodeChange
 ): void {
-  if (!base?.properties.size || !source.size) return
-  const scale = uniformScaleOf(source)
-  resizeFreeformOccurrence(
-    root,
-    { x: base.properties.size.x * scale, y: base.properties.size.y * scale },
-    source.size
-  )
-}
-
-function constrainedAxis(
-  position: number,
-  size: number,
-  before: number,
-  after: number,
-  constraint: string | undefined
-) {
-  const delta = after - before
-  if (constraint === 'SCALE' && before > 0) {
-    const factor = after / before
-    return { position: position * factor, size: size * factor }
-  }
-  if (constraint === 'MAX') return { position: position + delta, size }
-  if (constraint === 'CENTER') return { position: position + delta / 2, size }
-  if (constraint === 'STRETCH') return { position, size: Math.max(0, size + delta) }
-  return { position, size }
-}
-
-/** Apply freeform resize constraints in occurrence coordinates before saved derived bounds. */
-export function resizeFreeformOccurrence(
-  root: InstanceOccurrence,
-  before: Vector,
-  after: Vector
-): void {
-  if (before.x === after.x && before.y === after.y) return
-  const autoLayout = root.properties.stackMode && root.properties.stackMode !== 'NONE'
-  for (const child of root.children) {
-    const props = child.properties
-    if (autoLayout && props.stackPositioning !== 'ABSOLUTE') continue
-    if (!props.size) continue
-    const transform = props.transform ?? { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-    const x = constrainedAxis(
-      transform.m02,
-      props.size.x,
-      before.x,
-      after.x,
-      props.horizontalConstraint
-    )
-    const y = constrainedAxis(
-      transform.m12,
-      props.size.y,
-      before.y,
-      after.y,
-      props.verticalConstraint
-    )
-    const size = { x: x.size, y: y.size }
-    resizeFreeformOccurrence(child, props.size, size)
-    props.size = size
-    props.transform = { ...transform, m02: x.position, m12: y.position }
-  }
+  const original = component?.properties.size
+  if (!original || !record.size) return
+  const scale = uniformScaleOf(record)
+  resizeContent(instance, { x: original.x * scale, y: original.y * scale }, record.size)
 }

@@ -10,11 +10,8 @@ function release(version: string): string | undefined {
  * app. One that reports no version predates `--version`, which the desktop app asks every
  * installed companion, so it is outdated too.
  */
-export function isOutdatedCompanion(
-  version: string | null | undefined,
-  appVersion: string = APP_VERSION
-): boolean {
-  return !version || release(version) !== release(appVersion)
+export function isOutdatedCompanion(version: string | null = null, app = APP_VERSION): boolean {
+  return version ? release(version) !== release(app) : true
 }
 
 /** The command that replaces a global package with the package manager that installed it. */

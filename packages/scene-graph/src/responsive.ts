@@ -75,11 +75,11 @@ function isArtboard(graph: SceneGraph, node: SceneNode): boolean {
 
 /** The breakpoint artboards of a primary artboard, widest first. */
 export function breakpointsOf(graph: SceneGraph, primaryId: string): Breakpoint[] {
+  if (!graph.mayHaveResponsiveCopies(primaryId)) return []
   const primary = graph.getNode(primaryId)
   const page = primary?.parentId ? graph.getNode(primary.parentId) : undefined
   if (!primary || page?.type !== 'CANVAS') return []
   const breakpoints: Breakpoint[] = []
-  // Asked at every edit of a layer: one pass over the page, without a list of its layers.
   for (const id of page.childIds) {
     const root = graph.getNode(id)
     if (root?.responsiveSource === primaryId) breakpoints.push({ root, width: root.width })

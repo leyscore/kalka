@@ -1,52 +1,39 @@
 import { CanvasHelper } from '#tests/helpers/canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
-import { setupPlacementScene, type PlacementScenario } from '#tests/helpers/chat/placement-scene'
-import { documentSnapshot, previewKey, setupCanvas } from '#tests/helpers/chat/render-preview'
-import { installRenderStream } from '#tests/helpers/chat/render-stream'
+import {
+  PLACEMENT_SCENES,
+  setPlacementScene,
+  type PlacementScene
+} from '#tests/helpers/chat/placement-scene'
 
-const scenarios: PlacementScenario[] = [
-  'nested-fill',
-  'nested-hug',
-  'nested-replace',
-  'top-level-replace',
-  'page-insertion',
-  'rotated-clip'
-]
-
-for (const scenario of scenarios) {
-  test(`matches the final render for ${scenario}`, async ({ configuredChat: chat }) => {
-    await setupCanvas(chat.page)
-    const scene = await setupPlacementScene(chat.page, scenario)
-    const before = await documentSnapshot(chat.page)
-    const stream = await installRenderStream(chat.page, { ...scene, pauseAfter: ['/>'] })
-    const canvas = new CanvasHelper(chat.page)
-    const snapshot = `jsx-placement-${scenario}.png`
-    try {
-      await chat.submit('Render the proposed change')
-      await expect.poll(() => stream.evaluate((s) => s.ready())).toBe(true)
-      await stream.evaluate((s) => s.advance())
-      await expect.poll(() => previewKey(chat.page)).not.toBe('')
-      expect(await documentSnapshot(chat.page)).toEqual(before)
+/** The draft and the layers it becomes are held to the same picture. */
+for (const scene of Object.keys(PLACEMENT_SCENES) as PlacementScene[]) {
+  test(`a draft looks as it will once drawn: ${scene}`, async ({ artboard, draw, page }) => {
+    const canvas = new CanvasHelper(page)
+    const expectPicture = async () => {
       await canvas.waitForRender()
-      expect(await canvas.screenshotCanvasRegion(640, 400)).toMatchSnapshot(snapshot)
-      await stream.evaluate((s) => s.complete())
-      await expect(chat.assistantMessage()).toContainText('Rendered.')
-      await expect.poll(() => previewKey(chat.page)).toBe('')
-      await chat.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Editor unavailable')
-        store.clearSelection()
-        for (const renderer of store.canvasRenderers) renderer.aiClearAll()
-        store.requestRepaint()
-      })
-      await canvas.waitForRender()
-      // Both speculative and authoritative output must match the same visual baseline.
-      expect(await canvas.screenshotCanvasRegion(640, 400)).toMatchSnapshot(snapshot)
-      await chat.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-      expect(await documentSnapshot(chat.page)).toEqual(before)
-    } finally {
-      await stream.evaluate((s) => s.dispose())
-      await stream.dispose()
+      const picture = await canvas.screenshotCanvasRegion(640, 400)
+      expect(picture).toMatchSnapshot(`jsx-placement-${scene}.png`)
     }
+    const proposal = await setPlacementScene(page, scene)
+    const before = await artboard.everything()
+
+    const drawing = await draw({ ...proposal, holdAfter: ['/>'] })
+    expect(await artboard.everything()).toEqual(before)
+    await expectPicture()
+
+    await drawing.commit()
+    await expect.poll(() => artboard.preview()).toBe('')
+    // What marks the agent's work and the selection is not part of the drawing.
+    const store = await artboard.store()
+    await store.evaluate((editor) => {
+      editor.clearSelection()
+      for (const renderer of editor.canvasRenderers) renderer.aiClearAll()
+      editor.requestRepaint()
+    })
+    await expectPicture()
+
+    await artboard.undo()
+    expect(await artboard.everything()).toEqual(before)
   })
 }

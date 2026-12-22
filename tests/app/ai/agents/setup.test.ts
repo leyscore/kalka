@@ -1,219 +1,191 @@
-import { describe, expect, mock, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { nextTick, ref } from 'vue'
+import { delay } from 'es-toolkit'
+import { ref } from 'vue'
 
-import { ACP_AGENTS, type ACPAgentDef } from '@kalka/core/constants'
+import { ACP_AGENTS, type ACPAgentID } from '@kalka/core/constants'
 
-import { createAgentDiscovery, type DetectedAgent } from '@/app/ai/agents/discovery'
-import type { AgentLookup } from '@/app/ai/agents/native'
-import {
-  agentSetupView,
-  piSetupView,
-  useAgentSetup,
-  usePiSetup,
-  type AgentSetupState,
-  type PiSetupState
-} from '@/app/ai/agents/setup'
+import { createAgentDiscovery } from '@/app/ai/agents/discovery'
+import { agentSetupView, piSetupView, useAgentSetup, usePiSetup } from '@/app/ai/agents/setup'
 
-function lookup(...commands: string[]): AgentLookup {
+import { breaks, FakeComputer } from '#tests/helpers/ai/computer'
+import { expectDefined } from '#tests/helpers/assert'
+
+const BY_HAND = {
+  harness: expect.stringMatching(/^npm i -g @kalka\/harness@/),
+  mcp: expect.stringMatching(/^npm i -g @kalka\/mcp@/)
+}
+const PI = {
+  agentDir: '/home/test/.pi/agent',
+  defaultModel: 'openai-codex/gpt-5.6',
+  signedIn: true
+}
+
+function definition(id: ACPAgentID) {
+  return expectDefined(
+    ACP_AGENTS.find((agent) => agent.id === id),
+    id
+  )
+}
+
+/** Guided setup on a computer, looked at once, with what it shows for an agent and for Pi. */
+async function setupOn(computer: FakeComputer | null) {
+  const setup = useAgentSetup(createAgentDiscovery(computer), async () => PI)
+  await setup.refreshAgents()
   return {
-    searchPath: '/test/bin',
-    versions: {},
-    executables: Object.fromEntries(commands.map((command) => [command, `/test/bin/${command}`]))
+    ...setup,
+    agent: (id: ACPAgentID) => agentSetupView(definition(id), setup.agentSetup(`acp:${id}`)),
+    pi: () => piSetupView(expectDefined(setup.piSetup('harness:pi'), 'Pi'))
   }
 }
 
-describe('useAgentSetup', () => {
-  test('installs the Harness companion for Pi and reads Pi’s default model', async () => {
-    let installed = false
-    const installHarness = mock(async () => {
-      installed = true
+describe('setting up a coding agent', () => {
+  test('offers its adapter and an MCP server of another release in one click', async () => {
+    const computer = new FakeComputer('claude', 'npm', 'kalka-mcp-http')
+    computer.versions['@kalka/mcp'] = '0.12.0'
+    const setup = await setupOn(computer)
+    expect(setup.agent('claude-code')).toEqual({
+      mcp: { state: 'outdated', installing: false, fixable: true },
+      problem: null,
+      canInstallAdapter: true,
+      installingAdapter: false,
+      busy: false,
+      commands: { agent: undefined, mcp: undefined }
     })
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: async () => lookup('npm', ...(installed ? ['kalka-harness'] : [])),
-      install: async () => undefined,
-      installHarness
+
+    computer.versions['@kalka/mcp'] = '0.0.0'
+    await setup.installAgent('acp:claude-code')
+    expect(setup.agent('claude-code')).toMatchObject({
+      mcp: { state: 'ready', fixable: false },
+      canInstallAdapter: false
     })
-    const agents = useAgentSetup(discovery, async () => ({
-      agentDir: '/home/test/.pi/agent',
-      defaultModel: 'openai-codex/gpt-5.6',
-      signedIn: true
-    }))
-    await agents.refreshAgents()
-    expect(agents.piSetup('harness:pi')).toMatchObject({
-      companion: false,
-      npm: true,
-      defaultModel: 'openai-codex/gpt-5.6'
+  })
+
+  test('leaves it all to do by hand without npm', async () => {
+    const setup = await setupOn(new FakeComputer('claude'))
+    expect(setup.agent('claude-code')).toMatchObject({
+      mcp: { state: 'missing', fixable: false },
+      problem: 'needs-npm',
+      canInstallAdapter: false,
+      commands: { agent: definition('claude-code').installCommand, mcp: BY_HAND.mcp }
     })
-    await agents.installAgent('harness:pi')
-    expect(installHarness).toHaveBeenCalledTimes(1)
-    expect(agents.piSetup('harness:pi')?.companion).toBe(true)
-    expect(agents.piSetup('acp:codex')).toBeUndefined()
+  })
+
+  test('names the command of an agent that has no adapter to install', async () => {
+    const setup = await setupOn(new FakeComputer('npm'))
+    expect(setup.agent('gemini-cli').commands.agent).toBe(definition('gemini-cli').installCommand)
+  })
+
+  test('shows the command of what failed to install', async () => {
+    const computer = new FakeComputer('claude', 'npm')
+    computer.npm = breaks
+    const setup = await setupOn(computer)
+    await setup.installMCP()
+    expect(setup.agent('claude-code')).toMatchObject({
+      problem: 'install-failed',
+      commands: { agent: undefined, mcp: BY_HAND.mcp }
+    })
+    await setup.installAgent('acp:claude-code')
+    expect(setup.agent('claude-code').commands).toEqual({
+      agent: definition('claude-code').installCommand,
+      mcp: undefined
+    })
+  })
+
+  test('is busy, and says with what, while something is being installed', async () => {
+    const computer = new FakeComputer('claude', 'npm')
+    const setup = await setupOn(computer)
+    const adapter = setup.installAgent('acp:claude-code')
+    expect(setup.agent('claude-code')).toMatchObject({ installingAdapter: true, busy: true })
+    expect(setup.pi().busy).toBe(false)
+    await adapter
+    const mcp = setup.installMCP()
+    expect(setup.agent('claude-code')).toMatchObject({
+      mcp: { installing: true },
+      installingAdapter: false,
+      busy: true
+    })
+    expect(setup.pi().busy).toBe(true)
+    await mcp
+    expect(setup.agent('claude-code').busy).toBe(false)
+  })
+
+  test('only gives instructions in a browser', async () => {
+    const setup = await setupOn(null)
+    expect(setup.agent('claude-code')).toMatchObject({
+      commands: { agent: definition('claude-code').installCommand, mcp: BY_HAND.mcp }
+    })
   })
 })
 
-function agent(id: string): ACPAgentDef {
-  const definition = ACP_AGENTS.find((candidate) => candidate.id === id)
-  if (!definition) throw new Error(`Unknown agent ${id}`)
-  return definition
-}
+describe('setting up Pi', () => {
+  test('installs the program that runs it, and reads the model chosen in Pi', async () => {
+    const computer = new FakeComputer('npm', 'kalka-mcp-http')
+    const setup = await setupOn(computer)
+    expect(setup.piSetup('harness:pi')?.defaultModel).toBe(PI.defaultModel)
+    expect(setup.piSetup('acp:codex')).toBeUndefined()
+    expect(setup.pi().harness).toMatchObject({ state: 'missing', fixable: true })
 
-function agentState(overrides: Partial<AgentSetupState> = {}): AgentSetupState {
-  return {
-    supported: true,
-    checked: true,
-    scanning: false,
-    detected: null,
-    bridge: true,
-    bridgeOutdated: false,
-    bridgeBundled: false,
-    bridgeCommand: 'npm i -g @kalka/mcp@1.0.0',
-    npm: true,
-    installingAgent: false,
-    installingBridge: false,
-    error: null,
-    ...overrides
-  }
-}
-
-function piState(overrides: Partial<PiSetupState> = {}): PiSetupState {
-  return {
-    supported: true,
-    checked: true,
-    scanning: false,
-    companion: true,
-    companionOutdated: false,
-    companionCommand: 'npm i -g @kalka/harness@1.0.0',
-    bridge: true,
-    bridgeOutdated: false,
-    bridgeCommand: 'npm i -g @kalka/mcp@1.0.0',
-    npm: true,
-    installingCompanion: false,
-    installingBridge: false,
-    defaultModel: null,
-    error: null,
-    ...overrides
-  }
-}
-
-describe('agentSetupView', () => {
-  const claude = agent('claude-code')
-  const needsAdapter: DetectedAgent = {
-    definition: claude,
-    status: 'needs-adapter',
-    cliPath: '/test/bin/claude',
-    adapterPath: null
-  }
-
-  test('installs the adapter and updates an outdated MCP server with one click', () => {
-    const view = agentSetupView(
-      claude,
-      agentState({ detected: needsAdapter, bridgeOutdated: true })
-    )
-    expect(view.canInstallAdapter).toBe(true)
-    expect(view.bridge).toMatchObject({ ready: false, action: 'update' })
-    expect(view.manualAgentCommand).toBeNull()
-    expect(view.manualBridgeCommand).toBeNull()
+    await setup.installAgent('harness:pi')
+    expect(computer.installs.map(({ name }) => name)).toEqual(['@kalka/harness'])
+    const ready = { state: 'ready', installing: false, fixable: false } as const
+    expect(setup.pi()).toEqual({
+      harness: ready,
+      mcp: ready,
+      problem: null,
+      busy: false,
+      commands: []
+    })
   })
 
-  test('falls back to commands by hand without npm', () => {
-    const view = agentSetupView(
-      claude,
-      agentState({ detected: needsAdapter, bridge: false, npm: false })
-    )
-    expect(view.canInstallAdapter).toBe(false)
-    expect(view.bridge.action).toBeNull()
-    expect(view.problem).toBe('needs-npm')
-    expect(view.manualAgentCommand).toBe(claude.installCommand ?? null)
-    expect(view.manualBridgeCommand).toBe('npm i -g @kalka/mcp@1.0.0')
+  test('asks for npm once the computer was looked at, with the commands to run instead', async () => {
+    const setup = await setupOn(new FakeComputer('kalka-mcp-http'))
+    expect(setup.pi()).toMatchObject({ problem: 'needs-npm', commands: [BY_HAND.harness] })
+    const unchecked = useAgentSetup(createAgentDiscovery(new FakeComputer()))
+    const state = expectDefined(unchecked.piSetup('harness:pi'), 'Pi')
+    expect(piSetupView(state).problem).toBeNull()
   })
 
-  test('offers the command of an agent without an adapter package to install by hand', () => {
-    const gemini = agent('gemini-cli')
-    const view = agentSetupView(
-      gemini,
-      agentState({
-        detected: { definition: gemini, status: 'not-installed', cliPath: null, adapterPath: null }
-      })
-    )
-    expect(view.manualAgentCommand).toBe(gemini.installCommand ?? null)
-  })
+  test('its failed installation is no concern of an agent, nor the other way round', async () => {
+    const computer = new FakeComputer('codex', 'npm', 'kalka-mcp-http')
+    computer.npm = breaks
+    const setup = await setupOn(computer)
+    await setup.installAgent('harness:pi')
+    expect(setup.pi()).toMatchObject({ problem: 'install-failed', commands: [BY_HAND.harness] })
+    expect(setup.agent('codex').problem).toBeNull()
 
-  test('shows the commands after a failed installation', () => {
-    const view = agentSetupView(
-      claude,
-      agentState({ detected: needsAdapter, bridge: false, error: 'canvas-install' })
-    )
-    expect(view.problem).toBe('install-failed')
-    expect(view.manualBridgeCommand).toBe('npm i -g @kalka/mcp@1.0.0')
-  })
-
-  test('gives only instructions where agents cannot run', () => {
-    const view = agentSetupView(claude, agentState({ supported: false, bridge: false }))
-    expect(view.manualAgentCommand).toBe(claude.installCommand ?? null)
-    expect(view.manualBridgeCommand).toMatch(/@kalka\/mcp/)
+    await setup.installAgent('acp:codex')
+    expect(setup.agent('codex').problem).toBe('install-failed')
+    expect(setup.pi()).toMatchObject({ problem: null, commands: [] })
   })
 })
 
-describe('piSetupView', () => {
-  test('is ready with a matching companion and MCP server', () => {
-    const view = piSetupView(piState())
-    expect(view.companion).toMatchObject({ ready: true, action: null })
-    expect(view.problem).toBeNull()
-    expect(view.manualCommands).toEqual([])
-  })
-
-  test('asks for npm and lists the missing commands only after a check', () => {
-    const missing = { companion: false, npm: false }
-    expect(piSetupView(piState({ ...missing, checked: false })).problem).toBeNull()
-    const view = piSetupView(piState(missing))
-    expect(view.problem).toBe('needs-npm')
-    expect(view.manualCommands).toEqual(['npm i -g @kalka/harness@1.0.0'])
-  })
-
-  test('reports a failed companion installation, which the agent panel ignores', () => {
-    const failed = { error: 'harness-install' as const }
-    expect(piSetupView(piState({ ...failed, companion: false })).problem).toBe('install-failed')
-    expect(agentSetupView(agent('codex'), agentState(failed)).problem).toBeNull()
-  })
-})
-
-describe('usePiSetup', () => {
-  test('checks Pi each time the editor switches to it', async () => {
-    const scan = mock(async () => lookup('npm', 'kalka-harness'))
-    const discovery = createAgentDiscovery({
-      enabled: true,
-      lookup: scan,
-      install: async () => undefined
-    })
-    const active = ref(false)
-    const pi = usePiSetup(
-      active,
-      useAgentSetup(discovery, async () => null)
+describe('Pi in the model settings', () => {
+  const settings = (computer: FakeComputer | null, active: ReturnType<typeof ref<boolean>>) =>
+    usePiSetup(
+      () => active.value === true,
+      useAgentSetup(createAgentDiscovery(computer), async () => null)
     )
-    expect(pi.state.value).toBeUndefined()
-    expect(scan).not.toHaveBeenCalled()
 
-    active.value = true
-    await nextTick()
-    expect(scan).toHaveBeenCalledTimes(1)
-    await scan.mock.results[0]?.value
-    await nextTick()
-    expect(pi.state.value?.companion).toBe(true)
+  test('is checked each time the editor comes to it', async () => {
+    const computer = new FakeComputer('npm', 'kalka-harness')
+    const active = ref<boolean>(false)
+    const { state } = settings(computer, active)
+    expect(state.value).toBeUndefined()
+    expect(computer.looks).toBe(0)
+
+    for (const visit of [1, 2]) {
+      active.value = true
+      await delay(0)
+      expect(computer.looks).toBe(visit)
+      expect(state.value?.harness.installed).toBe(true)
+      active.value = false
+      await delay(0)
+      expect(state.value).toBeUndefined()
+    }
   })
 
-  test('has nothing to check outside the desktop app', () => {
-    const discovery = createAgentDiscovery({
-      enabled: false,
-      lookup: async () => lookup(),
-      install: async () => undefined
-    })
-    expect(
-      usePiSetup(
-        true,
-        useAgentSetup(discovery, async () => null)
-      ).state.value
-    ).toBeUndefined()
+  test('has nothing to check in a browser', () => {
+    expect(settings(null, ref<boolean>(true)).state.value).toBeUndefined()
   })
 })

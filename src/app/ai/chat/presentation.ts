@@ -2,11 +2,11 @@ import { shallowReactive } from 'vue'
 
 import { stripModelNotes } from '@/app/ai/chat/context'
 
+/** What shows for a message whose own text was written for the model, by the message's id. */
 const visibleText = shallowReactive(new Map<string, string>())
 
-export function visibleMessageText(messageId: string, fallback: string): string {
-  return visibleText.get(messageId) ?? fallback
-}
+export const visibleMessageText = (messageId: string, text: string): string =>
+  visibleText.get(messageId) ?? text
 
 export function visibleUserMessageText(messageId: string, text: string): string {
   return visibleMessageText(messageId, stripModelNotes(text))

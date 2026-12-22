@@ -62,6 +62,36 @@ describe('HTML tools', () => {
     expect(frame.fills[0]).toMatchObject({ type: 'SOLID' })
   })
 
+  it('write_html keeps a class name two pages use apart, and each page beside the last', async () => {
+    const { graph, figma } = setup()
+    const named = (name: string) =>
+      expectDefined(
+        [...graph.getAllNodes()].find((node) => node.name === name),
+        name
+      )
+    const write = async (html: string, replaced?: string) => {
+      const replace_id = replaced && named(replaced).id
+      const result = (await tool('write_html').execute(figma, { html, replace_id })) as {
+        layers: { id: string }[]
+      }
+      return expectDefined(graph.getNode(result.layers[0].id), 'written layer')
+    }
+    await write(
+      '<style>.track{width:800px;height:20px;padding:30px;background:#f00}</style><div style="width:900px;height:100px"><div class="track"></div></div>'
+    )
+    const second = await write(
+      '<div style="width:300px;height:200px"><div id="First" style="height:100px"></div><div id="Second" style="height:100px"></div></div>'
+    )
+    await write(
+      '<style>.track, .row{height:40px}</style><div><div id="A" class="track"></div></div>',
+      'First'
+    )
+    await write('<div><div id="B" class="track"></div></div>', 'Second')
+    expect(second).toMatchObject({ x: 1000, y: 0 })
+    for (const name of ['A', 'B'])
+      expect(named(name)).toMatchObject({ height: 40, paddingLeft: 0, fills: [] })
+  })
+
   it('write_html names layers with data-kalka-name', async () => {
     const { graph, figma } = setup()
     const result = (await tool('write_html').execute(figma, {
