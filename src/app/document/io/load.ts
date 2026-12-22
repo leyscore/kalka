@@ -1,4 +1,5 @@
-import { describeDiagnosticError, recordDocumentFailure } from '@/app/diagnostics'
+import { describeDiagnosticError, recordFailure } from '@/app/diagnostics'
+import type { AttributesOf } from '@/app/diagnostics/catalog'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import { toast } from '@/app/shell/ui'
 
@@ -7,7 +8,7 @@ export type LoadOutcome = { status: 'loaded' } | { status: 'stopped' | 'failed';
 
 export interface LoadReport {
   operation: 'open' | 'import'
-  format: Parameters<typeof recordDocumentFailure>[0]['format']
+  format: AttributesOf<'document.operation.failed'>['format']
   /** What the person is told when it fails. */
   say: (error: string) => string
 }
@@ -22,10 +23,13 @@ export async function carryOutLoad(
     await work()
   } catch (error) {
     if (load.signal.aborted) return { status: 'stopped', error }
-    const facts = describeDiagnosticError(error)
     const message = error instanceof Error ? error.message : String(error)
-    load.fail({ code: 'decode-failed', message, retryable: facts.retryable ?? true })
-    recordDocumentFailure({ operation, format, ...facts })
+    load.fail({
+      code: 'decode-failed',
+      message,
+      retryable: describeDiagnosticError(error).retryable ?? true
+    })
+    recordFailure('document.operation.failed', { operation, format }, error)
     console.error(`[Document] Could not ${operation} a ${format} document:`, error)
     toast.error(say(message))
     return { status: 'failed', error }
