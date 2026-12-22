@@ -1,82 +1,62 @@
 import { describe, expect, test } from 'bun:test'
 
-import { range } from 'es-toolkit'
+import { useCommandPalette, type CommandPaletteItem } from '@kalka/vue'
 
-import { useCommandPalette } from '@kalka/vue'
-
-const palette = () =>
-  useCommandPalette({
-    groups: [
-      {
-        id: 'pages',
-        items: [
-          { id: 'recent', label: 'Checkout' },
-          { id: 'hidden', label: 'Settings archive', searchOnly: true }
-        ]
-      }
-    ]
-  })
-
-const labels = (groups: ReturnType<typeof palette>['filteredGroups']['value']) =>
-  groups.flatMap((group) => group.items.map((item) => item.label))
-
-describe('search-only items', () => {
-  test('stay out of the unfiltered list', () => {
-    expect(labels(palette().filteredGroups.value)).toEqual(['Checkout'])
-  })
-
-  test('appear when the query matches them', () => {
-    const { searchTerm, filteredGroups } = palette()
-    searchTerm.value = 'archive'
-    expect(labels(filteredGroups.value)).toEqual(['Settings archive'])
-  })
-})
-
-describe('select', () => {
-  test('opens children without running a command', () => {
-    let ran = false
-    const { select, filteredGroups, isNested } = useCommandPalette({
-      groups: [
-        {
-          id: 'pages',
-          items: [
-            {
-              id: 'go-to',
-              label: 'Go to page',
-              children: [{ id: 'page', label: 'Checkout', onSelect: () => (ran = true) }]
-            }
-          ]
-        }
-      ]
-    })
-    const [goTo] = filteredGroups.value[0]?.items ?? []
-    expect(goTo && select(goTo)).toBe(false)
-    expect(isNested.value).toBe(true)
-    const [page] = filteredGroups.value[0]?.items ?? []
-    expect(page && select(page)).toBe(true)
-    expect(ran).toBe(true)
-  })
-})
-
-describe('nested steps', () => {
-  const pages = range(1, 21).map((n) => ({ id: `page-${n}`, label: `Page ${n}` }))
-  const open = () => {
-    const palette = useCommandPalette({
-      resultLimit: 12,
-      groups: [{ id: 'pages', items: [{ id: 'go-to', label: 'Go to page', children: pages }] }]
-    })
-    const [goTo] = palette.filteredGroups.value[0]?.items ?? []
-    if (goTo) palette.select(goTo)
-    return palette
+/** A palette over one group of commands, driven by the labels it shows. */
+function openPalette(items: CommandPaletteItem[], resultLimit?: number) {
+  const palette = useCommandPalette({ groups: [{ id: 'commands', items }], resultLimit })
+  const shown = () => palette.filteredGroups.value.flatMap((group) => group.items)
+  return {
+    labels: () => shown().map(({ label }) => label),
+    type(query: string) {
+      palette.searchTerm.value = query
+    },
+    /** Picks a shown command and tells whether the palette may close. */
+    pick(label: string) {
+      const item = shown().find((candidate) => candidate.label === label)
+      if (!item) throw new Error(`The palette does not show ${label}`)
+      return palette.select(item)
+    },
+    isNested: palette.isNested
   }
+}
 
-  test('list every item before searching', () => {
-    expect(labels(open().filteredGroups.value)).toHaveLength(20)
+test('a search-only command shows once a search finds it', () => {
+  const palette = openPalette([
+    { id: 'checkout', label: 'Checkout' },
+    { id: 'archive', label: 'Settings archive', searchOnly: true }
+  ])
+  expect(palette.labels()).toEqual(['Checkout'])
+  palette.type('archive')
+  expect(palette.labels()).toEqual(['Settings archive'])
+})
+
+describe('a command with steps', () => {
+  const screens = (count: number, onSelect?: () => void): CommandPaletteItem => ({
+    id: 'go-to',
+    label: 'Go to page',
+    children: Array.from({ length: count }, (_, at) => ({
+      id: `screen-${at}`,
+      label: `Screen ${at}`,
+      onSelect
+    }))
   })
 
-  test('still limit search results', () => {
-    const { searchTerm, filteredGroups } = open()
-    searchTerm.value = 'Page'
-    expect(labels(filteredGroups.value)).toHaveLength(12)
+  test('opens them instead of running, then runs the one picked', () => {
+    let runs = 0
+    const palette = openPalette([screens(2, () => runs++)])
+    expect(palette.pick('Go to page')).toBe(false)
+    expect(palette.isNested.value).toBe(true)
+    expect(runs).toBe(0)
+    expect(palette.pick('Screen 1')).toBe(true)
+    expect(runs).toBe(1)
+  })
+
+  test('lists them all, and limits only what a search finds', () => {
+    const palette = openPalette([screens(20)], 12)
+    palette.pick('Go to page')
+    expect(palette.labels()).toHaveLength(20)
+    palette.type('Screen')
+    expect(palette.labels()).toHaveLength(12)
   })
 })

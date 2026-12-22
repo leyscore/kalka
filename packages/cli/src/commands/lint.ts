@@ -16,6 +16,7 @@ import {
 import { jsonOption } from '#cli/args'
 import { bold, dim, fail, list, ok } from '#cli/format'
 import { openDocument } from '#cli/headless'
+import { flag, input, option } from '#cli/options'
 import { print, printJSON, stop } from '#cli/output'
 import { saveAs } from '#cli/save-document'
 
@@ -51,29 +52,15 @@ export default defineCommand({
     description: 'Lint design documents for consistency, structure, and accessibility issues'
   },
   args: {
-    file: {
-      type: 'positional',
-      required: true,
-      description: 'Design document to lint (.fig, .pen)'
-    },
-    preset: {
-      type: 'string',
-      default: 'recommended',
-      description: 'Preset: recommended, strict, accessibility'
-    },
-    rule: { type: 'string', description: 'Run specific rule(s) only (repeatable)' },
-    fix: {
-      type: 'boolean',
-      default: false,
-      description: 'Apply safe fixes (bind matching color variables, round to whole pixels)'
-    },
-    output: {
-      type: 'string',
-      alias: 'o',
-      description: 'Where --fix writes the fixed document (.fig)'
-    },
+    file: input('Design document to lint (.fig, .pen)'),
+    preset: option('Preset: recommended, strict, accessibility', { default: 'recommended' }),
+    rule: option('Run specific rule(s) only (repeatable)'),
+    fix: flag('Apply safe fixes (bind matching color variables, round to whole pixels)', {
+      default: false
+    }),
+    output: option('Where --fix writes the fixed document (.fig)', { alias: 'o' }),
     ...jsonOption,
-    'list-rules': { type: 'boolean', default: false, description: 'List rules and exit' }
+    'list-rules': flag('List rules and exit', { default: false })
   },
   async run({ args }) {
     if (args['list-rules']) return printRules()

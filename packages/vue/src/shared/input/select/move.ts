@@ -91,7 +91,8 @@ function movedOriginals(editor: Editor): Map<string, MoveOriginal> {
     if (!node) continue
     const { x, y, style } = node
     const parentId = node.parentId ?? editor.state.currentPageId
-    originals.set(node.id, { x, y, parentId, style: { ...style } })
+    const index = editor.graph.getNode(parentId)?.childIds.indexOf(node.id)
+    originals.set(node.id, { x, y, parentId, index, style: { ...style } })
   }
   return originals
 }

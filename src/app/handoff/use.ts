@@ -2,7 +2,7 @@ import { strToU8, zipSync, type Zippable } from 'fflate'
 import { computed, ref, shallowRef } from 'vue'
 
 import { folderFileMarkdown, openFolderFile } from '@/app/document/folder/view'
-import { downloadBlob } from '@/app/document/io/browser'
+import { downloadBlob } from '@/app/document/io/download'
 import { joinFolderPath } from '@/app/document/io/kalka-folder'
 import {
   commitFiles,
