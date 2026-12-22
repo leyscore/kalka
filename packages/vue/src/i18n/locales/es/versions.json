@@ -39,5 +39,12 @@
   "decisionTitle": "Versiones de «{request}»",
   "decisionOriginal": "{name} (la pantalla anterior)",
   "decisionKeptAll": "Todas las versiones conservadas para seguir trabajándolas.",
-  "handedBack": "A continuación: {names}"
+  "handedBack": "A continuación: {names}",
+  "states": "Estados",
+  "statesBeside": "Se crean junto a la pantalla",
+  "statesAll": "Los cuatro",
+  "stateEmptyHint": "Aún no hay nada que mostrar",
+  "stateLoadingHint": "El contenido está llegando",
+  "stateErrorHint": "Algo ha fallado",
+  "stateLongTextHint": "Nombres y títulos muy largos"
 }

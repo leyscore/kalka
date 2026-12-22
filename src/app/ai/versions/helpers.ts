@@ -3,7 +3,7 @@ import {
   isChatWorking,
   joinTeam,
   leaveTeam,
-  MAX_TEAM,
+  maxTeam,
   teamOf,
   workingTeamAgents
 } from '@/app/ai/chat/team'
@@ -14,23 +14,23 @@ const HELPER_NAMES = ['Bravo', 'Charlie', 'Delta']
 
 /**
  * The named agents free to write versions beside the main chat: those already in the document
- * that have finished, then new ones up to the limit. None when the Design model is an agent such
- * as Claude Code or Codex, which named agents cannot be; the main chat then writes every version.
+ * that have finished, then new ones up to the limit. None when the model of added agents is
+ * an agent such as Claude Code or Codex, which they cannot be; the main chat then writes them all.
  */
 export async function freeHelpers(store: EditorStore, wanted: number): Promise<string[]> {
   if (wanted <= 0) return []
   const { createAIModelRuntime } = await import('@/app/ai/models')
-  const runtime = await createAIModelRuntime('design').catch(() => null)
+  const runtime = await createAIModelRuntime('team').catch(() => null)
   if (runtime?.kind !== 'direct') return []
   const team = teamOf(store).value
   const idle = team.filter((agent) => !isChatWorking(agent.chat.status)).map((agent) => agent.name)
   const taken = new Set(team.map((agent) => agent.name.toLowerCase()))
   const fresh = HELPER_NAMES.filter((name) => !taken.has(name.toLowerCase())).slice(
     0,
-    Math.max(0, MAX_TEAM - team.length)
+    Math.max(0, maxTeam() - team.length)
   )
   // The main chat counts as one of the agents at work, and is about to be.
-  const room = MAX_TEAM - workingTeamAgents(store)
+  const room = maxTeam() - workingTeamAgents(store)
   return [...idle, ...fresh].slice(0, Math.min(wanted, room))
 }
 
@@ -42,7 +42,7 @@ export async function sendToHelper(
   displayText: string
 ): Promise<boolean> {
   const isNew = !teamOf(store).value.some((agent) => agent.name === name)
-  const joined = await joinTeam(store, name, { onError: () => undefined })
+  const joined = await joinTeam(store, name, { role: 'team', onError: () => undefined })
   if ('error' in joined) return false
   const chat = joined.agent.chat
   if (isChatWorking(chat.status)) return false

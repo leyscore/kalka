@@ -13,11 +13,14 @@ import { isValid } from 'js-base64'
 import type { ACPAgentDef } from '@kalka/core/constants'
 
 import { AgentExitedError } from '@/app/ai/agents/exited'
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
+import type { AgentRights } from '@/app/ai/rights/tools'
 import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
+import type { UsageCount } from '@/app/usage/ledger'
 
 import {
   formatConnectionError,
@@ -28,8 +31,10 @@ import {
 } from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
+import { requestPermissionFromUser } from './permission'
 import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
 import REPLY_HTML_GUIDE from './reply-html.md?raw'
+import { sessionModeFor, standingAnswer } from './rights'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
@@ -45,7 +50,14 @@ export interface ACPPromptSession {
   reply?: AbortController
   /** The app is stopping the agent, so its exit ends the reply without a failure. */
   stopping?: boolean
+  /** Receives what each reply used, from the agents that say it. */
+  onUsage?: (used: ACPReplyUsage) => void
+  /** What the session had cost at the last reply, in US dollars: agents give the running total. */
+  spent?: number
 }
+
+/** What one reply used, as `src/app/usage` counts it. */
+export type ACPReplyUsage = Omit<UsageCount, 'provider' | 'model' | 'conversation'>
 
 /** An agent at work in a session of its own, which remembers the conversation. */
 interface ACPSession extends ACPPromptSession {
@@ -94,6 +106,8 @@ export function promptStream(
 
   function start(controller: ReadableStreamDefaultController<UIMessageChunk>): void {
     let ended = false
+    /** The session's cost so far, once the agent gives it. */
+    let spent: number | null = null
 
     function write(chunks: UIMessageChunk[]): void {
       if (!ended) for (const chunk of chunks) controller.enqueue(chunk)
@@ -113,7 +127,23 @@ export function promptStream(
       controller.close()
     }
 
+    function count(usage: PromptResponse['usage']): void {
+      const cost = spent === null ? null : Math.max(0, spent - (session.spent ?? 0))
+      session.spent = spent ?? session.spent
+      session.onUsage?.({
+        replies: 1,
+        cost,
+        ...(usage && {
+          input: Math.max(0, usage.totalTokens - usage.outputTokens),
+          output: usage.outputTokens,
+          cacheRead: usage.cachedReadTokens ?? 0,
+          cacheWrite: usage.cachedWriteTokens ?? 0
+        })
+      })
+    }
+
     function answered({ stopReason, usage }: PromptResponse): void {
+      count(usage)
       end({
         finishReason: stopReason === 'end_turn' ? 'stop' : 'other',
         // Agents that report the turn's usage do so only as it ends.
@@ -140,6 +170,12 @@ export function promptStream(
       return
     }
     session.onUpdate = (params) => {
+      if (
+        params.update.sessionUpdate === 'usage_update' &&
+        params.update.cost?.currency === 'USD'
+      ) {
+        spent = params.update.cost.amount
+      }
       const update = shown(params.update)
       if (update) write(mapper.map(update))
     }
@@ -193,8 +229,14 @@ export function imageBlocks(message: UIMessage | undefined): ContentBlock[] {
   })
 }
 
+/** What the person allows now; a reply that is running answers to a change at once. */
+function currentRights(): AgentRights {
+  return { access: agentAccess.value, web: webAccess.value }
+}
+
 async function requestPermission(request: RequestPermissionRequest, reply?: AbortSignal) {
-  const { requestPermissionFromUser } = await import('@/app/ai/acp/permission')
+  const optionId = standingAnswer(request, currentRights())
+  if (optionId !== null) return { outcome: { outcome: 'selected' as const, optionId } }
   return requestPermissionFromUser(request, reply)
 }
 
@@ -216,6 +258,7 @@ export interface ACPChatTransportOptions {
    * text, so this is how the JSON-RPC code reaches classification and diagnostics.
    */
   onError?: (error: unknown) => void
+  onUsage?: ACPPromptSession['onUsage']
   /**
    * Draws the HTML the agent writes in its reply as it streams. With it, the agent is told to
    * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
@@ -230,6 +273,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private readonly agentDef: ACPAgentDef
   private readonly cwd: string
   private readonly onError?: (error: unknown) => void
+  private readonly onUsage?: ACPPromptSession['onUsage']
   private readonly replyHTML?: ReplyHTMLPreview
   private readonly documentState?: () => string
   private session: ACPSession | null = null
@@ -238,10 +282,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   private destroying = false
 
   constructor(options: ACPChatTransportOptions) {
-    const { agentDef, cwd = '.', onError, replyHTML, documentState } = options
+    const { agentDef, cwd = '.', onError, onUsage, replyHTML, documentState } = options
     this.agentDef = agentDef
     this.cwd = cwd
     this.onError = onError
+    this.onUsage = onUsage
     this.replyHTML = replyHTML
     this.documentState = documentState
   }
@@ -328,8 +373,12 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const authorizationToken = await canvasAccess().catch((error: unknown) => {
       throw startupError(error, agentDef)
     })
-    const servers = await buildACPMCPServers({ authorizationToken })
-    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers)
+    const rights = currentRights()
+    const servers = await buildACPMCPServers({
+      authorizationToken,
+      readOnly: rights.access === 'read'
+    })
+    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights)
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
@@ -347,17 +396,24 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         this.warming = null
       }
     })
-    const { sessionId } = await startStep(agentDef, child, () =>
+    const { sessionId, modes } = await startStep(agentDef, child, () =>
       whileRunning(
         connection,
         connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
       )
     )
+    const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
+    if (modeId && modeId !== modes?.currentModeId) {
+      await startStep(agentDef, child, () =>
+        whileRunning(connection, connection.setSessionMode({ sessionId, modeId }))
+      )
+    }
     session = {
       connection,
       sessionId,
       child,
       onUpdate: null,
+      onUsage: this.onUsage,
       readsImages: initialized.agentCapabilities?.promptCapabilities?.image === true,
       briefed: false
     }

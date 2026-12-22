@@ -11,7 +11,9 @@ export async function routeModelCatalog(page: Page): Promise<void> {
     tool_call: true,
     attachment: true,
     modalities: { output: ['text'] },
-    limit: { output: 16_384 }
+    limit: { output: 16_384 },
+    // Two dollars for a million tokens read, which the usage page adds up.
+    cost: { input: 2, output: 8, cache_read: 0.5 }
   }
   const catalog = { openrouter: { models: { 'test/catalog-model': model } } }
   await page.route('https://models.dev/api.json', (route) => route.fulfill({ json: catalog }))

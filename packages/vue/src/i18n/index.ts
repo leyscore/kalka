@@ -12,6 +12,7 @@ export {
   useCredentialMessages,
   useDesignCheckMessages,
   useDiagnosticsMessages,
+  useDictationMessages,
   useDrawingMessages,
   useEditorMessages,
   useEffectMessages,

@@ -174,7 +174,7 @@ test('the panel lists threads open and resolved, and resolving one moves it', as
   // A resolved thread closes and its pin leaves the canvas.
   await expect(thread).toHaveCount(0)
   await expect(pins(page)).toHaveCount(1)
-  await panel.getByRole('tab').nth(1).click()
+  await panel.getByRole('tab').nth(2).click()
   await expect(panel.locator('[data-slot="comments-panel-thread"]')).toContainText('Second note')
 
   // Choosing a thread in the panel opens it on the canvas.
@@ -223,4 +223,28 @@ test('picking another tool after posting closes the thread and leaves comment mo
   await expect(page.locator('[data-slot="comment-thread"]')).toHaveCount(0)
   await expect(page.locator('[data-slot="comment-placement"]')).toHaveCount(0)
   expect(await page.evaluate(() => window.kalka?.getStore?.()?.state.activeTool)).toBe('RECTANGLE')
+})
+
+test('a comment is handed to the agent and resolved from the panel', async ({ page }) => {
+  await open(page)
+  await comment(page, 120, 80, 'The price is hard to read')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('left-panel-comments-tab').click()
+  const panel = page.locator('[data-slot="comments-panel"]')
+  await panel.getByRole('button', { name: 'Ask Pebble' }).click()
+  await expect(panel.locator('[data-state="waiting"]')).toBeVisible()
+  await expect(panel.locator('[data-slot="comment-ask"]')).toHaveCount(0)
+
+  await panel.getByTestId('comments-toggle-pins').click()
+  await expect(pins(page)).toHaveCount(0)
+  await panel.getByTestId('comments-toggle-pins').click()
+  await expect(pins(page)).toHaveCount(1)
+
+  await panel.getByTestId('comment-resolve').click()
+  await expect(panel.locator('[data-slot="comments-panel-thread"]')).toHaveCount(0)
+  await panel.getByRole('tab', { name: 'Resolved' }).click()
+  await panel.getByTestId('comment-resolve').click()
+  await panel.getByRole('tab', { name: 'Open' }).click()
+  await expect(panel.locator('[data-slot="comments-panel-thread"]')).toHaveCount(1)
 })

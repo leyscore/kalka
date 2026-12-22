@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 import { simulateReadableStream, type UIMessage } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { createEditorStore } from '@/app/editor/session/create'
@@ -70,6 +71,16 @@ test('a reused AI transport refreshes actual request tools for each message', as
     expect(updated).toContain('create_shape')
     expect(updated).not.toContain('get_components')
     expect(model.doStreamCalls).toHaveLength(2)
+    // Looking only keeps what changes the document from the model; a blocked web, what goes online.
+    agentAccess.value = 'read'
+    const looking = await send()
+    expect(looking).toContain('find_nodes')
+    expect(looking).not.toContain('create_shape')
+    agentAccess.value = 'ask'
+    aiToolOverrides.value = { create_shape: true, get_components: false, stock_photo: true }
+    expect(await send()).toContain('stock_photo')
+    webAccess.value = 'off'
+    expect(await send()).not.toContain('stock_photo')
     // History remains valid even if an extended tool is now disabled.
     const next = await send([
       {
@@ -87,9 +98,11 @@ test('a reused AI transport refreshes actual request tools for each message', as
       }
     ])
     expect(next).not.toContain('get_current_page')
-    expect(model.doStreamCalls).toHaveLength(3)
+    expect(model.doStreamCalls).toHaveLength(6)
   } finally {
     aiToolOverrides.value = previous
+    agentAccess.value = 'ask'
+    webAccess.value = 'ask'
     store.dispose()
   }
 })

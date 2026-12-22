@@ -10,7 +10,8 @@ import {
 } from '@/app/ai/models'
 import { curatedModel, providerDefinition } from '@/app/ai/models/provider'
 
-function addKalkaAI(): AIModelProfile {
+/** Adds Kalka AI on its default model, and leaves who does what as it is. */
+export function addKalkaAI(): AIModelProfile {
   const modelID = providerDefinition(KALKA_AI_PROVIDER_ID)?.defaultModel ?? ''
   const model = curatedModel(KALKA_AI_PROVIDER_ID, modelID)
   return saveModelProfileDraft({

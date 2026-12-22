@@ -8,10 +8,10 @@ import { IS_TAURI } from '@/constants'
 
 /**
  * The welcome, at `/welcome`: the name, a few optional questions about the person and how they
- * found Kalka, their AI, their voice on the desktop app, then a last screen to start. Connecting
+ * found Kalka, their AI, where it looks for references, their voice on the desktop app, then a last screen to start. Connecting
  * an agent over MCP is a screen reached from the AI step.
  */
-const ALL_STEPS = ['start', 'about', 'source', 'ai', 'voice', 'ready'] as const
+const ALL_STEPS = ['start', 'about', 'source', 'ai', 'ideas', 'voice', 'ready'] as const
 export type WelcomeStep = (typeof ALL_STEPS)[number] | 'claude'
 /** In the browser the chat dictates with its own model, so there is no voice to set up. */
 export const WELCOME_STEPS: readonly WelcomeStep[] = IS_TAURI
@@ -75,7 +75,7 @@ export function setWelcomeAside(): void {
   welcomeOpen.value = false
 }
 
-/** Opens the short setup that connects an agent on this computer, over the welcome. */
+/** Opens the short setup that connects an agent or a provider's key, over the welcome. */
 export function connectAgentFromWelcome(): void {
   openAISetup('connect')
 }

@@ -49,7 +49,7 @@ function rename(entry: string) {
       >
         <PropertyTypeIcon :kind="kind" />
         <span class="shrink-0 truncate text-surface">{{ name }}</span>
-        <span class="min-w-0 truncate text-muted">· {{ shown }}</span>
+        <span class="min-w-0 truncate text-muted">{{ shown }}</span>
       </button>
     </template>
     <template #icon><PropertyTypeIcon :kind="kind" /></template>

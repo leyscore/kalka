@@ -110,7 +110,8 @@ export function registerTools(
   options: RegisterToolsOptions
 ): ToolRegistration {
   const { sendRPC, agentSession, transportCarriesRequests = true } = options
-  const root = options.mcpRoot ? resolve(options.mcpRoot) : null
+  // An agent that only looks writes no file either.
+  const root = options.mcpRoot && !agentSession?.readOnly ? resolve(options.mcpRoot) : null
   let { policy } = options
   const workplace: Workplace = {
     root,
@@ -132,6 +133,7 @@ export function registerTools(
 
   const isOffered = ({ descriptor, requires }: Offer) =>
     isToolEnabled(descriptor, policy) &&
+    !(agentSession?.readOnly && !toolAnnotations(descriptor).readOnlyHint) &&
     !(agentSession?.remote && LOCAL_ONLY_TOOLS.has(descriptor.name)) &&
     (!requires || clientCan(mcpServer, requires, transportCarriesRequests))
 

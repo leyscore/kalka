@@ -22,7 +22,6 @@ export const homeHero = {
 export const homePrompt = tv({
   slots: {
     root: 'relative text-left',
-    attach: 'size-4',
     model: '@container flex min-w-0 items-center gap-1',
     connect: 'size-3.5'
   }
