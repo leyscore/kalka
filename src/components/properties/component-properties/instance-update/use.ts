@@ -1,6 +1,6 @@
 import { ref, type Ref } from 'vue'
 
-import { libraryAssetKeyForComponent } from '@kalka/core/library'
+import { libraryAssetForComponent } from '@kalka/core/library'
 import type { SceneNode } from '@kalka/scene-graph'
 import { useSceneComputed } from '@kalka/vue'
 
@@ -18,13 +18,11 @@ export function useInstanceUpdate(
   const updating = ref(false)
 
   const available = useSceneComputed(() => {
-    const main = node.value?.type === 'INSTANCE' && node.value.componentId
-    const component = main ? editor.graph.getNode(main) : undefined
-    const used = component?.librarySource?.identity
-    if (!component || !used) return false
-    const library = service.summaries.value.find(({ libraryId }) => libraryId === used.libraryId)
-    if (!library || library.latestRevisionId === used.revisionId) return false
-    return !!libraryAssetKeyForComponent(editor.graph, component.id)
+    const instance = node.value
+    if (instance?.type !== 'INSTANCE' || !instance.componentId) return false
+    const used = libraryAssetForComponent(editor.graph, instance.componentId)
+    const library = service.summaries.value.find(({ libraryId }) => libraryId === used?.libraryId)
+    return !!library && library.latestRevisionId !== used?.revisionId
   })
 
   async function updateSelectedInstance() {
