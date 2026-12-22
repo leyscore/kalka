@@ -7,6 +7,12 @@ export function selectedLayers(ctx: EditorContext): SceneNode[] {
   return Array.from(ctx.state.selectedIds).flatMap((id) => ctx.graph.getNode(id) ?? [])
 }
 
+/** These layers without those whose parent is among them, which go wherever it does. */
+export function outermost(layers: readonly SceneNode[]): SceneNode[] {
+  const ids = new Set(layers.map((layer) => layer.id))
+  return layers.filter(({ parentId }) => parentId === null || !ids.has(parentId))
+}
+
 /** The parent all these layers have, or null when they are not siblings. */
 export function sharedParent(ctx: EditorContext, layers: readonly SceneNode[]): string | null {
   const parents = new Set(layers.map((layer) => layer.parentId ?? ctx.state.currentPageId))
@@ -19,8 +25,7 @@ export function sharedParent(ctx: EditorContext, layers: readonly SceneNode[]): 
  * Null when one is locked or they are not siblings.
  */
 export function replaceableSiblings(ctx: EditorContext, layers: readonly SceneNode[]) {
-  const ids = new Set(layers.map((layer) => layer.id))
-  const siblings = layers.filter(({ parentId }) => parentId === null || !ids.has(parentId))
+  const siblings = outermost(layers)
   if (siblings.some((layer) => layer.locked)) return null
   const parentId = sharedParent(ctx, siblings)
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined

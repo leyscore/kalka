@@ -182,7 +182,10 @@ describe('icon commands across a document change', () => {
         return provider.icons(names, size)
       }
     }
-    const editor = createEditor({ getViewportSize: () => ({ width: 1000, height: 800 }), icons: slow })
+    const editor = createEditor({
+      getViewportSize: () => ({ width: 1000, height: 800 }),
+      icons: slow
+    })
     const inserting = editor.insertIcon('test:square')
     const replacement = new SceneGraph()
     editor.replaceGraph(replacement)
@@ -285,4 +288,3 @@ describe('editing an icon', () => {
     expect(ids.map(name)).toEqual(['two:trash', 'two:magnifying-glass', 'one:sparkle'])
   })
 })
-

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
+import { keepStoredLayout } from '#core-tests/helpers/layout'
+
 import { createEditor } from '@kalka/core/editor'
 
 import {
@@ -7,7 +9,6 @@ import {
   type PendingLayoutRenderer
 } from '#core/editor/text/pending-layout'
 import { createLayoutRunner } from '#core/layout/mutations'
-import { keepStoredLayout } from '#core-tests/helpers/layout'
 
 // What the pending text measures and lays out again, not what a browser would make of it.
 let restoreLayout: (() => void) | undefined

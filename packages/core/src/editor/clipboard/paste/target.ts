@@ -1,6 +1,9 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { uniq } from 'es-toolkit'
+
+import type { SceneGraph } from '@kalka/scene-graph'
 import { CONTAINER_TYPES } from '@kalka/scene-graph/node-defaults'
 
+import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 import { acceptingParent } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 import { findPageId } from '#core/io/subgraph'
@@ -13,14 +16,13 @@ export function resolvePasteTarget(ctx: Pick<EditorContext, 'graph' | 'state'>):
   return acceptingParent(ctx, pasteTargetCandidate(ctx))
 }
 
-function pasteTargetCandidate(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
-  if (ctx.state.enteredContainerId) return ctx.state.enteredContainerId
-  const ids = [...ctx.state.selectedIds]
-  if (ids.length !== 1) return ctx.state.currentPageId
-  const node = ctx.graph.getNode(ids[0])
-  if (!node) return ctx.state.currentPageId
-  if (CONTAINER_TYPES.has(node.type) && node.type !== 'CANVAS') return node.id
-  return node.parentId ?? ctx.state.currentPageId
+/** The container being worked in, else the one selected, else the one the selected layer is in. */
+function pasteTargetCandidate({ graph, state }: Pick<EditorContext, 'graph' | 'state'>): string {
+  if (state.enteredContainerId) return state.enteredContainerId
+  const [id, ...others] = state.selectedIds
+  const selected = id && others.length === 0 ? graph.getNode(id) : undefined
+  const holdsLayers = selected?.type !== 'CANVAS' && CONTAINER_TYPES.has(selected?.type ?? 'TEXT')
+  return (holdsLayers ? selected?.id : selected?.parentId) ?? state.currentPageId
 }
 
 /**
@@ -59,17 +61,17 @@ export function requestedPasteTarget(
   }
 }
 
-type PastedTree = SceneNode & { children?: PastedTree[] }
-
-/** The document's components that pasted instances point at; copied components are new ones. */
-export function pastedComponentIds(graph: SceneGraph, trees: readonly PastedTree[]): string[] {
-  const copied = new Set<string>()
-  const referenced = new Set<string>()
-  const visit = (node: PastedTree) => {
-    copied.add(node.id)
-    if (node.type === 'INSTANCE' && node.componentId) referenced.add(node.componentId)
-    for (const child of node.children ?? []) visit(child)
-  }
-  for (const tree of trees) visit(tree)
-  return [...referenced].filter((id) => !copied.has(id) && graph.getNode(id)?.type === 'COMPONENT')
+/** The document's components that pasted instances follow; those pasted with them are new ones. */
+export function pastedComponentIds(
+  graph: SceneGraph,
+  trees: readonly ClipboardNodeTree[]
+): string[] {
+  const layers = [...trees]
+  // Grows as it is read: each layer adds the ones inside it.
+  for (const { children } of layers) layers.push(...(children ?? []))
+  const pasted = new Set(layers.map(({ id }) => id))
+  const followed = layers.flatMap(({ type, componentId }) =>
+    type === 'INSTANCE' && componentId && !pasted.has(componentId) ? [componentId] : []
+  )
+  return uniq(followed).filter((id) => graph.getNode(id)?.type === 'COMPONENT')
 }
