@@ -17,6 +17,8 @@
   "delete": "Elimina discussione",
   "close": "Chiudi",
   "ask": "Chiedi a @{name}",
+  "askName": "Chiedi a {name}",
+  "reply": "Rispondi",
   "willPickUp": "Se ne occuperà @{name}",
   "waiting": "In attesa di {name}",
   "working": "{name} ci sta lavorando",
@@ -27,18 +29,19 @@
   "pageLabel": "Su {page}",
   "openCount": "{count} aperti",
   "pin": "Commento di {name}: {text}",
-  "tasks": "Agenti",
-  "noTasks": "Ancora niente. Ciò su cui lavorano gli agenti appare qui, dal più recente.",
+  "tasks": "A cosa lavorano gli agenti",
   "taskRunning": "In corso",
   "taskDone": "Fatto",
   "markReady": "Segna pronto per lo sviluppo",
   "moveToDraft": "Torna a bozza",
   "ready": "Pronto per lo sviluppo · {name}",
   "needsReview": "Modificato dopo l’approvazione: da rivedere",
-  "changes": "Modifiche",
-  "noChanges": "Ancora nessuna modifica degli agenti. Ognuna si può annullare da qui.",
+  "agentChanges": "Cosa hanno modificato gli agenti",
   "changeLabel": "{name} ha modificato {page}",
-  "edits": "{count} modifiche",
+  "edits": {
+    "one": "{count} modifica",
+    "many": "{count} modifiche"
+  },
   "replies": {
     "one": "{count} risposta",
     "many": "{count} risposte"
@@ -119,5 +122,7 @@
   "inheritedFrom": "Da {name}",
   "handoff": "Consegna",
   "clientLabel": "Cliente",
-  "clientLabelTip": "Lasciato dal link per il cliente, senza account Kalka"
+  "clientLabelTip": "Lasciato dal link per il cliente, senza account Kalka",
+  "showPins": "Mostra commenti",
+  "hidePins": "Nascondi commenti"
 }

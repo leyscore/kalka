@@ -17,6 +17,8 @@
   "delete": "Usuń wątek",
   "close": "Zamknij",
   "ask": "Zapytaj @{name}",
+  "askName": "Zapytaj: {name}",
+  "reply": "Odpowiedz",
   "willPickUp": "@{name} się tym zajmie",
   "waiting": "Czeka na {name}",
   "working": "{name} nad tym pracuje",
@@ -27,18 +29,20 @@
   "pageLabel": "Na {page}",
   "openCount": "Otwarte: {count}",
   "pin": "Komentarz od {name}: {text}",
-  "tasks": "Agenci",
-  "noTasks": "Na razie nic. Tu pojawia się to, nad czym pracują agenci, od najnowszych.",
+  "tasks": "Nad czym pracują agenci",
   "taskRunning": "W toku",
   "taskDone": "Gotowe",
   "markReady": "Oznacz jako gotowe do wdrożenia",
   "moveToDraft": "Przywróć do szkicu",
   "ready": "Gotowe do wdrożenia · {name}",
   "needsReview": "Zmienione po zatwierdzeniu: do przeglądu",
-  "changes": "Zmiany",
-  "noChanges": "Brak zmian agentów. Każdą można tu cofnąć.",
+  "agentChanges": "Co zmienili agenci",
   "changeLabel": "{name} zmienił {page}",
-  "edits": "Edycje: {count}",
+  "edits": {
+    "one": "{count} zmiana",
+    "few": "{count} zmiany",
+    "many": "{count} zmian"
+  },
   "replies": {
     "one": "{count} odpowiedź",
     "few": "{count} odpowiedzi",
@@ -120,5 +124,7 @@
   "inheritedFrom": "Z {name}",
   "handoff": "Przekazanie",
   "clientLabel": "Klient",
-  "clientLabelTip": "Dodany przez link dla klienta, bez konta Kalka"
+  "clientLabelTip": "Dodany przez link dla klienta, bez konta Kalka",
+  "showPins": "Pokaż komentarze",
+  "hidePins": "Ukryj komentarze"
 }

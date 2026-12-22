@@ -17,6 +17,8 @@
   "delete": "Supprimer le fil",
   "close": "Fermer",
   "ask": "Demander à @{name}",
+  "askName": "Demander à {name}",
+  "reply": "Répondre",
   "willPickUp": "@{name} va s’en occuper",
   "waiting": "En attente de {name}",
   "working": "{name} s’en occupe",
@@ -28,17 +30,18 @@
   "openCount": "{count} ouverts",
   "pin": "Commentaire de {name} : {text}",
   "tasks": "Tâches des agents",
-  "noTasks": "Rien pour l’instant. Ce que les agents disent faire s’affiche ici, du plus récent au plus ancien.",
   "taskRunning": "En cours",
   "taskDone": "Terminé",
   "markReady": "Marquer prêt pour le dev",
   "moveToDraft": "Repasser en brouillon",
   "ready": "Prêt pour le dev · {name}",
   "needsReview": "Modifié depuis l’approbation : à revoir",
-  "changes": "Modifications",
-  "noChanges": "Aucune modification d’agent pour l’instant. Chacune peut être annulée d’ici.",
+  "agentChanges": "Modifications des agents",
   "changeLabel": "{name} a modifié {page}",
-  "edits": "{count} modifications",
+  "edits": {
+    "one": "{count} modification",
+    "many": "{count} modifications"
+  },
   "replies": {
     "one": "{count} réponse",
     "many": "{count} réponses"
@@ -119,5 +122,7 @@
   "inheritedFrom": "De {name}",
   "handoff": "Transmission aux devs",
   "clientLabel": "Client",
-  "clientLabelTip": "Laissé via le lien client, sans compte Kalka"
+  "clientLabelTip": "Laissé via le lien client, sans compte Kalka",
+  "showPins": "Afficher les commentaires",
+  "hidePins": "Masquer les commentaires"
 }
