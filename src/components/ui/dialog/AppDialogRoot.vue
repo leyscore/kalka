@@ -15,6 +15,7 @@ import { useDialogUI, type DialogFrameProps } from './ui'
 
 /** What Reka reports from the panel; the listeners reach it with the other attributes. */
 interface PanelListeners {
+  onOpenAutoFocus?: (event: Event) => void
   onEscapeKeyDown?: (event: KeyboardEvent) => void
   onPointerDownOutside?: (event: Event) => void
   onInteractOutside?: (event: Event) => void

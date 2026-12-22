@@ -17,7 +17,5 @@ test('the time limit chosen from the chat’s gear stays chosen after a reload, 
     page.getByTestId('chat-options-menu').getByRole('menuitemradio').nth(1)
   ).toHaveAttribute('aria-checked', 'true')
   await page.getByTestId('provider-settings-trigger').click()
-  // Chat options wait folded under Kalka AI.
-  await page.getByTestId('settings-chat-options').getByRole('button').first().click()
   await expect(page.getByTestId('settings-run-time-limit')).toContainText(chosen)
 })

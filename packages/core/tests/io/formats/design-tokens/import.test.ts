@@ -104,6 +104,42 @@ describe('reading token files', () => {
     expect(bundle.collections[1].modes.map((mode) => mode.name)).toEqual(['Light', 'Dark'])
   })
 
+  test('Tokens Studio themes in a file of their own take their sets from the files beside it', () => {
+    const bundle = readDesignTokens(
+      files({
+        'tokens/$themes.json': [
+          {
+            name: 'Light',
+            group: 'Theme',
+            selectedTokenSets: { core: 'source', light: 'enabled' }
+          },
+          { name: 'Dark', group: 'Theme', selectedTokenSets: { core: 'source', dark: 'enabled' } }
+        ],
+        'tokens/$metadata.json': { tokenSetOrder: ['core', 'light', 'dark'] },
+        'tokens/core.json': { blue: { $type: 'color', $value: '#0066cc' } },
+        'tokens/light.json': { accent: { $type: 'color', $value: '{blue}' } },
+        'tokens/dark.json': { accent: { $type: 'color', $value: '#ffffff' } }
+      })
+    )
+
+    expect(bundle.issues).toEqual([])
+    expect(
+      bundle.collections.map(({ name, modes }) => [
+        name,
+        modes.map((mode) => [mode.name, mode.tokens.map(({ value }) => value)])
+      ])
+    ).toEqual([
+      ['core', [['Mode 1', ['#0066cc']]]],
+      [
+        'Theme',
+        [
+          ['Light', ['{blue}']],
+          ['Dark', ['#ffffff']]
+        ]
+      ]
+    ])
+  })
+
   test('a file that is not JSON is reported and the rest still read', () => {
     const bundle = readDesignTokens(
       files({ 'broken.json': '{', 'ok.tokens.json': { gap: { $type: 'number', $value: 4 } } })

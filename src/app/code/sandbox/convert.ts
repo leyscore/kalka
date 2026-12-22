@@ -1,8 +1,10 @@
+import { isPlainObject } from 'es-toolkit/predicate'
+
 import {
   angularGradient,
   backgroundBlur,
-  designVar,
   defineVars,
+  designVar,
   diamondGradient,
   dropShadow,
   foregroundBlur,
@@ -16,9 +18,22 @@ import {
   type TreeNode
 } from '@kalka/design-jsx'
 
-import type { DesignJSXHelperDescriptor } from '@/app/code/sandbox/types'
+import type { DesignJSXHelperCall } from './types'
 
-const HELPERS = {
+type LineOffsets = DesignJSXProgram['lineOffsets']
+type Fields = Record<string, unknown>
+
+/** An element as the sandbox sends it. */
+interface SandboxElement {
+  type: string
+  props: Fields
+  children: unknown[]
+  /** `[chunk, line]` from the transform, when the element's source line is known. */
+  source?: unknown
+}
+
+/** The helpers a program can call: the sandbox only names them, and they run here. */
+const helpers: Fields = {
   solid,
   gradient,
   linearGradient,
@@ -34,82 +49,59 @@ const HELPERS = {
   defineVars
 }
 
-type HelperName = keyof typeof HELPERS
-
-type PlainRecord = { [key: string]: unknown }
-
-type SerializedDesignJSXElement = {
-  type: string
-  props: PlainRecord
-  children: unknown[]
-  /** `[chunk, line]` from the transform, when the element's source line is known. */
-  source?: unknown
-}
-
-type LineOffsets = DesignJSXProgram['lineOffsets']
-
-function sourceLine(value: unknown, lineOffsets: LineOffsets | undefined): number | undefined {
-  if (!lineOffsets || !Array.isArray(value) || value.length !== 2) return undefined
-  const [chunk, line] = value as unknown[]
-  if ((chunk !== 'statements' && chunk !== 'expression') || typeof line !== 'number')
-    return undefined
-  return lineOffsets[chunk] + line
-}
-
-function isRecord(value: unknown): value is PlainRecord {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function isSerializedElement(value: unknown): value is SerializedDesignJSXElement {
+function isElement(value: unknown): value is SandboxElement {
+  if (!isPlainObject(value)) return false
   return (
-    isRecord(value) &&
-    typeof value.type === 'string' &&
-    isRecord(value.props) &&
-    Array.isArray(value.children)
+    typeof value.type === 'string' && isPlainObject(value.props) && Array.isArray(value.children)
   )
 }
 
-function isHelper(value: unknown): value is DesignJSXHelperDescriptor {
-  return isRecord(value) && typeof value.__kalkaHelper === 'string' && Array.isArray(value.args)
+function isHelperCall(value: Fields): value is Fields & DesignJSXHelperCall {
+  return typeof value.__kalkaHelper === 'string' && Array.isArray(value.args)
 }
 
-function convertValue(value: unknown): unknown {
-  if (isHelper(value)) {
-    const helperName = value.__kalkaHelper
-    const helper = Object.hasOwn(HELPERS, helperName)
-      ? (HELPERS[helperName as HelperName] as (...args: unknown[]) => unknown)
-      : undefined
-    if (typeof helper !== 'function') {
-      throw new TypeError(`Unknown Design JSX helper "${helperName}".`)
-    }
-    return helper(...value.args.map(convertValue))
-  }
-  if (Array.isArray(value)) return value.map(convertValue)
-  if (isRecord(value))
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, convertValue(v)]))
-  return value
+/** A property's value, with every helper call in it made. */
+function resolve(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(resolve)
+  if (!isPlainObject(value)) return value
+  if (!isHelperCall(value)) return resolveFields(value)
+  const { __kalkaHelper: name, args } = value
+  const helper = Object.hasOwn(helpers, name) ? helpers[name] : undefined
+  if (typeof helper !== 'function') throw new TypeError(`Unknown Design JSX helper "${name}".`)
+  return (helper as (...args: unknown[]) => unknown)(...args.map(resolve))
 }
 
-function convertTree(value: unknown, lineOffsets?: LineOffsets): TreeNode {
-  if (!isSerializedElement(value)) {
-    throw new Error('Design JSX must return an Kalka element.')
-  }
-  const children = value.children.map((child): TreeNode | string => {
-    if (typeof child === 'string') return child
-    if (typeof child === 'number') return String(child)
-    return convertTree(child, lineOffsets)
-  })
-  const tree: TreeNode = {
-    type: value.type,
-    props: convertValue(value.props) as PlainRecord,
-    children
-  }
-  const line = sourceLine(value.source, lineOffsets)
-  if (line !== undefined) tree.source = { line }
-  return tree
+function resolveFields(fields: Fields): Fields {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, resolve(value)]))
 }
 
-export function convertDesignJSXRoots(values: unknown[], lineOffsets?: LineOffsets): TreeNode[] {
-  // Call validateDesignJSXOutput first; it enforces the depth bound used by this recursion.
-  return values.map((value) => convertTree(value, lineOffsets))
+/** The line in the person's code, from one in the chunk of it the element was written in. */
+function lineOf(source: unknown, offsets: LineOffsets): number | undefined {
+  if (!Array.isArray(source) || source.length !== 2) return undefined
+  const [chunk, line] = source as unknown[]
+  if (typeof line !== 'number') return undefined
+  return chunk === 'statements' || chunk === 'expression' ? offsets[chunk] + line : undefined
+}
+
+function toTree(value: unknown, offsets?: LineOffsets): TreeNode {
+  if (!isElement(value)) throw new Error('Design JSX must return an Kalka element.')
+  const { type, props, source } = value
+  const line = offsets && lineOf(source, offsets)
+  return {
+    type,
+    props: resolveFields(props),
+    children: value.children.map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') return `${child}`
+      return toTree(child, offsets)
+    }),
+    ...(line !== undefined && { source: { line } })
+  }
+}
+
+/**
+ * The layer trees of a program's output. `validateDesignJSXOutput` comes first: it bounds the
+ * depth this recursion reaches.
+ */
+export function convertDesignJSXRoots(roots: unknown[], lineOffsets?: LineOffsets): TreeNode[] {
+  return roots.map((root) => toTree(root, lineOffsets))
 }

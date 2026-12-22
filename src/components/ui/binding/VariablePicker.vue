@@ -1,63 +1,82 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { Fill } from '@kalka/scene-graph'
+import { useI18n } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
 import AppPicker, { type AppPickerItem } from '@/components/ui/select/AppPicker.vue'
+import { useSlotClasses } from '@/components/ui/styles'
 
 import BindingTrigger from './BindingTrigger.vue'
-import CreateVariable from './CreateVariable.vue'
-import type { VariablePickerProps } from './picker'
-import { useBindingFieldUI, type BindingLook } from './ui'
+import NewVariableForm from './NewVariableForm.vue'
+import type { VariablePickerItem, VariablePickerProps } from './picker'
+import { bindingField } from './ui'
 
 /**
  * Chooses the variable a value is bound to. The properties panel binds a layer's field with it
- * and the Variables dialog aliases a mode's value with it, so both behave alike.
+ * and the variables page aliases a mode's value with it, so both behave alike.
  */
 defineOptions({ inheritAttrs: false })
 const {
+  closeLabel,
   createDefaultName = '',
+  createLabel,
   createNamePlaceholder = 'Variable name',
   createSubmitLabel = 'Create',
   derived = false,
+  detachLabel,
   disabled = false,
+  emptyLabel,
   items,
+  searchPlaceholder,
+  selected,
+  side,
   state,
+  triggerLabel,
   ui
 } = defineProps<VariablePickerProps>()
-const emit = defineEmits<{
-  create: [name: string]
-  detach: []
-  /** The variable under the pointer or the keys, for the owner to preview. */
-  highlight: [id: string | null]
-  select: [id: string]
-}>()
 const open = defineModel<boolean>('open', { default: false })
+/** `highlight` is the variable under the pointer or the keys, for the owner to preview. */
+const emit = defineEmits<{
+  select: [id: string]
+  highlight: [id: string | null]
+  detach: []
+  create: [name: string]
+}>()
 
-const look = computed<BindingLook>(() => ({ state, derived, disabled, open: open.value }))
-const classes = computed(() => useBindingFieldUI(look.value, ui))
-
-const choices = computed<AppPickerItem[]>(() =>
-  items.map((item) => ({ value: item.id, label: item.name, group: item.collection }))
+const { common } = useI18n()
+const classes = useSlotClasses(
+  () => bindingField({ state, open: open.value, disabled, derived }),
+  () => ui
 )
-
-/** A color variable's swatch, as a solid fill of its value; none for other variables. */
+const options = computed<AppPickerItem[]>(() =>
+  items.map(({ id, name, collection }) => ({ value: id, label: name, group: collection }))
+)
+/** A color variable's value as the one solid paint of its swatch; other variables have none. */
 const swatches = computed(() => {
-  const fills = new Map<string, Fill[]>()
-  for (const { id, color } of items) {
-    if (color) fills.set(id, [{ type: 'SOLID', visible: true, opacity: color.a, color }])
-  }
-  return fills
+  const paint = ({ color }: VariablePickerItem): Fill[] =>
+    color ? [{ type: 'SOLID', visible: true, opacity: color.a, color }] : []
+  return new Map(items.map((item) => [item.id, paint(item)]))
 })
 
-/** The footer's actions concern the field itself, so they end any variable's preview. */
+const creating = ref(false)
+watch(open, () => {
+  creating.value = false
+})
+
+/** The actions under the list concern the field itself, so they end any variable's preview. */
 const endPreview = () => emit('highlight', null)
 
+function startCreating() {
+  endPreview()
+  creating.value = true
+}
+
 function detach() {
-  open.value = false
   emit('detach')
+  open.value = false
 }
 </script>
 
@@ -65,51 +84,74 @@ function detach() {
   <span data-slot="anchor" class="inline-flex shrink-0 items-center">
     <AppPicker
       v-model:open="open"
-      v-bind="{ searchPlaceholder, emptyLabel, closeLabel, selected, side }"
       density="compact"
-      :items="choices"
+      :items="options"
+      :selected="selected"
       :heading="triggerLabel"
       :tooltip="triggerLabel"
-      @highlight="emit('highlight', $event)"
+      :search-placeholder="searchPlaceholder"
+      :empty-label="emptyLabel"
+      :close-label="closeLabel ?? common.close"
+      :side="side"
       @select="emit('select', $event)"
+      @highlight="emit('highlight', $event)"
     >
       <template #trigger>
-        <BindingTrigger v-bind="{ ...$attrs, ...look }" :label="triggerLabel" :ui="ui" />
+        <BindingTrigger
+          v-bind="$attrs"
+          :label="triggerLabel"
+          :state="state"
+          :open="open"
+          :disabled="disabled"
+          :derived="derived"
+          :ui="ui"
+        />
       </template>
       <template #leading="{ item }">
         <FillSwatch
-          v-for="fill in swatches.get(item.value) ?? []"
-          :key="item.value"
+          v-for="(fill, index) in swatches.get(item.value)"
+          :key="index"
           :fill="fill"
           :ui="{ root: 'size-3.5 shrink-0 rounded-sm' }"
         />
-        <icon-hugeicons-diamond v-if="!swatches.has(item.value)" class="size-3.5 text-component" />
+        <icon-hugeicons-diamond
+          v-if="!swatches.get(item.value)?.length"
+          class="size-3.5 text-component"
+        />
       </template>
       <template #footer>
         <AppButton
           v-if="state !== 'unbound'"
-          class="w-full justify-start"
-          data-slot="action"
           size="xs"
-          @click="detach"
+          data-slot="action"
+          class="w-full justify-start"
           @pointerenter="endPreview"
+          @click="detach"
         >
           <template #leading><icon-hugeicons-unlink-01 class="size-3" /></template>
           {{ detachLabel }}
         </AppButton>
-        <!-- Closing the picker leaves a half-typed name behind. -->
-        <CreateVariable
-          v-if="createLabel"
-          :key="String(open)"
-          :classes="classes"
-          :label="createLabel"
+        <NewVariableForm
+          v-if="creating"
+          :class="classes.createForm"
+          :field-class="classes.createInput"
+          :default-name="createDefaultName"
           :placeholder="createNamePlaceholder"
           :submit-label="createSubmitLabel"
-          :default-name="createDefaultName"
-          @pointerenter="endPreview"
-          @start="endPreview"
           @create="emit('create', $event)"
+          @cancel="creating = false"
         />
+        <AppButton
+          v-else-if="createLabel"
+          size="xs"
+          data-slot="action"
+          class="w-full justify-start"
+          @pointerenter="endPreview"
+          @click="startCreating"
+        >
+          <template #leading><icon-hugeicons-plus class="size-3" /></template>
+          <span class="min-w-0 flex-1 truncate text-left">{{ createLabel }}</span>
+        </AppButton>
       </template>
     </AppPicker>
   </span>

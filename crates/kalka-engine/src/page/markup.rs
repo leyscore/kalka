@@ -6,7 +6,7 @@ use html5ever::{ns, Namespace};
 
 use super::tree::{Data, Node, Tree};
 
-const VOID_ELEMENTS: [&str; 18] = [
+pub(crate) const VOID_ELEMENTS: [&str; 18] = [
     "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "img", "input",
     "keygen", "link", "meta", "param", "source", "track", "wbr",
 ];

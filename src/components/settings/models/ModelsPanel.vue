@@ -89,7 +89,7 @@ watch(
     </template>
 
     <SettingsPage>
-      <div :class="settingsParts({ gap: 'roomy' })">
+      <div :class="settingsParts()">
         <SettingsSection>
           <template #title>{{ ai.connectAITitle }}</template>
           <template #description>{{ ai.connectAIDescription }}</template>

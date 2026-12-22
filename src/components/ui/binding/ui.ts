@@ -5,31 +5,21 @@ import type { BindingState } from '@kalka/vue'
 import { slotClasses, type ThemeUI } from '@/components/ui/styles'
 import theme, { type BindingFieldTheme } from '@/theme/binding/field'
 
-const bindingField = tv(theme)
+/** The theme with its state still open, for the parts that follow a field's binding. */
+export const bindingField = tv(theme)
 
 export type BindingFieldUI = ThemeUI<BindingFieldTheme>
 
-/** What shows on a field about its binding, on the pill and the diamond alike. */
-export interface BindingLook {
+/** What a bound field looks like depends on: its binding, an open picker, a derived value. */
+export interface BindingFieldState {
   state?: BindingState
+  open?: boolean
+  disabled?: boolean
   /** The value comes from elsewhere, such as an instance's main component. */
   derived?: boolean
-  disabled?: boolean
-  /** The variable picker is open. */
-  open?: boolean
 }
 
-/** The classes of a bound field's parts: its pill, its diamond, the form that creates a variable. */
-export function useBindingFieldUI(look: BindingLook = {}, ui?: BindingFieldUI) {
-  return slotClasses(bindingField(look), ui)
-}
-
-/** The same look as attributes, present when true, for owners' styles and for tests. */
-export function bindingData({ derived, disabled, open }: BindingLook) {
-  const present = (on?: boolean) => (on ? '' : undefined)
-  return {
-    'data-open': present(open),
-    'data-derived': present(derived),
-    'data-disabled': present(disabled)
-  }
+/** Every part of an unbound field, for a field that lays one out itself. */
+export function useBindingFieldUI() {
+  return slotClasses(bindingField())
 }
