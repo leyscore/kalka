@@ -1,123 +1,119 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor, playIslandRoots, resolvePlayState } from '@kalka/core/editor'
+import { expectDefined } from '#core-tests/helpers/assert'
+import { component, frame, stage, type Drawing } from '#core-tests/helpers/stage'
+
+import { playIslandRoots, resolvePlayState } from '@kalka/core/editor'
 import {
   emptyBehaviour,
   findLayerByPath,
   instanceMainComponent,
   layerPath,
-  SceneGraph
+  SceneGraph,
+  type ComponentPropertyDefinition
 } from '@kalka/scene-graph'
 
-/** A Switch set (State × Interaction) and a card frame holding an Off instance with a label. */
-function switchCard() {
-  const editor = createEditor()
-  const graph = editor.graph
-  const pageId = editor.state.currentPageId
-  const set = graph.createNode('COMPONENT_SET', pageId, {
-    name: 'Switch',
-    componentPropertyDefinitions: [
-      {
-        id: 'state',
-        name: 'State',
-        type: 'VARIANT',
-        defaultValue: 'Off',
-        variantOptions: ['Off', 'On']
-      },
-      {
-        id: 'interaction',
-        name: 'Interaction',
-        type: 'VARIANT',
-        defaultValue: 'Default',
-        variantOptions: ['Default', 'Hover']
-      }
-    ]
+type States =
+  Parameters<typeof resolvePlayState>[2] extends ReadonlyMap<string, infer State> ? State : never
+
+/** A switch, off or on and hovered only when off, and a card using it off. */
+function card() {
+  const choice = (name: string, ...options: string[]): ComponentPropertyDefinition => ({
+    id: name,
+    name,
+    type: 'VARIANT',
+    defaultValue: options[0],
+    variantOptions: options
   })
-  const variant = (state: string, interaction: string) =>
-    graph.createNode('COMPONENT', set.id, {
-      name: `State=${state}, Interaction=${interaction}`,
-      componentPropertyValues: { State: state, Interaction: interaction }
+  const variant = (State: string, Pointer: string) =>
+    component(`State=${State}, Pointer=${Pointer}`, {
+      componentPropertyValues: { State, Pointer }
     })
-  const off = variant('Off', 'Default')
-  const on = variant('On', 'Default')
-  const offHover = variant('Off', 'Hover')
-  editor.setBehaviour(set.id, {
+  const set: Drawing = {
+    type: 'COMPONENT_SET',
+    look: {
+      name: 'Switch',
+      componentPropertyDefinitions: [
+        choice('State', 'Off', 'On'),
+        choice('Pointer', 'Away', 'Over')
+      ]
+    },
+    inside: [variant('Off', 'Away'), variant('On', 'Away'), variant('Off', 'Over')]
+  }
+  const { editor, page, id } = stage([
+    set,
+    frame('Card', {}, frame('Panel', { visible: false })),
+    frame('Empty')
+  ])
+  const { graph } = editor
+  editor.setBehaviour(id('Switch'), {
     ...emptyBehaviour('switch'),
-    booleans: { value: { propertyId: 'state', on: 'On', off: 'Off' } }
+    booleans: { value: { propertyId: 'State', on: 'On', off: 'Off' } }
   })
-  const card = graph.createNode('FRAME', pageId, { name: 'Card', x: 400 })
-  const instance = graph.createInstance(off.id, card.id)
-  if (!instance) throw new Error('No instance')
-  graph.updateNode(instance.id, { name: 'Wifi' })
-  graph.createNode('FRAME', pageId, { name: 'Empty', x: 800 })
-  return { graph, pageId, card, instance, off, on, offHover }
+  const off = id('State=Off, Pointer=Away')
+  const place = (name?: string) => {
+    const instance = expectDefined(graph.createInstance(off, id('Card')))
+    if (name) graph.updateNode(instance.id, { name })
+    return layerPath(graph, id('Card'), instance.id)
+  }
+  /** The variant shown at a path of the card, and the name of the layer there. */
+  const read = (from: SceneGraph, path: string) => {
+    const instance = expectDefined(findLayerByPath(from, id('Card'), path), path)
+    return [instanceMainComponent(from, instance)?.name, instance.name]
+  }
+  return {
+    graph,
+    page,
+    id,
+    place,
+    read,
+    play: (path: string, state: States) =>
+      resolvePlayState(graph, id('Card'), new Map([[path, state]]))
+  }
 }
 
-describe('preview islands', () => {
-  test('a top-level layer holding a control is an island; main components and empty layers are not', () => {
-    const { graph, pageId, card } = switchCard()
-    expect(playIslandRoots(graph, pageId)).toEqual([card.id])
+test('what can be played is a layer of the page with a control in it', () => {
+  const { graph, page, id, place } = card()
+  expect(playIslandRoots(graph, page)).toEqual([])
+  place()
+  expect(playIslandRoots(graph, page)).toEqual([id('Card')])
+})
+
+describe('playing', () => {
+  // A new instance has the name of its variant, which must not change where it is found.
+  test.each(['Wifi', undefined])('an instance named %p turns on and off, in a copy', (name) => {
+    const { graph, place, read, play } = card()
+    const path = place(name)
+    const designed = read(graph, path)
+    expect(designed[0]).toBe('State=Off, Pointer=Away')
+    const turned = ['On', 'Off'].map((State) => read(play(path, { variants: { State } }), path))
+    expect(turned).toEqual([
+      ['State=On, Pointer=Away', designed[1]],
+      ['State=Off, Pointer=Away', designed[1]]
+    ])
+    expect(read(graph, path)).toEqual(designed)
   })
 
-  test('a state shows the matching variant on a private copy and leaves the document alone', () => {
-    const { graph, card, instance, off, on } = switchCard()
-    const path = layerPath(graph, card.id, instance.id)
-    expect(path).toBe('Wifi')
-
-    const shown = resolvePlayState(graph, card.id, new Map([[path, { variants: { State: 'On' } }]]))
-    const copy = shown.getChildren(card.id)[0]
-    expect(copy && instanceMainComponent(shown, copy)?.id).toBe(on.id)
-    expect(instanceMainComponent(graph, instance)?.id).toBe(off.id)
+  test('a state that is only preferred is shown where the set draws it', () => {
+    const { place, read, play } = card()
+    const path = place('Wifi')
+    const over = (State: string) =>
+      read(play(path, { variants: { State }, prefer: { Pointer: 'Over' } }), path)[0]
+    expect([over('Off'), over('On')]).toEqual(['State=Off, Pointer=Over', 'State=On, Pointer=Away'])
   })
 
-  test('an instance named after its variant keeps its path through a state switch', () => {
-    const { graph, card, off, on } = switchCard()
-    // Left with its default name, which is its variant's, as instances placed from a set are.
-    const instance = graph.createInstance(off.id, card.id)
-    if (!instance) throw new Error('No instance')
-    const path = layerPath(graph, card.id, instance.id)
-    expect(instance.name).toBe(off.name)
-
-    const shown = resolvePlayState(graph, card.id, new Map([[path, { variants: { State: 'On' } }]]))
-    const copy = findLayerByPath(shown, card.id, path)
-    expect(copy && instanceMainComponent(shown, copy)?.id).toBe(on.id)
-    expect(copy?.name).toBe(off.name)
-    // The same path switches it back, so a control toggles both ways.
-    const back = resolvePlayState(graph, card.id, new Map([[path, { variants: { State: 'Off' } }]]))
-    const restored = findLayerByPath(back, card.id, path)
-    expect(restored && instanceMainComponent(back, restored)?.id).toBe(off.id)
+  test('shows a layer the design hides, such as a closed panel', () => {
+    const { graph, id, place, play } = card()
+    const played = play(place('Wifi'), { reveal: ['Panel'] })
+    const visible = [played, graph].map((each) => each.getNode(id('Panel'))?.visible)
+    expect(visible).toEqual([true, false])
   })
+})
 
-  test('a preferred state shows only where the set draws it with the required values', () => {
-    const { graph, card, instance, on, offHover } = switchCard()
-    const path = layerPath(graph, card.id, instance.id)
-    const shownWith = (state: string) => {
-      const shown = resolvePlayState(
-        graph,
-        card.id,
-        new Map([[path, { variants: { State: state }, prefer: { Interaction: 'Hover' } }]])
-      )
-      const copy = shown.getChildren(card.id)[0]
-      return copy && instanceMainComponent(shown, copy)?.id
-    }
-    expect(shownWith('Off')).toBe(offHover.id)
-    // No hovered On variant: the switch shows On as designed.
-    expect(shownWith('On')).toBe(on.id)
-  })
-
-  test('a control reveals a layer the design hides, such as a closed panel', () => {
-    const { graph, card } = switchCard()
-    const hidden = graph.createNode('FRAME', card.id, { name: 'Panel', visible: false })
-    const shown = resolvePlayState(graph, card.id, new Map([['Wifi', { reveal: ['Panel'] }]]))
-    expect(shown.getNode(hidden.id)?.visible).toBe(true)
-    expect(graph.getNode(hidden.id)?.visible).toBe(false)
-  })
-
-  test('a replaced document previews from its designed state', () => {
-    const editor = createEditor()
-    editor.startPlay()
-    editor.resetPlay()
-    editor.replaceGraph(new SceneGraph())
-    expect(editor.state.play).toEqual({ revision: 2, present: null })
-  })
+test('another document is played from the start', () => {
+  const { editor } = stage([])
+  editor.startPlay()
+  editor.resetPlay()
+  editor.replaceGraph(new SceneGraph())
+  expect(editor.state.play).toEqual({ revision: 2, present: null })
 })

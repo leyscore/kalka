@@ -15,6 +15,25 @@ export const shareButton = tv({
   }
 })
 
+/** The Share panel: a title, then each way to share under a line of its own. */
+export const sharePanel = tv({
+  slots: {
+    title: 'mb-2.5 text-[13px] font-semibold text-surface',
+    section: 'mt-3 border-t border-hairline pt-3',
+    /** What a section or a setting is, beside its control. */
+    row: 'flex items-center justify-between gap-3',
+    words: 'flex min-w-0 flex-col gap-0.5',
+    label: 'text-xs font-medium text-surface',
+    lead: 'mb-1.5 text-[11px] text-muted first-letter:uppercase',
+    note: 'text-[11px] text-muted',
+    problem: 'mt-1.5 text-[11px] text-error',
+    /** A field and the button that uses it. */
+    field: 'flex items-center gap-1.5',
+    self: 'mt-3 flex items-center gap-2.5',
+    selfName: 'min-w-0 flex-1 text-xs text-pretty text-surface'
+  }
+})
+
 /** Beside a server document's name: the server it lives on, or that it is view only. */
 export const serverFileChip = tv({
   slots: {

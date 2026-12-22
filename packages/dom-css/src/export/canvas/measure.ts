@@ -35,6 +35,18 @@ export function measureLayerBoxes(
 ): Map<string, MeasuredGeometry> {
   const measured = new Map<string, MeasuredGeometry>()
   const rects = new Map<Element, DOMRect>()
+  const TRANSFORMED = ['rotate', 'scale', 'translate', 'matrix', 'skew', 'perspective']
+    .map((name) => `[style*="${name}"]`)
+    .join(', ')
+  const isTransformed = (element: Element) => {
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element)
+    return (
+      !style ||
+      [style.transform, style.rotate, style.scale, style.translate].some(
+        (value) => value !== 'none' && value !== ''
+      )
+    )
+  }
   const rectOf = (element: Element) => {
     let rect = rects.get(element)
     if (!rect) {
@@ -45,10 +57,13 @@ export function measureLayerBoxes(
   }
   // A flip mirrors the box as a turn does, and a translation moves it: none of these boxes is
   // the layer's position.
-  const rotated = (element: Element) =>
-    element.closest(
-      '[style*="rotate("], [style*="scale("], [style*="translate"], [style*="matrix"], [style*="skew("]'
-    ) !== null
+  const rotated = (element: Element) => {
+    let turned = element.closest(TRANSFORMED)
+    // `grayscale()` names no transform: the browser says which of these there are.
+    while (turned && !isTransformed(turned))
+      turned = turned.parentElement?.closest(TRANSFORMED) ?? null
+    return turned !== null
+  }
   if (!scopes && !rotated(root)) {
     measured.set(artboardId, sizeOf(artboardId, root, rectOf(root)))
   }

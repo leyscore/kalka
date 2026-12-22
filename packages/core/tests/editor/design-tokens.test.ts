@@ -1,7 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 
+import { expectDefined } from '#core-tests/helpers/assert'
+import { doAndUndo } from '#core-tests/helpers/stage'
+
 import { createEditor } from '@kalka/core/editor'
-import { getSharedStyles, SceneGraph, type Variable } from '@kalka/scene-graph'
+import {
+  getSharedStyles,
+  SceneGraph,
+  type Effect,
+  type NodeType,
+  type SceneNode,
+  type Variable,
+  type VariableType,
+  type VariableValue
+} from '@kalka/scene-graph'
 
 import {
   defaultTokenImportOptions,
@@ -11,248 +23,200 @@ import {
   type DesignTokenSourceFile
 } from '#core/io/formats/design-tokens'
 
-const blue = { r: 0, g: 0.4, b: 0.8, a: 1 }
 const white = { r: 1, g: 1, b: 1, a: 1 }
+const blue = { r: 0, g: 0.4, b: 0.8, a: 1 }
 
-function designSystem() {
+type Making = [name: string, type: VariableType, value: VariableValue, more?: Partial<Variable>]
+
+/** A document with a collection called Theme, whose first mode is Light. */
+function themed(...variables: Making[]) {
   const graph = new SceneGraph()
-  const page = graph.getPages()[0].id
-  const primitives = graph.createCollection('Primitives')
-  const brand = graph.createVariable('Blue/500', 'COLOR', primitives.id, blue)
   const theme = graph.createCollection('Theme')
   graph.renameMode(theme.id, theme.defaultModeId, 'Light')
-  const dark = graph.createMode(theme.id, 'Dark') ?? ''
-  const accent = graph.createVariable('Accent', 'COLOR', theme.id, { aliasId: brand.id })
-  accent.valuesByMode[dark] = white
-  const gutter = graph.createVariable('Space/Gutter', 'FLOAT', theme.id, 24)
-  gutter.unit = 'rem'
-  gutter.expressions = { [theme.defaultModeId]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 24 } }
-  graph.createVariable('Flags/Rounded', 'BOOLEAN', theme.id, true)
-  const fast = graph.createVariable('Motion/Fast', 'FLOAT', theme.id, 150)
-  fast.unit = 'ms'
-  const family = graph.createVariable('Font/Body', 'STRING', theme.id, 'Inter')
-  family.scopes = ['FONT_FAMILY']
-  const heading = graph.createNode('TEXT', page, {
+  const add = (...[name, type, value, more = {}]: Making) =>
+    Object.assign(graph.createVariable(name, type, theme.id, value), more)
+  return {
+    graph,
+    theme,
+    light: theme.defaultModeId,
+    add,
+    made: variables.map((each) => add(...each))
+  }
+}
+
+/** A layer that is a style, saved with an id of its own as an opened file has it. */
+function addStyle(graph: SceneGraph, type: NodeType, look: Partial<SceneNode>) {
+  const node = graph.createNode(type, graph.getPages()[0].id, { internalOnly: true, ...look })
+  graph.setNodeFieldsRaw(node.id, { source: { ...node.source, id: `style:${node.name}` } })
+}
+
+/** Every kind of token at once, with an alias, a second mode, and a text style. */
+function brand() {
+  const { graph, theme, light, add } = themed()
+  const dark = expectDefined(graph.createMode(theme.id, 'Dark'))
+  const primitives = graph.createCollection('Primitives')
+  const { id: aliasId } = graph.createVariable('Blue/500', 'COLOR', primitives.id, blue)
+  add('Accent', 'COLOR', { aliasId }).valuesByMode[dark] = white
+  add('Space/Gutter', 'FLOAT', 24, {
+    unit: 'rem',
+    expressions: { [light]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 24 } }
+  })
+  add('Flags/Rounded', 'BOOLEAN', true)
+  add('Motion/Fast', 'FLOAT', 150, { unit: 'ms' })
+  const family = add('Font/Body', 'STRING', 'Inter', { scopes: ['FONT_FAMILY'] })
+  addStyle(graph, 'TEXT', {
     name: 'Heading/H1',
     fontFamily: 'Inter',
     fontWeight: 700,
     fontSize: 32,
     lineHeight: 40,
+    textCase: 'UPPER',
     sharedStyleType: 'TEXT',
-    internalOnly: true,
     boundVariables: { fontFamily: family.id }
   })
-  graph.setNodeFieldsRaw(heading.id, { source: { ...heading.source, id: 'style:heading' } })
   return graph
 }
 
-function exported(graph: SceneGraph): DesignTokenSourceFile[] {
-  return exportDesignTokens(graph).files.map((file) => ({
-    path: file.path,
-    text: JSON.stringify(file.content)
-  }))
+/** The files a document is exported to, after `edit` has had its way with the styles. */
+const filesOf = (graph: SceneGraph, edit = (styles: string) => styles): DesignTokenSourceFile[] =>
+  exportDesignTokens(graph).files.map(({ path, content }) => {
+    const text = JSON.stringify(content)
+    return { path, text: path === 'styles.tokens.json' ? edit(text) : text }
+  })
+
+function planOf(graph: SceneGraph, files: DesignTokenSourceFile[]) {
+  const tokens = readDesignTokens(files)
+  return planTokenImport(graph, tokens, defaultTokenImportOptions(graph, tokens))
 }
 
 function importInto(graph: SceneGraph, files: DesignTokenSourceFile[]) {
-  const editor = createEditor({ graph })
-  const bundle = readDesignTokens(files)
-  const plan = planTokenImport(graph, bundle, defaultTokenImportOptions(graph, bundle))
-  return { editor, plan, result: editor.importDesignTokens(plan) }
+  const plan = planOf(graph, files)
+  createEditor({ graph }).importDesignTokens(plan)
+  return plan
 }
 
-function variableNamed(graph: SceneGraph, name: string): Variable {
-  const found = [...graph.variables.values()].find((variable) => variable.name === name)
-  if (!found) throw new Error(`missing ${name}`)
-  return found
-}
+const named = (graph: SceneGraph, name: string) =>
+  expectDefined(
+    [...graph.variables.values()].find((each) => each.name === name),
+    name
+  )
+const styleOf = (graph: SceneGraph, type: 'text' | 'effect') =>
+  expectDefined(graph.getNode(getSharedStyles(graph, type)[0].nodeId))
 
-describe('design token import', () => {
-  test('an export reads back into an empty document as it was', () => {
+describe('importing design tokens', () => {
+  test('that Kalka exported gives the document they came from', () => {
     const graph = new SceneGraph()
-    const { plan } = importInto(graph, exported(designSystem()))
+    expect(importInto(graph, filesOf(brand())).counts).toEqual({ added: 7, updated: 0, skipped: 0 })
 
-    expect(plan.counts).toEqual({ added: 7, updated: 0, skipped: 0 })
-    const theme = [...graph.variableCollections.values()].find((entry) => entry.name === 'Theme')
-    expect(theme?.modes.map((mode) => mode.name)).toEqual(['Light', 'Dark'])
-    const [light, dark] = theme?.modes.map((mode) => mode.modeId) ?? []
-    const accent = variableNamed(graph, 'Accent')
-    expect(accent.valuesByMode[light]).toEqual({ aliasId: variableNamed(graph, 'Blue/500').id })
-    expect(accent.valuesByMode[dark]).toEqual(white)
-    expect(variableNamed(graph, 'Space/Gutter')).toMatchObject({
-      unit: 'rem',
-      valuesByMode: { [light]: 24 },
-      expressions: { [light]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 24 } }
-    })
-    // Written in seconds for Figma, read back into milliseconds.
-    expect(variableNamed(graph, 'Motion/Fast')).toMatchObject({
-      unit: 'ms',
-      valuesByMode: { [light]: 150 }
-    })
-    expect(variableNamed(graph, 'Flags/Rounded')).toMatchObject({
-      type: 'BOOLEAN',
-      valuesByMode: { [light]: true }
-    })
-
-    const [style] = getSharedStyles(graph, 'text')
-    const node = graph.getNode(style.nodeId)
-    expect(node).toMatchObject({
+    const theme = [...graph.variableCollections.values()].find(({ name }) => name === 'Theme')
+    expect(theme?.modes.map(({ name }) => name)).toEqual(['Light', 'Dark'])
+    const [light, dark] = theme?.modes.map(({ modeId }) => modeId) ?? []
+    const expected: Record<string, Partial<Variable>> = {
+      Accent: {
+        valuesByMode: { [light]: { aliasId: named(graph, 'Blue/500').id }, [dark]: white }
+      },
+      'Space/Gutter': {
+        unit: 'rem',
+        valuesByMode: { [light]: 24 },
+        expressions: { [light]: { css: 'clamp(1rem, 4vw, 1.5rem)', resolved: 24 } }
+      },
+      // Written in seconds for Figma, read back into milliseconds.
+      'Motion/Fast': { unit: 'ms', valuesByMode: { [light]: 150 } },
+      'Flags/Rounded': { type: 'BOOLEAN', valuesByMode: { [light]: true } }
+    }
+    for (const [name, variable] of Object.entries(expected))
+      expect(named(graph, name)).toMatchObject(variable)
+    // The case of the letters is not in the value of a token, only in what Kalka adds to it.
+    expect(styleOf(graph, 'text')).toMatchObject({
       name: 'Heading/H1',
       fontSize: 32,
       lineHeight: 40,
-      fontWeight: 700
+      fontWeight: 700,
+      textCase: 'UPPER',
+      boundVariables: { fontFamily: named(graph, 'Font/Body').id }
     })
-    expect(node?.boundVariables.fontFamily).toBe(variableNamed(graph, 'Font/Body').id)
   })
 
-  test('the whole import undoes in one step', () => {
+  test('is one step to undo', () => {
     const graph = new SceneGraph()
-    const { editor } = importInto(graph, exported(designSystem()))
-
-    editor.undo.undo()
-
-    expect(graph.variableCollections.size).toBe(0)
-    expect(graph.variables.size).toBe(0)
-    expect(getSharedStyles(graph, 'text')).toEqual([])
+    const editor = createEditor({ graph })
+    const plan = planOf(graph, filesOf(brand()))
+    const counts = () => [
+      graph.variableCollections.size,
+      graph.variables.size,
+      getSharedStyles(graph, 'text').length
+    ]
+    expect(doAndUndo(editor, counts, () => editor.importDesignTokens(plan))).toEqual([2, 6, 1])
+    editor.undoAction()
+    expect(counts()).toEqual([0, 0, 0])
   })
 
-  test('importing into a document updates variables by name and adds the rest', () => {
-    const graph = new SceneGraph()
-    const theme = graph.createCollection('Theme')
-    graph.renameMode(theme.id, theme.defaultModeId, 'Light')
-    const accent = graph.createVariable('Accent', 'COLOR', theme.id, { r: 1, g: 0, b: 0, a: 1 })
-    const keep = graph.createVariable('Kept', 'FLOAT', theme.id, 3)
-
-    const { plan } = importInto(graph, exported(designSystem()))
-
-    expect(graph.variables.get(accent.id)?.valuesByMode[theme.defaultModeId]).toEqual({
-      aliasId: variableNamed(graph, 'Blue/500').id
-    })
-    expect(graph.variables.get(keep.id)?.valuesByMode[theme.defaultModeId]).toBe(3)
-    expect(theme.modes.map((mode) => mode.name)).toEqual(['Light', 'Dark'])
-    expect(plan.counts.updated).toBe(1)
+  test('changes the variables with the same name and adds the others', () => {
+    const { graph, theme, light, made } = themed(['Accent', 'COLOR', white], ['Kept', 'FLOAT', 3])
+    expect(importInto(graph, filesOf(brand())).counts).toMatchObject({ added: 6, updated: 1 })
+    expect(made.map(({ id }) => graph.variables.get(id)?.valuesByMode[light])).toEqual([
+      { aliasId: named(graph, 'Blue/500').id },
+      3
+    ])
+    expect(theme.modes.map(({ name }) => name)).toEqual(['Light', 'Dark'])
   })
 
-  test('a token that names a variable of another type is skipped, not converted', () => {
-    const graph = new SceneGraph()
-    const theme = graph.createCollection('Theme')
-    graph.renameMode(theme.id, theme.defaultModeId, 'Light')
-    const accent = graph.createVariable('Accent', 'FLOAT', theme.id, 4)
-
-    const { plan } = importInto(graph, exported(designSystem()))
-
-    expect(plan.skipped).toContainEqual({
+  test('skips a token when the variable it names is of another type', () => {
+    const { graph, light, made } = themed(['Accent', 'FLOAT', 4])
+    expect(importInto(graph, filesOf(brand())).skipped).toContainEqual({
       name: 'Accent',
       collection: 'Theme',
       reason: 'type-mismatch'
     })
-    expect(graph.variables.get(accent.id)?.valuesByMode[theme.defaultModeId]).toBe(4)
+    expect(made[0].valuesByMode[light]).toBe(4)
   })
 
-  test('tokens from another tool leave an updated variable’s unit, scopes, and code syntax', () => {
-    const graph = new SceneGraph()
-    const theme = graph.createCollection('Theme')
-    const space = graph.createVariable('Space', 'FLOAT', theme.id, 16)
-    space.unit = 'rem'
-    space.scopes = ['GAP']
-    space.codeSyntax = { WEB: '--space' }
-
-    importInto(graph, [
-      {
-        path: 'Theme/Mode 1.tokens.json',
-        text: JSON.stringify({ Space: { $type: 'number', $value: 24 } })
-      }
-    ])
-
-    expect(graph.variables.get(space.id)).toMatchObject({
-      unit: 'rem',
-      scopes: ['GAP'],
-      codeSyntax: { WEB: '--space' },
-      valuesByMode: { [theme.defaultModeId]: 24 }
-    })
+  test('from another tool changes the value and nothing that tool does not know', () => {
+    const own: Partial<Variable> = { unit: 'rem', scopes: ['GAP'], codeSyntax: { WEB: '--space' } }
+    const { graph, light, made } = themed(['Space', 'FLOAT', 16, own])
+    const text = JSON.stringify({ Space: { $type: 'number', $value: 24 } })
+    importInto(graph, [{ path: 'Theme/Light.tokens.json', text }])
+    expect(made[0]).toMatchObject({ ...own, valuesByMode: { [light]: 24 } })
   })
+})
 
-  test('updating a text style updates the layers that use it', () => {
-    const graph = designSystem()
-    const [style] = getSharedStyles(graph, 'text')
-    const layer = graph.createNode('TEXT', graph.getPages()[0].id, {
-      text: 'Title',
-      fontFamily: 'Inter',
-      fontSize: 32,
-      textStyleId: style.id
-    })
-    // Edited in another tool, which keeps Kalka's extension as it was.
-    const files = exported(designSystem()).map((file) =>
-      file.path === 'styles.tokens.json'
-        ? {
-            ...file,
-            text: file.text.replace(
-              '"fontSize":{"value":32,"unit":"px"}',
-              '"fontSize":{"value":40,"unit":"px"}'
-            )
-          }
-        : file
-    )
+// The value of a token is edited elsewhere, and what Kalka added to it stays as it was.
+describe('importing a style edited in another tool', () => {
+  const edit = (from: string, to: string) => (styles: string) => {
+    expect(styles).toContain(from)
+    return styles.replace(from, to)
+  }
 
+  test('changes the layers that use it', () => {
+    const graph = brand()
+    const [{ id: textStyleId }] = getSharedStyles(graph, 'text')
+    const title = graph.createNode('TEXT', graph.getPages()[0].id, { fontSize: 32, textStyleId })
+    const files = filesOf(brand(), edit('"fontSize":{"value":32', '"fontSize":{"value":40'))
     importInto(graph, files)
-
-    expect(graph.getNode(layer.id)).toMatchObject({ fontSize: 40, textStyleId: style.id })
+    expect(graph.getNode(title.id)).toMatchObject({ fontSize: 40, textStyleId })
   })
 
-  test('a style token as Kalka wrote it keeps the exact fields its value cannot hold', () => {
-    const graph = new SceneGraph()
-    const source = designSystem()
-    const [heading] = getSharedStyles(source, 'text')
-    const node = source.getNode(heading.nodeId)
-    if (node) source.setNodeFieldsRaw(node.id, { textCase: 'UPPER' })
-
-    importInto(graph, exported(source))
-
-    const [style] = getSharedStyles(graph, 'text')
-    expect(graph.getNode(style.nodeId)).toMatchObject({ textCase: 'UPPER', lineHeight: 40 })
-  })
-
-  test('an edited shadow takes the place of the exact one, and the blur keeps its own', () => {
-    const source = new SceneGraph()
-    const shadow = (radius: number) => ({
-      type: 'DROP_SHADOW' as const,
-      color: { r: 0, g: 0, b: 0, a: 0.25 },
-      offset: { x: 0, y: 4 },
+  test('changes the shadow that was edited, between effects that were not', () => {
+    const effect = (type: Effect['type'], radius: number): Effect => ({
+      type,
       radius,
+      color: { r: 0, g: 0, b: 0, a: 0.25 },
+      offset: { x: 0, y: type === 'DROP_SHADOW' ? 4 : 0 },
       spread: 0,
       visible: true
     })
-    const card = source.createNode('RECTANGLE', source.getPages()[0].id, {
+    const source = new SceneGraph()
+    addStyle(source, 'RECTANGLE', {
       name: 'Card',
       sharedStyleType: 'EFFECT',
-      internalOnly: true,
-      effects: [
-        shadow(12),
-        {
-          type: 'LAYER_BLUR',
-          color: { r: 0, g: 0, b: 0, a: 0 },
-          offset: { x: 0, y: 0 },
-          radius: 6,
-          spread: 0,
-          visible: true
-        },
-        shadow(2)
-      ]
+      effects: [effect('DROP_SHADOW', 12), effect('LAYER_BLUR', 6), effect('DROP_SHADOW', 2)]
     })
-    source.setNodeFieldsRaw(card.id, { source: { ...card.source, id: 'style:card' } })
-    const files = exported(source).map((file) =>
-      file.path === 'styles.tokens.json'
-        ? { ...file, text: file.text.replace('"blur":{"value":12', '"blur":{"value":20') }
-        : file
-    )
-
     const graph = new SceneGraph()
-    importInto(graph, files)
-
-    const [style] = getSharedStyles(graph, 'effect')
-    expect(graph.getNode(style.nodeId)?.effects).toMatchObject([
-      { type: 'DROP_SHADOW', radius: 20 },
-      { type: 'LAYER_BLUR', radius: 6 },
-      { type: 'DROP_SHADOW', radius: 2 }
+    importInto(graph, filesOf(source, edit('"blur":{"value":12', '"blur":{"value":20')))
+    expect(styleOf(graph, 'effect').effects.map(({ type, radius }) => [type, radius])).toEqual([
+      ['DROP_SHADOW', 20],
+      ['LAYER_BLUR', 6],
+      ['DROP_SHADOW', 2]
     ])
   })
 })

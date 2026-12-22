@@ -1,247 +1,238 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { box, frame, stage, words } from '#core-tests/helpers/stage'
+import { addVariables } from '#core-tests/helpers/variables'
 
-import { createEditor, graphFromDocumentChange, isEmptyDocumentChange } from '@kalka/core/editor'
+import { graphFromDocumentChange, isEmptyDocumentChange } from '@kalka/core/editor'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-function setup() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const card = editor.graph.createNode('FRAME', pageId, { name: 'Card', width: 200, height: 120 })
-  const title = editor.graph.createNode('TEXT', card.id, { name: 'Title', text: 'Hello' })
-  const badge = editor.graph.createNode('RECTANGLE', card.id, { name: 'Badge', width: 24 })
-  const other = editor.graph.createNode('FRAME', pageId, { name: 'Other', x: 400 })
-  return { editor, pageId, card, title, badge, other }
-}
-
-type Editor = ReturnType<typeof setup>['editor']
-
-/** Every page, the document node, and the variables, as copies. */
-function documentState(editor: Editor) {
+/** A page with a card and another frame, and a second page with one frame. */
+function document() {
+  const drawn = stage([
+    frame('Card', { width: 200, height: 120 }, words('Title', { text: 'Hello' }), box('Badge')),
+    frame('Other', { x: 400 })
+  ])
+  const { editor, page, id } = drawn
   const { graph } = editor
-  return {
-    root: structuredClone(graph.getNode(graph.rootId)),
-    pages: graph.getPages().map((page) => editor.snapshotPage(page.id)),
-    variables: structuredClone(graph.variables),
-    collections: structuredClone(graph.variableCollections)
+  const second = graph.addPage('Second').id
+  const note = graph.createNode('FRAME', second, { name: 'Note' }).id
+  addVariables(editor, 'Colours', ['Day'], { Brand: [{ r: 1, g: 0, b: 0, a: 1 }], Fade: [0.5] })
+
+  const all = () =>
+    structuredClone({
+      root: graph.getNode(graph.rootId),
+      pages: graph.getPages().map(({ id: each }) => [each, editor.snapshotPage(each)] as const),
+      variables: graph.variables,
+      collections: graph.variableCollections
+    })
+  const record = (edit: () => void) => {
+    const finish = editor.captureDocumentChange(page)
+    edit()
+    return finish()
   }
+  return { ...drawn, graph, second, note, all, record, add: graph.createNode.bind(graph), of: id }
 }
+type Document = ReturnType<typeof document>
 
-/** Records an edit, then checks that undo and redo bring back each side exactly. */
-function roundTrip(editor: Editor, edit: () => void) {
-  const before = documentState(editor)
-  const finish = editor.captureDocumentChange(editor.state.currentPageId)
-  edit()
-  const change = finish()
-  const after = documentState(editor)
-
-  editor.restoreDocumentChange(change, 'before')
-  expect(documentState(editor)).toEqual(before)
-  editor.restoreDocumentChange(change, 'after')
-  expect(documentState(editor)).toEqual(after)
-  return change
-}
-
-describe('document changes', () => {
-  test('a parent cycle in bad data does not hang an edit or its recording', () => {
-    const { editor, pageId, card, title } = setup()
-    // Nothing in the graph's API makes a cycle; a damaged file can.
-    editor.graph.setNodeFieldsRaw(expectDefined(editor.graph.getNode(card.id), 'card').id, {
-      parentId: title.id
+describe('a change to the document is taken back and made again exactly', () => {
+  const edits: [string, ...((on: Document) => void)[]][] = [
+    [
+      'to what layers say and hold',
+      ({ graph, of, add }) => {
+        graph.updateNode(of('Title'), { text: 'Changed', x: 12 })
+        graph.deleteNode(of('Badge'))
+        add('TEXT', add('FRAME', of('Card'), { name: 'Added' }).id, { text: 'New' })
+      }
+    ],
+    [
+      'to several artboards at once',
+      ({ graph, page, of, add }) => {
+        add('TEXT', add('FRAME', page, { name: 'Screen' }).id, { text: 'New' })
+        graph.reparentNode(of('Badge'), of('Other'))
+        graph.updateNode(of('Title'), { text: 'Changed' })
+        graph.deleteNode(of('Card'))
+      }
+    ],
+    [
+      'to the order of layers and where they are',
+      ({ graph, page, of }) => {
+        graph.insertChildAt(of('Title'), of('Other'), 0)
+        graph.reorderChild(of('Other'), page, 0)
+      }
+    ],
+    [
+      'to which of two layers holds the other',
+      ({ graph, of }) => graph.reparentNode(of('Other'), of('Card')),
+      ({ graph, page, of }) => {
+        graph.reparentNode(of('Card'), page)
+        graph.reparentNode(of('Other'), page)
+        graph.reparentNode(of('Card'), of('Other'))
+      }
+    ],
+    [
+      'that puts layers in a new one',
+      ({ graph, page, of, add }) => {
+        const wrapper = add('FRAME', page, { name: 'Wrapper' }).id
+        for (const name of ['Card', 'Other']) graph.reparentNode(of(name), wrapper)
+      }
+    ],
+    [
+      'that moves a layer to another page',
+      ({ graph, second, of }) => graph.reparentNode(of('Card'), second)
+    ],
+    [
+      'to the pages',
+      ({ graph, page }) => {
+        graph.addPage('Added')
+        graph.updateNode(page, { name: 'Renamed' })
+        graph.insertChildAt(page, graph.rootId, 1)
+      },
+      ({ graph, second }) => graph.deleteNode(second)
+    ],
+    [
+      'to variables, collections and what is bound to them',
+      ({ graph, of }) => {
+        graph.createVariable('New', 'FLOAT', 'Colours', 1)
+        expectDefined(graph.variables.get('Brand')).name = 'Primary'
+        graph.bindVariable(of('Title'), 'opacity', 'Fade')
+      },
+      ({ graph }) => graph.removeVariable('Brand'),
+      ({ graph }) => graph.removeCollection('Colours')
+    ]
+  ]
+  test.each(edits)('%s', (_, ...steps) => {
+    const on = document()
+    const made = steps.map((step) => {
+      const before = on.all()
+      const change = on.record(() => step(on))
+      const after = on.all()
+      expect(after).not.toEqual(before)
+      return { before, change, after }
     })
-    const finish = editor.captureDocumentChange(pageId)
-    editor.graph.updateNode(title.id, { text: 'Changed' })
-    expect(isEmptyDocumentChange(finish())).toBe(false)
+    for (const { before, change } of made.toReversed()) {
+      on.editor.restoreDocumentChange(change, 'before')
+      expect(on.all()).toEqual(before)
+    }
+    for (const { change, after } of made) {
+      on.editor.restoreDocumentChange(change, 'after')
+      expect(on.all()).toEqual(after)
+    }
   })
+})
 
-  test('undo and redo restore an edit that spans artboards and leaves others alone', () => {
-    const { editor, pageId, card, title, badge, other } = setup()
-    const untouched = editor.graph.createNode('FRAME', pageId, { name: 'Untouched', x: 800 })
-    const kept = editor.graph.createNode('TEXT', untouched.id, { name: 'Kept', text: 'Same' })
-    const change = roundTrip(editor, () => {
-      const screen = editor.graph.createNode('FRAME', pageId, { name: 'Screen', x: 1200 })
-      editor.graph.createNode('TEXT', screen.id, { name: 'Heading', text: 'New' })
-      editor.graph.reparentNode(badge.id, other.id)
-      editor.graph.updateNode(title.id, { text: 'Changed' })
-      editor.graph.deleteNode(card.id)
+describe('what a change notes', () => {
+  test('is the layers it touched, and of those the fields that changed', () => {
+    const { editor, graph, of, record, add } = document()
+    const [title, badge] = [graph.getNode(of('Title')), graph.getNode(of('Badge'))]
+    const change = record(() => {
+      graph.updateNode(of('Title'), { text: 'Changed' })
+      add('RECTANGLE', of('Other'), { name: 'New' })
     })
-    const recorded = new Set([
-      ...change.created.map((node) => node.id),
-      ...change.deleted.map((node) => node.id),
-      ...change.updated.map((update) => update.id)
-    ])
-    expect(recorded.has(untouched.id)).toBe(false)
-    expect(recorded.has(kept.id)).toBe(false)
-    expect(change.deleted.map((node) => node.name).sort()).toEqual(['Card', 'Title'])
-  })
-
-  test('undo and redo restore created, edited, and deleted layers', () => {
-    const { editor, card, title, badge } = setup()
-    roundTrip(editor, () => {
-      editor.graph.updateNode(title.id, { text: 'Changed', x: 12 })
-      editor.graph.deleteNode(badge.id)
-      const added = editor.graph.createNode('FRAME', card.id, { name: 'Added' })
-      editor.graph.createNode('TEXT', added.id, { name: 'Inner', text: 'New' })
+    expect(change).toMatchObject({
+      updated: [
+        {
+          id: of('Title'),
+          fields: { after: { values: { text: 'Changed' } } },
+          // That the field was edited, and not the rest of what is known of the layer's source.
+          source: { after: { values: { editedFields: ['text'] } } },
+          fig: null
+        }
+      ],
+      created: [{ name: 'New' }],
+      deleted: []
     })
-  })
+    expect(Object.keys(change.updated[0].fields?.after.values ?? {})).toEqual(['text'])
+    expect(Object.keys(change.updated[0].source?.after.values ?? {})).toEqual(['editedFields'])
+    expect(change.children.after.map(({ id }) => id)).toEqual([of('Other')])
 
-  test('undo and redo restore moves, including nesting two layers the other way round', () => {
-    const { editor, pageId, card, title, other } = setup()
-    roundTrip(editor, () => {
-      editor.graph.insertChildAt(title.id, other.id, 0)
-      editor.graph.reorderChild(other.id, pageId, 0)
-    })
-    roundTrip(editor, () => {
-      editor.graph.reparentNode(other.id, card.id)
-    })
-    roundTrip(editor, () => {
-      editor.graph.reparentNode(card.id, pageId)
-      editor.graph.reparentNode(other.id, pageId)
-      editor.graph.reparentNode(card.id, other.id)
-    })
-  })
-
-  test('layers that survive a removed parent are moved back out first', () => {
-    const { editor, pageId, card, other } = setup()
-    roundTrip(editor, () => {
-      const wrapper = editor.graph.createNode('FRAME', pageId, { name: 'Wrapper' })
-      editor.graph.reparentNode(card.id, wrapper.id)
-      editor.graph.reparentNode(other.id, wrapper.id)
-    })
-  })
-
-  test('keeps copies of only the layers the edit touched', () => {
-    const { editor, pageId, card, title, badge, other } = setup()
-    const finish = editor.captureDocumentChange(pageId)
-    editor.graph.updateNode(title.id, { text: 'Changed' })
-    editor.graph.createNode('RECTANGLE', other.id, { name: 'New' })
-    const change = finish()
-
-    expect(change.updated.map((update) => update.id)).toEqual([title.id])
-    expect(change.updated[0]?.fields?.after.values).toEqual({ text: 'Changed' })
-    // Marking the field edited keeps that list, not the layer's whole source metadata.
-    expect(change.updated[0]?.source?.after.values).toEqual({ editedFields: ['text'] })
-    expect(change.updated[0]?.fig).toBeNull()
-    expect(change.created.map((node) => node.name)).toEqual(['New'])
-    expect(change.children.after.map((list) => list.id)).toEqual([other.id])
-
-    // Undo edits the layers in place, leaving untouched ones as they are.
-    const untouched = editor.graph.getNode(badge.id)
-    const edited = editor.graph.getNode(title.id)
+    // The layers are edited back, and not replaced.
     editor.restoreDocumentChange(change, 'before')
-    expect(editor.graph.getNode(badge.id)).toBe(expectDefined(untouched, 'badge'))
-    expect(editor.graph.getNode(title.id)).toBe(expectDefined(edited, 'title'))
-    expect(editor.graph.getNode(card.id)?.childIds).toEqual([title.id, badge.id])
+    expect(graph.getNode(of('Title'))).toBe(expectDefined(title))
+    expect(graph.getNode(of('Badge'))).toBe(expectDefined(badge))
   })
 
-  test('an edit that changes nothing is empty', () => {
-    const { editor, pageId } = setup()
-    const finish = editor.captureDocumentChange(pageId)
-    expect(isEmptyDocumentChange(finish())).toBe(true)
-  })
-
-  test('builds standalone graphs of both sides of an edit', () => {
-    const { editor, pageId, title, badge } = setup()
-    const finish = editor.captureDocumentChange(pageId)
-    editor.graph.updateNode(title.id, { text: 'Changed' })
-    editor.graph.deleteNode(badge.id)
-    const change = finish()
-
-    const before = expectDefined(graphFromDocumentChange(editor.graph, change, 'before'), 'before')
-    const after = expectDefined(graphFromDocumentChange(editor.graph, change, 'after'), 'after')
-    expect(before.getNode(title.id)?.text).toBe('Hello')
-    expect(before.getNode(badge.id)?.name).toBe('Badge')
-    expect(after.getNode(title.id)?.text).toBe('Changed')
-    expect(after.getNode(badge.id)).toBeUndefined()
-    // Building the past side leaves the document alone.
-    expect(editor.graph.getNode(title.id)?.text).toBe('Changed')
-    expect(editor.graph.getNode(badge.id)).toBeUndefined()
-  })
-
-  test('the past side of a move to another page keeps the layer on its first page', () => {
-    const { editor, pageId, card } = setup()
-    const second = editor.graph.addPage('Second')
-    const finish = editor.captureDocumentChange(pageId)
-    editor.graph.reparentNode(card.id, second.id)
-    const change = finish()
-
-    const before = expectDefined(graphFromDocumentChange(editor.graph, change, 'before'), 'before')
-    const after = expectDefined(graphFromDocumentChange(editor.graph, change, 'after'), 'after')
-    expect(before.getNode(card.id)?.parentId).toBe(pageId)
-    expect(before.getNode(pageId)?.childIds).toContain(card.id)
-    expect(after.getNode(pageId)?.childIds).not.toContain(card.id)
-  })
-
-  test('the past side of removing the page the edit ran on brings that page back', () => {
-    const { editor, pageId, card } = setup()
-    editor.graph.addPage('Second')
-    const finish = editor.captureDocumentChange(pageId)
-    editor.graph.deleteNode(pageId)
-    const change = finish()
-
-    const before = expectDefined(graphFromDocumentChange(editor.graph, change, 'before'), 'before')
-    const after = expectDefined(graphFromDocumentChange(editor.graph, change, 'after'), 'after')
-    expect(before.getNode(pageId)?.childIds).toContain(card.id)
-    expect(after.getNode(pageId)).toBeUndefined()
-  })
-
-  test('undo and redo restore layers on other pages', () => {
-    const { editor } = setup()
-    const second = editor.graph.addPage('Second')
-    const card = editor.graph.createNode('FRAME', second.id, { name: 'Card' })
-    const label = editor.graph.createNode('TEXT', card.id, { name: 'Label', text: 'Hi' })
-    const change = roundTrip(editor, () => {
-      editor.graph.updateNode(label.id, { text: 'Changed' })
-      editor.graph.createNode('RECTANGLE', card.id, { name: 'Added' })
+  test('is a deleted frame with all it held, and nothing of the frames beside it', () => {
+    const { graph, of, record } = document()
+    const change = record(() => {
+      graph.reparentNode(of('Badge'), of('Other'))
+      graph.deleteNode(of('Card'))
     })
-    expect(change.pageIds).toEqual([second.id])
+    expect(change.deleted.map(({ name }) => name).toSorted()).toEqual(['Card', 'Title'])
+    expect(change.updated.map(({ id }) => id)).toEqual([of('Badge')])
   })
 
-  test('undo and redo restore a layer moved to another page', () => {
-    const { editor, card } = setup()
-    const second = editor.graph.addPage('Second')
-    roundTrip(editor, () => editor.graph.reparentNode(card.id, second.id))
-  })
-
-  test('undo and redo restore added, renamed, moved, and removed pages', () => {
-    const { editor, pageId } = setup()
-    const second = editor.graph.addPage('Second')
-    editor.graph.createNode('FRAME', second.id, { name: 'On second' })
-    roundTrip(editor, () => {
-      editor.graph.addPage('Added')
-      editor.graph.updateNode(pageId, { name: 'Renamed' })
-      editor.graph.insertChildAt(pageId, editor.graph.rootId, 1)
+  test('is a new layer as it ended up, wherever it was made', () => {
+    const { graph, page, second, record, add } = document()
+    const change = record(() => {
+      const { id } = add('FRAME', second, { name: 'New' })
+      graph.updateNode(id, { name: 'Renamed' })
+      graph.reparentNode(id, page)
     })
-    roundTrip(editor, () => editor.graph.deleteNode(second.id))
-  })
-
-  test('undo and redo restore variables, collections, and bindings', () => {
-    const { editor, title } = setup()
-    const collection = editor.graph.createCollection('Colors')
-    const brand = editor.graph.createVariable('Brand', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    roundTrip(editor, () => {
-      const faded = editor.graph.createVariable('Faded', 'FLOAT', collection.id, 0.5)
-      brand.name = 'Primary'
-      editor.graph.bindVariable(title.id, 'opacity', faded.id)
-    })
-    roundTrip(editor, () => editor.graph.removeVariable(brand.id))
-    roundTrip(editor, () => editor.graph.removeCollection(collection.id))
-  })
-
-  test('a layer created and then edited is undone as created', () => {
-    const { editor, pageId } = setup()
-    const second = editor.graph.addPage('Second')
-    const change = roundTrip(editor, () => {
-      const added = editor.graph.createNode('FRAME', second.id, { name: 'New' })
-      editor.graph.updateNode(added.id, { name: 'Renamed' })
-      editor.graph.reparentNode(added.id, pageId)
-    })
-    expect(change.created.map((node) => node.name)).toEqual(['Renamed'])
+    expect(change.created).toMatchObject([{ name: 'Renamed', parentId: page }])
     expect(change.updated).toEqual([])
+  })
+
+  test('is the page it was made on, even if another one was open', () => {
+    const { graph, second, note, record } = document()
+    const change = record(() => graph.updateNode(note, { name: 'Changed' }))
+    expect(change.pageIds).toEqual([second])
+  })
+
+  test('is nothing when nothing changed', () => {
+    const { record } = document()
+    expect(isEmptyDocumentChange(record(() => undefined))).toBe(true)
+  })
+
+  // Nothing the editor does puts a layer inside itself; a damaged file can.
+  test('is found even when layers hold each other in a circle', () => {
+    const { graph, of, record } = document()
+    graph.setNodeFieldsRaw(of('Card'), { parentId: of('Title') })
+    const change = record(() => graph.updateNode(of('Title'), { text: 'Changed' }))
+    expect(isEmptyDocumentChange(change)).toBe(false)
+  })
+})
+
+describe('both sides of a change are drawn from documents of their own', () => {
+  type Seen = (graph: SceneGraph, on: Document) => unknown
+  const cases: [string, (on: Document) => void, Seen, before: unknown, after: unknown][] = [
+    [
+      'for an edited layer',
+      ({ graph, of }) => graph.updateNode(of('Title'), { text: 'Changed' }),
+      (graph, { of }) => graph.getNode(of('Title'))?.text,
+      'Hello',
+      'Changed'
+    ],
+    [
+      'for a deleted layer',
+      ({ graph, of }) => graph.deleteNode(of('Badge')),
+      (graph, { of }) => graph.getNode(of('Badge'))?.name,
+      'Badge',
+      undefined
+    ],
+    [
+      'for a layer that went to another page',
+      ({ graph, of, second }) => graph.reparentNode(of('Card'), second),
+      (graph, { page }) => graph.getChildren(page).map(({ name }) => name),
+      ['Card', 'Other'],
+      ['Other']
+    ],
+    [
+      'for the page itself, removed',
+      ({ graph, page }) => graph.deleteNode(page),
+      (graph, { page }) => graph.getNode(page)?.childIds.length,
+      2,
+      undefined
+    ]
+  ]
+  test.each(cases)('%s', (_, edit, look, before, after) => {
+    const on = document()
+    const change = on.record(() => edit(on))
+    const now = on.all()
+    const side = (which: 'before' | 'after') =>
+      look(expectDefined(graphFromDocumentChange(on.graph, change, which), which), on)
+    expect(side('before')).toEqual(before)
+    expect(side('after')).toEqual(after)
+    expect(on.all()).toEqual(now)
   })
 })
