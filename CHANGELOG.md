@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
