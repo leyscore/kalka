@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test'
 import { MCP_AGENT_HEADER } from '@kalka/core/constants'
 
 import {
-  availableSuggestedMCPConnections,
   buildACPMCPServers,
   createMCPConnectionDraft,
+  isReferenceLibrary,
   mcpConnectionCredentialRef,
   mcpConnectionSettingsSnapshot,
   parseMCPConnectionSettings,
@@ -227,10 +227,7 @@ describe('MCP connections', () => {
 })
 
 describe('suggested MCP connections', () => {
-  test('offers each library until a connection uses its server', () => {
-    const keys = (connections: Parameters<typeof availableSuggestedMCPConnections>[0]) =>
-      availableSuggestedMCPConnections(connections).map(({ key }) => key)
-    expect(keys([])).toEqual(['inspo', 'mobbin', 'refero'])
+  test('a connection is a library by the server it uses, whatever its name', () => {
     const inspo: MCPConnection = {
       id: 'mcp-inspo',
       name: 'My inspiration',
@@ -238,7 +235,13 @@ describe('suggested MCP connections', () => {
       transport: { type: 'streamable-http', url: 'https://inspomcp.dev/api/mcp/' },
       authentication: { type: 'none' }
     }
-    expect(keys([inspo])).toEqual(['mobbin', 'refero'])
+    expect(isReferenceLibrary(inspo)).toBe(true)
+    const other: MCPConnection = {
+      ...inspo,
+      name: 'Inspo',
+      transport: { type: 'streamable-http', url: 'https://example.com/mcp' }
+    }
+    expect(isReferenceLibrary(other)).toBe(false)
   })
 
   test('fills a new, enabled connection from a suggestion', () => {

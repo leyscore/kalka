@@ -136,7 +136,10 @@ export const automationMessageDefaults = {
   noConnections: 'No external MCP connections configured.',
   suggestedConnections: 'Design references',
   suggestedConnectionsDescription:
-    'Libraries of real websites and app screens. Once connected, Kalka AI shows you pages from them when you choose the look of a design.',
+    'Before it draws, the agent looks for real screens there and shows them to you.',
+  firstLibrary: 'Look first in',
+  firstLibraryDescription: 'The agent goes there before the others and the rest of the web.',
+  libraryConnection: params('{name}: connection'),
   suggestedFree: 'Free, no account needed',
   suggestedPaid: 'Sign in with a paid account',
   description: 'Monitor and restart the local MCP server used by agents and automation.',

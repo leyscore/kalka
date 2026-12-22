@@ -38,7 +38,8 @@ test('current selection toggles and remains visible in history', async ({
 
 test('image drafts can be attached and removed', async ({ configuredChat: chat }) => {
   const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
+  await chat.page.getByRole('button', { name: 'Attach', exact: true }).click()
+  await chat.page.getByRole('button', { name: 'An image or a screenshot' }).click()
   await (await chooser).setFiles([PILOT, PYTHON])
 
   await expect(chat.page.getByText('pilot_avatar.png', { exact: true })).toBeVisible()
@@ -51,7 +52,8 @@ test('image drafts can be attached and removed', async ({ configuredChat: chat }
 test('sent images and text appear immediately in history', async ({ configuredChat: chat }) => {
   await chat.input.fill('Use these images for the new layout')
   const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
+  await chat.page.getByRole('button', { name: 'Attach', exact: true }).click()
+  await chat.page.getByRole('button', { name: 'An image or a screenshot' }).click()
   await (await chooser).setFiles([PILOT, PYTHON])
   await chat.sendButton.click()
 
@@ -74,7 +76,8 @@ test('node context stays hidden when combined with an image', async ({ configure
   await chat.input.fill('Use this reference')
   await chat.page.getByRole('button', { name: 'Point on canvas' }).click()
   const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
+  await chat.page.getByRole('button', { name: 'Attach', exact: true }).click()
+  await chat.page.getByRole('button', { name: 'An image or a screenshot' }).click()
   await (await chooser).setFiles(PILOT)
   await chat.sendButton.click()
 
@@ -154,7 +157,8 @@ test('a drag without images is left to the window', async ({ configuredChat: cha
 
 test('a full message shows why more images cannot be dropped', async ({ configuredChat: chat }) => {
   const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
+  await chat.page.getByRole('button', { name: 'Attach', exact: true }).click()
+  await chat.page.getByRole('button', { name: 'An image or a screenshot' }).click()
   await (await chooser).setFiles([PILOT, PYTHON, PILOT, PYTHON])
   await expect(chat.page.getByRole('button', { name: /Remove image/ })).toHaveCount(4)
 

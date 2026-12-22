@@ -13,6 +13,10 @@ import {
   startSystemFromURL,
   startWithPrompt
 } from '@/app/home/start'
+import {
+  referenceLibrariesDismissed,
+  useReferenceLibraries
+} from '@/app/integrations/mcp/libraries'
 import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
 import { activeTab } from '@/app/tabs'
@@ -25,8 +29,9 @@ import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import { useLeadAgent } from '@/components/chat/input/useLeadAgent'
 import ChatRights from '@/components/chat/rights/ChatRights.vue'
 import { useHomeFocus } from '@/components/home/useHomeFocus'
+import AttachMenu from '@/components/references/AttachMenu.vue'
+import LibraryReminder from '@/components/references/LibraryReminder.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import { homePrompt } from '@/theme/home/start'
 
@@ -41,6 +46,7 @@ import HomeLinkChoices from './HomeLinkChoices.vue'
 interface PromptField {
   focus: () => void
   draft: () => string
+  insert: (words: string) => void
   restoreDraft: (text: string) => boolean
 }
 
@@ -80,6 +86,13 @@ watch(inFront, async (shown) => {
 /** The link the request is made of, when it is nothing else. */
 const link = computed(() => parseDocumentURL(field.value?.draft() ?? ''))
 
+const attaching = ref(false)
+const { connected, libraries } = useReferenceLibraries()
+/** Until one is connected or the offer is turned down, here or in the chat. */
+const remind = computed(
+  () => isConfigured.value && !connected.value && !referenceLibrariesDismissed.value
+)
+
 async function openLink(url: URL, as: 'copy' | 'system'): Promise<void> {
   await (as === 'copy' ? startFromURL(url) : startSystemFromURL(url))
   await nextTick()
@@ -115,9 +128,12 @@ function send(request: string, typed = request): void {
         <ImageDraftList :images="images" @remove="drafts.remove" />
       </template>
       <template #leading>
-        <IconButton size="sm" :label="ai.attachImages" :disabled="full" @click="drafts.choose">
-          <icon-hugeicons-image-plus :class="styles.attach()" />
-        </IconButton>
+        <AttachMenu
+          v-model:open="attaching"
+          :full="full"
+          @image="drafts.choose"
+          @site="field?.insert($event)"
+        />
       </template>
       <template #model>
         <div v-if="isConfigured" :class="styles.model()">
@@ -135,5 +151,11 @@ function send(request: string, typed = request): void {
       </template>
     </ChatComposer>
     <HomeLinkChoices v-if="link" :url="link" :open="openLink" @inspire="send($event, link.href)" />
+    <LibraryReminder
+      v-else-if="remind"
+      :libraries="libraries"
+      @choose="attaching = true"
+      @dismiss="referenceLibrariesDismissed = true"
+    />
   </div>
 </template>
