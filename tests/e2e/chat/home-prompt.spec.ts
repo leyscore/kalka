@@ -51,10 +51,10 @@ test('the request takes the keyboard, and its versions go with it', async ({
   const { home, prompt } = await openHomePrompt(chat.page)
   await expect(prompt).toBeFocused()
 
-  await home.getByTestId('chat-versions-selector').click()
-  await expect(chat.page.getByTestId('chat-versions-states')).toHaveCount(0)
-  await chat.page.getByTestId('chat-versions-2').click()
-  await expect(home.getByTestId('chat-versions-selector')).toContainText('2 versions')
+  await home.getByTestId('chat-options-trigger').click()
+  const options = chat.page.getByTestId('chat-options')
+  await options.getByRole('button', { name: '2', exact: true }).click()
+  await expect(prompt).toHaveAttribute('placeholder', /2 versions/)
 })
 
 test('a link alone offers three things to do with it', async ({ configuredChat: chat }) => {

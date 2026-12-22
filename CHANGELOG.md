@@ -17,7 +17,9 @@
 
 ### Changed
 
+- The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- The chat is simpler. One line at the top names the agent, opens your conversations and says what the agent is doing. An empty conversation offers four things to do with your screen. What the agent may do, its Internet access and how many versions it writes are behind one button under the field, and Follow agents is in the conversation's menu.
 - Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
 - Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
 - Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
@@ -46,6 +48,7 @@
 
 ### Fixed
 
+- An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
 - With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
@@ -70,6 +73,7 @@
 - An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
 - A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
+- A shape starts on the point you press, whatever the width of the window. The canvas began between two pixels beside its panels, which could put the shape one pixel off.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - A `.fig` file saves again after you delete a component with a slot that only some instances filled. An instance pasted together with some layers of its component goes on following it, so the file opens again.
 - A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.

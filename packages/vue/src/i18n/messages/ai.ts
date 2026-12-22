@@ -1,4 +1,4 @@
-import { params } from '@nanostores/i18n'
+import { count, params } from '@nanostores/i18n'
 
 export const ai = {
   jumpToLatest: 'Jump to latest',
@@ -24,7 +24,6 @@ export const ai = {
   backToConversation: 'Back to the conversation',
   newChat: 'New chat',
   followAgents: 'Keep working agents in view',
-  stopFollowingAgents: 'Stop keeping working agents in view',
   renameChat: 'Rename',
   saveChatTrace: 'Save trace…',
   chatTraceFailed: 'The chat trace could not be saved.',
@@ -60,9 +59,14 @@ export const ai = {
   closeConversation: 'Close the conversation',
   canvasPromptPlaceholder: 'Describe what you want to draw',
   otherAgentsWorking: params('{count} more agents at work'),
-  aboutLabel: 'About',
-  aboutWholePage: params('{page}, whole page'),
   pointOnCanvas: 'Point on canvas',
+  selectedLayers: count({ one: '{count} layer', many: '{count} layers' }),
+  oneVersion: 'Write a single version',
+  agentOptions: 'Agent options',
+  ideasBlank: 'What do you want to create?',
+  ideaPhone: 'Fit it to a phone',
+  ideaStates: 'Make its empty and error states',
+  ideaReview: 'Have it reviewed',
   agentGroupKalka: 'Kalka agent',
   agentGroupConnected: 'Connected agents',
   librariesLabel: 'Connect a reference library',
@@ -119,7 +123,6 @@ export const ai = {
   connectionTestUnknownFailed:
     'The connection didn’t work. Look over the provider settings, then try again.',
   describeChange: 'Describe a change…',
-  describeCreateOrChange: 'Say what to design, or what to change.',
   stopGenerating: 'Stop generating',
   sendMessage: 'Send message',
   attach: 'Attach',

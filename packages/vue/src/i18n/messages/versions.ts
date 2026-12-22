@@ -2,12 +2,9 @@ import { params } from '@nanostores/i18n'
 
 export const versions = {
   count: params('{count} versions'),
-  countOne: '1 version',
   countLabel: 'How many versions the agent writes',
   countHint: 'Written side by side, each in a different direction. You keep the one you like.',
-  statesItem: 'States: empty, loading, error, long text',
-  statesHint: 'Select a screen first',
-  placeholder: params('Describe what you want: {count} versions are written side by side'),
+  placeholder: params('Describe what you want in {count} versions'),
   makeThree: 'Make 3 versions of this',
   makeStates: 'Make its states: empty, loading, error, long text',
   versionName: params('Version {letter} ({look})'),
