@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
-import { at, box, component, stage } from '#core-tests/helpers/stage'
+import { expectDefined } from '#core-tests/helpers/assert'
+import { at, box, component, doAndUndo, frame, stage } from '#core-tests/helpers/stage'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 
@@ -36,6 +37,41 @@ describe('Create component', () => {
     editor.createComponentFromSelection()
     expect(result()).toMatchObject({ type: 'COMPONENT', name: 'Group 1', fills: [], id })
     expect(stack()).toEqual(['A', ['Group 1', ['B', 'C']], 'D'])
+  })
+})
+
+describe('Create component in an instance', () => {
+  function placed() {
+    const drawn = stage([component('Card', {}, frame('Body', {}, frame('Media')))])
+    const { graph } = drawn.editor
+    const body = () => {
+      const { id } = drawn.place('Card', 'Placed')
+      return expectDefined(graph.getChildren(id)[0], 'the copy of the body')
+    }
+    return { ...drawn, graph, body }
+  }
+
+  test('does nothing to a layer that comes from the component', () => {
+    const { editor, body } = placed()
+    const { id } = body()
+    editor.select([id])
+    editor.createComponentFromSelection()
+    expect(editor.createMultipleComponents()).toEqual([])
+    expect(editor.graph.getNode(id)?.type).toBe('FRAME')
+    expect(editor.undo.canUndo).toBe(false)
+    expect([...editor.state.selectedIds]).toEqual([id])
+  })
+
+  test('makes a frame in a slot its own, until that is undone', () => {
+    const { editor, graph, id, select, body } = placed()
+    select('Body')
+    editor.createSlot()
+    const slot = body()
+    editor.select(slot.childIds)
+    const look = () => graph.getChildren(slot.id).map((each) => [each.type, each.componentId])
+    expect(look()).toEqual([['FRAME', id('Media')]])
+    const made = doAndUndo(editor, look, () => editor.createComponentFromSelection())
+    expect(made).toEqual([['COMPONENT', null]])
   })
 })
 

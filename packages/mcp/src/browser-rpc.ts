@@ -26,10 +26,20 @@ const Answer = v.looseObject({
 })
 
 interface BrowserRPCBridgeOptions {
-  authToken: string | null
-  onConnectionChange: () => void
   /** How long a call waits for the app to attach before it fails. */
   appWaitTimeoutMs?: number
+  /** What a socket must show before it may call; `null` lets every one in. */
+  authToken: string | null
+  /** Called when the app attaches or leaves. */
+  onConnectionChange: () => void
+}
+
+/** One socket, as its owner tells the bridge about it. */
+export interface BridgeClient {
+  /** Takes a message of the socket. */
+  receive: (data: string) => void
+  /** Says that the socket has closed. */
+  leave: () => void
 }
 
 type ConnectionListener = (connected: boolean) => void
@@ -74,7 +84,7 @@ function contentOf({ type: _type, id: _id, ...content }: RPCJSONObject): RPCJSON
 /**
  * The server's side of its WebSocket connections. One of them is the app, the last to register;
  * calls go to it and come back by ID. The others are clients whose own calls are passed on to the
- * app. The caller feeds in the events of each socket.
+ * app. Whoever accepts sockets passes them to `connect`.
  */
 export function createBrowserRPCBridge({
   authToken,
@@ -168,7 +178,7 @@ export function createBrowserRPCBridge({
     else call?.resolve(contentOf(answer))
   }
 
-  function handleMessage(data: string, ws: WebSocket) {
+  function receive(ws: WebSocket, data: string) {
     if (closed) return
     const { success, output: message, issues } = v.safeParse(Message, data)
     if (!success) {
@@ -191,13 +201,16 @@ export function createBrowserRPCBridge({
     else if (ws === app && v.is(Answer, message)) settleCall(message)
   }
 
-  function handleConnection(ws: WebSocket) {
-    if (closed) return
-    clients.add(ws)
-    invite(ws)
+  /** Greets a new socket; the caller passes on what it says and when it closes. */
+  function connect(ws: WebSocket): BridgeClient {
+    if (!closed) {
+      clients.add(ws)
+      invite(ws)
+    }
+    return { receive: (data) => receive(ws, data), leave: () => leave(ws) }
   }
 
-  function handleClose(ws: WebSocket) {
+  function leave(ws: WebSocket) {
     clients.delete(ws)
     if (app !== ws) return
     app = null
@@ -215,13 +228,5 @@ export function createBrowserRPCBridge({
     arrivals.refuseAll(SHUTTING_DOWN)
   }
 
-  return {
-    close,
-    isConnected,
-    subscribeConnectionChange,
-    sendRPC,
-    handleConnection,
-    handleMessage,
-    handleClose
-  }
+  return { connect, sendRPC, isConnected, subscribeConnectionChange, close }
 }

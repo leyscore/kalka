@@ -71,6 +71,14 @@ describe('the slot of an instance becomes its own', () => {
       'when an instance is added to it',
       ['Default', 'Item'],
       ({ editor, id, slot }) => editor.addInstanceToSlot(slot(), id('Item'))
+    ],
+    [
+      'when what it holds is duplicated',
+      ['Default', 'Default'],
+      ({ editor, graph, slot }) => {
+        editor.select(graph.getChildren(slot()).map((layer) => layer.id))
+        editor.duplicateSelected()
+      }
     ]
   ]
   test.each(ways)('%s, until that is undone', (_, holds, act) => {

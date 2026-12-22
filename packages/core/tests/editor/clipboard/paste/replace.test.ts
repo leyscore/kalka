@@ -1,288 +1,135 @@
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { at, box, component, frame, oval, stage, type Drawing } from '#core-tests/helpers/stage'
 
 import { buildFigmaClipboardHTML, buildKalkaClipboardHTML } from '@kalka/core/clipboard'
-import { createEditor } from '@kalka/core/editor'
-import type { Editor } from '@kalka/core/editor'
 import { initCodec } from '@kalka/kiwi/fig/codec'
-import { SceneGraph } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 
-function copiedRectangleHTML(name = 'Pasted') {
-  const source = createEditor()
-  const sourcePageId = source.state.currentPageId
-  const pasted = source.graph.createNode('RECTANGLE', sourcePageId, {
-    name,
-    x: 0,
-    y: 0,
-    width: 20,
-    height: 20
-  })
-  return buildKalkaClipboardHTML([pasted], source.graph)
+beforeAll(initCodec)
+
+/** The layer as it is copied from another document. */
+function copiedInKalka(what: Drawing): string {
+  const { editor, layer } = stage([what])
+  return buildKalkaClipboardHTML([layer(what.look.name ?? '')], editor.graph)
+}
+const NEW = box('New', at(0, 0, 20, 20))
+
+/** A layer to replace between two others, in a frame, and what a paste over the selection does. */
+function shelf(old: Partial<SceneNode> = {}) {
+  const drawn = stage([
+    frame(
+      'Shelf',
+      at(50, 50, 300, 300),
+      box('Left'),
+      oval('Old', { ...at(100, 100, 40, 40), ...old }),
+      box('Right')
+    ),
+    frame('Crate', at(400, 100, 80, 80), box('In the crate'))
+  ])
+  const { editor } = drawn
+  return {
+    ...drawn,
+    pasteOver: (html: string) => editor.pasteFromHTML(html, undefined, { replaceSelection: true })
+  }
 }
 
-function copiedFrameHTML() {
-  const source = createEditor()
-  const sourcePageId = source.state.currentPageId
-  const frame = source.graph.createNode('FRAME', sourcePageId, {
-    name: 'Pasted frame',
-    x: 0,
-    y: 0,
-    width: 40,
-    height: 40
-  })
-  source.graph.createNode('RECTANGLE', frame.id, {
-    name: 'Pasted child',
-    x: 5,
-    y: 6,
-    width: 10,
-    height: 12
-  })
-  return buildKalkaClipboardHTML([frame], source.graph)
-}
-
-function createTarget(editor: Editor, parentId = editor.state.currentPageId) {
-  return editor.graph.createNode('ELLIPSE', parentId, {
-    name: 'Target',
-    x: 100,
-    y: 100,
-    width: 40,
-    height: 40
-  })
-}
-
-describe('paste to replace', () => {
-  test('replaces selected nodes with pasted Kalka nodes', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const target = createTarget(editor)
-
-    editor.select([target.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-
-    expect(editor.graph.getNode(target.id)).toBeUndefined()
-    const [createdId] = [...editor.state.selectedIds]
-    const created = editor.graph.getNode(createdId)
-    expect(created?.name).toBe('Pasted')
-    expect(created?.parentId).toBe(pageId)
-    expect(created?.x).toBe(100)
-    expect(created?.y).toBe(100)
+describe('a paste over the selected layers', () => {
+  test('takes the place of one, among the layers around it, in one step', async () => {
+    const { editor, select, stack, selected, result, id, pasteOver } = shelf()
+    const crate = ['Crate', ['In the crate']]
+    const before = [['Shelf', ['Left', 'Old', 'Right']], crate]
+    const after = [['Shelf', ['Left', 'New', 'Right']], crate]
+    select('Old')
+    await pasteOver(copiedInKalka(NEW))
+    expect(stack()).toEqual(after)
+    const pasted = result().id
+    editor.undoAction()
+    expect([stack(), selected()]).toEqual([before, ['Old']])
+    expect(result().id).toBe(id('Old'))
+    editor.redoAction()
+    expect([stack(), selected()]).toEqual([after, ['New']])
+    expect(result().id).toBe(pasted)
   })
 
-  test('undo and redo preserve replaced and pasted subtrees', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const target = createTarget(editor)
-
-    editor.select([target.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-    const [createdId] = [...editor.state.selectedIds]
-
-    editor.undo.undo()
-
-    expect(editor.graph.getNode(createdId)).toBeUndefined()
-    expect(editor.graph.getNode(target.id)?.parentId).toBe(pageId)
-    expect(editor.state.selectedIds).toEqual(new Set([target.id]))
-
-    editor.undo.redo()
-
-    expect(editor.graph.getNode(target.id)).toBeUndefined()
-    expect(editor.graph.getNode(createdId)?.parentId).toBe(pageId)
-    expect(editor.state.selectedIds).toEqual(new Set([createdId]))
+  test('takes the place of a frame selected with a layer in it, on the page', async () => {
+    const { select, stack, result, page, pasteOver } = shelf()
+    select('Crate', 'In the crate')
+    await pasteOver(copiedInKalka(NEW))
+    expect(stack()).toEqual([['Shelf', ['Left', 'Old', 'Right']], 'New'])
+    expect(result()).toMatchObject({ parentId: page, x: 400, y: 100 })
   })
 
-  test('falls back to regular paste when all selected targets are locked', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const target = editor.graph.createNode('ELLIPSE', pageId, {
-      name: 'Locked target',
-      x: 100,
-      y: 100,
-      width: 40,
-      height: 40,
-      locked: true
-    })
-
-    editor.select([target.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-
-    expect(editor.graph.getNode(target.id)?.parentId).toBe(pageId)
-    const [createdId] = [...editor.state.selectedIds]
-    expect(createdId).not.toBe(target.id)
-    expect(editor.graph.getNode(createdId)?.parentId).toBe(pageId)
+  test('keeps what is inside the pasted layer', async () => {
+    const { select, stack, pasteOver } = shelf()
+    select('Crate')
+    await pasteOver(copiedInKalka(frame('Box', at(0, 0, 40, 40), box('Gift', at(5, 6)))))
+    expect(stack()[1]).toEqual(['Box', ['Gift']])
   })
 
-  test('replaces only top-level selected targets', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const parent = editor.graph.createNode('FRAME', pageId, {
-      name: 'Parent target',
-      x: 100,
-      y: 100,
-      width: 80,
-      height: 80
-    })
-    const child = editor.graph.createNode('RECTANGLE', parent.id, {
-      name: 'Child target',
-      x: 10,
-      y: 10,
-      width: 20,
-      height: 20
-    })
-
-    editor.select([parent.id, child.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-
-    expect(editor.graph.getNode(parent.id)).toBeUndefined()
-    expect(editor.graph.getNode(child.id)).toBeUndefined()
-    const [createdId] = [...editor.state.selectedIds]
-    expect(editor.graph.getNode(createdId)?.parentId).toBe(pageId)
+  test('is an ordinary one when they are all locked', async () => {
+    const { layer, select, selected, pasteOver } = shelf({ locked: true })
+    select('Old')
+    await pasteOver(copiedInKalka(NEW))
+    expect(layer('Old').name).toBe('Old')
+    expect(selected()).toEqual(['New'])
   })
+})
 
-  test('replaces targets inside a frame and preserves parent order through undo and redo', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, {
-      name: 'Container',
-      x: 50,
-      y: 50,
-      width: 300,
-      height: 300
-    })
-    const before = editor.graph.createNode('RECTANGLE', frame.id, { name: 'Before', x: 0, y: 0 })
-    const target = createTarget(editor, frame.id)
-    const after = editor.graph.createNode('RECTANGLE', frame.id, { name: 'After', x: 200, y: 200 })
+// As in Figma (desktop 126): from the same corner of the frame, however that is turned.
+const turns: Partial<SceneNode>[] = [
+  { rotation: 0 },
+  { rotation: 90 },
+  { rotation: -45 },
+  { flipY: true }
+]
 
-    editor.select([target.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-    const [createdId] = [...editor.state.selectedIds]
+test.each(turns)('in a frame with %p, a copy starts where the layer did', async (turn) => {
+  const { editor, id, select, result, pasteOver } = shelf()
+  editor.graph.updateNode(id('Shelf'), turn)
+  select('Old')
+  await pasteOver(copiedInKalka(NEW))
+  expect(result()).toMatchObject({ parentId: id('Shelf'), x: 100, y: 100 })
+})
 
-    expect(editor.graph.getNode(createdId)?.parentId).toBe(frame.id)
-    expect(editor.graph.getNode(frame.id)?.childIds).toEqual([before.id, createdId, after.id])
+test.each(turns)('in a frame with %p, a copy from Figma looks as it did there', async (turn) => {
+  const source = stage([box('New', { ...at(0, 0, 20, 20), rotation: 30 })])
+  const html = await buildFigmaClipboardHTML([source.layer('New')], source.editor.graph)
+  const { editor, id, select, result, pasteOver } = shelf()
+  editor.graph.updateNode(id('Shelf'), turn)
+  select('Old')
+  await pasteOver(expectDefined(html, 'the Figma copy'))
 
-    editor.undo.undo()
-    expect(editor.graph.getNode(frame.id)?.childIds).toEqual([before.id, target.id, after.id])
+  const pasted = result()
+  expect(pasted.parentId).toBe(id('Shelf'))
+  // A turn of 30°, with nothing left of the frame's own.
+  const [a, c, , b, d] = getWorldMatrix(pasted, editor.graph)
+  const [cos, sin] = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]
+  for (const [index, value] of [cos, sin, -sin, cos].entries())
+    expect([a, b, c, d][index]).toBeCloseTo(value, 2)
+})
 
-    editor.undo.redo()
-    expect(editor.graph.getNode(frame.id)?.childIds).toEqual([before.id, createdId, after.id])
+test('an instance does not go into its own component, even to replace a layer', async () => {
+  const { editor, page, place, select, layer, result, id } = stage([
+    component('Card', at(0, 0, 200, 200), frame('Inner', at(0, 0, 100, 100), oval('Old')))
+  ])
+  place('Card', 'Placed', undefined, { x: 400 })
+  select('Placed')
+  const { snapshot } = await editor.prepareCopy()
+  select('Old')
+  await editor.pasteSnapshot(expectDefined(snapshot, 'the copy'), undefined, {
+    replaceSelection: true
   })
-
-  test('starts the replacement where the target started, inside an offset, rotated, or flipped frame', async () => {
-    const html = copiedRectangleHTML()
-    const editor = createEditor()
-    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
-      x: 50,
-      y: 50,
-      width: 300,
-      height: 300
-    })
-    const target = createTarget(editor, frame.id)
-    for (const transform of [{}, { rotation: 90 }, { rotation: 0, flipY: true }]) {
-      editor.graph.updateNode(frame.id, transform)
-      editor.select([target.id])
-      await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-      // Figma keeps the target's top-left rather than its centre (desktop 126).
-      expect(editor.graph.getNode([...editor.state.selectedIds][0])).toMatchObject({
-        parentId: frame.id,
-        x: 100,
-        y: 100
-      })
-      editor.undo.undo()
-    }
-  })
-
-  test('keeps a replacement pasted from Figma as it was drawn, inside a rotated or flipped frame', async () => {
-    await initCodec()
-    const source = new SceneGraph()
-    const rectangle = source.createNode('RECTANGLE', source.getPages()[0].id, {
-      name: 'Pasted',
-      width: 20,
-      height: 20,
-      rotation: 30
-    })
-    const html = expectDefined(
-      await buildFigmaClipboardHTML([rectangle], source),
-      'Figma clipboard HTML'
-    )
-    const axes = (matrix: ReturnType<typeof getWorldMatrix>) => {
-      const [a, c, , b, d] = matrix
-      return [a, b, c, d].map((value) => Math.round(value * 100) / 100 + 0)
-    }
-    const copiedAxes = axes(getWorldMatrix(rectangle, source))
-    const editor = createEditor()
-    const frame = editor.graph.createNode('FRAME', editor.state.currentPageId, {
-      x: 50,
-      y: 50,
-      width: 300,
-      height: 300
-    })
-    const target = createTarget(editor, frame.id)
-    for (const transform of [{ rotation: 90 }, { rotation: -45 }, { rotation: 0, flipY: true }]) {
-      editor.graph.updateNode(frame.id, transform)
-      editor.select([target.id])
-      await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-      const created = expectDefined(
-        editor.graph.getNode([...editor.state.selectedIds][0]),
-        'replacement'
-      )
-      // Figma keeps the copied layer's canvas angle (desktop 126).
-      expect(created.parentId).toBe(frame.id)
-      expect(axes(getWorldMatrix(created, editor.graph))).toEqual(copiedAxes)
-      editor.undo.undo()
-    }
-  })
-
-  test('an instance replacing a layer inside its own component stays out of it', async () => {
-    const editor = createEditor()
-    const page = editor.state.currentPageId
-    const card = editor.graph.createNode('COMPONENT', page, {
-      name: 'Card',
-      width: 200,
-      height: 200
-    })
-    const inner = editor.graph.createNode('FRAME', card.id, {
-      name: 'Inner',
-      width: 100,
-      height: 100
-    })
-    const target = createTarget(editor, inner.id)
-    const instance = editor.graph.createInstance(card.id, page, { x: 400 })
-    if (!instance) throw new Error('Expected an instance')
-    editor.select([instance.id])
-    const { snapshot } = await editor.prepareCopy()
-    if (!snapshot) throw new Error('Missing snapshot')
-
-    editor.select([target.id])
-    await editor.pasteSnapshot(snapshot, undefined, { replaceSelection: true })
-    const created = editor.graph.getNode([...editor.state.selectedIds][0])
-    expect(created).toMatchObject({ type: 'INSTANCE', componentId: card.id, parentId: page })
-    expect(inner.childIds).toEqual([])
-
-    editor.undo.undo()
-    editor.undo.redo()
-    expect(editor.graph.getNode(created?.id ?? '')?.parentId).toBe(page)
-    expect(inner.childIds).toEqual([])
-  })
-
-  test('preserves pasted child subtrees', async () => {
-    const html = copiedFrameHTML()
-    const editor = createEditor()
-    const target = createTarget(editor)
-
-    editor.select([target.id])
-    await editor.pasteFromHTML(html, undefined, { replaceSelection: true })
-
-    const [createdId] = [...editor.state.selectedIds]
-    const created = editor.graph.getNode(createdId)
-    expect(created?.type).toBe('FRAME')
-    expect(created?.childIds).toHaveLength(1)
-    const childId = created?.childIds[0]
-    expect(childId ? editor.graph.getNode(childId)?.name : undefined).toBe('Pasted child')
-  })
+  const pasted = result().id
+  const look = () => {
+    const node = editor.graph.getNode(pasted)
+    return [node?.type, node?.componentId, node?.parentId, layer('Inner').childIds.length]
+  }
+  const after = ['INSTANCE', id('Card'), page, 0]
+  expect(look()).toEqual(after)
+  editor.undoAction()
+  editor.redoAction()
+  expect(look()).toEqual(after)
 })

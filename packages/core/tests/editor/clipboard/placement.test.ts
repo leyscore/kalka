@@ -117,6 +117,17 @@ describe('a duplicate', () => {
 })
 
 describe('duplicating again after the copies were moved', () => {
+  test('makes an evenly spaced row of one layer', () => {
+    const { editor, duplicate, made, makes } = canvas(box('A', at(100, 100, 40, 40)))
+    duplicate('A')
+    editor.graph.updateNode(makes()[0].id, { x: 160, y: 120 })
+    const row = [2, 3].map(() => {
+      duplicate()
+      return made()
+    })
+    expect(row).toEqual([[['page', 220, 140]], [['page', 280, 160]]])
+  })
+
   test('moves the next ones as much, each time', () => {
     const { editor, duplicate, made, makes } = canvas(
       frame('Card', at(0, 0, 900, 900), box('A', at(10, 10, 40, 40)), box('B', at(60, 10, 40, 40)))
