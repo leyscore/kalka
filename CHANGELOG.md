@@ -22,6 +22,7 @@
 
 ### Fixed
 
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
 - A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
 - An instance that holds another one, or whose component was deleted, copies and pastes into another window and Figma.
 - An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
