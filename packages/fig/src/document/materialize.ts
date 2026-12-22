@@ -1,3 +1,4 @@
+import type { FigLayers } from '@kalka/engine'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
@@ -47,6 +48,7 @@ import { linkComponentPropertyValues, resolveVariantPropertyValues } from './com
 import type { ComponentConstruction } from './components'
 import { loadPageTransaction } from './load-transaction'
 import { applyDocumentMetadata } from './metadata'
+import { packGroup, type PlainLayerGroup } from './plain-layers'
 import { createArchiveDocumentReader, createDocumentReader } from './read'
 import { materializeVariableResources } from './variables'
 
@@ -167,6 +169,28 @@ export function createFigDocumentSession(
     })
   }
   const edits = watchGraphEdits(state.graph, resume !== undefined)
+  const isTaken = (id: string) => state.sources.has(id) || state.graph.isEntityIdTaken(id)
+  /** The graph's id of a page whose layers may be read packed. */
+  const packablePageId = (pageId: string): string | undefined => {
+    const id = state.sources.get(pageId)
+    return id && !edits.edited && state.graph.hasNode(id) ? id : undefined
+  }
+  /** Lists layers read packed on their page, which is all this graph keeps of them. */
+  const listPacked = (graphPageId: string, packed: PackedLayers, taken: string[]): void => {
+    const { graph } = state
+    state.savedOrderKey ??= (id) => archive.reader.orderKeyOf(id)
+    const added = new Set(taken)
+    const childIds = mergeSavedOrder(
+      graph,
+      graph.getNode(graphPageId)?.childIds ?? [],
+      taken,
+      { has: (id) => !added.has(id) },
+      state.savedOrderKey
+    )
+    graph.applyImportedStateDuring(() => graph.updateNode(graphPageId, { childIds }))
+    for (const id of packed.ids) state.sources.set(id, id)
+    for (const id of taken) loadedLayers.add(id)
+  }
   let recordInfo: FigArchiveRecordInfo | undefined
   return {
     checkpoint(): FigSessionCheckpoint {
@@ -244,35 +268,47 @@ export function createFigDocumentSession(
      * Reads the next top-level layers of a page that need only their own records straight into
      * packed layers, until those and the ones it leaves out hold about `limit` layers. They are
      * for another graph: here only their page lists them, and they count as loaded. The ones left
-     * out are for `loadLayers`.
+     * out are for `loadLayers`. Those in `skipped` are neither.
      */
-    packLayers(pageId: string, limit = Infinity): { packed?: PackedLayers; left: string[] } {
-      const { graph } = state
-      const graphPageId = state.sources.get(pageId)
-      const page = graphPageId ? graph.getNode(graphPageId) : undefined
+    packLayers(
+      pageId: string,
+      limit = Infinity,
+      skipped?: ReadonlySet<string>
+    ): { packed?: PackedLayers; left: string[] } {
+      const pending = this.pendingLayerIds(pageId).filter((id) => !skipped?.has(id))
+      const graphPageId = packablePageId(pageId)
+      if (!graphPageId || !archive.plainLayers) return { left: pending }
+      const { groups, left } = archive.plainLayers.find(pageId, pending, limit, isTaken)
+      if (groups.length === 0) return { left }
+      const { packed, taken, left: failed } = archive.plainLayers.convert(graphPageId, groups[0])
+      if (packed) listPacked(graphPageId, packed, taken)
+      return { packed, left: [...left, ...failed] }
+    },
+    /**
+     * The layers `packLayers` would read of a page, in groups of about `size` layers for other
+     * threads to convert, and what they convert them from. `addPacked` takes what comes back.
+     */
+    findPlainLayers(pageId: string, size: number) {
+      const graphPageId = packablePageId(pageId)
+      if (!graphPageId || !archive.plainLayers) return undefined
       const pending = this.pendingLayerIds(pageId)
-      if (!page || edits.edited || !archive.plainLayers) return { left: pending }
-      const { packed, taken, left } = archive.plainLayers.read(
-        pageId,
-        page.id,
-        pending,
-        limit,
-        (id) => state.sources.has(id) || graph.isEntityIdTaken(id)
-      )
-      if (!packed) return { left }
-      state.savedOrderKey ??= (id) => archive.reader.orderKeyOf(id)
-      const added = new Set(taken)
-      const childIds = mergeSavedOrder(
-        graph,
-        page.childIds,
-        taken,
-        { has: (id) => !added.has(id) },
-        state.savedOrderKey
-      )
-      graph.applyImportedStateDuring(() => graph.updateNode(page.id, { childIds }))
-      for (const id of packed.ids) state.sources.set(id, id)
-      for (const id of taken) loadedLayers.add(id)
-      return { packed, left }
+      const { groups } = archive.plainLayers.find(pageId, pending, Infinity, isTaken, size)
+      return { graphPageId, groups, source: archive.plainLayers.source }
+    },
+    /**
+     * Counts a converted group as loaded, but for the top-level layers the engine refused; they,
+     * and a whole group of which something was loaded since it was found, stay to be loaded.
+     */
+    addPacked(
+      pageId: string,
+      group: PlainLayerGroup,
+      converted: FigLayers
+    ): PackedLayers | undefined {
+      const graphPageId = packablePageId(pageId)
+      if (!graphPageId || group.ids.some(isTaken)) return undefined
+      const { packed, taken } = packGroup(graphPageId, group, converted)
+      if (packed) listPacked(graphPageId, packed, taken)
+      return packed
     },
     get loadedPageIds(): ReadonlySet<string> {
       return new Set(loaded)

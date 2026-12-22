@@ -7,6 +7,11 @@ import {
   installFigMutationJournal,
   type FigMutationJournal
 } from '#core/kiwi/fig/population/delta'
+import {
+  CONVERSION_GROUP_LAYERS,
+  startPageConversion,
+  type PageConversion
+} from '#core/kiwi/fig/session/conversion/page'
 import { readerSessionOptions, type FigReaderDiagnostic } from '#core/kiwi/fig/session/options'
 
 /** Worker and main-thread transport for the .fig reader session for the FIG reader session. */
@@ -36,6 +41,24 @@ export function openReaderSession(
     const id = session.graphPageId(page.id)
     if (id) sourceByGraph.set(id, page.id)
   }
+  /** Pages whose plain layers other workers convert. */
+  const conversions = new Map<string, PageConversion>()
+  /** Pages asked about, whether or not other workers convert them. */
+  const tried = new Set<string>()
+  /** Adds up to about `limit` layers other workers converted to `packed`; how many it added. */
+  function addConverted(sourceId: string, packed: PackedLayers[], limit: number): number {
+    let count = 0
+    for (const { group, layers } of conversions.get(sourceId)?.take(limit) ?? []) {
+      const added = session.addPacked(sourceId, group, layers)
+      if (!added) continue
+      packed.push(added)
+      count += added.ids.length
+    }
+    return count
+  }
+  const loadPageIfWhole = (sourceId: string, onProgress?: () => void): void => {
+    if (session.pendingLayerIds(sourceId).length === 0) session.loadPage(sourceId, onProgress)
+  }
   /** How many layers the next step of each page may add. */
   const stepBudgets = new Map<string, number>()
   /**
@@ -49,9 +72,21 @@ export function openReaderSession(
     /** Where layers that can be read packed go, rather than into the session's graph. */
     packed?: PackedLayers[]
   ): void {
-    const budget = stepBudgets.get(sourceId) ?? LAYER_STEP_NODES
-    stepBudgets.set(sourceId, Math.min(budget * 2, MAX_LAYER_STEP_NODES))
-    const plain = packed && session.packLayers(sourceId, budget)
+    const most = stepBudgets.get(sourceId) ?? LAYER_STEP_NODES
+    stepBudgets.set(sourceId, Math.min(most * 2, MAX_LAYER_STEP_NODES))
+    const budget = most - (packed ? addConverted(sourceId, packed, most) : 0)
+    if (budget > 0) loadPendingLayers(sourceId, budget, onProgress, packed)
+    loadPageIfWhole(sourceId, onProgress)
+  }
+  /** Loads about `budget` of a page's layers here, but for those other workers convert. */
+  function loadPendingLayers(
+    sourceId: string,
+    budget: number,
+    onProgress?: () => void,
+    packed?: PackedLayers[]
+  ): void {
+    const waiting = conversions.get(sourceId)?.waiting
+    const plain = packed && session.packLayers(sourceId, budget, waiting)
     if (plain?.packed) packed?.push(plain.packed)
     const pending = plain?.left ?? session.pendingLayerIds(sourceId)
     const start = session.graph.nodeCount - (plain?.packed?.ids.length ?? 0)
@@ -67,10 +102,10 @@ export function openReaderSession(
       const perLayer = Math.max(1, added / next)
       take = Math.min(next, Math.max(1, Math.ceil((budget - added) / perLayer)))
     }
-    if (session.pendingLayerIds(sourceId).length === 0) session.loadPage(sourceId, onProgress)
   }
   /** Loads what is left of a page, the layers that can be read packed into `packed`. */
   function loadRest(sourceId: string, onProgress?: () => void, packed?: PackedLayers[]): void {
+    if (packed) addConverted(sourceId, packed, Infinity)
     const plain = packed && session.packLayers(sourceId)
     if (plain?.packed) packed?.push(plain.packed)
     session.loadPage(sourceId, onProgress)
@@ -107,6 +142,28 @@ export function openReaderSession(
     complete: () =>
       pages.every((page) => page.internalOnly || session.loadedPageIds.has(page.sourceId)),
     /**
+     * Has other workers convert the layers of a page that they can, and waits until `populate`
+     * has some to send, or with `whole` until they converted them all. Does nothing where the
+     * graph takes no packed layers, or no other worker would help.
+     */
+    async convertElsewhere(pageId: string, whole: boolean, onProgress?: () => void) {
+      const sourceId = sourceByGraph.get(pageId)
+      if (!sourceId || session.loadedPageIds.has(sourceId)) return
+      let conversion = conversions.get(sourceId)
+      if (!conversion && !tried.has(sourceId)) {
+        tried.add(sourceId)
+        const found = session.findPlainLayers(sourceId, CONVERSION_GROUP_LAYERS)
+        conversion = found && startPageConversion(found)
+        if (conversion) conversions.set(sourceId, conversion)
+      }
+      const prepared = ahead?.sourceId === sourceId && (ahead.packed?.length ?? 0) > 0
+      if (whole || !prepared) await conversion?.ready(whole, onProgress)
+    },
+    /** Stops the workers `convertElsewhere` started. */
+    dispose() {
+      for (const conversion of conversions.values()) conversion.dispose()
+    },
+    /**
      * Loads the next step of a page before it is asked for, so the worker reads it while the
      * main thread lays out and draws the step before. The next `populate` of any page sends it
      * along with what that call loads; a step of the same page is then already done.
@@ -141,6 +198,8 @@ export function openReaderSession(
         if (prepared?.error) throw prepared.error
         if (!step) loadRest(sourceId, onProgress, packed)
         else if (!readyStep) loadLayerStep(sourceId, onProgress, packed)
+        else if (packed && addConverted(sourceId, packed, MAX_LAYER_STEP_NODES) > 0)
+          loadPageIfWhole(sourceId, onProgress)
         onProgress?.()
         return {
           checkpoint: session.checkpoint(),

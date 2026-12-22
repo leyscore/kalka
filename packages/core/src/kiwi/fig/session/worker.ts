@@ -23,25 +23,41 @@ function respond(message: FigSessionResponse, transfer: Transferable[] = []): vo
   port?.postMessage(message, transfer)
 }
 
-function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): void {
-  if (!session) throw new Error('FIG session has no retained reader')
-  const { requestId } = request
+/** What the page loads asked for so far do, one after the other. */
+let loads = Promise.resolve()
+
+function queueLoad(load: () => void | Promise<void>): Promise<void> {
+  const loaded = loads.then(load)
+  loads = loaded.catch(() => undefined)
+  return loaded
+}
+
+/** Drops the reader, and the workers that convert layers for it. */
+function dropSession(): void {
+  session?.dispose()
+  session = undefined
+}
+
+type PopulateRequest = Extract<FigSessionRequest, { type: 'populate' }>
+
+async function populate(request: PopulateRequest): Promise<void> {
+  const { requestId, pageId } = request
+  const step = request.step === true
+  const packs = request.packs === true
   let reportedAt = performance.now()
-  const result = session.populate(
-    request.pageId,
-    () => {
-      const now = performance.now()
-      if (now - reportedAt < PROGRESS_INTERVAL_MS) return
-      reportedAt = now
-      respond({ type: 'population-progress', requestId })
-    },
-    request.step === true,
-    request.packs === true
-  )
+  const onProgress = () => {
+    const now = performance.now()
+    if (now - reportedAt < PROGRESS_INTERVAL_MS) return
+    reportedAt = now
+    respond({ type: 'population-progress', requestId })
+  }
+  if (packs) await session?.convertElsewhere(pageId, !step, onProgress)
+  if (!session) throw new Error('FIG session has no retained reader')
+  const result = session.populate(pageId, onProgress, step, packs)
   respond(
     {
       type: 'population-result',
-      requestId: request.requestId,
+      requestId,
       baseRevision: request.baseRevision,
       ...result
     },
@@ -49,13 +65,15 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
   )
   // With every page loaded the reader has nothing left to do; letting it go frees most of the
   // worker's memory. A later request for a hidden page falls back to the main thread.
-  if (session.complete()) session = undefined
-  else if (request.step === true && !result.pageComplete) {
+  if (session.complete()) dropSession()
+  else if (step && !result.pageComplete) {
     // Read the next step while the main thread shows this one; a request that comes meanwhile
     // waits for it, and takes it along.
     const pending = session
     setTimeout(() => {
-      if (session === pending) pending.prepareNextStep(request.pageId, request.packs === true)
+      void queueLoad(() => {
+        if (session === pending) pending.prepareNextStep(pageId, packs)
+      })
     }, 0)
   }
 }
@@ -91,38 +109,36 @@ function answerArchiveRequest(request: ArchiveRequest): void {
 }
 
 function handleRequest(request: FigSessionRequest): void {
-  try {
-    if (
-      request.type === 'original-archive' ||
-      request.type === 'archive-info' ||
-      request.type === 'component-pages' ||
-      request.type === 'patch-archive'
-    ) {
-      answerArchiveRequest(request)
-      return
-    }
-    if (request.type === 'dispose') {
-      session = undefined
-      archive = undefined
-      respond({ type: 'disposed' })
-      port?.close()
-      port = undefined
-      self.close()
-      return
-    }
-    if (request.type === 'cancel') return
-    if (request.type === 'retire') {
-      session = undefined
-      return
-    }
-    populate(request)
-  } catch (error) {
+  if (
+    request.type === 'original-archive' ||
+    request.type === 'archive-info' ||
+    request.type === 'component-pages' ||
+    request.type === 'patch-archive'
+  ) {
+    answerArchiveRequest(request)
+    return
+  }
+  if (request.type === 'dispose') {
+    dropSession()
+    archive = undefined
+    respond({ type: 'disposed' })
+    port?.close()
+    port = undefined
+    self.close()
+    return
+  }
+  if (request.type === 'cancel') return
+  if (request.type === 'retire') {
+    dropSession()
+    return
+  }
+  queueLoad(() => populate(request)).catch((error: unknown) => {
     respond({
       type: 'population-error',
-      requestId: request.type === 'populate' ? request.requestId : undefined,
+      requestId: request.requestId,
       error: error instanceof Error ? error.message : String(error)
     })
-  }
+  })
 }
 
 type GraphMessage = Extract<FigSessionResponse, { type: 'graph' }>
