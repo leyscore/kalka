@@ -3,7 +3,6 @@ import {
   readBehaviour,
   variantDefaultValue,
   type BehaviourKind,
-  type ComponentPropertyDefinition,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -11,96 +10,92 @@ import {
 import { behaviourArgs, type BehaviourArgs, type BooleanArg } from '../args'
 import type { StateCondition } from './types'
 
-/** The `data-state` value a boolean prop sets when on, as Reka and Radix set it. */
-const DATA_STATE_ON: Partial<Record<string, string>> = {
-  checked: 'checked',
-  pressed: 'on',
-  open: 'open'
+/** What each value of a variant property requires; a value not listed goes to `otherwise`. */
+interface PropertyReading {
+  known: Map<string, StateCondition | null>
+  otherwise: (value: string) => StateCondition | null
 }
 
-const INTERACTIONS = ['hover', 'pressed', 'focus'] as const
+/** What Reka and Radix put in `data-state` while one of their boolean props is on. */
+const ON_STATES = new Map([
+  ['checked', 'checked'],
+  ['pressed', 'on'],
+  ['open', 'open']
+])
 
-/** Controls whose focus lands on a layer inside them: a slider's thumb, a field's input. */
-const FOCUS_WITHIN = new Set<BehaviourKind>(['slider', 'textField', 'textarea', 'numberField'])
+/** In these the keyboard focus goes to a thumb or an input, not to the root. */
+const FOCUSED_INSIDE: ReadonlySet<BehaviourKind> = new Set([
+  'slider',
+  'textField',
+  'textarea',
+  'numberField'
+])
 
-/** The condition a variant property's value adds, or `null` for its rest value. */
-type ValueCondition = (value: string) => StateCondition | null
+const asProp =
+  (name: string) =>
+  (value: string): StateCondition => ({ type: 'prop', name, value })
 
-function booleanCondition(arg: BooleanArg): ValueCondition {
-  return (value) => {
-    if (value === arg.off) return null
-    if (arg.name === 'disabled') return { type: 'disabled' }
-    const state = DATA_STATE_ON[arg.name]
-    return state ? { type: 'state', value: state } : { type: 'prop', name: arg.name, value }
-  }
+function readBoolean({ name, off }: BooleanArg): PropertyReading {
+  const known = new Map([[off, null]])
+  if (name === 'disabled') return { known, otherwise: () => ({ type: 'disabled' }) }
+  const state = ON_STATES.get(name)
+  return { known, otherwise: state ? () => ({ type: 'state', value: state }) : asProp(name) }
 }
 
-/** The interaction-state property's values: hover, pressed, focus, and disabled. */
-function interactionCondition(set: SceneNode, states: NonNullable<BehaviourArgs['states']>) {
-  const behaviour = readBehaviour(set)
-  const within = behaviour ? FOCUS_WITHIN.has(behaviour.kind) : false
-  const byValue = new Map<string, StateCondition>()
-  for (const state of INTERACTIONS) {
-    const value = behaviour?.states?.[state]
-    if (value !== undefined && value !== states.rest)
-      byValue.set(value, {
-        type: 'interaction',
-        state,
-        ...(state === 'focus' && within ? { within } : {})
-      })
-  }
-  if (states.disabled !== undefined) byValue.set(states.disabled, { type: 'disabled' })
-  const name = states.property
-  return (value: string): StateCondition | null => {
-    if (value === states.rest) return null
-    // A value the behaviour does not map to a state still shows its variant, as a prop.
-    return byValue.get(value) ?? { type: 'prop', name, value }
-  }
-}
-
-/**
- * Any other variant property is a prop the generated component sets as `data-*`, at rest at
- * its default value, the default variant's when the document leaves it empty.
- */
-function propCondition(
-  graph: SceneGraph,
+/** Hover, pressed, focus and disabled, as the behaviour maps them to the property's values. */
+function readStates(
   set: SceneNode,
-  definition: ComponentPropertyDefinition
-): ValueCondition {
-  const rest = variantDefaultValue(graph, set, definition)
-  return (value) => (value === rest ? null : { type: 'prop', name: definition.name, value })
+  { property, rest, disabled }: NonNullable<BehaviourArgs['states']>
+): PropertyReading {
+  const behaviour = readBehaviour(set)
+  const known: PropertyReading['known'] = new Map()
+  for (const state of ['hover', 'pressed', 'focus'] as const) {
+    const value = behaviour?.states?.[state]
+    if (behaviour === null || value === undefined) continue
+    const within = state === 'focus' && FOCUSED_INSIDE.has(behaviour.kind)
+    known.set(value, { type: 'interaction', state, ...(within ? { within } : {}) })
+  }
+  if (disabled !== undefined) known.set(disabled, { type: 'disabled' })
+  known.set(rest, null)
+  // A look the behaviour has no name for can still be asked for by name.
+  return { known, otherwise: asProp(property) }
 }
 
 /**
- * Reads the conditions that show each variant of a set: from its behaviour's boolean props and
- * interaction states, and every other variant property as a prop. `null` for a variant that
- * leaves a property out, which can't be placed among the others.
+ * Tells what must hold for a variant of `set` to show, one condition per property that is not at
+ * its resting value. A variant lacking one of the set's properties gets null: there is no telling
+ * when it would show.
  */
 export function variantConditions(
   graph: SceneGraph,
   set: SceneNode
 ): (variant: SceneNode) => StateCondition[] | null {
   const args = behaviourArgs(graph, set)
-  const conditionOf = (definition: ComponentPropertyDefinition): ValueCondition => {
-    const boolean = args?.booleans.get(definition.name)
-    if (boolean) return booleanCondition(boolean)
-    if (args?.states?.property === definition.name) return interactionCondition(set, args.states)
-    const filled = args?.filled
-    if (filled?.property === definition.name)
-      return (value) => (value === filled.on ? { type: 'filled' } : null)
-    return propCondition(graph, set, definition)
+  const readings = new Map<string, PropertyReading>()
+  for (const definition of behaviourProperties(graph, set)) {
+    const { type, name } = definition
+    if (type !== 'VARIANT') continue
+    const boolean = args?.booleans.get(name)
+    if (boolean) readings.set(name, readBoolean(boolean))
+    else if (args?.states?.property === name) readings.set(name, readStates(set, args.states))
+    else if (args?.filled?.property === name)
+      readings.set(name, {
+        known: new Map([[args.filled.on, { type: 'filled' }]]),
+        otherwise: () => null
+      })
+    else {
+      const rest = variantDefaultValue(graph, set, definition)
+      readings.set(name, { known: new Map([[rest, null]]), otherwise: asProp(name) })
+    }
   }
-  const byProperty = new Map(
-    behaviourProperties(graph, set)
-      .filter((definition) => definition.type === 'VARIANT')
-      .map((definition) => [definition.name, conditionOf(definition)] as const)
-  )
-  return (variant) => {
+
+  return ({ componentPropertyValues: values }) => {
     const conditions: StateCondition[] = []
-    for (const [property, condition] of byProperty) {
-      if (!Object.hasOwn(variant.componentPropertyValues, property)) return null
-      const added = condition(variant.componentPropertyValues[property])
-      if (added) conditions.push(added)
+    for (const [property, { known, otherwise }] of readings) {
+      if (!Object.hasOwn(values, property)) return null
+      const value = values[property]
+      const condition = known.get(value) ?? (known.has(value) ? null : otherwise(value))
+      if (condition) conditions.push(condition)
     }
     return conditions
   }

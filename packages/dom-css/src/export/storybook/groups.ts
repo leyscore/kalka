@@ -1,160 +1,134 @@
-import { behaviourArgs } from '#dom-css/behaviours/args'
-import { uniq } from 'es-toolkit/array'
+import { behaviourArgs, type BehaviourArgs } from '#dom-css/behaviours/args'
+import { claimName } from '#dom-css/names'
+import { partition, uniq } from 'es-toolkit/array'
 
 import { defaultVariant, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { deriveSlashVariantProperties } from '@kalka/scene-graph/variant-properties'
 
-import type { StoryProp } from './module'
-import { claimName } from './names'
+/**
+ * What sets a variant property from a story when that is not a plain choice of its values. One
+ * that draws a control on and off is a boolean. One that draws hover and the like is left alone,
+ * but for a boolean `disabled`, where the design draws that.
+ */
+export type StoryControl =
+  | { type: 'boolean'; name: string; on: string; off: string }
+  | { type: 'state'; rest: string; disabled?: string }
+
+/** A variant property of a group. */
+export interface StoryProp {
+  name: string
+  options: string[]
+  control?: StoryControl
+}
 
 export interface StoryVariant {
+  /** Its value for each of the group's props. */
   values: string[]
   node: SceneNode
 }
 
-/** One story file: a component set, a standalone component, or slash-named siblings. */
+/** What one story file shows: a component set, a component alone, or several named as if a set. */
 export interface StoryGroup {
-  page: SceneNode
-  title: string
+  /** The set's or the component's name, or what the names of several start with. */
   name: string
   props: StoryProp[]
   variants: StoryVariant[]
-  /** Layer the story file links to, when the group has a layer of its own. */
-  linkNode?: string
-  /**
-   * The component set or standalone component the group shows, which may generate a component
-   * of its own; slash-named components grouped together have none.
-   */
-  set?: SceneNode
+  /** The layer that is the whole group, when there is one, which can be a component in code. */
+  owner?: SceneNode
 }
 
-function isExported(node: SceneNode): boolean {
-  return node.visible && !node.internalOnly
+const isShown = ({ visible, internalOnly }: SceneNode) => visible && !internalOnly
+
+/** What sets a property, given what the behaviour of its component set does with it. */
+function controlOf(property: string, args: BehaviourArgs | null): StoryControl | undefined {
+  const boolean = args?.booleans.get(property)
+  if (boolean) return { type: 'boolean', ...boolean }
+  if (args?.states?.property !== property) return undefined
+  return { type: 'state', rest: args.states.rest, disabled: args.states.disabled }
 }
 
-/** Variants whose property values collide are told apart by layer name instead. */
-function distinctVariants(group: StoryGroup): StoryGroup {
-  const keys = group.variants.map((variant) => JSON.stringify(variant.values))
-  if (new Set(keys).size === keys.length) return group
-  const taken = new Set<string>()
-  return {
-    ...group,
-    variants: group.variants.map((variant) => ({
-      ...variant,
-      values: [claimName(variant.node.name, taken, { separator: ' ' })]
-    })),
-    props: [{ name: 'Variant', options: [...taken] }]
-  }
+/** Has layer names tell variants apart where their values do not, as in a set with a conflict. */
+function withDistinctValues(group: StoryGroup): StoryGroup {
+  const { variants } = group
+  if (new Set(variants.map(({ values }) => JSON.stringify(values))).size === variants.length)
+    return group
+  const names = new Set<string>()
+  const renamed = variants.map(({ node }) => ({
+    node,
+    values: [claimName(node.name, names, { separator: ' ' })]
+  }))
+  return { ...group, variants: renamed, props: [{ name: 'Variant', options: [...names] }] }
 }
 
-function componentSetGroup(
-  graph: SceneGraph,
-  page: SceneNode,
-  section: string,
-  set: SceneNode
-): StoryGroup {
-  const definitions = set.componentPropertyDefinitions.filter((def) => def.type === 'VARIANT')
-  // The variant at its default values opens the file as its Default story.
-  const first = defaultVariant(graph, set)
+function setGroup(graph: SceneGraph, owner: SceneNode): StoryGroup {
+  const properties = owner.componentPropertyDefinitions.filter(({ type }) => type === 'VARIANT')
   const components = graph
-    .getChildren(set.id)
-    .filter((child) => child.type === 'COMPONENT' && isExported(child))
-  const variants = [
-    ...components.filter((component) => component === first),
-    ...components.filter((component) => component !== first)
-  ].map((component) => ({
-    values: definitions.map((def) => component.componentPropertyValues[def.name] ?? ''),
-    node: component
+    .getChildren(owner.id)
+    .filter((child) => child.type === 'COMPONENT' && isShown(child))
+  // The default variant leads, as the first story of a file shows the component by itself.
+  const initial = defaultVariant(graph, owner)
+  const variants = partition(components, (component) => component === initial)
+    .flat()
+    .map((node) => ({
+      node,
+      values: properties.map(({ name }) => node.componentPropertyValues[name] ?? '')
+    }))
+  const args = behaviourArgs(graph, owner)
+  const props = properties.map(({ name, variantOptions = [] }, at) => ({
+    name,
+    options: uniq([...variantOptions, ...variants.map(({ values }) => values[at])]),
+    control: controlOf(name, args)
   }))
-  const args = behaviourArgs(graph, set)
-  const props = definitions.map((def, index): StoryProp => {
-    const options = uniq([
-      ...(def.variantOptions ?? []),
-      ...variants.map((v) => v.values[index] ?? '')
-    ])
-    const boolean = args?.booleans.get(def.name)
-    if (boolean) return { name: def.name, options, control: { type: 'boolean', ...boolean } }
-    if (args?.states?.property === def.name)
-      return {
-        name: def.name,
-        options,
-        control: { type: 'state', rest: args.states.rest, disabled: args.states.disabled }
-      }
-    return { name: def.name, options }
-  })
-  return distinctVariants({
-    page,
-    title: `${section}/${set.name}`,
-    name: set.name,
-    props,
-    variants,
-    linkNode: set.name,
-    set
-  })
+  return withDistinctValues({ name: owner.name, props, variants, owner })
 }
 
-function componentGroup(page: SceneNode, section: string, component: SceneNode): StoryGroup {
-  return {
-    page,
-    title: `${section}/${component.name}`,
-    name: component.name,
-    props: [],
-    variants: [{ values: [], node: component }],
-    linkNode: component.name,
-    // A standalone component generates a component of its own too, as a set does.
-    set: component
-  }
-}
+const loneGroup = (owner: SceneNode): StoryGroup => ({
+  name: owner.name,
+  props: [],
+  variants: [{ values: [], node: owner }],
+  owner
+})
 
-/** `Button/Primary`, `Button/Secondary` → one `Button` group with a derived variant property. */
-function slashGroups(
-  page: SceneNode,
-  section: string,
-  prefix: string,
-  components: SceneNode[]
-): StoryGroup[] {
+/** `Button/Primary` and `Button/Secondary` as one `Button`, or each alone if they do not add up. */
+function namedGroups(name: string, components: SceneNode[]): StoryGroup[] {
   const derived = deriveSlashVariantProperties(components, () => '')
-  if (!derived) return components.map((component) => componentGroup(page, section, component))
-  const props = derived.definitions.map((def) => ({
-    name: def.name,
-    options: def.variantOptions ?? []
+  if (!derived) return components.map(loneGroup)
+  const props = derived.definitions.map((it) => ({
+    name: it.name,
+    options: it.variantOptions ?? []
   }))
-  const variants = components.map((component) => {
-    const values = derived.variants.get(component.id)?.componentPropertyValues ?? {}
-    return { values: props.map((prop) => values[prop.name] ?? ''), node: component }
+  const variants = components.map((node) => {
+    const values = derived.variants.get(node.id)?.componentPropertyValues
+    return { node, values: props.map((prop) => values?.[prop.name] ?? '') }
   })
-  return [distinctVariants({ page, title: `${section}/${prefix}`, name: prefix, props, variants })]
+  return [withDistinctValues({ name, props, variants })]
 }
 
-/**
- * The story files a page produces, in layer order, titled under `section`, the page's name by
- * default. Instances are never exported.
- */
-export function collectGroups(
-  graph: SceneGraph,
-  page: SceneNode,
-  section = page.name
-): StoryGroup[] {
-  const groups: StoryGroup[] = []
-  const slashed = new Map<string, SceneNode[]>()
-  const visit = (node: SceneNode) => {
-    if (!isExported(node) || node.type === 'INSTANCE') return
-    if (node.type === 'COMPONENT_SET') {
-      const group = componentSetGroup(graph, page, section, node)
-      if (group.variants.length > 0) groups.push(group)
-      return
-    }
-    if (node.type === 'COMPONENT') {
-      const [prefix, ...rest] = node.name.split('/')
-      const name = prefix.trim()
-      if (rest.length === 0 || !name) groups.push(componentGroup(page, section, node))
-      else slashed.set(name, [...(slashed.get(name) ?? []), node])
-      return
-    }
-    for (const child of graph.getChildren(node.id)) visit(child)
+/** The topmost components and component sets of a page. Instances only show what those are. */
+function* pageComponents(graph: SceneGraph, parent: SceneNode): Generator<SceneNode> {
+  for (const layer of graph.getChildren(parent.id)) {
+    if (!isShown(layer) || layer.type === 'INSTANCE') continue
+    if (layer.type === 'COMPONENT' || layer.type === 'COMPONENT_SET') yield layer
+    else yield* pageComponents(graph, layer)
   }
-  for (const child of graph.getChildren(page.id)) visit(child)
-  for (const [prefix, components] of slashed)
-    groups.push(...slashGroups(page, section, prefix, components))
-  return groups
+}
+
+/** The groups on a page in the order of its layers, those made by names with slashes last. */
+export function collectGroups(graph: SceneGraph, page: SceneNode): StoryGroup[] {
+  const groups: StoryGroup[] = []
+  const named = new Map<string, SceneNode[]>()
+  for (const layer of pageComponents(graph, page)) {
+    if (layer.type === 'COMPONENT_SET') {
+      const group = setGroup(graph, layer)
+      if (group.variants.length > 0) groups.push(group)
+      continue
+    }
+    const slash = layer.name.indexOf('/')
+    const prefix = slash === -1 ? '' : layer.name.slice(0, slash).trim()
+    const siblings = named.get(prefix)
+    if (!prefix) groups.push(loneGroup(layer))
+    else if (siblings) siblings.push(layer)
+    else named.set(prefix, [layer])
+  }
+  return [...groups, ...[...named].flatMap(([name, layers]) => namedGroups(name, layers))]
 }

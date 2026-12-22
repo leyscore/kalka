@@ -19,4 +19,16 @@ describe('conversation history', () => {
     const message = userMessage('m2', appendProjectInstructions('test', '# Rules'))
     expect(snapshotMessages([message])[0]?.displayText).toBe('test')
   })
+
+  test('copies a message that is over once, and the last one each time', () => {
+    const [over, last] = [userMessage('m3', 'Hero'), userMessage('m4', 'Footer')]
+    const before = snapshotMessages([over, last])
+    const after = snapshotMessages([over, last])
+    expect(after[0]?.message).toBe(before[0]?.message)
+    expect(after[0]?.message).not.toBe(over)
+    expect(after[1]?.message).not.toBe(before[1]?.message)
+
+    const reworded = userMessage('m3', 'Header')
+    expect(snapshotMessages([reworded, last])[0]?.message).toEqual(reworded)
+  })
 })

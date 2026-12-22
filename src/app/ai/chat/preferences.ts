@@ -1,34 +1,24 @@
-import { computed } from 'vue'
+import { computed, type WritableComputedRef } from 'vue'
 
-import {
-  appPreferences,
-  editPreferences,
-  type ChangePreviewSize,
-  type ReasoningDisplay
-} from '@/app/settings/preferences/store'
+import { resolveAgentStepLimit } from '@/app/ai/chat/step-limit'
+import { appPreferences, editPreferences } from '@/app/settings/preferences/store'
 
-import { resolveAgentStepLimit } from './step-limit'
+type ChatPreferences = typeof appPreferences.value.chat
 
-export const maxAgentSteps = computed({
-  get: () => resolveAgentStepLimit(appPreferences.value.chat.maxAgentSteps),
-  set: (value: number) =>
-    editPreferences((draft) => {
-      draft.chat.maxAgentSteps = resolveAgentStepLimit(value)
-    })
-})
+/** One of the chat's preferences, read and saved through `resolve`, which keeps it in range. */
+function chatPreference<Key extends keyof ChatPreferences>(
+  key: Key,
+  resolve: (value: ChatPreferences[Key]) => ChatPreferences[Key] = (value) => value
+): WritableComputedRef<ChatPreferences[Key]> {
+  return computed({
+    get: () => resolve(appPreferences.value.chat[key]),
+    set: (value) =>
+      editPreferences((draft) => {
+        draft.chat[key] = resolve(value)
+      })
+  })
+}
 
-export const reasoningDisplay = computed({
-  get: () => appPreferences.value.chat.reasoningDisplay,
-  set: (reasoningDisplay: ReasoningDisplay) =>
-    editPreferences((draft) => {
-      draft.chat.reasoningDisplay = reasoningDisplay
-    })
-})
-
-export const changePreviewSize = computed({
-  get: () => appPreferences.value.chat.changePreviewSize,
-  set: (changePreviewSize: ChangePreviewSize) =>
-    editPreferences((draft) => {
-      draft.chat.changePreviewSize = changePreviewSize
-    })
-})
+export const maxAgentSteps = chatPreference('maxAgentSteps', resolveAgentStepLimit)
+export const reasoningDisplay = chatPreference('reasoningDisplay')
+export const changePreviewSize = chatPreference('changePreviewSize')
