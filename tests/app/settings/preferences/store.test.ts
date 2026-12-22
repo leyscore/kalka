@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { get, set } from 'es-toolkit/compat'
 import { toRaw } from 'vue'
 
 import {
   appPreferences,
-  DEFAULT_APP_PREFERENCES,
+  DEFAULT_APP_PREFERENCES as DEFAULTS,
   parseAppPreferences,
   updateAnimationPreference,
   updateCanvasBackground,
@@ -13,99 +14,72 @@ import {
   updateSnappingPreferences
 } from '@/app/settings/preferences/store'
 
-describe('parseAppPreferences', () => {
-  test('starts from the defaults when nothing usable is stored', () => {
-    for (const stored of [undefined, null, 'preferences', [], {}]) {
-      expect(parseAppPreferences(stored)).toEqual(DEFAULT_APP_PREFERENCES)
+const withDefaultsExcept = (key: string, value: unknown) =>
+  set(structuredClone(DEFAULTS), key, value)
+
+describe('what was stored is read', () => {
+  test('as the defaults when it is of no use', () => {
+    const useless = [undefined, null, 'preferences', 7, [], {}]
+    expect(useless.map(parseAppPreferences)).toEqual(useless.map(() => DEFAULTS))
+  })
+
+  test.each([
+    ['appearance.animations', 'off'],
+    ['chat.changePreviewSize', 'large'],
+    ['editing.snapping.geometry', false],
+    ['designCheck.preset', 'strict'],
+    ['onboarding.aiSetup', 'done'],
+    ['onboarding.welcome', 'done'],
+    ['onboarding.role', 'build'],
+    ['code.defaultSource', 'tailwind-jsx']
+  ])('with %s %p kept, whatever is wrong beside it', (key, value) => {
+    const wrong = {
+      appearance: { animations: 'loud' },
+      rendering: 'tiled',
+      recovery: null,
+      code: { defaultSource: 'php' },
+      designCheck: { preset: 1 },
+      chat: { reasoningDisplay: 'sometimes', maxAgentSteps: 'many' },
+      editing: { snapping: { objects: 'yes' } },
+      onboarding: { aiSetup: 'later', tour: 'soon', role: 'pilot' }
     }
+    expect(parseAppPreferences(set(wrong, key, value))).toEqual(withDefaultsExcept(key, value))
   })
 
-  test('keeps valid choices and defaults only the fields that are not', () => {
-    const preferences = parseAppPreferences({
-      appearance: { animations: 'off' },
-      chat: { reasoningDisplay: 'sometimes', changePreviewSize: 'large', maxAgentSteps: 'many' },
-      editing: { snapping: { geometry: false, objects: 'yes' } },
-      rendering: 'tiled'
-    })
-    expect(preferences.appearance.animations).toBe('off')
-    expect(preferences.chat).toEqual({
-      ...DEFAULT_APP_PREFERENCES.chat,
-      changePreviewSize: 'large'
-    })
-    expect(preferences.editing.snapping).toEqual({
-      ...DEFAULT_APP_PREFERENCES.editing.snapping,
-      geometry: false
-    })
-    expect(preferences.rendering).toEqual(DEFAULT_APP_PREFERENCES.rendering)
-  })
-
-  test('keeps each disabled design check rule once and drops what is not a rule name', () => {
-    const { designCheck } = parseAppPreferences({
-      designCheck: { preset: 'strict', disabledRules: ['contrast', 7, 'contrast', 'spacing'] }
-    })
-    expect(designCheck).toEqual({
-      showOnCanvas: DEFAULT_APP_PREFERENCES.designCheck.showOnCanvas,
-      preset: 'strict',
-      disabledRules: ['contrast', 'spacing']
-    })
-  })
-
-  test('makes tablet and phone versions only for who asks, whatever 0.2.1 stored for everyone', () => {
-    expect(parseAppPreferences({ workflow: { autoResponsive: true } }).workflow).toEqual({
-      ...DEFAULT_APP_PREFERENCES.workflow,
-      agentBreakpoints: false
-    })
-    expect(
-      parseAppPreferences({ workflow: { agentBreakpoints: true } }).workflow.agentBreakpoints
-    ).toBe(true)
-  })
-
-  test('remembers that guided AI setup was finished or skipped', () => {
-    expect(parseAppPreferences({ onboarding: { aiSetup: 'done' } }).onboarding.aiSetup).toBe('done')
-    expect(parseAppPreferences({ onboarding: { aiSetup: 'later' } }).onboarding.aiSetup).toBe(
-      'pending'
+  test('with each rule turned off named once, and nothing else among them', () => {
+    const designCheck = { disabledRules: ['contrast', 7, 'contrast', 'spacing'] }
+    expect(parseAppPreferences({ designCheck })).toEqual(
+      withDefaultsExcept('designCheck.disabledRules', ['contrast', 'spacing'])
     )
   })
 
-  test('keeps the welcome, tour, role and default code, each on its own', () => {
-    const stored = parseAppPreferences({
-      onboarding: { welcome: 'done', tour: 'soon', role: 'build' },
-      code: { defaultSource: 'tailwind-jsx' }
-    })
-    expect(stored.onboarding).toMatchObject({ welcome: 'done', tour: 'pending', role: 'build' })
-    expect(stored.code.defaultSource).toBe('tailwind-jsx')
-    const invalid = parseAppPreferences({
-      onboarding: { role: 'pilot' },
-      code: { defaultSource: 'php' }
-    })
-    expect(invalid.onboarding.role).toBeNull()
-    expect(invalid.code.defaultSource).toBe(DEFAULT_APP_PREFERENCES.code.defaultSource)
+  test('with tablet and phone versions only for who asks, whatever 0.2.1 stored for everyone', () => {
+    expect(parseAppPreferences({ workflow: { autoResponsive: true } })).toEqual(DEFAULTS)
+    expect(DEFAULTS.workflow.agentBreakpoints).toBe(false)
+    expect(parseAppPreferences({ workflow: { agentBreakpoints: true } })).toEqual(
+      withDefaultsExcept('workflow.agentBreakpoints', true)
+    )
   })
 })
 
-describe('changing preferences', () => {
-  let saved: typeof appPreferences.value
-  beforeEach(() => {
-    saved = parseAppPreferences(toRaw(appPreferences.value))
-  })
-  afterEach(() => {
-    appPreferences.value = saved
-  })
-
-  test('each change keeps the stored value plain, so the next one can copy it', () => {
-    updateAnimationPreference('off')
-    updateRecoveryEnabled(false)
-    updateSnappingPreferences({ pixelGrid: false })
-    updateDesignCheckPreferences({ disabledRules: ['contrast'] })
-    updateCanvasBackground('document')
-    const stored = toRaw(appPreferences.value)
-    expect(() => structuredClone(stored)).not.toThrow()
-    expect(stored).toMatchObject({
-      appearance: { animations: 'off' },
-      recovery: { enabled: false },
-      editing: { snapping: { pixelGrid: false } },
-      designCheck: { disabledRules: ['contrast'] },
-      rendering: { canvasBackground: 'document' }
-    })
-  })
+test('one change after another is stored, each a plain value that can be copied', () => {
+  const before = structuredClone(toRaw(appPreferences.value))
+  try {
+    const changes: [key: string, value: unknown, change: () => void][] = [
+      ['appearance.animations', 'off', () => updateAnimationPreference('off')],
+      ['recovery.enabled', false, () => updateRecoveryEnabled(false)],
+      ['editing.snapping.pixelGrid', false, () => updateSnappingPreferences({ pixelGrid: false })],
+      [
+        'designCheck.disabledRules',
+        ['contrast'],
+        () => updateDesignCheckPreferences({ disabledRules: ['contrast'] })
+      ],
+      ['rendering.canvasBackground', 'document', () => updateCanvasBackground('document')]
+    ]
+    for (const [, , change] of changes) change()
+    const stored = structuredClone(toRaw(appPreferences.value))
+    for (const [key, value] of changes) expect(get(stored, key)).toEqual(value)
+  } finally {
+    appPreferences.value = before
+  }
 })

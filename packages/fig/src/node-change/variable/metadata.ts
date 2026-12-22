@@ -9,7 +9,8 @@ import {
   type VariableScope
 } from '@kalka/scene-graph'
 
-import { extractPluginData, mergePluginData } from '../plugin-data'
+import { extractPluginData } from '../plugin-data'
+import { mergePluginData } from '../plugin-export'
 import {
   modeAttributePluginData,
   modeConditionsPluginData,

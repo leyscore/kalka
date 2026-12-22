@@ -1,15 +1,12 @@
 import type { Page } from '@playwright/test'
 
-import type * as AgentFixture from './agent-browser'
+import type * as AgentModule from './agent-browser'
 
-/** Start an agent in the peer's browser; returns its callsign and page. */
-export function startAgent(page: Page, pageName: string, x: number, y: number) {
-  return page.evaluate(
-    async ({ pageName, x, y }) => {
-      const fixturePath = '/tests/helpers/collab/agent-browser.ts'
-      const fixture: typeof AgentFixture = await import(fixturePath)
-      return fixture.startTestAgent(pageName, x, y)
-    },
-    { pageName, x, y }
-  )
+/** Puts an agent at work in someone's browser; gives the agent's name and the page's id. */
+export function startAgent(page: Page, ...where: [pageName: string, x: number, y: number]) {
+  return page.evaluate(async (place) => {
+    const path = '/tests/helpers/collab/agent-browser.ts'
+    const { startTestAgent }: typeof AgentModule = await import(path)
+    return startTestAgent(...place)
+  }, where)
 }

@@ -295,7 +295,7 @@ For fuller guides and API docs, see the documentation site:
 Run the included example:
 
 ```bash
-cd packages/vue/example
 bun install
-bun run dev
+bun run build:packages
+bunx vite packages/vue/example
 ```
