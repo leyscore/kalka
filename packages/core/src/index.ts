@@ -83,7 +83,6 @@ export {
   EXTENDED_TOOLS,
   defineTool,
   toolsToAI,
-  buildDebugLog,
   requireNode,
   NodeNotFoundError,
   calcClusterConfidence
@@ -93,7 +92,6 @@ export type {
   ToolExecution,
   ToolCapability,
   ToolLogEntry,
-  ToolDebugLog,
   AIAdapterOptions,
   StepBudget
 } from './tools'

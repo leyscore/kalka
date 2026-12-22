@@ -18,6 +18,8 @@ const tabBarTheme = {
     trigger:
       'flex h-full min-w-0 cursor-pointer touch-manipulation items-center gap-2 pl-3 text-[13px] transition-colors outline-none select-none focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:rounded-md',
     icon: 'size-3.5 shrink-0',
+    /** Holds the name's field while the design is renamed. */
+    renaming: 'flex h-full min-w-0 items-center ps-2',
     label: 'min-w-0 flex-1 truncate',
     close:
       'ms-1 flex size-6 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-md text-muted transition-[opacity,background-color,color] group-hover/tab:opacity-100 hover:bg-(--pill-hover-bg) hover:text-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-panel-focus sm:size-5',
@@ -53,5 +55,4 @@ const tabBarTheme = {
   }
 }
 
-export type TabBarTheme = typeof tabBarTheme
 export default tabBarTheme

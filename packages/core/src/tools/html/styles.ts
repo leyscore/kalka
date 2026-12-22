@@ -4,13 +4,14 @@ import { declarationChanges } from '#core/editor/css-writes'
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
 import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 export const updateStyles = defineTool({
   name: 'update_styles',
   description:
     'Change a layer with CSS declarations, such as { "padding": "24px", "background-color": "#2F5BEA", "display": "flex", "gap": "12px", "border-radius": "16px" } or, on text, { "font-size": "40px", "color": "#121214" }. Only the given properties change. To change several layers, make one batch_update call with styles for each instead of one update_styles per layer.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: RUN.editAsync,
   input: v.strictObject({
     id: nodeIdInput,
     styles: v.pipe(
@@ -20,7 +21,7 @@ export const updateStyles = defineTool({
   }),
   execute: async (figma, { id, styles }) => {
     const node = figma.graph.getNode(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return notFound(id)
     const changes = declarationChanges(figma.graph, node, styles)
     const changed = Object.keys(changes)
     if (changed.length > 0) {

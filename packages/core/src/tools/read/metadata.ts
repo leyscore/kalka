@@ -1,9 +1,9 @@
 import * as v from 'valibot'
 
 import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
-import { figmaClientInputs, figmaNodeIdInput, toolNumber } from '#core/tools/input'
+import { figmaClientInputs, figmaNodeIdInput, number } from '#core/tools/input'
 import { documentPages, resolveFigmaToolTarget } from '#core/tools/read/target'
-import { defineTool } from '#core/tools/schema'
+import { RUN, defineTool } from '#core/tools/schema'
 
 const XML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -82,21 +82,15 @@ export const getMetadata = defineTool({
   name: 'get_metadata',
   description:
     "Lightweight XML outline of a node or the selection: each layer's id, type (as the element name), name, x, y (relative to its parent), width, and height, with children nested. Use it to plan before fetching details with get_node, describe, or get_jsx. With no nodeId and no selection it lists the document's pages; pass a page ID to outline a page.",
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
     nodeId: v.optional(
       v.pipe(figmaNodeIdInput, v.description('Node or page to outline. Default: the selection'))
     ),
     depth: v.optional(
-      toolNumber(
-        v.pipe(
-          v.number(),
-          v.integer(),
-          v.minValue(0),
-          v.description(
-            'Levels of children to include (0 = the nodes only, with a children count). Default: unlimited'
-          )
-        )
+      number(
+        'Levels of children to include (0 = the nodes only, with a children count). Default: unlimited',
+        { integer: true, min: 0 }
       )
     ),
     ...figmaClientInputs

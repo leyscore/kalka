@@ -11,8 +11,9 @@ import {
   setProjectBrief
 } from '@kalka/scene-graph'
 
+import { RUN, defineTool } from '#core/tools/schema'
+
 import { DEFAULT_COMMENT_AGENT_NAME } from './comments'
-import { defineTool } from './schema'
 
 /**
  * The project's memory for agents: the brief, the rules every design here respects, the
@@ -29,7 +30,7 @@ export const getProjectMemory = defineTool({
   name: 'get_project_memory',
   description:
     "Read what this project's people told Kalka about it: the brief (who it is for, the problem, the goal), the rules every design here must respect, the latest decisions (what was kept, what was set aside, why), the references, and how each component is meant to be used. Read it before you design in a document you did not start, and respect every rule.",
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({}),
   execute: (figma) => {
@@ -53,7 +54,7 @@ export const updateProjectMemory = defineTool({
   name: 'update_project_memory',
   description:
     'Write to the project\'s memory what the person told you that should last beyond this conversation: the brief, a rule ("never a purple gradient"), a decision they took and why, or how a component is meant to be used. Only what the person said or confirmed; never invent rules. Each rule is one short line.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     brief: v.optional(

@@ -23,8 +23,8 @@ import {
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
-import { insertIndexInput, toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { insertIndexInput, number, text } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
 
 /**
  * Recreates an imported subtree in the document, under `parentId`. The imported graph is dropped
@@ -104,20 +104,18 @@ export const writeHTML = defineTool({
   description:
     'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Build a new page or screen so the person sees it grow: first its frame with the shared classes in <style> and one empty, named placeholder per section at about its height (the result lists the frame\'s children with their ids), then one call per section with replace_id set to its placeholder, top to bottom. An app screen gets one placeholder per region (sidebar, main view, queue, player bar). Only a small component, a dialog, a card or a single section is one call.',
   requiresCanvasKit: false,
-  execution: { kind: 'async', mutation: 'document' },
+  execution: RUN.editAsync,
   input: v.strictObject({
     html: v.pipe(
       v.string(),
       v.minLength(1),
       v.description('HTML to write, optionally with <style>')
     ),
-    parent_id: v.optional(v.pipe(v.string(), v.description('Frame or page to write into'))),
-    replace_id: v.optional(
-      v.pipe(v.string(), v.description('Layer to replace; the new layers take its place'))
-    ),
+    parent_id: v.optional(text('Frame or page to write into')),
+    replace_id: v.optional(text('Layer to replace; the new layers take its place')),
     insert_index: insertIndexInput,
-    x: v.optional(toolNumber(v.pipe(v.number(), v.description('X position of the first layer')))),
-    y: v.optional(toolNumber(v.pipe(v.number(), v.description('Y position of the first layer'))))
+    x: v.optional(number('X position of the first layer')),
+    y: v.optional(number('Y position of the first layer'))
   }),
   execute: async (figma, args) => {
     const [{ htmlToSceneGraph }, { resolveHTMLImageReferences }] = await Promise.all([
