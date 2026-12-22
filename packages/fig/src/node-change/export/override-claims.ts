@@ -18,7 +18,8 @@ import {
 import type { GUID, Vector } from '@kalka/scene-graph/primitives'
 
 import { instanceExportAddress, sourceOf } from '../instance/geometry'
-import { mergeVariableConsumptionMaps, overrideVariableBindingEntry } from '../variable/bindings'
+import { mergeVariableConsumptionMaps } from '../variable/bindings'
+import { overrideVariableBindingEntry } from '../variable/export'
 import {
   createFillPaints,
   createStrokePaints,
