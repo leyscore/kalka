@@ -17,6 +17,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCheckbox from '@/components/ui/toggle/AppCheckbox.vue'
+import { chatChangeTheme } from '@/theme/chat/change'
 import { chatToolTheme } from '@/theme/chat/tool'
 import splitterTheme from '@/theme/splitter'
 
@@ -30,7 +31,8 @@ import { useCompareChoices } from './useCompareChoices'
  */
 const { panels } = useI18n()
 const store = useEditorStore()
-const images = chatToolTheme()
+const images = chatChangeTheme()
+const picture = chatToolTheme().image()
 const splitter = tv(splitterTheme)({ direction: 'horizontal' })
 const row =
   'flex items-start gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-hover data-[selected]:bg-hover'
@@ -294,7 +296,7 @@ async function apply() {
               v-if="side === 'before' ? beforeURL : afterURL"
               :src="side === 'before' ? beforeURL : afterURL"
               :alt="side === 'before' ? comparison.beforeLabel : comparison.afterLabel"
-              :class="images.image()"
+              :class="picture"
             />
             <p v-else class="text-xs text-muted">
               {{ side === 'before' ? panels.compareAdded : panels.compareRemoved }}
@@ -303,33 +305,35 @@ async function apply() {
         </div>
         <div
           v-else-if="preview"
-          :class="images.compare()"
+          :class="images.pictures()"
           :style="{ aspectRatio }"
           data-slot="compare-overlay"
         >
-          <SplitterGroup direction="horizontal" :class="images.compareSplit()">
-            <SplitterPanel :default-size="50" :class="images.comparePanel()">
+          <SplitterGroup direction="horizontal" :class="images.halves()">
+            <SplitterPanel :default-size="50" :class="images.half()">
               <img
                 v-if="beforeURL"
                 :src="beforeURL"
                 :alt="comparison.beforeLabel"
-                :class="images.compareBefore()"
+                data-side="before"
+                :class="images.halfPicture()"
               />
-              <span :class="images.compareLabel({ class: 'left-1' })">
+              <span data-side="before" :class="images.halfLabel()">
                 {{ comparison.beforeLabel }}
               </span>
             </SplitterPanel>
             <SplitterResizeHandle :class="splitter.handle()" :aria-label="panels.compareOverlay">
-              <div :class="splitter.divider({ class: images.compareDivider() })" />
+              <div :class="splitter.divider({ class: images.seam() })" />
             </SplitterResizeHandle>
-            <SplitterPanel :default-size="50" :class="images.comparePanel()">
+            <SplitterPanel :default-size="50" :class="images.half()">
               <img
                 v-if="afterURL"
                 :src="afterURL"
                 :alt="comparison.afterLabel"
-                :class="images.compareAfter()"
+                data-side="after"
+                :class="images.halfPicture()"
               />
-              <span :class="images.compareLabel({ class: 'right-1' })">
+              <span data-side="after" :class="images.halfLabel()">
                 {{ comparison.afterLabel }}
               </span>
             </SplitterPanel>

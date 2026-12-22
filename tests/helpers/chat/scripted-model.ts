@@ -2,7 +2,7 @@ import type { ChatTransport, UIMessage } from 'ai'
 import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
-import { MOCK_USAGE } from '#tests/helpers/chat/usage'
+import { MOCK_USAGE } from './usage'
 
 type ModelAnswer = Awaited<ReturnType<MockLanguageModelV4['doStream']>>
 /** One piece of what a model streams. */
@@ -23,24 +23,29 @@ export function calls(toolCallId: string, toolName: string, input: object): Mode
   return { type: 'tool-call', toolCallId, toolName, input: JSON.stringify(input) }
 }
 
+type ModelRequest = Parameters<MockLanguageModelV4['doStream']>[0]
+/** What a model answers with: parts known in advance, or a stream it is still writing. */
+type Answer = ModelPart[] | ReadableStream<ModelPart>
+
+/** The part an answer ends on: waiting for its tools, or for good. */
+export function finished(unified: 'stop' | 'tool-calls'): ModelPart {
+  return { type: 'finish', finishReason: { unified, raw: undefined }, usage: MOCK_USAGE }
+}
+
 /**
  * A model that answers its nth request with what `answer(n)` gives, and says nothing once that
- * is undefined. Each answer finishes the way its parts imply: for a tool's result, or for good.
+ * is undefined. Parts given in advance finish the way they imply.
  */
 export function scriptedModel(
-  answer: (request: number) => ModelPart[] | undefined | Promise<ModelPart[] | undefined>
+  answer: (nth: number, request: ModelRequest) => Answer | undefined | Promise<Answer | undefined>
 ): MockLanguageModelV4 {
   let requests = 0
   return new MockLanguageModelV4({
-    async doStream() {
-      const parts = (await answer(requests++)) ?? []
-      const unified = parts.some(({ type }) => type === 'tool-call') ? 'tool-calls' : 'stop'
-      const finish: ModelPart = {
-        type: 'finish',
-        finishReason: { unified, raw: undefined },
-        usage: MOCK_USAGE
-      }
-      const chunks = [...parts, finish]
+    async doStream(request) {
+      const parts = (await answer(requests++, request)) ?? []
+      if (parts instanceof ReadableStream) return { stream: parts }
+      const callsTools = parts.some(({ type }) => type === 'tool-call')
+      const chunks = [...parts, finished(callsTools ? 'tool-calls' : 'stop')]
       return {
         stream: simulateReadableStream({ chunks, initialDelayInMs: null, chunkDelayInMs: null })
       }

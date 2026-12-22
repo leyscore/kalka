@@ -10,16 +10,16 @@ import type { ToolChange } from '@/app/ai/tools/changes/types'
 import CodeViewer from '@/components/code-editor/LazyCodeViewer.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
-import { chatToolTheme } from '@/theme/chat/tool'
+import { chatChangeTheme } from '@/theme/chat/change'
 import splitterTheme from '@/theme/splitter'
 
 /** What an edit changed: the layers' picture before and after, then their structure. */
 const { change } = defineProps<{ change: ToolChange }>()
 
 const t = useAIMessages()
-const classes = slotClasses(chatToolTheme())
+const classes = slotClasses(chatChangeTheme())
 const split = slotClasses(tv(splitterTheme)({ direction: 'horizontal' }), {
-  divider: classes.compareDivider
+  divider: classes.seam
 })
 
 const pictures = computed(() => change.images)
@@ -48,10 +48,10 @@ const extent = computed(() => {
 </script>
 
 <template>
-  <div data-slot="chat-tool-change" :class="classes.change">
+  <div data-slot="chat-tool-change" :class="classes.root">
     <template v-if="before || after">
-      <div :class="classes.changeHeader">
-        <span :class="classes.changeExtent">{{ extent }}</span>
+      <div :class="classes.summary">
+        <span>{{ extent }}</span>
         <IconButton
           v-if="marked"
           data-slot="chat-tool-change-highlight"
@@ -60,20 +60,20 @@ const extent = computed(() => {
           :aria-pressed="highlighting"
           @click="highlighting = !highlighting"
         >
-          <icon-hugeicons-highlighter :class="classes.changeIcon" />
+          <icon-hugeicons-highlighter :class="classes.highlightIcon" />
         </IconButton>
       </div>
       <div
         data-slot="chat-tool-change-images"
-        :class="classes.compare"
+        :class="classes.pictures"
         :style="frame"
         :data-mode="highlighting ? 'highlight' : 'compare'"
       >
         <template v-if="highlighting">
-          <img v-if="after" :src="after" :alt="t.changeAfter" :class="classes.compareImage" />
-          <img alt="" :src="marked" :class="classes.compareImage" />
+          <img v-if="after" :src="after" :alt="t.changeAfter" :class="classes.overlaid" />
+          <img alt="" :src="marked" :class="classes.overlaid" />
         </template>
-        <SplitterGroup v-else direction="horizontal" :class="classes.compareSplit">
+        <SplitterGroup v-else direction="horizontal" :class="classes.halves">
           <template v-for="{ side, url, label } in sides" :key="side">
             <SplitterResizeHandle
               v-if="side === 'after'"
@@ -82,14 +82,15 @@ const extent = computed(() => {
             >
               <div :class="split.divider" />
             </SplitterResizeHandle>
-            <SplitterPanel :class="classes.comparePanel" :default-size="50">
+            <SplitterPanel :class="classes.half" :default-size="50">
               <img
                 v-if="url"
                 :src="url"
                 :alt="label"
-                :class="side === 'before' ? classes.compareBefore : classes.compareAfter"
+                :data-side="side"
+                :class="classes.halfPicture"
               />
-              <span :class="classes.compareLabel" :data-side="side">{{ label }}</span>
+              <span :class="classes.halfLabel" :data-side="side">{{ label }}</span>
             </SplitterPanel>
           </template>
         </SplitterGroup>

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-import { routeModelCatalog } from '#tests/helpers/chat/catalog'
+import { AgentCanvas } from '#tests/helpers/chat/agent-canvas'
 import { ChatHarness } from '#tests/helpers/chat/harness'
-import { documentState, previewKey } from '#tests/helpers/chat/render-preview'
-import { installRenderStream } from '#tests/helpers/chat/render-stream'
-import { routeVisionModel } from '#tests/helpers/chat/vision'
+import { HeldDrawing } from '#tests/helpers/chat/held-drawing'
+import { routeModelCatalog, routeVisionModel } from '#tests/helpers/chat/providers'
 import {
   collaborationErrors,
   connect,
@@ -17,7 +16,7 @@ import {
 const scenario = {
   jsx: '<Frame name="Shared card" w={280} h={180} bg="#20242f" p={20}><Text size={24} color="#ffffff">Streaming preview</Text></Frame>',
   placement: { x: 80, y: 80 },
-  pauseAfter: ['>Streaming']
+  holdAfter: ['>Streaming']
 }
 
 test("collaborators see the AI chat's streamed JSX on their own canvas before it commits", async ({
@@ -40,28 +39,21 @@ test("collaborators see the AI chat's streamed JSX on their own canvas before it
     await routeVisionModel(host.page)
     const chat = new ChatHarness(host.page)
     await chat.configureOpenRouter('sk-or-test-key-12345')
-    const stream = await installRenderStream(host.page, scenario)
-    const guestPage = guest.page
+    const guestCanvas = new AgentCanvas(guest.page)
+    const drawing = await HeldDrawing.start(chat, scenario)
     try {
-      await chat.submit('Render a card')
-      await expect.poll(() => stream.evaluate((s) => s.ready())).toBe(true)
-      await stream.evaluate((s) => s.advance())
-
       // Mid-stream, the guest draws the card from the streamed JSX, though nothing is committed.
-      await expect.poll(() => previewKey(host?.page ?? guestPage)).not.toBe('')
-      await expect.poll(() => previewKey(guestPage)).not.toBe('')
-      expect((await documentState(guestPage)).children).toEqual([])
+      await expect.poll(() => guestCanvas.preview()).not.toBe('')
+      expect((await guestCanvas.document()).children).toEqual([])
 
       // Once the tool runs, the preview gives way to the committed card on both screens.
-      await stream.evaluate((s) => s.complete())
-      await expect(chat.assistantMessage()).toContainText('Rendered.')
-      await expect.poll(() => previewKey(guestPage)).toBe('')
-      await expect.poll(async () => (await documentState(guestPage)).children.length).toBe(1)
+      await drawing.commit()
+      await expect.poll(() => guestCanvas.preview()).toBe('')
+      await expect.poll(async () => (await guestCanvas.document()).children.length).toBe(1)
       expect(collaborationErrors(host)).toEqual([])
       expect(collaborationErrors(guest)).toEqual([])
     } finally {
-      await stream.evaluate((s) => s.dispose())
-      await stream.dispose()
+      await drawing.dispose()
     }
   } finally {
     await host?.context.close()

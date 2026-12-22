@@ -2,54 +2,49 @@ import { afterEach, expect, it } from 'bun:test'
 
 import { convertReadableStreamToArray } from 'ai/test'
 
-import { createRenderStreamModel } from '#tests/helpers/chat/render-stream/model'
+import { heldModel } from '#tests/helpers/chat/held-model'
 
 const JSX = '<Text>Quotes " backslash \\ newline\n 😀 checkpoint</Text>'
 
-let agent: ReturnType<typeof createRenderStreamModel> | undefined
-afterEach(() => agent?.dispose())
+let held: ReturnType<typeof heldModel> | undefined
+afterEach(() => held?.leave())
 
-/** An agent that draws `JSX`, pausing twice on the way, and what it streams for a request. */
+/** A model held twice while it draws `JSX`, and what it streams for a first request. */
 async function drawing(abortSignal?: AbortSignal) {
-  const model = createRenderStreamModel({
+  const drawer = heldModel({
     jsx: JSX,
     placement: { x: 80, y: 100 },
-    pauseAfter: ['checkpoint', '</Text>']
+    holdAfter: ['checkpoint', '</Text>']
   })
-  agent = model
-  expect(model.ready()).toBe(false)
-  const { stream } = await model.model.doStream({ prompt: [], abortSignal })
-  expect(model.ready()).toBe(true)
-  return { ...model, stream }
+  held = drawer
+  expect(drawer.requests()).toBe(0)
+  const { stream } = await drawer.model.doStream({ prompt: [], abortSignal })
+  expect(drawer.requests()).toBe(1)
+  return { ...drawer, stream }
 }
 
-it('streams the arguments up to each pause, then the call they add up to', async () => {
-  const { stream, advance, complete, model } = await drawing()
-  const [paused, whole] = stream.tee()
-  const written: string[] = []
-  const reader = paused.getReader()
-  advance()
-  while (written.length === 0) {
-    const { value } = await reader.read()
-    if (value?.type === 'tool-input-delta') written.push(value.delta)
-  }
-  expect(written[0]).toEndWith('checkpoint')
+it('streams the input up to where it is held, then the call it adds up to', async () => {
+  const { stream, next, finish, model } = await drawing()
+  const [first, whole] = stream.tee()
+  next()
+  const reader = first.getReader()
+  const started = [await reader.read(), await reader.read(), await reader.read()]
+  const heldAt = started.at(-1)?.value
+  expect(heldAt?.type === 'tool-input-delta' && heldAt.delta).toEndWith('checkpoint')
 
-  complete()
-  const chunks = await convertReadableStreamToArray(whole)
-  const input = chunks
-    .map((chunk) => (chunk.type === 'tool-input-delta' ? chunk.delta : ''))
-    .join('')
+  finish()
+  const parts = await convertReadableStreamToArray(whole)
+  const input = parts.map((part) => (part.type === 'tool-input-delta' ? part.delta : '')).join('')
   expect(JSON.parse(input)).toEqual({ x: 80, y: 100, jsx: JSX })
-  expect(chunks.find(({ type }) => type === 'tool-call')).toMatchObject({ input })
+  expect(parts.find(({ type }) => type === 'tool-call')).toMatchObject({ input })
 
-  // Once the call has run, the agent says so and is done.
+  // Once the tool has run, the model says so and is done.
   const answer = await model.doStream({ prompt: [] })
   const said = await convertReadableStreamToArray(answer.stream)
-  expect(said).toContainEqual({ type: 'text-delta', id: 'done', delta: 'Rendered.' })
+  expect(said.filter(({ type }) => type === 'text-delta')).toMatchObject([{ delta: 'Rendered.' }])
 })
 
-it('never makes the call when it is stopped at a pause', async () => {
+it('never makes the call when it is stopped while held', async () => {
   const request = new AbortController()
   const { stream } = await drawing(request.signal)
   request.abort()
@@ -57,13 +52,12 @@ it('never makes the call when it is stopped at a pause', async () => {
   expect(types).not.toContain('tool-call')
 })
 
-it('can lose its provider at a pause', async () => {
-  const { stream, fail } = await drawing()
-  fail()
+it('can lose its provider while held', async () => {
+  const { stream, disconnect } = await drawing()
+  disconnect()
   await expect(convertReadableStreamToArray(stream)).rejects.toThrow('Provider disconnected')
 })
 
-it('refuses to pause where the arguments never get to', () => {
-  const nowhere = () => createRenderStreamModel({ jsx: JSX, pauseAfter: ['not present'] })
-  expect(nowhere).toThrow('checkpoint not found')
+it('cannot be held where the input never gets to', () => {
+  expect(() => heldModel({ jsx: JSX, holdAfter: ['not present'] })).toThrow('Cannot hold after')
 })
