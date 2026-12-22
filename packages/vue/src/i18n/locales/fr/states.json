@@ -20,6 +20,11 @@
   "otherProperty": "Autre propriété CSS",
   "remove": "Retirer {name}",
   "preview": "Aperçu : {state}",
+  "play": "Jouer les animations",
+  "stop": "Arrêter les animations",
+  "playing": "Animations en cours",
+  "playBrief": "Jouer",
+  "stopBrief": "Arrêter",
   "refused": "Le code de la page n’accepte pas cette valeur.",
   "shared": {
     "one": "Modifie aussi {count} autre calque",

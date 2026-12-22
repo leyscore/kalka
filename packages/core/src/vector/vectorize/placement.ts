@@ -50,7 +50,7 @@ export function placedVector(network: VectorNetwork): Partial<SceneNode> {
   return { ...box, vectorNetwork: drawnFrom(network, box) }
 }
 
-/** The paints and stroke line style a vectorized SVG path draws with. */
+/** The look of a traced path, as fields of its layer. */
 export function vectorizedPathPaints({
   fills,
   strokes

@@ -15,13 +15,15 @@ import { addEveryArtboardFont, offerArtboardFonts } from './fonts'
 import { createArtboardFrame } from './frame'
 import { rewriteSheets, writtenPage, writtenPageSize } from './written'
 
-/** A page to show as it is in one of its states, which the canvas never shows by itself. */
+/** A page to show in one of its states or playing, which the canvas never shows by itself. */
 export interface PreviewedState {
   graph: SceneGraph
   artboard: SceneNode
   /** The code to show, which may be a value still being picked. */
   written: WrittenHTML
   when: Pick<StateCase, 'states'>
+  /** Whether what moves in it does. */
+  plays: boolean
   /** The window's width. */
   width: number
 }
@@ -56,7 +58,7 @@ function markStates(page: Document, names: ReadonlySet<string>): void {
 
 /** The page of a state, its elements marked as being in it. */
 export function statePage(
-  { graph, artboard, written, when, width }: PreviewedState,
+  { graph, artboard, written, when, plays, width }: PreviewedState,
   owner: Document
 ): Document | null {
   const byElement = groupBy(when.states, ({ element }) => element)
@@ -66,7 +68,10 @@ export function statePage(
       source.edit({ op: 'attribute', id: Number(id), name: STATE_ATTR, value })
     }
   })
-  const shown = writtenPage(graph, { ...artboard, written: marked, width }, owner)
+  const shown = writtenPage(graph, { ...artboard, written: marked, width }, owner, {
+    in: 'frame',
+    plays
+  })
   if (!shown) return null
   const names = new Set(when.states.map(({ name }) => name))
   markStates(shown.page, names)
@@ -74,15 +79,42 @@ export function statePage(
   return shown.page
 }
 
-/** Shows a page in the state `previewed` names inside `host`, and nothing while it names none. */
+export interface StatePreviewOptions {
+  /** Told how tall the page is in that window. */
+  onHeight: (height: number) => void
+  /** Told when nothing moves any more in a page that plays. */
+  onEnd: () => void
+}
+
+/** Shows the page `previewed` names inside `host`, and nothing while it names none. */
 export function useStatePreview(
   host: Readonly<Ref<HTMLElement | null>>,
   previewed: () => PreviewedState | null,
-  /** Told how tall the page is in that window. */
-  onHeight: (height: number) => void
+  { onHeight, onEnd }: StatePreviewOptions
 ): void {
   let frame: HTMLIFrameElement | null = null
   let isLoaded = false
+
+  /** Gives the frame the height of the page, laid out in a window of the usual height. */
+  function fit(doc: Document, { artboard, plays, width }: PreviewedState): void {
+    if (!frame) return
+    frame.style.width = `${width}px`
+    frame.style.height = `${writtenWindowHeight(width)}px`
+    // What comes in from below would count in the height of a page that plays.
+    const { height } = plays
+      ? artboard
+      : writtenPageSize(doc.body, doc.body.getBoundingClientRect())
+    frame.style.height = `${height}px`
+    onHeight(height)
+  }
+
+  async function waitForEnd(doc: Document, state: PreviewedState): Promise<void> {
+    // A drawing that animates itself says nothing of when it ends.
+    if (doc.querySelector('animate,animateMotion,animateTransform,set')) return
+    // An animation given up is one whose element is gone, with the page.
+    await Promise.allSettled(doc.getAnimations().map(({ finished }) => finished))
+    if (previewed() === state) onEnd()
+  }
 
   function draw(): void {
     const state = previewed()
@@ -90,12 +122,9 @@ export function useStatePreview(
     if (!frame || !isLoaded || !doc || !state) return
     const page = statePage(state, doc)
     if (!page) return
-    frame.style.width = `${state.width}px`
-    frame.style.height = `${writtenWindowHeight(state.width)}px`
     doc.documentElement.replaceWith(doc.adoptNode(page.documentElement))
-    const { height } = writtenPageSize(doc.body, doc.body.getBoundingClientRect())
-    frame.style.height = `${height}px`
-    onHeight(height)
+    fit(doc, state)
+    if (state.plays) void waitForEnd(doc, state)
   }
 
   function open(element: HTMLElement): void {
@@ -111,7 +140,10 @@ export function useStatePreview(
       addEveryArtboardFont(doc)
       draw()
       // Letters take another width once their font is there.
-      void doc.fonts.ready.then(() => (opened === frame ? draw() : undefined))
+      void doc.fonts.ready.then(() => {
+        const shown = previewed()
+        return opened === frame && shown ? fit(doc, shown) : undefined
+      })
     })
     frame = opened
     element.append(opened)

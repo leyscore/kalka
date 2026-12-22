@@ -1,23 +1,16 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator
-} from 'reka-ui'
-import { computed, type VNode } from 'vue'
+import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot } from 'reka-ui'
+import type { VNode } from 'vue'
 
-import { useRetainedPopup, vTestId } from '@kalka/vue'
+import { useRetainedPopup } from '@kalka/vue'
 
-import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
-
-import type { MenuAction, MenuActionGroup } from './actions'
+import MenuRows from '@/components/menu-rows/MenuRows.vue'
+import type { MenuAction, MenuActionGroup } from '@/components/menu-rows/rows'
+import { useMenuUI } from '@/components/ui/menu/menu'
 
 /**
  * A menu described as data: the owner lists the actions and puts the `DropdownMenuTrigger` that
- * opens them in the default slot. Groups left without actions are skipped.
+ * opens them in the default slot.
  */
 const {
   align = 'end',
@@ -36,12 +29,7 @@ defineSlots<{ default(): VNode[]; icon?(props: { action: MenuAction }): VNode[] 
 
 const open = defineModel<boolean>('open', { default: false })
 const { portalActive } = useRetainedPopup(open)
-const classes = useMenuUI({ content: width })
-const shown = computed(() => groups.filter((group) => group.actions.length > 0))
-
-/** An icon sits right beside its label; a shortcut is pushed to the far edge, well clear of it. */
-const rowClass = menuItem({ justify: 'start' })
-const shortcutClass = `ml-auto pl-10 ${classes.shortcut}`
+const { content } = useMenuUI({ content: width })
 </script>
 
 <template>
@@ -52,34 +40,14 @@ const shortcutClass = `ml-auto pl-10 ${classes.shortcut}`
         side="bottom"
         :align="align"
         :side-offset="4"
-        :class="classes.content"
+        :class="content"
         @close-auto-focus="emit('closeAutoFocus', $event)"
       >
-        <template v-for="(group, index) in shown" :key="index">
-          <DropdownMenuSeparator v-if="index > 0" :class="classes.separator" />
-          <DropdownMenuLabel v-if="group.heading" :class="classes.label">
-            {{ group.heading }}
-          </DropdownMenuLabel>
-          <DropdownMenuItem
-            v-for="action in group.actions"
-            :key="action.id"
-            v-test-id="action.id"
-            :disabled="action.disabled"
-            :class="rowClass"
-            @select="action.run()"
-          >
-            <slot name="icon" :action="action">
-              <component :is="action.icon" v-if="action.icon" :class="classes.icon" />
-            </slot>
-            <span>{{ action.label }}</span>
-            <span v-if="action.shortcut !== undefined" :class="shortcutClass">
-              {{ action.shortcut }}
-            </span>
-            <span v-if="action.checked" class="ml-auto pl-8">
-              <icon-hugeicons-check class="size-3.5" />
-            </span>
-          </DropdownMenuItem>
-        </template>
+        <MenuRows :groups="groups">
+          <template v-if="$slots.icon" #icon="{ action }">
+            <slot name="icon" :action="action" />
+          </template>
+        </MenuRows>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

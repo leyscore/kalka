@@ -135,7 +135,7 @@ export function openReaderSession(
     | undefined
   return {
     session,
-    /** Records skipped so far, including those of pages loaded later. */
+    /** What could not be read. Pages that load later add to it. */
     diagnostics,
     checkpoint: () => session.checkpoint(),
     graph: session.graph,

@@ -19,6 +19,7 @@ const {
   modal = true,
   offset = 4,
   present = true,
+  side = 'bottom',
   triggerKey,
   ui
 } = defineProps<{
@@ -29,6 +30,7 @@ const {
   /** Changes when another element takes the trigger's place, for the menu to hang from it. */
   triggerKey?: string
   ui?: MenuUI
+  side?: DropdownMenuContentProps['side']
   align?: DropdownMenuContentProps['align']
   /** The gap to the button. */
   offset?: number
@@ -44,7 +46,7 @@ const classes = useMenuUI(ui)
       <DropdownMenuContent
         v-bind="$attrs"
         :class="classes.content"
-        side="bottom"
+        :side="side"
         :align="align"
         :side-offset="offset"
       >

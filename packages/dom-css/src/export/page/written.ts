@@ -2,6 +2,7 @@ import type { DesignDocument } from '#dom-css/types'
 
 import { WRITTEN_PAGE_CSS } from '@kalka/scene-graph'
 
+import { animationKeyframesCSS } from '../animations'
 import type { ExportHTMLBundle, ExportHTMLFile, ResolvedBundleOptions } from '../bundle'
 import { imageFileCollector, relativeURL, replaceHTMLDataImages } from '../images'
 import { FontFaceRequests, fontFaceStylesheet } from './fonts'
@@ -26,7 +27,7 @@ function withHead(html: string, head: readonly string[], options: ResolvedBundle
 
 /**
  * A page kept as it was written: that code, character for character, with the font files its
- * texts use and, beside it, the images it embeds. `document` is what a browser made of it, which
+ * texts use, the keyframes of the Prototype tab it plays and, beside it, the images it embeds. `document` is what a browser made of it, which
  * tells the fonts.
  */
 export async function writtenBundle(
@@ -44,7 +45,7 @@ export async function writtenBundle(
     fonts,
     external ? { from: folder } : { from: '', inline: true }
   )
-  const head = [styleTag(WRITTEN_PAGE_CSS)]
+  const head = [styleTag(WRITTEN_PAGE_CSS + animationKeyframesCSS(html))]
   const files: ExportHTMLFile[] = []
   if (fontCSS && external) {
     const path = `${folder}/fonts.css`

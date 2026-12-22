@@ -37,7 +37,7 @@ function recordSlotEdit(
 }
 
 export function createSlotAuthoringActions(ctx: EditorContext) {
-  /** Makes a frame of a main component a slot. */
+  /** Turns a frame into a slot of its component and gives the slot's id. */
   function convertToSlot(frameId: string): string | null {
     const frame = ctx.graph.getNode(frameId)
     const owner = frame && canCreateSlot(ctx.graph, frame) ? slotOwner(ctx.graph, frame) : undefined
@@ -67,7 +67,6 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     })
   }
 
-  /** Changes a slot property's name, description, preferred components, or limits. */
   function updateSlot(ownerId: string, propertyId: string, patch: SlotPropertyPatch): void {
     recordSlotEdit(ctx, 'Edit slot', [ownerId], () =>
       updateSlotProperty(ctx.graph, ownerId, propertyId, patch)

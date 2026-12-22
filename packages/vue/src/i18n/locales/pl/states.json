@@ -20,6 +20,11 @@
   "otherProperty": "Inna właściwość CSS",
   "remove": "Usuń {name}",
   "preview": "Podgląd: {state}",
+  "play": "Odtwórz animacje",
+  "stop": "Zatrzymaj animacje",
+  "playing": "Animacje w toku",
+  "playBrief": "Odtwórz",
+  "stopBrief": "Zatrzymaj",
   "refused": "Kod strony nie przyjmuje tej wartości.",
   "shared": {
     "one": "Zmienia też {count} inną warstwę",

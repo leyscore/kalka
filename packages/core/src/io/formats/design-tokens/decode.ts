@@ -71,7 +71,7 @@ export function decodeColor(value: unknown): Color | null {
 
 const LengthSchema = v.object({ value: v.number(), unit: v.picklist(['px', 'rem']) })
 
-/** A length in canvas pixels, and the unit it was written in. */
+/** Reads a length as pixels, and remembers whether it was in `px` or `rem`. */
 export function decodeDimension(value: unknown): { value: number; unit: TokenUnit } | null {
   if (typeof value === 'string') {
     const px = parseCSSNumber(value)

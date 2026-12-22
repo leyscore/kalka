@@ -20,6 +20,11 @@
   "otherProperty": "その他の CSS プロパティ",
   "remove": "{name} を削除",
   "preview": "プレビュー：{state}",
+  "play": "アニメーションを再生",
+  "stop": "アニメーションを停止",
+  "playing": "アニメーション再生中",
+  "playBrief": "再生",
+  "stopBrief": "停止",
   "refused": "ページのコードはこの値を受け付けません。",
   "shared": {
     "many": "ほかの {count} 個のレイヤーも変更されます"

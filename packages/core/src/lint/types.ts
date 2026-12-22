@@ -14,10 +14,10 @@ export type Category =
   | 'structure'
   | 'typography'
 
-/** Structured values behind a message, so interfaces can present it without parsing text. */
+/** The numbers and names in a message, for interfaces that word it their own way. */
 export type LintMessageData = Readonly<Record<string, string | number>>
 
-/** Numeric layer properties a lint fix may set. */
+/** The numbers a fix can change on a layer. */
 export type LintFixProperty = Extract<
   keyof SceneNode,
   | 'x'
@@ -71,9 +71,9 @@ export interface Finding {
   message: string
   suggest?: string
   data?: LintMessageData
-  /** Keeps the design's intent, so it can be applied in bulk without review. */
+  /** A change that looks right without a second opinion. */
   fix?: LintFix
-  /** Changes the design's values; offered one finding at a time. */
+  /** Changes to choose from, as each one alters the design. */
   suggestions?: LintFix[]
 }
 

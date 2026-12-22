@@ -1,16 +1,15 @@
 <script setup lang="ts">
-import {
-  ContextMenuItem,
-  ContextMenuPortal,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger
-} from 'reka-ui'
+import { computed } from 'vue'
+import IconDuplicate from '~icons/hugeicons/copy'
+import IconDelete from '~icons/hugeicons/delete-02'
+import IconMove from '~icons/hugeicons/folder-input'
+import IconNewGroup from '~icons/hugeicons/folder-plus'
+import IconRename from '~icons/hugeicons/pencil'
 
 import { useI18n } from '@kalka/vue'
 
-import { menuItem } from '@/components/ui/menu/menu'
+import MenuRows from '@/components/menu-rows/MenuRows.vue'
+import type { MenuAction, MenuActionGroup } from '@/components/menu-rows/rows'
 import PointerMenu from '@/components/ui/menu/PointerMenu.vue'
 import { useAfterClose } from '@/components/ui/menu/useAfterClose'
 import { useTokensPanel } from '@/components/variables/useTokensPanel'
@@ -19,75 +18,78 @@ import { useTokensPanel } from '@/components/variables/useTokensPanel'
 const { variables: messages, pages } = useI18n()
 const { selected, filter, list, duplicate, moveToGroup, nameGroup, remove } = useTokensPanel()
 
-const row = 'justify-start gap-2'
-const danger = menuItem({ class: `${row} text-error` })
-
 /** Both open a field, which the menu would take the keyboard from as it closes. */
 const { after, closed } = useAfterClose()
 const rename = () => after(() => selected.value[0] && list.value?.rename(selected.value[0]))
 const startGroup = () => after(() => nameGroup(selected.value))
+
+/** The groups the tokens can go to: none, one there is, or a new one. */
+const destinations = computed((): MenuActionGroup[] => {
+  const into = (path: string, label = path): MenuAction => ({
+    id: `variables-group-${path}`,
+    label,
+    run: () => moveToGroup(selected.value, path)
+  })
+  const start: MenuAction = {
+    id: 'variables-new-group',
+    label: messages.value.newGroup,
+    icon: IconNewGroup,
+    run: startGroup
+  }
+  const existing = filter.tree.value.map(({ path }) => into(path))
+  return [{ actions: [into('', messages.value.noGroup), ...existing] }, { actions: [start] }]
+})
+
+const groups = computed((): MenuActionGroup[] => {
+  const t = messages.value
+  const renaming = {
+    id: 'variables-rename',
+    label: pages.value.rename,
+    icon: IconRename,
+    run: rename
+  }
+  return [
+    {
+      actions: [
+        ...(selected.value.length === 1 ? [renaming] : []),
+        {
+          id: 'variables-duplicate',
+          label: t.duplicate,
+          icon: IconDuplicate,
+          run: () => duplicate(selected.value)
+        },
+        {
+          id: 'variables-move-to-group',
+          label: t.moveToGroup,
+          icon: IconMove,
+          sub: destinations.value
+        }
+      ]
+    },
+    {
+      actions: [
+        {
+          id: 'variables-delete-selected',
+          label: t.deleteVariables,
+          icon: IconDelete,
+          danger: true,
+          run: () => remove(selected.value)
+        }
+      ]
+    }
+  ]
+})
 </script>
 
 <template>
   <PointerMenu
-    :ui="{ content: 'w-52', item: row }"
+    :ui="{ content: 'w-52' }"
     data-test-id="variables-row-menu"
     @close-auto-focus="closed"
   >
     <template #area><slot /></template>
     <template #default="{ classes }">
-      <ContextMenuItem v-if="selected.length === 1" :class="classes.item" @select="rename">
-        <icon-hugeicons-pencil :class="classes.icon" />
-        {{ pages.rename }}
-      </ContextMenuItem>
-      <ContextMenuItem
-        :class="classes.item"
-        data-test-id="variables-duplicate"
-        @select="duplicate(selected)"
-      >
-        <icon-hugeicons-copy :class="classes.icon" />
-        {{ messages.duplicate }}
-      </ContextMenuItem>
-      <ContextMenuSub>
-        <ContextMenuSubTrigger :class="classes.subTrigger" data-test-id="variables-move-to-group">
-          <icon-hugeicons-folder-input :class="classes.icon" />
-          <span class="flex-1">{{ messages.moveToGroup }}</span>
-          <icon-hugeicons-chevron-right :class="classes.icon" />
-        </ContextMenuSubTrigger>
-        <ContextMenuPortal>
-          <ContextMenuSubContent :class="classes.content">
-            <ContextMenuItem :class="classes.item" @select="moveToGroup(selected, '')">
-              {{ messages.noGroup }}
-            </ContextMenuItem>
-            <ContextMenuItem
-              v-for="{ path } in filter.tree.value"
-              :key="path"
-              :class="classes.item"
-              @select="moveToGroup(selected, path)"
-            >
-              {{ path }}
-            </ContextMenuItem>
-            <ContextMenuSeparator :class="classes.separator" />
-            <ContextMenuItem
-              :class="classes.item"
-              data-test-id="variables-new-group"
-              @select="startGroup"
-            >
-              <icon-hugeicons-folder-plus :class="classes.icon" />
-              {{ messages.newGroup }}
-            </ContextMenuItem>
-          </ContextMenuSubContent>
-        </ContextMenuPortal>
-      </ContextMenuSub>
-      <ContextMenuSeparator :class="classes.separator" />
-      <ContextMenuItem
-        :class="danger"
-        data-test-id="variables-delete-selected"
-        @select="remove(selected)"
-      >
-        <icon-hugeicons-delete-02 :class="classes.icon" />
-        {{ messages.deleteVariables }}
-      </ContextMenuItem>
+      <MenuRows :groups="groups" :panel="classes.content" />
     </template>
   </PointerMenu>
 </template>

@@ -119,7 +119,7 @@ export function createComponentInstanceActions(ctx: EditorContext) {
   }
 
   return {
-    /** Places an instance of a component; claiming a slot it lands in is part of the undo step. */
+    /** Adds an instance, and undoes in the same step what a slot changes to take it. */
     createInstanceFromComponent: (
       componentId: string,
       x?: number,

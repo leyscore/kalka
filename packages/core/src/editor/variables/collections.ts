@@ -80,7 +80,7 @@ export function createVariableCollectionActions(
       label: 'Remove variable',
       reach: () => ({ variables: [id] }),
       apply: () => ctx.graph.removeVariable(id),
-      // Undo puts the variable back where it was, not at the end of its collection.
+      // Its neighbours are remembered, so that undo restores the order too.
       revert: () => {
         ctx.graph.addVariable(structuredClone(saved))
         arrange(saved.collectionId, order)
@@ -99,7 +99,7 @@ export function createVariableCollectionActions(
     edit({ label: 'Rename variable', apply: rename(name), revert: rename(previous) })
   }
 
-  /** Copies a variable, values and token fields included, right after the original. */
+  /** Adds a twin of a variable under another name, next to it in the list. */
   function duplicateVariable(id: string, name: string): string | undefined {
     const source = ctx.graph.variables.get(id)
     const collection = source && ctx.graph.variableCollections.get(source.collectionId)
@@ -121,7 +121,7 @@ export function createVariableCollectionActions(
     return copyId
   }
 
-  /** Reorders a collection's variables; the order is what files and lists show. */
+  /** Sorts a collection as `order` says, for the panel and for saved files. */
   function setVariableOrder(collectionId: string, order: readonly string[]) {
     const collection = ctx.graph.variableCollections.get(collectionId)
     if (!collection) return

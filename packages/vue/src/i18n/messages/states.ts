@@ -23,6 +23,11 @@ export const states = {
   otherProperty: 'Other CSS property',
   remove: params('Remove {name}'),
   preview: params('Preview: {state}'),
+  play: 'Play animations',
+  stop: 'Stop animations',
+  playing: 'Animations playing',
+  playBrief: 'Play',
+  stopBrief: 'Stop',
   refused: 'The page’s code doesn’t take this value.',
   shared: count({
     one: 'Also changes {count} other layer',
