@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAIMessages } from '@kalka/vue'
 
 import {
   ONBOARDING_SERVER_PRESETS,
@@ -10,68 +10,58 @@ import {
   type OnboardingConnectionState
 } from '@/app/ai/models/settings/onboarding/connections'
 import { ONBOARDING_SERVER_PROVIDER } from '@/app/ai/models/settings/onboarding/plan'
+import SettingsTextField from '@/components/settings/form/SettingsTextField.vue'
 import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
-import ProviderSettingsField from '@/components/settings/provider/ProviderSettingsField.vue'
-import ProviderSettingsInput from '@/components/settings/provider/ProviderSettingsInput.vue'
 import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import AppCheckboxCard from '@/components/ui/toggle/AppCheckboxCard.vue'
+import { aiSetupConnection } from '@/theme/settings/ai-setup'
 
-/** A local or company server: a preset or any address, its model, and whether it reads images. */
+/** Where a server is and what it runs. Picking a well-known one fills in its address. */
 const { state, vision = false } = defineProps<{
   state: Pick<OnboardingConnectionState, 'customBaseURL' | 'customModelID'>
+  /** Its model can look at pictures. */
   vision?: boolean
 }>()
 const emit = defineEmits<{ update: [patch: OnboardingConnectionPatch]; vision: [value: boolean] }>()
-const { ai } = useI18n()
+const ai = useAIMessages()
+const ui = aiSetupConnection()
 
-const preset = computed(() => serverPresetFor(state.customBaseURL))
-const presetOptions = computed(() => [
-  ...ONBOARDING_SERVER_PRESETS.map((candidate) => ({
-    value: candidate.id,
-    label: candidate.name
-  })),
+const servers = computed(() => [
+  ...ONBOARDING_SERVER_PRESETS.map(({ id, name }) => ({ value: id, label: name })),
   { value: 'custom', label: ai.value.aiSetupServerOther }
 ])
 
-function choosePreset(id: string): void {
-  const chosen = ONBOARDING_SERVER_PRESETS.find((candidate) => candidate.id === id)
-  emit('update', { customBaseURL: chosen?.baseURL ?? '' })
+function pick(server: string): void {
+  const known = ONBOARDING_SERVER_PRESETS.find(({ id }) => id === server)
+  emit('update', { customBaseURL: known ? known.baseURL : '' })
 }
 </script>
 
 <template>
   <SegmentedControl
-    :model-value="preset"
-    :options="presetOptions"
     :label="ai.aiSetupAccessServer"
-    @update:model-value="choosePreset"
+    :options="servers"
+    :model-value="serverPresetFor(state.customBaseURL)"
+    @update:model-value="pick"
   >
-    <template #option="{ option }">
-      <span class="flex items-center gap-1.5">
-        <ProviderLogo
-          :provider="option.value === 'custom' ? ONBOARDING_SERVER_PROVIDER : option.value"
-        />
-        {{ option.label }}
+    <template #option="{ option: { value, label } }">
+      <span :class="ui.server()">
+        <ProviderLogo :provider="value === 'custom' ? ONBOARDING_SERVER_PROVIDER : value" />
+        {{ label }}
       </span>
     </template>
   </SegmentedControl>
-  <ProviderSettingsField v-slot="{ control }" :label="ai.baseURL">
-    <ProviderSettingsInput
-      v-bind="control"
-      :model-value="state.customBaseURL"
-      :aria-label="ai.baseURL"
-      :placeholder="ai.baseURLPlaceholder"
-      @update:model-value="emit('update', { customBaseURL: String($event) })"
-    />
-  </ProviderSettingsField>
-  <ProviderSettingsField v-slot="{ control }" :label="ai.modelID">
-    <ProviderSettingsInput
-      v-bind="control"
-      :model-value="state.customModelID"
-      :aria-label="ai.modelID"
-      @update:model-value="emit('update', { customModelID: String($event) })"
-    />
-  </ProviderSettingsField>
+  <SettingsTextField
+    :label="ai.baseURL"
+    :placeholder="ai.baseURLPlaceholder"
+    :model-value="state.customBaseURL"
+    @update:model-value="emit('update', { customBaseURL: $event })"
+  />
+  <SettingsTextField
+    :label="ai.modelID"
+    :model-value="state.customModelID"
+    @update:model-value="emit('update', { customModelID: $event })"
+  />
   <AppCheckboxCard
     :label="ai.aiSetupServerVision"
     :model-value="vision"

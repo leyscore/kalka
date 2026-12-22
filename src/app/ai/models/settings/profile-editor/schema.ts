@@ -5,14 +5,18 @@ import {
   requiredSettingsURL,
   type SettingsValidationMessages
 } from '@/app/settings/validation/schema'
+import type { SettingsIntent } from '@/app/settings/validation/use'
 
 export interface ModelProfileValidationContext {
-  customModel: boolean
+  intent: SettingsIntent
+  /** An API is called by Kalka; a coding agent and Pi answer for their own model and sign-in. */
   providerKind: 'api' | 'acp' | 'harness'
+  /** The model is typed by hand rather than picked. */
+  customModel: boolean
   supportsCustomBaseURL: boolean
   optionalAPIKey: boolean
+  /** The model is the one that designs, which it cannot do without tools. */
   design: boolean
-  intent: 'save' | 'test'
 }
 
 export interface ModelProfileValidationMessages extends SettingsValidationMessages {
@@ -20,40 +24,36 @@ export interface ModelProfileValidationMessages extends SettingsValidationMessag
 }
 
 export function modelProfileSchema(
-  context: ModelProfileValidationContext,
+  { intent, providerKind, customModel, design, ...needs }: ModelProfileValidationContext,
   messages: ModelProfileValidationMessages
 ) {
-  const modelField = context.customModel ? 'customModelID' : 'modelID'
-  // Agents choose their own model, and Pi falls back to the default model set in Pi.
-  const requiresAPI = context.providerKind === 'api'
-  const requiresModel = requiresAPI
+  const saving = intent === 'save'
+  const api = providerKind === 'api'
+  const text = (required: boolean) =>
+    required ? requiredSetting(messages.requiredField) : v.string()
+  // A model can be saved ahead of its key, but nothing can be tested without one.
+  const present = (required: boolean) =>
+    v.pipe(
+      v.boolean(),
+      v.check((given: boolean) => given || !required, messages.requiredField)
+    )
+
   return v.pipe(
     v.object({
-      name: context.intent === 'save' ? requiredSetting(messages.requiredField) : v.string(),
-      modelID:
-        requiresModel && !context.customModel
-          ? requiredSetting(messages.requiredField)
-          : v.string(),
-      customModelID:
-        requiresModel && context.customModel ? requiredSetting(messages.requiredField) : v.string(),
-      baseURL:
-        requiresAPI && context.supportsCustomBaseURL ? requiredSettingsURL(messages) : v.string(),
-      credential:
-        requiresAPI && !context.optionalAPIKey && context.intent === 'test'
-          ? v.pipe(
-              v.boolean(),
-              v.check((value: boolean) => value, messages.requiredField)
-            )
-          : v.boolean(),
+      name: text(saving),
+      modelID: text(api && !customModel),
+      customModelID: text(api && customModel),
+      baseURL: api && needs.supportsCustomBaseURL ? requiredSettingsURL(messages) : v.string(),
+      credential: present(api && !saving && !needs.optionalAPIKey),
       tools: v.boolean()
     }),
     v.forward(
       v.partialCheck(
         [['tools']],
-        ({ tools }) => context.intent !== 'save' || !context.design || tools,
+        ({ tools }) => tools || !saving || !design,
         messages.designToolsRequired
       ),
-      [modelField]
+      [customModel ? 'customModelID' : 'modelID']
     )
   )
 }

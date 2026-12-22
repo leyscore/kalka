@@ -1,9 +1,9 @@
 import type { Path } from 'canvaskit-wasm'
 
+import type { OutlineCommand } from '@kalka/fig/node-change'
 import type { SceneNode } from '@kalka/scene-graph'
 
 import type { SkiaRenderer } from '#core/canvas/renderer'
-import type { OutlineCommand } from '#core/text/opentype'
 import { textNodeToOutlineLayout } from '#core/text/outlines'
 
 /** The Skia commands for a glyph drawn at (`dx`, `dy`), one after another as Skia reads them. */

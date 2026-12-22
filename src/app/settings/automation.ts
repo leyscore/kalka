@@ -1,7 +1,9 @@
+// eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
+import { toJsonSchema as toJSONSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
 
 import { allRules } from '@kalka/core/lint'
-import { AVAILABLE_LOCALES, locale, setLocale, type Locale } from '@kalka/vue'
+import { AVAILABLE_LOCALES, locale, setLocale } from '@kalka/vue'
 
 import { agentStepLimitSchema } from '@/app/ai/chat/step-limit'
 import { chatThinkingLevel } from '@/app/ai/chat/thinking'
@@ -11,311 +13,214 @@ import {
   isACPModelProfile,
   setModelRoleAssignment
 } from '@/app/ai/models/store'
-import { THINKING_LEVELS, type AIModelProfile, type ThinkingLevel } from '@/app/ai/models/types'
-import { applySnappingPreferences, setDesignIssuesOnCanvas } from '@/app/settings/preferences/apply'
+import { THINKING_LEVELS, type AIModelProfile } from '@/app/ai/models/types'
+import { APP_THEMES, getAppTheme, setAppTheme } from '@/app/shell/theme'
+
+import { applySnappingPreferences, setDesignIssuesOnCanvas } from './preferences/apply'
 import {
   ANIMATION_PREFERENCES,
   appPreferences,
   CANVAS_BACKGROUNDS,
   CHANGE_PREVIEW_SIZES,
-  RUN_TIME_LIMITS,
   CODE_SOURCES,
   DESIGN_CHECK_PRESETS,
   editPreferences,
+  parseAppPreferences,
   REASONING_DISPLAYS,
-  updateDesignCheckPreferences,
-  type AppPreferences
-} from '@/app/settings/preferences/store'
-import { APP_THEMES, getAppTheme, setAppTheme, type AppTheme } from '@/app/shell/theme'
+  RUN_TIME_LIMITS,
+  updateDesignCheckPreferences
+} from './preferences/store'
+
+/** A group where a client names only what it wants changed, and nothing Kalka does not know. */
+const changes = <Fields extends v.ObjectEntries>(fields: Fields) =>
+  v.partial(v.strictObject(fields))
 
 /**
- * The preferences that automation clients (CLI, MCP) may read and change while the app runs.
- * The AI group picks among model profiles the person already configured; their connections,
- * credentials, base URLs, MCP connections, storage, and tool access stay out, so an agent
- * can neither read secrets nor grant itself access.
+ * Everything a client (the CLI, an MCP agent) may change while the app runs. The AI group picks
+ * among models the person already set up. Their keys, addresses, MCP connections, storage and
+ * tool access are left out, so that an agent can neither read a secret nor let itself in further.
  */
-export interface AutomationSettings {
-  appearance: {
-    theme: AppTheme
-    language: Locale
-    animations: AppPreferences['appearance']['animations']
-    reduceAgentAnimations: boolean
-  }
-  editing: AppPreferences['editing']
-  rendering: AppPreferences['rendering']
-  recovery: AppPreferences['recovery']
-  chat: AppPreferences['chat']
-  ai: {
-    /** The model profile the AI chat designs with, by ID. */
-    designModel: string | null
-    /** The reasoning effort the chat's next message uses. */
-    thinkingLevel: ThinkingLevel
-  }
-  code: AppPreferences['code']
-  designCheck: AppPreferences['designCheck']
-}
-
-const optionalBoolean = v.optional(v.boolean())
-
-export const automationSettingsPatchSchema = v.strictObject({
-  appearance: v.optional(
-    v.strictObject({
-      theme: v.optional(v.picklist(APP_THEMES)),
-      language: v.optional(v.picklist(AVAILABLE_LOCALES)),
-      animations: v.optional(v.picklist(ANIMATION_PREFERENCES)),
-      reduceAgentAnimations: optionalBoolean
-    })
-  ),
-  editing: v.optional(
-    v.strictObject({
-      snapping: v.optional(
-        v.strictObject({
-          geometry: optionalBoolean,
-          objects: optionalBoolean,
-          pixelGrid: optionalBoolean
-        })
-      )
-    })
-  ),
-  rendering: v.optional(
-    v.strictObject({
-      canvasBackground: v.optional(v.picklist(CANVAS_BACKGROUNDS)),
-      instantPreviews: optionalBoolean
-    })
-  ),
-  recovery: v.optional(v.strictObject({ enabled: optionalBoolean })),
-  chat: v.optional(
-    v.strictObject({
-      reasoningDisplay: v.optional(v.picklist(REASONING_DISPLAYS)),
-      maxAgentSteps: v.optional(agentStepLimitSchema),
-      changePreviewSize: v.optional(v.picklist(CHANGE_PREVIEW_SIZES)),
-      runTimeLimit: v.optional(v.picklist(RUN_TIME_LIMITS)),
-      followAgents: optionalBoolean
-    })
-  ),
-  ai: v.optional(
-    v.strictObject({
-      designModel: v.optional(v.pipe(v.string(), v.nonEmpty())),
-      thinkingLevel: v.optional(v.picklist(THINKING_LEVELS))
-    })
-  ),
-  code: v.optional(v.strictObject({ defaultSource: v.optional(v.picklist(CODE_SOURCES)) })),
-  designCheck: v.optional(
-    v.strictObject({
-      showOnCanvas: optionalBoolean,
-      preset: v.optional(v.picklist(DESIGN_CHECK_PRESETS)),
-      disabledRules: v.optional(v.array(v.picklist(Object.keys(allRules))))
-    })
-  )
+const patchSchema = changes({
+  appearance: changes({
+    theme: v.picklist(APP_THEMES),
+    language: v.picklist(AVAILABLE_LOCALES),
+    animations: v.picklist(ANIMATION_PREFERENCES),
+    reduceAgentAnimations: v.boolean()
+  }),
+  editing: changes({
+    snapping: changes({ geometry: v.boolean(), objects: v.boolean(), pixelGrid: v.boolean() })
+  }),
+  rendering: changes({
+    canvasBackground: v.picklist(CANVAS_BACKGROUNDS),
+    instantPreviews: v.boolean()
+  }),
+  recovery: changes({ enabled: v.boolean() }),
+  chat: changes({
+    reasoningDisplay: v.picklist(REASONING_DISPLAYS),
+    maxAgentSteps: agentStepLimitSchema,
+    changePreviewSize: v.picklist(CHANGE_PREVIEW_SIZES),
+    runTimeLimit: v.picklist(RUN_TIME_LIMITS),
+    followAgents: v.boolean()
+  }),
+  ai: changes({
+    /** The model the chat designs with, by ID or by name. */
+    designModel: v.pipe(v.string(), v.nonEmpty()),
+    /** How much the chat's next message has it think. */
+    thinkingLevel: v.picklist(THINKING_LEVELS)
+  }),
+  code: changes({ defaultSource: v.picklist(CODE_SOURCES) }),
+  designCheck: changes({
+    showOnCanvas: v.boolean(),
+    preset: v.picklist(DESIGN_CHECK_PRESETS),
+    disabledRules: v.array(v.picklist(Object.keys(allRules)))
+  })
 })
 
-export type AutomationSettingsPatch = v.InferOutput<typeof automationSettingsPatchSchema>
+type Patch = v.InferOutput<typeof patchSchema>
+export type AutomationSettings = ReturnType<typeof readAutomationSettings>
 
-export function readAutomationSettings(): AutomationSettings {
-  // Copy leaf groups: stored preferences can hold reactive proxies that cannot be cloned.
-  const preferences = appPreferences.value
+/** What a client sees: a plain copy, which later changes leave as it is. */
+export function readAutomationSettings() {
+  const { appearance, editing, rendering, recovery, chat, code, designCheck } = parseAppPreferences(
+    appPreferences.value
+  )
   return {
-    appearance: {
-      theme: getAppTheme(),
-      language: locale.get(),
-      animations: preferences.appearance.animations,
-      reduceAgentAnimations: preferences.appearance.reduceAgentAnimations
-    },
-    editing: {
-      ...preferences.editing,
-      snapping: { ...preferences.editing.snapping },
-      nudge: { ...preferences.editing.nudge }
-    },
-    rendering: { ...preferences.rendering },
-    recovery: { ...preferences.recovery },
-    chat: { ...preferences.chat },
+    appearance: { theme: getAppTheme(), language: locale.get(), ...appearance },
+    editing,
+    rendering,
+    recovery,
+    chat,
     ai: {
       designModel: designModelProfile.value?.id ?? null,
       thinkingLevel: chatThinkingLevel.value
     },
-    code: { ...preferences.code },
-    designCheck: {
-      ...preferences.designCheck,
-      disabledRules: [...preferences.designCheck.disabledRules]
-    }
+    code,
+    designCheck
   }
 }
 
-function invalidSetting(path: string, message: string): Error {
-  return new Error(`Invalid settings at "${path}": ${message}`)
+function refuse(path: string | null, reason: string): never {
+  throw new Error(`Invalid settings${path ? ` at "${path}"` : ''}: ${reason}`)
 }
 
-/** A Design-capable profile by ID, or by name when exactly one profile has it. */
-function findDesignProfile(reference: string): AIModelProfile {
-  const profiles = designModelProfiles()
-  const byId = profiles.find((profile) => profile.id === reference)
-  if (byId) return byId
-  const name = reference.trim().toLowerCase()
-  const byName = profiles.filter((profile) => profile.name.trim().toLowerCase() === name)
-  if (byName.length === 1) return byName[0]
-  throw invalidSetting(
+function readPatch(input: unknown): Patch {
+  const { success, output, issues } = v.safeParse(patchSchema, input)
+  return success ? output : refuse(v.getDotPath(issues[0]), issues[0].message)
+}
+
+/** The model a client means. A name will do as long as no other model has it. */
+function findDesignModel(wanted: string): AIModelProfile {
+  const models = designModelProfiles()
+  const identified = models.find(({ id }) => id === wanted)
+  if (identified) return identified
+
+  const plain = (name: string) => name.trim().toLowerCase()
+  const named = models.filter(({ name }) => plain(name) === plain(wanted))
+  if (named.length === 1) return named[0]
+  return refuse(
     'ai.designModel',
-    byName.length > 1
-      ? `Several model profiles are named "${reference}"; use the profile ID`
-      : `No model profile that can design is named "${reference}"; list them with "kalka settings list"`
+    named.length === 0
+      ? `No model profile that can design is named "${wanted}"; list them with "kalka settings list"`
+      : `Several model profiles are named "${wanted}"; use the profile ID`
   )
 }
 
-/** Checks what the schema cannot see (the configured profiles) before anything changes. */
-function resolveAIPatch(patch: AutomationSettingsPatch['ai']): {
-  profile: AIModelProfile | null
-  thinkingLevel: ThinkingLevel | undefined
-} {
-  const profile = patch?.designModel ? findDesignProfile(patch.designModel) : null
-  const thinkingLevel = patch?.thinkingLevel
+/** Finds what the AI changes need, and answers how to make them once all the others are fine. */
+function prepareAI({ designModel, thinkingLevel }: NonNullable<Patch['ai']>): () => void {
+  const chosen = designModel === undefined ? null : findDesignModel(designModel)
   if (thinkingLevel !== undefined) {
-    const target = profile ?? designModelProfile.value
-    if (!target) throw invalidSetting('ai.thinkingLevel', 'No Design model is set up')
-    if (isACPModelProfile(target)) {
-      throw invalidSetting(
+    const model = chosen ?? designModelProfile.value
+    if (!model) return refuse('ai.thinkingLevel', 'No Design model is set up')
+    if (isACPModelProfile(model)) {
+      return refuse(
         'ai.thinkingLevel',
-        `"${target.name}" is an agent that chooses its own reasoning`
+        `"${model.name}" is an agent that chooses its own reasoning`
       )
     }
   }
-  return { profile, thinkingLevel }
-}
-
-function applyAIPatch({ profile, thinkingLevel }: ReturnType<typeof resolveAIPatch>): void {
-  if (profile) setModelRoleAssignment('design', profile.id)
-  if (thinkingLevel === undefined) return
-  const target = designModelProfile.value
-  // The profile keeps it for later chats; the composer shows it for the next message.
-  if (target) target.thinkingLevel = thinkingLevel
-  chatThinkingLevel.value = thinkingLevel
-}
-
-/** Validates a partial settings object, applies it through the owning stores, and returns the result. */
-export function updateAutomationSettings(input: unknown): AutomationSettings {
-  const result = v.safeParse(automationSettingsPatchSchema, input)
-  if (!result.success) {
-    const issue = result.issues[0]
-    const path = v.getDotPath(issue)
-    throw new Error(`Invalid settings${path ? ` at "${path}"` : ''}: ${issue.message}`)
+  return () => {
+    if (chosen) setModelRoleAssignment('design', chosen.id)
+    if (thinkingLevel === undefined) return
+    // The model keeps it for later chats, and the composer has it for the next message.
+    if (designModelProfile.value) designModelProfile.value.thinkingLevel = thinkingLevel
+    chatThinkingLevel.value = thinkingLevel
   }
-  const patch = result.output
-  const ai = resolveAIPatch(patch.ai)
+}
 
-  const { theme, language, ...appearance } = patch.appearance ?? {}
+/** Makes the changes a client asks for, or none of them and says why. */
+export function updateAutomationSettings(input: unknown): AutomationSettings {
+  const { appearance = {}, editing, designCheck = {}, ai = {}, ...asStored } = readPatch(input)
+  const changeAI = prepareAI(ai)
+
+  const { theme, language, ...motion } = appearance
   if (theme) setAppTheme(theme)
   if (language) setLocale(language)
-
   editPreferences((draft) => {
-    Object.assign(draft.appearance, appearance)
-    Object.assign(draft.rendering, patch.rendering)
-    Object.assign(draft.recovery, patch.recovery)
-    Object.assign(draft.chat, patch.chat)
-    Object.assign(draft.code, patch.code)
+    Object.assign(draft.appearance, motion)
+    for (const group of ['rendering', 'recovery', 'chat', 'code'] as const) {
+      Object.assign(draft[group], asStored[group])
+    }
   })
-  if (patch.editing?.snapping) applySnappingPreferences(patch.editing.snapping)
-  const { showOnCanvas, ...designCheck } = patch.designCheck ?? {}
-  if (Object.keys(designCheck).length > 0) updateDesignCheckPreferences(designCheck)
-  // Through the menu's setter, so the native View menu checkmark follows.
-  if (showOnCanvas !== undefined) setDesignIssuesOnCanvas(showOnCanvas)
-  applyAIPatch(ai)
 
+  // These two also show in open files or in the desktop app's menu.
+  if (editing?.snapping) applySnappingPreferences(editing.snapping)
+  const { showOnCanvas, ...check } = designCheck
+  updateDesignCheckPreferences(check)
+  if (showOnCanvas !== undefined) setDesignIssuesOnCanvas(showOnCanvas)
+
+  changeAI()
   return readAutomationSettings()
 }
 
-/** One settable key with its current value and what it accepts. */
+/** One setting a client can change: what it is now, and what it can be. */
 export interface AutomationSettingEntry {
   key: string
   value: unknown
   type: 'boolean' | 'choice' | 'choices' | 'integer'
-  /** Accepted values for `choice`, or the values a `choices` list may hold. */
-  values?: readonly (string | boolean)[]
-  /** Names for values that are IDs, such as model profiles. */
+  /** What a `choice` can be, or what a `choices` list can hold. */
+  values?: readonly unknown[]
+  /** Names for the values that are IDs. */
   labels?: Record<string, string>
   min?: number
   max?: number
 }
 
-type SettingShape = Omit<AutomationSettingEntry, 'key' | 'value'>
+type Accepted = Omit<AutomationSettingEntry, 'key' | 'value'>
+type JSONSchema = ReturnType<typeof toJSONSchema>
 
-function isSchema(value: unknown): value is v.GenericSchema {
-  return typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'schema'
+function accepts({ type, enum: values, items, minimum, maximum }: JSONSchema): Accepted {
+  if (type === 'boolean') return { type, values: [true, false] }
+  if (type === 'integer') return { type, min: minimum, max: maximum }
+  if (type === 'array' && typeof items === 'object' && 'enum' in items) {
+    return { type: 'choices', values: items.enum }
+  }
+  return { type: 'choice', values }
 }
 
-function stringValues(values: unknown): string[] {
-  return Array.isArray(values) ? values.filter((value) => typeof value === 'string') : []
-}
-
-function numberRequirement(schema: v.GenericSchema, type: string): number | undefined {
-  const pipe: unknown = 'pipe' in schema ? schema.pipe : undefined
-  if (!Array.isArray(pipe)) return undefined
-  for (const action of pipe as unknown[]) {
-    if (typeof action !== 'object' || action === null) continue
-    const requirement: unknown = Reflect.get(action, 'requirement')
-    if (Reflect.get(action, 'type') === type && typeof requirement === 'number') return requirement
-  }
-  return undefined
-}
-
-function shapeOf(schema: v.GenericSchema): SettingShape | null {
-  if ('wrapped' in schema && isSchema(schema.wrapped)) return shapeOf(schema.wrapped)
-  if (schema.type === 'boolean') return { type: 'boolean', values: [true, false] }
-  // The one free-text key, `ai.designModel`, lists the configured profiles instead.
-  if (schema.type === 'string') return { type: 'choice', values: [] }
-  if (schema.type === 'picklist' && 'options' in schema) {
-    return { type: 'choice', values: stringValues(schema.options) }
-  }
-  if (schema.type === 'array' && 'item' in schema && isSchema(schema.item)) {
-    const item = shapeOf(schema.item)
-    return item?.type === 'choice' ? { type: 'choices', values: item.values } : null
-  }
-  if (schema.type === 'number') {
-    return {
-      type: 'integer',
-      min: numberRequirement(schema, 'min_value'),
-      max: numberRequirement(schema, 'max_value')
-    }
-  }
-  return null
-}
-
-function collectShapes(schema: v.GenericSchema, prefix: string, into: Map<string, SettingShape>) {
-  const inner = 'wrapped' in schema && isSchema(schema.wrapped) ? schema.wrapped : schema
-  if (!('entries' in inner) || typeof inner.entries !== 'object' || inner.entries === null) {
-    const shape = shapeOf(inner)
-    if (shape) into.set(prefix, shape)
-    return
-  }
-  for (const [name, entry] of Object.entries(inner.entries)) {
-    if (isSchema(entry)) collectShapes(entry, prefix ? `${prefix}.${name}` : name, into)
-  }
-}
-
-const SETTING_SHAPES = new Map<string, SettingShape>()
-collectShapes(automationSettingsPatchSchema, '', SETTING_SHAPES)
-
-function designModelShape(): SettingShape {
-  const profiles = designModelProfiles()
+/** The one setting whose choices are the person's own: the models they set up. */
+function designModelChoices(): Accepted {
+  const models = designModelProfiles()
   return {
     type: 'choice',
-    values: profiles.map((profile) => profile.id),
-    labels: Object.fromEntries(profiles.map((profile) => [profile.id, profile.name]))
+    values: models.map(({ id }) => id),
+    labels: Object.fromEntries(models.map(({ id, name }) => [id, name]))
   }
 }
 
-function readPath(settings: AutomationSettings, key: string): unknown {
-  let value: unknown = settings
-  for (const part of key.split('.')) {
-    value = typeof value === 'object' && value !== null ? Reflect.get(value, part) : undefined
+/** Goes through the schema and the settings side by side, down to each single setting. */
+function listEntries(schema: JSONSchema, value: unknown, path: string[]): AutomationSettingEntry[] {
+  if (!schema.properties) {
+    const key = path.join('.')
+    return [{ key, value, ...(key === 'ai.designModel' ? designModelChoices() : accepts(schema)) }]
   }
-  return value
+  return Object.entries(schema.properties).flatMap(([name, inner]) =>
+    typeof inner === 'object' && typeof value === 'object' && value !== null
+      ? listEntries(inner, Reflect.get(value, name), [...path, name])
+      : []
+  )
 }
 
-/** Every key `updateAutomationSettings` accepts, with its current value and accepted values. */
+/** Every setting `updateAutomationSettings` takes, for clients to choose from. */
 export function listAutomationSettings(): AutomationSettingEntry[] {
-  const settings = readAutomationSettings()
-  return [...SETTING_SHAPES].map(([key, shape]) => ({
-    key,
-    value: readPath(settings, key),
-    ...(key === 'ai.designModel' ? designModelShape() : shape)
-  }))
+  return listEntries(toJSONSchema(patchSchema), readAutomationSettings(), [])
 }

@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 
-import type { CanvasKit } from 'canvaskit-wasm'
-
 import { SceneGraph, TextEditor, UndoManager } from '@kalka/core'
 import type { StyleRun } from '@kalka/core'
 import { createTextActions } from '@kalka/core/editor'
@@ -18,7 +16,7 @@ function setup() {
   const graph = new SceneGraph()
   const pageId = graph.getPages()[0].id
   const undo = new UndoManager()
-  const textEditor = new TextEditor({} as CanvasKit)
+  const textEditor = new TextEditor()
 
   const state = {
     editingTextId: null,
