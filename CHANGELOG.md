@@ -67,6 +67,7 @@
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
 - Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
 - Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
+- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
 - The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.0 — 2026-12-18

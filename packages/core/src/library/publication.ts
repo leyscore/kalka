@@ -6,22 +6,20 @@ import {
   type SourceLibraryPublication
 } from '@kalka/scene-graph'
 
+const FIELD = KALKA_PLUGIN_DATA.sourceLibraryPublication
+
+/** The library a document was last published as, kept in the document itself. */
 export function readSourceLibraryPublication(graph: SceneGraph): SourceLibraryPublication | null {
-  const root = graph.getNode(graph.rootId)
-  return readPluginData(root?.pluginData, KALKA_PLUGIN_DATA.sourceLibraryPublication) ?? null
+  return readPluginData(graph.getNode(graph.rootId)?.pluginData, FIELD) ?? null
 }
 
+/** Notes in the document which library, and which revision of it, it was published as. */
 export function writeSourceLibraryPublication(
   graph: SceneGraph,
   publication: SourceLibraryPublication
 ): void {
   const root = graph.getNode(graph.rootId)
   if (!root) return
-  graph.updateNode(root.id, {
-    pluginData: withPluginData(
-      root.pluginData,
-      KALKA_PLUGIN_DATA.sourceLibraryPublication,
-      publication
-    )
-  })
+  const pluginData = withPluginData(root.pluginData, FIELD, publication)
+  graph.updateNode(root.id, { pluginData })
 }
