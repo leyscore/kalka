@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
+- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
+- What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
