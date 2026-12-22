@@ -23,6 +23,9 @@ const SVG_PAINT_PROPERTIES = [
   'font-weight'
 ]
 
+/** Those of them a shape does not take from the element around it. */
+const OWN_PAINT_PROPERTIES = new Set(['stop-color', 'stop-opacity', 'opacity'])
+
 /** Font family names in a `font-family` list, unquoted and lower case. */
 function familyNames(list: string): string[] {
   return list.split(',').map((name) =>
@@ -75,7 +78,8 @@ function embeddedFontFaces(svg: Element, view: Window & typeof globalThis): stri
 
 /**
  * An inline SVG as a standalone file that draws as the page drew it: every shape carries its
- * computed paint, and the root its measured size and none of the page's layout or animation.
+ * computed paint where it is not inherited, and the root its measured size and none of the
+ * page's layout or animation.
  */
 export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
   const view = svg.ownerDocument.defaultView
@@ -88,9 +92,18 @@ export function drawnSVG(svg: Element, box: LayoutBox): string | undefined {
     const copy = copies.at(index)
     if (!copy) continue
     const computed = view.getComputedStyle(source)
-    const paint = SVG_PAINT_PROPERTIES.map(
-      (property) => `${property}:${computed.getPropertyValue(property)}`
-    ).join(';')
+    const around =
+      source === svg || !source.parentElement ? null : view.getComputedStyle(source.parentElement)
+    // What a shape only inherits is left to inherit: a symbol takes the paint of the `<use>` that
+    // draws it, which its own computed style, read where it is defined, does not know.
+    const paint = SVG_PAINT_PROPERTIES.filter(
+      (property) =>
+        !around ||
+        OWN_PAINT_PROPERTIES.has(property) ||
+        computed.getPropertyValue(property) !== around.getPropertyValue(property)
+    )
+      .map((property) => `${property}:${computed.getPropertyValue(property)}`)
+      .join(';')
     // The root's own style places and animates it on the page; the layer does that now.
     const own = copy === clone ? '' : (copy.getAttribute('style') ?? '')
     copy.setAttribute('style', own ? `${own};${paint}` : paint)

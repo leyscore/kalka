@@ -50,7 +50,9 @@ function* styleRules(css: string): Generator<{ selector: string; body: string }>
     const open = text.indexOf('{', cursor)
     if (open === -1) return
     const end = blockEnd(text, open)
-    yield { selector: text.slice(cursor, open).trim(), body: text.slice(open + 1, end) }
+    // A statement before the rule, such as `@import`, is not part of its selector.
+    const selector = text.slice(cursor, open).split(';').at(-1)?.trim() ?? ''
+    yield { selector, body: text.slice(open + 1, end) }
     cursor = end + 1
   }
 }
@@ -79,6 +81,32 @@ export function classesStyledBy(css: string): Set<string> {
     selector.split(',').flatMap((part) => classNamed(part.trim()) ?? [])
   )
   return new Set(names)
+}
+
+/** What a stylesheet says of the page itself, which no element of its body holds. */
+export interface PageRules {
+  /** The custom properties its `:root`, `html` and `body` rules define. */
+  variables: DesignStyleDeclaration
+  /** The other declarations of its `body` rules, and of `html` ones they leave out. */
+  body: DesignStyleDeclaration
+}
+
+export function parsePageRules(css: string): PageRules {
+  const variables: DesignStyleDeclaration = {}
+  const html: DesignStyleDeclaration = {}
+  const body: DesignStyleDeclaration = {}
+  for (const { selector, body: block } of styleRules(css)) {
+    const names = new Set(selector.split(',').map((name) => name.trim().toLowerCase()))
+    const forBody = names.has('body')
+    if (!forBody && !names.has('html') && !names.has(':root')) continue
+    for (const [property, value] of Object.entries(parseStyleDeclarations(block))) {
+      if (property.startsWith('--')) variables[property] = value
+      else if (forBody) body[property] = value
+      // The root's font size is the page's rem, not its text's size.
+      else if (property !== 'font-size') html[property] = value
+    }
+  }
+  return { variables, body: { ...html, ...body } }
 }
 
 /** A class rule as a class of `kind`: the layer fields its declarations set. */

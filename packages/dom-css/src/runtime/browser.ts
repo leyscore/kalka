@@ -234,6 +234,24 @@ function fontsLoaded(browserDocument: Document, wait = FONT_WAIT_MS): Promise<vo
   })
 }
 
+/**
+ * Text that names no font is in Inter, as on the canvas, when HTML is written into a design. A
+ * page brought in at its own width keeps the browser's font, as it has where it comes from.
+ */
+const FRAGMENT_CSS = 'html{font-family:Inter,system-ui,sans-serif}'
+
+/** Gives a frame the faces the app loaded, for the text set in them. */
+function shareFonts(from: Document, to: Document): void {
+  if (!('fonts' in from) || !('fonts' in to)) return
+  for (const face of from.fonts) {
+    if (face.status !== 'loaded') continue
+    try {
+      to.fonts.add(face)
+      // oxlint-disable-next-line kalka/no-silent-catch -- A face a stylesheet declares belongs to its own document.
+    } catch {}
+  }
+}
+
 /** No scrollbar takes room from the page, whatever the system's scrollbars or the page's own. */
 const HIDDEN_SCROLLBAR_CSS =
   'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
@@ -260,11 +278,14 @@ function applySandboxHostStyle(element: HTMLElement, width = DEFAULT_VIEWPORT_WI
  * What the content is appended to: itself, or a box the size of the layer it goes into, which
  * absolute roots are placed in and text styles come from.
  */
-function contained(content: HTMLElement, container: CSSComputeOptions['container']): HTMLElement {
+function contained(
+  content: HTMLElement,
+  { container, windowWidth = DEFAULT_VIEWPORT_WIDTH }: CSSComputeOptions
+): HTMLElement {
   if (!container) return content
   const box = content.ownerDocument.createElement('div')
   box.style.cssText = `position:relative;width:${container.width}px;height:${container.height}px`
-  content.style.width = `${DEFAULT_VIEWPORT_WIDTH}px`
+  content.style.width = `${windowWidth}px`
   for (const [property, value] of Object.entries(container.style))
     content.style.setProperty(property, value)
   box.append(content)
@@ -306,7 +327,7 @@ async function computeStylesInShadowRoot(
   const content = browserDocument.createElement('div')
   const { marked, elements } = markedForMeasure(designDocument)
   content.innerHTML = serializeHTML(marked)
-  shadow.append(contained(content, options.container))
+  shadow.append(contained(content, options))
   browserDocument.body.append(host)
 
   try {
@@ -328,7 +349,7 @@ async function computeStylesInIframe(
   options: CSSComputeOptions
 ): Promise<DesignDocument> {
   const iframe = browserDocument.createElement('iframe')
-  applySandboxHostStyle(iframe, options.viewportWidth)
+  applySandboxHostStyle(iframe, options.viewportWidth ?? options.windowWidth)
   browserDocument.body.append(iframe)
 
   try {
@@ -341,7 +362,7 @@ async function computeStylesInIframe(
     // The frame is shorter than most pages: a classic scrollbar would take its width from the
     // page, so a section sized to the viewport would come out 15px narrower than the artboard.
     iframeDocument.write(
-      `<!doctype html><html><head><style>body{margin:0}${HIDDEN_SCROLLBAR_CSS}</style></head><body></body></html>`
+      `<!doctype html><html><head><style>body{margin:0}${HIDDEN_SCROLLBAR_CSS}${options.viewportWidth === undefined ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
     )
     iframeDocument.close()
 
@@ -351,11 +372,12 @@ async function computeStylesInIframe(
     atRest.setAttribute(AT_REST_ATTRIBUTE, '')
     atRest.textContent = AT_REST_CSS
     iframeDocument.head.append(style, atRest)
+    shareFonts(browserDocument, iframeDocument)
 
     const content = iframeDocument.createElement('div')
     const { marked, elements } = markedForMeasure(designDocument)
     content.innerHTML = serializeHTML(marked)
-    iframeDocument.body.append(contained(content, options.container))
+    iframeDocument.body.append(contained(content, options))
 
     // Text measured in a fallback font would size boxes and wrap lines as the page never does.
     // Laying the content out first is what starts its fonts loading.
