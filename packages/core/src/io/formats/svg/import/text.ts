@@ -94,7 +94,14 @@ export function placedText(piece: VectorizedTextPiece, matrix: Mat3) {
     const world = Matrix.multiply(matrix, Matrix.translated(left, top), unscaled)
     const { width, height } = size
     const box = { width, height }
-    return { ...box, ...localTransformFromWorld({ ...layer, ...box }, world, Matrix.identity()) }
+    const placed = localTransformFromWorld({ ...layer, ...box }, world, Matrix.identity())
+    if (!placed || !piece.runs.some((run) => run.gradient)) return { ...box, ...placed }
+    const runs = piece.runs.map((run) => {
+      const gradient = run.gradient?.({ ...box, ...placed })
+      return gradient ? { ...run, fills: [gradient] } : run
+    })
+    const painted = joinRuns(runs, scale)
+    return { ...box, ...placed, fills: painted.base.fills, styleRuns: painted.styleRuns }
   }
 
   return { layout, place }
