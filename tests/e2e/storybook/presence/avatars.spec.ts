@@ -5,7 +5,7 @@ import { openStory } from '#tests/helpers/storybook'
 /** A room with more people than the bar has room for. This story does not click by itself. */
 async function enterCrowd(page: Page) {
   await openStory(page, 'app-collaboration-presence-avatars--many-people')
-  return (name: string) => page.getByRole('button', { name })
+  return (name: string | RegExp) => page.getByRole('button', { name })
 }
 
 test('an avatar has the number of its agents, and names them when pointed at', async ({ page }) => {
@@ -19,7 +19,7 @@ test('an avatar has the number of its agents, and names them when pointed at', a
 
 test('the people who do not fit are behind a number', async ({ page }) => {
   const button = await enterCrowd(page)
-  await expect(page.getByText('Fay')).toHaveCount(0)
+  await expect(button(/^Follow /)).toHaveCount(3)
   await button('2 more').click()
   for (const person of ['Fay', 'Dana (you)']) await expect(page.getByText(person)).toBeVisible()
 })
