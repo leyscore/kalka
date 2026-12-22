@@ -4,10 +4,11 @@ import { computed, type Ref } from 'vue'
 import { colorToCSS } from '@kalka/scene-graph/color'
 import { useAIMessages } from '@kalka/vue'
 
+import { currentPermission } from '@/app/ai/acp/permission'
 import { isConfigured } from '@/app/ai/chat/storage'
-import { isChatWorking, type TeamAgent } from '@/app/ai/chat/team'
+import { isChatWorking, teamOf, type TeamAgent } from '@/app/ai/chat/team'
 import { pendingQuestions } from '@/app/ai/questions/queue'
-import { runAgentName } from '@/app/ai/tools/run'
+import { leadAgentName } from '@/app/ai/tools/run'
 import { follow, namedAgentColor, ownAgentColor, presenceOf } from '@/app/presence/registry'
 import type { AgentBannerState } from '@/theme/chat/sky'
 
@@ -20,19 +21,30 @@ export function useAgentBanner(
 ) {
   const t = useAIMessages()
 
-  // Questions and the model to set up are the main chat's; a teammate only works or waits.
+  /** Whether the agent on screen asked something; a question nobody signed is the main chat's. */
+  const waits = computed(() => {
+    const own = teammate.value?.name
+    if (own !== undefined) return pendingQuestions.value.some(({ agent }) => agent === own)
+    const store = openDocumentStore()
+    const named = new Set(store ? teamOf(store).value.map(({ name }) => name) : [])
+    return (
+      currentPermission.value !== null ||
+      pendingQuestions.value.some(({ agent }) => !agent || !named.has(agent))
+    )
+  })
+
+  // The model to set up is the main chat's; a teammate only works or waits.
   const state = computed<AgentBannerState>(() => {
-    const isMain = teammate.value === undefined
-    if (isMain && pendingQuestions.value.length > 0) return 'waiting'
+    if (waits.value) return 'waiting'
     if (isChatWorking(status.value)) return 'working'
-    return isMain && !isConfigured.value ? 'offline' : 'ready'
+    return teammate.value === undefined && !isConfigured.value ? 'offline' : 'ready'
   })
 
   const banner = computed(() => {
     const store = openDocumentStore()
     if (!store) return null
     const present = presenceOf(store).agents.value
-    const name = teammate.value?.name ?? runAgentName(store) ?? t.value.designAgent
+    const name = teammate.value?.name ?? leadAgentName(store)
     const doing = present.find((agent) => agent.name === name)?.note
     const lines: Record<AgentBannerState, string> = {
       offline: t.value.agentNotConnected,

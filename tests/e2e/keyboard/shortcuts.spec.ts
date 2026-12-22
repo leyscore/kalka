@@ -1,583 +1,341 @@
-import * as v from 'valibot'
+import { expect, test } from '@playwright/test'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { boxOf, useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetup()
+const editor = useEditor()
 
-const ObservedShortcutJSON = v.pipe(
-  v.string(),
-  v.parseJson(),
-  v.object({ defaultPrevented: v.boolean(), shiftKey: v.boolean() })
-)
+/** Two squares side by side, the second above the first in the stack. */
+const TWO_SQUARES: LayerPlan[] = [
+  { type: 'RECTANGLE', name: 'Lower', x: 300, y: 200, width: 60, height: 60 },
+  { type: 'RECTANGLE', name: 'Upper', x: 400, y: 200, width: 60, height: 60 }
+]
 
-function getActiveTool() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.activeTool
-  })
+async function stack() {
+  return (await editor.layers()).map((layer) => layer.name)
 }
 
-function getSelectedCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.selectedIds.size
-  })
-}
-
-function getPageChildren() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.getChildren(store.state.currentPageId).map((n) => ({
-      id: n.id,
-      type: n.type,
-      name: n.name,
-      childIds: n.childIds
-    }))
-  })
-}
-
-function getUIVisible() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.showUI
-  })
-}
-
-function getZoom() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.state.zoom
-  })
-}
-
-function getSelectedOpacity() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    return id ? store.graph.getNode(id)?.opacity : undefined
-  })
+async function zoom() {
+  return (await editor.view()).zoom
 }
 
 test.describe('tool switching', () => {
-  test('V → SELECT', async () => {
-    await editor.page.keyboard.press('v')
-    expect(await getActiveTool()).toBe('SELECT')
-  })
-
-  test('R → RECTANGLE', async () => {
-    await editor.page.keyboard.press('r')
-    expect(await getActiveTool()).toBe('RECTANGLE')
-  })
-
-  test('O → ELLIPSE', async () => {
-    await editor.page.keyboard.press('o')
-    expect(await getActiveTool()).toBe('ELLIPSE')
-  })
-
-  test('F → FRAME', async () => {
-    await editor.page.keyboard.press('f')
-    expect(await getActiveTool()).toBe('FRAME')
-  })
-
-  test('T → TEXT', async () => {
-    await editor.page.keyboard.press('t')
-    expect(await getActiveTool()).toBe('TEXT')
-  })
-
-  test('L → LINE', async () => {
-    await editor.page.keyboard.press('l')
-    expect(await getActiveTool()).toBe('LINE')
-  })
-
-  test('P → PEN', async () => {
-    await editor.page.keyboard.press('p')
-    expect(await getActiveTool()).toBe('PEN')
-  })
-
-  test('H → HAND', async () => {
-    await editor.page.keyboard.press('h')
-    expect(await getActiveTool()).toBe('HAND')
-  })
-
-  test('S → SECTION', async () => {
-    await editor.page.keyboard.press('s')
-    expect(await getActiveTool()).toBe('SECTION')
-  })
+  const tools = {
+    V: 'SELECT',
+    R: 'RECTANGLE',
+    O: 'ELLIPSE',
+    F: 'FRAME',
+    T: 'TEXT',
+    L: 'LINE',
+    P: 'PEN',
+    H: 'HAND',
+    S: 'SECTION'
+  }
+  for (const [key, tool] of Object.entries(tools)) {
+    test(`${key} → ${tool}`, async () => {
+      // From another tool, so the key itself has to make the change.
+      await editor.press(key === 'R' ? 'o' : 'r')
+      await editor.press(key.toLowerCase())
+      expect((await editor.view()).tool).toBe(tool)
+    })
+  }
 })
 
 test.describe('selection shortcuts', () => {
   test('⌘A selects all', async () => {
-    await editor.page.keyboard.press('v')
-    await editor.canvas.drawRect(100, 100, 60, 60)
-    await editor.canvas.drawRect(200, 100, 60, 60)
-
-    await editor.page.keyboard.press('Meta+a')
-    expect(await getSelectedCount()).toBe(2)
+    const { Lower, Upper } = await editor.arrange(TWO_SQUARES)
+    await editor.press('Mod+a')
+    expect((await editor.selection()).toSorted()).toEqual([Lower, Upper].toSorted())
   })
 
   test('⌘R starts inline rename for one layer', async () => {
-    const id = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const node = store.graph.createNode('RECTANGLE', store.state.currentPageId)
-      store.select([node.id])
-      return node.id
-    })
+    const { Lower } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Lower)
+    await editor.press('Mod+r')
 
-    await editor.page.keyboard.press('Meta+r')
-
-    const input = editor.page.getByTestId('layers-item-input')
-    await expect(input).toBeFocused()
-    await input.fill('Renamed rectangle')
-    await input.press('Enter')
-    const child = (await getPageChildren()).find((node) => node.id === id)
-    expect(child?.name).toBe('Renamed rectangle')
+    // The keys go to the name at once, with no click in the field.
+    await expect(editor.page.getByTestId('layers-item-input')).toBeFocused()
+    await editor.press('Mod+a')
+    await editor.page.keyboard.type('Renamed rectangle')
+    await editor.press('Enter')
+    await expect.poll(stack).toEqual(['Renamed rectangle', 'Upper'])
   })
 
   test('⌘R opens bulk rename for multiple layers', async () => {
-    const ids = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const first = store.graph.createNode('RECTANGLE', store.state.currentPageId)
-      const second = store.graph.createNode('RECTANGLE', store.state.currentPageId)
-      store.select([first.id, second.id])
-      return [first.id, second.id]
-    })
-
-    await editor.page.keyboard.press('Meta+r')
+    const { Lower, Upper } = await editor.arrange([
+      ...TWO_SQUARES,
+      { type: 'ELLIPSE', name: 'Bystander', x: 500, y: 200, width: 60, height: 60 }
+    ])
+    await editor.select(Lower, Upper)
+    await editor.press('Mod+r')
 
     const dialog = editor.page.getByRole('dialog', { name: 'Rename 2 layers' })
-    await expect(dialog).toBeVisible()
     await dialog.getByLabel('Rename to').fill('Layer $n')
     await dialog.getByRole('button', { name: 'Rename', exact: true }).click()
-    // The next test's keys must reach the canvas, not the closing dialog.
     await expect(dialog).toBeHidden()
-    const renamed = (await getPageChildren()).filter((node) => ids.includes(node.id))
-    expect(renamed.map((node) => node.name)).toEqual(['Layer 1', 'Layer 2'])
+    expect(await stack()).toEqual(['Layer 1', 'Layer 2', 'Bystander'])
   })
 
   test('Escape clears selection and resets to SELECT tool', async () => {
-    await editor.page.keyboard.press('Escape')
-    expect(await getSelectedCount()).toBe(0)
-    expect(await getActiveTool()).toBe('SELECT')
+    const { Lower } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Lower)
+    await editor.press('r', 'Escape')
+    expect((await editor.view()).tool).toBe('SELECT')
+    await editor.press('Escape')
+    expect(await editor.selection()).toEqual([])
   })
 
   test('Backspace deletes selected', async () => {
-    await editor.canvas.selectAll()
-    const beforeCount = await getSelectedCount()
-    expect(beforeCount).toBeGreaterThan(0)
-
-    await editor.page.keyboard.press('Backspace')
-    await editor.canvas.waitForRender()
-
-    const children = await getPageChildren()
-    expect(children).toHaveLength(0)
+    const { Lower } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Lower)
+    await editor.press('Backspace')
+    expect(await stack()).toEqual(['Upper'])
   })
 })
 
 test.describe('z-order shortcuts', () => {
   test('] brings to front', async () => {
-    await editor.canvas.drawRect(100, 100, 60, 60)
-    await editor.canvas.drawRect(100, 100, 60, 60)
-
-    const childrenBefore = await getPageChildren()
-    const firstId = expectDefined(childrenBefore[0], 'first page child').id
-
-    // Select the first (bottom) node
-    await editor.page.evaluate((id) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.select([id])
-    }, firstId)
-    await editor.canvas.waitForRender()
-
-    await editor.page.keyboard.press(']')
-    await editor.canvas.waitForRender()
-
-    const childrenAfter = await getPageChildren()
-    expect(childrenAfter[childrenAfter.length - 1].id).toBe(firstId)
+    const { Lower } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Lower)
+    await editor.press(']')
+    expect(await stack()).toEqual(['Upper', 'Lower'])
   })
 
   test('[ sends to back', async () => {
-    const children = await getPageChildren()
-    const lastId = expectDefined(children.at(-1), 'last page child').id
-
-    // Select the last (top) node
-    await editor.page.evaluate((id) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.select([id])
-    }, lastId)
-    await editor.canvas.waitForRender()
-
-    await editor.page.keyboard.press('[')
-    await editor.canvas.waitForRender()
-
-    const after = await getPageChildren()
-    expect(after[0].id).toBe(lastId)
+    const { Upper } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Upper)
+    await editor.press('[')
+    expect(await stack()).toEqual(['Upper', 'Lower'])
   })
 })
 
-test.describe('group/ungroup shortcuts', () => {
-  test('⌘G groups selection', async () => {
-    await editor.canvas.selectAll()
-    expect(await getSelectedCount()).toBeGreaterThanOrEqual(2)
+test('⌘G groups the selection and ⌘⇧G gives the layers back', async () => {
+  const { Lower, Upper } = await editor.arrange(TWO_SQUARES)
+  await editor.select(Lower, Upper)
 
-    await editor.page.keyboard.press('Meta+g')
-    await editor.canvas.waitForRender()
+  await editor.press('Mod+g')
+  const layers = await editor.layers()
+  expect(layers).toHaveLength(1)
+  expect(layers[0]).toMatchObject({ type: 'GROUP', childIds: [Lower, Upper] })
 
-    const children = await getPageChildren()
-    const group = children.find((c) => c.type === 'GROUP')
-    expect(group).toBeTruthy()
-    expect(group?.childIds.length).toBeGreaterThanOrEqual(2)
-  })
-
-  test('⌘⇧G ungroups', async () => {
-    await editor.page.keyboard.press('Meta+Shift+g')
-    await editor.canvas.waitForRender()
-
-    const children = await getPageChildren()
-    expect(children.every((c) => c.type !== 'GROUP')).toBe(true)
-  })
+  await editor.press('Mod+Shift+g')
+  expect(await stack()).toEqual(['Lower', 'Upper'])
 })
 
-test.describe('UI toggles', () => {
-  test('⌘\\ toggles UI visibility', async () => {
-    const before = await getUIVisible()
-
-    await editor.page.keyboard.press('Meta+\\')
-    await editor.canvas.waitForRender()
-
-    const after = await getUIVisible()
-    expect(after).toBe(!before)
-
-    // Restore
-    await editor.page.keyboard.press('Meta+\\')
-    await editor.canvas.waitForRender()
-    expect(await getUIVisible()).toBe(before)
-  })
+test('⌘\\ toggles UI visibility', async () => {
+  const layersPanel = editor.page.getByTestId('layers-panel')
+  await expect(layersPanel).toBeVisible()
+  await editor.press('Mod+\\')
+  await expect(layersPanel).toBeHidden()
+  await editor.press('Mod+\\')
+  await expect(layersPanel).toBeVisible()
 })
 
-test.describe('duplicate', () => {
-  test('⌘D duplicates selection', async () => {
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 60, 60)
-    await editor.canvas.selectAll()
-    expect(await getSelectedCount()).toBe(1)
+test('⌘D duplicates selection', async () => {
+  const { Lower } = await editor.arrange(TWO_SQUARES)
+  await editor.select(Lower)
+  await editor.press('Mod+d')
 
-    await editor.page.keyboard.press('Meta+d')
-    await editor.canvas.waitForRender()
-
-    const children = await getPageChildren()
-    expect(children).toHaveLength(2)
-  })
+  const copy = await editor.selected()
+  expect(copy.id).not.toBe(Lower)
+  expect(copy).toMatchObject({ type: 'RECTANGLE', width: 60, height: 60 })
+  expect(await editor.layers()).toHaveLength(3)
 })
 
 test.describe('opacity shortcuts', () => {
+  const opacity = async () => (await editor.selected()).opacity
+
   test.beforeEach(async () => {
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 60, 60)
+    const { Lower } = await editor.arrange(TWO_SQUARES)
+    await editor.select(Lower)
   })
 
   test('combines digits and undoes them as one interaction', async () => {
-    await editor.page.keyboard.press('2')
-    await editor.page.keyboard.press('8')
-    expect(await getSelectedOpacity()).toBe(0.28)
-
-    await editor.page.keyboard.press('Meta+z')
-    expect(await getSelectedOpacity()).toBe(1)
-
-    await editor.page.keyboard.press('Meta+Shift+z')
-    expect(await getSelectedOpacity()).toBe(0.28)
+    await editor.press('2', '8')
+    expect(await opacity()).toBe(0.28)
+    await editor.press('Mod+z')
+    expect(await opacity()).toBe(1)
+    await editor.press('Mod+Shift+z')
+    expect(await opacity()).toBe(0.28)
   })
 
   test('maps 0 to 100% and 00 to 0%', async () => {
-    await editor.page.keyboard.press('5')
-    expect(await getSelectedOpacity()).toBe(0.5)
+    await editor.press('5')
+    expect(await opacity()).toBe(0.5)
 
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 60, 60)
-    await editor.page.keyboard.press('0')
-    expect(await getSelectedOpacity()).toBe(1)
-    await editor.page.keyboard.press('0')
-    expect(await getSelectedOpacity()).toBe(0)
+    // Another layer, so the zeros start a number of their own.
+    const [, upper] = await editor.layers()
+    await editor.page.evaluate(
+      (id) => window.kalka?.getStore?.()?.updateNode(id, { opacity: 0.5 }),
+      upper.id
+    )
+    await editor.select(upper.id)
+    await editor.press('0')
+    expect(await opacity()).toBe(1)
+    await editor.press('0')
+    expect(await opacity()).toBe(0)
   })
 
   test('does not consume shifted digits or NumLock-off navigation keys', async () => {
-    await editor.page.keyboard.press('5')
-    await editor.page.keyboard.press('Shift+1')
-    expect(await getSelectedOpacity()).toBe(0.5)
+    await editor.press('5', 'Shift+1')
+    expect(await opacity()).toBe(0.5)
 
-    const prevented = await editor.page.evaluate(() => {
-      const event = new KeyboardEvent('keydown', {
-        key: 'End',
-        code: 'Numpad1',
-        bubbles: true,
-        cancelable: true
-      })
-      window.dispatchEvent(event)
-      return event.defaultPrevented
-    })
-    expect(prevented).toBe(false)
-    expect(await getSelectedOpacity()).toBe(0.5)
+    // Numpad 1 with NumLock off is End, which Playwright cannot press.
+    const leftToTheBrowser = await editor.page.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'End',
+          code: 'Numpad1',
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    )
+    expect(leftToTheBrowser).toBe(true)
+    expect(await opacity()).toBe(0.5)
   })
 })
 
 test.describe('zoom shortcuts', () => {
-  test('⌘=, ⌘+ and ⌘- zoom the canvas and prevent browser defaults', async () => {
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.zoomTo100()
-    })
-
-    const pressShortcut = async (shortcut: string, code: 'Equal' | 'Minus') => {
-      await editor.page.evaluate((expectedCode) => {
-        delete document.documentElement.dataset.observedShortcut
-        const handleKeydown = (event: KeyboardEvent) => {
-          if (event.code !== expectedCode) return
-          window.removeEventListener('keydown', handleKeydown)
-          document.documentElement.dataset.observedShortcut = JSON.stringify({
-            defaultPrevented: event.defaultPrevented,
-            shiftKey: event.shiftKey
-          })
-        }
-        window.addEventListener('keydown', handleKeydown)
-      }, code)
-
-      await editor.page.keyboard.press(shortcut)
-      await editor.canvas.waitForRender()
-      const observed = await editor.page.evaluate(() => {
-        const observed = document.documentElement.dataset.observedShortcut
-        if (!observed) throw new Error('Expected shortcut keydown event')
-        return observed
+  /** Presses keys and tells whether the app kept the browser from zooming the page itself. */
+  async function pressKeepingBrowserStill(keys: string) {
+    const seen = await editor.page.evaluateHandle(() => {
+      const events: { prevented: boolean; shift: boolean }[] = []
+      // On the window's bubble phase, so after the app's own handlers.
+      window.addEventListener('keydown', function watch(event) {
+        if (['Control', 'Meta', 'Shift'].includes(event.key)) return
+        window.removeEventListener('keydown', watch)
+        events.push({ prevented: event.defaultPrevented, shift: event.shiftKey })
       })
-      const event = v.parse(ObservedShortcutJSON, observed)
-      return { event, zoom: await getZoom() }
-    }
+      return events
+    })
+    await editor.press(keys)
+    const events = await seen.jsonValue()
+    await seen.dispose()
+    return events
+  }
 
-    const zoomedIn = await pressShortcut('ControlOrMeta+Equal', 'Equal')
-    const zoomedInWithShift = await pressShortcut('ControlOrMeta+Shift+Equal', 'Equal')
-    const zoomedOut = await pressShortcut('ControlOrMeta+Minus', 'Minus')
+  test('⌘=, ⌘+ and ⌘- zoom the canvas and prevent browser defaults', async () => {
+    expect(await pressKeepingBrowserStill('Mod+Equal')).toEqual([{ prevented: true, shift: false }])
+    const once = await zoom()
+    expect(once).toBeGreaterThan(1)
 
-    expect(zoomedIn.event).toEqual({ defaultPrevented: true, shiftKey: false })
-    expect(zoomedInWithShift.event).toEqual({ defaultPrevented: true, shiftKey: true })
-    expect(zoomedOut.event).toEqual({ defaultPrevented: true, shiftKey: false })
-    expect(zoomedIn.zoom).toBeGreaterThan(1)
-    expect(zoomedInWithShift.zoom).toBeGreaterThan(zoomedIn.zoom)
-    expect(zoomedOut.zoom).toBeLessThan(zoomedInWithShift.zoom)
+    expect(await pressKeepingBrowserStill('Mod+Shift+Equal')).toEqual([
+      { prevented: true, shift: true }
+    ])
+    const twice = await zoom()
+    expect(twice).toBeGreaterThan(once)
+
+    expect(await pressKeepingBrowserStill('Mod+Minus')).toEqual([{ prevented: true, shift: false }])
+    expect(await zoom()).toBeLessThan(twice)
   })
 
   test('Figma plus and minus shortcuts zoom around the active canvas center', async () => {
     await editor.page.evaluate(() => {
       const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.zoomTo100()
-      store.splitPane(store.activePaneId.value, 'horizontal')
+      store?.splitPane(store.activePaneId.value, 'horizontal')
     })
-    await expect(editor.page.locator('[data-active-pane]')).toHaveCount(2)
-    const splitHandle = editor.page.locator('[data-split-id]').first()
-    const splitHandleBounds = await splitHandle.boundingBox()
-    if (!splitHandleBounds) throw new Error('Expected canvas split handle')
-    await editor.page.mouse.move(
-      splitHandleBounds.x,
-      splitHandleBounds.y + splitHandleBounds.height / 2
-    )
+    const active = editor.page.locator('[data-active-pane="true"]')
+    const other = editor.page.locator('[data-active-pane="false"]')
+    await expect(other).toHaveCount(1)
+
+    // Unequal halves, so the center of the whole canvas area would be the wrong one.
+    const handle = await boxOf(editor.page.locator('[data-split-id]').first())
+    const middle = handle.y + handle.height / 2
+    await editor.page.mouse.move(handle.x, middle)
     await editor.page.mouse.down()
-    await editor.page.mouse.move(
-      splitHandleBounds.x + 100,
-      splitHandleBounds.y + splitHandleBounds.height / 2
-    )
+    await editor.page.mouse.move(handle.x + 100, middle)
     await editor.page.mouse.up()
-    const activeCanvas = editor.page.locator('[data-active-pane="true"]')
-    const inactiveCanvas = editor.page.locator('[data-active-pane="false"]')
-    const activeBounds = await activeCanvas.boundingBox()
-    const inactiveBounds = await inactiveCanvas.boundingBox()
-    if (!activeBounds || !inactiveBounds) throw new Error('Expected canvas pane bounds')
-    expect(activeBounds.width).toBeLessThan(inactiveBounds.width)
+    const pane = await boxOf(active)
+    expect(pane.width).toBeLessThan((await boxOf(other)).width)
 
-    const centerBefore = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const center = store.viewportCanvasCenter()
-      return { center, canvasPoint: store.screenToCanvas(center.x, center.y) }
-    })
-
-    expect(centerBefore.center.x).toBeCloseTo(activeBounds.width / 2)
-    expect(centerBefore.center.y).toBeCloseTo(activeBounds.height / 2)
-
-    await editor.page.keyboard.press('Shift+Equal')
-    await editor.canvas.waitForRender()
-    const zoomedIn = await getZoom()
-    const centerAfter = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const center = store.viewportCanvasCenter()
-      return { center, canvasPoint: store.screenToCanvas(center.x, center.y) }
-    })
-
-    await editor.page.keyboard.press('Minus')
-    await editor.canvas.waitForRender()
-
-    const inactivePaneId = await inactiveCanvas.getAttribute('data-pane-id')
-    if (!inactivePaneId) throw new Error('Expected inactive canvas pane')
-    await editor.page.evaluate((paneId) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.closePane(paneId)
-    }, inactivePaneId)
-    await expect(editor.page.locator('[data-active-pane]')).toHaveCount(1)
-
-    expect(centerAfter.center).toEqual(centerBefore.center)
-    expect(centerAfter.canvasPoint.x).toBeCloseTo(centerBefore.canvasPoint.x)
-    expect(centerAfter.canvasPoint.y).toBeCloseTo(centerBefore.canvasPoint.y)
+    /** The point of the page under the middle of the active pane. */
+    const underTheMiddle = async () => {
+      const { zoom: scale, panX, panY } = await editor.view()
+      return { x: (pane.width / 2 - panX) / scale, y: (pane.height / 2 - panY) / scale }
+    }
+    const before = await underTheMiddle()
+    await editor.press('Shift+Equal')
+    const zoomedIn = await zoom()
+    const after = await underTheMiddle()
     expect(zoomedIn).toBeGreaterThan(1)
-    expect(await getZoom()).toBeLessThan(zoomedIn)
+    expect(after.x).toBeCloseTo(before.x)
+    expect(after.y).toBeCloseTo(before.y)
+
+    await editor.press('Minus')
+    expect(await zoom()).toBeLessThan(zoomedIn)
+
+    const otherId = await other.getAttribute('data-pane-id')
+    await editor.page.evaluate((id) => window.kalka?.getStore?.()?.closePane(id ?? ''), otherId)
+    await expect(editor.page.locator('[data-active-pane]')).toHaveCount(1)
   })
 
-  test('⌘0 zooms to 100%', async () => {
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 60, 60)
-
-    // Set zoom to something other than 100%
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.state.zoom = 2
+  for (const [title, keys] of [
+    ['⌘0 zooms to 100%', 'Mod+0'],
+    ['⇧0 zooms to 100%, as in Figma', 'Shift+Digit0']
+  ]) {
+    test(title, async () => {
+      await editor.lookAt({ zoom: 2 })
+      await editor.press(keys)
+      await expect.poll(zoom).toBe(1)
     })
-    await editor.canvas.waitForRender()
+  }
 
-    await editor.page.keyboard.press('Meta+0')
-    await editor.canvas.waitForRender()
-
-    const zoomAfter = await getZoom()
-    expect(zoomAfter).toBe(1)
-  })
-
-  test('⇧0 zooms to 100%, as in Figma', async () => {
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.state.zoom = 2
+  for (const [title, keys] of [
+    ['⌘1 zooms to fit', 'Mod+1'],
+    ['⇧1 zooms to fit (same as ⌘1)', 'Shift+1']
+  ]) {
+    test(title, async () => {
+      // Wider than the window: only a zoom below 100 % shows both ends.
+      await editor.arrange([
+        { type: 'RECTANGLE', name: 'Left end', x: -2000, y: 0, width: 100, height: 100 },
+        { type: 'RECTANGLE', name: 'Right end', x: 2000, y: 0, width: 100, height: 100 }
+      ])
+      await editor.press(keys)
+      await expect.poll(zoom).toBeLessThan(1)
+      const area = await boxOf(editor.canvas.canvas)
+      await expect.poll(async () => (await editor.spot(-2000, 0)).x).toBeGreaterThanOrEqual(area.x)
+      expect((await editor.spot(2100, 0)).x).toBeLessThanOrEqual(area.x + area.width)
     })
-    await editor.canvas.waitForRender()
+  }
 
-    await editor.page.keyboard.press('Shift+Digit0')
-    await editor.canvas.waitForRender()
+  for (const [title, keys] of [
+    ['⌘2 zooms to selection', 'Mod+2'],
+    ['⇧2 zooms to selection (same as ⌘2)', 'Shift+2']
+  ]) {
+    test(title, async () => {
+      const { Upper } = await editor.arrange(TWO_SQUARES)
+      await editor.select(Upper)
+      await editor.press(keys)
 
-    expect(await getZoom()).toBe(1)
-  })
-
-  test('⌘1 zooms to fit', async () => {
-    await editor.page.keyboard.press('Meta+1')
-    await editor.canvas.waitForRender()
-
-    const zoom = await getZoom()
-    expect(zoom).toBeGreaterThan(0)
-    expect(zoom).toBeLessThanOrEqual(1)
-  })
-
-  test('⌘2 zooms to selection', async () => {
-    await editor.canvas.selectAll()
-
-    await editor.page.keyboard.press('Meta+2')
-    await editor.canvas.waitForRender()
-
-    // The small rectangle fills the view, as in Figma, past 100%, once the zoom has glided there.
-    await expect.poll(getZoom).toBeGreaterThan(1)
-  })
-
-  test('⇧1 zooms to fit (same as ⌘1)', async () => {
-    await editor.page.keyboard.press('Shift+1')
-    await editor.canvas.waitForRender()
-
-    const zoom = await getZoom()
-    expect(zoom).toBeGreaterThan(0)
-    expect(zoom).toBeLessThanOrEqual(1)
-  })
-
-  test('⇧2 zooms to selection (same as ⌘2)', async () => {
-    await editor.canvas.selectAll()
-
-    await editor.page.keyboard.press('Shift+2')
-    await editor.canvas.waitForRender()
-
-    // The small rectangle fills the view, as in Figma, past 100%, once the zoom has glided there.
-    await expect.poll(getZoom).toBeGreaterThan(1)
-  })
+      // The small square fills the view, as in Figma, past 100%, once the zoom has glided there.
+      await expect.poll(zoom).toBeGreaterThan(1)
+      const area = await boxOf(editor.canvas.canvas)
+      await expect
+        .poll(async () => Math.abs((await editor.spot(430, 230)).x - (area.x + area.width / 2)))
+        .toBeLessThan(area.width / 4)
+    })
+  }
 })
 
-test.describe('undo/redo', () => {
-  test('⌘Z undoes last action', async () => {
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 60, 60)
-    expect((await getPageChildren()).length).toBe(1)
-
-    await editor.page.keyboard.press('Meta+z')
-    await editor.canvas.waitForRender()
-
-    expect((await getPageChildren()).length).toBe(0)
-  })
-
-  test('⌘⇧Z redoes undone action', async () => {
-    await editor.page.keyboard.press('Meta+Shift+z')
-    await editor.canvas.waitForRender()
-
-    expect((await getPageChildren()).length).toBe(1)
-  })
+test('⌘Z undoes the last action and ⌘⇧Z redoes it', async () => {
+  const drawn = await editor.draw('r', 300, 200, 60, 60)
+  await editor.press('Mod+z')
+  expect(await editor.layers()).toEqual([])
+  await editor.press('Mod+Shift+z')
+  expect(await editor.layers()).toMatchObject([
+    { id: drawn.id, x: drawn.x, y: drawn.y, width: 60, height: 60 }
+  ])
 })
 
-test.describe('auto-layout shortcut', () => {
-  test('⇧A toggles auto-layout on frame', async () => {
-    await editor.canvas.clearCanvas()
-    await editor.canvas.drawRect(100, 100, 200, 200)
-    await editor.canvas.selectAll()
-
-    // Change to frame type for auto-layout
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const nodes = [...store.state.selectedIds]
-      if (nodes[0]) store.updateNode(nodes[0], { type: 'FRAME' })
-    })
-    await editor.canvas.waitForRender()
-
-    const layoutBefore = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const nodes = [...store.state.selectedIds]
-      return store.graph.getNode(nodes[0])?.layoutMode
-    })
-    expect(layoutBefore).toBe('NONE')
-
-    await editor.page.keyboard.press('Shift+a')
-    await editor.canvas.waitForRender()
-
-    const layoutAfter = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const nodes = [...store.state.selectedIds]
-      return store.graph.getNode(nodes[0])?.layoutMode
-    })
-    expect(layoutAfter).toBe('VERTICAL')
-
-    // Toggle off
-    await editor.page.keyboard.press('Shift+a')
-    await editor.canvas.waitForRender()
-
-    const layoutFinal = await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const nodes = [...store.state.selectedIds]
-      return store.graph.getNode(nodes[0])?.layoutMode
-    })
-    expect(layoutFinal).toBe('NONE')
-  })
+test('⇧A toggles auto-layout on frame', async () => {
+  const { Card } = await editor.arrange([
+    { type: 'FRAME', name: 'Card', x: 300, y: 200, width: 200, height: 200 }
+  ])
+  const layoutMode = async () => (await editor.layer(Card)).layoutMode
+  expect(await layoutMode()).toBe('NONE')
+  await editor.select(Card)
+  await editor.press('Shift+a')
+  expect(await layoutMode()).toBe('VERTICAL')
+  await editor.press('Shift+a')
+  expect(await layoutMode()).toBe('NONE')
 })

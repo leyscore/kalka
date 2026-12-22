@@ -29,6 +29,7 @@
   "resizePanel": "Перетащите, чтобы изменить размер",
   "resetLayout": "Сбросить расположение",
   "islandsHint": "{shortcut} возвращает полный интерфейс",
+  "leaveFullCanvas": "Закрыть холст во весь экран ({shortcut})",
   "properties": "Свойства",
   "keepPropertiesOpen": "Не закрывать свойства"
 }
