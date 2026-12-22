@@ -18,6 +18,7 @@ async function handle(request: Request): Promise<Response> {
     'lookup_brief',
     {
       description: 'Read the product brief for a topic',
+      annotations: { readOnlyHint: true },
       inputSchema: toStandardJSONSchema(v.object({ topic: v.string() }))
     },
     ({ topic }) => ({ content: [{ type: 'text', text: `Brief for ${topic}: hero, pricing, FAQ` }] })

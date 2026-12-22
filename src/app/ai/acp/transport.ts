@@ -11,8 +11,10 @@ import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
+import type { AgentRights } from '@/app/ai/rights/tools'
 import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
@@ -20,6 +22,8 @@ import type { TauriChild } from '@/app/tauri/process'
 import { formatConnectionError, openACPConnection, startStep, startupError } from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
+import { requestPermissionFromUser, withdrawPermissionRequests } from './permission'
+import { sessionModeFor, standingAnswer } from './rights'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
@@ -94,6 +98,7 @@ export function promptStream(
     session.onUpdate = ({ update }) => write(mapper.map(update))
     abortSignal?.addEventListener('abort', () => {
       if (ended) return
+      withdrawPermissionRequests(sessionId)
       void connection.cancel({ sessionId })
       end({ finishReason: 'stop' })
     })
@@ -144,8 +149,14 @@ export function imageBlocks(message: UIMessage | undefined): ContentBlock[] {
   })
 }
 
+/** What the person allows now; a reply that is running answers to a change at once. */
+function currentRights(): AgentRights {
+  return { access: agentAccess.value, web: webAccess.value }
+}
+
 async function requestPermission(...[request]: Parameters<Client['requestPermission']>) {
-  const { requestPermissionFromUser } = await import('@/app/ai/acp/permission')
+  const optionId = standingAnswer(request, currentRights())
+  if (optionId !== null) return { outcome: { outcome: 'selected' as const, optionId } }
   return requestPermissionFromUser(request)
 }
 
@@ -225,8 +236,12 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     const authorizationToken = await canvasAccess().catch((error: unknown) => {
       throw startupError(error, agentDef)
     })
-    const servers = await buildACPMCPServers({ authorizationToken })
-    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers)
+    const rights = currentRights()
+    const servers = await buildACPMCPServers({
+      authorizationToken,
+      readOnly: rights.access === 'read'
+    })
+    const { env, mcpServers, meta } = agentLaunch(agentDef.id, servers, rights)
     let session: ACPSession | null = null
     const { connection, child, initialized } = await openACPConnection({
       agentDef,
@@ -243,9 +258,13 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
         this.session = null
       }
     })
-    const { sessionId } = await startStep(agentDef, child, () =>
+    const { sessionId, modes } = await startStep(agentDef, child, () =>
       connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
     )
+    const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
+    if (modeId && modeId !== modes?.currentModeId) {
+      await startStep(agentDef, child, () => connection.setSessionMode({ sessionId, modeId }))
+    }
     session = {
       connection,
       sessionId,

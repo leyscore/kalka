@@ -79,7 +79,9 @@ async function runAgent(
   if (idle) await leaveTeam(store, idle.name)
   const joined = await joinTeam(store, agent.name, {
     onError: reportError,
-    instructions: DRAWING_INSTRUCTIONS.trim()
+    instructions: DRAWING_INSTRUCTIONS.trim(),
+    // The person let it draw as they set it up, whatever the chat may do now.
+    access: 'ask'
   })
   if ('error' in joined) {
     reportError()

@@ -13,7 +13,9 @@ import {
 import type { JSONObject } from '@kalka/scene-graph/primitives'
 import type { AgentEdit } from '@kalka/vue'
 
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { askInAIPanel } from '@/app/ai/questions/ask'
+import { toolRefusal } from '@/app/ai/rights/tools'
 import {
   agentFinished,
   agentStarted,
@@ -154,6 +156,12 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     const fromAgent = session !== null
     const def = ALL_TOOLS.find((t) => t.name === toolName && isToolExposed(t, 'mcp'))
     if (!def) throw new Error(`Unknown tool: ${toolName}`)
+    // The app's own chats answer to the rights under their field, also in the reply under way;
+    // an outside client has the tools Settings › MCP gives it.
+    if (session && session.kind !== 'mcp') {
+      const refusal = toolRefusal(def, { access: agentAccess.value, web: webAccess.value })
+      if (refusal) throw new Error(refusal)
+    }
     const libraryService = useLibraryService()
     libraryService.bindEditor(store)
     registerComponentCatalog(store.graph, libraryService)

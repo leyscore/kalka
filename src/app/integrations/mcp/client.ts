@@ -6,11 +6,13 @@ import {
 } from '@modelcontextprotocol/client'
 import { dynamicTool, jsonSchema, type JSONSchema7, type Tool } from 'ai'
 
+import { agentAccess } from '@/app/ai/chat/preferences'
 import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
 import { APP_VERSION } from '@/app/runtime/version'
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
 
+import { mayCall } from './consent'
 import { isStdioConnection, stdioServerSpec } from './environment'
 import { mcpConnectionHeaders } from './headers'
 import { isOAuthConnection, oauthProvider } from './oauth'
@@ -29,6 +31,8 @@ interface Session {
   key: string
   client: Client
   tools: Record<string, Tool>
+  /** The tools their server says only read. */
+  reading: ReadonlySet<string>
 }
 
 /** A name part providers accept; a server's part has no underscore, so the prefix reads back. */
@@ -58,6 +62,12 @@ interface ToolOutput {
   text: string
   error?: true
   data?: unknown
+}
+
+/** What the model reads when the person, asked first, said no or did not answer. */
+const REFUSED: ToolOutput = {
+  text: 'The person did not allow this call. Go on without it, or ask what they prefer.',
+  error: true
 }
 
 /** Text a tool result carries, with its structured content when it has some. */
@@ -105,24 +115,35 @@ async function connect(connection: MCPConnection): Promise<Client> {
   return client
 }
 
-async function listTools(connection: MCPConnection, client: Client): Promise<Record<string, Tool>> {
+async function listTools(
+  connection: MCPConnection,
+  client: Client
+): Promise<Pick<Session, 'tools' | 'reading'>> {
   const tools: Record<string, Tool> = {}
+  const reading = new Set<string>()
   const { tools: listed } = await client.listTools()
   for (const listedTool of listed) {
     // Outside tools are known only at run time; their input schema is JSON Schema by the spec.
-    tools[toolName(connection, listedTool.name)] = dynamicTool({
+    const name = toolName(connection, listedTool.name)
+    tools[name] = dynamicTool({
       description: `[${connection.name}] ${listedTool.description ?? listedTool.name}`,
       inputSchema: jsonSchema(listedTool.inputSchema as JSONSchema7),
-      execute: async (args, { abortSignal }) =>
-        resultOutput(
+      execute: async (input, { abortSignal }) => {
+        const args = isToolArguments(input) ? input : {}
+        const { name: tool, annotations } = listedTool
+        const call = { server: connection.name, tool, annotations, args }
+        if (!(await mayCall(call, agentAccess.value, abortSignal))) return REFUSED
+        return resultOutput(
           await client.callTool(
-            { name: listedTool.name, arguments: isToolArguments(args) ? args : {} },
+            { name: tool, arguments: args },
             { signal: abortSignal, timeout: TOOL_CALL_TIMEOUT_MS }
           )
         )
+      }
     })
+    if (listedTool.annotations?.readOnlyHint) reading.add(name)
   }
-  return tools
+  return { tools, reading }
 }
 
 /**
@@ -141,7 +162,7 @@ export function createExternalMCPTools() {
     sessions.delete(connection.id)
     try {
       const client = await connect(connection)
-      const session = { key, client, tools: await listTools(connection, client) }
+      const session = { key, client, ...(await listTools(connection, client)) }
       sessions.set(connection.id, session)
       return session
     } catch (error) {
@@ -170,7 +191,11 @@ export function createExternalMCPTools() {
     sessions.clear()
   }
 
-  return { sync, close }
+  /** Whether a connected server says its tool only reads. */
+  const onlyReads = (name: string) =>
+    [...sessions.values()].some(({ reading }) => reading.has(name))
+
+  return { sync, close, onlyReads }
 }
 
 /** The built-in chat's connections to outside servers, shared by its sessions. */

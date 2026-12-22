@@ -13,9 +13,11 @@ import { diagnosticErrorDetails } from '@/app/diagnostics'
 import { recordChatCompleted, recordChatFailed, recordChatStopped } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
+import type { AgentAccess } from '@/app/settings/preferences/choices'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
+import { agentAccess } from './preferences'
 import SYSTEM_PROMPT from './system-prompt'
 import { createToolLoopTransport, directModelOptions } from './tool-loop'
 import { createRunRecorder } from './trace/recorder'
@@ -52,6 +54,14 @@ async function piAccess({
   }
 }
 
+/** Pi works on files kept in memory, never the person's own, so it asks only before commands. */
+const PI_PERMISSIONS: Record<AgentAccess, string> = {
+  read: 'allow-reads',
+  ask: 'allow-edits',
+  auto: 'allow-edits',
+  full: 'allow-all'
+}
+
 async function createPiTransport(sessionId: string) {
   const runtime = await createAIModelRuntime('design')
   if (runtime?.kind !== 'harness') throw new Error('The Design agent is not configured for Pi')
@@ -62,15 +72,18 @@ async function createPiTransport(sessionId: string) {
     import('@/app/ai/harness/transport'),
     import('@/app/integrations/mcp')
   ])
-  const { thinkingLevel, harnessPermissionMode: permissionMode = 'allow-edits' } =
-    runtime.role.profile
+  const { thinkingLevel } = runtime.role.profile
+  const access = agentAccess.value
   const configuration = {
     adapter: 'pi' as const,
     sandbox: 'just-bash' as const,
     model,
-    settings: { ...(thinkingLevel !== 'default' && { thinkingLevel }), permissionMode },
+    settings: {
+      ...(thinkingLevel !== 'default' && { thinkingLevel }),
+      permissionMode: PI_PERMISSIONS[access]
+    },
     instructions: SYSTEM_PROMPT,
-    mcpServers: await buildPiMCPServers()
+    mcpServers: await buildPiMCPServers({ readOnly: access === 'read' })
   }
   return new HarnessChatTransport(sessionId, configuration, environment)
 }

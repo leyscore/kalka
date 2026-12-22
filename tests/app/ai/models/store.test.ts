@@ -70,7 +70,6 @@ describe('parseAIModelSettings', () => {
             id: 'model-a',
             connectionId: 'connection-a',
             maxOutputTokens: 1_000_000,
-            harnessPermissionMode: 'everything',
             capabilities: ['vision', 'tools', 'vision', 'audio']
           }
         ]
@@ -89,7 +88,6 @@ describe('parseAIModelSettings', () => {
       customModelID: '',
       maxOutputTokens: 128_000,
       thinkingLevel: 'default',
-      harnessPermissionMode: undefined,
       capabilities: ['vision', 'tools']
     })
   })

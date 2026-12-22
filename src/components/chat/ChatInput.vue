@@ -16,6 +16,7 @@ import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
 import ChatThinkingSelect from '@/components/chat/ChatThinkingSelect.vue'
+import ChatRights from '@/components/chat/rights/ChatRights.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -164,6 +165,7 @@ const hint = computed(() => {
         <ChatProfileSelect v-bind="agent" />
         <div v-if="!setsOwnEffort" :class="classes.effort"><ChatThinkingSelect /></div>
       </div>
+      <ChatRights />
     </template>
     <template #overlay>
       <AppDropOverlay

@@ -78,6 +78,7 @@ async function handle(request: Request): Promise<Response> {
         'open_tickets',
         {
           description: 'List open tickets',
+          annotations: { readOnlyHint: true },
           inputSchema: toStandardJSONSchema(v.object({}))
         },
         () => ({ content: [{ type: 'text', text: 'KAL-1 Hero section' }] })

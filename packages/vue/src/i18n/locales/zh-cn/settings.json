@@ -103,7 +103,7 @@
   "shortcutsDescription": "Kalka 在你键盘上使用的按键。",
   "agentDescription": "智能体可以做什么，以及如何工作。",
   "agentRights": "权限",
-  "agentRightsDescription": "它可以在你的文件中使用的工具。",
+  "agentRightsDescription": "它可以做什么。聊天输入框下方有相同的选项。",
   "drawingTools": "绘图工具",
   "drawingToolsDescription": "按类别允许或关闭每个工具。",
   "choose": "选择",

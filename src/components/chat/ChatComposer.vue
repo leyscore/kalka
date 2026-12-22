@@ -7,7 +7,6 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import type { InstructionCatalog } from '@/app/document/instructions/invoke'
-import ChatOptionsMenu from '@/components/chat/ChatOptionsMenu.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import InputGroup from '@/components/ui/input/InputGroup.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -187,7 +186,6 @@ defineExpose({
               </span>
               <icon-hugeicons-mic-01 v-else :class="classes.toolIcon" />
             </IconButton>
-            <ChatOptionsMenu @settings="emit('settings')" />
             <IconButton
               v-if="busy"
               data-test-id="chat-stop-button"

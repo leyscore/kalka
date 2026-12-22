@@ -13,6 +13,17 @@ export type ChangePreviewSize = (typeof CHANGE_PREVIEW_SIZES)[number]
 export const RUN_TIME_LIMITS = ['off', '2m', '10m'] as const
 export type RunTimeLimit = (typeof RUN_TIME_LIMITS)[number]
 
+/**
+ * What the chat's agent does without asking. It always draws, except with `read`, which leaves
+ * the document and the person's files as they are.
+ */
+export const AGENT_ACCESS = ['read', 'ask', 'auto', 'full'] as const
+export type AgentAccess = (typeof AGENT_ACCESS)[number]
+
+/** Whether the chat's agent searches and reads the web. */
+export const WEB_ACCESS = ['off', 'ask', 'on'] as const
+export type WebAccess = (typeof WEB_ACCESS)[number]
+
 /** What shows behind the artboards: Kalka's canvas color, or the page color the document saved. */
 export const CANVAS_BACKGROUNDS = ['kalka', 'document'] as const
 

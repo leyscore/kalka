@@ -155,8 +155,7 @@ describe('AI model profiles and role assignments', () => {
       providerID: 'harness:pi',
       modelID: '',
       customModelID: 'anthropic/claude-sonnet-4.6',
-      thinkingLevel: 'medium',
-      harnessPermissionMode: 'allow-edits'
+      thinkingLevel: 'medium'
     })
     const second = createModelProfileDraft()
     Object.assign(second, {
@@ -164,8 +163,7 @@ describe('AI model profiles and role assignments', () => {
       providerID: 'harness:pi',
       modelID: '',
       customModelID: 'custom/provider-model',
-      thinkingLevel: 'high',
-      harnessPermissionMode: 'allow-reads'
+      thinkingLevel: 'high'
     })
 
     const savedFirst = saveModelProfileDraft(first)
@@ -174,8 +172,6 @@ describe('AI model profiles and role assignments', () => {
     expect(savedSecond.customModelID).toBe('custom/provider-model')
     expect(savedFirst.thinkingLevel).toBe('medium')
     expect(savedSecond.thinkingLevel).toBe('high')
-    expect(savedFirst.harnessPermissionMode).toBe('allow-edits')
-    expect(savedSecond.harnessPermissionMode).toBe('allow-reads')
   })
 
   test('keeps ACP agents exclusive to the Design role', () => {

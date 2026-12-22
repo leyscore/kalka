@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { startServer, type ServerHandle } from '#mcp/server'
@@ -971,6 +971,19 @@ describe('MCP sessions as agents', () => {
       await client.callTool({ name: 'get_page_tree', arguments: {} })
       expect(agentOf(browser)).toMatchObject({ kind: 'mcp', client: 'test-client' })
       expect((agentOf(browser) as { session: unknown }).session).toBeString()
+    })
+  })
+
+  test('a chat that only looks is offered no tool that changes something', async () => {
+    const headers = { [MCP_AGENT_HEADER]: 'acp', [MCP_READ_ONLY_HEADER]: '1' }
+    await withAgentClient(headers, async (client) => {
+      const { tools } = await client.listTools()
+      const names = tools.map(({ name }) => name)
+      expect(names).toContain('get_page_tree')
+      for (const changing of ['render', 'write_html', 'save_file', 'undo', 'update_settings']) {
+        expect(names).not.toContain(changing)
+      }
+      expect(tools.every(({ annotations }) => annotations?.readOnlyHint)).toBe(true)
     })
   })
 

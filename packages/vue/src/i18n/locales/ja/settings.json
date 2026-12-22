@@ -103,7 +103,7 @@
   "shortcutsDescription": "お使いのキーボードでの Kalka のキー操作です。",
   "agentDescription": "エージェントに許可することと、その進め方です。",
   "agentRights": "権限",
-  "agentRightsDescription": "ファイル内で使えるツールです。",
+  "agentRightsDescription": "できることを選びます。同じ選択肢がチャット欄の下にもあります。",
   "drawingTools": "描画ツール",
   "drawingToolsDescription": "ツールごとに許可またはオフにできます。",
   "choose": "選択",

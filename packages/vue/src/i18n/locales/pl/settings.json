@@ -103,7 +103,7 @@
   "shortcutsDescription": "Klawisze Kalki na Twojej klawiaturze.",
   "agentDescription": "Co agent może robić i jak pracuje.",
   "agentRights": "Uprawnienia",
-  "agentRightsDescription": "Narzędzia, których może używać w Twoich plikach.",
+  "agentRightsDescription": "Co może robić. Te same opcje są pod polem czatu.",
   "drawingTools": "Narzędzia do rysowania",
   "drawingToolsDescription": "Zezwalaj na każde narzędzie lub je wyłączaj, grupami.",
   "choose": "Wybierz",

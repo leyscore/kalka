@@ -21,10 +21,21 @@ function refusal({ options }: RequestPermissionRequest): string {
   return answer?.optionId ?? ''
 }
 
-function answer(pending: PendingPermission, optionId: string): void {
+function settle(pending: PendingPermission, outcome: RequestPermissionResponse['outcome']): void {
   clearTimeout(pending.timer)
   permissionQueue.value = permissionQueue.value.filter((other) => other !== pending)
-  pending.resolve({ outcome: { outcome: 'selected', optionId } })
+  pending.resolve({ outcome })
+}
+
+function answer(pending: PendingPermission, optionId: string): void {
+  settle(pending, { outcome: 'selected', optionId })
+}
+
+/** The reply was stopped: nobody waits for the answers to what its session asked any more. */
+export function withdrawPermissionRequests(sessionId: string): void {
+  for (const pending of permissionQueue.value) {
+    if (pending.request.sessionId === sessionId) settle(pending, { outcome: 'cancelled' })
+  }
 }
 
 export function requestPermissionFromUser(

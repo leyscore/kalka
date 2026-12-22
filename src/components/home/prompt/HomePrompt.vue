@@ -23,6 +23,7 @@ import ImageDraftList from '@/components/chat/input/ImageDraftList.vue'
 import { useImageDrafts } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import { useLeadAgent } from '@/components/chat/input/useLeadAgent'
+import ChatRights from '@/components/chat/rights/ChatRights.vue'
 import { useHomeFocus } from '@/components/home/useHomeFocus'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -122,6 +123,7 @@ function send(request: string, typed = request): void {
         <div v-if="isConfigured" :class="styles.model()">
           <ChatProfileSelect v-bind="agent" />
           <ChatVersionsSelect count-only />
+          <ChatRights />
         </div>
         <AppButton v-else data-test-id="home-connect-ai" @click="openAISetup('connect')">
           <template #leading><icon-hugeicons-sparkle :class="styles.connect()" /></template>
