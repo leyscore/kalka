@@ -63,6 +63,8 @@
   "missingFontTitle": "1 czcionka nie jest zapisana z tym dokumentem",
   "missingFontsTitle": "Czcionki niezapisane z tym dokumentem: {count}",
   "missingFontsDescription": "Dodaj je, aby projekt wyglądał dokładnie tak, jak zamierzono, offline i u Twojego zespołu.",
+  "showMissingFonts": "Pokaż czcionki",
+  "hideMissingFonts": "Ukryj czcionki",
   "addMissingFont": "Dodaj czcionkę",
   "addMissingFonts": "Dodaj czcionki",
   "addingFonts": "Dodawanie czcionek…",

@@ -1,5 +1,9 @@
 import { tv } from 'tailwind-variants'
 
+/** One corner of the selection the grid draws around the file under the pointer. */
+const handle =
+  'absolute size-2 border-[1.5px] border-accent bg-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100'
+
 /**
  * A file on Home. In the grid it reads like a frame on the canvas: its name and date above, the
  * preview below, and on hover the accent selection with its corner handles. The `lead` file, the
@@ -14,8 +18,10 @@ export const documentEntry = tv({
       'relative block aspect-[16/10] rounded-sm bg-white ring-1 ring-black/8 ring-inset transition-[outline-color] outline-2 outline-transparent group-hover:outline-accent group-focus-visible:outline-accent',
     image: 'absolute inset-0 size-full rounded-sm object-cover object-top',
     fallback: 'absolute inset-0 m-auto size-8 text-muted/40',
-    handle:
-      'absolute size-2 border-[1.5px] border-accent bg-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
+    topLeft: [handle, '-top-[5px] -left-[5px]'],
+    topRight: [handle, '-top-[5px] -right-[5px]'],
+    bottomLeft: [handle, '-bottom-[5px] -left-[5px]'],
+    bottomRight: [handle, '-right-[5px] -bottom-[5px]'],
     icon: 'size-4 shrink-0 text-primary',
     body: 'min-w-0 flex-1',
     name: 'block truncate text-[13px] font-medium text-surface transition-colors group-hover:text-accent',
