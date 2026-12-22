@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 
+import { frameSheet } from '@kalka/core/design-jsx'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
 import { findCSSClass, SceneGraph } from '@kalka/scene-graph'
@@ -47,7 +48,9 @@ describe('page CSS of written HTML', () => {
     expect(section.fills[0]?.color).toMatchObject({ r: 20 / 255, g: 17 / 255 })
     // What the page around it defines already is not written again.
     expect(section.style['--ink']).toBeUndefined()
-    expect(section.style['--gap']).toBe('12px')
+    // The page's code holds the rest, for the sections written after it.
+    expect(section.style['--gap']).toBeUndefined()
+    expect(frameSheet(graph, first.id)).toContain('--gap:12px')
   })
 
   it('write_html paints the page background on the one element written onto a page', async () => {

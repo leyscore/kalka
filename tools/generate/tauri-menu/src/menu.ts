@@ -30,7 +30,7 @@ function menuBar(menus: readonly AppMenuGroupSchema[]) {
     }))
 }
 
-/** Keyed by id, so the native builder cannot drop a label without noticing. */
+/** By id: the desktop app names each item it places in the menu. */
 function applicationMenu() {
   return Object.fromEntries(
     APP_MENU_APP_ITEMS.map((item) => [item.id, { label: item.label, accelerator: nativeKey(item) }])

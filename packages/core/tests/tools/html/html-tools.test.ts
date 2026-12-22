@@ -377,7 +377,8 @@ describe('HTML tools', () => {
     })) as { layers: { id: string }[] }
     const row = expectDefined(graph.getNode(edited.layers[0].id), 'row')
     expect(row.layoutMode).toBe('HORIZONTAL')
-    expect(graph.getNode(id)).toBeUndefined()
+    // The page's own code is edited, so the layer is still the one it was.
+    expect(row.id).toBe(id)
     const texts = [...graph.getAllNodes()]
       .filter((node) => node.type === 'TEXT')
       .map((node) => node.text)

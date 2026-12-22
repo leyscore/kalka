@@ -12,7 +12,7 @@ import { FileResumeStateStore } from './session-store'
 import { messageOf, startSidecar } from './sidecar'
 import { loadTypeScriptDependencies } from './typescript-dependencies'
 
-// The app asks for the version to check that the companion matches it, before it starts one.
+// The app and its companion only work together at the same version, which it reads here.
 if (process.argv.includes('--version')) {
   process.stdout.write(`${packageJSON.version}\n`)
   process.exit(0)

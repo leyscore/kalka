@@ -13,7 +13,7 @@ const CALL = 'call-1'
 
 let store: ReturnType<typeof createEditorStore>
 let preview: ReturnType<typeof createRunPreview>
-/** What the other people in the room hear. */
+/** Sent to the room, in order. */
 let heard: AgentPreviewEvent[]
 
 beforeEach(() => {

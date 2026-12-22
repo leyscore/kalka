@@ -11,6 +11,7 @@
 
 - A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - A page written as HTML plays its animations on the canvas: Play animations is under the selected screen and in the “States and screens” section. The page rests again when they end, or as soon as you select something else, so nothing moves while you edit.
+- A page written as HTML keeps what it takes from other sites: its style sheets, fonts, pictures and videos are read once, when the page is written, and saved with the design, so the canvas shows them and works offline. No script is ever loaded, no cookie is sent, and opening a design contacts no one. For a page that came without its files, the Design panel names the sites and loads them when you ask. Videos show their first picture and play with the page.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
@@ -67,6 +68,7 @@
 
 ### Fixed
 
+- A section written into an existing page reads every style of that page's code, also after the file was closed and opened again.
 - In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
 - A layer or background blur is as strong as in Figma on the canvas and in the HTML you export, where it was twice as strong: a blur of 8 is `blur(4px)` in CSS. A blur read from CSS keeps its look, so `blur(4px)` gives a layer blur of 8. Files saved by an earlier Kalka, `.fig` and `.kalka`, look the same when you open them: their blurs now say the radius Figma needs for that look.
 - An image fill shows on the canvas and in exported HTML when it lies over or under another fill, or behind the layers of a frame, with its opacity, its adjustments and its blend mode. A hidden image fill is no longer drawn, and the fill above it keeps its color.

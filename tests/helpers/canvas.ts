@@ -99,11 +99,9 @@ export class CanvasHelper {
   }
 
   /**
-   * Canvas specs draw on Figma's light page. Playwright runs the app in its dark theme, where a new
-   * document starts on Figma's dark page, so a fresh document (one empty page on that exact
-   * background) is switched back; any other document keeps its own. The switch is setup, not an
-   * edit, so the document stays saved and closing it asks nothing.
-   * `tests/e2e/pages/theme-background.spec.ts` covers the theme.
+   * Turns the page of a new document light, for tests that compare colors or pictures: the app
+   * runs in the dark theme here, where new pages are dark. A document that has layers,
+   * more pages or another background is left alone. The document does not count as edited.
    */
   async useLightPage() {
     await this.page.evaluate(() => {
@@ -195,7 +193,6 @@ export class CanvasHelper {
     await this.waitForRender()
   }
 
-  /** Selects with a rectangle drawn from one point to another. */
   async marquee(...path: Parameters<CanvasHelper['drag']>): Promise<void> {
     await this.drag(...path)
     await this.waitForRender()

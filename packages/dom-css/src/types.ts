@@ -79,6 +79,8 @@ export interface CSSComputeOptions {
    * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
    */
   windowWidth?: number
+  /** Loads nothing from the network, for a page that has all it shows, and waits for all of that. */
+  offline?: boolean
   /**
    * The layer the content is written into. A root with `inset: 0` fills its content box, and the
    * content inherits its text styles, such as `color`.

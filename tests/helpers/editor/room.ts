@@ -34,7 +34,6 @@ export class Visitor {
     await share(this.peer, roomId)
   }
 
-  /** Comes into a room, in a tab of its own. */
   async enter(roomId = ROOM_ID): Promise<void> {
     await connect(this.peer, roomId)
   }
@@ -87,7 +86,7 @@ export class Visitor {
     await expect.poll(() => this.nameOf(id)).toBe(name)
   }
 
-  /** What went wrong in the app so far. */
+  /** Crashes, but for the MCP server that no test starts. */
   errors(): string[] {
     return this.editor.crashes.filter((error) => !error.includes(MCP_SERVER))
   }
