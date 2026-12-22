@@ -62,24 +62,28 @@ function vectorGeometry(node: SceneNode) {
   }
 }
 
-function dragFor(node: SceneNode, origChildren: DragResize['origChildren'] = null): DragResize {
+function dragFor(node: SceneNode, inside: DragResize['inside'] = null): DragResize {
   const geometry = vectorGeometry(node)
   return {
     type: 'resize',
     handle: 'se',
-    startX: 10,
-    startY: 10,
-    origRect: { x: node.x, y: node.y, width: node.width, height: node.height },
+    start: { x: 10, y: 10 },
     nodeId: node.id,
-    origVectorNetwork: geometry.network,
-    origFillGeometry: geometry.fills,
-    origStrokeGeometry: geometry.strokes,
-    origDerivedTextGlyphs: null,
-    origStrokes: [],
-    origTextPathData: null,
-    origTextPathBox: null,
-    origStyle: {},
-    origChildren
+    before: {
+      x: node.x,
+      y: node.y,
+      width: node.width,
+      height: node.height,
+      vectorNetwork: geometry.network,
+      fillGeometry: geometry.fills,
+      strokeGeometry: geometry.strokes,
+      derivedTextGlyphs: null,
+      strokes: [],
+      textPathData: null,
+      textPathBox: null,
+      style: {}
+    },
+    inside
   }
 }
 
