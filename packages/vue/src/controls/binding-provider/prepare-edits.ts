@@ -1,16 +1,22 @@
-import type { BindingProvider, BindingTarget, BindingValueEdit } from './types'
+import type {
+  BindingProvider,
+  BindingTarget,
+  BindingValueEdit
+} from '#vue/controls/binding-provider/types'
 
-/** Capture and deduplicate edit destinations before an interaction starts. */
+/**
+ * Starts an edit of every variable the targets are bound to, one for each value that is stored.
+ * Nothing when one of them cannot be edited, since the others would then drift from it.
+ */
 export function prepareBindingEdits<V>(
   provider: BindingProvider<V>,
   targets: readonly BindingTarget[]
 ): BindingValueEdit<V>[] | undefined {
   const edits = new Map<string, BindingValueEdit<V>>()
-  for (const target of targets) {
-    const captured = { ...target }
-    const variable = provider.getBound(captured)
-    if (!variable) return undefined
-    const edit = provider.prepareEdit?.(variable.id, captured)
+  for (const { nodeId, path } of targets) {
+    const target = { nodeId, path }
+    const variable = provider.getBound(target)
+    const edit = variable && provider.prepareEdit?.(variable.id, target)
     if (!edit) return undefined
     edits.set(edit.key, edit)
   }

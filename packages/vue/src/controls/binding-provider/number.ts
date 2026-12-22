@@ -1,67 +1,34 @@
 import type { Editor } from '@kalka/core/editor'
-import type { VariableCollection } from '@kalka/scene-graph'
-import { randomHex } from '@kalka/scene-graph/random'
 
+import { createAndBindVariable } from '#vue/controls/binding-provider/create-variable'
 import { useKalkaBindingProvider } from '#vue/controls/binding-provider/kalka'
+import { prepareModeEdit } from '#vue/controls/binding-provider/mode-edit'
+import { resolveEffectiveBindingValue } from '#vue/controls/binding-provider/resolution'
 import type { BindingTarget } from '#vue/controls/binding-provider/types'
 
-import { prepareModeEdit } from './mode-edit'
-import { resolveEffectiveBindingValue } from './resolution'
-
-const FALLBACK_NUMBER_VARIABLE_NAME = 'New number'
-
-function numberCollection(editor: Editor): VariableCollection {
-  const existing = editor
-    .getCollections()
-    .find((collection) =>
-      collection.variableIds.some((variableId) => editor.getVariable(variableId)?.type === 'FLOAT')
-    )
-  if (existing) return existing
-
-  const collection: VariableCollection = {
-    id: `col:${randomHex(8)}`,
-    name: 'Numbers',
-    modes: [{ modeId: 'default', name: 'Mode 1' }],
-    defaultModeId: 'default',
-    variableIds: []
-  }
-  editor.addCollection(collection)
-  return collection
-}
-
+/** Makes a number variable of the value and binds the target to it. */
 export function createAndBindNumberVariable(
   editor: Editor,
   target: BindingTarget,
   value: number,
-  name = FALLBACK_NUMBER_VARIABLE_NAME
-) {
-  const collection = numberCollection(editor)
-  const id = `var:${randomHex(8)}`
-  editor.addVariable({
-    id,
-    name: name.trim() || FALLBACK_NUMBER_VARIABLE_NAME,
-    type: 'FLOAT',
-    collectionId: collection.id,
-    valuesByMode: Object.fromEntries(collection.modes.map((mode) => [mode.modeId, value])),
-    description: '',
-    hiddenFromPublishing: false
-  })
-  editor.bindVariable(target.nodeId, target.path, id)
+  name?: string
+): void {
+  createAndBindVariable(editor, target, 'FLOAT', value, name)
 }
 
-function resolveNumber(editor: Editor, id: string, target?: BindingTarget) {
-  const value = target
-    ? resolveEffectiveBindingValue(editor, id, target)
-    : editor.resolveNumberVariable(id)
+function resolveNumber(editor: Editor, id: string, target?: BindingTarget): number | undefined {
+  if (!target) return editor.resolveNumberVariable(id)
+  const value = resolveEffectiveBindingValue(editor, id, target)
   return typeof value === 'number' ? value : undefined
 }
 
+/** Binds numbers to the document's number variables. */
 export function useNumberBindingProvider() {
   return useKalkaBindingProvider<number>({
     type: 'FLOAT',
     resolve: resolveNumber,
+    create: createAndBindNumberVariable,
     prepareEdit: (editor, id, target) =>
-      prepareModeEdit(editor, id, target, () => resolveNumber(editor, id, target)),
-    create: createAndBindNumberVariable
+      prepareModeEdit(editor, id, target, () => resolveNumber(editor, id, target))
   })
 }
