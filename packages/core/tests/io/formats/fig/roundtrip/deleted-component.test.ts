@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { parseFigmaClipboard, buildFigmaClipboardHTML } from '@kalka/core/clipboard'
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { createSlotProperty, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const solid = (color: typeof RED): SceneNode['fills'] => [
@@ -246,4 +246,90 @@ test('copying an instance of a deleted component keeps its layers', async () => 
   const pasted = await parseFigmaClipboard(html ?? '')
   const names = pasted?.nodes.map(({ name }) => name)
   expect(names).toContain('Cover')
+})
+
+describe('.fig files of a document with a slot in a component', () => {
+  /** A Panel component whose Body frame is a slot, used in a Card, with an instance of each. */
+  function panels() {
+    const editor = createEditor()
+    const { graph } = editor
+    const pageId = editor.state.currentPageId
+    const panel = graph.createNode('COMPONENT', pageId, { name: 'Panel', width: 200, height: 200 })
+    const body = graph.createNode('FRAME', panel.id, { name: 'Body', width: 180, height: 90 })
+    graph.createNode('TEXT', body.id, { name: 'Hint', text: 'Hint', width: 60, height: 20 })
+    createSlotProperty(graph, body.id, '900:1')
+    const card = graph.createNode('COMPONENT', pageId, { name: 'Card', width: 300, height: 300 })
+    const nested = graph.createInstance(panel.id, card.id)
+    const alone = graph.createInstance(panel.id, pageId, { x: 400 })
+    const outer = graph.createInstance(card.id, pageId, { x: 800 })
+    if (!nested || !alone || !outer) throw new Error('No instance')
+    const fill = (instance: Readonly<SceneNode>) => {
+      const slot = graph.getNode(instance.childIds[0] ?? '')
+      if (!slot) throw new Error('No slot')
+      const shape = editor.createShape('RECTANGLE', 5, 5, 20, 20, slot.id)
+      editor.updateNodeWithUndo(shape, { fills: solid(RED) })
+    }
+    const fillInside = (instance: Readonly<SceneNode>) => {
+      const inner = graph.getNode(instance.childIds[0] ?? '')
+      if (!inner) throw new Error('No nested instance')
+      fill(inner)
+    }
+    const remove = (...ids: string[]) => {
+      editor.select(ids)
+      editor.deleteSelected()
+    }
+    return { graph, pageId, panel, card, nested, alone, outer, fill, fillInside, remove }
+  }
+
+  const SLOTS: Record<string, (doc: ReturnType<typeof panels>) => void> = {
+    'not filled': ({ remove, panel }) => remove(panel.id),
+    'filled in one of them': ({ fill, remove, alone, panel }) => {
+      fill(alone)
+      remove(panel.id)
+    },
+    'filled in each of them': ({ graph, fill, remove, alone, nested, panel, card }) => {
+      fill(alone)
+      fill(nested)
+      graph.syncInstances(card.id)
+      remove(panel.id)
+    },
+    'filled, the component around it deleted too': ({
+      fill,
+      remove,
+      alone,
+      nested,
+      panel,
+      card
+    }) => {
+      fill(alone)
+      fill(nested)
+      remove(panel.id, card.id)
+    },
+    'filled inside another instance': (doc) => {
+      doc.fillInside(doc.outer)
+      doc.remove(doc.panel.id)
+    },
+    'filled inside another instance, both components deleted': (doc) => {
+      doc.fillInside(doc.outer)
+      doc.remove(doc.card.id, doc.panel.id)
+    }
+  }
+
+  test('keep what an instance inside another one has in its slot', async () => {
+    const { graph, outer, fillInside } = panels()
+    fillInside(outer)
+    const before = shown(graph)
+    const opened = await reopen(graph)
+    expect(shown(opened)).toEqual(before)
+    expect(shown(await reopen(opened))).toEqual(before)
+  })
+
+  for (const [name, change] of Object.entries(SLOTS)) {
+    test(`keep the instances of a deleted component whose slot is ${name}`, async () => {
+      const doc = panels()
+      change(doc)
+      const before = shown(doc.graph)
+      expect(shown(await reopen(doc.graph))).toEqual(before)
+    })
+  }
 })
