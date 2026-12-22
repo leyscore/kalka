@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test'
 import { simulateReadableStream } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 
-import { createToolLoopTransport, offeredInToolset } from '@/app/ai/chat/transports'
+import { createToolLoopTransport, offeredInToolset } from '@/app/ai/chat/tool-loop'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { createEditorStore } from '@/app/editor/session/create'
 
