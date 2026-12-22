@@ -30,7 +30,7 @@ function pick(key: string) {
   <template v-if="current?.model">
     <SettingsRow stacked :label="t.modelConfiguration" :description="current.about">
       <AppSelect
-        class="w-full sm:w-52"
+        class="w-full sm:w-auto sm:max-w-64"
         data-test-id="settings-agent-model"
         :label="t.modelConfiguration"
         :model-value="current.key"
@@ -41,7 +41,7 @@ function pick(key: string) {
     <SettingsRow v-if="efforts.length > 1 && effort" stacked :label="t.thinkingLevel">
       <AppSelect
         v-model="effort"
-        class="w-full sm:w-52"
+        class="w-full sm:w-auto sm:max-w-64"
         data-test-id="settings-agent-effort"
         :label="t.thinkingLevel"
         :options="efforts"

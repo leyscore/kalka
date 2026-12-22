@@ -45,6 +45,8 @@ test('a screen offers its request, its versions, a review and a comment', async 
   await expect(bar).toBeVisible()
   await expect(bar.getByRole('button')).toHaveText([
     'What should change in “Pricing”?',
+    // The microphone
+    '',
     '3 versions',
     'States',
     'Phone',
@@ -96,4 +98,24 @@ test('one state chosen from the bar is written alone beside the screen', async (
   const made = (await pageFrames(page)).find(({ name }) => name !== 'Pricing')
   expect(made?.name).toContain('Loading')
   expect(made?.width).toBe(960)
+})
+
+test('the microphone of the bar opens the request and listens at once', async ({
+  configuredChat: { page }
+}) => {
+  // Chromium without a window has no recognizer to start; this one hears nothing.
+  await page.evaluate(() => {
+    class SilentRecognition extends EventTarget {
+      start(): void {}
+      stop(): void {}
+      abort(): void {}
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: SilentRecognition })
+  })
+  await addScreen(page)
+  const bar = page.getByTestId('selection-bar')
+  await bar.getByRole('button', { name: 'Dictate' }).click()
+  const field = page.locator('[data-slot="selection-prompt"]')
+  await expect(field).toBeVisible()
+  await expect(field.getByRole('button', { name: 'Stop dictation' })).toBeVisible()
 })

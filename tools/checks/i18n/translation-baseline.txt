@@ -3,7 +3,6 @@ de:ai.completions
 de:ai.modelAgentConnection
 de:ai.modelCapabilityVisionShort
 de:ai.modelName
-de:ai.modelRoleVision
 de:ai.responses
 de:ai.suggestSkills
 de:ai.thinkingMax
@@ -260,7 +259,6 @@ fr:ai.completions
 fr:ai.conversations
 fr:ai.modelAgentConnection
 fr:ai.modelCapabilityVisionShort
-fr:ai.modelRoleVision
 fr:ai.responses
 fr:ai.runTokens
 fr:ai.stepAsk

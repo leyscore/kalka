@@ -37,7 +37,7 @@ const tasks = computed(() =>
         :data-model-role="task.role"
       >
         <AppSelect
-          class="w-full sm:w-52"
+          class="w-full sm:w-auto sm:max-w-64"
           :label="task.label"
           :options="task.models"
           :model-value="task.model"

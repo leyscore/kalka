@@ -15,7 +15,10 @@ export const canvasStage = tv({
   }
 })
 
-/** The desktop editor around its docked panels: one gap between every part, on the app's glass. */
+/**
+ * The desktop editor around its docked panels: the rail, the panels and the canvas are parts of one
+ * rounded sheet, told apart by thin lines.
+ */
 export const dockedWorkspace = tv({
   slots: {
     root: [
@@ -24,10 +27,12 @@ export const dockedWorkspace = tv({
     ],
     // The banners bring their own margins, so this gives back the workspace's padding and gap.
     banners: '-mx-2 -mt-2 flex flex-col',
-    body: 'flex min-h-0 flex-1 gap-2',
+    body: 'flex min-h-0 flex-1 overflow-hidden rounded-xl border border-hairline bg-panel',
     area: 'relative flex min-w-0 flex-1',
     columns: 'min-w-0 flex-1 overflow-hidden',
-    panel: 'flex panel-float overflow-hidden',
-    canvas: 'flex overflow-hidden rounded-xl'
+    rail: 'border-r border-hairline',
+    panel: 'flex overflow-hidden',
+    line: 'bg-hairline',
+    canvas: 'flex overflow-hidden'
   }
 })
