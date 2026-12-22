@@ -7,6 +7,7 @@ const nothing: ComputerSpeech = {
   system: { available: false, installed: false },
   installed: null,
   catalog: [],
+  downloaded: [],
   download: null
 }
 

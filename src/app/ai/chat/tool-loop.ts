@@ -18,6 +18,7 @@ import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
 import type { DirectAIModelRuntime } from '@/app/ai/models'
 import type { AIModelProfile, ThinkingLevel } from '@/app/ai/models/types'
 import { createRunPreview } from '@/app/ai/preview/run'
+import { toolRefusal, type AgentRights } from '@/app/ai/rights/tools'
 import { createAITools, currentRun, endRun, LEAD_LANE, recordStep, startRun } from '@/app/ai/tools'
 import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
@@ -25,10 +26,12 @@ import type { Run } from '@/app/ai/tools/run'
 import { recordModelStepCompleted, type AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/mcp/client'
+import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
+import { countUsage } from '@/app/usage'
 
 import { resumableTransport } from './history/continuation'
 import { resolveLanguageModelID } from './model'
-import { maxAgentSteps } from './preferences'
+import { agentAccess, maxAgentSteps, webAccess } from './preferences'
 import { runMetadata, stampRunTimes, usageTokens } from './progress/stats'
 import { reasoningCallSettings } from './reasoning'
 import SYSTEM_PROMPT from './system-prompt'
@@ -69,6 +72,10 @@ interface ToolLoopTransportOptions extends DirectModel {
   /** The system prompt; a named agent's adds who it is and who else is at work. */
   instructions?: string
   toolset?: AgentToolset
+  /** What it may do without asking, for an agent with rights of its own; the chat's otherwise. */
+  access?: AgentAccess
+  /** Whether it goes online, when that was chosen for it; as the chat does otherwise. */
+  web?: WebAccess
 }
 
 /** One message's answer, from its sending to its end. */
@@ -113,12 +120,22 @@ export function offeredInToolset(
  * The tools one request offers, out of all those the history may name: the enabled ones, and
  * those of the outside servers connected in Settings › MCP.
  */
-function offeredTools<T>(tools: Record<string, T>, toolset: AgentToolset | undefined) {
+function offeredTools<T>(
+  tools: Record<string, T>,
+  toolset: AgentToolset | undefined,
+  { access, web }: AgentRights
+) {
   const enabled = new Set(enabledAIToolDefinitions(aiToolOverrides.value).map(({ name }) => name))
-  const isOffered = (name: string) =>
-    name.startsWith(EXTERNAL_MCP_TOOL_PREFIX)
-      ? !toolset
-      : offeredInToolset(name, enabled.has(name), toolset)
+  // A tool set already says what its agent may touch.
+  const rights = { access: toolset ? 'ask' : access, web } as const
+  const isOffered = (name: string) => {
+    if (name.startsWith(EXTERNAL_MCP_TOOL_PREFIX)) {
+      return !toolset && (access !== 'read' || externalMCPTools.onlyReads(name))
+    }
+    const definition = ALL_TOOLS.find((tool) => tool.name === name)
+    if (definition && toolRefusal(definition, rights)) return false
+    return offeredInToolset(name, enabled.has(name), toolset)
+  }
   return Object.fromEntries(Object.entries(tools).filter(([name]) => isOffered(name)))
 }
 
@@ -156,6 +173,8 @@ export function createToolLoopTransport({
   lane = LEAD_LANE,
   instructions = SYSTEM_PROMPT,
   toolset,
+  access,
+  web,
   ...direct
 }: ToolLoopTransportOptions): ChatTransport<UIMessage> {
   const { providerID, effectiveModelID, maxOutputTokens, thinkingLevel } = direct
@@ -187,6 +206,13 @@ export function createToolLoopTransport({
     }
   }
 
+  /** Whose use each count is. */
+  const used = {
+    provider: providerID,
+    model: effectiveModelID,
+    conversation: diagnosticContext.sessionId ?? null
+  }
+
   const agent = new ToolLoopAgent({
     model: direct.model,
     instructions,
@@ -196,7 +222,10 @@ export function createToolLoopTransport({
     include: { requestMessages: recorder !== undefined },
     prepareCall(options) {
       preview.clear()
-      const offered = offeredTools(tools, toolset)
+      const offered = offeredTools(tools, toolset, {
+        access: access ?? agentAccess.value,
+        web: web ?? webAccess.value
+      })
       reply.recording?.offer(offered)
       return {
         ...options,
@@ -216,9 +245,20 @@ export function createToolLoopTransport({
         { provider: providerID, model: effectiveModelID, ...tokenCounts(step.usage) },
         diagnosticContext
       )
+      const { cacheReadTokens, cacheWriteTokens, inputTokens, outputTokens } = tokenCounts(
+        step.usage
+      )
+      countUsage({
+        ...used,
+        input: inputTokens ?? 0,
+        output: outputTokens ?? 0,
+        cacheRead: cacheReadTokens ?? 0,
+        cacheWrite: cacheWriteTokens ?? 0
+      })
     },
     onFinish() {
       preview.clear()
+      countUsage({ ...used, replies: 1 })
       endRun(store, reply.run, lane)
       reply.recording?.end('completed')
     }

@@ -78,7 +78,7 @@ function download(value: number, max?: number) {
   const progressLabel =
     percent === null || max === undefined
       ? `${mebibytes(value)} downloaded`
-      : `${percent}% · ${mebibytes(value)} of ${mebibytes(max)}`
+      : `${percent}%, ${mebibytes(value)} of ${mebibytes(max)}`
   return { message: 'Downloading the update', progress, progressLabel }
 }
 

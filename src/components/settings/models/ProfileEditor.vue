@@ -208,10 +208,8 @@ async function remove(): Promise<void> {
             v-model:open="advanced"
             v-model:capabilities="draft.capabilities"
             v-model:thinking="draft.thinkingLevel"
-            v-model:permission="draft.harnessPermissionMode"
             :known="knownCapabilities"
             :thinks="supportsThinkingLevel(draft.providerID)"
-            :asks-permission="isPi"
             :output-tokens="outputTokens"
           />
         </template>

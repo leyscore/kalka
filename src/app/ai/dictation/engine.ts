@@ -1,8 +1,11 @@
 import { aiModelSettings } from '@/app/ai/models/store'
 import type { AIModelConnection } from '@/app/ai/models/types'
+import type { DictationChoice } from '@/app/settings/preferences/choices'
 import { IS_BROWSER, IS_TAURI } from '@/constants'
 
+import { dictationChoice } from './choice'
 import { localSpeechSupported } from './local/state'
+import { speechKeySaved, type KeyedSpeechService } from './services/keys'
 import { computerSpeech, type ComputerSpeech } from './system'
 
 /**
@@ -12,6 +15,8 @@ import { computerSpeech, type ComputerSpeech } from './system'
  * this device (downloaded once), then the OpenAI connection the person set up, then the
  * browser's own service. Nothing needs an account: the local model works in the desktop app and
  * every browser that runs WebAssembly.
+ *
+ * In Settings › Dictation the person can keep to this computer, or put a service first.
  */
 export type DictationEngine =
   | { kind: 'on-device'; recognizer: SpeechRecognizerConstructor }
@@ -20,6 +25,7 @@ export type DictationEngine =
   | { kind: 'local' }
   | { kind: 'browser'; recognizer: SpeechRecognizerConstructor }
   | { kind: 'provider'; connection: AIModelConnection }
+  | { kind: 'service'; service: KeyedSpeechService }
 
 /** The browser's recognizer, where it has one the app can use. */
 export function speechRecognizer(): SpeechRecognizerConstructor | null {
@@ -47,6 +53,16 @@ async function recognizesOnDevice(
   }
 }
 
+/** What the person asked for, when it can be had: a service whose account is still there. */
+async function chosenService(
+  choice: DictationChoice,
+  connection: AIModelConnection | null
+): Promise<DictationEngine | null> {
+  if (choice === 'auto' || choice === 'computer') return null
+  if (choice === 'openai') return connection && { kind: 'provider', connection }
+  return (await speechKeySaved(choice)) ? { kind: 'service', service: choice } : null
+}
+
 /** The engine dictation would use now, or null when nothing here can transcribe. */
 export async function chooseDictationEngine(
   lang: string,
@@ -54,8 +70,11 @@ export async function chooseDictationEngine(
   connection = transcriptionConnection(),
   // A failed download does not rule the model out: trying again downloads it again.
   local = localSpeechSupported(),
-  computer: (lang: string) => Promise<ComputerSpeech> = computerSpeech
+  computer: (lang: string) => Promise<ComputerSpeech> = computerSpeech,
+  choice: DictationChoice = dictationChoice.value
 ): Promise<DictationEngine | null> {
+  const service = await chosenService(choice, connection)
+  if (service) return service
   if (recognizer && (await recognizesOnDevice(recognizer, lang))) {
     return { kind: 'on-device', recognizer }
   }
@@ -63,6 +82,8 @@ export async function chooseDictationEngine(
   if (system.available) return { kind: 'system', installed: system.installed }
   if (installed) return { kind: 'installed', ...installed }
   if (local) return { kind: 'local' }
+  // The rest sends the voice away.
+  if (choice === 'computer') return null
   if (connection) return { kind: 'provider', connection }
   if (recognizer) return { kind: 'browser', recognizer }
   return null

@@ -3,7 +3,7 @@ import { uniqBy } from 'es-toolkit/array'
 import { AI_PROVIDERS, type AIProviderID, type ModelOption } from '@kalka/core/constants'
 
 import { modelProviderName } from '@/app/ai/models/provider-name'
-import type { AIModelProfile, AIModelRole, OptionalAIModelRole } from '@/app/ai/models/types'
+import type { AIModelProfile, SetupModelRole } from '@/app/ai/models/types'
 
 /** What setup asks for. The two other roles are worked out from it, and changed in Settings. */
 export const ONBOARDING_GOALS = ['design', 'vision'] as const
@@ -78,7 +78,7 @@ export type PlannedRole = PlannedModel | 'design' | null
 
 /** What each role runs on. Without a design model, the one set today stays. */
 export type PlannedRoles = { design: PlannedModel | null } & Record<
-  OptionalAIModelRole,
+  Exclude<SetupModelRole, 'design'>,
   PlannedRole
 >
 
@@ -147,7 +147,7 @@ function quickerThan(model: PlannedModel): PlannedModel | null {
 }
 
 /** An agent lends its model to no other role, and only a model that sees can do vision. */
-export function canFollowDesign(role: AIModelRole, design: PlannedModel | null): boolean {
+export function canFollowDesign(role: SetupModelRole, design: PlannedModel | null): boolean {
   if (!design || runsOnAgent(design)) return false
   return role === 'vision' ? seesImages(design) : true
 }
@@ -246,7 +246,7 @@ export function roleChoiceKey(choice: PlannedRole): string {
  * vendors list. A role other than design can also follow the design model, or run on nothing.
  */
 export function roleOptions(
-  role: AIModelRole,
+  role: SetupModelRole,
   plan: OnboardingPlan,
   configured: PlannedModel[] = []
 ): PlannedRole[] {

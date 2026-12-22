@@ -8,7 +8,7 @@ import {
   type OnboardingPlan,
   type PlannedRole
 } from '@/app/ai/models/settings/onboarding/plan'
-import { AI_MODEL_ROLES, type AIModelRole } from '@/app/ai/models/types'
+import { SETUP_MODEL_ROLES, type SetupModelRole } from '@/app/ai/models/types'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import { useModelRoleLabels } from '@/components/settings/models/role-labels'
@@ -20,17 +20,17 @@ import { useChoiceWords } from './choice-words'
 /** The model setup proposes for each role, in a menu of what else it could be. */
 const { plan, options, isRecommended } = defineProps<{
   plan: OnboardingPlan
-  options: (role: AIModelRole) => PlannedRole[]
+  options: (role: SetupModelRole) => PlannedRole[]
   /** Nothing differs from the proposal, so there is nothing to go back to. */
   isRecommended: boolean
 }>()
-const emit = defineEmits<{ choose: [role: AIModelRole, key: string]; useRecommended: [] }>()
+const emit = defineEmits<{ choose: [role: SetupModelRole, key: string]; useRecommended: [] }>()
 const ai = useAIMessages()
 const words = useModelRoleLabels()
 const choiceWords = useChoiceWords()
 
 const rows = computed(() =>
-  AI_MODEL_ROLES.map((role) => ({
+  SETUP_MODEL_ROLES.map((role) => ({
     role,
     ...words(role),
     chosen: roleChoiceKey(plan[role]),

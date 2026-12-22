@@ -11,7 +11,9 @@ import {
 } from '@kalka/core/tools'
 import type { AgentEdit } from '@kalka/vue'
 
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { askInAIPanel } from '@/app/ai/questions/ask'
+import { toolRefusal } from '@/app/ai/rights/tools'
 import {
   finishSessionWork,
   sessionAgentName,
@@ -171,6 +173,12 @@ export async function runTool(makeFigma: FigmaFactory, call: ToolCall): Promise<
   const { store } = target
   const def = ALL_TOOLS.find((tool) => tool.name === name && isToolExposed(tool, 'mcp'))
   if (!def) throw new Error(`Unknown tool: ${name}`)
+  // The app's own chats answer to the rights under their field, also in the reply under way;
+  // an outside client has the tools Settings › MCP gives it.
+  if (session && session.kind !== 'mcp') {
+    const refusal = toolRefusal(def, { access: agentAccess.value, web: webAccess.value })
+    if (refusal) throw new Error(refusal)
+  }
 
   const libraries = useLibraryService()
   libraries.bindEditor(store)

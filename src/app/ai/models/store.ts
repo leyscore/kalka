@@ -33,6 +33,7 @@ export function modelConnection(connectionId: string): AIModelConnection | null 
 /** What a role cannot be done without: tools to draw, vision to read images. */
 const NEEDED: Partial<Record<AIModelRole, AIModelCapability>> = {
   design: 'tools',
+  team: 'tools',
   vision: 'vision'
 }
 
@@ -65,17 +66,26 @@ function assignedProfile(assignment: AIModelRoleAssignment): AIModelProfile | nu
   )
 }
 
-/** Who answers in a role: its model and how to reach it, or null while it has none that can. */
-export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | null {
+function resolved(role: AIModelRole, profile: AIModelProfile | null): ResolvedAIModelRole | null {
   const needed = NEEDED[role]
-  const profile = assignedProfile(aiModelSettings.value.assignments[role])
   if (!profile || (needed && !profile.capabilities.includes(needed))) return null
   const connection = modelConnection(profile.connectionId)
   return connection && { profile, connection }
 }
 
+/** Who answers in a role: its model and how to reach it, or null while it has none that can. */
+export function resolveAIModelRole(role: AIModelRole): ResolvedAIModelRole | null {
+  return resolved(role, assignedProfile(aiModelSettings.value.assignments[role]))
+}
+
+/** One model by itself, to draw with as an added agent does; null when it is gone or cannot. */
+export function resolveTeamModel(profileId: string): ResolvedAIModelRole | null {
+  const profile = modelProfile(profileId)
+  return canTake('team', profile) ? resolved('team', profile) : null
+}
+
 /** The roles besides Design, in the order Settings lists them. */
-export const TASK_ROLES: readonly OptionalAIModelRole[] = ['review', 'fast', 'vision']
+export const TASK_ROLES: readonly OptionalAIModelRole[] = ['team', 'review', 'fast', 'vision']
 
 function canTake(role: OptionalAIModelRole, profile: AIModelProfile | null): boolean {
   if (!profile) return false

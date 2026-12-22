@@ -39,5 +39,12 @@
   "decisionTitle": "Versioni di «{request}»",
   "decisionOriginal": "{name} (la schermata di prima)",
   "decisionKeptAll": "Tenute tutte le versioni, per lavorarci ancora.",
-  "handedBack": "Poi: {names}"
+  "handedBack": "Poi: {names}",
+  "states": "Stati",
+  "statesBeside": "Creati accanto alla schermata",
+  "statesAll": "Tutti e quattro",
+  "stateEmptyHint": "Ancora niente da mostrare",
+  "stateLoadingHint": "Il contenuto sta arrivando",
+  "stateErrorHint": "Qualcosa è andato storto",
+  "stateLongTextHint": "Nomi e titoli molto lunghi"
 }

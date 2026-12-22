@@ -1,8 +1,11 @@
+import * as v from 'valibot'
+
 import type { AIProviderID, ModelOption } from '@kalka/core/constants'
 
 import { modelsDevCatalog, type ModelsDevModel } from '@/app/ai/models/catalog/source'
 import { providerDefinition } from '@/app/ai/models/provider'
 import { outputTokensInRange } from '@/app/ai/models/shape'
+import type { ModelPrice } from '@/app/usage/summarize'
 
 export { resetModelsDevCatalogForTests } from '@/app/ai/models/catalog/source'
 
@@ -95,17 +98,48 @@ function* listedNames(provider: string, modelID: string): Generator<string> {
   yield name.replace(/:[a-z0-9-]+$/, '')
 }
 
+async function listedModel(
+  providerID: AIProviderID,
+  modelID: string,
+  fetcher?: Fetcher
+): Promise<ModelsDevModel | null> {
+  if (!modelID) return null
+  const { vendor, entries } = await vendorEntries(providerID, fetcher)
+  if (!entries) return null
+  for (const name of listedNames(vendor, modelID)) {
+    if (Object.hasOwn(entries, name)) return entries[name]
+  }
+  return null
+}
+
 /** What models.dev knows of a model typed by its ID, or null when it is not listed. */
 export async function resolveModelsDevModel(
   providerID: AIProviderID,
   modelID: string,
   fetcher?: Fetcher
 ): Promise<ModelOption | null> {
-  if (!modelID) return null
-  const { vendor, entries } = await vendorEntries(providerID, fetcher)
-  if (!entries) return null
-  for (const name of listedNames(vendor, modelID)) {
-    if (Object.hasOwn(entries, name)) return modelOption(modelID, entries[name])
-  }
-  return null
+  const listed = await listedModel(providerID, modelID, fetcher)
+  return listed && modelOption(modelID, listed)
+}
+
+const dollars = v.pipe(v.number(), v.minValue(0))
+const Price = v.object({
+  input: dollars,
+  output: dollars,
+  cache_read: v.optional(dollars),
+  cache_write: v.optional(dollars)
+})
+
+/** What a model costs with an API key, or null when models.dev does not say. */
+export async function resolveModelPrice(
+  providerID: AIProviderID,
+  modelID: string,
+  fetcher?: Fetcher
+): Promise<ModelPrice | null> {
+  const listed = await listedModel(providerID, modelID, fetcher)
+  const price = v.safeParse(Price, listed?.cost)
+  if (!price.success) return null
+  const { cache_read: cacheRead, cache_write: cacheWrite, input, output } = price.output
+  // Without a price of its own, the cache is billed like the rest.
+  return { input, output, cacheRead: cacheRead ?? input, cacheWrite: cacheWrite ?? input }
 }

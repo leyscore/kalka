@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, expect, spyOn, test, type Mock } from 'bun:test'
 
 import type { AIProviderID } from '@kalka/core/constants'
 
@@ -14,13 +14,14 @@ import { CredentialStoreError } from '@/app/settings/credentials/types'
 import { connectionTo, modelSettings, savedModel } from '#tests/helpers/ai/model-settings'
 
 const before = modelSettingsSnapshot()
-const read = spyOn(appCredentialServices.resolver, 'resolve')
+let read: Mock<typeof appCredentialServices.resolver.resolve>
 beforeEach(() => {
+  read = spyOn(appCredentialServices.resolver, 'resolve')
   // A computer without a place to keep secrets, such as Linux without a keyring.
   read.mockRejectedValue(new CredentialStoreError('unavailable', 'No keyring'))
 })
 afterEach(() => {
-  read.mockReset()
+  read.mockRestore()
   apiKeyStatus.value = 'missing'
   replaceAIModelSettings(before)
 })
@@ -44,12 +45,12 @@ test('a server of one’s own is used without a key where none can be kept', asy
   apiKeyStatus.value = 'locked'
   expect(isConfigured.value).toBe(false)
   read.mockRejectedValue(new CredentialStoreError('locked', 'Locked'))
-  expect(resolveModelConnectionAPIKey(id)).rejects.toThrow('Locked')
+  await expect(resolveModelConnectionAPIKey(id)).rejects.toThrow('Locked')
 })
 
 test('a provider that needs a key is not used without one', async () => {
   const id = designWith('openrouter')
   apiKeyStatus.value = 'unavailable'
   expect(isConfigured.value).toBe(false)
-  expect(resolveModelConnectionAPIKey(id)).rejects.toThrow('No keyring')
+  await expect(resolveModelConnectionAPIKey(id)).rejects.toThrow('No keyring')
 })

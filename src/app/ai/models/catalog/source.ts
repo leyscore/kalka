@@ -15,6 +15,8 @@ const Model = v.looseObject({
   release_date: Field,
   attachment: Field,
   tool_call: Field,
+  /** US dollars for a million tokens. */
+  cost: Field,
   limit: WithOutput,
   modalities: WithOutput
 })

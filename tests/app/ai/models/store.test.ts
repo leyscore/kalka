@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { needsServerAddress, parseAIModelSettings } from '@/app/ai/models'
+import type { AIModelRoleAssignment } from '@/app/ai/models/types'
 
 import { connectionTo, modelSettings, savedModel } from '#tests/helpers/ai/model-settings'
 
@@ -48,7 +49,6 @@ test('a field that makes no sense takes its usual value', () => {
         id: 'model-bare',
         connectionId: openRouter.id,
         maxOutputTokens: 1_000_000,
-        harnessPermissionMode: 'everything',
         capabilities: ['vision', 'tools', 'vision', 'audio']
       }
     ]
@@ -69,10 +69,21 @@ test('a role goes only to a model that is there and can take it', () => {
   // The first model takes over design, and it does not read images.
   expect(parseAIModelSettings({ ...saved, assignments: roles })?.assignments).toEqual({
     design: writer.id,
+    // Settings saved before added agents had a model of their own have them follow Design.
+    team: 'design',
     review: seer.id,
     fast: null,
     vision: null
   })
+})
+
+test('added agents take a model that draws, or none', () => {
+  const reader = savedModel('reader', 'openrouter', { capabilities: ['vision'] })
+  const read = (team: AIModelRoleAssignment) =>
+    parseAIModelSettings(modelSettings([openRouter], [writer, seer, reader], { team }))?.assignments
+      .team
+  expect(read(seer.id)).toBe(seer.id)
+  expect(read(reader.id)).toBeNull()
 })
 
 test('only a compatible server needs an address', () => {
