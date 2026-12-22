@@ -10,7 +10,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 
 import { useI18n, type useFlatReorderDrag, type useInlineRename } from '@kalka/vue'
 
-import type { DesignIssueCounts } from '@/app/editor/design-check/issues'
+import type { DesignIssueCounts } from '@/app/editor/design-check/issue'
 import type { PagePresenceEntry } from '@/app/presence/registry'
 import PageIssueBadge from '@/components/design-check/PageIssueBadge.vue'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'

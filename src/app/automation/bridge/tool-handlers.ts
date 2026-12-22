@@ -2,6 +2,7 @@ import { isPlainObject, omitBy } from 'es-toolkit'
 
 import { ALL_TOOLS, claimWaitingComments, toolChangesDocument } from '@kalka/core/tools'
 
+import { claimReplyHTML } from '@/app/ai/acp/reply-html'
 import {
   agentFinished,
   agentStarted,
@@ -47,14 +48,20 @@ export const createAutomationToolHandler =
   async (target: AutomationTarget, request: unknown): Promise<unknown> => {
     const { name, args: asked = {}, agent, scope } = request as ToolRequest
     if (!name) throw new Error('Missing "name" in args')
-    const args = scope === 'selection' ? limitToSelection(target.store, name, asked) : asked
+    // A connected agent's write_html may name HTML of its reply, drawn as it streamed.
+    const streamed = name === 'write_html' ? claimReplyHTML(asked) : null
+    if (streamed && 'error' in streamed) return streamed
+    const given = streamed?.args ?? asked
+    const args = scope === 'selection' ? limitToSelection(target.store, name, given) : given
     const session = readAgentSession(agent)
-    const call: ToolCall = { target, name, args, session }
-    if (!session) return (await runTool(makeFigma, call)).result
+    const call: ToolCall = { target, name, args, session, drawn: streamed !== null }
+    // The drawing gives way to the layers once they are written, or to nothing if that failed.
+    const run = () => runTool(makeFigma, call).finally(() => streamed?.done())
+    if (!session) return (await run()).result
 
     const { store, pageId } = target
     const reply = agentStarted(store, session, pageId)
-    const outcome = await runTool(makeFigma, call)
+    const outcome = await run()
     const result = withNotes(call, session, outcome)
     const nodeIds = touchedNodeIds(store, args, outcome.result)
     const activity = outcome.activity ?? { read: nodeIds, written: [], worked: [] }
