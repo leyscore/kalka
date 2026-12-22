@@ -156,15 +156,9 @@ tests/engine/figma/api/tree/operations.test.ts
 tests/engine/figma/api/variable-binding-extended.test.ts
 tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
-tests/engine/geometry/angles.test.ts
 tests/engine/geometry/arrow-caps.test.ts
-tests/engine/geometry/bounds.test.ts
-tests/engine/geometry/clip-polygon.test.ts
 tests/engine/geometry/matrix.test.ts
-tests/engine/geometry/rotation.test.ts
 tests/engine/geometry/scene.test.ts
-tests/engine/geometry/text-visual-bounds.test.ts
-tests/engine/geometry/visual-bounds.test.ts
 tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
 tests/engine/icons/api.test.ts
