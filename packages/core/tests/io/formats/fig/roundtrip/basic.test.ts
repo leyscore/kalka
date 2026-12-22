@@ -3,13 +3,7 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { expectDefined } from '#core-tests/helpers/assert'
 import { collectAllNodes, countByType } from '#core-tests/helpers/fig/traversal'
 
-import {
-  exportFigFile,
-  initCodec,
-  parseFigFile,
-  SceneGraph,
-  type SceneNode
-} from '@kalka/core'
+import { exportFigFile, initCodec, parseFigFile, SceneGraph, type SceneNode } from '@kalka/core'
 import { populateFigPage } from '@kalka/core/io/formats/fig'
 
 setDefaultTimeout(60_000)

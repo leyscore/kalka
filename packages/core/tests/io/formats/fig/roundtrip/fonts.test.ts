@@ -1,11 +1,12 @@
 import { beforeAll, expect, test } from 'bun:test'
 
+import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
+
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
-import { sampleProjectFont } from '#core-tests/helpers/project-fonts'
 
 beforeAll(async () => {
   await initCodec()

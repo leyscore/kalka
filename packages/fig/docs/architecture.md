@@ -14,13 +14,13 @@ This shows responsibility flow, not a dependency graph of package imports.
 
 ## Ownership
 
-| Domain | Owner |
-| --- | --- |
-| Kiwi schema/runtime and protocol containers | `@kalka/kiwi` |
-| FIG archives, record interpretation, resource association, format conversion | `@kalka/fig` |
-| Format-neutral graph, component-property mutations, override storage | `@kalka/scene-graph` |
-| Editor actions, undo, render invalidation, layout scheduling, runtime fonts | `@kalka/core` |
-| Worker lifecycle and format-neutral document I/O | Core |
+| Domain                                                                       | Owner                |
+| ---------------------------------------------------------------------------- | -------------------- |
+| Kiwi schema/runtime and protocol containers                                  | `@kalka/kiwi`        |
+| FIG archives, record interpretation, resource association, format conversion | `@kalka/fig`         |
+| Format-neutral graph, component-property mutations, override storage         | `@kalka/scene-graph` |
+| Editor actions, undo, render invalidation, layout scheduling, runtime fonts  | `@kalka/core`        |
+| Worker lifecycle and format-neutral document I/O                             | Core                 |
 
 **Required invariant:** adapters converge on the same document semantics. Neither Vue nor
 an automation adapter implements an independent override resolver.
