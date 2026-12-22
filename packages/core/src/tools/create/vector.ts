@@ -34,21 +34,21 @@ function readOutline(path: string): Outline | ToolFailure {
 
 export const createVector = defineTool({
   name: 'create_vector',
-  description: 'Create a vector node from SVG path data or a VectorNetwork.',
+  description: 'Draw any outline as a vector layer, from SVG path data.',
   execution: RUN.edit,
   input: v.strictObject({
     ...positionInputs,
-    name: v.optional(text('Node name')),
+    name: v.optional(text('Name to show in the layers panel')),
     path: v.optional(
       text(
-        'SVG path data (preferred, e.g. "M0 0 L100 0 L50 80 Z") or VectorNetwork JSON, e.g. ' +
+        'The outline: SVG path data such as "M0 0 L100 0 L50 80 Z", or a VectorNetwork as JSON, such as ' +
           '{"vertices":[{"x":0,"y":0},{"x":10,"y":0}],"segments":[{"start":0,"end":1}],"regions":[]}'
       )
     ),
-    fill: v.optional(text('Fill color (hex)')),
-    stroke: v.optional(text('Stroke color (hex)')),
-    stroke_weight: v.optional(number('Stroke weight')),
-    parent_id: v.optional(text('Parent node ID'))
+    parent_id: v.optional(text('ID of the layer to put it in (default: the page)')),
+    fill: v.optional(text('Color inside the outline, as hex')),
+    stroke: v.optional(text('Color of the outline, as hex')),
+    stroke_weight: v.optional(number('Thickness of the outline in px (default: 1)'))
   }),
   execute(figma, { x, y, name, path, fill, stroke, stroke_weight: weight = 1, parent_id }) {
     const outline = path === undefined ? undefined : readOutline(path)

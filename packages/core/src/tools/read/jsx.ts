@@ -2,30 +2,24 @@ import * as v from 'valibot'
 
 import { sceneNodeToJSX } from '@kalka/design-jsx'
 
-import { jsxPatch } from '#core/tools/analyze/diff/jsx'
-import { nodeComparisonInput, nodeIdInput } from '#core/tools/input'
+import { jsxPatch, type NamedJSX } from '#core/tools/analyze/diff/jsx'
+import { nodeComparisonInput, nodeIdInput, text } from '#core/tools/input'
 import { notFound } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
 
 const MAX_INLINE_JSX_LENGTH = 12_000
 
+const FILE_NOTE = 'File to save all of the JSX in, rather than returning it (needs KALKA_MCP_ROOT)'
+
 export const getJSX = defineTool({
   name: 'get_jsx',
   description:
-    'Read a node and its children as JSX, in the same syntax the render tool takes. Changes nothing. ' +
-    `JSX longer than ${MAX_INLINE_JSX_LENGTH} characters is cut, and the result says so.`,
+    'Get a layer with all inside it as JSX that the render tool would take back. The document stays as it is. ' +
+    `Past ${MAX_INLINE_JSX_LENGTH} characters the JSX is cut, with a note about it.`,
   execution: RUN.read,
   input: v.strictObject({
     id: nodeIdInput,
-    path: v.optional(
-      v.pipe(
-        v.string(),
-        v.minLength(1),
-        v.description(
-          'Write the complete JSX to this path instead of returning it (requires KALKA_MCP_ROOT)'
-        )
-      )
-    )
+    path: v.optional(v.pipe(text(FILE_NOTE), v.minLength(1), v.description(FILE_NOTE)))
   }),
   // Only the MCP server with a root writes files; elsewhere a path would return all the JSX inline.
   inputExposure: { path: { ai: false, webmcp: false } },
@@ -50,16 +44,17 @@ export const getJSX = defineTool({
 export const diffJSX = defineTool({
   name: 'diff_jsx',
   description:
-    'Structural diff between two nodes in JSX format. Shows added/removed children, changed props.',
+    'Compare two layers by their JSX and return a unified diff: children that come or go, attributes that differ.',
   execution: RUN.read,
   input: nodeComparisonInput,
   execute({ graph }, { from, to }) {
-    const before = graph.getNode(from)
-    if (!before) return notFound(from)
-    const after = graph.getNode(to)
-    if (!after) return notFound(to)
-    const [old, current] = [from, to].map((id) => sceneNodeToJSX(id, graph))
-    const diff = jsxPatch(before.name, after.name, old, current)
-    return { diff, ...(diff === null && { message: 'No differences' }) }
+    const sources: NamedJSX[] = []
+    for (const id of [from, to]) {
+      const layer = graph.getNode(id)
+      if (!layer) return notFound(id)
+      sources.push({ name: layer.name, jsx: sceneNodeToJSX(id, graph) })
+    }
+    const diff = jsxPatch(sources[0], sources[1])
+    return diff === null ? { diff, message: 'No differences' } : { diff }
   }
 })

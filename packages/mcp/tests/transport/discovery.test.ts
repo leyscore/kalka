@@ -1,38 +1,36 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { parseDiscoveryInfo } from '@kalka/mcp/discovery'
 
-const VALID = {
-  pid: 4242,
-  socketPath: '/tmp/kalka.sock',
-  httpPort: 7600,
-  authRequired: true,
-  authToken: 'token',
+const PUBLISHED = {
+  startedAt: '2026-01-01T00:00:00.000Z',
   version: '1.0.0',
-  startedAt: '2026-01-01T00:00:00.000Z'
+  pid: 4242,
+  httpPort: 7600,
+  socketPath: '/tmp/kalka.sock',
+  authRequired: true,
+  authToken: 'token'
 }
 
-describe('parseDiscoveryInfo', () => {
-  test('defaults disabledTools to an empty list and the scope to the document', () => {
-    expect(parseDiscoveryInfo(JSON.stringify(VALID))).toEqual({
-      ...VALID,
-      disabledTools: [],
-      scope: 'document'
-    })
-    expect(
-      parseDiscoveryInfo(JSON.stringify({ ...VALID, disabledTools: ['eval'], scope: 'selection' }))
-    ).toEqual({ ...VALID, disabledTools: ['eval'], scope: 'selection' })
-  })
+const read = (changes: object = {}) =>
+  parseDiscoveryInfo(JSON.stringify({ ...PUBLISHED, ...changes }))
 
-  test.each([
-    ['malformed JSON', '{not json'],
-    ['a non-object', '[]'],
-    ['a non-string token', JSON.stringify({ ...VALID, authToken: 42 })],
-    ['an empty socket path', JSON.stringify({ ...VALID, socketPath: '' })],
-    ['an out-of-range port', JSON.stringify({ ...VALID, httpPort: 70_000 })],
-    ['a non-positive pid', JSON.stringify({ ...VALID, pid: 0 })],
-    ['non-string disabled tools', JSON.stringify({ ...VALID, disabledTools: [1] })]
-  ])('rejects %s', (_label, raw) => {
-    expect(parseDiscoveryInfo(raw)).toBeNull()
-  })
+test('a discovery file says which tools are off and what is shared, or means the usual', () => {
+  expect(read()).toEqual({ ...PUBLISHED, disabledTools: [], scope: 'document' })
+  const restricted = { disabledTools: ['eval'], scope: 'selection' as const }
+  expect(read(restricted)).toEqual({ ...PUBLISHED, ...restricted })
+})
+
+test('a discovery file is not believed when any of it makes no sense', () => {
+  expect(parseDiscoveryInfo('{not json')).toBeNull()
+  expect(parseDiscoveryInfo('[]')).toBeNull()
+  for (const nonsense of [
+    { pid: 0 },
+    { httpPort: 70_000 },
+    { socketPath: '' },
+    { authToken: 42 },
+    { disabledTools: [1] }
+  ]) {
+    expect(read(nonsense)).toBeNull()
+  }
 })

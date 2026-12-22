@@ -53,8 +53,8 @@ export const nodeIdInput = text('Node ID')
 
 /** Which two layers a comparison reads. */
 export const nodeComparisonInput = v.strictObject({
-  from: text('Source node ID'),
-  to: text('Target node ID')
+  from: text('The layer to start from, by ID'),
+  to: text('The layer to compare it with, by ID')
 })
 
 export const positionInputs = {
