@@ -486,13 +486,13 @@ export class LibraryService implements ComponentCatalog {
         name: input.name,
         graph: editor.graph,
         description: input.description,
-        assetNodeIds: [...editor.graph.getAllNodes()]
+        assetNodeIds: editor.graph
+          .readNodeFields(editor.graph.nodeIds(), ['componentKey'])
           .filter(
-            (node) =>
-              input.selectedAssetKeys.has(node.id) ||
-              input.selectedAssetKeys.has(node.componentKey ?? '')
+            ({ id, componentKey }) =>
+              input.selectedAssetKeys.has(id) || input.selectedAssetKeys.has(componentKey ?? '')
           )
-          .map((node) => node.id)
+          .map(({ id }) => id)
       })
     }
     writeSourceLibraryPublication(editor.graph, {
