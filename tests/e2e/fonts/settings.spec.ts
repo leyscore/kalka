@@ -60,7 +60,7 @@ test('font settings popover exposes web font access without desktop-only cache a
   await expect(page.getByTestId('font-settings-download-fallbacks')).toHaveCount(0)
   await expect(page.getByTestId('font-settings-refresh-cache')).toHaveCount(0)
   await expect(page.getByTestId('font-settings-clear-cache')).toHaveCount(0)
-  await expect(page.getByText('Download CJK and Arabic fallbacks')).toHaveCount(0)
+  await expect(page.getByText('Get Arabic and CJK fallbacks now')).toHaveCount(0)
 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('font-settings-panel')).toBeHidden()
