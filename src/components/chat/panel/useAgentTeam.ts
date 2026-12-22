@@ -20,6 +20,7 @@ import {
   teamOf,
   workingTeamAgents
 } from '@/app/ai/chat/team'
+import { tellTeammateStopped } from '@/app/ai/chat/teammate-stopped'
 import { runAgentName } from '@/app/ai/tools/run'
 import { getActiveEditorStore } from '@/app/editor/active-store'
 import { flyToNextCreation } from '@/app/presence/fly-to-work'
@@ -119,7 +120,7 @@ export function useAgentTeam(chat: Readonly<Ref<Chat<UIMessage> | null>>) {
     const store = getActiveEditorStore()
     const joined = await joinTeam(store, assignee, {
       role: 'team',
-      onError: () => toast.error(t.value.chatRequestFailed)
+      onError: () => tellTeammateStopped(store, assignee)
     })
     if ('error' in joined) {
       const full = joined.error === 'full'

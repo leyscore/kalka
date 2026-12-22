@@ -64,3 +64,27 @@ test('a document full of agents says so instead of adding one', async ({
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
 })
+
+test('an agent whose reply fails says why, and starts over on request', async ({
+  configuredChat: chat
+}) => {
+  const { page } = chat
+  await page.route(/openrouter\.ai\/api\/v1\/(chat|responses)/, (route) =>
+    route.fulfill({ status: 402, json: { error: { code: 402, message: 'Payment required' } } })
+  )
+  await page.getByTestId('chat-add-agent').click()
+  await page.getByTestId('add-agent-task').fill('Draw the legal notice page')
+  await page.getByTestId('add-agent-start').click()
+
+  const reason = page.getByTestId('teammate-failure')
+  await expect(reason).toContainText('out of credit')
+  const added = page.locator('[data-slot="agent-tabs"]').getByRole('tab').last()
+  await expect(added).toContainText('Stopped')
+  await expect(chat.toast).toHaveCount(0)
+
+  const asked = await heldRequests(page)
+  await reason.getByRole('button', { name: 'Retry' }).click()
+  await expect(added).toContainText('Working')
+  await expect(reason).toBeHidden()
+  await expect.poll(() => asked.join('\n')).toContain('Draw the legal notice page')
+})

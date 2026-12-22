@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { manualPopulation, nothingNew } from '#core-tests/helpers/fig/population-worker'
+
 import { exportFigFile } from '@kalka/core/io'
 import { initCodec } from '@kalka/core/kiwi'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
-import { createPopulationWorkerClient } from '#core/kiwi/fig/population/client'
 import { applyFigPopulationDelta } from '#core/kiwi/fig/population/delta'
-import type { FigSessionPopulateRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 import { LAYER_STEP_NODES, openReaderSession } from '#core/kiwi/fig/session/reader'
 
 /** Opening the large document takes a few seconds on a slow machine. */
@@ -109,45 +109,14 @@ test(
 test('the worker client says whether a step left the page whole', async () => {
   const graph = new SceneGraph()
   const page = graph.getPages()[0]
-  let request: FigSessionPopulateRequest | undefined
-  const port = {
-    onmessage: null as ((event: MessageEvent<FigSessionResponse>) => void) | null,
-    start: () => undefined,
-    close: () => undefined,
-    postMessage(message: FigSessionPopulateRequest) {
-      request = message
-    }
-  }
-  const worker = {
-    terminate: () => undefined,
-    postMessage: () => undefined,
-    onerror: null,
-    onmessage: null
-  }
-  const client = createPopulationWorkerClient(graph, worker, port)
-  const answer = (pageComplete: boolean) => {
-    if (!request) throw new Error('Missing request')
-    port.onmessage?.(
-      new MessageEvent<FigSessionResponse>('message', {
-        data: {
-          type: 'population-result',
-          requestId: request.requestId,
-          baseRevision: request.baseRevision,
-          populated: true,
-          pageComplete,
-          delta: { created: [], updated: [], deleted: [], instanceIndex: [], populatedRootIds: [] }
-        }
-      })
-    )
-  }
+  const { client, sent, answer } = manualPopulation(graph)
   try {
-    const first = client.populateStep(page.id)
-    expect(request?.step).toBe(true)
-    answer(false)
-    expect(await first).toEqual({ populated: true, complete: false })
-    const last = client.populateStep(page.id)
-    answer(true)
-    expect(await last).toEqual({ populated: true, complete: true })
+    for (const complete of [false, true]) {
+      const step = client.populateStep(page.id)
+      expect(sent.at(-1)?.step).toBe(true)
+      answer({ ...nothingNew, pageComplete: complete })
+      expect(await step).toEqual({ populated: true, complete })
+    }
   } finally {
     client.terminate()
   }

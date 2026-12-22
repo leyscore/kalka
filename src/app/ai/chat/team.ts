@@ -2,6 +2,7 @@ import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 import { shallowRef, type ShallowRef } from 'vue'
 
+import { classifyAIChatError, type AIChatFailure } from '@/app/ai/chat/failure'
 import { agentsAtOnce } from '@/app/ai/chat/preferences'
 import type { AgentToolset } from '@/app/ai/chat/tool-loop'
 import type { DirectAIModelRuntime } from '@/app/ai/models/runtime'
@@ -38,6 +39,8 @@ export function workingTeamAgents(store: EditorStore): number {
 export interface TeamAgent {
   name: string
   chat: Chat<UIMessage>
+  /** Why its last reply failed; null once it is asked again. */
+  failure: Readonly<ShallowRef<AIChatFailure | null>>
 }
 
 const teams = new WeakMap<EditorStore, ShallowRef<readonly TeamAgent[]>>()
@@ -169,10 +172,17 @@ export async function joinTeam(
   if (raced) return { agent: raced }
   if (team.value.length >= maxTeam()) return { error: 'full' }
 
+  // The transport says why a reply failed, then the chat only that it did: the first one tells.
+  const failure = shallowRef<AIChatFailure | null>(null)
+  const report = (error: unknown) => {
+    if (failure.value) return
+    failure.value = classifyAIChatError(error)
+    onError(error)
+  }
   const transport = toolLoop.createToolLoopTransport({
     store,
     ...toolLoop.directModelOptions(runtime),
-    onError,
+    onError: report,
     lane: name,
     instructions: [teamInstructions(systemPrompt, name), instructions]
       .filter((part) => part !== undefined)
@@ -182,11 +192,17 @@ export async function joinTeam(
     web
   })
   const chat: Chat<UIMessage> = new Chat<UIMessage>({
-    transport,
-    onError,
+    transport: {
+      reconnectToStream: (options) => transport.reconnectToStream(options),
+      sendMessages(options) {
+        failure.value = null
+        return transport.sendMessages(options)
+      }
+    },
+    onError: report,
     onFinish: (end) => void settleReply(chat, store, end, { name, lane: name })
   })
-  const agent: TeamAgent = { name, chat }
+  const agent: TeamAgent = { name, chat, failure }
   team.value = [...team.value, agent]
   return { agent }
 }

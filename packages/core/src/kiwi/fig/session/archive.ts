@@ -8,192 +8,171 @@ import {
 import type { SceneGraph } from '@kalka/scene-graph'
 import { randomHex } from '@kalka/scene-graph/random'
 
-import type { FigSessionRequest, FigSessionResponse } from '#core/kiwi/fig/session/protocol'
+import type { FigSessionResponse } from '#core/kiwi/fig/session/protocol'
 
-/**
- * The `.fig` archive a document was opened from, for writing the document back as that archive
- * with only its changed records replaced. In the browser the reader's worker holds the archive
- * and does this work; elsewhere, or once that worker is gone, it runs where it is asked.
- */
-export interface FigArchiveAccess {
-  original(): Promise<Uint8Array>
-  info(): Promise<FigArchiveRecordInfo>
-  /** Archive GUIDs of the pages whose instances use these components. */
-  componentPages(componentIds: string[]): Promise<string[]>
-  patch(patch: FigRecordPatch, input: FigPatchedArchiveInput): Promise<Uint8Array>
-  /** The document closed: release whatever holds the archive. */
+/** What can be asked of the `.fig` file a document was opened from: the terms, and the answer. */
+export interface FigArchiveCalls {
+  /** The file itself, in bytes of the caller's own. */
+  original: { about: []; answer: Uint8Array }
+  info: { about: []; answer: FigArchiveRecordInfo }
+  /** The pages, by GUID, whose instances use these components, given by theirs. */
+  componentPages: { about: [componentIds: string[]]; answer: string[] }
+  /** The file with only some records replaced. */
+  patch: { about: [patch: FigRecordPatch, input: FigPatchedArchiveInput]; answer: Uint8Array }
+}
+export type FigArchiveCall = keyof FigArchiveCalls
+
+type Answers = { [Call in FigArchiveCall]: FigArchiveCalls[Call]['answer'] }
+
+/** A call as it goes to the worker that holds the file. */
+export type FigArchiveQuestion = {
+  [Call in FigArchiveCall]: { call: Call; about: FigArchiveCalls[Call]['about'] }
+}[FigArchiveCall]
+
+/** The file in this thread's memory, which nothing writes to. */
+export type FigArchive = {
+  [Call in FigArchiveCall]: (...about: FigArchiveCalls[Call]['about']) => Answers[Call]
+}
+
+type RemoteCalls = {
+  [Call in FigArchiveCall]: (...about: FigArchiveCalls[Call]['about']) => Promise<Answers[Call]>
+}
+
+/** The file, wherever it is kept, until the document closes. */
+export interface FigArchiveAccess extends RemoteCalls {
   close(): void
 }
 
 const archives = new WeakMap<SceneGraph, FigArchiveAccess>()
 
+export const figArchive = (graph: SceneGraph) => archives.get(graph)
+
 export function registerFigArchive(graph: SceneGraph, archive: FigArchiveAccess): void {
   archives.set(graph, archive)
 }
 
-export function figArchive(graph: SceneGraph): FigArchiveAccess | undefined {
-  return archives.get(graph)
-}
-
 export function releaseFigArchive(graph: SceneGraph): void {
-  archives.get(graph)?.close()
+  const archive = archives.get(graph)
   archives.delete(graph)
+  archive?.close()
 }
 
-/**
- * The archive operations themselves, over bytes nothing else writes to. They read the archive
- * as bytes, so they outlive the reader session that opened it; only the record info comes from
- * that session, taken while its records are decoded.
- */
-export function createFigArchiveOperations(bytes: ArrayBuffer, info: () => FigArchiveRecordInfo) {
+/** The file in `bytes`. A reader takes `info` as it decodes the records, so it comes from there. */
+export function openFigArchive(bytes: ArrayBuffer, info: FigArchiveRecordInfo): FigArchive {
   return {
     original: () => new Uint8Array(bytes.slice(0)),
-    info,
-    componentPages: (componentIds: string[]) => figArchiveComponentUsePages(bytes, componentIds),
-    patch: (patch: FigRecordPatch, input: FigPatchedArchiveInput) =>
-      patchFigArchive(bytes, patch, input)
+    info: () => info,
+    componentPages: (componentIds) => figArchiveComponentUsePages(bytes, componentIds),
+    patch: (patch, input) => patchFigArchive(bytes, patch, input)
   }
 }
 
-export function localFigArchive(
-  bytes: ArrayBuffer,
-  info: () => FigArchiveRecordInfo
-): FigArchiveAccess {
-  const operations = createFigArchiveOperations(bytes, info)
+/** Answers a call that came as a message. */
+export function answerFigArchive<Call extends FigArchiveCall>(
+  archive: FigArchive,
+  { call, about }: { call: Call; about: FigArchiveCalls[Call]['about'] }
+): Answers[Call] {
+  return archive[call](...about)
+}
+
+/** A file held by this thread, where there is no worker or it is gone. */
+export function localFigArchive(bytes: ArrayBuffer, info: FigArchiveRecordInfo): FigArchiveAccess {
+  const archive = openFigArchive(bytes, info)
   return {
-    original: async () => operations.original(),
-    info: async () => operations.info(),
-    componentPages: async (componentIds) => operations.componentPages(componentIds),
-    patch: async (patch, input) => operations.patch(patch, input),
+    original: async () => archive.original(),
+    info: async () => archive.info(),
+    componentPages: async (...about) => archive.componentPages(...about),
+    patch: async (...about) => archive.patch(...about),
     close: () => undefined
   }
 }
 
-type ArchiveResponse = Extract<
-  FigSessionResponse,
-  {
-    type:
-      | 'original-archive-result'
-      | 'archive-info-result'
-      | 'component-pages-result'
-      | 'patch-archive-result'
-      | 'archive-error'
-  }
->
-
-const ARCHIVE_RESPONSES = new Set<FigSessionResponse['type']>([
-  'original-archive-result',
-  'archive-info-result',
-  'component-pages-result',
-  'patch-archive-result',
-  'archive-error'
-])
-
-type ArchivePort = Pick<MessagePort, 'postMessage' | 'addEventListener' | 'close'>
-type ArchiveWorker = Pick<Worker, 'terminate' | 'addEventListener'>
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-
 export interface WorkerFigArchiveAccess extends FigArchiveAccess {
-  /** Stop the worker now, as an abandoned page load does; requests continue on the fallback. */
+  /** Stops the worker now, as giving up on a page does, and goes on without it. */
   dropWorker(): void
 }
 
-interface WaitingRequest {
-  retry: (access: FigArchiveAccess) => void
-  resolve: (response: ArchiveResponse) => void
-  reject: (error: Error) => void
+const askThread = <Call extends FigArchiveCall>(
+  thread: RemoteCalls,
+  call: Call,
+  about: FigArchiveCalls[Call]['about']
+): Promise<Answers[Call]> => thread[call](...about)
+
+/** A call the worker has yet to answer. */
+interface OpenCall {
+  settle(reply: Extract<FigSessionResponse, { type: 'archive-answer' }>): void
+  /** Asks this thread instead. */
+  askHere(here: FigArchiveAccess): void
+  refuse(reason: Error): void
 }
 
 /**
- * Archive operations answered by the reader's worker over its session port. The worker serves
- * the archive until the document closes, even after it stops loading pages. If it fails or is
- * stopped, requests, those waiting included, run on the fallback instead.
+ * A file held by the worker that reads its pages, which goes on answering for it once there are
+ * none left to read. When the worker fails or is stopped, `takeOver` gives the file to this
+ * thread, which then also answers what the worker still owed.
  */
 export function workerFigArchive(
-  port: ArchivePort,
-  worker: ArchiveWorker,
-  fallback: () => FigArchiveAccess
+  port: Pick<MessagePort, 'postMessage' | 'addEventListener' | 'close'>,
+  worker: Pick<Worker, 'terminate' | 'addEventListener'>,
+  takeOver: () => FigArchiveAccess
 ): WorkerFigArchiveAccess {
-  const pending = new Map<string, WaitingRequest>()
-  let local: FigArchiveAccess | undefined
+  const open = new Map<string, OpenCall>()
+  let here: FigArchiveAccess | undefined
   let closed = false
-  const toFallback = (): FigArchiveAccess => {
-    if (local) return local
-    const access = fallback()
-    local = access
-    worker.terminate()
-    for (const waiting of pending.values()) waiting.retry(access)
-    pending.clear()
-    return access
+
+  function takeAll(): OpenCall[] {
+    const calls = [...open.values()]
+    open.clear()
+    return calls
   }
-  worker.addEventListener('error', () => toFallback())
-  port.addEventListener('message', (event: MessageEvent<FigSessionResponse>) => {
-    if (!ARCHIVE_RESPONSES.has(event.data.type)) return
-    const response = event.data as ArchiveResponse
-    const waiting = pending.get(response.requestId)
-    if (!waiting) return
-    pending.delete(response.requestId)
-    if (response.type === 'archive-error') waiting.reject(new Error(response.error))
-    else waiting.resolve(response)
+
+  function dropWorker() {
+    if (here || closed) return
+    here = takeOver()
+    worker.terminate()
+    for (const call of takeAll()) call.askHere(here)
+  }
+
+  worker.addEventListener('error', dropWorker)
+  port.addEventListener('message', ({ data }: MessageEvent<FigSessionResponse>) => {
+    if (data.type !== 'archive-answer') return
+    const call = open.get(data.requestId)
+    open.delete(data.requestId)
+    call?.settle(data)
   })
-  const ask = <T extends ArchiveResponse['type'], Result>(
-    message: DistributiveOmit<FigSessionRequest, 'requestId'>,
-    type: T,
-    read: (response: Extract<ArchiveResponse, { type: T }>) => Result,
-    onFallback: (access: FigArchiveAccess) => Promise<Result>
-  ): Promise<Result> => {
+
+  function ask<Call extends FigArchiveCall>(
+    call: Call,
+    ...about: FigArchiveCalls[Call]['about']
+  ): Promise<Answers[Call]> {
     if (closed) return Promise.reject(new Error('The document closed'))
-    if (local) return onFallback(local)
-    return new Promise<Result>((resolve, reject) => {
+    if (here) return askThread(here, call, about)
+    return new Promise((resolve, reject) => {
       const requestId = randomHex()
-      pending.set(requestId, {
-        retry: (access) => void onFallback(access).then(resolve, reject),
-        resolve: (response) => {
-          if (response.type === type)
-            resolve(read(response as Extract<ArchiveResponse, { type: T }>))
-          else reject(new Error(`Unexpected ${response.type} for ${message.type}`))
+      open.set(requestId, {
+        settle(reply) {
+          if ('error' in reply) reject(new Error(reply.error))
+          // The worker answers each call by its id, so this is the answer to this one.
+          else resolve(reply.answer as Answers[Call])
         },
-        reject
+        askHere: (thread) => void askThread(thread, call, about).then(resolve, reject),
+        refuse: reject
       })
-      port.postMessage({ ...message, requestId })
+      port.postMessage({ type: 'archive', requestId, question: { call, about } })
     })
   }
+
   return {
-    original: () =>
-      ask(
-        { type: 'original-archive' },
-        'original-archive-result',
-        (response) => response.bytes,
-        (access) => access.original()
-      ),
-    info: () =>
-      ask(
-        { type: 'archive-info' },
-        'archive-info-result',
-        (response) => response.info,
-        (access) => access.info()
-      ),
-    componentPages: (componentIds) =>
-      ask(
-        { type: 'component-pages', componentIds },
-        'component-pages-result',
-        (response) => response.pageIds,
-        (access) => access.componentPages(componentIds)
-      ),
-    patch: (patch, input) =>
-      ask(
-        { type: 'patch-archive', patch, input },
-        'patch-archive-result',
-        (response) => response.bytes,
-        (access) => access.patch(patch, input)
-      ),
-    dropWorker: () => void toFallback(),
+    original: () => ask('original'),
+    info: () => ask('info'),
+    componentPages: (...about) => ask('componentPages', ...about),
+    patch: (...about) => ask('patch', ...about),
+    dropWorker,
     close() {
       if (closed) return
       closed = true
-      for (const waiting of pending.values()) waiting.reject(new Error('The document closed'))
-      pending.clear()
-      if (local) return
+      for (const call of takeAll()) call.refuse(new Error('The document closed'))
+      if (here) return
       port.postMessage({ type: 'dispose' })
       port.close()
       worker.terminate()

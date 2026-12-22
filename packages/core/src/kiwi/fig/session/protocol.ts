@@ -1,110 +1,75 @@
-import type {
-  FigArchiveRecordInfo,
-  FigPatchedArchiveInput,
-  FigRecordPatch,
-  FigSessionCheckpoint
-} from '@kalka/fig'
+import type { FigArchiveRecordInfo, FigSessionCheckpoint } from '@kalka/fig'
 import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
 
 import type { ParseFigFileOptions } from '#core/io/formats/fig/read'
 import type { SerializedSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import type { FigPopulationDelta } from '#core/kiwi/fig/population/delta'
+import type {
+  FigArchiveCall,
+  FigArchiveCalls,
+  FigArchiveQuestion
+} from '#core/kiwi/fig/session/archive'
 
+/** The first message to the worker that reads a file. Everything after it goes through `port`. */
 export interface FigSessionOpenRequest {
   type: 'open'
-  /** The file, transferred; the worker keeps its own copy as the original archive. */
+  /** The file, handed over: the worker makes the second copy it needs itself. */
   buffer: ArrayBuffer
-  options?: Pick<ParseFigFileOptions, 'populate' | 'conversionWorkers'>
   port: MessagePort
+  options?: Pick<ParseFigFileOptions, 'populate' | 'conversionWorkers'>
 }
 
+/** Asks for the layers of a page. */
 export interface FigSessionPopulateRequest {
   type: 'populate'
   requestId: string
-  baseRevision: number
   pageId: string
-  /** Load only the page's next few artboards, rather than the rest of it. */
+  /** Only the next few artboards, not all that is left of the page. */
   step?: boolean
-  /** The graph the layers are for packs its nodes, and takes them packed. */
+  /** The document keeps its layers packed, so they can come that way. */
   packs?: boolean
-}
-
-export interface FigSessionOriginalArchiveRequest {
-  type: 'original-archive'
-  requestId: string
-}
-
-export interface FigSessionArchiveInfoRequest {
-  type: 'archive-info'
-  requestId: string
-}
-
-export interface FigSessionComponentPagesRequest {
-  type: 'component-pages'
-  requestId: string
-  /** Archive GUIDs of the components, as `session:local`. */
-  componentIds: string[]
-}
-
-export interface FigSessionPatchArchiveRequest {
-  type: 'patch-archive'
-  requestId: string
-  patch: FigRecordPatch
-  input: FigPatchedArchiveInput
-}
-
-/** The graph diverged from the worker's: stop loading pages there, keep the archive. */
-export interface FigSessionRetireRequest {
-  type: 'retire'
-}
-
-export interface FigSessionCancelRequest {
-  type: 'cancel'
-  requestId?: string
-}
-
-export interface FigSessionDisposeRequest {
-  type: 'dispose'
 }
 
 export type FigSessionRequest =
   | FigSessionPopulateRequest
-  | FigSessionOriginalArchiveRequest
-  | FigSessionArchiveInfoRequest
-  | FigSessionComponentPagesRequest
-  | FigSessionPatchArchiveRequest
-  | FigSessionRetireRequest
-  | FigSessionCancelRequest
-  | FigSessionDisposeRequest
+  | { type: 'archive'; requestId: string; question: FigArchiveQuestion }
+  /** Pages are loaded elsewhere from now on, so only the file is still needed. */
+  | { type: 'retire' }
+  | { type: 'dispose' }
 
-export type FigSessionResponse =
+/** What opening the file sends: its pages, its layers in parts, then the document around them. */
+type Opened =
   | { type: 'page-manifest'; pages: FigPageManifestEntry[] }
-  /** A part of the graph's layers, sent ahead of `graph`, which then carries none. */
   | { type: 'graph-nodes'; nodes: SerializedSceneGraph['nodes'] }
   | {
       type: 'graph'
+      /** Without its layers, which came before it. Absent when the file cannot be read. */
       graph?: SerializedSceneGraph
       checkpoint?: FigSessionCheckpoint
-      /** Taken while the records are decoded, for writing the archive back later. */
+      /** Known while the records are decoded, and needed to write the file back later. */
       archiveInfo?: FigArchiveRecordInfo
       error?: string
     }
+
+/** What asking for a page sends. */
+export type FigPopulationAnswer = { requestId: string } & (
   | {
       type: 'population-result'
-      requestId: string
-      baseRevision: number
+      /** Whether this added any layer. */
       populated: boolean
-      /** Whether the page is now whole, which a step may leave it short of. */
-      pageComplete?: boolean
-      checkpoint?: FigSessionCheckpoint
+      /** Whether the page now has them all. */
+      pageComplete: boolean
+      checkpoint: FigSessionCheckpoint
       delta: FigPopulationDelta
     }
-  /** A page load is still advancing; sent at most once a second while it runs. */
-  | { type: 'population-progress'; requestId: string }
-  | { type: 'population-error'; requestId?: string; error: string }
-  | { type: 'original-archive-result'; requestId: string; bytes: Uint8Array }
-  | { type: 'archive-info-result'; requestId: string; info: FigArchiveRecordInfo }
-  | { type: 'component-pages-result'; requestId: string; pageIds: string[] }
-  | { type: 'patch-archive-result'; requestId: string; bytes: Uint8Array }
-  | { type: 'archive-error'; requestId: string; error: string }
-  | { type: 'disposed' }
+  /** Sent about every second while the page loads, so that a long load is not taken for a stuck one. */
+  | { type: 'population-progress' }
+  | { type: 'population-error'; error: string }
+)
+
+type ArchiveAnswer = { type: 'archive-answer'; requestId: string } & (
+  | { answer: FigArchiveCalls[FigArchiveCall]['answer'] }
+  | { error: string }
+)
+
+export type FigSessionResponse = Opened | FigPopulationAnswer | ArchiveAnswer | { type: 'disposed' }

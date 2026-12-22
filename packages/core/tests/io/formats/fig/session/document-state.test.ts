@@ -1,17 +1,14 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { bufferOf, draw } from '#core-tests/helpers/fig/file'
-import { inertPopulationWorker, manualPopulation } from '#core-tests/helpers/fig/population-worker'
+import { manualPopulation } from '#core-tests/helpers/fig/population-worker'
 import { add } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
-import {
-  registerFigPopulationWorker,
-  releaseFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 import { applyFigPopulationDelta } from '#core/kiwi/fig/population/delta'
 import {
   recoverReaderPage,
@@ -45,7 +42,7 @@ test('a page whose answer came too late is not taken for a loaded one', async ()
   try {
     const loading = client.populate(pageIds[1])
     graph.updateNode(graph.rootId, { name: 'Edited meanwhile' })
-    answer(reader.populate(pageIds[1]))
+    answer({ type: 'population-result', ...reader.populate(pageIds[1]) })
 
     expect(await loading).toBeNull()
     expect(layersOn(1)).toEqual([])
@@ -63,7 +60,7 @@ test('without its worker, an edited document reads the pages left by itself', as
   if (!checkpoint) throw new Error('No checkpoint')
   applyFigPopulationDelta(graph, delta)
   updateReaderRecovery(graph, checkpoint)
-  registerFigPopulationWorker(graph, inertPopulationWorker())
+  manualPopulation(graph)
   const editor = createEditor({ graph })
   const [[one], [two]] = [layersOn(0), layersOn(1)]
   graph.updateNode(one.id, { name: 'Edited' })

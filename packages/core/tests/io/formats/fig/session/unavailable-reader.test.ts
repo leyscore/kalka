@@ -1,18 +1,15 @@
 import { expect, test } from 'bun:test'
 
-import { inertPopulationWorker } from '#core-tests/helpers/fig/population-worker'
+import { manualPopulation } from '#core-tests/helpers/fig/population-worker'
 
 import { createEditor } from '@kalka/core/editor'
 
-import {
-  registerFigPopulationWorker,
-  releaseFigPopulationWorker
-} from '#core/kiwi/fig/population/client'
+import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
 test('new live pages do not require unavailable reader recovery', async () => {
   const editor = createEditor()
   const page = editor.graph.addPage('Unloaded')
-  registerFigPopulationWorker(editor.graph, inertPopulationWorker())
+  manualPopulation(editor.graph)
   editor.graph.updateNode(editor.graph.rootId, { name: 'User edit' })
   try {
     await expect(editor.preparePage(page.id)).resolves.toMatchObject({ pageId: page.id })

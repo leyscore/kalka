@@ -11,7 +11,8 @@ import {
 } from '#fig-tests/helpers/records'
 import type { Layer } from '#fig-tests/helpers/records'
 import { checkpointComponent } from '#fig/document/component/checkpoint'
-import { createFigDocumentSession, materializeDocument } from '#fig/document/materialize'
+import { materializeDocument } from '#fig/document/materialize'
+import { createFigDocumentSession } from '#fig/document/session'
 
 import type { SceneGraph } from '@kalka/scene-graph'
 
@@ -91,7 +92,8 @@ describe('a component inside another', () => {
     const file = await figArchiveOf(documentOf([parts, design]))
     const [first, second] = order(parts, design).map(idOf)
 
-    const { graph, ...begun } = createFigDocumentSession(file)
+    const begun = createFigDocumentSession(file)
+    const { graph } = begun
     begun.loadPage(first)
     const layers = new Map([...graph.getAllNodes()].map((node) => [node.id, node]))
     const checkpoint = begun.checkpoint()
