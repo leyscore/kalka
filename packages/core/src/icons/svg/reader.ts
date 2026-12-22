@@ -1,0 +1,164 @@
+import type { Element } from '@xmldom/xmldom'
+
+import type {
+  IconPathInfo,
+  SVGClipPathRegion,
+  SVGContent,
+  SVGElementLayer,
+  SVGTextInfo
+} from '#core/icons/types'
+
+import { isElement, tagOf } from './dom'
+import { isShape, outlineOf } from './outline'
+import {
+  INITIAL_STYLE,
+  numberIn,
+  numberOf,
+  opacityIn,
+  ownStyle,
+  paintIn,
+  styleOf,
+  type SVGStyle
+} from './style'
+import { textPieces } from './text'
+
+/** Elements that only hold what others refer to. */
+const HOLDERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
+
+/** What an element gets from those around it. */
+interface Surroundings {
+  style: SVGStyle
+  transform: string | null
+  /** The clips and layers around the element, outermost first. */
+  clipPaths: SVGClipPathRegion[]
+  elements: SVGElementLayer[]
+  /** What was followed to get here: the elements drawn by reference, and not on their own. */
+  references: readonly Element[]
+  /** Where the paths go: the drawing, or the clip being read. */
+  paths: IconPathInfo[]
+}
+
+function joinTransforms(outer: string | null, inner: string | null): string | null {
+  return outer && inner ? `${outer} ${inner}` : (inner ?? outer)
+}
+
+/** Walks an SVG once, in drawing order, and writes down each shape and text it draws. */
+class SVGReader {
+  readonly paths: IconPathInfo[] = []
+  readonly texts: SVGTextInfo[] = []
+  readonly #root: Element
+  readonly #byId = new Map<string, Element>()
+  #layers = 0
+
+  constructor(root: Element) {
+    this.#root = root
+    for (const element of Array.from(root.getElementsByTagName('*'))) {
+      const id = element.getAttribute('id')
+      if (id) this.#byId.set(id, element)
+    }
+    const nothing = { transform: null, clipPaths: [], elements: [], references: [] }
+    this.#read(root, { ...nothing, style: INITIAL_STYLE, paths: this.paths })
+  }
+
+  #read(element: Element, around: Surroundings): void {
+    const tag = tagOf(element)
+    if (HOLDERS.has(tag) && around.references.length === 0) return
+
+    const transform = joinTransforms(around.transform, element.getAttribute('transform'))
+    const clip = this.#clipOf(element, transform)
+    const clipPaths = clip ? [...around.clipPaths, clip] : around.clipPaths
+    const inside = { ...around, style: styleOf(element, around.style), transform, clipPaths }
+    const layered = (kind: SVGElementLayer['kind']): Surroundings => {
+      const layer: SVGElementLayer = {
+        key: this.#layers++,
+        kind,
+        name: around.references.length > 0 ? null : element.getAttribute('id') || null,
+        opacity: opacityIn(ownStyle(element)('opacity')),
+        clip: clip && clipPaths.length - 1
+      }
+      return { ...inside, elements: [...around.elements, layer] }
+    }
+
+    if (tag === 'text') return this.#addText(element, inside, () => layered('shape'))
+    if (isShape(tag)) return addPath(outlineOf(tag, element), layered('shape'))
+
+    // A group is a layer; another container only becomes one to keep its clip or opacity.
+    const group = layered('group')
+    const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
+    const within = tag === 'g' || clip || fades ? group : inside
+    if (tag === 'use') this.#follow(element, within)
+    else for (const child of element.childNodes) if (isElement(child)) this.#read(child, within)
+  }
+
+  #addText(element: Element, inside: Surroundings, layered: () => Surroundings): void {
+    const pieces = textPieces(element, inside.style)
+    if (pieces.length > 0)
+      this.texts.push({ pieces, pathIndex: inside.paths.length, ...placed(layered()) })
+  }
+
+  /** Draws what a `<use>` refers to, moved to its place, unless it is being drawn already. */
+  #follow(use: Element, around: Surroundings): void {
+    const [x, y] = [numberOf(use, 'x'), numberOf(use, 'y')]
+    const move = x === 0 && y === 0 ? null : `translate(${x} ${y})`
+    const href = use.getAttribute('href') ?? use.getAttribute('xlink:href')
+    const target = href?.startsWith('#') ? this.#byId.get(href.slice(1)) : undefined
+    if (!target || around.references.includes(target)) return
+    const transform = joinTransforms(around.transform, move)
+    this.#read(target, { ...around, transform, references: [...around.references, target] })
+  }
+
+  /** The region of the `<clipPath>` that an element's `clip-path` names. */
+  #clipOf(element: Element, transform: string | null): SVGClipPathRegion | null {
+    const reference = element.getAttribute('clip-path')?.trim() ?? ''
+    const id = /^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/.exec(reference)?.[1]
+    const target = id === undefined ? undefined : this.#byId.get(id)
+    if (id === undefined || !target || tagOf(target) !== 'clipPath') return null
+
+    const fitsBox = target.getAttribute('clipPathUnits') === 'objectBoundingBox'
+    const paths: IconPathInfo[] = []
+    this.#read(target, {
+      style: { ...INITIAL_STYLE, fill: '#000000' },
+      transform: fitsBox ? null : transform,
+      clipPaths: [],
+      elements: [],
+      references: [target],
+      paths
+    })
+    return {
+      id,
+      units: fitsBox ? 'objectBoundingBox' : 'userSpaceOnUse',
+      paths: paths.map((path) => ({
+        d: path.d,
+        fillRule: path.fillRule,
+        transform: path.transform
+      }))
+    }
+  }
+}
+
+function placed({ transform, clipPaths, elements }: Surroundings) {
+  return { transform, elements, clipPaths: clipPaths.length > 0 ? clipPaths : undefined }
+}
+
+function addPath(d: string | null, around: Surroundings): void {
+  if (!d) return
+  const { style, paths } = around
+  paths.push({
+    d,
+    ...placed(around),
+    fill: paintIn(style.fill),
+    fillOpacity: opacityIn(style['fill-opacity']),
+    fillRule: style['fill-rule'] === 'evenodd' ? 'EVENODD' : 'NONZERO',
+    stroke: paintIn(style.stroke),
+    strokeOpacity: opacityIn(style['stroke-opacity']),
+    strokeWidth: numberIn(style['stroke-width'], 1),
+    strokeCap: style['stroke-linecap'],
+    strokeJoin: style['stroke-linejoin']
+  })
+}
+
+/** The shapes and text that an SVG element draws. */
+export function readSVG(root: Element): SVGContent {
+  const { paths, texts } = new SVGReader(root)
+  return { paths, texts }
+}
