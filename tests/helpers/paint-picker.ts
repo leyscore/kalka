@@ -5,7 +5,7 @@ import type { Fill, Stroke } from '@kalka/scene-graph'
 import { expect } from '#tests/e2e/fixtures'
 
 import type { CanvasHelper } from './canvas'
-import { editorStore } from './editor-store'
+import { editorStore } from './editor/store'
 import { propertyItems, propertySection } from './properties'
 import { getSelectedNode } from './store'
 

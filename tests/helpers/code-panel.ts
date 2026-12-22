@@ -4,7 +4,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 
 import { expect } from '#tests/e2e/fixtures'
 
-import { editorStore } from './editor-store'
+import { editorStore } from './editor/store'
 
 export type SourceName = 'Design JSX' | 'Tailwind JSX' | 'HTML/CSS'
 

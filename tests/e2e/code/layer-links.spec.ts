@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { CodePanel, editLayer, layerNamed } from '#tests/helpers/code-panel'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 
 // The Code tab and the canvas show the same layers: code marks its layers, and each side takes
 // the other's changes. The scene is a white card holding a small text above a blue swatch.

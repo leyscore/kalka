@@ -1,6 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { waitForDemo } from '#tests/helpers/demo'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 import { drawPainted, PaintPicker, selectDemoCard } from '#tests/helpers/paint-picker'
 
 const editor = useEditorSetup()

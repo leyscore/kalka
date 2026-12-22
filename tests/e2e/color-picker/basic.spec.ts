@@ -1,7 +1,7 @@
 import { parseOkHCLPayload } from '@kalka/scene-graph/color'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 import {
   drawPainted,
   PaintPicker,

@@ -1,6 +1,6 @@
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { CodePanel } from '#tests/helpers/code-panel'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 
 test.use({ viewport: { width: 390, height: 844 } })
 

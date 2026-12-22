@@ -7,7 +7,7 @@ import type { ExportSetting, SceneNode } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
 
 import { expect, expectInViewport, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 import { ExportPanel, selectOnly } from '#tests/helpers/export-panel'
 
 test.use({ viewport: { width: 1440, height: 1100 } })

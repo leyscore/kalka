@@ -2,7 +2,7 @@ import type * as ThemeModule from '@/app/shell/theme'
 
 import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
 import { CodePanel, layerNamed } from '#tests/helpers/code-panel'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 
 const editor = useEditorSetup()
 let panel: CodePanel

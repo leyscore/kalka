@@ -3,7 +3,7 @@ import type { Download, Locator, Page } from '@playwright/test'
 import type { ExportSetting, SceneNode } from '@kalka/scene-graph'
 
 import type { CanvasHelper } from './canvas'
-import { editorStore } from './editor-store'
+import { editorStore } from './editor/store'
 import { propertyItems, propertySection } from './properties'
 
 /** The Export section of the Design panel, driven as a person uses it. */

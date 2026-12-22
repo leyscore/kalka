@@ -3,7 +3,7 @@ import { DEFAULT_GRADIENT_TRANSFORM, gradientPoint } from '@kalka/scene-graph/gr
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { editorStore } from '#tests/helpers/editor-store'
+import { editorStore } from '#tests/helpers/editor/store'
 import { getSelectedNode } from '#tests/helpers/store'
 
 // Figma draws an open gradient picker's gradient on the layer: a handle at each end of the line
