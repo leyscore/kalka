@@ -383,6 +383,12 @@ type TextProps = Pick<
   | 'derivedTextGlyphs'
 >
 
+/** Null when the font decides, which an instance says with a zero that has no unit. */
+function decorationLength(length: NodeChange['textUnderlineOffset']): number | null {
+  if (!length || (length.units === 'RAW' && length.value === 0)) return null
+  return length.value ?? null
+}
+
 function convertTextDecorationProps(
   nc: NodeChange
 ): Pick<
@@ -397,10 +403,10 @@ function convertTextDecorationProps(
   return {
     textDecoration: mapTextDecoration(nc.textDecoration as string),
     textDecorationStyle: (nc.textDecorationStyle ?? 'SOLID') as SceneNode['textDecorationStyle'],
-    textDecorationThickness: nc.textDecorationThickness?.value ?? null,
+    textDecorationThickness: decorationLength(nc.textDecorationThickness),
     textDecorationFills: convertFills(nc.textDecorationFillPaints),
     textDecorationSkipInk: nc.textDecorationSkipInk ?? true,
-    textUnderlineOffset: nc.textUnderlineOffset?.value ?? null
+    textUnderlineOffset: decorationLength(nc.textUnderlineOffset)
   }
 }
 
@@ -448,7 +454,8 @@ function convertTextProps(nc: NodeChange, blobs: Uint8Array[]): TextProps {
     lineHeight: importedTextLineHeight(nc),
     letterSpacing: convertLetterSpacing(nc.letterSpacing, nc.fontSize),
     ...convertTextParagraphs(nc),
-    maxLines: (nc.maxLines ?? null) as number | null,
+    // An instance writes 0 to lift the limit its component sets.
+    maxLines: (nc.maxLines || null) as number | null,
     styleRuns: importStyleRuns(nc),
     fontVariations: convertFontVariations(nc),
     fontFeatures: convertFontFeatures(nc),
