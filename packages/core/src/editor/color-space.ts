@@ -1,8 +1,8 @@
 import { pick } from 'es-toolkit'
 
-import type { DocumentColorSpace, SceneNode } from '@kalka/scene-graph'
+import type { DocumentColorSpace, Fill, SceneNode } from '@kalka/scene-graph'
 import { resolveOkHCLForPreview, rgbaToOkHCL } from '@kalka/scene-graph/color'
-import { copyEffects, copyFill, copyStyleRuns, copyStroke } from '@kalka/scene-graph/copy'
+import type { Color } from '@kalka/scene-graph/primitives'
 
 import type { EditorContext } from './types'
 
@@ -10,65 +10,27 @@ export type DocumentColorProfileMode = 'assign' | 'convert'
 
 /** The node fields a color space conversion rewrites. */
 const COLOR_FIELDS = ['fills', 'strokes', 'effects', 'styleRuns'] as const
+type ColorFields = Pick<SceneNode, (typeof COLOR_FIELDS)[number]>
 
-function remapColor(color: SceneNode['fills'][number]['color'], target: DocumentColorSpace) {
-  return resolveOkHCLForPreview(rgbaToOkHCL(color), { documentColorSpace: target }).color
-}
-
-function remapNodeColors(
-  node: SceneNode,
-  target: DocumentColorSpace,
-  mode: DocumentColorProfileMode
-): Partial<SceneNode> | null {
-  if (mode === 'assign') return null
-
-  const fills = node.fills.map((fill) => {
-    const next = copyFill(fill)
-    if (fill.type === 'SOLID') {
-      const resolved = remapColor(fill.color, target)
-      next.color = resolved
-      next.opacity = resolved.a
-      return next
-    }
-    if (fill.gradientStops) {
-      next.gradientStops = fill.gradientStops.map((stop) => ({
-        ...stop,
-        color: remapColor(stop.color, target)
-      }))
-    }
-    return next
+/** The layer's paints and effects with every color taken through `convert`. */
+function convertColors(node: SceneNode, convert: (color: Color) => Color): ColorFields {
+  const paint = <P extends Fill>(source: P): P => {
+    if (source.type === 'SOLID') return { ...source, color: convert(source.color) }
+    if (!source.gradientStops) return source
+    const gradientStops = source.gradientStops.map((stop) => ({
+      ...stop,
+      color: convert(stop.color)
+    }))
+    return { ...source, gradientStops }
+  }
+  return structuredClone({
+    fills: node.fills.map(paint),
+    strokes: node.strokes.map(paint),
+    effects: node.effects.map((effect) => ({ ...effect, color: convert(effect.color) })),
+    styleRuns: node.styleRuns.map((run) =>
+      run.style.fills ? { ...run, style: { ...run.style, fills: run.style.fills.map(paint) } } : run
+    )
   })
-
-  const strokes = node.strokes.map((stroke) => {
-    const next = copyStroke(stroke)
-    const resolved = remapColor(stroke.color, target)
-    next.color = resolved
-    next.opacity = resolved.a
-    return next
-  })
-
-  const effects = copyEffects(node.effects).map((effect) => ({
-    ...effect,
-    color: remapColor(effect.color, target)
-  }))
-
-  const styleRuns = copyStyleRuns(node.styleRuns).map((run) => ({
-    ...run,
-    style: {
-      ...run.style,
-      fills: run.style.fills?.map((fill) => {
-        const next = copyFill(fill)
-        if (fill.type === 'SOLID') {
-          const resolved = remapColor(fill.color, target)
-          next.color = resolved
-          next.opacity = resolved.a
-        }
-        return next
-      })
-    }
-  }))
-
-  return { fills, strokes, effects, styleRuns }
 }
 
 export function createColorSpaceActions(ctx: EditorContext) {
@@ -78,6 +40,19 @@ export function createColorSpaceActions(ctx: EditorContext) {
     ctx.requestRender()
   }
 
+  /** Every layer that has a color, with its colors before and after the conversion. */
+  function planConversion(documentColorSpace: DocumentColorSpace) {
+    const convert = (color: Color) =>
+      resolveOkHCLForPreview(rgbaToOkHCL(color), { documentColorSpace }).color
+    const plan: { id: string; before: ColorFields; after: ColorFields }[] = []
+    for (const node of ctx.graph.getAllNodes()) {
+      if (COLOR_FIELDS.every((field) => node[field].length === 0)) continue
+      const before = structuredClone(pick(node, COLOR_FIELDS))
+      plan.push({ id: node.id, before, after: convertColors(node, convert) })
+    }
+    return plan
+  }
+
   /** Assigns the document a color space, or converts its colors into it; one undo step either way. */
   function setDocumentColorSpace(
     colorSpace: DocumentColorSpace,
@@ -85,33 +60,19 @@ export function createColorSpaceActions(ctx: EditorContext) {
   ) {
     const previous = ctx.graph.documentColorSpace
     if (previous === colorSpace) return
-
-    const label = mode === 'convert' ? 'Convert color space' : 'Assign color space'
-    ctx.undo.runBatch(label, () => {
-      if (mode === 'convert') {
-        for (const node of ctx.graph.getAllNodes()) {
-          const changes = remapNodeColors(node, colorSpace, mode)
-          if (!changes) continue
-          const before = structuredClone(pick(node, COLOR_FIELDS))
-          ctx.graph.updateNode(node.id, changes)
-          const after = structuredClone(pick(node, COLOR_FIELDS))
-          ctx.undo.push({
-            label,
-            forward: () => ctx.graph.updateNode(node.id, structuredClone(after)),
-            inverse: () => ctx.graph.updateNode(node.id, structuredClone(before))
-          })
-        }
-      }
-      applyColorSpace(colorSpace)
-      ctx.undo.push({
-        label,
-        forward: () => applyColorSpace(colorSpace),
-        inverse: () => applyColorSpace(previous)
-      })
+    const converting = mode === 'convert'
+    const plan = converting ? planConversion(colorSpace) : []
+    const apply = (state: 'before' | 'after') => {
+      for (const layer of plan) ctx.graph.updateNode(layer.id, structuredClone(layer[state]))
+      applyColorSpace(state === 'after' ? colorSpace : previous)
+    }
+    apply('after')
+    ctx.undo.push({
+      label: converting ? 'Convert color space' : 'Assign color space',
+      forward: () => apply('after'),
+      inverse: () => apply('before')
     })
   }
 
-  return {
-    setDocumentColorSpace
-  }
+  return { setDocumentColorSpace }
 }
