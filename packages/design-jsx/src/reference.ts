@@ -12,22 +12,16 @@ function inventory(title: string, names: readonly string[]): string {
   return `**${title}:** ${names.map((name) => `\`${name}\``).join(', ')}.`
 }
 
-const ELEMENTS = DESIGN_JSX_ELEMENTS.map(({ name }) => name)
-
-/** Controls and their parts are written with a dot, as `Switch.Thumb`. */
-const isControlPart = (name: string) => name.includes('.')
-
 /** How to write design JSX: what the assistant is told, and what the installable skill says. */
 export const JSX_REFERENCE = [
   authoringGuide.trim(),
   ...AUTHORING_EXAMPLES.flatMap(({ title, jsx }) => [`## ${title}`, `\`\`\`jsx\n${jsx}\n\`\`\``]),
-  '## Everything there is',
-  'These lists come from the renderer. Another prop is ignored, with a warning.',
+  '## Supported syntax inventory',
+  'Generated from the renderer metadata. This inventory lists accepted names, not arbitrary browser CSS support.',
   inventory(
     'Elements',
-    ELEMENTS.filter((name) => !isControlPart(name))
+    DESIGN_JSX_ELEMENTS.map((element) => element.name)
   ),
-  inventory('Controls', ELEMENTS.filter(isControlPart)),
   inventory(
     'Helpers',
     DESIGN_JSX_HELPERS.map((helper) => helper.name)
