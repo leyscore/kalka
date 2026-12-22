@@ -32,6 +32,19 @@ test('placing an instance inside its own component creates nothing', () => {
   expect(editor.undo.canUndo).toBe(false)
 })
 
+test('placing a component in the copy of it that an instance shows creates nothing', () => {
+  const { editor, page, button, inner } = setup()
+  const kit = editor.graph.createNode('COMPONENT', page, { name: 'Kit' })
+  editor.graph.reparentNode(button.id, kit.id)
+  editor.convertToSlot(inner.id)
+  const placed = expectDefined(editor.graph.createInstance(kit.id, page))
+  const [copy] = editor.graph.getChildren(placed.id)
+  const [slot] = editor.graph.getChildren(copy.id)
+  for (const { id } of [button, copy])
+    expect(editor.createInstanceFromComponent(id, 0, 0, slot.id)).toBeNull()
+  expect(slot.childIds).toEqual([])
+})
+
 test('the plugin API rejects a move that creates a component cycle, as Figma does', () => {
   const { editor, inner, instance } = setup()
   const figma = new FigmaAPI(editor.graph)

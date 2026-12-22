@@ -1,12 +1,16 @@
 import type { SceneGraph } from '../'
-import { instanceMainComponent } from './main-component'
+import { componentDefinition, instanceMainComponent } from './main-component'
 
 /** The components that a layer in `parentId` would be part of, directly or through an instance. */
 function componentsAround(graph: SceneGraph, parentId: string): Set<string> {
   const components = new Set<string>()
   graph.closest(parentId, (layer) => {
-    const component = layer.type === 'INSTANCE' ? instanceMainComponent(graph, layer) : layer
-    if (component?.type === 'COMPONENT') components.add(component.id)
+    const isInstance = layer.type === 'INSTANCE'
+    // An instance has copies of the components drawn in its own, which stand for those.
+    const component = isInstance
+      ? instanceMainComponent(graph, layer)
+      : componentDefinition(graph, layer.id)
+    if (component) components.add(component.id)
     return false
   })
   return components
@@ -25,7 +29,7 @@ export function createsComponentCycle(
   const around = componentsAround(graph, parentId)
   if (around.size === 0) return false
   // The set grows as it is read, with what each layer leads to.
-  const reached = new Set([nodeId])
+  const reached = new Set([componentDefinition(graph, nodeId)?.id ?? nodeId])
   for (const id of reached) {
     if (around.has(id)) return true
     const layer = graph.getNode(id)

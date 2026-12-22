@@ -94,6 +94,8 @@
 - What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
 - A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
 - A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
+- Making a component from a slot wraps it, so instances keep what they have in the slot, and a component can no longer be placed in its own copy inside an instance, which a `.fig` file could not hold.
+- What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
