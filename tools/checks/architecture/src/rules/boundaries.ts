@@ -36,7 +36,8 @@ const ALIAS_HOMES: Record<string, string> = {
   '#fig/': 'packages/fig/',
   '#fig-tests/': 'packages/fig/tests/',
   '#mcp/': 'packages/mcp/src/',
-  '#vue/': 'packages/vue/'
+  '#vue/': 'packages/vue/',
+  '#vue-tests/': 'packages/vue/tests/'
 }
 
 function homeOf({ specifier }: Import): string | undefined {

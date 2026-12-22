@@ -1,7 +1,6 @@
 import type { SceneGraph, SceneNode } from './'
 import type { NodeCloneMode } from './copy'
 import {
-  clearInstanceOverrides,
   hasInstanceOverride as hasNodeInstanceOverride,
   setInstanceOverride,
   sourceLayerId
@@ -10,6 +9,7 @@ import { groupCopyRemovals } from './instances/copies'
 import { canCreateInstance } from './instances/cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './instances/fields'
 import { copyLayersInto, layerAtScale } from './instances/layer-copies'
+import { instanceDetachment } from './instances/standalone'
 import { InstanceSync } from './instances/sync'
 import { copiedFields } from './instances/synced-fields'
 import { detachOwnedSlotContent, restoreOwnedSlotContent } from './slots/frames'
@@ -180,13 +180,9 @@ export function syncInstancesTogether(graph: SceneGraph, componentIds: Iterable<
   })
 }
 
-/** Makes an instance a plain frame, with the layers that it has. */
+/** Turns an instance, and those it sits in, into frames that keep what they show. */
 export function detachInstance(graph: SceneGraph, instanceId: string): void {
-  const instance = findOfType(graph, instanceId, 'INSTANCE')
-  if (!instance) return
-  if (instance.componentId) graph.instanceIndex.get(instance.componentId)?.delete(instanceId)
-  graph.setNodeFieldsRaw(instanceId, { componentId: null, type: 'FRAME' })
-  clearInstanceOverrides(instance.instanceOverrides)
+  for (const [id, changes] of instanceDetachment(graph, instanceId)) graph.updateNode(id, changes)
 }
 
 /** Whether the instance that a layer is in changed this field of it. */

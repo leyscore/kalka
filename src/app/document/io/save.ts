@@ -4,7 +4,7 @@ import { filesMessages } from '@kalka/vue'
 import { downloadBlob } from '@/app/document/io/browser'
 import { chooseBrowserFigSaveHandle, chooseTauriFigSavePath } from '@/app/document/io/save-targets'
 import type { DocumentPayload, DocumentSourceAccess } from '@/app/document/io/types'
-import { createDocumentWriter } from '@/app/document/io/write'
+import { createDocumentWriter, documentPlace } from '@/app/document/io/write'
 import { IS_TAURI } from '@/constants'
 
 type SaveDocumentState = EditorState & { documentName: string }
@@ -57,8 +57,9 @@ export function createSaveActions({
     const storageBinding = getStorageBinding()
     const downloadName = getDownloadName()
     if (storageBinding || filePath || fileHandle) {
+      const place = documentPlace({ getFilePath, getFileHandle, getStorageBinding })
       const { data, version } = await buildVersionedFigFile()
-      const wrote = await writeFile(data, version)
+      const wrote = await writeFile(data, version, place)
       if (wrote && !storageBinding) setSourceIdentity({ handle: fileHandle, path: filePath })
       return wrote
     }
