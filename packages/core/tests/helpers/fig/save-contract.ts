@@ -1,47 +1,44 @@
 import { expect } from 'bun:test'
 
-import { omit } from 'es-toolkit/object'
+import { omit, partition } from 'es-toolkit'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-function pageOf(graph: SceneGraph, node: SceneNode): string | undefined {
-  let current: SceneNode | undefined = node
-  while (current?.parentId && current.parentId !== graph.rootId)
-    current = graph.getNode(current.parentId)
-  return current?.id
-}
+/** A copy of every layer, to compare with what the document holds once it is saved. */
+export const snapshotNodes = (graph: SceneGraph): Map<string, SceneNode> =>
+  new Map(structuredClone([...graph.nodeEntries()]))
 
-/** The document's layers before a save, to compare with what it holds after. */
-export function snapshotNodes(graph: SceneGraph): Map<string, SceneNode> {
-  return new Map(structuredClone([...graph.nodeEntries()]))
+/** Tells the layers of the pages that only the file knows, those pages included. */
+function internalLayers(graph: SceneGraph) {
+  const hidden = new Set(graph.getPages(true).flatMap((page) => (page.internalOnly ? page.id : [])))
+  const isInternal = ({ id, parentId }: SceneNode): boolean => {
+    if (hidden.has(id)) return true
+    const parent = parentId ? graph.getNode(parentId) : undefined
+    return parent !== undefined && isInternal(parent)
+  }
+  return isInternal
 }
 
 /**
- * A save may read internal-only pages into the document, so later saves need not read them
- * again, but it never loads a visible page or changes anything the document already held. On an
- * internal page, a component set the visible pages needed in part gains its other variants.
+ * To write a whole file, a save may load what its internal pages lack, such as the variants of a
+ * component set that no visible page uses. Nothing else in the document may change by it.
  */
 export function expectSaveLoadedOnlyInternalPages(
   graph: SceneGraph,
   before: ReadonlyMap<string, SceneNode>
 ): void {
-  const internalPages = new Set(
-    graph
-      .getPages(true)
-      .filter((page) => page.internalOnly)
-      .map((page) => page.id)
-  )
-  for (const [id, node] of before) {
-    const now = graph.getNode(id)
-    if (!internalPages.has(id) && !internalPages.has(pageOf(graph, node) ?? '')) {
-      expect(now).toEqual(node)
-      continue
-    }
-    expect(now && omit(now, ['childIds'])).toEqual(omit(node, ['childIds']))
-    // The children it held keep their order; loaded variants may sit between them.
-    const kept = new Set(node.childIds)
-    expect(now?.childIds.filter((id) => kept.has(id))).toEqual(node.childIds)
+  const isInternal = internalLayers(graph)
+  const [internal, visible] = partition([...before.values()], isInternal)
+  for (const layer of visible) expect(graph.getNode(layer.id)).toEqual(layer)
+
+  for (const layer of internal) {
+    const saved = graph.getNode(layer.id)
+    if (!saved) throw new Error(`The save removed ${layer.name}`)
+    expect(omit(saved, ['childIds'])).toEqual(omit(layer, ['childIds']))
+    // What was loaded may come between the layers it had, which stay in order.
+    expect(saved.childIds.filter((id) => before.has(id))).toEqual(layer.childIds)
   }
-  const added = [...graph.getAllNodes()].filter((node) => !before.has(node.id))
-  expect(added.filter((node) => !internalPages.has(pageOf(graph, node) ?? ''))).toEqual([])
+
+  const added = [...graph.getAllNodes()].filter(({ id }) => !before.has(id))
+  expect(added.filter((layer) => !isInternal(layer))).toEqual([])
 }

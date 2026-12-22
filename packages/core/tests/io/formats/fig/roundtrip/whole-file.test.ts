@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { readFixtureBytes, uint8ArrayToArrayBuffer } from '#core-tests/helpers/fig/fixtures'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+import { readFixtureBytes } from '#core-tests/helpers/fig/fixtures'
 import {
   expectSaveLoadedOnlyInternalPages,
   snapshotNodes
@@ -14,7 +15,7 @@ import type { SceneGraph } from '@kalka/scene-graph'
 // A real document of Figma, saved by it: 2 300 layers with styles, variables and components.
 const original = readFixtureBytes('gold-preview.fig')
 const open = (bytes: Uint8Array, options?: Parameters<typeof parseFigFile>[1]) =>
-  parseFigFile(uint8ArrayToArrayBuffer(bytes), options)
+  parseFigFile(bufferOf(bytes), options)
 
 /** The entries of the archive, and the version, schema and content of its document. */
 function unpack(bytes: Uint8Array) {

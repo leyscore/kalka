@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'bun:test'
 
 import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
-import { findByName, PROPERTY_CASES } from '#core-tests/helpers/property-cases'
+import { PROPERTY_CASES, subjectOf } from '#core-tests/helpers/property-cases'
 import { pick } from 'es-toolkit'
 
 import { renderJSX } from '@kalka/core/design-jsx'
@@ -59,14 +59,14 @@ describe('design JSX export round trip', () => {
       const graph = new SceneGraph()
       const source = expectDefined(graph.getPages()[0], 'source page')
       const target = graph.addPage('Rendered')
-      const { rootId, target: targetName } = testCase.build(graph, source.id)
+      const rootId = testCase.draw(graph, source.id).id
 
       const jsx = sceneNodeToJSX(rootId, graph)
       const [rendered] = await renderJSX(graph, jsx, { parentId: target.id })
       const renderedRoot = expectDefined(rendered, 'render result').id
 
-      const original = findByName(graph, rootId, targetName)
-      const copy = findByName(graph, renderedRoot, targetName)
+      const original = subjectOf(graph, rootId)
+      const copy = subjectOf(graph, renderedRoot)
       expect(pick(copy, testCase.fields)).toEqual(pick(original, testCase.fields))
       // Everything the export wrote comes back, so exporting the copy changes nothing.
       expect(sceneNodeToJSX(renderedRoot, graph)).toBe(jsx)
