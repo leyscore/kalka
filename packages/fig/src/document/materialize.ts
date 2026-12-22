@@ -524,15 +524,37 @@ function materializeReaderInto(
     if (node.type === 'COMPONENT') componentIds.set(occurrence.sourceId, node.id)
     for (const child of occurrence.children) createShells(child, node.id)
   }
+  /**
+   * Shells for a component saved in a slot. A component inside it was built first, on the page
+   * for want of a parent, and moves to its place.
+   */
+  const adoptBuilt = (component: InstanceOccurrence, pageId: string): void => {
+    createShells(component, pageId)
+    const place = (occurrence: InstanceOccurrence): void => {
+      const parentId = sources.get(occurrence.sourceId)
+      if (!parentId || occurrence.mainComponentId !== null) return
+      for (const child of occurrence.children) {
+        const id = sources.get(child.sourceId)
+        const layer = id ? graph.getNode(id) : undefined
+        if (layer?.type === 'COMPONENT' && layer.parentId === pageId)
+          graph.insertChildAt(layer.id, parentId, graph.getChildren(parentId).length)
+        place(child)
+      }
+    }
+    place(component)
+  }
   for (const occurrence of [...pages, ...plan.map((item) => item.occurrence)])
     addEmbeddedImages(graph, occurrence, blobs)
   const deleted = forgetDeletedComponents(state, plan)
   for (const page of pages) createShells(page, graph.rootId)
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
-    const savedParentId = sources.get(item.parentSourceId)
+    // A slot's content has no layers of its own: only the instances that show it do. A component
+    // saved in one is built on the page instead, or the whole document would not open.
+    const savedParentId = sources.get(item.parentSourceId) ?? sources.get(item.pageSourceId)
     if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
     const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
+    if (!sources.has(item.parentSourceId)) adoptBuilt(item.occurrence, parentId)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []

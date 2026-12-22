@@ -4,6 +4,7 @@ import { layoutSizingInParent } from '../layout-sizing'
 import { stacksFirstOnTop } from '../stacking'
 import { resolveNodeTextDirection } from '../text-direction'
 import type { SceneNode } from '../types'
+import { edgeFromCSS } from './edges'
 import { pickStyle } from './from-css'
 import { addGridContainer, addGridPlacement } from './grid'
 import { layerTransformFromCSS } from './paint-from-css'
@@ -35,11 +36,9 @@ function alignToCSS(
 
 function layoutAlignSelfFromCSS(value: string | undefined): SceneNode['layoutAlignSelf'] {
   if (value === 'center') return 'CENTER'
-  if (value === 'end' || value === 'flex-end') return 'MAX'
   if (value === 'stretch') return 'STRETCH'
   if (value === 'baseline') return 'BASELINE'
-  if (value === 'start' || value === 'flex-start') return 'MIN'
-  return 'AUTO'
+  return edgeFromCSS(value) ?? 'AUTO'
 }
 
 /** A grid child's place across its cell. */
@@ -51,10 +50,10 @@ function justifySelfToCSS(value: SceneNode['gridChildHorizontalAlign']): string 
 }
 
 function gridChildAlignFromCSS(value: string | undefined): SceneNode['gridChildHorizontalAlign'] {
-  if (value === 'start' || value === 'flex-start' || value === 'left') return 'MIN'
+  if (value === 'left') return 'MIN'
   if (value === 'center') return 'CENTER'
-  if (value === 'end' || value === 'flex-end' || value === 'right') return 'MAX'
-  return 'AUTO'
+  if (value === 'right') return 'MAX'
+  return edgeFromCSS(value) ?? 'AUTO'
 }
 
 function justifyContentToCSS(value: SceneNode['primaryAxisAlign']): string | undefined {
@@ -66,17 +65,15 @@ function justifyContentToCSS(value: SceneNode['primaryAxisAlign']): string | und
 
 function primaryAxisAlignFromCSS(value: string | undefined): SceneNode['primaryAxisAlign'] {
   if (value === 'center') return 'CENTER'
-  if (value === 'end' || value === 'flex-end') return 'MAX'
   if (value === 'space-between') return 'SPACE_BETWEEN'
-  return 'MIN'
+  return edgeFromCSS(value) ?? 'MIN'
 }
 
 function counterAxisAlignFromCSS(value: string | undefined): SceneNode['counterAxisAlign'] {
   if (value === 'center') return 'CENTER'
-  if (value === 'end' || value === 'flex-end') return 'MAX'
   if (value === 'stretch') return 'STRETCH'
   if (value === 'baseline') return 'BASELINE'
-  return 'MIN'
+  return edgeFromCSS(value) ?? 'MIN'
 }
 
 /** Whether a layer fills its flex parent's main axis, sharing the free space with its peers. */
