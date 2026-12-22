@@ -51,13 +51,14 @@ describe('breakpoints', () => {
 
   test('an edit leaves the other artboards of the page unread', () => {
     const { graph, desktop, title } = page()
-    const others = Array.from({ length: 50 }, () => graph.createNode('FRAME', desktop.parentId!, {}))
+    const pageId = graph.getPages()[0].id
+    const others = Array.from({ length: 50 }, () => graph.createNode('FRAME', pageId))
     edit(graph, title.id, { text: 'First' })
     const read = spyOn(graph, 'getNode')
     edit(graph, title.id, { text: 'Second' })
-    const ids = read.mock.calls.map(([id]) => id)
+    const ids = new Set(read.mock.calls.map(([id]) => id))
     read.mockRestore()
-    expect(others.filter((other) => ids.includes(other.id))).toEqual([])
+    expect(others.filter((other) => ids.has(other.id))).toEqual([])
   })
 
   test('a copy is found however its link came', () => {
