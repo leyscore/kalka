@@ -4,6 +4,7 @@
 
 ### Added
 
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
@@ -55,6 +56,7 @@
 ### Fixed
 
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
+- A list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.

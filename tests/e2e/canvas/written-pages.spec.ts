@@ -153,7 +153,7 @@ test('an edit of a layer is written into the page and drawn from it', async ({ p
   await edit()
   await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('0.5')
   await expect.poll(() => drawn(page, '.card', 'width')).toBe('500px')
-  expect(await code(page)).toContain('.card:hover { opacity: 1 }')
+  expect(await code(page)).toContain('.card:hover { opacity: 1 !important }')
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
 
   await page.evaluate(() => {

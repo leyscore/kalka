@@ -327,6 +327,9 @@ ja:settings.workflowFocusDesignDescription
 ja:shortcuts.askAI
 ja:shortcuts.tabFileAI
 ja:shortcuts.toggleAI
+ja:states.from
+ja:states.otherProperty
+ja:states.upTo
 ja:storage.accessKeyID
 ja:storage.providerS3
 ja:updates.available
@@ -722,6 +725,10 @@ zh-cn:settings.workflowFocusDesignDescription
 zh-cn:shortcuts.askAI
 zh-cn:shortcuts.tabFileAI
 zh-cn:shortcuts.toggleAI
+zh-cn:states.between
+zh-cn:states.from
+zh-cn:states.otherProperty
+zh-cn:states.upTo
 zh-cn:storage.accessKeyID
 zh-cn:storage.providerS3
 zh-cn:updates.available

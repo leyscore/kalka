@@ -86,7 +86,7 @@ const appPickerTheme = parts(
     content: {
       base: [
         column,
-        'z-[100] max-h-96 w-64 max-w-[calc(100vw-1rem)] overflow-hidden',
+        'z-[100] max-h-[min(24rem,var(--reka-popper-available-height))] w-64 max-w-[calc(100vw-1rem)] overflow-hidden',
         floatingSurface,
         motionStyles.floating
       ],

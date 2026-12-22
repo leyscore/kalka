@@ -22,6 +22,7 @@ import LayoutSection from '@/components/properties/layout/LayoutSection.vue'
 import MaskSection from '@/components/properties/MaskSection.vue'
 import FieldSection from '@/components/properties/page-elements/FieldSection.vue'
 import TableSection from '@/components/properties/page-elements/TableSection.vue'
+import PageStatesSection from '@/components/properties/page-states/PageStatesSection.vue'
 import PositionSection from '@/components/properties/PositionSection.vue'
 import ScaleToolSection from '@/components/properties/ScaleToolSection.vue'
 import ShaderSection from '@/components/properties/ShaderSection.vue'
@@ -102,6 +103,7 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   shader: [ShaderSection, alone],
   iconSet: [IconSetSection, editable],
   html: [HTMLSection, alone],
+  states: [PageStatesSection, (target) => alone(target) && editable(target)],
   guides: [LayoutGridSection, ({ guides }) => guides],
   export: [ExportSection, editable]
 }

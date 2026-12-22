@@ -38,6 +38,65 @@ export type HTMLEdit =
    */
   | { op: 'move' | 'copy'; id: number; parent: number; before: number | null }
   | { op: 'remove'; id: number }
+  /** Sets a property in a rule of the page's `<style>`; `id` is its place in {@link HTMLSource.rules}. */
+  | { op: 'rule'; id: number; name: string; value: string | null }
+  /** Writes a rule that sets one property, right after the one at the place `id`. */
+  | { op: 'add-rule'; id: number; selector: string; name: string; value: string }
+  /** Sets a property in a rule of {@link HTMLSource.states}, over what the element is at rest. */
+  | { op: 'state'; id: number; rule: number; name: string; value: string | null }
+  /** Gives an element a rule of its own for a state it has none for. */
+  | ({ op: 'add-state'; id: number; name: string; value: string } & NewHTMLState)
+  /** Takes away the rule at the place `id`, or only one selector of its list. */
+  | { op: 'remove-rule'; id: number; part: number }
+  /**
+   * Keeps an element's states, and its styles in windows of another width, over the property its
+   * `style` attribute was just given in a window `width` wide.
+   */
+  | { op: 'outrank'; id: number; name: string; width: number }
+
+/** When a new rule for an element applies: all that is given at once. */
+export interface NewHTMLState {
+  /** What follows `@media`, such as `(max-width: 600px)`. */
+  media?: string
+  /** A pseudo-class without its colon. */
+  state?: string
+  pseudo?: 'before' | 'after'
+}
+
+/** A rule of a page's `<style>`, as written. */
+export interface HTMLRule {
+  /** The selector, or the head of an at-rule such as `@media (width < 600px)`. */
+  selector: string
+  /** The heads of the rules it is in, outermost first. */
+  around: string[]
+  declarations: HTMLDeclaration[]
+  /** For an `@media` about the width of the window, the widths it applies at, in pixels. */
+  min?: number | null
+  max?: number | null
+}
+
+export interface HTMLDeclaration {
+  name: string
+  value: string
+  important: boolean
+}
+
+/** A rule that says how an element looks other than at rest, or draws beside its content. */
+export interface HTMLState {
+  /** Its place in {@link HTMLSource.rules}. */
+  rule: number
+  /** Which selector of the rule's list styles the element, of how many `parts`. */
+  part: number
+  parts: number
+  /** The `@media` and `@container` it is in, with the widths it applies at when it says them. */
+  media: { text: string; min: number | null; max: number | null }[]
+  /** Pseudo-classes it asks for, each of the element itself or of one around it. */
+  states: { name: string; element: number }[]
+  pseudo: 'before' | 'after' | null
+  /** How many elements of the page it styles. */
+  reach: number
+  declarations: HTMLDeclaration[]
+}
 
 const NODE_KINDS = ['other', 'element', 'body', 'text'] as const
 
@@ -178,6 +237,18 @@ export class HTMLSource {
     const { engine, handle } = this
     const answer = takeResult(engine, engine.engine_source_elements(handle, id, Number(alone)))
     return JSON.parse(decoder.decode(answer))
+  }
+
+  /** The rules of its `<style>` elements in the order they are written, each after the one it is in. */
+  rules(): HTMLRule[] {
+    const { engine, handle } = this
+    return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_rules(handle))))
+  }
+
+  /** The rules for an element's states, narrow windows and pseudo-elements; the last one wins. */
+  states(id: number): HTMLState[] {
+    const { engine, handle } = this
+    return JSON.parse(decoder.decode(takeResult(engine, engine.engine_source_states(handle, id))))
   }
 
   /**

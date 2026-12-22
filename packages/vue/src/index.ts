@@ -32,6 +32,7 @@ export type {
 export type { ArtboardOverview } from '#vue/canvas/dom-scene/overview'
 export { DomSceneProjector } from '#vue/canvas/dom-scene/projector'
 export { rasterDocument, type RasterDocument } from '#vue/canvas/dom-scene/raster'
+export { useStatePreview, type PreviewedState } from '#vue/canvas/dom-scene/state-preview'
 export type { DomScenePreview } from '#vue/canvas/dom-scene/ghosts'
 export { MAX_REVEALED_LAYERS, planReveal, revealEnd } from '#vue/canvas/dom-scene/reveal/plan'
 export type { AgentEdit, RevealStep } from '#vue/canvas/dom-scene/reveal/plan'
