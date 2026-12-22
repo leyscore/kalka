@@ -9,11 +9,11 @@ import type { GraphFontRequirements } from './requirements'
  * that cannot tell which characters a font has.
  */
 export function missingGraphFontScripts(
-  { nodes }: GraphFontRequirements,
+  { texts }: GraphFontRequirements,
   { treatUnknownCoverageAsMissing = false } = {}
 ): FontFallbackScript[] {
   const scriptsOf = treatUnknownCoverageAsMissing
     ? textFallbackScriptsWithoutCoverage
     : textNeededFallbackScripts
-  return uniq(nodes.flatMap(scriptsOf))
+  return uniq(texts.flatMap(scriptsOf))
 }
