@@ -96,11 +96,8 @@ export function createVectorizeActions(ctx: EditorContext) {
 
     const replace = (shown: Snapshot, { id, layers, selection }: Snapshot) => {
       if (ctx.graph.getNode(shown.id)) ctx.graph.deleteNode(shown.id)
-      const root = layers.get(id)
-      if (root && !ctx.graph.getNode(id)) {
-        restoreSubtree(ctx.graph, root, parent.id, layers)
+      if (!ctx.graph.getNode(id) && restoreSubtree(ctx.graph, layers, id, parent.id))
         ctx.graph.insertChildAt(id, parent.id, index)
-      }
       ctx.setSelectedIds(new Set(selection))
       ctx.requestRender()
     }
