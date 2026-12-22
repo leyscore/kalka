@@ -81,7 +81,7 @@ const rows = computed(() => (styled.value ? [] : items.value))
       </template>
 
       <AppliedStyle :binding="style" />
-      <p v-if="isMixed && !styled" class="text-[11px] text-muted">{{ panels[kind.mixed] }}</p>
+      <p v-if="isMixed && !styled" class="text-2xs text-muted">{{ panels[kind.mixed] }}</p>
 
       <slot
         :rows="rows"

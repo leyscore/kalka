@@ -48,7 +48,7 @@ const choices = computed(() => [
     <div ref="field" class="min-w-0">
       <div
         v-if="spreads"
-        class="flex h-[26px] items-center rounded border border-border bg-input focus-within:border-panel-focus"
+        class="flex h-[26px] items-center rounded border border-border bg-input tab-within:border-panel-focus"
         v-test-id="spacing.testId"
       >
         <span class="px-[5px] text-muted"><component :is="icon" class="size-3.5" /></span>

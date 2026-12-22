@@ -1,15 +1,23 @@
 import type { Chat } from '@ai-sdk/vue'
 import type { UIMessage } from 'ai'
 
+import type { ACPAgentID } from '@kalka/core/constants'
+
+import type { AgentChoice } from '@/app/ai/acp/offer'
 import type { AttachmentPresentation } from '@/app/ai/attachment/presentation/types'
 import type { ToolChange } from '@/app/ai/tools/changes/types'
 
 import type { ChatDocumentEditor } from './document'
 
+/** The model and effort chosen for each coding agent. */
+export type AgentChoices = Partial<Record<ACPAgentID, AgentChoice>>
+
 /** What answers: a model called directly, a coding agent, or Pi, and the model set up for it. */
 export interface Answerer {
   backend: 'direct' | 'acp' | 'harness'
   profileId: string | null
+  /** Absent in conversations saved before agents had a choice; those follow the latest one. */
+  agentChoices?: AgentChoices
 }
 
 /** The document a conversation is about, by its lasting name and the one people read. */

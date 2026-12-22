@@ -8,7 +8,7 @@ import IconTop from '~icons/hugeicons/align-start-horizontal'
 import IconLeft from '~icons/hugeicons/align-start-vertical'
 import IconCenter from '~icons/hugeicons/align-vertical-center'
 
-import { useI18n } from '@kalka/vue'
+import { useI18n, useSelectionState } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
@@ -26,6 +26,7 @@ const { align } = defineProps<{ align: AlignAction }>()
 
 const store = useEditorStore()
 const { panels } = useI18n()
+const { selectedCount } = useSelectionState()
 
 const directions = computed(() => {
   const p = panels.value
@@ -34,7 +35,11 @@ const directions = computed(() => {
       axis: 'horizontal' as const,
       places: [
         { edge: 'min' as const, label: p.alignLeft, icon: IconLeft },
-        { edge: 'center' as const, label: p.alignCenterHorizontally, icon: IconCenter },
+        {
+          edge: 'center' as const,
+          label: p.alignCenterHorizontally,
+          icon: IconCenter
+        },
         { edge: 'max' as const, label: p.alignRight, icon: IconRight }
       ]
     },
@@ -42,7 +47,11 @@ const directions = computed(() => {
       axis: 'vertical' as const,
       places: [
         { edge: 'min' as const, label: p.alignTop, icon: IconTop },
-        { edge: 'center' as const, label: p.alignCenterVertically, icon: IconMiddle },
+        {
+          edge: 'center' as const,
+          label: p.alignCenterVertically,
+          icon: IconMiddle
+        },
         { edge: 'max' as const, label: p.alignBottom, icon: IconBottom }
       ]
     }
@@ -57,7 +66,7 @@ const alignTo: AlignAction = (axis, edge) => {
   else align(axis, edge)
 }
 
-/** Figma keeps distribute in the overflow beside the align buttons. */
+/** Figma keeps distribute in the overflow beside the align buttons; it takes several layers. */
 const distribute = useCommandActions({
   'align-more-distributeHorizontal': 'selection.distributeHorizontal',
   'align-more-distributeVertical': 'selection.distributeVertical'
@@ -65,8 +74,8 @@ const distribute = useCommandActions({
 </script>
 
 <template>
-  <div role="toolbar" class="mb-1.5 flex justify-between" :aria-label="panels.position">
-    <div v-for="{ axis, places } in directions" :key="axis" class="flex gap-0.5">
+  <div role="toolbar" class="-mx-1 mb-1.5 flex justify-between" :aria-label="panels.position">
+    <div v-for="{ axis, places } in directions" :key="axis" class="contents">
       <IconButton
         v-for="{ edge, icon, label } in places"
         :key="edge"
@@ -76,7 +85,7 @@ const distribute = useCommandActions({
         <component :is="icon" class="size-3.5" />
       </IconButton>
       <ActionMenu
-        v-if="axis === 'vertical'"
+        v-if="axis === 'vertical' && selectedCount > 1"
         width="min-w-56"
         :groups="[{ actions: distribute }]"
         :modal="false"

@@ -14,7 +14,7 @@ export default {
     body: 'flex min-h-0 flex-1 overflow-hidden',
     stylesheet: 'flex shrink-0 flex-col',
     stylesheetBar: 'flex items-center gap-2 px-4 py-1.5',
-    heading: 'text-[11px] font-semibold text-muted'
+    heading: 'text-2xs font-semibold text-muted'
   },
   variants: {
     /** `full` is a detail behind the back button, which then has the whole panel. */
@@ -31,15 +31,12 @@ export const tokensSidebar = {
   slots: {
     root: ['flex w-52 shrink-0 flex-col gap-4 p-2', 'overflow-y-auto border-r border-border'],
     section: 'flex flex-col gap-0.5',
-    heading: [
-      'mb-1 flex items-center justify-between px-2',
-      'text-[11px] font-semibold text-muted'
-    ],
+    heading: ['mb-1 flex items-center justify-between px-2', 'text-2xs font-semibold text-muted'],
     item: [
       'flex cursor-pointer items-center gap-2 rounded text-left text-xs text-surface',
       'py-1 pr-2 pl-[calc(0.5rem+var(--depth,0)*0.75rem)]',
       'hover:bg-hover data-[active]:bg-hover data-[active]:font-medium'
     ],
-    count: 'ml-auto text-[11px] text-muted tabular-nums'
+    count: 'ml-auto text-2xs text-muted tabular-nums'
   }
 }

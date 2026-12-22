@@ -26,6 +26,8 @@ export interface SelectionPrompt {
   store: EditorStore
   /** The layers the request is about, as they were selected when the field opened. */
   nodeIds: string[]
+  /** Opened from the microphone: the field listens at once. */
+  dictate?: boolean
 }
 
 const open = shallowRef<SelectionPrompt | null>(null)
@@ -62,8 +64,9 @@ export function keepCanvasPromptDraft(store: EditorStore, text: string): void {
 /**
  * Opens the field under the selection. With nothing selected, the full-screen canvas opens the
  * one in the toolbar's place, and the docked editor its chat, as it does without an agent to ask.
+ * From the microphone, the field listens as soon as it opens.
  */
-export function promptAtSelection(): void {
+export function promptAtSelection({ dictate = false } = {}): void {
   const store = getActiveEditorStore()
   const nodeIds = [...store.state.selectedIds]
   if (nodeIds.length === 0 && islandsOn.value && !aiHidden.value && !store.state.viewOnly) {
@@ -74,7 +77,7 @@ export function promptAtSelection(): void {
     askAboutSelection()
     return
   }
-  open.value = { store, nodeIds }
+  open.value = { store, nodeIds, dictate }
 }
 
 /** Versions of the selection: the chat opens with it attached and that many versions asked for. */

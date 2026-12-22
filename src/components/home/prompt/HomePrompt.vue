@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
-import { useAIMessages, useI18n } from '@kalka/vue'
+import { useAIMessages, useI18n, useVersionsMessages } from '@kalka/vue'
 
 import { isConfigured } from '@/app/ai/chat/storage'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
+import { versionCount } from '@/app/ai/versions/requests'
 import { useInstructionCatalog } from '@/app/document/instructions/catalog'
 import { useEditorStore } from '@/app/editor/active-store'
 import {
@@ -22,12 +23,11 @@ import { toast } from '@/app/shell/ui'
 import { activeTab } from '@/app/tabs'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
-import ChatVersionsSelect from '@/components/chat/ChatVersionsSelect.vue'
 import ImageDraftList from '@/components/chat/input/ImageDraftList.vue'
 import { useImageDrafts } from '@/components/chat/input/useImageDrafts'
 import { useImageDrop } from '@/components/chat/input/useImageDrop'
 import { useLeadAgent } from '@/components/chat/input/useLeadAgent'
-import ChatRights from '@/components/chat/rights/ChatRights.vue'
+import ChatOptions from '@/components/chat/rights/ChatOptions.vue'
 import { useHomeFocus } from '@/components/home/useHomeFocus'
 import AttachMenu from '@/components/references/AttachMenu.vue'
 import LibraryReminder from '@/components/references/LibraryReminder.vue'
@@ -52,6 +52,7 @@ interface PromptField {
 
 const { welcome } = useI18n()
 const ai = useAIMessages()
+const versionTexts = useVersionsMessages()
 const store = useEditorStore()
 const styles = homePrompt()
 const agent = useLeadAgent(store)
@@ -93,6 +94,13 @@ const remind = computed(
   () => isConfigured.value && !connected.value && !referenceLibrariesDismissed.value
 )
 
+/** Several versions show here, since the options that ask for them are folded away. */
+const hint = computed(() => {
+  if (!isConfigured.value) return welcome.value.promptPlaceholderSetup
+  const count = versionCount.value
+  return count > 1 ? versionTexts.value.placeholder({ count }) : welcome.value.promptPlaceholder
+})
+
 async function openLink(url: URL, as: 'copy' | 'system'): Promise<void> {
   await (as === 'copy' ? startFromURL(url) : startSystemFromURL(url))
   await nextTick()
@@ -118,7 +126,7 @@ function send(request: string, typed = request): void {
       status="ready"
       :catalog="instructions.catalog.value"
       :label="welcome.promptLabel"
-      :placeholder="isConfigured ? welcome.promptPlaceholder : welcome.promptPlaceholderSetup"
+      :placeholder="hint"
       @paste="drafts.paste"
       @settings="openSettings('dictation')"
       @submit="send($event)"
@@ -138,14 +146,13 @@ function send(request: string, typed = request): void {
       <template #model>
         <div v-if="isConfigured" :class="styles.model()">
           <ChatProfileSelect v-bind="agent" />
-          <ChatVersionsSelect count-only />
-          <ChatRights />
         </div>
         <AppButton v-else data-test-id="home-connect-ai" @click="openAISetup('connect')">
-          <template #leading><icon-hugeicons-sparkle :class="styles.connect()" /></template>
+          <template #leading><icon-hugeicons-sparkles :class="styles.connect()" /></template>
           {{ welcome.promptConnect }}
         </AppButton>
       </template>
+      <template v-if="isConfigured" #options><ChatOptions versions /></template>
       <template #overlay>
         <AppDropOverlay shape="field" accepts :label="ai.dropImagesToAttach" :visible="dragging" />
       </template>

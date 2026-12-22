@@ -1,5 +1,5 @@
-import { isHiddenFromPublishing } from '@kalka/core/library'
-import type { SceneNode } from '@kalka/scene-graph'
+import { FRESH_LIBRARY_ID, isHiddenFromPublishing } from '@kalka/core/library'
+import type { SceneNode, SymbolLink } from '@kalka/scene-graph'
 
 import { pageOf } from '@/app/editor/design-check/pages'
 import type { EditorStore } from '@/app/editor/session'
@@ -16,6 +16,10 @@ interface AssetFacts {
   description: string
   /** What names the component in the library it came from or belongs to. */
   libraryKey: string | null
+  /** The page about it: its documentation or, with `madeFrom`, the work it was made from. */
+  link: SymbolLink | null
+  /** Whose work it was made from. Only Kalka's own library says so by its links. */
+  madeFrom: string | null
 }
 
 interface VariantProperty {
@@ -28,7 +32,6 @@ export interface DocumentAsset extends AssetFacts {
   origin: 'document'
   /** The component an instance is made of: a set's default variant, null while it has none. */
   componentId: string | null
-  docsURL: string | null
   variants: { count: number; properties: VariantProperty[]; conflicting: boolean }
   hidden: boolean
 }
@@ -42,6 +45,11 @@ export interface SharedAsset extends AssetFacts {
 }
 
 export type Asset = DocumentAsset | SharedAsset
+
+/** Links come with files and libraries from anyone, so only an address of the web is followed. */
+function webLink(link: SymbolLink | null | undefined): SymbolLink | null {
+  return link && /^https?:\/\//i.test(link.uri) ? link : null
+}
 
 function isVariant({ graph }: EditorStore, { parentId }: SceneNode): boolean {
   return parentId !== null && graph.getNode(parentId)?.type === 'COMPONENT_SET'
@@ -76,8 +84,9 @@ function describeComponent(
     shelf: page ? { id: page.id, name: page.name } : unplaced,
     description: node.symbolDescription,
     libraryKey: node.sourceLibraryKey,
+    link: webLink(node.symbolLinks.at(0)),
+    madeFrom: null,
     componentId: isSet ? (editor.getDefaultVariantForComponentSet(node.id)?.id ?? null) : node.id,
-    docsURL: node.symbolLinks[0]?.uri ?? null,
     variants: isSet ? variantsOf(editor, node) : { count: 0, properties: [], conflicting: false },
     hidden: isHiddenFromPublishing(node)
   }
@@ -96,7 +105,7 @@ export function documentAssets(editor: EditorStore, unplaced: AssetShelf): Docum
 }
 
 export function sharedAsset(entry: EnabledLibraryAsset): SharedAsset {
-  const { libraryId, libraryName, revisionId, asset } = entry
+  const { libraryId, libraryName, revisionId, asset, link } = entry
   return {
     origin: 'library',
     id: libraryAssetId(libraryId, asset.key),
@@ -105,6 +114,8 @@ export function sharedAsset(entry: EnabledLibraryAsset): SharedAsset {
     shelf: { id: `library:${libraryId}`, name: libraryName },
     description: asset.description,
     libraryKey: asset.key,
+    link: webLink(link),
+    madeFrom: libraryId === FRESH_LIBRARY_ID ? (link?.displayName ?? null) : null,
     libraryId,
     revisionId,
     key: asset.key

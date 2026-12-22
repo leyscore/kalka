@@ -1,47 +1,34 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { box } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
-test('pages and layers panels scroll inside splitter panes', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
+const editor = useEditor('/')
 
-  // Adding a page opens it, so the layers go on the first page and the editor returns there.
-  const firstPageId = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    for (let i = 0; i < 80; i++) {
-      store.graph.createNode('RECTANGLE', pageId, {
-        name: `Layer ${i + 1}`,
-        x: i * 2,
-        y: i * 2,
-        width: 20,
-        height: 20
-      })
-    }
-    for (let i = 0; i < 40; i++) store.addPage(`Page ${i + 2}`)
-    store.switchPage(pageId)
-    return pageId
+test('pages and layers each scroll in their own part of the panel', async () => {
+  await editor.arrange(
+    Array.from({ length: 80 }, (_, index) => box(`Layer ${index + 1}`, 20, 20, index * 2))
+  )
+  const store = await editorStore(editor.page)
+  await store.evaluate((open) => {
+    const first = open.state.currentPageId
+    for (let number = 2; number <= 41; number++) open.addPage(`Page ${number}`)
+    // A new page opens itself.
+    return open.switchPage(first)
   })
-  await expect
-    .poll(() => page.evaluate(() => window.kalka?.getStore?.()?.state.currentPageId))
-    .toBe(firstPageId)
-  await canvas.waitForRender()
+  await store.dispose()
+  await expect(editor.page.getByTestId('layers-item').first()).toHaveText('Layer 80')
 
-  const pagesScroller = page.getByTestId('pages-scroll')
-  const layersScroller = page.getByTestId('layers-scroll')
-
-  await pagesScroller.evaluate((el) => {
-    el.scrollTop = el.scrollHeight
-  })
-  await layersScroller.evaluate((el) => {
-    el.scrollTop = el.scrollHeight
-  })
-
-  await expect.poll(() => pagesScroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-  await expect.poll(() => layersScroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-  canvas.assertNoErrors()
+  const [pages, layers] = ['pages-scroll', 'layers-scroll'].map((id) => editor.page.getByTestId(id))
+  const scrolled = async () => [
+    await pages.evaluate((list) => list.scrollTop > 0),
+    await layers.evaluate((list) => list.scrollTop > 0)
+  ]
+  await pages.hover()
+  await editor.page.mouse.wheel(0, 600)
+  await expect.poll(scrolled).toEqual([true, false])
+  await layers.hover()
+  await editor.page.mouse.wheel(0, 600)
+  await expect.poll(scrolled).toEqual([true, true])
 })

@@ -47,7 +47,7 @@ function scrub(event: PointerEvent, start: (event: PointerEvent) => void) {
       <div
         v-bind="{ ...field.attrs, ...stateAttrs }"
         :class="[
-          'flex h-6 min-w-0 items-center rounded border border-transparent bg-panel-field text-xs text-surface outline-none focus-within:border-panel-focus hover:bg-panel-field-hover',
+          'flex h-6 min-w-0 items-center rounded border border-transparent bg-panel-field text-xs text-surface outline-none tab-within:border-panel-focus hover:bg-panel-field-hover',
           root,
           flags.derived && 'text-muted'
         ]"

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const manifest: unknown = JSON.parse(
   readFileSync(join(import.meta.dir, '..', 'package.json'), 'utf8')
@@ -69,26 +69,42 @@ describe('Electron fuses', () => {
     }
   })
 
-  test('leave SwiftShader out of the macOS bundle', async () => {
+  /** What is left of a packaged macOS app holding `files` once `afterPack` ran. */
+  async function packedMac(files: string[]): Promise<string[]> {
     const out = mkdtempSync(join(tmpdir(), 'kalka-after-pack-'))
-    const libraries = join(
-      out,
-      'Kalka.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries'
-    )
-    mkdirSync(libraries, { recursive: true })
-    for (const name of ['libvk_swiftshader.dylib', 'vk_swiftshader_icd.json', 'libffmpeg.dylib'])
-      writeFileSync(join(libraries, name), '')
+    const contents = join(out, 'Kalka.app', 'Contents')
+    for (const file of files) {
+      mkdirSync(dirname(join(contents, file)), { recursive: true })
+      writeFileSync(join(contents, file), '')
+    }
     const named = process.env.CSC_NAME
     process.env.CSC_NAME = 'test'
     try {
       await fusesFor('darwin', out)
-      expect(existsSync(join(libraries, 'libvk_swiftshader.dylib'))).toBe(false)
-      expect(existsSync(join(libraries, 'vk_swiftshader_icd.json'))).toBe(false)
-      expect(existsSync(join(libraries, 'libffmpeg.dylib'))).toBe(true)
+      return files.filter((file) => existsSync(join(contents, file)))
     } finally {
       if (named === undefined) delete process.env.CSC_NAME
       else process.env.CSC_NAME = named
       rmSync(out, { recursive: true, force: true })
     }
+  }
+
+  test('leave SwiftShader out of the macOS bundle', async () => {
+    const libraries = 'Frameworks/Electron Framework.framework/Versions/A/Libraries'
+    expect(
+      await packedMac([
+        `${libraries}/libvk_swiftshader.dylib`,
+        `${libraries}/vk_swiftshader_icd.json`,
+        `${libraries}/libffmpeg.dylib`
+      ])
+    ).toEqual([`${libraries}/libffmpeg.dylib`])
+  })
+
+  test('leave the page’s speech runtime out of the macOS bundle only when whisper-cli replaces it', async () => {
+    const runtime = 'Resources/renderer/assets/ort-wasm-simd-threaded.asyncify-abc.wasm'
+    const canvas = 'Resources/renderer/canvaskit.wasm'
+    const whisper = 'Resources/native/whisper-cli'
+    expect(await packedMac([runtime, canvas])).toEqual([runtime, canvas])
+    expect(await packedMac([runtime, canvas, whisper])).toEqual([canvas, whisper])
   })
 })

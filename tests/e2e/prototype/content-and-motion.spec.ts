@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { boxOf } from '#tests/helpers/editor/session'
 
 const editor = useEditorSetupWithClear('/?test&no-rulers')
 
@@ -54,6 +55,16 @@ function nodeStyle(page: Page, id: string) {
   return page.evaluate((nodeId) => window.kalka?.getStore?.().graph.getNode(nodeId)?.style, id)
 }
 
+/**
+ * Clicks a row of an open submenu, moving to it as a hand does. A mouse that jumps there lands in
+ * the menu underneath first, which closes the submenu.
+ */
+async function clickInSubmenu(page: Page, row: string) {
+  const box = await boxOf(page.getByTestId(row))
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+  await page.getByTestId(row).click()
+}
+
 test('the canvas menu fills a list with examples, which undo takes back', async () => {
   const { page } = editor
   const { list, cards } = await createList(page)
@@ -63,8 +74,9 @@ test('the canvas menu fills a list with examples, which undo takes back', async 
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('canvas bounds')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-with-ai').click()
   await page.getByTestId('context-fill-examples').click()
-  await page.getByTestId('context-fill-realistic').click()
+  await clickInSubmenu(page, 'context-fill-realistic')
 
   await expect.poll(() => nodeText(page, author)).not.toBe('John Doe')
   const authors = await Promise.all(cards.map((card) => nodeText(page, card.author)))
@@ -123,8 +135,9 @@ test('the canvas menu fills a list with pasted data, a row per card, adding the 
   const box = await editor.canvas.canvas.boundingBox()
   if (!box) throw new Error('canvas bounds')
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' })
+  await page.getByTestId('context-with-ai').click()
   await page.getByTestId('context-fill-examples').click()
-  await page.getByTestId('context-fill-data').click()
+  await clickInSubmenu(page, 'context-fill-data')
 
   await page
     .getByTestId('data-fill-source')

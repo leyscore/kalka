@@ -53,6 +53,7 @@ test('a frame marked ready needs review again once an agent changes it', async (
   const point = await screenPoint(page, 200, 160)
   // Anything inside the frame offers to approve the frame.
   await page.mouse.click(point.x, point.y, { button: 'right' })
+  await page.getByTestId('context-for-dev').click()
   await page.getByTestId('context-frame-review').click()
 
   const badge = page.locator('[data-slot="frame-review-badge"]')

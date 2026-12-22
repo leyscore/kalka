@@ -26,7 +26,10 @@ for (const scene of Object.keys(PLACEMENT_SCENES) as PlacementScene[]) {
     await expect.poll(() => artboard.preview()).toBe('')
     // What marks the agent's work and the selection is not part of the drawing.
     const store = await artboard.store()
-    await store.evaluate((editor) => {
+    await store.evaluate(async (editor) => {
+      const path = '/src/app/presence/finished.ts'
+      const { clearFinishedWork } = await import(path)
+      clearFinishedWork(editor)
       editor.clearSelection()
       for (const renderer of editor.canvasRenderers) renderer.aiClearAll()
       editor.requestRepaint()

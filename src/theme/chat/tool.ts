@@ -11,15 +11,15 @@ export const chatToolTheme = tv({
       'flex size-4 shrink-0 items-center justify-center rounded-full data-[state=done]:bg-success/20 data-[state=done]:text-success data-[state=error]:bg-error/15 data-[state=error]:text-error data-[state=pending]:bg-accent/20 data-[state=pending]:text-primary',
     statusIcon: 'size-3',
     statusSpinner: 'size-3 animate-spin motion-reduce:animate-none',
-    name: 'shrink-0 text-[11px] font-medium text-label',
-    summary: 'min-w-0 flex-1 truncate font-mono text-[10px] text-muted',
-    undone: 'inline-flex shrink-0 items-center gap-1 text-[10px] text-muted',
+    name: 'shrink-0 text-2xs font-medium text-label',
+    summary: 'min-w-0 flex-1 truncate font-mono text-3xs text-muted',
+    undone: 'inline-flex shrink-0 items-center gap-1 text-3xs text-muted',
     undoneIcon: 'size-3',
     chevron:
       'ml-auto size-3 shrink-0 text-muted transition-transform motion-reduce:transition-none [[data-state=open]>&]:rotate-180',
-    body: 'space-y-2 px-2 pt-1 pb-2 text-[10px]',
+    body: 'space-y-2 px-2 pt-1 pb-2 text-3xs',
     nodes: 'flex flex-wrap gap-1',
-    node: 'inline-flex max-w-40 cursor-pointer items-center gap-1 rounded border border-border bg-input px-1.5 py-0.5 text-[10px] text-surface hover:border-accent hover:text-primary disabled:cursor-default disabled:opacity-50 disabled:hover:border-border disabled:hover:text-surface',
+    node: 'inline-flex max-w-40 cursor-pointer items-center gap-1 rounded border border-border bg-input px-1.5 py-0.5 text-3xs text-surface hover:border-accent hover:text-primary disabled:cursor-default disabled:opacity-50 disabled:hover:border-border disabled:hover:text-surface',
     nodeIcon: 'size-3 shrink-0 text-muted',
     nodeLabel: 'truncate',
     image:
@@ -38,8 +38,8 @@ export const chatToolTheme = tv({
     stepTrigger:
       'flex w-full min-w-0 cursor-pointer items-baseline gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-hover',
     stepName: 'shrink-0 text-xs font-medium text-surface',
-    stepSummary: 'min-w-0 truncate text-[11px] text-muted',
-    stepFailed: 'shrink-0 text-[11px] text-error',
+    stepSummary: 'min-w-0 truncate text-2xs text-muted',
+    stepFailed: 'shrink-0 text-2xs text-error',
     // The page to come, a bar a section: filled once built, dashed until then.
     stepSections: 'flex items-end gap-1 px-1.5 pt-1 pb-1.5',
     stepSection:

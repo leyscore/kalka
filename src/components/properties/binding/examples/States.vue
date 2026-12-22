@@ -73,12 +73,12 @@ const provider = spacingBindings(
 
 <template>
   <figure class="w-80 overflow-hidden rounded-lg border border-border bg-panel shadow-xl">
-    <figcaption class="border-b border-border px-3 py-2 text-[11px] text-muted">
+    <figcaption class="border-b border-border px-3 py-2 text-2xs text-muted">
       <strong class="block text-xs font-semibold text-surface">Binding field states</strong>
       Pill at rest, resolved value while editing
     </figcaption>
     <div class="grid grid-cols-2 gap-1.5 p-3 [&>:last-child]:col-span-2">
-      <div v-for="entry in cases" :key="entry.name" class="space-y-1 text-[11px]">
+      <div v-for="entry in cases" :key="entry.name" class="space-y-1 text-2xs">
         <span class="text-muted">{{ entry.caption }}</span>
         <Field
           v-model="entry.size"

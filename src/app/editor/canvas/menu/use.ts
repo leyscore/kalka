@@ -23,8 +23,14 @@ import { startCommentOn } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
 import { useCopyAsMenu } from '@/app/editor/canvas/menu/copy-as'
 import { fillMenu } from '@/app/editor/canvas/menu/fill'
+import {
+  CLIPBOARD_ICONS,
+  COMMAND_ICONS,
+  IconAsk,
+  IconComment
+} from '@/app/editor/canvas/menu/icons'
 import { reviewTargetOf, toggleReady } from '@/app/editor/canvas/menu/review'
-import { pasteClipboardToReplace } from '@/app/editor/clipboard/paste-on-selection'
+import { joinGroups, SEPARATOR } from '@/app/editor/canvas/menu/separators'
 import { executeClipboardCommand } from '@/app/editor/clipboard/system'
 import { canMakeDesignSystem, makeDesignSystem } from '@/app/editor/design-system'
 import { canVectorizeImageNode, vectorizeImageNode } from '@/app/editor/vectorize'
@@ -33,8 +39,6 @@ import { notificationMessages, useNotificationMessages } from '@/app/i18n/notifi
 import { aiHidden } from '@/app/settings/preferences/store'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { toast } from '@/app/shell/ui'
-
-const SEPARATOR: MenuEntry = { separator: true }
 
 /** Listed at the top of the menu, beside the clipboard, so the commands' own rows leave them out. */
 const TOP_COMMANDS = ['selection.duplicate', 'selection.delete'] as const
@@ -45,7 +49,8 @@ function isTopCommand(entry: MenuEntry): boolean {
 
 /**
  * The menu a right click opens on the canvas and on the layers, for what is selected: asking the
- * agent, the clipboard, notes for the team, then the editor's commands.
+ * agent, the clipboard, the editor's commands, then notes for the team. What is used less waits
+ * in a submenu beside what it belongs with.
  */
 export function useCanvasMenu() {
   const store = useEditorStore()
@@ -68,8 +73,12 @@ export function useCanvasMenu() {
       toast.error(notificationMessages.get().clipboardAccessBlocked)
   }
 
+  /** What the agent can do with the selection, the plain request first. */
   function agentRows(): MenuEntry[] {
-    if (aiHidden.value || !hasSelection.value) return []
+    if (!hasSelection.value) return []
+    // Sample content and the design system need no agent: without one they stand on their own.
+    const everyone = [fillMenu(store, samples.value), ...designSystemRows()]
+    if (aiHidden.value) return [...everyone, ...automationRows(), SEPARATOR]
     const [first] = selectedIds.value
     const screen = screenOf(store.graph, first)
     const states: MenuEntry = {
@@ -81,18 +90,27 @@ export function useCanvasMenu() {
       {
         label: comments.value.askAgent,
         testId: 'context-ask-agent',
+        icon: IconAsk,
         shortcut: '/',
         action: () => promptAtSelection()
       },
       {
-        label: versions.value.makeThree,
-        testId: 'context-make-versions',
-        // The chat opens with the selection attached and three versions asked for.
-        action: () => {
-          askForVersions(3)
-        }
+        label: t.value.withAI,
+        testId: 'context-with-ai',
+        sub: [
+          {
+            label: versions.value.makeThree,
+            testId: 'context-make-versions',
+            // The chat opens with the selection attached and three versions asked for.
+            action: () => {
+              askForVersions(3)
+            }
+          },
+          ...(screen ? [states] : []),
+          ...everyone,
+          ...automationRows()
+        ]
       },
-      ...(screen ? [states] : []),
       SEPARATOR
     ]
   }
@@ -102,6 +120,7 @@ export function useCanvasMenu() {
     return {
       label: commands[id].label,
       testId: contextTestId,
+      icon: COMMAND_ICONS[id],
       shortcut: formatShortcut(shortcut),
       disabled: !hasSelection.value,
       action: commands[id].run
@@ -114,6 +133,7 @@ export function useCanvasMenu() {
       {
         label: t.value.copy,
         testId: 'context-copy',
+        icon: CLIPBOARD_ICONS.copy,
         shortcut: appMenuShortcutLabel('copy'),
         disabled,
         action: () => void clipboard('copy')
@@ -121,6 +141,7 @@ export function useCanvasMenu() {
       {
         label: t.value.cut,
         testId: 'context-cut',
+        icon: CLIPBOARD_ICONS.cut,
         shortcut: appMenuShortcutLabel('cut'),
         disabled,
         action: () => void clipboard('cut')
@@ -128,29 +149,36 @@ export function useCanvasMenu() {
       {
         label: t.value.pasteHere,
         testId: 'context-paste',
+        icon: CLIPBOARD_ICONS.paste,
         shortcut: appMenuShortcutLabel('paste'),
         action: () => void clipboard('paste')
       },
-      {
-        label: t.value.pasteToReplace,
-        testId: 'context-paste-to-replace',
-        disabled,
-        action: () => void pasteClipboardToReplace(store)
-      },
+      ...(disabled ? [] : [copyAsMenu(t.value)]),
       ...TOP_COMMANDS.map(commandRow),
       SEPARATOR
     ]
   }
 
-  /** The frame's handoff: a comment, a note for developers, and its review status. */
+  /** A comment on the layer, and what developers are told: a note, the frame's review status. */
   function handoffRows(): MenuEntry[] {
-    const disabled = !hasSelection.value
-    const rows: MenuEntry[] = [
+    if (!hasSelection.value) return []
+    const target = reviewTargetOf(store, selectedIds.value)
+    const review: MenuEntry[] = target
+      ? [
+          {
+            label: target.ready ? comments.value.moveToDraft : comments.value.markReady,
+            testId: 'context-frame-review',
+            action: () => toggleReady(store, target)
+          }
+        ]
+      : []
+    return [
+      SEPARATOR,
       {
         label: comments.value.commentOnLayer,
         testId: 'context-comment',
+        icon: IconComment,
         shortcut: 'C',
-        disabled,
         // On the first selected layer, at its top-right corner.
         action: () => {
           const [first] = selectedIds.value
@@ -158,28 +186,32 @@ export function useCanvasMenu() {
         }
       },
       {
-        label: comments.value.annotate,
-        testId: 'context-annotate',
-        shortcut: formatShortcut('SHIFT+T'),
-        disabled,
-        action: () => annotateSelection(store)
+        label: t.value.forDev,
+        testId: 'context-for-dev',
+        sub: [
+          {
+            label: comments.value.annotate,
+            testId: 'context-annotate',
+            shortcut: formatShortcut('SHIFT+T'),
+            action: () => annotateSelection(store)
+          },
+          ...review
+        ]
       }
     ]
+  }
+
+  /** What agents do by themselves once the frame is ready. */
+  function automationRows(): MenuEntry[] {
     const target = reviewTargetOf(store, selectedIds.value)
-    if (target)
-      rows.push(
-        {
-          label: target.ready ? comments.value.moveToDraft : comments.value.markReady,
-          testId: 'context-frame-review',
-          action: () => toggleReady(store, target)
-        },
-        {
-          label: briefs.value.automationsMenu,
-          testId: 'context-frame-automations',
-          action: () => openFrameAutomations(target.id)
-        }
-      )
-    return rows
+    if (!target) return []
+    return [
+      {
+        label: briefs.value.automationsMenu,
+        testId: 'context-frame-automations',
+        action: () => openFrameAutomations(target.id)
+      }
+    ]
   }
 
   /** Artboards, such as a site opened from its link, can be read into a design system. */
@@ -206,30 +238,22 @@ export function useCanvasMenu() {
     }
   }
 
-  /** The editor's own commands; turning an image into a vector joins their Convert submenu. */
+  /** The editor's own commands; turning an image into a vector joins the other conversions. */
   function commandRows(): MenuEntry[] {
-    const rows = canvasMenu.value.filter((entry) => !isTopCommand(entry))
-    if (!hasSelection.value) return rows
-    const withVectorize = canVectorizeImageNode(store)
-      ? rows.map((entry) =>
-          !entry.separator && entry.testId === 'context-convert'
-            ? { ...entry, sub: [...(entry.sub ?? []), SEPARATOR, vectorizeRow()] }
-            : entry
-        )
-      : rows
-    return [...withVectorize, SEPARATOR, copyAsMenu(t.value)]
+    const vectorize = canVectorizeImageNode(store) ? [SEPARATOR, vectorizeRow()] : []
+    return canvasMenu.value
+      .filter((entry) => !isTopCommand(entry))
+      .map((entry) => {
+        if (entry.separator) return entry
+        if (entry.testId === 'context-arrange')
+          return { ...entry, sub: [...(entry.sub ?? []), ...vectorize] }
+        return { ...entry, icon: entry.id && COMMAND_ICONS[entry.id] }
+      })
   }
 
   return computed<MenuEntry[]>(() => {
     // Layers change in place: the version is what says the graph is to be read again.
     void store.state.sceneVersion
-    return [
-      ...agentRows(),
-      ...clipboardRows(),
-      ...handoffRows(),
-      ...designSystemRows(),
-      ...(hasSelection.value ? [fillMenu(store, samples.value)] : []),
-      ...commandRows()
-    ]
+    return joinGroups([...agentRows(), ...clipboardRows(), ...commandRows(), ...handoffRows()])
   })
 }

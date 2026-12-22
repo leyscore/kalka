@@ -53,7 +53,9 @@ function openWindow({
     async check() {
       const answer = checks.length > 1 ? checks.shift() : checks[0]
       if (answer instanceof Error) throw answer
-      return answer === 'nothing' ? null : { ...update, manual: answer === 'manual' }
+      return answer === 'nothing'
+        ? null
+        : { ...update, manual: answer === 'manual' ? 'other-volume' : undefined }
     },
     confirmRestart() {
       did.push('ask')
@@ -90,7 +92,7 @@ describe('looking for an update', () => {
     const notes = '### Fixed\n\n- A bug.'
     expect(session.state.value).toEqual({
       status: 'available',
-      release: { version: '2.0.0', currentVersion: '1.9.0', notes, manual: false }
+      release: { version: '2.0.0', currentVersion: '1.9.0', notes, manual: undefined }
     })
   })
 
