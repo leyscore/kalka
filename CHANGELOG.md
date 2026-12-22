@@ -66,6 +66,7 @@
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Redoing a group made from separate layers of an auto layout keeps its layers in place, instead of shifting them beside the group.
 - Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
 - Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.
