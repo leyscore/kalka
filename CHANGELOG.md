@@ -4,6 +4,7 @@
 
 ### Added
 
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.

@@ -2,7 +2,12 @@
 import { DropdownMenuTrigger } from 'reka-ui'
 import { computed } from 'vue'
 
-import { usePanelMessages, useProjectMessages, useVariableMessages } from '@kalka/vue'
+import {
+  usePanelMessages,
+  useProjectMessages,
+  useStateMessages,
+  useVariableMessages
+} from '@kalka/vue'
 
 import type { OptionalSection } from '@/app/editor/design-panel/optional'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
@@ -15,6 +20,7 @@ const emit = defineEmits<{ open: [section: OptionalSection] }>()
 
 const panels = usePanelMessages()
 const project = useProjectMessages()
+const states = useStateMessages()
 const variables = useVariableMessages()
 
 const names = computed<Record<OptionalSection, string>>(() => ({
@@ -25,6 +31,7 @@ const names = computed<Record<OptionalSection, string>>(() => ({
   usage: project.value.usage,
   shader: panels.value.shader,
   html: panels.value.html,
+  states: states.value.title,
   guides: panels.value.layoutGrids
 }))
 const mask = useCommandActions({
