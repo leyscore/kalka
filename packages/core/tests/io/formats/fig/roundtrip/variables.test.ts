@@ -1,565 +1,317 @@
-import { describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
 import { parseFixture } from '#core-tests/helpers/fig/fixtures'
+import { add, color, line, solid } from '#core-tests/helpers/sketch'
 import { runsHeavyTests } from '#core-tests/helpers/test-utils'
+import { pick } from 'es-toolkit/object'
 
-import {
-  createEditor,
-  exportFigFile,
-  FigmaAPI,
-  initCodec,
-  parseFigFile,
-  SceneGraph,
-  type Variable
-} from '@kalka/core'
-import type { Color } from '@kalka/scene-graph'
+import { createEditor, FigmaAPI } from '@kalka/core'
+import { SceneGraph, type Variable, type VariableCollection } from '@kalka/scene-graph'
 
-setDefaultTimeout(60_000)
+import { named, reopen } from './reopen'
 
-describe('variable roundtrip', () => {
-  test('variables and collections survive export → re-import', async () => {
-    await initCodec()
+type Modes = VariableCollection['modes']
 
+/** A collection of the file, which has the ids that it was saved with. */
+function collection(
+  graph: SceneGraph,
+  id: string,
+  modes: Modes,
+  more: Partial<VariableCollection> = {}
+): void {
+  const defaultModeId = modes[0].modeId
+  graph.addCollection({ id, name: 'Theme', modes, defaultModeId, variableIds: [], ...more })
+}
+
+function variable(
+  graph: SceneGraph,
+  collectionId: string,
+  id: string,
+  fields: Pick<Variable, 'name' | 'type' | 'valuesByMode'> & Partial<Variable>
+): void {
+  graph.addVariable({ id, collectionId, description: '', hiddenFromPublishing: false, ...fields })
+}
+
+function theVariable(graph: SceneGraph, name: string): Variable {
+  const [found, ...others] = [...graph.variables.values()].filter((each) => each.name === name)
+  if (!found || others.length > 0) throw new Error(`There is not one variable named ${name}`)
+  return found
+}
+
+describe('a variable', () => {
+  test('is saved with its value, whatever its type', async () => {
     const graph = new SceneGraph()
-    const col = graph.createCollection('Design Tokens')
-    graph.createVariable('color/primary', 'COLOR', col.id, { r: 0.23, g: 0.51, b: 0.96, a: 1 })
-    graph.createVariable('spacing/base', 'FLOAT', col.id, 8)
-    graph.createVariable('visible', 'BOOLEAN', col.id, true)
-    graph.createVariable('label', 'STRING', col.id, 'Hello')
+    const tokens = graph.createCollection('Tokens')
+    const values = {
+      'color/primary': color(0.25, 0.5, 0.75),
+      'spacing/base': 8,
+      visible: true,
+      label: 'Hello'
+    }
+    graph.createVariable('color/primary', 'COLOR', tokens.id, values['color/primary'])
+    graph.createVariable('spacing/base', 'FLOAT', tokens.id, 8)
+    graph.createVariable('visible', 'BOOLEAN', tokens.id, true)
+    graph.createVariable('label', 'STRING', tokens.id, 'Hello')
 
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-
-    expect(reimported.variables.size).toBe(4)
-    expect(reimported.variableCollections.size).toBe(1)
-
-    const reimportedCol = [...reimported.variableCollections.values()][0]
-    expect(reimportedCol.name).toBe('Design Tokens')
-    expect(reimportedCol.variableIds).toHaveLength(4)
-
-    const vars = [...reimported.variables.values()]
-    const colorVarMatch = vars.find((v) => v.name === 'color/primary')
-    expect(colorVarMatch).toBeDefined()
-    const colorVar = expectDefined(colorVarMatch, 'colorVar')
-    expect(colorVar.type).toBe('COLOR')
-    const colorVal = Object.values(colorVar.valuesByMode)[0] as Color
-    expect(colorVal.r).toBeCloseTo(0.23, 1)
-
-    const floatVarMatch = vars.find((v) => v.name === 'spacing/base')
-    expect(floatVarMatch).toBeDefined()
-    const floatVar = expectDefined(floatVarMatch, 'floatVar')
-    expect(floatVar.type).toBe('FLOAT')
-    expect(Object.values(floatVar.valuesByMode)[0]).toBe(8)
-
-    const boolVarMatch = vars.find((v) => v.name === 'visible')
-    expect(boolVarMatch).toBeDefined()
-    const boolVar = expectDefined(boolVarMatch, 'boolVar')
-    expect(boolVar.type).toBe('BOOLEAN')
-    expect(Object.values(boolVar.valuesByMode)[0]).toBe(true)
-
-    const strVarMatch = vars.find((v) => v.name === 'label')
-    expect(strVarMatch).toBeDefined()
-    const strVar = expectDefined(strVarMatch, 'strVar')
-    expect(strVar.type).toBe('STRING')
-    expect(Object.values(strVar.valuesByMode)[0]).toBe('Hello')
+    const opened = await reopen(graph)
+    const [saved, ...others] = opened.variableCollections.values()
+    expect(others).toEqual([])
+    expect(saved.name).toBe('Tokens')
+    const read = saved.variableIds.map((id) => opened.variables.get(id))
+    expect(read.map((each) => each?.type)).toEqual(['COLOR', 'FLOAT', 'BOOLEAN', 'STRING'])
+    expect(
+      Object.fromEntries(read.map((each) => [each?.name, each && Object.values(each.valuesByMode)]))
+    ).toEqual(Object.fromEntries(Object.entries(values).map(([name, value]) => [name, [value]])))
   })
 
-  test('text bound to a string variable survives export → re-import', async () => {
-    await initCodec()
+  test('is saved with all that is said about it, and what plugins keep in it', async () => {
     const graph = new SceneGraph()
-    const col = graph.createCollection('Content')
-    const label = graph.createVariable('Badge Count', 'STRING', col.id, '9+')
-    const page = graph.getPages()[0]
-    const text = graph.createNode('TEXT', page.id, { name: 'Label', text: '9+' })
-    graph.bindVariable(text.id, 'text', label.id)
-
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-    const node = expectDefined(
-      [...reimported.getAllNodes()].find(
-        (candidate) => candidate.type === 'TEXT' && candidate.name === 'Label'
-      ),
-      'node'
-    )
-    const bound = reimported.variables.get(node.boundVariables.text ?? '')
-    expect(expectDefined(bound, 'bound').name).toBe('Badge Count')
-    expect(node.text).toBe('9+')
-  })
-
-  test('an instance fill override keeps its own variable alias across export → re-import', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const col = graph.createCollection('Schemes')
-    const onSurface = graph.createVariable('On Surface', 'COLOR', col.id, {
-      r: 0.11,
-      g: 0.1,
-      b: 0.12,
-      a: 1
-    })
-    const onSurfaceVariant = graph.createVariable('On Surface Variant', 'COLOR', col.id, {
-      r: 0.29,
-      g: 0.27,
-      b: 0.31,
-      a: 1
-    })
-    const page = graph.getPages()[0]
-    const component = graph.createNode('COMPONENT', page.id, { name: 'Icon' })
-    const icon = graph.createNode('RECTANGLE', component.id, {
-      name: 'icon',
-      width: 24,
-      height: 24,
-      fills: [
-        { type: 'SOLID', color: { r: 0.11, g: 0.1, b: 0.12, a: 1 }, opacity: 1, visible: true }
-      ]
-    })
-    graph.bindVariable(icon.id, 'fills/0/color', onSurface.id)
-    const instance = expectDefined(graph.createInstance(component.id, page.id), 'instance')
-    const instanceIcon = expectDefined(graph.getChildren(instance.id)[0], 'instance icon')
-    graph.bindVariable(instanceIcon.id, 'fills/0/color', onSurfaceVariant.id)
-
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const nameOf = (id: string | undefined) => reimported.variables.get(id ?? '')?.name
-    const nodes = [...reimported.getAllNodes()]
-    const componentIcon = nodes.find(
-      (n) => n.name === 'icon' && n.parentId === nodes.find((c) => c.type === 'COMPONENT')?.id
-    )
-    const pastedInstance = nodes.find((n) => n.type === 'INSTANCE')
-    const pastedIcon = reimported.getChildren(expectDefined(pastedInstance, 'instance').id)[0]
-    expect(nameOf(componentIcon?.boundVariables['fills/0/color'])).toBe('On Surface')
-    expect(nameOf(pastedIcon?.boundVariables['fills/0/color'])).toBe('On Surface Variant')
-    expect(pastedIcon?.fills[0]?.color.r).toBeCloseTo(0.29, 2)
-  })
-
-  test('variable bindings survive export → re-import', async () => {
-    await initCodec()
-
-    const graph = new SceneGraph()
-    const col = graph.createCollection('Tokens')
-    const floatVar = graph.createVariable('radius', 'FLOAT', col.id, 12)
-    const fillVar = graph.createVariable('surface', 'COLOR', col.id, { r: 1, g: 1, b: 1, a: 1 })
-    const strokeVar = graph.createVariable('border', 'COLOR', col.id, {
-      r: 0.1,
-      g: 0.2,
-      b: 0.3,
-      a: 1
-    })
-
-    const page = graph.getPages()[0]
-    const rect = graph.createNode('RECTANGLE', page.id, {
-      name: 'Bound Rect',
-      width: 100,
-      height: 100,
-      cornerRadius: 12,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 1, b: 1, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 0.1, g: 0.2, b: 0.3, a: 1 },
-          weight: 1,
-          opacity: 1,
-          visible: true,
-          align: 'INSIDE',
-          cap: 'NONE',
-          join: 'MITER',
-          dashPattern: []
-        }
-      ]
-    })
-    graph.bindVariable(rect.id, 'cornerRadius', floatVar.id)
-    graph.bindVariable(rect.id, 'fills/0/color', fillVar.id)
-    graph.bindVariable(rect.id, 'strokes/0/color', strokeVar.id)
-
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-
-    const reimportedRectMatch = [...reimported.getAllNodes()].find((n) => n.name === 'Bound Rect')
-    expect(reimportedRectMatch).toBeDefined()
-    const reimportedRect = expectDefined(reimportedRectMatch, 'reimportedRect')
-    expect(Object.keys(reimportedRect.boundVariables)).toContain('cornerRadius')
-    expect(Object.keys(reimportedRect.boundVariables)).toContain('fills/0/color')
-    expect(Object.keys(reimportedRect.boundVariables)).toContain('strokes/0/color')
-  })
-
-  test('node-scoped variable modes survive export → re-import', async () => {
-    await initCodec()
-
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: '4:55',
-      name: 'Theme',
-      modes: [
-        { modeId: '4:1', name: 'Light' },
-        { modeId: '4:2', name: 'Dark' }
-      ],
-      defaultModeId: '4:1',
-      variableIds: []
-    })
-    graph.addVariable({
-      id: '5:1',
-      name: 'Background',
-      type: 'COLOR',
-      collectionId: '4:55',
-      valuesByMode: {
-        '4:1': { r: 1, g: 1, b: 1, a: 1 },
-        '4:2': { r: 0, g: 0, b: 0, a: 1 }
-      },
-      description: '',
-      hiddenFromPublishing: false
-    })
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id, {
-      name: 'Dark scope',
-      variableModes: { '4:55': '4:2' }
-    })
-    graph.createNode('RECTANGLE', frame.id, { name: 'Scoped child' })
-
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-    const importedFrame = expectDefined(
-      [...reimported.getAllNodes()].find((node) => node.name === 'Dark scope'),
-      'dark scope'
-    )
-    const importedChild = expectDefined(
-      [...reimported.getAllNodes()].find((node) => node.name === 'Scoped child'),
-      'scoped child'
-    )
-
-    const importedBackground = expectDefined(
-      [...reimported.variables.values()].find((variable) => variable.name === 'Background'),
-      'background variable'
-    )
-    const importedCollection = expectDefined(
-      reimported.variableCollections.get(importedBackground.collectionId),
-      'theme collection'
-    )
-    const importedDarkMode = expectDefined(
-      importedCollection.modes.find((mode) => mode.name === 'Dark'),
-      'dark mode'
-    )
-    expect(importedCollection.id).toBe('4:55')
-    expect(importedBackground.id).toBe('5:1')
-    expect(importedDarkMode.modeId).toBe('4:2')
-    expect(importedFrame.variableModes).toEqual({
-      [importedCollection.id]: importedDarkMode.modeId
-    })
-    expect(reimported.resolveColorVariableForNode(importedChild.id, importedBackground.id)).toEqual(
-      {
-        r: 0,
-        g: 0,
-        b: 0,
-        a: 1
-      }
-    )
-  })
-
-  test('variable metadata and plugin data survive export → re-import', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: '4:60',
-      name: 'Radius',
-      modes: [{ modeId: '4:3', name: 'Base' }],
-      defaultModeId: '4:3',
-      variableIds: [],
-      pluginData: [
-        { pluginId: 'kalka', key: 'note', value: 'collection' },
-        { pluginId: 'tokens-studio', key: 'theme', value: 'base' }
-      ]
-    })
-    graph.addVariable({
-      id: '5:2',
-      name: 'Radius/card',
-      type: 'FLOAT',
-      collectionId: '4:60',
-      valuesByMode: { '4:3': 12 },
+    const notes = (value: string) => [
+      { pluginId: 'kalka', key: 'note', value },
+      { pluginId: 'tokens-studio', key: 'path', value: `radius.${value}` }
+    ]
+    const about: Partial<Variable> = {
       description: 'Cards and sheets',
       hiddenFromPublishing: true,
       scopes: ['CORNER_RADIUS'],
       codeSyntax: { WEB: '--radius-card', iOS: 'Radius.card' },
-      pluginData: [
-        { pluginId: 'kalka', key: 'note', value: 'variable' },
-        { pluginId: 'tokens-studio', key: 'path', value: 'radius.card' }
-      ]
-    })
+      pluginData: notes('variable')
+    }
+    collection(graph, '4:60', [{ modeId: '4:3', name: 'Base' }], { pluginData: notes('all') })
+    const card = { name: 'Radius/card', type: 'FLOAT' as const, valuesByMode: { '4:3': 12 } }
+    variable(graph, '4:60', '5:2', { ...card, ...about })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-
-    const variable = expectDefined(reimported.variables.get('5:2'), 'radius variable')
-    expect(variable).toMatchObject({
-      description: 'Cards and sheets',
-      hiddenFromPublishing: true,
-      scopes: ['CORNER_RADIUS'],
-      codeSyntax: { WEB: '--radius-card', iOS: 'Radius.card' }
-    })
-    expect(variable.pluginData).toEqual(graph.variables.get('5:2')?.pluginData)
-    expect(reimported.variableCollections.get('4:60')?.pluginData).toEqual(
-      graph.variableCollections.get('4:60')?.pluginData
-    )
+    const opened = await reopen(graph)
+    expect(opened.variables.get('5:2')).toMatchObject(about)
+    expect(opened.variableCollections.get('4:60')?.pluginData).toEqual(notes('all'))
   })
 
-  test('token units, expressions and mode conditions survive export → re-import', async () => {
-    await initCodec()
+  test('is still the one that a text shows', async () => {
     const graph = new SceneGraph()
-    graph.addCollection({
-      id: '4:70',
-      name: 'Theme',
-      modes: [
-        { modeId: '4:7', name: 'Light' },
-        { modeId: '4:8', name: 'Dark', condition: '[data-theme="dark"]' }
-      ],
-      defaultModeId: '4:7',
-      variableIds: [],
-      modeAttribute: 'data-scheme'
+    const count = graph.createVariable(
+      'Badge Count',
+      'STRING',
+      graph.createCollection('Content').id,
+      '9+'
+    )
+    graph.bindVariable(add(graph, 'TEXT', 'Label', { text: '9+' }).id, 'text', count.id)
+
+    const opened = await reopen(graph)
+    const label = named(opened, 'Label', 'TEXT')
+    expect(label.text).toBe('9+')
+    expect(label.boundVariables.text).toBe(theVariable(opened, 'Badge Count').id)
+  })
+
+  test('is still bound to the radius, the fill and the stroke of a layer', async () => {
+    const graph = new SceneGraph()
+    const { id } = graph.createCollection('Tokens')
+    const card = add(graph, 'RECTANGLE', 'Card', {
+      cornerRadius: 12,
+      fills: [solid(1, 1, 1)],
+      strokes: [line(1, solid(0.125, 0.25, 0.5))]
     })
-    const add = (id: string, name: string, extra: Partial<Variable>) =>
-      graph.addVariable({
-        id,
-        name,
-        type: 'FLOAT',
-        collectionId: '4:70',
-        valuesByMode: { '4:7': 16, '4:8': 16 },
-        description: '',
-        hiddenFromPublishing: false,
-        ...extra
-      })
-    add('5:10', 'Space/page', {
+    const bound = {
+      cornerRadius: graph.createVariable('radius', 'FLOAT', id, 12),
+      'fills/0/color': graph.createVariable('surface', 'COLOR', id, color(1, 1, 1)),
+      'strokes/0/color': graph.createVariable('border', 'COLOR', id, color(0.125, 0.25, 0.5))
+    }
+    for (const [field, { id: variableId }] of Object.entries(bound))
+      graph.bindVariable(card.id, field, variableId)
+
+    const opened = await reopen(graph)
+    const names = Object.entries(named(opened, 'Card').boundVariables).map(
+      ([field, variableId]) => [field, opened.variables.get(variableId)?.name]
+    )
+    expect(Object.fromEntries(names)).toMatchObject({
+      cornerRadius: 'radius',
+      'fills/0/color': 'surface',
+      'strokes/0/color': 'border'
+    })
+  })
+
+  test('in place of another in an instance leaves the one of its component', async () => {
+    const graph = new SceneGraph()
+    const { id } = graph.createCollection('Schemes')
+    const plain = graph.createVariable('On Surface', 'COLOR', id, color(0.125, 0.125, 0.125))
+    const variant = graph.createVariable('Variant', 'COLOR', id, color(0.25, 0.25, 0.25))
+    const icon = add(graph, 'COMPONENT', 'Icon')
+    const shape = add(graph, 'RECTANGLE', 'Shape', { fills: [solid(0.125, 0.125, 0.125)] }, icon)
+    graph.bindVariable(shape.id, 'fills/0/color', plain.id)
+    const use = graph.createInstance(icon.id, graph.getPages()[0].id)
+    const [usedShape] = graph.getChildren(use?.id ?? '')
+    graph.bindVariable(usedShape.id, 'fills/0/color', variant.id)
+
+    const opened = await reopen(graph)
+    const shapeIn = (type: 'COMPONENT' | 'INSTANCE') =>
+      opened.getChildren(named(opened, 'Icon', type).id)[0]
+    const nameOf = (type: 'COMPONENT' | 'INSTANCE') =>
+      opened.variables.get(shapeIn(type).boundVariables['fills/0/color'])?.name
+    expect(nameOf('COMPONENT')).toBe('On Surface')
+    expect(nameOf('INSTANCE')).toBe('Variant')
+    expect(shapeIn('INSTANCE').fills[0].color).toEqual(color(0.25, 0.25, 0.25))
+  })
+})
+
+describe('the CSS of a token', () => {
+  /** Saves a number of which a mode has an expression that came to `resolved`. */
+  async function gutter(value: number, css: string, resolved: number) {
+    const graph = new SceneGraph()
+    const { id, defaultModeId: mode } = graph.createCollection('Space')
+    graph.createVariable('Gutter', 'FLOAT', id, value).expressions = { [mode]: { css, resolved } }
+    const read = theVariable(await reopen(graph), 'Gutter')
+    return { value: read.valuesByMode[mode], css: read.expressions?.[mode]?.css }
+  }
+
+  test('is saved, also on a number that a file has no room for', async () => {
+    const { css } = await gutter(1234.567, 'calc(100vw / 3)', 1234.567)
+    expect(css).toBe('calc(100vw / 3)')
+  })
+
+  test('is forgotten when the number was changed since, by another app', async () => {
+    const read = await gutter(20, 'clamp(1rem, 4vw, 2rem)', 16)
+    expect(read).toEqual({ value: 20, css: undefined })
+  })
+
+  test('is saved with its unit and the conditions of its modes, as no data of a plugin', async () => {
+    const graph = new SceneGraph()
+    const dark = { modeId: '4:8', name: 'Dark', condition: '[data-theme="dark"]' }
+    const modes = [{ modeId: '4:7', name: 'Light' }, dark]
+    collection(graph, '4:70', modes, { modeAttribute: 'data-scheme' })
+    const css: Partial<Variable> = {
       codeSyntax: { WEB: 'var(--page-gutter)' },
       unit: 'rem',
       expressions: { '4:7': { css: 'clamp(1rem, 4vw, 2rem)', resolved: 16 } }
-    })
+    }
+    const page = { name: 'Space/page', type: 'FLOAT' as const }
+    variable(graph, '4:70', '5:10', { ...page, valuesByMode: { '4:7': 16, '4:8': 16 }, ...css })
 
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
+    const opened = await reopen(graph)
+    const token = opened.variables.get('5:10')
+    const theme = opened.variableCollections.get('4:70')
+    expect(token).toMatchObject(css)
+    // Modes also have the place that the file gives them.
+    expect(theme?.modes).toMatchObject([{ ...modes[0], condition: undefined }, dark])
+    expect(theme?.modeAttribute).toBe('data-scheme')
+    expect([token?.pluginData, theme?.pluginData]).toEqual([undefined, undefined])
+  })
+})
 
-    const page = expectDefined(reimported.variables.get('5:10'), 'page token')
-    expect(page).toMatchObject({
-      unit: 'rem',
-      codeSyntax: { WEB: 'var(--page-gutter)' },
-      expressions: { '4:7': { css: 'clamp(1rem, 4vw, 2rem)', resolved: 16 } }
-    })
-    // Modes also come back with the places the file saved for them.
-    expect(reimported.variableCollections.get('4:70')?.modes).toMatchObject([
-      { modeId: '4:7', name: 'Light', condition: undefined },
-      { modeId: '4:8', name: 'Dark', condition: '[data-theme="dark"]' }
+describe('the modes of a collection', () => {
+  async function savedModes(graph: SceneGraph) {
+    const opened = await reopen(graph)
+    const [theme] = opened.variableCollections.values()
+    const byDefault = theme.modes.find(({ modeId }) => modeId === theme.defaultModeId)
+    return { byDefault: byDefault?.name, all: theme.modes.map(({ name }) => name) }
+  }
+
+  /** Two modes with the places that a file gave them, and a new one that has none yet. */
+  function savedTheme(): SceneGraph {
+    const graph = new SceneGraph()
+    collection(graph, 'theme', [
+      { modeId: 'light', name: 'Light', sortPosition: 'm' },
+      { modeId: 'dark', name: 'Dark', sortPosition: 'q' }
     ])
-    expect(reimported.variableCollections.get('4:70')?.modeAttribute).toBe('data-scheme')
-    expect(reimported.variableCollections.get('4:70')?.pluginData).toBeUndefined()
-    // Rebuilt on save, never duplicated into pass-through plugin data.
-    expect(page.pluginData).toBeUndefined()
-  })
-
-  test('a token expression on a value .fig rounds to float32 survives export → re-import', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Space')
-    const gutter = graph.createVariable('Gutter', 'FLOAT', collection.id, 1234.567)
-    gutter.expressions = {
-      [collection.defaultModeId]: { css: 'calc(100vw / 3)', resolved: 1234.567 }
-    }
-
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-
-    const imported = [...reimported.variables.values()].find((v) => v.name === 'Gutter')
-    expect(imported?.expressions?.[collection.defaultModeId]?.css).toBe('calc(100vw / 3)')
-  })
-
-  test('a token expression whose value changed elsewhere is dropped on read', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Space')
-    const gutter = graph.createVariable('Gutter', 'FLOAT', collection.id, 20)
-    gutter.expressions = {
-      [collection.defaultModeId]: { css: 'clamp(1rem, 4vw, 2rem)', resolved: 16 }
-    }
-
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-
-    const imported = [...reimported.variables.values()].find((v) => v.name === 'Gutter')
-    expect(imported?.valuesByMode[collection.defaultModeId]).toBe(20)
-    expect(imported?.expressions).toBeUndefined()
-  })
-
-  test('a default mode that is not first survives export → re-import', async () => {
-    await initCodec()
-    const graph = new SceneGraph()
-    const collection = graph.createCollection('Theme')
-    graph.addMode(collection.id, 'dark', 'Dark')
-    const background = graph.createVariable('Background', 'COLOR', collection.id, {
-      r: 1,
-      g: 1,
-      b: 1,
-      a: 1
-    })
-    background.valuesByMode.dark = { r: 0, g: 0, b: 0, a: 1 }
-    graph.setDefaultMode(collection.id, 'dark')
-
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-
-    const imported = expectDefined(
-      [...reimported.variableCollections.values()].find((c) => c.name === 'Theme'),
-      'theme collection'
-    )
-    const defaultMode = imported.modes.find((mode) => mode.modeId === imported.defaultModeId)
-    expect(defaultMode?.name).toBe('Dark')
-    expect(imported.modes.map((mode) => mode.name)).toEqual(['Dark', 'Mode 1'])
-  })
-
-  test.if(runsHeavyTests)(
-    'material3.fig variables survive round-trip',
-    async () => {
-      const original = await parseFixture('material3.fig')
-
-      const exported = await exportFigFile(original)
-      const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-
-      expect(reimported.variables.size).toBe(original.variables.size)
-      expect(reimported.variableCollections.size).toBeGreaterThanOrEqual(
-        [...original.variableCollections.values()].filter((c) => c.variableIds.length > 0).length
-      )
-      const metadata = (graph: typeof original) =>
-        [...graph.variables.values()].map(
-          ({ id, description, hiddenFromPublishing, scopes, codeSyntax }) => ({
-            id,
-            description,
-            hiddenFromPublishing,
-            scopes,
-            codeSyntax
-          })
-        )
-      expect(metadata(original).some((v) => v.codeSyntax)).toBe(true)
-      expect(metadata(original).some((v) => v.description)).toBe(true)
-      expect(metadata(reimported)).toEqual(metadata(original))
-    },
-    120_000
-  )
-
-  test('pluginID casing is consistent across full codec pipeline', async () => {
-    await initCodec()
-
-    // Create a graph with multiple nodes having pluginData entries
-    const graph = new SceneGraph()
-    const api = new FigmaAPI(graph)
-    const frame = api.createFrame()
-    frame.name = 'PluginID Test'
-    frame.setPluginData('key1', 'value1')
-    frame.setPluginData('key2', 'value2')
-
-    const rect = api.createRectangle()
-    rect.name = 'Plugin Rect'
-    rect.setPluginData('testKey', 'testValue')
-
-    // Round-trip through the codec
-    const exported = await exportFigFile(graph)
-    const reimported = await parseFigFile(exported.buffer as ArrayBuffer)
-
-    // Find all nodes with pluginData
-    let nodesWithPluginData = 0
-    let totalEntries = 0
-    for (const node of reimported.getAllNodes()) {
-      if (node.pluginData && node.pluginData.length > 0) {
-        nodesWithPluginData++
-        for (const entry of node.pluginData) {
-          totalEntries++
-          // Every entry MUST use pluginId (lowercase d, matching SceneGraph type)
-          expect(entry).toHaveProperty('pluginId')
-          expect(typeof entry.pluginId).toBe('string')
-          expect(entry.pluginId.length).toBeGreaterThan(0)
-        }
-      }
-      // Also check pluginRelaunchData entries
-      if (node.pluginRelaunchData && node.pluginRelaunchData.length > 0) {
-        for (const entry of node.pluginRelaunchData) {
-          expect(entry).toHaveProperty('pluginId')
-          expect(typeof entry.pluginId).toBe('string')
-        }
-      }
-    }
-
-    // Should have at least 2 nodes with plugin data (frame + rect)
-    expect(nodesWithPluginData).toBeGreaterThanOrEqual(2)
-    expect(totalEntries).toBeGreaterThanOrEqual(3)
-  })
-
-  function themeWithSavedModes(): SceneGraph {
-    const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'theme',
-      name: 'Theme',
-      modes: [
-        { modeId: 'light', name: 'Light', sortPosition: 'm' },
-        { modeId: 'dark', name: 'Dark', sortPosition: 'q' }
-      ],
-      defaultModeId: 'light',
-      variableIds: []
-    })
     graph.addMode('theme', 'contrast', 'Contrast')
     graph.createVariable('Gap', 'FLOAT', 'theme', 4)
     return graph
   }
 
-  async function reimportedTheme(graph: SceneGraph) {
-    const reimported = await parseFigFile((await exportFigFile(graph)).buffer as ArrayBuffer)
-    const theme = expectDefined(
-      [...reimported.variableCollections.values()].find((c) => c.name === 'Theme'),
-      'theme collection'
-    )
-    const defaultMode = theme.modes.find((mode) => mode.modeId === theme.defaultModeId)
-    return { defaultMode: defaultMode?.name, modes: theme.modes.map((mode) => mode.name) }
-  }
-
-  test('saved mode order and default survive export → re-import', async () => {
-    await initCodec()
-
-    expect(await reimportedTheme(themeWithSavedModes())).toEqual({
-      defaultMode: 'Light',
-      modes: ['Light', 'Dark', 'Contrast']
+  test('are saved in their order', async () => {
+    expect(await savedModes(savedTheme())).toEqual({
+      byDefault: 'Light',
+      all: ['Light', 'Dark', 'Contrast']
     })
   })
 
-  test('a default chosen among saved modes survives export → re-import', async () => {
-    await initCodec()
-    const graph = themeWithSavedModes()
+  test('begin with the default one, in a new collection and in one of a file', async () => {
+    const saved = savedTheme()
+    saved.setDefaultMode('theme', 'dark')
+    const all = ['Dark', 'Light', 'Contrast']
+    expect(await savedModes(saved)).toEqual({ byDefault: 'Dark', all })
 
-    graph.setDefaultMode('theme', 'dark')
-
-    expect(await reimportedTheme(graph)).toEqual({
-      defaultMode: 'Dark',
-      modes: ['Dark', 'Light', 'Contrast']
-    })
-  })
-
-  test('a saved mode restored by undo keeps its place after export → re-import', async () => {
-    await initCodec()
     const graph = new SceneGraph()
-    graph.addCollection({
-      id: 'theme',
-      name: 'Theme',
-      modes: [
-        { modeId: 'a', name: 'A', sortPosition: 'a' },
-        { modeId: 'b', name: 'B', sortPosition: 'b' },
-        { modeId: 'c', name: 'C', sortPosition: 'c' }
-      ],
-      defaultModeId: 'a',
-      variableIds: []
-    })
+    const { id } = graph.createCollection('Theme')
+    graph.addMode(id, 'dark', 'Dark')
+    const surface = graph.createVariable('Surface', 'COLOR', id, color(1, 1, 1))
+    surface.valuesByMode.dark = color(0, 0, 0)
+    graph.setDefaultMode(id, 'dark')
+    expect(await savedModes(graph)).toEqual({ byDefault: 'Dark', all: ['Dark', 'Mode 1'] })
+  })
+
+  test('have their places back when removing one is undone', async () => {
+    const graph = new SceneGraph()
+    const modes = ['a', 'b', 'c'].map((id) => ({ modeId: id, name: id, sortPosition: id }))
+    collection(graph, 'theme', modes)
     graph.createVariable('Gap', 'FLOAT', 'theme', 4)
     const editor = createEditor({ graph })
-
     editor.removeMode('theme', 'b')
-    expect(graph.variableCollections.get('theme')?.modes.map((mode) => mode.modeId)).toEqual([
-      'a',
-      'c'
-    ])
+    const left = graph.variableCollections.get('theme')?.modes.map(({ modeId }) => modeId)
+    expect(left).toEqual(['a', 'c'])
     editor.undo.undo()
-
-    expect(await reimportedTheme(graph)).toEqual({ defaultMode: 'A', modes: ['A', 'B', 'C'] })
+    expect(await savedModes(graph)).toEqual({ byDefault: 'a', all: ['a', 'b', 'c'] })
   })
+
+  test('are still the ones that a layer sets for what is inside it', async () => {
+    const graph = new SceneGraph()
+    collection(graph, '4:55', [
+      { modeId: '4:1', name: 'Light' },
+      { modeId: '4:2', name: 'Dark' }
+    ])
+    const valuesByMode = { '4:1': color(1, 1, 1), '4:2': color(0, 0, 0) }
+    variable(graph, '4:55', '5:1', { name: 'Background', type: 'COLOR', valuesByMode })
+    const dark = add(graph, 'FRAME', 'Dark', { variableModes: { '4:55': '4:2' } })
+    add(graph, 'RECTANGLE', 'Inside', {}, dark)
+
+    const opened = await reopen(graph)
+    expect(opened.variables.get('5:1')?.valuesByMode).toEqual(valuesByMode)
+    expect(named(opened, 'Dark').variableModes).toEqual({ '4:55': '4:2' })
+    const inside = named(opened, 'Inside')
+    expect(opened.resolveColorVariableForNode(inside.id, '5:1')).toEqual(color(0, 0, 0))
+  })
+})
+
+// Saving a file that was only opened gives that file back, so this one is edited.
+test.if(runsHeavyTests)(
+  'the variables of a large library are the same after an edit elsewhere',
+  async () => {
+    const graph = await parseFixture('material3.fig')
+    const about = ({ variables }: SceneGraph) =>
+      Array.from(variables.values(), (each) =>
+        pick(each, ['id', 'name', 'description', 'hiddenFromPublishing', 'scopes', 'codeSyntax'])
+      )
+    const before = structuredClone(about(graph))
+    expect(before.some(({ codeSyntax }) => codeSyntax)).toBe(true)
+    expect(before.some(({ description }) => description)).toBe(true)
+    const used = [...graph.variableCollections.values()].filter((each) => each.variableIds.length)
+    graph.updateNode(graph.getPages()[0].id, { name: 'Edited' })
+
+    const opened = await reopen(graph)
+    expect(opened.getPages()[0].name).toBe('Edited')
+    expect(about(opened)).toEqual(before)
+    for (const { id } of used) expect(opened.variableCollections.has(id)).toBe(true)
+  },
+  120_000
+)
+
+test('the data that plugins keep in layers says which plugin, as the graph writes it', async () => {
+  const graph = new SceneGraph()
+  const api = new FigmaAPI(graph)
+  const [card, dot] = [api.createFrame(), api.createRectangle()]
+  card.name = 'Card'
+  dot.name = 'Dot'
+  card.setPluginData('one', '1')
+  card.setPluginData('two', '2')
+  dot.setPluginData('three', '3')
+
+  const opened = await reopen(graph)
+  const dataOf = (name: string) => named(opened, name).pluginData
+  const pluginId = named(graph, 'Card').pluginData[0].pluginId
+  expect(pluginId).not.toBe('')
+  expect(dataOf('Card')).toEqual(
+    expect.arrayContaining([
+      { pluginId, key: 'one', value: '1' },
+      { pluginId, key: 'two', value: '2' }
+    ])
+  )
+  expect(dataOf('Dot')).toContainEqual({ pluginId, key: 'three', value: '3' })
 })

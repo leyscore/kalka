@@ -1,7 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
-import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
-
 import { FIXTURES } from '#core-tests/helpers/fig/fixtures'
 
 import {
@@ -14,6 +12,8 @@ import {
 import { parseFigBuffer } from '@kalka/fig'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { slotPropertyId } from '@kalka/scene-graph'
+
+import { releaseFigPopulationWorker } from '#core/kiwi/fig/population/client'
 
 let original: SceneGraph
 let reopened: SceneGraph
