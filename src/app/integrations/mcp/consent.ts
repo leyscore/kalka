@@ -1,6 +1,8 @@
 import type { ToolAnnotations } from '@modelcontextprotocol/client'
 
-import { requestPermissionFromUser, withdrawPermissionRequests } from '@/app/ai/acp/permission'
+import { aiMessages } from '@kalka/vue'
+
+import { requestPermissionFromUser } from '@/app/ai/acp/permission'
 import type { AgentAccess } from '@/app/settings/preferences/choices'
 
 /** A tool of an outside server, as the chat's agent wants to call it. */
@@ -31,25 +33,25 @@ export async function mayCall(
 ): Promise<boolean> {
   const key = JSON.stringify([server, tool])
   if (!needsConsent(annotations, access) || allowed.has(key)) return true
-  if (stopped?.aborted) return false
+  const words = aiMessages.get()
   const sessionId = `outside:${crypto.randomUUID()}`
-  const withdraw = () => withdrawPermissionRequests(sessionId)
-  stopped?.addEventListener('abort', withdraw, { once: true })
-  const { outcome } = await requestPermissionFromUser({
-    sessionId,
-    toolCall: {
-      toolCallId: sessionId,
-      title: `${tool} (${server})`,
-      kind: 'other',
-      rawInput: args
+  const { outcome } = await requestPermissionFromUser(
+    {
+      sessionId,
+      toolCall: {
+        toolCallId: sessionId,
+        title: `${tool} (${server})`,
+        kind: 'other',
+        rawInput: args
+      },
+      options: [
+        { optionId: 'once', name: words.permissionOnce, kind: 'allow_once' },
+        { optionId: 'always', name: words.permissionUntilClosed, kind: 'allow_always' },
+        { optionId: 'no', name: words.permissionRefuse, kind: 'reject_once' }
+      ]
     },
-    options: [
-      { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
-      { optionId: 'always', name: 'Allow until Kalka closes', kind: 'allow_always' },
-      { optionId: 'no', name: 'Refuse', kind: 'reject_once' }
-    ]
-  })
-  stopped?.removeEventListener('abort', withdraw)
+    stopped
+  )
   if (outcome.outcome !== 'selected' || outcome.optionId === 'no') return false
   if (outcome.optionId === 'always') allowed.add(key)
   return true

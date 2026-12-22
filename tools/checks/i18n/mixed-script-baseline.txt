@@ -87,6 +87,7 @@ ja:ai.maxAgentStepsHint
 ja:ai.modelID
 ja:ai.modelIDPlaceholder
 ja:ai.modelRoleDesignDescription
+ja:ai.permissionUntilClosed
 ja:ai.piModelHint
 ja:ai.provider
 ja:ai.runShowApp
@@ -490,6 +491,7 @@ zh-cn:ai.maxAgentStepsHint
 zh-cn:ai.modelID
 zh-cn:ai.modelIDPlaceholder
 zh-cn:ai.modelRoleDesignDescription
+zh-cn:ai.permissionUntilClosed
 zh-cn:ai.piModelHint
 zh-cn:ai.provider
 zh-cn:ai.runShowApp

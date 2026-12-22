@@ -1,8 +1,8 @@
 import type {
-  Client,
   ClientSideConnection,
   ContentBlock,
   PromptResponse,
+  RequestPermissionRequest,
   SessionNotification
 } from '@agentclientprotocol/sdk'
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
@@ -11,6 +11,7 @@ import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
 import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
@@ -19,10 +20,16 @@ import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagno
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
 
-import { formatConnectionError, openACPConnection, startStep, startupError } from './connection'
+import {
+  formatConnectionError,
+  openACPConnection,
+  startStep,
+  startupError,
+  whileRunning
+} from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
-import { requestPermissionFromUser, withdrawPermissionRequests } from './permission'
+import { requestPermissionFromUser } from './permission'
 import { sessionModeFor, standingAnswer } from './rights'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
@@ -32,9 +39,13 @@ const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/
 
 /** What a prompt needs from a session: the connection to the agent and where its updates go. */
 export interface ACPPromptSession {
-  connection: Pick<ClientSideConnection, 'prompt' | 'cancel'>
+  connection: Pick<ClientSideConnection, 'prompt' | 'cancel' | 'closed'>
   sessionId: string
   onUpdate: ((params: SessionNotification) => void) | null
+  /** Aborts when the reply ends, so nothing the agent asked during it stays open. */
+  reply?: AbortController
+  /** The app is stopping the agent, so its exit ends the reply without a failure. */
+  stopping?: boolean
 }
 
 /** An agent at work in a session of its own, which remembers the conversation. */
@@ -71,6 +82,7 @@ export function promptStream(
       write([...mapper.close(), { type: 'finish-step' }, { type: 'finish', ...finish }])
       ended = true
       session.onUpdate = null
+      session.reply?.abort()
       controller.close()
     }
 
@@ -83,6 +95,11 @@ export function promptStream(
     }
 
     function failed(error: unknown): void {
+      if (ended) return
+      if (session.stopping) {
+        end({ finishReason: 'stop' })
+        return
+      }
       recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(error) })
       const errorText = describeFailure(error)
       if (errorText) write([{ type: 'error', errorText }])
@@ -98,17 +115,14 @@ export function promptStream(
     session.onUpdate = ({ update }) => write(mapper.map(update))
     abortSignal?.addEventListener('abort', () => {
       if (ended) return
-      withdrawPermissionRequests(sessionId)
       void connection.cancel({ sessionId })
       end({ finishReason: 'stop' })
     })
-    connection
-      .prompt({
-        sessionId,
-        prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
-      })
-      .then(answered)
-      .catch(failed)
+    const answer = connection.prompt({
+      sessionId,
+      prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
+    })
+    whileRunning(connection, answer).then(answered).catch(failed)
   }
 
   return new ReadableStream({ start })
@@ -154,10 +168,10 @@ function currentRights(): AgentRights {
   return { access: agentAccess.value, web: webAccess.value }
 }
 
-async function requestPermission(...[request]: Parameters<Client['requestPermission']>) {
+async function requestPermission(request: RequestPermissionRequest, reply?: AbortSignal) {
   const optionId = standingAnswer(request, currentRights())
   if (optionId !== null) return { outcome: { outcome: 'selected' as const, optionId } }
-  return requestPermissionFromUser(request)
+  return requestPermissionFromUser(request, reply)
 }
 
 /** The token agents reach the canvas with, through the MCP server, started if it was not. */
@@ -213,8 +227,11 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     ]
     // A message stopped before the agent was asked leaves it still to be told.
     session.briefed ||= !abortSignal?.aborted
+    session.reply = new AbortController()
     return stampRunTimes(
       promptStream(session, prompt, abortSignal, (error) => {
+        // The next message starts another agent.
+        if (error instanceof AgentExitedError && this.session === session) this.session = null
         this.onError?.(error)
         return formatConnectionError(error, this.agentDef)
       })
@@ -227,6 +244,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
 
   async destroy(): Promise<void> {
     this.destroying = true
+    if (this.session) this.session.stopping = true
     await this.session?.child.kill()
     this.session = null
   }
@@ -247,7 +265,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       agentDef,
       env,
       client: {
-        requestPermission,
+        requestPermission: (request) => requestPermission(request, session?.reply?.signal),
         async sessionUpdate(params) {
           session?.onUpdate?.(params)
         }
@@ -259,11 +277,16 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       }
     })
     const { sessionId, modes } = await startStep(agentDef, child, () =>
-      connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
+      whileRunning(
+        connection,
+        connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
+      )
     )
     const modeId = sessionModeFor(agentDef.id, rights.access, modes?.availableModes ?? [])
     if (modeId && modeId !== modes?.currentModeId) {
-      await startStep(agentDef, child, () => connection.setSessionMode({ sessionId, modeId }))
+      await startStep(agentDef, child, () =>
+        whileRunning(connection, connection.setSessionMode({ sessionId, modeId }))
+      )
     }
     session = {
       connection,

@@ -210,6 +210,7 @@ export const aiMessageDefaults = {
   permissionUnknown: 'The agent wants to use a tool',
   permissionOnce: 'Allow once',
   permissionRefuse: 'Refuse',
+  permissionUntilClosed: 'Allow until Kalka closes',
   accessHeading: 'What the agent does without asking',
   accessRead: 'Look only',
   accessReadHint: 'Looks and advises, changes nothing.',
@@ -318,6 +319,9 @@ export const aiMessageDefaults = {
   reconnect: 'Reconnect',
   reconnecting: 'Reconnecting…',
   chatAgentSignInExpired: params('{agent} needs you to sign in again. Reconnect to continue.'),
+  chatAgentExited: params(
+    '{agent} stopped unexpectedly. What it wrote is kept. Try again to start it over.'
+  ),
   chatOpenRouterSignInExpired:
     'Your OpenRouter sign-in no longer works. Reconnect to sign in again.',
   chatReconnectedHeading: 'Reconnected',

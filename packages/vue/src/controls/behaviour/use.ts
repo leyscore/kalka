@@ -1,210 +1,116 @@
 import {
-  behaviourContract,
   behaviourOwner,
   behaviourProperties,
   booleanBinding,
-  DEFAULT_NUMBER_SETTINGS,
   emptyBehaviour,
   guessInteractionStates,
   guessOnOff,
-  INTERACTION_STATES,
   isNumberRange,
-  missingBindings,
-  partBinding,
   readBehaviour,
-  textBinding,
   type Behaviour,
   type BehaviourKind,
   type BehaviourNumberSettings,
+  type ComponentPropertyDefinition,
   type InteractionState
 } from '@kalka/scene-graph'
 
-import type { VariantDefinitionControl } from '#vue/controls/variants'
+import { describeBehaviour } from '#vue/controls/behaviour/describe'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
-
-import type { BehaviourControl, BehaviourValueControl } from './types'
+import { singleSelection } from '#vue/internal/single-selection'
 
 /**
- * The behaviour of the selected main component or component set, as the properties panel
- * shows it, and the edits it makes. Each edit is one undo step.
+ * What the selected main component or set does when used, such as a checkbox or a select: which
+ * of its properties play which role, and the edits of that. Each edit is one undo step.
  */
 export function useBehaviour() {
   const editor = useEditor()
   const owner = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
-    return nodes.length === 1 ? behaviourOwner(editor.graph, nodes[0]) : undefined
+    const layer = singleSelection(editor)
+    return layer && behaviourOwner(editor.graph, layer)
   })
-  const behaviour = useSceneComputed(() => (owner.value ? readBehaviour(owner.value) : null))
+  const saved = useSceneComputed(() => (owner.value ? readBehaviour(owner.value) : null))
 
-  const control = useSceneComputed<BehaviourControl | null>(() => {
-    const current = behaviour.value
-    const target = owner.value
-    if (!current || !target) return null
-    const contract = behaviourContract(current.kind)
-    const properties = behaviourProperties(editor.graph, target)
-    const options = (types: string[]): VariantDefinitionControl[] =>
-      properties
-        .filter((definition) => types.includes(definition.type))
-        .map((definition) => ({
-          id: definition.id,
-          name: definition.name,
-          values: definition.variantOptions ?? []
-        }))
-    const values = contract.values.flatMap((value): BehaviourValueControl[] => {
-      if (value.type === 'boolean') {
-        const binding = booleanBinding(current, value.id)
-        return [
-          {
-            id: value.id,
-            type: 'boolean',
-            required: value.required,
-            propertyId: binding?.propertyId ?? null,
-            on: binding?.on,
-            off: binding?.off,
-            options: options(['VARIANT', 'BOOLEAN'])
-          }
-        ]
-      }
-      if (value.type === 'text')
-        return [
-          {
-            id: value.id,
-            type: 'text',
-            required: value.required,
-            propertyId: textBinding(current, value.id) ?? null,
-            options: options(['TEXT'])
-          }
-        ]
-      if (value.type === 'number')
-        return [
-          {
-            id: value.id,
-            type: 'number',
-            ...(current.numbers[value.id] ?? DEFAULT_NUMBER_SETTINGS)
-          }
-        ]
-      return []
-    })
-    return {
-      kind: current.kind,
-      values,
-      // A slot draws one part, so another part's slot is not offered.
-      parts: contract.parts.map((part) => {
-        const others = new Set(
-          Object.entries(current.parts).flatMap(([id, slot]) => (id === part.id ? [] : [slot]))
-        )
-        return {
-          id: part.id,
-          required: part.required,
-          propertyId: partBinding(current, part.id) ?? null,
-          options: options(['SLOT']).filter((slot) => !others.has(slot.id))
-        }
-      }),
-      states: {
-        propertyId: current.states?.propertyId ?? null,
-        values: Object.fromEntries(
-          INTERACTION_STATES.flatMap((state) => {
-            const value = current.states?.[state]
-            return value ? [[state, value]] : []
-          })
-        ),
-        options: options(['VARIANT'])
-      },
-      missing: missingBindings(editor.graph, target, current)
-    }
-  })
+  function onOwner(run: (ownerId: string) => unknown): void {
+    if (owner.value) run(owner.value.id)
+  }
 
-  function update(change: (current: Behaviour) => Behaviour) {
-    const target = owner.value
-    const current = behaviour.value
-    if (target && current) editor.setBehaviour(target.id, change(structuredClone(current)))
+  /** Changes a copy of the behaviour and saves it. */
+  function edit(change: (draft: Behaviour) => void): void {
+    if (!saved.value) return
+    const draft = structuredClone(saved.value)
+    change(draft)
+    onOwner((id) => editor.setBehaviour(id, draft))
+  }
+
+  function property(id: string): ComponentPropertyDefinition | undefined {
+    const properties = owner.value ? behaviourProperties(editor.graph, owner.value) : []
+    return properties.find((candidate) => candidate.id === id)
   }
 
   return {
-    /** Whether a main component or component set is selected. */
-    active: useSceneComputed(() => !!owner.value),
-    behaviour: control,
-    add: (kind: BehaviourKind) => {
-      if (owner.value) editor.setBehaviour(owner.value.id, emptyBehaviour(kind))
-    },
-    remove: () => {
-      if (owner.value) editor.setBehaviour(owner.value.id, null)
-    },
-    /** Bind a boolean value; a variant property starts with the values that likely mean on and off. */
+    /** Whether what is selected can have a behaviour. */
+    active: useSceneComputed(() => owner.value !== undefined),
+    behaviour: useSceneComputed(() =>
+      owner.value && saved.value ? describeBehaviour(editor.graph, owner.value, saved.value) : null
+    ),
+
+    add: (kind: BehaviourKind) => onOwner((id) => editor.setBehaviour(id, emptyBehaviour(kind))),
+    remove: () => onOwner((id) => editor.setBehaviour(id, null)),
+
+    /** Chooses the property that is on or off; a variant's two values are guessed by name. */
     bindValue: (valueId: string, propertyId: string) =>
-      update((current) => {
-        const target = owner.value
-        const definition = target
-          ? behaviourProperties(editor.graph, target).find((item) => item.id === propertyId)
-          : undefined
-        current.booleans[valueId] =
-          definition?.type === 'VARIANT'
-            ? { propertyId, ...guessOnOff(definition.variantOptions ?? []) }
-            : { propertyId }
-        return current
+      edit(({ booleans }) => {
+        const { type, variantOptions = [] } = property(propertyId) ?? {}
+        const values = type === 'VARIANT' ? guessOnOff(variantOptions) : {}
+        booleans[valueId] = { propertyId, ...values }
       }),
-    /** Show a text value through a text property. */
+    /** Chooses which of a variant property's values mean on and off. */
+    mapValue: (valueId: string, values: { on: string; off: string }) =>
+      edit((draft) => {
+        const binding = booleanBinding(draft, valueId)
+        if (binding) draft.booleans[valueId] = { ...binding, ...values }
+      }),
     bindText: (valueId: string, propertyId: string) =>
-      update((current) => {
-        current.texts[valueId] = { propertyId }
-        return current
+      edit(({ texts }) => {
+        texts[valueId] = { propertyId }
       }),
-    mapValue: (valueId: string, mapping: { on: string; off: string }) =>
-      update((current) => {
-        const binding = booleanBinding(current, valueId)
-        if (binding) current.booleans[valueId] = { ...binding, ...mapping }
-        return current
-      }),
-    /** Set a number value's range; a range that cannot be stepped through is ignored. */
+    /** Sets a number's range, unless no step fits in it. */
     setNumber: (valueId: string, settings: BehaviourNumberSettings) => {
       if (!isNumberRange(settings)) return
-      update((current) => {
-        current.numbers[valueId] = settings
-        return current
+      edit(({ numbers }) => {
+        numbers[valueId] = settings
       })
     },
     bindPart: (partId: string, propertyId: string) =>
-      update((current) => {
-        current.parts[partId] = propertyId
-        return current
+      edit(({ parts }) => {
+        parts[partId] = propertyId
       }),
-    /** Add a text layer and text property for a text value, named `name`, and bind it. */
-    createText: (valueId: string, name: string) => {
-      if (owner.value) editor.addBehaviourText(owner.value.id, valueId, name)
-    },
-    /** Add an Off/On variant property named `name` for a boolean value, and bind it. */
-    createVariant: (valueId: string, name: string) => {
-      if (owner.value) editor.addBehaviourVariant(owner.value.id, valueId, name)
-    },
-    /** Add a slot frame named `name` for a part, and bind it. */
-    createPart: (partId: string, name: string) => {
-      if (owner.value) editor.addBehaviourPart(owner.value.id, partId, name)
-    },
-    /** Add a variant for each interaction state, making a lone component a set, and bind them. */
-    createStates: () => {
-      if (owner.value) editor.addBehaviourStates(owner.value.id)
-    },
     /**
-     * Draw interaction states with a variant property, its values named like states (Hover,
-     * Pressed, …) mapped to them; an empty id stops drawing states.
+     * Chooses the variant property that draws the states, its values matched to them by name, or
+     * none with an empty id.
      */
     bindStates: (propertyId: string) =>
-      update((current) => {
-        const target = owner.value
-        const definition = target
-          ? behaviourProperties(editor.graph, target).find((item) => item.id === propertyId)
-          : undefined
-        if (!definition) delete current.states
-        else current.states = guessInteractionStates(propertyId, definition.variantOptions ?? [])
-        return current
+      edit((draft) => {
+        const definition = property(propertyId)
+        if (definition)
+          draft.states = guessInteractionStates(propertyId, definition.variantOptions ?? [])
+        else delete draft.states
       }),
-    /** Choose the variant value of one interaction state; an empty value unsets it. */
+    /** Chooses the variant value that draws a state, or none with an empty value. */
     mapState: (state: InteractionState, value: string) =>
-      update((current) => {
-        if (!current.states) return current
-        current.states = { ...current.states, [state]: value || undefined }
-        return current
-      })
+      edit(({ states }) => {
+        if (states) states[state] = value || undefined
+      }),
+
+    // Each adds to the design what plays the role, under a name, and chooses it.
+    createText: (valueId: string, name: string) =>
+      onOwner((id) => editor.addBehaviourText(id, valueId, name)),
+    createVariant: (valueId: string, name: string) =>
+      onOwner((id) => editor.addBehaviourVariant(id, valueId, name)),
+    createPart: (partId: string, name: string) =>
+      onOwner((id) => editor.addBehaviourPart(id, partId, name)),
+    /** Adds a variant for each state; a component without variants becomes a set. */
+    createStates: () => onOwner((id) => editor.addBehaviourStates(id))
   }
 }

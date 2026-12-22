@@ -31,16 +31,12 @@ function answer(pending: PendingPermission, optionId: string): void {
   settle(pending, { outcome: 'selected', optionId })
 }
 
-/** The reply was stopped: nobody waits for the answers to what its session asked any more. */
-export function withdrawPermissionRequests(sessionId: string): void {
-  for (const pending of permissionQueue.value) {
-    if (pending.request.sessionId === sessionId) settle(pending, { outcome: 'cancelled' })
-  }
-}
-
+/** Asks the person, until the `reply` the agent asked it for ends, stopped or failed. */
 export function requestPermissionFromUser(
-  request: RequestPermissionRequest
+  request: RequestPermissionRequest,
+  reply?: AbortSignal
 ): Promise<RequestPermissionResponse> {
+  if (reply?.aborted) return Promise.resolve({ outcome: { outcome: 'cancelled' } })
   const { promise, resolve } = createDeferred<RequestPermissionResponse>()
   const pending: PendingPermission = {
     request,
@@ -48,6 +44,7 @@ export function requestPermissionFromUser(
     timer: setTimeout(() => answer(pending, refusal(request)), ACP_PERMISSION_TIMEOUT_MS)
   }
   permissionQueue.value = [...permissionQueue.value, pending]
+  reply?.addEventListener('abort', () => settle(pending, { outcome: 'cancelled' }), { once: true })
   return promise
 }
 

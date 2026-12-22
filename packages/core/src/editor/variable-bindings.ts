@@ -1,8 +1,10 @@
+import { pick, uniqBy } from 'es-toolkit'
+
 import {
   cloneInstanceOverrideState,
   findInstanceAncestor,
-  variableBindingOwner,
   isNumericVariableBindingField,
+  variableBindingOwner,
   type SceneNode
 } from '@kalka/scene-graph'
 
@@ -12,79 +14,85 @@ import type { EditorContext } from './types'
 import { loadBoundFontFamilies } from './variable-fonts'
 
 /**
- * The values a binding at `path` writes into, which undo gives back: the field it resolves into,
- * such as `fills` for `fills/0/color`, and a numeric field bound whole.
+ * What a binding at `path` writes on its layer: the field it resolves into, such as `fills` for
+ * `fills/0/color`, and a numeric field bound whole.
  */
-function boundFieldValues(node: SceneNode, path: string): Partial<SceneNode> {
-  const values: Record<string, unknown> = {}
+function fieldsWrittenAt(node: SceneNode, path: string): Partial<SceneNode> {
   const field = path.split('/')[0]
-  if (field in node) values[field] = structuredClone(node[field as keyof SceneNode])
-  if (isNumericVariableBindingField(path)) values[path] = node[path as keyof SceneNode]
-  return values
+  const written = isNumericVariableBindingField(path) ? [field, path] : [field]
+  return structuredClone(pick(node, written as (keyof SceneNode)[]))
 }
 
+/** The entries of a record whose key and value pass. */
+const entriesWhere = <Value>(
+  record: Record<string, Value>,
+  keep: (key: string, value: Value) => boolean
+) => Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)))
+
 export function createVariableBindingActions(ctx: EditorContext) {
-  /** A binding change reaches only the layer it is on and the layers inside it. */
-  function refreshBindings(nodeId: string) {
+  /** A change of bindings reaches only the layer they are on and the layers inside it. */
+  function settle(nodeId: string) {
     loadBoundFontFamilies(ctx, reconcileVariableLayouts(ctx.graph, { subtrees: [nodeId] }))
     ctx.requestRender()
   }
 
-  function changeBinding(nodeId: string, path: string, variableId?: string) {
-    const node = ctx.graph.getNode(nodeId)
-    if (!node || (variableId === undefined && !(path in node.boundVariables))) return
-    const previous = {
-      ...boundFieldValues(node, path),
-      boundVariables: { ...node.boundVariables },
-      variableBindingScales: { ...node.variableBindingScales }
-    }
-    const owner = variableBindingOwner(ctx.graph, node)
-    const nearest = findInstanceAncestor(ctx.graph, nodeId)
-    const owners = new Map(
-      [owner, ...(nearest ? [nearest] : [])].map(
-        (item) => [item.id, cloneInstanceOverrideState(item.instanceOverrides)] as const
-      )
+  /** The way back to a layer's bindings as they are now, and to what they gave it at `path`. */
+  function returnTo(node: SceneNode, path: string): () => void {
+    const { id } = node
+    const fields = fieldsWrittenAt(node, path)
+    const { boundVariables, variableBindingScales } = structuredClone(
+      pick(node, ['boundVariables', 'variableBindingScales'])
     )
-    const apply = () => {
-      if (variableId === undefined) ctx.graph.unbindVariable(nodeId, path)
-      else ctx.graph.bindVariable(nodeId, path, variableId)
-      refreshBindings(nodeId)
+    const instances = uniqBy(
+      [variableBindingOwner(ctx.graph, node), findInstanceAncestor(ctx.graph, id) ?? node],
+      (owner) => owner.id
+    ).map((owner) => ({
+      id: owner.id,
+      overrides: cloneInstanceOverrideState(owner.instanceOverrides)
+    }))
+    return () => {
+      const { graph } = ctx
+      for (const { id: ownerId, overrides } of instances)
+        graph.updateNode(ownerId, { instanceOverrides: cloneInstanceOverrideState(overrides) })
+      // A variable deleted since cannot come back with the binding.
+      const alive = entriesWhere(boundVariables, (_, variableId) => graph.variables.has(variableId))
+      graph.updateNode(id, {
+        ...structuredClone(fields),
+        boundVariables: alive,
+        variableBindingScales: entriesWhere(variableBindingScales, (field) => field in alive)
+      })
+      settle(id)
     }
-    apply()
-    ctx.undo.push({
-      label: variableId === undefined ? 'Unbind variable' : 'Bind variable',
-      forward: () => {
-        try {
-          apply()
-        } catch (error) {
-          console.warn(
-            'Redo variable binding failed:',
-            error instanceof Error ? error.message : String(error)
-          )
-        }
-      },
-      inverse: () => {
-        for (const [id, state] of owners) {
-          ctx.graph.updateNode(id, { instanceOverrides: cloneInstanceOverrideState(state) })
-        }
-        const restored = structuredClone(previous)
-        restored.boundVariables = Object.fromEntries(
-          Object.entries(restored.boundVariables).filter(([, id]) => ctx.graph.variables.has(id))
-        )
-        restored.variableBindingScales = Object.fromEntries(
-          Object.entries(restored.variableBindingScales).filter(
-            ([field]) => field in restored.boundVariables
-          )
-        )
-        ctx.graph.updateNode(nodeId, restored)
-        refreshBindings(nodeId)
-      }
-    })
   }
 
-  return {
-    bindVariable: (nodeId: string, path: string, variableId: string) =>
-      changeBinding(nodeId, path, variableId),
-    unbindVariable: (nodeId: string, path: string) => changeBinding(nodeId, path)
+  function change(label: string, nodeId: string, path: string, write: () => void) {
+    const node = ctx.graph.getNode(nodeId)
+    if (!node) return
+    const inverse = returnTo(node, path)
+    const apply = () => {
+      write()
+      settle(nodeId)
+    }
+    apply()
+    const forward = () => {
+      try {
+        apply()
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        console.warn('Redo variable binding failed:', reason)
+      }
+    }
+    ctx.undo.push({ label, forward, inverse })
   }
+
+  const bindVariable = (nodeId: string, path: string, variableId: string) =>
+    change('Bind variable', nodeId, path, () => ctx.graph.bindVariable(nodeId, path, variableId))
+
+  function unbindVariable(nodeId: string, path: string) {
+    const bound = ctx.graph.getNode(nodeId)?.boundVariables ?? {}
+    if (path in bound)
+      change('Unbind variable', nodeId, path, () => ctx.graph.unbindVariable(nodeId, path))
+  }
+
+  return { bindVariable, unbindVariable }
 }

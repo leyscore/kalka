@@ -252,6 +252,7 @@ es:welcome.sourceProducthunt
 es:welcome.sourceX
 es:welcome.sourceYoutube
 es:welcome.voiceSize
+fr:ai.accessAuto
 fr:ai.completions
 fr:ai.conversations
 fr:ai.modelAgentConnection
