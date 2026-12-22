@@ -1,4 +1,5 @@
 import { computeAllLayouts, FigmaAPI, parseFigFile, SceneGraph } from '@kalka/core'
+import type { SceneNode } from '@kalka/scene-graph'
 
 import { expectDefined } from './assert'
 import { getTool } from './tools'
@@ -37,6 +38,18 @@ export class Workbench {
     return expectDefined(drawn.id, `id of the new ${type}`)
   }
 
+  /** Puts a layer in the document without a tool, on the first page or inside another layer. */
+  add(type: SceneNode['type'], changes: Partial<SceneNode> = {}, inside?: string): string {
+    const parent = inside ?? this.graph.getPages()[0].id
+    return this.graph.createNode(type, parent, changes).id
+  }
+
+  /** The layer as the document stores it. */
+  stored(id: string): SceneNode {
+    return expectDefined(this.graph.getNode(id), `stored layer ${id}`)
+  }
+
+  /** The layer as scripts see it. */
   layer(id: string) {
     return expectDefined(this.figma.getNodeById(id), `layer ${id}`)
   }

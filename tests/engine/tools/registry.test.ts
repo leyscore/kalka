@@ -2,42 +2,47 @@ import { describe, expect, test } from 'bun:test'
 
 // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Upstream export spelling.
 import { toJsonSchema as toJSONSchema } from '@valibot/to-json-schema'
+import { countBy } from 'es-toolkit'
 
-import { isAtomicTool, isToolExposed } from '@kalka/core/tools'
+import { ALL_TOOLS, isAtomicTool, isToolExposed } from '@kalka/core/tools'
 
-import { ALL_TOOLS } from '#tests/helpers/tools'
+describe('the interfaces that offer a tool', () => {
+  test.each(['mcp', 'ai', 'webmcp'] as const)('include %s unless the tool opts out', (target) => {
+    expect(isToolExposed({ exposure: {} }, target)).toBe(true)
+    expect(isToolExposed({ exposure: { [target]: true } }, target)).toBe(true)
+    expect(isToolExposed({ exposure: { [target]: false } }, target)).toBe(false)
+  })
 
-describe('tool definitions', () => {
-  test('exposure defaults to inclusion and exclusions affect only the named interface', () => {
-    for (const target of ['mcp', 'ai', 'webmcp'] as const) {
-      expect(isToolExposed({ exposure: {} }, target)).toBe(true)
-      expect(isToolExposed({ exposure: { [target]: true } }, target)).toBe(true)
-      expect(isToolExposed({ exposure: { [target]: false } }, target)).toBe(false)
-    }
+  test('do not lose a tool because others left it out', () => {
     expect(isToolExposed({ exposure: { webmcp: false, ai: false } }, 'mcp')).toBe(true)
   })
+})
 
-  test('all tools have unique names and native input schemas', () => {
-    const names = ALL_TOOLS.map((tool) => tool.name)
-    expect(new Set(names).size).toBe(names.length)
-    for (const tool of ALL_TOOLS) {
-      expect(tool.name).toBeTruthy()
-      expect(tool.description).toBeTruthy()
-      expect(typeof tool.execute).toBe('function')
-      expect(toJSONSchema(tool.input, { typeMode: 'input' }).type).toBe('object')
-    }
+test('no two tools share a name', () => {
+  const uses = Object.entries(countBy(ALL_TOOLS, ({ name }) => name))
+  expect(uses.filter(([, count]) => count > 1)).toEqual([])
+})
+
+describe.each(ALL_TOOLS.map((tool) => [tool.name, tool] as const))('%s', (name, tool) => {
+  test('says what it does and takes an object', () => {
+    expect(name).not.toBeEmpty()
+    expect(tool.description).not.toBeEmpty()
+    expect(tool.execute).toBeFunction()
+    expect(toJSONSchema(tool.input, { typeMode: 'input' }).type).toBe('object')
   })
 
-  test('browser-eligible tools declare document capabilities', () => {
-    for (const tool of ALL_TOOLS) {
-      expect(tool.mutates).toBe(tool.execution.mutation !== 'none')
-      if (!isToolExposed(tool, 'webmcp')) continue
-      if (tool.execution.mutation !== 'none' && !isAtomicTool(tool)) continue
-      expect(
-        tool.capabilities.every(
-          (capability) => capability === 'document:read' || capability === 'document:write'
-        )
-      ).toBe(true)
-    }
+  test('is said to change the document when it runs as a change', () => {
+    expect(tool.mutates).toBe(tool.execution.mutation !== 'none')
   })
+
+  const canRunOnPages =
+    isToolExposed(tool, 'webmcp') && (tool.execution.mutation === 'none' || isAtomicTool(tool))
+  if (canRunOnPages) {
+    test('needs no more than the document, as web pages can call it', () => {
+      const beyond = tool.capabilities.filter(
+        (capability) => !/^document:(read|write)$/.test(capability)
+      )
+      expect(beyond).toEqual([])
+    })
+  }
 })
