@@ -12,6 +12,8 @@
 
 ### Fixed
 
+- An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
+- An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
 - Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
