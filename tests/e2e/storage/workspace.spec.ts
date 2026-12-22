@@ -56,7 +56,7 @@ test('designs in the shared storage show their picture before they are downloade
 test('without a shared storage, its page says to set one up in Settings', async ({ page }) => {
   const settings = await openStorageHome(page)
   await expect(page.getByTestId('home-files-heading')).toHaveText('Cloud storage')
-  await expect(page.getByText('Configure storage before using this workspace.')).toBeVisible()
+  await expect(page.getByText('This workspace needs a storage. Set one up first.')).toBeVisible()
 
   await goToSettings(settings)
   await expect(page.getByTestId('settings-storage-panel')).toBeVisible()

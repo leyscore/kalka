@@ -3,9 +3,9 @@ import type { Page } from '@playwright/test'
 import { boxOf } from '#tests/helpers/editor/session'
 import { expect, test, whileKeysCannotBeStored } from '#tests/helpers/editor/settings'
 
-const REQUIRED = 'This field is required.'
-const NOT_SAVED = 'Could not save these changes. Check the settings and try again.'
-const PARTLY_SAVED = 'Some changes may already be saved. Review the settings and try again.'
+const REQUIRED = 'This field can’t be empty.'
+const NOT_SAVED = 'Your changes weren’t saved. Look over the settings, then try again.'
+const PARTLY_SAVED = 'Part of your changes may be saved. Look over the settings, then try again.'
 /** The red of the dark theme. */
 const ERROR_RED = 'rgb(250, 133, 133)'
 
@@ -30,7 +30,7 @@ test.describe('a model', () => {
     await expect(refused).toHaveCount(1)
 
     await save.click()
-    await settings.expectRefused(name, /^This field is required\./)
+    await settings.expectRefused(name, /^This field can’t be empty\./)
     await expect(name).toHaveCSS('border-top-color', ERROR_RED)
     await expect(form.getByRole('alert').first()).toHaveCSS('color', ERROR_RED)
     // The error reads before the hint, and is drawn above it.
@@ -100,7 +100,7 @@ test('shared storage checks its address to save and its keys only to test', asyn
   await settings.window.getByRole('button', { name: /S3 storage/ }).click()
 
   await settings.button('Save').click()
-  await settings.expectRefused(endpoint, /^This field is required\./)
+  await settings.expectRefused(endpoint, /^This field can’t be empty\./)
 
   await endpoint.fill('https://example.com')
   await settings.field('Bucket').fill('designs')
@@ -118,7 +118,7 @@ test('an image service says its key is optional, and keeps one that could not be
 }) => {
   const service = settings.window.getByRole('button', { name: /Pexels/ })
   const key = settings.field('API key')
-  const explanation = 'Optional. Add a key to enable this service.'
+  const explanation = 'Optional: a key turns this service on.'
   await settings.open('Images and photos')
   await service.click()
   await expect(page.getByRole('link', { name: 'Get API key' })).toHaveAttribute(

@@ -17,8 +17,8 @@ test('a server that does not answer is explained in the language of the app', as
 }) => {
   const explained = (title: string) => page.getByRole('alert', { name: title })
   await settings.turnTo('MCP')
-  await expect(explained('MCP server did not respond in time')).toContainText(
-    'It did not become ready within the startup timeout.'
+  await expect(explained('The MCP server is taking too long')).toContainText(
+    'It should have been ready by now.'
   )
   // Not in the words the failure carried.
   await expect(

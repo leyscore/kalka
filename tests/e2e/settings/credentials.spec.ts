@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/helpers/editor/settings'
 
-const REMEMBER = 'Remember API keys on this device'
+const REMEMBER = 'Keep API keys on this device'
 
 test('the secret of a shared storage never shows, and clearing it waits for Save', async ({
   page,
@@ -20,25 +20,25 @@ test('the secret of a shared storage never shows, and clearing it waits for Save
 
   await storage.click()
   await expect(secret).toHaveValue('')
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
   expect(await isReadable(page, 'storage-secret')).toBe(false)
 
   await settings.button('Clear').click()
   await settings.button('Cancel').click()
   await storage.click()
-  await expect(secret).toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).toHaveAttribute('placeholder', /A key is saved/)
 
   await settings.button('Clear').click()
   await settings.button('Save').click()
   await settings.comeBack('Shared storage')
   await storage.click()
   await expect(settings.field('Endpoint')).toHaveValue('https://s3.example.com')
-  await expect(secret).not.toHaveAttribute('placeholder', /Key saved/)
+  await expect(secret).not.toHaveAttribute('placeholder', /A key is saved/)
 })
 
 test('an MCP connection keeps its token to itself until it is deleted', async ({ settings }) => {
   const connection = settings.window.getByRole('button', { name: /GitHub/ })
-  const saved = settings.window.getByPlaceholder(/Key saved/)
+  const saved = settings.window.getByPlaceholder(/A key is saved/)
   const url = settings.field('MCP server URL')
   await settings.open('MCP')
   await settings.draftConnection({
@@ -73,9 +73,11 @@ test('an MCP connection keeps its token to itself until it is deleted', async ({
   }
 
   await settings.button('Delete connection').click()
-  await expect(settings.question).toContainText('remove its saved bearer token')
+  await expect(settings.question).toContainText(
+    'Delete this MCP connection along with its bearer token?'
+  )
   await settings.question.getByRole('button', { name: 'Delete connection' }).click()
-  await expect(settings.window).toContainText('No external MCP connections configured')
+  await expect(settings.window).toContainText('You have no external MCP connection yet')
 })
 
 test('the tools offered to other apps are found by name, turned off and restored', async ({
@@ -187,7 +189,7 @@ test('a key is remembered until it is cleared and keys stop being remembered', a
 test('how long keys are kept is said beside the models', async ({ page, settings }) => {
   const panel = page.getByTestId('settings-ai-panel')
   const remember = panel.getByRole('switch', { name: REMEMBER })
-  const forNow = panel.getByText('Keys are kept only until you close this session.')
+  const forNow = panel.getByText('Your keys are forgotten when this session closes.')
   await settings.open('Models')
   await expect(remember).toBeChecked()
   await expect(forNow).toBeHidden()

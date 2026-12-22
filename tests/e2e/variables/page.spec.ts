@@ -127,13 +127,13 @@ test('a new mode is switched manually until a condition is picked', async () => 
   await expect(list).toContainText('Mode 2[data-brand="mode-2"]')
 
   await added.getByRole('combobox', { name: 'Mode 2: Applies when' }).click()
-  await editor.page.getByRole('option', { name: 'Screen is narrower than' }).click()
+  await editor.page.getByRole('option', { name: 'Screen narrower than' }).click()
   await expect(css).toHaveText('@media (max-width: 640px)')
   const width = added.getByRole('spinbutton', { name: 'Mode 2: Width' })
   await width.fill('480')
   await width.press('Enter')
   await expect(css).toHaveText('@media (max-width: 480px)')
-  await expect(list).toContainText('Mode 2Screen is narrower than 480px')
+  await expect(list).toContainText('Mode 2Screen narrower than 480px')
 })
 
 test('manual modes switch by the attribute the collection names', async () => {

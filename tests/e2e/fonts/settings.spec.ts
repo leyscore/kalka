@@ -19,7 +19,7 @@ test('a missing font is told on the text and over the canvas, down to the layer'
 }) => {
   const { editor, text } = await openOnMissingFont(page)
   const notice = page.getByTestId('font-status-banner')
-  await expect(notice).toContainText('1 font face is unavailable or substituted')
+  await expect(notice).toContainText('1 font face is missing or replaced')
   await page.getByTestId('font-status-toggle').click()
   await expect(page.getByTestId('font-status-issue')).toContainText(`${MISSING} Regular → Inter`)
 
@@ -46,7 +46,7 @@ test('in a browser, the font settings choose who is asked for fonts, and keep no
   await button.click()
   await expect(hint).toHaveCount(0)
 
-  await expect(part('panel')).toContainText('Allow browser access to local fonts')
+  await expect(part('panel')).toContainText('Which fonts the browser may use from your computer')
   await expect(part('request-access')).toBeVisible()
   const asked = { google: true, fontsource: true, bunny: false, fontshare: false }
   for (const [provider, checked] of Object.entries(asked)) {
@@ -67,7 +67,7 @@ test('in a browser, the font settings choose who is asked for fonts, and keep no
   for (const action of ['download-fallbacks', 'refresh-cache', 'clear-cache']) {
     await expect(part(action)).toHaveCount(0)
   }
-  await expect(page.getByText('Download CJK and Arabic fallbacks')).toHaveCount(0)
+  await expect(page.getByText('Get Arabic and CJK fallbacks now')).toHaveCount(0)
 
   await editor.press('Escape')
   await expect(part('panel')).toBeHidden()

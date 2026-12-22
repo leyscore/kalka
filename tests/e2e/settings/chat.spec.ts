@@ -1,6 +1,6 @@
 import { expect, test } from '#tests/helpers/editor/settings'
 
-const LIMIT = 'Maximum steps per message'
+const LIMIT = 'Steps allowed per message'
 
 test('the steps an agent may take are checked and kept, beside how its reasoning shows', async ({
   page,
@@ -22,7 +22,7 @@ test('the steps an agent may take are checked and kept, beside how its reasoning
   }
 
   await settings.open('Agent')
-  await expect(row).toContainText('For built-in AI only')
+  await expect(row).toContainText('How far built-in AI may go on one message')
   await expect(limit).toHaveText('50')
   await expect(typed).toHaveCount(0)
 
@@ -30,7 +30,7 @@ test('the steps an agent may take are checked and kept, beside how its reasoning
   for (const refused of ['', '0', '1.5', '1001']) {
     await enter(refused)
     await expect(typed).toHaveAttribute('aria-invalid', 'true')
-    await expect(typed).toHaveAccessibleDescription(/Enter a whole number from 1 to 1000/)
+    await expect(typed).toHaveAccessibleDescription(/Pick a whole number between 1 and 1000/)
   }
   await enter('137')
   await expect(typed).toHaveAttribute('aria-invalid', 'false')

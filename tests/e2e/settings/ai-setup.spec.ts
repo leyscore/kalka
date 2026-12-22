@@ -9,7 +9,7 @@ const test = base.extend<{ setup: Locator }>({
     const setup = page.getByTestId('ai-setup-dialog')
     await settings.open('Models')
     await page.getByTestId('settings-run-ai-setup').click()
-    await expect(setup.getByRole('heading', { name: 'What should AI help with?' })).toBeVisible()
+    await expect(setup.getByRole('heading', { name: 'What do you want AI for?' })).toBeVisible()
     await use(setup)
   }
 })
@@ -30,7 +30,9 @@ test('a model on a server of one’s own becomes the design model', async ({
   const next = setup.getByRole('button', { name: 'Continue' })
   await serveModel(page, address, model)
   await next.click()
-  await setup.getByRole('checkbox', { name: 'Local model or company server' }).click()
+  await setup
+    .getByRole('checkbox', { name: 'A model on your computer or your company’s server' })
+    .click()
   await next.click()
 
   // The server is enough to design with, so nothing is asked about paying as you go.
@@ -63,14 +65,14 @@ test('signing in with OpenRouter takes no key to paste, and picks a model for ea
   const next = setup.getByRole('button', { name: 'Continue' })
   await next.click()
   await next.click()
-  await press(setup, 'Add OpenRouter (pay as you go)')
+  await press(setup, 'Add OpenRouter, billed by use')
   await expect(next).toBeDisabled()
 
   const signIn = page.waitForEvent('popup')
-  await press(setup, 'Sign in with OpenRouter')
+  await press(setup, 'Sign in to OpenRouter')
   await (await signIn).waitForEvent('close')
   await expect(
-    setup.getByRole('status').filter({ hasText: 'Signed in to OpenRouter' })
+    setup.getByRole('status').filter({ hasText: 'You are signed in to OpenRouter' })
   ).toBeVisible()
   await expect(setup.getByLabel('API Key')).toHaveCount(0)
   // The setup asked OpenRouter about the key itself: there is no connection left to test.

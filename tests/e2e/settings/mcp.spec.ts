@@ -1,6 +1,6 @@
 import { expect, test } from '#tests/helpers/editor/settings'
 
-const REQUIRED = /This field is required\./
+const REQUIRED = /This field can’t be empty\./
 
 for (const viewport of [
   { width: 1280, height: 900 },
@@ -17,13 +17,13 @@ for (const viewport of [
 
     await page.getByTestId('settings-choose-tools').click()
     await page.getByRole('searchbox', { name: 'Search tools' }).fill('no-such-mcp-tool')
-    await expect(page.getByText('No tools match your search.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Your search matches no tool.', { exact: true })).toBeVisible()
 
     await settings.turnTo('MCP')
     await expect(access).toHaveText('Off')
     await settings.pick(access, 'Inspect')
     await expect(
-      page.getByText('Agents can inspect the document but cannot change it.', { exact: true })
+      page.getByText('Agents may look at the document, not change it.', { exact: true })
     ).toBeVisible()
 
     await settings.draftConnection({ token: 'test-only-discarded-token' })

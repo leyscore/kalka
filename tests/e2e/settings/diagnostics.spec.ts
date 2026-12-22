@@ -81,7 +81,7 @@ test.describe('the diagnostics report', () => {
     await settings.open('Diagnostics')
 
     // What happened before Settings opened counts too.
-    await expect(page.getByText(/^[1-9]\d* events · /)).toBeVisible()
+    await expect(page.getByText(/^[1-9]\d* events, /)).toBeVisible()
     await expect(failed).toContainText(crash)
     await failed.click()
     await expect(events.locator('pre')).toContainText('TypeError')
@@ -112,12 +112,12 @@ fresh('how many events are kept is one of a few, or a number in range', async ({
     await expect(typed).toHaveAttribute('aria-invalid', String(!accepted))
   }
   await settings.open('Diagnostics')
-  await expect(row).toContainText('Keep up to this many recent events locally.')
+  await expect(row).toContainText('How many recent events this device keeps at most.')
   await expect(kept).toHaveText('500')
 
   await settings.pick(kept, 'Custom…')
   await enter('10', false)
-  await expect(typed).toHaveAccessibleDescription(/Enter a whole number from 50 to 20000/)
+  await expect(typed).toHaveAccessibleDescription(/Pick a whole number between 50 and 20000/)
   await enter('750', true)
   await settings.comeBack('Diagnostics')
   await expect(kept).toHaveText('Custom…')
@@ -151,6 +151,8 @@ async function copyReport(settings: SettingsDesk): Promise<string> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await settings.button('Copy diagnostics').click()
   // The clipboard outlives a test's page, so it is read once this copy is done.
-  await expect(page.getByText('Diagnostics copied to clipboard.', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('The diagnostics are on your clipboard.', { exact: true })
+  ).toBeVisible()
   return page.evaluate(() => navigator.clipboard.readText())
 }

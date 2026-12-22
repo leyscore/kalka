@@ -32,7 +32,7 @@ test('design token files import as a collection with a mode per file', async () 
 
   const review = page.getByTestId('variables-import-dialog')
   await expect(review.getByTestId('variables-import-summary')).toHaveText(
-    '3 to add · 0 to update · 0 skipped'
+    '3 new, 0 updated, 0 skipped'
   )
   await review.getByTestId('variables-import-confirm').click()
   await expect(review).toBeHidden()
