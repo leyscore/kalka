@@ -34,6 +34,12 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   // The last question fades out as the ready screen covers it.
   await expect(welcome.getByRole('heading', { name: 'All set, Ada' })).toBeVisible()
   await expect(welcome.getByText('Your agent looks for ideas in Inspo.')).toBeVisible()
+  // The illustration under it is out of reach.
+  await expect(welcome.getByTestId('welcome-skip')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-finish')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-finish')).toBeFocused()
   await welcome.getByTestId('welcome-finish').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
@@ -42,6 +48,19 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await page.goto('/welcome')
   await new CanvasHelper(page).waitForInit()
   await expect(welcome.getByTestId('welcome-name')).toHaveValue('Ada')
+})
+
+test('Tab goes round the controls of the welcome, past the illustration', async ({ page }) => {
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  const welcome = page.getByTestId('welcome')
+  await expect(welcome.getByTestId('welcome-name')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-next')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-skip')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(welcome.getByTestId('welcome-next')).toBeFocused()
 })
 
 test('leaving the welcome halfway leaves no work to recover', async ({ page }) => {
