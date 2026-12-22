@@ -42,27 +42,32 @@ import type { Variable } from '@kalka/scene-graph'
 import type { BindingProvider, BindingTarget } from '@kalka/vue'
 
 const variable: Variable = {
-  id: 'spacing/md', name: 'Spacing / Medium', type: 'FLOAT',
-  collectionId: 'spacing', valuesByMode: { default: 16 },
-  description: '', hiddenFromPublishing: false
+  id: 'spacing/md',
+  name: 'Spacing / Medium',
+  type: 'FLOAT',
+  collectionId: 'spacing',
+  valuesByMode: { default: 16 },
+  description: '',
+  hiddenFromPublishing: false
 }
 const values = new Map<string, number>([[variable.id, 16]])
 const bindings = new Map<string, string>()
 const getBindingId = (target: BindingTarget) => bindings.get(`${target.nodeId}:${target.path}`)
-const resolve: BindingProvider<number>['resolve'] = id => values.get(id)
+const resolve: BindingProvider<number>['resolve'] = (id) => values.get(id)
 
 const provider: BindingProvider<number> = {
   listVariables: () => [variable],
-  filterVariables: term => variable.name.toLowerCase().includes(term.toLowerCase()) ? [variable] : [],
+  filterVariables: (term) =>
+    variable.name.toLowerCase().includes(term.toLowerCase()) ? [variable] : [],
   getBindingId,
-  getBound: target => getBindingId(target) === variable.id ? variable : undefined,
-  getState: targets => {
+  getBound: (target) => (getBindingId(target) === variable.id ? variable : undefined),
+  getState: (targets) => {
     const ids = new Set(targets.map(getBindingId))
     if (ids.size === 0 || (ids.size === 1 && ids.has(undefined))) return 'unbound'
     if (ids.size > 1) return 'mixed'
     if (!ids.has(variable.id)) return 'unresolved'
-    const resolved = targets.map(target => resolve(variable.id, target))
-    if (resolved.some(value => value === undefined)) return 'unresolved'
+    const resolved = targets.map((target) => resolve(variable.id, target))
+    if (resolved.some((value) => value === undefined)) return 'unresolved'
     return new Set(resolved).size > 1 ? 'mixed' : 'bound'
   },
   resolve,

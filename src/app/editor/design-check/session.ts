@@ -117,7 +117,8 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
   function watchGraph() {
     const graph = editor.graph
     const touch = (nodeId: string | null | undefined) => pages.invalidate(pageOf(graph, nodeId))
-    const edit = (nodeId: string) => pageLint?.touch(nodeId)
+    const edit = (nodeId: string, formerParentId?: string | null) =>
+      pageLint?.touch(nodeId, formerParentId)
     return graph.onNodeEvents({
       created: (node) => {
         touch(node.id)
@@ -133,17 +134,17 @@ export function createDesignCheck(editor: Editor, state: AppEditorState) {
       },
       deleted: (id, parentId) => {
         touch(parentId)
-        edit(id)
+        edit(id, parentId)
       },
       reparented: (id, oldParentId, newParentId) => {
         touch(oldParentId)
         touch(newParentId)
-        edit(id)
+        edit(id, oldParentId)
       },
       reordered: (id, parentId, _index, previousParentId) => {
         touch(parentId)
         touch(previousParentId)
-        edit(id)
+        edit(id, previousParentId)
       }
     })
   }

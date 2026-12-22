@@ -24,9 +24,9 @@ const workspace = useDocumentWorkspace({
   source: {
     refresh: () => documentService.list(),
     loadPreview: (id) => documentService.loadPreview(id),
-    subscribe: (listener) => documentService.subscribe(listener),
+    subscribe: (listener) => documentService.subscribe(listener)
   },
-  refreshInterval: 60_000,
+  refreshInterval: 60_000
 })
 ```
 
@@ -61,7 +61,7 @@ const workspace = useDocumentWorkspace({
   source,
   onPreviewError(id, error) {
     reportPreviewError({ id, error })
-  },
+  }
 })
 ```
 

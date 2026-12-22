@@ -1,293 +1,169 @@
-#!/usr/bin/env bun
-/**
- * Visual comparison pipeline: Figma vs Kalka renderer.
- *
- * Copy an element in Figma, then run:
- *   bun tools/generate/visual-oracles/src/cli.ts compare node [--scale 2] [--output /tmp/visual-compare]
- *
- * Or pass a node ID directly (skips clipboard):
- *   bun tools/generate/visual-oracles/src/cli.ts compare node --node 1:23 [--scale 2]
- *
- * Outputs:
- *   figma.png  — exported from real Figma
- *   ours.png   — rendered by Kalka headless SkiaRenderer
- *   diff.png   — visual diff (red = changed pixels)
- */
+import path from 'node:path'
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { parseArgs } from 'node:util'
-
+import {
+  clipboardHTML,
+  exportFromFigma,
+  pressInFigma,
+  requireFigma,
+  runInFigma,
+  selectedInFigma
+} from '#visual/figma'
+import { areaOf, differentPixels, drawDifference, fitImage, imageSize } from '#visual/images'
+import { numberOption, outputOption, writeJSON } from '#visual/options'
 import { $ } from 'bun'
+import { defineCommand } from 'citty'
 
 import { SkiaRenderer } from '@kalka/core/canvas'
 import { importClipboardNodes, parseFigmaClipboard } from '@kalka/core/clipboard'
-import { renderNodesToImage, initCanvasKit } from '@kalka/core/io'
+import { initCanvasKit, renderNodesToImage } from '@kalka/core/io'
 import { computeAllLayouts } from '@kalka/core/layout'
 import { fontManager } from '@kalka/core/text'
 import { SceneGraph } from '@kalka/scene-graph'
 
-const { values: opts } = parseArgs({
-  options: {
-    scale: { type: 'string', default: '2' },
-    output: { type: 'string', short: 'o', default: '/tmp/visual-compare' },
-    node: { type: 'string', short: 'n' },
-    resize: { type: 'boolean', default: false },
-    fuzz: { type: 'string', default: '1%' },
-    'alpha-diff': { type: 'boolean', default: false },
-    'metrics-json': { type: 'string' }
-  }
-})
+const SCRATCH_PAGE = '__visual_compare__'
 
-const scale = Number(opts.scale)
-const outputDir = opts.output ?? '/tmp/visual-compare'
-const figmaPath = `${outputDir}/figma.png`
-const oursPath = `${outputDir}/ours.png`
-const normalizedOursPath = `${outputDir}/ours-normalized.png`
-const diffPath = `${outputDir}/diff.png`
-const metricsPath = opts['metrics-json'] ?? `${outputDir}/metrics.json`
-const alphaFigmaPath = `${outputDir}/figma-alpha.png`
-const alphaOursPath = `${outputDir}/ours-alpha.png`
-const alphaDiffPath = `${outputDir}/diff-alpha.png`
-
-if (!existsSync(outputDir)) mkdirSync(outputDir, { recursive: true })
-
-if (opts.node) {
-  await runWithNodeId(opts.node)
-} else {
-  await runWithClipboard()
-}
-
-// --- Mode 1: Clipboard ---
-
-async function runWithClipboard() {
-  console.log('📋 Reading clipboard…')
-  const html = await readClipboardHTML()
-  if (!html) bail('No HTML on clipboard. Copy an element in Figma first.')
-
-  const parsed = await parseFigmaClipboard(html)
-  if (!parsed) bail('Clipboard has no Figma data. Copy an element in Figma first.')
-  console.log(`   ${parsed.nodes.length} node changes, ${parsed.blobs.length} blobs`)
-
-  console.log('🖼️  Rendering with Kalka…')
-  await renderOurs(html)
-
-  console.log('🎨 Pasting into Figma & exporting…')
-  await ensureFigmaConnected()
-  await renderFigmaViaPaste()
-
-  await diff()
-}
-
-// --- Mode 2: Node ID ---
-
-async function runWithNodeId(nodeId: string) {
-  await ensureFigmaConnected()
-
-  console.log(`🎨 Exporting node ${nodeId} from Figma…`)
-  await $`figma-use export node ${nodeId} --output ${figmaPath} --scale ${String(scale)}`.quiet()
-  console.log(`   → ${figmaPath}`)
-
-  console.log('📋 Exporting clipboard data from Figma…')
-  // Select the node, copy, read clipboard, render with our engine
-  const nodeIdLiteral = JSON.stringify(nodeId)
-  await $`figma-use eval ${`const n = figma.getNodeById(${nodeIdLiteral}); if (!n) return; let page = n.parent; while (page && page.type !== 'PAGE') page = page.parent; if (page) { await figma.setCurrentPageAsync(page); page.selection = [n]; }`}`.quiet()
-  await Bun.sleep(200)
-  await $`osascript -e 'tell application "Figma" to activate'`.quiet()
-  await Bun.sleep(300)
-  await $`osascript -e 'tell application "System Events" to keystroke "c" using command down'`.quiet()
-  await Bun.sleep(1000)
-
-  const html = await readClipboardHTML()
-  if (!html) bail('Failed to copy from Figma')
-  const parsed = await parseFigmaClipboard(html)
-  if (!parsed) bail('Clipboard has no Figma data after copy')
-
-  console.log('🖼️  Rendering with Kalka…')
-  await renderOurs(html)
-
-  await diff()
-}
-
-// --- Rendering ---
-
-async function renderOurs(html: string) {
-  const result = await parseFigmaClipboard(html)
-  if (!result) throw new Error('Failed to parse clipboard')
+/** Draws what Figma put on the clipboard, as pasting it into an empty document would. */
+async function drawClipboard(scale: number): Promise<Uint8Array> {
+  const html = await clipboardHTML()
+  const copied = html === null ? null : await parseFigmaClipboard(html)
+  if (!copied) throw new Error('The clipboard holds no Figma layer. Copy one in Figma first.')
+  console.log(`   ${copied.nodes.length} node changes, ${copied.blobs.length} blobs`)
 
   const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-
-  const createdIds = importClipboardNodes(result.nodes, graph, pageId, 0, 0, result.blobs)
-  if (createdIds.length === 0) throw new Error('No nodes imported from clipboard')
-
+  const [page] = graph.getPages()
+  const ids = importClipboardNodes(copied.nodes, graph, page.id, 0, 0, copied.blobs)
+  if (ids.length === 0) throw new Error('No layer came out of the clipboard')
   computeAllLayouts(graph)
+  const families = new Set([...graph.getAllNodes()].map((node) => node.fontFamily))
+  for (const family of families) if (family) await fontManager.loadFont(family)
 
-  const families = new Set<string>()
-  for (const node of graph.getAllNodes()) {
-    if (node.fontFamily) families.add(node.fontFamily)
-  }
-  for (const family of families) {
-    await fontManager.loadFont(family)
-  }
-
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(1, 1)
-  if (!surface) throw new Error('Failed to create CanvasKit surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  renderer.dpr = 1
-
-  const data = renderNodesToImage(ck, renderer, graph, pageId, createdIds, {
-    scale,
-    format: 'PNG'
-  })
-
-  surface.delete()
-  if (!data) throw new Error('Render produced no image')
-  await Bun.write(oursPath, data)
-  console.log(`   → ${oursPath}`)
-}
-
-async function renderFigmaViaPaste() {
-  // Create temp page so we don't pollute the user's work
-  await $`figma-use eval ${'(() => { const p = figma.createPage(); p.name = "__visual_compare__"; figma.currentPage = p; return p.id; })()'} --json`.quiet()
-
+  const kit = await initCanvasKit()
+  const surface = kit.MakeSurface(1, 1)
+  if (!surface) throw new Error('No CanvasKit surface')
   try {
-    // Activate Figma and paste
-    await $`osascript -e 'tell application "Figma" to activate'`.quiet()
-    await Bun.sleep(500)
-    await $`osascript -e 'tell application "System Events" to keystroke "v" using command down'`.quiet()
-    await Bun.sleep(2000)
-
-    // Get pasted selection
-    const selJSON = await $`figma-use selection get --json`.quiet()
-    const selection = JSON.parse(selJSON.text().trim())
-    if (!selection.length) throw new Error('Nothing pasted. Ensure clipboard has Figma data.')
-
-    const nodeId = selection[0].id
-
-    // Export from Figma
-    await $`figma-use export node ${nodeId} --output ${figmaPath} --scale ${String(scale)}`.quiet()
-    console.log(`   → ${figmaPath}`)
+    const renderer = new SkiaRenderer(kit, surface)
+    renderer.dpr = 1
+    const image = renderNodesToImage(kit, renderer, graph, page.id, ids, { scale, format: 'PNG' })
+    if (!image) throw new Error('Kalka drew nothing')
+    return image
   } finally {
-    // Clean up: remove temp page
-    await $`figma-use eval ${'(() => { const ps = figma.root.children; const tmp = ps.find(p => p.name === "__visual_compare__"); if (tmp) { const other = ps.find(p => p !== tmp); if (other) figma.currentPage = other; tmp.remove(); } })()'}`
-      .quiet()
-      .nothrow()
+    surface.delete()
   }
 }
 
-// --- Diff ---
-
-async function diff() {
-  console.log('🔍 Computing diff…')
-
-  const figmaSize = (await $`identify -format '%wx%h' ${figmaPath}`.quiet()).text().trim()
-  const oursSize = (await $`identify -format '%wx%h' ${oursPath}`.quiet()).text().trim()
-
-  const compareOursPath = figmaSize === oursSize ? oursPath : normalizedOursPath
-  if (figmaSize !== oursSize) {
-    const mode = opts.resize ? 'resizing' : 'padding/cropping without scaling'
-    console.log(`   ⚠ Size mismatch: Figma ${figmaSize}, Ours ${oursSize} → ${mode}`)
-    if (opts.resize) {
-      await $`magick ${oursPath} -resize ${figmaSize}! ${normalizedOursPath}`.quiet()
-    } else {
-      await $`magick ${oursPath} -background none -gravity northwest -extent ${figmaSize} ${normalizedOursPath}`.quiet()
-    }
-  }
-
-  const result =
-    await $`magick compare -metric AE -highlight-color red -lowlight-color '#FFFFFF33' -compose src ${figmaPath} ${compareOursPath} ${diffPath}`
-      .quiet()
-      .nothrow()
-
-  const fuzzResult =
-    await $`magick compare -metric AE -fuzz ${opts.fuzz} ${figmaPath} ${compareOursPath} null:`
-      .quiet()
-      .nothrow()
-  const rmseResult = await $`magick compare -metric RMSE ${figmaPath} ${compareOursPath} null:`
-    .quiet()
-    .nothrow()
-  const rmse = rmseResult.stderr.toString().trim()
-  const diffPixels = Number.parseInt(result.stderr.toString().trim(), 10) || 0
-  const fuzzPixels = Number.parseInt(fuzzResult.stderr.toString().trim(), 10) || 0
-  const [w, h] = figmaSize.split('x').map(Number)
-  const total = w * h
-  const pct = (diffPixels / total) * 100
-  const fuzzPct = (fuzzPixels / total) * 100
-  const alphaMetrics = opts['alpha-diff'] ? await diffAlpha(compareOursPath, total) : null
-  const metrics = {
-    figmaSize,
-    kalkaSize: oursSize,
-    comparedKalkaPath: compareOursPath,
-    resized: Boolean(opts.resize && figmaSize !== oursSize),
-    normalized: figmaSize !== oursSize,
-    differentPixels: diffPixels,
-    differentPercent: Number(pct.toFixed(2)),
-    fuzz: opts.fuzz,
-    fuzzDifferentPixels: fuzzPixels,
-    fuzzDifferentPercent: Number(fuzzPct.toFixed(2)),
-    rmse,
-    alpha: alphaMetrics
-  }
-  writeFileSync(metricsPath, `${JSON.stringify(metrics, null, 2)}\n`)
-
-  console.log(`   → ${diffPath}`)
-  console.log(
-    `   ${diffPixels.toLocaleString()} different pixels (${pct.toFixed(2)}% of ${total.toLocaleString()})`
-  )
-  console.log(
-    `   ${fuzzPixels.toLocaleString()} different pixels with ${opts.fuzz} fuzz (${fuzzPct.toFixed(2)}%)`
-  )
-  console.log(`   RMSE ${rmse}`)
-  if (alphaMetrics) {
-    console.log(
-      `   Alpha AE ${alphaMetrics.differentPixels.toLocaleString()} pixels (${alphaMetrics.differentPercent.toFixed(2)}%)`
-    )
-  }
-  console.log(`   Metrics → ${metricsPath}`)
-  console.log(`\n✅ Done! Images in ${outputDir}/`)
+async function copyFromFigma(nodeId: string): Promise<void> {
+  await runInFigma(`
+const node = figma.getNodeById(${JSON.stringify(nodeId)});
+let page = node?.parent;
+while (page && page.type !== 'PAGE') page = page.parent;
+if (page) { await figma.setCurrentPageAsync(page); page.selection = [node]; }`)
+  await pressInFigma('c', 1000)
 }
 
-async function diffAlpha(compareOursPath: string, total: number) {
-  await $`magick ${figmaPath} -alpha extract ${alphaFigmaPath}`.quiet()
-  await $`magick ${compareOursPath} -alpha extract ${alphaOursPath}`.quiet()
-  const result =
-    await $`magick compare -metric AE -highlight-color red -lowlight-color '#FFFFFF33' -compose src ${alphaFigmaPath} ${alphaOursPath} ${alphaDiffPath}`
-      .quiet()
-      .nothrow()
-  const differentPixels = Number.parseInt(result.stderr.toString().trim(), 10) || 0
+/** Pastes on a page of its own, so the open document keeps nothing of it. */
+async function exportPasted(file: string, scale: number): Promise<void> {
+  await runInFigma(`
+const page = figma.createPage();
+page.name = ${JSON.stringify(SCRATCH_PAGE)};
+await figma.setCurrentPageAsync(page);`)
+  try {
+    await pressInFigma('v', 2000)
+    const pasted = await selectedInFigma()
+    if (!pasted) throw new Error('Figma pasted nothing. Is a Figma layer on the clipboard?')
+    await exportFromFigma(pasted, file, scale)
+  } finally {
+    await runInFigma(`
+const scratch = figma.root.children.find((page) => page.name === ${JSON.stringify(SCRATCH_PAGE)});
+const other = figma.root.children.find((page) => page !== scratch);
+if (scratch && other) { await figma.setCurrentPageAsync(other); scratch.remove(); }`)
+  }
+}
+
+/** How much two transparencies differ, whatever the colors do. */
+async function compareAlpha(figma: string, kalka: string, folder: string) {
+  const alpha = (name: string) => path.join(folder, `${name}-alpha.png`)
+  await $`magick ${figma} -alpha extract ${alpha('figma')}`.quiet()
+  await $`magick ${kalka} -alpha extract ${alpha('ours')}`.quiet()
+  await drawDifference(alpha('figma'), alpha('ours'), alpha('diff'), { alone: true })
   return {
-    path: alphaDiffPath,
-    differentPixels,
-    differentPercent: (differentPixels / total) * 100
+    path: alpha('diff'),
+    differentPixels: await differentPixels(alpha('figma'), alpha('ours'), '0')
   }
 }
 
-// --- Helpers ---
+export default defineCommand({
+  meta: {
+    name: 'node',
+    description: 'Compare one Figma layer, by id or from the clipboard, with how Kalka draws it'
+  },
+  args: {
+    node: { type: 'string', alias: 'n', description: 'Id of a layer; else what Figma copied' },
+    output: outputOption('/tmp/visual-compare'),
+    scale: { type: 'string', default: '2', description: 'Export scale' },
+    fuzz: { type: 'string', default: '1%', description: 'Color gap that does not count' },
+    resize: { type: 'boolean', default: false, description: 'Scale to fit rather than pad' },
+    'alpha-diff': { type: 'boolean', default: false, description: 'Compare transparency too' },
+    'metrics-json': { type: 'string', description: 'Where to write the numbers' }
+  },
+  async run({ args }) {
+    const { output, fuzz } = args
+    const scale = numberOption('scale', args.scale)
+    const image = (name: string) => path.join(output, `${name}.png`)
+    await $`mkdir -p ${output}`
+    await requireFigma()
 
-async function readClipboardHTML(): Promise<string | null> {
-  const proc = Bun.spawn(
-    [
-      'swift',
-      '-e',
-      'import AppKit; if let h = NSPasteboard.general.string(forType: .html) { print(h) } else { exit(1) }'
-    ],
-    { stdout: 'pipe', stderr: 'pipe' }
-  )
-  const text = await new Response(proc.stdout).text()
-  return (await proc.exited) === 0 ? text.trim() : null
-}
+    if (args.node) {
+      console.log(`Exporting ${args.node} from Figma…`)
+      await exportFromFigma(args.node, image('figma'), scale)
+      await copyFromFigma(args.node)
+    }
+    console.log('Rendering the clipboard with Kalka…')
+    await Bun.write(image('ours'), await drawClipboard(scale))
+    if (!args.node) {
+      console.log('Pasting into Figma and exporting…')
+      await exportPasted(image('figma'), scale)
+    }
 
-async function ensureFigmaConnected() {
-  const s = await $`figma-use status`.quiet().nothrow()
-  if (s.exitCode !== 0) {
-    bail(
-      'figma-use not connected. Start Figma with:\n  open -a Figma --args --remote-debugging-port=9222'
-    )
+    const figmaSize = await imageSize(image('figma'))
+    const kalkaSize = await imageSize(image('ours'))
+    const normalized = figmaSize !== kalkaSize
+    const compared = image(normalized ? 'ours-normalized' : 'ours')
+    if (normalized) {
+      console.log(`Sizes differ: Figma ${figmaSize}, Kalka ${kalkaSize}`)
+      if (args.resize) await $`magick ${image('ours')} -resize ${figmaSize}! ${compared}`.quiet()
+      else await fitImage(image('ours'), figmaSize, compared)
+    }
+
+    const total = areaOf(figmaSize)
+    const share = (pixels: number) => Number(((pixels / total) * 100).toFixed(2))
+    await drawDifference(image('figma'), compared, image('diff'), { alone: true })
+    const exact = await differentPixels(image('figma'), compared, '0')
+    const visible = await differentPixels(image('figma'), compared, fuzz)
+    const rmse = await $`magick compare -metric RMSE ${image('figma')} ${compared} null:`
+      .quiet()
+      .nothrow()
+    const alpha = args['alpha-diff'] ? await compareAlpha(image('figma'), compared, output) : null
+    const metrics = {
+      figmaSize,
+      kalkaSize,
+      comparedKalkaPath: compared,
+      resized: normalized && args.resize,
+      normalized,
+      differentPixels: exact,
+      differentPercent: share(exact),
+      fuzz,
+      fuzzDifferentPixels: visible,
+      fuzzDifferentPercent: share(visible),
+      rmse: rmse.stderr.toString().trim(),
+      alpha: alpha && { ...alpha, differentPercent: (alpha.differentPixels / total) * 100 }
+    }
+    const metricsFile = args['metrics-json'] ?? path.join(output, 'metrics.json')
+    await writeJSON(metricsFile, metrics)
+
+    console.log(`${exact} different pixels (${metrics.differentPercent}% of ${total})`)
+    console.log(`${visible} with ${fuzz} fuzz (${metrics.fuzzDifferentPercent}%)`)
+    console.log(`RMSE ${metrics.rmse}`)
+    if (alpha) console.log(`${alpha.differentPixels} pixels differ in transparency`)
+    console.log(`Images in ${output}, numbers in ${metricsFile}`)
   }
-}
-
-function bail(msg: string): never {
-  console.error(msg)
-  process.exit(1)
-}
+})
