@@ -4,6 +4,7 @@ import { useI18n } from '@kalka/vue'
 import {
   CONDITION_KINDS,
   isAutomaticCondition,
+  modeConditionCSS,
   parseModeCondition,
   type ConditionKind,
   type ModeCondition
@@ -23,12 +24,6 @@ const KIND_MESSAGES = {
   custom: 'conditionCustom'
 } as const satisfies Record<ConditionKind, string>
 
-/** When a mode applies, in one line; `code` tells CSS from words, which take another font. */
-export interface ConditionSummary {
-  text: string
-  code: boolean
-}
-
 /** Says when a mode applies, the same way in the list's header and in the inspector. */
 export function useConditionText() {
   const { variables: messages } = useI18n()
@@ -37,16 +32,14 @@ export function useConditionText() {
   return {
     kindOptions: () => CONDITION_KINDS.map((kind) => ({ value: kind, label: kindName(kind) })),
 
-    /** Nothing for the default mode, which always applies. */
-    summary(collection: VariableCollection, modeId: string): ConditionSummary | undefined {
-      if (modeId === collection.defaultModeId) return undefined
+    /** When a mode applies, in one line: in words, or in the CSS that says it. */
+    summary(collection: VariableCollection, modeId: string, code = false): string {
+      if (modeId === collection.defaultModeId) return messages.value.defaultMode
       const mode = collection.modes.find((candidate) => candidate.modeId === modeId)
       const condition = parseModeCondition(mode?.condition)
-      if (condition.kind === 'custom') return { text: condition.css, code: true }
-      if (condition.kind === 'manual')
-        return { text: manualModeSelector(collection, modeId) ?? '', code: true }
+      if (code) return modeConditionCSS(condition) ?? manualModeSelector(collection, modeId) ?? ''
       const name = kindName(condition.kind)
-      return { text: 'width' in condition ? `${name} ${condition.width}px` : name, code: false }
+      return 'width' in condition ? `${name} ${condition.width}px` : name
     },
 
     /** What to do for the mode to apply, on the canvas and in code. */
