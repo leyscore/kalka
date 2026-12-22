@@ -96,6 +96,7 @@ export const OVERRIDE_FIELDS = {
   blendMode: { scene: ['blendMode'], kind: 'node', absent: 'PASS_THROUGH' },
   effects: { scene: ['effects'], kind: 'node', absent: [] },
   locked: { scene: ['locked'], kind: 'node', absent: false },
+  frameMaskDisabled: { scene: ['clipsContent'], kind: 'node' },
   layoutGrids: { scene: ['layoutGrids'], kind: 'node', absent: [] },
   // An instance that clears a style the component applies claims the unset GUID (desktop 126).
   styleIdForFill: { scene: ['fillStyleId'], kind: 'node', absent: CLEARED_STYLE },

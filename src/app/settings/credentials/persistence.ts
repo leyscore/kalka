@@ -5,8 +5,9 @@ import { AI_PROVIDERS } from '@kalka/core/constants'
 import { SPEECH_CREDENTIALS } from '@/app/ai/dictation/services/credentials'
 import { aiModelSettings, modelConnectionCredentialRef } from '@/app/ai/models'
 import { SERVER_TOKEN_REF } from '@/app/collab/server/credential'
-import { VECTORIZE_CREDENTIAL_REFS } from '@/app/editor/vectorize/credentials'
-import { mcpConnectionCredentialRef, mcpConnectionSettings } from '@/app/integrations/mcp/store'
+import { VECTORIZER_KEY_REFS } from '@/app/editor/vectorize/keys'
+import { mcpConnectionCredentialRef } from '@/app/integrations/mcp/secrets'
+import { mcpConnectionSettings } from '@/app/integrations/mcp/store'
 import { storageCredentialRefs, storageProviders } from '@/app/integrations/storage'
 
 import { setBrowserCredentialPersistence } from './app'
@@ -25,7 +26,7 @@ export function appCredentialRefs(): CredentialRef[] {
     SERVER_TOKEN_REF,
     PEXELS_CREDENTIAL,
     UNSPLASH_CREDENTIAL,
-    ...VECTORIZE_CREDENTIAL_REFS,
+    ...VECTORIZER_KEY_REFS,
     ...Object.values(SPEECH_CREDENTIALS),
     ...providers.map(({ id }) => providerCredentialRef(id)),
     ...models.map((connection) => modelConnectionCredentialRef(connection)),

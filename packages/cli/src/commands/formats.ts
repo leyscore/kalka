@@ -30,16 +30,11 @@ export default defineCommand({
       })
     if (args.json) return printJSON(formats)
 
-    const rows = formats.map((format) => ({
-      header: `${format.label} (${format.id})`,
-      details: {
-        role: format.role,
-        category: format.category,
-        ext: format.extensions.map((extension) => `.${extension}`).join(', '),
-        support: format.support.join(', '),
-        mime: format.mimeTypes.join(', ')
-      }
-    }))
+    const rows = formats.map(({ id, label, role, category, extensions, support, mimeTypes }) => {
+      const ext = extensions.map((extension) => `.${extension}`).join(', ')
+      const [does, mime] = [support, mimeTypes].map((names) => names.join(', '))
+      return { header: `${label} (${id})`, details: { role, category, ext, support: does, mime } }
+    })
     return print([
       heading(plural(formats.length, 'format')),
       list(rows, { compact: true }),

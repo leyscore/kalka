@@ -2,11 +2,12 @@ import type { VariablesResult } from '@kalka/core/rpc'
 
 import { documentCommand } from '#cli/document-command'
 import { bold, entity, list, summary } from '#cli/format'
+import { option } from '#cli/options'
 
 /** Which variables a command reads. */
 export const variableFilters = {
-  collection: { type: 'string', description: 'Filter by collection name' },
-  type: { type: 'string', description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN' }
+  collection: option('Filter by collection name'),
+  type: option('Filter by type: COLOR, FLOAT, STRING, BOOLEAN')
 } as const
 
 export default documentCommand({

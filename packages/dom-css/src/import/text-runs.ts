@@ -7,7 +7,7 @@ import {
   type TextHyperlink,
   type TextListLine
 } from '@kalka/scene-graph'
-import { parseCSSColor, parseCSSNumber } from '@kalka/scene-graph/css'
+import { fontFamilyFromCSS, parseCSSColor, parseCSSNumber } from '@kalka/scene-graph/css'
 import { paintColor } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration } from '../types'
@@ -25,7 +25,8 @@ function decorationFromCSS(value: string): CharacterStyleOverride['textDecoratio
  */
 export function characterStyleFromCSS(style: DesignStyleDeclaration): CharacterStyleOverride {
   const override: CharacterStyleOverride = {}
-  const family = style['font-family']?.split(',')[0]?.replaceAll(/["']/g, '').trim()
+  const fontFamily = style['font-family']
+  const family = fontFamily ? fontFamilyFromCSS(fontFamily) : undefined
   if (family) override.fontFamily = family
   const size = parseCSSNumber(style['font-size'])
   if (size !== null) override.fontSize = size

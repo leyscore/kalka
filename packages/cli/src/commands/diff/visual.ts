@@ -4,24 +4,18 @@ import { defineCommand } from 'citty'
 import { isUndefined, omitBy } from 'es-toolkit'
 import { toUint8Array } from 'js-base64'
 
-import type { Rect } from '@kalka/scene-graph/primitives'
+import type { VisualDiff } from '@kalka/core/tools'
 
 import { optionalNumber } from '#cli/args'
 import { dim, kv, ok, summary } from '#cli/format'
+import { neededOption, option } from '#cli/options'
 import { print, printJSON, stop } from '#cli/output'
 import { runTool } from '#cli/read-document'
 
 import { layerPair } from './layers'
 
-interface PixelDiff {
-  error?: string
-  base64?: string
-  changedPixels?: number
-  totalPixels?: number
-  changedRatio?: number
-  changedBounds?: Rect | null
-  sizeChanged?: boolean
-}
+/** The comparison, or why there is none. */
+type PixelDiff = Partial<VisualDiff> & { error?: string }
 
 function printPixels(diff: PixelDiff): void {
   const { changedPixels = 0, totalPixels = 0, changedRatio = 0, changedBounds, sizeChanged } = diff
@@ -38,13 +32,10 @@ export default defineCommand({
   meta: { description: 'Pixel diff between two rendered nodes, written as a PNG' },
   args: {
     ...layerPair,
-    output: { type: 'string', alias: 'o', description: 'Diff PNG path', required: true },
-    scale: { type: 'string', description: 'Render scale before the max-edge limit (default: 1)' },
-    'max-edge': { type: 'string', description: 'Maximum image width or height (default: 1280)' },
-    threshold: {
-      type: 'string',
-      description: 'Color tolerance 0–1; smaller is stricter (default: 0.1)'
-    }
+    output: neededOption('Diff PNG path', { alias: 'o' }),
+    scale: option('Render scale before the max-edge limit (default: 1)'),
+    'max-edge': option('Maximum image width or height (default: 1280)'),
+    threshold: option('Color tolerance 0–1; smaller is stricter (default: 0.1)')
   },
   async run({ args }) {
     const { file, from, to, output } = args
