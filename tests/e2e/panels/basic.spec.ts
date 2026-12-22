@@ -57,14 +57,14 @@ test('pressing a panel of the rail twice comes back to the layers', async () => 
 })
 
 test('the canvas starts and ends on whole pixels at any width of the window', async ({ page }) => {
-  const fresh = await openEditor(page, '/')
+  const { canvas } = await openEditor(page, '/')
+  const edges = () =>
+    canvas.canvas.evaluate((drawn) => {
+      const { left, right } = drawn.getBoundingClientRect()
+      return `${left % 1} ${right % 1}`
+    })
   for (const width of [1440, 1366, 1283]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect
-      .poll(async () => {
-        const canvas = await boxOf(fresh.canvas.canvas)
-        return [canvas.x % 1, canvas.width % 1]
-      })
-      .toEqual([0, 0])
+    await expect.poll(edges, `in a window ${width} wide`).toBe('0 0')
   }
 })
