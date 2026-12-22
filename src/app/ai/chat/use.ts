@@ -59,6 +59,11 @@ function markTransportDirty(): void {
   tellSession((loaded) => loaded.markTransportDirty())
 }
 
+function clearChatFailure(): void {
+  chatFailure.value = null
+  tellSession((loaded) => loaded.clearFailure())
+}
+
 const history = createConversationHistory({
   profileId: () => designModelProfile.value?.id ?? null,
   getEditor: getActiveEditorStore,
@@ -88,10 +93,7 @@ export function useAIChat() {
     history,
     ensureChat: history.ensureChat,
     chatFailure,
-    clearChatFailure(): void {
-      chatFailure.value = null
-      tellSession((loaded) => loaded.clearFailure())
-    },
+    clearChatFailure,
     /** The next message rebuilds the transport, restarting an agent with its new sign-in. */
     markTransportDirty
   }
