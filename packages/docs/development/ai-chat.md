@@ -10,7 +10,7 @@ How the built-in AI chat turns a message into edits, how a reply ends, and how w
 
 ## A run
 
-`transports.ts` starts a run (`tools/run.ts`) when the message is sent, before the model is reached, so a Stop at any point ends a run that exists. A `Run` belongs to one reply and holds:
+`tool-loop.ts` starts a run (`tools/run.ts`) when the message is sent, before the model is reached, so a Stop at any point ends a run that exists. A `Run` belongs to one reply and holds:
 
 - the page it works on, which your navigation does not move and the agent's `switch_page` does;
 - the step budget captured when the message started;
@@ -114,6 +114,6 @@ A step's request is not stored. It is the conversation through the run's last me
 
 ## A review
 
-**Get a review** under the last reply that made something starts a second agent, named after the reviewer, in a place of the team (`src/app/review/run.ts`). It talks to the Review model when the person assigned one that takes tools, the Design model otherwise, and its toolset (`AgentToolset` in `chat/transports.ts`) offers only tools that leave the document alone, without those that move the person's view or take comment requests, plus `add_review_note` and `finish_review`, which are off for every other chat.
+**Get a review** under the last reply that made something starts a second agent, named after the reviewer, in a place of the team (`src/app/review/run.ts`). It talks to the Review model when the person assigned one that takes tools, the Design model otherwise, and its toolset (`AgentToolset` in `chat/tool-loop.ts`) offers only tools that leave the document alone, without those that move the person's view or take comment requests, plus `add_review_note` and `finish_review`, which are off for every other chat.
 
 The review lives in the document as comment threads (`packages/scene-graph/src/review/`): a verdict thread, working until `finish_review` gives it a score, and one numbered finding per note. A reviewer that ends without a score leaves its review marked stopped. Fix hands findings to the main chat through `queueChatPrompt`, marked as working for `agent`, so `settleAgentComments` answers them when the reply ends; Ignore resolves a finding. Both write to the project's decision journal and give an Undo.

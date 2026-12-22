@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import type { PromptResponse } from '@agentclientprotocol/sdk'
 import type { UIMessage, UIMessageChunk } from 'ai'
 
+import { ACP_AGENTS } from '@kalka/core/constants'
+
 import {
+  ACPChatTransport,
   earlierConversation,
   imageBlocks,
   promptStream,
@@ -40,6 +43,93 @@ describe('promptStream', () => {
     const chunks = await readAll(promptStream(session, 'test', undefined, () => 'No credit'))
     expect(chunks).toContainEqual({ type: 'error', errorText: 'No credit' })
     expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'error' })
+  })
+
+  test('draws the HTML of a reply on the canvas and shows only its words', async () => {
+    const turn = Promise.withResolvers<PromptResponse>()
+    const session = fakeSession(turn.promise)
+    const drawn: string[] = []
+    const stream = promptStream(session, 'test', undefined, String, {
+      start: () => undefined,
+      delta: (_id, text) => void drawn.push(text),
+      finish: () => void drawn.push('finished')
+    })
+    const text = 'Here.\n```kalka-html name=hero\n<h1>Signal</h1>\n```\nDone.'
+    session.onUpdate?.({
+      sessionId: 'session',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+    })
+    turn.resolve({ stopReason: 'end_turn' })
+    const words = (await readAll(stream)).flatMap((chunk) =>
+      chunk.type === 'text-delta' ? [chunk.delta] : []
+    )
+    expect(words.join('')).toContain('Done.')
+    expect(words.join('')).not.toContain('Signal')
+    expect(drawn.join('')).toContain('<h1>Signal</h1>')
+    expect(drawn.at(-1)).toBe('finished')
+  })
+})
+
+describe('ACPChatTransport', () => {
+  test('starts again with the first message when the start ahead of it failed', async () => {
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    let starts = 0
+    Reflect.set(transport, 'startSession', async () => {
+      starts += 1
+      if (starts === 1) throw new Error('Not ready')
+      return { ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })), briefed: false }
+    })
+    transport.warm()
+    transport.warm()
+    const chunks = await readAll(
+      await transport.sendMessages({
+        trigger: 'submit-message',
+        chatId: 'chat',
+        messageId: undefined,
+        messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+        abortSignal: undefined
+      })
+    )
+    expect(starts).toBe(2)
+    expect(chunks.at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
+  })
+
+  test('still briefs the agent when the first message was stopped before it was sent', async () => {
+    const prompts: string[] = []
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    // The process an agent runs in, already up.
+    Reflect.set(transport, 'session', {
+      sessionId: 'session',
+      onUpdate: null,
+      readsImages: false,
+      briefed: false,
+      connection: {
+        prompt: async ({ prompt }: { prompt: { text: string }[] }) => {
+          prompts.push(prompt[0].text)
+          return { stopReason: 'end_turn' }
+        },
+        cancel: async () => undefined
+      }
+    })
+    const send = async (text: string, abortSignal?: AbortSignal) =>
+      readAll(
+        await transport.sendMessages({
+          trigger: 'submit-message',
+          chatId: 'chat',
+          messageId: undefined,
+          messages: [{ id: text, role: 'user', parts: [{ type: 'text', text }] }],
+          abortSignal
+        })
+      )
+
+    await send('Stopped', AbortSignal.abort())
+    await send('First')
+    await send('Second')
+
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).toContain('design assistant inside Kalka')
+    expect(prompts[0]).toEndWith('First')
+    expect(prompts[1]).toBe('Second')
   })
 })
 

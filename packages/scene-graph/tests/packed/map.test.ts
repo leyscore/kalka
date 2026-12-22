@@ -18,10 +18,9 @@ function settleAll(map: PackedNodeMap): void {
 
 /** Lets go of every object the map only refers to weakly. */
 async function collect(): Promise<void> {
-  for (let round = 0; round < 3; round++) {
-    await Bun.sleep(1)
-    Bun.gc(true)
-  }
+  // Whatever this turn read stays alive until it ends.
+  await Bun.sleep(1)
+  Bun.gc(true)
 }
 
 const layer = (id: string, overrides: Partial<SceneNode> = {}) =>

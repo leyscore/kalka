@@ -86,7 +86,7 @@ function hitTestLabels(kind: LabelKind) {
     const view = viewport && labelViewport(viewport, zoom)
     for (const layer of labels.layers(kind, graph, view, preview).toReversed()) {
       const node = graph.getNode(layer.nodeId)
-      // Locked frames cannot be selected on the canvas, by their name either.
+      // The name of a locked frame lets clicks through, as the frame does.
       if (!node?.visible || (kind === 'frame' && node.locked)) continue
       if (isOnLabel(kind, graph, node, layer, { x, y }, zoom, measure, preview)) return node
     }
@@ -99,7 +99,7 @@ export const hitTestSectionTitle = hitTestLabels('section')
 export const hitTestComponentLabel = hitTestLabels('component')
 
 /**
- * The top-level frame whose name is under a point, selected or not: a frame on the page or in a
- * section shows its name, and clicking it selects the frame even when its body is a background.
+ * Frames with a name above them are picked by that name, whether selected or not. It is the only
+ * way to click one that the canvas takes for a background.
  */
 export const hitTestFrameTitle = hitTestLabels('frame')
