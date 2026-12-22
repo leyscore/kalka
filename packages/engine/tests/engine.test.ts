@@ -53,7 +53,8 @@ describe('@kalka/engine', () => {
   })
 
   test('says what is wrong with damaged data, not all it had inflated', () => {
-    const cut = deflateSync(randomBytes(100_000, 7)).slice(0, 40_000)
+    const deflated = deflateSync(randomBytes(100_000, 7))
+    const cut = deflated.slice(0, deflated.length / 2)
     let message = ''
     try {
       inflateRaw(cut)
