@@ -11,12 +11,13 @@ export const DEFAULT_SLOT_SETTINGS: SlotSettings = {
 
 /**
  * The main component a layer belongs to, which defines the slots inside it. Layers of an
- * instance are not authored there, so a layer under an instance has none.
+ * instance are not authored there, so a layer under an instance has none, and neither has one in
+ * the instance's copy of a component drawn inside its own.
  */
 export function slotOwner(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   let current = node.parentId ? graph.getNode(node.parentId) : undefined
   while (current && current.type !== 'CANVAS') {
-    if (current.type === 'COMPONENT') return current
+    if (current.type === 'COMPONENT' && !isInstanceCopy(graph, current)) return current
     if (current.type === 'INSTANCE') return undefined
     current = current.parentId ? graph.getNode(current.parentId) : undefined
   }
@@ -34,6 +35,11 @@ function uniqueSlotName(owner: SceneNode, base: string): string {
   let index = 2
   while (taken.has(`${base} ${index}`)) index++
   return `${base} ${index}`
+}
+
+/** Whether a component is what an instance around it shows of its own component. */
+function isInstanceCopy(graph: SceneGraph, { componentId, parentId }: SceneNode): boolean {
+  return !!componentId && !!parentId && !!graph.closest(parentId, ({ type }) => type === 'INSTANCE')
 }
 
 /**

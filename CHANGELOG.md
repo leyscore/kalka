@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
