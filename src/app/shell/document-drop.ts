@@ -28,9 +28,8 @@ function droppedDocuments({ items }: DataTransfer) {
 }
 
 /**
- * Opens documents dropped anywhere on the window in new tabs, as File → Open does. Images and
- * SVG files stay with the canvas, which places them; any other file reports that it cannot be
- * opened instead of being ignored.
+ * Makes the whole window a place to drop documents, each opening in a tab of its own. A file
+ * Kalka cannot read is reported too. What the canvas can place, a picture or an SVG, is its own.
  */
 export function useDocumentDrop() {
   useEventListener(window, 'dragover', (event) => {
