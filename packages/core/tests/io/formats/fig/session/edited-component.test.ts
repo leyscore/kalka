@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { box, component, stage, words } from '#core-tests/helpers/stage'
+
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile, populateAllFigPages } from '@kalka/core/io/formats/fig'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
@@ -27,19 +29,16 @@ function layerIn(graph: SceneGraph, root: string, name: string): SceneNode {
  * a card with another label on its button.
  */
 async function savedCards(cardPage: 'first' | 'second'): Promise<ArrayBuffer> {
-  const { graph, updateNodeWithUndo } = createEditor()
-  const [first] = graph.getPages()
-  const second = graph.addPage('Second')
-  const button = graph.createNode('COMPONENT', first.id, { name: 'Button' })
-  graph.createNode('TEXT', button.id, { name: 'Label', text: 'Buy' })
-  graph.createNode('RECTANGLE', button.id, { name: 'Icon' })
-  const page = cardPage === 'first' ? first : second
-  const card = graph.createNode('COMPONENT', page.id, { name: 'Card' })
-  graph.createInstance(button.id, card.id)
-  const shown = graph.createInstance(card.id, second.id, { name: 'Shown' })
-  if (!shown) throw new Error('No instance')
+  const button = component('Button', {}, words('Label', { text: 'Buy' }), box('Icon'))
+  const { editor, page, id } = stage([button])
+  const { graph } = editor
+  const second = graph.addPage('Second').id
+  const card = graph.createNode('COMPONENT', cardPage === 'first' ? page : second, { name: 'Card' })
+  graph.createInstance(id('Button'), card.id)
+  const shown = graph.createInstance(card.id, second, { name: 'Shown' })
   await synced()
-  updateNodeWithUndo(layerIn(graph, shown.id, 'Label').id, { text: 'Sell' }, 'Edit text')
+  const label = layerIn(graph, shown?.id ?? '', 'Label')
+  editor.updateNodeWithUndo(label.id, { text: 'Sell' }, 'Edit text')
   await synced()
   return new Uint8Array(await exportFigFile(graph)).buffer
 }
@@ -53,15 +52,14 @@ function secondPage(graph: SceneGraph): string[] {
   return graph.getPages()[1].childIds.map(line)
 }
 
+const removing = (name: string) => (editor: Editor, button: string) => {
+  editor.select([layerIn(editor.graph, button, name).id])
+  editor.deleteSelected()
+}
+
 const edits: Record<string, (editor: Editor, button: string) => void> = {
-  'the deletion of the layer an instance changes': (editor, button) => {
-    editor.select([layerIn(editor.graph, button, 'Label').id])
-    editor.deleteSelected()
-  },
-  'the deletion of another layer': (editor, button) => {
-    editor.select([layerIn(editor.graph, button, 'Icon').id])
-    editor.deleteSelected()
-  },
+  'the deletion of the layer an instance changes': removing('Label'),
+  'the deletion of another layer': removing('Icon'),
   'a new frame around the layer an instance changes': (editor, button) => {
     editor.select([layerIn(editor.graph, button, 'Label').id])
     editor.wrapInAutoLayout()
@@ -72,9 +70,8 @@ const edits: Record<string, (editor: Editor, button: string) => void> = {
 }
 
 async function editButton(graph: SceneGraph, edit: (typeof edits)[string]): Promise<void> {
-  const editor = createEditor({ graph })
   const [button] = graph.getChildren(graph.getPages()[0].id)
-  edit(editor, button.id)
+  edit(createEditor({ graph }), button.id)
   await synced()
 }
 
