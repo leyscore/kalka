@@ -1,27 +1,24 @@
 import type { EditorContext } from '#core/editor/types'
 
+/** The frame or group a double-click entered: clicks then select among its layers. */
 export function createSelectionContainerActions(ctx: EditorContext) {
-  function validateEnteredContainer() {
-    if (ctx.state.enteredContainerId && !ctx.graph.getNode(ctx.state.enteredContainerId)) {
-      ctx.state.enteredContainerId = null
-    }
-  }
-
   function enterContainer(id: string) {
     ctx.state.enteredContainerId = id
   }
 
+  /** Leaves the entered container if it was deleted. */
+  function validateEnteredContainer() {
+    const id = ctx.state.enteredContainerId
+    if (id && !ctx.graph.getNode(id)) ctx.state.enteredContainerId = null
+  }
+
+  /** Steps out to the container around the entered one, which becomes the selection. */
   function exitContainer() {
-    const entered = ctx.state.enteredContainerId
-    if (!entered) return
-    const node = ctx.graph.getNode(entered)
-    const parentId = node?.parentId
-    if (parentId && parentId !== ctx.state.currentPageId) {
-      ctx.state.enteredContainerId = parentId
-    } else {
-      ctx.state.enteredContainerId = null
-    }
-    ctx.setSelectedIds(new Set(entered ? [entered] : []))
+    const id = ctx.state.enteredContainerId
+    if (!id) return
+    const around = ctx.graph.getNode(id)?.parentId
+    ctx.state.enteredContainerId = around && around !== ctx.state.currentPageId ? around : null
+    ctx.setSelectedIds(new Set([id]))
   }
 
   return { validateEnteredContainer, enterContainer, exitContainer }
