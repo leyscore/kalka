@@ -1,62 +1,59 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test, type SettingsDesk } from '#tests/helpers/editor/settings'
 
-// The app asks for health with and without the tool catalog (`/health?tools=0`).
+/** The app asks whether the server is well with and without its tools (`/health?tools=0`). */
 const HEALTH = /\/health(\?.*)?$/
 
-async function openMCPPage(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-mcp').click()
-}
-
-test('MCP startup failures are explained and translated instead of one generic message', async ({
-  page
-}) => {
-  // The health probe is the first thing to fail when the server cannot serve the app.
+test.beforeEach(async ({ page, settings }) => {
   await page.route(HEALTH, (route) => route.abort())
-  await openMCPPage(page)
+  await settings.reload()
+  await settings.open()
+})
 
-  // Starting the app already attempted the server; the alert carries its own
-  // restart action instead of the standalone button.
-  await expect(
-    page.getByRole('alert', { name: 'The MCP server is taking too long' })
-  ).toContainText('It should have been ready by now.')
+test('a server that does not answer is explained in the language of the app', async ({
+  page,
+  settings
+}) => {
+  const explained = (title: string) => page.getByRole('alert', { name: title })
+  await settings.turnTo('MCP')
+  await expect(explained('The MCP server is taking too long')).toContainText(
+    'It should have been ready by now.'
+  )
+  // Not in the words the failure carried.
   await expect(
     page.getByTestId('settings-mcp-automation-panel').getByRole('alert')
   ).not.toContainText('did not become healthy')
 
-  // The same reason renders from the catalog rather than the raw error text.
-  await page.getByTestId('settings-section-appearance').click()
-  await page.getByTestId('settings-language').click()
-  await page.getByRole('option', { name: 'Русский', exact: true }).click()
-  await page.getByTestId('settings-section-mcp').click()
-  await expect(page.getByRole('alert', { name: 'MCP-сервер не ответил вовремя' })).toContainText(
+  await settings.turnTo('Appearance')
+  await settings.pick(page.getByTestId('settings-language'), 'Русский')
+  await settings.turnTo('MCP')
+  await expect(explained('MCP-сервер не ответил вовремя')).toContainText(
     'Он не стал готовым за отведённое время.'
   )
 })
 
-test('technical details stay collapsed inside the alert and can be copied', async ({ page }) => {
+test('the technical details of a failure are folded, and can be copied', async ({
+  page,
+  settings
+}) => {
+  const details = settings.button('Details')
+  const text = page.getByTestId('settings-mcp-failure-detail')
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-  // An unreachable health endpoint keeps the failure stable while Settings mounts.
-  await page.route(HEALTH, (route) => route.abort())
-  const alert = page.getByTestId('settings-mcp-failure')
-  await openMCPPage(page)
-  await expect(alert).toBeVisible()
-
-  // Collapsed content is unmounted, so the alert announces only summary copy.
-  const details = page.getByRole('button', { name: 'Details', exact: true })
+  await settings.turnTo('MCP')
+  await expect(page.getByTestId('settings-mcp-failure')).toBeVisible()
+  // Folded, they are not in the page at all, so the alert does not read them out.
   await expect(details).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByTestId('settings-mcp-failure-detail')).toHaveCount(0)
+  await expect(text).toHaveCount(0)
 
   await details.click()
   await expect(details).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.getByTestId('settings-mcp-failure-detail')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Copy details' }).click()
-  await expect(page.getByText('Diagnostic details copied.', { exact: true })).toBeVisible()
-  const clipboard = await page.evaluate(() => navigator.clipboard.readText())
-  expect(clipboard).toMatch(/code=(unreachable|timeout)/)
+  await expect(text).toBeVisible()
+  expect(await copyDetails(page, settings)).toMatch(/code=(unreachable|timeout)/)
 })
+
+async function copyDetails(page: Page, settings: SettingsDesk): Promise<string> {
+  await settings.button('Copy details').click()
+  await expect(page.getByText('Diagnostic details copied.', { exact: true })).toBeVisible()
+  return page.evaluate(() => navigator.clipboard.readText())
+}
