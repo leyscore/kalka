@@ -384,3 +384,27 @@ describe('.fig files of a document with a slot in a component', () => {
     })
   }
 })
+
+test('an instance of a component inside a deleted one keeps its layers', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer', width: 200, height: 200 })
+  const inner = graph.createNode('COMPONENT', outer.id, { name: 'Inner', width: 100, height: 100 })
+  graph.createNode('TEXT', inner.id, { name: 'Label', text: 'Hello' })
+  const placed = graph.createInstance(outer.id, page)
+  editor.select([outer.id])
+  editor.deleteSelected()
+  // Only what the instance shows of Inner is left to make another from.
+  const [copy] = graph.getChildren(placed?.id ?? '')
+  const made = editor.createInstanceFromComponent(copy.id, 300, 0)
+
+  const opened = await reopen(await reopen(graph))
+  const again = opened.getNode(made ?? '')
+  expect(again?.type).toBe('INSTANCE')
+  expect(opened.getChildren(again?.id ?? '').map(({ name, text }) => [name, text])).toEqual([
+    ['Label', 'Hello']
+  ])
+  const [shownInside] = opened.getChildren(placed?.id ?? '')
+  expect(opened.getChildren(shownInside.id)).toHaveLength(1)
+})
