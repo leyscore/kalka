@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  createEditor,
-  resolvePasteTarget as publicResolvePasteTarget
-} from '@kalka/core/editor'
+import { createEditor, resolvePasteTarget as publicResolvePasteTarget } from '@kalka/core/editor'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
