@@ -24,20 +24,25 @@ export function bindNodeEvents(
   emitter: Emitter<SceneGraphEvents>,
   handlers: SceneGraphEventHandlers
 ): () => void {
-  const loaded = handlers.loaded ?? (handlers.created && createdOneByOne(graph, handlers.created))
-  const unbinds = [
-    handlers.created ? emitter.on('node:created', handlers.created) : null,
-    loaded ? emitter.on('nodes:loaded', loaded) : null,
-    handlers.updated ? emitter.on('node:updated', handlers.updated) : null,
-    handlers.previewUpdated ? emitter.on('node:previewUpdated', handlers.previewUpdated) : null,
-    handlers.styleGaveWay ? emitter.on('node:styleGaveWay', handlers.styleGaveWay) : null,
-    handlers.deleted ? emitter.on('node:deleted', handlers.deleted) : null,
-    handlers.reparented ? emitter.on('node:reparented', handlers.reparented) : null,
-    handlers.reordered ? emitter.on('node:reordered', handlers.reordered) : null,
-    handlers.fontsChanged ? emitter.on('fonts:changed', handlers.fontsChanged) : null
-  ].filter((unbind): unbind is () => void => !!unbind)
+  const stops: Array<() => void> = []
+  function listen<Name extends keyof SceneGraphEvents>(
+    name: Name,
+    handler: SceneGraphEvents[Name] | undefined
+  ): void {
+    if (handler) stops.push(emitter.on(name, handler))
+  }
 
+  const { created, loaded = created && createdOneByOne(graph, created) } = handlers
+  listen('node:created', created)
+  listen('nodes:loaded', loaded)
+  listen('node:updated', handlers.updated)
+  listen('node:previewUpdated', handlers.previewUpdated)
+  listen('node:styleGaveWay', handlers.styleGaveWay)
+  listen('node:deleted', handlers.deleted)
+  listen('node:reparented', handlers.reparented)
+  listen('node:reordered', handlers.reordered)
+  listen('fonts:changed', handlers.fontsChanged)
   return () => {
-    for (const unbind of unbinds) unbind()
+    for (const stop of stops) stop()
   }
 }
