@@ -1,15 +1,15 @@
 import type { EditorState } from '@codemirror/state'
 
-import type { DesignJSXElement } from '@kalka/design-jsx'
+import type { LayerSync } from '@/app/code/layers/links'
 
-import type { LayerSnippet, PatchDraft, TextLinks } from './draft'
+import type { ElementChange, PatchDraft, TextLinks } from './draft'
 import type { LinkedElement } from './links'
-import { indentAt, reindent, textOf, wholeLines, type SyntaxNode, type TextRange } from './syntax'
+import { indentAt, reindent, textOf, wholeLines, type TextRange } from './syntax'
+
+type LayerSnippet = LayerSync['snippet']
 
 /** An element whose child layers changed, and what the code holds of them. */
-interface Parent {
-  node: SyntaxNode
-  element: LinkedElement
+interface Parent extends ElementChange {
   /** The elements written inside it, by layer. */
   written: ReadonlyMap<string, LinkedElement>
 }
@@ -149,9 +149,7 @@ function blocksOf(
  */
 function reorderChildren(
   draft: PatchDraft,
-  { node, written }: Parent,
-  base: DesignJSXElement,
-  next: DesignJSXElement,
+  { node, written, base, next }: Parent,
   snippet: LayerSnippet
 ): boolean {
   const { state } = draft
@@ -198,30 +196,32 @@ function reorderChildren(
   return true
 }
 
+/** The first element written for each layer inside another element, all the way down. */
+function writtenWithin(outer: LinkedElement, elements: readonly LinkedElement[]) {
+  const inside = elements.filter(
+    (element) => element !== outer && outer.from <= element.from && element.to <= outer.to
+  )
+  // Later entries win in a map, and a layer's first element is the one to patch.
+  return new Map(inside.toReversed().map((element) => [element.layerIds[0], element]))
+}
+
 /** Brings the layers added to, deleted from and moved within an element into its code. */
 export function patchChildren(
   draft: PatchDraft,
-  node: SyntaxNode,
-  element: LinkedElement,
+  change: ElementChange,
   elements: readonly LinkedElement[],
-  base: DesignJSXElement,
-  next: DesignJSXElement,
   snippet: LayerSnippet
 ) {
-  const written = new Map<string, LinkedElement>()
-  for (const inner of elements) {
-    const [layerId] = inner.layerIds
-    const inside = inner !== element && element.from <= inner.from && inner.to <= element.to
-    if (inside && !written.has(layerId)) written.set(layerId, inner)
-  }
-  const parent: Parent = { node, element, written }
+  const { element, base, next } = change
+  const written = writtenWithin(element, elements)
+  const parent: Parent = { ...change, written }
   const before = new Set(base.childIds)
   const after = new Set(next.childIds)
   const stayed = (id: string) => before.has(id) && after.has(id) && written.has(id)
   const order = next.childIds.filter(stayed)
   if (base.childIds.filter(stayed).some((id, at) => id !== order[at])) {
     // A reorder writes the additions and leaves out the deletions too.
-    if (reorderChildren(draft, parent, base, next, snippet)) return
+    if (reorderChildren(draft, parent, snippet)) return
     // Children that cannot move stay where they are, and the parent says so.
     draft.leave({ kind: 'order', ...element.name })
   }

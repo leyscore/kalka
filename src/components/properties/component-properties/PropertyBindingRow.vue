@@ -1,34 +1,42 @@
 <script setup lang="ts">
-import type { ComponentBinding } from '@kalka/vue'
-import { usePanelMessages } from '@kalka/vue'
+import { computed } from 'vue'
+
+import { usePanelMessages, type ComponentBinding } from '@kalka/vue'
 
 import { sceneLayerIcon } from '@/app/editor/icons/layers'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
+/** A layer that follows the property: opens the layer, or unlinks it. */
 const { binding, disabled } = defineProps<{ binding: ComponentBinding; disabled?: boolean }>()
-defineEmits<{ select: [id: string]; unbind: [binding: ComponentBinding] }>()
+const emit = defineEmits<{ select: [id: string]; unbind: [binding: ComponentBinding] }>()
+
 const panels = usePanelMessages()
+/** The layer's name after its variant's, as read aloud and as shown. */
+const names = computed(() => {
+  const { name, variantName } = binding
+  return variantName
+    ? { spoken: `${variantName}: ${name}`, shown: `${variantName} / ${name}` }
+    : { spoken: name, shown: name }
+})
 </script>
 
 <template>
-  <div class="flex items-center gap-1" :data-node-id="binding.nodeId">
+  <div :data-node-id="binding.nodeId" class="flex items-center gap-1">
     <AppButton
-      size="xs"
       variant="ghost"
+      size="xs"
+      :aria-label="names.spoken"
       class="min-w-0 flex-1 justify-start"
-      :aria-label="binding.variantName ? `${binding.variantName}: ${binding.name}` : binding.name"
-      @click="$emit('select', binding.nodeId)"
+      @click="emit('select', binding.nodeId)"
     >
-      <component :is="sceneLayerIcon(binding.node)" class="size-3.5 shrink-0" aria-hidden="true" />
-      <span class="min-w-0 truncate text-left"
-        >{{ binding.variantName ? `${binding.variantName} / ` : '' }}{{ binding.name }}</span
-      >
+      <component :is="sceneLayerIcon(binding.node)" aria-hidden="true" class="size-3.5 shrink-0" />
+      <span class="min-w-0 truncate text-left">{{ names.shown }}</span>
     </AppButton>
     <IconButton
-      :label="`${panels.detachComponentProperty}: ${binding.variantName ? `${binding.variantName}: ` : ''}${binding.name}`"
       :disabled="disabled"
-      @click="$emit('unbind', binding)"
+      :label="`${panels.detachComponentProperty}: ${names.spoken}`"
+      @click="emit('unbind', binding)"
     >
       <icon-hugeicons-unlink-01 class="size-3.5" />
     </IconButton>

@@ -319,7 +319,6 @@ tests/engine/tools/structure.test.ts
 tests/engine/tools/xpath/basic.test.ts
 tests/engine/vector/blob/mutation.test.ts
 tests/engine/vector/blob/roundtrip.test.ts
-tests/engine/vector/vectorize.test.ts
 tests/engine/vue/controls/appearance.test.ts
 tests/engine/vue/controls/binding-mode-edit.test.ts
 tests/engine/vue/controls/binding-modes.test.ts

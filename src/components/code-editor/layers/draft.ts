@@ -5,13 +5,24 @@ import {
   type TransactionSpec
 } from '@codemirror/state'
 
-import { linkWritten } from './links'
+import type { DesignJSXElement } from '@kalka/design-jsx'
+
+import { linkWritten, type LinkedElement } from './links'
 import { blocksMoved, followMove, type MovedBlock } from './moves'
 import { markStale, type StaleCode } from './stale'
-import type { TextRange } from './syntax'
+import type { SyntaxNode, TextRange } from './syntax'
 
-/** The code of a layer the canvas added, and the layer of each element in it, in order. */
-export type LayerSnippet = (layerId: string) => { code: string; layerIds: string[] } | null
+/** A linked element whose layer the canvas changed, and what the change is. */
+export interface ElementChange {
+  element: LinkedElement
+  node: SyntaxNode
+  /** Its opening tag, or all of it when it closes itself. */
+  tag: SyntaxNode
+  /** The layer when the code last matched it. */
+  base: DesignJSXElement
+  /** The layer now. */
+  next: DesignJSXElement
+}
 
 /** Layers of the elements in a stretch of written text, which starts at `offset` in it. */
 export interface TextLinks {
