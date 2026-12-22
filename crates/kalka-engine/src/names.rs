@@ -2,6 +2,7 @@
 //! every layer, each a literal at one address, so where the name is says which one it is.
 
 use std::cell::Cell;
+use std::hash::{BuildHasherDefault, Hasher};
 
 /// How many names it remembers; a name whose place is taken replaces the one there.
 const PLACES: usize = 1024;
@@ -48,6 +49,32 @@ impl RecentNames {
         });
     }
 }
+
+/// FNV-1a: names and ids are short and trusted, and looking one up must be cheap.
+#[derive(Default)]
+pub struct Fnv(u64);
+
+impl Hasher for Fnv {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut hash = if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        };
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        self.0 = hash;
+    }
+}
+
+/// Builds the hasher of a map keyed by names or ids.
+pub type NameHash = BuildHasherDefault<Fnv>;
 
 #[cfg(test)]
 mod tests {

@@ -102,6 +102,19 @@ impl Json {
         })
     }
 
+    /// Writes an entry of the outermost object whose value is already in the store's form.
+    pub fn entry(&mut self, key: u32, value: &[u8]) {
+        let Some(values) = self.values.as_mut() else {
+            return;
+        };
+        if let Some((_, count)) = values.open.last_mut() {
+            *count += 1;
+        }
+        crate::graph::value::write_varint(&mut values.bytes, u64::from(key));
+        values.entries.push((key, values.bytes.len()));
+        values.bytes.extend_from_slice(value);
+    }
+
     /// Empties the writer of values for more.
     pub fn clear(&mut self) {
         if let Some(values) = self.values.as_mut() {

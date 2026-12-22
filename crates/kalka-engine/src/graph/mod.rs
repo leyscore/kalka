@@ -12,7 +12,7 @@ pub mod value;
 
 use std::collections::HashMap;
 
-use crate::names::RecentNames;
+use crate::names::{NameHash, RecentNames};
 
 /// No slot: a layer without a parent, or an id the store does not hold.
 pub const NONE: u32 = u32::MAX;
@@ -21,7 +21,7 @@ pub const NONE: u32 = u32::MAX;
 /// number means the same in every document and JavaScript learns each one once.
 #[derive(Default)]
 pub struct Keys {
-    by_name: HashMap<Box<str>, u32>,
+    by_name: HashMap<Box<str>, u32, NameHash>,
     names: Vec<Box<str>>,
     recent: RecentNames,
 }
@@ -72,7 +72,7 @@ pub const NUMBER_FIELDS: [&str; 6] = ["x", "y", "width", "height", "rotation", "
 pub struct Store {
     /// The key of each column of `NUMBER_FIELDS`.
     number_keys: [u32; NUMBER_FIELDS.len()],
-    by_id: HashMap<Box<str>, u32>,
+    by_id: HashMap<Box<str>, u32, NameHash>,
     ids: Vec<Option<Box<str>>>,
     free: Vec<u32>,
     parent: Vec<u32>,
@@ -92,7 +92,7 @@ impl Store {
     pub fn new(keys: &mut Keys) -> Self {
         Store {
             number_keys: NUMBER_FIELDS.map(|name| keys.id(name)),
-            by_id: HashMap::new(),
+            by_id: HashMap::default(),
             ids: Vec::new(),
             free: Vec::new(),
             parent: Vec::new(),
@@ -287,6 +287,23 @@ impl Store {
             Self::locate(buffer, key).is_ok_and(|entry| {
                 value::string_bytes(&buffer[entry.value..entry.end])
                     .is_some_and(|text| text.starts_with(prefix.as_bytes()))
+            })
+        });
+        slots
+    }
+
+    /// The layers, in slot order, with the text `text` somewhere in field `key`, at any depth. A
+    /// layer whose other bytes there happen to spell it is among them.
+    pub fn slots_holding(&self, key: u32, text: &str) -> Vec<u32> {
+        let mut sought = Vec::new();
+        value::write_string(&mut sought, text);
+        let mut slots = self.slots_setting(&[key]);
+        slots.retain(|&slot| {
+            let buffer = &self.fields[slot as usize];
+            Self::locate(buffer, key).is_ok_and(|entry| {
+                buffer[entry.value..entry.end]
+                    .windows(sought.len())
+                    .any(|part| part == sought)
             })
         });
         slots
@@ -654,6 +671,8 @@ mod tests {
         assert_eq!(store.slots_starting(name, "TE"), [frame]);
         assert!(store.slots_starting(name, "TEXTS").is_empty());
         assert!(store.slots_starting(shader, "").is_empty());
+        assert_eq!(store.slots_holding(name, "TEXT"), [frame]);
+        assert!(store.slots_holding(name, "TE").is_empty());
         assert_eq!(store.slots_setting(&[shader]), [text]);
         assert_eq!(store.slots_setting(&[shader, name]), [frame, text]);
         assert!(store.slots_setting(&[]).is_empty());

@@ -7,7 +7,6 @@
 
 use super::basics::Place;
 use super::derived_text::Glyph;
-use super::plugin_data::kalka_value;
 use super::record::Record;
 use super::vector::Network;
 use crate::json::Json;
@@ -135,7 +134,7 @@ fn geometry_bounds(record: &Record, blobs: &[&[u8]]) -> Option<[f64; 4]> {
 
 /// `extractTextPathBox`: the box a Kalka document saved, which reflow may have scaled.
 fn saved_box(record: &Record) -> Option<[f64; 4]> {
-    let value = json_parse::parse(kalka_value(record, "textPathBox")?)?;
+    let value = json_parse::parse(record.plugin_value("textPathBox")?)?;
     if !matches!(value, JsonValue::Object(_)) {
         return None;
     }

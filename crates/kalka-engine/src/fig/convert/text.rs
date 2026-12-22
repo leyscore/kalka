@@ -44,7 +44,6 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
     json.key("textAutoResize")
         .string(text_or("textAutoResize", "NONE"));
     json.key("textCase").string(text_or("textCase", "ORIGINAL"));
-    write_decoration(json, record);
     json.key("leadingTrim")
         .string(text_or("leadingTrim", "NONE"));
 
@@ -87,6 +86,9 @@ pub fn write(json: &mut Json, record: &Record, layout: Option<&SavedLayout>) {
         } else {
             "DISABLED"
         });
+}
+
+pub fn write_direction(json: &mut Json, record: &Record) {
     json.key("textDirection")
         .string(kalka_text(record, "textDirection", &DIRECTIONS).unwrap_or("AUTO"));
 }
@@ -118,7 +120,7 @@ pub fn decoration(saved: Option<&str>) -> &'static str {
 }
 
 /// `convertTextDecorationProps`.
-fn write_decoration(json: &mut Json, record: &Record) {
+pub fn write_decoration(json: &mut Json, record: &Record) {
     json.key("textDecoration")
         .string(decoration(record.text("textDecoration")));
     json.key("textDecorationStyle")

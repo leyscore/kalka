@@ -261,6 +261,11 @@ impl<'a> VectorData<'a> {
             .and_then(|blob| Network::parse(blob));
         VectorData { network, styles }
     }
+
+    /// Whether there is nothing of it, as for a layer that is no vector.
+    pub fn is_empty(&self) -> bool {
+        self.network.is_none() && self.styles.entries.is_empty()
+    }
 }
 
 /// `resolveVectorNetwork`: the network scaled from the size it was drawn at to the layer's,

@@ -68,7 +68,8 @@ fn any_visible(paints: Option<Value>) -> bool {
         })
 }
 
-pub fn write(json: &mut Json, record: &Record) {
+/// A frame's auto-layout mode and how it sizes along its two axes.
+fn mode_and_sizing(record: &Record) -> [&'static str; 3] {
     let mode = layout_mode(record.text("stackMode"));
     let primary_sizing = if record.get("stackPrimarySizing").is_none()
         && matches!(mode, "HORIZONTAL" | "VERTICAL")
@@ -78,6 +79,12 @@ pub fn write(json: &mut Json, record: &Record) {
         sizing(record.text("stackPrimarySizing"))
     };
     let counter_sizing = sizing(record.text("stackCounterSizing"));
+    [mode, primary_sizing, counter_sizing]
+}
+
+/// How a frame lays its children out.
+pub fn write_container(json: &mut Json, record: &Record) {
+    let [mode, primary_sizing, counter_sizing] = mode_and_sizing(record);
     let spacing = record.number("stackSpacing");
 
     json.key("layoutMode").string(mode);
@@ -117,6 +124,24 @@ pub fn write(json: &mut Json, record: &Record) {
             Some(value) if value.is_nan() => spacing.unwrap_or(0.0),
             other => other.unwrap_or(0.0),
         });
+    if mode == "GRID" {
+        grid::write_container(json, record);
+    }
+    json.key("counterAxisAlignContent").string(
+        if record.text("stackCounterAlignContent") == Some("SPACE_BETWEEN") {
+            "SPACE_BETWEEN"
+        } else {
+            "AUTO"
+        },
+    );
+    json.key("itemReverseZIndex")
+        .bool(record.boolean("stackReverseZIndex").unwrap_or(false));
+    json.key("strokesIncludedInLayout")
+        .bool(record.boolean("bordersTakeSpace").unwrap_or(false));
+}
+
+/// How a layer sits in a frame that lays its children out.
+pub fn write_child(json: &mut Json, record: &Record) {
     json.key("layoutPositioning")
         .string(if record.text("stackPositioning") == Some("ABSOLUTE") {
             "ABSOLUTE"
@@ -134,29 +159,23 @@ pub fn write(json: &mut Json, record: &Record) {
     });
     json.key("gridChildHorizontalAlign")
         .string(grid::child_align(record.get("gridChildHorizontalAlign")));
-    if mode == "GRID" {
-        grid::write_container(json, record);
-    }
-    json.key("counterAxisAlignContent").string(
-        if record.text("stackCounterAlignContent") == Some("SPACE_BETWEEN") {
-            "SPACE_BETWEEN"
-        } else {
-            "AUTO"
-        },
-    );
-    json.key("itemReverseZIndex")
-        .bool(record.boolean("stackReverseZIndex").unwrap_or(false));
-    json.key("strokesIncludedInLayout")
-        .bool(record.boolean("bordersTakeSpace").unwrap_or(false));
+}
+
+pub fn write_direction(json: &mut Json, record: &Record) {
     json.key("layoutDirection")
         .string(kalka_text(record, "layoutDirection", &DIRECTIONS).unwrap_or("AUTO"));
+}
 
+/// The box a layer keeps until it is laid out.
+pub fn write_saved_box(json: &mut Json, record: &Record) {
+    let [mode, primary_sizing, counter_sizing] = mode_and_sizing(record);
     // `visibleContainerDerivedLayout`: a hugging auto-layout frame with visible paint keeps its
     // saved box until it is laid out, so its background does not flash at the wrong size.
     // Otherwise a text keeps the size Figma laid it out at (`convertDerivedText`).
     let hugs = primary_sizing == "HUG" || counter_sizing == "HUG";
-    let painted = any_visible(record.get("fillPaints")) || any_visible(record.get("strokePaints"));
-    if mode != "NONE" && hugs && painted {
+    let painted =
+        || any_visible(record.get("fillPaints")) || any_visible(record.get("strokePaints"));
+    if mode != "NONE" && hugs && painted() {
         let transform = record.get("transform").and_then(|t| t.object());
         let field = |name: &'static str| transform.as_ref()?.get(name)?.number();
         json.key("derivedLayout").begin_object();

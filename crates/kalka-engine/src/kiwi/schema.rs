@@ -1,10 +1,9 @@
 //! A binary Kiwi schema, as a `.fig` file carries it, indexed for skipping values.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 
 use super::buffer::{ReadResult, Reader};
-use crate::names::RecentNames;
+use crate::names::{NameHash, RecentNames};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -38,7 +37,7 @@ pub struct Definition {
     pub kind: Kind,
     pub fields: Vec<Field>,
     /// The fields by name: the index into `fields`.
-    pub by_name: HashMap<String, usize, BuildHasherDefault<Fnv>>,
+    pub by_name: HashMap<String, usize, NameHash>,
     /// A message's fields by ID: the index into `fields`, or `None` for an unknown ID.
     pub by_id: Vec<Option<usize>>,
 }
@@ -149,28 +148,5 @@ impl Schema {
         self.definitions
             .iter()
             .position(|definition| definition.name == name)
-    }
-}
-
-/// FNV-1a: field names are short and trusted, and a lookup per field read must be cheap.
-#[derive(Default)]
-pub struct Fnv(u64);
-
-impl Hasher for Fnv {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        let mut hash = if self.0 == 0 {
-            0xcbf2_9ce4_8422_2325
-        } else {
-            self.0
-        };
-        for &byte in bytes {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-        self.0 = hash;
     }
 }

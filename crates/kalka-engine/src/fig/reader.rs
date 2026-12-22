@@ -8,9 +8,11 @@
 use std::collections::HashMap;
 
 use super::convert;
+use super::convert::record::Record;
+use super::convert::sections::{Blanks, Sections};
 use crate::graph::{value, Keys, Store, NONE, NUMBER_FIELDS};
 use crate::json::Json;
-use crate::kiwi::{take_part, Schema, Type, Value};
+use crate::kiwi::{take_part, Object, Schema, Type, Value};
 
 /// A layer's fields as compact values, at their keys.
 type Fields = Vec<Option<Box<[u8]>>>;
@@ -27,6 +29,37 @@ pub struct Reader {
     /// Per layer type, the value a new layer has in each field a batch leaves out when it is the
     /// same.
     usual: HashMap<String, Fields>,
+    /// Per layer type, what the conversion gives a record for the fields it lacks, less what is
+    /// as in `usual`.
+    blanks: HashMap<String, Blanks>,
+}
+
+/// Whether a new layer has the same in this field, so that a batch leaves it out.
+fn is_usual(usual: &Fields, key: u32, value: &[u8]) -> bool {
+    let known = usual.get(key as usize).and_then(|known| known.as_deref());
+    known.is_some_and(|known| value::same(known, value))
+}
+
+/// `Reader::blanks`.
+fn blanks(
+    schema: &Schema,
+    record: usize,
+    usual: &HashMap<String, Fields>,
+    keys: Keys,
+) -> Result<(HashMap<String, Blanks>, Keys), String> {
+    let mut json = Json::values(keys);
+    let always = Known::new(&mut json).always;
+    let mut blanks = HashMap::new();
+    for (kind, usual) in usual {
+        let mut noted = Blanks::default();
+        let sections = Sections::note(&mut noted);
+        let record = Record::empty(schema, record);
+        convert::write_sections(&mut json, &record, kind, &[], true, sections)?;
+        json.clear();
+        noted.retain(|key, value| always.contains(&key) || !is_usual(usual, key, value));
+        blanks.insert(kind.clone(), noted);
+    }
+    Ok((blanks, json.finish_values().1))
 }
 
 fn numbers(bytes: &[u8]) -> impl Iterator<Item = u32> + '_ {
@@ -103,6 +136,7 @@ impl Reader {
         if end != blobs.len() {
             return Err("The blobs are not as long as they say".into());
         }
+        let (blanks, keys) = blanks(&schema, record, &usual, keys)?;
         Ok(Reader {
             schema,
             record,
@@ -111,6 +145,7 @@ impl Reader {
             blob_ends,
             keys,
             usual,
+            blanks,
         })
     }
 
@@ -206,7 +241,7 @@ impl Reader {
                 parent => &ids[parent as usize],
             };
             let children = children[index].iter().map(|&child| ids[child].as_str());
-            let written = convert::write_record(json, record, &blobs);
+            let written = self.convert_record(json, record, &blobs);
             let written = written.and_then(|()| {
                 value::write_string(&mut out, &ids[index]);
                 self.write_fields(&mut out, &known, json, parent, children)
@@ -218,6 +253,23 @@ impl Reader {
             }
         }
         Ok((out, failed))
+    }
+
+    /// Writes a layer's fields into `json`, some of those a new layer has the same left out.
+    fn convert_record(
+        &self,
+        json: &mut Json,
+        record: Object,
+        blobs: &[&[u8]],
+    ) -> Result<(), String> {
+        let record = Record::new(record);
+        let kind = convert::node_type(&record);
+        let blanks = self
+            .blanks
+            .get(kind)
+            .ok_or("A record is no layer of a page")?;
+        let sections = Sections::of(&record, blanks);
+        convert::write_sections(json, &record, kind, blobs, true, sections)
     }
 
     /// Writes a layer's count of fields and its fields, from the object the conversion wrote
@@ -237,13 +289,7 @@ impl Reader {
         let usual = kind.ok_or("A record is no layer of a page")?;
         let own: Vec<_> = json
             .entries()
-            .filter(|&(key, value)| {
-                known.always.contains(&key)
-                    || usual
-                        .get(key as usize)
-                        .and_then(|usual| usual.as_deref())
-                        .is_none_or(|usual| !value::same(usual, value))
-            })
+            .filter(|&(key, value)| known.always.contains(&key) || !is_usual(usual, key, value))
             .collect();
         let with_children = children.len() > 0;
         value::write_varint(out, own.len() as u64 + 1 + u64::from(with_children));

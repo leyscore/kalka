@@ -389,6 +389,17 @@ pub extern "C" fn engine_graph_slots_starting(handle: u32, key: u32, len: usize)
     }))
 }
 
+/// The slots of the layers with the text of the scratch buffer's `len` bytes somewhere in field
+/// `key`, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_holding(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |text| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_holding(key, text).into_iter()))
+        })
+    }))
+}
+
 /// The layer's children's slots, in order, as little-endian u32s in the result.
 #[no_mangle]
 pub extern "C" fn engine_graph_children(handle: u32, slot: u32) -> u32 {

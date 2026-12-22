@@ -371,6 +371,27 @@ impl<'a> Object<'a> {
         })
     }
 
+    /// An object with every field unset.
+    pub fn empty(schema: &'a Schema, definition: usize) -> Self {
+        Object {
+            schema,
+            definition,
+            slots: slots_of(schema.definitions[definition].fields.len(), &[]),
+            fields: Vec::new(),
+            data: &[],
+        }
+    }
+
+    /// The place in the schema of the field with this name.
+    pub fn place(&self, name: &'static str) -> Option<usize> {
+        self.schema.field(self.definition, name)
+    }
+
+    /// The places in the schema of the present fields.
+    pub fn present(&self) -> impl Iterator<Item = usize> + '_ {
+        self.fields.iter().map(|&(index, _)| usize::from(index))
+    }
+
     /// A present field by name.
     pub fn get(&self, name: &'static str) -> Option<Value<'a>> {
         let definition = &self.schema.definitions[self.definition];

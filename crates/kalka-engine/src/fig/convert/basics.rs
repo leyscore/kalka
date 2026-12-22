@@ -83,11 +83,19 @@ pub fn write(json: &mut Json, record: &Record, node_type: &str, place: &Place) {
         .bool(record.boolean("locked").unwrap_or(false));
     json.key("internalOnly")
         .bool(record.boolean("internalOnly") == Some(true) || shared_style_type(record).is_some());
-    json.key("blendMode")
-        .string(record.text("blendMode").unwrap_or("PASS_THROUGH"));
     if let Some(operation) = boolean_operation(record) {
         json.key("booleanOperation").string(operation);
     }
+    json.key("clipsContent").bool(
+        record.boolean("frameMaskDisabled") == Some(false)
+            && record.boolean("resizeToFit") != Some(true),
+    );
+}
+
+/// How a layer blends, is held in its parent and masks what is over it, and its corners.
+pub fn write_look(json: &mut Json, record: &Record) {
+    json.key("blendMode")
+        .string(record.text("blendMode").unwrap_or("PASS_THROUGH"));
     write_corners(json, record);
     json.key("horizontalConstraint")
         .string(constraint(record.text("horizontalConstraint")));
@@ -107,10 +115,6 @@ pub fn write(json: &mut Json, record: &Record, node_type: &str, place: &Place) {
     json.key("expanded").bool(true);
     json.key("autoRename")
         .bool(record.boolean("autoRename").unwrap_or(true));
-    json.key("clipsContent").bool(
-        record.boolean("frameMaskDisabled") == Some(false)
-            && record.boolean("resizeToFit") != Some(true),
-    );
 }
 
 /// `mapBooleanOperation`: only boolean operations have one.

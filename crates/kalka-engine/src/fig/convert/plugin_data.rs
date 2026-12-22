@@ -83,18 +83,9 @@ fn text_of<'a>(entry: &crate::kiwi::Object<'a>, name: &'static str) -> Option<&'
     entry.get(name).and_then(|value| value.text())
 }
 
-/// The value of the first Kalka plugin-data entry with `key`, as `readNodeChangePluginData`
-/// finds it before decoding.
-pub fn kalka_value<'a>(record: &Record<'a>, key: &str) -> Option<&'a str> {
-    let entries = record.kalka_entries(kalka_entries);
-    // The first matching entry answers, even without a value.
-    entries.iter().find(|(name, _)| *name == key)?.1
-}
-
-/// The key and value of each of Kalka's entries.
-fn kalka_entries<'a>(record: &Record<'a>) -> KalkaEntries<'a> {
-    let entries = record.get("pluginData").and_then(|data| data.objects());
-    let entries = entries.into_iter().flatten().flatten();
+/// The key and value of each of Kalka's entries in a record's plugin data.
+pub fn kalka_entries<'a>(data: Value<'a>) -> KalkaEntries<'a> {
+    let entries = data.objects().into_iter().flatten().flatten();
     entries
         .filter(|entry| {
             text_of(entry, "pluginID").is_some_and(|id| canonical_plugin_id(id) == KALKA_PLUGIN_ID)
@@ -104,18 +95,20 @@ fn kalka_entries<'a>(record: &Record<'a>) -> KalkaEntries<'a> {
 }
 
 /// A plugin-data value kept only when it is one of `values`, as `textPluginDataField` reads it.
-pub fn kalka_text<'a>(record: &Record<'a>, key: &str, values: &[&str]) -> Option<&'a str> {
-    kalka_value(record, key).filter(|value| values.contains(value))
+pub fn kalka_text<'a>(record: &Record<'a>, key: &'static str, values: &[&str]) -> Option<&'a str> {
+    record
+        .plugin_value(key)
+        .filter(|value| values.contains(value))
 }
 
 /// A plugin-data value parsed as JSON and read by `decode`, as `jsonPluginDataField` reads it:
 /// invalid JSON and a wrong shape both read as missing.
 pub fn kalka_json<T>(
     record: &Record,
-    key: &str,
+    key: &'static str,
     decode: impl FnOnce(&JsonValue) -> Option<T>,
 ) -> Option<T> {
-    decode(&json_parse::parse(kalka_value(record, key)?)?)
+    decode(&json_parse::parse(record.plugin_value(key)?)?)
 }
 
 /// A field of an entry as JavaScript's template literal writes it, for telling entries apart.
@@ -169,10 +162,8 @@ fn write_text(json: &mut Json, name: &str, value: Option<&str>) {
     }
 }
 
-pub fn write(json: &mut Json, record: &Record) {
-    write_entries(json, record);
-    write_relaunch_data(json, record);
-    write_html_element(json, record);
+/// The inline style, the shader and the library source a layer keeps in its plugin data.
+pub fn write_kept(json: &mut Json, record: &Record) {
     json.key("style");
     match kalka_json(record, "style", string_record) {
         Some(style) => write_string_record(json, &style),
@@ -193,7 +184,7 @@ pub fn write(json: &mut Json, record: &Record) {
 }
 
 /// `extractPluginData`.
-fn write_entries(json: &mut Json, record: &Record) {
+pub fn write_entries(json: &mut Json, record: &Record) {
     json.key("pluginData").begin_array();
     for entry in distinct_entries(record, "pluginData", &["pluginID", "key", "value"]) {
         let Some(entry) = entry.object() else {
@@ -213,7 +204,7 @@ fn write_entries(json: &mut Json, record: &Record) {
 }
 
 /// `extractPluginRelaunchData`.
-fn write_relaunch_data(json: &mut Json, record: &Record) {
+pub fn write_relaunch_data(json: &mut Json, record: &Record) {
     json.key("pluginRelaunchData").begin_array();
     let keys = ["pluginID", "command", "message", "isDeleted"];
     for entry in distinct_entries(record, "pluginRelaunchData", &keys) {
@@ -237,7 +228,7 @@ fn write_relaunch_data(json: &mut Json, record: &Record) {
 }
 
 /// `extractHTMLElement`: the tag and classes a layer is exported with, and the markup it keeps.
-fn write_html_element(json: &mut Json, record: &Record) {
+pub fn write_html_element(json: &mut Json, record: &Record) {
     match kalka_text(record, "htmlTag", &HTML_TAGS) {
         Some(tag) => json.key("htmlTag").string(tag),
         None => json.key("htmlTag").null(),

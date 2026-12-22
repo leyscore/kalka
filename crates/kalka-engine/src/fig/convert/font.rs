@@ -16,8 +16,6 @@ pub fn write(json: &mut Json, record: &Record) {
     json.key("fontWeight")
         .number(f64::from(style_weight(style.unwrap_or_default())));
     json.key("italic").bool(style.is_some_and(is_italic));
-    write_variations(json, &variations(record));
-    write_features(json, &features(record));
 }
 
 /// Whether a font style's name says its letters slant.

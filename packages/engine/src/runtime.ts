@@ -36,6 +36,7 @@ export interface EngineExports {
   engine_graph_read(handle: number, count: number, len: number): number
   engine_graph_slots_setting(handle: number, len: number): number
   engine_graph_slots_starting(handle: number, key: number, len: number): number
+  engine_graph_slots_holding(handle: number, key: number, len: number): number
   engine_graph_slots_equal(handle: number, key: number, len: number): number
   engine_graph_parent(handle: number, slot: number): number
   engine_graph_children(handle: number, slot: number): number

@@ -6,7 +6,6 @@
 //! Bindings are read where the record keeps them, without copying the maps first: a record's
 //! consumption maps hold at most a few dozen entries, of which only the last per field counts.
 
-use super::plugin_data::kalka_value;
 use super::record::{guid_string, Record};
 use crate::json::Json;
 use crate::json_parse::{self, JsonValue};
@@ -263,8 +262,9 @@ fn consumptions(record: &Record) -> Result<Vec<Consumption>, String> {
 /// The bindings saved as Kalka plugin data: a JSON object's string entries.
 fn plugin_bindings(record: &Record) -> Entries<String> {
     let mut bindings = Entries::default();
-    let Some(JsonValue::Object(entries)) =
-        kalka_value(record, "boundVariables").and_then(json_parse::parse)
+    let Some(JsonValue::Object(entries)) = record
+        .plugin_value("boundVariables")
+        .and_then(json_parse::parse)
     else {
         return bindings;
     };
