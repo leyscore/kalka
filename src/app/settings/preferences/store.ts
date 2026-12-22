@@ -47,7 +47,7 @@ function setter<Of extends Group, Name extends keyof AppPreferences[Of]>(group: 
 }
 
 export const updateWorkflowFocus = setter('workflow', 'focus')
-export const updateAutoResponsive = setter('workflow', 'autoResponsive')
+export const updateAgentBreakpoints = setter('workflow', 'agentBreakpoints')
 export const updateAutoPrototype = setter('workflow', 'autoPrototype')
 export const updateAnimationPreference = setter('appearance', 'animations')
 export const updateReduceAgentAnimations = setter('appearance', 'reduceAgentAnimations')

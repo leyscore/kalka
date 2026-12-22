@@ -1,35 +1,34 @@
 <script lang="ts">
-import type { HTMLAttributes, VNode } from 'vue'
-
 import type { ThemeUI } from '@/components/ui/styles'
-import type { CollapsibleTheme } from '@/theme/collapsible/collapsible'
 
 export type AppCollapsibleUI = ThemeUI<CollapsibleTheme>
-
-export interface AppCollapsibleProps {
-  /** Names the toggle; the `label` slot replaces the visible text but not this name. */
-  label?: string
-  class?: HTMLAttributes['class']
-  ui?: AppCollapsibleUI
-}
-
-export interface AppCollapsibleSlots {
-  default?(): VNode[]
-  label?(): VNode[]
-  /** Buttons beside the toggle, outside it, so pressing one never folds the section. */
-  actions?(): VNode[]
-}
 </script>
 
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
+import type { VNode } from 'vue'
 
-import { useSlotClasses } from '@/components/ui/styles'
-import { collapsible } from '@/theme/collapsible/collapsible'
+import { useSlotClasses, type Restyled } from '@/components/ui/styles'
+import { collapsible, type CollapsibleTheme } from '@/theme/collapsible/collapsible'
 
+/** A header that folds what is under it, closed until asked. */
 defineOptions({ inheritAttrs: false })
-const { class: className, label, ui } = defineProps<AppCollapsibleProps>()
-defineSlots<AppCollapsibleSlots>()
+const {
+  class: className,
+  label,
+  ui
+} = defineProps<
+  Restyled<CollapsibleTheme> & {
+    /** Names the toggle; the `label` slot replaces the visible text but not this name. */
+    label?: string
+  }
+>()
+defineSlots<{
+  label?(): VNode[]
+  default?(): VNode[]
+  /** Buttons beside the toggle, outside it, so pressing one never folds the section. */
+  actions?(): VNode[]
+}>()
 const open = defineModel<boolean>('open', { default: false })
 
 const classes = useSlotClasses(

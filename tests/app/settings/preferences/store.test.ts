@@ -52,6 +52,14 @@ describe('what was stored is read', () => {
       withDefaultsExcept('designCheck.disabledRules', ['contrast', 'spacing'])
     )
   })
+
+  test('with tablet and phone versions only for who asks, whatever 0.2.1 stored for everyone', () => {
+    expect(parseAppPreferences({ workflow: { autoResponsive: true } })).toEqual(DEFAULTS)
+    expect(DEFAULTS.workflow.agentBreakpoints).toBe(false)
+    expect(parseAppPreferences({ workflow: { agentBreakpoints: true } })).toEqual(
+      withDefaultsExcept('workflow.agentBreakpoints', true)
+    )
+  })
 })
 
 test('one change after another is stored, each a plain value that can be copied', () => {
