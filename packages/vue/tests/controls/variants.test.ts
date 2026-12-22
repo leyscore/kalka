@@ -29,12 +29,12 @@ test('names a new variant property after the ones the set has', () => {
 
 test('edits the set that is current when they run, and nothing without one', () => {
   const { editor, setId, names } = componentSet()
-  let current: string | undefined
-  const edits = variantPropertyEdits(editor, () => current)
+  const opened: string[] = []
+  const edits = variantPropertyEdits(editor, () => opened.at(-1))
   const [property] = editor.getComponentSetPropertyDefs(setId)
   expect(edits.renameProperty(property.id, 'Size')).toBe(false)
   expect(edits.addProperty()).toBeUndefined()
-  current = setId
+  opened.push(setId)
   expect(edits.renameProperty(property.id, 'Size')).toBe(true)
   expect(names()).toEqual(['Size'])
 })
