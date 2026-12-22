@@ -1,55 +1,31 @@
-#!/usr/bin/env bun
+import path from 'node:path'
 
-import { mkdirSync } from 'node:fs'
-import { parseArgs } from 'node:util'
-
+import { outputOption } from '#visual/options'
 import { $ } from 'bun'
+import { defineCommand } from 'citty'
 
-interface FixtureExportTarget {
-  file: string
-  page: string
-  outputName: string
-  heavy?: boolean
-}
-
-const TARGETS: FixtureExportTarget[] = [
-  {
-    file: 'tests/fixtures/gold-preview.fig',
-    page: 'Page 1',
-    outputName: 'gold-preview-page-1.png'
-  },
-  {
-    file: 'tests/fixtures/material3.fig',
-    page: 'Getting started',
-    outputName: 'material3-getting-started.png'
-  },
-  {
-    file: 'tests/fixtures/nuxtui.fig',
-    page: 'Components',
-    outputName: 'nuxtui-components.png',
-    heavy: true
-  }
+const FIXTURES = [
+  { file: 'gold-preview', page: 'Page 1', image: 'gold-preview-page-1' },
+  { file: 'material3', page: 'Getting started', image: 'material3-getting-started' },
+  { file: 'nuxtui', page: 'Components', image: 'nuxtui-components', heavy: true }
 ]
 
-const { values } = parseArgs({
-  options: {
-    output: { type: 'string', short: 'o', default: '/tmp/kalka-fixture-visuals' },
-    heavy: { type: 'boolean', default: false }
+export default defineCommand({
+  meta: { name: 'export-fixtures', description: 'Export a page of each large .fig fixture' },
+  args: {
+    output: outputOption('/tmp/kalka-fixture-visuals'),
+    heavy: { type: 'boolean', default: false, description: 'Include the slowest document' }
+  },
+  async run({ args }) {
+    for (const { file, page, image, heavy } of FIXTURES) {
+      const source = `tests/fixtures/${file}.fig`
+      if (heavy && !args.heavy) {
+        console.log(`Skipping ${source} (${page}); pass --heavy to include it.`)
+        continue
+      }
+      const target = path.join(args.output, `${image}.png`)
+      console.log(`Exporting ${source} / ${page} → ${target}`)
+      await $`mkdir -p ${args.output} && bun kalka export ${source} --page ${page} --output ${target}`
+    }
   }
 })
-
-const outputDir = values.output ?? '/tmp/kalka-fixture-visuals'
-mkdirSync(outputDir, { recursive: true })
-
-for (const target of TARGETS) {
-  if (target.heavy && !values.heavy) {
-    console.log(`Skipping ${target.file} (${target.page}); pass --heavy to include it.`)
-    continue
-  }
-
-  const outputPath = `${outputDir}/${target.outputName}`
-  console.log(`Exporting ${target.file} / ${target.page} → ${outputPath}`)
-  await $`bun kalka export ${target.file} --page ${target.page} --output ${outputPath}`
-}
-
-console.log(`Fixture visuals written to ${outputDir}`)

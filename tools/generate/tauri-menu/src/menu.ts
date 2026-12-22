@@ -1,63 +1,53 @@
-import { compact } from 'es-toolkit/array'
-
 import { editorCommandMetadata } from '@kalka/vue'
 
 import { APP_MENU_APP_ITEMS, APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type { AppMenuActionItem, AppMenuEntry, AppMenuGroupSchema } from '@/app/shell/menu/schema'
 import { shortcutTokenToAccelerator } from '@/app/shell/menu/shortcut'
 
-export const MENU_PATH = 'electron/generated/menu.json'
-export const APP_MENU_PATH = 'electron/generated/app-menu.json'
+type NativeItem = Pick<AppMenuActionItem, 'id' | 'label' | 'accelerator' | 'checkbox'> & {
+  sub?: NativeEntry[]
+}
+type NativeEntry = NativeItem | { type: 'separator' }
 
-function isNativeVisible(entry: { target?: string }): boolean {
-  return entry.target !== 'browser'
+/** An item's key in the native menu. An empty `accelerator` leaves its shortcut to the canvas. */
+function nativeKey({ accelerator, shortcut, command }: AppMenuActionItem): string | undefined {
+  if (accelerator !== undefined) return accelerator || undefined
+  const token = shortcut ?? (command && editorCommandMetadata(command).shortcut)
+  return shortcutTokenToAccelerator(token) || undefined
 }
 
-/** The native key for an item; an empty `accelerator` keeps a shortcut the canvas handles off it. */
-function entryAccelerator(entry: AppMenuActionItem): string | undefined {
-  const shortcut =
-    entry.shortcut ?? (entry.command ? editorCommandMetadata(entry.command).shortcut : undefined)
-  return (entry.accelerator ?? shortcutTokenToAccelerator(shortcut)) || undefined
+function nativeEntries(entries: readonly AppMenuEntry[]): NativeEntry[] {
+  return entries.flatMap((entry): NativeEntry[] => {
+    if (entry.target === 'browser') return []
+    if (entry.type === 'separator') return [{ type: 'separator' }]
+    const { id, label, checkbox, sub } = entry
+    return [{ id, label, accelerator: nativeKey(entry), checkbox, sub: sub && nativeEntries(sub) }]
+  })
 }
 
-function cleanEntry(entry: AppMenuEntry): unknown | null {
-  if (!isNativeVisible(entry)) return null
-  if (entry.type === 'separator') return { type: 'separator' }
-  return {
-    id: entry.id,
-    label: entry.label,
-    accelerator: entryAccelerator(entry),
-    checkbox: entry.checkbox,
-    sub: entry.sub ? compact(entry.sub.map(cleanEntry)) : undefined
-  }
+function menuBar(menus: readonly AppMenuGroupSchema[]) {
+  return menus
+    .filter((menu) => menu.target !== 'browser')
+    .map((menu) => ({
+      label: menu.label,
+      items: nativeEntries(menu.items)
+    }))
 }
 
-function cleanGroup(group: AppMenuGroupSchema): unknown | null {
-  if (!isNativeVisible(group)) return null
-  return {
-    label: group.label,
-    items: compact(group.items.map(cleanEntry))
-  }
+/** Keyed by id, so the native builder cannot drop a label without noticing. */
+function applicationMenu() {
+  return Object.fromEntries(
+    APP_MENU_APP_ITEMS.map((item) => [item.id, { label: item.label, accelerator: nativeKey(item) }])
+  )
 }
 
-export function renderMenu(): string {
-  const menu = compact(APP_MENU_SCHEMA.map(cleanGroup))
-  return `${JSON.stringify(menu, null, 2)}\n`
-}
-
-function renderAppMenu(): string {
-  // Keyed by id so the native builder cannot silently drop a label.
-  const items = Object.fromEntries(
-    APP_MENU_APP_ITEMS.map((entry) => [
-      entry.id,
-      { label: entry.label, accelerator: entryAccelerator(entry) }
+/** What each committed file of the native menu must hold, by its path in the repository. */
+export function nativeMenuFiles(): Map<string, string> {
+  const menus = { menu: menuBar(APP_MENU_SCHEMA), 'app-menu': applicationMenu() }
+  return new Map(
+    Object.entries(menus).map(([name, content]) => [
+      `electron/generated/${name}.json`,
+      `${JSON.stringify(content, null, 2)}\n`
     ])
   )
-  return `${JSON.stringify(items, null, 2)}\n`
-}
-
-/** Committed artifacts, keyed by workspace-relative path. */
-export const MENU_ARTIFACTS: Record<string, () => string> = {
-  [MENU_PATH]: renderMenu,
-  [APP_MENU_PATH]: renderAppMenu
 }

@@ -1,57 +1,31 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { rmSync, writeFileSync } from 'node:fs'
+import { expect, test } from 'bun:test'
 
-import { readVisualOracleManifest } from '#visual/manifest'
+import { parseManifest } from '#visual/document/manifest'
 
-const path = '/tmp/kalka-visual-oracle-manifest-test.json'
+const target = { page: 'Foundations', node: 'Effects', figmaNodeId: '1:2' }
+const manifest = { document: '/tmp/design.fig', appURL: 'http://localhost:1420/' }
+const read = (content: unknown) => parseManifest(JSON.stringify(content))
 
-afterEach(() => rmSync(path, { force: true }))
-
-describe('document visual oracle manifest', () => {
-  test('reads document targets and visual thresholds', () => {
-    writeFileSync(
-      path,
-      JSON.stringify({
-        document: '/tmp/design.fig',
-        appURL: 'http://localhost:1420/',
-        targets: [
-          {
-            page: 'Foundations',
-            node: 'Effects',
-            figmaNodeId: '1:2',
-            expectedWidth: 2080,
-            minimumPageRoots: 6
-          }
-        ]
-      })
-    )
-
-    expect(readVisualOracleManifest(path).targets[0]).toMatchObject({
-      page: 'Foundations',
+test('reads targets and fills in what they leave out', () => {
+  const { targets } = read({ ...manifest, targets: [{ ...target, expectedWidth: 2080 }] })
+  expect(targets).toEqual([
+    {
+      ...target,
       expectedWidth: 2080,
-      minimumPageRoots: 6
-    })
-  })
+      scale: 1,
+      fuzz: '2%',
+      maximumDifferentPercent: 10,
+      minimumPageRoots: 1
+    }
+  ])
+})
 
-  test('rejects malformed required and optional fields', () => {
-    writeFileSync(
-      path,
-      JSON.stringify({
-        document: '/tmp/design.fig',
-        appURL: 42,
-        targets: [null]
-      })
-    )
-    expect(() => readVisualOracleManifest(path)).toThrow('appURL')
-
-    writeFileSync(
-      path,
-      JSON.stringify({
-        document: '/tmp/design.fig',
-        appURL: 'http://localhost:1420/',
-        targets: [{ page: 'Foundations', node: 'Effects', figmaNodeId: '1:2', scale: '2' }]
-      })
-    )
-    expect(() => readVisualOracleManifest(path)).toThrow('scale')
-  })
+test.each([
+  ['a missing address', { document: '/tmp/a.fig', targets: [] }, 'appURL'],
+  ['a blank document', { ...manifest, document: ' ', targets: [] }, 'document'],
+  ['no targets', manifest, 'targets'],
+  ['a target that is no object', { ...manifest, targets: [null] }, 'targets.0'],
+  ['a scale in quotes', { ...manifest, targets: [{ ...target, scale: '2' }] }, 'targets.0.scale']
+])('refuses %s and names the field', (_problem, content, field) => {
+  expect(() => read(content)).toThrow(`  ${field}: `)
 })
