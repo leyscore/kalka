@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { useAIMessages, useCommonMessages } from '@kalka/vue'
 
+import { agentDiscovery } from '@/app/ai/agents/discovery'
 import { openAISetup } from '@/app/ai/models/settings/onboarding/dialog'
 import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import {
@@ -69,6 +70,10 @@ function close(): void {
   editing.value = false
   void refreshStatuses()
 }
+// Which coding agents this computer can start, for the state beside each.
+onMounted(() => {
+  if (agentDiscovery.supported) void agentDiscovery.refresh()
+})
 onUnmounted(() => {
   editing.value = false
 })

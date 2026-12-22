@@ -49,6 +49,9 @@ describe('why a request failed', () => {
     ['API key expired.', 'authentication'],
     ['Invalid API key.', 'authentication'],
     ['Failed to fetch provider', 'network'],
+    ['terminated', 'network'],
+    ['net::ERR_INCOMPLETE_CHUNKED_ENCODING', 'network'],
+    ['The server sent nothing for 300 seconds', 'network'],
     ['Payment required', 'insufficient-credit'],
     ['Agent process exited unexpectedly.', 'agent-exited'],
     ['Provider unavailable', 'request-failed']

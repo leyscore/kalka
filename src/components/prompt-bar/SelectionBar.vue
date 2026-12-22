@@ -25,6 +25,7 @@ import { fillSelectionWithExamples } from '@/app/editor/sample-data/fill'
 import { requestReview } from '@/app/review/use'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { aiHidden } from '@/app/settings/preferences/store'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { selectionBarTheme } from '@/theme/chat/prompt-bar'
 
 import type { SelectionChoice } from './handle'
@@ -164,12 +165,18 @@ function addPhone(): void {
       data-test-id="selection-bar"
       @pointerdown.stop
     >
-      <button v-if="!aiHidden" type="button" :class="ui.ask()" @click="promptAtSelection()">
-        <span :class="ui.askText()">{{ ai.selectionAsk({ name: screenName }) }}</span>
-        <span aria-hidden="true" :class="ui.askIcon()">
-          <icon-hugeicons-sparkles class="size-3.5" />
+      <div v-if="!aiHidden" :class="ui.request()">
+        <button type="button" :class="ui.ask()" @click="promptAtSelection()">
+          <span :class="ui.askText()">{{ ai.selectionAsk({ name: screenName }) }}</span>
+        </button>
+        <IconButton :label="ai.dictate" @click="promptAtSelection({ dictate: true })">
+          <icon-hugeicons-mic-01 class="size-3.5" />
+        </IconButton>
+        <!-- Part of the field for the pointer; the keyboard and screen readers have the field. -->
+        <span aria-hidden="true" :class="ui.askIcon()" @click="promptAtSelection()">
+          <icon-hugeicons-arrow-up-02 class="size-3.5" />
         </span>
-      </button>
+      </div>
       <div :class="ui.actions()" :data-under="!aiHidden">
         <template v-if="!aiHidden">
           <button type="button" :class="ui.action()" @click="askForVersions(VERSIONS)">

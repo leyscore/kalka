@@ -1,13 +1,13 @@
 import { computed, type Component } from 'vue'
-import IconInstructions from '~icons/hugeicons/book-open-01'
-import IconCode from '~icons/hugeicons/code'
+import IconInstructions from '~icons/hugeicons/book-open-02'
 import IconComments from '~icons/hugeicons/comment-01'
-import IconAssets from '~icons/hugeicons/component'
 import IconFolder from '~icons/hugeicons/folder-01'
 import IconHistory from '~icons/hugeicons/git-branch'
 import IconLayers from '~icons/hugeicons/layers-01'
-import IconIssues from '~icons/hugeicons/list-checks'
-import IconAgent from '~icons/hugeicons/sparkle'
+import IconAssets from '~icons/hugeicons/puzzle'
+import IconCode from '~icons/hugeicons/source-code'
+import IconAgent from '~icons/hugeicons/sparkles'
+import IconIssues from '~icons/hugeicons/task-01'
 
 import {
   useCommentsMessages,
