@@ -1,187 +1,70 @@
-import { describe, test, expect } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditor, opacityFromBuffer } from '@kalka/core/editor'
+import { box, doAndUndo, stage } from '#core-tests/helpers/stage'
 
-import { getNodeOrThrow } from '../helpers/assert'
+import { opacityFromBuffer } from '@kalka/core/editor'
 
-describe('editor.setOpacity', () => {
-  function setup() {
-    const editor = createEditor()
-    const pageId = editor.graph.getPages()[0].id
-    const rect = editor.graph.createNode('RECTANGLE', pageId, {
-      name: 'Rect',
-      x: 0,
-      y: 0,
-      width: 50,
-      height: 50
-    })
-    editor.select([rect.id])
-    return { editor, rect }
+describe('the opacity of the selection', () => {
+  const selected = (...opacities: number[]) => {
+    const names = opacities.map((_, i) => `Layer ${i}`)
+    const { editor, each, select } = stage(
+      opacities.map((opacity, i) => box(`Layer ${i}`, { opacity }))
+    )
+    select(...names)
+    return { editor, seen: () => each('opacity', ...names) }
   }
 
-  test('sets opacity to 50%', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(0.5)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0.5)
-  })
-
-  test('sets opacity to 100% (digit 0)', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(0.5)
-    editor.setOpacity(1)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-  })
-
-  test('clamps opacity above 100%', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(1.5)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-  })
-
-  test('clamps opacity below 0%', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(-0.3)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0)
-  })
-
-  test('opacity change is undoable as a single batch entry', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(0.3)
-    expect(editor.undo.canUndo).toBe(true)
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-
-    editor.undo.redo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0.3)
-  })
-
-  test('coalesces buffered shortcut updates into one undo entry', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(0.2, 'shortcut-session')
-    editor.setOpacity(0.28, 'shortcut-session')
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-
-    editor.undo.redo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0.28)
-  })
-
-  test('keeps separate shortcut sessions as separate undo entries', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(0.2, 'shortcut-session-1')
-    editor.setOpacity(0.8, 'shortcut-session-2')
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0.2)
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-  })
-
-  test('opacity batch for multiple selections collapses to one undo entry', () => {
-    const { editor, rect } = setup()
-    const pageId = editor.graph.getPages()[0].id
-    const rect2 = editor.graph.createNode('RECTANGLE', pageId, {
-      name: 'Rect2',
-      x: 100,
-      y: 0,
-      width: 50,
-      height: 50
-    })
-    editor.select([rect.id, rect2.id])
-
-    editor.setOpacity(0.7)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(0.7)
-    expect(getNodeOrThrow(editor.graph, rect2.id).opacity).toBe(0.7)
-
-    editor.undo.undo()
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-    expect(getNodeOrThrow(editor.graph, rect2.id).opacity).toBe(1)
-  })
-
-  test('no-op when opacity already matches', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(1)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
+  test.each([
+    [0.5, 0.5],
+    [0, 0],
+    [1.5, 1],
+    [-0.3, 0]
+  ])('set to %p is %p for every layer, in one step', (value, result) => {
+    const { editor, seen } = selected(0.9, 0.8)
+    expect(doAndUndo(editor, seen, () => editor.setOpacity(value))).toEqual([result, result])
+    editor.undoAction()
     expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('no-op with no selection', () => {
-    const { editor } = setup()
+  test.each([1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    'stays as it is, with nothing to undo, when set to %p',
+    (value) => {
+      const { editor, seen } = selected(1)
+      editor.setOpacity(value)
+      expect(seen()).toEqual([1])
+      expect(editor.undo.canUndo).toBe(false)
+    }
+  )
 
+  test('has no effect without a selection', () => {
+    const { editor, seen } = selected(1)
     editor.clearSelection()
     editor.setOpacity(0.5)
+    expect(seen()).toEqual([1])
     expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('rejects NaN', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(Number.NaN)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-    expect(editor.undo.canUndo).toBe(false)
-  })
-
-  test('rejects Infinity', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(Number.POSITIVE_INFINITY)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-    expect(editor.undo.canUndo).toBe(false)
-  })
-
-  test('rejects -Infinity', () => {
-    const { editor, rect } = setup()
-
-    editor.setOpacity(Number.NEGATIVE_INFINITY)
-    expect(getNodeOrThrow(editor.graph, rect.id).opacity).toBe(1)
-    expect(editor.undo.canUndo).toBe(false)
+  test('typed digit by digit is one step for each time it is typed', () => {
+    const { editor, seen } = selected(1)
+    editor.setOpacity(0.2, 'first')
+    editor.setOpacity(0.28, 'first')
+    editor.setOpacity(0.8, 'second')
+    const undone = [1, 2].map(() => {
+      editor.undoAction()
+      return seen()
+    })
+    expect(undone).toEqual([[0.28], [1]])
+    editor.redoAction()
+    expect(seen()).toEqual([0.28])
   })
 })
 
-describe('opacityFromBuffer', () => {
-  test('single 0 returns 100%', () => {
-    expect(opacityFromBuffer('0')).toBe(1)
-  })
-
-  test('single digit returns decena', () => {
-    expect(opacityFromBuffer('5')).toBe(0.5)
-    expect(opacityFromBuffer('2')).toBe(0.2)
-    expect(opacityFromBuffer('9')).toBe(0.9)
-  })
-
-  test('two digits returns literal percent', () => {
-    expect(opacityFromBuffer('28')).toBe(0.28)
-    expect(opacityFromBuffer('35')).toBe(0.35)
-    expect(opacityFromBuffer('00')).toBe(0)
-    expect(opacityFromBuffer('05')).toBe(0.05)
-  })
-
-  test('three digits clamps to 100%', () => {
-    expect(opacityFromBuffer('100')).toBe(1)
-    expect(opacityFromBuffer('150')).toBe(1)
-  })
-
-  test('invalid buffer returns 100%', () => {
-    expect(opacityFromBuffer('')).toBe(1)
-    expect(opacityFromBuffer('abc')).toBe(1)
-  })
-
-  test('rejects partially numeric buffers', () => {
-    expect(opacityFromBuffer('12x')).toBe(1)
-    expect(opacityFromBuffer('5abc')).toBe(1)
-    expect(opacityFromBuffer('3.5')).toBe(1)
-    expect(opacityFromBuffer('1e2')).toBe(1)
-    expect(opacityFromBuffer('-5')).toBe(1)
-    expect(opacityFromBuffer(' 5')).toBe(1)
-  })
+test('typed digits are read as tens, then as a percentage', () => {
+  const read = { 0: 1, 2: 0.2, 5: 0.5, 9: 0.9, 28: 0.28, 35: 0.35, 100: 1, 150: 1 }
+  for (const [typed, opacity] of Object.entries(read)) {
+    expect([typed, opacityFromBuffer(typed)]).toEqual([typed, opacity])
+  }
+  expect(['00', '05'].map(opacityFromBuffer)).toEqual([0, 0.05])
+  const unreadable = ['', 'abc', '12x', '5abc', '3.5', '1e2', '-5', ' 5']
+  expect(unreadable.map(opacityFromBuffer)).toEqual(unreadable.map(() => 1))
 })

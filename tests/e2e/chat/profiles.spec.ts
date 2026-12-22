@@ -18,8 +18,8 @@ test('Design profile selector exposes provider and capabilities', async ({
 
 test('OpenRouter accepts a custom model ID from Settings', async ({ configuredChat: chat }) => {
   const customModel = 'meta-llama/llama-3.3-70b-instruct'
-  await chat.page.getByTestId('chat-options-trigger').click()
-  await chat.page.getByTestId('provider-settings-trigger').click()
+  await chat.page.getByTestId('chat-access-trigger').click()
+  await chat.page.getByTestId('chat-agent-settings').click()
   await chat.page.getByTestId('settings-section-ai').click()
   await chat.page.locator('[data-model-id]').first().click()
   await chat.page.getByLabel('Model ID').click()
@@ -35,8 +35,8 @@ test('OpenRouter accepts a custom model ID from Settings', async ({ configuredCh
 })
 
 test('Get API key links to the provider key page', async ({ configuredChat: chat }) => {
-  await chat.page.getByTestId('chat-options-trigger').click()
-  await chat.page.getByTestId('provider-settings-trigger').click()
+  await chat.page.getByTestId('chat-access-trigger').click()
+  await chat.page.getByTestId('chat-agent-settings').click()
   await chat.page.getByTestId('settings-section-ai').click()
   await chat.page.locator('[data-model-id]').first().click()
 
@@ -89,8 +89,8 @@ test('a key replaced in Settings is used when asking again', async ({ page }) =>
   await chat.submit('Say hello')
   const toast = page.locator('[data-slot="toast"]')
   await expect(toast.getByRole('button', { name: 'Reconnect' })).toBeVisible()
-  await page.getByTestId('chat-options-trigger').click()
-  await page.getByTestId('provider-settings-trigger').click()
+  await page.getByTestId('chat-access-trigger').click()
+  await page.getByTestId('chat-agent-settings').click()
   await page.getByTestId('settings-section-ai').click()
   await page.locator('[data-model-id]').first().click()
   await chat.apiKeyInput.fill('sk-or-valid')

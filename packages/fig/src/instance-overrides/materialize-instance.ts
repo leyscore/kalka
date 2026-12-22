@@ -5,6 +5,7 @@ import { setInstanceOverride, type SceneGraph, type SceneNode } from '@kalka/sce
 import { createDefaultSourceMetadata } from '@kalka/scene-graph/node-defaults'
 
 import { type ConvertedRecord, convertNodeChange } from '../node-change'
+import { gridCell } from '../node-change/grid'
 import { numericVariableBindingScales } from '../node-change/variable/bindings'
 import {
   recordVariableBindingClaims,
@@ -133,7 +134,12 @@ export function materializeInstance(
         throw new Error(`Missing materialized component ${current.mainComponentId}`)
       }
     }
-    for (const child of current.children) validate(child)
+    for (const child of current.children) {
+      validate(child)
+      if (converted.props.layoutMode !== 'GRID') continue
+      const gridPosition = gridCell(current.properties, child.properties)
+      if (gridPosition) Object.assign(prepared.get(child)?.props ?? {}, { gridPosition })
+    }
   }
   validate(occurrence)
   const nodes = new Map<InstanceOccurrence, SceneNode>(existingNodes)
@@ -221,7 +227,7 @@ export function materializeInstance(
     return node
   }
   const root = create(occurrence, parentId)
-  recordPropertyClaims(nodes)
+  recordPropertyClaims(graph, nodes)
   return { root, nodes }
 }
 
@@ -275,7 +281,10 @@ function followingScene(raw: RawOverrideField, target: InstanceOccurrence): (key
   return follows ? ['lineHeight'] : []
 }
 
-function recordPropertyClaims(nodes: ReadonlyMap<InstanceOccurrence, SceneNode>): void {
+function recordPropertyClaims(
+  graph: SceneGraph,
+  nodes: ReadonlyMap<InstanceOccurrence, SceneNode>
+): void {
   for (const [ownerOccurrence, owner] of nodes) {
     if (owner.type !== 'INSTANCE') continue
     for (const claim of ownerOccurrence.propertyClaims) {
@@ -286,8 +295,11 @@ function recordPropertyClaims(nodes: ReadonlyMap<InstanceOccurrence, SceneNode>)
         if (!(raw in claim.properties)) continue
         const field = OVERRIDE_FIELDS[raw]
         if (!claimApplies(field, claim.properties[raw], target)) continue
+        const source = graph.getNode(target.componentId ?? '')
         for (const scene of [...field.scene, ...followingScene(raw, targetOccurrence)]) {
           const value = target[scene]
+          // Plugin data is claimed whole: what it holds as the component does still follows it.
+          if (field.kind === 'plugin-data' && isEqual(value, source?.[scene])) continue
           setInstanceOverride(
             owner.instanceOverrides,
             owner.id,

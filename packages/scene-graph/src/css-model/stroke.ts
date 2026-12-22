@@ -69,14 +69,15 @@ function writeStroke(style: CSSDeclarations, node: SceneNode, css: FieldCSS): vo
   }
 }
 
-/** What `border-<part>` says, or the first side that says it for itself. */
-function borderPart(style: CSSDeclarations, part: 'color' | 'style'): string | undefined {
-  const properties = [`border-${part}`, ...SIDES.map(([side]) => `border-${side}-${part}`)]
-  return properties.map((property) => pickStyle(style, property)).find(isString)
-}
-
 function sideWidth(style: CSSDeclarations, side: string): number | null {
   return firstCSSNumber(style, `border-${side}-width`)
+}
+
+/** What `border-<part>` says, or a side that says it for itself: first one that draws a line. */
+function borderPart(style: CSSDeclarations, part: 'color' | 'style'): string | undefined {
+  const drawn = SIDES.filter(([side]) => (sideWidth(style, side) ?? 0) > 0)
+  const sides = [...drawn, ...SIDES].map(([side]) => `border-${side}-${part}`)
+  return [`border-${part}`, ...sides].map((property) => pickStyle(style, property)).find(isString)
 }
 
 /** The width that a border has all around, or else that of its thickest side. */
@@ -127,6 +128,21 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   node.strokeAlign = outline.stroke.align
   node.strokesIncludedInLayout = false
   if (outline.dashed) node.dashPattern = dashes('dashed', outline.stroke.weight)
+}
+
+/** How far a layer's border holds its content in on a side: not at all when it takes no room. */
+export function borderInset(node: SceneNode, side: (typeof SIDES)[number][0]): number {
+  if (!node.strokesIncludedInLayout || node.strokes.length === 0) return 0
+  if (!node.independentStrokeWeights) return node.strokeWeight
+  const field = SIDES.find(([name]) => name === side)?.[1]
+  return field ? node[field] : 0
+}
+
+/** A layer's size inside its border, which CSS places and sizes what is in it from. */
+export function sizeInsideBorder(node: SceneNode, size: 'width' | 'height'): number {
+  return size === 'width'
+    ? node.width - borderInset(node, 'left') - borderInset(node, 'right')
+    : node.height - borderInset(node, 'top') - borderInset(node, 'bottom')
 }
 
 /** Strokes are borders when they take room in the layout, outlines when they do not. */

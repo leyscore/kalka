@@ -82,7 +82,7 @@ export {
   type LayerInteraction,
   type PressEffect
 } from './interactions'
-export { serializeHTML } from './html'
+export { serializeHTML, serializeNode } from './html'
 export { characterStyleToCSS, LIST_INDENT, textRunChildren } from './text-runs'
 export * from '../tokens'
 export * from '../behaviours'

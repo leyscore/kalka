@@ -33,19 +33,20 @@ const fields = computed(() => [
 <template>
   <section :class="styles.group()" data-test-id="project-brief">
     <h4 :class="styles.heading()">
-      <icon-hugeicons-target-02 class="size-3" />
       {{ m.brief }}
     </h4>
-    <label v-for="field in fields" :key="field.key" :class="styles.field()">
-      <span :class="styles.label()">{{ field.label }}</span>
-      <ProjectText
-        :value="brief[field.key]"
-        :placeholder="field.placeholder"
-        :class="styles.textarea()"
-        :data-test-id="`project-brief-${field.key}`"
-        @commit="emit('set', field.key, $event)"
-      />
-    </label>
+    <div :class="styles.card()">
+      <label v-for="field in fields" :key="field.key" :class="styles.field()">
+        <span :class="styles.label()">{{ field.label }}</span>
+        <ProjectText
+          :value="brief[field.key]"
+          :placeholder="field.placeholder"
+          :class="styles.textarea()"
+          :data-test-id="`project-brief-${field.key}`"
+          @commit="emit('set', field.key, $event)"
+        />
+      </label>
+    </div>
     <button
       v-if="aiAvailable && !hasBrief(brief)"
       type="button"

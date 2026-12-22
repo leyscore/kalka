@@ -16,6 +16,10 @@ export type AgentMoment = (typeof AGENT_MOMENTS)[number]
 export const AGENT_ACCESS = ['look', 'draw'] as const
 export type AgentAccess = (typeof AGENT_ACCESS)[number]
 
+/** Whether it goes online, when it does not follow the chat. */
+export const AGENT_WEB = ['off', 'on'] as const
+export type AgentWeb = (typeof AGENT_WEB)[number]
+
 export const MAX_NAME_LENGTH = 24
 export const MAX_TASK_LENGTH = 2000
 
@@ -25,6 +29,9 @@ const automaticAgentSchema = v.object({
   name: v.pipe(v.string(), v.regex(/^\p{L}[\p{L}\p{N}_-]*$/u), v.maxLength(MAX_NAME_LENGTH)),
   when: v.picklist(AGENT_MOMENTS),
   access: v.picklist(AGENT_ACCESS),
+  /** The model picked for it; the one Settings gives such work otherwise. */
+  modelId: v.optional(v.string()),
+  web: v.optional(v.picklist(AGENT_WEB)),
   task: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_TASK_LENGTH))
 })
 export type AutomaticAgent = v.InferOutput<typeof automaticAgentSchema>

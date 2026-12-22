@@ -105,9 +105,9 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
     unsubscribe = getGraph().onNodeEvents({
       fontsChanged: (family) => emitEditorEvent('fonts:changed', family),
       styleGaveWay: (id, previous) => emitEditorEvent('node:styleGaveWay', id, previous),
-      previewUpdated: (id, changes) => {
+      previewUpdated: (id, changes, previous) => {
         repaint(id, changes, true)
-        emitEditorEvent('node:previewUpdated', id, changes)
+        emitEditorEvent('node:previewUpdated', id, changes, previous)
       },
       updated: (id, changes, previous) => {
         repaint(id, changes, false)

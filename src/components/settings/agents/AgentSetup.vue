@@ -66,7 +66,7 @@ function copyPrompt(): void {
         :disabled="view.busy"
         @fix="emit('installAgent')"
       >
-        {{ agent.name }} · {{ program.state }}
+        {{ agent.name }}: {{ program.state }}
         <template v-if="program.download" #link>
           <SettingsLink :href="program.download">
             {{ ai.aiSetupAgentGetCLI({ agent: agent.name }) }}

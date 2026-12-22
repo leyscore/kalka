@@ -90,7 +90,7 @@ const summary = computed(() =>
         @click="panel.copyLink(panel.shareURL)"
       />
     </div>
-    <RoomName input-id="collab-room-name-input" @enter="panel.saveName" @change="panel.saveName" />
+    <RoomName input-id="collab-room-name-input" />
   </template>
 
   <div

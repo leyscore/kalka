@@ -78,7 +78,6 @@ test('what an agent says it works on is listed as its tasks, and leads back to w
 
   await page.getByTestId('left-panel-comments-tab').click()
   const panel = page.locator('[data-slot="comments-panel"]')
-  await panel.getByRole('tab').nth(2).click()
   const tasks = panel.locator('[data-slot="agent-task"]')
   await expect(tasks).toHaveCount(2)
   await expect(tasks.first()).toContainText('Checking the phone layout')

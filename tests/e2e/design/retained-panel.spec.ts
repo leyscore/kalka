@@ -1,183 +1,169 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test, type Locator } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test')
+import { DesignPanel } from '#tests/helpers/editor/design-panel'
+import { place } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const width = () => editor.page.getByRole('spinbutton', { name: 'Width', exact: true })
+/**
+ * The panel leaves the page while a drawing tool is in hand, and comes back as it was: the same
+ * elements, up to date, with nothing half done in them.
+ */
+const editor = useEditor()
+const panel = new DesignPanel(editor)
+const width = () => panel.number('Width')
 
-async function setTool(tool: 'FRAME' | 'SELECT') {
-  await editor.page.evaluate((tool) => window.kalka?.getStore?.().setTool(tool), tool)
-}
+let card = ''
 
 test.beforeEach(async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const id = store.createShape('FRAME', 100, 100, 320, 120)
-    store.select([id])
-  })
-  await expect(width()).toHaveAttribute('aria-valuenow', '320')
+  const fills = [solidPaint(1, 1, 1)]
+  const ids = await editor.arrange([
+    { type: 'FRAME', name: 'Card', fills, ...place(100, 100, 320, 120) }
+  ])
+  card = ids.Card
+  await editor.select(card)
+  await panel.expectNumbers({ Width: 320 })
 })
+test.afterEach(() => editor.page.mouse.up())
 
-test('reuses one panel without updating its detached fields', async () => {
-  const probe = await width().evaluateHandle((element) => {
-    let mutations = 0
+/** Takes a tool without the keyboard, which a field or a held mouse may have. */
+async function take(tool: 'FRAME' | 'SELECT') {
+  await editor.page.evaluate((next) => window.kalka?.getStore?.().setTool(next), tool)
+  await expect(width()).toHaveCount(tool === 'FRAME' ? 0 : 1)
+}
+
+/** Remembers an element of the page, to recognize it and to count what is written to it. */
+async function keepAnEyeOn(locator: Locator) {
+  const watched = await locator.evaluateHandle((element) => {
+    const seen = { writes: 0 }
     const observer = new MutationObserver((records) => {
-      mutations += records.length
+      seen.writes += records.length
     })
     observer.observe(element, { attributes: true, childList: true, subtree: true })
-    return {
-      element,
-      mutations: () => mutations,
-      reset: () => {
+    return { element, observer, seen }
+  })
+  return {
+    isStill: (now: Locator) => now.evaluate((element, kept) => element === kept.element, watched),
+    /** What the element shows, whether it is in the page, and the writes while `during` ran. */
+    async whileIdle(during: () => Promise<void>) {
+      await watched.evaluate(({ observer, seen }) => {
         observer.takeRecords()
-        mutations = 0
-      },
-      stop: () => observer.disconnect()
-    }
-  })
-  try {
-    await setTool('FRAME')
-    await expect(width()).toHaveCount(0)
-    await editor.page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve())
-        })
-    )
-    await probe.evaluate((probe) => probe.reset())
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      const node = store?.selectedNode.value
-      if (!store || !node) throw new Error('Selected frame unavailable')
-      for (let width = 321; width <= 380; width++) store.graph.updateNodePreview(node.id, { width })
-    })
-    expect(
-      await probe.evaluate((probe) => ({
-        connected: probe.element.isConnected,
-        value: probe.element.getAttribute('aria-valuenow'),
-        mutations: probe.mutations()
-      }))
-    ).toEqual({ connected: false, value: '320', mutations: 0 })
-
-    for (let repeat = 0; repeat < 3; repeat++) {
-      await setTool('SELECT')
-      await expect(width()).toHaveAttribute('aria-valuenow', '380')
-      expect(await width().evaluate((element, probe) => element === probe.element, probe)).toBe(
-        true
-      )
-      if (repeat < 2) await setTool('FRAME')
-    }
-  } finally {
-    await probe.evaluate((probe) => probe.stop())
-    await probe.dispose()
-  }
-})
-
-test('reuses the panel for a newly drawn frame', async () => {
-  const original = await width().evaluateHandle((element) => element)
-  try {
-    const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas')
-    await setTool('FRAME')
-    await editor.page.mouse.move(box.x + 500, box.y + 350)
-    await editor.page.mouse.down()
-    await editor.page.mouse.move(box.x + 620, box.y + 430, { steps: 6 })
-    await editor.page.mouse.up()
-    await expect(width()).toHaveAttribute('aria-valuenow', '120')
-    expect(await width().evaluate((element, original) => element === original, original)).toBe(true)
-  } finally {
-    await editor.page.mouse.up()
-    await original.dispose()
-  }
-})
-
-test('discards an unfinished text edit and restores normal editing on activation', async () => {
-  await width().dblclick()
-  await editor.page.keyboard.press('ControlOrMeta+A')
-  await editor.page.keyboard.type('999')
-  await setTool('FRAME')
-  await expect(width()).toHaveCount(0)
-  await setTool('SELECT')
-  await expect(width()).toHaveAttribute('aria-valuenow', '320')
-  await width().dblclick()
-  await editor.page.keyboard.press('ControlOrMeta+A')
-  await editor.page.keyboard.type('400')
-  await editor.page.keyboard.press('Enter')
-  await expect(width()).toHaveAttribute('aria-valuenow', '400')
-  const url = editor.page.url()
-  await editor.page.keyboard.press('Backspace')
-  await expect(editor.page).toHaveURL(url)
-  await expect(width()).toHaveCount(0)
-})
-
-test('restores a bound width when a live text edit is deactivated', async () => {
-  const variableId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    const node = store?.selectedNode.value
-    if (!store || !node) throw new Error('Selected frame unavailable')
-    const collection = store.graph.createCollection('Retention')
-    const variable = store.graph.createVariable('Width/shared', 'FLOAT', collection.id, 320)
-    store.bindVariable(node.id, 'width', variable.id)
-    return variable.id
-  })
-  await width().dblclick()
-  await editor.page.keyboard.press('ControlOrMeta+A')
-  await editor.page.keyboard.type('999')
-  await setTool('FRAME')
-  await expect(width()).toHaveCount(0)
-  await setTool('SELECT')
-  await expect(width()).toHaveAttribute('aria-valuenow', '320')
-  expect(
-    await editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      return {
-        binding: store?.selectedNode.value?.boundVariables.width,
-        interactive: store?.isInteractiveEditing()
-      }
-    })
-  ).toEqual({ binding: variableId, interactive: false })
-})
-
-test('removes open paint portals and does not reopen them on activation', async () => {
-  const swatch = editor.page.getByTestId('fill-picker-swatch').first()
-  await swatch.click()
-  await expect(editor.page.getByRole('dialog')).toBeVisible()
-  await setTool('FRAME')
-  await expect(editor.page.getByRole('dialog')).toHaveCount(0)
-  await setTool('SELECT')
-  await expect(width()).toBeVisible()
-  await expect(editor.page.getByRole('dialog')).toHaveCount(0)
-  await swatch.click()
-  await expect(editor.page.getByRole('dialog')).toBeVisible()
-  await editor.page.keyboard.press('Escape')
-  await expect(editor.page.getByRole('dialog')).toHaveCount(0)
-})
-
-test('cancels a held scrub before retaining the panel', async () => {
-  const box = expectDefined(await width().boundingBox(), 'width field')
-  await editor.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await editor.page.mouse.down()
-  try {
-    await editor.page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 4 })
-    await expect(width()).toHaveAttribute('aria-valuenow', '360')
-    await setTool('FRAME')
-    await expect(width()).toHaveCount(0)
-    expect(
-      await editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return { width: store?.selectedNode.value?.width, preview: store?.isInteractiveEditing() }
+        seen.writes = 0
       })
-    ).toEqual({ width: 320, preview: false })
-  } finally {
-    await editor.page.mouse.up()
+      await during()
+      return watched.evaluate(async ({ element, seen }) => {
+        await new Promise(requestAnimationFrame)
+        const value = element.getAttribute('aria-valuenow')
+        return { inPage: element.isConnected, value, writes: seen.writes }
+      })
+    },
+    async forget() {
+      await watched.evaluate(({ observer }) => observer.disconnect())
+      await watched.dispose()
+    }
   }
-  await setTool('SELECT')
-  await expect(width()).toHaveAttribute('aria-valuenow', '320')
-  await width().dblclick()
-  await editor.page.keyboard.press('ControlOrMeta+A')
-  await editor.page.keyboard.type('400')
-  await editor.page.keyboard.press('Enter')
-  await expect(width()).toHaveAttribute('aria-valuenow', '400')
+}
+
+test('the panel sleeps while a tool is in hand, and wakes up current', async () => {
+  const field = await keepAnEyeOn(width())
+  await take('FRAME')
+  await editor.canvas.waitForRender()
+  const asleep = await field.whileIdle(() =>
+    editor.page.evaluate((id) => {
+      const graph = window.kalka?.getStore?.().graph
+      for (let step = 1; step <= 60; step++) graph?.updateNodePreview(id, { width: 320 + step })
+    }, card)
+  )
+  expect(asleep).toEqual({ inPage: false, value: '320', writes: 0 })
+
+  await take('SELECT')
+  await panel.expectNumbers({ Width: 380 })
+  expect(await field.isStill(width())).toBe(true)
+  for (let again = 0; again < 2; again++) {
+    await take('FRAME')
+    await take('SELECT')
+    expect(await field.isStill(width())).toBe(true)
+  }
+  await field.forget()
+})
+
+test('a frame drawn next is shown by the same panel', async () => {
+  const field = await keepAnEyeOn(width())
+  const drawn = await editor.draw('f', 500, 350, 120, 80)
+  expect(drawn.id).not.toBe(card)
+  await panel.expectNumbers({ Width: 120 })
+  expect(await field.isStill(width())).toBe(true)
+  await field.forget()
+})
+
+test('a width left half typed is dropped, and the field works as before', async () => {
+  await panel.typeNumber('Width', '999', false)
+  await take('FRAME')
+  await take('SELECT')
+  await panel.expectNumbers({ Width: 320 })
+
+  await panel.typeNumber('Width', '400')
+  await panel.expectNumbers({ Width: 400 })
+  // The keyboard is back with the canvas: Backspace deletes the layer, and stays in the app.
+  const address = editor.page.url()
+  await editor.press('Backspace')
+  await expect(width()).toHaveCount(0)
+  expect(await editor.layers()).toEqual([])
+  expect(editor.page.url()).toBe(address)
+})
+
+test('typing over a width that follows a variable, then leaving, keeps it bound', async () => {
+  const variable = await editor.page.evaluate((id) => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('No open document')
+    const sizes = store.graph.createCollection('Sizes')
+    const wide = store.graph.createVariable('Card/wide', 'FLOAT', sizes.id, 320)
+    store.bindVariable(id, 'width', wide.id)
+    return wide.id
+  }, card)
+  await panel.typeNumber('Width', '999', false)
+  await take('FRAME')
+  await take('SELECT')
+  await panel.expectNumbers({ Width: 320 })
+  expect((await editor.layer(card)).boundVariables.width).toBe(variable)
+  expect(await isEditing()).toBe(false)
+})
+
+/** Whether the document is in the middle of a gesture or of typing. */
+function isEditing() {
+  return editor.page.evaluate(() => window.kalka?.getStore?.().isInteractiveEditing())
+}
+
+test('an open color picker closes with the panel, and stays closed when it returns', async () => {
+  const swatch = panel.section('Fill').getByTestId('fill-picker-swatch')
+  const picker = editor.page.getByRole('dialog')
+  await swatch.click()
+  await expect(picker).toBeVisible()
+  await take('FRAME')
+  await expect(picker).toHaveCount(0)
+  await take('SELECT')
+  await editor.canvas.waitForRender()
+  await expect(picker).toHaveCount(0)
+
+  await swatch.click()
+  await expect(picker).toBeVisible()
+  await editor.press('Escape')
+  await expect(picker).toHaveCount(0)
+})
+
+test('a scrub still held when the panel goes is taken back', async () => {
+  await panel.holdScrub('Width', 40)
+  await panel.expectNumbers({ Width: 360 })
+  await take('FRAME')
+  expect((await editor.layer(card)).width).toBe(320)
+  expect(await isEditing()).toBe(false)
+  await editor.page.mouse.up()
+
+  await take('SELECT')
+  await panel.expectNumbers({ Width: 320 })
+  // Nothing of the scrub is in the history: one undo takes back the edit made after it.
+  await panel.typeNumber('Width', '400')
+  await panel.expectNumbers({ Width: 400 })
   await editor.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-  await expect(width()).toHaveAttribute('aria-valuenow', '320')
+  await panel.expectNumbers({ Width: 320 })
 })
