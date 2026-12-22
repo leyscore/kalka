@@ -12,6 +12,8 @@ pub enum Media {
     /// Wherever a design is seen, such as `(hover: hover)`.
     Always,
     Widths(Widths),
+    /// The widths of the container around the element, for an `@container`.
+    Container(Widths),
     /// Something else than a width, such as `print` or `(prefers-color-scheme: dark)`.
     Other,
 }
@@ -133,6 +135,22 @@ pub fn media(query: &str) -> Media {
     widths.map_or(Media::Always, Media::Widths)
 }
 
+/// Reads the head of an `@container`, `query` being what follows the word: the name of the
+/// container it asks for, if any, and when it applies.
+pub fn container(query: &str) -> (Option<String>, Media) {
+    let query = query.trim();
+    let at = query.find('(').unwrap_or(query.len());
+    let name = Some(query[..at].trim())
+        .filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))
+        .map(str::to_string);
+    let asked = if name.is_some() { &query[at..] } else { query };
+    let widths = match media(&asked.to_ascii_lowercase().replace("inline-size", "width")) {
+        Media::Widths(widths) => Media::Container(widths),
+        _ => Media::Other,
+    };
+    (name, widths)
+}
+
 impl Widths {
     pub fn hold(&self, width: f64) -> bool {
         self.min.is_none_or(|min| min <= width) && self.max.is_none_or(|max| width <= max)
@@ -162,6 +180,16 @@ mod tests {
             widths(Some(400.0), Some(700.0))
         );
         assert_eq!(media("(hover: hover) and (pointer: fine)"), Media::Always);
+        let asked = container("card (inline-size > 20rem)");
+        assert_eq!(asked.0.as_deref(), Some("card"));
+        assert_eq!(
+            asked.1,
+            Media::Container(Widths {
+                min: Some(320.02),
+                max: None
+            })
+        );
+        assert_eq!(container("(height > 9px)"), (None, Media::Other));
         for other in ["print", "(prefers-color-scheme: dark)", "(max-width: 9vw)"] {
             assert_eq!(media(other), Media::Other);
         }

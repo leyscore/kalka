@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
-import { drawFromLayers } from '#tests/helpers/written-html'
 
 const TABLE = `<table style="border-collapse:collapse">
   <tr><th style="border:1px solid #ccc;padding:8px">Amount</th><th style="border:1px solid #ccc;padding:8px">Status</th></tr>
@@ -13,13 +12,12 @@ function cellBoxes(page: Page) {
   return page.evaluate(() => {
     const boxes: Record<string, { x: number; width: number; textRight: number }> = {}
     for (const frame of document.querySelectorAll<HTMLIFrameElement>('iframe[data-kalka-artboard]'))
-      for (const text of frame.contentDocument?.querySelectorAll<HTMLElement>(
-        '[data-kalka-text]'
-      ) ?? []) {
-        const cell = text.parentElement
-        if (!cell) continue
+      for (const cell of frame.contentDocument?.querySelectorAll('th, td') ?? []) {
         const { x, width } = cell.getBoundingClientRect()
-        boxes[text.textContent ?? ''] = { x, width, textRight: text.getBoundingClientRect().right }
+        const words = cell.ownerDocument.createRange()
+        words.selectNodeContents(cell)
+        const textRight = words.getBoundingClientRect().right
+        boxes[cell.textContent ?? ''] = { x, width, textRight }
       }
     return boxes
   })
@@ -28,7 +26,6 @@ function cellBoxes(page: Page) {
 test('a longer cell of an imported table widens its column instead of running over the next', async ({
   page
 }) => {
-  await drawFromLayers(page)
   await page.goto('/?test')
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()

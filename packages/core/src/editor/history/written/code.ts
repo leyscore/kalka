@@ -16,7 +16,7 @@ import type { UndoEntry } from '@kalka/scene-graph/undo'
 import type { EditorContext } from '#core/editor/types'
 
 import { elementStyles } from './cells'
-import { inlineStyleOf, styleable } from './element'
+import { inlineStyleOf, roomAround, styleable } from './element'
 import { writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { eraseTyped, wordsPlace, writeTyped, type WordsPlace } from './typed'
 import { writeWords } from './words'
@@ -88,7 +88,16 @@ export function createWrittenCodeJournal() {
       if (written)
         setCode(
           place.artboard,
-          editWritten(written, (source) => writeTyped(source, place, from, node, parent))
+          editWritten(written, (source) =>
+            writeTyped(
+              source,
+              place,
+              from,
+              node,
+              parent,
+              roomAround(graph, place.artboard, parent ?? node)
+            )
+          )
         )
       return
     }
@@ -105,12 +114,20 @@ export function createWrittenCodeJournal() {
       const styles = Object.entries(elementStyles(source.element(element)?.name, edits, node))
       const dressed = styles.length > 0 || !isEqual(from.styleRuns, node.styleRuns)
       if (dressed) element = styleable(source, element)
-      const { width } = artboard
+      const room = roomAround(graph, artboard, node)
       for (const [name, value] of styles) {
         source.edit({ op: 'style', id: element, name, value })
         // A button painted anew still changes under the pointer.
-        source.edit({ op: 'outrank', id: element, name, width })
+        source.edit({ op: 'outrank', id: element, name, ...room })
       }
+      if (styles.some(([name]) => name === 'width' || name === 'height'))
+        source.edit({
+          op: 'resize',
+          id: element,
+          layerWidth: node.width,
+          layerHeight: node.height,
+          ...room
+        })
       if (node.type === 'TEXT') writeWords(source, element, from, node)
     })
     if (element !== node.writtenElement) setElement(id, element)
