@@ -1,45 +1,48 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-const story = (id: string) => `/iframe.html?id=${id}&viewMode=story`
+import { openStory } from '#tests/helpers/storybook'
 
-// Stories with play functions click on their own; these use ones that do not.
-test("an avatar counts its person's agents and lists them on hover", async ({ page }) => {
-  await page.goto(story('app-collaboration-presence-avatars--many-people'))
-  const ana = page.getByRole('button', { name: 'Follow Ana' })
+/** A room with more people than the bar has room for. This story does not click by itself. */
+async function enterCrowd(page: Page) {
+  await openStory(page, 'app-collaboration-presence-avatars--many-people')
+  return (name: string | RegExp) => page.getByRole('button', { name })
+}
+
+test('an avatar has the number of its agents, and names them when pointed at', async ({ page }) => {
+  const button = await enterCrowd(page)
+  const ana = button('Follow Ana')
   await expect(ana).toContainText('2')
   await ana.hover()
-  const card = page.getByText('Thinking, Cover')
-  await expect(card).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Follow Orbit' })).toBeVisible()
+  await expect(button('Follow Orbit')).toBeVisible()
+  await expect(page.getByText('Thinking, Cover')).toBeVisible()
 })
 
-test('more people than fit collapse into +N, which lists everyone', async ({ page }) => {
-  await page.goto(story('app-collaboration-presence-avatars--many-people'))
-  await page.getByRole('button', { name: '2 more' }).click()
-  await expect(page.getByText('Fay')).toBeVisible()
-  await expect(page.getByText('Dana (you)')).toBeVisible()
+test('the people who do not fit are behind a number', async ({ page }) => {
+  const button = await enterCrowd(page)
+  await expect(button(/^Follow /)).toHaveCount(3)
+  await button('2 more').click()
+  for (const person of ['Fay', 'Dana (you)']) await expect(page.getByText(person)).toBeVisible()
 })
 
-test('your avatar shows the room is live and opens your menu with Leave room', async ({ page }) => {
-  await page.goto(story('app-collaboration-presence-avatars--many-people'))
+test('one’s own avatar says the room is live, and is the way out', async ({ page }) => {
+  const button = await enterCrowd(page)
   await expect(page.getByRole('img', { name: 'Connected' })).toBeVisible()
-  await page.getByRole('button', { name: 'Dana (you)' }).click()
-  await expect(page.getByRole('button', { name: 'Leave room' })).toBeVisible()
+  await button('Dana (you)').click()
+  await expect(button('Leave room')).toBeVisible()
 })
 
-test('the follow frame names an agent with its owner and offers to stop', async ({ page }) => {
-  await page.goto(story('app-collaboration-follow-frame--following-their-agent'))
+test('the room list brings the agents within reach of the keyboard', async ({ page }) => {
+  await openStory(page, 'app-collaboration-presence-avatars--room')
+  await page.getByRole('button', { name: 'In this room' }).focus()
+  await page.keyboard.press('Enter')
+  const agent = page.getByRole('button', { name: 'Follow Orbit' })
+  await expect(agent).toBeVisible()
+  await agent.focus()
+  await expect(agent).toBeFocused()
+})
+
+test('the frame around a followed view names the agent and whose it is', async ({ page }) => {
+  await openStory(page, 'app-collaboration-follow-frame--following-their-agent')
   await expect(page.getByRole('status')).toHaveText(/Following Orbit \(Ana\)/)
   await expect(page.getByRole('button', { name: 'Stop following' })).toBeVisible()
-})
-
-test("the keyboard reaches a collaborator's agents through the room list", async ({ page }) => {
-  await page.goto(story('app-collaboration-presence-avatars--room'))
-  const everyone = page.getByRole('button', { name: 'In this room' })
-  await everyone.focus()
-  await everyone.press('Enter')
-  const follow = page.getByRole('button', { name: 'Follow Orbit' })
-  await expect(follow).toBeVisible()
-  await follow.focus()
-  await expect(follow).toBeFocused()
 })

@@ -1,83 +1,75 @@
 import { expect, test, type Page } from '@playwright/test'
 import * as v from 'valibot'
 
-const StoryIndex = v.object({
-  entries: v.record(v.string(), v.object({ id: v.string(), type: v.string() }))
-})
+import { openStory, type StoryTheme } from '#tests/helpers/storybook'
 
-/** How long one story may take to render and run its play function. */
-const STORY_TIMEOUT_MS = 20_000
+/** How long one story may take to draw itself and play. */
+const STORY_TIME_MS = 20_000
+/** The colors of each theme meet contrast on their own. */
+const THEMES: StoryTheme[] = ['dark', 'light']
 
-/** Each story is checked in both app themes, since their tokens meet contrast separately. */
-const THEMES = ['dark', 'light'] as const
+const StoryIndexJSON = v.pipe(
+  v.string(),
+  v.parseJson(),
+  v.object({ entries: v.record(v.string(), v.object({ id: v.string(), type: v.string() })) })
+)
 
-// Storybook's index exists only once its server runs, after Playwright has collected tests,
-// so one test walks every story and reports each failure separately.
-test('every story renders, passes its play function, and meets axe in both themes', async ({
-  page,
-  request
-}) => {
-  const text = await (await request.get('/index.json')).text()
-  const index = v.parse(v.pipe(v.string(), v.parseJson(), StoryIndex), text)
-  const stories = Object.values(index.entries).filter((entry) => entry.type === 'story')
-  test.setTimeout(stories.length * THEMES.length * STORY_TIMEOUT_MS)
-  expect(stories.length).toBeGreaterThan(0)
+/** What a check that ran with a story has to say. Axe lists the rules broken, and where. */
+interface StoryReport {
+  type: string
+  status: string
+  result?: { violations?: { id: string; nodes: { target: unknown }[] }[] }
+}
 
-  for (const theme of THEMES) {
-    for (const story of stories) {
-      await page.goto(`/iframe.html?id=${story.id}&viewMode=story&globals=theme:${theme}`)
-      expect.soft(await storyOutcome(page), `${story.id} (${theme})`).toBe('ok')
+/** The part of Storybook's channel read here: a story that fails says why, and all say the end. */
+interface StoryChannel {
+  on: (
+    event: string,
+    heard: (detail?: { message?: string; reporters?: StoryReport[] }) => void
+  ) => void
+}
+
+/** Everything the open story got wrong, once it has drawn, played and been checked. */
+function complaints(page: Page): Promise<string[]> {
+  return page.evaluate(async (patience) => {
+    const channel: StoryChannel | undefined = Reflect.get(window, '__STORYBOOK_ADDONS_CHANNEL__')
+    if (!channel) return ['Storybook has no channel to listen to']
+    const heard: string[] = []
+    for (const failure of ['storyThrewException', 'playFunctionThrewException', 'storyErrored']) {
+      channel.on(failure, (detail) => heard.push(`${failure}: ${detail?.message ?? 'no reason'}`))
     }
-  }
-})
+    const reports = await new Promise<StoryReport[] | null>((resolve) => {
+      channel.on('storyFinished', (detail) => resolve(detail?.reporters ?? []))
+      setTimeout(() => resolve(null), patience)
+    })
+    if (!reports) return [...heard, 'The story never finished']
+    for (const { type, status, result } of reports) {
+      if (status !== 'failed') continue
+      const broken = result?.violations ?? []
+      if (broken.length === 0) heard.push(`${type} failed`)
+      for (const { id, nodes } of broken) {
+        heard.push(`${type}: ${id} at ${nodes.map(({ target }) => String(target)).join(', ')}`)
+      }
+    }
+    return heard
+  }, STORY_TIME_MS)
+}
 
-/** 'ok', or the first failure the open story reports. */
-function storyOutcome(page: Page): Promise<string> {
-  return page.evaluate(
-    (timeout) =>
-      new Promise<string>((resolve) => {
-        const channel: unknown = Reflect.get(window, '__STORYBOOK_ADDONS_CHANNEL__')
-        if (typeof channel !== 'object' || channel === null || !('on' in channel)) {
-          resolve('Storybook channel is missing')
-          return
-        }
-        const on = channel.on as (event: string, listener: (detail?: unknown) => void) => void
-        // Exceptions name what failed. storyFinished comes last, after afterEach, and its
-        // reporters say whether anything else failed, axe's naming the rules it found broken.
-        const failures: string[] = []
-        const record = (kind: string) => (detail?: unknown) => {
-          const message = detail instanceof Object && 'message' in detail ? detail.message : detail
-          failures.push(`${kind}: ${String(message)}`)
-        }
-        on.call(channel, 'playFunctionThrewException', record('play function'))
-        on.call(channel, 'storyThrewException', record('render'))
-        on.call(channel, 'storyErrored', record('story'))
-        on.call(channel, 'storyFinished', (detail?: unknown) => {
-          const reporters =
-            detail instanceof Object && 'reporters' in detail && Array.isArray(detail.reporters)
-              ? detail.reporters
-              : []
-          for (const report of reporters) {
-            const { type, status, result } = report as {
-              type?: unknown
-              status?: unknown
-              result?: {
-                violations?: { id: string; nodes: { target: unknown }[] }[]
-              }
-            }
-            if (status !== 'failed') continue
-            const violations = (result?.violations ?? []).map(
-              (violation) =>
-                `${violation.id} at ${violation.nodes.map((node) => String(node.target)).join(', ')}`
-            )
-            failures.push(
-              `${String(type)} report failed${violations.length ? `: ${violations.join('; ')}` : ''}`
-            )
-          }
-          resolve(failures[0] ?? 'ok')
-        })
-        setTimeout(() => resolve('timed out'), timeout)
-      }),
-    STORY_TIMEOUT_MS
-  )
+// The list of stories comes from the running Storybook, too late to declare a test for each.
+for (const theme of THEMES) {
+  test(`every story draws, plays and is accessible in the ${theme} theme`, async ({
+    page,
+    request
+  }) => {
+    const index = await request.get('/index.json')
+    const { entries } = v.parse(StoryIndexJSON, await index.text())
+    const stories = Object.values(entries).filter(({ type }) => type === 'story')
+    expect(stories).not.toEqual([])
+    test.setTimeout(STORY_TIME_MS * stories.length)
+
+    for (const { id } of stories) {
+      await openStory(page, id, theme)
+      expect.soft(await complaints(page), id).toEqual([])
+    }
+  })
 }

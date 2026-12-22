@@ -1,47 +1,64 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
+import { toUint8Array } from 'js-base64'
 import * as v from 'valibot'
 
 import { materializeFigFragment } from '@kalka/fig'
-import { prepareGraphTransfer, applyGraphTransfer, SceneGraph } from '@kalka/scene-graph'
+import { applyGraphTransfer, prepareGraphTransfer, SceneGraph } from '@kalka/scene-graph'
 
 import { readFixtureObject } from '#tests/helpers/fig/fixtures'
 
-const FigRecords = v.object({
+/** What a copy in Figma puts on the clipboard: layers bound to variables, inside instances. */
+const Copied = v.object({
   nodeChanges: v.array(v.record(v.string(), v.unknown())),
-  blobs: v.array(v.string())
+  blobs: v.array(v.pipe(v.string(), v.transform(toUint8Array)))
 })
+const copied = v.parse(Copied, readFixtureObject('nested-binding-ownership-records.json'))
 
-const fixture = v.parse(FigRecords, readFixtureObject('nested-binding-ownership-records.json'))
-
-test('prepares a real FIG fragment without mutating the destination', () => {
-  const fragment = materializeFigFragment(
-    fixture.nodeChanges,
-    fixture.blobs.map((value) => Uint8Array.fromBase64(value))
+/** An empty document, and the plan to paste the copied layers on its first page. */
+function planPaste() {
+  const { graph, rootIds, dependencyPageIds } = materializeFigFragment(
+    copied.nodeChanges,
+    copied.blobs
   )
-  const target = new SceneGraph()
-  const before = [...target.nodes.keys()]
+  const document = new SceneGraph()
+  const untouched = [...document.nodes.keys()]
+  const [{ id: parentId }] = document.getPages()
   const plan = prepareGraphTransfer({
-    source: fragment.graph,
-    rootIds: fragment.rootIds,
-    dependencyPageIds: fragment.dependencyPageIds,
-    target,
-    parentId: target.getPages()[0].id
+    source: graph,
+    rootIds,
+    dependencyPageIds,
+    target: document,
+    parentId
   })
-  expect([...target.nodes.keys()]).toEqual(before)
-  expect(plan.rootIds).toHaveLength(fragment.rootIds.length)
-  expect(plan.nodes.length).toBeGreaterThan(plan.rootIds.length)
-  const ids = new Set(plan.nodes.map((node) => node.id))
-  for (const node of plan.nodes)
-    if (node.props.componentId) expect(ids.has(node.props.componentId)).toBe(true)
-  expect(plan.variables.length).toBeGreaterThan(0)
-  applyGraphTransfer(target, plan)
-  expect(plan.rootIds.every((id) => target.getNode(id))).toBe(true)
-  for (const node of plan.nodes) {
-    const inserted = target.getNode(node.id)
-    expect(inserted?.parentId).toBe(node.parentId)
-    if (inserted?.componentId) expect(target.getNode(inserted.componentId)).toBeDefined()
-  }
-  expect(target.variables.size).toBe(plan.variables.length)
-  expect(target.activeMode).toEqual(plan.activeModes)
+  return { document, untouched, rootIds, plan }
+}
+
+describe('pasting layers copied in Figma', () => {
+  test('is planned in full before the document changes', () => {
+    const { document, untouched, rootIds, plan } = planPaste()
+    expect([...document.nodes.keys()]).toEqual(untouched)
+    expect(plan.rootIds).toHaveLength(rootIds.length)
+    expect(plan.nodes.length).toBeGreaterThan(plan.rootIds.length)
+    expect(plan.variables).not.toBeEmpty()
+
+    // Every instance comes with its component.
+    const planned = new Set(plan.nodes.map(({ id }) => id))
+    const components = plan.nodes.flatMap(({ props }) => props.componentId ?? [])
+    expect(components).not.toBeEmpty()
+    expect(components.filter((id) => !planned.has(id))).toEqual([])
+  })
+
+  test('puts each layer, component and variable where the plan has it', () => {
+    const { document, plan } = planPaste()
+    applyGraphTransfer(document, plan)
+    for (const id of plan.rootIds) expect(document.hasNode(id)).toBe(true)
+    for (const { id, parentId } of plan.nodes) {
+      const layer = document.getNode(id)
+      expect(layer?.parentId).toBe(parentId)
+      if (layer?.componentId) expect(document.hasNode(layer.componentId)).toBe(true)
+    }
+    expect(document.variables.size).toBe(plan.variables.length)
+    expect(document.activeMode).toEqual(plan.activeModes)
+  })
 })
