@@ -2,7 +2,7 @@ import type { SceneNode, VectorNetwork } from '@kalka/scene-graph'
 import { lineEndNetwork } from '@kalka/scene-graph/arrow-caps'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { evalCubic, type CubicPoints } from '#core/vector/curve-math'
+import { pointOnCubic, type CubicPoints } from '#core/vector/curve'
 import { findChains, stepCurve } from '#core/vector/path-ops'
 
 /** Below this angle between two curves where they meet, the path runs on smoothly. */
@@ -46,10 +46,9 @@ function curvePoints(curve: CubicPoints): Array<Vector> {
     MAX_SAMPLES_PER_CURVE,
     Math.max(4, Math.ceil(curveLengthEstimate(curve) / SAMPLE_SPACING))
   )
-  const { p0, cp1, cp2, p3 } = curve
   const points: Array<Vector> = []
   for (let index = 0; index <= count; index++) {
-    points.push(evalCubic(p0.x, p0.y, cp1.x, cp1.y, cp2.x, cp2.y, p3.x, p3.y, index / count))
+    points.push(pointOnCubic(curve, index / count))
   }
   return points
 }

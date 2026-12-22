@@ -9,6 +9,7 @@ import { needsReconnect, type AIChatFailureReason } from '@/app/ai/chat/failure'
 import { chatReconnectRoute, useChatReconnect } from '@/app/ai/chat/reconnect'
 import { useAIChat } from '@/app/ai/chat/use'
 import { designModelProfile } from '@/app/ai/models'
+import { modelProviderName } from '@/app/ai/models/provider-name'
 import { openModelProfileSettings } from '@/app/ai/models/settings/request'
 import { openSettings } from '@/app/settings/open'
 import { toast, type ToastAction } from '@/app/shell/ui'
@@ -50,6 +51,7 @@ export function useFailureNotice({ chat, regenerate, status }: FailureNoticeOpti
   }
   function explain(reason: AIChatFailureReason): string {
     const reasons: Record<AIChatFailureReason, string> = {
+      'agent-exited': t.value.chatAgentExited({ agent: modelProviderName(providerID.value) }),
       authentication: expiredSignIn(),
       forbidden: t.value.chatForbidden,
       'insufficient-credit': t.value.chatInsufficientCredit,

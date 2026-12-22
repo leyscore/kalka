@@ -80,11 +80,7 @@ function shiftPathTextGeometry(props: Partial<SceneNode>, dx: number, dy: number
  * Grow width/height to cover strokeGeometry + glyph pads, then shift local
  * geometry by (dx, dy) and compensate with x/y so the design does not jump.
  */
-export function expandPathTextLayoutBox(
-  props: Partial<SceneNode> & { nodeType: string },
-  data: TextPathData | null
-): void {
-  if (props.nodeType !== 'TEXT' || !data) return
+export function expandPathTextLayoutBox(props: Partial<SceneNode>, data: TextPathData): void {
   props.textPathData = data
 
   const width = props.width ?? 0

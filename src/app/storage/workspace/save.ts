@@ -1,25 +1,29 @@
-import { activeStorageProviderID, isStorageConfigured } from '@/app/integrations/storage'
-import type { StorageDocumentBinding, StorageProviderID } from '@/app/integrations/storage/types'
+import {
+  activeStorageProviderID,
+  isStorageConfigured,
+  type StorageDocumentBinding,
+  type StorageProviderID
+} from '@/app/integrations/storage'
 import { rememberRecentStorageDocument } from '@/app/recent-files'
 import { openSettings } from '@/app/settings/open'
 
-type StorageSaveTarget = {
+interface SavableDocument {
   state: { documentName: string }
-  saveFigFileToStorage: (providerId: StorageProviderID) => Promise<boolean>
-  getStorageBinding: () => StorageDocumentBinding | null
+  saveFigFileToStorage(providerId: StorageProviderID): Promise<boolean>
+  getStorageBinding(): StorageDocumentBinding | null
 }
 
-/** Save the open document as a new stored document, or ask for storage settings first. */
-export async function saveDocumentToStorage(store: StorageSaveTarget): Promise<boolean> {
-  const providerId = activeStorageProviderID.value
-  if (!(await isStorageConfigured(providerId))) {
+/** Adds a document to the workspace, or shows where to set one up; answers whether it was added. */
+export async function saveDocumentToStorage(document: SavableDocument): Promise<boolean> {
+  const workspace = activeStorageProviderID.value
+  if (!(await isStorageConfigured(workspace))) {
     openSettings('storage')
     return false
   }
-  const saved = await store.saveFigFileToStorage(providerId)
-  const binding = store.getStorageBinding()
-  if (saved && binding) {
-    rememberRecentStorageDocument(providerId, binding.documentId, store.state.documentName)
+  if (!(await document.saveFigFileToStorage(workspace))) return false
+  const saved = document.getStorageBinding()
+  if (saved) {
+    rememberRecentStorageDocument(workspace, saved.documentId, document.state.documentName)
   }
-  return saved
+  return true
 }

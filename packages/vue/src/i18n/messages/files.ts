@@ -59,7 +59,6 @@ export const filesMessageDefaults = {
   placesLabel: 'Places',
   collapseSidebar: 'Collapse sidebar',
   expandSidebar: 'Expand sidebar',
-  continueFile: 'Continue',
   recentFilesDescription: 'Continue working on a design or start a new one.',
   noRecentFiles: 'No recent files yet',
   noRecentFilesDescription: 'Files you open in the desktop app will appear here.',
