@@ -84,8 +84,8 @@ export function slotInstanceOptions(
   graph: SceneGraph,
   definition: ComponentPropertyDefinition
 ): SlotInstanceOption[] {
-  return [...graph.getAllNodes()]
-    .filter((node) => node.type === 'COMPONENT')
+  return graph
+    .nodesOfType('COMPONENT')
     .map((node) => ({
       id: node.id,
       name: node.name,

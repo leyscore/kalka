@@ -117,10 +117,10 @@ export function createSlotAuthoringActions(ctx: EditorContext) {
     const owner = ctx.graph.getNode(ownerId)
     if (!owner) return
     const frames = boundFrames(ctx, owner, propertyId)
-    const owning = [...ctx.graph.getAllNodes()]
+    const owning = ctx.graph
+      .nodesOfType('INSTANCE')
       .filter(
         (node) =>
-          node.type === 'INSTANCE' &&
           node.componentId === owner.id &&
           Object.hasOwn(node.componentPropertyAssignments, propertyId)
       )

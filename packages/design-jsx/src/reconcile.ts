@@ -1,118 +1,177 @@
 import type { PrototypeAction, SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-/**
- * Fields a layer keeps when its code is rendered again: its place in the tree and the identity
- * that other layers, libraries and files refer to.
- */
-const IDENTITY_FIELDS = new Set<keyof SceneNode>([
+type LayerField = keyof SceneNode
+
+/** What a layer keeps whatever its code says: its place, and how other things refer to it. */
+const KEPT_FIELDS: ReadonlySet<LayerField> = new Set<LayerField>([
   'id',
-  'type',
   'parentId',
   'childIds',
+  'type',
   'source',
+  'overrideKey',
   'componentKey',
-  'sourceLibraryKey',
   'publishId',
-  'overrideKey'
+  'sourceLibraryKey'
 ])
 
 /**
- * Types rebuilt as a whole: instance overrides are keyed by the ids of their sublayers, and icon
- * and SVG artwork is drawn again from its paths.
+ * Layers that are replaced rather than updated. An instance's overrides go by the ids of the
+ * layers in it, and vector artwork is drawn anew from its paths.
  */
-const REPLACED_TYPES = new Set<SceneNode['type']>(['INSTANCE', 'VECTOR', 'BOOLEAN_OPERATION'])
+const REPLACED_TYPES: ReadonlySet<SceneNode['type']> = new Set([
+  'INSTANCE',
+  'VECTOR',
+  'BOOLEAN_OPERATION'
+] as const)
 
-function updatesInPlace(existing: SceneNode, rendered: SceneNode): boolean {
-  return existing.type === rendered.type && !REPLACED_TYPES.has(existing.type)
-}
+/** Layers nobody has paired yet, handed out in tree order. */
+class Unpaired {
+  private readonly queues = new Map<string, SceneNode[]>()
+  private readonly taken = new Set<SceneNode>()
 
-/** Pairs rendered children with existing ones: same type and name first, then same type in order. */
-function matchChildren(
-  existing: readonly SceneNode[],
-  rendered: readonly SceneNode[]
-): Map<SceneNode, SceneNode> {
-  const pairs = new Map<SceneNode, SceneNode>()
-  const free = new Set(existing)
-  const take = (node: SceneNode, test: (candidate: SceneNode) => boolean) => {
-    for (const candidate of free) {
-      if (!test(candidate)) continue
-      free.delete(candidate)
-      pairs.set(node, candidate)
-      return
+  constructor(
+    layers: readonly SceneNode[],
+    private readonly keysOf: (layer: SceneNode) => readonly string[]
+  ) {
+    for (const layer of layers) {
+      for (const key of keysOf(layer)) {
+        const queue = this.queues.get(key)
+        if (queue) queue.push(layer)
+        else this.queues.set(key, [layer])
+      }
     }
   }
-  for (const node of rendered) {
-    take(node, (candidate) => candidate.type === node.type && candidate.name === node.name)
+
+  /** The first layer left with the same key, by the `rank`th of the keys. */
+  take(layer: SceneNode, rank: number): SceneNode | undefined {
+    const queue = this.queues.get(this.keysOf(layer)[rank]) ?? []
+    let found = queue.shift()
+    while (found && this.taken.has(found)) found = queue.shift()
+    if (found) this.taken.add(found)
+    return found
   }
-  for (const node of rendered) {
-    if (!pairs.has(node)) take(node, (candidate) => candidate.type === node.type)
+}
+
+/** A layer goes with one of its type and name, or else with the next of its type. */
+const pairingKeys = ({ type, name }: SceneNode) => [`${type}/${name}`, type]
+
+/** The existing layer that each rendered one takes over from, where there is one. */
+function pairLayers(existing: readonly SceneNode[], rendered: readonly SceneNode[]) {
+  const unpaired = new Unpaired(existing, pairingKeys)
+  const pairs = new Map<SceneNode, SceneNode>()
+  // Names go first for all of them, so no layer takes one that another is named after.
+  for (const rank of [0, 1]) {
+    for (const layer of rendered) {
+      const match = pairs.has(layer) ? undefined : unpaired.take(layer, rank)
+      if (match) pairs.set(layer, match)
+    }
   }
   return pairs
 }
 
-function authoredChanges(existing: SceneNode, rendered: SceneNode): Partial<SceneNode> {
-  const changes: Partial<SceneNode> = {}
-  for (const key of Object.keys(rendered) as (keyof SceneNode)[]) {
-    if (IDENTITY_FIELDS.has(key)) continue
-    const next = rendered[key]
-    if (JSON.stringify(existing[key]) === JSON.stringify(next)) continue
-    Object.assign(changes, { [key]: structuredClone(next) })
-  }
-  return changes
+function isSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  // Most fields are plain values, which are not worth writing out to compare.
+  if (typeof a !== 'object' || typeof b !== 'object') return false
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** The fields the code sets to something else than the layer has. */
+function changedFields(existing: SceneNode, rendered: SceneNode): Partial<SceneNode> | undefined {
+  const fields = (Object.keys(rendered) as LayerField[]).filter(
+    (field) => !KEPT_FIELDS.has(field) && !isSame(existing[field], rendered[field])
+  )
+  if (fields.length === 0) return undefined
+  return Object.fromEntries(fields.map((field) => [field, structuredClone(rendered[field])]))
 }
 
 class Reconciler {
-  /** Rendered layer id → the id it has once reconciled: the existing layer's, or its own. */
+  /** Where each rendered layer ended up: in the layer it took over from, or as itself. */
   readonly ids = new Map<string, string>()
 
   constructor(private readonly graph: SceneGraph) {}
 
-  keepRendered(node: SceneNode) {
-    this.ids.set(node.id, node.id)
-    for (const child of this.graph.getChildren(node.id)) this.keepRendered(child)
+  /** Leaves a rendered layer in the document, with everything in it. */
+  keep(rendered: SceneNode): string {
+    this.ids.set(rendered.id, rendered.id)
+    for (const child of this.graph.getChildren(rendered.id)) this.keep(child)
+    return rendered.id
   }
 
-  /** Makes `existing` match `rendered` and returns the id the pair ends up with. */
-  pair(existing: SceneNode, rendered: SceneNode): string {
-    if (!updatesInPlace(existing, rendered)) {
-      const parentId = existing.parentId
-      const parent = parentId ? this.graph.getNode(parentId) : undefined
-      if (parent && parentId) {
-        this.graph.insertChildAt(rendered.id, parentId, parent.childIds.indexOf(existing.id))
-      }
-      this.graph.deleteNode(existing.id)
-      this.keepRendered(rendered)
-      return rendered.id
-    }
-    const changes = authoredChanges(existing, rendered)
-    if (Object.keys(changes).length > 0) this.graph.updateNode(existing.id, changes)
+  /** Makes a layer what was rendered for it. Returns the id of the one that is left. */
+  fold(rendered: SceneNode, existing: SceneNode): string {
+    if (existing.type !== rendered.type || REPLACED_TYPES.has(existing.type))
+      return this.replace(rendered, existing)
+    const changes = changedFields(existing, rendered)
+    if (changes) this.graph.updateNode(existing.id, changes)
     this.ids.set(rendered.id, existing.id)
-    this.children(existing.id, rendered.id)
+    this.foldChildren(rendered.id, existing.id)
     this.graph.deleteNode(rendered.id)
     return existing.id
   }
 
-  private children(existingId: string, renderedId: string) {
-    const renderedChildren = this.graph.getChildren(renderedId)
-    const pairs = matchChildren(this.graph.getChildren(existingId), renderedChildren)
-    const order = renderedChildren.map((child) => {
+  private replace(rendered: SceneNode, existing: SceneNode): string {
+    const parent = existing.parentId === null ? undefined : this.graph.getNode(existing.parentId)
+    if (parent)
+      this.graph.insertChildAt(rendered.id, parent.id, parent.childIds.indexOf(existing.id))
+    this.graph.deleteNode(existing.id)
+    return this.keep(rendered)
+  }
+
+  private foldChildren(renderedId: string, existingId: string): void {
+    const rendered = this.graph.getChildren(renderedId)
+    const pairs = pairLayers(this.graph.getChildren(existingId), rendered)
+    const childIds = rendered.map((child) => {
       const match = pairs.get(child)
-      return match ? this.pair(match, child) : child.id
+      return match ? this.fold(child, match) : this.keep(child)
     })
-    for (const child of renderedChildren) if (!pairs.has(child)) this.keepRendered(child)
-    const kept = new Set(order)
-    for (const child of this.graph.getChildren(existingId)) {
+    const kept = new Set(childIds)
+    for (const child of this.graph.getChildren(existingId))
       if (!kept.has(child.id)) this.graph.deleteNode(child.id)
+    childIds.forEach((id, index) => this.graph.insertChildAt(id, existingId, index))
+  }
+
+  /** Points the interactions that were rendered at the layers their targets ended up in. */
+  redirectInteractions(): void {
+    if ([...this.ids].every(([rendered, kept]) => rendered === kept)) return
+    for (const id of new Set(this.ids.values())) {
+      const reactions = this.graph.getNode(id)?.reactions ?? []
+      if (reactions.length === 0) continue
+      this.graph.updateNode(id, {
+        reactions: reactions.map((reaction) => ({
+          ...reaction,
+          actions: reaction.actions.map((action) => this.redirect(action))
+        }))
+      })
     }
-    for (const [index, id] of order.entries()) this.graph.insertChildAt(id, existingId, index)
+  }
+
+  private redirect(action: PrototypeAction): PrototypeAction {
+    switch (action.type) {
+      case 'CONDITIONAL': {
+        const blocks = action.blocks.map((block) => ({
+          ...block,
+          actions: block.actions.map((nested) => this.redirect(nested))
+        }))
+        return { ...action, blocks }
+      }
+      case 'NODE':
+      case 'UPDATE_MEDIA_RUNTIME': {
+        const destinationId = action.destinationId && this.ids.get(action.destinationId)
+        return destinationId ? { ...action, destinationId } : action
+      }
+      default:
+        return action
+    }
   }
 }
 
 /**
- * Folds freshly rendered layers into the layers they replace, so code edits update layers in
- * place: matched layers keep their ids, and only the properties that differ change. Roots pair
- * by position; extra rendered roots stay, extra existing roots are deleted. Returns the id each
- * rendered layer ends up with.
+ * Folds layers that were just rendered into the ones they are the new code of. Layers that match
+ * keep their id, and change only where the code does. Roots go together by position: a rendered
+ * root too many stays as it is, and an existing one too many is deleted. Returns the ids of the
+ * roots, and the id each rendered layer ended up with.
  */
 export function reconcileRenderedLayers(
   graph: SceneGraph,
@@ -120,49 +179,14 @@ export function reconcileRenderedLayers(
   renderedRootIds: readonly string[]
 ): { rootIds: string[]; ids: Map<string, string> } {
   const reconciler = new Reconciler(graph)
-  const rootIds = renderedRootIds.flatMap((renderedId, index) => {
+  const rootIds: string[] = []
+  renderedRootIds.forEach((renderedId, position) => {
     const rendered = graph.getNode(renderedId)
-    if (!rendered) return []
-    const existingId = existingRootIds.at(index)
-    const existing = existingId ? graph.getNode(existingId) : undefined
-    if (existing) return [reconciler.pair(existing, rendered)]
-    reconciler.keepRendered(rendered)
-    return [rendered.id]
+    if (!rendered) return
+    const existing = graph.getNode(existingRootIds[position] ?? '')
+    rootIds.push(existing ? reconciler.fold(rendered, existing) : reconciler.keep(rendered))
   })
-  for (const id of existingRootIds.slice(renderedRootIds.length)) graph.deleteNode(id)
-  remapInteractions(graph, reconciler.ids)
+  for (const surplusId of existingRootIds.slice(renderedRootIds.length)) graph.deleteNode(surplusId)
+  reconciler.redirectInteractions()
   return { rootIds, ids: reconciler.ids }
-}
-
-/** An action pointing at a rendered layer, pointing at the layer it was folded into instead. */
-function remapAction(action: PrototypeAction, ids: ReadonlyMap<string, string>): PrototypeAction {
-  if (action.type === 'CONDITIONAL')
-    return {
-      ...action,
-      blocks: action.blocks.map((block) => ({
-        ...block,
-        actions: block.actions.map((item) => remapAction(item, ids))
-      }))
-    }
-  if ((action.type === 'NODE' || action.type === 'UPDATE_MEDIA_RUNTIME') && action.destinationId)
-    return { ...action, destinationId: ids.get(action.destinationId) ?? action.destinationId }
-  return action
-}
-
-/**
- * Interactions written in the code go to the layers it rendered, by name; once those are folded
- * into the layers they replace, they go to those instead.
- */
-function remapInteractions(graph: SceneGraph, ids: ReadonlyMap<string, string>) {
-  const moved = [...ids].some(([rendered, kept]) => rendered !== kept)
-  if (!moved) return
-  for (const id of new Set(ids.values())) {
-    const node = graph.getNode(id)
-    if (!node || node.reactions.length === 0) continue
-    const reactions = node.reactions.map((reaction) => ({
-      ...reaction,
-      actions: reaction.actions.map((action) => remapAction(action, ids))
-    }))
-    graph.updateNode(id, { reactions })
-  }
 }

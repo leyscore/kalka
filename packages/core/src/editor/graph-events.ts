@@ -127,6 +127,14 @@ export function createGraphEventSubscription(options: GraphEventOptions) {
         onNodeStructureChanged(node.id)
         options.responsive?.onCreated(node)
       },
+      // Layers read from the document's file: nothing is drawn of them yet, and components and
+      // breakpoints follow edits only.
+      loaded: (ids, parentIds) => {
+        options.emitEditorEvent('nodes:loaded', ids, parentIds)
+        for (const renderer of options.getRenderers())
+          for (const id of parentIds) renderer.invalidateNodePicture(id)
+        requestRenderFor(options.getGraph())
+      },
       // A layer that leaves a component, deleted or moved out, changes the component it left;
       // the parent it had finds that component when the sync runs.
       deleted: (id, parentId) => {

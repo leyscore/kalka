@@ -197,4 +197,5 @@ function isFieldRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export { GRAPH_NUMBER_FIELDS, GraphStore, type GraphNumberField } from './graph/store'
+export { type LayerBatch, LayerBatchWriter } from './graph/batch'
 export type { GraphValue } from './graph/value'

@@ -1,73 +1,26 @@
+/** Design JSX: layers as code. `@kalka/core/design-jsx` renders it with the app's own engine. */
+
+// The language: its elements, the values their props take, and what it is all called.
 export {
-  Frame,
-  Text,
-  Rectangle,
-  Ellipse,
-  Line,
-  Star,
-  Polygon,
-  Vector,
-  Group,
-  Section,
   Component,
   ComponentSet,
+  Ellipse,
+  Frame,
+  Group,
   Instance,
-  View,
-  Rect,
+  Line,
   Page,
-  INTRINSIC_ELEMENTS
+  Polygon,
+  Rect,
+  Rectangle,
+  Section,
+  Star,
+  Text,
+  Vector,
+  View
 } from './components'
-export {
-  Accordion,
-  Button,
-  Checkbox,
-  Collapsible,
-  NumberField,
-  Progress,
-  RadioGroup,
-  Slider,
-  Switch,
-  Tabs,
-  Textarea,
-  TextField,
-  Toggle,
-  ToggleGroup,
-  type RekaElement,
-  type RekaProps
-} from './behaviours/elements'
-
-export {
-  type TreeNode,
-  type BaseProps,
-  type ComponentProps,
-  type InstanceProps,
-  type TextProps,
-  type StyleProps,
-  type PaintProp,
-  isTreeNode,
-  node,
-  resolveToTree
-} from './tree'
-
-export type { RenderResult } from './renderer'
-
-export {
-  backgroundBlur,
-  dropShadow,
-  foregroundBlur,
-  glass,
-  innerShadow,
-  layerBlur,
-  noise,
-  texture,
-  type BlurEffectOptions,
-  type EffectColor,
-  type GlassEffectOptions,
-  type NoiseEffectOptions,
-  type ShadowEffectOptions,
-  type TextureEffectOptions
-} from './effects'
-
+export * from './behaviours/elements'
+export * from './values/effects'
 export {
   angularGradient,
   diamondGradient,
@@ -79,54 +32,54 @@ export {
   type PaintColor,
   type PaintStop,
   type SolidPaintOptions
-} from './paints'
-
-export { defineVars, designVar, isVariable, type DesignVariable, type VarDef } from './vars'
-
-export { createElement } from './mini-react'
-
-export { buildComponent, createDesignJSXRenderer, type DesignJSXRenderer } from './render'
-export type { ArtworkPlacement, DesignJSXServices, SVGSource } from './services'
-export type { RenderOptions } from './types'
+} from './values/paints'
+export { defineVars, designVar, isVariable, type DesignVariable, type VarDef } from './values/vars'
 export {
   DESIGN_JSX_ELEMENTS,
   DESIGN_JSX_HELPERS,
   DESIGN_JSX_PROPERTIES,
-  DESIGN_JSX_SUPPORTED_PROPERTIES,
-  DESIGN_JSX_SUPPORTED_PROPERTY_NAMES,
   DESIGN_JSX_PROPERTY_ALIASES,
   DESIGN_JSX_STYLE_KEYS,
-  type DesignJSXStyleKey,
+  DESIGN_JSX_SUPPORTED_PROPERTIES,
+  DESIGN_JSX_SUPPORTED_PROPERTY_NAMES,
   designJSXProp,
   designJSXPropertyNames,
+  INTRINSIC_ELEMENTS,
   type DesignJSXElementDefinition,
   type DesignJSXHelperDefinition,
-  type DesignJSXPropertyDefinition
+  type DesignJSXPropertyDefinition,
+  type DesignJSXStyleKey
 } from './schema'
-export {
-  transformDesignJSXExpression,
-  transformDesignJSXProgram,
-  type DesignJSXChunk,
-  type DesignJSXProgram
-} from './transform'
+export * from './reference'
 
+// The trees it makes.
+export { createElement } from './tree/create-element'
 export {
-  designJSXElement,
-  sceneNodeAttributes,
-  sceneNodeToJSX,
-  selectionToJSX,
-  selectionToJSXWithLayers,
-  type DesignJSXElement,
-  type DesignJSXWithLayers,
-  type JSXAttributeSource
-} from './export'
-export { parseJSXAttributes } from './attributes'
-export { jsxNodeFields, type JSXNodeFields } from './fields'
+  isTreeNode,
+  node,
+  resolveToTree,
+  type BaseProps,
+  type ComponentProps,
+  type InstanceProps,
+  type PaintProp,
+  type StyleProps,
+  type TextProps,
+  type TreeNode
+} from './tree'
+
+// Reading it.
+export { parseJSXAttributes, type JSXAttributeSource } from './source/attributes'
+export { buildComponent } from './source/evaluate'
+export * from './source/transform'
+export * from './streaming'
+
+// Drawing it, and folding what was drawn into the layers that were there.
+export { createDesignJSXRenderer, type DesignJSXRenderer } from './render'
+export { jsxNodeFields, type JSXNodeFields } from './render/node-fields'
+export type { RenderOptions } from './render/options'
+export type { RenderResult } from './render/scene'
+export type { ArtworkPlacement, DesignJSXServices, SVGSource } from './render/services'
 export { reconcileRenderedLayers } from './reconcile'
-export { JSX_REFERENCE, AUTHORING_EXAMPLES, type AuthoringExample } from './reference'
-export {
-  createStreamingJSXParser,
-  type JSXPreviewNode,
-  type JSXPreviewPending,
-  type JSXPreviewSnapshot
-} from './streaming'
+
+// Writing it from layers.
+export * from './export'

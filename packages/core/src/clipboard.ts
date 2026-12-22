@@ -160,7 +160,7 @@ async function writeFigmaClipboardHTML(
     layerSourceGuids(graph)
   )
   assignSharedStyleGuids(
-    [...graph.getAllNodes()].filter((node) => node.sharedStyleType !== null),
+    graph.nodesSetting('sharedStyleType'),
     localIdCounter,
     nodeIdToGuid,
     assignedGuidValues
@@ -203,8 +203,8 @@ async function writeFigmaClipboardHTML(
     for (const child of graph.getChildren(node.id)) visitDependencies(child)
   }
   for (const node of nodes) visitDependencies(node)
-  for (const node of graph.getAllNodes())
-    if (node.sharedStyleType && !selected.has(node.id)) dependencies.set(node.id, node)
+  for (const node of graph.nodesSetting('sharedStyleType'))
+    if (!selected.has(node.id)) dependencies.set(node.id, node)
   const dependencyCanvas = { sessionID: 0, localID: 2 }
   const hasSlotContent = [...selected].some((id) => {
     const node = graph.getNode(id)
