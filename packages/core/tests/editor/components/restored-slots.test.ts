@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { exportFigFile, parseFigFile } from '@kalka/core'
 import { createEditor } from '@kalka/core/editor'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { NodeType, SceneGraph } from '@kalka/scene-graph'
 
 /** Two instances of a deleted component with a slot, the first one filled with a layer more. */
 function filledSlot() {
@@ -28,20 +28,21 @@ const slots = (graph: SceneGraph) =>
     .filter(({ type }) => type === 'INSTANCE')
     .map(({ childIds }) => graph.getChildren(childIds[0]).map(({ type }) => type))
 
-const FILLED = ['RECTANGLE', 'ELLIPSE']
-
-test.each([
+const FILLED: NodeType[] = ['RECTANGLE', 'ELLIPSE']
+const CASES: Array<[string, number, NodeType[][]]> = [
   ['one that filled the slot', 0, [FILLED, FILLED]],
   ['another one', 1, [FILLED, ['RECTANGLE']]]
-] as const)('a component restored from %s has its slot again', async (_, from, shown) => {
+]
+
+test.each(CASES)('a component restored from %s has its slot again', async (_, from, shown) => {
   const { editor, graph, instances } = filledSlot()
   editor.select([instances[from]])
   editor.restoreMainComponent()
 
   const component = graph.nodesOfType('COMPONENT')[0]
   expect(component.componentPropertyDefinitions).toMatchObject([{ name: 'Body', type: 'SLOT' }])
-  expect(slots(graph)).toEqual(shown.map((names) => [...names]))
+  expect(slots(graph)).toEqual(shown)
 
   const reopened = await parseFigFile((await exportFigFile(graph)).slice().buffer)
-  expect(slots(reopened)).toEqual(shown.map((names) => [...names]))
+  expect(slots(reopened)).toEqual(shown)
 })

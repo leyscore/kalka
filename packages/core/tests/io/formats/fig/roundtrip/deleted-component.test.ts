@@ -3,7 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import { parseFigmaClipboard, buildFigmaClipboardHTML } from '@kalka/core/clipboard'
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
-import { createSlotProperty, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  createSlotProperty,
+  recordInstanceOverride,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const solid = (color: typeof RED): SceneNode['fills'] => [
@@ -336,6 +341,17 @@ describe('.fig files of a document with a slot in a component', () => {
     'not filled': ({ remove, panel }) => remove(panel.id),
     'filled in one of them': ({ fill, remove, alone, panel }) => {
       fill(alone)
+      remove(panel.id)
+    },
+    'filled in the one changed least': ({ graph, fill, remove, alone, nested, outer, panel }) => {
+      fill(alone)
+      for (const id of [nested.id, outer.childIds[0]]) {
+        const [slot] = graph.getChildren(id)
+        for (const [index, target] of [id, slot.id, ...slot.childIds].entries())
+          graph.updateNode(target, { opacity: 0.5 + index / 10 })
+        for (const target of [id, slot.id, ...slot.childIds])
+          recordInstanceOverride(graph, target, ['opacity'])
+      }
       remove(panel.id)
     },
     'filled in each of them': ({ graph, fill, remove, alone, nested, panel, card }) => {
