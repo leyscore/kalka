@@ -70,6 +70,30 @@ describe('detaching instances inside instances', () => {
     expect(node(card.id)).toMatchObject({ type: 'INSTANCE', childIds: [nestedId] })
     expect(node(nestedId).type).toBe('INSTANCE')
   })
+
+  test('detaching the button in the card component turns it into a frame in every card', async () => {
+    const { editor, component, inCard, card, nestedId, node } = cardOnPage()
+    const label = node(nestedId).childIds[0]
+    editor.updateNodeWithUndo(nestedId, { opacity: 0.3 })
+    editor.updateNodeWithUndo(label, { text: 'Sold' })
+    await settle()
+    editor.select([inCard.id])
+    editor.detachInstance()
+    await settle()
+    expect(node(card.id)).toMatchObject({ type: 'INSTANCE', componentId: component.id })
+    expect(node(nestedId)).toMatchObject({ type: 'FRAME', componentId: inCard.id })
+
+    editor.updateNodeWithUndo(inCard.id, { opacity: 0.8, cornerRadius: 6 })
+    editor.updateNodeWithUndo(node(inCard.id).childIds[0], { text: 'Order', fontSize: 30 })
+    await settle()
+    expect(node(nestedId)).toMatchObject({ opacity: 0.3, cornerRadius: 6 })
+    expect(node(label)).toMatchObject({ text: 'Sold', fontSize: 30 })
+
+    for (let step = 0; step < 3; step++) editor.undoAction()
+    await settle()
+    expect(node(nestedId)).toMatchObject({ type: 'INSTANCE', opacity: 0.3, cornerRadius: 0 })
+    expect(node(label).text).toBe('Sold')
+  })
 })
 
 test('Move to page leaves the layers of an instance where they are', () => {

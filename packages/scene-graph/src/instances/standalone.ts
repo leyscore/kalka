@@ -94,6 +94,34 @@ function treeOf(graph: SceneGraph, node: SceneNode): LayerTree {
 }
 
 /**
+ * Copies of a detached instance, in the instances of a component it sits in, follow a frame from
+ * now on and become one. What was changed on them is then kept by the instance around them.
+ */
+function detachCopies(
+  graph: SceneGraph,
+  sourceId: string,
+  changes: Map<string, Partial<SceneNode>>
+): void {
+  for (const copy of graph.getInstances(sourceId)) {
+    if (copy.type !== 'INSTANCE' || changes.get(copy.id)?.type) continue
+    const around = copy.parentId
+      ? graph.closest(copy.parentId, (layer) => layer.type === 'INSTANCE')
+      : undefined
+    if (!around) continue
+    detachCopies(graph, copy.id, changes)
+
+    const own = changes.get(copy.id)?.instanceOverrides ?? copy.instanceOverrides
+    const kept =
+      changes.get(around.id)?.instanceOverrides ?? structuredClone(around.instanceOverrides)
+    for (const [layerId, fields] of [[copy.id, own.self] as const, ...own.descendants])
+      for (const [field, value] of fields)
+        setInstanceOverride(kept, around.id, layerId, field, structuredClone(value))
+    changes.set(around.id, { ...changes.get(around.id), instanceOverrides: kept })
+    changes.set(copy.id, { type: 'FRAME', instanceOverrides: createInstanceOverrideState() })
+  }
+}
+
+/**
  * What detaching an instance changes, by layer. An instance inside others detaches them too, as
  * in Figma, since they could not keep showing their component without it. The instances left
  * inside become instances of their own components.
@@ -136,5 +164,6 @@ export function instanceDetachment(
     }
   }
   visit(outermost)
+  for (const [id, { type }] of [...changes]) if (type) detachCopies(graph, id, changes)
   return changes
 }
