@@ -36,7 +36,8 @@ export interface GraphKeys {
 }
 
 const textEncoder = new TextEncoder()
-const textDecoder = new TextDecoder()
+// A leading byte order mark is part of the text, as in the string it came from.
+const textDecoder = new TextDecoder('utf-8', { ignoreBOM: true })
 const numberView = new DataView(new ArrayBuffer(8))
 
 function varintWidth(value: number): number {
@@ -45,12 +46,28 @@ function varintWidth(value: number): number {
   return width
 }
 
-/** Writes values into one buffer that grows as needed. */
+/** Half of a surrogate pair on its own, which UTF-8 cannot carry. */
+const LONE_SURROGATE = /\p{Surrogate}/u
+
+/** Whether `value` is an object a `{}` literal could make, all the store's objects read back as. */
+function isPlainObject(value: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/**
+ * Writes values into one buffer that grows as needed. Throws on what would not read back as it
+ * was, such as a `Map` or text that is not well-formed Unicode.
+ */
 export class ValueWriter {
   private bytes = new Uint8Array(256)
   length = 0
 
-  constructor(private readonly keys: GraphKeys) {}
+  constructor(
+    private readonly keys: GraphKeys,
+    /** The number of a blob the store already holds, written in place of its bytes. */
+    private readonly blobIndex: (bytes: Uint8Array) => number | undefined = () => undefined
+  ) {}
 
   /** The bytes written since the last `reset`, a view valid until the next write. */
   view(): Uint8Array {
@@ -90,6 +107,8 @@ export class ValueWriter {
   }
 
   private text(text: string): void {
+    if (LONE_SURROGATE.test(text))
+      throw new TypeError('The graph store keeps well-formed text only')
     // Up to three bytes per UTF-16 unit, encoded in place after room for the longest length,
     // then moved back to sit right after the length's own bytes.
     const most = text.length * 3
@@ -121,13 +140,20 @@ export class ValueWriter {
       this.byte(BIGINT)
       this.raw(textEncoder.encode(value.toString()))
     } else if (value instanceof Uint8Array) {
-      this.byte(BYTES)
-      this.raw(value)
+      const blob = this.blobIndex(value)
+      if (blob === undefined) {
+        this.byte(BYTES)
+        this.raw(value)
+      } else {
+        this.byte(BLOB)
+        this.varint(blob)
+      }
     } else if (Array.isArray(value)) {
       this.byte(ARRAY)
       this.varint(value.length)
       for (const item of value as readonly GraphValue[]) this.write(item)
     } else {
+      if (!isPlainObject(value)) throw new TypeError('The graph store keeps plain objects only')
       const entries = Object.entries(value)
       this.byte(OBJECT)
       this.varint(entries.length)

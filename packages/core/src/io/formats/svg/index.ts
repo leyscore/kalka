@@ -3,8 +3,8 @@ export {
   createSVGNodes,
   createSVGNodesFromImport,
   prepareSVGImport,
+  svgImportFonts,
   type SVGImportData,
   type SVGImportOptions
 } from './import'
 export { isSVGMarkup } from './metadata'
-export { svgImportFonts } from './text'

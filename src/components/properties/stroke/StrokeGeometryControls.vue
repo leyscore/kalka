@@ -1,108 +1,94 @@
 <script setup lang="ts">
-import { isEndPointCap, isStrokeCapValue, MIXED, useI18n, useStrokeControls } from '@kalka/vue'
-import type { EndPointSide } from '@kalka/vue'
+import { computed } from 'vue'
+
+import type { StrokeCap } from '@kalka/scene-graph'
+import {
+  MIXED,
+  useI18n,
+  useStrokeControls,
+  type EndPointCap,
+  type EndPointSide,
+  type MixedValue
+} from '@kalka/vue'
 
 import NumberField from '@/components/inputs/NumberField.vue'
-import Tip from '@/components/ui/overlay/Tip.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
-const controls = useStrokeControls()
-const { cap, join, miterLimit, hasEndPoints, startCap, endCap, shaftCap } = controls
+import StrokeShapeSegments from './StrokeShapeSegments.vue'
+
+/** How a stroke ends and turns: its arrows, caps, joins and how far a sharp corner may reach. */
 const { panels } = useI18n()
-function setCap(value: string) {
-  if (!isStrokeCapValue(value)) return
-  // A line or an open path keeps its arrows: the cap is its shaft's other ends.
-  if (hasEndPoints.value) controls.setShaftCap(value)
-  else controls.setCap(value)
-}
-function setEndPoint(side: EndPointSide, value: string) {
-  if (isEndPointCap(value)) controls.setEndPoint(side, value)
-}
-function endPointOptions(value: unknown): { value: string; label: string; disabled?: boolean }[] {
-  if (value !== MIXED) return controls.endPointOptions
-  return [
-    { value: 'MIXED', label: panels.value.mixed, disabled: true },
+const controls = useStrokeControls()
+const { cap, endCap, hasEndPoints, join, miterLimit, shaftCap, startCap } = controls
+
+type EndChoice = EndPointCap | 'MIXED'
+
+const ends = computed(() => [
+  { side: 'start' as const, label: panels.value.strokeStartPoint, ...endMenu(startCap.value) },
+  { side: 'end' as const, label: panels.value.strokeEndPoint, ...endMenu(endCap.value) }
+])
+
+/** The menu of one end. Layers with different ends add a row that says so and cannot be chosen. */
+function endMenu(shown: MixedValue<EndPointCap>) {
+  const options: { value: EndChoice; label: string; disabled?: boolean }[] = [
     ...controls.endPointOptions
   ]
+  if (shown === MIXED)
+    options.unshift({ value: 'MIXED', label: panels.value.mixed, disabled: true })
+  const value: EndChoice = shown === MIXED ? 'MIXED' : shown
+  return { value, options }
 }
-function setJoin(value: string) {
-  if (value === 'MITER' || value === 'BEVEL' || value === 'ROUND') controls.setJoin(value)
+
+function setEnd(side: EndPointSide, value: EndChoice) {
+  if (value !== 'MIXED') controls.setEndPoint(side, value)
+}
+
+/** A line or an open path keeps its arrows, so its cap only shapes the ends without one. */
+function setCap(value: StrokeCap) {
+  if (hasEndPoints.value) controls.setShaftCap(value)
+  else controls.setCap(value)
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <div v-if="hasEndPoints" class="grid grid-cols-2 gap-2">
-      <PanelFieldGroup :label="panels.strokeStartPoint">
+      <PanelFieldGroup v-for="{ label, options, side, value } in ends" :key="side" :label="label">
         <AppSelect
-          :model-value="startCap === MIXED ? 'MIXED' : startCap"
           class="w-full"
-          :label="panels.strokeStartPoint"
-          :options="endPointOptions(startCap)"
-          data-property="stroke-start-point"
-          @update:model-value="setEndPoint('start', $event)"
-        />
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.strokeEndPoint">
-        <AppSelect
-          :model-value="endCap === MIXED ? 'MIXED' : endCap"
-          class="w-full"
-          :label="panels.strokeEndPoint"
-          :options="endPointOptions(endCap)"
-          data-property="stroke-end-point"
-          @update:model-value="setEndPoint('end', $event)"
+          :data-property="`stroke-${side}-point`"
+          :label="label"
+          :options="options"
+          :model-value="value"
+          @update:model-value="setEnd(side, $event)"
         />
       </PanelFieldGroup>
     </div>
     <PanelFieldGroup :label="panels.strokeCap">
-      <SegmentedControl
-        :model-value="
-          hasEndPoints ? (shaftCap === MIXED ? 'MIXED' : shaftCap) : cap === MIXED ? 'MIXED' : cap
-        "
-        :options="hasEndPoints ? controls.shaftCapOptions : controls.capOptions"
-        :label="panels.strokeCap"
+      <StrokeShapeSegments
         data-property="stroke-cap"
-        @update:model-value="setCap"
-      >
-        <template #option="{ option }">
-          <Tip :label="option.label">
-            <icon-hugeicons-minus v-if="option.value === 'NONE'" class="size-3" />
-            <icon-hugeicons-circle v-else-if="option.value === 'ROUND'" class="size-2.5" />
-            <icon-hugeicons-square v-else-if="option.value === 'SQUARE'" class="size-2.5" />
-            <icon-hugeicons-arrow-right-01
-              v-else-if="option.value === 'ARROW_LINES'"
-              class="size-3"
-            />
-            <icon-hugeicons-triangle v-else class="size-2.5" />
-          </Tip>
-        </template>
-      </SegmentedControl>
+        :label="panels.strokeCap"
+        :options="hasEndPoints ? controls.shaftCapOptions : controls.capOptions"
+        :value="hasEndPoints ? shaftCap : cap"
+        @choose="setCap"
+      />
     </PanelFieldGroup>
     <PanelFieldGroup :label="panels.strokeJoin">
-      <SegmentedControl
-        :model-value="join === MIXED ? 'MIXED' : join"
-        :options="controls.joinOptions"
-        :label="panels.strokeJoin"
+      <StrokeShapeSegments
         data-property="stroke-join"
-        @update:model-value="setJoin"
-      >
-        <template #option="{ option }">
-          <Tip :label="option.label">
-            <icon-hugeicons-corner-up-right v-if="option.value === 'MITER'" class="size-3" />
-            <icon-hugeicons-triangle v-else-if="option.value === 'BEVEL'" class="size-2.5" />
-            <icon-hugeicons-circle v-else class="size-2.5" />
-          </Tip>
-        </template>
-      </SegmentedControl>
+        :label="panels.strokeJoin"
+        :options="controls.joinOptions"
+        :value="join"
+        @choose="controls.setJoin"
+      />
     </PanelFieldGroup>
     <PanelFieldGroup :label="panels.strokeMiterLimit">
       <NumberField
-        :model-value="miterLimit"
-        :min="1"
         data-property="stroke-miter-limit"
         :aria-label="panels.strokeMiterLimit"
+        :model-value="miterLimit"
+        :min="1"
         @update:model-value="controls.updateMiterLimit"
         @commit="controls.commitMiterLimit"
       >
