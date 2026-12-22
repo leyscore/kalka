@@ -60,6 +60,11 @@
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
+- Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.
+- Undoing an edit of a text on a path gives it back the lettering it had.
+- Pasting layers with several styles into another document brings all of them, instead of keeping only the last.
+- Pasting from Figma, or from Kalka in another window, works when a layer uses a style or a variable mode that is not in the copy, instead of pasting nothing. The layer keeps its look.
+- Duplicating a layer in a slot is one undo step.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Closing a large file soon after opening it frees its memory at once instead of minutes later.
