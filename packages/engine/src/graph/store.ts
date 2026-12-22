@@ -83,6 +83,13 @@ function slotList(bytes: Uint8Array): number[] {
   return slots
 }
 
+/** Frees the engine's side of a store nothing refers to any more. */
+const forgotten = new FinalizationRegistry<{ engine: EngineExports; handle: number }>(
+  ({ engine, handle }) => {
+    engine.engine_graph_drop(handle)
+  }
+)
+
 /**
  * One document's layers in the engine's memory. A layer is a slot number; its fields are read
  * and written one at a time, and a field set to its default costs nothing. Undefined from
@@ -93,12 +100,16 @@ export class GraphStore {
   private readonly writer: ValueWriter
   private handle: number
   /** The blobs of the file the layers came from, which their values name by index. */
-  blobs: readonly Uint8Array[] = []
+  private blobs: Uint8Array[] = []
+  private readonly blobIndexes = new WeakMap<Uint8Array, number>()
+  /** Byte arrays written once so far: one written again is kept once and named from then on. */
+  private readonly writtenOnce = new WeakSet<Uint8Array>()
 
   private constructor(private readonly engine: EngineExports) {
     this.keys = keysFor(engine)
-    this.writer = new ValueWriter(this.keys)
+    this.writer = new ValueWriter(this.keys, (bytes) => this.blobIndex(bytes))
     this.handle = engine.engine_graph_new()
+    forgotten.register(this, { engine, handle: this.handle }, this)
   }
 
   static create(): GraphStore | undefined {
@@ -108,8 +119,27 @@ export class GraphStore {
 
   /** Frees the store's memory; the store cannot be used after. */
   dispose(): void {
+    forgotten.unregister(this)
     this.engine.engine_graph_drop(this.handle)
     this.handle = NONE
+  }
+
+  /**
+   * The number of a byte array many values hold, such as a letter's outline. The store keeps a
+   * copy, as the array may be a view that would keep a whole file in memory.
+   */
+  private blobIndex(bytes: Uint8Array): number | undefined {
+    const known = this.blobIndexes.get(bytes)
+    if (known !== undefined) return known
+    if (!this.writtenOnce.has(bytes)) {
+      this.writtenOnce.add(bytes)
+      return undefined
+    }
+    const kept = bytes.slice()
+    const index = this.blobs.push(kept) - 1
+    this.blobIndexes.set(bytes, index)
+    this.blobIndexes.set(kept, index)
+    return index
   }
 
   /** The key the store uses for a field name or an object key. */
@@ -250,7 +280,8 @@ export class GraphStore {
       this.handle
     )
     if (!answer) throw new Error('The engine is not available')
-    this.blobs = blobs
+    this.blobs = [...blobs]
+    for (const [index, blob] of blobs.entries()) this.blobIndexes.set(blob, index)
     return slotList(answer).map((slot) => (slot === NONE ? undefined : slot))
   }
 
