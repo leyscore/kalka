@@ -19,7 +19,7 @@ import {
 import { editHandoff } from '@/app/comments/handoff-undo'
 import { currentPersonName, useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
-import { runFrameAutomations } from '@/app/frame-automations/run'
+import { frameBecameReady } from '@/app/frame-automations/run'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
@@ -82,7 +82,7 @@ function setStatus(next: Status) {
       description: review.value?.description
     })
   )
-  if (next === 'ready' && !wasReady) runFrameAutomations(store, target.id)
+  if (next === 'ready' && !wasReady) frameBecameReady(store, target.id)
 }
 
 function measurementText(thread: CommentThread): string {
