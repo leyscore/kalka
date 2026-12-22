@@ -1,5 +1,5 @@
 import type { RenderResult } from '@kalka/design-jsx'
-import type { SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { findPageId } from '#core/io/subgraph'
 import { computeAllLayouts } from '#core/layout'
@@ -35,6 +35,19 @@ function findReplaced(graph: SceneGraph, id: string | undefined) {
   return { layer, parentId: layer.parentId }
 }
 
+/** The space left between a page's content and a design placed beside it. */
+const DESIGN_GAP = 100
+
+/** Where a design with no position of its own goes on a page: right of what is already there. */
+function besideContent(graph: SceneGraph, page: SceneNode): Pick<RenderPlacement, 'x' | 'y'> {
+  const placed = graph.getChildren(page.id).filter((node) => node.visible)
+  if (placed.length === 0) return {}
+  return {
+    x: Math.max(...placed.map((node) => node.x + node.width)) + DESIGN_GAP,
+    y: Math.min(...placed.map((node) => node.y))
+  }
+}
+
 /**
  * Finds where to render. This comes before anything is drawn, since a layer that is replaced
  * passes on the place it has now.
@@ -54,7 +67,10 @@ export function resolveRenderPlacement(
   const isPosition =
     insertIndex === undefined || (Number.isInteger(insertIndex) && insertIndex >= 0)
   if (!isPosition) throw new Error('Render insertion index must be a non-negative integer')
-  const { x = replaced?.layer.x, y = replaced?.layer.y } = input
+  const unplaced = input.x === undefined && input.y === undefined
+  const place =
+    replaced?.layer ?? (unplaced && parent.type === 'CANVAS' ? besideContent(graph, parent) : {})
+  const { x = place.x, y = place.y } = input
   return { pageId, parentId, insertIndex, replaceId: replaced?.layer.id, x, y }
 }
 

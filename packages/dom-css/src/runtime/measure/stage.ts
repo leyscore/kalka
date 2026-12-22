@@ -1,5 +1,7 @@
 /** Somewhere out of sight, on a live page, to lay a design document out in. */
 
+import type { CSSComputeOptions } from '#dom-css/types'
+
 import { MEASURING_SHEET } from './rules'
 
 /** As wide as a desktop page, for content that does not say how wide its window is. */
@@ -107,6 +109,25 @@ export interface Scene {
   width: number | undefined
   /** HTML for a design, rather than a page brought in whole. */
   fragment?: boolean
+  container?: CSSComputeOptions['container']
+}
+
+/**
+ * What the content is appended to: itself, or a box the size of the layer it goes into, which
+ * absolute roots are placed in and text styles come from.
+ */
+function contained(
+  content: HTMLElement,
+  { container, width = DEFAULT_WIDTH }: Pick<Scene, 'container' | 'width'>
+): HTMLElement {
+  if (!container) return content
+  const box = content.ownerDocument.createElement('div')
+  box.style.cssText = `position:relative;width:${container.width}px;height:${container.height}px`
+  content.style.width = `${width}px`
+  for (const [property, value] of Object.entries(container.style))
+    content.style.setProperty(property, value)
+  box.append(content)
+  return box
 }
 
 /** Lays a scene out, hands its content over to be read, and clears it all away. */
@@ -117,11 +138,13 @@ export type Stage = <Result>(
 ) => Promise<Result>
 
 /** In a shadow root of the page itself: cheap, though its viewport is the page's. */
-export const inShadowRoot: Stage = async (page, { html, cssText, width }, read) => {
+export const inShadowRoot: Stage = async (page, { html, cssText, width, container }, read) => {
   const host = page.createElement('div')
   hideFromView(host, width)
   const content = contentElement(page, html)
-  host.attachShadow({ mode: 'open' }).append(styleElement(page, cssText), content)
+  host
+    .attachShadow({ mode: 'open' })
+    .append(styleElement(page, cssText), contained(content, { container, width }))
   page.body.append(host)
   try {
     await nextFrame(page)
@@ -132,7 +155,8 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width }, read) 
 }
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
-export const inFrame: Stage = async (page, { html, cssText, width, fragment }, read) => {
+export const inFrame: Stage = async (page, scene, read) => {
+  const { html, cssText, width, fragment } = scene
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -150,7 +174,7 @@ export const inFrame: Stage = async (page, { html, cssText, width, fragment }, r
     inside.head.append(styleElement(inside, cssText), atRest)
     shareFonts(page, inside)
     const content = contentElement(inside, html)
-    inside.body.append(content)
+    inside.body.append(contained(content, scene))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
     // load once some text needs them, so this has it laid out before waiting.

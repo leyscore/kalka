@@ -32,11 +32,19 @@ function elementChildren(element: DesignElement): DesignElement[] {
   return element.children.filter((child): child is DesignElement => child.type === 'element')
 }
 
-function rowsOf(table: DesignElement): DesignElement[] {
+/** A row with its group (`thead`, `tbody`), the nearest first: what its cells are drawn over. */
+interface TableRow {
+  element: DesignElement
+  behind: DesignElement[]
+}
+
+function rowsOf(table: DesignElement): TableRow[] {
   return elementChildren(table).flatMap((child) => {
-    if (child.tagName === 'tr') return [child]
+    if (child.tagName === 'tr') return [{ element: child, behind: [child] }]
     return ROW_GROUPS.has(child.tagName)
-      ? elementChildren(child).filter((row) => row.tagName === 'tr')
+      ? elementChildren(child)
+          .filter((row) => row.tagName === 'tr')
+          .map((row) => ({ element: row, behind: [row, child] }))
       : []
   })
 }
@@ -56,13 +64,44 @@ const JUSTIFY: Record<string, string> = {
 
 const ALIGN: Record<string, string> = { top: 'flex-start', bottom: 'flex-end' }
 
+const CLEAR = new Set(['', 'transparent', 'rgba(0, 0, 0, 0)'])
+
+/**
+ * The background and, once borders collapse, the lines a cell takes from its row, which has no
+ * layer of its own in the grid.
+ */
+function fromRow(cell: DesignElement, { behind }: TableRow, collapsed: boolean) {
+  const own = mergedStyle(cell)
+  const taken: Record<string, string> = {}
+  if (CLEAR.has(pickStyle(own, 'background-color') ?? '')) {
+    const color = behind
+      .map((element) => pickStyle(mergedStyle(element), 'background-color') ?? '')
+      .find((value) => !CLEAR.has(value))
+    if (color) taken['background-color'] = color
+  }
+  const [row] = behind
+  if (!collapsed) return taken
+  const line = mergedStyle(row)
+  for (const side of ['top', 'bottom']) {
+    const width = `border-${side}-width`
+    if (Number.parseFloat(pickStyle(own, width) ?? '') > 0) continue
+    if (!(Number.parseFloat(pickStyle(line, width) ?? '') > 0)) continue
+    for (const part of ['width', 'style', 'color']) {
+      const value = pickStyle(line, `border-${side}-${part}`)
+      if (value) taken[`border-${side}-${part}`] = value
+    }
+  }
+  return taken
+}
+
 /** A cell as a row that hugs its content: its text aligned as `text-align` and `vertical-align` had it. */
-function cellAsRow(cell: DesignElement): DesignElement {
+function cellAsRow(cell: DesignElement, row: TableRow, collapsed: boolean): DesignElement {
   const style = mergedStyle(cell)
   return {
     ...cell,
     computedStyle: {
       ...cell.computedStyle,
+      ...fromRow(cell, row, collapsed),
       display: 'flex',
       'flex-direction': 'row',
       'justify-content': JUSTIFY[pickStyle(style, 'text-align') ?? ''] ?? 'flex-start',
@@ -71,9 +110,13 @@ function cellAsRow(cell: DesignElement): DesignElement {
   }
 }
 
+function bordersCollapse(table: DesignElement): boolean {
+  return pickStyle(mergedStyle(table), 'border-collapse') === 'collapse'
+}
+
 function borderSpacing(table: DesignElement): { column: number; row: number } {
+  if (bordersCollapse(table)) return { column: 0, row: 0 }
   const style = mergedStyle(table)
-  if (pickStyle(style, 'border-collapse') === 'collapse') return { column: 0, row: 0 }
   const [column = 0, row = column] = (pickStyle(style, 'border-spacing') ?? '')
     .split(/\s+/)
     .map((part) => Number.parseFloat(part))
@@ -90,20 +133,27 @@ export function tableGrid(element: DesignNode): TableGrid | null {
   const rows = rowsOf(element)
   if (rows.length === 0) return null
   const cells: TableCell[] = []
+  const collapsed = bordersCollapse(element)
   // Cells spanning rows take columns of the rows below them, as the table algorithm does.
   const taken = new Set<string>()
   let columns = 0
   for (const [index, row] of rows.entries()) {
     const rowNumber = index + 1
     let column = 1
-    for (const cell of elementChildren(row)) {
+    for (const cell of elementChildren(row.element)) {
       if (cell.tagName !== 'td' && cell.tagName !== 'th') return null
       while (taken.has(`${rowNumber}:${column}`)) column++
       const columnSpan = span(cell.attrs.colspan)
       const rowSpan = Math.min(span(cell.attrs.rowspan), rows.length - index)
       for (let r = 0; r < rowSpan; r++)
         for (let c = 0; c < columnSpan; c++) taken.add(`${rowNumber + r}:${column + c}`)
-      cells.push({ element: cellAsRow(cell), column, row: rowNumber, columnSpan, rowSpan })
+      cells.push({
+        element: cellAsRow(cell, row, collapsed),
+        column,
+        row: rowNumber,
+        columnSpan,
+        rowSpan
+      })
       column += columnSpan
       columns = Math.max(columns, column - 1)
     }

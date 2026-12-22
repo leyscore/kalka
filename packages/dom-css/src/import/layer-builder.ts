@@ -4,7 +4,7 @@ import {
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
-import { firstCSSNumber, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { borderInset, firstCSSNumber, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import { shaderSettings } from '../export/tidy/attributes'
 import type { DesignElement, DesignNode, DesignStyleDeclaration, DesignText } from '../types'
@@ -24,9 +24,17 @@ import {
   rotationFromTransform,
   type Placement
 } from './measured'
+import { growsAsFilled, isOutline } from './outline'
 import { isPhrasingBlock, paintsBox, phrasingContent } from './phrasing'
 import { tableGrid, type TableGrid } from './table'
-import { isOneLine, roomyWidth, sizeFlowText, textBounds } from './text-box'
+import {
+  isOneLine,
+  lineBoxes,
+  roomyWidth,
+  sizeFlowText,
+  textBounds,
+  textElementBox
+} from './text-box'
 
 /** An element on its way to being a layer, with its style merged and where its parent puts it. */
 interface Pending {
@@ -169,7 +177,7 @@ export class LayerBuilder {
 
   /** What every text layer standing for an element has, whichever way its text was read. */
   #asElement(draft: SceneNode, { element, placement }: Pending, aligned?: boolean): void {
-    const box = element.layoutBox
+    const box = textElementBox(draft, element)
     draft.style = { ...element.inlineStyle }
     applyHTMLElement(draft, element)
     if (!box) return
@@ -216,7 +224,8 @@ export class LayerBuilder {
     if (!box) return
     const padding = (side: string) => firstCSSNumber(style, `padding-${side}`) ?? 0
     const [top, right, bottom, left] = ['top', 'right', 'bottom', 'left'].map(padding)
-    const words = textBounds(element)
+    const bounds = textBounds(element)
+    const words = bounds && lineBoxes(label, bounds)
     const width = Math.max(1, box.width - left - right)
     // The line of a badge or a button is as wide as its words, whatever the font's metrics here,
     // while a paragraph goes on wrapping where it did.
@@ -224,8 +233,17 @@ export class LayerBuilder {
     label.width = oneLine ? width : roomyWidth(width)
     label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
     label.x = left
+    label.y = top
+    if (!words) return
+    label.height = words.height
+    if (frame.layoutMode !== 'NONE') return
     // A button taller than its line centers it, so its padding does not say where the words are.
-    label.y = words && frame.layoutMode === 'NONE' ? words.y - box.y : top
+    label.y = words.y - box.y - borderInset(frame, 'top')
+    if (!oneLine) return
+    // Centered or right-aligned words keep the line they align in; words the box centers, as a
+    // grid's `place-items` does, stay where the browser drew them.
+    if (alignsAwayFromStart(style) && width > words.width + 2) label.textAutoResize = 'HEIGHT'
+    else label.x = words.x - box.x - borderInset(frame, 'left')
   }
 
   /** A frame with the look, size and place of an element, and nothing in it yet. */
@@ -255,7 +273,11 @@ export class LayerBuilder {
         pickStyle(style, 'transform'),
         pickStyle(style, 'rotate')
       )
-      if (turned !== null) draft.rotation = turned
+      if (turned === null) return
+      draft.rotation = turned
+      // A transform leaves an element's space in the flow as it was, where auto layout would grow
+      // it to the turned box and push its siblings away.
+      if (placement && !placement.byMeasure) draft.style.margin = '0'
     })
     return layer
   }
@@ -270,9 +292,26 @@ export class LayerBuilder {
     return layer
   }
 
+  /** The frame of a box with content: one still to be filled grows with what goes in it. */
+  #container(parentId: string, pending: Pending, outline: boolean): Readonly<SceneNode> {
+    const { element, style } = pending
+    const layer = this.#frame(parentId, {
+      ...pending,
+      style: outline ? { ...style, display: 'flex', 'flex-direction': 'column' } : style
+    })
+    if (growsAsFilled(element, this.#graph.getNode(parentId))) {
+      if (layer.layoutMode === 'VERTICAL')
+        this.#graph.setNodeFieldsRaw(layer.id, { primaryAxisSizing: 'HUG' })
+      if (layer.layoutMode === 'HORIZONTAL')
+        this.#graph.setNodeFieldsRaw(layer.id, { counterAxisSizing: 'HUG' })
+    }
+    return layer
+  }
+
   #box(parentId: string, pending: Pending): Readonly<SceneNode> {
     const { element, style, placement } = pending
-    const layer = this.#frame(parentId, pending)
+    const outline = isOutline(element)
+    const layer = this.#container(parentId, pending, outline)
     // With `display: contents` it has no box, and its children are laid out in the one around it.
     const inside =
       pickStyle(style, 'display') === 'contents' ? placement?.parentBox : element.layoutBox
@@ -280,7 +319,9 @@ export class LayerBuilder {
     const placed: Array<readonly [DesignNode, Readonly<SceneNode>]> = []
     for (const child of paintOrder(element.children, !free)) {
       const added = this.add(layer.id, child, style, placementOf(layer, inside, child))
-      if (added) placed.push([child, added])
+      if (!added) continue
+      if (outline) this.#graph.setNodeFieldsRaw(added.id, { layoutAlignSelf: 'STRETCH' })
+      placed.push([child, added])
     }
     if (free) lowerBackgrounds(this.#graph, layer, placed)
     return layer

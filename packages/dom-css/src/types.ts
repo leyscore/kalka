@@ -86,6 +86,11 @@ export interface CSSComputeOptions {
    * viewport units read. 1000px when left out; {@link viewportWidth} sets its own.
    */
   windowWidth?: number
+  /**
+   * The layer the content is written into: its content box is what `inset: 0` on a root fills,
+   * and `style` the styles the content is laid out with and inherits there, such as `color`.
+   */
+  container?: { width: number; height: number; style: DesignStyleDeclaration }
 }
 
 /** Something that knows CSS: the browser, or what stands in for it elsewhere. */

@@ -2,7 +2,12 @@ import { noop } from '@vueuse/core'
 import { sumBy } from 'es-toolkit/math'
 import { watch } from 'vue'
 
-import { HTML_PAGE_WIDTH, resolveRenderPlacement, stageJSXPreview } from '@kalka/core/design-jsx'
+import {
+  frameSheet,
+  HTML_PAGE_WIDTH,
+  resolveRenderPlacement,
+  stageJSXPreview
+} from '@kalka/core/design-jsx'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 import { previewHTML } from '@kalka/dom-css/import'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -138,7 +143,8 @@ export function createCanvasPreview(
       const { graph, pageId: draftPage } = target
       const placement = resolveRenderPlacement(graph, input, draftPage)
       if (placement.pageId !== draftPage) return null
-      const fragment = previewHTML(document, input.html)
+      const sheet = frameSheet(graph, placement.parentId)
+      const fragment = previewHTML(document, `<style>${sheet}</style>${input.html}`)
       if (!fragment) return null
       loadDraftFonts(fragment)
       const parent =
