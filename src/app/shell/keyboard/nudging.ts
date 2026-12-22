@@ -1,29 +1,32 @@
 import { useEventListener } from '@vueuse/core'
 
+import type { Vector } from '@kalka/scene-graph/primitives'
+
 import type { EditorStore } from '@/app/editor/active-store'
 import { appPreferences } from '@/app/settings/preferences/store'
 import { isEditing, ownsArrowKeys } from '@/app/shell/keyboard/focus'
-import { isReservedModShortcut } from '@/app/shell/keyboard/reserved'
+import { isReservedShortcut } from '@/app/shell/keyboard/reserved'
 
-const NUDGE_DELTAS: Partial<Record<string, [number, number]>> = {
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0]
+const ARROWS: Partial<Record<string, Vector>> = {
+  ArrowUp: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 }
 }
 
-export function bindNudgeKeys(store: EditorStore) {
-  useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-    if (isEditing(e) || ownsArrowKeys(e) || store.state.editingTextId) return
-    if (isReservedModShortcut(e)) e.preventDefault()
-    if (e.metaKey || e.ctrlKey || e.altKey) return
+/** The arrows move the selected layers a small step, or a large one with Shift. */
+export function bindNudgeKeys(store: EditorStore): void {
+  useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    const { state } = store
+    if (state.editingTextId || isEditing(event) || ownsArrowKeys(event)) return
+    if (isReservedShortcut(event)) event.preventDefault()
 
-    const delta = NUDGE_DELTAS[e.code]
-    if (!delta || store.state.selectedIds.size === 0 || store.state.viewOnly) return
-
+    const arrow = ARROWS[event.code]
+    if (!arrow || event.metaKey || event.ctrlKey || event.altKey) return
+    if (state.viewOnly || state.selectedIds.size === 0) return
     const { small, large } = appPreferences.value.editing.nudge
-    const step = e.shiftKey ? large : small
-    store.nudgeSelected(delta[0] * step, delta[1] * step)
-    e.preventDefault()
+    const step = event.shiftKey ? large : small
+    store.nudgeSelected(arrow.x * step, arrow.y * step)
+    event.preventDefault()
   })
 }
