@@ -756,8 +756,11 @@ export class SceneGraph {
   private reindexInstance(node: SceneNode, changes: Partial<SceneNode>): void {
     if (node.type === 'INSTANCE' && node.componentId)
       this.instanceIndex.get(node.componentId)?.delete(node.id)
-    const { id, type, componentId } = { ...node, ...changes }
-    this.indexInstance({ id, type, componentId })
+    this.indexInstance({
+      id: node.id,
+      type: changes.type ?? node.type,
+      componentId: 'componentId' in changes ? (changes.componentId ?? null) : node.componentId
+    })
   }
   private registerNode(node: SceneNode, parentId: string | null): SceneNode {
     node.parentId = parentId
@@ -946,7 +949,7 @@ export class SceneGraph {
 
     const node = this.nodes.get(id)
     if (!node) return
-    changes = stripUndefinedProps(styleDetachmentChanges(node, stripUndefinedProps(changes)))
+    changes = styleDetachmentChanges(node, stripUndefinedProps(changes))
     this.applyNodeChanges(node, fontRelativeChanges(node, changes))
   }
 
