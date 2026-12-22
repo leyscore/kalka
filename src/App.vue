@@ -23,7 +23,7 @@ import { syncSettingsRoute } from '@/app/settings/route'
 import { reducedEffects, watchRenderingCapability } from '@/app/shell/effects'
 import { latch } from '@/app/shell/latch'
 import { watchWorkflowLanding } from '@/app/shell/left-panel/landing'
-import { animationsEnabled } from '@/app/shell/motion'
+import { animationsEnabled, pageMotion } from '@/app/shell/motion'
 import { installMenuGlide } from '@/app/shell/motion/menu-glide'
 import { watchShellPlace } from '@/app/shell/place'
 import { useAppTheme } from '@/app/shell/theme'
@@ -76,7 +76,7 @@ useHead({
   titleTemplate: (title) => (title ? `${title} — Kalka` : 'Kalka'),
   htmlAttrs: {
     lang: locale,
-    'data-motion': () => (animationsEnabled.value ? 'full' : 'off'),
+    'data-motion': pageMotion,
     'data-effects': () => (reducedEffects.value ? 'reduced' : 'full')
   }
 })

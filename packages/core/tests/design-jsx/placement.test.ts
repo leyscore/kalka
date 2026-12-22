@@ -64,7 +64,10 @@ class Board extends Canvas {
   async previewAndDraw(jsx: string, where: RenderPlacementInput) {
     const page = this.figma.currentPageId
     const before = this.everything
-    const preview = await stageJSXPreview(this.graph, treeOf(jsx), where, page)
+    const preview = await stageJSXPreview(
+      { graph: this.graph, pageId: page },
+      { tree: treeOf(jsx), input: where }
+    )
     if (!preview) throw new Error('There is no preview')
     expect(this.everything).toEqual(before)
 

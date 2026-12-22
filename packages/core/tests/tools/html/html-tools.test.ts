@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf, pictureOf } from '#core-tests/helpers/sketch'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { ALL_TOOLS } from '@kalka/core/tools'
@@ -198,7 +199,7 @@ describe('HTML tools', () => {
       width: 200,
       height: 100,
       opacity: 0.5,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
+      fills: [paintOf({ r: 1, g: 1, b: 1, a: 1 })]
     })
     const result = (await tool('update_styles').execute(figma, {
       id: card.id,
@@ -275,16 +276,7 @@ describe('HTML tools', () => {
       name: 'Photo',
       width: 30,
       height: 20,
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: hash,
-          imageScaleMode: 'FILL',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
+      fills: [pictureOf(hash)]
     })
 
     const result = (await tool('get_html').execute(figma, { id: photo.id })) as HTMLWithImages

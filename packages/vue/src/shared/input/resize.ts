@@ -72,14 +72,9 @@ function layerChanges(
   rect: Rect,
   editor: Editor
 ): Partial<SceneNode> {
-  const { width, height } = before
   return {
     ...rect,
-    ...keepingWrittenBorders(
-      editor,
-      nodeId,
-      scaledGeometryChanges(before, width, height, rect.width, rect.height)
-    ),
+    ...keepingWrittenBorders(editor, nodeId, scaledGeometryChanges(before, before, rect)),
     ...pathTextChanges(before, rect)
   }
 }

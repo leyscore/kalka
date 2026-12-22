@@ -31,9 +31,9 @@ const HELD_BACK: Partial<Record<FontAccessState, string>> = {
       <p v-if="hint" class="mt-1">{{ hint }}</p>
       <button
         v-if="access === 'prompt'"
-        type="button"
-        :class="ui?.emptyAction"
         :disabled="loading"
+        :class="ui?.emptyAction"
+        type="button"
         @click="$emit('allow')"
       >
         {{ loading ? 'Loading…' : 'Allow local fonts' }}

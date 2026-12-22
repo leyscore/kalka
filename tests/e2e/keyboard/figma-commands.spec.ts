@@ -34,37 +34,29 @@ test('Shift+X swaps fill and stroke, Shift+/ and Alt+/ remove them', async () =>
   await expect.poll(paints).toEqual({ fills: 0, strokes: 0 })
 })
 
-test('text shortcuts step the size and toggle strikethrough on a selected text layer', async () => {
-  await editor.page.evaluate(() => {
+/** What each text shortcut leaves a 16 px title at, pressed one after the other. */
+const TEXT_SHORTCUTS = [
+  { keys: 'Shift+Period', size: 17, decoration: 'NONE' },
+  { keys: 'Shift+Comma', size: 16, decoration: 'NONE' },
+  { keys: 'Shift+Comma', size: 15, decoration: 'NONE' },
+  { keys: 'Shift+KeyX', size: 15, decoration: 'STRIKETHROUGH' }
+]
+
+test('shortcuts make the selected text larger, smaller and struck through', async () => {
+  const title = await editor.page.evaluateHandle(() => {
     const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const { id } = store.graph.createNode('TEXT', store.state.currentPageId, {
-      name: 'Title',
-      text: 'Hello',
-      fontSize: 16,
-      x: 100,
-      y: 100,
-      width: 200,
-      height: 24
-    })
+    if (!store) throw new Error('The editor has no document')
+    const look = { text: 'Bakery', fontSize: 16, x: 80, y: 60, width: 180, height: 30 }
+    const { id } = store.graph.createNode('TEXT', store.state.currentPageId, look)
     store.select([id])
+    return { read: () => store.graph.getNode(id) }
   })
-  const text = () =>
-    editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      const [id] = store?.state.selectedIds ?? []
-      const node = id ? store?.graph.getNode(id) : undefined
-      return { fontSize: node?.fontSize, decoration: node?.textDecoration }
-    })
-
-  await editor.page.keyboard.press('Meta+Shift+Period')
-  await expect.poll(text).toMatchObject({ fontSize: 17 })
-  await editor.page.keyboard.press('Meta+Shift+Comma')
-  await editor.page.keyboard.press('Meta+Shift+Comma')
-  await expect.poll(text).toMatchObject({ fontSize: 15 })
-
-  await editor.page.keyboard.press('Meta+Shift+KeyX')
-  await expect.poll(text).toMatchObject({ decoration: 'STRIKETHROUGH' })
+  for (const { keys, size, decoration } of TEXT_SHORTCUTS) {
+    await editor.page.keyboard.press(`ControlOrMeta+${keys}`)
+    await expect
+      .poll(() => title.evaluate(({ read }) => [read()?.fontSize, read()?.textDecoration]))
+      .toEqual([size, decoration])
+  }
 })
 
 test('Ctrl+Shift+4 hides and shows layout grids', async () => {

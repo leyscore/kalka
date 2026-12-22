@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createSVGNodes } from '@kalka/core/io'
+import { SVGDrawing } from '@kalka/core/io'
 import { SceneGraph } from '@kalka/scene-graph'
 
 const BOM = '\uFEFF'
@@ -19,7 +19,7 @@ const DOCTYPE =
 
 function importedSize(svg: string): { children: number; width: number; height: number } | null {
   const graph = new SceneGraph()
-  const root = createSVGNodes(graph, graph.getPages()[0].id, svg)
+  const root = SVGDrawing.read(svg)?.addTo(graph, { parentId: graph.getPages()[0].id })
   return root
     ? { children: graph.getChildren(root.id).length, width: root.width, height: root.height }
     : null

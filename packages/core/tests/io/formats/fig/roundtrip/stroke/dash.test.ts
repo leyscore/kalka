@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 import { collectAllNodes } from '#core-tests/helpers/fig/traversal'
+import { strokeOf } from '#core-tests/helpers/sketch'
 
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
 import { initCodec } from '@kalka/kiwi/fig/codec'
@@ -34,17 +35,7 @@ describe('roundtrip: stroke dash', () => {
       name: 'Dashed',
       width: 100,
       height: 100,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: BLUE,
-          opacity: 1,
-          visible: true,
-          weight: 2,
-          align: 'INSIDE',
-          dashPattern: [6, 4]
-        }
-      ]
+      strokes: [strokeOf(BLUE, 2, { align: 'INSIDE', dashPattern: [6, 4] })]
     })
 
     const node = nodeNamed(await reImport(graph), 'Dashed')
@@ -75,17 +66,7 @@ describe('roundtrip: stroke dash', () => {
       name: 'Cleared',
       width: 100,
       height: 100,
-      strokes: [
-        {
-          type: 'SOLID',
-          color: BLUE,
-          opacity: 1,
-          visible: true,
-          weight: 2,
-          align: 'INSIDE',
-          dashPattern: []
-        }
-      ]
+      strokes: [strokeOf(BLUE, 2, { align: 'INSIDE', dashPattern: [] })]
     })
     // A document saved before the layer followed its strokes can still hold the old pattern.
     graph.setNodeFieldsRaw(node.id, { dashPattern: [6, 4] })

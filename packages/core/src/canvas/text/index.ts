@@ -1,4 +1,4 @@
-export { buildParagraph, textVerticalOffset, type ParagraphBuildOptions } from './paragraph'
+export { buildParagraph, textVerticalOffset, type TextLook } from './paragraph'
 export {
   isNodeFontLoaded,
   measureTextNode,

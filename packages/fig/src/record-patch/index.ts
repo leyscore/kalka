@@ -1,6 +1,6 @@
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 
-import { readFigArchiveParts, writeFigArchive, type FigImageEntry } from '../archive'
+import { readFigArchiveParts, writeFigArchive, type WriteFigArchiveInput } from '../archive'
 import { figComponentUsePages } from './component-pages'
 import { idOfGuid, type FigRecordPatch } from './merge'
 import { patchFigMessage, readRecordUses } from './message'
@@ -14,24 +14,23 @@ export {
 } from './fields'
 export { patchFigRecords, type FigRecordPatch } from './merge'
 
-/** Archive facts a patch is built against: where new blob indices and new GUIDs start. */
+/** What an archive already holds, so that what a patch adds to it takes no name twice. */
 export interface FigArchiveRecordInfo {
-  /** Record identities on every page, including pages not materialized in the graph. */
+  /** The document record's GUID, as `session:local`. */
+  documentId: string | null
+  /** The records of every page, loaded or not, by their GUIDs. */
   recordIds: string[]
+  imageHashes: string[]
+  /** The index of the first new blob. */
   blobCount: number
   /** Above every local ID the archive uses with session 0 or 1, the sessions new GUIDs take. */
   nextLocalId: number
-  imageHashes: string[]
-  /** The document record's GUID, as `session:local`. */
-  documentId: string | null
 }
 
-export interface FigPatchedArchiveInput {
-  thumbnailPNG: Uint8Array
-  metaJSON: string
-  /** Images the archive does not hold yet. */
-  images: FigImageEntry[]
-}
+/** What goes beside the records in a patched archive; `images` are those it does not hold yet. */
+export type FigPatchedArchiveInput = Required<
+  Pick<WriteFigArchiveInput, 'images' | 'metaJSON' | 'thumbnailPNG'>
+>
 
 function isGUID(value: object): value is GUID {
   const { sessionID, localID } = value as Partial<GUID>
@@ -56,46 +55,44 @@ function highestLocalId(records: readonly NodeChange[]): number {
   return highest
 }
 
-export function figArchiveRecordInfo(archive: {
+/** An archive as it was read: its records, how many blobs it has and the names of its images. */
+type ReadArchive = Pick<FigArchiveRecordInfo, 'blobCount' | 'imageHashes'> & {
   records: readonly NodeChange[]
-  blobCount: number
-  imageHashes: readonly string[]
-}): FigArchiveRecordInfo {
-  const { records, blobCount, imageHashes } = archive
-  const root = records.find(({ type }) => type === 'DOCUMENT')
+}
+
+export function figArchiveRecordInfo({ records, ...held }: ReadArchive): FigArchiveRecordInfo {
+  const document = records.find(({ type }) => type === 'DOCUMENT')
   return {
+    ...held,
+    documentId: idOfGuid(document?.guid) ?? null,
     recordIds: records.flatMap(({ guid }) => idOfGuid(guid) ?? []),
-    blobCount,
-    nextLocalId: highestLocalId(records) + 1,
-    imageHashes: [...imageHashes],
-    documentId: idOfGuid(root?.guid) ?? null
+    nextLocalId: highestLocalId(records) + 1
   }
 }
 
-/** Write the archive with the patch applied, in the archive's own schema. */
-export function patchFigArchive(
-  bytes: ArrayBuffer,
-  patch: FigRecordPatch,
-  input: FigPatchedArchiveInput
-): Uint8Array {
-  const { schemaDeflated, dataRaw, figKiwiVersion, images } = readFigArchiveParts(bytes)
-  const kept = images.map(([hash, data]) => ({ name: `images/${hash}`, data }))
-  const keptNames = new Set(kept.map(({ name }) => name))
-  return writeFigArchive({
-    schemaDeflated,
-    kiwiData: patchFigMessage(schemaDeflated, dataRaw, patch),
-    thumbnailPNG: input.thumbnailPNG,
-    metaJSON: input.metaJSON,
-    images: [...kept, ...input.images.filter(({ name }) => !keptNames.has(name))],
-    figKiwiVersion
-  })
-}
+/** An archive kept as bytes, of which each call decodes no more than it needs. */
+export class EncodedFigArchive {
+  constructor(private readonly bytes: ArrayBuffer) {}
 
-/** `figComponentUsePages` over an encoded archive, reading only what it needs of each record. */
-export function figArchiveComponentUsePages(
-  bytes: ArrayBuffer,
-  componentIds: readonly string[]
-): string[] {
-  const { schemaDeflated, dataRaw } = readFigArchiveParts(bytes)
-  return figComponentUsePages(readRecordUses(schemaDeflated, dataRaw), componentIds)
+  /** `figComponentUsePages` for this archive. */
+  componentPages(componentIds: readonly string[]): string[] {
+    const { schemaDeflated, dataRaw } = readFigArchiveParts(this.bytes)
+    return figComponentUsePages(readRecordUses(schemaDeflated, dataRaw), componentIds)
+  }
+
+  /** The archive with some records replaced, in its own schema and with its other images. */
+  patched(patch: FigRecordPatch, beside: FigPatchedArchiveInput): Uint8Array {
+    const { schemaDeflated, dataRaw, figKiwiVersion, images } = readFigArchiveParts(this.bytes)
+    const held = images.map(([hash, data]) => ({ name: `images/${hash}`, data }))
+    const names = new Set(held.map(({ name }) => name))
+    const added = beside.images.filter(({ name }) => !names.has(name))
+    const kiwiData = patchFigMessage(schemaDeflated, dataRaw, patch)
+    return writeFigArchive({
+      ...beside,
+      images: [...held, ...added],
+      schemaDeflated,
+      kiwiData,
+      figKiwiVersion
+    })
+  }
 }

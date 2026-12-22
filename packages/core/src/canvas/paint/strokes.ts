@@ -1,6 +1,6 @@
-import type { Canvas, Paint, Path } from 'canvaskit-wasm'
+import type { Paint, Path } from 'canvaskit-wasm'
 
-import { drawsImage, type SceneGraph, type SceneNode, type Stroke } from '@kalka/scene-graph'
+import { drawsImage, type SceneNode, type Stroke } from '@kalka/scene-graph'
 import {
   arrowLinesSegments,
   collectArrowEndpoints,
@@ -11,6 +11,7 @@ import {
 import { nodeHasSmoothCorners } from '@kalka/scene-graph/geometry'
 import type { Color } from '@kalka/scene-graph/primitives'
 
+import type { Drawing, Studio } from '#core/canvas/drawing'
 import type { SkiaRenderer } from '#core/canvas/renderer'
 import { resolvePaintColor, resolveStopColor } from '#core/canvas/renderer/colors'
 import {
@@ -30,9 +31,7 @@ import { skiaColor } from './brushes'
 import { drawsGradient } from './gradient'
 
 /** A stroke being drawn: its paint, the color it resolved to, and where it is. */
-interface Stroking {
-  r: SkiaRenderer
-  canvas: Canvas
+export interface Stroking extends Drawing {
   node: SceneNode
   stroke: Stroke
   color: Color
@@ -101,13 +100,8 @@ function strokeFill({ r, stroke, color }: Stroking): Paint {
   return r.brushes.fill
 }
 
-function strokeShader(
-  r: SkiaRenderer,
-  stroke: Stroke,
-  index: number,
-  node: SceneNode,
-  graph: SceneGraph
-) {
+function strokeShader({ r, graph }: Studio, node: SceneNode, index: number) {
+  const stroke = node.strokes[index]
   if (drawsGradient(stroke)) {
     // Unlike a fill's, every stop of a stroke follows the stroke's own binding.
     return r.gradients.shader(stroke, node, (color) =>
@@ -119,20 +113,19 @@ function strokeShader(
 
 /** Hands `draw` each visible stroke, bottom first, with its shader on the brushes. */
 export function paintStrokes(
-  r: SkiaRenderer,
-  canvas: Canvas,
+  on: Drawing,
   node: SceneNode,
-  graph: SceneGraph,
   draw: (stroking: Stroking) => void
 ): void {
+  const { brushes } = on.r
   for (const [index, stroke] of node.strokes.entries()) {
     if (!stroke.visible) continue
-    r.brushes.loadShader(strokeShader(r, stroke, index, node, graph))
-    const color = resolvePaintColor('strokes', stroke.color, index, node, graph)
+    brushes.loadShader(strokeShader(on, node, index))
+    const color = resolvePaintColor('strokes', stroke.color, index, node, on.graph)
     try {
-      draw({ r, canvas, node, stroke, color })
+      draw({ ...on, node, stroke, color })
     } finally {
-      r.brushes.empty()
+      brushes.empty()
     }
   }
 }
@@ -275,7 +268,7 @@ export function strokeComponentSet(stroking: Stroking): void {
 function drawArrowHead({ r, canvas, stroke, color }: Stroking, end: ArrowEndpoint): void {
   const { x, y, angle, cap } = end
   if (cap === 'ARROW_EQUILATERAL') {
-    const points = equilateralArrowPoints(x, y, angle, stroke.weight)
+    const points = equilateralArrowPoints({ x, y, angle }, stroke.weight)
     const outline = new r.ck.PathBuilder()
     outline.addPolygon(
       points.flatMap((point) => [point.x, point.y]),
@@ -288,7 +281,7 @@ function drawArrowHead({ r, canvas, stroke, color }: Stroking, end: ArrowEndpoin
     return
   }
   const pen = setPen(r, { color, opacity: stroke.opacity, width: stroke.weight })
-  for (const { from, to } of arrowLinesSegments(x, y, angle, stroke.weight))
+  for (const { from, to } of arrowLinesSegments({ x, y, angle }, stroke.weight))
     canvas.drawLine(from.x, from.y, to.x, to.y, pen)
 }
 

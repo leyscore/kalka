@@ -1,43 +1,55 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, within } from 'storybook/test'
 
 import type { AgentSetupState, PiSetupState } from '@/app/ai/agents/setup'
 import type { OnboardingAccess } from '@/app/ai/models/settings/onboarding/plan'
 import type { OnboardingSignInStatus } from '@/app/ai/models/settings/onboarding/sign-in'
+import type { OnboardingWay } from '@/app/ai/models/settings/onboarding/way'
 
 import AISetupConnection from './AISetupConnection.vue'
 import { foundAgent, foundPi, INSTALLED } from './found'
 
 interface Args {
-  providerID: OnboardingAccess
-  recommended: boolean
-  hasSavedKey: boolean
-  signInStatus: OnboardingSignInStatus
+  id: OnboardingAccess
+  keySaved?: boolean
+  signIn?: OnboardingSignInStatus
   signedIn?: { label: string; freeTier: boolean }
-  agentSetup?: AgentSetupState
-  piSetup?: PiSetupState
+  found?: OnboardingWay['found']
+}
+
+/** A way that goes nowhere: it shows how far it is, and tells the story what was pressed. */
+function pretend({ id, keySaved = false, signIn = 'idle', signedIn, found = {} }: Args) {
+  const way: OnboardingWay = {
+    id,
+    keySaved,
+    found,
+    state: {
+      account: signedIn ?? null,
+      apiKey: signedIn ? 'sk-or-story' : '',
+      customBaseURL: '',
+      customModelID: '',
+      test: 'idle',
+      reason: null
+    },
+    signIn: { status: signIn, start: fn(), reopen: fn(), cancel: fn(), leave: fn() },
+    type: fn(),
+    test: fn(),
+    look: fn(),
+    install: fn()
+  }
+  return way
 }
 
 /** One thing to connect: OpenRouter to sign in to, a provider's key, a server, or an agent. */
 const meta = {
   title: 'App/Settings/AI Setup/Connection',
-  args: { providerID: 'openrouter', recommended: true, hasSavedKey: false, signInStatus: 'idle' },
-  render: ({ signedIn = null, ...props }) => ({
+  args: { id: 'openrouter' },
+  render: (args) => ({
     components: { AISetupConnection },
-    setup: () => ({
-      props,
-      state: {
-        account: signedIn,
-        apiKey: signedIn ? 'sk-or-story' : '',
-        customBaseURL: '',
-        customModelID: '',
-        reason: null,
-        test: 'idle'
-      }
-    }),
+    setup: () => ({ way: pretend(args), recommended: args.id === 'openrouter' }),
     template: `
       <div class="w-[30rem] max-w-full">
-        <AISetupConnection v-bind="props" :state="state" />
+        <AISetupConnection :way="way" :recommended="recommended" />
       </div>`
   })
 } satisfies Meta<Args>
@@ -56,16 +68,16 @@ function shows(present: (string | RegExp)[], absent: (string | RegExp)[] = []): 
 
 export const OpenRouterSignIn: Story = { play: shows(['Sign in to OpenRouter', 'API Key']) }
 export const OpenRouterWaiting: Story = {
-  args: { signInStatus: 'waiting' },
+  args: { signIn: 'waiting' },
   play: shows(['Cancel', 'API Key'], ['Sign in to OpenRouter'])
 }
 export const OpenRouterVerifying: Story = {
-  args: { signInStatus: 'verifying' },
+  args: { signIn: 'verifying' },
   play: shows(['Cancel'], ['Sign in to OpenRouter'])
 }
-export const OpenRouterPopupBlocked: Story = { args: { signInStatus: 'blocked' } }
-export const OpenRouterFailed: Story = { args: { signInStatus: 'failed' } }
-export const OpenRouterExpired: Story = { args: { signInStatus: 'expired' } }
+export const OpenRouterPopupBlocked: Story = { args: { signIn: 'blocked' } }
+export const OpenRouterFailed: Story = { args: { signIn: 'failed' } }
+export const OpenRouterExpired: Story = { args: { signIn: 'expired' } }
 /** The key came with the account: there is nothing to paste or to test. */
 export const OpenRouterSignedIn: Story = {
   args: { signedIn: { label: 'Kalka', freeTier: false } },
@@ -76,22 +88,17 @@ export const OpenRouterSignedInWithoutCredits: Story = {
 }
 
 export const SavedAPIKey: Story = {
-  args: { providerID: 'anthropic', recommended: false, hasSavedKey: true }
+  args: { id: 'anthropic', keySaved: true }
 }
 export const LocalServer: Story = {
-  args: { providerID: 'openai-compatible', recommended: false },
+  args: { id: 'openai-compatible' },
   play: shows(['Ollama', 'LM Studio', 'Base URL', 'Test connection'])
 }
 
-function agent(id: 'claude-code' | 'codex', agentSetup: AgentSetupState): Args {
-  return {
-    agentSetup,
-    providerID: `acp:${id}`,
-    recommended: false,
-    hasSavedKey: false,
-    signInStatus: 'idle'
-  }
-}
+const agent = (id: 'claude-code' | 'codex', state: AgentSetupState): Args => ({
+  id: `acp:${id}`,
+  found: { agent: state }
+})
 
 /** A browser cannot look at the computer, so it only says what to run there. */
 export const CodingAgentInBrowser: Story = {
@@ -129,15 +136,7 @@ export const CodingAgentNeedsNpm: Story = {
   )
 }
 
-function pi(piSetup: PiSetupState): Args {
-  return {
-    piSetup,
-    providerID: 'harness:pi',
-    recommended: false,
-    hasSavedKey: false,
-    signInStatus: 'idle'
-  }
-}
+const pi = (state: PiSetupState): Args => ({ id: 'harness:pi', found: { pi: state } })
 const MODEL = 'openai-codex/gpt-5.6'
 
 export const PiNeedsCompanion: Story = {

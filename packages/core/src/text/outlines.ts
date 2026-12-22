@@ -52,7 +52,7 @@ function namedFont(node: SceneNode, index: number): LetterFont {
 
 /** `font`, or the first fallback that draws `character` when it does not; null when none does. */
 function fontDrawing(font: LetterFont, character: string): LetterFont | null {
-  const draws = (family: string) => fontGlyphCoverageSync(family, font.style, character) === 'has'
+  const draws = (family: string) => fontGlyphCoverageSync({ ...font, family }, character) === 'has'
   if (draws(font.family)) return font
   const fallback = [
     ...fontManager.getCJKFallbackFamilies(),
@@ -165,7 +165,7 @@ interface PlacedLetters {
 
 /** Letters of one font set from `x` on, or null when the font cannot give their outlines. */
 function placeLetters(font: LetterFont, letters: string, x = 0): PlacedLetters | null {
-  const metrics = getGlyphOutlineMetricsSync(font.family, font.style, letters, font.size)
+  const metrics = getGlyphOutlineMetricsSync(letters, font)
   if (!metrics) return null
   let pen = x
   const glyphs = metrics.map(({ commands, advance }) => {

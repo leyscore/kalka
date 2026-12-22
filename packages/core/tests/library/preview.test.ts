@@ -22,11 +22,7 @@ async function previewUpdate(
   const state = () =>
     structuredClone([[...consumer.graph.nodeEntries()], [...consumer.graph.enabledLibraries]])
   const untouched = state()
-  const { graph, currentNodeId, updatedNodeId, fallback } = createLibraryUpdatePreview(
-    consumer.graph,
-    id,
-    latest
-  )
+  const { graph, shown, fallback } = createLibraryUpdatePreview(consumer.graph, id, latest)
   // Comparing must leave the document as it was, whatever is compared.
   expect(state()).toEqual(untouched)
 
@@ -38,7 +34,7 @@ async function previewUpdate(
       child: graph.getChildren(instanceId).at(0)
     }
   }
-  return { graph, consumer, fallback, current: side(currentNodeId), updated: side(updatedNodeId) }
+  return { graph, consumer, fallback, current: side(shown.current), updated: side(shown.updated) }
 }
 
 /** A Button in one size, with a label that can be changed. */

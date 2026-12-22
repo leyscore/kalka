@@ -15,7 +15,7 @@ export function fitDemoFirstScreen(
   const frame = editor.graph.getChildren(editor.state.currentPageId).at(0)
   if (!frame) return
   const height = Math.min(frame.height, frame.width / FIRST_SCREEN_RATIO)
-  editor.zoomToBounds(frame.x, frame.y, frame.x + frame.width, frame.y + height)
+  editor.zoomToBounds({ x: frame.x, y: frame.y, width: frame.width, height })
 }
 
 /**

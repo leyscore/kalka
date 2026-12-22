@@ -1,11 +1,15 @@
+import { materializeComponentClosure } from '#fig/instance-overrides/component-closure'
 import { interpretInstance } from '#fig/instance-overrides/interpret'
+import { materializeInstance } from '#fig/instance-overrides/materialize-instance'
 import type {
   InstanceOccurrence,
   InterpretInstanceOptions
 } from '#fig/instance-overrides/occurrence/types'
+import { mapInstanceSourceChildren } from '#fig/instance-overrides/source-children'
 import type { ComponentPropRef } from '#fig/instance-overrides/types'
 
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
+import { SceneGraph } from '@kalka/scene-graph'
 
 import { documentOf, idOf, type Layer } from './records'
 
@@ -21,6 +25,22 @@ export function inside(shown: InstanceOccurrence, ...path: Layer[]): InstanceOcc
     if (!found) throw new Error(`Nothing is shown of ${step.record.name}`)
     return found
   }, shown)
+}
+
+/** The layers of an instance and of its component, in a document that has only them. */
+export function instanceBeside(component: Layer, placed: Layer) {
+  const layers = [component, placed]
+  const graph = new SceneGraph()
+  const [{ id: pageId }] = graph.getPages()
+  const shown = shownBy(placed, layers)
+  const closure = materializeComponentClosure(graph, pageId, documentOf(layers), shown)
+  const ids = new Map([...closure].map(([id, { materialized }]) => [id, materialized.root.id]))
+  const { root } = materializeInstance(graph, pageId, shown, ids, {
+    sourceChildren: mapInstanceSourceChildren(shown, closure)
+  })
+  const componentId = ids.get(idOf(component)) ?? ''
+  const [copies, sources] = [root.id, componentId].map((id) => graph.getChildren(id))
+  return { graph, componentId, copies, sources, child: copies[0], source: sources[0] }
 }
 
 export const charactersOf = ({ properties }: InstanceOccurrence) => properties.textData?.characters

@@ -28,5 +28,5 @@ export function fitPageTop(
   const measured = view.width > 0 && view.height > 0
   const screen = measured ? (page.width * view.height) / view.width : page.height
   const { x, y, width, height } = page
-  editor.zoomToBounds(x, y, x + width, y + Math.min(height, screen))
+  editor.zoomToBounds({ x, y, width, height: Math.min(height, screen) })
 }

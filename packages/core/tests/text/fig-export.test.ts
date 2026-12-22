@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 import { firstPageId } from '#core-tests/helpers/scene'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
 import { SceneGraph, type Fill, type SceneNode } from '@kalka/scene-graph'
@@ -30,12 +31,7 @@ test('text without a fill is saved black, as Figma draws it', async () => {
   const { fills } = await savedAndOpened({})
   expect(fills).toMatchObject([{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 } }])
 
-  const gold: Fill = {
-    type: 'SOLID',
-    color: { r: 0.96, g: 0.72, b: 0, a: 1 },
-    opacity: 1,
-    visible: true
-  }
+  const gold: Fill = paintOf({ r: 0.96, g: 0.72, b: 0, a: 1 })
   const [saved, ...others] = (await savedAndOpened({ fills: [gold] })).fills
   expect(others).toEqual([])
   expect(saved.color?.r).toBeCloseTo(0.96)

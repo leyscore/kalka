@@ -24,7 +24,8 @@ import {
   settleFontDigestMap,
   makeCanvasNodeChange,
   makeDocumentNodeChange,
-  sceneNodeToKiwi
+  ExportSession,
+  writeLayer
 } from '#core/kiwi/fig/node-change/serialize'
 import { cloneSceneGraphForFigExport } from '#core/kiwi/fig/parse/transfer'
 
@@ -112,7 +113,7 @@ async function clipboardRecords(
     propertyIdToGuid: new Map<string, GUID>()
   }
   const write = (node: SceneNode, canvas: GUID, index: number) =>
-    sceneNodeToKiwi(node, canvas, index, ids.nextLocalId, graph, blobs, options)
+    writeLayer(new ExportSession(graph, blobs, ids.nextLocalId, options), node, canvas, index)
 
   const copied = nodes.flatMap((node) => withDescendants(graph, node))
   const copiedIds = new Set(copied.map((node) => node.id))
@@ -122,14 +123,24 @@ async function clipboardRecords(
   ]
   const records: NodeChange[] = [
     makeDocumentNodeChange({ ...DOCUMENT }, graph.documentColorSpace),
-    makeCanvasNodeChange({ ...COPIED }, DOCUMENT, fractionalPosition(0), 'Page 1'),
+    makeCanvasNodeChange(
+      { ...COPIED },
+      { parent: DOCUMENT, position: fractionalPosition(0) },
+      { name: 'Page 1' }
+    ),
     ...nodes.flatMap((node, index) => write(node, COPIED, index))
   ]
   const hasSlotContent = copied.some((node) => ownsSlotContent(graph, node))
   if (needed.length > 0 || graph.variableCollections.size > 0 || hasSlotContent) {
     const name = 'Clipboard dependencies'
     const hidden = { internalOnly: true }
-    records.push(makeCanvasNodeChange({ ...NEEDED }, DOCUMENT, fractionalPosition(1), name, hidden))
+    records.push(
+      makeCanvasNodeChange(
+        { ...NEEDED },
+        { parent: DOCUMENT, position: fractionalPosition(1) },
+        { name: name, ...hidden }
+      )
+    )
   }
   records.push(...needed.flatMap((node) => write(node, NEEDED, 0)))
   const variables = variableRecords(graph, ids, NEEDED)

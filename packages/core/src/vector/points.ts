@@ -3,7 +3,7 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import { pointOnCubic, splitCubicAt } from './curve'
 import { remapRegions, splitInRegions } from './regions'
-import { isLineSegment, segmentToAbsolute } from './segment'
+import { isLineSegment, segmentToAbsolute, type NetworkNearestResult } from './segment'
 
 /** How far the healed curve may pass from the removed point, as a share of the path's length. */
 const HEAL_TOLERANCE = 0.05
@@ -28,13 +28,13 @@ function touches({ start, end }: VectorSegment, vertex: number): boolean {
 /** Adds a point on a segment at `t`, which keeps the drawn shape. */
 export function splitSegmentAt(
   network: VectorNetwork,
-  segmentIndex: number,
-  t: number
+  { segmentIndex, t }: Pick<NetworkNearestResult, 'segmentIndex' | 't'>
 ): { network: VectorNetwork; newVertexIndex: number } {
   const segment = network.segments[segmentIndex]
-  const { p0, cp1, cp2, p3 } = segmentToAbsolute(network, segmentIndex)
+  const curve = segmentToAbsolute(network, segmentIndex)
+  const { p0, p3 } = curve
   const line = isLineSegment(segment)
-  const { left, right } = splitCubicAt(p0, cp1, cp2, p3, t)
+  const { left, right } = splitCubicAt(curve, t)
   const cut = line ? { x: p0.x + t * (p3.x - p0.x), y: p0.y + t * (p3.y - p0.y) } : left.p3
 
   const newVertexIndex = network.vertices.length

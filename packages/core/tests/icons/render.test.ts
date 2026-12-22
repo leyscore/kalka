@@ -67,7 +67,11 @@ test('an outline left open is filled with the closed ones of its path, holes inc
   // The outer square is never closed; the inner one turns the other way, which makes it a hole.
   const ring = '<path fill="currentColor" d="M0 0h24v24H0M6 6v12h12V6z"/>'
   const { width, drawing } = await withStage((stage) => {
-    const icon = buildIconData({ body: ring }, 'test', 'ring', 24, 24, 24)
+    const icon = buildIconData(
+      { body: ring, width: 24, height: 24 },
+      { prefix: 'test', name: 'ring' },
+      24
+    )
     const frame = placeIcon(stage.graph, stage.pageId, icon, { size: 24, color: BLUE })
     return exported(stage, [frame], { trimTransparent: false })
   })

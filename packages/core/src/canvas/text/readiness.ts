@@ -52,7 +52,7 @@ function faceReadiness(fonts: TextFonts, node: SceneNode): NodeFontReadiness {
   )
   let readiness: NodeFontReadiness = 'ready'
   for (const { family, style } of missing) {
-    const demand = fontFaceDemand(family, style, node.text)
+    const demand = fontFaceDemand({ family, style }, node.text)
     const { state } = fontResolver.state(demand)
     request(fonts, node, demand)
     if (state !== 'failed' && state !== 'exhausted') readiness = 'pending'
@@ -104,7 +104,7 @@ function awaitsWebFontPart(fonts: TextFonts, node: SceneNode, characters: string
   return facesOf(fonts, node).some(
     ({ family, style }) =>
       fontManager.remoteStyleNeedsCoverage(family, style, characters) &&
-      awaitsCoverage(fonts, node, fontRemoteCoverageDemand(family, style, characters))
+      awaitsCoverage(fonts, node, fontRemoteCoverageDemand({ family, style }, characters))
   )
 }
 

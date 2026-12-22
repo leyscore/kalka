@@ -26,11 +26,10 @@ async function check(): Promise<void> {
 
 <template>
   <SettingsPage data-test-id="settings-updates-panel">
-    <SettingsSection>
-      <template #title>{{ settings.thisVersion }}</template>
-      <template #description>
-        {{ IS_TAURI ? settings.thisVersionDesktop : settings.thisVersionWeb }}
-      </template>
+    <SettingsSection
+      :heading="settings.thisVersion"
+      :description="IS_TAURI ? settings.thisVersionDesktop : settings.thisVersionWeb"
+    >
       <SettingsGroup>
         <SettingsRow :label="`Kalka ${APP_VERSION}`">
           <AppButton v-if="IS_TAURI" variant="outline" :loading="checking" @click="check">

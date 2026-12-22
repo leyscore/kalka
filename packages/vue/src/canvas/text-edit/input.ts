@@ -85,14 +85,12 @@ export function createTextEditInput(options: TextEditInputOptions) {
       ['component-label', hitFns.hitTestComponentLabel(cx, cy)],
       ['frame-title', hitFns.hitTestFrameTitle(cx, cy)]
     ]
-    for (const [kind, node] of labels) {
-      if (!node) continue
-      editor.select([node.id])
-      if (!node.locked && getNodeEditCapability(editor.graph, node.id).editable)
-        options.renameLabel(kind, node)
-      return true
-    }
-    return false
+    const [kind, layer] = labels.find(([, named]) => named) ?? []
+    if (!kind || !layer) return false
+    editor.select([layer.id])
+    const { editable } = getNodeEditCapability(editor.graph, layer.id)
+    if (editable && !layer.locked) options.renameLabel(kind, layer)
+    return true
   }
 
   /**
@@ -124,8 +122,8 @@ export function createTextEditInput(options: TextEditInputOptions) {
   function openContainer({ id }: SceneNode, cx: number, cy: number) {
     const { graph } = editor
     const inside =
-      graph.hitTestSelectable(cx, cy, id, new Set()) ??
-      (graph.isPointInNode(id, cx, cy) ? graph.getNode(id) : null)
+      graph.hitTestSelectable({ x: cx, y: cy }, new Set(), { scopeId: id }) ??
+      (graph.isPointInNode(id, { x: cx, y: cy }) ? graph.getNode(id) : null)
     const hit = inside && stopAtIcon(inside, id)
     editor.enterContainer(id)
     if (hit?.type === 'TEXT') editTextAt(hit, cx, cy, editor)

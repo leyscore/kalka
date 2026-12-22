@@ -9,7 +9,7 @@ import {
   setInstanceOverride
 } from './instance-overrides'
 import { INSTANCE_SYNC_FIELDS } from './instances/fields'
-import { layoutSizingInParent } from './layout-sizing'
+import { LayerSizing } from './layout-sizing'
 import type { Vector } from './primitives'
 import { claimSlotContent, slotScope } from './slots/content'
 import { instanceSlotFrames, ownsSlotContent, slotPropertyId } from './slots/frames'
@@ -194,8 +194,8 @@ export function isLayoutResult(
       node.layoutPositioning !== 'ABSOLUTE'
     )
   }
-  if (field === 'width') return layoutSizingInParent(parent, node, 'HORIZONTAL') !== 'FIXED'
-  if (field === 'height') return layoutSizingInParent(parent, node, 'VERTICAL') !== 'FIXED'
+  if (field === 'width') return new LayerSizing(node, parent).on('HORIZONTAL') !== 'FIXED'
+  if (field === 'height') return new LayerSizing(node, parent).on('VERTICAL') !== 'FIXED'
   return false
 }
 

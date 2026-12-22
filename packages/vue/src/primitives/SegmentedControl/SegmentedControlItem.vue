@@ -10,12 +10,7 @@ import type {
   SegmentedControlItemSlots
 } from '#vue/primitives/SegmentedControl/types'
 
-const {
-  value,
-  disabled = false,
-  as = 'button',
-  asChild = false
-} = defineProps<SegmentedControlItemProps>()
+const { value, disabled, as = 'button', asChild } = defineProps<SegmentedControlItemProps>()
 defineSlots<SegmentedControlItemSlots>()
 defineOptions({ inheritAttrs: false })
 

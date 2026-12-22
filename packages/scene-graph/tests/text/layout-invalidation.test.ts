@@ -51,7 +51,10 @@ describe('the glyphs saved with a text', () => {
         ...at(0, 0, 100, 20),
         derivedTextGlyphs: GLYPHS.map((glyph) => ({ ...glyph, rotation }))
       })
-      edit({ width: 200, ...scaledGeometryChanges(node, 100, 20, 200, 20) })
+      edit({
+        width: 200,
+        ...scaledGeometryChanges(node, { width: 100, height: 20 }, { width: 200, height: 20 })
+      })
       expect(node.derivedTextGlyphs?.[0].scaleX).toBe(scaleX)
       expect(node.derivedTextGlyphs === null).toBe(scaleX === undefined)
     }

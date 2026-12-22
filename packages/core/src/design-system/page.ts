@@ -53,6 +53,10 @@ const line = (color: Color) => [
   { type: 'SOLID' as const, color, opacity: 1, visible: true, weight: 1, align: 'INSIDE' as const }
 ]
 
+/** The same room on every side of a frame's content. */
+const padding = (room: number) =>
+  ({ paddingTop: room, paddingRight: room, paddingBottom: room, paddingLeft: room }) as const
+
 interface Builder {
   graph: SceneGraph
   tokens: SystemPageTokens
@@ -192,10 +196,7 @@ function typography(b: Builder, rootId: string, plan: DesignSystemPlan, labels: 
       const tile = frame(b, list.id, font.name, {
         layoutMode: 'VERTICAL',
         itemSpacing: 8,
-        paddingTop: 24,
-        paddingRight: 24,
-        paddingBottom: 24,
-        paddingLeft: 24,
+        ...padding(24),
         cornerRadius: 16,
         fills: solid(TILE),
         width: 260,
@@ -270,10 +271,7 @@ function shadows(b: Builder, rootId: string, plan: DesignSystemPlan, labels: Sys
   for (const shadow of plan.shadows) {
     const card = frame(b, list.id, shadow.name, {
       layoutMode: 'VERTICAL',
-      paddingTop: 20,
-      paddingRight: 20,
-      paddingBottom: 20,
-      paddingLeft: 20,
+      ...padding(20),
       width: 200,
       height: 120,
       primaryAxisSizing: 'FIXED',
@@ -306,10 +304,8 @@ export function buildSystemPage(
     width: PAGE_WIDTH,
     layoutMode: 'VERTICAL',
     itemSpacing: 64,
-    paddingTop: 80,
-    paddingRight: 80,
+    ...padding(80),
     paddingBottom: 96,
-    paddingLeft: 80,
     primaryAxisSizing: 'HUG',
     counterAxisSizing: 'FIXED',
     fills: solid(WHITE),

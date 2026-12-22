@@ -3,7 +3,8 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import {
   buildNodeDerivedTextData,
   convertFigmaDerivedTextGlyphs,
-  sceneNodeToKiwi,
+  ExportSession,
+  writeLayer,
   type DerivedTextBuildContext,
   type ShapedText
 } from '#fig/node-change/index'
@@ -146,11 +147,21 @@ describe('the layout written for a text', () => {
       logicalIndexToCharacterOffsetMap: [0]
     }
     const page = { sessionID: 1, localID: 1 }
-    const [{ derivedTextData }] = sceneNodeToKiwi(node, page, 0, { value: 2 }, graph, blobs, {
-      fontDigestMap: new Map([['Inter|Regular', Uint8Array.of(1, 2, 3)]]),
-      glyphBlobMap: new Map(),
-      runtime: { shapeText: () => shaped }
-    })
+    const [{ derivedTextData }] = writeLayer(
+      new ExportSession(
+        graph,
+        blobs,
+        { value: 2 },
+        {
+          fontDigestMap: new Map([['Inter|Regular', Uint8Array.of(1, 2, 3)]]),
+          glyphBlobMap: new Map(),
+          runtime: { shapeText: () => shaped }
+        }
+      ),
+      node,
+      page,
+      0
+    )
     expect(derivedTextData?.glyphs).toHaveLength(1)
     expect(derivedTextData?.baselines).toMatchObject([{ position: { y: 15 } }])
     expect(blobs).toHaveLength(1)

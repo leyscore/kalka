@@ -1,17 +1,12 @@
 import { expect, test } from 'bun:test'
 
 import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { solid } from '#core-tests/helpers/sketch'
 
 import { createEditor, type Editor } from '@kalka/core/editor'
 
 const settle = () => Bun.sleep(0)
-const FILL = {
-  type: 'SOLID' as const,
-  color: { r: 1, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true,
-  blendMode: 'NORMAL' as const
-}
+const FILL = solid(1, 0, 0)
 
 /** An instance on the page, with its layers, and an edit to the component that reaches it. */
 function instanceOnPage() {

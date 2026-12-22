@@ -101,11 +101,13 @@ describe('updating instances of variants', () => {
       const next = materializeLibraryAsset(consumer, latest, 'button')
       const target = consumer.getChildren(next.componentSetId ?? '')[1]
 
-      expect(planOutdatedLibraryInstances(consumer, latest, new Set(['button']))).toEqual([
+      expect(
+        planOutdatedLibraryInstances(consumer, latest, { assetKeys: new Set(['button']) })
+      ).toEqual([
         {
           instanceId: instance?.id ?? 'not made',
-          previousComponentId: large.id,
-          componentId: target.id,
+          from: large.id,
+          to: target.id,
           fallback: false
         }
       ])

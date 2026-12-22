@@ -3,21 +3,18 @@ import { isEqual } from 'es-toolkit/predicate'
 import {
   localTransformFromWorld,
   type CharacterStyleOverride,
-  type SceneGraph,
   type SceneNode,
   type StyleRun
 } from '@kalka/scene-graph'
-import Matrix from '@kalka/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 
 import { estimateTextSize, getTextMeasurer } from '#core/layout/text-measurement'
 import { weightToStyle } from '#core/text/font/style'
 import type {
   SVGVectorizeResult,
-  VectorizedText,
-  VectorizedTextPiece
+  VectorizedTextPiece,
+  VectorizedTextRun as Run
 } from '#core/vector/vectorize/svg/to-vectors'
-
-type Run = VectorizedTextPiece['runs'][number]
 
 /** By `text-anchor`: how the layer aligns, and how much of its width sits left of `x`. */
 const ANCHORS = {
@@ -70,24 +67,16 @@ function joinRuns(runs: readonly Run[], scale: number) {
 }
 
 /**
- * Adds a text layer sized to its characters and placed as Figma places SVG text: its top a font
- * size above the baseline, its left, centre, or right edge on `x` by `text-anchor`. It is named
- * by its characters unless `props` names it.
+ * A text layer sized to its characters and placed as Figma places SVG text: its top a font size
+ * above the baseline, its left, centre or right edge on `x` by `text-anchor`. Its place depends
+ * on its size, which only the layer itself can tell.
  */
-export function addTextPiece(
-  graph: SceneGraph,
-  parentId: string,
-  piece: VectorizedTextPiece,
-  matrix: VectorizedText['matrix'],
-  props: Partial<SceneNode> = {}
-): void {
+export function placedText(piece: VectorizedTextPiece, matrix: Mat3) {
   // The layer takes the drawing's scale as its font size, so its own transform has none.
   const scale = Math.hypot(matrix[0], matrix[3]) || 1
   const { text, base, styleRuns } = joinRuns(piece.runs, scale)
   const { align, before } = ANCHORS[piece.anchor]
-  const layer = graph.createNode('TEXT', parentId, {
-    name: text,
-    ...props,
+  const layout = {
     ...base,
     text,
     styleRuns,
@@ -95,18 +84,23 @@ export function addTextPiece(
     textAutoResize: 'WIDTH_AND_HEIGHT',
     lineHeight: null,
     width: 0
-  })
+  } satisfies Partial<SceneNode>
 
-  const { width, height } = getTextMeasurer()?.(layer) ?? estimateTextSize(layer)
-  const left = piece.x - (width / scale) * before
-  const top = piece.y - piece.runs[0].fontSize
-  const unscaled = Matrix.scaled(1 / scale, 1 / scale)
-  const world = Matrix.multiply(matrix, Matrix.translated(left, top), unscaled)
-  const place = localTransformFromWorld({ ...layer, width, height }, world, Matrix.identity())
-  graph.updateNode(layer.id, { width, height, ...place })
+  function place(layer: SceneNode): Partial<SceneNode> {
+    const size = getTextMeasurer()?.(layer) ?? estimateTextSize(layer)
+    const left = piece.x - (size.width / scale) * before
+    const top = piece.y - piece.runs[0].fontSize
+    const unscaled = Matrix.scaled(1 / scale, 1 / scale)
+    const world = Matrix.multiply(matrix, Matrix.translated(left, top), unscaled)
+    const { width, height } = size
+    const box = { width, height }
+    return { ...box, ...localTransformFromWorld({ ...layer, ...box }, world, Matrix.identity()) }
+  }
+
+  return { layout, place }
 }
 
-interface ImportFont {
+export interface ImportFont {
   family: string
   style: string
   characters: string

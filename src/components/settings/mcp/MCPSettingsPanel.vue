@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n } from '@kalka/vue'
+import { useAutomationMessages } from '@kalka/vue'
 
 import {
   mcpAuthenticationEnabled,
@@ -23,12 +23,36 @@ import MCPFailureAlert from './MCPFailureAlert.vue'
 import MCPRestartButton from './MCPRestartButton.vue'
 
 /** The server on this computer that apps reach Kalka through: its state, and what it may do. */
-const { automation, common } = useI18n()
+const automation = useAutomationMessages()
 const { restart, chooseRootDirectory } = useMCPSettings()
 const desktop = isTauri()
 const address = serverPart({ kind: 'address' })
 const folder = serverPart({ kind: 'folder' })
 
+/** Who may connect, and what they may see. */
+const limits = computed(() => {
+  const say = automation.value
+  return [
+    {
+      id: 'authentication',
+      label: say.authentication,
+      description: say.authenticationDescription,
+      on: mcpAuthenticationEnabled
+    },
+    {
+      id: 'selection-scope',
+      label: say.selectionScope,
+      description: say.selectionScopeDescription,
+      on: mcpSelectionOnly
+    }
+  ]
+})
+const failure = computed(() => {
+  const { failure: cause, checking, status: state, externallyManaged } = mcpRuntime
+  return (
+    cause && { failure: cause, externallyManaged, restarting: checking || state === 'starting' }
+  )
+})
 const status = computed(() => {
   const { statusIdle, statusStarting, statusRunning, statusStopped, statusError } = automation.value
   return {
@@ -42,43 +66,32 @@ const status = computed(() => {
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-mcp-automation-panel">
-    <template #title>{{ automation.localServer }}</template>
-    <template #description>{{ automation.description }}</template>
+  <SettingsSection
+    data-test-id="settings-mcp-automation-panel"
+    :heading="automation.localServer"
+    :description="automation.description"
+  >
     <SettingsGroup>
       <SettingsRow :label="automation.status">
         <span :class="address.value()" role="status">{{ status }}</span>
       </SettingsRow>
       <div :class="address.root()">
         <p :class="address.title()">{{ automation.address }}</p>
-        <AppCopyField
-          look="plain"
-          :value="mcpRuntime.endpoint"
-          :copy-label="common.copy"
-          :copied-label="common.copied"
-        />
+        <AppCopyField look="plain" :value="mcpRuntime.endpoint" />
       </div>
       <SettingsRow v-if="mcpRuntime.version" :label="automation.version">
         <code :class="address.value()">{{ mcpRuntime.version }}</code>
       </SettingsRow>
       <SettingsRow
-        :label="automation.authentication"
-        :description="automation.authenticationDescription"
+        v-for="{ id, label, description, on } in limits"
+        :key="id"
+        v-bind="{ label, description }"
       >
         <AppSwitch
-          v-model="mcpAuthenticationEnabled"
-          :label="automation.authentication"
-          data-test-id="settings-mcp-authentication"
-        />
-      </SettingsRow>
-      <SettingsRow
-        :label="automation.selectionScope"
-        :description="automation.selectionScopeDescription"
-      >
-        <AppSwitch
-          v-model="mcpSelectionOnly"
-          :label="automation.selectionScope"
-          data-test-id="settings-mcp-selection-scope"
+          :model-value="on.value"
+          :label="label"
+          :data-test-id="`settings-mcp-${id}`"
+          @update:model-value="on.value = $event"
         />
       </SettingsRow>
       <div :class="folder.root()">
@@ -106,15 +119,9 @@ const status = computed(() => {
         </div>
       </div>
     </SettingsGroup>
-    <MCPFailureAlert
-      v-if="mcpRuntime.failure"
-      :failure="mcpRuntime.failure"
-      :restarting="mcpRuntime.checking || mcpRuntime.status === 'starting'"
-      :externally-managed="mcpRuntime.externallyManaged"
-      @restart="restart"
-    />
     <!-- A failure offers to restart on its own. -->
-    <div v-if="!mcpRuntime.failure">
+    <MCPFailureAlert v-if="failure" v-bind="failure" @restart="restart" />
+    <div v-else>
       <MCPRestartButton data-test-id="settings-mcp-restart" />
     </div>
   </SettingsSection>

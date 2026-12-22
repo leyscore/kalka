@@ -25,6 +25,7 @@ import {
   isVisibleShadow,
   shadowTokenValue,
   TEXT_BINDINGS,
+  type TEXT_STYLE_FIELDS,
   typographyValue,
   type TextBinding
 } from './styles'
@@ -67,17 +68,20 @@ const pixels = (value: unknown) => plainNumber(value) ?? decodeDimension(value)?
 
 // --- Text styles ---
 
+/** How each field a text style sets reads back. */
+const TEXT_FIELDS = {
+  fontFamily: v.string(),
+  fontSize: v.number(),
+  fontWeight: v.number(),
+  letterSpacing: v.number(),
+  lineHeight: v.nullable(v.number()),
+  italic: v.boolean(),
+  textCase: v.picklist(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE']),
+  textDecoration: v.picklist(['NONE', 'UNDERLINE', 'STRIKETHROUGH'])
+} satisfies Record<(typeof TEXT_STYLE_FIELDS)[number], v.GenericSchema>
+
 const KeptTextSchema = v.object({
-  text: v.object({
-    fontFamily: v.string(),
-    fontWeight: v.number(),
-    italic: v.boolean(),
-    fontSize: v.number(),
-    lineHeight: v.nullable(v.number()),
-    letterSpacing: v.number(),
-    textDecoration: v.picklist(['NONE', 'UNDERLINE', 'STRIKETHROUGH']),
-    textCase: v.picklist(['ORIGINAL', 'UPPER', 'LOWER', 'TITLE'])
-  }),
+  text: v.object(TEXT_FIELDS),
   bindings: v.optional(v.record(v.string(), v.string()), {})
 })
 

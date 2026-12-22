@@ -32,7 +32,7 @@ export interface FigThumbnail {
 }
 
 /** Figma fits a file's thumbnail in a square of this many pixels. */
-const SIDE = 512
+const SQUARE = { width: 512, height: 512 }
 
 /** A transparent pixel: Figma refuses a file without a thumbnail. */
 const BLANK_PIXEL =
@@ -82,7 +82,7 @@ export async function figThumbnail(
 ): Promise<FigThumbnail> {
   const subject = thumbnailSubject(graph, options.pageId)
   const background = getPageColor(subject ? graph.getNode(subject.pageId) : undefined)
-  const frame = subject && thumbnailFrame(graph, subject.pageId, SIDE, SIDE, subject.nodeIds)
+  const frame = subject && thumbnailFrame({ graph, ...subject }, SQUARE)
   const png = frame && (await draw(graph, subject, frame, options))
   if (!png)
     return {
@@ -105,7 +105,7 @@ async function draw(
   graph: SceneGraph,
   { pageId, nodeIds }: Subject,
   { scale }: ThumbnailFrame,
-  { rasterize, ck, renderer, renderHeadlessThumbnail }: FigThumbnailOptions
+  { rasterize, renderer, renderHeadlessThumbnail }: FigThumbnailOptions
 ): Promise<Uint8Array | null> {
   const page = graph.getNode(pageId)
   if (rasterize && page) {
@@ -120,9 +120,9 @@ async function draw(
       console.warn('Could not draw the .fig thumbnail:', error)
     }
   }
-  if (ck && renderer) return renderThumbnail(ck, renderer, graph, pageId, SIDE, SIDE, nodeIds)
+  if (renderer) return renderThumbnail(renderer, { graph, pageId, nodeIds }, SQUARE)
   // Without a window, CanvasKit is loaded for this alone. It draws whole pages only.
   if (!renderHeadlessThumbnail || nodeIds || IS_BROWSER || IS_TAURI) return null
   const { headlessRenderThumbnail } = await import('#core/io/formats/raster')
-  return headlessRenderThumbnail(graph, pageId, SIDE, SIDE)
+  return headlessRenderThumbnail({ graph, pageId }, SQUARE)
 }

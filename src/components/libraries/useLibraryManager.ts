@@ -131,3 +131,5 @@ export function useLibraryManager(
     updateAll
   }
 }
+
+export type LibraryManager = ReturnType<typeof useLibraryManager>

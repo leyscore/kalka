@@ -20,7 +20,7 @@ import {
   scaledGeometryChanges
 } from '@kalka/scene-graph/resize'
 
-import { createPathStroke, pathStrokeLineStyle } from '#core/icons/path-style'
+import { pathStrokeLineStyle, strokeOf } from '#core/icons/path-style'
 
 import type { IconData, IconPath } from './types'
 
@@ -65,16 +65,16 @@ function addPaths(
       fills: path.fill ? [fillOf(path.fill, color)] : []
     })
     const changes = strokeChanges(path, color)
-    const tint = PAINTS.filter((paint) => path[paint] === CURRENT_COLOR)
+    const paints = { fill: path.fill, stroke: path.stroke?.paint }
+    const tint = PAINTS.filter((paint) => paints[paint] === CURRENT_COLOR)
     if (tint.length > 0) changes.pluginData = withIconTint(vector, tint)
     if (path.stroke || tint.length > 0) graph.updateNode(vector.id, changes)
   }
 }
 
-function strokeChanges(path: IconPath, color: Color): Partial<SceneNode> {
-  if (!path.stroke) return {}
-  const paint = fillOf(path.stroke, color).color
-  const stroke = createPathStroke(paint, path.strokeWidth, path.strokeCap, path.strokeJoin)
+function strokeChanges({ stroke: drawn }: IconPath, color: Color): Partial<SceneNode> {
+  if (!drawn) return {}
+  const stroke = strokeOf(drawn, fillOf(drawn.paint, color).color)
   return { strokes: [stroke], ...pathStrokeLineStyle(stroke) }
 }
 
@@ -171,7 +171,7 @@ function fitPaths(graph: SceneGraph, frameId: string, size: number): void {
   for (const path of graph.getChildren(frameId)) {
     const box = scaledChildRect(path, { width: size, height: size }, frame)
     const drawn = createResizeSnapshot(path)
-    const geometry = scaledGeometryChanges(drawn, path.width, path.height, box.width, box.height)
+    const geometry = scaledGeometryChanges(drawn, path, box)
     graph.updateNode(path.id, { ...box, ...geometry })
   }
 }

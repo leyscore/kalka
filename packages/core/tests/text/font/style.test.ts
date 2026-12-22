@@ -73,7 +73,7 @@ test('an installed face is chosen by weight and slant, never a nearby one', () =
     style
   }))
   const chosen = (style?: string, family = 'Inter') =>
-    chooseLocalFontMatch(faces, family, style)?.style
+    chooseLocalFontMatch(faces, { family, style })?.style
   expect(chosen('SemiBold')).toBe('Semi Bold')
   expect(chosen('Bold')).toBeUndefined()
   expect(chosen('Bold Italic', 'Inter Variable')).toBe('Bold Italic')

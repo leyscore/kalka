@@ -1,5 +1,3 @@
-import { pick } from 'es-toolkit/object'
-
 // Not the format's barrel: the editor always loads this file, and the exporter is loaded on demand.
 import {
   applyTokenImport,
@@ -24,29 +22,33 @@ function editorTarget(
 ): TokenImportTarget {
   return {
     graph,
-    ...pick(variables, [
-      'addMode',
-      'renameMode',
-      'setDefaultMode',
-      'setModeCondition',
-      'setModeAttribute'
-    ]),
-    setValue: variables.updateVariableValue,
-    setTokenFields: variables.updateVariableToken,
-    addCollection(name) {
-      const collection = graph.createCollection(name)
-      variables.addCollection(collection)
-      return collection
+    add: {
+      collection(name) {
+        const collection = graph.createCollection(name)
+        variables.addCollection(collection)
+        return collection
+      },
+      mode: variables.addMode,
+      variable({ name, type }, collectionId) {
+        const variable = graph.createVariable(name, type, collectionId)
+        variables.addVariable(variable)
+        return variable
+      },
+      style: (style, fields) =>
+        styles.addStyleNode(styleNodeType(style), styleNodeProps(style, fields))
     },
-    addVariable({ name, type }, collectionId) {
-      const variable = graph.createVariable(name, type, collectionId)
-      variables.addVariable(variable)
-      return variable
-    },
-    addStyle: (style, fields) =>
-      styles.addStyleNode(styleNodeType(style), styleNodeProps(style, fields)),
-    updateNode: (id, changes) => nodes.updateNodeWithUndo(id, changes, 'Update style'),
-    bindVariable: nodes.bindVariable
+    change: {
+      modeAttribute: variables.setModeAttribute,
+      mode(collectionId, modeId, { name, condition, isDefault }) {
+        if (name !== undefined) variables.renameMode(collectionId, modeId, name)
+        if (condition !== undefined) variables.setModeCondition(collectionId, modeId, condition)
+        if (isDefault) variables.setDefaultMode(collectionId, modeId)
+      },
+      value: variables.updateVariableValue,
+      tokenFields: variables.updateVariableToken,
+      node: (id, changes) => nodes.updateNodeWithUndo(id, changes, 'Update style'),
+      binding: nodes.bindVariable
+    }
   }
 }
 

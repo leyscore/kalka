@@ -3,26 +3,35 @@ import {
   DropdownMenuContent,
   DropdownMenuPortal,
   DropdownMenuRoot,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  type DropdownMenuContentProps
 } from 'reka-ui'
 
 import { useMenuUI, type MenuUI } from './menu'
 
 /**
- * A menu that hangs under the button in its `trigger` slot, lined up with the button's end. The
- * default slot holds the rows and gets the menu's `classes`; attributes go to the menu itself.
+ * A menu that hangs from the button in its `trigger` slot: under it, lined up with its end,
+ * unless told otherwise. The default slot holds the rows and gets the menu's `classes`; attributes go to the menu itself.
  */
 defineOptions({ inheritAttrs: false })
 const {
+  align = 'end',
   modal = true,
+  offset = 4,
+  present = true,
   triggerKey,
   ui
 } = defineProps<{
   /** While open, keeps the pointer from what is behind. */
   modal?: boolean
+  /** False takes the menu away at once, open or not. */
+  present?: boolean
   /** Changes when another element takes the trigger's place, for the menu to hang from it. */
   triggerKey?: string
   ui?: MenuUI
+  align?: DropdownMenuContentProps['align']
+  /** The gap to the button. */
+  offset?: number
 }>()
 const open = defineModel<boolean>('open', { default: false })
 const classes = useMenuUI(ui)
@@ -31,13 +40,13 @@ const classes = useMenuUI(ui)
 <template>
   <DropdownMenuRoot v-model:open="open" :modal="modal">
     <DropdownMenuTrigger :key="triggerKey" as-child><slot name="trigger" /></DropdownMenuTrigger>
-    <DropdownMenuPortal>
+    <DropdownMenuPortal v-if="present">
       <DropdownMenuContent
         v-bind="$attrs"
         :class="classes.content"
         side="bottom"
-        align="end"
-        :side-offset="4"
+        :align="align"
+        :side-offset="offset"
       >
         <slot :classes="classes" />
       </DropdownMenuContent>

@@ -6,28 +6,14 @@ import { providePropertyList } from '#vue/primitives/PropertyList/context'
 import type {
   PropertyListActions,
   PropertyListContext,
-  PropertyListItemFor,
+  PropertyListEvents,
   PropertyListKey,
-  PropertyListPatchFor,
   PropertyListRootProps,
   PropertyListRootSlots
 } from './types'
 
-const {
-  propKey,
-  items,
-  mixed = false,
-  disabled = false,
-  getKey
-} = defineProps<PropertyListRootProps<K>>()
-const emit = defineEmits<{
-  add: [item: PropertyListItemFor<K>]
-  remove: [index: number]
-  update: [index: number, item: PropertyListItemFor<K>]
-  patch: [index: number, changes: PropertyListPatchFor<K>]
-  toggleVisibility: [index: number]
-  reorder: [fromIndex: number, toIndex: number]
-}>()
+const { propKey, items, mixed, disabled, getKey } = defineProps<PropertyListRootProps<K>>()
+const emit = defineEmits<PropertyListEvents<K>>()
 defineSlots<PropertyListRootSlots<K>>()
 
 /** An edit that is ignored while the list is disabled. */

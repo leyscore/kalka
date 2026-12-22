@@ -4,7 +4,7 @@ import {
   type DesignIssueSeverity,
   type PlacedIssueMarker
 } from '@kalka/core/canvas'
-import { ISSUE_EDGE_ARROW, ISSUE_MARKER_RING_WIDTH } from '@kalka/core/constants'
+import { ISSUE_EDGE_PIN, ISSUE_MARKER } from '@kalka/core/constants'
 import type { Color, Rect } from '@kalka/scene-graph/primitives'
 
 import { box, nodeBox, nodesOf, onNodes, pointIn } from '#vue/canvas/svg-overlay/draw'
@@ -82,7 +82,7 @@ export function issueMarkersLayout(
   const edited = [overlays.editingTextId, overlays.nodeEditState?.nodeId]
   return layoutIssueMarkers(graph, markers, {
     pageId,
-    view: { ...view, width, height, insetTop: inset.top, insetLeft: inset.left },
+    view: { ...view, width, height, clear: { x: inset.left, y: inset.top } },
     suppressedIds: new Set(edited.filter((id) => typeof id === 'string')),
     preview: overlays.rotationPreview,
     // Sized by the regular face, so the bold digits keep the room they had.
@@ -118,17 +118,17 @@ function edgeArrow({ rect, direction }: PlacedIssueMarker, fill: string): Overla
     points: [...at(border + reach, 0), ...at(border - 1, half), ...at(border - 1, -half)],
     fill: paint
   })
-  const ring = ISSUE_MARKER_RING_WIDTH
+  const { ring } = ISSUE_MARKER
   return [
-    triangle(ISSUE_EDGE_ARROW + ring * 2, CHEVRON.half + ring, WHITE),
-    triangle(ISSUE_EDGE_ARROW, CHEVRON.half, fill)
+    triangle(ISSUE_EDGE_PIN.arrow + ring * 2, CHEVRON.half + ring, WHITE),
+    triangle(ISSUE_EDGE_PIN.arrow, CHEVRON.half, fill)
   ]
 }
 
 function markerShapes(marker: PlacedIssueMarker, isHovered: boolean): OverlayShape[] {
   const { rect, severity, count } = marker
   const color = COLORS[severity]
-  const ring = ISSUE_MARKER_RING_WIDTH
+  const { ring } = ISSUE_MARKER
   const under = { ...rect, y: rect.y + SHADOW.drop }
   const halo = capsule(rect, ring + HALO.grow, css(color, HALO.alpha))
   const center = pointIn(rect)

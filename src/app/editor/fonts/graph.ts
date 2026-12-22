@@ -25,7 +25,9 @@ export async function ensureGraphFonts(
   try {
     const needs = collectGraphFontRequirements(graph, layerIds)
     await Promise.all(
-      needs.faces.map(([family, style]) => loadFont(family, style, needs.characters))
+      needs.faces.map(([family, style]) =>
+        loadFont(family, style, { characters: needs.characters })
+      )
     )
 
     const scripts = missingGraphFontScripts(needs, { treatUnknownCoverageAsMissing: IS_TAURI })
@@ -33,7 +35,7 @@ export async function ensureGraphFonts(
       if (somethingLoaded()) clearTextPictures(graph, layerIds)
       return somethingLoaded()
     }
-    const standIns = await fontManager.ensureFallbackPack(scripts, needs.characters)
+    const standIns = await fontManager.ensureFallbackPack(scripts, { characters: needs.characters })
     if (Object.values(standIns).flat().length > 0) clearTextPictures(graph, layerIds)
     return true
   } finally {

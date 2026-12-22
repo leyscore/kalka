@@ -16,7 +16,7 @@ import { projectMemorySchema } from '../project-memory'
 import { shaderLayerSchema } from '../shader'
 import { tweaksSchema } from '../tweaks/model'
 import {
-  MODE_ATTRIBUTE_PATTERN,
+  isModeAttributeName,
   TOKEN_UNITS,
   type EnabledLibraryBinding,
   type ExportSetting,
@@ -141,12 +141,7 @@ const designStyle = v.object({
   palette: v.optional(v.string())
 })
 
-const modeAttribute = v.pipe(
-  v.string(),
-  v.trim(),
-  v.maxLength(100),
-  v.regex(MODE_ATTRIBUTE_PATTERN)
-)
+const modeAttribute = v.pipe(v.string(), v.trim(), v.check(isModeAttributeName))
 
 const documentId = v.pipe(v.string(), v.nonEmpty(), v.maxLength(64))
 

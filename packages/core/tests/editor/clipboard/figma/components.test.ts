@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { copied, pasteFromFigma, use } from '#core-tests/helpers/clipboard'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
@@ -73,7 +74,7 @@ describe('components copied in Figma', () => {
     const button = use(copied('SYMBOL', 'Button'), [], {
       size: { x: 120, y: 40 },
       cornerRadius: 8,
-      fillPaints: [{ type: 'SOLID', color, opacity: 1, visible: true }]
+      fillPaints: [paintOf(color)]
     })
     const { pasted, inside } = pasteFromFigma([copied('FRAME', 'Card', {}, button)])
     expect(inside(pasted[0])).toMatchObject([
@@ -99,7 +100,9 @@ test.each(['without', 'with'])(
     graph.createNode('FRAME', card.id, { name: 'Header' })
     const instance = graph.createNode('INSTANCE', page, { name: 'Card', componentId: card.id })
     // They match the component's layer by name and place, so linking everything would take them.
-    const added = ['Badge', 'Header'].map((name) => graph.createNode('FRAME', instance.id, { name }))
+    const added = ['Badge', 'Header'].map((name) =>
+      graph.createNode('FRAME', instance.id, { name })
+    )
     const symbol = copied('SYMBOL', 'Other', {}, copied('FRAME', 'Slot'))
     pasteFromFigma(how === 'with' ? [symbol, use(symbol)] : [copied('RECTANGLE', 'Box')], { graph })
     expect(graph.getChildren(instance.id)).toEqual(added)

@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { computeAllLayouts, SceneGraph } from '@kalka/core'
 
 /** A row that hugs its width: a 40px marker and a 300px frame set to fill the row. */
 function hugRow(graph: SceneGraph, parentId: string, row: { layoutAlignSelf?: 'STRETCH' } = {}) {
   const frame = graph.createNode('FRAME', parentId, {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'HUG',
-    counterAxisSizing: 'HUG',
+    ...stacked('HORIZONTAL'),
     itemSpacing: 10,
     ...row
   })

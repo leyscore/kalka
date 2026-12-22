@@ -59,11 +59,14 @@ async function drawChildren(
   try {
     // A page is no layer to draw, so its children are.
     const drawn = parentId === pageId ? indices.map((index) => children[index].id) : [parentId]
-    const image = await headlessRenderNodes(graph, pageId, drawn, {
-      scale,
-      format: 'PNG',
-      trimTransparent: drawn.every((id) => graph.getNode(id)?.type === 'TEXT')
-    })
+    const image = await headlessRenderNodes(
+      { graph, pageId, nodeIds: drawn },
+      {
+        scale,
+        format: 'PNG',
+        trimTransparent: drawn.every((id) => graph.getNode(id)?.type === 'TEXT')
+      }
+    )
     if (!image) throw new Error(`Kalka drew nothing for ${indices.join(',')}`)
     return image
   } finally {

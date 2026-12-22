@@ -21,8 +21,8 @@ async function draw(source: SceneGraph, id: string): Promise<Blob | null> {
   const [page] = source.getPages()
   if (!renderer || !layer) return null
   const scale = PICTURE_SIZE / Math.max(layer.width, layer.height, 1)
-  const options = { format: 'PNG', scale } as const
-  const bytes = await renderNodesToImage(renderer.ck, renderer, source, page.id, [id], options)
+  const drawn = { graph: source, pageId: page.id, nodeIds: [id] }
+  const bytes = renderNodesToImage(renderer, drawn, { format: 'PNG', scale })
   return bytes && new Blob([bytes], { type: 'image/png' })
 }
 

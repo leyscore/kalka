@@ -37,7 +37,7 @@ describe('box around a path', () => {
 
 describe('nearest point of a path', () => {
   test('is on the nearest segment, whichever comes first', () => {
-    expect(nearestPointOnNetwork(4, 11, square(), 5)).toEqual({
+    expect(nearestPointOnNetwork({ x: 4, y: 11 }, square(), 5)).toEqual({
       t: 0.6,
       x: 4,
       y: 10,
@@ -54,14 +54,18 @@ describe('nearest point of a path', () => {
       ],
       [line(0, 1)]
     )
-    expect(nearestPointOnNetwork(13, 4, path, 5)).toMatchObject({ x: 10, y: 0, distance: 5 })
+    expect(nearestPointOnNetwork({ x: 13, y: 4 }, path, 5)).toMatchObject({
+      x: 10,
+      y: 0,
+      distance: 5
+    })
     const dot = network([[1, 1]], [line(0, 0)])
-    expect(nearestPointOnNetwork(1, 2, dot, 5)).toMatchObject({ t: 0, distance: 1 })
+    expect(nearestPointOnNetwork({ x: 1, y: 2 }, dot, 5)).toMatchObject({ t: 0, distance: 1 })
   })
 
   test('is null when the whole path is too far', () => {
-    expect(nearestPointOnNetwork(5, 5, square(), 4.9)).toBeNull()
-    expect(nearestPointOnNetwork(5, 5, square(), 5)?.distance).toBe(5)
+    expect(nearestPointOnNetwork({ x: 5, y: 5 }, square(), 4.9)).toBeNull()
+    expect(nearestPointOnNetwork({ x: 5, y: 5 }, square(), 5)?.distance).toBe(5)
   })
 
   test('is found on a curve far from its handles, among curves out of reach', () => {
@@ -74,7 +78,7 @@ describe('nearest point of a path', () => {
       ],
       [curve(1, 2, [5, 0], [0, 5]), arch]
     )
-    const nearest = nearestPointOnNetwork(50, 31, path, 10)
+    const nearest = nearestPointOnNetwork({ x: 50, y: 31 }, path, 10)
     expect(nearest?.segmentIndex).toBe(1)
     expect(nearest?.t).toBeCloseTo(0.5, 3)
     expect(nearest?.distance).toBeCloseTo(1, 6)

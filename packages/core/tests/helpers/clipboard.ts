@@ -58,9 +58,8 @@ export function pasteFromFigma(
   const pages = [copied('CANVAS', 'Page', {}, ...page)]
   if (hidden.length > 0)
     pages.push(copied('CANVAS', 'Internal Only Canvas', { internalOnly: true }, ...hidden))
-  const records = recordsOf(copied('DOCUMENT', 'Document', {}, ...pages))
-  const pasted = importClipboardNodes(records, graph, graph.getPages()[0].id).map((id) =>
-    getNodeOrThrow(graph, id)
-  )
+  const nodes = recordsOf(copied('DOCUMENT', 'Document', {}, ...pages))
+  const ids = importClipboardNodes({ nodes }, { graph, parentId: graph.getPages()[0].id })
+  const pasted = ids.map((id) => getNodeOrThrow(graph, id))
   return { graph, pasted, inside: (node: SceneNode) => graph.getChildren(node.id) }
 }
