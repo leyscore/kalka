@@ -5,6 +5,9 @@
 ### Fixed
 
 - A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
+- Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
+- When `batch_update` refuses a sizing, it names the layer and changes nothing.
 
 ## 0.2.3 — 2026-12-22
 
