@@ -3,16 +3,17 @@ export * from './management'
 export { normalizeColor } from './normalize'
 export * from './okhcl'
 
-import { parse, formatHex, formatHex8, formatRgb, converter, differenceEuclidean } from 'culori'
+import { formatHex, formatHex8, formatRgb, converter, differenceEuclidean } from 'culori'
 
 import { BLACK } from '../constants'
 import type { Color } from '../primitives'
+import { parseCSSColor } from './parse'
 
 const toRGB = converter('rgb')
 
 /** A CSS color, or null when `input` is not one. */
 export function tryParseColor(input: string): Color | null {
-  const parsed = parse(input)
+  const parsed = parseCSSColor(input)
   if (!parsed) return null
   const rgb = toRGB(parsed)
   return {
