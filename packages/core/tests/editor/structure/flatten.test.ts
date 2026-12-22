@@ -82,6 +82,26 @@ describe('flattenSelected', () => {
     expect(editor.graph.getNode(second.id)).toBeUndefined()
   })
 
+  test('undo puts layers flattened around another one back under and over it', async () => {
+    const { editor } = await createEditorWithRenderer()
+    const page = editor.state.currentPageId
+    const box = { width: 20, height: 20 }
+    const stack = [0, 15, 30].map(
+      (x) => editor.graph.createNode('RECTANGLE', page, { ...box, x }).id
+    )
+    const [lowest, between, top] = stack
+
+    editor.select([top, lowest])
+    editor.flattenSelected()
+    const [vector] = editor.state.selectedIds
+    expect(editor.graph.getNode(page)?.childIds).toEqual([vector, between])
+
+    editor.undoAction()
+    expect(editor.graph.getNode(page)?.childIds).toEqual(stack)
+    editor.redoAction()
+    expect(editor.graph.getNode(page)?.childIds).toEqual([vector, between])
+  })
+
   test('outlines visible strokes into a vector path', async () => {
     const { editor } = await createEditorWithRenderer()
     const pageId = editor.state.currentPageId
