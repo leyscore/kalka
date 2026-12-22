@@ -9,13 +9,12 @@ import {
 import { copyFills } from '@kalka/scene-graph/copy'
 
 import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
-import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { TreePlace } from '#core/editor/history/place'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 import { inStackOrder, recordWrap, spotOfTopmost, wrapNodes } from './container-wrap'
-import { replaceableSiblings } from './selection'
+import { editLayersIn, replaceableSiblings } from './selection'
 
 /** The operations, with the name Figma gives a layer made with each. */
 const OPERATION_NAMES = {
@@ -59,9 +58,7 @@ export function booleanOperationSelected(
   const { parent, siblings } = found
   if (!siblings.every((layer) => canMakeBooleanSourceNode(layer, ctx.graph))) return null
 
-  return ctx.undo.runBatch(OPERATION_NAMES[operation], () => {
-    prepareSlotEdits(ctx, [parent.id])
-
+  return editLayersIn(ctx, parent.id, OPERATION_NAMES[operation], () => {
     const operands = inStackOrder(ctx.graph, siblings, parent.id)
     const spot = spotOfTopmost(parent, operands)
     // Figma fills the result like the topmost layer, or like the base when it subtracts from it.

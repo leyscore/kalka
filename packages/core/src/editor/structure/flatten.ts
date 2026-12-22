@@ -2,12 +2,11 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { canMakeBooleanSourceNode, hasVisibleStrokeSourceNode } from '#core/canvas/boolean'
 import { flattenNodesToVectorProps, outlineStrokeNodesToVectorProps } from '#core/canvas/flatten'
-import { prepareSlotEdits } from '#core/editor/components/slots'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 import { placesOf } from './places'
-import { replaceableSiblings } from './selection'
+import { editLayersIn, replaceableSiblings } from './selection'
 
 /** A command that draws layers as one vector: its name, which layers it takes, and the drawing. */
 interface VectorCommand {
@@ -46,8 +45,7 @@ function replaceWithVector(
   if (!drawing) return null
 
   const parentId = parent.id
-  return ctx.undo.runBatch(label, () => {
-    prepareSlotEdits(ctx, [parentId])
+  return editLayersIn(ctx, parentId, label, () => {
     const before = new Set(ctx.state.selectedIds)
     const originals = placesOf(ctx.graph, siblings).map(({ id, index }) => ({
       id,

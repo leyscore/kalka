@@ -5,12 +5,11 @@ import Matrix from '@kalka/scene-graph/matrix'
 
 import { TRANSPARENT } from '#core/constants'
 import { getNodeEditCapability } from '#core/editor/capabilities'
-import { prepareSlotEdits } from '#core/editor/components/slots'
 import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/document-change'
 import type { EditorContext } from '#core/editor/types'
 import { computeImageHash } from '#core/figma-api'
 
-import { replaceableSiblings, selectedLayers } from './selection'
+import { editLayersIn, replaceableSiblings, selectedLayers } from './selection'
 
 /**
  * Figma's Rasterize selection, once the selection has been drawn: the selected layers give way
@@ -31,9 +30,7 @@ export function replaceSelectionWithImage(
   if (!shared || width <= 0 || height <= 0) return null
   const { siblings, parent } = shared
   const parentId = parent.id
-  return ctx.undo.runBatch('Rasterize selection', () => {
-    prepareSlotEdits(ctx, [parentId])
-
+  return editLayersIn(ctx, parentId, 'Rasterize selection', () => {
     const pageId = ctx.state.currentPageId
     const before = new Set(ctx.state.selectedIds)
     const finish = captureDocumentChange(ctx.graph, pageId)

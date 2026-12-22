@@ -11,11 +11,14 @@ import {
 } from '@kalka/scene-graph'
 
 import { groupFitOptions } from '#core/canvas/boolean'
-import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
+
+import { editLayersIn } from './selection'
 
 /** The types Figma's layer type menu switches between. */
 export type LayerType = 'FRAME' | 'GROUP' | 'SECTION'
+
+const SWITCHABLE = new Set<SceneNode['type']>(['FRAME', 'GROUP', 'SECTION'])
 
 /** What a frame has and a group does not, restored when the change to a group is undone. */
 const FRAME_ONLY_FIELDS = [
@@ -60,12 +63,11 @@ export function layerTypeOptions(graph: SceneGraph, node: SceneNode): Record<Lay
   // A frame cannot hold a section, so a section holding one stays a section.
   const holdsSection = node.childIds.some((id) => graph.getNode(id)?.type === 'SECTION')
   const isFixed = parent !== undefined && slotScope(graph, parent.id).kind === 'locked'
-  if (isFixed) return { FRAME: false, GROUP: false, SECTION: false }
-  if (slotPropertyId(node)) return { FRAME: !holdsSection, GROUP: false, SECTION: false }
+  const isSlot = !!slotPropertyId(node)
   return {
-    FRAME: !holdsSection,
-    GROUP: node.type !== 'SECTION' && node.childIds.length > 0,
-    SECTION: topLevel
+    FRAME: !isFixed && !holdsSection,
+    GROUP: !isFixed && !isSlot && node.type !== 'SECTION' && node.childIds.length > 0,
+    SECTION: !isFixed && !isSlot && topLevel
   }
 }
 
@@ -89,12 +91,9 @@ export function createLayerTypeActions(ctx: EditorContext) {
    * children, bounds and look: a group has no fill, and the frame clips to the bounds its
    * children already fill. A section becomes a frame the same way, keeping its fill and strokes.
    */
-  function convertToFrame(nodeId: string) {
-    const node = ctx.graph.getNode(nodeId)
-    if (node?.type !== 'GROUP' && node?.type !== 'SECTION') return
-    if (!layerTypeOptions(ctx.graph, node).FRAME) return
-    const before = { type: node.type, clipsContent: node.clipsContent }
-    pushChange('Convert to frame', nodeId, before, { type: 'FRAME', clipsContent: true })
+  function convertToFrame(layer: SceneNode) {
+    const before = { type: layer.type, clipsContent: layer.clipsContent }
+    pushChange('Convert to frame', layer.id, before, { type: 'FRAME', clipsContent: true })
   }
 
   /**
@@ -102,9 +101,8 @@ export function createLayerTypeActions(ctx: EditorContext) {
    * children, effects and opacity, drops what a group cannot have (fill, stroke, corners, auto
    * layout, guides), and fits its children, so one the frame clipped now widens it.
    */
-  function convertFrameToGroup(nodeId: string) {
-    const frame = ctx.graph.getNode(nodeId)
-    if (frame?.type !== 'FRAME' || !layerTypeOptions(ctx.graph, frame).GROUP) return
+  function convertFrameToGroup(frame: SceneNode) {
+    const nodeId = frame.id
     const before = structuredClone(pick(frame, FRAME_ONLY_FIELDS))
     const after: Partial<SceneNode> = {
       type: 'GROUP',
@@ -151,12 +149,9 @@ export function createLayerTypeActions(ctx: EditorContext) {
    * strokes and corners, but not what a section lacks: opacity, effects, clipping, auto layout,
    * and a stroke weight of its own.
    */
-  function convertToSection(nodeId: string) {
-    const node = ctx.graph.getNode(nodeId)
-    if (node?.type !== 'FRAME' && node?.type !== 'GROUP') return
-    if (!layerTypeOptions(ctx.graph, node).SECTION) return
-    const before = structuredClone(pick(node, NON_SECTION_FIELDS))
-    pushChange('Convert to section', nodeId, before, {
+  function convertToSection(layer: SceneNode) {
+    const before = structuredClone(pick(layer, NON_SECTION_FIELDS))
+    pushChange('Convert to section', layer.id, before, {
       type: 'SECTION',
       opacity: 1,
       effects: [],
@@ -164,20 +159,19 @@ export function createLayerTypeActions(ctx: EditorContext) {
       clipsContent: false,
       layoutMode: 'NONE',
       strokeWeight: 1,
-      strokes: node.strokes.map((stroke) => ({ ...stroke, weight: 1 }))
+      strokes: layer.strokes.map((stroke) => ({ ...stroke, weight: 1 }))
     })
   }
 
   /** Switches a layer to another type in place, as Figma's layer type menu does. */
   function convertLayerType(nodeId: string, type: LayerType) {
-    const node = ctx.graph.getNode(nodeId)
-    const parentId = node?.parentId
-    if (!parentId || node.type === type || !layerTypeOptions(ctx.graph, node)[type]) return
-    ctx.undo.runBatch(`Convert to ${type.toLowerCase()}`, () => {
-      prepareSlotEdits(ctx, [parentId])
-      if (type === 'GROUP') convertFrameToGroup(nodeId)
-      else if (type === 'SECTION') convertToSection(nodeId)
-      else convertToFrame(nodeId)
+    const layer = ctx.graph.getNode(nodeId)
+    if (!layer?.parentId || !SWITCHABLE.has(layer.type) || layer.type === type) return
+    if (!layerTypeOptions(ctx.graph, layer)[type]) return
+    editLayersIn(ctx, layer.parentId, `Convert to ${type.toLowerCase()}`, () => {
+      if (type === 'GROUP') convertFrameToGroup(layer)
+      else if (type === 'SECTION') convertToSection(layer)
+      else convertToFrame(layer)
     })
   }
 

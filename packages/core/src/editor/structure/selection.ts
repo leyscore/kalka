@@ -1,6 +1,6 @@
 import type { SceneNode } from '@kalka/scene-graph'
 
-import { acceptsChildren } from '#core/editor/components/slots'
+import { acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 
 /** The selected layers, in the order they were selected. */
@@ -31,4 +31,15 @@ export function replaceableSiblings(ctx: EditorContext, layers: readonly SceneNo
   const parentId = sharedParent(ctx, siblings)
   const parent = parentId ? ctx.graph.getNode(parentId) : undefined
   return parent && acceptsChildren(ctx, parent.id) ? { siblings, parent } : null
+}
+
+/**
+ * Runs a command on the layers in the parent `id` as one undo step, which claims the slot of an
+ * instance they are in first.
+ */
+export function editLayersIn<T>(ctx: EditorContext, id: string, label: string, edit: () => T) {
+  return ctx.undo.runBatch(label, () => {
+    prepareSlotEdits(ctx, [id])
+    return edit()
+  })
 }
