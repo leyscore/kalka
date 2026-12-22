@@ -7,14 +7,11 @@ import { layerTool } from '#core/tools/layer-tool'
 import { nodeToResult, notFound } from '#core/tools/layers'
 import { defineTool, RUN } from '#core/tools/schema'
 
-interface TreeEntry {
-  id: string
-  type: string
-  name: string
-  w: number
-  h: number
-  text?: string
+/** A layer in as few words as an agent can work with, a page being hundreds of them. */
+interface TreeEntry extends Pick<SceneNode, 'id' | 'type' | 'name'>, Record<'w' | 'h', number> {
   children?: TreeEntry[]
+  /** What a text layer says. */
+  text?: string
 }
 
 interface TreeLimits {
@@ -49,18 +46,18 @@ function outline(
 export const getPageTree = defineTool({
   name: 'get_page_tree',
   description:
-    'Get the node tree of the current page. Returns lightweight hierarchy: id, type, name, size, and text for TEXT nodes. Use depth, root_id, or node_types to keep large pages small. Use get_node for full properties of a specific node.',
+    'Outline the current page: which layers it has and how they nest, with the type, name and size of each and what the text says. On a large page, ask for less with depth, root_id or node_types. get_node has the rest of what there is to know about a layer.',
   requiresCanvasKit: false,
   execution: RUN.read,
   input: v.strictObject({
     depth: v.optional(
-      number('Max nesting depth to return (1 = returned root nodes only). Default: unlimited', {
+      number('Levels to return, 1 for the top layers alone (default: all)', {
         min: 1
       })
     ),
-    root_id: v.optional(text('Return only this node subtree instead of the whole current page')),
+    root_id: v.optional(text('ID of the layer to outline, instead of the page')),
     node_types: v.optional(
-      textList('Keep only these node types and their ancestors, for example FRAME or TEXT')
+      textList('Types to keep, such as FRAME or TEXT; the layers that hold them stay too')
     )
   }),
   execute({ graph, currentPage }, { depth = Infinity, root_id: rootId, node_types: types }) {
@@ -78,12 +75,10 @@ export const getPageTree = defineTool({
 export const getNode = layerTool({
   name: 'get_node',
   description:
-    'Get detailed properties of a node by ID. Use depth to limit child recursion (0 = node only, 1 = direct children, etc). Default: unlimited.',
+    'Read everything about a layer: its geometry, looks, layout and text, and the same for the layers inside it.',
   requiresCanvasKit: false,
   input: {
-    depth: v.optional(
-      number('Max depth of children to include (0 = no children). Default: unlimited')
-    )
+    depth: v.optional(number('Levels of children to return, 0 for the layer alone (default: all)'))
   },
   run: (layer, { depth }) => nodeToResult(layer, depth)
 })

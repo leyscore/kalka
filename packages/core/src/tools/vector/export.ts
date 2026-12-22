@@ -44,16 +44,12 @@ export const rasterScaleInputs = {
   )
 }
 
-/** `scale`, or less when an edge would come out longer than `maxEdge`; 0 for empty content. */
-export function boundedRasterScale(
-  width: number,
-  height: number,
-  scale: number,
-  maxEdge: number
-): number {
-  const longest = Math.max(width, height)
-  return longest > 0 ? Math.min(scale, maxEdge / longest) : 0
-}
+/** The scale a call asked for, and the longest an edge of the image may be. */
+export type RasterLimits = Record<'scale' | 'maxEdge', number>
+
+/** The scale to draw content at whose longest edge is `longest`; 0 when there is nothing to draw. */
+export const boundedRasterScale = (longest: number, { scale, maxEdge }: RasterLimits): number =>
+  longest > 0 ? Math.min(scale, maxEdge / longest) : 0
 
 /** What a call exports: the layers it names, or everything on the page. */
 const exportedIds = ({ currentPage }: FigmaAPI, ids: string[] | undefined): string[] =>
@@ -64,6 +60,24 @@ const fileOf = (mimeType: string, data: Uint8Array) => ({
   base64: fromUint8Array(data),
   byteLength: data.length
 })
+
+interface RasterSize {
+  width: number
+  height: number
+  /** Pixels per unit of the document. */
+  scale: number
+}
+
+/** An image as a tool returns it to a model. */
+export type RasterFile = ReturnType<typeof fileOf> & RasterSize
+
+export function rasterFile(
+  data: Uint8Array,
+  size: RasterSize,
+  format: RasterExportFormat = 'PNG'
+): RasterFile {
+  return { ...fileOf(RASTER_MIME[format], data), ...size }
+}
 
 export const exportSVG = defineTool({
   name: 'export_svg',
@@ -118,16 +132,12 @@ export const exportImage = defineTool({
     if (!layers.some((layer) => layer.visible)) return NOTHING_VISIBLE
 
     const { width, height } = computeBounds(layers.map((layer) => layer.absoluteBoundingBox))
-    const scale = boundedRasterScale(width, height, args.scale, args.maxEdge)
+    const scale = boundedRasterScale(Math.max(width, height), args)
     if (scale <= 0) return NOTHING_VISIBLE
 
     const image = await figma.exportImage(ids, { scale, format: args.format })
     if (!image?.length) return { error: 'The renderer returned no image for these nodes' }
-    return {
-      ...fileOf(RASTER_MIME[args.format], image),
-      width: Math.ceil(width * scale),
-      height: Math.ceil(height * scale),
-      scale
-    }
+    const [wide, high] = [width, height].map((side) => Math.ceil(side * scale))
+    return rasterFile(image, { width: wide, height: high, scale }, args.format)
   }
 })
