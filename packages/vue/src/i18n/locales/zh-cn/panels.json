@@ -886,5 +886,9 @@
   "tableColumnRight": "右移列",
   "tableColumnDelete": "删除列",
   "tableColumnWidth": "列宽",
-  "tableColumnAlignment": "列对齐"
+  "tableColumnAlignment": "列对齐",
+  "pageDialog": "对话框",
+  "pageDetails": "可折叠内容",
+  "pageStartsOpen": "页面加载时展开",
+  "pageShowContent": "显示内容"
 }
