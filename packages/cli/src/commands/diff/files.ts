@@ -5,6 +5,7 @@ import { diffDocuments } from '@kalka/core/tools'
 import { jsonOption, optionalNumber } from '#cli/args'
 import { dim, ok } from '#cli/format'
 import { loadWholeDocument } from '#cli/headless'
+import { input, option } from '#cli/options'
 import { heading, print, printJSON, stop } from '#cli/output'
 
 import { printPatch } from './patch'
@@ -30,10 +31,10 @@ function printPages(pages: DocumentDiff['pages']): void {
 export default defineCommand({
   meta: { description: 'Structural diff of two documents, page by page' },
   args: {
-    before: { type: 'positional', description: 'Original document path', required: true },
-    after: { type: 'positional', description: 'Changed document path', required: true },
-    page: { type: 'string', description: 'Compare only the page with this name' },
-    depth: { type: 'string', description: 'Max tree depth below each page (default: unlimited)' },
+    before: input('Original document path'),
+    after: input('Changed document path'),
+    page: option('Compare only the page with this name'),
+    depth: option('Max tree depth below each page (default: unlimited)'),
     ...jsonOption
   },
   async run({ args }) {
