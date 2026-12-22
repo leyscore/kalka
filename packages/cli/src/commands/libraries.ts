@@ -4,10 +4,11 @@ import { jsonOption } from '#cli/args'
 import { list, ok } from '#cli/format'
 import { loadWholeDocument } from '#cli/headless'
 import { FileSystemLibraryCatalog } from '#cli/library/catalog'
+import { input, neededOption, option } from '#cli/options'
 import { heading, print, printJSON } from '#cli/output'
 
 const catalogOption = {
-  root: { type: 'string', description: 'Library catalog directory', required: true }
+  root: neededOption('Library catalog directory')
 } as const
 
 const listLibraries = defineCommand({
@@ -29,12 +30,12 @@ const listLibraries = defineCommand({
 const publish = defineCommand({
   meta: { description: 'Publish a document as a component library revision' },
   args: {
-    file: { type: 'positional', description: 'Source .fig file', required: true },
+    file: input('Source .fig file'),
     ...catalogOption,
-    id: { type: 'string', description: 'Stable library ID', required: true },
-    name: { type: 'string', description: 'Library name', required: true },
-    description: { type: 'string', description: 'Revision description' },
-    previous: { type: 'string', description: 'Expected previous revision ID' },
+    id: neededOption('Stable library ID'),
+    name: neededOption('Library name'),
+    description: option('Revision description'),
+    previous: option('Expected previous revision ID'),
     ...jsonOption
   },
   async run({ args }) {

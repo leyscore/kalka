@@ -7,6 +7,7 @@ import { rpc } from '#cli/app/client'
 import { targetOf } from '#cli/app/target'
 import { appOptions, documentArg, writeOptions } from '#cli/args'
 import { measureTextHeadlessly, openDocument } from '#cli/headless'
+import { flag, option } from '#cli/options'
 import { orStop, printJSON, stop } from '#cli/output'
 import { readText } from '#cli/read-text'
 import { saveChanges, savePath } from '#cli/save-document'
@@ -22,11 +23,11 @@ export default defineCommand({
   meta: { description: 'Execute JavaScript with Figma plugin API' },
   args: {
     ...documentArg,
-    code: { type: 'string', alias: 'c', description: 'JavaScript code to execute' },
-    stdin: { type: 'boolean', description: 'Read code from stdin' },
+    code: option('JavaScript code to execute', { alias: 'c' }),
+    stdin: flag('Read code from stdin'),
     ...writeOptions,
     ...appOptions,
-    quiet: { type: 'boolean', alias: 'q', description: 'Suppress output' }
+    quiet: flag('Suppress output', { alias: 'q' })
   },
   async run({ args }) {
     const { file, quiet } = args
