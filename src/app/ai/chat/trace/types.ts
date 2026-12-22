@@ -29,13 +29,11 @@ export interface StepTrace {
     finishReason: FinishReason
     rawFinishReason?: string
   }
-  usage: {
-    inputTokens: number | null
-    outputTokens: number | null
-    reasoningTokens: number | null
-    cacheReadTokens: number | null
-    cacheWriteTokens: number | null
-  }
+  /** Null where the provider did not count. */
+  usage: Record<
+    `${'input' | 'output' | 'reasoning' | 'cacheRead' | 'cacheWrite'}Tokens`,
+    number | null
+  >
   warnings: CallWarning[]
 }
 

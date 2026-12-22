@@ -11,6 +11,7 @@ export function useModelRoleLabels() {
     const say = ai.value
     return {
       design: { label: say.modelRoleDesign, description: say.modelRoleDesignDescription },
+      team: { label: say.modelRoleTeam, description: say.modelRoleTeamDescription },
       review: { label: say.modelRoleReview, description: say.modelRoleReviewDescription },
       fast: { label: say.modelRoleFast, description: say.modelRoleFastDescription },
       vision: { label: say.modelRoleVision, description: say.modelRoleVisionDescription }

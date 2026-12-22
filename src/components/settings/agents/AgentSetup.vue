@@ -19,7 +19,7 @@ import SetupCommands from './SetupCommands.vue'
 
 /** A coding agent of this computer: its own program, and Kalka's server that lets it draw. */
 const { agent, setup } = defineProps<{ agent: ACPAgentDef; setup: AgentSetupState }>()
-const emit = defineEmits<{ check: []; installAgent: []; installBridge: [] }>()
+const emit = defineEmits<{ check: []; installAgent: []; installMcp: [] }>()
 const ai = useAIMessages()
 const common = useCommonMessages()
 const ui = agentSetup()
@@ -42,12 +42,12 @@ const program = computed(() => {
 const fixProgram = computed(() => {
   if (!view.value.canInstallAdapter) return undefined
   const { aiSetupAgentInstalling, aiSetupAgentInstallAdapter } = ai.value
-  return setup.installingAgent ? aiSetupAgentInstalling : aiSetupAgentInstallAdapter
+  return view.value.installingAdapter ? aiSetupAgentInstalling : aiSetupAgentInstallAdapter
 })
 
 /** The agent can set itself up, from a prompt pasted into it. */
 function copyPrompt(): void {
-  void copy(codingAgentSetupPrompt(agent.id, { bundledMCP: setup.bridgeBundled }))
+  void copy(codingAgentSetupPrompt(agent.id, { bundledMCP: setup.mcp.bundled }))
 }
 </script>
 
@@ -62,11 +62,11 @@ function copyPrompt(): void {
       <SetupCheck
         :ready="program.ready"
         :fix="fixProgram"
-        :fixing="setup.installingAgent"
+        :fixing="view.installingAdapter"
         :disabled="view.busy"
         @fix="emit('installAgent')"
       >
-        {{ agent.name }} · {{ program.state }}
+        {{ agent.name }}: {{ program.state }}
         <template v-if="program.download" #link>
           <SettingsLink :href="program.download">
             {{ ai.aiSetupAgentGetCLI({ agent: agent.name }) }}
@@ -74,20 +74,17 @@ function copyPrompt(): void {
         </template>
       </SetupCheck>
       <CompanionCheck
-        :check="view.bridge"
+        :check="view.mcp"
         :name="ai.aiSetupAgentMCP"
         :install="ai.aiSetupAgentInstallMCP"
         :update="ai.aiSetupAgentUpdateMCP"
         :disabled="view.busy"
-        @fix="emit('installBridge')"
+        @fix="emit('installMcp')"
       />
     </template>
   </SetupChecks>
-  <SetupCommands :label="ai.aiSetupAgentInstall" :commands="compact([view.manualAgentCommand])" />
-  <SetupCommands
-    :label="ai.aiSetupAgentMCPInstall"
-    :commands="compact([view.manualBridgeCommand])"
-  />
+  <SetupCommands :label="ai.aiSetupAgentInstall" :commands="compact([view.commands.agent])" />
+  <SetupCommands :label="ai.aiSetupAgentMCPInstall" :commands="compact([view.commands.mcp])" />
   <p :class="ui.words()">{{ ai.aiSetupAgentPromptHint({ agent: agent.name }) }}</p>
   <div :class="ui.buttons()">
     <AppButton variant="outline" size="xs" @click="copyPrompt">

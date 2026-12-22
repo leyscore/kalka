@@ -673,6 +673,37 @@ pub unsafe extern "C" fn engine_source_new(ptr: *const u8, len: usize) -> u32 {
     }))
 }
 
+/// `Source::outline`: for each node its id, its parent's and its kind, little-endian `u32`s.
+#[no_mangle]
+pub extern "C" fn engine_source_outline(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source
+            .outline()
+            .flatten()
+            .flat_map(u32::to_le_bytes)
+            .collect())
+    }))
+}
+
+/// `Source::restore_ids`, given each as a little-endian `u32`; fails on those of another text.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_restore_ids(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    let ids: Vec<u32> = input(ptr, len)
+        .chunks_exact(4)
+        .map(|id| u32::from_le_bytes([id[0], id[1], id[2], id[3]]))
+        .collect();
+    finish(with_source(handle, |source| {
+        if source.restore_ids(&ids) {
+            Ok(Vec::new())
+        } else {
+            Err("The ids are those of another page".into())
+        }
+    }))
+}
+
 #[no_mangle]
 pub extern "C" fn engine_source_drop(handle: u32) {
     SOURCES.with(|sources| {
@@ -689,7 +720,8 @@ pub extern "C" fn engine_source_text(handle: u32) -> u32 {
     }))
 }
 
-/// `Source::shown`, with the name of the attribute as input.
+/// `Source::shown`, with the name of the attribute as input; a `width` or `rem` of 0 leaves
+/// lengths in it as they are.
 ///
 /// # Safety
 /// See `input`.
@@ -699,11 +731,40 @@ pub unsafe extern "C" fn engine_source_shown(
     ptr: *const u8,
     len: usize,
     height: f64,
+    width: f64,
+    rem: f64,
 ) -> u32 {
+    let given = |value: f64| (value > 0.0).then_some(value);
+    let window = crate::source::Window {
+        height,
+        width: given(width),
+        rem: given(rem),
+    };
     finish(
         utf8(input(ptr, len))
-            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, height).into()))),
+            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, &window).into()))),
     )
+}
+
+/// `Source::marked`, with the name of the attribute as input; fails for what no text says.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_marked(
+    handle: u32,
+    id: u32,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    finish(utf8(input(ptr, len)).and_then(|mark| {
+        with_source(handle, |source| {
+            source
+                .marked(id, mark)
+                .map(String::into_bytes)
+                .ok_or_else(|| format!("No text of the page says element {id}"))
+        })
+    }))
 }
 
 /// `Source::edit`; the result is empty, or names why the page refused the edit.

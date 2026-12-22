@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { component, stage, words } from '#core-tests/helpers/stage'
+
 import {
   assertNodeEditable,
   getNodeEditCapability,
@@ -7,96 +9,68 @@ import {
 } from '@kalka/core/editor'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { updateNode } from '@kalka/core/tools/modify'
-import { SceneGraph } from '@kalka/scene-graph'
 
-describe('library definition capabilities', () => {
-  test('protects materialized definitions and descendants but not their instances', async () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const component = graph.createNode('COMPONENT', page.id, {
-      name: 'Remote button',
-      librarySource: {
-        identity: { libraryId: 'design-system', assetKey: 'button', revisionId: 'r1' },
-        sourceNodeId: 'source',
-        readOnly: true
-      }
-    })
-    const child = graph.createNode('TEXT', component.id, { name: 'Label', text: 'Button' })
-    const instance = graph.createInstance(component.id, page.id)
-    if (!instance) throw new Error('Expected instance')
+/** A button from a library, which holds an icon, and an instance of it. */
+function library() {
+  const librarySource = {
+    identity: { libraryId: 'kit', assetKey: 'button', revisionId: 'r1' },
+    sourceNodeId: 'source',
+    readOnly: true
+  }
+  const drawn = stage([
+    component('Star'),
+    component('Moon'),
+    component('Button', { librarySource }, words('Label', { text: 'Send' }))
+  ])
+  drawn.place('Star', 'Icon', 'Button')
+  drawn.place('Button', 'Placed')
+  const { graph } = drawn.editor
+  const figma = new FigmaAPI(graph)
+  return { ...drawn, graph, figma, as: (name: string) => figma.wrapNode(drawn.id(name)) }
+}
+type Library = ReturnType<typeof library>
 
-    expect(getNodeEditCapability(graph, child.id)).toEqual({
+describe('a component from a library', () => {
+  test('cannot be edited, nor what it holds, and its instances can', () => {
+    const { graph, id } = library()
+    const locked = {
       editable: false,
       reason: 'library-definition',
-      libraryId: 'design-system',
+      libraryId: 'kit',
       assetKey: 'button'
-    })
-    expect(getNodeEditCapability(graph, instance.id)).toEqual({ editable: true })
-    expect(() => assertNodeEditable(graph, child.id)).toThrow(ReadOnlyLibraryDefinitionError)
-
-    const figma = new FigmaAPI(graph)
-    const proxy = figma.getNodeById(component.id)
-    if (!proxy) throw new Error('Expected proxy')
-    expect(() => {
-      proxy.name = 'Changed'
-    }).toThrow(ReadOnlyLibraryDefinitionError)
-    expect(() => {
-      proxy.opacity = 0.5
-    }).toThrow(ReadOnlyLibraryDefinitionError)
-    expect(() => proxy.remove()).toThrow(ReadOnlyLibraryDefinitionError)
-    expect(graph.getNode(component.id)?.name).toBe('Remote button')
-    const instanceProxy = figma.getNodeById(instance.id)
-    if (!instanceProxy) throw new Error('Expected instance proxy')
-    instanceProxy.opacity = 0.5
-    expect(graph.getNode(instance.id)?.opacity).toBe(0.5)
-    expect(() => updateNode.execute(figma, { id: component.id, opacity: 0.5 })).toThrow(
-      ReadOnlyLibraryDefinitionError
-    )
+    }
+    for (const name of ['Button', 'Label', 'Icon']) {
+      expect(getNodeEditCapability(graph, id(name))).toEqual(locked as never)
+      expect(() => assertNodeEditable(graph, id(name))).toThrow(ReadOnlyLibraryDefinitionError)
+    }
+    for (const name of ['Placed', 'Star']) {
+      expect(getNodeEditCapability(graph, id(name))).toEqual({ editable: true })
+      expect(() => assertNodeEditable(graph, id(name))).not.toThrow()
+    }
   })
 
-  test('does not detach an instance inside a read-only definition', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const icon = graph.createNode('COMPONENT', page.id, { name: 'Icon' })
-    const component = graph.createNode('COMPONENT', page.id, {
-      name: 'Remote button',
-      librarySource: {
-        identity: { libraryId: 'design-system', assetKey: 'button', revisionId: 'r1' },
-        sourceNodeId: 'source',
-        readOnly: true
-      }
-    })
-    const nested = graph.createInstance(icon.id, component.id)
-    if (!nested) throw new Error('Expected instance')
-
-    const figma = new FigmaAPI(graph)
-    const nestedProxy = figma.getNodeById(nested.id)
-    if (!nestedProxy) throw new Error('Expected proxy')
-    expect(() => nestedProxy.detachInstance()).toThrow(ReadOnlyLibraryDefinitionError)
-    expect(graph.getNode(nested.id)?.type).toBe('INSTANCE')
+  const edits: [string, (on: Library) => unknown][] = [
+    ['renamed', ({ as }) => Object.assign(as('Button'), { name: 'Mine' })],
+    ['faded', ({ as }) => Object.assign(as('Button'), { opacity: 0.5 })],
+    ['removed', ({ as }) => as('Button').remove()],
+    [
+      'edited by an agent',
+      ({ figma, id }) => updateNode.execute(figma, { id: id('Button'), opacity: 0.5 })
+    ],
+    ['taken apart where it uses another', ({ as }) => as('Icon').detachInstance()],
+    ['given another icon', ({ as }) => as('Icon').swapComponent(as('Moon'))]
+  ]
+  test.each(edits)('is not %s by a plugin or an agent', (_, edit) => {
+    const on = library()
+    const before = structuredClone(on.graph.copyNodeMap())
+    expect(() => edit(on)).toThrow(ReadOnlyLibraryDefinitionError)
+    expect(on.graph.copyNodeMap()).toEqual(before)
   })
 
-  test('does not swap an instance inside a read-only definition', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const icon = graph.createNode('COMPONENT', page.id, { name: 'Icon' })
-    const otherIcon = graph.createNode('COMPONENT', page.id, { name: 'Other icon' })
-    const component = graph.createNode('COMPONENT', page.id, {
-      name: 'Remote button',
-      librarySource: {
-        identity: { libraryId: 'design-system', assetKey: 'button', revisionId: 'r1' },
-        sourceNodeId: 'source',
-        readOnly: true
-      }
-    })
-    const nested = graph.createInstance(icon.id, component.id)
-    if (!nested) throw new Error('Expected instance')
-
-    const figma = new FigmaAPI(graph)
-    const nestedProxy = figma.getNodeById(nested.id)
-    const otherIconProxy = figma.getNodeById(otherIcon.id)
-    if (!nestedProxy || !otherIconProxy) throw new Error('Expected proxies')
-    expect(() => nestedProxy.swapComponent(otherIconProxy)).toThrow(ReadOnlyLibraryDefinitionError)
-    expect(graph.getNode(nested.id)?.componentId).toBe(icon.id)
+  test('leaves plugins free to change its instances', () => {
+    const { as, layer } = library()
+    as('Placed').opacity = 0.5
+    expect(layer('Placed').opacity).toBe(0.5)
+    expect(layer('Button').opacity).toBe(1)
   })
 })

@@ -1,56 +1,35 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test, type Locator } from '@playwright/test'
+
 import { ChatHarness } from '#tests/helpers/chat/harness'
-import { propertyItems, propertySection } from '#tests/helpers/properties'
+import { DesignPanel } from '#tests/helpers/editor/design-panel'
+import { useEditor } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetup()
+const editor = useEditor('/')
 
-test.skip(({ browserName }) => browserName !== 'webkit', 'WebKit tooltip smoke test')
+test.skip(({ browserName }) => browserName !== 'webkit', 'Safari alone lost these clicks')
 
-test('tooltips stay hoverable and clickable in WebKit', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(180, 180, 80, 80)
+/** Rests on a button until it says what it does, then clicks it through its tooltip. */
+async function readThenClick(button: Locator, says: string) {
+  await button.hover()
+  await expect(editor.page.getByRole('tooltip').filter({ hasText: says })).toBeVisible()
+  await button.click()
+}
 
-  const strokeItems = propertyItems(editor.page, 'strokes')
-  const strokeCount = await strokeItems.count()
-  const strokeAdd = propertySection(editor.page, 'Stroke').getByRole('button', {
-    name: 'Add stroke'
-  })
-  await strokeAdd.hover()
-  await expect(
-    editor.page.locator('[role=tooltip]').filter({ hasText: 'Add stroke' })
-  ).toBeVisible()
-  await strokeAdd.click()
-  await expect(strokeItems).toHaveCount(strokeCount + 1)
+test('a button that shows its tooltip still takes the click', async () => {
+  const panel = new DesignPanel(editor)
+  await editor.draw('r', 180, 180, 80, 80)
+  for (const [section, list, says] of [
+    ['Stroke', 'strokes', 'Add stroke'],
+    ['Effects', 'effects', 'Add effect']
+  ] as const) {
+    await readThenClick(panel.section(section).getByRole('button', { name: says }), says)
+    await expect(panel.rows(list)).toHaveCount(1)
+  }
 
-  const effectAdd = propertySection(editor.page, 'Effects').getByRole('button', {
-    name: 'Add effect'
-  })
-  await effectAdd.hover()
-  await expect(
-    editor.page.locator('[role=tooltip]').filter({ hasText: 'Add effect' })
-  ).toBeVisible()
-  await effectAdd.click()
-  await expect(propertyItems(editor.page, 'effects')).toHaveCount(1)
-
-  await editor.page.keyboard.press('Meta+J')
-  await expect(editor.page.getByTestId('provider-setup')).toBeVisible()
   const chat = new ChatHarness(editor.page)
-  await editor.page.getByTestId('provider-setup-open-settings').click()
-  await editor.page.locator('[data-model-id]').first().click()
-  await editor.page.getByTestId('settings-model-provider').click()
-  await editor.page.getByRole('option', { name: 'OpenRouter' }).click()
-  await editor.page.getByRole('textbox', { name: 'Name', exact: true }).fill('Claude Sonnet')
-  await chat.apiKeyInput.fill('test-key')
-  await editor.page.getByRole('button', { name: 'Save model' }).click()
-  await editor.page.getByTestId('app-settings-back').click()
-  await expect(chat.input).toBeVisible()
-
-  const options = editor.page.getByTestId('chat-options-trigger')
-  await options.hover()
-  await expect(
-    editor.page.locator('[role=tooltip]').filter({ hasText: 'Chat options' })
-  ).toBeVisible()
-  await options.click()
-  await editor.page.getByTestId('provider-settings-trigger').click()
+  await chat.configureOpenRouter('test-key')
+  const access = editor.page.getByTestId('chat-access-trigger')
+  await readThenClick(access, 'What the agent does without asking')
+  await editor.page.getByTestId('chat-agent-settings').click()
   await expect(editor.page.getByTestId('app-settings-back')).toBeVisible()
 })

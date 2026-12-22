@@ -3,6 +3,7 @@ import { describe, expect, mock, spyOn, test } from 'bun:test'
 import { noop } from 'es-toolkit'
 
 import { clearReplyHTML, createReplyHTMLReader } from '@/app/ai/acp/reply-html'
+import { agentAccess } from '@/app/ai/chat/preferences'
 
 import { OpenDocument, openHalfLoaded, standInBrowser } from '#tests/helpers/automation'
 
@@ -42,6 +43,20 @@ describe('a tool on a page that is not on screen', () => {
     doc.draw('FRAME', { inside: row, width: 80, height: 20 })
     expect(await doc.tool('get_node', { id: row }, other)).toMatchObject({ width: 80 })
   })
+})
+
+test('the app’s own chat keeps to looking, while an outside client keeps its tools', async () => {
+  const doc = new OpenDocument()
+  const args = { type: 'RECTANGLE', x: 0, y: 0, width: 10, height: 10 }
+  const draw = (kind: string) =>
+    doc.ask('tool', { name: 'create_shape', args, agent: { session: `session-${kind}`, kind } })
+  agentAccess.value = 'read'
+  try {
+    await expect(draw('acp')).rejects.toThrow('change nothing')
+    expect(await draw('mcp')).toMatchObject({ ok: true })
+  } finally {
+    agentAccess.value = 'ask'
+  }
 })
 
 // The stdio server sends JSX as it is written, which once lost these.

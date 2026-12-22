@@ -1,52 +1,13 @@
-import type { AIProviderID } from '@kalka/core/constants'
+import type { InferOutput } from 'valibot'
 
-/** What a model can do beyond writing: call the drawing tools, and read images. */
-export const AI_MODEL_CAPABILITIES = ['tools', 'vision'] as const
-export type AIModelCapability = (typeof AI_MODEL_CAPABILITIES)[number]
+import type * as shape from '@/app/ai/models/shape'
 
-/** `default` leaves the effort to the provider; the rest follow the AI SDK reasoning levels. */
-export const THINKING_LEVELS = [
-  'default',
-  'off',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh'
-] as const
-export type ThinkingLevel = (typeof THINKING_LEVELS)[number]
+export type AIModelCapability = (typeof shape.AI_MODEL_CAPABILITIES)[number]
+export type ThinkingLevel = (typeof shape.THINKING_LEVELS)[number]
 
-/** What Pi may do without asking. */
-export const HARNESS_PERMISSION_MODES = ['allow-reads', 'allow-edits', 'allow-all'] as const
-export type HarnessPermissionMode = (typeof HARNESS_PERMISSION_MODES)[number]
-
-/** How to reach a provider. Models of the same provider share one, and with it one key. */
-export type AIModelConnection = {
-  id: string
-  providerID: AIProviderID
-  /** The server's address, for a compatible provider. */
-  customBaseURL: string
-  customAPIType: 'completions' | 'responses'
-  /** Names the key in the credential store; the key itself is never here. */
-  credentialProfileId: string
-}
-
-export type AIModelProfileId = `model-${string}`
-
-/** A model you set up. */
-export type AIModelProfile = {
-  id: AIModelProfileId
-  name: string
-  connectionId: string
-  /** Picked from the provider's list, unless one is typed in `customModelID`. */
-  modelID: string
-  customModelID: string
-  maxOutputTokens: number
-  thinkingLevel: ThinkingLevel
-  /** Only for Pi. */
-  harnessPermissionMode?: HarnessPermissionMode
-  capabilities: AIModelCapability[]
-}
+export type AIModelConnection = InferOutput<typeof shape.Connection>
+export type AIModelProfile = InferOutput<typeof shape.Profile>
+export type AIModelProfileId = AIModelProfile['id']
 
 /** A model being set up or edited, together with the connection it asks for. */
 export type AIModelProfileDraft = Omit<
@@ -58,9 +19,12 @@ export type AIModelProfileDraft = Omit<
   sourceConnectionId: string | null
 }
 
-/** What the app asks models to do: draw, look over a design, do small tasks, read images. */
-export const AI_MODEL_ROLES = ['design', 'review', 'fast', 'vision'] as const
+/** What the app asks models to do: draw, draw beside the main agent, look over a design, do small tasks, read images. */
+export const AI_MODEL_ROLES = ['design', 'team', 'review', 'fast', 'vision'] as const
 export type AIModelRole = (typeof AI_MODEL_ROLES)[number]
+/** The roles the guided setup asks about: added agents follow the Design model until changed. */
+export const SETUP_MODEL_ROLES = ['design', 'review', 'fast', 'vision'] as const
+export type SetupModelRole = (typeof SETUP_MODEL_ROLES)[number]
 export type OptionalAIModelRole = Exclude<AIModelRole, 'design'>
 
 /** The model that takes a role besides Design: its own, the Design model, or none. */
@@ -79,7 +43,6 @@ export type AIModelSettings = {
 
 /** Who answers in a role, and how to reach it. */
 export type ResolvedAIModelRole = {
-  requestedRole: AIModelRole
   profile: AIModelProfile
   connection: AIModelConnection
 }

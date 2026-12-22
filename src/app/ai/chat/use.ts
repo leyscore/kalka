@@ -1,9 +1,11 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { IS_BROWSER } from '@kalka/core/constants'
 
 import type { AIChatFailure } from '@/app/ai/chat/failure'
 import { createConversationHistory } from '@/app/ai/chat/history/controller'
+import type { Answerer } from '@/app/ai/chat/history/types'
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import {
   credentialsReady,
   isACPProvider,
@@ -64,18 +66,24 @@ function clearChatFailure(): void {
   tellSession((loaded) => loaded.clearFailure())
 }
 
+function backend(): Answerer['backend'] {
+  if (isHarnessProvider.value) return 'harness'
+  return isACPProvider.value ? 'acp' : 'direct'
+}
+
 const history = createConversationHistory({
-  profileId: () => designModelProfile.value?.id ?? null,
   getEditor: getActiveEditorStore,
   ensureChat: async (...conversation) => (await loadSession()).ensureChat(...conversation),
   resetChat: async () => (await session)?.resetChat(),
-  backend: () => {
-    if (isACPProvider.value) return 'acp'
-    return isHarnessProvider.value ? 'harness' : 'direct'
-  }
+  answerer: () => ({ backend: backend(), profileId: designModelProfile.value?.id ?? null })
 })
 
 registerAIChatEffects(markTransportDirty)
+
+// A coding agent learns its rights as its session starts, so the next message starts another.
+watch([agentAccess, webAccess], () => {
+  if (isACPProvider.value || isHarnessProvider.value) markTransportDirty()
+})
 
 if (IS_BROWSER) {
   exposeChatTransportOverride((factory) => {

@@ -16,7 +16,7 @@ import {
   resolveDocumentBindingReferences,
   type BindingReferenceDiagnostic
 } from './bindings/references'
-import { DecodedMap } from './decoded-map'
+import { decodedLookup } from './decoded-lookup'
 import { inheritComponentPropertyDefinitions, inheritFromAncestors } from './property-inheritance'
 
 /** Gives the whole of a record that a document lists, which may list only its header. */
@@ -119,7 +119,7 @@ class ArchiveRecords implements DocumentRecords {
     this.nameVariables = createBindingNormalizer(this.listed)
     this.assets = assetIdsByKey(this.listed)
     this.keep = this.remembering(this.kept)
-    this.styles = new DecodedMap(this.index.sources, (header) =>
+    this.styles = decodedLookup(this.index.sources, (header) =>
       header.styleType ? this.keep(header) : header
     )
     this.textStyle = createTextStyleLookup(this.styles, this.assets)
@@ -145,8 +145,8 @@ class ArchiveRecords implements DocumentRecords {
       return records
     }
     return {
-      sources: new DecodedMap(sources, this.keep),
-      children: new DecodedMap(children, keepAll),
+      sources: decodedLookup(sources, this.keep),
+      children: decodedLookup(children, keepAll),
       textStyle: this.textStyle
     }
   }

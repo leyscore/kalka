@@ -91,6 +91,7 @@ export const automaticAgentCardTheme = tv({
     presetName: 'max-w-full truncate',
     chips: 'flex flex-wrap gap-1.5',
     chip: 'flex h-8 cursor-pointer items-center rounded-lg border border-border px-3 text-xs text-label outline-none transition-colors hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus data-[state=on]:border-primary/60 data-[state=on]:bg-primary/12 data-[state=on]:text-surface',
+    pair: 'grid grid-cols-2 gap-3',
     remove: 'mr-auto'
   }
 })

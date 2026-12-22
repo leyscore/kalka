@@ -1,4 +1,5 @@
 import { getToolName, isToolUIPart, type UIDataTypes, type UIMessagePart, type UITools } from 'ai'
+import { isEmptyObject } from 'es-toolkit/predicate'
 import { isValid } from 'js-base64'
 
 import { isRecord, outputFailure } from '@/app/ai/chat/tool-calls/output'
@@ -115,23 +116,33 @@ export function displayedToolOutput(part: ToolCallPart): unknown {
   }
 }
 
-/** The source a call writes, shown highlighted instead of as a JSON string. */
-export function toolSource(
-  part: ToolCallPart
-): { code: string; language: 'design-jsx' | 'javascript' } | null {
-  const { jsx, code } = inputOf(part)
-  if (typeof jsx === 'string') return { code: jsx, language: 'design-jsx' }
-  return typeof code === 'string' ? { code, language: 'javascript' } : null
+/** The arguments that hold source, which is shown highlighted rather than as a JSON string. */
+const SOURCES = [
+  { argument: 'jsx', language: 'design-jsx' },
+  { argument: 'code', language: 'javascript' }
+] as const
+
+export function toolSource(part: ToolCallPart) {
+  const input = inputOf(part)
+  for (const { argument, language } of SOURCES) {
+    const code = input[argument]
+    if (typeof code === 'string') return { code, language }
+  }
+  return null
 }
 
-/** Whether a call has input worth showing: at least one argument, its source being one. */
-export function toolHasInput(part: ToolCallPart): boolean {
-  return Object.keys(inputOf(part)).length > 0
+/** Whether a call was given anything worth showing. */
+export const toolHasInput = (part: ToolCallPart): boolean => !isEmptyObject(inputOf(part))
+
+/** A part and its place in the message. */
+interface Placed<Part> {
+  part: Part
+  index: number
 }
 
 export type MessagePartGroup =
-  | { kind: 'part'; part: ChatMessagePart; index: number }
-  | { kind: 'tools'; parts: { part: ToolCallPart; index: number }[] }
+  | ({ kind: 'part' } & Placed<ChatMessagePart>)
+  | { kind: 'tools'; parts: Placed<ToolCallPart>[] }
 
 /**
  * Whether a part shows nothing, and so must not split a run of calls: a step's boundary, or

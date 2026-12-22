@@ -1,14 +1,5 @@
 import * as v from 'valibot'
 
-export interface PiAccount {
-  /** Pi's agent folder; the Harness companion reuses the sign-ins stored there. */
-  agentDir: string
-  /** Pi's default model, used when a Kalka Pi profile names none. */
-  defaultModel: string | null
-  /** Pi keeps sign-ins in `auth.json`; only whether it exists is checked, never its contents. */
-  signedIn: boolean
-}
-
 /** Pi's `settings.json`, of which only the default model is read; anything unusable counts as none. */
 const piSettings = v.fallback(
   v.pipe(
@@ -27,7 +18,7 @@ export function parsePiSettings(text: string): string | null {
  * Looks at Pi's folder (`~/.pi/agent`) on this computer, or answers null without a home folder.
  * The desktop shell allows no more than reading `settings.json` and checking for `auth.json`.
  */
-export async function readPiAccount(): Promise<PiAccount | null> {
+export async function readPiAccount() {
   const [paths, files] = await Promise.all([
     import('@tauri-apps/api/path'),
     import('@tauri-apps/plugin-fs')
@@ -43,5 +34,11 @@ export async function readPiAccount(): Promise<PiAccount | null> {
     files.readTextFile(settingsPath).catch(() => ''),
     files.exists(signInsPath).catch(() => false)
   ])
-  return { agentDir, defaultModel: parsePiSettings(settings), signedIn }
+  return {
+    /** Where the companion finds Pi's sign-ins, which Kalka never reads itself. */
+    agentDir,
+    /** What Pi runs when the model chosen in Kalka names none. */
+    defaultModel: parsePiSettings(settings),
+    signedIn
+  }
 }

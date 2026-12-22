@@ -27,6 +27,7 @@ import { welcomeScene } from '@/theme/onboarding'
 import { useSceneClock } from './useSceneClock'
 import WelcomeCursor from './WelcomeCursor.vue'
 import WelcomeDemoBoard from './WelcomeDemoBoard.vue'
+import WelcomeFoundScreens from './WelcomeFoundScreens.vue'
 
 /**
  * The welcome's illustration: a corner of Kalka, its agent panel beside the canvas, playing what
@@ -62,11 +63,12 @@ const ui = welcomeScene()
 const AGENT_COLOR = '#e68c00'
 /** The demo board's own sections, in the order the agent writes them. */
 const SECTIONS = ['Top', 'Hero', 'Lessons 1–3', 'Lessons 4–6', 'Keys to keep'] as const
-type View = 'build' | 'about' | 'edit' | 'agents' | 'voice'
+type View = 'build' | 'about' | 'edit' | 'agents' | 'ideas' | 'voice'
 const view = computed<View>(() => {
   if (step === 'about') return 'about'
   if (step === 'source') return 'edit'
   if (step === 'ai') return 'agents'
+  if (step === 'ideas') return 'ideas'
   if (step === 'voice') return 'voice'
   return 'build'
 })
@@ -85,6 +87,10 @@ const SECTION = 1500
 const BUILT = FIRST + SECTIONS.length * SECTION
 const BUILD_LOOP = BUILT + 3200
 const BUILD_STILL = FIRST + 2 * SECTION + 700
+/** The references step: what is asked, the screens found, then the one picked. */
+const IDEAS_LOOP = 7000
+const FOUND = 1700
+const PICKED = 3600
 const PEBBLE = { name: DEFAULT_CALLSIGN, logo: null }
 const cast = computed(() => (agents.length > 0 ? agents : [PEBBLE]))
 
@@ -92,11 +98,13 @@ const loop = computed(() => {
   if (view.value === 'build') return BUILD_LOOP
   if (view.value === 'agents') return BUILD_LOOP
   if (view.value === 'edit') return 7000
+  if (view.value === 'ideas') return IDEAS_LOOP
   return VOICE_LOOP
 })
 const still = computed(() => {
   if (view.value === 'build' || view.value === 'agents') return BUILD_STILL
   if (view.value === 'edit') return 4500
+  if (view.value === 'ideas') return IDEAS_LOOP - 100
   return VOICE_LOOP - 100
 })
 const clock = useSceneClock(view, loop, still)
@@ -162,12 +170,20 @@ const voicing = computed(
 const editing = computed(() => view.value === 'edit' && time.value >= 1100 && time.value < 2900)
 const edited = computed(() => view.value === 'edit' && time.value >= 2600)
 
+const seeking = computed(() => view.value === 'ideas' && time.value >= 600 && time.value < FOUND)
+const found = computed(() => view.value === 'ideas' && time.value >= FOUND)
+
 const messages = computed<UIMessage[]>(() => {
   const t = time.value
   if (view.value === 'about') {
     const asked = text('ask', 'assistant', welcome.value.sceneAsk({ name }))
     const answer = compact([job, team]).join(', ')
     return answer ? [asked, text('answer', 'user', answer)] : [asked]
+  }
+  if (view.value === 'ideas') {
+    const ask = text('ideas', 'user', welcome.value.sceneIdea)
+    if (t < 600) return []
+    return t < FOUND ? [ask] : [ask, text('found', 'assistant', welcome.value.sceneFound)]
   }
   if (view.value === 'voice') {
     const history = builtTurn()
@@ -208,12 +224,12 @@ const messages = computed<UIMessage[]>(() => {
 })
 
 const working = computed(() => {
-  if (editing.value || voicing.value) return true
+  if (editing.value || voicing.value || seeking.value) return true
   return building.value && time.value >= START && time.value < built.value + 300
 })
 
 const progress = computed<RunProgress | null>(() => {
-  if (!working.value) return null
+  if (!working.value || seeking.value) return null
   if (view.value === 'edit' || view.value === 'voice')
     return {
       running: true,
@@ -354,6 +370,7 @@ const cursors = computed<SceneCursor[]>(() => {
       )
   }
   const list = [you(drift([250, 300], [230, 340], 2600))]
+  if (view.value === 'ideas') return list
   if (t >= voiceSent.value && t < voiceDone.value + 600) list.push(kalka(anchor(4, 60, 20)))
   return list
 })
@@ -422,6 +439,7 @@ const tabs = computed(() =>
             :message="message"
             :streaming="working && index === messages.length - 1"
           />
+          <WelcomeFoundScreens v-if="found" :chosen="time >= PICKED" />
         </div>
         <ChatRunProgress v-if="progress" :progress="progress" />
         <ChatComposer :status="working ? 'streaming' : 'ready'" />

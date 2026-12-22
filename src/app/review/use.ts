@@ -10,7 +10,7 @@ import {
 } from '@kalka/scene-graph'
 import { useReviewMessages } from '@kalka/vue'
 
-import { MAX_AGENTS } from '@/app/ai/chat/team'
+import { maxAgents } from '@/app/ai/chat/team'
 import { trackComments } from '@/app/comments/service'
 import type { EditorStore } from '@/app/editor/active-store'
 import { openSettings } from '@/app/settings/open'
@@ -56,7 +56,7 @@ export async function requestReview(
   })
   if (!('error' in result)) return
   if (result.error === 'nothing') toast.info(texts.nothingToReview)
-  else if (result.error === 'busy') toast.info(texts.reviewBusy({ max: MAX_AGENTS }))
+  else if (result.error === 'busy') toast.info(texts.reviewBusy({ max: maxAgents() }))
   else
     toast.error(texts.reviewNeedsModel, {
       label: texts.openAISettings,

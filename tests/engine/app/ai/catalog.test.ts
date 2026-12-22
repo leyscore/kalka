@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   listCatalogModels,
   resetModelsDevCatalogForTests,
+  resolveModelPrice,
   resolveModelsDevModel
 } from '@/app/ai/models/catalog'
 
@@ -40,6 +41,26 @@ describe('models.dev catalog', () => {
       recommendedMaxOutputTokens: 64_000,
       status: 'active'
     })
+  })
+
+  test('gives the price of a model, the cache billed as the rest unless it says otherwise', async () => {
+    const prices = catalogResponse({
+      openai: {
+        models: {
+          full: { cost: { input: 2, output: 10, cache_read: 0.2, cache_write: 2.5 } },
+          plain: { cost: { input: 1, output: 4 } },
+          silent: {}
+        }
+      }
+    })
+    expect(await resolveModelPrice('openai', 'full', prices)).toEqual({
+      input: 2,
+      output: 10,
+      cacheRead: 0.2,
+      cacheWrite: 2.5
+    })
+    expect(await resolveModelPrice('openai', 'plain', prices)).toMatchObject({ cacheRead: 1 })
+    expect(await resolveModelPrice('openai', 'silent', prices)).toBeNull()
   })
 
   test('lists compatible models with curated recommendations first and latest models next', async () => {

@@ -1,4 +1,5 @@
 import type { SceneNode } from '@kalka/scene-graph'
+import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, LayoutBox } from '../types'
 
@@ -40,6 +41,13 @@ export function lineBoxes({ lineHeight }: TextMetrics, words: LayoutBox): Layout
   const lines = Math.ceil(words.height / lineHeight - 0.1)
   const leading = Math.max(0, lines * lineHeight - words.height)
   return { ...words, y: words.y - leading / 2, height: words.height + leading }
+}
+
+/** A text element's box; an inline one's is only as tall as its glyphs, as its words' is. */
+export function textElementBox(node: TextMetrics, element: DesignElement): LayoutBox | undefined {
+  const box = element.layoutBox
+  const inline = pickStyle(mergedStyle(element), 'display') === 'inline'
+  return box && inline ? lineBoxes(node, box) : box
 }
 
 function* measuredTexts(nodes: readonly DesignNode[]): Generator<LayoutBox> {

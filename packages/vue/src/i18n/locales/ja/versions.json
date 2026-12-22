@@ -39,5 +39,12 @@
   "decisionTitle": "「{request}」の案",
   "decisionOriginal": "{name}（元の画面）",
   "decisionKeptAll": "さらに作り込むため、すべての案を残しました。",
-  "handedBack": "続いて：{names}"
+  "handedBack": "続いて：{names}",
+  "states": "状態",
+  "statesBeside": "画面の横に作成",
+  "statesAll": "4 つすべて",
+  "stateEmptyHint": "まだ表示するものがない",
+  "stateLoadingHint": "コンテンツを読み込み中",
+  "stateErrorHint": "問題が発生した",
+  "stateLongTextHint": "とても長い名前や見出し"
 }

@@ -73,7 +73,7 @@ const summary = computed(() => {
 
 function detail(issue: DesignIssue): string {
   const name = store.graph.getNode(issue.nodeId)?.name ?? issue.nodeName
-  return compact([!layer.value && name, issueDetail(issue, messages.value)]).join(' · ')
+  return compact([!layer.value && name, issueDetail(issue, messages.value)]).join(', ')
 }
 </script>
 
