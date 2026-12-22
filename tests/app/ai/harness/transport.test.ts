@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 
+import type { UIMessageChunk } from 'ai'
+
 import type { HarnessSidecarMessage } from '@kalka/harness'
 
 import { HarnessChatTransport } from '@/app/ai/harness/transport'
@@ -119,6 +121,7 @@ function fakeCompanion({ turnsFail = false } = {}) {
       output?.enqueue({ type: 'turn.event', id: turn, event: { type: 'text-delta', text } }),
     complete: (turn: string) =>
       output?.enqueue({ type: 'response', id: turn, result: { completed: true } }),
+    exit: () => output?.close(),
     turns
   }
 }
@@ -201,5 +204,27 @@ test('a turn the companion could not be sent ends with an error', async () => {
   }
 
   expect(types.at(-1)).toBe('error')
+  await transport.destroy()
+})
+
+test('a companion that exits ends the turn with a failure, and the next one starts another', async () => {
+  const companion = fakeCompanion()
+  const transport = new HarnessChatTransport('crash', configuration, {}, companion.spawn)
+  const reader = (await send(transport)).getReader()
+  await Promise.resolve()
+  companion.text(companion.turns[0] ?? '', 'Half a page')
+  companion.exit()
+  const chunks: UIMessageChunk[] = []
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    chunks.push(read.value)
+  }
+
+  expect(chunks).toContainEqual(expect.objectContaining({ delta: 'Half a page' }))
+  expect(chunks.at(-1)).toEqual({
+    type: 'error',
+    errorText: 'Agent process exited unexpectedly.'
+  })
+  await send(transport)
+  expect(companion.spawns).toBe(2)
   await transport.destroy()
 })

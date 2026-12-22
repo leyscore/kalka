@@ -90,8 +90,7 @@ export function startManualOverlayDrag(
     sourceId,
     reaction: hit.reaction,
     action: hit.action,
-    startX: cx,
-    startY: cy,
+    start: { x: cx, y: cy },
     origin: { x: hit.rect.x - bounds.x, y: hit.rect.y - bounds.y },
     offset: null,
     // The drag state is reactive; the interactions stay plain so they can be copied.
@@ -136,8 +135,8 @@ function offsetAt(
   cy: number
 ): { offset: Vector; guides: SnapGuide[] } {
   const offset = {
-    x: drag.origin.x + cx - drag.startX,
-    y: drag.origin.y + cy - drag.startY
+    x: drag.origin.x + cx - drag.start.x,
+    y: drag.origin.y + cy - drag.start.y
   }
   const destination = manualOverlays(editor.graph, drag.sourceId).find(
     (overlay) => overlay.reaction === drag.reaction && overlay.action === drag.action

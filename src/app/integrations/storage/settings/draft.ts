@@ -1,7 +1,7 @@
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import type { CredentialRef } from '@/app/settings/credentials/types'
 
-import { storageProviderRegistry } from '../providers'
+import { connectToProvider, storageProvider } from '../providers'
 import type { StorageProviderID } from '../types'
 
 /**
@@ -14,8 +14,8 @@ export function testStorageDraft(
   credentials: Record<string, string>,
   cleared: string[]
 ) {
-  const { credentialFields } = storageProviderRegistry.get(providerID)
-  const secrets = new Set(credentialFields.map(({ id }) => id))
+  const provider = storageProvider(providerID)
+  const secrets = new Set(provider.credentialFields.map(({ id }) => id))
 
   async function resolve(reference: CredentialRef): Promise<string | null> {
     const { integrationId, profileId, field } = reference
@@ -25,7 +25,5 @@ export function testStorageDraft(
     return credentials[field]?.trim() || appCredentialServices.resolver.resolve(reference)
   }
 
-  return storageProviderRegistry
-    .createAdapter(providerID, { preferences, credentials: { resolve } })
-    .testConnection()
+  return connectToProvider(provider, { preferences, credentials: { resolve } }).testConnection()
 }

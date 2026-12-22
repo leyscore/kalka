@@ -9,7 +9,7 @@ use crate::json::Json;
 const UNSET: f64 = 4_294_967_295.0;
 
 /// `styleRefId`: the referenced style's id, or `None` for no reference or a cleared one.
-fn style_id(record: &Record, field: &str) -> Option<String> {
+fn style_id(record: &Record, field: &'static str) -> Option<String> {
     let guid = record.get(field)?.get("guid")?.object()?;
     let session = guid.get("sessionID")?.number()?;
     let local = guid.get("localID")?.number()?;
@@ -52,8 +52,8 @@ fn write_video_playback(json: &mut Json, record: &Record) {
         json.null();
         return;
     };
-    let flag = |name: &str| playback.get(name).and_then(|v| v.boolean()) == Some(true);
-    let time = |name: &str| seconds(playback.get(name).and_then(|v| v.number()));
+    let flag = |name: &'static str| playback.get(name).and_then(|v| v.boolean()) == Some(true);
+    let time = |name: &'static str| seconds(playback.get(name).and_then(|v| v.number()));
     let start = time("startTimeMs").unwrap_or(0.0);
     let end = time("endTimeMs").filter(|end| *end > start);
     json.begin_object()

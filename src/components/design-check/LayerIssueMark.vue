@@ -6,16 +6,17 @@ import { useDesignCheckMessages } from '@kalka/vue'
 import type { LayerIssueMark } from '@/app/editor/design-check/layers'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
-import { layerIssueMark } from '@/theme/design-check'
+import { layerIssueMark as theme } from '@/theme/design-check'
 
-/** A layer's own issues show as their severity icon; issues inside it as a dot. */
+/** What the design check found on a layer, as an icon, or only inside it, as a dot. */
 const { mark } = defineProps<{ mark: LayerIssueMark }>()
 
 const messages = useDesignCheckMessages()
-const styles = computed(() => layerIssueMark({ severity: mark.severity }))
-const label = computed(() =>
-  mark.own ? messages.value.layerIssues({ count: mark.count }) : messages.value.layerContainsIssues
-)
+const label = computed(() => {
+  const { layerIssues, layerContainsIssues } = messages.value
+  return mark.own ? layerIssues({ count: mark.count }) : layerContainsIssues
+})
+const styles = computed(() => theme({ severity: mark.severity }))
 </script>
 
 <template>
@@ -23,12 +24,12 @@ const label = computed(() =>
     <span
       role="img"
       :aria-label="label"
-      :data-issue-severity="mark.severity"
       :data-issue-own="mark.own || undefined"
+      :data-issue-severity="mark.severity"
       :class="styles.root()"
     >
-      <SeverityIcon v-if="mark.own" :severity="mark.severity" />
-      <span v-else :class="styles.dot()" />
+      <span v-if="!mark.own" :class="styles.dot()" />
+      <SeverityIcon v-else :severity="mark.severity" />
     </span>
   </Tip>
 </template>

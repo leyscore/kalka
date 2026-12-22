@@ -5,7 +5,7 @@
  * and the discovery file, which stays put so a client always knows where to look. The discovery
  * file names the socket in use; only `KALKA_MCP_DISCOVERY_PATH` moves it, for tests and servers run
  * by hand. The desktop app works out the default folder by itself in
- * `src/app/automation/mcp/spawn.ts` and does not read that variable.
+ * `src/app/automation/mcp/discovery.ts` and does not read that variable.
  */
 
 import { chmod, mkdir } from 'node:fs/promises'

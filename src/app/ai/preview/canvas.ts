@@ -2,7 +2,12 @@ import { noop } from '@vueuse/core'
 import { sumBy } from 'es-toolkit/math'
 import { watch } from 'vue'
 
-import { HTML_PAGE_WIDTH, resolveRenderPlacement, stageJSXPreview } from '@kalka/core/design-jsx'
+import {
+  HTML_PAGE_WIDTH,
+  inheritedTextStyle,
+  resolveRenderPlacement,
+  stageJSXPreview
+} from '@kalka/core/design-jsx'
 import type { JSXPreviewNode } from '@kalka/design-jsx'
 import { previewHTML } from '@kalka/dom-css/import'
 import type { SceneGraph } from '@kalka/scene-graph'
@@ -143,6 +148,8 @@ export function createCanvasPreview(
       loadDraftFonts(fragment)
       const parent =
         placement.parentId === draftPage ? undefined : graph.getNode(placement.parentId)
+      // A section written over its placeholder takes the placeholder's width.
+      const replaced = placement.replaceId ? graph.getNode(placement.replaceId) : undefined
       const origin = parent ? graph.getAbsolutePosition(parent.id) : { x: 0, y: 0 }
       const preview = {
         key: `${previewer}:${callId}`,
@@ -155,8 +162,9 @@ export function createCanvasPreview(
         html: {
           x: origin.x + (placement.x ?? 0),
           y: origin.y + (placement.y ?? 0),
-          width: parent?.width || HTML_PAGE_WIDTH,
+          width: replaced?.width || parent?.width || HTML_PAGE_WIDTH,
           fragment,
+          inherited: inheritedTextStyle(graph, placement.parentId),
           onLastElement(rect: Rect) {
             if (isCurrent(target)) onFocus?.({ cursor: trailingCorner(rect), outline: [rect] })
           }

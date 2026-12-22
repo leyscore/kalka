@@ -2,23 +2,22 @@ import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
 import {
-  setVectorizeCredential,
-  vectorizeCredentialStatus,
-  vectorizeProviderID,
-  VECTORIZE_PROVIDER_DEFINITIONS,
-  type VectorizeProviderID
+  chosenVectorizer,
+  VECTORIZER_IDS,
+  vectorizerOf,
+  type VectorizerID
 } from '@/app/editor/vectorize'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
 import { failureText } from '@/app/settings/failure'
 import { useLatest } from '@/app/settings/latest'
 
-const appServices = { status: vectorizeCredentialStatus, set: setVectorizeCredential }
+import { vectorizerKeys } from '../keys'
 
 /** The key of the provider that vectorizes images. Each has its own; picking one looks for it. */
 export function useVectorizeSettings(
   keyDraft: Ref<string>,
-  selected: Readonly<Ref<VectorizeProviderID>> = vectorizeProviderID,
-  services = appServices
+  selected: Readonly<Ref<VectorizerID>> = chosenVectorizer,
+  services: Pick<typeof vectorizerKeys, 'status' | 'set'> = vectorizerKeys
 ) {
   const request = useLatest()
   const keyStatus = ref<CredentialStatus>('missing')
@@ -68,13 +67,8 @@ export function useVectorizeSettings(
   return {
     keyStatus,
     error,
-    provider: computed(() =>
-      VECTORIZE_PROVIDER_DEFINITIONS.find(({ id }) => id === selected.value)
-    ),
-    providerOptions: VECTORIZE_PROVIDER_DEFINITIONS.map(({ id, name }) => ({
-      value: id,
-      label: name
-    })),
+    provider: computed(() => vectorizerOf(selected.value)),
+    providerOptions: VECTORIZER_IDS.map((id) => ({ value: id, label: vectorizerOf(id).name })),
     async saveCredential(): Promise<boolean> {
       const typed = keyDraft.value
       return typed.trim() ? write(typed, typed) : !request.isGone()

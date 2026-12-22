@@ -1,25 +1,35 @@
 import type {
-  Client,
   ClientSideConnection,
   ContentBlock,
   PromptResponse,
-  SessionNotification
+  RequestPermissionRequest,
+  SessionNotification,
+  SessionUpdate
 } from '@agentclientprotocol/sdk'
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
-import { compact } from 'es-toolkit'
+import { compact, noop } from 'es-toolkit'
 import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import { runMetadata, stampRunTimes, usageTokens } from '@/app/ai/chat/progress/stats'
-import SYSTEM_PROMPT from '@/app/ai/chat/system-prompt'
-import { describeDiagnosticError, recordACPTransportFailure } from '@/app/diagnostics'
+import { CONNECTED_AGENT_PROMPT } from '@/app/ai/chat/system-prompt'
+import { recordFailure } from '@/app/diagnostics'
 import { buildACPMCPServers } from '@/app/integrations/mcp'
 import type { TauriChild } from '@/app/tauri/process'
 
-import { formatConnectionError, openACPConnection, startStep, startupError } from './connection'
+import {
+  formatConnectionError,
+  openACPConnection,
+  startStep,
+  startupError,
+  whileRunning
+} from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
+import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
+import REPLY_HTML_GUIDE from './reply-html.md?raw'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
@@ -28,9 +38,13 @@ const IMAGE_DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/
 
 /** What a prompt needs from a session: the connection to the agent and where its updates go. */
 export interface ACPPromptSession {
-  connection: Pick<ClientSideConnection, 'prompt' | 'cancel'>
+  connection: Pick<ClientSideConnection, 'prompt' | 'cancel' | 'closed'>
   sessionId: string
   onUpdate: ((params: SessionNotification) => void) | null
+  /** Aborts when the reply ends, so nothing the agent asked during it stays open. */
+  reply?: AbortController
+  /** The app is stopping the agent, so its exit ends the reply without a failure. */
+  stopping?: boolean
 }
 
 /** An agent at work in a session of its own, which remembers the conversation. */
@@ -50,10 +64,33 @@ export function promptStream(
   session: ACPPromptSession,
   prompt: string | ContentBlock[],
   abortSignal: AbortSignal | undefined,
-  describeFailure: (error: unknown) => string
+  describeFailure: (error: unknown) => string,
+  /** Draws the HTML blocks of the reply on the canvas as they stream (`./reply-html`). */
+  replyHTML?: ReplyHTMLPreview
 ): ReadableStream<UIMessageChunk> {
   const { connection, sessionId } = session
   const mapper = createUpdateMapper(String(Date.now()))
+  const reader = replyHTML ? createReplyHTMLReader(replyHTML) : null
+
+  /** The update as the chat shows it: a reply's HTML blocks go to the canvas instead. */
+  function shown(update: SessionUpdate): SessionUpdate | null {
+    if (!reader || update.sessionUpdate !== 'agent_message_chunk') return update
+    if (update.content.type !== 'text') return update
+    const text = reader.read(update.content.text)
+    return text ? { ...update, content: { ...update.content, text } } : null
+  }
+
+  /** Text the reader still held when the reply ended. A block no call wrote leaves the canvas. */
+  function heldBack(): UIMessageChunk[] {
+    if (!reader) return []
+    const text = reader.close()
+    clearReplyHTML()
+    if (!text) return []
+    return mapper.map({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text }
+    })
+  }
 
   function start(controller: ReadableStreamDefaultController<UIMessageChunk>): void {
     let ended = false
@@ -64,9 +101,15 @@ export function promptStream(
 
     function end(finish: Omit<Extract<UIMessageChunk, { type: 'finish' }>, 'type'>): void {
       if (ended) return
-      write([...mapper.close(), { type: 'finish-step' }, { type: 'finish', ...finish }])
+      write([
+        ...heldBack(),
+        ...mapper.close(),
+        { type: 'finish-step' },
+        { type: 'finish', ...finish }
+      ])
       ended = true
       session.onUpdate = null
+      session.reply?.abort()
       controller.close()
     }
 
@@ -79,7 +122,12 @@ export function promptStream(
     }
 
     function failed(error: unknown): void {
-      recordACPTransportFailure({ operation: 'message', ...describeDiagnosticError(error) })
+      if (ended) return
+      if (session.stopping) {
+        end({ finishReason: 'stop' })
+        return
+      }
+      recordFailure('acp.transport.failed', { operation: 'message' }, error)
       const errorText = describeFailure(error)
       if (errorText) write([{ type: 'error', errorText }])
       end({ finishReason: 'error' })
@@ -91,19 +139,20 @@ export function promptStream(
       end({ finishReason: 'stop' })
       return
     }
-    session.onUpdate = ({ update }) => write(mapper.map(update))
+    session.onUpdate = (params) => {
+      const update = shown(params.update)
+      if (update) write(mapper.map(update))
+    }
     abortSignal?.addEventListener('abort', () => {
       if (ended) return
       void connection.cancel({ sessionId })
       end({ finishReason: 'stop' })
     })
-    connection
-      .prompt({
-        sessionId,
-        prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
-      })
-      .then(answered)
-      .catch(failed)
+    const answer = connection.prompt({
+      sessionId,
+      prompt: typeof prompt === 'string' ? [{ type: 'text', text: prompt }] : prompt
+    })
+    whileRunning(connection, answer).then(answered).catch(failed)
   }
 
   return new ReadableStream({ start })
@@ -144,9 +193,9 @@ export function imageBlocks(message: UIMessage | undefined): ContentBlock[] {
   })
 }
 
-async function requestPermission(...[request]: Parameters<Client['requestPermission']>) {
+async function requestPermission(request: RequestPermissionRequest, reply?: AbortSignal) {
   const { requestPermissionFromUser } = await import('@/app/ai/acp/permission')
-  return requestPermissionFromUser(request)
+  return requestPermissionFromUser(request, reply)
 }
 
 /** The token agents reach the canvas with, through the MCP server, started if it was not. */
@@ -167,20 +216,34 @@ export interface ACPChatTransportOptions {
    * text, so this is how the JSON-RPC code reaches classification and diagnostics.
    */
   onError?: (error: unknown) => void
+  /**
+   * Draws the HTML the agent writes in its reply as it streams. With it, the agent is told to
+   * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
+   */
+  replyHTML?: ReplyHTMLPreview
+  /** What the document holds as a session starts, so the agent does not spend turns reading it. */
+  documentState?: () => string
 }
 
-/** Runs a chat through a coding agent: one process and one session, started by its first message. */
+/** Runs a chat through a coding agent: one process and one session, started before or by its first message. */
 export class ACPChatTransport implements ChatTransport<UIMessage> {
   private readonly agentDef: ACPAgentDef
   private readonly cwd: string
   private readonly onError?: (error: unknown) => void
+  private readonly replyHTML?: ReplyHTMLPreview
+  private readonly documentState?: () => string
   private session: ACPSession | null = null
+  /** A session started before the first message, which takes it over. */
+  private warming: Promise<ACPSession> | null = null
   private destroying = false
 
-  constructor({ agentDef, cwd = '.', onError }: ACPChatTransportOptions) {
+  constructor(options: ACPChatTransportOptions) {
+    const { agentDef, cwd = '.', onError, replyHTML, documentState } = options
     this.agentDef = agentDef
     this.cwd = cwd
     this.onError = onError
+    this.replyHTML = replyHTML
+    this.documentState = documentState
   }
 
   async sendMessages({
@@ -189,25 +252,55 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]): Promise<
     ReadableStream<UIMessageChunk>
   > {
-    this.session ??= await this.startSession()
+    this.session ??= await this.takeSession()
     const { session } = this
     const request = messages.findLast(({ role }) => role === 'user')
     const text = request ? messageText(request) : ''
     // A new session hears the conversation so far, so a reopened one continues where it was.
-    const briefing = session.briefed ? [] : [SYSTEM_PROMPT, earlierConversation(messages)]
     const prompt: ContentBlock[] = [
-      { type: 'text', text: session.briefed ? text : compact([...briefing, text]).join('\n\n') },
+      { type: 'text', text: session.briefed ? text : this.briefing(messages, text) },
       // An agent that reads images gets them as they are; one that does not still gets the text.
       ...(session.readsImages ? imageBlocks(request) : [])
     ]
     // A message stopped before the agent was asked leaves it still to be told.
     session.briefed ||= !abortSignal?.aborted
+    session.reply = new AbortController()
     return stampRunTimes(
-      promptStream(session, prompt, abortSignal, (error) => {
-        this.onError?.(error)
-        return formatConnectionError(error, this.agentDef)
-      })
+      promptStream(
+        session,
+        prompt,
+        abortSignal,
+        (error) => {
+          // The next message starts another agent.
+          if (error instanceof AgentExitedError && this.session === session) this.session = null
+          this.onError?.(error)
+          return formatConnectionError(error, this.agentDef)
+        },
+        this.replyHTML
+      )
     )
+  }
+
+  /** The first message of a session: how to work here, what the document holds, and the talk so far. */
+  private briefing(messages: readonly UIMessage[], text: string): string {
+    return compact([
+      CONNECTED_AGENT_PROMPT,
+      this.replyHTML && REPLY_HTML_GUIDE,
+      this.documentState && `# The document now\n\n${this.documentState()}`,
+      earlierConversation(messages),
+      text
+    ]).join('\n\n')
+  }
+
+  /**
+   * Starts the agent and its session now, while the person writes: starting Claude Code and
+   * connecting its servers takes about half a minute before the model sees a prompt.
+   */
+  warm(): void {
+    if (this.session || this.warming || this.destroying) return
+    this.warming = this.startSession()
+    // The first message tries again, and its error reaches the chat.
+    this.warming.catch(noop)
   }
 
   async reconnectToStream(): Promise<null> {
@@ -216,8 +309,18 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
 
   async destroy(): Promise<void> {
     this.destroying = true
-    await this.session?.child.kill()
+    if (this.session) this.session.stopping = true
+    const warmed = await this.warming?.catch(() => null)
+    await (this.session ?? warmed)?.child.kill()
     this.session = null
+    this.warming = null
+  }
+
+  /** The session started ahead, or a new one when there is none or it failed to start. */
+  private async takeSession(): Promise<ACPSession> {
+    const warmed = await this.warming?.catch(() => null)
+    this.warming = null
+    return warmed ?? this.startSession()
   }
 
   private async startSession(): Promise<ACPSession> {
@@ -232,7 +335,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       agentDef,
       env,
       client: {
-        requestPermission,
+        requestPermission: (request) => requestPermission(request, session?.reply?.signal),
         async sessionUpdate(params) {
           session?.onUpdate?.(params)
         }
@@ -241,10 +344,14 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       // The next message starts another one.
       onUnexpectedClose: () => {
         this.session = null
+        this.warming = null
       }
     })
     const { sessionId } = await startStep(agentDef, child, () =>
-      connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
+      whileRunning(
+        connection,
+        connection.newSession({ cwd, mcpServers, ...(meta && { _meta: meta }) })
+      )
     )
     session = {
       connection,

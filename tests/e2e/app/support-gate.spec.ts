@@ -74,3 +74,21 @@ test.describe('browser support gate', () => {
     await expect(notice.locator('pre')).toContainText('getRandomValues is unavailable')
   })
 })
+
+test('a load that stalls says so over the splash and reloads in one click', async ({ page }) => {
+  await page.clock.install()
+  // The app's own file never arrives, as when a connection hangs.
+  await page.route('**/src/boot.ts*', () => undefined)
+  await page.goto('/', { waitUntil: 'commit' })
+  const notice = page.getByRole('status').filter({ hasText: 'taking longer than usual' })
+  await expect(page.locator('#boot-stall')).toBeAttached()
+  await page.clock.runFor(5_000)
+  await expect(notice).toBeHidden()
+  await page.clock.runFor(30_000)
+  await expect(notice).toBeVisible()
+
+  await page.unroute('**/src/boot.ts*')
+  await notice.getByRole('button', { name: 'Reload' }).click()
+  await expect(page.locator('#boot-splash')).toHaveCount(0)
+  await expect(page.locator('#boot-stall')).toBeHidden()
+})

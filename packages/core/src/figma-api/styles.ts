@@ -6,6 +6,7 @@ import {
   sharedStyleRefKey,
   sharedStyleTypeForKind,
   sharedStyleValues,
+  stylesPageId,
   type NodeType,
   type SceneGraph,
   type SceneNode,
@@ -60,17 +61,8 @@ const VALUE_PROPERTIES: Record<FigmaStyleType, ReadonlyArray<readonly [string, s
   ].map((name) => [name, name] as const)
 }
 
-const STYLE_FIELDS: Record<SharedStyleKind, string> = {
-  fill: 'fillStyleId',
-  stroke: 'strokeStyleId',
-  text: 'textStyleId',
-  effect: 'effectStyleId',
-  grid: 'gridStyleId'
-}
-
 interface StyleHost {
   readonly graph: SceneGraph
-  readonly currentPageId: string
   wrapNode(id: string): object
 }
 
@@ -184,7 +176,7 @@ function consumers(host: StyleHost, style: SceneNode): Array<{ node: object; fie
   const fields = new Map<string, string[]>()
   for (const kind of sharedStyleKindsForType(type)) {
     for (const consumer of sharedStyleConsumers(host.graph, kind, styleId)) {
-      fields.set(consumer.id, [...(fields.get(consumer.id) ?? []), STYLE_FIELDS[kind]])
+      fields.set(consumer.id, [...(fields.get(consumer.id) ?? []), sharedStyleRefKey(kind)])
     }
   }
   return [...fields].map(([id, linked]) => ({ node: host.wrapNode(id), fields: linked }))
@@ -207,16 +199,10 @@ function removeStyle(graph: SceneGraph, style: SceneNode): void {
 export class FigmaStylesAPI {
   constructor(private readonly host: StyleHost) {}
 
-  /** Styles go on the document's internal page, as `.fig` files keep them, or the current page. */
-  private hostPageId(): string {
-    const graph = this.host.graph
-    return graph.getPages(true).find((page) => page.internalOnly)?.id ?? this.host.currentPageId
-  }
-
   create(type: FigmaStyleType): object {
     const node = this.host.graph.createNode(
       DEFINITION_TYPES[type],
-      this.hostPageId(),
+      stylesPageId(this.host.graph),
       newStyleProps(type)
     )
     this.host.graph.setNodeFieldsRaw(node.id, {

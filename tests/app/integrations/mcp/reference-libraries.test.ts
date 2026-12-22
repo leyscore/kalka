@@ -1,23 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import {
-  mcpConnectionSettingsSnapshot,
-  replaceMCPConnectionSettings,
-  SUGGESTED_MCP_CONNECTIONS,
-  type MCPConnectionSettings
-} from '@/app/integrations/mcp'
+import { mcpConnectionSettings, SUGGESTED_MCP_CONNECTIONS } from '@/app/integrations/mcp'
 import { useReferenceLibraries } from '@/app/integrations/mcp/libraries'
 
-let original: MCPConnectionSettings
+import { setMCPConnections } from '#tests/helpers/mcp/connections'
 
-beforeEach(() => {
-  original = mcpConnectionSettingsSnapshot()
-  replaceMCPConnectionSettings({ version: 1, connections: [] })
-})
-
-afterEach(() => {
-  replaceMCPConnectionSettings(original)
-})
+beforeEach(() => setMCPConnections())
+afterEach(() => setMCPConnections())
 
 function suggestion(key: string) {
   const found = SUGGESTED_MCP_CONNECTIONS.find((entry) => entry.key === key)
@@ -43,7 +32,7 @@ describe('reference libraries', () => {
     await libraries.connect(suggestion('inspo'))
     expect(stateOf(libraries, 'inspo')?.state).toBe('connected')
     expect(libraries.connected.value).toBe(true)
-    expect(mcpConnectionSettingsSnapshot().connections).toHaveLength(1)
+    expect(mcpConnectionSettings.value.connections).toHaveLength(1)
   })
 
   test('a library with an account is connected only once signed in', async () => {
@@ -71,6 +60,6 @@ describe('reference libraries', () => {
     expect(mobbin?.error).toBe('Sign-in to MCP servers needs the desktop app')
     expect(libraries.connected.value).toBe(false)
     await libraries.connect(suggestion('mobbin'))
-    expect(mcpConnectionSettingsSnapshot().connections).toHaveLength(1)
+    expect(mcpConnectionSettings.value.connections).toHaveLength(1)
   })
 })

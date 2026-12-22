@@ -1,63 +1,37 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test')
+import { useEditor } from '#tests/helpers/editor/session'
 
-async function rectangleCount() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return [...store.graph.nodes.values()].filter((node) => node.type === 'RECTANGLE').length
+const editor = useEditor()
+
+/** The layers of the document, their rows in the panel, and what undo and redo would do. */
+async function whereItStands() {
+  const rows = await editor.page.getByTestId('layers-item').allTextContents()
+  const history = await editor.page.evaluate(() => {
+    const undo = window.kalka?.getStore?.()?.undo
+    return { undo: undo?.undoLabel, redo: undo?.redoLabel }
   })
+  return { layers: (await editor.layers()).length, rows, ...history }
 }
 
-async function layerItems() {
-  return editor.page.getByTestId('layers-item').allTextContents()
-}
-
-async function historyState() {
-  return editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return {
-      canUndo: store.undo.canUndo,
-      canRedo: store.undo.canRedo,
-      undoLabel: store.undo.undoLabel,
-      redoLabel: store.undo.redoLabel
-    }
-  })
+/** Expects this state now, and still after the panel and the autosave had time to answer. */
+async function expectSettled(state: Partial<Awaited<ReturnType<typeof whereItStands>>>) {
+  await expect.poll(whereItStands).toMatchObject(state)
+  await editor.page.waitForTimeout(1500)
+  expect(await whereItStands()).toMatchObject(state)
 }
 
 test('undo after option-drag duplicate removes the copy', async () => {
-  await editor.canvas.drawRect(120, 120, 120, 90)
-  await expect.poll(rectangleCount).toBe(1)
+  const { name } = await editor.draw('r', 120, 120, 120, 90)
 
-  await editor.canvas.altDrag(180, 165, 340, 165)
-  await expect.poll(rectangleCount).toBe(2)
-  await expect.poll(layerItems).toEqual(['Rectangle 1', 'Rectangle 1'])
+  await editor.page.keyboard.down('Alt')
+  await editor.drag({ x: 180, y: 165 }, { x: 340, y: 165 })
+  await editor.page.keyboard.up('Alt')
+  await expect.poll(whereItStands).toMatchObject({ layers: 2, rows: [name, name] })
 
-  await editor.canvas.undo()
-  await expect.poll(rectangleCount).toBe(1)
-  await expect.poll(layerItems).toEqual(['Rectangle 1'])
-  await expect.poll(historyState).toMatchObject({ canRedo: true, redoLabel: 'Duplicate' })
+  await editor.press('Mod+z')
+  await expectSettled({ layers: 1, rows: [name], redo: 'Duplicate' })
 
-  await editor.page.waitForTimeout(1500)
-  await expect.poll(rectangleCount).toBe(1)
-  await expect.poll(layerItems).toEqual(['Rectangle 1'])
-  await expect.poll(historyState).toMatchObject({ canRedo: true, redoLabel: 'Duplicate' })
-
-  await editor.page.keyboard.down('Meta')
-  await editor.page.keyboard.down('Shift')
-  await editor.page.keyboard.press('KeyZ')
-  await editor.page.keyboard.up('Shift')
-  await editor.page.keyboard.up('Meta')
-  await editor.canvas.waitForRender()
-  await expect.poll(rectangleCount).toBe(2)
-  await expect.poll(layerItems).toEqual(['Rectangle 1', 'Rectangle 1'])
-  await expect.poll(historyState).toMatchObject({ canUndo: true, undoLabel: 'Duplicate' })
-
-  await editor.page.waitForTimeout(1500)
-  await expect.poll(rectangleCount).toBe(2)
-  await expect.poll(layerItems).toEqual(['Rectangle 1', 'Rectangle 1'])
-  await expect.poll(historyState).toMatchObject({ canUndo: true, undoLabel: 'Duplicate' })
-  editor.canvas.assertNoErrors()
+  await editor.press('Mod+Shift+z')
+  await expectSettled({ layers: 2, rows: [name, name], undo: 'Duplicate' })
 })

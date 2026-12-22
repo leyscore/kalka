@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 
 import { shell } from 'electron'
 
+import { EXPERIMENTAL } from '../../edition'
 import { NativeError } from '../../ipc'
 import {
   BUNDLED_MCP_EXTENSION,
@@ -27,6 +28,7 @@ import {
   type ClientCLI,
   type MCPClientFailure
 } from './connect'
+import { bridgeVariables } from './home'
 
 export { isMCPClientID } from './config/clients'
 
@@ -45,7 +47,7 @@ async function reporting<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-async function bridgeCommand(locate: Locate): Promise<BridgeCommand> {
+async function findBridge(locate: Locate): Promise<BridgeCommand> {
   const script = await bundledMCPScript(BUNDLED_MCP_STDIO)
   if (script) return bundledMCPCommand(script)
   const bridge = await locate(GLOBAL_MCP_BRIDGE)
@@ -60,6 +62,12 @@ async function bridgeCommand(locate: Locate): Promise<BridgeCommand> {
   }
 }
 
+/** The bridge, told where to find this app's server. */
+async function bridgeCommand(locate: Locate): Promise<BridgeCommand> {
+  const bridge = await findBridge(locate)
+  return { ...bridge, env: { ...bridge.env, ...bridgeVariables() } }
+}
+
 /** The bridge command for the page, with a missing bridge reported as a code. */
 export function reportedBridgeCommand(locate: Locate): Promise<BridgeCommand> {
   return reporting(() => bridgeCommand(locate))
@@ -67,8 +75,11 @@ export function reportedBridgeCommand(locate: Locate): Promise<BridgeCommand> {
 
 const CLIS: Partial<Record<MCPClientID, ClientCLI>> = { 'claude-code': CLAUDE_CODE_CLI }
 
-/** Clients that install Kalka as a bundle the app builds (`scripts/build-mcp.ts`). */
-const EXTENSION_CLIENTS: ReadonlySet<MCPClientID> = new Set(['claude-desktop'])
+/**
+ * Clients that install Kalka as a bundle the app builds (`scripts/build-mcp.ts`). The bundle knows
+ * only Kalka's own server, so Kalka Experimental goes in their file instead.
+ */
+const EXTENSION_CLIENTS: ReadonlySet<MCPClientID> = new Set(EXPERIMENTAL ? [] : ['claude-desktop'])
 
 let definitions: Record<MCPClientID, ClientDefinition> | null = null
 function clients(): Record<MCPClientID, ClientDefinition> {

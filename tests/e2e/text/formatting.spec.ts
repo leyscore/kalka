@@ -1,211 +1,121 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import { expectDefined } from '#tests/helpers/assert'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { getSelectedNode, getEditingTextId, getNodeById } from '#tests/helpers/store'
+import { useEditor } from '#tests/helpers/editor/session'
+import { TextDesk, textLayer } from '#tests/helpers/editor/text'
 
-let page: Page
-let canvas: CanvasHelper
+const editor = useEditor('/')
+const desk = new TextDesk(editor)
+const WORDS = 'Hello World'
 
-test.describe.configure({ mode: 'serial' })
+let textId = ''
 
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
+test.beforeEach(async () => {
+  const ids = await editor.arrange([textLayer(WORDS, { fontSize: 18 })])
+  textId = ids[WORDS]
+  await editor.select(textId)
+})
 
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    const id = store.createShape('TEXT', 200, 200, 150, 30)
-    store.graph.updateNode(id, { text: 'Hello World', fontSize: 18 })
-    store.select([id])
+/** The letters selected in the text being edited, as the browser holds them. */
+function markedLetters() {
+  return editor.page.evaluate(() => {
+    for (const frame of document.querySelectorAll('iframe')) {
+      const marked = frame.contentDocument?.getSelection()?.toString()
+      if (marked) return marked
+    }
+    return ''
   })
-  await canvas.waitForRender()
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-test('double-click enters text edit mode', async () => {
-  await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
-
-  const editingId = await getEditingTextId(page)
-  expect(editingId).not.toBeNull()
-  canvas.assertNoErrors()
-})
+}
 
 test('typography controls use compact labeled anatomy', async () => {
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
-  await canvas.click(275, 215)
-  await canvas.waitForRender()
+  const controls = {
+    button: ['Font family'],
+    combobox: ['Font weight', 'Direction', 'Text case', 'Truncation'],
+    spinbutton: ['Font size', 'Line height', 'Letter spacing'],
+    switch: ['Standard ligatures']
+  } as const
+  for (const [role, names] of Object.entries(controls)) {
+    for (const name of names) {
+      await expect(desk.typography.getByRole(role as keyof typeof controls, { name })).toBeVisible()
+    }
+  }
 
-  const typography = page.getByRole('region', { name: 'Typography' })
-  await expect(typography.getByRole('button', { name: 'Font family' })).toBeVisible()
-  await expect(typography.getByRole('combobox', { name: 'Font weight' })).toBeVisible()
-  await expect(typography.getByRole('spinbutton', { name: 'Font size' })).toBeVisible()
-  await expect(typography.getByRole('spinbutton', { name: 'Line height' })).toBeVisible()
-  await expect(typography.getByRole('spinbutton', { name: 'Letter spacing' })).toBeVisible()
-  await expect(typography.getByRole('combobox', { name: 'Direction' })).toBeVisible()
-  await expect(typography.getByRole('combobox', { name: 'Text case' })).toBeVisible()
-  await expect(typography.getByRole('combobox', { name: 'Truncation' })).toBeVisible()
-  await expect(typography.getByRole('switch', { name: 'Standard ligatures' })).toBeVisible()
+  const sides = desk.typography.getByRole('group', { name: 'Text alignment' })
+  const left = sides.getByRole('button', { name: 'Align left' })
+  const center = sides.getByRole('button', { name: 'Align center horizontally' })
+  await expect(left).toHaveAttribute('aria-pressed', 'true')
+  await center.click()
+  await expect(center).toHaveAttribute('aria-pressed', 'true')
+  await expect(left).toHaveAttribute('aria-pressed', 'false')
+  expect((await editor.layer(textId)).textAlignHorizontal).toBe('CENTER')
 
-  const alignment = typography.getByRole('group', { name: 'Text alignment' })
-  await expect(alignment.getByRole('button', { name: 'Align left' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  )
-  await alignment.getByRole('button', { name: 'Align center horizontally' }).click()
-  await canvas.waitForRender()
-  await expect(
-    alignment.getByRole('button', { name: 'Align center horizontally' })
-  ).toHaveAttribute('aria-pressed', 'true')
-
-  await expect(typography).toHaveScreenshot('typography-panel.png')
+  await expect(desk.typography).toHaveScreenshot('typography-panel.png')
 })
 
 test('advanced typography controls update case, alignment, truncation, and features', async () => {
-  const typography = page.getByRole('region', { name: 'Typography' })
-  const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
+  const upDown = desk.typography.getByRole('group', { name: 'Vertical text alignment' })
+  await upDown.getByRole('button', { name: 'Align bottom' }).click()
+  await desk.choose('Text case', 'Uppercase')
+  await desk.choose('Truncation', 'Ending ellipsis')
+  await desk.setNumber('Maximum lines', '2')
+  await desk.typography.getByRole('switch', { name: 'Standard ligatures' }).click()
 
-  const vertical = typography.getByRole('group', { name: 'Vertical text alignment' })
-  await vertical.getByRole('button', { name: 'Align bottom' }).click()
-
-  await typography.getByRole('combobox', { name: 'Text case' }).click()
-  await page.getByRole('option', { name: 'Uppercase' }).click()
-
-  await typography.getByRole('combobox', { name: 'Truncation' }).click()
-  await page.getByRole('option', { name: 'Ending ellipsis' }).click()
-  const maxLines = typography.getByRole('spinbutton', { name: 'Maximum lines' })
-  await maxLines.click()
-  await page.keyboard.press('Meta+a')
-  await page.keyboard.type('2')
-  await page.keyboard.press('Enter')
-
-  await typography.getByRole('switch', { name: 'Standard ligatures' }).click()
-  await canvas.waitForRender()
-
-  const node = await page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    const current = store?.graph.getNode(id)
-    return current
-      ? {
-          textAlignVertical: current.textAlignVertical,
-          textCase: current.textCase,
-          textTruncation: current.textTruncation,
-          maxLines: current.maxLines,
-          fontFeatures: current.fontFeatures
-        }
-      : null
-  }, nodeId)
-  expect(node).toMatchObject({
-    textAlignVertical: 'BOTTOM',
-    textCase: 'UPPER',
-    textTruncation: 'ENDING',
-    maxLines: 2
-  })
-  expect(node?.fontFeatures).toContainEqual({ tag: 'LIGA', enabled: false })
+  await expect
+    .poll(() => editor.layer(textId))
+    .toMatchObject({
+      textAlignVertical: 'BOTTOM',
+      textCase: 'UPPER',
+      textTruncation: 'ENDING',
+      maxLines: 2,
+      fontFeatures: expect.arrayContaining([{ tag: 'LIGA', enabled: false }])
+    })
 })
 
 test('bold button toggles fontWeight to 700 then back to 400', async () => {
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
-  await canvas.click(275, 215)
-  await canvas.waitForRender()
-
-  const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
-
-  // ensure starting weight is 400 via undo-safe store method
-  await page.evaluate(async (id: string) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.updateNodeWithUndo(id, { fontWeight: 400 }, 'reset')
-    store.state.sceneVersion++
-    await new Promise(requestAnimationFrame)
-  }, nodeId)
-  await canvas.waitForRender()
-
-  const boldBtn = page.getByRole('toolbar', { name: 'Text formatting' }).getByRole('button', {
-    name: /^Bold/
-  })
-  await expect(boldBtn).toBeVisible({ timeout: 3000 })
-  await page.waitForTimeout(200)
-  await boldBtn.click()
-  await page.waitForTimeout(500)
-  await canvas.waitForRender()
-
-  const bold = await getNodeById(page, nodeId)
-  expect(bold?.fontWeight).toBe(700)
-
-  await boldBtn.click()
-  await page.waitForTimeout(500)
-  await canvas.waitForRender()
-
-  const normal = await getNodeById(page, nodeId)
-  expect(normal?.fontWeight).toBe(400)
-  canvas.assertNoErrors()
+  const bold = editor.page
+    .getByRole('toolbar', { name: 'Text formatting' })
+    .getByRole('button', { name: /^Bold/ })
+  const weight = async () => (await editor.layer(textId)).fontWeight
+  expect(await weight()).toBe(400)
+  await bold.click()
+  await expect.poll(weight).toBe(700)
+  await bold.click()
+  await expect.poll(weight).toBe(400)
 })
 
 test('Cmd+I toggles italic', async () => {
-  await canvas.click(275, 215)
-  await canvas.waitForRender()
-  const nodeId = expectDefined(await getSelectedNode(page), 'selected text node').id
+  await desk.open(textId)
+  // With only a caret, the shortcut would style what is typed next.
+  await editor.press('Mod+a', 'Mod+i', 'Escape')
+  await desk.expectClosed()
 
-  await canvas.dblclick(275, 215)
-  await canvas.waitForTextEditor()
+  const slanted = async () => {
+    const { italic, styleRuns } = await editor.layer(textId)
+    const letters = styleRuns
+      .filter((run) => run.style.italic)
+      .reduce((total, run) => total + run.length, 0)
+    return italic || letters === WORDS.length
+  }
+  expect(await slanted()).toBe(true)
 
-  // With only a caret, Cmd+I would style what is typed next; the whole text is selected first.
-  await page.keyboard.press('Meta+a')
-  await page.keyboard.press('Meta+i')
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
-
-  const text = expectDefined(await getSelectedNode(page), 'edited text node').text ?? ''
-  const node = expectDefined(await getNodeById(page, nodeId), 'edited text node')
-  const runsItalic =
-    node.styleRuns.length > 0 &&
-    node.styleRuns.every((run) => run.style.italic === true) &&
-    node.styleRuns.reduce((total, run) => total + run.length, 0) === text.length
-  expect(node.italic || runsItalic).toBe(true)
-  canvas.assertNoErrors()
+  await desk.open(textId)
+  await editor.press('Mod+a', 'Mod+i', 'Escape')
+  await desk.expectClosed()
+  expect(await slanted()).toBe(false)
 })
 
 test('double-click word select changes canvas screenshot', async () => {
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
+  await editor.press('Escape')
+  const asleep = await editor.canvas.screenshotCanvas()
 
-  const baseline = await canvas.screenshotCanvas()
-
-  await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
-
-  const selected = await canvas.screenshotCanvas()
-
-  expect(Buffer.compare(baseline, selected)).not.toBe(0)
-  await canvas.pressKey('Escape')
-  await canvas.waitForRender()
-  canvas.assertNoErrors()
+  await editor.doubleClick(212, 212)
+  await desk.expectOpen(textId)
+  await expect.poll(async () => (await markedLetters()).length).toBeGreaterThan(0)
+  const marked = await editor.canvas.screenshotCanvas()
+  expect(marked.equals(asleep)).toBe(false)
 })
 
 test('Alt+ArrowRight word navigation stays in text edit mode', async () => {
-  await canvas.dblclick(275, 215)
-  await page.waitForTimeout(200)
-
-  await page.keyboard.press('Alt+ArrowRight')
-  await canvas.waitForRender()
-
-  const editingId = await getEditingTextId(page)
-  expect(editingId).not.toBeNull()
-  canvas.assertNoErrors()
+  await desk.open(textId)
+  await editor.press('Home', 'Alt+ArrowRight')
+  expect((await desk.openText())?.id).toBe(textId)
 })

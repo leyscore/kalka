@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { failureText } from '@/app/settings/failure'
 
 import { isOAuthConnection, isSignedIn, signInMCPConnection, signOutMCPConnection } from '../oauth'
@@ -32,7 +32,7 @@ export function useMCPOAuthSignIn(connection: Readonly<Ref<MCPConnection | undef
     error.value = ''
     await signInMCPConnection(saved).catch((cause: unknown) => {
       error.value = failureText(cause)
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(cause) })
+      recordFailure('mcp.connection.failed', { operation: 'connect' }, cause)
     })
     await refresh()
   }
