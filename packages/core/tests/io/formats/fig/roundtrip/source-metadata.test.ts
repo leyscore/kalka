@@ -6,8 +6,8 @@ import * as v from 'valibot'
 
 import { exportFigFile, parseFigFile } from '@kalka/core'
 import { effectiveFigmaRawNodeFields, parseFigBuffer } from '@kalka/fig'
-import { guidToString } from '@kalka/fig/node-change'
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import { guidToString } from '@kalka/kiwi/fig/guid'
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { named, reopen, savedRecords } from './reopen'

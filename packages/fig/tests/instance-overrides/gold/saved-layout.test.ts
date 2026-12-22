@@ -4,7 +4,8 @@ import { readFixtureArrayBuffer } from '#fig-tests/helpers/fig-fixtures'
 import { interpretInstance, resolveOccurrencePath } from '#fig/instance-overrides/interpret'
 
 import { parseFigBuffer } from '@kalka/fig'
-import { nodeChangeToProps, stringToGuid } from '@kalka/fig/node-change'
+import { nodeChangeToProps } from '@kalka/fig/node-change'
+import { stringToGuid } from '@kalka/kiwi/fig/guid'
 
 import measured from './fixtures/gold-input-layout.json'
 
