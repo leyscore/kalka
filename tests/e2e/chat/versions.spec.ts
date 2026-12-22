@@ -9,6 +9,12 @@ async function injectVersionWriter(page: Page, fill = true, wait = 0): Promise<v
   await transports.evaluate((play, how) => play.writeVersions(how), { fill, wait })
 }
 
+async function askForThree(page: Page): Promise<void> {
+  await page.getByTestId('chat-options-trigger').click()
+  await page.getByTestId('chat-options').getByRole('button', { name: '3', exact: true }).click()
+  await page.keyboard.press('Escape')
+}
+
 test('three versions are written side by side and one is kept in a click', async ({
   configuredChat: chat
 }) => {
@@ -17,16 +23,16 @@ test('three versions are written side by side and one is kept in a click', async
   await page.route('https://openrouter.ai/**', (route) => route.abort())
   await injectVersionWriter(page)
 
-  await page.getByTestId('chat-versions-selector').click()
-  await page.getByTestId('chat-versions-3').click()
-  await expect(page.getByTestId('chat-versions-selector')).toContainText('3 versions')
+  await askForThree(page)
+  const chip = page.locator('[data-slot="chat-versions-chip"]')
+  await expect(chip).toContainText('3 versions')
   await chat.submit('A pricing page')
 
   const bar = page.locator('[data-slot="version-bar"][data-status="ready"]')
   await expect(bar).toBeVisible({ timeout: 20_000 })
   await expect(bar.locator('[data-slot="version-keep"]')).toHaveCount(3)
-  // The pill goes back to one version for the next message.
-  await expect(page.getByTestId('chat-versions-selector')).not.toContainText('3 versions')
+  // The next message asks for one version again.
+  await expect(chip).toHaveCount(0)
 
   const names = await page.evaluate(() => {
     const store = window.kalka?.getStore?.()
@@ -64,8 +70,7 @@ test('versions the agent leaves empty are not offered to keep', async ({
   await page.route('https://openrouter.ai/**', (route) => route.abort())
   await injectVersionWriter(page, false)
 
-  await page.getByTestId('chat-versions-selector').click()
-  await page.getByTestId('chat-versions-3').click()
+  await askForThree(page)
   await chat.submit('A pricing page')
 
   const bar = page.locator('[data-slot="version-bar"][data-status="ready"]')
@@ -81,8 +86,7 @@ test('the request shows as written while the versions are made', async ({
   await page.route('https://openrouter.ai/**', (route) => route.abort())
   await injectVersionWriter(page, true, 3000)
 
-  await page.getByTestId('chat-versions-selector').click()
-  await page.getByTestId('chat-versions-3').click()
+  await askForThree(page)
   await chat.submit('A pricing page')
 
   // While the agent works, its message reads as the person wrote it, never as the prompt it got.

@@ -7,7 +7,8 @@ import { expect, test } from '#tests/helpers/chat/fixture'
 const PILOT = 'tests/fixtures/vectorize/pilot_avatar.png'
 const PYTHON = 'tests/fixtures/vectorize/python_logo.png'
 
-const pointButton = (page: Page) => page.getByRole('button', { name: 'Point on canvas' })
+/** The selected layer, offered over the field until it is pointed at. */
+const offered = (page: Page) => page.locator('[data-slot="chat-add-selection-context"]')
 const removeButtons = (page: Page) => page.getByRole('button', { name: /^Remove image/ })
 
 /** Selects a new rectangle on the canvas, and gives its ID. */
@@ -24,15 +25,17 @@ test('the selected layer can be pointed at, let go, and sent with the message', 
 }) => {
   const layer = await selectLayer(page, 'Pinned hero')
   const chip = page.locator('[data-slot="chat-context-chip"]')
-  const point = pointButton(page)
-  await point.click()
-  await expect(point).toHaveAttribute('data-state', 'on')
-  await expect(point).toBeEnabled()
+  await expect(offered(page)).toContainText('Pinned hero')
+  await offered(page).click()
+  await expect(offered(page)).toHaveCount(0)
   await expect(chip.locator('img')).toBeVisible()
-  await point.click()
+  await chip.getByRole('button').click()
   await expect(chip).toHaveCount(0)
 
-  await point.click()
+  // The Attach menu points at the selected layer as well.
+  await page.getByTestId('chat-attach').click()
+  await page.getByRole('button', { name: 'Point on canvas' }).click()
+  await expect(chip).toContainText('Pinned hero')
   await chat.submit('Make it larger')
 
   // The person sees a picture of the layer; its ID is for the model.
@@ -73,7 +76,7 @@ test('a layer sent together with an image is not spelled out in the message eith
 }) => {
   await selectLayer(page, 'Card')
   await chat.input.fill('Use this reference')
-  await pointButton(page).click()
+  await offered(page).click()
   await chat.attach(PILOT)
   await chat.sendButton.click()
 

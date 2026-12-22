@@ -28,8 +28,8 @@ test('a button that shows its tooltip still takes the click', async () => {
 
   const chat = new ChatHarness(editor.page)
   await chat.configureOpenRouter('test-key')
-  const access = editor.page.getByTestId('chat-access-trigger')
-  await readThenClick(access, 'What the agent does without asking')
+  const options = editor.page.getByTestId('chat-options-trigger')
+  await readThenClick(options, 'Agent options: Ask first')
   await editor.page.getByTestId('chat-agent-settings').click()
   await expect(editor.page.getByTestId('app-settings-back')).toBeVisible()
 })

@@ -17,7 +17,9 @@
 
 ### Changed
 
+- The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- The chat is simpler. One line at the top names the agent, opens your conversations and says what the agent is doing. An empty conversation offers four things to do with your screen. What the agent may do, its Internet access and how many versions it writes are behind one button under the field, and Follow agents is in the conversation's menu.
 - Keyboard shortcuts, in Settings and from Help, open on a drawn keyboard: press a key or click it to see the shortcuts that take it. Families are tabs, and each shortcut has a row of its own with keys that are easy to read. The keyboard follows your layout, such as AZERTY.
 - Text is one size larger across the app: Home, Settings, the editor's panels, menus and the chat. The side panels and menus are a little wider so labels keep their room.
 - Home is a house at the start of the tabs instead of the word Dashboard, which leaves more room for the open designs. Fields across the app no longer light up in blue when you click in them; the border shows only when you reach them with the Tab key.
@@ -48,6 +50,7 @@
 
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
+- What is placed freely in a frame with a border stays where it is. In some frames it slid away by itself, and went on sliding in a `.fig` opened again.
 - An artboard at rest is sharp at every zoom on a Retina screen: one with an emoji or a character its fonts lack was shown as a small stretched picture around 100 %. Artboards are also drawn again when the window moves to a screen of another density.
 - What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
 - Undoing right after the arrow keys moved a layer undoes that move. It undid the step before it, which could take away the page just drawn.
@@ -196,6 +199,7 @@
 
 ### Performance
 
+- The Mac app is a much smaller download and takes less room on disk. A first dictation on a Mac without a speech model of its own now downloads Whisper for the app's built-in engine, which runs it natively.
 - Artboards fill in faster while a large page opens: the browser is asked once for each layer whether it is turned, no longer once for every layer inside it.
 - A `.fig` file full of instances opens faster: a file of 8,000 instances in about 3.5 seconds instead of 5, a large design kit in about a fifth less time.
 - A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.

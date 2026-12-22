@@ -53,7 +53,9 @@ describe('a frame that stretches its layers', () => {
 test.each([
   ['take space in auto layout when asked', 'VERTICAL', true, true],
   ['take none otherwise', 'VERTICAL', false, false],
-  ['say nothing outside auto layout', 'NONE', true, undefined]
+  // What is placed freely in the frame starts inside them.
+  ['take space outside auto layout too', 'NONE', true, true],
+  ['say nothing of it outside auto layout otherwise', 'NONE', false, undefined]
 ] as const)('borders %s', (_what, layoutMode, strokesIncludedInLayout, written) => {
   expect(recordFor('FRAME', { layoutMode, strokesIncludedInLayout }).bordersTakeSpace).toBe(written)
 })
