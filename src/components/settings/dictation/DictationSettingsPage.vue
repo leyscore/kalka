@@ -24,7 +24,7 @@ const { locale } = useI18n()
 const t = useDictationMessages()
 const settings = useDictationSettings(() => navigator.language || locale.value)
 const { choice, services } = settings
-const menu = { trigger: 'w-full sm:w-52' }
+const menu = { trigger: 'w-full sm:w-auto sm:max-w-64' }
 
 const engines = computed<{ value: DictationChoice; label: string }[]>(() => [
   { value: 'auto', label: t.value.auto },

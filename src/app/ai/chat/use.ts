@@ -2,6 +2,7 @@ import { ref, watch } from 'vue'
 
 import { IS_BROWSER } from '@kalka/core/constants'
 
+import { createAgentChoices, latestAgentChoices } from '@/app/ai/chat/agent-choices'
 import type { AIChatFailure } from '@/app/ai/chat/failure'
 import { createConversationHistory } from '@/app/ai/chat/history/controller'
 import type { Answerer } from '@/app/ai/chat/history/types'
@@ -37,6 +38,7 @@ async function createSession(): Promise<ChatSessionManager> {
     providerID: designProviderID,
     credentialsReady,
     getActiveEditorStore,
+    agentChoice: agentChoices.choiceOf,
     failure: chatFailure
   })
   if (transportOverride) created.setOverrideTransport(transportOverride)
@@ -75,8 +77,13 @@ const history = createConversationHistory({
   getEditor: getActiveEditorStore,
   ensureChat: async (...conversation) => (await loadSession()).ensureChat(...conversation),
   resetChat: async () => (await session)?.resetChat(),
-  answerer: () => ({ backend: backend(), profileId: designModelProfile.value?.id ?? null })
+  answerer: () => ({
+    backend: backend(),
+    profileId: designModelProfile.value?.id ?? null,
+    agentChoices: { ...latestAgentChoices.value }
+  })
 })
+const agentChoices = createAgentChoices(history)
 
 registerAIChatEffects(markTransportDirty)
 
@@ -109,6 +116,8 @@ export function useAIChat() {
     providerID: designProviderID,
     isConfigured,
     history,
+    /** The model and effort of each coding agent, in this conversation. */
+    agentChoices,
     ensureChat: history.ensureChat,
     chatFailure,
     clearChatFailure,
