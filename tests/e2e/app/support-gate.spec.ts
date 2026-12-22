@@ -1,78 +1,86 @@
-import { expect, test } from '@playwright/test'
+import { test as base, expect, type Locator } from '@playwright/test'
 
-test.describe('browser support gate', () => {
-  test('explains a missing baseline feature instead of booting into a blank window', async ({
-    page
-  }) => {
-    await page.addInitScript(() => {
-      // Playwright's Chromium is above the baseline, so remove one sentinel
-      // feature to simulate an engine that cannot run the app.
-      Reflect.deleteProperty(String.prototype, 'isWellFormed')
-    })
-    await page.goto('/')
+/** What the page shows in place of the app when the app cannot run. */
+class Notice {
+  constructor(readonly box: Locator) {}
 
-    const notice = page.getByRole('alert')
-    await expect(notice.getByRole('heading', { level: 1 })).toHaveText(
-      'A required browser feature is unavailable'
-    )
-    await expect(notice).toContainText('String.prototype.isWellFormed')
-    await expect(notice.getByRole('link', { name: 'System requirements' })).toHaveAttribute(
-      'href',
-      'https://github.com/leyscore/kalka/blob/main/packages/docs/getting-started.md#system-requirements'
-    )
+  async expectTitle(title: string): Promise<void> {
+    await expect(this.box.getByRole('heading', { level: 1 })).toHaveText(title)
+  }
 
-    const report = notice.getByRole('link', { name: 'Report a problem' })
-    const href = new URL((await report.getAttribute('href')) ?? '')
-    expect(href.pathname).toBe('/leyscore/kalka/issues/new')
-    expect(href.searchParams.get('template')).toBe('bug_report.yml')
-    expect(href.searchParams.get('platform')).toBe('Web (kalka.design)')
-    expect(href.searchParams.get('logs')).toContain('Missing: String.prototype.isWellFormed')
+  /** Unfolds the details, for whoever reads the report, which must say `words`. */
+  async expectDetails(words: string): Promise<void> {
+    const details = this.box.locator('pre')
+    await expect(details).toBeHidden()
+    await this.box.getByText('Details', { exact: true }).click()
+    await expect(details).toBeVisible()
+    await expect(details).toContainText(words)
+  }
 
-    await notice.getByText('Details', { exact: true }).click()
-    await expect(notice.locator('pre')).toContainText('User agent:')
-    await expect(page.locator('canvas')).toHaveCount(0)
+  async addressOf(link: string): Promise<URL> {
+    const href = await this.box.getByRole('link', { name: link }).getAttribute('href')
+    return new URL(href ?? '')
+  }
+}
+
+const test = base.extend<{ notice: Notice }>({
+  notice: ({ page }, use) => use(new Notice(page.getByRole('alert')))
+})
+
+test('a browser that is too old is told what it lacks, instead of an empty window', async ({
+  page,
+  notice
+}) => {
+  await page.addInitScript(() => Reflect.deleteProperty(String.prototype, 'isWellFormed'))
+  await page.goto('/')
+
+  await notice.expectTitle('A required browser feature is unavailable')
+  await expect(notice.box).toContainText('String.prototype.isWellFormed')
+  expect((await notice.addressOf('System requirements')).href).toBe(
+    'https://github.com/leyscore/kalka/blob/main/packages/docs/getting-started.md#system-requirements'
+  )
+
+  const { pathname, searchParams } = await notice.addressOf('Report a problem')
+  expect(pathname).toBe('/leyscore/kalka/issues/new')
+  expect(Object.fromEntries(searchParams)).toMatchObject({
+    template: 'bug_report.yml',
+    platform: 'Web (kalka.design)',
+    logs: expect.stringContaining('Missing: String.prototype.isWellFormed')
   })
 
-  test('replaces a blank window with a boot failure notice when the app cannot load', async ({
-    page
-  }) => {
-    await page.addInitScript(() => {
-      // Keep every sentinel intact but break an API the app needs while
-      // booting, so the failure surfaces after the gate has passed.
-      Object.defineProperty(window, 'history', {
-        configurable: true,
-        get() {
-          throw new TypeError('history is unavailable')
-        }
-      })
-    })
-    await page.goto('/')
+  await notice.expectDetails('User agent:')
+  await expect(page.locator('canvas')).toHaveCount(0)
+})
 
-    const notice = page.getByRole('alert')
-    await expect(notice.getByRole('heading', { level: 1 })).toHaveText("Kalka couldn't start")
-    await expect(notice).toContainText('Chrome 111')
-    await notice.getByText('Details', { exact: true }).click()
-    await expect(notice.locator('pre')).toContainText('history is unavailable')
+test('an app that fails while it loads says so, and why', async ({ page, notice }) => {
+  // Nothing the first check looks for: the app itself trips over it.
+  await page.addInitScript(() => {
+    const get = () => {
+      throw new TypeError('history is unavailable')
+    }
+    Object.defineProperty(window, 'history', { configurable: true, get })
   })
+  await page.goto('/')
 
-  test('reports a component that fails while rendering the first route', async ({ page }) => {
-    await page.addInitScript(() => {
-      // The editor store mints node ids inside component setup, so this
-      // fails through Vue's error handler rather than module evaluation.
-      Object.defineProperty(crypto, 'getRandomValues', {
-        configurable: true,
-        value() {
-          throw new TypeError('getRandomValues is unavailable')
-        }
-      })
-    })
-    await page.goto('/')
+  await notice.expectTitle("Kalka couldn't start")
+  await expect(notice.box).toContainText('Chrome 111')
+  await notice.expectDetails('history is unavailable')
+})
 
-    const notice = page.getByRole('alert')
-    await expect(notice.getByRole('heading', { level: 1 })).toHaveText("Kalka couldn't start")
-    await notice.getByText('Details', { exact: true }).click()
-    await expect(notice.locator('pre')).toContainText('getRandomValues is unavailable')
+test('an app whose first screen fails to draw says so, and why', async ({ page, notice }) => {
+  // Loading the app draws a number; only setting its first screen up draws bytes, for the id of
+  // the document's recovery copy. That failure is Vue's to report.
+  await page.addInitScript(() => {
+    const draw = crypto.getRandomValues.bind(crypto)
+    crypto.getRandomValues = <T extends ArrayBufferView | null>(into: T): T => {
+      if (into instanceof Uint8Array) throw new TypeError('getRandomValues is unavailable')
+      return draw(into)
+    }
   })
+  await page.goto('/')
+
+  await notice.expectTitle("Kalka couldn't start")
+  await notice.expectDetails('getRandomValues is unavailable')
 })
 
 test('a load that stalls says so over the splash and reloads in one click', async ({ page }) => {

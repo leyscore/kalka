@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { gradient, solid } from '#dom-css-tests/drawing'
+
 import {
   sceneNodeToDesignDocument,
   type DesignElement,
@@ -118,19 +120,7 @@ describe('mask projection', () => {
   test('a mask fills with its own paint: a gradient fading out masks less and less', () => {
     const { graph, frame, mask } = maskedFrame()
     graph.updateNode(mask.id, {
-      fills: [
-        {
-          type: 'GRADIENT_LINEAR',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          gradientStops: [
-            { color: { r: 0, g: 0, b: 0, a: 1 }, position: 0 },
-            { color: { r: 0, g: 0, b: 0, a: 0 }, position: 1 }
-          ],
-          gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-        }
-      ]
+      fills: [gradient('GRADIENT_LINEAR', [solid(0, 0, 0).color, solid(0, 0, 0, 0).color])]
     })
     graph.createNode('RECTANGLE', frame.id, { name: 'Above', width: 150, height: 150 })
     const [svg] = maskImages(projectChildren(graph, frame).get('Above')?.['mask-image'])
