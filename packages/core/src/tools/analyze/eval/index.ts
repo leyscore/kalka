@@ -8,13 +8,11 @@ import { compileScript } from './wrap'
 export const evalCode = defineTool({
   name: 'eval',
   description:
-    'Execute JavaScript with full Figma Plugin API access. Use for operations not covered by other tools. The `figma` global is the Figma Plugin API; the `kalka` global adds what Figma has no API for, such as component behaviours (`kalka.setBehaviour`, `kalka.getBehaviour`, `kalka.behaviourKinds`) and slots (`kalka.createSlot`).',
+    'Run a script on the document, for what no other tool does. `figma` is the whole Figma Plugin API. `kalka` has what Figma lacks: slots (`kalka.createSlot`) and component behaviours (`kalka.setBehaviour`, `kalka.getBehaviour`, `kalka.behaviourKinds`). What the script returns is the answer.',
   execution: RUN.editAsync,
   capabilities: ['document:read', 'document:write', 'code:execute'],
   availability: 'eval',
-  input: v.strictObject({
-    code: text('JavaScript code to execute')
-  }),
+  input: v.strictObject({ code: text('The script, in JavaScript; it may await') }),
 
   execute: async (figma, { code }) => {
     const result: unknown = await compileScript(code)(figma)

@@ -621,3 +621,103 @@ pub unsafe extern "C" fn engine_fig_layers(handle: u32, ptr: *const u8, len: usi
             .layers(request)
     }))
 }
+
+thread_local! {
+    /// Written pages by handle; a dropped one leaves a hole that the next one fills.
+    static SOURCES: RefCell<Vec<Option<crate::source::Source>>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn utf8(bytes: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(bytes).map_err(|_| "The text is not UTF-8".to_string())
+}
+
+fn with_source<T>(
+    handle: u32,
+    run: impl FnOnce(&mut crate::source::Source) -> Result<T, String>,
+) -> Result<T, String> {
+    SOURCES.with(|sources| {
+        match sources
+            .borrow_mut()
+            .get_mut(handle as usize)
+            .and_then(Option::as_mut)
+        {
+            Some(source) => run(source),
+            None => Err(format!("No page has handle {handle}")),
+        }
+    })
+}
+
+/// Reads written HTML; the result holds the handle the other `engine_source_` calls take, a
+/// little-endian `u32`.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_new(ptr: *const u8, len: usize) -> u32 {
+    finish(utf8(input(ptr, len)).map(|text| {
+        let source = Some(crate::source::Source::new(text));
+        SOURCES.with(|sources| {
+            let mut sources = sources.borrow_mut();
+            let handle = sources
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(sources.len());
+            if handle == sources.len() {
+                sources.push(source);
+            } else {
+                sources[handle] = source;
+            }
+            (handle as u32).to_le_bytes().to_vec()
+        })
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_drop(handle: u32) {
+    SOURCES.with(|sources| {
+        if let Some(slot) = sources.borrow_mut().get_mut(handle as usize) {
+            *slot = None;
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn engine_source_text(handle: u32) -> u32 {
+    finish(with_source(handle, |source| {
+        Ok(source.text().as_bytes().to_vec())
+    }))
+}
+
+/// `Source::shown`, with the name of the attribute as input.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_shown(
+    handle: u32,
+    ptr: *const u8,
+    len: usize,
+    height: f64,
+) -> u32 {
+    finish(
+        utf8(input(ptr, len))
+            .and_then(|mark| with_source(handle, |source| Ok(source.shown(mark, height).into()))),
+    )
+}
+
+/// `Source::edit`; the result is empty, or names why the page refused the edit.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_edit(handle: u32, ptr: *const u8, len: usize) -> u32 {
+    finish(utf8(input(ptr, len)).and_then(|request| {
+        with_source(handle, |source| {
+            Ok(match source.edit(request)? {
+                Ok(()) => Vec::new(),
+                Err(refusal) => refusal.name().into(),
+            })
+        })
+    }))
+}

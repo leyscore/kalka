@@ -20,16 +20,21 @@ const HEALTH_TIMEOUT_MS = 5_000
 const UNAUTHORIZED = 401
 const UNAUTHORIZED_MESSAGE = 'Unauthorized: check KALKA_MCP_AUTH_TOKEN'
 
-interface StdioRPCBridgeOptions {
-  /** Stay with this socket, whatever the discovery file says. */
-  socketPath?: string | null
-  /** The token to use, `null` for none. Left out, it comes from the discovery file. */
-  authToken?: string | null
-  reconnectDelayMs?: number
-  onReady?: () => void
-  onReconnect?: () => void
+/** What the bridge tells its owner. */
+interface StdioRPCBridgeEvents {
   /** Called with each discovery file read, so the tool list can follow the app's settings. */
   onDiscovery?: (info: DiscoveryInfo) => void
+  /** Called the first time the app is there, then each time it is there again. */
+  onReady?: () => void
+  onReconnect?: () => void
+}
+
+interface StdioRPCBridgeOptions extends StdioRPCBridgeEvents {
+  reconnectDelayMs?: number
+  /** The token to use, `null` for none. Left out, it comes from the discovery file. */
+  authToken?: string | null
+  /** Stay with this socket, whatever the discovery file says. */
+  socketPath?: string | null
 }
 
 type ServerHealth = 'app' | 'no_app' | 'refused' | 'unreachable'

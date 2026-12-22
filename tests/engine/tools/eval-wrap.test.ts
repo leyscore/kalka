@@ -2,77 +2,32 @@ import { describe, expect, test } from 'bun:test'
 
 import { wrapEvalCode } from '@kalka/core/tools'
 
-type AsyncFn = (...args: unknown[]) => Promise<unknown>
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor as new (
-  ...args: string[]
-) => AsyncFn
-
-async function run(code: string): Promise<unknown> {
-  return new AsyncFunction(wrapEvalCode(code))()
+/** Runs the wrapped code as the eval tool does, as the body of an async function. */
+function run(code: string): Promise<unknown> {
+  const { constructor: AsyncFunction } = Object.getPrototypeOf(async () => undefined)
+  return AsyncFunction(wrapEvalCode(code))()
 }
 
-describe('wrapEvalCode', () => {
-  test('bare number is returned', async () => {
-    expect(await run('42')).toBe(42)
+describe('the code of an eval call', () => {
+  test.each<[what: string, code: string, value: unknown]>([
+    ['a number', '42', 42],
+    ['an expression with its semicolon', '42;', 42],
+    ['a string', '"hello"', 'hello'],
+    ['a sum', '1 + 2', 3],
+    ['an object', '({ a: 1 })', { a: 1 }],
+    ['an array', '[1, 2, 3]', [1, 2, 3]],
+    ['a call', 'JSON.stringify({ x: 1 })', '{"x":1}'],
+    ['something to wait for', 'await Promise.resolve(7)', 7],
+    ['a last line after others', 'const x = 10\nx * 2', 20],
+    ['a last line that calls a method', 'const list = [3, 1, 2]\nlist.sort()', [1, 2, 3]],
+    ['a value it returns itself', 'return 99', 99],
+    ['nothing after a declaration', 'const x = 5', undefined]
+  ])('gives %s', async (_, code, value) => {
+    expect(await run(code)).toEqual(value)
   })
 
-  test('bare string is returned', async () => {
-    expect(await run('"hello"')).toBe('hello')
-  })
-
-  test('arithmetic expression is returned', async () => {
-    expect(await run('1 + 2')).toBe(3)
-  })
-
-  test('multi-line: last expression is returned', async () => {
-    expect(await run('const x = 10\nx * 2')).toBe(20)
-  })
-
-  test('code starting with return is used verbatim', async () => {
-    expect(await run('return 99')).toBe(99)
-  })
-
-  test('variable declaration alone returns undefined', async () => {
-    expect(await run('const x = 5')).toBeUndefined()
-  })
-
-  test('await expression is returned', async () => {
-    expect(await run('await Promise.resolve(7)')).toBe(7)
-  })
-
-  test('object literal is returned', async () => {
-    expect(await run('({ a: 1 })')).toEqual({ a: 1 })
-  })
-
-  test('array literal is returned', async () => {
-    expect(await run('[1, 2, 3]')).toEqual([1, 2, 3])
-  })
-
-  test('function call result is returned', async () => {
-    expect(await run('JSON.stringify({ x: 1 })')).toBe('{"x":1}')
-  })
-
-  test('expression with trailing semicolon is still returned', async () => {
-    expect(await run('42;')).toBe(42)
-  })
-
-  test('method chain result is returned', async () => {
-    expect(await run('const arr = [3,1,2]\narr.sort()')).toEqual([1, 2, 3])
-  })
-
-  test('syntax error falls back to IIFE', () => {
-    expect(wrapEvalCode('{')).toContain('async ()')
-  })
-
-  test('closing brace wraps in IIFE', () => {
-    expect(wrapEvalCode('function f() {}')).toContain('async ()')
-  })
-
-  test('if statement wraps in IIFE', () => {
-    expect(wrapEvalCode('if (true) { 1 }')).toContain('async ()')
-  })
-
-  test('for loop wraps in IIFE', () => {
-    expect(wrapEvalCode('for (let i = 0; i < 1; i++) {}')).toContain('async ()')
-  })
+  test.each(['{', 'function f() {}', 'if (true) { 1 }', 'for (let i = 0; i < 1; i++) {}'])(
+    'runs as a function of its own when it does not end in an expression: %s',
+    (code) => expect(wrapEvalCode(code)).toContain('async ()')
+  )
 })

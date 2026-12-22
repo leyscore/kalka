@@ -1,122 +1,65 @@
-import { isNotNil } from 'es-toolkit/predicate'
-
 import type { SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { getNodeEditCapability } from '#core/editor/capabilities'
-import {
-  deleteIds,
-  type DeletedEntry,
-  recreateSnapshots,
-  restoreDeletedEntries
-} from '#core/editor/clipboard/history'
-import { collectSubtrees, snapshotSubtree } from '#core/editor/history/subtree'
+import { bringBack, removeLayers } from '#core/editor/clipboard/history'
+import { snapshotSubtree } from '#core/editor/history/subtree'
+import { outermost, selectedLayers } from '#core/editor/structure/selection'
 import type { EditorContext } from '#core/editor/types'
-import { computeAllLayouts } from '#core/layout'
 
-export interface PasteHistoryOperation {
-  capture: () => void
-  undo: () => void
-  redo: () => void
-}
-
-export function selectedReplacementTargets(ctx: EditorContext) {
-  const selected = [...ctx.state.selectedIds]
-    .map((id) => ctx.graph.getNode(id))
-    .filter(
-      (node): node is SceneNode =>
-        node != null && !node.locked && getNodeEditCapability(ctx.graph, node.id).editable
+/** The selected layers a paste may replace. */
+export const replaceableSelection = (ctx: EditorContext): SceneNode[] =>
+  outermost(
+    selectedLayers(ctx).filter(
+      ({ id, locked }) => !locked && getNodeEditCapability(ctx.graph, id).editable
     )
-  const selectedSet = new Set(selected.map((node) => node.id))
-  return selected.filter((node) => !node.parentId || !selectedSet.has(node.parentId))
-}
+  )
 
-function reorderCreatedAtReplacementIndex(
-  ctx: EditorContext,
-  created: string[],
-  deleted: DeletedEntry[]
-) {
-  const insertParentId = deleted[0]?.parentId
-  if (!insertParentId) return
-  const insertIndex = deleted[0]?.index ?? 0
-  for (let i = 0; i < created.length; i++) {
-    // A paste that could not go into the target's parent, such as an instance of a component
-    // the parent is inside, stays in the ancestor it went to.
-    if (ctx.graph.getNode(created[i])?.parentId !== insertParentId) continue
-    ctx.graph.reorderChild(created[i], insertParentId, insertIndex + i)
-  }
-}
-
-function pushPasteReplaceUndo(
-  ctx: EditorContext,
-  created: string[],
-  deleted: DeletedEntry[],
-  prevSelection: Set<string>,
-  operation?: PasteHistoryOperation
-) {
-  const createdSnapshots = collectSubtrees(ctx.graph, created)
-  const pageId = ctx.state.currentPageId
-  operation?.capture()
-  ctx.undo.push({
-    label: 'Paste to replace',
-    forward: () => {
-      ctx.graph.withBufferedEvents(() => {
-        // Restore first: validation or insertion failure must not delete the original targets.
-        if (operation) operation.redo()
-        else recreateSnapshots(ctx, createdSnapshots, pageId)
-        for (const { id } of deleted) ctx.graph.deleteNode(id)
-        reorderCreatedAtReplacementIndex(ctx, created, deleted)
-      })
-      computeAllLayouts(ctx.graph, pageId)
-      ctx.setSelectedIds(new Set(created))
-    },
-    inverse: () => {
-      if (operation) operation.undo()
-      else deleteIds(ctx, created)
-      restoreDeletedEntries(ctx, deleted)
-      computeAllLayouts(ctx.graph, pageId)
-      ctx.setSelectedIds(prevSelection)
-    }
-  })
+/**
+ * Moves the pasted layers so their box starts where the replaced ones' did, as Figma does, in the
+ * axes of the parent they went into, so a turned or flipped frame keeps them in that place.
+ */
+function alignWith(ctx: EditorContext, pasted: readonly SceneNode[], replaced: SceneNode[]) {
+  const parentId = pasted.at(0)?.parentId ?? ctx.state.currentPageId
+  const from = getAxisAlignedBoundsInParent([...pasted], parentId, ctx.graph)
+  const to = getAxisAlignedBoundsInParent(replaced, parentId, ctx.graph)
+  for (const { id, x, y } of pasted)
+    ctx.graph.updateNode(id, { x: x + to.x - from.x, y: y + to.y - from.y })
 }
 
 /**
- * Moves the replacement so its box starts where the targets' box did, as Figma does, in the axes
- * of the parent it went into, so an offset, rotated, or flipped frame keeps it in their place.
+ * Puts pasted layers in the place of others, from that of the first in the stack, and returns how
+ * their undo step takes the others away and brings them back.
  */
-function alignWithTargets(ctx: EditorContext, created: string[], targets: SceneNode[]) {
-  const nodes = created.map((id) => ctx.graph.getNode(id)).filter(isNotNil)
-  const parentId = nodes[0]?.parentId ?? ctx.state.currentPageId
-  const from = getAxisAlignedBoundsInParent(nodes, parentId, ctx.graph)
-  const to = getAxisAlignedBoundsInParent(targets, parentId, ctx.graph)
-  for (const node of nodes)
-    ctx.graph.updateNode(node.id, { x: node.x + to.x - from.x, y: node.y + to.y - from.y })
-}
-
-export function replaceTargetsWithCreated(
+export function replaceLayers(
   ctx: EditorContext,
-  created: string[],
-  targets: SceneNode[],
-  prevSelection: Set<string>,
-  operation?: PasteHistoryOperation
+  created: readonly string[],
+  targets: readonly SceneNode[]
 ) {
-  if (created.length === 0 || targets.length === 0) return false
-  const deleted = targets.map((node) => {
-    const parentId = node.parentId ?? ctx.state.currentPageId
-    const parent = ctx.graph.getNode(parentId)
-    return {
-      id: node.id,
-      parentId,
-      index: parent?.childIds.indexOf(node.id) ?? -1,
-      subtree: snapshotSubtree(ctx.graph, node.id)
-    }
+  const { graph } = ctx
+  const removed = targets.map(({ id, parentId }) => {
+    const parent = parentId ?? ctx.state.currentPageId
+    const index = graph.getNode(parent)?.childIds.indexOf(id) ?? 0
+    return { id, parentId: parent, index, copies: snapshotSubtree(graph, id) }
   })
+  const [first] = removed
+  const stack = () =>
+    created.forEach((id, position) => {
+      // One that could not go into this parent, such as an instance of a component the parent is
+      // inside, stays in the ancestor it went to.
+      if (graph.getNode(id)?.parentId === first.parentId)
+        graph.reorderChild(id, first.parentId, first.index + position)
+    })
 
-  alignWithTargets(ctx, created, targets)
-  reorderCreatedAtReplacementIndex(ctx, created, deleted)
-  for (const { id } of deleted) ctx.graph.deleteNode(id)
-  computeAllLayouts(ctx.graph, ctx.state.currentPageId)
-  ctx.setSelectedIds(new Set(created))
-  pushPasteReplaceUndo(ctx, created, deleted, prevSelection, operation)
-  return true
+  const pasted = created.flatMap((id) => graph.getNode(id) ?? [])
+  alignWith(ctx, pasted, [...targets])
+  stack()
+  removeLayers(graph, removed)
+  return {
+    remove: () => {
+      removeLayers(graph, removed)
+      stack()
+    },
+    restore: () => bringBack(graph, removed)
+  }
 }

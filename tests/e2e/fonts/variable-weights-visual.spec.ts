@@ -1,96 +1,43 @@
-import { Buffer } from 'node:buffer'
+import { expect, test } from '@playwright/test'
 
-import type { Page } from '@playwright/test'
+import { FontDesk, type FontFamily } from '#tests/helpers/editor/fonts'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import type { LayerPlan } from '#tests/helpers/editor/session'
 
-import type { FontManager } from '#core/text/fonts'
+/** One file that draws every weight, as SF Pro and other installed fonts do. */
+const FAMILY: FontFamily = 'Inter Variable'
+const STYLES = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700 }
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { mockFontsource } from '#tests/helpers/fonts/fontsource'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
-
-async function openEditor(page: Page): Promise<void> {
-  await trackFontModuleResources(page)
-  // The variable fixture is installed explicitly; remote arrivals must not race it.
-  await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  await new CanvasHelper(page).waitForInit()
-}
-
-test('variable fonts render each style at its named instance', async ({ page }) => {
-  await openEditor(page)
-
-  const result = await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const pageId = store.state.currentPageId
-    for (const id of store.graph.getNode(pageId)?.childIds.slice() ?? []) {
-      store.graph.deleteNode(id)
-    }
-
-    // One variable file serves every style, as installed variable fonts such as SF Pro do.
-    const data = await fetch('/tests/fixtures/fonts/InterVariable-Latin.ttf').then((response) =>
-      response.arrayBuffer()
-    )
-    for (const style of ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      fontManager.markLoaded('Inter Variable', style, data)
-    }
-
-    const samples = [
-      { label: 'Regular 400', fontWeight: 400 },
-      { label: 'Medium 500', fontWeight: 500 },
-      { label: 'SemiBold 600', fontWeight: 600 },
-      { label: 'Bold 700', fontWeight: 700 },
-      {
-        label: 'Bold, explicit wght 300',
-        fontWeight: 700,
-        fontVariations: [{ axis: 'wght', value: 300 }]
-      }
-    ]
-    const ids = samples.map(
-      (sample, index) =>
-        store.graph.createNode('TEXT', pageId, {
-          name: sample.label,
-          x: 40,
-          y: 40 + index * 56,
-          width: 520,
-          height: 44,
-          text: `${sample.label} — Buttons`,
-          fontFamily: 'Inter Variable',
-          fontSize: 32,
-          fontWeight: sample.fontWeight,
-          fontVariations: sample.fontVariations ?? [],
-          textAutoResize: 'NONE',
-          fills: [
-            { type: 'SOLID', color: { r: 0.04, g: 0.06, b: 0.12, a: 1 }, visible: true, opacity: 1 }
-          ]
-        }).id
-    )
-
-    await store.loadFontsForNodes(ids)
-    store.renderer.invalidateAllPictures()
-    store.requestRender()
-    const image = await store.renderExportImage(ids, 2, 'PNG')
-    if (!image) throw new Error('Export failed')
-    return {
-      image: Array.from(image),
-      readiness: ids.map((id) => {
-        const node = store.graph.getNode(id)
-        return node ? store.renderer?.nodeFontReadiness(node) : 'missing'
-      })
-    }
+test('a variable font draws each style at its weight, unless the text sets another', async ({
+  page
+}) => {
+  const line = (name: string, fontWeight: number, index: number): LayerPlan => ({
+    type: 'TEXT',
+    name,
+    text: `${name} — Buttons`,
+    fontFamily: FAMILY,
+    fontWeight,
+    fontSize: 32,
+    textAutoResize: 'NONE',
+    fills: [solidPaint(0.04, 0.06, 0.12)],
+    x: 40,
+    y: 40 + index * 56,
+    width: 520,
+    height: 44
   })
+  const lines = Object.entries(STYLES).map(([style, weight], index) =>
+    line(`${style} ${weight}`, weight, index)
+  )
+  const lighter = {
+    ...line('Bold, explicit wght 300', STYLES.Bold, lines.length),
+    fontVariations: [{ axis: 'wght', value: 300 }]
+  }
+  const fonts = await FontDesk.open(page)
+  await fonts.bring(FAMILY, Object.keys(STYLES))
 
-  expect(result.readiness).toEqual(['ready', 'ready', 'ready', 'ready', 'ready'])
-  expect(Buffer.from(result.image)).toMatchSnapshot('variable-font-weights.png')
+  const ids = Object.values(await fonts.editor.arrange([...lines, lighter]))
+  await fonts.load(ids)
+
+  for (const id of ids) expect(await fonts.readiness(id)).toBe('ready')
+  expect(await fonts.picture(ids)).toMatchSnapshot('variable-font-weights.png')
 })

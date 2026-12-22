@@ -1,82 +1,41 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { expectDefined } from '#tests/helpers/assert'
-import { getTool, setupToolTest, type ToolResult } from '#tests/helpers/tools'
+import { Workbench } from '#tests/helpers/workbench'
 
-describe('delete_node', () => {
-  test('removes a node', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-
-    const tool = getTool('delete_node')
-    tool.execute(figma, { id: rect.id })
-
-    expect(figma.getNodeById(rect.id)).toBeNull()
-  })
+test('delete_node removes a layer', () => {
+  const bench = new Workbench()
+  const id = bench.add('RECTANGLE')
+  bench.run('delete_node', { id })
+  expect(bench.graph.hasNode(id)).toBe(false)
+  expect(bench.figma.getNodeById(id)).toBeNull()
 })
 
-describe('clone_node', () => {
-  test('duplicates a node', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-    rect.name = 'Original'
-    rect.resize(100, 100)
-
-    const tool = getTool('clone_node')
-    const result = tool.execute(figma, { id: rect.id }) as ToolResult
-
-    expect(result.id).not.toBe(rect.id)
-    expect(result.name).toBe('Original')
-  })
+test('clone_node makes another layer of the same name', () => {
+  const bench = new Workbench()
+  const id = bench.add('RECTANGLE', { name: 'Original' })
+  const clone = bench.run('clone_node', { id })
+  expect(clone.name).toBe('Original')
+  expect(clone.id).not.toBe(id)
 })
 
-describe('rename_node', () => {
-  test('renames a node', () => {
-    const { figma } = setupToolTest()
-    const rect = figma.createRectangle()
-
-    const tool = getTool('rename_node')
-    tool.execute(figma, { id: rect.id, name: 'My Rectangle' })
-
-    expect(expectDefined(figma.getNodeById(rect.id), 'renamed rectangle').name).toBe('My Rectangle')
-  })
+test('rename_node gives a layer a name', () => {
+  const bench = new Workbench()
+  const id = bench.add('RECTANGLE')
+  bench.run('rename_node', { id, name: 'My Rectangle' })
+  expect(bench.stored(id).name).toBe('My Rectangle')
 })
 
-describe('reparent_node', () => {
-  test('moves node into frame', () => {
-    const { figma } = setupToolTest()
-    const frame = figma.createFrame()
-    frame.resize(300, 300)
-    const rect = figma.createRectangle()
-    rect.resize(50, 50)
-
-    const tool = getTool('reparent_node')
-    tool.execute(figma, { id: rect.id, parent_id: frame.id })
-
-    expect(
-      expectDefined(figma.getNodeById(frame.id), 'target frame').children.some(
-        (c) => c.id === rect.id
-      )
-    ).toBe(true)
-  })
+test('reparent_node moves a layer into a frame', () => {
+  const bench = new Workbench()
+  const [frame, id] = [bench.add('FRAME'), bench.add('RECTANGLE')]
+  bench.run('reparent_node', { id, parent_id: frame })
+  expect(bench.stored(frame).childIds).toEqual([id])
 })
 
-describe('group_nodes', () => {
-  test('groups two nodes', () => {
-    const { figma } = setupToolTest()
-    const r1 = figma.createRectangle()
-    r1.resize(50, 50)
-    const r2 = figma.createRectangle()
-    r2.resize(50, 50)
-
-    const tool = getTool('group_nodes')
-    const result = tool.execute(figma, { ids: [r1.id, r2.id] }) as ToolResult
-
-    expect(result.type).toBe('GROUP')
-    const group = expectDefined(
-      figma.getNodeById(expectDefined(result.id, 'group id')),
-      'created group'
-    )
-    expect(group.children.length).toBe(2)
-  })
+test('group_nodes puts the layers in a group of their own', () => {
+  const bench = new Workbench()
+  const ids = [bench.add('RECTANGLE'), bench.add('RECTANGLE')]
+  const group = bench.run<{ id: string; type: string }>('group_nodes', { ids })
+  expect(group.type).toBe('GROUP')
+  expect(new Set(bench.stored(group.id).childIds)).toEqual(new Set(ids))
 })

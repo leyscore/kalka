@@ -4,236 +4,152 @@ import { describe, expect, test } from 'bun:test'
 import { toJsonSchema as toJSONSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
 
-import { expectDefined } from '#tests/helpers/assert'
-import { getTool, setupToolTest, type ToolResult } from '#tests/helpers/tools'
-
-/** The `render` tool answers with the rendered root and its child IDs. */
-interface RenderToolResult extends ToolResult {
-  children: string[]
-}
+import { getTool, type ToolResult } from '#tests/helpers/tools'
+import { Workbench } from '#tests/helpers/workbench'
 
 describe('create_shape', () => {
-  test('creates a frame', () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('create_shape')
-    const result = tool.execute(figma, {
+  test('answers with the layer that it put where it was asked to', () => {
+    const bench = new Workbench()
+    const box = { x: 100, y: 200, width: 300, height: 400 }
+    const { id, ...answer } = bench.run<{ id: string }>('create_shape', {
       type: 'FRAME',
-      x: 100,
-      y: 200,
-      width: 300,
-      height: 400,
-      name: 'Test Frame'
-    }) as ToolResult
-    expect(result.name).toBe('Test Frame')
-    expect(result.type).toBe('FRAME')
-
-    const node = expectDefined(
-      figma.getNodeById(expectDefined(result.id, 'created node id')),
-      'created node'
-    )
-    expect(node.x).toBe(100)
-    expect(node.y).toBe(200)
-    expect(node.width).toBe(300)
-    expect(node.height).toBe(400)
+      name: 'Poster',
+      ...box
+    })
+    expect(answer).toMatchObject({ name: 'Poster', type: 'FRAME' })
+    expect(bench.stored(id)).toMatchObject(box)
   })
 
-  test('names every supported node type in the tool description', () => {
-    const tool = getTool('create_shape')
-    const property = toJSONSchema(tool.input, { typeMode: 'input' }).properties?.type
-    const supportedTypes = v.parse(
-      v.array(v.string()),
-      typeof property === 'object' ? property.enum : undefined
-    )
-
-    expect(supportedTypes.length).toBeGreaterThan(0)
-    expect(supportedTypes.filter((type) => !tool.description.includes(type))).toEqual([])
+  test('puts a layer in the parent it is given', () => {
+    const bench = new Workbench()
+    const parent = bench.draw('FRAME')
+    const child = bench.draw('RECTANGLE', { parent_id: parent })
+    expect(bench.layer(parent).children.map(({ id }) => id)).toEqual([child])
   })
 
-  test('creates nested inside parent', () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('create_shape')
-    const parent = tool.execute(figma, {
-      type: 'FRAME',
-      x: 0,
-      y: 0,
-      width: 500,
-      height: 500,
-      name: 'Parent'
-    }) as ToolResult
-    const child = tool.execute(figma, {
-      type: 'RECTANGLE',
-      x: 10,
-      y: 10,
-      width: 50,
-      height: 50,
-      parent_id: parent.id
-    }) as ToolResult
+  test('describes every type that it accepts', () => {
+    const { input, description } = getTool('create_shape')
+    const { type } = toJSONSchema(input, { typeMode: 'input' }).properties ?? {}
+    const accepted = v.parse(v.object({ enum: v.array(v.string()) }), type).enum
 
-    const parentNode = expectDefined(
-      figma.getNodeById(expectDefined(parent.id, 'created parent id')),
-      'created parent node'
-    )
-    expect(parentNode.children.some((c) => c.id === child.id)).toBe(true)
+    expect(accepted).not.toBeEmpty()
+    for (const name of accepted) expect(description).toContain(name)
   })
 })
 
-describe('combine_as_variants', () => {
-  test('rejects components from different parents', () => {
-    const { figma } = setupToolTest()
-    const firstParent = figma.createFrame()
-    const secondParent = figma.createFrame()
-    const first = figma.createComponent()
-    const second = figma.createComponent()
-    firstParent.appendChild(first)
-    secondParent.appendChild(second)
+test('combine_as_variants leaves components with different parents where they are', () => {
+  const bench = new Workbench()
+  const parents = [bench.add('FRAME'), bench.add('FRAME')]
+  const ids = parents.map((parent) => bench.add('COMPONENT', {}, parent))
 
-    const result = getTool('combine_as_variants').execute(figma, {
-      ids: [first.id, second.id]
-    }) as ToolResult
-
-    expect(result.error).toBe('combineAsVariants requires components to share a parent')
-    expect(first.parent?.id).toBe(firstParent.id)
-    expect(second.parent?.id).toBe(secondParent.id)
-  })
+  const { error } = bench.run('combine_as_variants', { ids })
+  expect(error).toBe('combineAsVariants requires components to share a parent')
+  expect(ids.map((id) => bench.stored(id).parentId)).toEqual(parents)
 })
 
 describe('render', () => {
-  test('renders JSX string', async () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('render')
-    const result = (await tool.execute(figma, {
-      jsx: '<Frame name="Card" w={200} h={100} bg="#FFF"><Text>Hello</Text></Frame>'
-    })) as RenderToolResult
-    expect(result.name).toBe('Card')
-    expect(result.type).toBe('FRAME')
-    expect(result.children.length).toBeGreaterThan(0)
+  const render = (jsx: string, bench = new Workbench()) =>
+    bench.run<Promise<ToolResult & { children: string[] }>>('render', { jsx })
+
+  test('answers with the root it drew and its children', async () => {
+    const card = await render(
+      '<Frame name="Card" w={200} h={100} bg="#FFF"><Text>Hello</Text></Frame>'
+    )
+    expect(card).toMatchObject({ name: 'Card', type: 'FRAME' })
+    expect(card.children).toHaveLength(1)
   })
 
-  test('returns JSX warnings', async () => {
-    const { figma } = setupToolTest()
-    const tool = getTool('render')
-    const result = (await tool.execute(figma, {
-      jsx: '<Frame name="Card" w={200} h={100} mt={8} />'
-    })) as ToolResult
-    expect(result.warnings).toEqual(['Unsupported prop "mt" on <frame> is ignored.'])
+  test.each([
+    ['frame', '<Frame name="Card" w={200} h={100} mt={8} />'],
+    ['svg', '<svg viewBox="0 0 1 1" mt={8}><path d="M0 0 L1 1" /></svg>']
+  ])('warns of a prop that a %s does not take', async (tag, jsx) => {
+    const { warnings } = await render(jsx)
+    expect(warnings).toEqual([`Unsupported prop "mt" on <${tag}> is ignored.`])
   })
 
-  test('accepts SVG markup attributes without hiding invalid root props', async () => {
-    const { figma } = setupToolTest()
-    const render = getTool('render')
-    const valid = (await render.execute(figma, {
-      jsx: '<svg name="Boat" viewBox="0 0 640 700" size={600}><path d="M380 40 L380 560" stroke="#021A3B" stroke-width="6" fill="none" /></svg>'
-    })) as ToolResult
-    const invalid = (await render.execute(figma, {
-      jsx: '<svg viewBox="0 0 1 1" mt={8}><path d="M0 0 L1 1" /></svg>'
-    })) as ToolResult
-
-    expect(valid.warnings).toBeUndefined()
-    expect(invalid.warnings).toEqual(['Unsupported prop "mt" on <svg> is ignored.'])
+  test('has nothing to say about the attributes of SVG', async () => {
+    const line = 'stroke="#021A3B" stroke-width="6" fill="none"'
+    const { warnings } = await render(
+      `<svg name="Boat" viewBox="0 0 640 700" size={600}><path d="M380 40 L380 560" ${line} /></svg>`
+    )
+    expect(warnings).toBeUndefined()
   })
 
-  test('get_node exposes text style fields', async () => {
-    const { figma } = setupToolTest()
-    const render = getTool('render')
-    const card = (await render.execute(figma, {
-      jsx: '<Frame name="Card" w={200} h={100}><Text name="Title" size={24} weight={700} font="Inter" color="#111" textAlign="center">Hello</Text></Frame>'
-    })) as ToolResult
-    const textId = (card.children as string[])[0]
-    const getNode = getTool('get_node')
-    const result = getNode.execute(figma, { id: textId, depth: 0 }) as ToolResult
-
-    expect(result.characters).toBe('Hello')
-    expect(result.fontFamily).toBe('Inter')
-    expect(result.fontSize).toBe(24)
-    expect(result.fontWeight).toBe(700)
-    expect(result.textAlignHorizontal).toBe('CENTER')
+  test('draws text whose style get_node can read back', async () => {
+    const bench = new Workbench()
+    const style = 'size={24} weight={700} font="Inter" color="#111" textAlign="center"'
+    const card = await render(
+      `<Frame name="Card" w={200} h={100}><Text name="Title" ${style}>Hello</Text></Frame>`,
+      bench
+    )
+    expect(bench.run('get_node', { id: card.children[0], depth: 0 })).toMatchObject({
+      characters: 'Hello',
+      fontFamily: 'Inter',
+      fontSize: 24,
+      fontWeight: 700,
+      textAlignHorizontal: 'CENTER'
+    })
   })
 })
 
 describe('create_vector', () => {
-  test('creates tightly bounded curved geometry from SVG path data', () => {
-    const { figma, graph } = setupToolTest()
-    const result = getTool('create_vector').execute(figma, {
-      x: 100,
-      y: 200,
-      name: 'Curved outline',
-      path: 'M10 20 C20 20 30 40 40 40 L10 40 Z'
-    }) as ToolResult
-    const node = expectDefined(
-      graph.getNode(expectDefined(result.id, 'created vector id')),
-      'created vector'
-    )
-    const network = expectDefined(node.vectorNetwork, 'SVG vector network')
-
-    expect({ x: node.x, y: node.y, width: node.width, height: node.height }).toEqual({
-      x: 100,
-      y: 200,
-      width: 30,
-      height: 20
-    })
-    expect(network.vertices).toEqual([
-      { x: 0, y: 0 },
-      { x: 30, y: 20 },
-      { x: 0, y: 20 }
-    ])
-    expect(network.segments[0]?.tangentStart).toEqual({ x: 10, y: 0 })
-    expect(network.segments[0]?.tangentEnd).toEqual({ x: -10, y: 0 })
-    expect(network.regions).toEqual([{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }])
+  const NO_TANGENT = { x: 0, y: 0 }
+  const straight = (start: number, end: number) => ({
+    start,
+    end,
+    tangentStart: NO_TANGENT,
+    tangentEnd: NO_TANGENT
   })
 
-  test('preserves complete VectorNetwork JSON topology', () => {
-    const { figma, graph } = setupToolTest()
-    const result = getTool('create_vector').execute(figma, {
-      x: 0,
-      y: 0,
-      path: JSON.stringify({
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 10, y: 0 },
-          { x: 0, y: 10 }
-        ],
-        segments: [
-          { start: 0, end: 1, tangentStart: { x: 1, y: 0 }, tangentEnd: { x: -1, y: 0 } },
-          { start: 1, end: 2 },
-          { start: 2, end: 0 }
-        ],
-        regions: [{ windingRule: 'EVENODD', loops: [[0, 1, 2]] }]
-      })
-    }) as ToolResult
-    const node = expectDefined(
-      graph.getNode(expectDefined(result.id, 'created vector id')),
-      'created vector'
-    )
+  function draw(path: string, place = { x: 0, y: 0 }) {
+    const bench = new Workbench()
+    return bench.stored(bench.run<{ id: string }>('create_vector', { ...place, path }).id)
+  }
 
-    expect(node.vectorNetwork).toEqual({
+  test('fits its box to a curve given as SVG path data', () => {
+    const place = { x: 100, y: 200 }
+    const vector = draw('M10 20 C20 20 30 40 40 40 L10 40 Z', place)
+
+    expect(vector).toMatchObject({ ...place, width: 30, height: 20 })
+    expect(vector.vectorNetwork).toMatchObject({
       vertices: [
         { x: 0, y: 0 },
-        { x: 10, y: 0 },
-        { x: 0, y: 10 }
+        { x: 30, y: 20 },
+        { x: 0, y: 20 }
       ],
-      segments: [
-        {
-          start: 0,
-          end: 1,
-          tangentStart: { x: 1, y: 0 },
-          tangentEnd: { x: -1, y: 0 }
-        },
-        { start: 1, end: 2, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } },
-        { start: 2, end: 0, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
-      ],
-      regions: [{ windingRule: 'EVENODD', loops: [[0, 1, 2]] }]
+      regions: [{ windingRule: 'NONZERO', loops: [[0, 1, 2]] }]
+    })
+    expect(vector.vectorNetwork?.segments[0]).toMatchObject({
+      tangentStart: { x: 10, y: 0 },
+      tangentEnd: { x: -10, y: 0 }
     })
   })
 
-  test('rejects invalid supplied paths before creating a node', () => {
-    const { figma, graph } = setupToolTest()
-    const tool = getTool('create_vector')
-    const before = graph.nodes.size
+  test('keeps a network given as JSON, with the tangents it left out', () => {
+    const curved = { start: 0, end: 1, tangentStart: { x: 1, y: 0 }, tangentEnd: { x: -1, y: 0 } }
+    const vertices = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 }
+    ]
+    const regions = [{ windingRule: 'EVENODD' as const, loops: [[0, 1, 2]] }]
+    const sides = [
+      { start: 1, end: 2 },
+      { start: 2, end: 0 }
+    ]
+    const given = JSON.stringify({ vertices, segments: [curved, ...sides], regions })
 
-    for (const path of ['', 'not a path', 'null', 'M0 0 L']) {
-      const result = tool.execute(figma, { x: 0, y: 0, name: 'Ghost', path }) as ToolResult
-      expect(result.error).toBeDefined()
-      expect(graph.nodes.size).toBe(before)
-    }
+    expect(draw(given).vectorNetwork).toEqual({
+      vertices,
+      segments: [curved, straight(1, 2), straight(2, 0)],
+      regions
+    })
+  })
+
+  test.each(['', 'not a path', 'null', 'M0 0 L'])('draws nothing for the path "%s"', (path) => {
+    const bench = new Workbench()
+    const before = bench.graph.nodeCount
+    expect(bench.run('create_vector', { x: 0, y: 0, name: 'Ghost', path }).error).toBeDefined()
+    expect(bench.graph.nodeCount).toBe(before)
   })
 })
