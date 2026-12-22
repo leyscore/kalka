@@ -52,3 +52,47 @@ describe('createComponentFromSelection', () => {
     expect(order()).toEqual(['a', 'Group 1', 'd'])
   })
 })
+
+describe('making components of layers in an instance', () => {
+  function inInstance() {
+    const editor = createEditor()
+    const { graph } = editor
+    const pageId = editor.state.currentPageId
+    const card = graph.createNode('COMPONENT', pageId, { name: 'Card', width: 90, height: 90 })
+    const body = graph.createNode('FRAME', card.id, { name: 'Body', width: 50, height: 50 })
+    graph.createNode('FRAME', body.id, { name: 'Media', width: 20, height: 20 })
+    const place = () => {
+      const copy = graph.getChildren(graph.createInstance(card.id, pageId)?.id ?? '').at(0)
+      if (!copy) throw new Error('No copy')
+      return copy
+    }
+    return { editor, graph, body, place }
+  }
+
+  test('leaves the layers that come from the component as they are', () => {
+    const { editor, graph, place } = inInstance()
+    const copy = place()
+    editor.select([copy.id])
+    editor.createComponentFromSelection()
+    expect(editor.createMultipleComponents()).toEqual([])
+    expect(graph.getNode(copy.id)?.type).toBe('FRAME')
+    expect(editor.undo.canUndo).toBe(false)
+    expect([...editor.state.selectedIds]).toEqual([copy.id])
+  })
+
+  test('turns a frame in a slot into a component of the instance’s own, through undo', () => {
+    const { editor, graph, body, place } = inInstance()
+    editor.select([body.id])
+    editor.createSlot()
+    const slot = place()
+    const frame = graph.getNode(slot.childIds[0])
+    editor.select(slot.childIds)
+    editor.createComponentFromSelection()
+    expect(frame).toMatchObject({ type: 'COMPONENT', componentId: null })
+    editor.undoAction()
+    expect(graph.getChildren(slot.id).at(0)).toMatchObject({
+      type: 'FRAME',
+      componentId: body.childIds[0]
+    })
+  })
+})

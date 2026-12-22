@@ -1,109 +1,109 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { boxOf } from '#tests/helpers/editor/session'
+import { expect, test } from '#tests/helpers/editor/settings'
 
-async function openSettings(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-}
-
-for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`Settings disclosures open, close and reopen with ${reducedMotion} motion`, async ({
-    page
+for (const [reducedMotion, unfolds, folds] of [
+  ['no-preference', 'collapsible-down', 'collapsible-up'],
+  ['reduce', 'none', 'none']
+] as const) {
+  test(`a group of tools folds and unfolds with ${reducedMotion} motion`, async ({
+    page,
+    settings
   }) => {
+    const group = settings.button('Read-only tools')
+    const tool = settings.toggle('get_selection')
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.emulateMedia({ reducedMotion })
-    await openSettings(page)
+    await settings.open('MCP')
     // Settings is a page: it takes the whole window.
-    await expect(page.getByRole('dialog')).toHaveCSS('width', '1280px')
-    await page.getByTestId('settings-section-mcp').click()
+    await expect(settings.window).toHaveCSS('width', '1280px')
     await page.getByTestId('settings-choose-tools').click()
-    const trigger = page.getByRole('button', { name: 'Read-only tools', exact: true })
-    await trigger.click()
-    await expect(page.getByRole('switch', { name: 'get_selection', exact: true })).toBeHidden()
-    const motion = await trigger.evaluate(async (button) => {
-      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a disclosure button')
-      button.click()
-      await new Promise(requestAnimationFrame)
-      const id = button.getAttribute('aria-controls')
-      if (!id) throw new Error('Missing disclosure relationship')
-      const content = document.getElementById(id)
-      if (!content) throw new Error('Missing disclosure content')
-      const opening = getComputedStyle(content).animationName
-      await Promise.allSettled(content.getAnimations().map((animation) => animation.finished))
-      const expanded = content.getBoundingClientRect().height
-      button.click()
-      await Promise.resolve()
-      const closing = getComputedStyle(content).animationName
-      button.click()
-      await Promise.resolve()
-      await Promise.allSettled(content.getAnimations().map((animation) => animation.finished))
-      return { opening, closing, expanded }
-    })
-    expect(motion.opening).toBe(reducedMotion === 'reduce' ? 'none' : 'collapsible-down')
-    expect(motion.closing).toBe(reducedMotion === 'reduce' ? 'none' : 'collapsible-up')
-    expect(motion.expanded).toBeGreaterThan(0)
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.getByRole('switch', { name: 'get_selection', exact: true })).toBeVisible()
-    await trigger.click()
-    await expect(page.getByRole('switch', { name: 'get_selection', exact: true })).toBeHidden()
+
+    await expect(tool).toBeVisible()
+    await group.click()
+    await expect(tool).toBeHidden()
+    expect(await animationAfterClick(group)).toBe(unfolds)
+    await expect(tool).toBeVisible()
+    const content = page.locator(`[id="${await group.getAttribute('aria-controls')}"]`)
+    expect((await boxOf(content)).height).toBeGreaterThan(0)
+    expect(await animationAfterClick(group)).toBe(folds)
+
+    // Unfolded again before it is done folding, it stays open.
+    await group.click()
+    await expect(group).toHaveAttribute('aria-expanded', 'true')
+    await expect(tool).toBeVisible()
+    await group.click()
+    await expect(tool).toBeHidden()
     await expect(page.getByTestId('app-settings-back')).toBeVisible()
   })
 }
 
-test('external Settings requests respect a dirty editor', async ({ page }) => {
-  await openSettings(page)
-  await page.getByTestId('settings-section-ai').click()
-  await page.getByTestId('settings-add-model').click()
-  const name = page.getByRole('textbox', { name: 'Name', exact: true })
-  await name.fill('Keep this draft')
-  const requestSection = () =>
+test('the app asks before it turns Settings away from a model being written', async ({
+  page,
+  settings
+}) => {
+  const answer = (name: string) => settings.question.getByRole('button', { name, exact: true })
+  // As a link to a page of Settings elsewhere in the app does.
+  const sendToImages = () =>
     page.evaluate(async () => {
       const path = '/src/app/settings/open.ts'
       const { openSettings } = await import(path)
       openSettings('media')
     })
-  await requestSection()
-  await expect(page.getByRole('alertdialog')).toBeVisible()
-  await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
-  await expect(name).toHaveValue('Keep this draft')
-  await requestSection()
-  await page.getByRole('button', { name: 'Discard', exact: true }).click()
-  await expect(page.getByRole('button', { name: /Pexels/ })).toBeVisible()
+  await settings.open('Models')
+  await page.getByTestId('settings-add-model').click()
+  await settings.field('Name').fill('Keep this draft')
+
+  await sendToImages()
+  await answer('Keep editing').click()
+  await expect(settings.field('Name')).toHaveValue('Keep this draft')
+
+  await sendToImages()
+  await answer('Discard').click()
+  await expect(settings.window.getByRole('button', { name: /Pexels/ })).toBeVisible()
 })
 
-test('model credential Clear is staged until Save and Cancel preserves the saved key', async ({
-  page
-}) => {
-  await openSettings(page)
-  const credential = await page.evaluateHandle(async () => {
+test('clearing the key of a model waits for Save', async ({ page, settings }) => {
+  const clear = page.getByTestId('provider-settings-clear-key')
+  const model = settings.model('Credential retention test')
+  const saved = await page.evaluateHandle(async () => {
     const path = '/src/app/ai/models/index.ts'
     const models = await import(path)
-    const draft = models.createModelProfileDraft()
-    draft.name = 'Credential retention test'
-    draft.providerID = 'openai'
-    draft.customModelID = 'test-only-model'
-    const profile = models.saveModelProfileDraft(draft)
-    await models.setModelConnectionAPIKey(profile.connectionId, 'test-only-secret')
-    return { status: () => models.modelConnectionCredentialStatus(profile.connectionId) }
+    const { connectionId } = models.saveModelProfileDraft(
+      Object.assign(models.createModelProfileDraft(), {
+        name: 'Credential retention test',
+        providerID: 'openai',
+        customModelID: 'test-only-model'
+      })
+    )
+    await models.setModelConnectionAPIKey(connectionId, 'test-only-secret')
+    return { key: () => models.modelConnectionCredentialStatus(connectionId) }
   })
-  try {
-    await page.getByTestId('settings-section-ai').click()
-    const row = page.getByRole('button', { name: /Credential retention test/ })
-    await row.click()
-    const clear = page.getByTestId('provider-settings-clear-key')
-    await expect(clear).toBeVisible()
-    await clear.click()
-    expect(await credential.evaluate((saved) => saved.status())).toBe('configured')
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await row.click()
-    await expect(clear).toBeVisible()
-    await clear.click()
-    await page.getByRole('button', { name: 'Save model', exact: true }).click()
-    await expect(row).toBeVisible()
-    expect(await credential.evaluate((saved) => saved.status())).toBe('missing')
-  } finally {
-    await credential.dispose()
-  }
+  const key = () => saved.evaluate((connection) => connection.key())
+  await settings.open('Models')
+
+  await model.click()
+  await clear.click()
+  expect(await key()).toBe('configured')
+  await settings.button('Cancel').click()
+
+  await model.click()
+  await expect(clear).toBeVisible()
+  await clear.click()
+  await settings.button('Save model').click()
+  await expect(model).toBeVisible()
+  expect(await key()).toBe('missing')
+  await saved.dispose()
 })
+
+/** Clicks what folds a group, and names the animation its content starts with. */
+function animationAfterClick(trigger: Locator): Promise<string> {
+  return trigger.evaluate(async (button) => {
+    const content = document.getElementById(button.getAttribute('aria-controls') ?? '')
+    if (!content) throw new Error('The button names no content to fold')
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise(requestAnimationFrame)
+    return getComputedStyle(content).animationName
+  })
+}

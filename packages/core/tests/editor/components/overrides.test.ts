@@ -139,3 +139,33 @@ describe('Create multiple components', () => {
     expect(getNodeOrThrow(editor.graph, a.id).parentId).toBe(page)
   })
 })
+
+test('Restore main component makes a frame of an instance whose link went with it, everywhere', () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const button = graph.createNode('COMPONENT', page, { name: 'Button' })
+  graph.createNode('TEXT', button.id, { name: 'Label', text: 'Buy' })
+  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
+  graph.createInstance(button.id, card.id)
+  const cards = [0, 1].map(() => graph.createInstance(card.id, page)?.id ?? '')
+  graph.deleteNode(card.id)
+  /** Each layer of the instances: its type, and the type and name of the layer it shows. */
+  const links = () =>
+    cards.map((id) => {
+      const [shown] = graph.getChildren(id)
+      return [shown, ...graph.getChildren(shown.id)].map(({ type, componentId }) => {
+        const source = graph.getNode(componentId ?? '')
+        return `${type} of ${source ? `${source.type} ${source.name}` : 'nothing'}`
+      })
+    })
+  const before = links()
+  expect(before[0]).toEqual(['INSTANCE of nothing', 'TEXT of nothing'])
+
+  editor.select([cards[0]])
+  editor.restoreMainComponent()
+  const linked = ['FRAME of FRAME Button', 'TEXT of TEXT Label']
+  expect(links()).toEqual([linked, linked])
+  editor.undoAction()
+  expect(links()).toEqual(before)
+})
