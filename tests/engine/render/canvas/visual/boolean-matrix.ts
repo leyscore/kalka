@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import { FigmaAPI } from '@kalka/core/figma-api'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
 
 import { initCanvasKit } from '#cli/headless'
 import { SkiaRenderer } from '#core/canvas'
 
-import { asPageNode, createAPI } from '#tests/engine/figma/api/helpers'
 import { expectDefined } from '#tests/helpers/assert'
 
 const CELL_W = 180
@@ -35,7 +35,7 @@ function setSolidFill(node: SceneNode, index: number) {
 }
 
 function makePair(name: CaseName, x: number, y: number) {
-  const api = createAPI()
+  const api = new FigmaAPI(new SceneGraph())
   const first = api.createRectangle()
   const second = api.createRectangle()
 
@@ -106,13 +106,13 @@ function makePair(name: CaseName, x: number, y: number) {
 function applyOperation(operation: Operation, pair: ReturnType<typeof makePair>) {
   switch (operation) {
     case 'union':
-      return pair.api.union([pair.first, pair.second], asPageNode(pair.api.currentPage))
+      return pair.api.union([pair.first, pair.second], pair.api.currentPage)
     case 'subtract':
-      return pair.api.subtract([pair.first, pair.second], asPageNode(pair.api.currentPage))
+      return pair.api.subtract([pair.first, pair.second], pair.api.currentPage)
     case 'intersect':
-      return pair.api.intersect([pair.first, pair.second], asPageNode(pair.api.currentPage))
+      return pair.api.intersect([pair.first, pair.second], pair.api.currentPage)
     case 'exclude':
-      return pair.api.exclude([pair.first, pair.second], asPageNode(pair.api.currentPage))
+      return pair.api.exclude([pair.first, pair.second], pair.api.currentPage)
   }
 }
 

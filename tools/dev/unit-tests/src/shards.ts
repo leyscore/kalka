@@ -19,10 +19,10 @@ export const UNIT_TEST_GROUPS = {
   desktop: ['electron/tests', 'extension/tests'],
   core: [
     ...packages('core'),
-    ...engine('clipboard', 'color', 'core', 'icons', 'layout', 'lint', 'text', 'tools', 'vector')
+    ...engine('color', 'core', 'icons', 'layout', 'lint', 'text', 'tools', 'vector')
   ],
   dom: [...packages('emit', 'design-jsx', 'dom-css', 'pen'), ...engine('dom-css')],
-  fig: [...packages('engine', 'fig', 'kiwi'), ...engine('figma', 'io', 'kiwi')],
+  fig: [...packages('engine', 'fig', 'kiwi'), ...engine('io', 'kiwi')],
   mcp: [...packages('mcp'), ...engine('mcp')],
   // Core owns these too, but the tests of the canvas read large files.
   render: engine('render'),
@@ -46,9 +46,9 @@ const HEAVY = [
   ...['exhaustive', 'glyph-blob', 'variables'].map(
     (name) => `${FIG_FORMAT}/roundtrip/${name}.test.ts`
   ),
+  'packages/core/tests/clipboard/gold-preview.test.ts',
   'packages/fig/tests/node-change/engine-parity-large.test.ts',
   ...engine(
-    'clipboard/fixtures/',
     'io/fig/export/text.test.ts',
     'io/fig/export/worker.test.ts',
     'io/fig/heavy/',

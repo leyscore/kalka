@@ -13,16 +13,23 @@ import {
   SceneGraph
 } from '@kalka/core'
 
-import { solidFill, solidStroke } from '#tests/engine/figma/api/helpers'
 import { expectDefined } from '#tests/helpers/assert'
 import { uint8ArrayToArrayBuffer } from '#tests/helpers/fig/fixtures'
+
+const FILL = {
+  type: 'SOLID',
+  color: { r: 0, g: 0, b: 0, a: 1 },
+  opacity: 1,
+  visible: true
+} as const
+const STROKE = { ...FILL, weight: 1, align: 'INSIDE' } as const
 
 describe('OkHCL metadata', () => {
   test('applies rgba rendering color while preserving fill metadata', () => {
     const graph = new SceneGraph()
     const api = new FigmaAPI(graph)
     const frame = api.createFrame()
-    frame.fills = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
+    frame.fills = [FILL]
 
     frame.setFillOkHCL({ h: 240, c: 0.12, l: 0.7, a: 0.8 })
 
@@ -39,7 +46,7 @@ describe('OkHCL metadata', () => {
     const graph = new SceneGraph()
     const api = new FigmaAPI(graph)
     const frame = api.createFrame()
-    frame.strokes = [solidStroke({ r: 0, g: 0, b: 0, a: 1 }, { weight: 1, align: 'INSIDE' })]
+    frame.strokes = [STROKE]
 
     frame.setStrokeOkHCL({ h: 20, c: 0.08, l: 0.6 })
 
@@ -68,8 +75,8 @@ describe('OkHCL metadata', () => {
     const api = new FigmaAPI(graph)
     const frame = api.createFrame()
     frame.name = 'OKHCL frame'
-    frame.fills = [solidFill({ r: 0, g: 0, b: 0, a: 1 })]
-    frame.strokes = [solidStroke({ r: 0, g: 0, b: 0, a: 1 }, { weight: 1, align: 'INSIDE' })]
+    frame.fills = [FILL]
+    frame.strokes = [STROKE]
     frame.setFillOkHCL({ h: 210, c: 0.1, l: 0.65 })
     frame.setStrokeOkHCL({ h: 320, c: 0.09, l: 0.55, a: 0.9 })
 
