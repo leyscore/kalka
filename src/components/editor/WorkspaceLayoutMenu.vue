@@ -4,20 +4,17 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuItemIndicator,
-  DropdownMenuLabel,
   DropdownMenuPortal,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from 'reka-ui'
 import { computed } from 'vue'
 
-import { formatShortcut, useI18n } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { appMenuShortcut } from '@/app/shell/menu/shortcut'
+import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { toggleIslands } from '@/app/shell/workspace/islands'
 import {
   islandsOn,
@@ -26,11 +23,9 @@ import {
   setPanelPlacement,
   setToolbarEdge,
   TOOLBAR_EDGES,
-  workspaceLayout,
-  type PanelPlacement,
-  type ToolbarEdge,
-  type WorkspaceSide
+  workspaceLayout
 } from '@/app/shell/workspace/layout'
+import WorkspaceLayoutChoice from '@/components/editor/WorkspaceLayoutChoice.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
@@ -40,112 +35,88 @@ import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
  * stands on, and whether each side panel is docked, floating or hidden.
  */
 const { buttonClass } = defineProps<{ buttonClass?: string }>()
+
 const store = useEditorStore()
 const { editor, menu } = useI18n()
-const menuCls = useMenuUI({ content: 'min-w-56' })
-const itemCls = menuItem({ justify: 'start', class: 'relative pl-7' })
-const shortcutItemCls = menuItem({ class: 'relative pl-7' })
-const islandsShortcut = computed(() => formatShortcut(appMenuShortcut('toggle-islands')) ?? '')
 
-const edgeLabels = computed<Record<ToolbarEdge, string>>(() => ({
-  bottom: editor.value.edgeBottom,
-  top: editor.value.edgeTop,
-  left: editor.value.edgeLeft,
-  right: editor.value.edgeRight
-}))
-const placementLabels = computed<Record<PanelPlacement, string>>(() => ({
-  docked: editor.value.panelDocked,
-  floating: editor.value.panelFloating,
-  hidden: editor.value.panelHidden
-}))
-const sides = computed<{ side: WorkspaceSide; label: string }[]>(() => [
-  { side: 'left', label: editor.value.leftPanel },
-  { side: 'right', label: editor.value.rightPanel }
-])
+const edges = computed(() => {
+  const labels = {
+    bottom: editor.value.edgeBottom,
+    top: editor.value.edgeTop,
+    left: editor.value.edgeLeft,
+    right: editor.value.edgeRight
+  }
+  return TOOLBAR_EDGES.map((value) => ({ value, label: labels[value] }))
+})
+const placements = computed(() => {
+  const labels = {
+    docked: editor.value.panelDocked,
+    floating: editor.value.panelFloating,
+    hidden: editor.value.panelHidden
+  }
+  return PANEL_PLACEMENTS.map((value) => ({ value, label: labels[value] }))
+})
+const sides = computed(
+  () =>
+    [
+      { side: 'left', heading: editor.value.leftPanel },
+      { side: 'right', heading: editor.value.rightPanel }
+    ] as const
+)
 
-function pickEdge(value: unknown) {
-  const edge = TOOLBAR_EDGES.find((candidate) => candidate === value)
-  if (edge) setToolbarEdge(edge)
-}
-
-function pickPlacement(side: WorkspaceSide, value: unknown) {
-  const placement = PANEL_PLACEMENTS.find((candidate) => candidate === value)
-  if (placement) setPanelPlacement(side, placement)
-}
+const styles = useMenuUI({ content: 'min-w-56' })
 </script>
 
 <template>
   <DropdownMenuRoot :modal="false">
     <DropdownMenuTrigger as-child>
       <IconButton
-        :label="editor.workspaceLayout"
-        side="bottom"
         data-test-id="workspace-layout-menu"
+        side="bottom"
+        :label="editor.workspaceLayout"
         :class="buttonClass"
       >
         <icon-hugeicons-layout-01 class="size-[15px]" />
       </IconButton>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="6" :class="menuCls.content">
+      <DropdownMenuContent side="bottom" align="end" :side-offset="6" :class="styles.content">
         <DropdownMenuCheckboxItem
           data-test-id="workspace-layout-islands"
           :model-value="islandsOn"
-          :class="shortcutItemCls"
+          :class="menuItem({ class: 'relative pl-7' })"
           @update:model-value="toggleIslands(store)"
         >
           <DropdownMenuItemIndicator class="absolute left-2">
             <icon-hugeicons-check class="size-3.5" />
           </DropdownMenuItemIndicator>
           {{ menu.fullScreenCanvas }}
-          <AppShortcutText>{{ islandsShortcut }}</AppShortcutText>
+          <AppShortcutText>{{ appMenuShortcutLabel('toggle-islands') }}</AppShortcutText>
         </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator :class="menuCls.separator" />
-        <DropdownMenuLabel :class="menuCls.label">{{ editor.toolbarPosition }}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
+        <DropdownMenuSeparator :class="styles.separator" />
+        <WorkspaceLayoutChoice
+          name="toolbar"
+          :heading="editor.toolbarPosition"
+          :options="edges"
           :model-value="workspaceLayout.toolbar"
-          @update:model-value="pickEdge"
-        >
-          <DropdownMenuRadioItem
-            v-for="edge in TOOLBAR_EDGES"
-            :key="edge"
-            :value="edge"
-            :data-test-id="`workspace-layout-toolbar-${edge}`"
-            :class="itemCls"
-          >
-            <DropdownMenuItemIndicator class="absolute left-2">
-              <icon-hugeicons-check class="size-3.5" />
-            </DropdownMenuItemIndicator>
-            {{ edgeLabels[edge] }}
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-        <!-- Over the full-screen canvas the panels are islands, so their placement waits. -->
-        <template v-for="{ side, label } in sides" :key="side">
-          <DropdownMenuSeparator :class="menuCls.separator" />
-          <DropdownMenuLabel :class="menuCls.label">{{ label }}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
+          @update:model-value="setToolbarEdge"
+        />
+        <template v-for="{ side, heading } in sides" :key="side">
+          <DropdownMenuSeparator :class="styles.separator" />
+          <!-- Over the full-screen canvas the panels are islands, so their placement waits. -->
+          <WorkspaceLayoutChoice
+            :name="side"
+            :heading="heading"
+            :options="placements"
+            :disabled="islandsOn"
             :model-value="workspaceLayout[side]"
-            @update:model-value="pickPlacement(side, $event)"
-          >
-            <DropdownMenuRadioItem
-              v-for="placement in PANEL_PLACEMENTS"
-              :key="placement"
-              :value="placement"
-              :disabled="islandsOn"
-              :data-test-id="`workspace-layout-${side}-${placement}`"
-              :class="itemCls"
-            >
-              <DropdownMenuItemIndicator class="absolute left-2">
-                <icon-hugeicons-check class="size-3.5" />
-              </DropdownMenuItemIndicator>
-              {{ placementLabels[placement] }}
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
+            @update:model-value="setPanelPlacement(side, $event)"
+          />
         </template>
-        <DropdownMenuSeparator :class="menuCls.separator" />
+        <DropdownMenuSeparator :class="styles.separator" />
         <DropdownMenuItem
-          :class="itemCls"
           data-test-id="workspace-layout-reset"
+          :class="menuItem({ justify: 'start', class: 'relative pl-7' })"
           @select="resetWorkspaceLayout"
         >
           {{ editor.resetLayout }}

@@ -1,8 +1,6 @@
-import { editorCommandMetadata } from '@kalka/vue'
-
 import { APP_MENU_APP_ITEMS, APP_MENU_SCHEMA } from '@/app/shell/menu/schema'
 import type { AppMenuActionItem, AppMenuEntry, AppMenuGroupSchema } from '@/app/shell/menu/schema'
-import { shortcutTokenToAccelerator } from '@/app/shell/menu/shortcut'
+import { menuItemShortcut, shortcutTokenToAccelerator } from '@/app/shell/menu/shortcut'
 
 type NativeItem = Pick<AppMenuActionItem, 'id' | 'label' | 'accelerator' | 'checkbox'> & {
   sub?: NativeEntry[]
@@ -10,10 +8,8 @@ type NativeItem = Pick<AppMenuActionItem, 'id' | 'label' | 'accelerator' | 'chec
 type NativeEntry = NativeItem | { type: 'separator' }
 
 /** An item's key in the native menu. An empty `accelerator` leaves its shortcut to the canvas. */
-function nativeKey({ accelerator, shortcut, command }: AppMenuActionItem): string | undefined {
-  if (accelerator !== undefined) return accelerator || undefined
-  const token = shortcut ?? (command && editorCommandMetadata(command).shortcut)
-  return shortcutTokenToAccelerator(token) || undefined
+function nativeKey(item: AppMenuActionItem): string | undefined {
+  return (item.accelerator ?? shortcutTokenToAccelerator(menuItemShortcut(item))) || undefined
 }
 
 function nativeEntries(entries: readonly AppMenuEntry[]): NativeEntry[] {
