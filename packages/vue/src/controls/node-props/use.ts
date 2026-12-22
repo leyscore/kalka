@@ -13,18 +13,12 @@ import { createFieldScrub } from '#vue/controls/node-props/scrub'
 import { useEditor } from '#vue/editor/context'
 import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
 
-/** Sentinel value returned when a property differs across multiple selected nodes. */
+/** Stands for a value that the selected layers do not share. */
 export { MIXED }
 
-/** Property value that may either be concrete or mixed across the selection. */
 export type { MergedNodeSelection, MixedValue } from '#vue/controls/node-props/helpers'
 
-/**
- * Returns shared property-panel helpers for the current selection.
- *
- * This composable centralizes mixed-value detection, multi-selection updates,
- * array-item editing, and commit semantics used by higher-level controls.
- */
+/** The selection as every property panel reads and edits it, whatever the number of layers. */
 export function useNodeProps() {
   const store = useEditor()
   const { node, nodes } = useSelectedNodeState(store)

@@ -128,10 +128,10 @@ selected passing properties as complete editable-document compatibility.
 
 ## Implementation and tests
 
-- [Node-change serialization](../src/node-change/export/node.ts)
-- [Override claims](../src/node-change/export/override-claims.ts)
+- [Node-change serialization](../src/node-change/export/layer.ts)
+- [Override claims](../src/node-change/export/claims.ts)
 - [Derived text](../src/node-change/derived-text/build.ts)
-- [Export context and identity allocation](../src/node-change/export/context.ts)
+- [Export context and identity allocation](../src/node-change/export/session.ts)
 - [Property/layout conversion](../src/node-change/serialize.ts)
 - [Archive assembly](../src/archive.ts)
 - [Core export orchestration](../../core/src/io/formats/fig/export/index.ts)

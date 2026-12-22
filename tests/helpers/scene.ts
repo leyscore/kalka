@@ -1,54 +1,15 @@
-import { SceneGraph } from '@kalka/core'
-import type { SceneNode } from '@kalka/core'
-import type { Color } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/core'
 
+export const firstPageId = (graph: SceneGraph) => graph.getPages()[0].id
+
+/** A document with a second page, called `pageName`. */
 export function makeSceneGraph(pageName = 'Test'): SceneGraph {
   const graph = new SceneGraph()
   graph.addPage(pageName)
   return graph
 }
 
-export function firstPageId(graph: SceneGraph): string {
-  return graph.getPages()[0].id
-}
+type Box = Pick<SceneNode, 'name' | 'x' | 'y' | 'width' | 'height'>
 
-export function addTestColorVariable(
-  graph: SceneGraph,
-  id: string,
-  name: string,
-  value: Color = { r: 1, g: 1, b: 1, a: 1 }
-): void {
-  if (!graph.variableCollections.has('colors')) {
-    graph.addCollection({
-      id: 'colors',
-      name: 'Colors',
-      modes: [{ modeId: 'light', name: 'Light' }],
-      defaultModeId: 'light',
-      variableIds: []
-    })
-  }
-
-  graph.addVariable({
-    id,
-    name,
-    type: 'COLOR',
-    collectionId: 'colors',
-    valuesByMode: { light: value },
-    description: '',
-    hiddenFromPublishing: false
-  })
-}
-
-export function createRect(
-  graph: SceneGraph,
-  parentId: string,
-  props: { name?: string; x?: number; y?: number; width?: number; height?: number } = {}
-): SceneNode {
-  return graph.createNode('RECTANGLE', parentId, {
-    name: props.name ?? 'Rect',
-    x: props.x ?? 0,
-    y: props.y ?? 0,
-    width: props.width ?? 50,
-    height: props.height ?? 50
-  })
-}
+export const createRect = (graph: SceneGraph, parentId: string, box: Partial<Box> = {}) =>
+  graph.createNode('RECTANGLE', parentId, { name: 'Rect', width: 50, height: 50, ...box })

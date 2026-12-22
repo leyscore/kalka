@@ -14,10 +14,7 @@ import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 export type FlatReorderAxis = 'vertical' | 'horizontal'
 /** Which side of the item under the pointer a drop would land on. */
-export type FlatReorderInstruction = Extract<
-  Instruction,
-  { operation: 'reorder-before' | 'reorder-after' }
->
+export type FlatReorderInstruction = Exclude<Instruction, { operation: 'combine' }>
 
 export interface FlatReorderItem {
   id: string
@@ -57,6 +54,9 @@ export function useFlatReorderDrag<TItem extends FlatReorderItem>({
   getId = ({ id }) => id
 }: UseFlatReorderDragOptions<TItem>) {
   const draggingId = ref<string | null>(null)
+  const setDragging = (id: string | null) => {
+    draggingId.value = id
+  }
   /** Where a drop would land now. */
   const landing = shallowRef<{ id: string; instruction: FlatReorderInstruction } | null>(null)
   const clearLanding = () => {
@@ -76,12 +76,8 @@ export function useFlatReorderDrag<TItem extends FlatReorderItem>({
       draggable({
         element,
         getInitialData: () => ({ id }),
-        onDragStart: () => {
-          draggingId.value = id
-        },
-        onDrop: () => {
-          draggingId.value = null
-        }
+        onDragStart: () => setDragging(id),
+        onDrop: () => setDragging(null)
       }),
       dropTargetForElements({
         element,
@@ -134,7 +130,7 @@ export function useFlatReorderDrag<TItem extends FlatReorderItem>({
       const targetId = target && idOf(target.data)
       if (!instruction || !sourceId || !targetId || sourceId === targetId) return
       drop(sourceId, targetId, instruction)
-      draggingId.value = null
+      setDragging(null)
       clearLanding()
     }
   })
