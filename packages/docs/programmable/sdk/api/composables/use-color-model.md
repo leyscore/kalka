@@ -25,7 +25,7 @@ const model = useColorModel({
   color,
   onUpdate: (nextColor) => {
     color.value = nextColor
-  },
+  }
 })
 
 model.updateHSLChannel('s', 72)
@@ -45,7 +45,7 @@ extensible so applications can add another presentation format without changing 
 const model = useColorModel({
   color,
   defaultFormat: 'hsl',
-  onFormatChange: (format) => savePreferredFormat(format),
+  onFormatChange: (format) => savePreferredFormat(format)
 })
 
 model.setFormat('okhcl')
@@ -64,7 +64,7 @@ const model = useColorModel({
   okhcl: () => storedOkhcl.value,
   onUpdateOkHCL: (patch) => {
     storedOkhcl.value = { ...storedOkhcl.value, ...patch }
-  },
+  }
 })
 
 model.updateOkHCLChannel('c', 0.24)

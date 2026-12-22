@@ -1,10 +1,11 @@
-import { gateErrors, type JobStatus } from './policy'
+import { required } from './environment.ts'
+import { gateErrors, type Job } from './jobs.ts'
 
-const input = process.env.CI_NEEDS
-if (!input) throw new Error('Missing CI job results')
-// GitHub serializes the needs context. Malformed data or unexpected statuses fail closed.
-const needs: Record<string, JobStatus> = JSON.parse(input)
-const errors = gateErrors(needs)
-for (const error of errors) console.error(error)
-if (errors.length > 0) process.exitCode = 1
-else console.log('All checks required for this change succeeded')
+// Whatever GitHub writes here that is not a list of successful jobs ends as an error.
+const jobs: Record<string, Job> = JSON.parse(required('CI_NEEDS').CI_NEEDS)
+const errors = gateErrors(jobs)
+if (errors.length > 0) {
+  console.error(errors.join('\n'))
+  process.exit(1)
+}
+console.log('All checks required for this change succeeded')

@@ -22,8 +22,7 @@ const { rootId, revision } = defineProps<{
 
 const editor = useEditor()
 
-const RESET = ':host{all:initial;display:block}*,*::before,*::after{box-sizing:border-box}'
-const container = useShadowContainer(useTemplateRef<HTMLElement>('host'), RESET)
+const container = useShadowContainer(useTemplateRef<HTMLElement>('host'))
 
 /** The island's controls, and what each of its layers is to them. */
 const design = computed(() => {

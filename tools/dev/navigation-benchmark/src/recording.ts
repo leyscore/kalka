@@ -1,52 +1,55 @@
-import { readFile } from 'node:fs/promises'
-
 import * as v from 'valibot'
 
-import type { NavigationRecordingFile } from './types'
+const time = v.pipe(v.number(), v.minValue(0))
+const releasedByDefault = v.optional(v.boolean(), false)
 
-const wheelSampleSchema = v.object({
-  timeMs: v.pipe(v.number(), v.minValue(0)),
+const WheelSampleSchema = v.object({
+  timeMs: time,
   deltaX: v.number(),
   deltaY: v.number(),
   deltaMode: v.number(),
-  ctrlKey: v.optional(v.boolean(), false),
-  metaKey: v.optional(v.boolean(), false),
-  shiftKey: v.optional(v.boolean(), false),
   clientX: v.number(),
   clientY: v.number(),
+  ctrlKey: releasedByDefault,
+  metaKey: releasedByDefault,
+  shiftKey: releasedByDefault,
   cancelable: v.optional(v.boolean(), true),
   directionInvertedFromDevice: v.optional(v.boolean())
 })
 
-const traceEventSchema = v.object({
+export type WheelSample = v.InferOutput<typeof WheelSampleSchema>
+
+const TraceEventSchema = v.object({
   name: v.string(),
   timestamp: v.number(),
-  detail: v.record(v.string(), v.union([v.number(), v.string(), v.boolean(), v.null()]))
+  detail: v.record(v.string(), v.nullable(v.union([v.boolean(), v.number(), v.string()])))
 })
 
-const recordingSchema = v.object({
+const isInOrder = (samples: WheelSample[]) =>
+  samples.every(({ timeMs }, index) => index === 0 || timeMs >= samples[index - 1].timeMs)
+
+/** A gesture and what the canvas did with it, as `kalka.test.navigation` records them. */
+export const RecordingSchema = v.object({
   schemaVersion: v.literal(1),
   name: v.pipe(v.string(), v.nonEmpty()),
   source: v.picklist(['macos-trackpad', 'synthetic']),
   recordedAt: v.string(),
-  environment: v.record(v.string(), v.union([v.string(), v.number()])),
+  environment: v.record(v.string(), v.union([v.number(), v.string()])),
   initialViewport: v.object({ panX: v.number(), panY: v.number(), zoom: v.number() }),
-  wheel: v.array(wheelSampleSchema),
-  trace: v.array(traceEventSchema)
+  wheel: v.pipe(
+    v.array(WheelSampleSchema),
+    v.check(isInOrder, 'Wheel samples must be ordered by timeMs')
+  ),
+  trace: v.array(TraceEventSchema)
 })
 
-export function parseRecording(value: unknown): NavigationRecordingFile {
-  const data = v.parse(recordingSchema, value)
-  for (let index = 1; index < data.wheel.length; index++) {
-    const current = data.wheel[index]
-    const previous = data.wheel[index - 1]
-    if (current && previous && current.timeMs < previous.timeMs) {
-      throw new Error('Wheel samples must be ordered by timeMs')
-    }
-  }
-  return data
-}
+export type Recording = v.InferOutput<typeof RecordingSchema>
+export type TraceEvent = v.InferOutput<typeof TraceEventSchema>
 
-export async function readRecording(path: string): Promise<NavigationRecordingFile> {
-  return parseRecording(JSON.parse(await readFile(path, 'utf8')))
+/** Reads a JSON file whose shape the schema describes. */
+export async function readJSON<Schema extends v.GenericSchema>(
+  schema: Schema,
+  file: string
+): Promise<v.InferOutput<Schema>> {
+  return v.parse(schema, await Bun.file(file).json())
 }

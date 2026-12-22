@@ -1,4 +1,4 @@
-export const TYPE_SHAPE_ROOTS = [
+const ROOTS = [
   'src',
   'packages/core/src',
   'packages/vue/src',
@@ -6,24 +6,21 @@ export const TYPE_SHAPE_ROOTS = [
   'packages/mcp/src',
   'tests',
   'tools'
-] as const
+]
 
-const EXCLUDED_DIRECTORIES = new Set(['node_modules', 'dist', 'coverage', '.worktrees'])
+const NOT_OURS = new Set(['.worktrees', 'coverage', 'dist', 'node_modules'])
 
-export function isTypeShapeSourcePath(path: string): boolean {
-  if (path.endsWith('.d.ts')) return false
-  return path.split(/[\\/]/).every((segment) => !EXCLUDED_DIRECTORIES.has(segment))
+/** Whether a TypeScript file is written by hand in this repository. */
+export function isOurs(file: string): boolean {
+  return !file.endsWith('.d.ts') && !file.split(/[/\\]/).some((folder) => NOT_OURS.has(folder))
 }
 
-export async function discoverTypeShapeFiles(
-  roots: readonly string[] = TYPE_SHAPE_ROOTS
-): Promise<string[]> {
-  const files: string[] = []
-  for (const root of roots) {
-    for await (const path of new Bun.Glob('**/*.{ts,tsx}').scan(root)) {
-      if (!isTypeShapeSourcePath(path)) continue
-      files.push(`${root}/${path}`)
-    }
-  }
-  return files.sort()
+export async function sourceFiles(root: string, folders = ROOTS): Promise<string[]> {
+  const files = await Promise.all(
+    folders.map(async (folder) => {
+      const found = new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: `${root}/${folder}` })
+      return (await Array.fromAsync(found)).filter(isOurs).map((file) => `${folder}/${file}`)
+    })
+  )
+  return files.flat().sort()
 }

@@ -1,54 +1,44 @@
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import type { FigmaAPI } from '#core/figma-api'
+import { oneOf, text } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+import { VARIABLE_TYPES } from '#core/tools/variables/values'
+
+type VariableTypeName = (typeof VARIABLE_TYPES)[number]
+
+function listed(figma: FigmaAPI, type: VariableTypeName | undefined, named = '') {
+  const wanted = named.toLowerCase()
+  const variables = figma
+    .getLocalVariables(type)
+    .filter(({ name }) => name.toLowerCase().includes(wanted))
+  return { count: variables.length, variables }
+}
 
 export const listVariables = defineTool({
   name: 'list_variables',
   description: 'List all design variables (colors, numbers, strings, booleans).',
-  execution: { kind: 'sync', mutation: 'none' },
-  input: v.strictObject({
-    type: v.optional(
-      v.pipe(
-        v.picklist(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']),
-        v.description('Filter by variable type')
-      )
-    )
-  }),
-  execute: (figma, args) => {
-    const variables = figma.getLocalVariables(args.type)
-    return { count: variables.length, variables }
-  }
+  execution: RUN.read,
+  input: v.strictObject({ type: v.optional(oneOf(VARIABLE_TYPES, 'Filter by variable type')) }),
+  execute: (figma, { type }) => listed(figma, type)
 })
 
 export const getVariable = defineTool({
   name: 'get_variable',
   description: 'Get a variable by ID.',
-  execution: { kind: 'sync', mutation: 'none' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Variable ID'))
-  }),
-  execute: (figma, { id }) => {
-    const variable = figma.getVariableById(id)
-    if (!variable) return { error: `Variable "${id}" not found` }
-    return variable
-  }
+  execution: RUN.read,
+  input: v.strictObject({ id: text('Variable ID') }),
+  execute: (figma, { id }) => figma.getVariableById(id) ?? notFound(id, 'Variable')
 })
 
 export const findVariables = defineTool({
   name: 'find_variables',
   description: 'Find variables by name pattern.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
-    query: v.pipe(v.string(), v.description('Name substring (case-insensitive)')),
-    type: v.optional(
-      v.pipe(v.picklist(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN']), v.description('Filter by type'))
-    )
+    query: text('Name substring (case-insensitive)'),
+    type: v.optional(oneOf(VARIABLE_TYPES, 'Filter by type'))
   }),
-  execute: (figma, args) => {
-    let variables = figma.getLocalVariables(args.type)
-    variables = variables.filter((variable) =>
-      variable.name.toLowerCase().includes(args.query.toLowerCase())
-    )
-    return { count: variables.length, variables }
-  }
+  execute: (figma, { query, type }) => listed(figma, type, query)
 })

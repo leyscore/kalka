@@ -1,150 +1,147 @@
-import jsep from 'jsep'
+import jsep, { type Expression, type Identifier, type Literal } from 'jsep'
+
+import { messageOf } from '#core/tools/layers'
 
 /**
- * Arithmetic expression evaluator for the `calc` tool.
+ * Works out the expressions given to the `calc` tool.
  *
- * `jsep` parses; this module walks the resulting syntax tree and evaluates
- * only the arithmetic the tool documents. Expressions arrive from a model, so
- * nothing is compiled into JavaScript and no host object is reachable: every
- * node type, operator and function is matched against an allowlist, and
- * anything else — identifiers, member access, arrays, conditionals, comparison
- * and logical operators — is rejected with a message naming what was used.
+ * They come from a model, so nothing is ever compiled into JavaScript: `jsep` parses the text, and
+ * the tree is computed here from the tables below. What they do not list (names, property access,
+ * arrays, comparisons, conditions) is refused with a message that says what it was, and no object
+ * of the host can be reached.
  */
 
-const smaller = (left: number, right: number): number => Math.min(left, right)
-const larger = (left: number, right: number): number => Math.max(left, right)
+interface MathFunction {
+  /** The fewest and the most arguments it takes. */
+  takes: readonly [least: number, most: number]
+  of: (values: readonly number[]) => number
+}
 
-/** Functions the tool documents, with their accepted argument counts. */
+const ofOne = (compute: (value: number) => number): MathFunction => ({
+  takes: [1, 1],
+  of: ([value]) => compute(value)
+})
+
+/** Folds the arguments two by two: an expression can list more than one call could spread. */
+const ofAny = (choose: (one: number, other: number) => number): MathFunction => ({
+  takes: [1, Infinity],
+  of: (values) => values.reduce((chosen, value) => choose(chosen, value))
+})
+
 const FUNCTIONS = {
-  // Folded rather than spread: a long argument list overflows the call stack
-  // on V8 at roughly 125k arguments, which an expression can reach.
-  min: { arity: [1, Number.POSITIVE_INFINITY], apply: (args: number[]) => args.reduce(smaller) },
-  max: { arity: [1, Number.POSITIVE_INFINITY], apply: (args: number[]) => args.reduce(larger) },
-  floor: { arity: [1, 1], apply: ([value]: number[]) => Math.floor(value) },
-  ceil: { arity: [1, 1], apply: ([value]: number[]) => Math.ceil(value) },
-  round: { arity: [1, 1], apply: ([value]: number[]) => Math.round(value) },
-  abs: { arity: [1, 1], apply: ([value]: number[]) => Math.abs(value) },
-  sqrt: { arity: [1, 1], apply: ([value]: number[]) => Math.sqrt(value) },
-  pow: { arity: [2, 2], apply: ([base, exponent]: number[]) => base ** exponent }
-} as const satisfies Record<
-  string,
-  { arity: readonly [number, number]; apply: (args: number[]) => number }
->
+  min: ofAny(Math.min),
+  max: ofAny(Math.max),
+  floor: ofOne(Math.floor),
+  ceil: ofOne(Math.ceil),
+  round: ofOne(Math.round),
+  abs: ofOne(Math.abs),
+  sqrt: ofOne(Math.sqrt),
+  pow: { takes: [2, 2], of: ([base, exponent]) => base ** exponent }
+} satisfies Record<string, MathFunction>
 
 export type CalcFunction = keyof typeof FUNCTIONS
 
 export const CALC_FUNCTIONS = Object.keys(FUNCTIONS) as CalcFunction[]
 
-const BINARY_OPERATORS = new Map<string, (left: number, right: number) => number>([
-  ['+', (left, right) => left + right],
-  ['-', (left, right) => left - right],
-  ['*', (left, right) => left * right],
-  ['/', (left, right) => left / right],
-  ['%', (left, right) => left % right],
-  ['**', (left, right) => left ** right]
+/** Maps, so that a name an object inherits, such as `constructor`, is not among the known ones. */
+const functions = new Map<string, MathFunction>(Object.entries(FUNCTIONS))
+
+const infix = new Map<string, (left: number, right: number) => number>(
+  Object.entries({
+    '+': (left, right) => left + right,
+    '-': (left, right) => left - right,
+    '*': (left, right) => left * right,
+    '/': (left, right) => left / right,
+    '%': (left, right) => left % right,
+    '**': (left, right) => left ** right
+  } satisfies Record<string, (left: number, right: number) => number>)
+)
+
+const signs = new Map([
+  ['+', 1],
+  ['-', -1]
 ])
 
-const UNARY_OPERATORS = new Map<string, (value: number) => number>([
-  ['-', (value) => -value],
-  ['+', (value) => value]
-])
+export const CALC_OPERATORS = [...infix.keys()]
 
-export const CALC_OPERATORS = [...BINARY_OPERATORS.keys()]
-
-/** Raised for input outside the supported arithmetic; the message reaches the caller. */
+/** Input that is not arithmetic; its message is meant for whoever wrote the expression. */
 export class CalcSyntaxError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'CalcSyntaxError'
+  override readonly name = 'CalcSyntaxError'
+}
+
+const refuse = (why: string): never => {
+  throw new CalcSyntaxError(why)
+}
+
+/** What to call the syntax a model is most likely to try. */
+const SYNTAX_NAMES = new Map([
+  ['ArrayExpression', 'an array'],
+  ['Compound', 'more than one expression'],
+  ['ConditionalExpression', 'a conditional'],
+  ['Identifier', 'a name'],
+  ['MemberExpression', 'property access'],
+  ['ThisExpression', 'this']
+])
+
+const nameOf = ({ type }: Expression): string => SYNTAX_NAMES.get(type) ?? `'${type}'`
+
+function describeCount([least, most]: MathFunction['takes']): string {
+  if (most === Infinity) return `at least ${least} argument(s)`
+  return least === 1 ? '1 argument' : `${least} arguments`
+}
+
+function call(callee: Expression, given: Expression[]): number {
+  if (callee.type !== 'Identifier') return refuse(`Cannot call ${nameOf(callee)}`)
+  const { name } = callee as Identifier
+  const called = functions.get(name)
+  if (!called) return refuse(`Unknown function '${name}'; supported: ${CALC_FUNCTIONS.join(', ')}`)
+  const values = given.map(compute)
+  const [least, most] = called.takes
+  if (values.length < least || values.length > most) {
+    return refuse(`'${name}' takes ${describeCount(called.takes)}, received ${values.length}`)
   }
+  return called.of(values)
 }
 
-/** Human-readable name for a node the evaluator refuses, used in error messages. */
-const UNSUPPORTED_NODES: Record<string, string> = {
-  Identifier: 'a name',
-  MemberExpression: 'property access',
-  ArrayExpression: 'an array',
-  Compound: 'more than one expression',
-  ConditionalExpression: 'a conditional',
-  ThisExpression: 'this'
-}
-
-function describeNode(node: jsep.Expression): string {
-  return UNSUPPORTED_NODES[node.type] ?? `'${node.type}'`
-}
-
-function describeArity(minimum: number, maximum: number): string {
-  if (minimum === maximum) return `${minimum} argument${minimum === 1 ? '' : 's'}`
-  if (maximum === Number.POSITIVE_INFINITY) return `at least ${minimum} argument(s)`
-  return `${minimum} to ${maximum} arguments`
-}
-
-function callFunction(node: jsep.CallExpression): number {
-  const callee = node.callee
-  if (callee.type !== 'Identifier') {
-    throw new CalcSyntaxError(`Cannot call ${describeNode(callee)}`)
-  }
-  const name = (callee as jsep.Identifier).name
-  // hasOwn, not `in`: inherited names such as `constructor` are not functions.
-  if (!Object.hasOwn(FUNCTIONS, name)) {
-    throw new CalcSyntaxError(`Unknown function '${name}'; supported: ${CALC_FUNCTIONS.join(', ')}`)
-  }
-  const args = node.arguments.map(evaluateNode)
-  const { arity, apply } = FUNCTIONS[name as CalcFunction]
-  const [minimum, maximum] = arity
-  if (args.length < minimum || args.length > maximum) {
-    throw new CalcSyntaxError(
-      `'${name}' takes ${describeArity(minimum, maximum)}, received ${args.length}`
-    )
-  }
-  return apply(args)
-}
-
-function evaluateNode(node: jsep.Expression): number {
+function compute(node: Expression): number {
+  // jsep types its nodes by a string any plugin may extend, so each case names the one it handles.
   switch (node.type) {
     case 'Literal': {
-      const { value, raw } = node as jsep.Literal
-      if (typeof value !== 'number') {
-        throw new CalcSyntaxError(`'${raw}' is not a number`)
-      }
-      return value
+      const { value, raw } = node as Literal
+      return typeof value === 'number' ? value : refuse(`'${raw}' is not a number`)
+    }
+    case 'CallExpression': {
+      const { callee, arguments: given } = node as jsep.CallExpression
+      return call(callee, given)
+    }
+    case 'BinaryExpression': {
+      const { left, operator, right } = node as jsep.BinaryExpression
+      const apply = infix.get(operator)
+      if (apply) return apply(compute(left), compute(right))
+      return refuse(`Unsupported operator '${operator}'; supported: ${CALC_OPERATORS.join(' ')}`)
     }
     case 'UnaryExpression': {
       const { operator, argument } = node as jsep.UnaryExpression
-      const apply = UNARY_OPERATORS.get(operator)
-      if (!apply) throw new CalcSyntaxError(`Unsupported operator '${operator}'`)
-      return apply(evaluateNode(argument))
+      const sign = signs.get(operator)
+      return sign ? sign * compute(argument) : refuse(`Unsupported operator '${operator}'`)
     }
-    case 'BinaryExpression': {
-      const { operator, left, right } = node as jsep.BinaryExpression
-      const apply = BINARY_OPERATORS.get(operator)
-      if (!apply) {
-        throw new CalcSyntaxError(
-          `Unsupported operator '${operator}'; supported: ${CALC_OPERATORS.join(' ')}`
-        )
-      }
-      return apply(evaluateNode(left), evaluateNode(right))
-    }
-    case 'CallExpression':
-      return callFunction(node as jsep.CallExpression)
     default:
-      throw new CalcSyntaxError(`Expression uses ${describeNode(node)}, which calc does not accept`)
+      return refuse(`Expression uses ${nameOf(node)}, which calc does not accept`)
   }
 }
 
 /**
- * Evaluate an arithmetic expression. Throws `CalcSyntaxError` for input the
- * parser rejects or the allowlist refuses; a well-formed expression may still
- * return a non-finite number, which the caller reports rather than this module.
+ * The value of an arithmetic expression, or a `CalcSyntaxError` when it is not one. A sound
+ * expression can still have no finite value, as `1 / 0` does; the caller decides what to say then.
  */
 export function evaluateExpression(source: string): number {
-  if (source.trim() === '') throw new CalcSyntaxError('Expression is empty')
-  let tree: jsep.Expression
+  if (!source.trim()) return refuse('Expression is empty')
+  let tree
   try {
     tree = jsep(source)
   } catch (error) {
-    // jsep's own messages already name the offending character and position.
-    throw new CalcSyntaxError(error instanceof Error ? error.message : String(error))
+    // jsep already says which character it stopped at.
+    return refuse(messageOf(error))
   }
-  return evaluateNode(tree)
+  return compute(tree)
 }

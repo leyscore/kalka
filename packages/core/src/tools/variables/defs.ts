@@ -3,8 +3,9 @@ import * as v from 'valibot'
 import { sharedStyleRefKey, type SceneGraph, type SharedStyleKind } from '@kalka/scene-graph'
 
 import { figmaClientInputs, figmaNodeIdInput } from '#core/tools/input'
+import { notFound } from '#core/tools/layers'
 import { resolveFigmaToolTarget } from '#core/tools/read/target'
-import { defineTool } from '#core/tools/schema'
+import { RUN, defineTool } from '#core/tools/schema'
 import {
   documentStyles,
   formatVariableValue,
@@ -68,7 +69,7 @@ export const getVariableDefs = defineTool({
   name: 'get_variable_defs',
   description:
     "Variables and styles a node or the selection uses, including its descendants. definitions maps each name to its value in the mode the layers use (colors as hex, aliases resolved); variables adds each variable's collection and its value in every mode; styles lists the shared styles with their values. With no nodeId and no selection it reads the current page.",
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({
     nodeId: v.optional(
       v.pipe(figmaNodeIdInput, v.description('Node to read. Default: the selection'))
@@ -77,7 +78,7 @@ export const getVariableDefs = defineTool({
   }),
   execute: (figma, { nodeId }) => {
     const target = resolveFigmaToolTarget(figma, nodeId)
-    if (target.kind === 'missing') return { error: `Node "${target.nodeId}" not found` }
+    if (target.kind === 'missing') return notFound(target.nodeId)
     const rootIds =
       target.kind === 'none' ? [figma.currentPage.id] : target.nodes.map((node) => node.id)
     const graph = figma.graph

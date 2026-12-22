@@ -35,6 +35,21 @@ export const Several: Story = {
 
 export const One: Story = { args: { families: ['Space Grotesk'] } }
 
+/** A file with dozens of fonts: their names fold away, and scroll once shown. */
+export const Many: Story = {
+  args: { families: Array.from({ length: 83 }, (_, index) => `Missing Family ${index + 1}`) },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    const prompt = canvas.getByRole('region')
+    await expect(canvas.queryByRole('list')).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Show fonts' }))
+    await expect(canvas.getByRole('list')).toBeVisible()
+    await expect(prompt.offsetHeight).toBeLessThan(400)
+    await userEvent.click(canvas.getByRole('button', { name: 'Not now' }))
+    await expect(args.onDismiss).toHaveBeenCalled()
+  }
+}
+
 export const Adding: Story = { args: { adding: true } }
 
 export const Failed: Story = {

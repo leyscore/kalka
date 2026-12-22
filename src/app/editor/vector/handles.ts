@@ -1,76 +1,57 @@
-import type { VectorSegment, VectorVertex } from '@kalka/scene-graph'
+import type { VectorNetwork, VectorVertex } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import type { HandleInfo, NodeEditState } from './types'
+import type { HandleInfo } from './types'
 
-function handleBaseVector(tangent: Vector, neighbor: Vector, origin: Vector): Vector {
-  return Math.hypot(tangent.x, tangent.y) > 1e-6
-    ? tangent
-    : { x: neighbor.x - origin.x, y: neighbor.y - origin.y }
-}
-
-function findSisterHandle(
-  es: NodeEditState,
-  siblings: HandleInfo[],
-  activeBase: Vector,
-  vertexIndex: number
-): HandleInfo {
-  let sister = siblings[0]
-  const activeBaseLen = Math.hypot(activeBase.x, activeBase.y)
-  if (activeBaseLen <= 1e-6) return sister
-
-  const activeDir = { x: activeBase.x / activeBaseLen, y: activeBase.y / activeBaseLen }
-  let bestDot = Infinity
-  for (const s of siblings) {
-    const sSeg = es.segments[s.segmentIndex]
-    const sVertex = es.vertices[vertexIndex]
-    const sNeighbor = es.vertices[s.neighborIndex]
-    const sBase = handleBaseVector(sSeg[s.tangentField], sNeighbor, sVertex)
-    const sLen = Math.hypot(sBase.x, sBase.y)
-    if (sLen < 1e-6) continue
-    const sDir = { x: sBase.x / sLen, y: sBase.y / sLen }
-    const dot = activeDir.x * sDir.x + activeDir.y * sDir.y
-    if (dot < bestDot) {
-      bestDot = dot
-      sister = s
-    }
-  }
-  return sister
-}
-
-export function constrainContinuousTangent(
-  es: NodeEditState,
-  newTangent: Vector,
-  active: HandleInfo,
-  all: HandleInfo[],
-  seg: VectorSegment,
-  tangentField: 'tangentStart' | 'tangentEnd',
-  vertexIndex: number,
-  vertex: VectorVertex
-): Vector | null {
-  const siblings = all.filter(
-    (h) => !(h.segmentIndex === active.segmentIndex && h.tangentField === active.tangentField)
-  )
-  if (siblings.length === 0) return null
-
-  const activeNeighbor = es.vertices[active.neighborIndex]
-  const activeBase = handleBaseVector(seg[tangentField], activeNeighbor, vertex)
-  const sister = findSisterHandle(es, siblings, activeBase, vertexIndex)
-
-  const sisterSeg = es.segments[sister.segmentIndex]
-  const sisterNeighbor = es.vertices[sister.neighborIndex]
-  const sisterBase = handleBaseVector(sisterSeg[sister.tangentField], sisterNeighbor, vertex)
-  const sisterLen = Math.hypot(sisterBase.x, sisterBase.y)
-  if (sisterLen <= 1e-6) return null
-
-  const desiredDir = { x: -sisterBase.x / sisterLen, y: -sisterBase.y / sisterLen }
-  const len = Math.max(0, newTangent.x * desiredDir.x + newTangent.y * desiredDir.y)
-  vertex.handleMirroring = 'ANGLE'
-  return { x: desiredDir.x * len, y: desiredDir.y * len }
-}
-
+/** A handle or an arm shorter than this points nowhere. */
+const NO_LENGTH = 1e-6
 /** How far a new smooth handle reaches, as a share of the distance to its neighbours. */
 const SMOOTH_HANDLE_SHARE = 1 / 3
+
+const scaled = ({ x, y }: Vector, by: number): Vector => ({ x: x * by, y: y * by })
+const from = (origin: Vector, to: Vector): Vector => ({ x: to.x - origin.x, y: to.y - origin.y })
+const dot = (a: Vector, b: Vector) => a.x * b.x + a.y * b.y
+
+function unit(vector: Vector): Vector | null {
+  const length = Math.hypot(vector.x, vector.y)
+  return length > NO_LENGTH ? { x: vector.x / length, y: vector.y / length } : null
+}
+
+/** The way a handle points, or its segment's far point when the segment leaves straight. */
+function handleDirection(network: VectorNetwork, origin: Vector, handle: HandleInfo) {
+  const tangent = network.segments[handle.segmentIndex][handle.tangentField]
+  return unit(tangent) ?? unit(from(origin, network.vertices[handle.neighborIndex]))
+}
+
+/**
+ * A dragged handle held in line with the one across its point: of the point's other handles, the
+ * one that points the most away from it. Null when no other handle gives a direction.
+ */
+export function alignedWithOpposite(
+  network: VectorNetwork,
+  origin: Vector,
+  dragged: HandleInfo,
+  handles: readonly HandleInfo[],
+  tangent: Vector
+): Vector | null {
+  const others = handles.filter((handle) => handle !== dragged)
+  if (others.length === 0) return null
+  const current = handleDirection(network, origin, dragged)
+  let across = handleDirection(network, origin, others[0])
+  if (current) {
+    let least = Infinity
+    for (const other of others) {
+      const direction = handleDirection(network, origin, other)
+      const alignment = direction ? dot(current, direction) : Infinity
+      if (alignment >= least) continue
+      least = alignment
+      across = direction
+    }
+  }
+  if (!across) return null
+  const way = scaled(across, -1)
+  return scaled(way, Math.max(0, dot(tangent, way)))
+}
 
 /**
  * The tangents that make a sharp vertex smooth, as Figma does when a point is double-clicked: on
@@ -82,33 +63,18 @@ export function smoothVertexTangents(
   vertexIndex: number,
   handles: readonly HandleInfo[]
 ): { tangents: Vector[]; mirroring: VectorVertex['handleMirroring'] } {
-  const origin = vertices[vertexIndex]
-  const toward = (neighborIndex: number) => ({
-    x: vertices[neighborIndex].x - origin.x,
-    y: vertices[neighborIndex].y - origin.y
-  })
-  const alongNeighbor = (handle: HandleInfo) => {
-    const offset = toward(handle.neighborIndex)
-    return { x: offset.x * SMOOTH_HANDLE_SHARE, y: offset.y * SMOOTH_HANDLE_SHARE }
+  const arms = handles.map(({ neighborIndex }) =>
+    from(vertices[vertexIndex], vertices[neighborIndex])
+  )
+  if (arms.length === 2) {
+    const [a, b] = arms
+    // From the first neighbour to the second; for a hairpin, square to the arm.
+    const along = unit(from(a, b)) ?? unit({ x: -a.y, y: a.x })
+    if (along) {
+      const reach = ((Math.hypot(a.x, a.y) + Math.hypot(b.x, b.y)) / 2) * SMOOTH_HANDLE_SHARE
+      const tangents = [scaled(along, -reach), scaled(along, reach)]
+      return { tangents, mirroring: 'ANGLE_AND_LENGTH' }
+    }
   }
-  if (handles.length !== 2) return { tangents: handles.map(alongNeighbor), mirroring: 'NONE' }
-
-  const a = toward(handles[0].neighborIndex)
-  const b = toward(handles[1].neighborIndex)
-  const lengthA = Math.hypot(a.x, a.y)
-  const lengthB = Math.hypot(b.x, b.y)
-  // The direction from the first neighbour to the second; for a hairpin, square to the arm.
-  let direction = { x: b.x - a.x, y: b.y - a.y }
-  if (Math.hypot(direction.x, direction.y) < 1e-6) direction = { x: -a.y, y: a.x }
-  const directionLength = Math.hypot(direction.x, direction.y)
-  if (directionLength < 1e-6) return { tangents: handles.map(alongNeighbor), mirroring: 'NONE' }
-  const length = ((lengthA + lengthB) / 2) * SMOOTH_HANDLE_SHARE
-  const unit = { x: direction.x / directionLength, y: direction.y / directionLength }
-  return {
-    tangents: [
-      { x: -unit.x * length, y: -unit.y * length },
-      { x: unit.x * length, y: unit.y * length }
-    ],
-    mirroring: 'ANGLE_AND_LENGTH'
-  }
+  return { tangents: arms.map((arm) => scaled(arm, SMOOTH_HANDLE_SHARE)), mirroring: 'NONE' }
 }

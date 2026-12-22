@@ -23,27 +23,11 @@ export type {
 } from './component-catalog'
 export { ALL_TOOLS, CORE_TOOLS, EXTENDED_TOOLS } from './registry'
 export { exportImage } from './vector'
-export {
-  defineTool,
-  nodeToResult,
-  nodeSummary,
-  requireNode,
-  NodeNotFoundError,
-  toolChangesDocument
-} from './schema'
-export type { ToolDef, ToolExecution, ToolCapability, ToolOutput } from './schema'
-export {
-  isAtomicTool,
-  isToolExposed,
-  toolInputFor,
-  returnsFile,
-  parseToolArgs,
-  type ToolInterface,
-  type ToolExposure
-} from './schema'
+export * from './schema'
+export { NodeNotFoundError, nodeSummary, nodeToResult, requireNode } from './layers'
 export { toolNumber } from './input'
-export { toolsToAI, buildDebugLog } from './ai-adapter'
-export type { ToolLogEntry, ToolDebugLog, AIAdapterOptions, StepBudget } from './ai-adapter'
+export { toolsToAI } from './ai-adapter'
+export type { ToolLogEntry, AIAdapterOptions, StepBudget } from './ai-adapter'
 export {
   calcClusterConfidence,
   compileScript,
