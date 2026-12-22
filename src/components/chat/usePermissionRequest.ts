@@ -3,7 +3,7 @@ import { isPlainObject } from 'es-toolkit'
 import { computed, type Component } from 'vue'
 import IconCommand from '~icons/hugeicons/command-line'
 import IconFile from '~icons/hugeicons/file-edit'
-import IconWeb from '~icons/hugeicons/globe'
+import IconWeb from '~icons/hugeicons/internet'
 import IconTool from '~icons/hugeicons/square-lock-01'
 
 import { useAIMessages } from '@kalka/vue'

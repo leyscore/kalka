@@ -164,8 +164,8 @@ const hint = computed(() => {
       <div :class="classes.model">
         <ChatProfileSelect v-bind="agent" />
         <div v-if="!setsOwnEffort" :class="classes.effort"><ChatThinkingSelect /></div>
+        <ChatRights />
       </div>
-      <ChatRights />
     </template>
     <template #overlay>
       <AppDropOverlay

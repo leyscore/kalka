@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { DropdownMenuItem as MenuItem, DropdownMenuSeparator as MenuSeparator } from 'reka-ui'
-import IconWeb from '~icons/hugeicons/globe'
-import IconWebOff from '~icons/hugeicons/globe-off'
+import IconWeb from '~icons/hugeicons/internet'
+import IconWebOff from '~icons/hugeicons/wifi-off-01'
 
 import { useAIMessages } from '@kalka/vue'
 

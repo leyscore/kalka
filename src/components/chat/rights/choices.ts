@@ -1,10 +1,10 @@
 import { computed, type Component } from 'vue'
 import IconRead from '~icons/hugeicons/eye'
 import IconFull from '~icons/hugeicons/flash'
-import IconWeb from '~icons/hugeicons/globe'
-import IconWebOff from '~icons/hugeicons/globe-off'
+import IconWeb from '~icons/hugeicons/internet'
 import IconAuto from '~icons/hugeicons/magic-wand-01'
 import IconAsk from '~icons/hugeicons/touch-01'
+import IconWebOff from '~icons/hugeicons/wifi-off-01'
 
 import { useAIMessages } from '@kalka/vue'
 
