@@ -120,6 +120,8 @@ function restoreAssemblyState(
   const { graph, checkpoint } = resume
   const components = new Map<string, MaterializedComponentOccurrence>()
   for (const [id, entry] of checkpoint.components) {
+    // One deleted since is read again from the archive when a page still shows it.
+    if (!graph.getNode(entry.rootId)) continue
     components.set(id, restoreComponentCheckpoint(graph, reader.readComponent(id, options), entry))
   }
   return {
@@ -454,6 +456,31 @@ function mergeSavedOrder(
   return merged
 }
 
+/**
+ * The components of `plan` the graph had and that were deleted since. A page loaded now may
+ * still show them: they are built again from the archive for its instances to take their layers
+ * from, then deleted again, as those of the pages already loaded were left.
+ */
+function forgetDeletedComponents(
+  { graph, components, componentIds }: AssemblyState,
+  plan: readonly ComponentConstruction[]
+): Set<string> {
+  const deleted = new Set<string>()
+  for (const { sourceId } of plan) {
+    const id = componentIds.get(sourceId)
+    if (!id || graph.getNode(id)) continue
+    components.delete(sourceId)
+    deleted.add(sourceId)
+  }
+  return deleted
+}
+
+function isInsideComponent(graph: SceneGraph, id: string): boolean {
+  let parent = graph.getNode(graph.getNode(id)?.parentId ?? '')
+  while (parent && parent.type !== 'COMPONENT') parent = graph.getNode(parent.parentId ?? '')
+  return parent !== undefined
+}
+
 function materializeReaderInto(
   pages: InstanceOccurrence[],
   plan: ComponentConstruction[],
@@ -497,13 +524,37 @@ function materializeReaderInto(
     if (node.type === 'COMPONENT') componentIds.set(occurrence.sourceId, node.id)
     for (const child of occurrence.children) createShells(child, node.id)
   }
+  /**
+   * Shells for a component saved in a slot. A component inside it was built first, on the page
+   * for want of a parent, and moves to its place.
+   */
+  const adoptBuilt = (component: InstanceOccurrence, pageId: string): void => {
+    createShells(component, pageId)
+    const place = (occurrence: InstanceOccurrence): void => {
+      const parentId = sources.get(occurrence.sourceId)
+      if (!parentId || occurrence.mainComponentId !== null) return
+      for (const child of occurrence.children) {
+        const id = sources.get(child.sourceId)
+        const layer = id ? graph.getNode(id) : undefined
+        if (layer?.type === 'COMPONENT' && layer.parentId === pageId)
+          graph.insertChildAt(layer.id, parentId, graph.getChildren(parentId).length)
+        place(child)
+      }
+    }
+    place(component)
+  }
   for (const occurrence of [...pages, ...plan.map((item) => item.occurrence)])
     addEmbeddedImages(graph, occurrence, blobs)
+  const deleted = forgetDeletedComponents(state, plan)
   for (const page of pages) createShells(page, graph.rootId)
   for (const item of plan) {
     if (components.has(item.sourceId)) continue
-    const parentId = sources.get(item.parentSourceId)
-    if (!parentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    // A slot's content has no layers of its own: only the instances that show it do. A component
+    // saved in one is built on the page instead, or the whole document would not open.
+    const savedParentId = sources.get(item.parentSourceId) ?? sources.get(item.pageSourceId)
+    if (!savedParentId) throw new Error(`Unmaterialized component parent ${item.parentSourceId}`)
+    const parentId = graph.getNode(savedParentId) ? savedParentId : graph.rootId
+    if (!sources.has(item.parentSourceId)) adoptBuilt(item.occurrence, parentId)
     const existingNodes = new Map<InstanceOccurrence, SceneNode>()
     /** Definitions an earlier step built inside this one: they keep the layers they have. */
     const nested: Array<[InstanceOccurrence, MaterializedComponentOccurrence]> = []
@@ -591,5 +642,12 @@ function materializeReaderInto(
   })
   if (state.handoffCategories) importHandoffRecords(graph, pages, sources, state.handoffCategories)
   importLegacyFlowStarts(graph, pages, sources)
+  for (const sourceId of deleted) {
+    const id = componentIds.get(sourceId)
+    // One inside a component read just now is a layer of that component, which keeps it.
+    if (!id || isInsideComponent(graph, id)) continue
+    graph.deleteNode(id)
+    components.delete(sourceId)
+  }
   return state
 }

@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
+- What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and opening a Kalka folder while it is being saved waits for the save.
 - `@media` rules and viewport units in HTML an agent writes read the width of the screen being written, instead of the editor window. A page of one element keeps the background its `body` paints, and an SVG symbol takes the color of the icon that uses it instead of turning black.
 - Publishing a library a second time in the same session shows its ID as already set and only what changed since, and publishing another document no longer starts with the ID of the first.
@@ -36,6 +39,7 @@
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 
 ## 0.2.1 — 2026-12-21
 
