@@ -68,10 +68,8 @@ function replaceWithVector(
     inverse: () => {
       ctx.graph.deleteNode(vector.id)
       for (const { id, index, layers } of originals) {
-        const original = layers.get(id)
-        if (!original) continue
-        restoreSubtree(ctx.graph, original, parentId, layers)
-        ctx.graph.insertChildAt(id, parentId, index)
+        if (restoreSubtree(ctx.graph, layers, id, parentId))
+          ctx.graph.insertChildAt(id, parentId, index)
       }
       ctx.setSelectedIds(new Set(before))
     }

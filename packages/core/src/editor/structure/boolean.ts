@@ -63,7 +63,7 @@ export function booleanOperationSelected(
   // Figma fills the result like the topmost layer, or like the base when it subtracts from it.
   const painted = operation === 'SUBTRACT' ? operands[0] : operands[operands.length - 1]
   const look = { fills: copyFills(painted.fills), strokes: [] }
-  const copies = operands.map(({ id }) => ({ id, layers: snapshotSubtree(ctx.graph, id) }))
+  const copies = snapshotSubtree(ctx.graph, ...operands.map(({ id }) => id))
   let fit: GroupFit | null = null
 
   const combine = (removed?: Partial<SceneNode>) => {
@@ -77,9 +77,7 @@ export function booleanOperationSelected(
     // The groups around the boolean go back first, so the operands' places mean what they did.
     if (fit) undoGroupFit(ctx.graph, fit)
     // An operand deleted since then, such as by someone else in the file, comes back too.
-    for (const { id, layers } of copies) {
-      const operand = ctx.graph.getNode(id) ? undefined : layers.get(id)
-      if (operand) restoreSubtree(ctx.graph, operand, parent.id, layers)
-    }
+    for (const { id } of operands)
+      if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, copies, id, parent.id)
   })
 }
