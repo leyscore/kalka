@@ -133,6 +133,7 @@
 
 ### Performance
 
+- A `.fig` file of hundreds of pages opens much faster: loading a page no longer copies every other page of the document, so 400 pages load in about 3 seconds instead of 14.
 - The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.

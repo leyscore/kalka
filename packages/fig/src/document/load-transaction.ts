@@ -12,19 +12,25 @@ export function loadPageTransaction(
   const { graph } = state
   // Only the layers the load adds are rolled back, so watch for them rather than list the graph.
   const createdIds = new Set<string>()
+  const snapshots = new Map<string, SceneNode>()
+  // The other pages of the document stay as they are, save one a layer goes in: kept as that
+  // happens. Copying each of them for each page took most of the time a document of hundreds
+  // of pages loads in.
   const stopWatching = graph.observeNodeChanges({
-    before: () => undefined,
+    before: (node) => {
+      if (node.type === 'CANVAS' && !snapshots.has(node.id) && !createdIds.has(node.id))
+        snapshots.set(node.id, structuredClone(node))
+    },
     created: (node) => createdIds.add(node.id)
   })
-  const snapshots = new Map<SceneNode, SceneNode>()
-  const candidateIds = new Set([graph.rootId, ...graph.getPages(true).map((page) => page.id)])
+  const candidateIds = new Set([graph.rootId])
   for (const source of [...closure.contentIds, ...closure.ancestorIds]) {
     const id = state.sources.get(source)
     if (id) candidateIds.add(id)
   }
   for (const id of candidateIds) {
     const node = graph.getNode(id)
-    if (node) snapshots.set(node, structuredClone(node))
+    if (node) snapshots.set(id, structuredClone(node))
   }
   const sources = new Map(state.sources)
   const components = new Map(state.components)
@@ -42,7 +48,9 @@ export function loadPageTransaction(
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(id)
         graph.deleteNodeRaw(id)
       }
-      for (const [node, snapshot] of snapshots) {
+      for (const [id, snapshot] of snapshots) {
+        const node = graph.getNode(id)
+        if (!node) continue
         if (node.componentId) graph.instanceIndex.get(node.componentId)?.delete(node.id)
         graph.setNodeFieldsRaw(node.id, snapshot)
         if (node.type === 'INSTANCE' && node.componentId) {
