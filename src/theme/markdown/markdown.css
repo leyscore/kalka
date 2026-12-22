@@ -194,6 +194,8 @@
 
   [data-stream-markdown='language-name'] {
     @apply text-[10px] leading-3;
+    /* A shade stronger than the rest of the header, which is too pale for text this small. */
+    color: color-mix(in srgb, var(--color-muted) 90%, var(--color-surface));
   }
 }
 

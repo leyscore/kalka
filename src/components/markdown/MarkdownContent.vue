@@ -9,6 +9,7 @@ import { animationsEnabled } from '@/app/shell/motion'
 import { resolvedAppTheme } from '@/app/shell/theme'
 import InlineCode from '@/components/markdown/InlineCode.vue'
 import MarkdownTooltip from '@/components/markdown/MarkdownTooltip.vue'
+import TaskCheckbox from '@/components/markdown/TaskCheckbox.vue'
 import { useSlotClasses } from '@/components/ui/styles'
 import { markdownTheme, type MarkdownDensity } from '@/theme/markdown'
 
@@ -31,7 +32,7 @@ const {
 
 /** How the renderer is set up everywhere: what it draws itself, and what the app draws for it. */
 const SETUP = {
-  components: { code: InlineCode },
+  components: { code: InlineCode, input: TaskCheckbox },
   uiComponents: { Tooltip: MarkdownTooltip },
   hardenOptions: createMarkdownHardenOptions(
     IS_BROWSER ? window.location.origin : 'http://localhost/'

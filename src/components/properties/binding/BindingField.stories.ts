@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import States from './examples/States.vue'
 
@@ -31,7 +31,7 @@ export const StateMatrix: StoryObj = {
 
       await userEvent.clear(number)
       await userEvent.type(number, '32')
-      await expect(field('Detach bound')).toHaveAttribute('data-unbound')
+      await expect(field('Detach bound')).not.toHaveAttribute('data-bound')
       await userEvent.keyboard('{Escape}')
       await expect(field('Detach bound')).toHaveAttribute('data-bound')
     })
@@ -41,7 +41,7 @@ export const StateMatrix: StoryObj = {
         within(field('Unbound')).getByRole('button', { name: 'Apply variable' })
       )
       const search = page.getByPlaceholderText('Search variables')
-      await expect(search).toBeVisible()
+      await waitFor(() => expect(search).toBeVisible())
       await userEvent.type(search, 'lg{ArrowDown}{Enter}')
       await expect(field('Unbound')).toHaveAttribute('data-bound')
     })

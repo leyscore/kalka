@@ -64,7 +64,7 @@ function editing(isEditing: boolean) {
         :align-offset="PADDING_OFFSET.x"
         :collision-padding="8"
         @open-auto-focus.prevent
-        @keydown.escape.prevent="emit('cancel')"
+        @escape-key-down="emit('cancel')"
       >
         <NumberField
           data-test-id="auto-layout-value-input"
