@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import {
   copyEditorViewState,
@@ -7,31 +7,24 @@ import {
   pickEditorViewState
 } from '@kalka/core/editor'
 
-describe('editor state ownership', () => {
-  test('composes editor state from shared and view defaults', () => {
-    const state = createDefaultEditorState('page')
-    const view = createDefaultEditorViewState('page')
+test('a new editor starts with the view a canvas starts with, and what all canvases share', () => {
+  const state = createDefaultEditorState('page')
+  expect(state).toMatchObject({ activeTool: 'SELECT', documentName: 'Untitled' })
+  expect(pickEditorViewState(state)).toEqual(createDefaultEditorViewState('page'))
+})
 
-    expect(pickEditorViewState(state)).toEqual(view)
-    expect(state.activeTool).toBe('SELECT')
-    expect(state.documentName).toBe('Untitled')
-  })
+test('a second canvas of the same page changes its own view only', () => {
+  const state = createDefaultEditorState('page')
+  state.selectedIds = new Set(['layer'])
+  state.snapGuides = [{ axis: 'x', position: 10, from: 0, to: 20 }]
+  const view = pickEditorViewState(state)
+  const before = structuredClone(view)
+  const second = copyEditorViewState(view)
+  expect(second).toEqual(before)
 
-  test('copies mutable view state for an independent canvas surface', () => {
-    const state = createDefaultEditorState('page')
-    state.selectedIds = new Set(['selected'])
-    state.snapGuides = [{ axis: 'x', position: 10, from: 0, to: 20 }]
-    const source = pickEditorViewState(state)
-    const copy = copyEditorViewState(source)
-
-    copy.selectedIds.add('pane-only')
-    copy.snapGuides.length = 0
-    copy.pageColor.r = 0.5
-    copy.navigation.phase = 'zoom'
-
-    expect(source.selectedIds).toEqual(new Set(['selected']))
-    expect(source.snapGuides).toHaveLength(1)
-    expect(source.pageColor.r).not.toBe(0.5)
-    expect(source.navigation.phase).toBe('idle')
-  })
+  second.selectedIds.add('other')
+  second.snapGuides.length = 0
+  second.pageColor.r = 0.5
+  second.navigation.phase = 'zoom'
+  expect(view).toEqual(before)
 })

@@ -1,63 +1,41 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { box, stage } from '#core-tests/helpers/stage'
 
-describe('preview updates', () => {
-  test('rotation notifications observe published state and clearing is reentrant', () => {
-    const editor = createEditor()
-    try {
-      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, {
-        rotation: 10
-      })
-      const sceneVersion = editor.state.sceneVersion
-      const angles: Array<number | null> = []
-      editor.onEditorEvent('rotation:preview-changed', (preview) => {
-        expect(editor.state.rotationPreview).toBe(preview)
-        angles.push(preview?.angle ?? null)
-        if (!preview) editor.setRotationPreview(null)
-      })
-      editor.setRotationPreview({ nodeId: node.id, angle: 40 })
-      editor.setRotationPreview(null)
-      editor.setRotationPreview(null)
-      expect(angles).toEqual([40, null])
-      expect(node.rotation).toBe(10)
-      expect(editor.state.sceneVersion).toBe(sceneVersion)
-    } finally {
-      editor.dispose()
-    }
+import type { Editor } from '@kalka/core/editor'
+
+const versions = ({ state }: Editor) => [state.sceneVersion, state.renderVersion]
+
+test('turning a layer is shown before it is done, and stopping can be asked for again', () => {
+  const { editor, id, layer } = stage([box('A', { rotation: 10 })])
+  const [scene] = versions(editor)
+  const angles: (number | undefined)[] = []
+  editor.onEditorEvent('rotation:preview-changed', (preview) => {
+    expect(editor.state.rotationPreview).toBe(preview)
+    angles.push(preview?.angle)
+    if (!preview) editor.setRotationPreview(null)
   })
+  for (const preview of [{ nodeId: id('A'), angle: 40 }, null, null])
+    editor.setRotationPreview(preview)
+  expect(angles).toEqual([40, undefined])
+  expect([layer('A').rotation, versions(editor)[0]]).toEqual([10, scene])
+})
 
-  test('do not emit committed node update events', () => {
-    const editor = createEditor()
-    const page = editor.graph.getPages()[0]
-    const node = editor.graph.createNode('RECTANGLE', page.id, {
-      x: 0,
-      y: 0,
-      width: 10,
-      height: 10
-    })
-
-    const initialSceneVersion = editor.state.sceneVersion
-    const initialRenderVersion = editor.state.renderVersion
-    const previews: Array<{ id: string; width?: number }> = []
-    editor.onEditorEvent('node:previewUpdated', (id, changes) => {
-      previews.push({ id, width: changes.width })
-    })
-    let committedUpdates = 0
-    editor.onEditorEvent('node:updated', () => {
-      committedUpdates++
-    })
-
-    editor.graph.updateNodePreview(node.id, { width: 20 })
-
-    expect(previews).toEqual([{ id: node.id, width: 20 }])
-    expect(committedUpdates).toBe(0)
-    expect(editor.state.sceneVersion).toBe(initialSceneVersion)
-    expect(editor.state.renderVersion).toBe(initialRenderVersion)
-
-    editor.graph.updateNodePreview(node.id, { width: 20 })
-    editor.pan(5, 10)
-    expect(previews).toHaveLength(1)
-    expect(editor.state.sceneVersion).toBe(initialSceneVersion)
+test('a previewed change is told as one, once, and does not count as a change', () => {
+  const { editor, id } = stage([box('A', { width: 10 })])
+  const before = versions(editor)
+  const told: unknown[] = []
+  editor.onEditorEvent('node:previewUpdated', (layer, { width }) => {
+    told.push([layer, width])
   })
+  editor.onEditorEvent('node:updated', (layer) => {
+    told.push(`${layer} was changed`)
+  })
+  const preview = () => editor.graph.updateNodePreview(id('A'), { width: 20 })
+  preview()
+  expect(versions(editor)).toEqual(before)
+  preview()
+  editor.pan(5, 10)
+  expect(told).toEqual([[id('A'), 20]])
+  expect(versions(editor)[0]).toBe(before[0])
 })

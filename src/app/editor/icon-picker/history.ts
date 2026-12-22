@@ -4,32 +4,26 @@ import * as v from 'valibot'
 
 import { ICON_NAME } from '@kalka/scene-graph'
 
-const MAX_RECENT_ICONS = 24
-const RECENT_ICONS_STORAGE_KEY = 'kalka:recent-icons'
-const ICON_SET_STORAGE_KEY = 'kalka:icon-set'
+/** How many icons the picker offers again. */
+const REMEMBERED = 24
 
-/** Stored icon names; anything unreadable reads as none rather than failing the picker. */
-const RecentIconsJSON = v.pipe(
+const IconNamesSchema = v.pipe(
   v.string(),
   v.parseJson(),
   v.array(v.pipe(v.string(), v.regex(ICON_NAME)))
 )
 
-/** The icons this person picked last, newest first, across documents. */
-export const recentIcons = useLocalStorage<string[]>(RECENT_ICONS_STORAGE_KEY, [], {
+/** The icons placed last in any document, the last first. The picker opens without what is not. */
+export const recentIcons = useLocalStorage<string[]>('kalka:recent-icons', [], {
   serializer: {
-    read: (raw) => {
-      const parsed = v.safeParse(RecentIconsJSON, raw)
-      return parsed.success ? parsed.output : []
-    },
+    read: v.parser(v.fallback(IconNamesSchema, [])),
     write: (names) => JSON.stringify(names)
   }
 })
 
-/** The set the picker searched last, by prefix; empty for every set. */
-export const lastIconSet = useLocalStorage<string>(ICON_SET_STORAGE_KEY, '')
+/** The prefix of the set that was last searched, or nothing when it was all of them. */
+export const lastIconSet = useLocalStorage('kalka:icon-set', '')
 
-/** Puts `name` first among the recent icons. */
 export function rememberIcon(name: string): void {
-  recentIcons.value = uniq([name, ...recentIcons.value]).slice(0, MAX_RECENT_ICONS)
+  recentIcons.value = uniq([name, ...recentIcons.value]).slice(0, REMEMBERED)
 }

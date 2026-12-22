@@ -1,199 +1,188 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { at, box, component, doAndUndo, stage, words } from '#core-tests/helpers/stage'
+import { groupBy } from 'es-toolkit'
 
-import { createEditor } from '@kalka/core/editor'
-import { emptyBehaviour, missingBindings, readBehaviour, type Behaviour } from '@kalka/scene-graph'
+import {
+  emptyBehaviour,
+  missingBindings,
+  readBehaviour,
+  type BehaviourKind,
+  type ComponentPropertyReference,
+  type SceneNode
+} from '@kalka/scene-graph'
 
-describe('setBehaviour', () => {
-  test('adds, edits, and removes as single undo steps', () => {
-    const editor = createEditor()
-    const set = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
-      name: 'Switch'
+/** A main component with nothing but a shape, or these layers too, that acts as a control. */
+function control(kind: BehaviourKind, ...more: ReturnType<typeof words>[]) {
+  const drawn = stage([
+    component('Control', at(30, 40, 220, 120), box('Box', at(0, 0, 220, 120)), ...more)
+  ])
+  const { editor, layer } = drawn
+  const { graph } = editor
+  editor.setBehaviour(drawn.id('Control'), emptyBehaviour(kind))
+  /** What the properties are defined on: the component, or the set it is a variant of. */
+  const owner = () => {
+    const main = layer('Control')
+    const parent = expectDefined(graph.getNode(main.parentId ?? ''), 'the parent')
+    return parent.type === 'COMPONENT_SET' ? parent : main
+  }
+  const variants = () => (owner().type === 'COMPONENT_SET' ? graph.getChildren(owner().id) : [])
+  return {
+    ...drawn,
+    graph,
+    owner,
+    variants,
+    behaviour: () => readBehaviour(owner()),
+    look: () => ({
+      stack: drawn.stack(),
+      behaviours: [layer('Control'), owner()].map(readBehaviour),
+      properties: owner().componentPropertyDefinitions
     })
-    editor.setBehaviour(set.id, emptyBehaviour('switch'))
-    expect(editor.undo.undoLabel).toBe('Add behaviour')
-    editor.setBehaviour(set.id, { ...emptyBehaviour('switch'), parts: { thumb: 'x' } })
-    expect(editor.undo.undoLabel).toBe('Edit behaviour')
-    editor.setBehaviour(set.id, null)
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)).toBeNull()
+  }
+}
 
-    editor.undo.undo()
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)?.parts).toEqual({ thumb: 'x' })
-    editor.undo.undo()
-    editor.undo.undo()
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)).toBeNull()
+const linkedTo = (
+  propertyId: string,
+  field: ComponentPropertyReference['field']
+): ComponentPropertyReference[] => [{ propertyId, field }]
+
+test('a behaviour is added, edited and removed, each a step', () => {
+  const { editor, id, behaviour } = control('switch')
+  const bare = emptyBehaviour('switch')
+  const withThumb = { ...bare, parts: { thumb: 'some slot' } }
+  const steps = [[behaviour(), editor.undo.undoLabel]]
+  for (const next of [withThumb, null]) {
+    editor.setBehaviour(id('Control'), next)
+    steps.push([behaviour(), editor.undo.undoLabel])
+  }
+  expect(steps).toEqual([
+    [bare, 'Add behaviour'],
+    [withThumb, 'Edit behaviour'],
+    [null, 'Remove behaviour']
+  ])
+  const undone = steps.map(() => {
+    editor.undoAction()
+    return behaviour()
+  })
+  expect(undone).toEqual([withThumb, bare, null])
+})
+
+describe('a text the control has no layer for', () => {
+  test('is a new layer inside its edges, with its property, in one step', () => {
+    const { editor, id, look, layer, graph, behaviour, owner } = control('textarea')
+    let property = ''
+    const { properties, stack } = doAndUndo(editor, look, () => {
+      property = editor.addBehaviourText(id('Control'), 'value', 'Text') ?? ''
+    })
+    expect(properties).toEqual([{ id: property, name: 'Text', type: 'TEXT', defaultValue: 'Text' }])
+    expect(stack).toEqual([['Control', ['Box', 'Text']]])
+    const text = expectDefined(graph.getChildren(id('Control')).at(-1), 'the new layer')
+    expect(text).toMatchObject({ type: 'TEXT', text: 'Text', x: 12, y: 12, width: 196 })
+    expect(text.componentPropertyReferences).toEqual(linkedTo(property, 'TEXT'))
+    const now = expectDefined(behaviour(), 'the behaviour')
+    expect(now.texts).toEqual({ value: { propertyId: property } })
+    expect(missingBindings(graph, owner(), now)).toEqual([])
+    expect(layer('Control').name).toBe('Control')
+  })
+
+  test('is the text it was drawn with, if no property shows that yet', () => {
+    const { editor, id, layer, stack } = control('textField', words('Label', { text: 'Email' }))
+    const add = () => editor.addBehaviourText(id('Control'), 'value', 'Text')
+    const property = expectDefined(add(), 'the property')
+    expect(stack()).toEqual([['Control', ['Box', 'Label']]])
+    expect(layer('Label').componentPropertyReferences).toEqual(linkedTo(property, 'TEXT'))
+    expect(layer('Control').componentPropertyDefinitions[0].defaultValue).toBe('Email')
+    editor.addBehaviourText(id('Control'), 'placeholder', 'Hint')
+    expect(stack()).toEqual([['Control', ['Box', 'Label', 'Hint']]])
   })
 })
 
-describe('completing a behaviour', () => {
-  /** A main component drawn as a plain rectangle, as a designer starts one. */
-  function bareComponent(kind: Behaviour['kind']) {
-    const editor = createEditor()
-    const component = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
-      name: 'Field',
-      width: 220,
-      height: 120
-    })
-    editor.graph.createNode('RECTANGLE', component.id, { name: 'Box', width: 220, height: 120 })
-    editor.setBehaviour(component.id, emptyBehaviour(kind))
-    const behaviour = () => readBehaviour(editor.graph.getNode(component.id) ?? component)
-    return { editor, component, behaviour }
-  }
+describe('a part the control has no slot for', () => {
+  const slotOf = (of: SceneNode, name: string, on: ReturnType<typeof control>) =>
+    on.graph.getChildren(of.id).find((each) => each.name === name)?.componentPropertyReferences
 
-  test('a textarea drawn as a rectangle gets a text layer and property in one step', () => {
-    const { editor, component, behaviour } = bareComponent('textarea')
-    const undoDepth = editor.undo.undoLabel
-    const id = expectDefined(editor.addBehaviourText(component.id, 'value', 'Text'), 'property id')
-    if (!id) throw new Error('No text property')
-
-    const text = editor.graph.getChildren(component.id).find((child) => child.type === 'TEXT')
-    expect(text?.componentPropertyReferences).toEqual([{ propertyId: id, field: 'TEXT' }])
-    expect(editor.graph.getNode(component.id)?.componentPropertyDefinitions).toEqual([
-      { id, name: 'Text', type: 'TEXT', defaultValue: 'Text' }
-    ])
-    const current = behaviour()
-    expect(current && missingBindings(editor.graph, component, current)).toEqual([])
-
-    editor.undo.undo()
-    expect(editor.undo.undoLabel).toBe(undoDepth)
-    expect(editor.graph.getChildren(component.id).map((child) => child.type)).toEqual(['RECTANGLE'])
-    expect(behaviour()?.texts).toEqual({})
-    expect(editor.graph.getNode(component.id)?.componentPropertyDefinitions).toEqual([])
+  test('is a new frame, in one step', () => {
+    const on = control('slider')
+    const { editor, id, layer, look, behaviour } = on
+    const { stack } = doAndUndo(editor, look, () =>
+      editor.addBehaviourPart(id('Control'), 'track', 'Track')
+    )
+    expect(stack).toEqual([['Control', ['Box', 'Track']]])
+    const property = expectDefined(behaviour()?.parts.track, 'the slot')
+    expect(slotOf(layer('Control'), 'Track', on)).toEqual(linkedTo(property, 'SLOT_CONTENT'))
   })
 
-  test('an existing text layer becomes the text instead of a new one', () => {
-    const { editor, component } = bareComponent('textField')
-    const label = editor.graph.createNode('TEXT', component.id, { name: 'Label', text: 'Email' })
-    const id = expectDefined(editor.addBehaviourText(component.id, 'value', 'Text'), 'property id')
-    expect(
-      editor.graph.getChildren(component.id).filter((child) => child.type === 'TEXT')
-    ).toHaveLength(1)
-    expect(editor.graph.getNode(label.id)?.componentPropertyReferences).toEqual([
-      { propertyId: id, field: 'TEXT' }
-    ])
-    expect(editor.graph.getNode(component.id)?.componentPropertyDefinitions[0]?.defaultValue).toBe(
-      'Email'
+  test('is one slot for all the variants', () => {
+    const on = control('slider')
+    on.editor.addBehaviourStates(on.id('Control'))
+    const property = on.editor.addBehaviourPart(on.owner().id, 'thumb', 'Thumb') ?? ''
+    expect(on.behaviour()?.parts).toEqual({ thumb: property })
+    expect(on.variants().map((variant) => slotOf(variant, 'Thumb', on))).toEqual(
+      Array.from({ length: 5 }, () => linkedTo(property, 'SLOT_CONTENT'))
     )
   })
+})
 
-  test('a switch set gets Off and On variants of each variant in one step', () => {
-    const editor = createEditor()
-    const set = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
-      name: 'Switch'
+describe('a control that has to look different as it is used', () => {
+  const values = (variants: SceneNode[], property: string) =>
+    variants.map(({ componentPropertyValues }) => componentPropertyValues[property])
+
+  test('gets a variant for on and one for off, in a set that takes its behaviour', () => {
+    const { editor, id, look, variants, behaviour, layer, selected } = control('switch')
+    let property = ''
+    doAndUndo(editor, look, () => {
+      property = editor.addBehaviourVariant(id('Control'), 'value', 'On') ?? ''
     })
-    editor.graph.createNode('COMPONENT', set.id, { name: 'Default', width: 40, height: 20 })
-    editor.setBehaviour(set.id, emptyBehaviour('switch'))
-    const undoDepth = editor.undo.undoLabel
-
-    const id = expectDefined(editor.addBehaviourVariant(set.id, 'value', 'On'), 'property id')
-    const variants = editor.graph.getChildren(set.id)
-    expect(variants.map((variant) => variant.componentPropertyValues.On)).toEqual(['Off', 'On'])
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)?.booleans.value).toEqual({
-      propertyId: id,
-      on: 'On',
-      off: 'Off'
+    expect(values(variants(), 'On')).toEqual(['Off', 'On'])
+    expect(behaviour()?.booleans).toEqual({
+      value: { propertyId: property, on: 'On', off: 'Off' }
     })
-
-    editor.undo.undo()
-    expect(editor.undo.undoLabel).toBe(undoDepth)
-    expect(editor.graph.getChildren(set.id)).toHaveLength(1)
+    expect(readBehaviour(layer('Control'))).toBeNull()
+    expect(selected()).toHaveLength(1)
   })
 
-  test('a slider gets a new slot frame for a missing part', () => {
-    const { editor, component, behaviour } = bareComponent('slider')
-    const id = expectDefined(editor.addBehaviourPart(component.id, 'track', 'Track'), 'property id')
-    const frame = editor.graph.getChildren(component.id).find((child) => child.name === 'Track')
-    expect(frame?.componentPropertyReferences).toEqual([{ propertyId: id, field: 'SLOT_CONTENT' }])
-    expect(behaviour()?.parts.track).toBe(id)
-    editor.undo.undo()
-    expect(editor.graph.getChildren(component.id).map((child) => child.name)).toEqual(['Box'])
+  test('gets a variant for each state, side by side, and keeps its parts', () => {
+    const { editor, id, look, variants, behaviour, owner } = control('slider')
+    const track = editor.addBehaviourPart(id('Control'), 'track', 'Track') ?? ''
+    let property = ''
+    doAndUndo(editor, look, () => {
+      property = editor.addBehaviourStates(id('Control')) ?? ''
+    })
+    const names = ['Default', 'Hover', 'Pressed', 'Focus', 'Disabled']
+    expect(values(variants(), 'State')).toEqual(names)
+    const [rest, hover, pressed, focus, disabled] = names
+    expect(behaviour()).toMatchObject({
+      parts: { track },
+      states: { propertyId: property, rest, hover, pressed, focus, disabled }
+    })
+    const [first, ...others] = variants()
+    let { x } = first
+    for (const variant of others) {
+      expect(variant).toMatchObject({ y: first.y, width: 220 })
+      expect(variant.x).toBeGreaterThanOrEqual(x + 220)
+      x = variant.x
+    }
+    expect(owner().width).toBe(x + 220 + first.x)
   })
 
-  test('a lone slider gets state variants as a new set that keeps its behaviour, in one step', () => {
-    const { editor, component } = bareComponent('slider')
-    const track = expectDefined(
-      editor.addBehaviourPart(component.id, 'track', 'Track'),
-      'property id'
-    )
-    const page = editor.state.currentPageId
-    const undoDepth = editor.undo.undoLabel
-
-    const id = expectDefined(editor.addBehaviourStates(component.id), 'property id')
-    const set = editor.graph.getNode(component.parentId ?? '')
-    if (set?.type !== 'COMPONENT_SET' || !id) throw new Error('No set')
-    const variants = editor.graph.getChildren(set.id)
-    expect(variants.map((variant) => variant.componentPropertyValues.State)).toEqual([
-      'Default',
-      'Hover',
-      'Pressed',
-      'Focus',
-      'Disabled'
+  test('in a set already, gets a row of states for each variant, under a name still free', () => {
+    const { editor, id, owner, variants } = control('switch')
+    editor.addBehaviourVariant(id('Control'), 'value', 'State')
+    const set = owner().id
+    editor.addBehaviourStates(set)
+    expect(owner().id).toBe(set)
+    expect(owner().componentPropertyDefinitions.map(({ name }) => name)).toEqual([
+      'State',
+      'Interaction'
     ])
-    // Laid out side by side, inside the set.
-    expect(new Set(variants.map((variant) => variant.x)).size).toBe(5)
-    expect(set.width).toBeGreaterThan(5 * component.width)
-    expect(readBehaviour(editor.graph.getNode(component.id) ?? component)).toBeNull()
-    const behaviour = readBehaviour(set)
-    expect(behaviour?.parts.track).toBe(track)
-    expect(behaviour?.states).toEqual({
-      propertyId: id,
-      rest: 'Default',
-      hover: 'Hover',
-      pressed: 'Pressed',
-      focus: 'Focus',
-      disabled: 'Disabled'
-    })
-
-    editor.undo.undo()
-    expect(editor.undo.undoLabel).toBe(undoDepth)
-    expect(editor.graph.getNode(set.id)).toBeUndefined()
-    expect(editor.graph.getNode(component.id)?.parentId).toBe(page)
-    expect(readBehaviour(editor.graph.getNode(component.id) ?? component)?.parts.track).toBe(track)
-  })
-
-  test('a states property takes a free name when the set already has State', () => {
-    const editor = createEditor()
-    const set = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
-      name: 'Switch'
-    })
-    editor.graph.createNode('COMPONENT', set.id, { name: 'Default', width: 40, height: 20 })
-    editor.setBehaviour(set.id, emptyBehaviour('switch'))
-    editor.addBehaviourVariant(set.id, 'value', 'State')
-    editor.addBehaviourStates(set.id)
-    const names = editor.graph
-      .getNode(set.id)
-      ?.componentPropertyDefinitions.map((item) => item.name)
-    expect(names).toEqual(['State', 'Interaction'])
-    expect(editor.graph.getChildren(set.id)).toHaveLength(10)
-  })
-
-  test('a lone switch gets Off and On variants as a new set', () => {
-    const { editor, component } = bareComponent('switch')
-    const id = expectDefined(editor.addBehaviourVariant(component.id, 'value', 'On'), 'property id')
-    const set = editor.graph.getNode(component.parentId ?? '')
-    expect(set?.type).toBe('COMPONENT_SET')
-    expect(set && readBehaviour(set)?.booleans.value).toEqual({
-      propertyId: id,
-      on: 'On',
-      off: 'Off'
-    })
-  })
-
-  test('a part added to a set is one slot in every variant', () => {
-    const { editor, component } = bareComponent('slider')
-    editor.addBehaviourStates(component.id)
-    const set = editor.graph.getNode(component.parentId ?? '')
-    if (!set) throw new Error('No set')
-    const id = expectDefined(editor.addBehaviourPart(set.id, 'thumb', 'Thumb'), 'property id')
-    const slots = editor.graph
-      .getChildren(set.id)
-      .map((variant) =>
-        editor.graph.getChildren(variant.id).find((child) => child.name === 'Thumb')
-      )
-    expect(slots).toHaveLength(5)
-    for (const slot of slots)
-      expect(slot?.componentPropertyReferences).toEqual([{ propertyId: id, field: 'SLOT_CONTENT' }])
-    expect(readBehaviour(editor.graph.getNode(set.id) ?? set)?.parts.thumb).toBe(id)
+    const rows = groupBy(variants(), ({ y }) => y)
+    expect(Object.values(rows).map((row) => values(row, 'State'))).toEqual([
+      Array.from({ length: 5 }, () => 'Off'),
+      Array.from({ length: 5 }, () => 'On')
+    ])
+    const [upper, lower] = Object.keys(rows).map(Number)
+    expect(lower).toBeGreaterThanOrEqual(upper + 120)
+    expect(owner().height).toBe(lower + 120 + upper)
   })
 })

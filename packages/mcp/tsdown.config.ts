@@ -1,35 +1,20 @@
 import { defineConfig } from 'tsdown'
 
+// The programs, then what the desktop app and the CLI import from them.
+const PROGRAMS = ['index', 'server', 'stdio'].map((name) => `src/${name}.ts`)
+
 export default defineConfig({
-  entry: {
-    index: './src/index.ts',
-    server: './src/server.ts',
-    stdio: './src/stdio.ts',
-    transport: './src/transport/paths.ts',
-    discovery: './src/transport/discovery.ts',
-    tools: './src/tool/index.ts'
-  },
+  entry: [
+    ...PROGRAMS,
+    {
+      transport: 'src/transport/paths.ts',
+      discovery: 'src/transport/discovery.ts',
+      tools: 'src/tool/index.ts'
+    }
+  ],
   platform: 'node',
-  format: ['esm'],
   dts: true,
   sourcemap: true,
-  clean: true,
-  outDir: './dist',
   treeshake: false,
-  deps: {
-    neverBundle: [
-      '@hono/node-server',
-      '@modelcontextprotocol/server',
-      '@kalka/core',
-      /^@kalka\/core\//,
-      'hono',
-      /^hono\//,
-      'package-manager-detector',
-      /^package-manager-detector\//,
-      'ws',
-      'zod',
-      /^node:/
-    ],
-    onlyBundle: false
-  }
+  deps: { onlyBundle: false }
 })
