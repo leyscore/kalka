@@ -28,11 +28,10 @@ export function bindNodeEvents(
   const { created, loaded = created && createdOneByOne(graph, created) } = handlers
   const heard: SceneGraphEventHandlers = { ...handlers, loaded }
   const stops: Array<() => void> = []
-  function listen<Name extends HandlerName>(name: Name): void {
+  for (const name of Object.keys(HANDLED_EVENTS) as HandlerName[]) {
     const handler = heard[name]
     if (handler) stops.push(emitter.on(HANDLED_EVENTS[name], handler))
   }
-  for (const name of Object.keys(HANDLED_EVENTS) as HandlerName[]) listen(name)
   return () => {
     for (const stop of stops) stop()
   }

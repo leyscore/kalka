@@ -5,6 +5,7 @@ import { buildFigKiwi, parseFigKiwiChunks } from '@kalka/kiwi/fig/container'
 import {
   decodeFigKiwiCanvas,
   type FigKiwiDecodeOptions,
+  type FigKiwiPayload,
   type FigRecordBytes,
   parseFigKiwiContainer
 } from '@kalka/kiwi/fig/parse'
