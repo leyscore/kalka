@@ -1,7 +1,7 @@
 import { renderNodesToHTML, vectorElement } from '@kalka/core/io'
 import { selectionToJSXWithLayers } from '@kalka/design-jsx'
 import { sceneNodesToTailwindJSXWithLayers } from '@kalka/dom-css/export'
-import { keepsWrittenHTML, type SceneGraph } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { formatHTML } from './format-html'
 import type { JSXSource } from './source'
@@ -34,7 +34,7 @@ async function exportedHTML(
 ): Promise<GeneratedCode> {
   const exported = await renderNodesToHTML(graph, nodeIds, { html, assets: 'external' })
   // A page kept as it was written is shown as its author laid it out.
-  const written = keepsWrittenHTML() && html === 'standalone' && graph.getNode(nodeIds[0])?.written
+  const written = html === 'standalone' && graph.getNode(nodeIds[0])?.written
   return { code: written ? exported.html : formatHTML(exported.html), layerIds: [] }
 }
 

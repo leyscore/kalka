@@ -1,12 +1,7 @@
 import { useIntervalFn } from '@vueuse/core'
 
 import { decodeFrame, encodeAction, SERVER_PEER } from './server-protocol'
-import type {
-  CollabAction,
-  CollabActionReceiver,
-  CollabRoomTransport,
-  JoinCollabRoom
-} from './types'
+import type { CollabRoomTransport, JoinCollabRoom, ReceiveMessage } from './types'
 
 /** The close code a room's socket gets when its document is deleted on the server. */
 const DOCUMENT_DELETED_CODE = 4404
@@ -70,7 +65,7 @@ function joinServerRoom(
   roomId: string,
   ticket: (roomId: string) => Promise<RoomTicket>
 ): ServerRoomTransport {
-  const receivers = new Map<string, CollabActionReceiver[]>()
+  const receivers = new Map<string, ReceiveMessage>()
   const joinHandlers: ((peerId: string) => void)[] = []
   const leaveHandlers: ((peerId: string) => void)[] = []
   const goneHandlers: (() => void)[] = []
@@ -104,9 +99,7 @@ function joinServerRoom(
     const frame = decodeFrame(new Uint8Array(event.data))
     if (!frame) return
     if (frame.type === 'action') {
-      for (const receive of receivers.get(frame.namespace) ?? []) {
-        receive(new Uint8Array(frame.payload), frame.peer)
-      }
+      receivers.get(frame.namespace)?.(new Uint8Array(frame.payload), frame.peer)
     } else if (frame.type === 'welcome') {
       welcomed = true
       retryMs = RECONNECT_MIN_MS
@@ -196,13 +189,9 @@ function joinServerRoom(
     server: true,
     role: () => role,
     onRole: (handler) => void roleHandlers.push(handler),
-    makeAction(namespace): CollabAction {
-      return [
-        (data, peerId) => send(namespace, data, peerId ?? ''),
-        (handler) => {
-          receivers.set(namespace, [...(receivers.get(namespace) ?? []), handler])
-        }
-      ]
+    channel(name, receive) {
+      if (receive) receivers.set(name, receive)
+      return (data, onlyTo) => send(name, data, onlyTo)
     },
     onPeerJoin: (handler) => void joinHandlers.push(handler),
     onPeerLeave: (handler) => void leaveHandlers.push(handler),

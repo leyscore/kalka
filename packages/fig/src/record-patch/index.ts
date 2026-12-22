@@ -16,14 +16,14 @@ export { patchFigRecords, type FigRecordPatch } from './merge'
 
 /** What an archive already holds, so that what a patch adds to it takes no name twice. */
 export interface FigArchiveRecordInfo {
-  /** The document record's GUID, as `session:local`. */
+  /** The GUID of the record at the root, written `session:local`. */
   documentId: string | null
   /** The records of every page, loaded or not, by their GUIDs. */
   recordIds: string[]
   imageHashes: string[]
   /** The index of the first new blob. */
   blobCount: number
-  /** Above every local ID the archive uses with session 0 or 1, the sessions new GUIDs take. */
+  /** The first local id that is free for new records, in either of the sessions 0 and 1. */
   nextLocalId: number
 }
 

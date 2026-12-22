@@ -287,8 +287,8 @@ const cursor = computed(() =>
         @cancel="input.cancelAutoLayoutValueEdit"
       />
       <FollowFrame
-        v-if="isActive && followView.label.value && !followView.label.value.auto"
-        :followed="followView.label.value"
+        v-if="isActive && followView.followed.value && !followView.followed.value.auto"
+        :followed="followView.followed.value"
         @stop="followView.stop"
       />
 

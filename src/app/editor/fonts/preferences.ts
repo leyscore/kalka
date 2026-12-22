@@ -1,7 +1,7 @@
 import { useLocalStorage } from '@vueuse/core'
 
 import {
-  DEFAULT_WEB_FONT_PROVIDER_SETTINGS,
+  defaultWebFontProviders,
   WEB_FONT_PROVIDER_IDS,
   type WebFontProviderId
 } from '@kalka/core/text'
@@ -15,7 +15,7 @@ export const onlineFontsEnabled = useLocalStorage('op-online-fonts-enabled', tru
 /** The font services that may be asked. */
 export const fontProviderSettings = useLocalStorage<FontProviderSettings>(
   'op-font-providers',
-  DEFAULT_WEB_FONT_PROVIDER_SETTINGS
+  defaultWebFontProviders()
 )
 
 /** The font services to ask, by the user's choice and by what this app can reach. */

@@ -4,12 +4,12 @@ import type { Size } from '@kalka/scene-graph/primitives'
 
 import { SkiaRenderer } from '#core/canvas'
 import { filePathOfURL } from '#core/canvaskit'
+import type { LayersOfPage } from '#core/document-refs'
 
 import {
   renderNodesToImage,
   renderThumbnail,
   type LayerImage,
-  type LayersOfPage,
   type ThumbnailSubject
 } from './render'
 

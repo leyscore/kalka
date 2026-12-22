@@ -1,6 +1,7 @@
 import type { ChatTransport, UIMessage } from 'ai'
 
 import type { CollabReturn } from '@/app/collab/context'
+import { useCollabIdentity } from '@/app/collab/identity'
 import type { EditorStore } from '@/app/editor/session/create'
 import {
   createNavigationBenchmarkHooks,
@@ -11,19 +12,19 @@ import { IS_BROWSER } from '@/constants'
 
 /** Collaboration as end-to-end tests drive it, without the Share panel. */
 function collabHooks(collab: CollabReturn, joinRoom: (roomId: string) => boolean) {
-  const { disconnect, updateCursor, updateSelection, setLocalName, remotePeers, state } = collab
+  const { disconnect, updateCursor, updateSelection, room } = collab
   return {
     disconnect,
     updateCursor,
     updateSelection,
-    setLocalName,
+    setLocalName: useCollabIdentity().setName,
     connect: joinRoom,
     share(roomId: string) {
       collab.shareCurrentDoc(roomId)
     },
-    status: () => state.value.status,
-    peerCount: () => remotePeers.value.length,
-    peerSelections: () => remotePeers.value.map(({ selection }) => selection)
+    status: () => room.value.status,
+    peerCount: () => room.value.peers.length,
+    peerSelections: () => room.value.peers.map(({ selection }) => selection)
   }
 }
 

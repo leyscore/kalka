@@ -10,14 +10,16 @@ import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import { figmaRotation } from '#core/geometry/figma'
 
 /**
- * A layer's transform into its container, which Figma's plugin API reports as `relativeTransform`
- * and reads `x`, `y`, and `rotation` from. Groups and booleans set no space of their own, so the
- * container is the nearest ancestor that is neither.
+ * Where a layer is, for scripts: from its own axes to those of the first frame or page around it.
+ * Groups and booleans in between do not count.
  */
 export const containerTransform = (node: SceneNode, scene: SceneGraph): Mat3 =>
   Matrix.multiply(getParentToContainerMatrix(node, scene), getNodeLocalMatrix(node))
 
-/** Places a layer where its transform into its container is `matrix`; scale and skew drop. */
+/**
+ * The reverse of `containerTransform`: moves a layer there. A layer can turn and flip only, so any
+ * scale or skew is lost.
+ */
 export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix: Mat3): void {
   const { invert, identity, multiply } = Matrix
   const intoParent = invert(getParentToContainerMatrix(node, scene)) ?? identity()
@@ -26,8 +28,8 @@ export function setContainerTransform(scene: SceneGraph, node: SceneNode, matrix
 }
 
 /**
- * `matrix` turned to Figma's rotation `degrees` about its origin, the node's top-left corner, as
- * Figma's plugin API turns a node; its flip and position stay.
+ * Gives a transform the rotation `degrees`, counted as Figma counts it. The top-left corner does
+ * not move, and a flipped layer stays flipped.
  */
 export function withFigmaRotation(matrix: Mat3, degrees: number): Mat3 {
   const [a, b, x, c, d, y] = matrix
@@ -36,7 +38,7 @@ export function withFigmaRotation(matrix: Mat3, degrees: number): Mat3 {
   return withOrigin(multiply(turn, [a, b, 0, c, d, 0, 0, 0, 1]), x, y)
 }
 
-/** `matrix` moved so its origin is at `x`, `y`. */
+/** The same transform with the corner at another point. */
 export function withOrigin([a, b, , c, d]: Mat3, x: number, y: number): Mat3 {
   return [a, b, x, c, d, y, 0, 0, 1]
 }

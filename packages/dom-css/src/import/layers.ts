@@ -1,4 +1,4 @@
-// CSS and HTML elements to SceneGraph layers without the CSS runtimes, so browsers can bundle it.
+// Everything here also runs in a browser: what needs a CSS runtime is exported elsewhere.
 export {
   classesStyledBy,
   cssClassFromRule,

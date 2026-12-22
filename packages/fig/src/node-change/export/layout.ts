@@ -82,9 +82,8 @@ function stackValue(node: SceneNode, field: StackField): unknown {
 }
 
 /**
- * Whether a frame fills its parent along the axis one of its own sizing fields governs. Figma
- * keeps that axis fixed in the frame's own sizing: hugging there wins over the fill, and shrinks
- * a filled row or button to its content.
+ * Whether `field` sizes a frame along an axis on which it fills its parent. Figma wants `FIXED`
+ * there: with `HUG`, a button made to fill its row goes back to the width of its label.
  */
 export function fillsOwnSizingAxis(
   graph: SceneGraph,

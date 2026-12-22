@@ -332,7 +332,7 @@ export function applyDocumentChange(graph: SceneGraph, change: DocumentChange, s
   graph.clearAbsPosCache()
 }
 
-/** Undoes or redoes an edit in the editor, whichever page is on screen. */
+/** Replays a change in the live document. It may concern a page that is not open. */
 export function restoreDocumentChange(
   ctx: EditorContext,
   change: DocumentChange,

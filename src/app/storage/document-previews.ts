@@ -6,7 +6,7 @@ import type { Rect } from '@kalka/scene-graph/primitives'
 import {
   APP_DATABASE_NAMES,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   type AppDatabase
 } from '@/app/storage/idb'
 
@@ -58,17 +58,15 @@ interface DocumentPreviewDatabase extends DBSchema {
   }
 }
 
-const documentPreviewDatabase = defineAppDatabase<DocumentPreviewDatabase>({
+const documentPreviewDatabase: AppDatabaseDefinition<DocumentPreviewDatabase> = {
   name: APP_DATABASE_NAMES.documentPreviews,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      if (database.objectStoreNames.contains('previews')) return
-      const store = database.createObjectStore('previews', { keyPath: 'path' })
-      store.createIndex('usedAt', 'usedAt')
-    }
+  upgrade(database) {
+    if (database.objectStoreNames.contains('previews')) return
+    const store = database.createObjectStore('previews', { keyPath: 'path' })
+    store.createIndex('usedAt', 'usedAt')
   }
-})
+}
 
 let connection: AppDatabase<DocumentPreviewDatabase> | null = null
 

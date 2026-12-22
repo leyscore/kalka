@@ -1,27 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-
-/** Writes HTML with, or without, the setting that draws a page from its own code. */
-async function write(page: Page, html: string, fromCode = true) {
-  // The icon list isn't what is tested, and a machine without a network can't fetch it.
-  await page.route('https://api.iconify.design/**', (route) => route.fulfill({ json: {} }))
-  await page.addInitScript((fromCode) => {
-    if (window !== window.top) return
-    // oxlint-disable-next-line kalka/no-direct-storage-access -- Seeds the page's own storage before the app loads.
-    localStorage.setItem('kalka:written-html', String(fromCode))
-  }, fromCode)
-  await page.goto('/?test')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(
-    (html) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: { html } }),
-    html
-  )
-  await canvas.waitForRender()
-  return canvas
-}
+import { dropCode, writePage } from '#tests/helpers/written-html'
 
 /**
  * How far each layer's box is from the element that draws it, in pixels, at most. A turned layer
@@ -86,7 +66,7 @@ function code(page: Page) {
 test('a page is drawn from the code it was written as, its layers on their elements', async ({
   page
 }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>
       :root { --ink: #14110f }
@@ -114,7 +94,7 @@ test('a page is drawn from the code it was written as, its layers on their eleme
 })
 
 test('a page as tall as its window keeps the height of a window', async ({ page }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>html, body { height: 100%; margin: 0 }</style>
      <header style="height:100vh;background:#eee">Hero</header><main style="height:300px">More</main>`
@@ -133,7 +113,7 @@ test('a page as tall as its window keeps the height of a window', async ({ page 
 })
 
 test('an edit of a layer is written into the page and drawn from it', async ({ page }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>.card { width: 300px; padding: 20px; background: #eee } .card:hover { opacity: 1 }</style>
      <main style="width:800px"><div class="card"><p>Open</p></div><p>After</p></main>`
@@ -168,7 +148,7 @@ test('an edit of a layer is written into the page and drawn from it', async ({ p
 test('a gesture shows on the page as it goes, and its code is written once it ends', async ({
   page
 }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>.card { width: 300px; background: #eee }</style>
      <main style="width:800px"><div class="card" style="color: red"><p>Open</p></div></main>`
@@ -199,7 +179,7 @@ test('a gesture shows on the page as it goes, and its code is written once it en
 })
 
 test('words typed in a layer go into its element, around the markup in it', async ({ page }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<main style="width:800px"><p>Open <a class="day" href="/days">daily</a></p><p>After</p></main>`
   )
@@ -248,7 +228,7 @@ test('words typed in a layer go into its element, around the markup in it', asyn
 test('layers deleted, duplicated, added and grouped change the code that draws them', async ({
   page
 }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>.row { display: flex; gap: 12px } .card { width: 200px; padding: 20px; background: #eee }</style>
      <main style="width:800px"><div class="row">
@@ -298,7 +278,7 @@ test('layers deleted, duplicated, added and grouped change the code that draws t
 })
 
 test('a page is presented from its own code, its hovers and links among it', async ({ page }) => {
-  await write(
+  await writePage(
     page,
     `<style>
       :root { --ink: #0a141e }
@@ -333,7 +313,7 @@ test('a page is presented from its own code, its hovers and links among it', asy
 test('an agent changes a rule of the page and the canvas shows it on the same layers', async ({
   page
 }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     '<style>.card { padding: 24px }</style><main><div class="card"><p>One <b>bold</b></p></div></main>'
   )
@@ -383,7 +363,7 @@ function boxOf(page: Page, text: string) {
 test('a page keeps its colors when it is resized and when a card in it is painted', async ({
   page
 }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   await page.evaluate(() => {
@@ -415,7 +395,7 @@ test('a page keeps its colors when it is resized and when a card in it is painte
 })
 
 test('cards of a grid stay where they are when they are grouped', async ({ page }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   const before = [await boxOf(page, 'Oat'), await boxOf(page, 'Fig')]
@@ -438,7 +418,7 @@ test('cards of a grid stay where they are when they are grouped', async ({ page 
 test('a layer its page lays out stays on its element when the arrow keys push it', async ({
   page
 }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   await page.evaluate(() => {
@@ -475,7 +455,7 @@ const CARDS = ['Rye', 'Oat', 'Fig', 'Nut', 'Bun', 'Pie']
 const cardBoxes = (page: Page) => Promise.all(CARDS.map((name) => boxOf(page, name)))
 
 test('a width typed for a page changes that width alone in its code', async ({ page }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   for (const width of [1000, 800]) {
@@ -502,7 +482,7 @@ test('a width typed for a page changes that width alone in its code', async ({ p
 test('cards of two rows stay where they are when they are grouped, and the others too', async ({
   page
 }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   const before = await cardBoxes(page)
@@ -518,7 +498,7 @@ test('cards of two rows stay where they are when they are grouped, and the other
 })
 
 test('the arrow keys move a card its page lays out, and the others stay', async ({ page }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   const before = await cardBoxes(page)
@@ -545,7 +525,7 @@ async function onScreen(page: Page, text: string) {
 test('a card its page lays out follows the pointer that drags it, and the others stay', async ({
   page
 }) => {
-  const canvas = await write(page, GRID)
+  const canvas = await writePage(page, GRID)
   await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
   const written = await code(page)
   const before = await cardBoxes(page)
@@ -582,16 +562,16 @@ for (const fromCode of [true, false])
   test(`layers in frames with borders stay on their elements, ${fromCode ? 'drawn from code' : 'as layers'}`, async ({
     page
   }) => {
-    const canvas = await write(
+    const canvas = await writePage(
       page,
       `<section style="position: relative; width: 600px; padding: 40px; border: 4px solid #111">
         <p>Open</p>
         <div style="padding: 10px; border: 3px solid #d00; border-left-width: 9px"><p>Daily</p></div>
         <i style="position: absolute; left: 12px; top: 6px; width: 30px; height: 20px"></i>
         <b style="position: absolute; right: 12px; bottom: 6px; width: 30px; height: 20px"></b>
-      </section>`,
-      fromCode
+      </section>`
     )
+    if (!fromCode) await dropCode(page)
     await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
     // Placed again after an edit, layers do not creep away from the border.
     const places = () =>
@@ -616,7 +596,7 @@ for (const fromCode of [true, false])
 test('texts without an element of their own have the place the browser gives their words', async ({
   page
 }) => {
-  const canvas = await write(
+  const canvas = await writePage(
     page,
     `<style>.tick::before { content: "✓"; margin-right: 8px }</style>
      <main style="width: 400px; font: 16px/24px Inter">

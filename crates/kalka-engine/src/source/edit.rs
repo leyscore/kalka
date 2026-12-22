@@ -422,10 +422,17 @@ pub(super) fn same_property(a: &str, b: &str) -> bool {
 
 /// Whether `later` can undo what `earlier` sets: `padding` after `padding-left`.
 pub(super) fn covers(later: &str, earlier: &str) -> bool {
-    later.eq_ignore_ascii_case("all")
+    let (later, earlier) = (later.to_ascii_lowercase(), earlier.to_ascii_lowercase());
+    let is_part = match later.as_str() {
+        "all" => true,
+        "inset" => matches!(earlier.as_str(), "top" | "right" | "bottom" | "left"),
+        "font" => earlier == "line-height",
+        "gap" => matches!(earlier.as_str(), "row-gap" | "column-gap"),
+        _ => false,
+    };
+    is_part
         || earlier
-            .to_ascii_lowercase()
-            .strip_prefix(&later.to_ascii_lowercase())
+            .strip_prefix(&later)
             .is_some_and(|rest| rest.starts_with('-'))
 }
 

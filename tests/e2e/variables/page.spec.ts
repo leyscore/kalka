@@ -157,7 +157,7 @@ test('manual modes switch by the attribute the collection names', async () => {
   const attribute = editor.page.getByTestId('variables-mode-attribute')
   await attribute.fill('data scheme')
   await expect(attribute).toHaveAttribute('aria-invalid', 'true')
-  // Enter on an invalid value must not close the field.
+  // CSS has no attribute with a space, and Enter does not get past it.
   await attribute.press('Enter')
   await expect(attribute).toBeFocused()
   await expect(column).toContainText('[data-brand="mode-2"]')
@@ -199,7 +199,7 @@ test('a value points at another variable and detaches to what it showed', async 
     .click()
   await expect(desk.rows('accent')).toContainText('primary')
 
-  // Detach sits in the same picker, as in the Properties panel, and leaves the red it showed.
+  // Detached, it holds the red that primary gave it.
   await picker.click()
   await editor.page.getByRole('button', { name: 'Detach variable' }).click()
   await expect(desk.rows('accent')).toContainText('#FF0000')
@@ -220,12 +220,11 @@ test('a name is edited in place and a CSS name CSS cannot use is refused', async
   await desk.showCode()
   await cssName.fill('not valid')
   await expect(cssName).toHaveAttribute('aria-invalid', 'true')
-  // Enter on an invalid name must not close the field.
   await cssName.press('Enter')
   await expect(cssName).toBeFocused()
   await expect(desk.stylesheet).not.toContainText('not valid')
 
-  // People paste names from their stylesheet, with the `var()` around them.
+  // Copied out of a stylesheet, with `var()` around it.
   await cssName.fill('var(--signal-color)')
   await cssName.press('Enter')
   await expect(desk.stylesheet).toContainText('--signal-color: #FF0000')
@@ -264,7 +263,7 @@ test('several tokens are duplicated, grouped, and deleted together', async () =>
 test('undo and redo reach the document from inside the page', async () => {
   await openBrand()
   await desk.rename('accent', 'link')
-  // After a rename the keyboard is on the row, so undo reaches the document.
+  // After Enter the arrow keys and undo are for the list again.
   await expect(desk.rows('link')).toBeFocused()
   await editor.press('Mod+z')
   await expect(desk.rows('accent')).toHaveCount(1)
@@ -276,7 +275,7 @@ test('undo and redo reach the document from inside the page', async () => {
   await editor.press('Delete')
   await expect(desk.rows()).toHaveCount(2)
   await editor.press('Mod+z')
-  // `listed` was read before the deletion: the order matters as much as the names.
+  // In the same order as before.
   await expect(desk.rows()).toHaveText(listed)
 })
 

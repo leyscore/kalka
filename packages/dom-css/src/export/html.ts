@@ -8,7 +8,7 @@ import { styleToCSS } from './sharing'
 export interface SerializeHTMLOptions {
   /** Where an element's own style goes: its `style` attribute, or utilities in its `class`. */
   style?: 'inline' | 'tailwind'
-  /** Custom properties declared in `@theme`; a `var()` naming one becomes its utility. */
+  /** The theme's tokens, which a utility can use by name instead of through `var()`. */
   themeVariables?: readonly string[]
   /** One element per line, indented by depth, where whitespace leaves the rendering alone. */
   pretty?: boolean
@@ -18,7 +18,7 @@ export interface SerializeHTMLOptions {
 
 /** Attributes that say something without a value, such as `open` on a `<details>`. */
 const FLAGS = new Set(
-  attributeWords('open hidden disabled checked selected readonly required multiple inert')
+  attributeWords('open hidden disabled checked selected readonly required multiple inert popover')
 )
 
 /** The Tailwind utilities that draw an element's own style. */

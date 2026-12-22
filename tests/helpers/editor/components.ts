@@ -26,7 +26,7 @@ export function variant(
   return { type: 'COMPONENT', name, componentPropertyValues: values, ...fields }
 }
 
-/** Adds an instance at a point, in `parentId` when given and on the open page otherwise. */
+/** Returns the id of the new instance, which goes on the current page without a `parentId`. */
 export async function placeInstance(
   editor: EditorSession,
   componentId: string,

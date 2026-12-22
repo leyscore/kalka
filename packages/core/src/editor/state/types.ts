@@ -38,7 +38,7 @@ interface ViewMenuState {
   showFrameOutlines?: boolean
   /** Figma's View › Pixel preview, off unless set. */
   pixelPreview?: PixelPreview | null
-  /** Draw the pixel grid once zoomed in far enough, as Figma's View › Pixel grid; shown unless false. */
+  /** Whether deep zoom shows the pixels' edges; it does when unset. */
   showPixelGrid?: boolean
   /** Draw frames' layout grids, as Figma's View › Layout grids; shown unless false. */
   showLayoutGrids?: boolean
@@ -58,11 +58,11 @@ interface WorkPreferences {
 /** What every canvas pane of a document shares. */
 export interface EditorSharedState extends ViewMenuState, WorkPreferences {
   documentName: string
-  /** Bumped by every document change; views, saving, and recovery follow it. */
+  /** Goes up with each edit. Saving and recovery compare it to know if they are late. */
   sceneVersion: number
   /**
-   * Bumped by document changes the canvas draws. Changes it does not draw, such as a variable's
-   * name or CSS name, bump only `sceneVersion`, so the canvas keeps its recorded pictures.
+   * Goes up with the edits that can be seen. Renaming a variable is not one, and leaves the canvas
+   * with the pictures it has.
    */
   canvasVersion: number
   /**
@@ -73,12 +73,12 @@ export interface EditorSharedState extends ViewMenuState, WorkPreferences {
   activeTool: Tool
   /** The Prototype tab is open: the canvas draws prototype connections. */
   prototyping?: boolean
-  /** Design check markers and highlight, shared by every canvas pane. */
+  /** What the design check found, for every pane to mark. */
   designIssues: DesignIssueOverlay | null
-  /** The layer of the code element around the cursor in a code editor, shown in every pane. */
+  /** The layer whose code the text cursor is in, if a code editor is open. */
   codeFocusNodeId: string | null
   presenceCursors: PresenceCursor[]
-  /** The interface theme new sections take their fill from; light when unset. */
+  /** Decides the fill of new sections. No theme means light. */
   theme?: InterfaceTheme
   rulerTheme?: RulerTheme
 }
@@ -171,7 +171,6 @@ interface ToolOverlays {
   nodeEditState?: RenderOverlays['nodeEditState'] | null
   shapeBuilder: ShapeBuilderOverlay | null
   widthEdit: WidthEditOverlay | null
-  /** The handles of the gradient whose picker is open. */
   gradientEdit: GradientEditState | null
   /** The two ends of the progressive blur whose settings are open. */
   blurEdit: BlurEditState | null

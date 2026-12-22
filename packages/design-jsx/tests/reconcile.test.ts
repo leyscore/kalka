@@ -17,7 +17,10 @@ function rerender(before: Drawing[], after: Drawing[]) {
   const inside = had.map(({ id }) => graph.getChildren(id).map((child) => child.id))
   const rendered = after.map((drawing) => draw(graph, drawing))
   const idsOf = (layers: SceneNode[]) => layers.map(({ id }) => id)
-  const { rootIds, ids } = reconcileRenderedLayers(graph, idsOf(had), idsOf(rendered))
+  const { rootIds, ids } = reconcileRenderedLayers(graph, {
+    existing: idsOf(had),
+    rendered: idsOf(rendered)
+  })
   return { graph, had: idsOf(had), inside, rendered: idsOf(rendered), rootIds, ids }
 }
 
@@ -99,7 +102,7 @@ test('a link in the prototype leads to the layer that stayed', () => {
       }
     ]
   })
-  reconcileRenderedLayers(graph, [linked.id], [rendered.id])
+  reconcileRenderedLayers(graph, { existing: [linked.id], rendered: [rendered.id] })
 
   const [link] = graph.getChildren(linked.id)
   expect(link.reactions[0].actions).toMatchObject([{ destinationId: details.id }])

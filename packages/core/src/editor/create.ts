@@ -21,6 +21,7 @@ import { createGraphReadActions } from './graph-reads'
 import { createSelectionJournal } from './history/selection'
 import { createStyleJournal } from './history/style-journal'
 import { createWrittenCodeJournal } from './history/written/code'
+import { followSelectionOpen } from './page-elements/closed'
 import { createResponsiveSync } from './responsive-sync'
 import { createEditorActions } from './session/actions'
 import { createCanvases } from './session/canvases'
@@ -107,8 +108,7 @@ export function createEditor(options: EditorOptions = {}) {
 
   if (!options.skipInitialGraphSetup) {
     subscribeToGraph()
-    // A new document's first page takes Figma's background for the interface theme the app gives;
-    // a page that already has one keeps it.
+    // The page a document starts with gets its background here, unless its file gave one.
     const theme = options.state?.theme
     const [firstPage] = document.getPages()
     if (theme && !hasStoredBackground(firstPage)) {
@@ -117,6 +117,7 @@ export function createEditor(options: EditorOptions = {}) {
     }
   }
   for (const journal of journals) journal.bind(ctx)
+  followSelectionOpen(ctx)
   const actions = createEditorActions(ctx)
 
   /** Opens another document in this editor, on its first page. */

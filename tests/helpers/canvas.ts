@@ -99,10 +99,9 @@ export class CanvasHelper {
   }
 
   /**
-   * Gives a new, untouched document the light page, because the tests run in the dark theme and
-   * expect Figma's light gray. Documents with content or a page color of their own are left alone.
-   * It is not recorded as an edit, so no unsaved-changes question follows. The dark page has its
-   * own spec, `tests/e2e/pages/theme-background.spec.ts`.
+   * Turns the page of a new document light, for tests that compare colors or pictures: the app
+   * runs in the dark theme here, where new pages are dark. A document that has layers,
+   * more pages or another background is left alone. The document does not count as edited.
    */
   async useLightPage() {
     await this.page.evaluate(() => {
@@ -194,7 +193,6 @@ export class CanvasHelper {
     await this.waitForRender()
   }
 
-  /** Selects with a rectangle drawn from one point to another. */
   async marquee(...path: Parameters<CanvasHelper['drag']>): Promise<void> {
     await this.drag(...path)
     await this.waitForRender()

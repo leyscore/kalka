@@ -1,4 +1,6 @@
-import type { HTMLSource } from '@kalka/engine'
+import type { HTMLRoom, HTMLSource } from '@kalka/engine'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { borderInset } from '@kalka/scene-graph/css-model'
 
 const ATTRIBUTE = /\s+([^\s=>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*)))?/y
 
@@ -18,4 +20,19 @@ export function styleable(source: HTMLSource, id: number): number {
   const known = new Map(source.outline().map((node) => [node.id, node.kind]))
   if (known.get(id) !== 'text' || source.edit({ op: 'wrap', id })) return id
   return source.outline().find((node) => !known.has(node.id) && node.kind === 'element')?.id ?? id
+}
+
+/** How wide the window of a page is, and the inside of each element around a layer. */
+export function roomAround(graph: SceneGraph, artboard: SceneNode, layer: SceneNode): HTMLRoom {
+  const boxes: Array<[number, number]> = []
+  for (let at = layer; at.id !== artboard.id && at.parentId;) {
+    const around = graph.getNode(at.parentId)
+    if (!around) break
+    const { writtenElement, width, paddingLeft, paddingRight } = around
+    const borders = borderInset(around, 'left') + borderInset(around, 'right')
+    if (writtenElement !== null)
+      boxes.push([writtenElement, width - paddingLeft - paddingRight - borders])
+    at = around
+  }
+  return { width: artboard.width, boxes }
 }

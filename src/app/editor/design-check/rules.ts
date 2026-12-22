@@ -5,6 +5,8 @@ import type { DesignIssue } from './issue'
 
 export type DesignCheckMessages = ReturnType<typeof useDesignCheckMessages>['value']
 
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const
+
 /** The titles of rules: the messages that come with another for help. */
 type RuleTitle = {
   [Key in keyof DesignCheckMessages]: `${Key}Help` extends keyof DesignCheckMessages ? Key : never
@@ -25,16 +27,11 @@ interface RuleDisplay {
   swatch?: (facts: Facts) => IssueSwatch | null
 }
 
-const SPACING_MESSAGES = {
-  itemSpacing: 'detailSpacingGap',
-  paddingTop: 'detailSpacingTop',
-  paddingRight: 'detailSpacingRight',
-  paddingBottom: 'detailSpacingBottom',
-  paddingLeft: 'detailSpacingLeft'
-} as const
-
-function isSpacing(property: string | null): property is keyof typeof SPACING_MESSAGES {
-  return property !== null && Object.hasOwn(SPACING_MESSAGES, property)
+/** The message for a space inside auto layout, or null for any other property. */
+function spacingMessage(property: string | null) {
+  if (property === 'itemSpacing') return 'detailSpacingGap'
+  const side = SIDES.find((name) => property === `padding${name}`)
+  return side ? (`detailSpacing${side}` as const) : null
 }
 
 const fontSize = (facts: Facts) => facts.pixels('fontSize')
@@ -79,7 +76,8 @@ const RULES: Readonly<Record<string, RuleDisplay>> = {
     detail(facts, messages) {
       const property = facts.text('property')
       const value = facts.number('value')
-      return value && isSpacing(property) ? messages[SPACING_MESSAGES[property]]({ value }) : null
+      const message = spacingMessage(property)
+      return value && message ? messages[message]({ value }) : null
     }
   },
   'consistent-radius': {

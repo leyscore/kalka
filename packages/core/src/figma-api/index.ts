@@ -99,7 +99,7 @@ const isPage = (node: FigmaNodeProxy): node is FigmaPage => 'selection' in node
 export class FigmaAPI implements NodeProxyHost {
   readonly mixed: typeof MIXED = MIXED
   readonly variables: FigmaVariablesAPI = new FigmaVariablesAPI(this)
-  /** The interface theme new sections take their fill from, as in Figma. */
+  /** Colors the sections that scripts make; the host sets it. */
   theme: InterfaceTheme = 'light'
 
   private readonly _styles = new FigmaStylesAPI(this)
@@ -142,7 +142,7 @@ export class FigmaAPI implements NodeProxyHost {
     return this.graph.hasNode(id) ? this.wrapNode(id) : null
   }
 
-  /** The async lookup that Figma requires in dynamic-page mode; same result as getNodeById. */
+  /** `getNodeById` as a promise, since some scripts can only use that one. */
   async getNodeByIdAsync(id: string): Promise<FigmaNodeProxy | null> {
     return this.getNodeById(id)
   }
@@ -206,7 +206,7 @@ export class FigmaAPI implements NodeProxyHost {
     return this.wrapNode(added.id)
   }
 
-  // --- New layers, as the editor's tools make them, which is how Figma's plugin API makes them ---
+  // --- Creating layers ---
 
   private _create(type: NodeType): FigmaNodeProxy {
     return this.wrapNode(createPluginLayer(this.graph, type, this._pageId, this.theme))
@@ -223,7 +223,7 @@ export class FigmaAPI implements NodeProxyHost {
   createText = () => this._create('TEXT') as FigmaTextNode
   createVector = () => this._create('VECTOR') as FigmaVectorNode
 
-  /** The layers Figma makes from SVG markup, on the current page at its origin. */
+  /** Draws an SVG as layers in a new frame at 0, 0 of the page that scripts work on. */
   // eslint-disable-next-line kalka/no-mixed-case-acronym-identifiers -- Figma Plugin API name.
   createNodeFromSvg(svg: string): FigmaFrameNode {
     const node = SVGDrawing.read(svg)?.addTo(this.graph, {
@@ -429,8 +429,8 @@ export class FigmaAPI implements NodeProxyHost {
   // --- Fonts and brushes ---
 
   /**
-   * Loads the font so text measures and draws with it from then on. Hosts with their own font
-   * sources replace this; a font that cannot load is skipped, where Figma would reject.
+   * Makes a font ready for the texts of the document. A font that nobody has raises no error,
+   * unlike in Figma. The app puts its own loader here.
    */
   async loadFontAsync({ family, style }: FigmaFontName): Promise<void> {
     await loadDocumentFont(this.graph, family, style).catch(() => null)

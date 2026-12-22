@@ -1,4 +1,4 @@
-import type { Editor, EditorState } from '@kalka/core/editor'
+import type { Editor } from '@kalka/core/editor'
 import {
   documentFrames,
   findPageId,
@@ -72,16 +72,20 @@ function formatOptions(format: IOFormatAdapter, options: ExportOptions): unknown
   }
 }
 
+interface ExportSetup {
+  /** The formats there are. */
+  io: IORegistry
+  download?: typeof downloadBlob
+}
+
+/** Everything that saves the document, or a part of it, in another format. */
 export function createDocumentExportActions(
   editor: Editor,
-  state: EditorState,
-  io: IORegistry,
-  download: typeof downloadBlob = downloadBlob
+  { io, download = downloadBlob }: ExportSetup
 ) {
-  /**
-   * Draws layers to an image. An empty `nodeIds` means the whole of `pageId`; otherwise the page is
-   * found from the layers, so it can be one that is not shown.
-   */
+  const { state } = editor
+
+  /** A picture of some layers, on whichever page holds them, or of all that `pageId` holds. */
   async function renderExportImage(
     nodeIds: string[],
     scale: number,

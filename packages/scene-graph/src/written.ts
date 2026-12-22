@@ -146,17 +146,3 @@ export class PreviewedLayers {
  * of the page wins over these.
  */
 export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0}`
-
-let keeps = false
-
-/**
- * Turns on keeping the code of the pages written into a design, which then draws them. Off until
- * every edit of a layer is written into that code.
- */
-export function setKeepsWrittenHTML(value: boolean): void {
-  keeps = value
-}
-
-export function keepsWrittenHTML(): boolean {
-  return keeps
-}

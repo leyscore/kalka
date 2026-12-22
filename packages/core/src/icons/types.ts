@@ -7,6 +7,8 @@ export interface PathStroke {
   width: number
   linecap: string
   linejoin: string
+  /** The lengths of its dashes and gaps, for a stroke with some. */
+  dashes?: number[]
 }
 
 /** A path of an icon at the icon's size, with paints as its SVG writes them, null for none. */
@@ -48,29 +50,36 @@ export interface IconSearchResult {
   collections: Record<string, { name: string; total: number; category?: string }>
 }
 
-/** An icon set: what a picker shows to choose one. */
+/** A family of icons that people can browse. */
 export interface IconCollection {
-  /** The set's part of an icon name, such as `lucide`. */
+  /** Its short name, which starts the full name of its icons (`lucide`). */
   prefix: string
   name: string
   total: number
-  /** The license's title, such as `MIT`. */
+  /** How the license is called, as `MIT` is. */
   license: string | null
   category: string | null
-  /** Drawn in the set's own colors, which an icon color does not change. */
+  /** True when its icons cannot be recolored. */
   multicolor: boolean
 }
 
-/** An element an import turns into a layer: a group or the shape. */
+/**
+ * Where a path or a text was in the SVG: one step of the way down, a group or the element itself.
+ */
 export interface SVGElementLayer {
   kind: 'group' | 'shape'
-  /** Shared by every path drawn inside the same element. */
+  /** Tells elements apart; what comes from the same one has the same key. */
   key: number
-  /** The element's `id`, when it is drawn directly rather than through `<use>`. */
+  /** What the layer is called: the SVG's `id`. Null when it has none, or comes from a `<use>`. */
   name: string | null
-  /** The clip region this element adds to `clipPaths`, by index. */
+  /** Index in `clipPaths` of what cuts it, if anything. */
   clip: number | null
   opacity: number
+  /** Which element of its code it is, for an SVG of a page kept as it was written. */
+  element?: number
+  tag: string
+  /** The corner radius of a `<rect>` with the same one both ways, 0 for square corners. */
+  radius?: number
 }
 
 /** Where a shape or text is in its SVG. */
@@ -106,23 +115,25 @@ export interface SVGClipPathRegion {
 /** A `<text>` element. */
 export interface SVGTextInfo extends SVGPlace {
   pieces: SVGTextPiece[]
-  /** How many paths come before the text in drawing order. */
+  /** Its rank among the paths, so that both stack as in the SVG. */
   pathIndex: number
 }
 
-/** Text that starts at one position: a `<text>`, or a `<tspan>` that moves to a new one. */
+/** A piece of text with a position of its own. A `<tspan>` with an `x` or a `y` starts another. */
 export interface SVGTextPiece {
   runs: SVGTextRun[]
   anchor: 'start' | 'middle' | 'end'
-  /** The baseline origin, in the text element's own coordinates. */
+  /** Where the writing line begins, before `matrix`. */
   x: number
   y: number
+  /** The `<tspan>` it starts with, as {@link SVGElementLayer.element} has it. */
+  element?: number
 }
 
-/** A stretch of SVG text in one style, such as a `<tspan>` on the same line. */
+/** Characters that share one look within a piece. */
 export interface SVGTextRun {
   text: string
-  /** The first family the SVG names that is not a generic one such as `sans-serif`. */
+  /** The font to try, ignoring generic names; null when there are only those. */
   fontFamily: string | null
   fontSize: number
   fontWeight: number
@@ -133,7 +144,7 @@ export interface SVGTextRun {
   fillOpacity: number
 }
 
-/** The shapes and text an SVG draws, in drawing order. */
+/** What is left of an SVG once read. Both lists keep the order of the file. */
 export interface SVGContent {
   paths: IconPathInfo[]
   texts: SVGTextInfo[]

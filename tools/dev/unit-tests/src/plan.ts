@@ -10,7 +10,7 @@ export interface UnitTestRun {
   bunArgs: string[]
 }
 
-/** Reads `[group] [--include-heavy | --heavy-only] [-- <bun test args>]`. */
+/** What to run, from the command line. Whatever follows `--` is for `bun test`. */
 export function readRun(argv: readonly string[]): UnitTestRun {
   const end = argv.includes('--') ? argv.indexOf('--') : argv.length
   const { positionals, values } = parseArgs({

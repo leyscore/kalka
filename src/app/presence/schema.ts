@@ -4,8 +4,6 @@ import * as v from 'valibot'
 import type { RemotePeer } from '@/app/collab/types'
 import { PEER_COLORS } from '@/constants'
 
-import { AGENT_KINDS, AGENT_STATUSES } from './types'
-
 /**
  * What a collaborator's browser may publish. The limits hold for a broken or hostile peer too, so
  * none can flood the canvas; the exported ones also bound what this app publishes itself.
@@ -48,19 +46,27 @@ const pagePoint = { x: number, y: number, pageId: id }
 const section = v.object({ name: displayName, height: between(1, MAX_SECTION_HEIGHT) })
 const outlinedBox = v.object({ x: number, y: number, width: size, height: size })
 
-const agentSchema = v.object({
+export const agentSchema = v.object({
   id,
+  // A callsign such as "Fern", which no other agent in the room has.
   name: displayName,
-  kind: v.picklist(AGENT_KINDS),
-  status: v.picklist(AGENT_STATUSES),
+  kind: v.picklist(['mcp', 'chat', 'harness', 'acp']),
+  status: v.picklist(['idle', 'thinking', 'editing']),
   model: optional(text(MAX_NAME_LENGTH)),
+  // Only when its owner runs several at once; alone, an agent shows in its owner's color.
   color: optional(color),
+  // What it says it is doing, from `set_status`; shown while it works and cleared when it rests.
   note: optional(text(MAX_AGENT_NOTE_LENGTH)),
+  // What it says it will build, top to bottom, from `plan_sections`. The canvas outlines what is
+  // still to come, and the chat lists it under the build step.
   plan: optional(v.pipe(v.array(section), v.maxLength(MAX_PLAN_SECTIONS))),
+  // Its page, which is known before it touches a layer; then the place of the last ones it did.
   pageId: optional(id),
   cursor: optional(v.object(pagePoint)),
   selection: optional(ids(MAX_SELECTED_LAYERS)),
+  // Boxes around what it streams, on the cursor's page, until layers take their place.
   outline: optional(v.pipe(v.array(outlinedBox), v.maxLength(MAX_OUTLINE))),
+  // The outermost layers it is still building. They carry its name until it lets go of them.
   working: optional(ids(MAX_WORKING))
 })
 
@@ -74,16 +80,19 @@ const agentsSchema = v.fallback(
   []
 )
 
-const peerSchema = v.object({
+export const peerSchema = v.object({
   user: v.object({
     name: optional(displayName),
     color: optional(color),
     avatar: optional(id)
   }),
+  // The zoom they look at the page with lets whoever follows them match it.
   cursor: optional(v.object({ ...pagePoint, zoom: optional(between(...ZOOM_RANGE)) })),
   selection: optional(ids(MAX_SELECTED_LAYERS)),
   agents: v.optional(agentsSchema, []),
+  // The version of the shared layer tree their build writes.
   treeFormat: optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  // Whether they can send the document to someone who still waits for it.
   hasFile: optional(v.boolean())
 })
 

@@ -21,7 +21,7 @@ export interface EnabledLibraryBinding extends LibraryRevision {
   enabled: boolean
 }
 
-/** The library a document publishes as. */
+/** What a document is published under, for others to use its components. */
 export interface SourceLibraryPublication extends LibraryRevision {
   name: string
   catalogSource?: string

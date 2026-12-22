@@ -12,7 +12,13 @@ import { appPreferences } from '@/app/settings/preferences/store'
 
 import { expectDefined } from '#tests/helpers/assert'
 import { openAgentDocument, type AgentDocument } from '#tests/helpers/chat/agent-document'
-import { calls, readToEnd, scriptedModel, send } from '#tests/helpers/chat/scripted-model'
+import {
+  calls,
+  readToEnd,
+  playedModel,
+  scriptedModel,
+  send
+} from '#tests/helpers/chat/scripted-model'
 
 let document: AgentDocument
 let store: EditorStore
@@ -51,12 +57,8 @@ const drawSquare = (x = 0): Call => [
 const chatWith = (model: ReturnType<typeof scriptedModel>, lane?: string) =>
   createToolLoopTransport({
     store,
-    model,
     lane,
-    providerID: 'openai',
-    effectiveModelID: 'test',
-    maxOutputTokens: 100,
-    thinkingLevel: () => 'default'
+    ...playedModel(model)
   })
 
 /**

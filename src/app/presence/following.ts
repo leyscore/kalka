@@ -1,26 +1,24 @@
 import { shallowRef, type ShallowRef } from 'vue'
 
-import type { Color, Vector } from '@kalka/scene-graph/primitives'
+import type { Vector } from '@kalka/scene-graph/primitives'
 
+import type { RemotePeer } from '@/app/collab/types'
 import type { EditorStore } from '@/app/editor/active-store'
 import { appPreferences } from '@/app/settings/preferences/store'
 
 import { canAnimate, glideViewTo, stopViewGlide } from './cursor-motion'
-import { findOwnAgent, findPerson, findRoomAgent, isAtWork, roomAgentColor } from './room'
-import type { DocumentRoom } from './room'
-import type { FollowTarget, PersonPoint } from './types'
+import { figureOf, findMember, findOwnAgent, isAtWork } from './room'
+import type { DocumentRoom, Figure, RoomMember } from './room'
+import type { FollowTarget } from './types'
 
 /** The share of the view, on each side, that a followed agent's work has to reach to move it. */
 const COMFORT_MARGIN = 0.2
 
-/** What the frame around a following view says. */
-export interface FollowedLabel {
-  kind: FollowTarget['kind']
-  name: string
-  /** The person who runs a followed agent, unless it is ours. */
+/** Whom a view follows, as the frame around it says. */
+export interface Followed extends Figure {
+  /** Who runs the agent, when a collaborator does. */
   owner?: string
-  color: Color
-  /** Whether Follow agents chose it, in which case nothing announces it. */
+  /** Follow agents chose it, so nothing announces it. */
   auto: boolean
 }
 
@@ -37,20 +35,15 @@ export interface Follower {
   moveView(move: () => void): void
   pageChanged(): void
   viewportChanged(zoomed: boolean): void
-  label(): FollowedLabel | null
+  followed(): Followed | null
 }
 
-/** Where the followed one is. `resting` keeps following without moving; `gone` ends it. */
-type Whereabouts = PersonPoint | 'resting' | 'gone'
+type Whereabouts = NonNullable<RemotePeer['cursor']>
 
-function whereabouts(room: DocumentRoom, target: FollowTarget): Whereabouts {
-  if (target.kind === 'person') {
-    const person = findPerson(room, target.clientId)
-    return person ? (person.cursor ?? 'resting') : 'gone'
-  }
-  const agent = findRoomAgent(room, target.agentId)?.agent
-  if (!agent) return 'gone'
-  return (isAtWork(agent) && agent.cursor) || 'resting'
+/** Where the followed one is; null while they show no place, which keeps following in wait. */
+function whereabouts(member: RoomMember): Whereabouts | null {
+  if (member.kind === 'person') return member.person.cursor ?? null
+  return (isAtWork(member.agent) && member.agent.cursor) || null
 }
 
 /** How far `value` lies outside the span of `reach` around `middle`. */
@@ -157,12 +150,13 @@ export function createFollower(store: EditorStore, room: DocumentRoom): Follower
   function track(): void {
     const followed = target.value
     if (!followed) return
-    const at = whereabouts(room, followed)
-    if (at === 'resting') return
-    if (at === 'gone') {
+    const member = findMember(room, followed)
+    if (!member) {
       set(null)
       return
     }
+    const at = whereabouts(member)
+    if (!at) return
     // A collaborator can be on a page that has not reached this document yet.
     if (store.graph.getNode(at.pageId)?.type !== 'CANVAS') return
     page = at.pageId
@@ -210,23 +204,11 @@ export function createFollower(store: EditorStore, room: DocumentRoom): Follower
       dismissFollowed()
       stop()
     },
-    label() {
-      const followed = target.value
-      if (followed?.kind === 'person') {
-        const person = findPerson(room, followed.clientId)
-        return person
-          ? { kind: 'person', name: person.name, color: person.color, auto: false }
-          : null
-      }
-      const found = followed && findRoomAgent(room, followed.agentId)
-      if (!found) return null
-      return {
-        kind: 'agent',
-        name: found.agent.name,
-        ...(found.owner && { owner: found.owner.name }),
-        color: roomAgentColor(room, found.agent, found.owner),
-        auto
-      }
+    followed() {
+      const member = target.value && findMember(room, target.value)
+      if (!member) return null
+      const owner = member.kind === 'agent' ? member.owner?.name : undefined
+      return { ...figureOf(room, member), ...(owner && { owner }), auto }
     }
   }
 }

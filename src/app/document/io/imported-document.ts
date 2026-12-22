@@ -28,11 +28,9 @@ async function prepareFirstPage(
   load?.update({ phase: 'populating-page', detail: page?.name ?? null })
   const offstage = createEditor({ graph, loadFont, skipInitialGraphSetup: true })
   try {
-    const prepared = await offstage.preparePage(page?.id ?? graph.rootId, {
-      ...options,
-      signal: load?.signal,
-      onProgress: (progress) => load?.update(progress)
-    })
+    const reporting = load && { signal: load.signal, onProgress: load.update.bind(load) }
+    const firstPageId = page?.id ?? graph.rootId
+    const prepared = await offstage.preparePage(firstPageId, { ...options, ...reporting })
     load?.signal.throwIfAborted()
     if (!prepared) throw new Error('Imported page preparation was superseded')
   } finally {

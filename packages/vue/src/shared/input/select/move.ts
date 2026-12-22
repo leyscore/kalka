@@ -13,8 +13,7 @@ function* lineage(id: string | null | undefined, editor: Editor): Generator<Scen
 }
 
 function isLockedInTree(id: string, editor: Editor): boolean {
-  for (const node of lineage(id, editor)) if (node.locked) return true
-  return false
+  return editor.graph.closest(id, ({ locked }) => locked) !== undefined
 }
 
 /** True when every selected layer is locked, directly or through a parent. */

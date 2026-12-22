@@ -15,20 +15,27 @@ export const COLLAB_APP_ID = 'kalka/5'
  * before it is decoded, so a small compressed reply cannot expand without bound.
  */
 export const MAX_COLLAB_MESSAGE_BYTES = 256 * 1024 * 1024
-// Knowing the id is all it takes to enter a room, and ids pass through a public signaling service.
-// 32 random characters out of 36 are about 165 bits, far too many to guess.
-export const ROOM_ID_LENGTH = 32
+
+/**
+ * What a room's ID is drawn from. Knowing the ID is all it takes to join, and the topics that
+ * peers meet on are public, so an ID has to be too long to guess: these give it about 165 bits.
+ */
 export const ROOM_ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
+export const ROOM_ID_LENGTH = 32
+
 /** After this long without an answer, the tab says that the service is out of reach. */
 export const ROOM_UNREACHABLE_MS = 20_000
 /** Interval between two checks while a tab waits for its document. */
 export const ROOM_STATUS_TICK_MS = 500
 
 export const WEB_APP_ORIGIN = 'https://kalka.design'
+const REPOSITORY = 'https://github.com/leyscore/kalka'
 /** GitHub redirects this address to the newest release. */
-export const DESKTOP_DOWNLOAD_URL = 'https://github.com/leyscore/kalka/releases/latest'
+export const DESKTOP_DOWNLOAD_URL = `${REPOSITORY}/releases/latest`
+/** A desktop version's page, with its notes in full. */
+export const releaseNotesURL = (version: string) => `${REPOSITORY}/releases/tag/v${version}`
 /** What a Kalka server is and how to run one. */
-export const SERVER_GUIDE_URL = 'https://github.com/leyscore/kalka/tree/main/server#readme'
+export const SERVER_GUIDE_URL = `${REPOSITORY}/tree/main/server#readme`
 export const NODE_DOWNLOAD_URL = 'https://nodejs.org/en/download'
 
 /** The site's language folder for each app language; English is the site's root. */
@@ -49,25 +56,24 @@ export function docsURL(locale: string): string {
   return `${WEB_APP_ORIGIN}${language ? `/${language}` : ''}/docs`
 }
 
-/** Release tags are the version with a `v` in front. */
-export function releaseNotesURL(version: string): string {
-  return `https://github.com/leyscore/kalka/releases/tag/v${version}`
-}
-
+/** The link that opens a room. The desktop app has no address of its own, so it gives the site's. */
 export function getShareURL(roomId: string): string {
-  const base = IS_TAURI || !IS_BROWSER ? WEB_APP_ORIGIN : window.location.origin
-  return `${base}/share/${roomId}`
+  const inBrowser = IS_BROWSER && !IS_TAURI
+  return new URL(`/share/${roomId}`, inBrowser ? location.origin : WEB_APP_ORIGIN).href
 }
 
+const opaque = (r: number, g: number, b: number): Color => ({ r, g, b, a: 1 })
+
+/** The colors people in a room are told apart by, taken in turn. A saved choice is an index. */
 export const PEER_COLORS: Color[] = [
-  { r: 0.96, g: 0.26, b: 0.21, a: 1 },
-  { r: 0.13, g: 0.59, b: 0.95, a: 1 },
-  { r: 0.3, g: 0.69, b: 0.31, a: 1 },
-  { r: 1.0, g: 0.76, b: 0.03, a: 1 },
-  { r: 0.61, g: 0.15, b: 0.69, a: 1 },
-  { r: 1.0, g: 0.34, b: 0.13, a: 1 },
-  { r: 0.0, g: 0.74, b: 0.83, a: 1 },
-  { r: 0.91, g: 0.12, b: 0.39, a: 1 }
+  opaque(0.96, 0.26, 0.21), // red
+  opaque(0.13, 0.59, 0.95), // blue
+  opaque(0.3, 0.69, 0.31), // green
+  opaque(1, 0.76, 0.03), // amber
+  opaque(0.61, 0.15, 0.69), // purple
+  opaque(1, 0.34, 0.13), // orange
+  opaque(0, 0.74, 0.83), // cyan
+  opaque(0.91, 0.12, 0.39) // pink
 ]
 
 export const ASSET_GRID_THUMBNAIL_SIZE = 96

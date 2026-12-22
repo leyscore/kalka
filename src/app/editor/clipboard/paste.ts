@@ -7,11 +7,13 @@ import { externalHTMLAsDesignClipboard, isExternalHTML } from './external-html'
 import { registerPastedFonts } from './fonts'
 import { snapshotOf } from './last-copy'
 
+type PasteOptions = NonNullable<Parameters<Editor['pasteFromHTML']>[2]>
+
+/** Pastes markup, `at` a point when there is one: copied layers, or a page from anywhere else. */
 export async function pasteClipboardHTML(
   editor: Editor,
   html: string,
-  pointer?: Vector,
-  options: Parameters<Editor['pasteFromHTML']>[2] = {}
+  { at: pointer, ...options }: PasteOptions & { at?: Vector } = {}
 ): Promise<void> {
   const snapshot = snapshotOf(html)
   if (snapshot) {

@@ -18,7 +18,7 @@ const panel = useCollabPanelContext()
 const popover = usePopoverUI({ content: 'z-50 w-[340px] p-3.5' })
 
 const connection = computed(() => {
-  const { status } = panel.state
+  const { status } = panel.room
   if (status === null) return 'idle'
   return showsRoomDocument(status) ? 'connected' : 'joining'
 })
@@ -50,7 +50,7 @@ function openHandoff(): void {
         {{ panel.messages.share }}
       </button>
     </template>
-    <ConnectedRoom v-if="panel.state.inRoom" />
+    <ConnectedRoom v-if="panel.room.roomId !== null" />
     <ShareOrJoinRoom v-else />
     <ClientLinkSection />
     <HandoffEntry @open="openHandoff" />

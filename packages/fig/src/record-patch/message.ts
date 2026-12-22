@@ -116,8 +116,8 @@ function joined(chunks: readonly Uint8Array[]): Uint8Array {
 }
 
 /**
- * The archive's message with the patch applied. Untouched records and blobs are copied as the
- * bytes they are and only written records are encoded, so the cost follows the edit.
+ * Patches a message without decoding it. What the patch leaves alone is copied over as bytes, which
+ * keeps a small edit fast in a large file.
  */
 export function patchFigMessage(
   schemaDeflated: Uint8Array,
@@ -153,7 +153,7 @@ export function patchFigMessage(
     else {
       const items = lists.get(field) ?? field.items
       chunks.push(varUints(field.id, items.length))
-      // One by one: a document's records are far more than a call takes as arguments.
+      // `push(...items)` would overflow the stack with the records of a large document.
       for (const item of items) chunks.push(item)
     }
   }

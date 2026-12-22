@@ -1,12 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { createEditorStore } from '@/app/editor/session'
 import { attachCanvasScene, canvasScenesSettled } from '@/app/presence/canvas-scene'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.preparationController.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 function scene(settled: () => boolean) {
   return {
@@ -22,8 +20,7 @@ function scene(settled: () => boolean) {
 
 describe('canvas scene settlement', () => {
   test('is unknown without a DOM scene, and settled once every pane is', () => {
-    const store = createEditorStore()
-    stores.push(store)
+    const store = openDocument()
     expect(canvasScenesSettled(store)).toBeNull()
 
     let second = false

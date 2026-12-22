@@ -1,8 +1,6 @@
-import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER } from '@kalka/core/constants'
-
 import { getAutomationAuthToken, getMCPServerURL } from '@/app/automation/mcp/spawn'
 
-import { BUILT_IN_MCP_SERVER_NAME } from './built-in'
+import { BUILT_IN_MCP_SERVER_NAME, builtInMCPHeaders, type BuiltInMCPAccess } from './built-in'
 import { mcpConnectionHeaders } from './headers'
 import { enabledMCPConnections } from './store'
 import type { MCPConnection, MCPHTTPTransport } from './types'
@@ -36,37 +34,21 @@ async function startedAutomationAuthToken(): Promise<string | null> {
   return getAutomationAuthToken()
 }
 
-/**
- * The agent header tells the bridge that the calls belong to Pi's chat, not to an outside client.
- */
-function builtInHeaders(token: string | null | undefined, readOnly = false) {
-  const headers: Record<string, string> = { [MCP_AGENT_HEADER]: 'harness' }
-  if (token) headers.Authorization = `Bearer ${token}`
-  if (readOnly) headers[MCP_READ_ONLY_HEADER] = '1'
-  return headers
-}
-
-export async function buildPiMCPServers(options?: {
-  authorizationToken?: string | null
-  /** Pi looks and changes nothing: no outside server, and only the tools that read. */
-  readOnly?: boolean
-}): Promise<Record<string, PiMCPServer>> {
-  const authorizationToken =
-    options && 'authorizationToken' in options
-      ? options.authorizationToken
-      : await startedAutomationAuthToken()
-  const connections = options?.readOnly ? [] : enabledMCPConnections.value
-  const entries = await Promise.all(
-    // The Pi harness reaches servers by URL; stdio servers stay with Kalka and ACP agents.
-    connections
-      .filter((connection) => isHTTPConnection(connection))
-      .map(async (connection) => [connection.name, await externalPiMCPServer(connection)] as const)
-  )
+/** The servers Pi may use, by name: Kalka's own, and the enabled ones it can reach by URL. */
+export async function buildPiMCPServers(
+  access: BuiltInMCPAccess = {}
+): Promise<Record<string, PiMCPServer>> {
+  // A given token counts even when it is empty: only a caller that names none has it looked up.
+  const token =
+    'authorizationToken' in access ? access.authorizationToken : await startedAutomationAuthToken()
+  // Stdio servers stay with Kalka and ACP agents.
+  const outside = access.readOnly ? [] : enabledMCPConnections.value.filter(isHTTPConnection)
+  const servers = await Promise.all(outside.map(externalPiMCPServer))
   return {
-    ...Object.fromEntries(entries),
+    ...Object.fromEntries(outside.map(({ name }, index) => [name, servers[index]])),
     [BUILT_IN_MCP_SERVER_NAME]: {
       url: getMCPServerURL(),
-      headers: builtInHeaders(authorizationToken, options?.readOnly),
+      headers: builtInMCPHeaders('harness', { ...access, authorizationToken: token }),
       auth: false
     }
   }

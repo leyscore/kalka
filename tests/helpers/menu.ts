@@ -1,10 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
 /**
- * Opens one of the app's menus (File, Edit…) and returns it. They are submenus of the menu behind
- * the logo. A menu closed while its opening animation still runs stays in the page until the
- * animation ends and dismisses the next menu opened in that time, so this waits for every menu to
- * go before clicking the trigger.
+ * Opens a menu of the logo's menu, such as File. Any menu closed just before has to be out of the
+ * page first: while it fades it would close this one.
  */
 export async function openAppMenu(page: Page, name: string) {
   await expect(page.getByRole('menu')).toHaveCount(0)

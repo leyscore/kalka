@@ -1,27 +1,17 @@
 import { IS_BROWSER } from '@/constants'
 
-export type CollaborationTransportMode = 'default' | 'test'
-
-export interface AppRuntimeConfig {
-  test: boolean
-  navigationBenchmark: boolean
-  recentFiles: boolean
-  showChrome: boolean
-  showRulers: boolean
-  collaborationTransport: CollaborationTransportMode
-  collaborationRelayURL: string | null
-}
-
-export function parseAppRuntimeConfig(search: string): AppRuntimeConfig {
-  const params = new URLSearchParams(search)
+/** What the address asks of the app, mostly for tests and benchmarks. */
+export function parseAppRuntimeConfig(search: string) {
+  const asked = new URLSearchParams(search)
   return {
-    test: params.has('test'),
-    navigationBenchmark: params.has('navigation-benchmark'),
-    recentFiles: params.has('recent-files'),
-    showChrome: !params.has('no-chrome'),
-    showRulers: !params.has('no-rulers'),
-    collaborationTransport: params.get('collabTransport') === 'test' ? 'test' : 'default',
-    collaborationRelayURL: params.get('collabRelay')
+    showRulers: !asked.has('no-rulers'),
+    showChrome: !asked.has('no-chrome'),
+    recentFiles: asked.has('recent-files'),
+    navigationBenchmark: asked.has('navigation-benchmark'),
+    test: asked.has('test'),
+    collaborationRelayURL: asked.get('collabRelay'),
+    collaborationTransport:
+      asked.get('collabTransport') === 'test' ? ('test' as const) : ('default' as const)
   }
 }
 

@@ -91,7 +91,6 @@ export class PanelBench {
     return ids
   }
 
-  /** Adds one layer to the page and selects it. */
   async inspect(layer: Sketch): Promise<string> {
     const [id] = await this.sketch(layer)
     await this.select(id)
@@ -202,7 +201,7 @@ export class PanelBench {
   async applyVariable(field: Locator, name: string) {
     await field.getByRole('button', { name: 'Apply variable' }).click()
     await this.page.getByRole('option', { name }).click()
-    // A closed picker stays in the page while it animates out, and the next one must be alone.
+    // Until it has faded out, a test that opens another would find two.
     await expect(this.page.getByRole('dialog', { name: 'Apply variable' })).toHaveCount(0)
   }
 

@@ -60,7 +60,6 @@ async function pasteCopyOf(
 }
 
 describe('a component', () => {
-  /** Builds the smallest component worth copying: a label inside, and one instance. */
   function button(prepare?: (store: Store, layers: SceneNode[]) => void) {
     const store = createEditorStore()
     const component = add(store, 'COMPONENT', { name: 'Button' })

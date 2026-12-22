@@ -174,7 +174,7 @@ test('set variable and conditional actions change what the presented prototype s
   await home.locator('[data-layer="Button"]').click()
   await expect(frame(page, ids.detailsId)).toBeVisible()
 
-  // Playing must not write to the variables of the file.
+  // Presenting counted on a copy.
   const saved = await page.evaluate(
     (id) => window.kalka?.getStore?.().graph.variables.get(id)?.valuesByMode,
     ids.countId

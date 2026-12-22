@@ -140,6 +140,8 @@ export function measureLayerBoxes(
     const id = element.getAttribute(layerAttr)
     const parent = element.parentElement?.closest(`[${layerAttr}]`)
     if (!id || !parent || !element.parentElement || rotated(element.parentElement)) continue
+    // The shapes of an SVG are where it draws them, whatever box the browser gives them.
+    if ('ownerSVGElement' in element && element.ownerSVGElement) continue
     const drawn = rectOf(element)
     const rect = rotated(element) ? untransformedBox(element, drawn) : drawn
     if (!rect) continue

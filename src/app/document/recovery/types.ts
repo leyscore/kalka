@@ -1,21 +1,26 @@
-/** What recovery keeps of a document, besides its bytes. Rows hold it as is: format version 1. */
-export interface RecoverySnapshotMeta {
+/** The document a snapshot is of, as whoever keeps it hands it over. */
+interface KeptDocument {
   id: string
   documentName: string
+  figBytes: Uint8Array
+}
+
+export interface RecoverySnapshotInput extends KeptDocument {
+  sourcePath?: string | null
+}
+
+/** What recovery keeps of a document. Rows hold it as is, which is format version 1. */
+export interface RecoverySnapshot extends KeptDocument {
+  formatVersion: 1
+  byteLength: number
   /** ISO 8601. */
   updatedAt: string
-  byteLength: number
-  formatVersion: 1
   /** The `.fig` or `.kalka` file the document was opened from, when it had one. */
   sourcePath?: string
 }
 
-export type RecoverySnapshot = RecoverySnapshotMeta & { figBytes: Uint8Array }
-
-/** A snapshot to keep; its date, size and format are recovery's to fill in. */
-export type RecoverySnapshotInput = Pick<RecoverySnapshot, 'id' | 'documentName' | 'figBytes'> & {
-  sourcePath?: string | null
-}
+/** A snapshot without its bytes, to list. */
+export type RecoverySnapshotMeta = Omit<RecoverySnapshot, 'figBytes'>
 
 /** Where snapshots lie. It keeps and returns what it is given; the rules are the store's. */
 export interface SnapshotShelf {

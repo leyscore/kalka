@@ -71,7 +71,6 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
   const { off, instance, island } = await setUpSwitch()
   await preview.start()
 
-  // The role comes from Reka UI; the look is still the variant's.
   const control = island.getByRole('switch')
   await expect(control).not.toBeChecked()
   await control.click()
@@ -89,7 +88,7 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
 })
 
 test('a switch inside a frame, named after its variant, toggles both ways in preview', async () => {
-  // Regression: switching the variant renamed the layer to State=On, and its path was lost.
+  // Turning it on swaps its variant, which once renamed the layer and lost track of the control.
   const { island } = await setUpSwitch({ inRow: true })
   await preview.start()
   const control = island.getByRole('switch')
@@ -189,7 +188,7 @@ test('a Button behaviour maps its states and shows them in preview', async () =>
   const section = await preview.addBehaviour(/Button/)
   await section.getByRole('combobox', { name: 'States' }).click()
   await page.getByRole('option', { name: 'Interaction' }).click()
-  // The set's own variant names are close enough to be matched without help.
+  // Nobody chose these: they were matched by name.
   for (const state of ['Hover', 'Pressed', 'Disabled'])
     await expect(section.getByRole('combobox', { name: `${state} state` })).toHaveText(
       new RegExp(state)
@@ -249,7 +248,7 @@ test('a Text field takes typing in preview without triggering shortcuts', async 
   const instance = await placeInstance(editor, Field, { x: 120, y: 220 })
   await preview.start()
 
-  // The text includes letters that are tool shortcuts, which the field must keep to itself.
+  // " Vera T" has the shortcuts of three tools in it, none of which may be picked.
   const input = preview.island(instance).locator('input')
   await expect(input).toHaveValue('Name')
   await input.click()

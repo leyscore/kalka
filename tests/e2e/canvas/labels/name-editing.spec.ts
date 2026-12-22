@@ -48,7 +48,6 @@ for (const [shade, fill, ground, ink] of [
   })
 }
 
-// The points are on each name as Figma desktop 126 places it.
 for (const { type, name, renamed, at } of [
   { type: 'FRAME', name: 'Card', renamed: 'Pricing card', at: { x: 126, y: 147 } },
   // A component's name comes after its icon.

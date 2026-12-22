@@ -898,5 +898,9 @@
   "tableColumnRight": "Sposta colonna a destra",
   "tableColumnDelete": "Elimina colonna",
   "tableColumnWidth": "Larghezza colonna",
-  "tableColumnAlignment": "Allineamento colonna"
+  "tableColumnAlignment": "Allineamento colonna",
+  "pageDialog": "Finestra di dialogo",
+  "pageDetails": "Contenuto espandibile",
+  "pageStartsOpen": "Aperto al caricamento della pagina",
+  "pageShowContent": "Mostra contenuto"
 }

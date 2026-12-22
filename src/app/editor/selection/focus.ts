@@ -1,16 +1,16 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import type { EditorStore } from '@/app/editor/session/create'
+
 type LayerTree = Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
 
-/** A small part of the editor store, which tests can fake. */
-export interface FocusStore {
+/** What focusing uses of an editor. */
+export interface FocusStore extends Pick<
+  EditorStore,
+  'select' | 'zoomToSelection' | 'loadPageNodes' | 'switchPage'
+> {
   graph: LayerTree
-  state: { currentPageId: string }
-  select: (ids: string[]) => void
-  zoomToSelection: () => void
-  /** Pages of an imported file have no layers until somebody needs them. */
-  loadPageNodes: (pageId: string) => Promise<void>
-  switchPage: (pageId: string) => Promise<void>
+  state: Pick<EditorStore['state'], 'currentPageId'>
   /** How many page switches have started, which tells when someone else's came in between. */
   pageSwitchCount: () => number
 }
@@ -61,19 +61,13 @@ async function showPage(store: FocusStore, pageId: string): Promise<boolean> {
  * Focuses the layers that share the first live one's page, showing that page first: an agent
  * can work on another page than the one on screen.
  */
-export async function focusNodesOnTheirPage(
-  store: FocusStore,
-  ids: readonly string[]
-): Promise<boolean> {
-  const placed = ids.map((id) => ({ id, pageId: pageOf(store.graph, id) }))
-  const pageId = placed.find((layer) => layer.pageId)?.pageId
+export async function focusNodesOnTheirPage(store: FocusStore, ids: readonly string[]) {
+  const pages = new Map(ids.map((id) => [id, pageOf(store.graph, id)]))
+  const pageId = [...pages.values()].find((page) => page !== null)
   if (!pageId) return false
   if (pageId !== store.state.currentPageId && !(await showPage(store, pageId))) return false
-  const together = placed.filter((layer) => layer.pageId === pageId)
-  return focusNodes(
-    store,
-    together.map(({ id }) => id)
-  )
+  const together = ids.filter((id) => pages.get(id) === pageId)
+  return focusNodes(store, together)
 }
 
 /**

@@ -11,7 +11,8 @@ import {
   normalizedCoverageText,
   WebFontResolver,
   type WebFontFetch,
-  type WebFontProviderId
+  type WebFontProviderId,
+  type WebFontProviderSettings
 } from '#core/text/web-fonts'
 
 import { BrowserFaces, type BrowserFontFace, type ProjectFaceData } from './browser-faces'
@@ -139,7 +140,7 @@ export class FontManager {
     this.#fallbacks.userAgent = userAgent
   }
 
-  setOnlineFontProviders(settings: Partial<Record<WebFontProviderId, boolean>>): void {
+  setOnlineFontProviders(settings: WebFontProviderSettings): void {
     this.#web.setEnabled(settings)
   }
 
@@ -446,6 +447,11 @@ export class FontManager {
    */
   browserFacesFor(interVersion: InterVersion): BrowserFontFace[] {
     return this.#browser.on(interVersion)
+  }
+
+  /** Resolves once the page can draw with every face loaded so far. */
+  browserFacesReady(): Promise<void> {
+    return this.#browser.ready()
   }
 
   /** Calls `listener` for each face handed to the browser from now on. */

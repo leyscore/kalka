@@ -58,7 +58,7 @@ function addPaths(
       y: 0,
       width,
       height,
-      // Resizing the icon resizes its glyph, as the frame is the icon.
+      // The paths have to stretch with the frame around them.
       horizontalConstraint: 'SCALE',
       verticalConstraint: 'SCALE',
       vectorNetwork: path.vectorNetwork,
@@ -102,7 +102,7 @@ export function placeIcon(
   return frame
 }
 
-/** Writes the icon `name` on its frame with a fingerprint of the paths it draws now. */
+/** Marks a frame as the icon `name`. The fingerprint tells later whether someone has redrawn it. */
 function recordIcon(graph: SceneGraph, frameId: string, name: string): SceneNode | undefined {
   const frame = graph.getNode(frameId)
   if (!frame) return undefined

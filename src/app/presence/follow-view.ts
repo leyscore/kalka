@@ -3,7 +3,7 @@ import { computed, type MaybeRefOrGetter } from 'vue'
 
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 
-import { follow, followedLabel, presenceOf } from './registry'
+import { follow, followedBy, presenceOf } from './registry'
 
 /**
  * Following, as a canvas pane shows it in `area`: whom its view follows, and the wheel that takes
@@ -29,7 +29,7 @@ export function useFollowView(area: MaybeRefOrGetter<HTMLElement | null>) {
   )
 
   return {
-    label: computed(() => activeStore.value && followedLabel(activeStore.value)),
+    followed: computed(() => activeStore.value && followedBy(activeStore.value)),
     stop
   }
 }

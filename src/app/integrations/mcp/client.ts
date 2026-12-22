@@ -10,7 +10,7 @@ import { agentAccess } from '@/app/ai/chat/preferences'
 import { recordFailure } from '@/app/diagnostics'
 import { APP_VERSION } from '@/app/runtime/version'
 import { isTauri } from '@/app/tauri/env'
-import { tauriFetch } from '@/app/tauri/http'
+import { createTauriFetch } from '@/app/tauri/http'
 
 import { mayCall } from './consent'
 import { isStdioConnection, stdioServerSpec } from './environment'
@@ -47,6 +47,8 @@ function toolName(connection: MCPConnection, name: string): string {
   return full.slice(0, MAX_TOOL_NAME)
 }
 
+const desktopFetch = createTauriFetch({ timeoutMs: TOOL_CALL_TIMEOUT_MS })
+
 /**
  * Requests to an outside server. The desktop app sends them from the main process, which no
  * page CORS policy applies to; it answers its own session stream request with 405, so the
@@ -55,7 +57,7 @@ function toolName(connection: MCPConnection, name: string): string {
 const proxiedFetch: FetchLike = async (url, init) => {
   if ((init?.method ?? 'GET').toUpperCase() === 'GET')
     return new Response(null, { status: 405, statusText: 'Method Not Allowed' })
-  return tauriFetch(url, init, undefined, TOOL_CALL_TIMEOUT_MS)
+  return desktopFetch(url, init)
 }
 
 interface ToolOutput {

@@ -1,11 +1,5 @@
 import type { HTMLSource } from '@kalka/engine'
-import {
-  keepsWrittenHTML,
-  writtenArtboard,
-  writtenSource,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
+import { writtenArtboard, writtenSource, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 /** An element of a page as its code has it, with the elements in it. */
 export interface PageElement {
@@ -57,7 +51,7 @@ export interface LayerElement {
 /** The element a layer of a page kept as it was written stands for; null for any other layer. */
 export function layerElement(graph: SceneGraph, id: string): LayerElement | null {
   const layer = graph.getNode(id)
-  if (!layer || layer.writtenElement === null || !keepsWrittenHTML()) return null
+  if (!layer || layer.writtenElement === null) return null
   const artboard = writtenArtboard(graph, layer)
   const source = artboard?.written && writtenSource(artboard.written)
   if (!artboard || !source) return null

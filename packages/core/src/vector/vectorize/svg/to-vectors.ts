@@ -9,7 +9,7 @@ import svgpath from 'svgpath'
 import type { Fill, SceneNode, Stroke, VectorNetwork } from '@kalka/scene-graph'
 import { parseColor } from '@kalka/scene-graph/color'
 import { computeBounds } from '@kalka/scene-graph/geometry'
-import type { Mat3 } from '@kalka/scene-graph/matrix'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 import { parseSVGPath } from '@kalka/scene-graph/parse-path'
 import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
@@ -24,6 +24,7 @@ import type {
   SVGTextPiece,
   SVGTextRun
 } from '#core/icons/types'
+import { parseSVGDocument } from '#core/io/formats/svg/document'
 import { parseSVGSize, parseSVGViewBox } from '#core/io/formats/svg/metadata'
 import { computeAccurateBounds } from '#core/vector/segment'
 
@@ -32,15 +33,15 @@ import {
   fittedViewport,
   mapSVGPathToViewport,
   stretchedViewport,
-  subpathStarts,
+  svgMatrix,
   transformSVGPath,
   type SVGViewport
 } from './transform'
 
 export interface VectorizedClip {
-  /** The `<clipPath>` element's `id`. */
+  /** What the SVG calls it. */
   id: string
-  /** One network per clip shape. */
+  /** Its shapes; what is in any of them shows. */
   shapes: VectorNetwork[]
 }
 
@@ -54,6 +55,8 @@ interface Surrounded {
 
 export interface VectorizedPath extends Surrounded, Pick<SceneNode, 'fills' | 'strokes'> {
   vectorNetwork: VectorNetwork
+  /** From the shape's own coordinates to the box the SVG is drawn in. */
+  matrix: Mat3
 }
 
 export type VectorizedTextRun = SVGTextRun & Pick<SceneNode, 'fills'>
@@ -68,7 +71,7 @@ export interface VectorizedText extends Surrounded, Pick<SVGTextInfo, 'pathIndex
 export interface SVGVectorizeResult {
   paths: VectorizedPath[]
   texts: VectorizedText[]
-  /** Tight bounds of path geometry in the target coordinate space. */
+  /** The box that the paths fill, once scaled. */
   contentBounds: Rect
 }
 
@@ -98,9 +101,10 @@ export function svgToVectorPaths(
   if (content.paths.length === 0 && content.texts.length === 0) return null
 
   const space = parseSVGViewBox(svgText) ?? { x: 0, y: 0, ...parseSVGSize(svgText) }
+  const ratio = parseSVGDocument(svgText)?.documentElement?.getAttribute('preserveAspectRatio')
   const drawing: Drawing = {
     viewport: preserveAspectRatio
-      ? fittedViewport(svgText, space, bounds)
+      ? fittedViewport(ratio, space, bounds)
       : stretchedViewport(space, bounds),
     gradients: parseSVGGradients(svgText),
     defaultColor,
@@ -118,21 +122,21 @@ export function svgToVectorPaths(
 function drawPath(path: IconPathInfo, drawing: Drawing): { path: VectorizedPath; box: Rect } {
   const { viewport, gradients, defaultColor } = drawing
   const transform = path.transform ?? null
-  const strokes = strokesOf(path, drawing)
   const solid = solidFillsOf(path, defaultColor)
   const data = mapSVGPathToViewport(transformSVGPath(path.d, transform), viewport)
   const vectorNetwork = parseSVGPath(data, path.fillRule, {
-    // A stroke would also trace the edge that closes an open subpath in the fill.
-    includeOpenRegions: solid.length > 0 && strokes.length === 0
+    // Open paths are closed for the fill only when no stroke would follow that edge.
+    includeOpenRegions: solid.length > 0 && !path.stroke
   })
   const box = computeAccurateBounds(vectorNetwork)
   const gradient = resolveGradientFill(path.fill, gradients, transform, viewport, box)
   const drawn = {
     vectorNetwork,
     fills: gradient ? [{ ...gradient, opacity: path.fillOpacity }] : solid,
-    strokes,
+    strokes: strokesOf(path, box, drawing),
     clips: path.clipPaths && drawClips(path.clipPaths, drawing, box),
-    elements: path.elements
+    elements: path.elements,
+    matrix: svgMatrix(transform, viewport)
   }
   return { path: drawn, box }
 }
@@ -147,7 +151,7 @@ function drawText(text: SVGTextInfo, drawing: Drawing): VectorizedText {
   }))
   return {
     pieces,
-    matrix: matrixOf(text.transform, drawing.viewport),
+    matrix: svgMatrix(text.transform, drawing.viewport),
     clips: text.clipPaths && drawClips(text.clipPaths, drawing, null),
     elements: text.elements,
     pathIndex: text.pathIndex
@@ -162,16 +166,34 @@ function solidFill(paint: string, opacity: number, defaultColor: string): Fill {
   return { type: 'SOLID', color: colorOf(paint, defaultColor), opacity, visible: true }
 }
 
-function solidFillsOf({ fill, stroke, fillOpacity }: IconPathInfo, defaultColor: string): Fill[] {
-  if (fill === null && !stroke) return [solidFill(defaultColor, 1, defaultColor)]
-  return fill && fill !== 'none' ? [solidFill(fill, fillOpacity, defaultColor)] : []
+/** A reference to a paint, such as a pattern, rather than a color. */
+const isReference = (paint: string) => paint.trim().startsWith('url(')
+
+function solidFillsOf(path: IconPathInfo, defaultColor: string): Fill[] {
+  const { fill, stroke, fillOpacity } = path
+  // Icons say `none` for shapes meant to be seen; a page means it.
+  const isWritten = path.elements.at(-1)?.element !== undefined
+  if (fill === null && !stroke && !isWritten) return [solidFill(defaultColor, 1, defaultColor)]
+  if (!fill || fill === 'none' || (isWritten && isReference(fill))) return []
+  return [solidFill(fill, fillOpacity, defaultColor)]
 }
 
-function strokesOf({ stroke }: IconPathInfo, { viewport, defaultColor }: Drawing): Stroke[] {
+/** How much longer a length across a path is drawn than written, such as that of its stroke. */
+function lengthScale(transform: string | null, viewport: SVGViewport): number {
+  if (!transform) return Math.min(viewport.scale.x, viewport.scale.y)
+  return Matrix.scaleOf(svgMatrix(transform, viewport))
+}
+
+function strokesOf({ stroke, transform }: IconPathInfo, box: Rect, drawing: Drawing): Stroke[] {
   if (!stroke) return []
-  const width = stroke.width * Math.min(viewport.scale.x, viewport.scale.y)
-  const drawn = strokeOf({ ...stroke, width }, colorOf(stroke.paint, defaultColor))
-  return [{ ...drawn, opacity: stroke.opacity }]
+  const { viewport, defaultColor, gradients } = drawing
+  const gradient = resolveGradientFill(stroke.paint, gradients, transform, viewport, box)
+  if (!gradient && isReference(stroke.paint)) return []
+  const color = gradient ? gradient.color : colorOf(stroke.paint, defaultColor)
+  const scale = lengthScale(transform, viewport)
+  const drawn = strokeOf({ ...stroke, width: stroke.width * scale }, color)
+  const dashPattern = stroke.dashes?.map((length) => length * scale)
+  return [{ ...drawn, ...gradient, opacity: stroke.opacity, ...(dashPattern && { dashPattern }) }]
 }
 
 /**
@@ -206,15 +228,4 @@ function drawClipShapes(
       includeOpenRegions: true
     })
   )
-}
-
-/** The matrix from an element's own coordinates, under `transform`, to the box drawn in. */
-function matrixOf(transform: string | null, viewport: SVGViewport): Mat3 {
-  // The origin and the ends of both axes, each as a subpath of its own.
-  const data = transformSVGPath('M0 0M1 0M0 1', transform)
-  const starts = subpathStarts(svgpath(mapSVGPathToViewport(data, viewport)))
-  const [origin = { x: 0, y: 0 }, right = { x: 1, y: 0 }, down = { x: 0, y: 1 }] = starts
-  const x = { x: right.x - origin.x, y: right.y - origin.y }
-  const y = { x: down.x - origin.x, y: down.y - origin.y }
-  return [x.x, y.x, origin.x, x.y, y.y, origin.y, 0, 0, 1]
 }

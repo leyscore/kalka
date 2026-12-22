@@ -3,7 +3,7 @@ import { cloneVNode, h, type VNode } from 'vue'
 
 import {
   BUTTON_RESET,
-  type ControlRole,
+  type ControlRoles,
   type DesignElement,
   type DesignNode
 } from '@kalka/dom-css/export'
@@ -20,7 +20,7 @@ interface IslandView {
   /** How each control runs now. */
   state: IslandState
   /** What each layer is to a control, by its path. */
-  roles: ReadonlyMap<string, ControlRole>
+  roles: ControlRoles
   /** What a layer plays behind its own content, such as a presented video paint's clip. */
   media?: (nodeId: string) => VNode | null
 }
@@ -67,7 +67,7 @@ export function renderNode(view: IslandView, node: DesignNode, parentPath: strin
   if (node.type === 'text') return node.text
   const layer = node.sourceSceneNodeId
   const path = layer ? layerPath(view.graph, view.rootId, layer) : parentPath
-  const role = view.roles.get(path)
+  const role = view.roles.at(path)
   if (!role) return drawLayer(view, node, path)
   const { parts = [], ...changes } = liveLayer(role, view)
   let draw = () => drawLayer(view, node, path, changes)

@@ -13,9 +13,8 @@ let sent: Request[]
 const bucket = new S3Bucket({
   endpoint: 'storage.example.com',
   bucket: 'designs',
-  accessKeyId: 'key',
-  secretAccessKey: 'secret',
-  region: 'auto'
+  region: 'auto',
+  keys: { accessKeyId: 'key', secretAccessKey: 'secret' }
 })
 
 /** Answers every request with this, keeping the request. */
@@ -87,7 +86,7 @@ describe('a bucket', () => {
   test('has nothing where there is no object, and deletes it all the same', async () => {
     expect(await bucket.look('missing.fig')).toBeNull()
     expect(await bucket.read('missing.fig')).toBeNull()
-    expect(await bucket.readRevision('missing.fig')).toEqual({ bytes: null, etag: null })
+    expect(await bucket.readRevision('missing.fig')).toBeNull()
     expect(await bucket.readRange('missing.fig', 0, 2)).toBeNull()
     server.intercept = () => s3Error(404, 'NoSuchKey', 'Missing')
     await bucket.delete('missing.fig')
@@ -160,15 +159,14 @@ describe('stopping a download', () => {
         cancelled = true
       }
     })
-    const reading = readStream(
-      stream,
-      4,
-      ({ transferredBytes }) => {
+    const reading = readStream(stream, {
+      totalBytes: 4,
+      onProgress: ({ transferredBytes }) => {
         progress.push(transferredBytes)
         stop.abort()
       },
-      stop.signal
-    )
+      signal: stop.signal
+    })
 
     await expect(reading).rejects.toHaveProperty('name', 'AbortError')
     expect(progress).toEqual([2])

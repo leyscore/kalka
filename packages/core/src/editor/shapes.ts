@@ -15,7 +15,7 @@ export type { PenDragOptions } from './shapes/pen'
 /** The tools a document open to view only keeps: they look and select, and draw nothing. */
 const VIEW_ONLY_TOOLS: ReadonlySet<Tool> = new Set(['SELECT', 'HAND'])
 
-/** Layers Figma numbers when drawn, as "Rectangle 1"; others keep their type's name. */
+/** New layers of these types get a number after their name. */
 const NUMBERED_WHEN_DRAWN: ReadonlySet<NodeType> = new Set([
   'FRAME',
   'SECTION',
@@ -46,7 +46,7 @@ export function createShapeActions(ctx: EditorContext) {
     name?: string,
     extra: Partial<SceneNode> = {}
   ): string {
-    // Inside an instance only a slot takes new layers, and the instance claims it first.
+    // An instance accepts a layer in a slot only, which first has to become its own.
     if (!prepareSlotEdits(ctx, [parentId]))
       throw new Error('Cannot add a layer to the locked part of an instance')
     const { theme, pageColor, defaultLayerProperties } = ctx.state

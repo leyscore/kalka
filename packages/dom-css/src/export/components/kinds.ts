@@ -19,7 +19,7 @@ export interface KindSpec {
   items?: GeneratedKind
   /** The text value whose layer is drawn as an input, and the element of that input. */
   input?: { value: string; tag: 'input' | 'textarea' }
-  /** It holds a number in a range. */
+  /** Its value is a number between two bounds. */
   ranged?: true
   /** What the primitive sets on a part to place it, so that the drawn place has to go. */
   placed?: Record<string, readonly string[]>

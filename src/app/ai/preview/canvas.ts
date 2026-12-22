@@ -58,13 +58,13 @@ function createDraftFonts() {
 }
 
 export interface CanvasPreviewOptions {
-  /** Receives the position of the newest drawn element, for the agent's cursor. */
-  onFocus?: (focus: PreviewFocus) => void
   /**
-   * The chat previews only in the tab on screen and clears the preview when the tab changes. Rooms
-   * turn this off, as a peer's preview belongs wherever the document is visible.
+   * For the chat's own previews: they go as soon as the person looks at another tab. Without it,
+   * as for the previews of peers in a room, they show wherever this document's canvas is drawn.
    */
   activeTabOnly?: boolean
+  /** Hears the place each preview is built at, for the agent's cursor to go there. */
+  onFocus?: (focus: PreviewFocus) => void
 }
 
 /**

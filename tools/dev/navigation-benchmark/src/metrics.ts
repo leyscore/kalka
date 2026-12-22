@@ -3,29 +3,22 @@ import * as v from 'valibot'
 
 import type { Recording, TraceEvent } from './recording.ts'
 
-const DistributionSchema = v.object({
-  count: v.number(),
-  min: v.number(),
-  median: v.number(),
-  p95: v.number(),
-  p99: v.number(),
-  max: v.number(),
-  mean: v.number()
-})
+/** An object that has a number under each of these names. */
+const numbers = <Name extends string>(...names: Name[]) =>
+  v.object(
+    Object.fromEntries(names.map((name) => [name, v.number()])) as Record<
+      Name,
+      v.NumberSchema<undefined>
+    >
+  )
+
+const DistributionSchema = numbers('count', 'mean', 'min', 'median', 'p95', 'p99', 'max')
 /** How many waits lasted longer than a frame at 120, 60 and 30 Hz, and than 50 ms. */
-const LateFramesSchema = v.object({
-  over8Ms: v.number(),
-  over16Ms: v.number(),
-  over33Ms: v.number(),
-  over50Ms: v.number()
-})
+const LateFramesSchema = numbers('over8Ms', 'over16Ms', 'over33Ms', 'over50Ms')
 
 /** What a run writes in `metrics.json`. */
 export const MetricsSchema = v.object({
-  durationMs: v.number(),
-  eventCount: v.number(),
-  viewportUpdateCount: v.number(),
-  renderCount: v.number(),
+  ...numbers('durationMs', 'eventCount', 'viewportUpdateCount', 'renderCount').entries,
   displayFrameIntervalsMs: DistributionSchema,
   renderFrameIntervalsMs: DistributionSchema,
   renderDurationsMs: DistributionSchema,
@@ -34,15 +27,15 @@ export const MetricsSchema = v.object({
   zoomAnchorDriftPx: DistributionSchema,
   maximumJumpPx: v.number(),
   finalInputToCrispMs: v.nullable(v.number()),
-  scheduler: v.object({
-    frameCount: v.number(),
-    maximumJobsPerFrame: v.number(),
-    maximumJobRenderMs: v.number(),
-    overBudgetJobs: v.number(),
-    maximumDeadlineOverrunMs: v.number(),
-    cancelledJobs: v.number()
-  }),
-  longTasks: v.object({ count: v.number(), totalMs: v.number(), maximumMs: v.number() }),
+  scheduler: numbers(
+    'frameCount',
+    'cancelledJobs',
+    'overBudgetJobs',
+    'maximumJobsPerFrame',
+    'maximumJobRenderMs',
+    'maximumDeadlineOverrunMs'
+  ),
+  longTasks: numbers('count', 'totalMs', 'maximumMs'),
   missedDisplayFrames: LateFramesSchema,
   renderGaps: LateFramesSchema
 })

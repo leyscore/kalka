@@ -40,15 +40,14 @@ export function startSidecar({ service, input, write }: SidecarOptions) {
       case 'service.shutdown':
         await service.shutdown()
         return { shutdown: true }
-      case 'session.create': {
-        const { sessionId, configuration } = request.params
-        return service.createSession(sessionId, configuration)
-      }
+      case 'session.create':
+        return service.createSession(request.params)
       case 'session.turn': {
-        const { sessionId, prompt } = request.params
-        for await (const event of service.runTurn(sessionId, prompt))
+        for await (const event of service.runTurn(request.params))
           await send({ type: 'turn.event', id: request.id, event })
-        return service.lastTurnCancelled(sessionId) ? { cancelled: true } : { completed: true }
+        return service.lastTurnCancelled(request.params.sessionId)
+          ? { cancelled: true }
+          : { completed: true }
       }
       case 'session.cancel':
         service.cancelTurn(request.params.sessionId)
