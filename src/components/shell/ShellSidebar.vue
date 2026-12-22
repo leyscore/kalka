@@ -13,12 +13,13 @@ const {
   selected,
   account,
   label,
-  collapsed = false
+  collapsed = false,
+  joined = false
 } = defineProps<ShellSidebarProps>()
 const emit = defineEmits<{ select: [id: string]; account: [] }>()
 defineSlots<{ mark?: () => unknown; footer?: () => unknown }>()
 
-const ui = computed(() => shellSidebar({ collapsed }))
+const ui = computed(() => shellSidebar({ collapsed, joined }))
 const nav = useTemplateRef<HTMLElement>('nav')
 useGlide(nav, {
   items: '[data-shell-place]',

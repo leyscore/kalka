@@ -207,28 +207,19 @@ export {
   buildStyleOverrideTable,
   regenerateFillGeometry
 } from './vector'
+export { cubicExtrema, evalCubic, splitCubicAt, type CubicPoints } from './vector/curve'
+export { findAllHandles, findOppositeHandle, mirrorHandle } from './vector/handles'
+export { extractSubNetwork, findConnectedComponents } from './vector/parts'
+export { breakAtVertex, deleteVertex, removeVertex, splitSegmentAt } from './vector/points'
 export {
-  evalCubic,
-  splitCubicAt,
-  segmentToAbsolute,
-  isLineSegment,
-  cubicExtrema,
   computeAccurateBounds,
+  isLineSegment,
   nearestPointOnCubic,
   nearestPointOnNetwork,
-  splitSegmentAt,
-  removeVertex,
-  breakAtVertex,
-  deleteVertex,
-  mirrorHandle,
-  findOppositeHandle,
-  findAllHandles,
-  findConnectedComponents,
-  extractSubNetwork,
-  type CubicPoints,
+  segmentToAbsolute,
   type NearestResult,
   type NetworkNearestResult
-} from './vector/bezier'
+} from './vector/segment'
 export { computeSelectionBounds, computeSnap, type SnapGuide } from '@kalka/scene-graph/snap'
 export { UndoManager, type UndoEntry, type UndoManagerOptions } from '@kalka/scene-graph/undo'
 export { TextEditor, type TextEditorState } from './text/editor'

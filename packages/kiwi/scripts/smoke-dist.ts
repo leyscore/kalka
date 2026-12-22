@@ -1,40 +1,24 @@
-import { getSchemaBytes, initCodec, isCodecReady } from '../dist/fig/codec.js'
-import { buildFigKiwi, parseFigKiwiChunks } from '../dist/fig/container.js'
-import { guidToString } from '../dist/fig/guid.js'
-import { parseFigKiwiContainer } from '../dist/fig/parse.js'
-import { figmaSchema, getKiwiMessageType, parseSchema, validateSchema } from '../dist/index.js'
+import { deepStrictEqual } from 'node:assert/strict'
 
-const schema = parseSchema(`
-message Smoke {
-  uint id = 1;
-}
-`)
-validateSchema(schema)
-validateSchema(figmaSchema)
+import {
+  createNodeChangesMessage,
+  encodeMessage,
+  getSchemaBytes,
+  initCodec
+} from '../dist/fig/codec.js'
+import { buildFigKiwi } from '../dist/fig/container.js'
+import { stringToGuid } from '../dist/fig/guid.js'
+import { decodeFigKiwiCanvas } from '../dist/fig/parse.js'
+import { figmaSchema, NODE_TYPES } from '../dist/index.js'
+import { expectEnumValue } from '../dist/schema-runtime.js'
 
-if (figmaSchema.definitions.length !== 605) {
-  throw new Error(`Unexpected Figma schema definition count: ${figmaSchema.definitions.length}`)
-}
-
-if (getKiwiMessageType(new Uint8Array([1, 3, 0])) !== 3) {
-  throw new Error('Failed to read Kiwi message type from built dist')
-}
-
+/** Writes a file and opens it again with every entry point of the built package. */
 await initCodec()
+expectEnumValue(figmaSchema, 'NodeType', 'FRAME', NODE_TYPES.FRAME)
 
-if (!isCodecReady() || getSchemaBytes().length === 0) {
-  throw new Error('Failed to initialize built FIG codec')
-}
-
-if (parseFigKiwiContainer(new TextEncoder().encode('not-fig-kiwi')) !== null) {
-  throw new Error('Failed to reject invalid FIG Kiwi container')
-}
-
-const figKiwi = buildFigKiwi(new Uint8Array([1]), new Uint8Array([2]))
-if (parseFigKiwiChunks(figKiwi)?.length !== 2) {
-  throw new Error('Failed to read built FIG Kiwi container chunks')
-}
-
-if (guidToString({ sessionID: 1, localID: 2 }) !== '1:2') {
-  throw new Error('Failed to format built FIG GUID helper')
-}
+const record = { guid: stringToGuid('1:2'), type: 'FRAME', name: 'Smoke' }
+const message = encodeMessage(createNodeChangesMessage(1, 0, [record]))
+const { nodeChanges } = decodeFigKiwiCanvas(
+  buildFigKiwi(Bun.deflateSync(getSchemaBytes()), message)
+)
+deepStrictEqual(nodeChanges, [record])
