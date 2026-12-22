@@ -150,9 +150,7 @@ export function useAppMenu() {
   }
 
   function noRoomToSplit(id: string): boolean {
-    return (
-      id.startsWith('view-split-') && store.visiblePaneCount.value >= store.panes.maxVisiblePanes
-    )
+    return id.startsWith('view-split-') && !store.canSplitPane.value
   }
 
   function entries(item: AppMenuEntry): MenuEntry[] {

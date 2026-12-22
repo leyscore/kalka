@@ -5,7 +5,7 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 import { addSnapshotBreakpoints, splitSnapshotBreakpoints } from './breakpoints'
 import { externalHTMLAsDesignClipboard, isExternalHTML } from './external-html'
 import { registerPastedFonts } from './fonts'
-import { matchingClipboardSnapshot } from './memory'
+import { snapshotOf } from './last-copy'
 
 export async function pasteClipboardHTML(
   editor: Editor,
@@ -13,7 +13,7 @@ export async function pasteClipboardHTML(
   cursorPos?: Vector,
   options: Parameters<Editor['pasteFromHTML']>[2] = {}
 ): Promise<void> {
-  const snapshot = matchingClipboardSnapshot(html)
+  const snapshot = snapshotOf(html)
   if (snapshot) {
     await editor.pasteSnapshot(snapshot, cursorPos, options)
     return

@@ -6,7 +6,6 @@
   "recording": "Nagrywanie",
   "recordingHint": "Kliknij warstwę, aby ją pokazać, a potem o niej opowiedz",
   "showing": "Pokazuje {names}",
-  "showingPage": "Pokazuje całą stronę",
   "moments": {
     "one": "{count} moment",
     "few": "{count} momenty",

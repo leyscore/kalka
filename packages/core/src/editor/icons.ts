@@ -6,9 +6,9 @@ import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
 import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
 import { acceptingParent } from '#core/editor/components/slots'
+import { recordCreated } from '#core/editor/history/created'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
-import { pushCreatedSubtreesUndo } from '#core/editor/undo'
 import { viewCenter } from '#core/editor/viewport/center'
 import { matchIconSet } from '#core/icons/match'
 import { detachIcon, placeIcon, recolorIcon, swapIcon } from '#core/icons/render'
@@ -47,10 +47,9 @@ export function createIconActions(ctx: EditorContext) {
     const drawn = icons.map((icon) => ({ ...icon, after: snapshotSubtree(ctx.graph, icon.id) }))
     const show = (state: 'before' | 'after') => () => {
       for (const { id, parentId, index, [state]: layers } of drawn) {
-        const frame = layers.get(id)
-        if (!frame) continue
+        if (!layers.has(id)) continue
         if (ctx.graph.getNode(id)) ctx.graph.deleteNode(id)
-        restoreSubtree(ctx.graph, frame, parentId, layers)
+        restoreSubtree(ctx.graph, layers, id, parentId)
         if (index !== -1) ctx.graph.insertChildAt(id, parentId, index)
       }
       ctx.requestRender()
@@ -97,7 +96,7 @@ export function createIconActions(ctx: EditorContext) {
         y: Math.round(middle.y - ICON_SIZE / 2)
       }
     })
-    pushCreatedSubtreesUndo(ctx, 'Insert icon', [id], selected)
+    recordCreated(ctx, 'Insert icon', [id], selected)
     ctx.setSelectedIds(new Set([id]))
     ctx.requestRender()
     return id

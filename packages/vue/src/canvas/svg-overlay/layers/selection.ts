@@ -1,28 +1,7 @@
 import { clamp } from 'es-toolkit/math'
 
 import { frameLabelPlacement, labelScreenMatrix, type RenderOverlays } from '@kalka/core/canvas'
-import {
-  COMPONENT_COLOR,
-  DROP_HIGHLIGHT_ALPHA,
-  DROP_HIGHLIGHT_STROKE,
-  HANDLE_HALF_SIZE,
-  LAYOUT_INDICATOR_STROKE,
-  MARQUEE_FILL_ALPHA,
-  PARENT_OUTLINE_ALPHA,
-  PARENT_OUTLINE_DASH,
-  ROTATION_HANDLE_DISTANCE,
-  SECTION_HOVER_STROKE_WIDTH,
-  SELECTION_COLOR,
-  SELECTION_DASH_ALPHA,
-  SIZE_FONT_SIZE,
-  SIZE_PILL_HEIGHT,
-  SIZE_PILL_PADDING_X,
-  SIZE_PILL_PADDING_Y,
-  SIZE_PILL_RADIUS,
-  SIZE_PILL_TEXT_OFFSET_Y,
-  SLOT_COLOR,
-  SNAP_COLOR
-} from '@kalka/core/constants'
+import { ROTATION_HANDLE_DISTANCE, SELECTION_COLOR } from '@kalka/core/constants'
 import {
   createSceneGeometry,
   rotationHandleLayout,
@@ -46,6 +25,7 @@ import {
   screenRect,
   type Placing
 } from '#vue/canvas/svg-overlay/draw'
+import { COMPONENT_PURPLE, CONTEXT_ALPHA, READOUT, SLOT_PINK } from '#vue/canvas/svg-overlay/look'
 import {
   css,
   WHITE,
@@ -55,6 +35,22 @@ import {
 } from '#vue/canvas/svg-overlay/shapes'
 
 import { textPathSelectionShapes } from './text-path'
+
+const SNAP_PINK: Color = { r: 1, g: 0, b: 0.56, a: 1 }
+/** Half the side of a resize handle. */
+const HANDLE_REACH = 3
+/** Space between a selection and the pill of its size. */
+const READOUT_GAP = 6
+const MARQUEE_TINT = 0.08
+/** Strength of dashed frames. */
+const DASHED_ALPHA = 0.6
+const PARENT_DASH = 4
+/** The outline of the frame that takes what is being dragged. */
+const DROP_TARGET = { alpha: 0.8, width: 2 }
+/** The bar where a dragged layer lands in auto layout. */
+const INSERTION_WIDTH = 2
+/** Sections are large and mostly empty, so their hover outline is thicker than others. */
+const HOVERED_SECTION_WIDTH = 2
 
 export interface OverlayContext extends Placing {
   overlays: RenderOverlays
@@ -85,8 +81,8 @@ function belongsToComponent(node: SceneNode, graph: SceneGraph): boolean {
 
 /** Pink for slots, purple for components and what they hold, blue otherwise, as in Figma. */
 export function outlineColor(node: SceneNode, graph: SceneGraph): Color {
-  if (slotPropertyId(node)) return SLOT_COLOR
-  return belongsToComponent(node, graph) ? COMPONENT_COLOR : SELECTION_COLOR
+  if (slotPropertyId(node)) return SLOT_PINK
+  return belongsToComponent(node, graph) ? COMPONENT_PURPLE : SELECTION_COLOR
 }
 
 /** A layer's corner radii, clockwise from the top left, as far as its size lets them go. */
@@ -134,7 +130,7 @@ export function hoverLayer(
   return onNodes(context, nodesOf(context.graph, [hoveredNodeId]), (node) => [
     nodeShape(node, {
       stroke: css(outlineColor(node, context.graph)),
-      strokeWidth: node.type === 'SECTION' ? SECTION_HOVER_STROKE_WIDTH : 1
+      strokeWidth: node.type === 'SECTION' ? HOVERED_SECTION_WIDTH : 1
     })
   ])
 }
@@ -149,7 +145,7 @@ function markedBox(
 }
 
 export function enteredContainerLayer(context: OverlayContext): OverlayShape[] {
-  const stroke = css(SELECTION_COLOR, SELECTION_DASH_ALPHA)
+  const stroke = css(SELECTION_COLOR, DASHED_ALPHA)
   return markedBox(context, context.overlays.enteredContainerId, {
     stroke,
     strokeWidth: 1,
@@ -158,10 +154,10 @@ export function enteredContainerLayer(context: OverlayContext): OverlayShape[] {
 }
 
 export function dropTargetLayer(context: OverlayContext): OverlayShape[] {
-  const stroke = css(SELECTION_COLOR, DROP_HIGHLIGHT_ALPHA)
+  const stroke = css(SELECTION_COLOR, DROP_TARGET.alpha)
   return markedBox(context, context.overlays.dropTargetId, {
     stroke,
-    strokeWidth: DROP_HIGHLIGHT_STROKE
+    strokeWidth: DROP_TARGET.width
   })
 }
 
@@ -219,17 +215,17 @@ function sizePill(
   color: Color
 ): OverlayShape[] {
   const text = `${Math.round(size.width)} × ${Math.round(size.height)}`
-  const width = measureText(text, SIZE_FONT_SIZE) + SIZE_PILL_PADDING_X * 2
-  const pill = { x: x - width / 2, y: y + SIZE_PILL_PADDING_Y, width, height: SIZE_PILL_HEIGHT }
+  const width = measureText(text, READOUT.fontSize) + READOUT.padding * 2
+  const pill = { x: x - width / 2, y: y + READOUT_GAP, width, height: READOUT.height }
   return [
-    box(pill, { rx: SIZE_PILL_RADIUS, fill: css(color) }),
+    box(pill, { rx: READOUT.radius, fill: css(color) }),
     {
       type: 'text',
-      x: pill.x + SIZE_PILL_PADDING_X,
-      y: pill.y + SIZE_PILL_TEXT_OFFSET_Y,
+      x: pill.x + READOUT.padding,
+      y: pill.y + READOUT.baseline,
       text,
       fill: WHITE,
-      fontSize: SIZE_FONT_SIZE
+      fontSize: READOUT.fontSize
     }
   ]
 }
@@ -239,12 +235,12 @@ function oneSelected(context: OverlayContext, node: SceneNode): OverlayShape[] {
   const { graph, view, overlays } = context
   const color = outlineColor(node, graph)
   const stroke = css(color)
-  const half = HANDLE_HALF_SIZE / view.zoom
+  const half = HANDLE_REACH / view.zoom
   // Text set on a path is framed by the box its lettering fits, under its curve and band.
   const curve = selectionPath(node)
   const frame = curve?.box ?? { x: 0, y: 0, width: node.width, height: node.height }
   const outline = curve
-    ? box(frame, { stroke: css(color, SELECTION_DASH_ALPHA), strokeWidth: 1, dash: FRAME_DASH })
+    ? box(frame, { stroke: css(color, DASHED_ALPHA), strokeWidth: 1, dash: FRAME_DASH })
     : box(frame, { stroke, strokeWidth: 1 })
   const lettering = curve
     ? textPathSelectionShapes(node, curve, {
@@ -286,13 +282,13 @@ function severalSelected(context: OverlayContext, nodes: SceneNode[]): OverlaySh
     ...onNodes(context, nodes, (node) => [
       nodeBox(node, { stroke: css(outlineColor(node, graph)), strokeWidth: 1 })
     ]),
-    box(frame, { stroke: css(SELECTION_COLOR, SELECTION_DASH_ALPHA), strokeWidth: 1 }),
-    ...transformHandles(frame, stalk, HANDLE_HALF_SIZE, css(SELECTION_COLOR)),
+    box(frame, { stroke: css(SELECTION_COLOR, DASHED_ALPHA), strokeWidth: 1 }),
+    ...transformHandles(frame, stalk, HANDLE_REACH, css(SELECTION_COLOR)),
     ...sizePill(
       context,
       bounds,
       pointIn(frame, 0.5, 1),
-      areComponents ? COMPONENT_COLOR : SELECTION_COLOR
+      areComponents ? COMPONENT_PURPLE : SELECTION_COLOR
     )
   ]
 }
@@ -309,9 +305,9 @@ function holdingFrames(context: OverlayContext): OverlayShape[] {
     }
   }
   const paint: Paint = {
-    stroke: css(SELECTION_COLOR, PARENT_OUTLINE_ALPHA),
+    stroke: css(SELECTION_COLOR, CONTEXT_ALPHA),
     strokeWidth: 1,
-    dash: [PARENT_OUTLINE_DASH, PARENT_OUTLINE_DASH]
+    dash: [PARENT_DASH, PARENT_DASH]
   }
   return onNodes(context, frames, (frame) => [nodeBox(frame, paint)])
 }
@@ -336,12 +332,12 @@ export function selectionLayer(context: OverlayContext): OverlayShape[] {
 export function marqueeLayer({ overlays, view }: OverlayContext): OverlayShape[] {
   const { marquee } = overlays
   if (!marquee || marquee.width <= 0 || marquee.height <= 0) return []
-  const fill = css(SELECTION_COLOR, MARQUEE_FILL_ALPHA)
+  const fill = css(SELECTION_COLOR, MARQUEE_TINT)
   return [box(screenRect(view, marquee), { fill, stroke: css(SELECTION_COLOR), strokeWidth: 1 })]
 }
 
 export function snapGuidesLayer({ overlays, view }: OverlayContext): OverlayShape[] {
-  const paint: Paint = { stroke: css(SNAP_COLOR, 1), strokeWidth: 1 }
+  const paint: Paint = { stroke: css(SNAP_PINK, 1), strokeWidth: 1 }
   return (overlays.snapGuides ?? []).map(({ axis, position, from, to }) => {
     const onX = axis === 'x'
     const start = screenPoint(view, onX ? { x: position, y: from } : { x: from, y: position })
@@ -358,7 +354,7 @@ export function insertIndicatorLayer({ overlays, view }: OverlayContext): Overla
   if (!indicator) return []
   const { x, y } = screenPoint(view, indicator)
   const length = indicator.length * view.zoom
-  const paint: Paint = { stroke: css(SELECTION_COLOR), strokeWidth: LAYOUT_INDICATOR_STROKE }
+  const paint: Paint = { stroke: css(SELECTION_COLOR), strokeWidth: INSERTION_WIDTH }
   return [
     indicator.direction === 'HORIZONTAL'
       ? lineAt('y', y, [x, x + length], paint)

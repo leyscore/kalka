@@ -19,7 +19,7 @@ inBothThemes((theme) => {
     }
 
     const name = 'Dimensions/Content/Maximum comfortable width'
-    await bench.extractVariable(width, 'Create number variable from 12345', name)
+    await bench.extractVariable(width, 'Make 12345 a number variable', name)
     await expect(width).toHaveAttribute('data-bound')
     if (theme === 'light')
       await expect(propertySection(page, 'Layout')).toHaveScreenshot('dimensions-bound-light.png')

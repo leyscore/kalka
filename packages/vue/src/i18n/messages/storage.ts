@@ -1,24 +1,17 @@
-import { i18n } from '#vue/i18n/create'
-
-export const storageMessageDefaults = {
+export const storage = {
   workspace: 'Storage workspace',
   tab: 'Cloud storage',
   openWorkspace: 'Open workspace',
-  newStoredDocument: 'New document',
-  emptyStorageWorkspace: 'No stored documents yet.',
-  loadingDocuments: 'Loading documents…',
-  notConfigured: 'Configure storage before using this workspace.',
+  emptyStorageWorkspace: 'Nothing is stored here yet.',
+  notConfigured: 'This workspace needs a storage. Set one up first.',
   providerS3: 'S3 storage',
   providerR2: 'Cloudflare R2',
   providerAmazonS3: 'Amazon S3',
   providerBackblaze: 'Backblaze B2',
   loadingWorkspace: 'Loading storage workspace…',
-  copyCors: 'Copy CORS JSON',
   endpoint: 'Endpoint',
   bucket: 'Bucket',
   region: 'Region',
   accessKeyID: 'Access key ID',
   secretAccessKey: 'Secret access key'
 } as const
-
-export const storageMessages = i18n('storage', storageMessageDefaults)
