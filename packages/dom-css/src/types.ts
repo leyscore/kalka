@@ -2,20 +2,10 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import type { DesignTokens } from './tokens/references'
 
-export type DesignNode = DesignElement | DesignText
+/** CSS properties by name, as in `background-color`. */
+export type DesignStyleDeclaration = Record<string, string>
 
-export interface DesignDocument {
-  type: 'document'
-  children: DesignNode[]
-  stylesheets?: DesignStyleSheet[]
-  sourceGraph?: SceneGraph
-  /** Variable references the projection wrote, for Tailwind names and the token stylesheet. */
-  tokens?: DesignTokens
-  /** The page the content was rendered in: its width and the body's computed style. */
-  viewport?: { width: number; height: number; bodyStyle: DesignStyleDeclaration }
-}
-
-/** Where a browser laid out a node, relative to the rendered content's top-left corner. */
+/** A rectangle in pixels, measured from the top left corner of what was rendered. */
 export interface LayoutBox {
   x: number
   y: number
@@ -23,40 +13,46 @@ export interface LayoutBox {
   height: number
 }
 
-export interface DesignElement {
-  type: 'element'
-  tagName: string
-  attrs: Record<string, string>
-  children: DesignNode[]
-  inlineStyle?: DesignStyleDeclaration
-  computedStyle?: DesignStyleDeclaration
-  sourceSceneNodeId?: string
-  sourceSceneNode?: SceneNode
-  /** Declarations that apply at narrower viewports, from the layer's breakpoints. */
-  mediaStyles?: MediaStyle[]
-  /** Where a browser rendered the element, when the document was measured. */
+/** The part of a node only a browser can tell. */
+interface Rendered {
+  /** Where the browser put it. */
   layoutBox?: LayoutBox
-  /**
-   * An inline `<svg>` as the browser drew it, each shape's computed paint written on it, so it
-   * imports as one image that looks the same rather than as boxes that draw nothing.
-   */
-  drawnSVG?: string
 }
 
-/** A breakpoint's declarations for an element, written in `@media (max-width: …)`. */
+export interface DesignText extends Rendered {
+  type: 'text'
+  text: string
+  /** For text that starts partway through a line and wraps: how far from the start of its box. */
+  firstLineIndent?: number
+}
+
+/** What an element changes about its style in windows up to `maxWidth` pixels wide. */
 export interface MediaStyle {
   maxWidth: number
   style: DesignStyleDeclaration
 }
 
-export interface DesignText {
-  type: 'text'
-  text: string
-  /** Where a browser rendered the text, when the document was measured. */
-  layoutBox?: LayoutBox
-  /** How far into its box the first line starts, for text that begins mid-line and wraps. */
-  firstLineIndent?: number
+export interface DesignElement extends Rendered {
+  type: 'element'
+  tagName: string
+  attrs: Record<string, string>
+  /** What its `style` attribute says, or what an export has to write there. */
+  inlineStyle?: DesignStyleDeclaration
+  /** What it ends up with once stylesheets and inheritance have had their say. */
+  computedStyle?: DesignStyleDeclaration
+  mediaStyles?: MediaStyle[]
+  children: DesignNode[]
+  /** The layer it was made from, in an export. */
+  sourceSceneNode?: SceneNode
+  sourceSceneNodeId?: string
+  /**
+   * For an inline `<svg>`, a file of its own that draws the same: the colors a stylesheet gave
+   * its shapes are written on them. It comes in as one picture.
+   */
+  drawnSVG?: string
 }
+
+export type DesignNode = DesignElement | DesignText
 
 export interface DesignStyleSheet {
   type: 'stylesheet'
@@ -64,21 +60,35 @@ export interface DesignStyleSheet {
   href?: string
 }
 
-export type DesignStyleDeclaration = Record<string, string>
+/** A design in the terms of the DOM, halfway between layers and markup in either direction. */
+export interface DesignDocument {
+  type: 'document'
+  children: DesignNode[]
+  stylesheets?: DesignStyleSheet[]
+  /** The window it was rendered in as a whole page, and the style of its body there. */
+  viewport?: { width: number; height: number; bodyStyle: DesignStyleDeclaration }
+  /** The document an export is made from. */
+  sourceGraph?: SceneGraph
+  /** The variables an export refers to, which its stylesheet has to declare. */
+  tokens?: DesignTokens
+}
 
 export interface CSSComputeOptions {
+  /** Everything the browser computes, and not only what a layer can hold. */
   includeBrowserDefaults?: boolean
   /**
-   * Lay the content out as a page in a window this wide, and import it as one artboard of that
-   * width. Left out, content renders 1000px wide and keeps its own root.
+   * Renders the content as a whole page, in a window of this width, to come in as an artboard.
+   * Without it the content is a fragment, in a box 1000px wide, and stays one.
    */
   viewportWidth?: number
 }
 
+/** Something that knows CSS: the browser, or what stands in for it elsewhere. */
 export interface CSSRuntime {
   readonly kind: 'browser' | 'headless'
   parseHTML(html: string): DesignDocument
   serializeHTML(document: DesignDocument): string
+  /** A copy of the document with `computedStyle` filled in, and boxes where there is a layout. */
   computeStyles(
     document: DesignDocument,
     cssText?: string,

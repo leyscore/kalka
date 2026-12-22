@@ -7,28 +7,27 @@ import {
 
 import { variableNamespace } from './names'
 
-const UNITLESS_SCOPES = new Set<VariableScope>(['OPACITY', 'FONT_STYLE', 'FONT_VARIATIONS'])
+/** Scopes whose numbers are ratios, weights or axis positions rather than lengths. */
+const PLAIN_NUMBER_SCOPES = new Set<VariableScope>(['OPACITY', 'FONT_STYLE', 'FONT_VARIATIONS'])
 
 /**
- * The unit a FLOAT token is written in. An explicit unit wins; opacity and font weights are
- * unitless; every other number is a pixel length, which is what the canvas draws.
+ * What a token's numbers are followed by in CSS. The document may say so itself; otherwise a
+ * number is in pixels, as on the canvas, unless its scopes or its name mark it as a plain one.
  */
 export function variableUnit(variable: Variable): TokenUnit {
   if (variable.type !== 'FLOAT') return 'none'
   if (variable.unit) return variable.unit
-  const scopes = variable.scopes ?? []
-  if (scopes.length > 0 && scopes.every((scope) => UNITLESS_SCOPES.has(scope))) return 'none'
-  return variableNamespace(variable) === 'font-weight' ? 'none' : 'px'
+  const plain =
+    (variable.scopes?.length && variable.scopes.every((it) => PLAIN_NUMBER_SCOPES.has(it))) ||
+    variableNamespace(variable) === 'font-weight'
+  return plain ? 'none' : 'px'
 }
 
-/** Six decimals keep `rem` exact for every pixel step down to 1/1024px (0.5px is 0.03125rem). */
-function trimNumber(value: number): string {
-  return String(Number(value.toFixed(6)))
-}
+/** Enough decimals for `rem` to hold any multiple of 1/1024px exactly, and no float noise. */
+const DECIMALS = 6
 
-/** A stored number written in its unit: 24 as `rem` is `1.5rem`, 150 as `ms` is `150ms`. */
+/** A stored number as CSS: 24 is `1.5rem` in rem and 150 is `150ms` in ms. Zero needs no unit. */
 export function tokenNumberToCSS(value: number, unit: TokenUnit): string {
-  const number = trimNumber(tokenNumberInUnit(value, unit))
-  if (unit === 'none' || number === '0') return number
-  return `${number}${unit}`
+  const amount = Number(tokenNumberInUnit(value, unit).toFixed(DECIMALS))
+  return amount === 0 || unit === 'none' ? String(amount) : `${amount}${unit}`
 }
