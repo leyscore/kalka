@@ -60,6 +60,7 @@
 
 ### Fixed
 
+- In a page written as HTML, what you change on the canvas always shows: words typed in a list, a color or a size its styles insist on with `!important` or set in a container query, the width of a link. An embedded page or a chart keeps its room, a shadow root is drawn, and a button written alone grows with its words.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
 - Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
 - Making a page written as HTML taller no longer makes it narrower when its code counts padding outside its width.
