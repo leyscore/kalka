@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { useAutomationMessages, vTestId } from '@kalka/vue'
 
 import type { MCPClientState, MCPClientStatus } from '@/app/automation/mcp/clients'
+import ProviderLogo from '@/components/settings/provider/ProviderLogo.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import { clientList } from '@/theme/settings/mcp'
 
@@ -14,6 +15,16 @@ const { client, state } = defineProps<{ client: MCPClientStatus; state: MCPClien
 const emit = defineEmits<{ connect: []; extend: [] }>()
 const automation = useAutomationMessages()
 const ui = clientList()
+
+/** The apps whose mark Kalka has; the others show their initial. */
+const LOGOS = new Map([
+  ['claude-code', 'acp:claude-code'],
+  ['claude-desktop', 'anthropic'],
+  ['codex', 'acp:codex'],
+  ['gemini', 'acp:gemini-cli'],
+  ['lm-studio', 'lmstudio']
+])
+const logo = computed(() => LOGOS.get(client.id))
 
 const presence = computed(() => {
   if (client.connected) {
@@ -28,14 +39,16 @@ const presence = computed(() => {
 <template>
   <li v-test-id="`mcp-client-${client.id}`" :class="ui.line()">
     <div :class="ui.client()">
-      <span :class="ui.dot()" :data-state="presence.state" aria-hidden="true" />
+      <span :class="ui.mark()" aria-hidden="true">
+        <ProviderLogo v-if="logo" :provider="logo" />
+        <template v-else>{{ client.name.charAt(0) }}</template>
+      </span>
       <div :class="ui.words()">
         <p :class="ui.name()">{{ client.name }}</p>
-        <p :class="ui.status()">{{ presence.label }}</p>
+        <p :class="ui.status()" :data-state="presence.state">{{ presence.label }}</p>
       </div>
       <AppButton
         v-if="client.extension"
-        size="xs"
         variant="ghost"
         :loading="state.state === 'opening'"
         :data-test-id="`mcp-client-extension-${client.id}`"
@@ -44,7 +57,6 @@ const presence = computed(() => {
         {{ automation.clientInstallExtension }}
       </AppButton>
       <AppButton
-        size="xs"
         :variant="client.connected ? 'ghost' : 'outline'"
         :loading="state.state === 'connecting'"
         :data-test-id="`mcp-client-connect-${client.id}`"

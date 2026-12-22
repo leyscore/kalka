@@ -46,7 +46,6 @@ ja:ai.apiType
 ja:ai.attachSiteWrong
 ja:ai.baseURL
 ja:ai.baseURLPlaceholder
-ja:ai.changePreviewHint
 ja:ai.chatAllSettings
 ja:ai.chatAuthenticationFailed
 ja:ai.chatForbidden
@@ -81,7 +80,6 @@ ja:ai.dictationModelDownloading
 ja:ai.dictationSystemModelDownloading
 ja:ai.maxAgentStepsHint
 ja:ai.modelID
-ja:ai.modelRoleDesignDescription
 ja:ai.modelsEmpty
 ja:ai.permissionUntilClosed
 ja:ai.piModelHint
@@ -104,10 +102,10 @@ ja:automation.clientFailureUnknown
 ja:automation.clientFileFallback
 ja:automation.clientRestartHint
 ja:automation.clientsDescription
+ja:automation.clientsTitle
 ja:automation.connectionEditorDescription
 ja:automation.connectionNameHint
 ja:automation.connectionNameInvalid
-ja:automation.connections
 ja:automation.connectionsDescription
 ja:automation.deleteConnectionDescription
 ja:automation.description
@@ -128,7 +126,6 @@ ja:automation.mcpFailureRejectedHint
 ja:automation.mcpFailureTimeout
 ja:automation.mcpFailureUnknown
 ja:automation.mcpFailureUnreachable
-ja:automation.noConnections
 ja:automation.oauthHint
 ja:automation.otherClientDescription
 ja:automation.otherClientTitle
@@ -440,7 +437,6 @@ zh-cn:ai.apiType
 zh-cn:ai.attachSiteWrong
 zh-cn:ai.baseURL
 zh-cn:ai.baseURLPlaceholder
-zh-cn:ai.changePreviewHint
 zh-cn:ai.chatAllSettings
 zh-cn:ai.chatAuthenticationFailed
 zh-cn:ai.chatForbidden
@@ -474,7 +470,6 @@ zh-cn:ai.dictationModelDownloading
 zh-cn:ai.dictationSystemModelDownloading
 zh-cn:ai.maxAgentStepsHint
 zh-cn:ai.modelID
-zh-cn:ai.modelRoleDesignDescription
 zh-cn:ai.modelsEmpty
 zh-cn:ai.permissionUntilClosed
 zh-cn:ai.piModelHint
@@ -499,10 +494,10 @@ zh-cn:automation.clientFailureUnknown
 zh-cn:automation.clientFileFallback
 zh-cn:automation.clientRestartHint
 zh-cn:automation.clientsDescription
+zh-cn:automation.clientsTitle
 zh-cn:automation.connectionEditorDescription
 zh-cn:automation.connectionNameHint
 zh-cn:automation.connectionNameInvalid
-zh-cn:automation.connections
 zh-cn:automation.connectionsDescription
 zh-cn:automation.deleteConnectionDescription
 zh-cn:automation.description
@@ -523,7 +518,6 @@ zh-cn:automation.mcpFailureRejectedHint
 zh-cn:automation.mcpFailureTimeout
 zh-cn:automation.mcpFailureUnknown
 zh-cn:automation.mcpFailureUnreachable
-zh-cn:automation.noConnections
 zh-cn:automation.oauthHint
 zh-cn:automation.otherClientDescription
 zh-cn:automation.otherClientTitle

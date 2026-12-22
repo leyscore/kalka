@@ -64,10 +64,11 @@ export const selectionBarTheme = tv({
       'pointer-events-auto absolute flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col rounded-2xl p-1',
       'motion-safe:animate-in motion-safe:duration-150 motion-safe:fade-in-0'
     ],
-    ask: 'group flex h-9 min-w-0 cursor-text items-center gap-2 rounded-xl pr-1 pl-2.5 text-left text-sm text-muted outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
+    request: 'group flex h-9 min-w-0 items-center gap-1 pr-1',
+    ask: 'flex h-full min-w-0 flex-1 cursor-text items-center rounded-xl pl-2.5 text-left text-sm text-muted outline-none focus-visible:ring-1 focus-visible:ring-panel-focus',
     askText: 'min-w-0 flex-1 truncate',
     askIcon:
-      'flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-white group-hover:bg-accent/90',
+      'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-accent text-white group-hover:bg-accent/90',
     actions:
       'flex items-center gap-0.5 data-[under=true]:mt-1 data-[under=true]:border-t data-[under=true]:border-hairline data-[under=true]:pt-1',
     choice: 'flex-col items-start justify-start gap-0 py-1.5',
