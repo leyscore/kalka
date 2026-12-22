@@ -9,6 +9,7 @@ import type {
   VariableValue
 } from '@kalka/scene-graph'
 import { computeImageHash } from '@kalka/scene-graph/images'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
 import { groupFitOptions } from '#core/canvas/boolean'
@@ -59,7 +60,7 @@ import { prepareSlotWrap } from './slots'
 import { FigmaStylesAPI } from './styles'
 import type { ExportImageOptions } from './types'
 import { FigmaVariablesAPI } from './variables'
-import { figmaViewport, type FigmaViewport, type ViewportState } from './viewport'
+import { defaultViewSize, figmaViewport, type FigmaViewport, type ViewportState } from './viewport'
 
 export { FigmaNodeProxy } from './proxy'
 export type {
@@ -108,6 +109,12 @@ export class FigmaAPI implements NodeProxyHost {
   private _pageId: string
   private _view: ViewportState = { x: 0, y: 0, zoom: 1 }
   private _renderer: SkiaRenderer | null = null
+
+  /** How large the canvas is, which a view is fitted to. Hosts with a canvas replace this. */
+  viewSize: () => Size = defaultViewSize
+  /** Told of the view and the selection a script or tool sets, for the host to show them. */
+  onViewChange: ((view: ViewportState) => void) | null = null
+  onSelectionChange: ((ids: string[]) => void) | null = null
 
   constructor(readonly graph: SceneGraph) {
     startPendingLayout(graph)
@@ -172,6 +179,7 @@ export class FigmaAPI implements NodeProxyHost {
       get: () => this._selection,
       set: (nodes: FigmaNodeProxy[]) => {
         this._selection = nodes
+        this.onSelectionChange?.(nodes.map(({ id }) => id))
       }
     }) as FigmaPage
   }
@@ -399,13 +407,16 @@ export class FigmaAPI implements NodeProxyHost {
   // --- Viewport ---
 
   get viewport(): FigmaViewport {
-    return figmaViewport(this._view, (next) => {
-      this._view = next
-    })
+    return figmaViewport(this._view, this.viewSize, this._lookAt)
   }
 
   set viewport({ center, zoom }: Pick<FigmaViewport, 'center' | 'zoom'>) {
-    this._view = { x: center.x, y: center.y, zoom }
+    this._lookAt({ x: center.x, y: center.y, zoom })
+  }
+
+  private readonly _lookAt = (view: ViewportState): void => {
+    this._view = view
+    this.onViewChange?.(view)
   }
 
   // --- Fonts and brushes ---
