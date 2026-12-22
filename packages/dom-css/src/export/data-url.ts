@@ -22,3 +22,15 @@ export function imageDataURL(bytes: Uint8Array): string {
   }
   return url
 }
+
+/** {@link imageDataURL} inside the data URL of an SVG file, where it is encoded once more. */
+const encodedTwice = new WeakMap<Uint8Array, string>()
+
+export function encodedImageDataURL(bytes: Uint8Array): string {
+  let url = encodedTwice.get(bytes)
+  if (url === undefined) {
+    url = encodeURIComponent(imageDataURL(bytes))
+    encodedTwice.set(bytes, url)
+  }
+  return url
+}

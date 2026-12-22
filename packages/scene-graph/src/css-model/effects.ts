@@ -15,6 +15,15 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 
 const num = (value: number) => String(Math.round(value * 1000) / 1000)
 
+/**
+ * How many standard deviations a blur's radius is, in Figma and here. CSS `blur()` and SVG
+ * `stdDeviation` take the deviation itself, so a radius of 4 is `blur(2px)`; a `box-shadow` takes
+ * the radius as it is.
+ */
+export const BLUR_RADIUS_DEVIATIONS = 2
+
+const deviation = (radius: number) => num(radius / BLUR_RADIUS_DEVIATIONS)
+
 /** A filter of `body` as a `url()` CSS can list beside its own filter functions. */
 function filterURL(body: string, attrs = ''): string {
   const svg = `<svg xmlns='${SVG_NS}'><filter id='f' color-interpolation-filters='sRGB'${attrs}>${body}</filter></svg>`
@@ -134,8 +143,8 @@ function progressiveBlurFilter(effect: Effect, width: number, height: number): s
     `<rect x='${num(box.x)}' y='${num(box.y)}' width='${num(box.width)}' height='${num(box.height)}' fill='url(#r)'/></svg>`
   const region = `x='${num(box.x)}' y='${num(box.y)}' width='${num(box.width)}' height='${num(box.height)}'`
   return filterURL(
-    `<feGaussianBlur in='SourceGraphic' stdDeviation='${num(effect.startRadius ?? 0)}' result='a'/>` +
-      `<feGaussianBlur in='SourceGraphic' stdDeviation='${num(effect.radius)}' result='b'/>` +
+    `<feGaussianBlur in='SourceGraphic' stdDeviation='${deviation(effect.startRadius ?? 0)}' result='a'/>` +
+      `<feGaussianBlur in='SourceGraphic' stdDeviation='${deviation(effect.radius)}' result='b'/>` +
       `<feImage href='${imageURL(ramp)}' ${region} preserveAspectRatio='none' result='m'/>` +
       `<feComposite in='b' in2='m' operator='in' result='bm'/>` +
       `<feComposite in='a' in2='m' operator='out' result='am'/>` +
@@ -147,7 +156,7 @@ function progressiveBlurFilter(effect: Effect, width: number, height: number): s
 function blurToCSS(effect: Effect, width: number, height: number): string {
   return effect.blurType === 'PROGRESSIVE'
     ? progressiveBlurFilter(effect, width, height)
-    : `blur(${num(effect.radius)}px)`
+    : `blur(${deviation(effect.radius)}px)`
 }
 
 /** Keeps one colour channel of what it is given, and its alpha. */
@@ -282,7 +291,7 @@ export function effectFilters(
       case 'GLASS': {
         const refraction = glassRefractionFilter(effect, size.width, size.height)
         if (refraction) result.backdrop.push(refraction)
-        if (effect.radius > 0) result.backdrop.push(`blur(${num(effect.radius)}px)`)
+        if (effect.radius > 0) result.backdrop.push(`blur(${deviation(effect.radius)}px)`)
         result.shadows.push(...glassLightShadows(effect))
         break
       }

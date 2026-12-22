@@ -9,7 +9,7 @@ export {
 export type { HairlineScale } from './hairlines'
 export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from './tags'
 export { exportHTMLBundle } from './bundle'
-export { imageDataURL } from './data-url'
+export { encodedImageDataURL, imageDataURL } from './data-url'
 export { escapeAttribute } from './markup-text'
 export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'

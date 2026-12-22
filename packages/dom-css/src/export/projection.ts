@@ -36,7 +36,7 @@ export interface SceneGraphToDesignOptions {
   tokens?: boolean | DesignTokens
   /** Applies masks, with `mask-image` on the layers above them. */
   masks?: boolean
-  /** Draws pattern fills and tiled images, as backgrounds that repeat. */
+  /** Draws patterns, and images `object-fit` cannot place or that lie among other fills, as backgrounds. */
   tiles?: boolean
   /** Draws what no box can: vectors, icons, text on a path. Without it they are plain boxes. */
   vectorElement?: VectorElementRenderer
