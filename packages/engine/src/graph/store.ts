@@ -228,6 +228,37 @@ export class GraphStore {
     return fields
   }
 
+  /** The slots of the layers that set at least one of `fields` themselves. */
+  slotsSetting(fields: readonly string[]): number[] {
+    const keys = fields.map((field) => this.key(field))
+    this.writer.reset()
+    for (const key of keys) this.writer.writeKey(key)
+    const length = writeBytes(this.engine, this.writer.view())
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_setting(this.handle, length))
+    )
+  }
+
+  /** The slots of the layers that set `field` to one of `values`. */
+  slotsEqual(field: string, values: readonly GraphValue[]): number[] {
+    const key = this.key(field)
+    this.writer.reset()
+    for (const value of values) this.writer.write(value)
+    const length = writeBytes(this.engine, this.writer.view())
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_equal(this.handle, key, length))
+    )
+  }
+
+  /** The slots of the layers that set `field` to a text starting with `prefix`. */
+  slotsStarting(field: string, prefix: string): number[] {
+    const key = this.key(field)
+    const length = writeText(this.engine, prefix)
+    return slotList(
+      takeResult(this.engine, this.engine.engine_graph_slots_starting(this.handle, key, length))
+    )
+  }
+
   parent(slot: number): number | undefined {
     const parent = this.engine.engine_graph_parent(this.handle, slot) >>> 0
     return parent === NONE ? undefined : parent

@@ -35,14 +35,12 @@ function pageContaining(graph: SceneGraph, nodeId: string): SceneNode | undefine
 export function nextNumberedName(graph: SceneGraph, parentId: string, base: string): string {
   const pattern = new RegExp(`^${escapeRegExp(base)} (\\d+)$`)
   let highest = 0
-  const visit = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    const number = pattern.exec(node.name)?.[1]
-    if (number) highest = Math.max(highest, Number(number))
-    for (const childId of node.childIds) visit(childId)
+  const page = pageContaining(graph, parentId)
+  for (const node of page ? graph.nodesNamed(`${base} `) : []) {
+    const number = Number(pattern.exec(node.name)?.[1] ?? 0)
+    if (number > highest && pageContaining(graph, node.id) === page && node !== page)
+      highest = number
   }
-  for (const childId of pageContaining(graph, parentId)?.childIds ?? []) visit(childId)
   return `${base} ${highest + 1}`
 }
 

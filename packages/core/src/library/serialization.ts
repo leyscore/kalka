@@ -55,11 +55,6 @@ export function deserializeLibraryRevision(
   graph.activeMode = new Map(revision.graph.activeMode)
   graph.documentColorSpace = revision.graph.documentColorSpace
   graph.instanceIndex = new Map()
-  for (const node of graph.getAllNodes()) {
-    if (!node.componentId) continue
-    const instances = graph.instanceIndex.get(node.componentId) ?? new Set<string>()
-    instances.add(node.id)
-    graph.instanceIndex.set(node.componentId, instances)
-  }
+  graph.indexInstances()
   return { manifest: structuredClone(revision.manifest), graph }
 }

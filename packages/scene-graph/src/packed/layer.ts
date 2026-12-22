@@ -11,6 +11,7 @@ const ABSENT = '\0absent'
 const HANDLED_FIELDS: ReadonlySet<string> = new Set([
   'id',
   'type',
+  'name',
   'instanceOverrides',
   ...GRAPH_NUMBER_FIELDS
 ])
@@ -31,6 +32,18 @@ function defaultsOf(type: NodeType): TypeDefaults {
     defaults.set(type, known)
   }
   return known
+}
+
+/** The fields a layer can be found by: all but those packed layers keep in a way of their own. */
+export type SearchField = Exclude<
+  keyof SceneNode,
+  'id' | 'type' | 'name' | 'instanceOverrides' | (typeof GRAPH_NUMBER_FIELDS)[number]
+>
+
+/** Whether one of `fields` differs from what a new layer of the node's type has there. */
+export function setsField(node: SceneNode, fields: readonly SearchField[]): boolean {
+  const { values } = defaultsOf(node.type)
+  return fields.some((field) => field in node && !equal(node[field], values[field]))
 }
 
 /** Whether two field values are equal, for the small plain values defaults are made of. */
@@ -57,7 +70,9 @@ export function packLayer(store: GraphStore, id: string, node: SceneNode): numbe
   // Renderers tell a stale text picture by its very bytes, so its layer keeps its object.
   if (node.textPicture) return undefined
   const { values: base, fields: known } = defaultsOf(node.type)
-  const fields: Record<string, GraphValue> = { type: node.type }
+  if (typeof node.name !== 'string') return undefined
+  // Written even where it is the type's own, so that layers can be found by name.
+  const fields: Record<string, GraphValue> = { type: node.type, name: node.name }
   for (const field of GRAPH_NUMBER_FIELDS) {
     if (typeof node[field] !== 'number') return undefined
     fields[field] = node[field]

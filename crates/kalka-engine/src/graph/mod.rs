@@ -65,6 +65,9 @@ pub struct Store {
     numbers: [Vec<f64>; NUMBER_FIELDS.len()],
     /// Per layer, its other fields as `[varint key][value]…`, keys ascending.
     fields: Vec<Vec<u8>>,
+    /// Per key, one bit per slot: whether the layer's buffer has the field. What makes finding
+    /// layers by field a matter of reading bits rather than every buffer.
+    setters: Vec<Vec<u64>>,
     /// Per key, the value a layer has when its buffer leaves the field out.
     defaults: HashMap<u32, Box<[u8]>>,
 }
@@ -80,6 +83,7 @@ impl Store {
             children: Vec::new(),
             numbers: Default::default(),
             fields: Vec::new(),
+            setters: Vec::new(),
             defaults: HashMap::new(),
         }
     }
@@ -175,7 +179,9 @@ impl Store {
         if let Some(id) = self.ids[index].take() {
             self.by_id.remove(&id);
         }
-        self.fields[index] = Vec::new();
+        for (key, _) in entries(&std::mem::take(&mut self.fields[index])).unwrap_or_default() {
+            Self::mark(&mut self.setters, key, index, false);
+        }
         self.free.push(slot);
         Ok(())
     }
@@ -244,6 +250,76 @@ impl Store {
         Ok(self.number_column(key).is_some() || Self::locate(&self.fields[index], key).is_ok())
     }
 
+    /// The layers, in slot order, whose field `key` is set to a text that starts with `prefix`.
+    pub fn slots_starting(&self, key: u32, prefix: &str) -> Vec<u32> {
+        let mut slots = self.slots_setting(&[key]);
+        slots.retain(|&slot| {
+            let buffer = &self.fields[slot as usize];
+            Self::locate(buffer, key).is_ok_and(|(start, end)| {
+                value::string_bytes(&buffer[start..end])
+                    .is_some_and(|text| text.starts_with(prefix.as_bytes()))
+            })
+        });
+        slots
+    }
+
+    /// Notes whether a layer's buffer has the field `key`.
+    fn mark(setters: &mut Vec<Vec<u64>>, key: u32, slot: usize, set: bool) {
+        let key = key as usize;
+        if !set {
+            if let Some(word) = setters
+                .get_mut(key)
+                .and_then(|bits| bits.get_mut(slot / 64))
+            {
+                *word &= !(1 << (slot % 64));
+            }
+            return;
+        }
+        if setters.len() <= key {
+            setters.resize_with(key + 1, Vec::new);
+        }
+        let bits = &mut setters[key];
+        if bits.len() <= slot / 64 {
+            bits.resize(slot / 64 + 1, 0);
+        }
+        bits[slot / 64] |= 1 << (slot % 64);
+    }
+
+    /// The layers, in slot order, whose buffer has one of `keys`.
+    pub fn slots_setting(&self, keys: &[u32]) -> Vec<u32> {
+        let mut any: Vec<u64> = Vec::new();
+        for bits in keys
+            .iter()
+            .filter_map(|&key| self.setters.get(key as usize))
+        {
+            if any.len() < bits.len() {
+                any.resize(bits.len(), 0);
+            }
+            for (word, more) in any.iter_mut().zip(bits) {
+                *word |= more;
+            }
+        }
+        let mut slots = Vec::new();
+        for (index, mut word) in any.into_iter().enumerate() {
+            while word != 0 {
+                slots.push(index as u32 * 64 + word.trailing_zeros());
+                word &= word - 1;
+            }
+        }
+        slots
+    }
+
+    /// The layers, in slot order, whose field `key` is set to one of `values`.
+    pub fn slots_equal(&self, key: u32, values: &[&[u8]]) -> Vec<u32> {
+        let mut slots = self.slots_setting(&[key]);
+        slots.retain(|&slot| {
+            let buffer = &self.fields[slot as usize];
+            Self::locate(buffer, key)
+                .is_ok_and(|(start, end)| values.contains(&&buffer[start..end]))
+        });
+        slots
+    }
+
     /// Sets a field. A value equal to the field's default is not kept, so reading it gives the
     /// default back.
     pub fn set(&mut self, slot: u32, key: u32, bytes: &[u8]) -> Result<(), String> {
@@ -267,6 +343,7 @@ impl Store {
                 if is_default {
                     let key_start = start - varint_len(key);
                     buffer.drain(key_start..end);
+                    Self::mark(&mut self.setters, key, index, false);
                 } else {
                     buffer.splice(start..end, bytes.iter().copied());
                 }
@@ -276,6 +353,7 @@ impl Store {
                 value::write_varint(&mut entry, u64::from(key));
                 entry.extend_from_slice(bytes);
                 buffer.splice(at..at, entry);
+                Self::mark(&mut self.setters, key, index, true);
             }
             Err(_) => {}
         }
@@ -322,9 +400,13 @@ impl Store {
                 .defaults
                 .get(&key)
                 .is_some_and(|default| **default == *value);
-            if self.number_column(key).is_none() && !is_default {
+            let kept = self.number_column(key).is_none() && !is_default;
+            if kept {
                 value::write_varint(&mut buffer, u64::from(key));
                 buffer.extend_from_slice(value);
+            }
+            if take_change {
+                Self::mark(&mut self.setters, key, index, kept);
             }
         }
         self.fields[index] = buffer;
@@ -340,6 +422,7 @@ impl Store {
         let buffer = &mut self.fields[index];
         if let Ok((start, end)) = Self::locate(buffer, key) {
             buffer.drain(start - varint_len(key)..end);
+            Self::mark(&mut self.setters, key, index, false);
         }
         Ok(())
     }
@@ -399,7 +482,8 @@ impl Store {
         let ids: usize = self.by_id.keys().map(|id| id.len() * 2 + 16).sum();
         let children: usize = self.children.iter().map(|list| list.len() * 4).sum();
         let fields: usize = self.fields.iter().map(Vec::len).sum();
-        self.ids.len() * per_slot + ids + children + fields
+        let setters: usize = self.setters.iter().map(|bits| bits.len() * 8).sum();
+        self.ids.len() * per_slot + ids + children + fields + setters
     }
 }
 
@@ -470,6 +554,47 @@ mod tests {
         assert_eq!(store.number(slot, 5).unwrap(), 1.0);
         store.clear(slot, kind).unwrap();
         assert_eq!(read(&store, slot, kind), None);
+    }
+
+    #[test]
+    fn finds_layers_by_what_they_set() {
+        let mut keys = Keys::default();
+        let mut store = Store::new(&mut keys);
+        let (kind, name, shader) = (keys.id("type"), keys.id("name"), keys.id("shader"));
+        let [page, frame, text] = ["0:1", "1:1", "1:2"].map(|id| store.create(id).unwrap());
+        for (slot, value) in [(page, "CANVAS"), (frame, "FRAME"), (text, "TEXT")] {
+            store.set(slot, kind, &string(value)).unwrap();
+        }
+        store.set(frame, name, &string("TEXT")).unwrap();
+        store.set(text, shader, &[TRUE]).unwrap();
+        let equal = |key, values: &[&[u8]]| store.slots_equal(key, values);
+        assert_eq!(
+            equal(kind, &[&string("TEXT"), &string("CANVAS")]),
+            [page, text]
+        );
+        assert_eq!(equal(name, &[&string("TEXT")]), [frame]);
+        assert!(equal(kind, &[]).is_empty());
+        assert_eq!(store.slots_starting(name, "TE"), [frame]);
+        assert!(store.slots_starting(name, "TEXTS").is_empty());
+        assert!(store.slots_starting(shader, "").is_empty());
+        assert_eq!(store.slots_setting(&[shader]), [text]);
+        assert_eq!(store.slots_setting(&[shader, name]), [frame, text]);
+        assert!(store.slots_setting(&[]).is_empty());
+        // Setting several, clearing, going back to the default and deleting all keep up.
+        let mut both = Vec::new();
+        for (key, value) in [(name, string("Hero")), (shader, vec![TRUE])] {
+            write_varint(&mut both, u64::from(key));
+            both.extend(value);
+        }
+        store.set_many(page, &both).unwrap();
+        assert_eq!(store.slots_setting(&[shader]), [page, text]);
+        store.set_default(name, &string("Hero")).unwrap();
+        store.set(page, name, &string("Hero")).unwrap();
+        assert_eq!(store.slots_setting(&[name]), [frame]);
+        store.clear(page, shader).unwrap();
+        store.delete(text).unwrap();
+        assert!(store.slots_setting(&[shader]).is_empty());
+        assert_eq!(store.slots_setting(&[kind]), [page, frame]);
     }
 
     #[test]

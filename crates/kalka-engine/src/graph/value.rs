@@ -143,6 +143,15 @@ pub fn read_number(bytes: &[u8]) -> Option<f64> {
     }
 }
 
+/// The UTF-8 bytes of an encoded text; `None` for any other value.
+pub fn string_bytes(bytes: &[u8]) -> Option<&[u8]> {
+    if *bytes.first()? != STRING {
+        return None;
+    }
+    let (length, start) = read_varint(bytes, 1)?;
+    bytes.get(start..start.checked_add(usize::try_from(length).ok()?)?)
+}
+
 pub fn write_string(out: &mut Vec<u8>, text: &str) {
     out.push(STRING);
     write_varint(out, text.len() as u64);

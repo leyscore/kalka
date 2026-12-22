@@ -152,8 +152,7 @@ export const analyzeTypographyCommand: RPCCommand<AnalyzeTypographyArgs, Analyze
       const styleMap = new Map<string, TypographyStyle>()
       let totalTextNodes = 0
 
-      for (const node of graph.getAllNodes()) {
-        if (node.type !== 'TEXT') continue
+      for (const node of graph.nodesOfType('TEXT')) {
         totalTextNodes++
 
         const lh = node.lineHeight === null ? 'auto' : `${node.lineHeight}px`

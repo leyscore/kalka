@@ -109,7 +109,7 @@ pub unsafe extern "C" fn engine_page_parse(ptr: *const u8, len: usize) -> u32 {
 // handle. Strings and values come in through the scratch buffer, so the many small calls a
 // graph makes allocate nothing.
 
-use crate::graph::{Keys, Store, NONE};
+use crate::graph::{value, Keys, Store, NONE};
 
 thread_local! {
     static SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -316,6 +316,54 @@ pub extern "C" fn engine_graph_parent(handle: u32, slot: u32) -> u32 {
 
 fn slot_list(slots: impl Iterator<Item = u32>) -> Vec<u8> {
     slots.flat_map(u32::to_le_bytes).collect()
+}
+
+/// The slots of the layers that set one of the fields whose keys the scratch buffer's `len` bytes
+/// hold as varints, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_setting(handle: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let mut keys = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let (key, next) =
+                value::read_varint(bytes, at).ok_or("The keys end in the middle of one")?;
+            keys.push(u32::try_from(key).map_err(|_| "A field key is too large")?);
+            at = next;
+        }
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_setting(&keys).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is one of the values the scratch buffer's `len`
+/// bytes hold one after the other, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_equal(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch(len, |bytes| {
+        let mut values = Vec::new();
+        let mut at = 0;
+        while at < bytes.len() {
+            let end = value::skip(bytes, at).ok_or("A value to look for is not one")?;
+            values.push(&bytes[at..end]);
+            at = end;
+        }
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_equal(key, &values).into_iter()))
+        })
+    }))
+}
+
+/// The slots of the layers whose field `key` is a text starting with the scratch buffer's `len`
+/// bytes, as little-endian u32s in the result.
+#[no_mangle]
+pub extern "C" fn engine_graph_slots_starting(handle: u32, key: u32, len: usize) -> u32 {
+    finish(scratch_text(len, |prefix| {
+        with_store(handle, |store| {
+            Ok(slot_list(store.slots_starting(key, prefix).into_iter()))
+        })
+    }))
 }
 
 /// The layer's children's slots, in order, as little-endian u32s in the result.
