@@ -10,59 +10,43 @@ export type VariableBindingState = 'unbound' | 'bound' | 'mixed'
 
 export interface UseVariableBindingOptions {
   type: VariableType
+  /** The bound field, or how to make it for the nth item of a list such as the fills. */
   path: string | ((index: number) => string)
 }
 
-export function useVariableBinding(options: UseVariableBindingOptions) {
+/** Binds a field of layers to the document's variables of one type, with a search among them. */
+export function useVariableBinding({ type, path }: UseVariableBindingOptions) {
   const store = useEditor()
-  const searchTerm = ref('')
-  const variables = useSceneComputed(() => store.getVariablesByType(options.type))
   const { contains } = useFilter({ sensitivity: 'base' })
+  const searchTerm = ref('')
+  const variables = useSceneComputed(() => store.getVariablesByType(type))
 
-  const filteredVariables = computed(() => {
-    if (!searchTerm.value) return variables.value
-    return variables.value.filter((variable) => contains(variable.name, searchTerm.value))
-  })
-
-  function bindingPath(index?: number) {
-    if (typeof options.path === 'string') return options.path
-    return options.path(index ?? 0)
-  }
-
-  function getBoundVariable(nodeId: string, index?: number): Variable | undefined {
-    const node = store.getNode(nodeId)
-    if (!node) return undefined
-    const variableId = node.boundVariables[bindingPath(index)]
-    return variableId ? store.getVariable(variableId) : undefined
-  }
-
-  function getBindingState(nodeIds: string[], index?: number): VariableBindingState {
-    const variableIds = new Set<string | undefined>()
-    for (const nodeId of nodeIds) {
-      const node = store.getNode(nodeId)
-      variableIds.add(node?.boundVariables[bindingPath(index)])
-    }
-    if (variableIds.size > 1) return 'mixed'
-    return variableIds.has(undefined) ? 'unbound' : 'bound'
-  }
-
-  function bindVariable(nodeId: string, variableId: string, index?: number) {
-    store.bindVariable(nodeId, bindingPath(index), variableId)
-  }
-
-  function unbindVariable(nodeId: string, index?: number) {
-    store.unbindVariable(nodeId, bindingPath(index))
-  }
+  const bindingPath = (index = 0): string => (typeof path === 'string' ? path : path(index))
+  const boundId = (nodeId: string, index?: number): string | undefined =>
+    store.getNode(nodeId)?.boundVariables[bindingPath(index)]
 
   return {
     store,
     searchTerm,
     variables,
-    filteredVariables,
+    filteredVariables: computed(() => {
+      const term = searchTerm.value
+      return term ? variables.value.filter(({ name }) => contains(name, term)) : variables.value
+    }),
     bindingPath,
-    getBoundVariable,
-    getBindingState,
-    bindVariable,
-    unbindVariable
+    getBoundVariable: (nodeId: string, index?: number): Variable | undefined => {
+      const id = boundId(nodeId, index)
+      return id ? store.getVariable(id) : undefined
+    },
+    getBindingState: (nodeIds: string[], index?: number): VariableBindingState => {
+      const [id, ...others] = new Set(nodeIds.map((nodeId) => boundId(nodeId, index)))
+      if (others.length > 0) return 'mixed'
+      // No layer at all counts as bound, which callers never ask about.
+      return nodeIds.length > 0 && id === undefined ? 'unbound' : 'bound'
+    },
+    bindVariable: (nodeId: string, variableId: string, index?: number) =>
+      store.bindVariable(nodeId, bindingPath(index), variableId),
+    unbindVariable: (nodeId: string, index?: number) =>
+      store.unbindVariable(nodeId, bindingPath(index))
   }
 }
