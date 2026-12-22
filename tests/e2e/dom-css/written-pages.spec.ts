@@ -158,3 +158,34 @@ test('text is measured in its own font the first time that font is written', asy
   expect(first).toBeGreaterThan(0)
   expect(Math.abs((first ?? 0) - (second ?? 0))).toBeLessThan(1)
 })
+
+test('lists, checkboxes and table rows keep what the browser draws for them', async ({ page }) => {
+  const layers = await writePage(page, [
+    {
+      html: `<style>
+        table { border-collapse: collapse } td { padding: 4px }
+        tr { border-bottom: 1px solid #ff0000 } tr:nth-child(even) { background: #eeeeee }
+      </style>
+      <div data-kalka-name="Root" style="width: 400px; font: 16px/24px Inter">
+        <ul style="margin: 0; padding-left: 24px"><li>Beans</li></ul>
+        <ol start="3" style="margin: 0; padding-left: 24px"><li>Grind</li><li>Pour</li></ol>
+        <ul style="margin: 0; list-style: none"><li>Plain</li></ul>
+        <input type="checkbox" checked data-kalka-name="Check" style="width: 16px; height: 16px">
+        <table><tr><td data-kalka-name="Odd">A</td></tr><tr><td data-kalka-name="Even">B</td></tr></table>
+      </div>`
+    }
+  ])
+  const written = await page.evaluate(() => {
+    const graph = window.kalka?.getStore?.()?.graph
+    return [...(graph?.getAllNodes() ?? [])].map(({ name, text, childIds }) => ({
+      name,
+      text,
+      children: childIds.length
+    }))
+  })
+  const texts = written.map((node) => node.text)
+  expect(texts.filter((text) => /^[•\d]/.test(text))).toEqual(['•', '3.', '4.'])
+  expect(written.find((node) => node.name === 'Check')?.children).toBe(1)
+  expect(layers.Odd?.border).toBe('1px rgb(255, 0, 0)')
+  expect(layers.Even?.background).toBe('rgb(238, 238, 238)')
+})

@@ -32,18 +32,23 @@ const REPLACED = 'img, input, textarea, select, video, canvas, svg, svg *, br, h
 /** A selector that counts or steps over siblings, which one more element can change. */
 const COUNTS_SIBLINGS = /[+~]|:(?:first|last|only|nth|empty)/
 
+/** The rules of `rules` that one more child could change. */
+export function siblingRules(rules: readonly CSSStyleRule[]): string[] {
+  return rules.map((rule) => rule.selectorText).filter((text) => COUNTS_SIBLINGS.test(text))
+}
+
 /** The rules that count siblings and match each child of an element. */
-function siblingMatches(element: Element, rules: readonly string[]): string {
+export function siblingMatches(element: Element, rules: readonly string[]): string {
   return Array.from(element.children)
-    .filter((child) => child.localName !== TAG)
+    .filter((child) => child.localName !== PSEUDO_TAG)
     .map((child) => rules.map((selector) => (child.matches(selector) ? 1 : 0)).join(''))
     .join('|')
 }
 
 /** The rendered element's own tag, so the page's rules for `span` leave it alone. */
-const TAG = 'kalka-pseudo'
+export const PSEUDO_TAG = 'kalka-pseudo'
 
-function selectorIsKnown(root: Element, selector: string): boolean {
+export function selectorIsKnown(root: Element, selector: string): boolean {
   try {
     root.matches(selector)
     return true
@@ -63,9 +68,7 @@ export function addPseudoElements(
 ): Array<[DesignElement, Element]> {
   const added: Array<[DesignElement, Element]> = []
   if (!rules.some((rule) => /::?(?:before|after)/i.test(rule.selectorText))) return added
-  const counting = rules
-    .map((rule) => rule.selectorText)
-    .filter((text) => COUNTS_SIBLINGS.test(text))
+  const counting = siblingRules(rules)
   for (const [design, element] of elements) {
     const view = element.ownerDocument.defaultView
     if (!view || element.matches(REPLACED)) continue
@@ -75,7 +78,7 @@ export function addPseudoElements(
       const text = pseudoText(computed.content, element)
       if (text === null || computed.display === 'none') continue
       const { content: _content, ...style } = ruleDeclarations(element, rules, computed, pseudo)
-      const drawn = element.ownerDocument.createElement(TAG)
+      const drawn = element.ownerDocument.createElement(PSEUDO_TAG)
       drawn.textContent = text
       for (const [property, value] of Object.entries(style))
         drawn.style.setProperty(property, value)

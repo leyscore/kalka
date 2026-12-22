@@ -77,12 +77,14 @@ function writeStroke(style: CSSDeclarations, node: SceneNode, css: FieldCSS): vo
   }
 }
 
+/** The border's color or style, from a side that draws a line where one does. */
 function firstSideValue(style: CSSDeclarations, part: 'color' | 'style') {
+  const drawn = SIDES.filter((side) => (firstCSSNumber(style, `border-${side}-width`) ?? 0) > 0)
   return (
     pickStyle(style, `border-${part}`) ??
-    SIDES.map((side) => pickStyle(style, `border-${side}-${part}`)).find(
-      (value) => value !== undefined
-    )
+    [...drawn, ...SIDES]
+      .map((side) => pickStyle(style, `border-${side}-${part}`))
+      .find((value) => value !== undefined)
   )
 }
 

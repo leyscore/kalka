@@ -186,3 +186,40 @@ export function readFieldText(designElement: DesignElement, domElement: Element)
     }
   ]
 }
+
+/** What Chromium paints a chosen checkbox or radio button with when the page names no accent. */
+const DEFAULT_ACCENT = '#0075ff'
+const CONTROL_EDGE = '#767676'
+
+/** A checkbox or radio button as the browser draws it, on the 13 px square it takes by default. */
+function tickMarkup(input: HTMLInputElement, accentColor: string, box: LayoutBox): string {
+  const accent = accentColor === 'auto' ? DEFAULT_ACCENT : accentColor
+  const edge = input.checked ? accent : CONTROL_EDGE
+  const shapes =
+    input.type === 'radio'
+      ? `<circle cx="6.5" cy="6.5" r="6" fill="#fff" stroke="${edge}"/>${input.checked ? `<circle cx="6.5" cy="6.5" r="3.5" fill="${accent}"/>` : ''}`
+      : `<rect x=".5" y=".5" width="12" height="12" rx="2" fill="${input.checked ? accent : '#fff'}" stroke="${edge}"/>${input.checked ? '<path d="M3 6.8 5.4 9.2 10 3.8" fill="none" stroke="#fff" stroke-width="1.9"/>' : ''}`
+  return `<svg xmlns="${SVG_NAMESPACE}" width="${box.width}" height="${box.height}" viewBox="0 0 13 13">${shapes}</svg>`
+}
+
+/** The box and tick of a checkbox or radio button the page leaves to the browser to draw. */
+export function drawTick(designElement: DesignElement, domElement: Element) {
+  const view = domElement.ownerDocument.defaultView
+  const box = designElement.layoutBox
+  if (!view || !box || !(domElement instanceof view.HTMLInputElement)) return
+  if (domElement.type !== 'checkbox' && domElement.type !== 'radio') return
+  const style = view.getComputedStyle(domElement)
+  if (style.appearance === 'none' || box.width <= 0 || box.height <= 0) return
+  designElement.children = [
+    {
+      type: 'element',
+      tagName: 'svg',
+      attrs: {},
+      inlineStyle: {},
+      computedStyle: { display: 'block' },
+      layoutBox: { ...box },
+      drawnSVG: tickMarkup(domElement, style.accentColor, box),
+      children: []
+    }
+  ]
+}
