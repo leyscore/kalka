@@ -20,6 +20,11 @@
   "otherProperty": "Andere CSS-Eigenschaft",
   "remove": "{name} entfernen",
   "preview": "Vorschau: {state}",
+  "play": "Animationen abspielen",
+  "stop": "Animationen stoppen",
+  "playing": "Animationen laufen",
+  "playBrief": "Abspielen",
+  "stopBrief": "Stopp",
   "refused": "Der Code der Seite nimmt diesen Wert nicht an.",
   "shared": {
     "one": "Ändert auch {count} weitere Ebene",

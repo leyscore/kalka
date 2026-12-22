@@ -20,6 +20,11 @@
   "otherProperty": "Otra propiedad CSS",
   "remove": "Quitar {name}",
   "preview": "Vista previa: {state}",
+  "play": "Reproducir animaciones",
+  "stop": "Detener animaciones",
+  "playing": "Animaciones en marcha",
+  "playBrief": "Reproducir",
+  "stopBrief": "Detener",
   "refused": "El código de la página no acepta este valor.",
   "shared": {
     "one": "También cambia {count} capa más",

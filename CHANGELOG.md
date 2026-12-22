@@ -9,6 +9,7 @@
 ### Added
 
 - A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
+- A page written as HTML plays its animations on the canvas: Play animations is under the selected screen and in the “States and screens” section. The page rests again when they end, or as soon as you select something else, so nothing moves while you edit.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
 - The shapes and text drawn by an SVG in a page written in HTML are layers: move, color, group and retype them, icons of a shared sprite included, and the SVG's own code changes with them. A closed dialog, popover or collapsible answer has its layers too, shows open on the canvas while you work in it, and the page keeps it closed.
@@ -32,6 +33,7 @@
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
+- A large Figma file shows its first artboards without waiting for fonts to download: each font takes its place as it arrives, and a slow or missing connection no longer holds the file back.
 - The assets tab of the editor wears the four diamonds of components instead of a puzzle piece, which looked like a plugin.
 - The color picker opens on the hex code, with the eyedropper, the format and its values on one line.
 - The Typography section shows the font, its marks and both alignments; paragraph, list, direction, truncation and ligature settings open from the button beside the alignments, as in Figma.
@@ -65,6 +67,7 @@
 
 ### Fixed
 
+- An animation, hover or press effect set in the Prototype tab on a layer of a page written as HTML plays in the preview and in the exported page.
 - Text that was too pale is easier to read: hidden layers and slots in the light theme, the file counts of Home, deleted layers in the design check, the name of a code block's language, and the message shown while you drag a file over a field.
 - A table with a width of its own keeps the widths of its columns once saved as a .fig and opened again.
 - Dragging an edge of the selected layer resizes it anywhere along the edge, not only in the middle, where a page in auto layout changed its padding instead. The padding is still dragged from further inside.
