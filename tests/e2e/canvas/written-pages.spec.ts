@@ -75,6 +75,14 @@ function drawn(page: Page, selector: string, property: string, pseudo?: string) 
   )
 }
 
+/** The code of the artboard. */
+function code(page: Page) {
+  return page.evaluate(() => {
+    const graph = window.kalka?.getStore?.().graph
+    return graph && [...graph.getAllNodes()].find((node) => node.written)?.written?.html
+  })
+}
+
 test('a page is drawn from the code it was written as, its layers on their elements', async ({
   page
 }) => {
@@ -122,4 +130,228 @@ test('a page as tall as its window keeps the height of a window', async ({ page 
   await canvas.waitForRender()
   expect(await height()).toBe(1200)
   canvas.assertNoErrors()
+})
+
+test('an edit of a layer is written into the page and drawn from it', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<style>.card { width: 300px; padding: 20px; background: #eee } .card:hover { opacity: 1 }</style>
+     <main style="width:800px"><div class="card"><p>Open</p></div><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const edit = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const card =
+        store && [...store.graph.getAllNodes()].find((node) => node.htmlClasses.includes('card'))
+      if (!store || !card) return
+      store.select([card.id])
+      store.setOpacity(0.5)
+      store.updateNodeWithUndo(card.id, { width: 500 }, 'Resize')
+    })
+  const written = await code(page)
+  await edit()
+  await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('0.5')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('500px')
+  expect(await code(page)).toContain('.card:hover { opacity: 1 }')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  await page.evaluate(() => {
+    window.kalka?.getStore?.().undo.undo()
+    window.kalka?.getStore?.().undo.undo()
+  })
+  expect(await code(page)).toBe(written)
+  await expect.poll(() => drawn(page, '.card', 'opacity')).toBe('1')
+  canvas.assertNoErrors()
+})
+
+test('a gesture shows on the page as it goes, and its code is written once it ends', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    `<style>.card { width: 300px; background: #eee }</style>
+     <main style="width:800px"><div class="card" style="color: red"><p>Open</p></div></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  const drag = (end: 'commit' | 'cancel') =>
+    page.evaluate((end) => {
+      const store = window.kalka?.getStore?.()
+      const card =
+        store && [...store.graph.getAllNodes()].find((node) => node.htmlClasses.includes('card'))
+      if (!store || !card) return
+      const preview = store.beginNodePreview('Resize')
+      preview.update(card.id, { width: 420 })
+      window.setTimeout(() => preview[end](), 600)
+    }, end)
+  await drag('cancel')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('420px')
+  expect(await code(page)).toBe(written)
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('300px')
+  expect(await code(page)).toBe(written)
+
+  await drag('commit')
+  await expect.poll(() => drawn(page, '.card', 'width')).toBe('420px')
+  await expect.poll(() => code(page)).toContain('width: 420px')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  canvas.assertNoErrors()
+})
+
+test('words typed in a layer go into its element, around the markup in it', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<main style="width:800px"><p>Open <a class="day" href="/days">daily</a></p><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  const edit = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      const text =
+        store && [...store.graph.getAllNodes()].find((node) => node.text === 'Open daily')
+      if (!store || !text) throw new Error('No text')
+      store.select([text.id])
+      store.startTextEditing(text.id)
+    })
+  const editable = page.frameLocator('iframe[data-kalka-artboard]').locator('.ProseMirror')
+  await edit()
+  await expect(editable).toBeVisible()
+  // Leaving without typing leaves the page as it was.
+  await page.keyboard.press('Escape')
+  await expect(editable).toHaveCount(0)
+  await expect.poll(() => drawn(page, 'a.day', 'display')).toBe('inline')
+  expect(await code(page)).toBe(written)
+
+  await edit()
+  await expect(editable).toBeVisible()
+  await expect(editable).toBeFocused()
+  // It opens with all of its words selected, and may miss the first key when opened again.
+  await expect(async () => {
+    await page.keyboard.press('ArrowLeft')
+    expect(await editable.evaluate((text) => text.ownerDocument.getSelection()?.isCollapsed)).toBe(
+      true
+    )
+  }).toPass()
+  await page.keyboard.type('Now ')
+  await expect(editable).toHaveText('Now Open daily')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => code(page)).toBe(written?.replace('Open', 'Now Open'))
+  await expect.poll(() => drawn(page, 'a.day', 'display')).toBe('inline')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
+  canvas.assertNoErrors()
+})
+
+test('layers deleted, duplicated, added and grouped change the code that draws them', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    `<style>.row { display: flex; gap: 12px } .card { width: 200px; padding: 20px; background: #eee }</style>
+     <main style="width:800px"><div class="row">
+       <a class="card" href="/rye"><p>Rye</p></a>
+       <a class="card" href="/oat"><p>Oat</p></a>
+     </div><p>After</p></main>`
+  )
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  /** Selects the card that says `text`, then does something with the editor. */
+  const onCard = (text: string, action: 'duplicate' | 'delete' | 'group' | 'add') =>
+    page.evaluate(
+      ([text, action]) => {
+        const store = window.kalka?.getStore?.()
+        const word = store && [...store.graph.getAllNodes()].find((node) => node.text === text)
+        const card = word?.parentId ? store?.graph.getNode(word.parentId) : undefined
+        if (!store || !card?.parentId) throw new Error(`No card says ${text}`)
+        store.select([card.id])
+        if (action === 'duplicate') store.duplicateSelected()
+        if (action === 'delete') store.deleteSelected()
+        if (action === 'group') store.groupSelected()
+        if (action === 'add') store.createShape('RECTANGLE', 10, 10, 40, 30, card.id)
+      },
+      [text, action] as const
+    )
+  const cards = () =>
+    page.frameLocator('iframe[data-kalka-artboard]').locator('.row a.card').allInnerTexts()
+
+  await onCard('Rye', 'duplicate')
+  await expect.poll(cards).toEqual(['Rye', 'Oat', 'Rye'])
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await onCard('Oat', 'delete')
+  await expect.poll(cards).toEqual(['Rye', 'Rye'])
+  expect(await code(page)).not.toContain('/oat')
+  await onCard('Rye', 'add')
+  await expect.poll(() => drawn(page, '.card > div', 'width')).toBe('40px')
+  await onCard('Rye', 'group')
+  await expect.poll(() => drawn(page, '.row > div > .card', 'display')).not.toBeNull()
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+
+  for (let step = 0; step < 4; step++)
+    await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
+  await expect.poll(cards).toEqual(['Rye', 'Oat'])
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  canvas.assertNoErrors()
+})
+
+test('a page is presented from its own code, its hovers and links among it', async ({ page }) => {
+  await write(
+    page,
+    `<style>
+      :root { --ink: #0a141e }
+      html { font-size: 10px }
+      a { color: var(--ink); font-size: 2rem; display: block; width: 50vw }
+      a:hover { color: #c80000 }
+      @media (max-width: 1100px) { p { letter-spacing: 3px } }
+      @media (min-width: 1100px) { p { word-spacing: 9px } }
+    </style>
+    <main><a href="https://example.com/">Visit</a><p>Open daily</p></main>`
+  )
+  const id = await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const node = store && [...store.graph.getAllNodes()].find((node) => node.written)
+    if (!store || !node) return ''
+    store.startPlay({ startId: node.id })
+    return node.id
+  })
+  const link = page.locator(`[data-present-frame="${id}"]`).getByRole('link')
+  await expect(link).toHaveCSS('color', 'rgb(10, 20, 30)')
+  await expect(link).toHaveCSS('font-size', '20px')
+  await expect(link).toHaveCSS('width', '500px')
+  const text = page.locator(`[data-present-frame="${id}"] p`)
+  await expect(text).toHaveCSS('letter-spacing', '3px')
+  await expect(text).toHaveCSS('word-spacing', '0px')
+  await link.hover()
+  await expect(link).toHaveCSS('color', 'rgb(200, 0, 0)')
+  await link.click()
+  await expect(link).toBeVisible()
+})
+
+test('an agent changes a rule of the page and the canvas shows it on the same layers', async ({
+  page
+}) => {
+  const canvas = await write(
+    page,
+    '<style>.card { padding: 24px }</style><main><div class="card"><p>One <b>bold</b></p></div></main>'
+  )
+  const edited = await page.evaluate(async () => {
+    const graph = window.kalka?.getStore?.().graph
+    const node = graph && [...graph.getAllNodes()].find((node) => node.written)
+    if (!graph || !node) return null
+    const ids = () => graph.flattenTree(node.id).map(({ node }) => node.id)
+    const before = ids()
+    await window.kalka?.test?.automation?.('tool', {
+      name: 'edit_html',
+      args: { id: node.id, find: 'padding: 24px', replace: 'padding: 60px' }
+    })
+    return { before, after: ids() }
+  })
+  await canvas.waitForRender()
+  expect(edited?.after).toEqual(edited?.before)
+  expect(await drawn(page, '.card', 'padding-top')).toBe('60px')
+  expect(await code(page)).toContain('.card { padding: 60px }')
+  expect(await largestGap(page)).toBeLessThan(1)
 })

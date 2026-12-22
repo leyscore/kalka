@@ -8,6 +8,7 @@ export {
   fieldsOwning,
   layerCSS,
   STYLE_FIELDS,
+  styleEdits,
   styleAfterFieldChanges
 } from './sync'
 export { firstCSSNumber, laysOutChildren, px } from './types'

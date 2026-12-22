@@ -1,5 +1,5 @@
 use super::css::{self, Item, Rule};
-use super::{NodeKind, Refusal, Source};
+use super::{LetterStyle, NodeKind, Refusal, Source, Window};
 
 const PAGE: &str = r#"<!doctype html>
 <html lang="en">
@@ -317,7 +317,7 @@ fn any_text_keeps_its_places() {
                 assert!(tag.starts_with(&name.to_ascii_lowercase()), "{text}");
             }
         }
-        let shown = Source::new(source.shown("k", 900.0));
+        let shown = Source::new(source.shown("k", &Window::tall(900.0)));
         let kinds = |source: &Source| -> Vec<_> {
             let nodes = source.nodes().iter();
             nodes
@@ -344,7 +344,7 @@ fn the_shown_text_marks_elements_and_fixes_window_heights() {
          <p style=\"height:50vh\">100vh<br/><table><tr><td>é</table>",
     );
     assert_eq!(
-        source.shown("k", 900.0),
+        source.shown("k", &Window::tall(900.0)),
         "<style k=\"3\">.a{min-height:900px;height:calc(900px - 60px);margin:-90px 0;width:50vw;--h:13.5px;\
          background:url(100vh.png);content:'9vh'}@media(x){.vh{top:4.5px}}.b{inset:calc(2*min(1vw,9px)) var(--9vh)}</style>\
          <p k=\"6\" style=\"height:450px\">100vh<br k=\"8\"/><table k=\"9\"><tr k=\"11\"><td k=\"12\">é</table>"
@@ -353,12 +353,12 @@ fn the_shown_text_marks_elements_and_fixes_window_heights() {
         "<style>html, body{height:100%}@media all{:root{min-height:50%}}main{height:100%}</style>",
     );
     assert_eq!(
-        root.shown("k", 900.0),
+        root.shown("k", &Window::tall(900.0)),
         "<style k=\"3\">html, body{height:900px}@media all{:root{min-height:450px}}main{height:100%}</style>"
     );
     for page in [PAGE, "<p", "<a b='", "<svg><style>a{b:1vh", "<b><p></b>x"] {
         let source = Source::new(page);
-        let shown = Source::new(source.shown("k", 900.0));
+        let shown = Source::new(source.shown("k", &Window::tall(900.0)));
         assert_eq!(shown.nodes().len(), source.nodes().len(), "{page}");
     }
 }
@@ -372,7 +372,7 @@ fn edits_come_as_json() {
     assert_eq!(edit(style), Ok(Ok(())));
     let class = format!(r#"{{"op":"attribute","id":{id},"name":"class","value":null}}"#);
     assert_eq!(edit(class), Ok(Ok(())));
-    let insert = format!(r#"{{"op":"insert","id":{id},"position":9,"html":"<b>2</b>"}}"#);
+    let insert = format!(r#"{{"op":"insert","id":{id},"before":null,"html":"<b>2</b>"}}"#);
     assert_eq!(edit(insert), Ok(Ok(())));
     assert_eq!(
         edit(r#"{"op":"remove","id":999}"#.into()),
@@ -382,4 +382,249 @@ fn edits_come_as_json() {
     assert!(edit(r#"{"op":"fly","id":1}"#.into()).is_err());
     assert!(edit("no".into()).is_err());
     assert_eq!(source.text(), "<p style=\"color: red;\">One<b>2</b></p>");
+}
+
+/// The page after an element's words went from `was` to `now`.
+fn retyped(html: &str, element: &str, was: &str, now: &str) -> Result<String, Refusal> {
+    let mut source = Source::new(html);
+    source.retype(id_of(&source, element, 0), was, now)?;
+    Ok(source.text().to_string())
+}
+
+#[test]
+fn typing_changes_the_letters_and_keeps_the_markup_among_them() {
+    let page = "<p class=x>\n  Open <a class=\"y\" href=/z>every  day</a>, all &copy; year\n</p>";
+    let was = "Open every day, all © year";
+    let to = |now: &str| retyped(page, "p", was, now).unwrap();
+    assert_eq!(
+        to("Open every long day, all © year"),
+        page.replace("every  day", "every long  day")
+    );
+    assert_eq!(
+        to("Now open every day, all © year"),
+        page.replace("Open", "Now open")
+    );
+    // Typed at the end of the link, it is in the link; past the comma, it is not.
+    assert_eq!(
+        to("Open every days, all © year"),
+        page.replace("day<", "days<")
+    );
+    assert_eq!(
+        to("Open, all © year"),
+        "<p class=x>\n  Open, all &copy; year\n</p>"
+    );
+}
+
+#[test]
+fn a_link_whose_words_are_deleted_goes_with_them() {
+    assert_eq!(
+        retyped(
+            "<p>Go <a href=/>here</a> now</p>",
+            "p",
+            "Go here now",
+            "Go  now"
+        )
+        .unwrap(),
+        "<p>Go  now</p>"
+    );
+}
+
+#[test]
+fn spaces_typed_side_by_side_all_show() {
+    let twice = retyped("<p>a b</p>", "p", "a b", "a  b").unwrap();
+    assert_eq!(twice, "<p>a &nbsp;b</p>");
+    assert_eq!(
+        retyped(&twice, "p", "a  b", "a  bc").unwrap(),
+        "<p>a &nbsp;bc</p>"
+    );
+    let ended = retyped("<p>a\n</p>", "p", "a", "a ").unwrap();
+    assert_eq!(retyped(&ended, "p", "a ", "a b").unwrap(), "<p>a b\n</p>");
+}
+
+#[test]
+fn an_element_emptied_can_be_typed_in_again() {
+    let mut source = Source::new("<p>One</p><p>Two</p>");
+    let (first, second) = (id_of(&source, "p", 0), id_of(&source, "p", 1));
+    source.retype(first, "One", "").unwrap();
+    assert_eq!(source.text(), "<p></p><p>Two</p>");
+    // Read again, each element is still told apart by the id it had.
+    let ids: Vec<u32> = source.outline().map(|[id, ..]| id).collect();
+    let mut again = Source::new(source.text());
+    assert!(again.restore_ids(&ids));
+    again.retype(first, "", "1 < 2").unwrap();
+    again.retype(second, "Two", "Three").unwrap();
+    assert_eq!(again.text(), "<p>1 &lt; 2</p><p>Three</p>");
+    assert!(!Source::new("<p>").restore_ids(&ids));
+}
+
+#[test]
+fn typing_is_refused_where_it_would_guess() {
+    let page = "<p>One<br>Two</p>";
+    assert_eq!(retyped(page, "p", "One Two", "One"), Err(Refusal::Misread));
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "OneTwo"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "One\n\nTwo"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(
+        retyped(page, "p", "One\nTwo", "One\nTwos").unwrap(),
+        "<p>One<br>Twos</p>"
+    );
+}
+
+#[test]
+fn the_content_of_an_element_is_written_again_and_nothing_around_it() {
+    let mut source = Source::new("<ul><li>One<li><b>Two</b> <i>x</i></ul><p>After</p>");
+    source
+        .set_content(id_of(&source, "li", 1), "<em>2</em>")
+        .unwrap();
+    assert_eq!(source.text(), "<ul><li>One<li><em>2</em></ul><p>After</p>");
+    let before = source.text().to_string();
+    let result = source.set_content(id_of(&source, "li", 1), "</ul>");
+    assert_eq!((result, source.text()), (Err(Refusal::Misread), &*before));
+}
+
+fn weight(value: &str, own: bool) -> [LetterStyle<'_>; 1] {
+    [LetterStyle {
+        name: "font-weight",
+        value,
+        own,
+    }]
+}
+
+#[test]
+fn styled_letters_get_a_span_and_the_markup_around_them_stays() {
+    let page = "<p>Go <a class=\"y\" href=/>right here</a> &copy;</p>";
+    let mut source = Source::new(page);
+    let p = id_of(&source, "p", 0);
+    let was = "Go right here ©";
+    source.dress(p, was, 9..13, &weight("700", false)).unwrap();
+    let bold = page.replace("here", "<span style=\"font-weight: 700\">here</span>");
+    assert_eq!(source.text(), bold);
+    source.dress(p, was, 9..13, &weight("800", false)).unwrap();
+    assert_eq!(source.text(), bold.replace("700", "800"));
+
+    let mut plain = Source::new("<p>One two</p>");
+    let p = id_of(&plain, "p", 0);
+    plain
+        .dress(p, "One two", 4..7, &weight("700", false))
+        .unwrap();
+    plain
+        .dress(p, "One two", 4..7, &weight("400", true))
+        .unwrap();
+    assert_eq!(plain.text(), "<p>One two</p>");
+}
+
+#[test]
+fn an_element_moves_and_is_copied_as_it_is_written() {
+    let page =
+        "<main>\n  <!-- a -->\n  <p class=x>One &copy;</p>\n  <ul>\n    <li>Two\n  </ul>\n</main>";
+    let mut source = Source::new(page);
+    let (p, li, ul) = (
+        id_of(&source, "p", 0),
+        id_of(&source, "li", 0),
+        id_of(&source, "ul", 0),
+    );
+    source.copy(p, id_of(&source, "main", 0), Some(li)).unwrap();
+    assert_eq!(
+        source.text().matches("<p class=x>One &copy;</p>").count(),
+        2
+    );
+    assert!(source.text().find("<ul>") > source.text().rfind("<p class"));
+    assert_ne!(id_of(&source, "p", 1), p);
+
+    source.relocate(p, ul, Some(li)).unwrap();
+    assert_eq!(
+        source.text(),
+        "<main>\n  <!-- a -->\n  <p class=x>One &copy;</p>\n  <ul>\n    <p class=x>One &copy;</p>\n    <li>Two\n  </ul>\n</main>"
+    );
+    assert_eq!(id_of(&source, "p", 1), p);
+    assert_eq!(id_of(&source, "li", 0), li);
+    let main = id_of(&source, "main", 0);
+    source.relocate(p, main, None).unwrap();
+    assert!(source
+        .text()
+        .ends_with("</ul>\n  <p class=x>One &copy;</p>\n</main>"));
+    assert_eq!(id_of(&source, "p", 1), p);
+    // Into itself is nowhere.
+    assert_eq!(source.relocate(ul, li, None), Err(Refusal::NotFound));
+}
+
+#[test]
+fn an_element_written_again_keeps_the_ids_of_what_is_still_there() {
+    let page = "<style>p { color: red }</style>\n<main><section class=a><h1>One</h1><p>Two</p><p>Three</p></section><p>Out</p></main>";
+    let mut source = Source::new(page);
+    let (section, title, two, three) = (
+        id_of(&source, "section", 0),
+        id_of(&source, "h1", 0),
+        id_of(&source, "p", 0),
+        id_of(&source, "p", 1),
+    );
+    assert_eq!(
+        source.marked(section, "data-e").unwrap(),
+        format!("<section data-e=\"{section}\" class=a><h1 data-e=\"{title}\">One</h1><p data-e=\"{two}\">Two</p><p data-e=\"{three}\">Three</p></section>")
+    );
+    source
+        .replace(
+            section,
+            "<section class=b><p>Three</p><h1>Uno</h1><p>New</p><hr></section>",
+        )
+        .unwrap();
+    assert_eq!(id_of(&source, "section", 0), section);
+    assert_eq!(id_of(&source, "p", 0), three);
+    assert_eq!(id_of(&source, "h1", 0), title);
+    assert_eq!(id_of(&source, "p", 1), two);
+    assert!(id_of(&source, "hr", 0) > three);
+
+    // What would swallow the rest of the page is refused.
+    let before = source.text().to_string();
+    assert_eq!(
+        source.replace(section, "<section><!-- "),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(source.text(), before);
+
+    let document = source.nodes()[0].id;
+    let page = source.text().replace("color: red", "color: blue");
+    source.replace(document, &page).unwrap();
+    assert_eq!(source.text(), page);
+    assert_eq!(id_of(&source, "h1", 0), title);
+}
+
+#[test]
+fn a_page_shown_in_another_window_keeps_its_own() {
+    let page = "<style>h1 { width: 50vw; margin: 2rem; gap: min(10vmin, 3em) }</style><h1>a</h1>";
+    let window = Window {
+        height: 900.0,
+        width: Some(400.0),
+        rem: Some(10.0),
+    };
+    assert_eq!(
+        Source::new(page).shown("k", &window),
+        "<style k=\"3\">h1 { width: 200px; margin: 20px; gap: min(40px, 3em) }</style><h1 k=\"6\">a</h1>"
+    );
+}
+
+#[test]
+fn a_text_beside_elements_is_typed_in_moved_and_wrapped() {
+    let mut source = Source::new("<p><i>a</i> loose &amp; free <b>c</b></p>");
+    let text = |source: &Source| source.outline().filter(|node| node[2] == 3).nth(1).unwrap()[0];
+    let id = text(&source);
+    source.retype(id, "loose & free", "loose & easy").unwrap();
+    assert_eq!(source.text(), "<p><i>a</i> loose &amp; easy <b>c</b></p>");
+    assert_eq!(text(&source), id);
+    source.wrap(id).unwrap();
+    assert_eq!(
+        source.text(),
+        "<p><i>a</i> <span>loose &amp; easy</span> <b>c</b></p>"
+    );
+    let mut source = Source::new("<ul>\n  <li>a</li>\n  one\n</ul><p><b>two</b></p>");
+    let id = text(&source);
+    let p = id_of(&source, "p", 0);
+    source.relocate(id, p, None).unwrap();
+    let parent = source.nodes()[source.index_of(id).unwrap()].parent.unwrap();
+    assert_eq!(source.nodes()[parent].id, p);
 }

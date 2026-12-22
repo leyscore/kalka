@@ -1,128 +1,91 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { expectDefined, getNodeOrThrow } from '#core-tests/helpers/assert'
+import { component, frame, stage, words } from '#core-tests/helpers/stage'
+
 import { instanceSlotFrames, slotPropertyId } from '@kalka/scene-graph'
 
-/** A Card component with a Body frame holding Default, and an instance of it. */
-function setup() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const card = editor.graph.createNode('COMPONENT', pageId, { name: 'Card' })
-  const title = editor.graph.createNode('TEXT', card.id, { name: 'Title', text: 'Title' })
-  const body = editor.graph.createNode('FRAME', card.id, { name: 'Body' })
-  editor.graph.createNode('TEXT', body.id, { name: 'Default', text: 'Default' })
-  const instance = editor.graph.createInstance(card.id, pageId)
-  if (!instance) throw new Error('No instance')
-  return { editor, card, title, body, instance }
+/** Instances are brought in step once the edit is over. */
+const settled = () => Promise.resolve()
+
+/** A card with a title and a body to turn into a slot, and an instance of it. */
+function card() {
+  const drawn = stage([component('Card', {}, words('Title'), frame('Body', {}, words('Default')))])
+  const { editor, id, layer, place } = drawn
+  const { id: placedId } = place('Card', 'Placed')
+  const placed = () => getNodeOrThrow(editor.graph, placedId)
+  return {
+    ...drawn,
+    placed,
+    convert: () => editor.convertToSlot(id('Body')) ?? 'the body did not become a slot',
+    definitions: () => layer('Card').componentPropertyDefinitions,
+    /** The slots of the instance, with the names of what is in them. */
+    slots: () =>
+      instanceSlotFrames(editor.graph, placed()).map((slot) => [
+        slot.name,
+        editor.graph.getChildren(slot.id).map(({ name }) => name)
+      ])
+  }
 }
 
-/** Let component sync, scheduled on a microtask, reach the instances. */
-const synced = () => Promise.resolve()
-
-describe('authoring slots', () => {
-  test('converting a frame defines a slot that existing instances pick up', async () => {
-    const { editor, card, body, instance } = setup()
-    const id = editor.convertToSlot(body.id)
-    await synced()
-
-    expect(card.componentPropertyDefinitions).toEqual([
-      expect.objectContaining({ id, name: 'Body', type: 'SLOT' })
-    ])
-    expect(slotPropertyId(body)).toBe(id ?? '')
-    expect(instanceSlotFrames(editor.graph, instance).map((frame) => frame.name)).toEqual(['Body'])
-
-    editor.undo.undo()
-    await synced()
-    expect(editor.graph.getNode(card.id)?.componentPropertyDefinitions).toEqual([])
-    expect(instanceSlotFrames(editor.graph, instance)).toEqual([])
+describe('making a slot', () => {
+  test('of a frame gives it to the instances there are, until it is undone', async () => {
+    const { editor, layer, convert, definitions, slots } = card()
+    const slotId = convert()
+    await settled()
+    expect(definitions()).toMatchObject([{ id: slotId, name: 'Body', type: 'SLOT' }])
+    expect(slotPropertyId(layer('Body'))).toBe(slotId)
+    expect(slots()).toEqual([['Body', ['Default']]])
+    editor.undoAction()
+    await settled()
+    expect([definitions(), slots()]).toEqual([[], []])
   })
 
-  test('other layers are wrapped in a new slot frame in one undo step', () => {
-    const { editor, card, title } = setup()
-    editor.select([title.id])
-    const id = editor.createSlot()
-    const frame = editor.graph.getChildren(card.id).find((child) => slotPropertyId(child) === id)
-    expect(frame?.name).toBe('Slot')
-    expect(editor.graph.getChildren(frame?.id ?? '').map((child) => child.name)).toEqual(['Title'])
-
-    editor.undo.undo()
-    expect(editor.graph.getNode(title.id)?.parentId).toBe(card.id)
-    expect(editor.graph.getNode(card.id)?.componentPropertyDefinitions).toEqual([])
+  test('of any other layer puts it in a frame first, in the same step', () => {
+    const { editor, page, id, layer, select, stack, definitions } = card()
+    const before = stack(page)
+    select('Title')
+    const slotId = editor.createSlot()
+    const holder = getNodeOrThrow(editor.graph, layer('Title').parentId ?? '')
+    expect(holder).toMatchObject({ name: 'Slot', parentId: id('Card'), type: 'FRAME' })
+    expect(slotPropertyId(holder)).toBe(slotId ?? 'no slot was made')
+    editor.undoAction()
+    expect(stack(page)).toEqual(before)
+    expect(definitions()).toEqual([])
   })
 
-  test('layers outside a main component or inside an instance cannot become slots', () => {
-    const { editor, instance } = setup()
-    const instanceBody = editor.graph.getChildren(instance.id).find((c) => c.type === 'FRAME')
-    if (!instanceBody) throw new Error('Missing instance frame')
-    editor.select([instance.id])
+  test('is for main components, and not for an instance or what is in it', () => {
+    const { editor, select, placed } = card()
+    select('Placed')
     expect(editor.createSlot()).toBeNull()
-    expect(editor.convertToSlot(instanceBody.id)).toBeNull()
-  })
-
-  test('settings change and undo as one step', () => {
-    const { editor, card, body } = setup()
-    const id = editor.convertToSlot(body.id) ?? ''
-    editor.updateSlot(card.id, id, {
-      name: 'Content',
-      slotSettings: { maxChildren: 2, allowPreferredValuesOnly: true }
-    })
-    expect(editor.graph.getNode(card.id)?.componentPropertyDefinitions[0]).toMatchObject({
-      name: 'Content',
-      slotSettings: { maxChildren: 2, allowPreferredValuesOnly: true }
-    })
-    editor.undo.undo()
-    expect(editor.graph.getNode(card.id)?.componentPropertyDefinitions[0]).toMatchObject({
-      name: 'Body',
-      slotSettings: { allowPreferredValuesOnly: false }
-    })
-  })
-
-  test('removing a slot frees the frame and drops instance content until undone', async () => {
-    const { editor, card, body, instance } = setup()
-    const id = editor.convertToSlot(body.id) ?? ''
-    await synced()
-    const [frame] = instanceSlotFrames(editor.graph, instance)
-    editor.clearSlot(frame.id)
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({ [id]: '' })
-
-    editor.removeSlot(card.id, id)
-    await synced()
-    expect(editor.graph.getNode(card.id)?.componentPropertyDefinitions).toEqual([])
-    expect(slotPropertyId(body)).toBeUndefined()
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
-
-    editor.undo.undo()
-    await synced()
-    expect(editor.graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({ [id]: '' })
-    const restoredInstance = editor.graph.getNode(instance.id)
-    if (!restoredInstance) throw new Error('Missing instance after undo')
-    const [restored] = instanceSlotFrames(editor.graph, restoredInstance)
-    expect(editor.graph.getChildren(restored.id)).toEqual([])
+    const body = editor.graph.getChildren(placed().id).find(({ type }) => type === 'FRAME')
+    expect(editor.convertToSlot(body?.id ?? 'the instance has no body')).toBeNull()
   })
 
   test('a copy of a slot frame is a plain frame, one cut and pasted back stays the slot', async () => {
-    const { editor, card, body } = setup()
-    editor.convertToSlot(body.id)
-    await synced()
-    const slots = () => editor.graph.getChildren(card.id).filter(slotPropertyId)
-    editor.select([body.id])
+    const { editor, page, id, select, convert } = card()
+    const { graph } = editor
+    convert()
+    await settled()
+    const slotsIn = (of: string) => graph.getChildren(of).filter(slotPropertyId)
+    const slotIds = () => slotsIn(id('Card')).map((each) => each.id)
+    select('Body')
     editor.duplicateSelected()
-    await synced()
-    expect(editor.graph.getChildren(card.id)).toHaveLength(3)
-    expect(slots().map(({ id }) => id)).toEqual([body.id])
-    editor.undo.undo()
+    await settled()
+    expect(graph.getChildren(id('Card'))).toHaveLength(3)
+    expect(slotIds()).toEqual([id('Body')])
+    editor.undoAction()
 
-    editor.select([body.id])
+    select('Body')
     const { snapshot } = await editor.prepareCopy()
-    if (!snapshot) throw new Error('Nothing copied')
     editor.deleteSelected()
-    expect(slots()).toEqual([])
-    editor.select([card.id])
-    await editor.pasteSnapshot(snapshot)
-    expect(slots().map(({ name }) => name)).toEqual(['Body'])
+    expect(slotIds()).toEqual([])
+    select('Card')
+    await editor.pasteSnapshot(expectDefined(snapshot, 'the copy'))
+    expect(slotsIn(id('Card')).map(({ name }) => name)).toEqual(['Body'])
 
-    const copied = editor.graph.cloneTree(card.id, editor.state.currentPageId)
-    expect(editor.graph.getChildren(copied?.id ?? '').filter(slotPropertyId)).toHaveLength(1)
+    const clone = expectDefined(graph.cloneTree(id('Card'), page), 'the clone')
+    expect(slotsIn(clone.id)).toHaveLength(1)
   })
 
   test('a copy of a slot frame made a component is no second slot', async () => {
@@ -140,15 +103,47 @@ describe('authoring slots', () => {
   })
 
   test('a slot frame belongs to its component: an instance keeps it', async () => {
-    const { editor, body, instance } = setup()
-    editor.convertToSlot(body.id)
-    await synced()
-    const [frame] = instanceSlotFrames(editor.graph, instance)
-    const before = [...instance.childIds]
-    editor.select([frame.id])
+    const { editor, placed, convert, slots } = card()
+    convert()
+    await settled()
+    const [slot] = instanceSlotFrames(editor.graph, placed())
+    const before = [...placed().childIds]
+    editor.select([slot.id])
     editor.removeFrameSelected()
     editor.ungroupSelected()
-    expect(editor.graph.getNode(instance.id)?.childIds).toEqual(before)
-    expect(editor.graph.getChildren(frame.id).map(({ name }) => name)).toEqual(['Default'])
+    expect(placed().childIds).toEqual(before)
+    expect(slots()).toEqual([['Body', ['Default']]])
   })
+})
+
+test('a slot is renamed and limited in one step', () => {
+  const { editor, id, convert, definitions } = card()
+  const slotId = convert()
+  const slotSettings = { maxChildren: 2, allowPreferredValuesOnly: true }
+  editor.updateSlot(id('Card'), slotId, { name: 'Content', slotSettings })
+  expect(definitions()).toMatchObject([{ name: 'Content', slotSettings }])
+  editor.undoAction()
+  const [before] = definitions()
+  expect(before).toMatchObject({ name: 'Body', slotSettings: { allowPreferredValuesOnly: false } })
+  expect(before.slotSettings?.maxChildren).toBeUndefined()
+})
+
+test('removing a slot gives instances the default content, and undo what they had in it', async () => {
+  const { editor, id, layer, placed, convert, definitions, slots } = card()
+  const slotId = convert()
+  await settled()
+  const [slot] = instanceSlotFrames(editor.graph, placed())
+  editor.clearSlot(slot.id)
+  const emptied = () => [placed().componentPropertyAssignments, slots()]
+  expect(emptied()).toEqual([{ [slotId]: '' }, [['Body', []]]])
+
+  editor.removeSlot(id('Card'), slotId)
+  await settled()
+  expect(definitions()).toEqual([])
+  expect(slotPropertyId(layer('Body'))).toBeUndefined()
+  expect(emptied()).toEqual([{}, []])
+
+  editor.undoAction()
+  await settled()
+  expect(emptied()).toEqual([{ [slotId]: '' }, [['Body', []]]])
 })

@@ -1,413 +1,237 @@
-import type { Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 import type { Vector } from '@kalka/scene-graph'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { DesignCheck } from '#tests/helpers/editor/design-check'
+import { place } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { boxOf, useEditor, type LayerPlan } from '#tests/helpers/editor/session'
 import { openAppMenu } from '#tests/helpers/menu'
 
-const editor = useEditorSetupWithClear('/?test&no-rulers')
+const editor = useEditor('/?test&no-rulers')
+const lint = new DesignCheck(editor)
 
-const CARD = { x: 80, y: 120, width: 320, height: 200 }
-/** Where the Close button's marker sits at zoom 1: just outside its top-right corner. */
-const CLOSE_BUTTON = { x: 340, y: 140, width: 24, height: 20 }
-const CLOSE_MARKER = {
-  x: CARD.x + CLOSE_BUTTON.x + CLOSE_BUTTON.width + 12,
-  y: CARD.y + CLOSE_BUTTON.y - 12
-}
+const WHITE = solidPaint(1, 1, 1)
+const BRAND = solidPaint(0.23, 0.51, 0.96)
 
-interface Scene {
-  cardId: string
-  captionId: string
-  closeId: string
-  swatchId: string
-}
+const CARD = place(80, 120, 320, 200)
+const CLOSE = place(340, 140, 24, 20)
 
-function buildScene(page: Page): Promise<Scene> {
-  return page.evaluate(
-    ({ card, close }) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      store.state.zoom = 1
-      store.state.panX = 0
-      store.state.panY = 0
-      const pageId = store.state.currentPageId
-      const white = { r: 1, g: 1, b: 1, a: 1 }
-      const brand = { r: 0.23, g: 0.51, b: 0.96, a: 1 }
-      store.graph.addCollection({
-        id: 'check-colors',
-        name: 'Colors',
-        modes: [{ modeId: 'light', name: 'Light' }],
-        defaultModeId: 'light',
-        variableIds: []
-      })
-      store.graph.addVariable({
-        id: 'check-brand',
-        name: 'Colors/Brand/500',
-        type: 'COLOR',
-        collectionId: 'check-colors',
-        valuesByMode: { light: brand },
-        description: '',
-        hiddenFromPublishing: false
-      })
-      const frame = store.graph.createNode('FRAME', pageId, {
-        name: 'Card',
-        ...card,
-        fills: [{ type: 'SOLID', color: white, visible: true, opacity: 1 }]
-      })
-      const caption = store.graph.createNode('TEXT', frame.id, {
-        name: 'Caption',
-        x: 24,
-        y: 24,
-        width: 200,
-        height: 24,
-        text: 'Pale caption',
-        fontSize: 16,
-        fills: [
-          { type: 'SOLID', color: { r: 0.82, g: 0.82, b: 0.82, a: 1 }, visible: true, opacity: 1 }
-        ]
-      })
-      const swatch = store.graph.createNode('RECTANGLE', frame.id, {
-        name: 'Swatch',
-        x: 24,
-        y: 80,
-        width: 96,
-        height: 64,
-        fills: [{ type: 'SOLID', color: brand, visible: true, opacity: 1 }]
-      })
-      const closeButton = store.graph.createNode('FRAME', frame.id, {
-        name: 'Close button',
-        ...close,
-        fills: [{ type: 'SOLID', color: white, visible: true, opacity: 1 }]
-      })
-      store.clearSelection()
-      store.requestRender()
-      return {
-        cardId: frame.id,
-        captionId: caption.id,
-        closeId: closeButton.id,
-        swatchId: swatch.id
-      }
-    },
-    { card: CARD, close: CLOSE_BUTTON }
-  )
-}
+/** Beside the top right corner of the Close button, which is too small to touch. */
+const CLOSE_MARKER = { x: CARD.x + CLOSE.x + CLOSE.width + 12, y: CARD.y + CLOSE.y - 12 }
 
-function lintPanel(page: Page) {
-  return page.getByRole('region', { name: 'Lint' })
-}
-
-async function openLint(page: Page) {
-  await page.getByRole('tab', { name: /^Lint/ }).click()
-  await expect(lintPanel(page).getByText('Low text contrast')).toBeVisible()
-}
-
-function highlightedNode(page: Page) {
-  return page.evaluate(
-    () => window.kalka?.getStore?.().state.designIssues?.highlight?.nodeId ?? null
-  )
-}
-
-/** Checks settle shortly after edits; markers exist once the check has published them. */
-async function waitForMarkers(page: Page) {
-  await expect
-    .poll(() =>
-      page.evaluate(() => window.kalka?.getStore?.().state.designIssues?.markers.length ?? 0)
-    )
-    .toBeGreaterThan(0)
-  await page.evaluate(() => new Promise(requestAnimationFrame))
+function paleText(name: string, text: string, at: Vector, grey = 0.82) {
+  const fills = [solidPaint(grey, grey, grey)]
+  const layer: LayerPlan = { type: 'TEXT', name, text, ...at, width: 200, height: 24 }
+  return { ...layer, fontSize: 16, fills }
 }
 
 /**
- * Markers are drawn a frame after the check publishes them, so the pointer keeps moving over the
- * marker, as a person's would, until the canvas reports it under the pointer.
+ * A card with one issue of each kind: a caption that is hard to read, a button that is hard to
+ * touch, and a swatch in the brand's color without its variable.
  */
-async function hoverMarker(point: Vector) {
-  let nudge = 0
-  await expect
-    .poll(async () => {
-      nudge = nudge === 0 ? 1 : 0
-      await editor.canvas.hover(point.x + nudge, point.y)
-      return editor.page.evaluate(
-        () => window.kalka?.getStore?.().state.designIssues?.hoveredMarkerKey ?? null
-      )
-    })
-    .not.toBeNull()
+async function drawCard(...more: LayerPlan[]) {
+  await editor.page.evaluate((color) => {
+    const graph = window.kalka?.getStore?.().graph
+    if (!graph) throw new Error('No open document')
+    const { id } = graph.createCollection('Colors')
+    graph.createVariable('Colors/Brand/500', 'COLOR', id, color)
+  }, BRAND.color)
+  return editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Card',
+      ...CARD,
+      fills: [WHITE],
+      holds: [
+        paleText('Caption', 'Pale caption', { x: 24, y: 24 }),
+        { type: 'RECTANGLE', name: 'Swatch', ...place(24, 80, 96, 64), fills: [BRAND] },
+        { type: 'FRAME', name: 'Close button', ...CLOSE, fills: [WHITE] },
+        ...more
+      ]
+    }
+  ])
 }
 
-function selectedIds(page: Page) {
-  return page.evaluate(() => [...(window.kalka?.getStore?.().state.selectedIds ?? [])])
-}
+test.afterEach(() => editor.page.getByRole('tab', { name: 'Layers' }).click())
 
-test.afterEach(async () => {
-  await editor.page.getByRole('tab', { name: 'Layers' }).click()
-})
-
-test('Lint lists issues by rule and connects rows to the canvas', async () => {
-  const scene = await buildScene(editor.page)
-  await openLint(editor.page)
-  const panel = lintPanel(editor.page)
-
-  await expect(panel.getByText('Small touch target')).toBeVisible()
-  await expect(panel.getByText('Unbound color')).toBeVisible()
-  const captionRow = panel.locator(`[data-node-id="${scene.captionId}"]`)
-  await expect(captionRow).toContainText('Caption')
-  await expect(captionRow).toContainText(':1')
-
-  await captionRow.hover()
-  await expect.poll(() => highlightedNode(editor.page)).toBe(scene.captionId)
-
-  await captionRow.click()
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.captionId])
-  await expect(captionRow).toHaveAttribute('aria-current', 'true')
-
-  await panel.getByRole('button', { name: 'Rules' }).first().hover()
-  await expect.poll(() => highlightedNode(editor.page)).toBeNull()
-})
-
-test('Binding a suggested variable resolves the issue and undoes in one step', async () => {
-  const scene = await buildScene(editor.page)
-  await openLint(editor.page)
-  const panel = lintPanel(editor.page)
-  // Suggestions start collapsed; binding tokens is one of them.
-  await panel.getByText('Unbound color').click()
-  const swatchRow = panel.locator(`[data-node-id="${scene.swatchId}"]`)
-  await expect(swatchRow).toContainText('Brand/500')
-
-  // The fix is a sibling of the row button, in the same list item.
-  const swatchItem = panel
-    .getByRole('listitem')
-    .filter({ has: editor.page.locator(`[data-node-id="${scene.swatchId}"]`) })
-  await swatchItem.hover()
-  await swatchItem.getByRole('button', { name: 'Bind to Colors/Brand/500' }).click()
-
-  await expect(panel.getByText('Unbound color')).toHaveCount(0)
-  await expect
-    .poll(() =>
-      editor.page.evaluate(
-        (id) => window.kalka?.getStore?.().graph.getNode(id)?.boundVariables['fills/0/color'],
-        scene.swatchId
-      )
-    )
-    .toBe('check-brand')
-
-  await editor.page.keyboard.press('ControlOrMeta+z')
-  await expect(panel.getByText('Unbound color')).toBeVisible()
-})
-
-test('A suggestion applies to its row only', async () => {
-  const scene = await buildScene(editor.page)
-  const noteId = await editor.page.evaluate((cardId) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.graph.createNode('TEXT', cardId, {
-      name: 'Footnote',
-      x: 24,
-      y: 160,
-      width: 200,
-      height: 14,
-      text: 'Small print',
-      fontSize: 10,
-      fills: [{ type: 'SOLID', color: { r: 0, g: 0, b: 0, a: 1 }, visible: true, opacity: 1 }]
-    }).id
-  }, scene.cardId)
-  await openLint(editor.page)
-  const panel = lintPanel(editor.page)
-  const noteItem = panel
-    .getByRole('listitem')
-    .filter({ has: editor.page.locator(`[data-node-id="${noteId}"]`) })
-
-  await noteItem.hover()
-  await noteItem.getByRole('button', { name: 'Change to 12 px' }).click()
-
-  await expect(panel.getByText('Small text')).toHaveCount(0)
-  await expect
-    .poll(() =>
-      editor.page.evaluate((id) => window.kalka?.getStore?.().graph.getNode(id)?.fontSize, noteId)
-    )
-    .toBe(12)
-})
-
-test('A rule can be turned off from its group and turned back on from the rules menu', async () => {
-  await buildScene(editor.page)
-  await openLint(editor.page)
-  const panel = lintPanel(editor.page)
-  const group = panel.locator('[data-rule-id="touch-target-size"]')
-
-  await group.getByText('Small touch target').hover()
-  await group.getByRole('button', { name: 'Rule actions' }).click()
-  await editor.page.getByRole('menuitem', { name: 'Turn off rule' }).click()
-  await expect(panel.getByText('Small touch target')).toHaveCount(0)
-
-  await panel.getByRole('button', { name: 'Rules' }).first().click()
-  await editor.page.getByRole('menuitem', { name: 'Turn 1 rules back on' }).click()
-  await expect(panel.getByText('Small touch target')).toBeVisible()
-})
-
-test('Canvas markers explain themselves on hover and open Lint on click', async () => {
-  const scene = await buildScene(editor.page)
-  await waitForMarkers(editor.page)
-
-  await hoverMarker(CLOSE_MARKER)
-  const tooltip = editor.page.getByTestId('issue-marker-tooltip')
-  await expect(tooltip).toContainText('Close button')
-  await expect(tooltip).toContainText('Small touch target')
-  await expect.poll(() => highlightedNode(editor.page)).toBe(scene.closeId)
-  await editor.canvas.waitForRender()
-  const canvas = await editor.canvas.canvas.boundingBox()
-  if (!canvas) throw new Error('Canvas has no bounding box')
-  expect(
-    await editor.page.screenshot({
-      clip: { x: canvas.x + 60, y: canvas.y + 100, width: 640, height: 260 }
-    })
-  ).toMatchSnapshot('design-check-marker-hover.png')
-
-  await editor.canvas.click(CLOSE_MARKER.x, CLOSE_MARKER.y)
-  await expect(tooltip).toHaveCount(0)
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.closeId])
-  await expect(editor.page.getByRole('tab', { name: /^Lint/ })).toHaveAttribute(
-    'aria-selected',
-    'true'
-  )
-  await expect(lintPanel(editor.page).locator(`[data-node-id="${scene.closeId}"]`)).toBeVisible()
-})
-
-/** Edge pins sit this far inside the canvas, leaving room for the chevron they point with. */
-const EDGE_PIN_INSET = 12
-
-/**
- * Where the edge pin for a layer off screen sits, following the canvas: the ray from the
- * viewport center toward the layer, where it leaves the inset viewport.
- */
-function edgePinCenter(width: number, height: number, target: Vector): Vector {
-  const center = { x: width / 2, y: height / 2 }
-  const dx = target.x - center.x
-  const dy = target.y - center.y
-  const length = Math.hypot(dx, dy)
-  const halfWidth = width / 2 - EDGE_PIN_INSET
-  const halfHeight = height / 2 - EDGE_PIN_INSET
-  const t = Math.min(
-    dx === 0 ? Infinity : (halfWidth * length) / Math.abs(dx),
-    dy === 0 ? Infinity : (halfHeight * length) / Math.abs(dy)
-  )
-  const point = { x: center.x + (dx / length) * t, y: center.y + (dy / length) * t }
-  // The pill is 16px wide and stays inside the inset viewport.
-  return {
-    x: Math.min(Math.max(point.x, EDGE_PIN_INSET + 8), width - EDGE_PIN_INSET - 8),
-    y: Math.min(Math.max(point.y, EDGE_PIN_INSET + 8), height - EDGE_PIN_INSET - 8)
+test('Lint sorts the issues by rule, and each row leads to its layer', async () => {
+  const { Caption } = await drawCard()
+  await lint.open()
+  for (const rule of ['Small touch target', 'Unbound color']) {
+    await expect(lint.panel.getByText(rule)).toBeVisible()
   }
-}
 
-test('Issues off screen are pinned to the canvas edge and lead to the nearest most severe one', async () => {
-  const scene = await buildScene(editor.page)
-  await openLint(editor.page)
-  const canvas = await editor.canvas.canvas.boundingBox()
-  if (!canvas) throw new Error('Canvas has no bounding box')
-  // Pan the card off the left edge; the caption's contrast error is the most severe issue.
-  const panX = -1000
-  await editor.page.evaluate((x) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.panX = x
-    store.requestRender()
-  }, panX)
-  await waitForMarkers(editor.page)
-  const caption = { x: CARD.x + 24 + 100 + panX, y: CARD.y + 24 + 12 }
-  const pin = edgePinCenter(canvas.width, canvas.height, caption)
+  const { row } = lint.issue(Caption)
+  await expect(row).toContainText('Caption')
+  await expect(row).toContainText(':1')
+  await row.hover()
+  await expect.poll(() => lint.outlined()).toBe(Caption)
+  await row.click()
+  await expect.poll(editor.selection).toEqual([Caption])
+  await expect(row).toHaveAttribute('aria-current', 'true')
 
-  await hoverMarker(pin)
-  const tooltip = editor.page.getByTestId('issue-marker-tooltip')
-  await expect(tooltip).toContainText('Further left, out of view')
-  await expect(tooltip).toContainText('Low text contrast')
+  await lint.panel.getByRole('button', { name: 'Rules' }).first().hover()
+  await expect.poll(() => lint.outlined()).toBeNull()
+})
+
+test('a color is bound to the variable that has it, and undo takes the binding back', async () => {
+  const { Swatch } = await drawCard()
+  await lint.open()
+  const rule = lint.panel.getByText('Unbound color')
+  // The group of a mere suggestion starts closed.
+  await rule.click()
+  await expect(lint.issue(Swatch).row).toContainText('Brand/500')
+  await lint.fix(Swatch, 'Bind to Colors/Brand/500')
+  await expect(rule).toHaveCount(0)
+
+  const bound = await editor.page.evaluate((id) => {
+    const graph = window.kalka?.getStore?.().graph
+    const variable = graph?.getNode(id)?.boundVariables['fills/0/color']
+    return variable ? graph?.variables.get(variable)?.name : null
+  }, Swatch)
+  expect(bound).toBe('Colors/Brand/500')
+
+  await editor.press('Mod+z')
+  await expect(rule).toBeVisible()
+  expect((await editor.layer(Swatch)).boundVariables).toEqual({})
+})
+
+test('a fix changes its own layer and no other', async () => {
+  const { Caption, Footnote } = await drawCard({
+    type: 'TEXT',
+    name: 'Footnote',
+    text: 'Small print',
+    ...place(24, 160, 200, 14),
+    fontSize: 10,
+    fills: [solidPaint(0, 0, 0)]
+  })
+  await lint.open()
+  await lint.fix(Footnote, 'Change to 12 px')
+  await expect(lint.panel.getByText('Small text')).toHaveCount(0)
+  expect((await editor.layer(Footnote)).fontSize).toBe(12)
+  expect((await editor.layer(Caption)).fontSize).toBe(16)
+})
+
+test('a rule is turned off where it speaks, and back on from the Rules menu', async () => {
+  await drawCard()
+  await lint.open()
+  const rule = lint.panel.getByText('Small touch target')
+  await rule.hover()
+  await lint.panel
+    .locator('[data-rule-id="touch-target-size"]')
+    .getByRole('button', { name: 'Rule actions' })
+    .click()
+  await editor.page.getByRole('menuitem', { name: 'Turn off rule' }).click()
+  await expect(rule).toHaveCount(0)
+
+  await lint.panel.getByRole('button', { name: 'Rules' }).first().click()
+  await editor.page.getByRole('menuitem', { name: 'Turn 1 rules back on' }).click()
+  await expect(rule).toBeVisible()
+})
+
+test('a marker on the canvas says what is wrong, and opens Lint there', async () => {
+  const { 'Close button': close } = await drawCard()
+  await lint.pointAt(CLOSE_MARKER)
+  await expect(lint.tooltip).toContainText('Close button')
+  await expect(lint.tooltip).toContainText('Small touch target')
+  await expect.poll(() => lint.outlined()).toBe(close)
+
   await editor.canvas.waitForRender()
-  expect(
-    await editor.page.screenshot({
-      clip: { x: canvas.x, y: canvas.y + pin.y - 20, width: 33, height: 40 }
-    })
-  ).toMatchSnapshot('design-check-edge-pin-hover.png')
+  const { x, y } = await editor.spot(60, 100)
+  const picture = await editor.page.screenshot({ clip: { x, y, width: 640, height: 260 } })
+  expect(picture).toMatchSnapshot('design-check-marker-hover.png')
+
+  await editor.click(CLOSE_MARKER.x, CLOSE_MARKER.y)
+  await expect(lint.tooltip).toHaveCount(0)
+  await expect.poll(editor.selection).toEqual([close])
+  await expect(lint.tab).toHaveAttribute('aria-selected', 'true')
+  await expect(lint.issue(close).row).toBeVisible()
+})
+
+test('an issue out of view is pinned to the edge it is behind, the worst one first', async () => {
+  const { Caption } = await drawCard()
+  await lint.open()
+  const canvas = await boxOf(editor.canvas.canvas)
+  const away = -1000
+  await editor.lookAt({ panX: away })
+
+  // The pin is where the line from the middle of the canvas to the caption crosses the inside
+  // edge: the pill keeps 12 px from the border, and is 16 px wide.
+  const middle = { x: canvas.width / 2, y: canvas.height / 2 }
+  const caption = { x: CARD.x + 124 + away, y: CARD.y + 36 }
+  const slope = (caption.y - middle.y) / (caption.x - middle.x)
+  const pin = { x: 20, y: middle.y - slope * (middle.x - 12) }
+
+  await lint.pointAt(pin)
+  await expect(lint.tooltip).toContainText('Further left, out of view')
+  await expect(lint.tooltip).toContainText('Low text contrast')
+  await editor.canvas.waitForRender()
+  const clip = { x: canvas.x, y: canvas.y + pin.y - 20, width: 33, height: 40 }
+  const picture = await editor.page.screenshot({ clip })
+  expect(picture).toMatchSnapshot('design-check-edge-pin-hover.png')
 
   await editor.canvas.click(pin.x, pin.y)
-  await expect.poll(() => selectedIds(editor.page)).toEqual([scene.captionId])
-  await expect
-    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().state.panX ?? 0))
-    .toBeGreaterThan(panX)
-  await expect(lintPanel(editor.page).locator(`[data-node-id="${scene.captionId}"]`)).toBeVisible()
+  await expect.poll(editor.selection).toEqual([Caption])
+  await expect.poll(async () => (await editor.view()).panX).toBeGreaterThan(away)
+  await expect(lint.issue(Caption).row).toBeVisible()
 })
 
-test('Other pages are checked for the page list and the Document scope', async () => {
-  await buildScene(editor.page)
-  const cartCaptionId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const checkout = store.graph.addPage('Checkout')
-    const cart = store.graph.createNode('FRAME', checkout.id, {
-      name: 'Cart',
-      width: 300,
-      height: 160,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    return store.graph.createNode('TEXT', cart.id, {
-      name: 'Cart caption',
-      x: 20,
-      y: 20,
-      width: 200,
-      height: 24,
-      text: 'Pale',
-      fontSize: 16,
-      fills: [
-        { type: 'SOLID', color: { r: 0.85, g: 0.85, b: 0.85, a: 1 }, visible: true, opacity: 1 }
-      ]
-    }).id
-  })
+test('the other pages are checked too, in the page list and for the whole document', async () => {
+  await drawCard()
+  const cartCaption = await editor.page.evaluate(
+    ({ caption: { type, ...caption }, white }) => {
+      const graph = window.kalka?.getStore?.().graph
+      if (!graph) throw new Error('No open document')
+      const { id: page } = graph.addPage('Checkout')
+      const cart = { name: 'Cart', width: 300, height: 160, fills: [white] }
+      const { id: parent } = graph.createNode('FRAME', page, cart)
+      return graph.createNode(type, parent, caption).id
+    },
+    { caption: paleText('Cart caption', 'Pale', { x: 20, y: 20 }, 0.85), white: WHITE }
+  )
 
-  const checkoutBadge = editor.page
+  const count = editor.page
     .getByTestId('pages-item')
     .filter({ hasText: 'Checkout' })
     .locator('[data-issue-severity="error"]')
-  await expect(checkoutBadge).toHaveText('1')
-  await expect(checkoutBadge).toHaveAccessibleName('Errors: 1')
+  await expect(count).toHaveText('1')
+  await expect(count).toHaveAccessibleName('Errors: 1')
 
-  await openLint(editor.page)
-  const panel = lintPanel(editor.page)
-  await panel.getByRole('tab', { name: 'Document' }).click()
-  const cartRow = panel.locator(`[data-node-id="${cartCaptionId}"]`)
-  await expect(cartRow).toContainText('On Checkout')
-
-  await cartRow.click()
+  await lint.open()
+  await expect(lint.issue(cartCaption).row).toHaveCount(0)
+  await lint.panel.getByRole('tab', { name: 'Document' }).click()
+  await expect(lint.issue(cartCaption).row).toContainText('On Checkout')
+  await lint.issue(cartCaption).row.click()
   await expect
-    .poll(() =>
-      editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        return store ? store.graph.getNode(store.state.currentPageId)?.name : null
-      })
-    )
+    .poll(async () => (await editor.pages()).find(({ open }) => open)?.name)
     .toBe('Checkout')
-  await expect.poll(() => selectedIds(editor.page)).toEqual([cartCaptionId])
+  await expect.poll(editor.selection).toEqual([cartCaption])
 })
 
-test('Canvas markers and Layers panel marks can be turned off from the View menu', async () => {
-  await buildScene(editor.page)
-  await waitForMarkers(editor.page)
-  // The card is collapsed in the Layers panel, so it shows the error inside it as a dot.
-  const cardMark = editor.page
+test('Design issues of the View menu clears the canvas and the layer list of marks', async () => {
+  await drawCard()
+  await expect.poll(() => lint.markers()).toBeGreaterThan(0)
+  // Closed, the card answers for what is inside it.
+  const mark = editor.page
     .getByTestId('layers-item')
     .filter({ hasText: 'Card' })
     .locator('[data-issue-severity="error"]')
-  await expect(cardMark).toBeVisible()
-  await expect(cardMark).toHaveAccessibleName('Errors or warnings inside')
-  const markerCount = () =>
-    editor.page.evaluate(() => window.kalka?.getStore?.().state.designIssues?.markers.length ?? 0)
+  await expect(mark).toHaveAccessibleName('Errors or warnings inside')
 
-  await openAppMenu(editor.page, 'View')
-  const toggle = editor.page.getByRole('menuitemcheckbox', { name: 'Design issues' })
-  await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await toggle.click()
-  await expect.poll(markerCount).toBe(0)
-  await expect(cardMark).toHaveCount(0)
-
+  const toggle = async (was: boolean) => {
+    const menu = await openAppMenu(editor.page, 'View')
+    const item = menu.getByRole('menuitemcheckbox', { name: 'Design issues' })
+    await expect(item).toHaveAttribute('aria-checked', String(was))
+    await item.click()
+  }
+  await toggle(true)
+  await expect.poll(() => lint.markers()).toBe(0)
+  await expect(mark).toHaveCount(0)
   await editor.canvas.hover(CLOSE_MARKER.x + 1, CLOSE_MARKER.y)
-  await expect(editor.page.getByTestId('issue-marker-tooltip')).toHaveCount(0)
+  await expect(lint.tooltip).toHaveCount(0)
 
-  await openAppMenu(editor.page, 'View')
-  await editor.page.getByRole('menuitemcheckbox', { name: 'Design issues' }).click()
-  await expect.poll(markerCount).toBeGreaterThan(0)
+  await toggle(false)
+  await expect.poll(() => lint.markers()).toBeGreaterThan(0)
+  await expect(mark).toBeVisible()
 })
