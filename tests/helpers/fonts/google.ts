@@ -1,30 +1,33 @@
 import type { Page, Route } from '@playwright/test'
 
-/** Route-owned counts live in the runner, not on window or in a patched fetch. */
+/** Answers for Google Fonts, whose list and files it counts here, outside the page. */
 export async function mockGoogleFonts(page: Page, families = ['Inter', 'Kalka Google Font']) {
   const counts = { metadata: 0, previews: 0 }
-  const pattern =
-    /^https:\/\/(fonts\.kalka\.test\/|fonts\.google\.com\/metadata\/fonts|fonts\.googleapis\.com\/css2)/
-  async function handle(route: Route) {
-    const url = new URL(route.request().url())
-    if (url.hostname === 'fonts.kalka.test') {
-      counts.previews++
-      await route.fulfill({ status: 200, body: Buffer.alloc(8) })
-    } else if (url.hostname === 'fonts.google.com') {
-      counts.metadata++
-      await route.fulfill({
-        json: {
-          familyMetadataList: families.map((family) => ({ family, axes: [], fonts: { '400': {} } }))
-        }
-      })
-    } else {
-      const family = url.searchParams.get('family')?.split(':')[0] ?? 'Inter'
-      await route.fulfill({
-        contentType: 'text/css',
-        body: `@font-face { font-family: '${family}'; font-style: normal; font-weight: 400; src: url(https://fonts.kalka.test/${encodeURIComponent(family)}.ttf) format('truetype'); }`
-      })
+  const answers: Record<string, (route: Route, url: URL) => Promise<void>> = {
+    'fonts.google.com': (route) => {
+      counts.metadata += 1
+      const list = families.map((family) => ({ family, axes: [], fonts: { 400: {} } }))
+      return route.fulfill({ json: { familyMetadataList: list } })
+    },
+    'fonts.googleapis.com': (route, url) => {
+      const [family] = (url.searchParams.get('family') ?? 'Inter').split(':')
+      const file = `https://fonts.kalka.test/${encodeURIComponent(family)}.ttf`
+      const face = `font-family: '${family}'; font-weight: 400; font-style: normal; src: url(${file}) format('truetype');`
+      return route.fulfill({ contentType: 'text/css', body: `@font-face { ${face} }` })
+    },
+    'fonts.kalka.test': (route) => {
+      counts.previews += 1
+      return route.fulfill({ body: Buffer.alloc(8) })
     }
   }
-  await page.route(pattern, handle)
-  return { counts, dispose: () => page.unroute(pattern, handle) }
+  const answered = ({ hostname, pathname }: URL) =>
+    hostname === 'fonts.google.com'
+      ? pathname.startsWith('/metadata/fonts')
+      : Object.hasOwn(answers, hostname)
+  const answer = (route: Route) => {
+    const url = new URL(route.request().url())
+    return answers[url.hostname](route, url)
+  }
+  await page.route(answered, answer)
+  return { counts, dispose: () => page.unroute(answered, answer) }
 }

@@ -11,10 +11,8 @@ import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
 import { useI18n } from '#vue/i18n'
 
 /**
- * Returns layout-related state and actions for the current selection.
- *
- * Use this composable to build auto-layout and grid panels that need sizing,
- * padding, alignment, and track editing behavior.
+ * The selected layer as a layout panel shows it: how it flows or grids its children, how it is
+ * sized in its own frame, and the edits of both.
  */
 export function useLayout() {
   const editor = useEditor()

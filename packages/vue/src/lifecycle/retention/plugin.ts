@@ -9,7 +9,7 @@ import {
   type Ref
 } from 'vue'
 
-import { installRetainedScopes, useRetainedActivity } from './context'
+import { RETAINED_ACTIVITY, useRetainedActivity } from './context'
 
 /** Runs `work` once the next render is done, unless the function it returns is called first. */
 function afterRender(work: () => void): () => void {
@@ -46,7 +46,7 @@ function rest(scope: EffectScope, isShown: Readonly<Ref<boolean>>) {
 export function createRetainedScopePlugin(): Plugin {
   return {
     install(app) {
-      installRetainedScopes(app)
+      app.provide(RETAINED_ACTIVITY, null)
       app.mixin({
         beforeCreate() {
           const isShown = useRetainedActivity()

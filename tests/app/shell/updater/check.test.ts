@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import { useI18n } from '@kalka/vue'
 
@@ -10,90 +10,61 @@ import { clearTauriMocks, mockTauriIPC } from '#tests/helpers/tauri/mocks'
 
 const { updates: messages } = useI18n()
 
-const AVAILABLE_UPDATE = {
-  rid: 9,
-  currentVersion: '0.11.8',
-  version: '0.11.9',
-  date: null,
-  body: '### Fixed\n\n- Release notes',
-  rawJson: '{}'
+function clearToasts() {
+  for (const { id } of toast.toasts.value) toast.remove(id)
 }
-
+beforeEach(clearToasts)
 afterEach(async () => {
+  clearToasts()
   await clearTauriMocks()
-  for (const entry of toast.toasts.value) toast.remove(entry.id)
 })
 
-describe('checkForAppUpdate', () => {
-  test('returns quietly when no update is available', async () => {
-    const calls: string[] = []
-    await mockTauriIPC((cmd) => {
-      calls.push(cmd)
-      return null
-    })
-
-    await checkForAppUpdate({ silent: true, messages })
-
-    expect(calls).toEqual(['plugin:updater|check'])
-    expect(toast.toasts.value).toEqual([])
+/** The desktop app with these windows open, whose update server gives `answer`; what it was told. */
+async function onDesktop(answer: () => object | null, windows = ['main']) {
+  const told = new Map<string, unknown>()
+  await mockTauriIPC((command, args) => {
+    told.set(command, args)
+    if (command === 'plugin:updater|check') return answer()
+    return command === 'plugin:window|get_all_windows' ? windows : null
   })
+  return told
+}
 
-  test('says the app is up to date when asked from the menu', async () => {
-    await mockTauriIPC(() => null)
+const found = () => ({ rid: 4, currentVersion: '1.9.0', version: '2.0.0', rawJson: '{}' })
+const offline = () => {
+  throw new Error('offline')
+}
+const said = () => toast.toasts.value.map(({ message }) => message)
 
-    await checkForAppUpdate({ messages })
+test.each([
+  ['nothing new', () => null, () => messages.value.upToDate],
+  ['a failure', offline, () => messages.value.checkFailed({ error: 'offline' })]
+])('%s is told to who asked, and kept quiet at startup', async (_, answer, message) => {
+  const told = await onDesktop(answer)
+  await checkForAppUpdate({ silent: true, messages })
+  expect(said()).toEqual([])
+  await checkForAppUpdate({ messages })
+  expect(said()).toEqual([message()])
+  expect([...told.keys()]).toEqual(['plugin:updater|check'])
+})
 
-    expect(toast.toasts.value.map((entry) => entry.message)).toEqual([messages.value.upToDate])
+test('an update opens its own window, even at startup', async () => {
+  const told = await onDesktop(found)
+  await checkForAppUpdate({ silent: true, messages })
+  expect(told.get('plugin:webview|create_webview_window')).toMatchObject({
+    options: {
+      label: UPDATER_WINDOW_LABEL,
+      url: UPDATER_WINDOW_URL,
+      title: messages.value.windowTitle
+    }
   })
+  // That window looks for the update itself, so this one lets go of it.
+  expect(told.get('plugin:resources|close')).toEqual({ rid: 4 })
+})
 
-  test('opens the Software Update window for an available update', async () => {
-    const calls: Array<{ cmd: string; args: unknown }> = []
-    await mockTauriIPC((cmd, args) => {
-      calls.push({ cmd, args })
-      if (cmd === 'plugin:updater|check') return AVAILABLE_UPDATE
-      if (cmd === 'plugin:window|get_all_windows') return ['main']
-      return null
-    })
-
-    await checkForAppUpdate({ silent: true, messages })
-
-    const created = calls.find((call) => call.cmd === 'plugin:webview|create_webview_window')
-    expect(created?.args).toMatchObject({
-      options: {
-        label: UPDATER_WINDOW_LABEL,
-        url: UPDATER_WINDOW_URL,
-        title: messages.value.windowTitle
-      }
-    })
-    // The window checks again for its own handle; this one is released.
-    expect(calls.map((call) => call.cmd)).toContain('plugin:resources|close')
-  })
-
-  test('focuses the Software Update window when it is already open', async () => {
-    const calls: string[] = []
-    await mockTauriIPC((cmd) => {
-      calls.push(cmd)
-      if (cmd === 'plugin:updater|check') return AVAILABLE_UPDATE
-      if (cmd === 'plugin:window|get_all_windows') return ['main', UPDATER_WINDOW_LABEL]
-      return null
-    })
-
-    await checkForAppUpdate({ messages })
-
-    expect(calls).toContain('plugin:window|set_focus')
-    expect(calls).not.toContain('plugin:webview|create_webview_window')
-  })
-
-  test('reports a failed check from the menu', async () => {
-    await mockTauriIPC((cmd) => {
-      if (cmd === 'plugin:updater|check') throw new Error('offline')
-      return null
-    })
-
-    await checkForAppUpdate({ messages })
-
-    expect(toast.toasts.value.map((entry) => entry.message)).toEqual([
-      messages.value.checkFailed({ error: 'offline' })
-    ])
-  })
+test('a second look brings the window already open to the front', async () => {
+  const told = await onDesktop(found, ['main', UPDATER_WINDOW_LABEL])
+  await checkForAppUpdate({ messages })
+  expect(told.has('plugin:window|set_focus')).toBe(true)
+  expect(told.has('plugin:webview|create_webview_window')).toBe(false)
 })

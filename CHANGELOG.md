@@ -14,6 +14,7 @@
 - When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
 - The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
+- The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
@@ -26,6 +27,17 @@
 
 ### Fixed
 
+- A Kalka folder that git or another app changes while it is open is read again, or, with unsaved edits, kept until you save over it or reload: the next autosave replaced those changes without a word.
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
+- A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
+- An instance that holds another one, or whose component was deleted, copies and pastes into another window and Figma.
+- An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
+- A layer that follows a property of its component pastes into another window. Nothing was pasted.
+- What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
+- The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
+- A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
+- Publishing a library from a second document no longer starts with the ID of the first.
+- Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
 - A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
 - Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
@@ -35,6 +47,7 @@
 - A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
 - A centered label in a pill or a button stays centered when an agent writes it with a line height, a chevron keeps its two sides when its border width is set apart, and shapes painted in the text color keep that color in later sections
 - The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
+- A control you set while presenting, such as a switch, keeps its value when the document is edited elsewhere at the same time.
 - Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
 - An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
@@ -45,6 +58,7 @@
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
 - A frame set left to right inside a right-to-left one is laid out left to right.
+- An instance pasted into another file keeps what its component properties were set to, such as its text, for components made in Kalka.
 - Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
 - Saving a page with thousands of layers directly on it takes under a second instead of eight.
 - A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
@@ -63,6 +77,7 @@
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Redoing a group made from separate layers of an auto layout keeps its layers in place, instead of shifting them beside the group.
 - Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
 - Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.

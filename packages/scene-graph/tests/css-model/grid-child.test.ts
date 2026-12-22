@@ -40,6 +40,23 @@ describe('alignment in a grid cell', () => {
     expect(changes.gridChildHorizontalAlign).toBe('MAX')
   })
 
+  test.each([
+    ['flow-start', 'MIN'],
+    ['flow-end', 'MAX']
+  ])('reads back %s, as recent browsers say it', (edge, place) => {
+    const { grid, cell } = cellIn('GRID')
+    const placed = { ...cell, gridChildHorizontalAlign: 'AUTO', layoutAlignSelf: 'AUTO' } as const
+    expect(
+      fieldsFromStyle(placed, grid, { 'justify-self': edge, 'align-self': edge })
+    ).toMatchObject({ gridChildHorizontalAlign: place, layoutAlignSelf: place })
+    const centred = { ...grid, primaryAxisAlign: 'CENTER', counterAxisAlign: 'CENTER' } as const
+    const style = { display: 'flex', 'justify-content': edge, 'align-items': edge }
+    expect(fieldsFromStyle(centred, undefined, style)).toMatchObject({
+      primaryAxisAlign: place,
+      counterAxisAlign: place
+    })
+  })
+
   test('writes nothing outside a grid', () => {
     const { grid, cell } = cellIn('HORIZONTAL')
     expect(layerCSS(cell, grid)['justify-self']).toBeUndefined()

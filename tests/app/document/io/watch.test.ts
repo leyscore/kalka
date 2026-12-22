@@ -80,9 +80,4 @@ test('follows one file at a time, and none once stopped', async () => {
   watcher.stop()
   second?.onEvent.onmessage(MODIFIED)
   expect(changes).toBe(1)
-
-  // A Kalka folder is many files: it is not followed.
-  watcher.follow({ kind: 'folder', path: '/work/site' })
-  await Bun.sleep(5)
-  expect(watches).toHaveLength(2)
 })
