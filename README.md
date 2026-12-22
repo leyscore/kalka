@@ -294,6 +294,8 @@ User documentation, in nine languages, lives at [kalka.design/docs](https://kalk
 
 Kalka's desktop app and local MCP server are licensed under the [MIT License](./LICENSE). The self-hosted server in [`server/`](./server) is licensed under the [GNU Affero General Public License v3](./server/LICENSE).
 
+Kalka began in October 2026 as a fork of OpenPencil and has since been almost entirely rewritten.
+
 <br />
 
 <p align="center">
