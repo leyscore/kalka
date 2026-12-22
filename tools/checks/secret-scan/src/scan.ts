@@ -1,33 +1,22 @@
-export const GITLEAKS_VERSION = 'v8.30.1'
-export const GITLEAKS_MODULE = `github.com/zricethezav/gitleaks/v8@${GITLEAKS_VERSION}`
-export const GITLEAKS_ARGS = ['dir', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.']
+/** The version that `go` fetches where Gitleaks is not installed. */
+const GITLEAKS = 'github.com/zricethezav/gitleaks/v8@v8.30.1'
 
-export interface ScanCommand {
-  command: string
-  args: string[]
-}
+const scan = ['dir', '--config', '.gitleaks.toml', '--redact', '--no-banner', '.']
 
-/** The installed `gitleaks` binary when present, otherwise the pinned module through `go run`. */
-export function scanCommands(): ScanCommand[] {
-  return [
-    { command: 'gitleaks', args: GITLEAKS_ARGS },
-    { command: 'go', args: ['run', GITLEAKS_MODULE, ...GITLEAKS_ARGS] }
-  ]
-}
+/** The programs that can scan the repository, best first. */
+export const SCANNERS = [
+  ['gitleaks', ...scan],
+  ['go', 'run', GITLEAKS, ...scan]
+]
 
-export interface ScanOutcome {
-  exitCode: number
-  success: boolean
-}
-
-/** `null` means the command is not installed and the next candidate should run. */
-export type ScanRunner = (command: ScanCommand) => ScanOutcome | null
-
-/** Runs the first available command; a missing binary falls through, any other result is final. */
-export function runSecretScan(run: ScanRunner, candidates = scanCommands()): ScanOutcome {
-  for (const candidate of candidates) {
-    const outcome = run(candidate)
-    if (outcome) return outcome
+/**
+ * Scans with the first program that is installed and returns its exit code. `run` returns
+ * nothing for a missing program; without any, there was no scan and that is a failure too.
+ */
+export function scanForSecrets(run: (argv: string[]) => number | undefined): number {
+  for (const scanner of SCANNERS) {
+    const exitCode = run(scanner)
+    if (exitCode !== undefined) return exitCode
   }
-  return { exitCode: 1, success: false }
+  return 1
 }

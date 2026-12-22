@@ -1,3 +1,4 @@
-import { ensureDemoDocument } from './ensure'
+import { ensureDemoDocument } from './ensure.ts'
 
-await ensureDemoDocument({ force: process.argv.includes('--force') })
+const force = process.argv.slice(2).includes('--force')
+await ensureDemoDocument({ force })

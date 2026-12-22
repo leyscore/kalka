@@ -1,92 +1,47 @@
-import { describe, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test } from 'bun:test'
 
-import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
+import { inScratchFolder } from '@kalka/package-artifacts-tools/scratch'
 
-import {
-  canonicalHomeFor,
-  checkTestHomes,
-  formatBaseline,
-  listEngineTests,
-  parseBaseline
-} from '../src/homes'
+import { formatList, homeErrors, homeOf, parseList, sharedTests } from '../src/homes.ts'
 
-const REPO_ROOT = await resolveWorkspaceRoot(import.meta.dir)
-
-async function repoWithBaseline(files: readonly string[]) {
-  const repoRoot = await mkdtemp(join(tmpdir(), 'kalka-test-homes-'))
-  await mkdir(join(repoRoot, 'tools/checks/test-homes'), { recursive: true })
-  await writeFile(
-    join(repoRoot, 'tools/checks/test-homes/engine-baseline.txt'),
-    formatBaseline(files)
-  )
-  return repoRoot
-}
-
-describe('canonicalHomeFor', () => {
-  test("maps an engine directory to its owner's canonical home from the shard map", () => {
-    expect(canonicalHomeFor('tests/engine/scene-graph/x.test.ts')).toBe(
-      'packages/scene-graph/tests'
-    )
-    expect(canonicalHomeFor('tests/engine/editor/a/b.test.ts')).toBe('packages/core/tests')
-    expect(canonicalHomeFor('tests/engine/app/x.test.ts')).toBe('tests/app')
-    expect(canonicalHomeFor('tests/engine/unknown/x.test.ts')).toBeUndefined()
-  })
+test.each([
+  ['tests/engine/scene-graph/node.test.ts', 'packages/scene-graph/tests'],
+  ['tests/engine/color/profile/icc.test.ts', 'packages/core/tests'],
+  ['tests/engine/app/tabs.test.ts', 'tests/app'],
+  ['tests/engine/nowhere/x.test.ts', undefined]
+])('the home of %s is %p', (file, home) => {
+  expect(homeOf(file)).toBe(home)
 })
 
-describe('baseline format', () => {
-  test('round-trips sorted entries and ignores comments and blank lines', () => {
-    const text = formatBaseline(['tests/engine/b.test.ts', 'tests/engine/a.test.ts'])
-    expect(text.startsWith('#')).toBe(true)
-    expect(parseBaseline(text)).toEqual(['tests/engine/a.test.ts', 'tests/engine/b.test.ts'])
-  })
+test('a list keeps its explanation and comes back sorted', () => {
+  const text = formatList(['b.test.ts', 'a.test.ts'])
+  expect(text).toStartWith('# Unit tests still under tests/engine')
+  expect(parseList(`${text}\n  \n`)).toEqual(['a.test.ts', 'b.test.ts'])
 })
 
-describe('checkTestHomes', () => {
-  test('passes when the tree and the baseline agree', async () => {
-    const files = ['tests/engine/io/a.test.ts']
-    const repoRoot = await repoWithBaseline(files)
+test('shared tests are found however deep they are', async () => {
+  const files = {
+    'tests/engine/io/b.test.ts': '',
+    'tests/engine/a.test.ts': '',
+    'tests/engine/io/helpers.ts': '',
+    'tests/app/c.test.ts': ''
+  }
+  expect(await inScratchFolder(files, sharedTests)).toEqual([
+    'tests/engine/a.test.ts',
+    'tests/engine/io/b.test.ts'
+  ])
+})
 
-    const result = await checkTestHomes({ repoRoot, engineTests: files })
-
-    expect(result).toEqual({ errors: [], remaining: 1 })
-  })
-
-  test('rejects a new engine test and points at the canonical home', async () => {
-    const repoRoot = await repoWithBaseline([])
-
-    const result = await checkTestHomes({
-      repoRoot,
-      engineTests: ['tests/engine/scene-graph/new.test.ts']
-    })
-
-    expect(result.errors).toEqual([
-      'tests/engine/scene-graph/new.test.ts is a new test under tests/engine; put it under packages/scene-graph/tests instead'
-    ])
-  })
-
-  test('rejects stale baseline entries so the debt only shrinks', async () => {
-    const repoRoot = await repoWithBaseline(['tests/engine/io/moved.test.ts'])
-
-    const result = await checkTestHomes({ repoRoot, engineTests: [] })
-
-    expect(result.errors).toEqual([
-      'tests/engine/io/moved.test.ts no longer exists; remove it from the baseline'
-    ])
-  })
-
-  test('fails without a baseline file', async () => {
-    const repoRoot = await mkdtemp(join(tmpdir(), 'kalka-test-homes-empty-'))
-
-    expect((await checkTestHomes({ repoRoot })).errors).toHaveLength(1)
-  })
-
-  test('the committed baseline matches the repository', async () => {
-    const result = await checkTestHomes({ repoRoot: REPO_ROOT })
-
-    expect(result.errors).toEqual([])
-    expect(result.remaining).toBe((await listEngineTests(REPO_ROOT)).length)
-  })
+test('the list only gets shorter', () => {
+  const known = 'tests/engine/io/known.test.ts'
+  expect(homeErrors([known], [known])).toEqual([])
+  expect(homeErrors([known, 'tests/engine/scene-graph/new.test.ts'], [known])).toEqual([
+    'tests/engine/scene-graph/new.test.ts is a new test under tests/engine; put it under packages/scene-graph/tests instead'
+  ])
+  expect(homeErrors(['tests/engine/nowhere/new.test.ts'], [])).toEqual([
+    "tests/engine/nowhere/new.test.ts is a new test under tests/engine; put it under the owner's canonical home instead"
+  ])
+  expect(homeErrors([], [known])).toEqual([
+    `${known} no longer exists; remove it from the baseline`
+  ])
 })

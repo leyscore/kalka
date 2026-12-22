@@ -8,7 +8,8 @@
   "scripts": {
     "test": "bun test tests"
   },
-  "dependencies": {
-    "@kalka/package-artifacts-tools": "workspace:*"
+  "devDependencies": {
+    "@kalka/package-artifacts-tools": "workspace:*",
+    "valibot": "^1.5.0"
   }
 }

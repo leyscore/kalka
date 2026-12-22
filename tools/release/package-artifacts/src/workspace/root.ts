@@ -1,15 +1,27 @@
-import { join, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 
-import { findWorkspaceDir, readPackageJSON } from 'pkg-types'
+import { workspaceFolders } from './folders.ts'
 
-import { parseWorkspace } from './schema.ts'
+const LOCKFILE = 'bun.lock'
 
-/** Resolve once at CLI boundaries; nearest lockfile keeps nested Git worktrees isolated. */
-export async function resolveWorkspaceRoot(start: string, explicitRoot?: string): Promise<string> {
-  const root = explicitRoot
-    ? resolve(start, explicitRoot)
-    : await findWorkspaceDir(start, { tests: ['lockFile'], lockFile: 'closest' })
-  const manifest = await readPackageJSON(join(root, 'package.json'))
-  parseWorkspace(manifest, root)
+function closestLockfile(start: string): string {
+  let folder = path.resolve(start)
+  while (!existsSync(path.join(folder, LOCKFILE))) {
+    const parent = path.dirname(folder)
+    if (parent === folder) throw new Error(`No ${LOCKFILE} in ${start} or the folders above it`)
+    folder = parent
+  }
+  return folder
+}
+
+/**
+ * The root of the repository that holds `start`, or `explicit` relative to it. Command lines
+ * resolve it once. The closest lockfile wins, so a Git worktree nested in another checkout is
+ * its own root.
+ */
+export async function resolveWorkspaceRoot(start: string, explicit?: string): Promise<string> {
+  const root = explicit ? path.resolve(start, explicit) : closestLockfile(start)
+  await workspaceFolders(root)
   return root
 }

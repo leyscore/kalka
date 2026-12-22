@@ -1,13 +1,9 @@
-import { execFileSync } from 'node:child_process'
+import { checkedOutTree, required } from '../environment.ts'
+import { recordVerified } from './status.ts'
 
-import { recordVerifiedTree } from './status'
+// The last job of a pull request runs this once every check has passed.
+const env = required('CI_HEAD_SHA', 'CI_RUN_URL', 'GITHUB_REPOSITORY', 'GITHUB_TOKEN')
+const verified = { head: env.CI_HEAD_SHA, tree: checkedOutTree(), run: env.CI_RUN_URL }
 
-// Runs in the CI result job after the gate passed on a pull request, from its merge checkout.
-const { CI_HEAD_SHA, CI_RUN_URL, GITHUB_REPOSITORY, GITHUB_TOKEN } = process.env
-if (!CI_HEAD_SHA || !CI_RUN_URL || !GITHUB_REPOSITORY || !GITHUB_TOKEN) {
-  throw new Error('Missing pull request head, run URL, or token')
-}
-const tree = execFileSync('git', ['rev-parse', 'HEAD^{tree}']).toString('utf8').trim()
-const access = { repository: GITHUB_REPOSITORY, token: GITHUB_TOKEN }
-await recordVerifiedTree(access, CI_HEAD_SHA, tree, CI_RUN_URL)
-console.log(`Recorded that ${CI_HEAD_SHA} passed CI on tree ${tree}`)
+await recordVerified({ name: env.GITHUB_REPOSITORY, token: env.GITHUB_TOKEN }, verified)
+console.log(`Recorded that ${verified.head} passed CI on tree ${verified.tree}`)

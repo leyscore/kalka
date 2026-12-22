@@ -3,8 +3,8 @@ import { colorToHex } from '@kalka/scene-graph/color'
 
 import { replaceWithInstance } from '#core/design-system/components'
 
-import type { LintFix, LintMessage } from './types'
-import { ownsComponentTree } from './utils'
+import { ownsComponentTree } from './place'
+import type { BindVariableFix, LintFix, LintMessage } from './types'
 
 /** A fix for the layer it was reported on. A `LintMessage` with a `fix` is one. */
 export interface LintFixRequest {
@@ -13,171 +13,162 @@ export interface LintFixRequest {
 }
 
 /**
- * Where fixes are written. The editor supplies undoable actions; headless callers write the
- * graph directly with {@link graphFixTarget}.
+ * How fixes write to a document. The editor passes actions that can be undone; code without an
+ * editor writes to the graph itself with {@link graphFixTarget}.
  */
 export interface LintFixTarget {
   readonly graph: SceneGraph
-  updateNode(nodeId: string, changes: Partial<SceneNode>): void
-  bindVariable(nodeId: string, path: string, variableId: string): void
-  convertToFrame(nodeId: string): void
-  /** Deletes layers with their children; none of them is inside another. */
-  deleteNodes(nodeIds: readonly string[]): void
-  /** Puts an instance of a component where a copy of its element is; see `replaceWithInstance`. */
-  replaceWithInstance(nodeId: string, componentId: string): boolean
+  updateNode(layerId: string, changes: Partial<SceneNode>): void
+  bindVariable(layerId: string, path: string, variableId: string): void
+  convertToFrame(layerId: string): void
+  /** Deletes layers with what is inside them; none of them is inside another. */
+  deleteNodes(layerIds: readonly string[]): void
+  /** See `replaceWithInstance`; returns whether the instance took the layer's place. */
+  replaceWithInstance(layerId: string, componentId: string): boolean
 }
 
 export function graphFixTarget(graph: SceneGraph): LintFixTarget {
   return {
     graph,
-    updateNode: (nodeId, changes) => graph.updateNode(nodeId, changes),
-    bindVariable: (nodeId, path, variableId) => graph.bindVariable(nodeId, path, variableId),
-    convertToFrame: (nodeId) => graph.updateNode(nodeId, { type: 'FRAME' }),
-    deleteNodes: (nodeIds) => {
-      for (const nodeId of nodeIds) graph.deleteNode(nodeId)
-    },
-    replaceWithInstance: (nodeId, componentId) =>
-      replaceWithInstance(graph, nodeId, componentId) !== null
+    updateNode: graph.updateNode.bind(graph),
+    bindVariable: graph.bindVariable.bind(graph),
+    convertToFrame: (layerId) => graph.updateNode(layerId, { type: 'FRAME' }),
+    deleteNodes: (layerIds) => layerIds.forEach((layerId) => graph.deleteNode(layerId)),
+    replaceWithInstance: (layerId, componentId) =>
+      replaceWithInstance(graph, layerId, componentId) !== null
   }
 }
 
-/** The safe fixes of a lint run, which apply together without review. */
+/** The fixes of a check that keep the design as it is, so they apply together without review. */
 export function safeFixes(messages: readonly LintMessage[]): LintFixRequest[] {
-  return messages.flatMap(({ nodeId, fix }) => (fix ? [{ nodeId, fix }] : []))
+  const requests: LintFixRequest[] = []
+  for (const { nodeId, fix } of messages) if (fix) requests.push({ nodeId, fix })
+  return requests
 }
 
-const PAINT_PATH = /^(fills|strokes)\/(\d+)\/color$/
-
-/**
- * Binding is safe only while the paint still shows the variable's color: a paint edited since
- * the lint run would change appearance, so its fix is skipped.
- */
-function canBind(graph: SceneGraph, node: SceneNode, path: string, variableId: string): boolean {
-  if (node.boundVariables[path] === variableId) return false
-  // A number takes the variable's value as it is bound, which the fix itself says it changes.
-  if (isNumericVariableBindingField(path)) return graph.variables.get(variableId)?.type === 'FLOAT'
-  const match = PAINT_PATH.exec(path)
-  if (!match) return false
-  const index = Number(match[2])
-  const paint = match[1] === 'fills' ? node.fills.at(index) : node.strokes.at(index)
-  const color = graph.resolveColorVariableForNode(node.id, variableId)
-  if (!paint || !color || ('type' in paint && paint.type !== 'SOLID')) return false
-  return colorToHex({ ...paint.color, a: 1 }) === colorToHex({ ...color, a: 1 })
+/** Whether any ancestor of a layer passes `test`. */
+function isInside(graph: SceneGraph, layer: SceneNode, test: (around: SceneNode) => boolean) {
+  let around = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  while (around && !test(around))
+    around = around.parentId ? graph.getNode(around.parentId) : undefined
+  return around !== undefined
 }
 
-function* ancestors(graph: SceneGraph, node: SceneNode): Generator<SceneNode> {
-  for (let id = node.parentId; id;) {
-    const parent = graph.getNode(id)
-    if (!parent) return
-    yield parent
-    id = parent.parentId
-  }
+/** Whether a layer's structure is the user's to change: unlocked, and no component's. */
+function isRestructurable(graph: SceneGraph, layer: SceneNode): boolean {
+  return !layer.locked && !isInside(graph, layer, ({ type }) => ownsComponentTree(type))
+}
+
+/** Whether a paint is still drawn in the variable's color, so binding it changes nothing. */
+function showsVariable(graph: SceneGraph, layer: SceneNode, fix: BindVariableFix): boolean {
+  const [, list, index] = /^(fills|strokes)\/(\d+)\/color$/.exec(fix.path) ?? []
+  if (!list) return false
+  const paint = list === 'fills' ? layer.fills.at(Number(index)) : layer.strokes.at(Number(index))
+  if (!paint || ('type' in paint && paint.type !== 'SOLID')) return false
+  const color = graph.resolveColorVariableForNode(layer.id, fix.variableId)
+  return color !== undefined && colorToHex(color) === colorToHex(paint.color)
 }
 
 /**
- * Structural fixes apply only where the layer's structure is the user's to change: not locked,
- * and not inside a component or an instance.
+ * Fixes accepted so far. Bindings are written as they come, since a later fix may depend on
+ * them; the rest waits, so that each layer is updated once and no fix looks for a layer that
+ * another one removed.
  */
-function canRestructure(graph: SceneGraph, node: SceneNode): boolean {
-  if (node.locked) return false
-  for (const parent of ancestors(graph, node)) if (ownsComponentTree(parent.type)) return false
-  return true
-}
+class FixPlan {
+  private readonly values = new Map<string, Record<string, unknown>>()
+  private readonly frames = new Set<string>()
+  private readonly instances = new Map<string, string>()
+  private readonly deletions = new Set<string>()
 
-function hasAncestorIn(graph: SceneGraph, node: SceneNode, ids: ReadonlySet<string>): boolean {
-  for (const parent of ancestors(graph, node)) if (ids.has(parent.id)) return true
-  return false
-}
+  constructor(private readonly target: LintFixTarget) {}
 
-/**
- * Applies fixes that still hold against the current graph. Changes to one layer merge into a
- * single update, and deletions run last so other fixes still find their layers. Returns the
- * number of fixes applied.
- */
-interface FixBatch {
-  updates: Map<string, Partial<SceneNode>>
-  conversions: Set<string>
-  deletions: Set<string>
-  replacements: Map<string, string>
-}
-
-function bindNow(target: LintFixTarget, node: SceneNode, fix: LintFix & { kind: 'bind-variable' }) {
-  if (!canBind(target.graph, node, fix.path, fix.variableId)) return false
-  if (fix.value !== undefined && Reflect.get(node, fix.path) !== fix.value)
-    target.updateNode(node.id, { [fix.path]: fix.value })
-  target.bindVariable(node.id, fix.path, fix.variableId)
-  return true
-}
-
-function queueSet(batch: FixBatch, node: SceneNode, changes: Record<string, unknown>): boolean {
-  const changed = Object.fromEntries(
-    Object.entries(changes).filter(([key, value]) => Reflect.get(node, key) !== value)
-  )
-  if (Object.keys(changed).length === 0) return false
-  batch.updates.set(node.id, { ...batch.updates.get(node.id), ...changed })
-  return true
-}
-
-function queueComponent(graph: SceneGraph, batch: FixBatch, node: SceneNode, componentId: string) {
-  if (node.type !== 'FRAME' || batch.replacements.has(node.id) || !canRestructure(graph, node))
-    return false
-  if (graph.getNode(componentId)?.type !== 'COMPONENT') return false
-  batch.replacements.set(node.id, componentId)
-  return true
-}
-
-/** Takes one fix: applies it now or queues it for the batch. Returns whether it holds. */
-function takeFix(target: LintFixTarget, batch: FixBatch, node: SceneNode, fix: LintFix): boolean {
-  const { graph } = target
-  switch (fix.kind) {
-    case 'bind-variable':
-      return bindNow(target, node, fix)
-    case 'use-component':
-      return queueComponent(graph, batch, node, fix.componentId)
-    case 'set':
-      return queueSet(batch, node, fix.changes)
-    case 'convert-to-frame':
-      if (node.type !== 'GROUP' || batch.conversions.has(node.id) || !canRestructure(graph, node))
+  /** Takes a fix if it still holds for the layer as it is now. */
+  accept(layer: SceneNode, fix: LintFix): boolean {
+    switch (fix.kind) {
+      case 'bind-variable':
+        return this.bind(layer, fix)
+      case 'set':
+        return this.set(layer, fix.changes)
+      case 'convert-to-frame':
+        return layer.type === 'GROUP' && this.restructure(layer, this.frames)
+      case 'delete':
+        // A layer shown since the check is in use.
+        return !layer.visible && this.restructure(layer, this.deletions)
+      case 'use-component':
+        return this.instantiate(layer, fix.componentId)
+      default:
         return false
-      batch.conversions.add(node.id)
-      return true
-    case 'delete':
-      // Only a layer that is still hidden: one shown since the check is in use.
-      if (node.visible || batch.deletions.has(node.id) || !canRestructure(graph, node)) return false
-      batch.deletions.add(node.id)
-      return true
-    default:
-      return false
+    }
+  }
+
+  /** Writes what waits; returns how many accepted fixes could not be made after all. */
+  carryOut(): number {
+    const { graph } = this.target
+    let failed = 0
+    for (const [layerId, changes] of this.values) this.target.updateNode(layerId, changes)
+    for (const layerId of this.frames) this.target.convertToFrame(layerId)
+    for (const [layerId, componentId] of this.instances)
+      if (!this.target.replaceWithInstance(layerId, componentId)) failed++
+    const outermost = [...this.deletions].filter((layerId) => {
+      const layer = graph.getNode(layerId)
+      return layer && !isInside(graph, layer, ({ id }) => this.deletions.has(id))
+    })
+    if (outermost.length > 0) this.target.deleteNodes(outermost)
+    return failed
+  }
+
+  private bind(layer: SceneNode, fix: BindVariableFix): boolean {
+    const { graph } = this.target
+    const { path, variableId, value } = fix
+    if (layer.boundVariables[path] === variableId) return false
+    const holds = isNumericVariableBindingField(path)
+      ? graph.variables.get(variableId)?.type === 'FLOAT'
+      : showsVariable(graph, layer, fix)
+    if (!holds) return false
+    if (value !== undefined && Reflect.get(layer, path) !== value)
+      this.target.updateNode(layer.id, { [path]: value })
+    this.target.bindVariable(layer.id, path, variableId)
+    return true
+  }
+
+  private set(layer: SceneNode, changes: Readonly<Record<string, unknown>>): boolean {
+    const different = Object.entries(changes).filter(
+      ([property, value]) => Reflect.get(layer, property) !== value
+    )
+    if (different.length === 0) return false
+    this.values.set(
+      layer.id,
+      Object.assign(this.values.get(layer.id) ?? {}, Object.fromEntries(different))
+    )
+    return true
+  }
+
+  private restructure(layer: SceneNode, planned: Set<string>): boolean {
+    if (planned.has(layer.id) || !isRestructurable(this.target.graph, layer)) return false
+    planned.add(layer.id)
+    return true
+  }
+
+  private instantiate(layer: SceneNode, componentId: string): boolean {
+    const { graph } = this.target
+    if (layer.type !== 'FRAME' || this.instances.has(layer.id)) return false
+    if (graph.getNode(componentId)?.type !== 'COMPONENT') return false
+    if (!isRestructurable(graph, layer)) return false
+    this.instances.set(layer.id, componentId)
+    return true
   }
 }
 
 /**
- * Applies fixes that still hold against the current graph. Changes to one layer merge into a
- * single update, and deletions run last so other fixes still find their layers. Returns the
- * number of fixes applied.
+ * Applies the fixes that still hold for the document as it is now, which may have changed since
+ * the check. Returns how many applied.
  */
 export function applyLintFixes(target: LintFixTarget, requests: readonly LintFixRequest[]): number {
-  const { graph } = target
-  const batch: FixBatch = {
-    updates: new Map(),
-    conversions: new Set(),
-    deletions: new Set(),
-    replacements: new Map()
-  }
+  const plan = new FixPlan(target)
   let applied = 0
   for (const { nodeId, fix } of requests) {
-    const node = graph.getNode(nodeId)
-    if (node && takeFix(target, batch, node, fix)) applied++
+    const layer = target.graph.getNode(nodeId)
+    if (layer && plan.accept(layer, fix)) applied++
   }
-  for (const [nodeId, changes] of batch.updates) target.updateNode(nodeId, changes)
-  for (const nodeId of batch.conversions) target.convertToFrame(nodeId)
-  for (const [nodeId, componentId] of batch.replacements) {
-    if (!target.replaceWithInstance(nodeId, componentId)) applied--
-  }
-  const roots = [...batch.deletions].filter((nodeId) => {
-    const node = graph.getNode(nodeId)
-    return node ? !hasAncestorIn(graph, node, batch.deletions) : false
-  })
-  if (roots.length > 0) target.deleteNodes(roots)
-  return applied
+  return applied - plan.carryOut()
 }

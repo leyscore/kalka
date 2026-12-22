@@ -2,34 +2,45 @@ import { execFileSync } from 'node:child_process'
 
 import type { SyncRule } from '@commitlint/types'
 
-// Match tool identities, not people's names or entire vendor domains.
-const AI_COAUTHOR_EMAILS = new Set([
-  'noreply@anthropic.com',
-  'noreply@openai.com',
+/** The addresses that assistants sign with; people who work at their makers have others. */
+const ASSISTANTS = new Set([
+  '175728472+copilot@users.noreply.github.com',
   'codex@openai.com',
+  'gemini-cli@google.com',
+  'noreply@anthropic.com',
   'noreply@cursor.com',
   'noreply@cursor.sh',
-  'gemini-cli@google.com',
-  '175728472+copilot@users.noreply.github.com'
+  'noreply@openai.com'
 ])
-const AI_GITHUB_EMAIL =
-  /^(?:\d+\+)?(?:claude|copilot|codex|cursoragent|gemini-code-assist|chatgpt-codex-connector)\[bot\]@users\.noreply\.github\.com$/i
 
+const ASSISTANT_APPS = new Set([
+  'chatgpt-codex-connector',
+  'claude',
+  'codex',
+  'copilot',
+  'cursoragent',
+  'gemini-code-assist'
+])
+const APP = /^(?:\d+\+)?(?<name>[\w-]+)\[bot\]@users\.noreply\.github\.com$/
+
+function isAssistant(address: string): boolean {
+  return ASSISTANTS.has(address) || ASSISTANT_APPS.has(APP.exec(address)?.groups?.name ?? '')
+}
+
+/** Whether the message credits an AI assistant as an author. */
 export function hasAICoauthor(message: string): boolean {
-  // Git distinguishes real trailers from quoted examples and ordinary body text.
+  // Git tells the trailers of a message from an example that its text quotes.
   const trailers = execFileSync('git', ['interpret-trailers', '--parse'], {
     input: message,
     encoding: 'utf8'
   })
-  return trailers.split('\n').some((line) => {
-    const value = /^co-authored-by:\s*(.*)$/i.exec(line)?.[1]?.trim()
-    if (!value) return false
-    const email = (/<([^<>]+)>$/.exec(value)?.[1] ?? value).trim().toLowerCase()
-    return AI_COAUTHOR_EMAILS.has(email) || AI_GITHUB_EMAIL.test(email)
+  return [...trailers.matchAll(/^co-authored-by:(.*)$/gim)].some(([, author = '']) => {
+    const address = /<([^<>]+)>\s*$/.exec(author)?.[1] ?? author
+    return isAssistant(address.trim().toLowerCase())
   })
 }
 
-export const noAICoauthors: SyncRule = (parsed) => [
-  !hasAICoauthor(parsed.raw ?? ''),
+export const noAICoauthors: SyncRule = ({ raw }) => [
+  !hasAICoauthor(raw ?? ''),
   'AI-assisted contributions are welcome. Remove AI-assistant Co-authored-by trailers and keep disclosure in the PR’s AI assistance section. Preserve human co-author credits.'
 ]
