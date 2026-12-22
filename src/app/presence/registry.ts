@@ -258,8 +258,12 @@ export function addAgent(
   for (const member of roomMembers(room)) {
     if (member.kind === 'agent') names.add(member.agent.name)
   }
-  // Alone, an agent reads as its owner's; beside others, each one needs a color to tell it by.
-  const color = room.agents.value.length > 0 ? pickAgentColor(colorsShown(room)) : undefined
+  // Alone, an agent reads as its owner's; beside others, each one needs a color to tell it by, and one the
+  // person named keeps the color of its name.
+  const color =
+    room.agents.value.length > 0 || (kind === 'chat' && name)
+      ? pickAgentColor(colorsShown(room), name)
+      : undefined
   const added: AgentPresence = {
     id: randomHex(8),
     name: givenName(name) ?? pickCallsign(names),
