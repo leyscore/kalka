@@ -17,7 +17,7 @@ import { isReaderPagePending, recoverReaderPage } from '#core/kiwi/fig/session/d
 import { computeAllLayouts, getLayoutEngine, presentsPages } from '#core/layout'
 import { fontManager } from '#core/text/fonts'
 import { cssFontFamily } from '#core/text/inter'
-import { collectGraphFontRequirements } from '#core/text/requirements'
+import { clearTextPictures, collectGraphFontRequirements } from '#core/text/requirements'
 import { missingGraphFontScripts } from '#core/text/resolved-requirements'
 
 import { restoreSubtree, snapshotSubtree } from './history/subtree'
@@ -162,10 +162,7 @@ export function createPageActions(ctx: EditorContext) {
       const fallbacksReady = requiredFallbacks.every(
         (script) => (fallbacks[script]?.length ?? 0) > 0
       )
-      if (facesReady && fallbacksReady) {
-        for (const node of requirements.nodes)
-          if (node.type === 'TEXT') ctx.graph.setNodeFieldsRaw(node.id, { textPicture: null })
-      }
+      if (facesReady && fallbacksReady) clearTextPictures(ctx.graph, childIds)
     } finally {
       fontManager.unblockNodes(childIds)
       ctx.getRenderer()?.invalidateAllPictures()

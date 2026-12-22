@@ -811,7 +811,7 @@ export function convertNodeChange(
 
   // See path/text-layout.ts — expand the layout box before node creation so
   // clipsContent parents don't shave overflowing path lettering at first paint.
-  if (nodeType === 'TEXT' && textPathData) expandPathTextLayoutBox(props, textPathData)
+  if (textPathData) expandPathTextLayoutBox(props, textPathData)
   // A saved Kalka doc carries the true textPathBox (reflow may have
   // scaled it); the expand-time reconstruction is only right for pristine
   // Figma exports. Plugin box is in pre-expansion local coords — expand's

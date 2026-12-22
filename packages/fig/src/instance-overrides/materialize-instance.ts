@@ -16,10 +16,7 @@ import { resolveOccurrencePath } from './interpret'
 import type { InstanceOccurrence } from './occurrence/types'
 import { symbolDataOf } from './types'
 
-function occurrenceMetadata(
-  current: InstanceOccurrence,
-  converted: ConvertedRecord
-) {
+function occurrenceMetadata(current: InstanceOccurrence, converted: ConvertedRecord) {
   const metadata = createDefaultSourceMetadata()
   // Figma's own sibling key, so re-export keeps the order Figma saved.
   metadata.orderKey = current.properties.parentIndex?.position ?? null
@@ -112,7 +109,10 @@ export function materializeInstance(
     if (prepared.has(current)) throw new Error('Repeated or cyclic instance occurrence')
     const converted = convertNodeChange(current.properties, blobs, 'occurrence')
     if (converted.nodeType === 'TEXT' && current.derivedSize) {
-      converted.props.derivedLayout = { width: current.derivedSize.x, height: current.derivedSize.y }
+      converted.props.derivedLayout = {
+        width: current.derivedSize.x,
+        height: current.derivedSize.y
+      }
     }
     assertMaterializableType(converted.nodeType)
     const existing = existingNodes.get(current)
