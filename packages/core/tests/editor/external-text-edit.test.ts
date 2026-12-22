@@ -62,7 +62,7 @@ describe('external text editing', () => {
     const editor = createEditor()
     const text = editor.graph.createNode('TEXT', editor.state.currentPageId, { text: 'Bonjour' })
     const linked: StyleRun[] = [
-      { start: 0, length: 3, style: { hyperlink: { type: 'URL', url: 'https://kalka.design' } } }
+      { start: 0, length: 3, style: { hyperlink: { type: 'URL', value: 'https://kalka.design' } } }
     ]
     editor.setExternalTextEditor(recorder())
     editor.startTextEditing(text.id)
