@@ -5,7 +5,7 @@ import { useMediaMessages, useSettingsMessages } from '@kalka/vue'
 
 import { isAIToolEnabled } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
-import { vectorizeProviderID, VECTORIZE_PROVIDER_DEFINITIONS } from '@/app/editor/vectorize'
+import { chosenVectorizer, vectorizerOf } from '@/app/editor/vectorize'
 import { pexelsKeyStatus, unsplashKeyStatus } from '@/app/settings/credentials/media'
 import type { MediaSettingsService } from '@/app/settings/media/use'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
@@ -34,9 +34,7 @@ const rows = computed(() =>
     status: status.value === 'configured' ? settings.value.configured : settings.value.notConfigured
   }))
 )
-const vectorizer = computed(
-  () => VECTORIZE_PROVIDER_DEFINITIONS.find(({ id }) => id === vectorizeProviderID.value)?.name
-)
+const vectorizer = computed(() => vectorizerOf(chosenVectorizer.value).name)
 
 /** Looking up references is a tool of the agent: this is the same switch as in Tool access. */
 const REFERENCES = 'find_references'

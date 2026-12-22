@@ -10,6 +10,7 @@
     <meta name="theme-color" content="#121214" />
     <title>Kalka</title>
     <script src="/boot-theme.js"></script>
+    <script src="/boot-stall.js" async></script>
     <style>
       :root {
         --loader-bg: #0f0f12;
@@ -120,6 +121,37 @@
         #boot-splash .clouds, #boot-splash .night svg, #boot-splash .wave, #boot-splash .tile { animation: none; }
         #boot-splash .liquid { animation: none; transform: none; }
       }
+      /* Shown over the splash by boot-stall.js when loading stalls; it goes when the splash does. */
+      #boot-stall {
+        position: fixed;
+        inset: auto 16px max(48px, 12vh);
+        z-index: 10000;
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 8px 14px;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 10px 10px 10px 16px;
+        border-radius: 14px;
+        color: #fff;
+        background: #121214;
+        font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      #boot-splash:not([data-leaving]) ~ #boot-stall:not([hidden]) { display: flex; }
+      #boot-stall p { margin: 0; }
+      #boot-stall button {
+        padding: 6px 14px;
+        border: 0;
+        border-radius: 9px;
+        color: #121214;
+        background: #fff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #boot-stall button:focus-visible { outline: 2px solid #7fa2f5; outline-offset: 2px; }
       /* Pre-boot support notice; the app CSS never loads when it shows. */
       #boot-notice {
         box-sizing: border-box;
@@ -215,6 +247,10 @@
           </g>
         </svg>
       </div>
+    </div>
+    <div id="boot-stall" role="status" hidden>
+      <p></p>
+      <button type="button"></button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

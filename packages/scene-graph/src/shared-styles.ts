@@ -43,6 +43,31 @@ export function sharedStyleTypeForKind(kind: SharedStyleKind): SharedStyleType {
   return STYLE_USES[kind].type
 }
 
+/** The name Figma gives the page it keeps styles and deleted components on, and never shows. */
+export const INTERNAL_PAGE_NAME = 'Internal Only Canvas'
+
+/**
+ * The page style definitions go on: the document's internal page, made when there is none yet. On
+ * a page of the person's they would go with it: selecting everything there and deleting it, or
+ * deleting the page, would take the styles from every other page.
+ */
+export function stylesPageId(graph: SceneGraph): string {
+  const internal = graph.getPages(true).find((page) => page.internalOnly)
+  if (internal) return internal.id
+  const fields = { name: INTERNAL_PAGE_NAME, internalOnly: true, width: 0, height: 0 }
+  return graph.createNode('CANVAS', graph.rootId, fields).id
+}
+
+/** Moves style definitions that sit on a page of the person's to the internal page. */
+export function moveStylesToInternalPage(graph: SceneGraph): void {
+  for (const { id, parentId } of graph.nodesSetting('sharedStyleType')) {
+    const parent = parentId ? graph.getNode(parentId) : undefined
+    if (parent?.type !== 'CANVAS' || parent.internalOnly) continue
+    const page = graph.getNode(stylesPageId(graph))
+    if (page) graph.insertChildAt(id, page.id, page.childIds.length)
+  }
+}
+
 /** Where a node sits in the document, as the child index of each ancestor from the root down. */
 function documentPosition(graph: SceneGraph, node: SceneNode): number[] {
   const position: number[] = []
