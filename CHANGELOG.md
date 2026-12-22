@@ -20,6 +20,12 @@
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Publishing a library from a second document no longer starts with the ID of the first.
 - Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
+- A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
+- Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
+- A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
+- A frame set left to right inside a right-to-left one is laid out left to right.
+- Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
+- Saving a page with thousands of layers directly on it takes under a second instead of eight.
 - A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
 - Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
 - Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
@@ -56,6 +62,7 @@
 - Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
+- When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
@@ -117,11 +124,14 @@
 
 ### Changed
 
+- Agents build a new page section by section: the frame with a placeholder per section first, then each section, so the page grows on the canvas instead of appearing at once after a minute. Claude Code, Codex and Gemini in the chat write their HTML in their reply, and the canvas draws it as it streams, as with the built-in agent. A connected agent also starts as the chat opens, so the first message no longer waits about half a minute for it.
+- `batch_update` takes CSS `styles` for each layer, so an agent fixes many layers in one call.
 - A Kalka folder keeps what Kalka does not edit: scripts, styles, links and meta tags, comments, custom elements, templates and SVG drawn by hand, in a page's head or among its layers, are written back as they were, in their place, instead of being dropped when the folder opens. They do not show on the canvas.
 - Saving a Kalka folder leaves alone what did not change: a page whose layers are as the folder had them keeps its file byte for byte, with the comments, spacing and elements written by hand, and so do `styles.css`, the tokens and `project.json`. A file already as saved is not written again, so Git shows only what the save changed. The desktop app and `kalka convert -f folder` into an existing folder both do this.
 
 ### Fixed
 
+- Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
 - A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.

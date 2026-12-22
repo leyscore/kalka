@@ -2,6 +2,7 @@ import { tryOnScopeDispose } from '@vueuse/core'
 import { computed, ref, watch, type Ref } from 'vue'
 
 import {
+  changeMCPConnection,
   createMCPConnectionDraft,
   mcpConnectionCredentialStatus,
   mcpConnectionSettings,
@@ -16,7 +17,6 @@ import { useLatest } from '@/app/settings/latest'
 import type { SettingsSaveResult } from '@/app/settings/save-result'
 
 import { parseEnvironment } from '../environment'
-import { enqueueMCPConnectionMutation } from '../mutations'
 import type { MCPAuthenticationType, MCPConnectionID } from '../types'
 
 /** What a connection's form can hold for the server: a bearer token, or an environment. */
@@ -150,7 +150,7 @@ export function useMCPConnectionSettings(
     return whileBusy(async () => {
       try {
         checkSecret(secret, typed, target.enabled)
-        await enqueueMCPConnectionMutation(id, async () => {
+        await changeMCPConnection(id, async () => {
           // Kept switched off until its secret is in place, so it never runs without one.
           const connection = services.save({ ...target, enabled: false })
           unfinished = 'partial'
@@ -188,7 +188,7 @@ export function useMCPConnectionSettings(
     error.value = ''
     return whileBusy(async () => {
       try {
-        await enqueueMCPConnectionMutation(id, () => services.remove(id))
+        await changeMCPConnection(id, () => services.remove(id))
         return wanted()
       } catch (cause) {
         if (wanted()) error.value = failureText(cause)
