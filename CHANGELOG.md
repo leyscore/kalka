@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.

@@ -1,4 +1,4 @@
-import { canCreateInstance, cloneInstanceOverrideState } from '@kalka/scene-graph'
+import { canCreateInstance, instanceDetachment } from '@kalka/scene-graph'
 import type { SceneNode, Vector } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -115,28 +115,29 @@ export function createComponentInstanceActions(ctx: EditorContext) {
     return ctx.undo.runBatch('Create instance', () => createInstance(componentId, x, y, parentId))
   }
 
+  /** Detaches an instance, and those it sits in, keeping every layer as it shows. */
   function detachInstance(selectedNode: SceneNode | undefined) {
     if (selectedNode?.type !== 'INSTANCE') return
 
-    const prevComponentId = selectedNode.componentId
-    const previousOverrides = cloneInstanceOverrideState(selectedNode.instanceOverrides)
-
-    ctx.graph.detachInstance(selectedNode.id)
+    const after = instanceDetachment(ctx.graph, selectedNode.id)
+    const before = new Map<string, Partial<SceneNode>>()
+    for (const id of after.keys()) {
+      const node = ctx.graph.getNode(id)
+      if (!node) continue
+      const { type, componentId, instanceOverrides } = node
+      before.set(id, { type, componentId, instanceOverrides })
+    }
+    const apply = (changes: ReadonlyMap<string, Partial<SceneNode>>) => {
+      for (const [id, fields] of changes) ctx.graph.updateNode(id, structuredClone(fields))
+      ctx.requestRender()
+    }
+    const kept = structuredClone(before)
+    apply(after)
     ctx.setSelectedIds(new Set([selectedNode.id]))
-
     ctx.undo.push({
       label: 'Detach instance',
-      forward: () => {
-        ctx.graph.detachInstance(selectedNode.id)
-        ctx.requestRender()
-      },
-      inverse: () => {
-        ctx.graph.updateNode(selectedNode.id, {
-          type: 'INSTANCE',
-          componentId: prevComponentId,
-          instanceOverrides: cloneInstanceOverrideState(previousOverrides)
-        })
-      }
+      forward: () => apply(after),
+      inverse: () => apply(kept)
     })
   }
 
