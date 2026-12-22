@@ -124,7 +124,7 @@ export function layoutIssueMarkers(
   ]
 }
 
-/** Topmost marker under a screen point; markers placed first are drawn on top. */
+/** The marker at a point of the screen: the first placed, which is drawn over the others. */
 export function hitTestIssueMarkers(
   placed: readonly PlacedIssueMarker[],
   x: number,
