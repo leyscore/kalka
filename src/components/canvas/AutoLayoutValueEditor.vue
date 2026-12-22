@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
-import { computed, toRef } from 'vue'
+import { computed } from 'vue'
 import IconGapAcross from '~icons/hugeicons/align-horizontal-space-between'
 import IconGapDown from '~icons/hugeicons/align-vertical-space-between'
 import IconBottom from '~icons/hugeicons/panel-bottom'
@@ -8,9 +7,10 @@ import IconLeft from '~icons/hugeicons/panel-left'
 import IconRight from '~icons/hugeicons/panel-right'
 import IconTop from '~icons/hugeicons/panel-top'
 
-import { autoLayoutValueAnchor, useCanvasVirtualReference, type useCanvasInput } from '@kalka/vue'
+import { autoLayoutValueAnchor, type useCanvasInput } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
+import CanvasField from '@/components/canvas/CanvasField.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
@@ -32,10 +32,8 @@ const PADDING_ICONS = {
 }
 
 const store = useEditorStore()
-const reference = useCanvasVirtualReference(
-  toRef(() => canvas),
-  store,
-  computed(() => (edit ? autoLayoutValueAnchor(store, edit.nodeId, edit.field, edit.gap) : null))
+const anchor = computed(() =>
+  edit ? autoLayoutValueAnchor(store, edit.nodeId, edit.field, edit.gap) : null
 )
 const icon = computed(() => {
   if (!edit) return undefined
@@ -51,35 +49,26 @@ function editing(isEditing: boolean) {
 </script>
 
 <template>
-  <PopoverRoot :open="!!edit">
-    <PopoverPortal>
-      <PopoverContent
-        v-if="edit && reference"
-        data-test-id="auto-layout-value-editor"
-        side="top"
-        align="center"
-        :class="['z-50 w-20 p-1', floatingSurface, motionStyles.floating]"
-        :reference="reference"
-        :side-offset="PADDING_OFFSET.y"
-        :align-offset="PADDING_OFFSET.x"
-        :collision-padding="8"
-        @open-auto-focus.prevent
-        @escape-key-down="emit('cancel')"
-      >
-        <NumberField
-          data-test-id="auto-layout-value-input"
-          :model-value="edit.value"
-          :min="0"
-          :step="1"
-          @update:model-value="emit('update', $event)"
-          @commit="(value: number) => emit('commit', value)"
-          @editing-change="editing"
-        >
-          <template #icon>
-            <component :is="icon" class="size-3.5" />
-          </template>
-        </NumberField>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+  <CanvasField
+    data-test-id="auto-layout-value-editor"
+    :class="['z-50 w-20 p-1', floatingSurface, motionStyles.floating]"
+    :canvas
+    :anchor
+    :above="PADDING_OFFSET.y"
+    :align-offset="PADDING_OFFSET.x"
+    @escape-key-down="emit('cancel')"
+  >
+    <NumberField
+      v-if="edit"
+      data-test-id="auto-layout-value-input"
+      :model-value="edit.value"
+      :min="0"
+      :step="1"
+      @update:model-value="(value) => emit('update', value)"
+      @commit="(value: number) => emit('commit', value)"
+      @editing-change="editing"
+    >
+      <template #icon><component :is="icon" class="size-3.5" /></template>
+    </NumberField>
+  </CanvasField>
 </template>

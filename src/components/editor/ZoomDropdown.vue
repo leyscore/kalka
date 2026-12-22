@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from 'reka-ui'
+import { DropdownMenuItem, DropdownMenuSeparator } from 'reka-ui'
 import { computed } from 'vue'
 
 import { useEditorCommands, useI18n, type EditorCommandId } from '@kalka/vue'
@@ -19,6 +12,7 @@ import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { getAppTheme } from '@/app/shell/theme'
 import ZoomLevelField from '@/components/editor/ZoomLevelField.vue'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
+import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 
 /** The zoom at the end of the top bar: its menu sets it and says what the canvas shows. */
@@ -86,40 +80,36 @@ function turn(row: Row, event: Event) {
   row.run()
 }
 
-const styles = useMenuUI({ content: 'min-w-52' })
+const { separator } = useMenuUI()
 const rowClass = menuItem({ justify: 'start', class: 'relative pl-7' })
 </script>
 
 <template>
-  <DropdownMenuRoot>
-    <DropdownMenuTrigger as-child>
+  <ButtonMenu :ui="{ content: 'min-w-52' }">
+    <template #trigger>
       <button
         data-test-id="zoom-dropdown-trigger"
         class="ml-auto shrink-0 cursor-pointer rounded-md px-1 py-0.5 font-mono text-2xs text-muted tabular-nums transition-colors hover:bg-(--pill-hover-bg) hover:text-surface"
       >
         {{ percent }}%
       </button>
-    </DropdownMenuTrigger>
-    <DropdownMenuPortal>
-      <DropdownMenuContent side="bottom" align="end" :side-offset="4" :class="styles.content">
-        <ZoomLevelField :percent="percent" @zoom="store.zoomToLevel" />
-        <template v-for="rows in [zooms, options]" :key="rows[0].id">
-          <DropdownMenuSeparator :class="styles.separator" />
-          <DropdownMenuItem
-            v-for="row in rows"
-            :key="row.id"
-            :disabled="row.disabled"
-            :class="rowClass"
-            @select="rows === options ? turn(row, $event) : row.run()"
-          >
-            <icon-hugeicons-check v-if="row.checked" class="absolute left-2 size-3.5" />
-            <span class="flex-1">{{ row.label }}</span>
-            <AppShortcutText v-if="appMenuShortcutLabel(row.id)">
-              {{ appMenuShortcutLabel(row.id) }}
-            </AppShortcutText>
-          </DropdownMenuItem>
-        </template>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+    </template>
+    <ZoomLevelField :percent="percent" @zoom="store.zoomToLevel" />
+    <template v-for="rows in [zooms, options]" :key="rows[0].id">
+      <DropdownMenuSeparator :class="separator" />
+      <DropdownMenuItem
+        v-for="row in rows"
+        :key="row.id"
+        :disabled="row.disabled"
+        :class="rowClass"
+        @select="rows === options ? turn(row, $event) : row.run()"
+      >
+        <icon-hugeicons-check v-if="row.checked" class="absolute left-2 size-3.5" />
+        <span class="flex-1">{{ row.label }}</span>
+        <AppShortcutText v-if="appMenuShortcutLabel(row.id)">
+          {{ appMenuShortcutLabel(row.id) }}
+        </AppShortcutText>
+      </DropdownMenuItem>
+    </template>
+  </ButtonMenu>
 </template>

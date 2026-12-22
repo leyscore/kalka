@@ -39,9 +39,11 @@ const choices = computed(() => ({
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-chat-options">
-    <template #title>{{ settings.agentAtWork }}</template>
-    <template #description>{{ settings.agentAtWorkDescription }}</template>
+  <SettingsSection
+    data-test-id="settings-chat-options"
+    :heading="settings.agentAtWork"
+    :description="settings.agentAtWorkDescription"
+  >
     <SettingsGroup>
       <SettingsRow stacked :label="ai.runTimeLimit" :description="ai.runTimeLimitHint">
         <AppSelect

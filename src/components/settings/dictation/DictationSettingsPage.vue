@@ -56,9 +56,7 @@ function edited() {
     <SpeechKeyEditor v-if="editing" :key="editing" :service="editing" @done="edited" />
     <SettingsPage v-else>
       <div :class="settingsParts()">
-        <SettingsSection>
-          <template #title>{{ t.engine }}</template>
-          <template #description>{{ t.engineDescription }}</template>
+        <SettingsSection :heading="t.engine" :description="t.engineDescription">
           <SettingsGroup>
             <SettingsRow stacked :label="t.engineUsed" :description="about">
               <AppSelect
@@ -72,14 +70,10 @@ function edited() {
             <DictationTry />
           </SettingsGroup>
         </SettingsSection>
-        <SettingsSection>
-          <template #title>{{ t.computer }}</template>
-          <template #description>{{ t.computerDescription }}</template>
+        <SettingsSection :heading="t.computer" :description="t.computerDescription">
           <DictationComputer :settings="settings" />
         </SettingsSection>
-        <SettingsSection>
-          <template #title>{{ t.account }}</template>
-          <template #description>{{ t.accountDescription }}</template>
+        <SettingsSection :heading="t.account" :description="t.accountDescription">
           <DictationServices :services="services" @edit="edit" />
         </SettingsSection>
       </div>

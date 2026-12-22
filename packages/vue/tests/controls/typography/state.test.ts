@@ -1,32 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createApp, effectScope, shallowReactive, watch } from 'vue'
-
-import { createDefaultEditorState, createEditor } from '@kalka/core/editor'
-import { SceneGraph } from '@kalka/scene-graph'
+import { liveEditor } from '#vue-tests/helpers/live-editor'
+import { watch } from 'vue'
 
 import { createTypographyState } from '#vue/controls/typography/state'
-import { EDITOR_KEY } from '#vue/editor/context'
 
 describe('typography panel state', () => {
   test('typing into the selected text layer does not change what the panel reads', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const state = shallowReactive(createDefaultEditorState(page.id))
-    const editor = createEditor({ graph, state })
+    const { editor, graph, page, inside, close } = liveEditor()
     const text = graph.createNode('TEXT', page.id, { text: 'Hello', fontFamily: 'Inter' })
     editor.select([text.id])
-    const app = createApp({ render: () => null })
-    app.provide(EDITOR_KEY, editor)
-    const scope = effectScope()
     try {
-      const typography = app.runWithContext(() => scope.run(() => createTypographyState(editor)))
-      if (!typography) throw new Error('No typography state')
+      const typography = inside(() => createTypographyState(editor))
       let nodeChanges = 0
       let familyReads = 0
-      scope.run(() => {
+      inside(() => {
         watch(typography.node, () => nodeChanges++, { flush: 'sync' })
-        watch(
+        return watch(
           () => typography.node.value?.fontFamily,
           () => familyReads++,
           { flush: 'sync' }
@@ -35,36 +25,28 @@ describe('typography panel state', () => {
 
       for (const typed of ['Hello!', 'Hello!!', 'Hello!!!']) {
         editor.updateNode(text.id, { text: typed })
-        state.sceneVersion++
+        editor.state.sceneVersion++
       }
       expect(nodeChanges).toBe(0)
       expect(familyReads).toBe(0)
 
       editor.updateNode(text.id, { fontFamily: 'Roboto' })
-      state.sceneVersion++
+      editor.state.sceneVersion++
       expect(typography.node.value?.fontFamily).toBe('Roboto')
       expect(familyReads).toBe(1)
     } finally {
-      scope.stop()
-      editor.dispose()
+      close()
     }
   })
 
   test('the missing fonts keep their list while typing, so a warning that shows them holds', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const state = shallowReactive(createDefaultEditorState(page.id))
-    const editor = createEditor({ graph, state })
+    const { editor, graph, page, inside, close } = liveEditor()
     const family = 'A Font Nobody Has'
     const styleRuns = [{ start: 0, length: 5, style: { fontFamily: family } }]
     const text = graph.createNode('TEXT', page.id, { text: 'Hello', fontFamily: family, styleRuns })
     editor.select([text.id])
-    const app = createApp({ render: () => null })
-    app.provide(EDITOR_KEY, editor)
-    const scope = effectScope()
     try {
-      const typography = app.runWithContext(() => scope.run(() => createTypographyState(editor)))
-      if (!typography) throw new Error('No typography state')
+      const typography = inside(() => createTypographyState(editor))
       const missing = typography.missingFonts.value
       expect(missing).toEqual([family])
 
@@ -78,8 +60,7 @@ describe('typography panel state', () => {
       editor.updateNode(text.id, { fontFamily: 'Another Missing Font', styleRuns: [] })
       expect(typography.missingFonts.value).toEqual(['Another Missing Font'])
     } finally {
-      scope.stop()
-      editor.dispose()
+      close()
     }
   })
 })
