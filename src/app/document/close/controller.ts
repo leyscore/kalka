@@ -23,9 +23,10 @@ export async function saveToClose(document: ClosableDocument): Promise<boolean> 
 /** Settles a document's unsaved changes, asking what to do with them when it has some. */
 export async function confirmDocumentClose(
   document: ClosableDocument,
-  choose: () => Promise<CloseChoice>
+  ask: () => Promise<CloseChoice>
 ): Promise<CloseResult> {
-  const answer = document.hasUnsavedChanges() ? await choose() : 'saved'
+  if (!document.hasUnsavedChanges()) return 'saved'
+  const answer = await ask()
   if (answer !== 'save') return answer
   return (await saveToClose(document)) ? 'saved' : 'cancel'
 }

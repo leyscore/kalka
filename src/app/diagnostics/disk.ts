@@ -1,6 +1,11 @@
 import type { DBSchema } from 'idb'
 
-import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+import {
+  APP_DATABASE_NAMES,
+  connectAppDatabase,
+  deleteFromCursor,
+  type AppDatabaseDefinition
+} from '@/app/storage/idb'
 
 import type { DiagnosticCategory, DiagnosticEvent } from './types'
 
@@ -12,18 +17,16 @@ interface EventsDatabase extends DBSchema {
   }
 }
 
-const eventsDatabase = defineAppDatabase<EventsDatabase>({
+const eventsDatabase: AppDatabaseDefinition<EventsDatabase> = {
   name: APP_DATABASE_NAMES.diagnostics,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      if (database.objectStoreNames.contains('events')) return
-      const table = database.createObjectStore('events', { keyPath: 'id' })
-      table.createIndex('by-timestamp', 'timestamp')
-      table.createIndex('by-category', 'category')
-    }
+  upgrade(database) {
+    if (database.objectStoreNames.contains('events')) return
+    const table = database.createObjectStore('events', { keyPath: 'id' })
+    table.createIndex('by-timestamp', 'timestamp')
+    table.createIndex('by-category', 'category')
   }
-})
+}
 
 /** The events this device keeps from one run of the app to the next, oldest first. */
 export function openEventsOnDisk() {
@@ -35,12 +38,9 @@ export function openEventsOnDisk() {
     async keep(kept: number, event?: DiagnosticEvent): Promise<void> {
       const change = (await connection.open()).transaction('events', 'readwrite')
       if (event) await change.store.put(event)
-      let surplus = (await change.store.count()) - kept
-      let oldest = surplus > 0 ? await change.store.index('by-timestamp').openCursor() : null
-      while (oldest && surplus > 0) {
-        await oldest.delete()
-        surplus--
-        oldest = await oldest.continue()
+      const surplus = (await change.store.count()) - kept
+      if (surplus > 0) {
+        await deleteFromCursor(await change.store.index('by-timestamp').openCursor(), surplus)
       }
       await change.done
     }

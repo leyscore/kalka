@@ -34,7 +34,7 @@ export class SharedTree {
   private rootId: string | null = null
   /** A Lamport clock: the last counter this peer gave a move, or saw another give. */
   private clock = 0
-  private readonly tree = new LayerTree({ orphanParentOf: (id) => this.pageForOrphan(id) })
+  private readonly tree = new LayerTree((id) => this.pageForOrphan(id))
 
   constructor(
     private readonly document: SharedDocument,

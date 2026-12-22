@@ -202,11 +202,5 @@ export function createTauriFetch(options: TauriFetchOptions = {}): FetchFunction
   }
 }
 
-export function tauriFetch(
-  input: RequestInfo | URL,
-  init?: RequestInit,
-  maxResponseBytes?: number,
-  timeoutMs?: number
-): Promise<Response> {
-  return createTauriFetch({ maxResponseBytes, timeoutMs })(input, init)
-}
+/** That `fetch`, without a limit on the answer's size or on the wait for it. */
+export const tauriFetch = createTauriFetch()

@@ -28,7 +28,6 @@ afterEach(() => {
 
 const layer = (id: string) => document.store.graph.getNode(id)
 
-/** A frame on the page on screen, or on another. */
 function addFrame(props: object = {}, pageId = document.store.state.currentPageId): string {
   return document.store.graph.createNode('FRAME', pageId, { ...CARD, ...props }).id
 }
@@ -145,7 +144,6 @@ test('sources too long to keep whole keep what differs', () => {
   expect(before).toContain('<Text>Old</Text>')
   expect(after).toContain('<Text>New</Text>')
   expect(before.length).toBeLessThan(rows.length)
-  // Short ones are kept as they are.
   expect(clipChangedJSX('<A />', '<B />')).toEqual(['<A />', '<B />'])
 })
 

@@ -32,7 +32,7 @@ function openPage() {
       did.push(`write ${field}`)
     },
     statuses: async () => ({ 'access-key-id': 'configured', [SECRET]: 'configured' }) as const,
-    async test(_provider: string, preferences: Record<string, string>) {
+    async test({ preferences }: { preferences: Record<string, string> }) {
       tried.push(preferences)
       return { ok: true, message: 'Connected' }
     },

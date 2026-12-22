@@ -112,7 +112,7 @@ function pagesRead(command: string, args: Map<string, unknown>): 'none' | 'one' 
     case 'variables':
       return 'none'
     case 'tokens':
-      // A stylesheet holds only variables, which load with the document.
+      // Variables are read with the document itself, so CSS needs no page.
       return args.get('format') === 'dtcg' ? 'all' : 'none'
     case 'tree':
       return 'one'

@@ -114,7 +114,6 @@ describe('the fix a row offers', () => {
       finding('any', 'hero')
     )
     expect(issueAction(safe, messages)).toEqual({
-      kind: 'delete',
       label: 'Delete layer',
       request: { nodeId: 'card', fix: { kind: 'delete' } }
     })

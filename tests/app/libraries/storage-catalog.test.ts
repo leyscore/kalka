@@ -5,6 +5,7 @@ import { getInstanceOverride, setInstanceOverride } from '@kalka/scene-graph'
 
 import { StorageLibraryCatalog } from '@/app/libraries/catalog/storage'
 
+import { imagePaint } from '#tests/helpers/editor/paint'
 import { LibraryFiles } from '#tests/helpers/library-files'
 import { componentsOf, publishKit } from '#tests/helpers/library-kit'
 
@@ -75,7 +76,7 @@ describe('publishing to a shared storage', () => {
 
   test('needs a storage that can tell whether the latest file changed', async () => {
     const { manifest } = await publishKit(catalog, componentsOf({ Button: 80 }))
-    files.getObjectValue = undefined
+    files.getRevision = undefined
     await expect(
       publishKit(catalog, componentsOf({ Button: 90 }), manifest.revisionId)
     ).rejects.toThrow('does not support conditional library publication')
@@ -146,16 +147,7 @@ describe('reading from a shared storage', () => {
     graph.images.set('logo', new Uint8Array([17, 34, 51]))
     const [{ id }] = graph.nodesOfType('COMPONENT')
     graph.updateNode(id, {
-      fills: [
-        {
-          type: 'IMAGE',
-          imageHash: 'logo',
-          imageScaleMode: 'FILL',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true
-        }
-      ]
+      fills: [imagePaint('logo', 'FILL')]
     })
     const revision = await publishKit(catalog, graph)
     const text = files.readText(pathOf(revision))

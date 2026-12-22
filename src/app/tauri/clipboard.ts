@@ -2,17 +2,20 @@ import { readText, writeHtml, writeText } from '@tauri-apps/plugin-clipboard-man
 
 import { isTauri } from '@/app/tauri/env'
 
-export async function writeTauriClipboardHTML(html: string, plainText: string) {
-  if (!isTauri()) return false
-  await writeHtml(html, plainText)
-  return true
-}
+/** Writes with the desktop app's clipboard, and tells whether there is one. */
+const inDesktopApp =
+  <Content extends string[]>(write: (...content: Content) => Promise<void>) =>
+  async (...content: Content): Promise<boolean> => {
+    const present = isTauri()
+    if (present) await write(...content)
+    return present
+  }
 
-export async function writeTauriClipboardText(text: string) {
-  if (!isTauri()) return false
-  await writeText(text)
-  return true
-}
+/** Copies markup, with the text that programs without markup paste. */
+export const writeTauriClipboardHTML = inDesktopApp((html: string, plainText: string) =>
+  writeHtml(html, plainText)
+)
+export const writeTauriClipboardText = inDesktopApp((text: string) => writeText(text))
 
 export async function readTauriClipboardText() {
   if (!isTauri()) return null

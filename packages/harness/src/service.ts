@@ -1,6 +1,17 @@
-import type { BackendEvent, BackendSession, HarnessBackend } from './backends/types'
+import type { BackendEvent, BackendSession, HarnessBackend, SessionOptions } from './backends/types'
 import type { HarnessSessionConfiguration, JSONValue } from './protocol'
 import type { ResumeStateStore } from './session-store'
+
+type NewSession = Pick<SessionOptions, 'sessionId' | 'signal'> & {
+  configuration: HarnessSessionConfiguration
+}
+
+/** Something to do in a session, which `signal` cuts short. */
+interface Turn {
+  sessionId: string
+  prompt: string
+  signal?: AbortSignal
+}
 
 /** Runs sessions of any backend, one turn at a time in each, and keeps what resumes them. */
 export class HarnessSessionService {
@@ -23,11 +34,7 @@ export class HarnessSessionService {
     }))
   }
 
-  async createSession(
-    sessionId: string,
-    configuration: HarnessSessionConfiguration,
-    signal?: AbortSignal
-  ): Promise<{ isResume: boolean }> {
+  async createSession({ sessionId, configuration, signal }: NewSession) {
     if (this.#sessions.has(sessionId))
       throw new Error(`Harness session already active: ${sessionId}`)
     const { adapter } = configuration
@@ -53,11 +60,7 @@ export class HarnessSessionService {
     return undefined
   }
 
-  async *runTurn(
-    sessionId: string,
-    prompt: string,
-    signal?: AbortSignal
-  ): AsyncIterable<BackendEvent> {
+  async *runTurn({ sessionId, prompt, signal }: Turn): AsyncIterable<BackendEvent> {
     const session = this.#active(sessionId)
     if (this.#turns.has(sessionId)) throw new Error(`Harness turn already active: ${sessionId}`)
     const turn = new AbortController()

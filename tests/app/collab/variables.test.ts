@@ -44,19 +44,19 @@ async function withRoom(run: (room: Room) => Promise<void>) {
       boundVariables: { 'fills/0/color': brand.id }
     })
 
-    const open = (store: EditorStore, origin: 'shared' | 'joined') => {
+    const open = (store: EditorStore, joined: boolean) => {
       const session = openRoomSession({
         roomId: ROOM,
         store,
-        origin,
+        joined,
         joinRoom: rooms.join,
         openSavedCopy: noSavedCopy
       })
       sessions.push(session)
       return session
     }
-    open(host, 'shared').shareDocument()
-    open(guest, 'joined')
+    open(host, false).shareDocument()
+    open(guest, true)
     await rooms.settle()
     await run({
       host,

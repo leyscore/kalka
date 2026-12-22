@@ -33,11 +33,11 @@ import {
 import type { Component } from 'vue'
 
 import {
-  booleanOf,
-  groupOf,
+  drawnOn,
   INPUT_RESET,
   type ControlModel,
-  type ControlRole
+  type ControlRole,
+  type ControlRoles
 } from '@kalka/dom-css/export'
 import { numberSettings, type BehaviourNumberSettings } from '@kalka/scene-graph'
 
@@ -63,7 +63,7 @@ export interface LiveLayer extends ElementChanges {
 }
 
 interface LiveControls {
-  roles: ReadonlyMap<string, ControlRole>
+  roles: ControlRoles
   state: IslandState
 }
 
@@ -263,7 +263,7 @@ function progress({ state, range }: Running): number {
 
 /** What opens and closes a collapsible, or an accordion's item, and what it shows. */
 function disclosure(part: string, { control, live }: Running): LiveLayer {
-  const isInAccordion = groupOf(live.roles, control)?.kind === 'accordion'
+  const isInAccordion = live.roles.groupOf(control)?.kind === 'accordion'
   if (part === 'content')
     return { parts: [{ component: isInAccordion ? AccordionContent : CollapsibleContent }] }
   if (part !== 'trigger') return {}
@@ -319,7 +319,7 @@ function inputLayer(valueId: string, { control, state, off }: Running): LiveLaye
     props: {
       disabled: off,
       value: state.texts[valueId] ?? '',
-      placeholder: booleanOf(control, 'filled') ? designed : undefined,
+      placeholder: drawnOn(control, 'filled') !== undefined ? designed : undefined,
       onInput({ target }: Event) {
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
           state.texts[valueId] = target.value

@@ -106,7 +106,7 @@ export function useCommentInbox(store: EditorStore, comments: CommentsController
   const collab = useCollabInjected()
   const key = computed(() => {
     void store.state.sceneVersion
-    return documentKey(store, collab?.state.value.roomId)
+    return documentKey(store, collab?.room.value.roomId)
   })
   const me = computed(() => currentPersonName())
   const readThreads = computed(() => reads.value[key.value]?.threads ?? {})
@@ -167,7 +167,7 @@ export function useCommentInbox(store: EditorStore, comments: CommentsController
     people: computed(() =>
       mentionablePeople(
         comments.threads.value,
-        (collab?.state.value.peers ?? []).map((peer) => peer.name)
+        (collab?.room.value.peers ?? []).map((peer) => peer.name)
       )
     )
   }

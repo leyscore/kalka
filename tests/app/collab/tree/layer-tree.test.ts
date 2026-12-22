@@ -10,7 +10,7 @@ type Placements = Record<string, Record<string, number>>
 const BASE: Placements = { root: {}, page: { root: 0 } }
 
 function treeOf(placements: Placements): LayerTree {
-  const tree = new LayerTree({ orphanParentOf: (id) => (id === 'page' ? 'root' : 'page') })
+  const tree = new LayerTree((id) => (id === 'page' ? 'root' : 'page'))
   for (const [id, parents] of Object.entries({ ...BASE, ...placements }))
     tree.setLayer(id, new Map(Object.entries(parents)), undefined)
   tree.resolve()

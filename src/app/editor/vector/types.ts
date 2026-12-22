@@ -11,30 +11,40 @@ export interface HandleInfo {
   neighborIndex: number
 }
 
+/** What was done to an open path, and what is picked on it. */
+interface PathActivity {
+  /** Shapes that undo goes back to while the path is open, and redo after it. */
+  history: VectorNetwork[]
+  future: VectorNetwork[]
+  /** The shape the last undo or redo showed. Once the path differs, `future` no longer applies. */
+  futureBaseline?: VectorNetwork | null
+  selectedHandles: Set<number>
+  selectedVertexIndices: Set<number>
+  hoveredHandleInfo: Omit<HandleInfo, 'neighborIndex'> | null
+  draggedHandleInfo: { vertexIndex: number; segmentIndex: number; handleType: TangentField } | null
+}
+
+/** A path as it opens. */
+export const untouched = (): PathActivity => ({
+  history: [],
+  future: [],
+  selectedHandles: new Set(),
+  selectedVertexIndices: new Set(),
+  hoveredHandleInfo: null,
+  draggedHandleInfo: null
+})
+
 /**
  * The path being edited. Its own points, segments and regions are the shape on the canvas, in
  * page coordinates; the layer takes them on commit.
  */
-export interface NodeEditState extends VectorNetwork {
+export interface NodeEditState extends VectorNetwork, PathActivity {
   nodeId: string
   /** The layer's network and box as last committed, which leaving without keeping puts back. */
   origNetwork: VectorNetwork
   origBounds: Rect
   /** The same shape in page coordinates; a commit that finds it unchanged does nothing. */
   origAbsNetwork: VectorNetwork
-  /** Shapes that undo and redo go through while the path is open. */
-  history: VectorNetwork[]
-  future: VectorNetwork[]
-  /** The shape the last undo or redo showed. Once the path differs, `future` no longer applies. */
-  futureBaseline?: VectorNetwork | null
-  selectedVertexIndices: Set<number>
-  selectedHandles: Set<number>
-  draggedHandleInfo: {
-    vertexIndex: number
-    handleType: TangentField
-    segmentIndex: number
-  } | null
-  hoveredHandleInfo: Omit<HandleInfo, 'neighborIndex'> | null
 }
 
 export type VectorEditState = EditorState & { nodeEditState: NodeEditState | null }

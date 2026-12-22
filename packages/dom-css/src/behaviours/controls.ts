@@ -18,13 +18,9 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-/** A true/false value of a control, with the component property that draws it. */
-export interface BooleanModel {
-  definition: ComponentPropertyDefinition
-  on?: string
-  off?: string
-  /** What the instance in the document shows. */
-  designed: boolean
+interface BooleanDrawing {
+  property: ComponentPropertyDefinition
+  binding: NonNullable<ReturnType<typeof booleanBinding>>
 }
 
 /** The variant property for hover, pressed, focus and disabled. */
@@ -44,9 +40,12 @@ export interface StatesModel {
 export interface ControlModel {
   /** Where the instance itself is. */
   path: string
-  kind: Behaviour['kind']
   behaviour: Behaviour
-  booleans: Record<string, BooleanModel>
+  kind: Behaviour['kind']
+  /** The component property that draws each true/false value, and what it is set to for it. */
+  booleans: Record<string, BooleanDrawing>
+  /** Whether the instance in the document draws each of those on. */
+  designed: Record<string, boolean>
   states: StatesModel | null
   /** The slot frame of each part the behaviour binds. */
   parts: Record<string, string>
@@ -98,7 +97,7 @@ class ControlReader {
       path: this.#path(instance),
       kind,
       behaviour,
-      booleans: this.#booleans(instance, main, behaviour, properties),
+      ...this.#booleans(instance, main, behaviour, properties),
       states: this.#states(main, behaviour, properties),
       parts: this.#parts(behaviour, slots),
       texts: this.#texts(instance, behaviour),
@@ -120,23 +119,23 @@ class ControlReader {
     main: SceneNode,
     behaviour: Behaviour,
     properties: ReadonlyMap<string, ComponentPropertyDefinition>
-  ): Record<string, BooleanModel> {
-    const booleans: Record<string, BooleanModel> = {}
+  ): Pick<ControlModel, 'booleans' | 'designed'> {
+    const booleans: ControlModel['booleans'] = {}
+    const designed: ControlModel['designed'] = {}
     const assigned = instance.componentPropertyAssignments
     for (const valueId of Object.keys(behaviour.booleans)) {
       const binding = booleanBinding(behaviour, valueId)
-      const definition = binding && properties.get(binding.propertyId)
-      if (!definition) continue
-      const { on, off } = binding
-      const { id, name, type, defaultValue } = definition
+      const property = binding && properties.get(binding.propertyId)
+      if (!property) continue
+      booleans[valueId] = { property, binding }
+      const { id, name, type, defaultValue } = property
       // A boolean property is set on the instance; a variant one by which variant it is of.
-      const designed =
+      designed[valueId] =
         type === 'BOOLEAN'
           ? (Object.hasOwn(assigned, id) ? assigned[id] : defaultValue) === 'true'
-          : main.componentPropertyValues[name] === on
-      booleans[valueId] = { definition, on, off, designed }
+          : main.componentPropertyValues[name] === binding.on
     }
-    return booleans
+    return { booleans, designed }
   }
 
   #states(
@@ -197,7 +196,6 @@ export function behaviourControls(graph: SceneGraph, rootId: string): Map<string
   return controls
 }
 
-/** One of a control's true/false values, when its behaviour has it. */
-export function booleanOf(control: ControlModel, valueId: string): BooleanModel | undefined {
-  return Object.hasOwn(control.booleans, valueId) ? control.booleans[valueId] : undefined
-}
+/** Whether a control is drawn with a true/false value on; undefined if it has no such value. */
+export const drawnOn = ({ designed }: ControlModel, valueId: string): boolean | undefined =>
+  Object.hasOwn(designed, valueId) ? designed[valueId] : undefined

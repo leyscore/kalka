@@ -18,11 +18,12 @@ const LIST = `${FOLDER}/manifest`
 const pathOf = (file: string) => `${FOLDER}/files/${file}`
 
 const DownloadedFont = v.object({
+  /** The name of its file in the folder, and what that file must hold. */
+  file: v.string(),
+  sha256: v.string(),
+  byteLength: v.number(),
   family: v.string(),
   style: v.string(),
-  file: v.string(),
-  byteLength: v.number(),
-  sha256: v.string(),
   updatedAt: v.number()
 })
 const FontList = v.object({ version: v.literal(1), entries: v.record(v.string(), DownloadedFont) })

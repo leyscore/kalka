@@ -4,7 +4,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { pixelAvatarGrid } from '@/app/collab/avatar/pixel'
 import type { RemotePeer } from '@/app/collab/types'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import {
   agentHasWritten,
   finishWorking,
@@ -22,15 +22,17 @@ import {
 import { addAgent, localAgentColor, presenceOf, setPeers } from '@/app/presence/registry'
 import { MAX_WORKING, parsePeer } from '@/app/presence/schema'
 
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 let store: EditorStore
 
 beforeEach(() => {
   jest.useFakeTimers()
-  store = createEditorStore(new SceneGraph())
+  store = openDocument(new SceneGraph())
 })
 
 afterEach(() => {
-  store.preparationController.dispose()
   jest.useRealTimers()
 })
 

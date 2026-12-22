@@ -20,7 +20,7 @@ const store = useActiveEditorStoreRef()
 const self = usePresenceSelf()
 
 const people = computed(() =>
-  presenceRows(self.value, panel.state.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
+  presenceRows(self.value, panel.room.peers, (pageId) => store.value?.graph.getNode(pageId)?.name)
 )
 
 providePeopleActions({
@@ -43,8 +43,8 @@ useLiveClientLink(
   <div class="flex w-full items-center justify-end gap-2">
     <PresenceAvatars
       :rows="people"
-      :connected="panel.state.status === 'live'"
-      :in-room="panel.state.inRoom"
+      :connected="panel.room.status === 'live'"
+      :in-room="panel.room.roomId !== null"
       @leave="panel.leave"
     />
     <div class="flex-1" />

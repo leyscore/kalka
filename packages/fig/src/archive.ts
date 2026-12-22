@@ -42,13 +42,13 @@ export interface FigParseResult extends FigArchiveResources {
   nodeChanges: NodeChange[]
   blobs: Uint8Array[]
   figKiwiVersion: number
-  /** Deflated Kiwi schema bytes from the original file, retained for round-trip fidelity. */
+  /** The schema the file came with, still compressed, to save it again under the same one. */
   figSchemaDeflated: Uint8Array
   /** The records as bytes, when they were decoded as headers through the engine. */
   records?: FigRecordBytes
 }
 
-/** A `.fig` file's parts with its Kiwi message still encoded, for copying records as bytes. */
+/** An opened `.fig` whose message is left undecoded, for a save that copies most of it. */
 export type FigArchiveParts = FigArchiveResources &
   Omit<FigKiwiPayload, 'version'> & {
     figKiwiVersion: number
@@ -134,8 +134,8 @@ function openFigFile(bytes: Uint8Array): {
 }
 
 /**
- * Parse a complete zipped or legacy raw `.fig` file into its protocol payload and resources.
- * Records decoded as `headers` keep only the named fields; `decodeWhole` reads one in full.
+ * Opens a `.fig`, whether a zip or the bare canvas older files are. The types in `headers` come
+ * with only the fields it lists, until `decodeWhole` is asked for the rest.
  */
 export function parseFigBuffer(
   buffer: ArrayBuffer,
@@ -177,7 +177,7 @@ export function renameFigArchive(bytes: Uint8Array, fileName: string): Uint8Arra
   return zipSync(entries)
 }
 
-/** Assemble a complete zipped `.fig` archive from an encoded Kiwi message and resources. */
+/** Zips an encoded message with the pictures and details that go beside it in a `.fig`. */
 export function writeFigArchive(input: WriteFigArchiveInput): Uint8Array {
   const canvas = buildFigKiwi(input.schemaDeflated, input.kiwiData, input.figKiwiVersion)
   const entries: Zippable = {

@@ -2,13 +2,11 @@
  * The companion's protocol: one JSON message a line, requests on stdin and answers on stdout. A
  * request gets one `response`; a turn also streams its events under the request's id.
  */
-export type JSONValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JSONValue[]
-  | { [key: string]: JSONValue }
+export type JSONValue = null | boolean | number | string | JSONValue[] | JSONObject
+
+export interface JSONObject {
+  [key: string]: JSONValue
+}
 
 const ADAPTERS = ['pi'] as const
 const SANDBOXES = ['just-bash'] as const
@@ -18,22 +16,24 @@ export type HarnessSandboxID = (typeof SANDBOXES)[number]
 
 /** What a session runs on: the agent, where its tools act, and the model behind it. */
 export interface HarnessSessionConfiguration {
-  adapter: HarnessAdapterID
-  sandbox: HarnessSandboxID
   model: string
+  sandbox: HarnessSandboxID
+  adapter: HarnessAdapterID
   instructions?: string
   /** Settings only the adapter understands. */
-  settings?: Record<string, JSONValue>
-  mcpServers?: Record<string, Record<string, JSONValue>>
+  settings?: JSONObject
+  mcpServers?: Record<string, JSONObject>
 }
 
-export interface HarnessProviderCapability {
+/** What an agent can do, which the host asks before it starts a session. */
+export interface HarnessProviderCapability extends Record<
+  'structuredOutput' | 'turnContinuation',
+  boolean
+> {
   adapter: HarnessAdapterID
   sandboxes: readonly HarnessSandboxID[]
-  structuredOutput: boolean
   /** Whether a stopped session outlives the companion, or only resumes while it runs. */
   sessionResume: 'live-process' | 'persistent'
-  turnContinuation: boolean
 }
 
 interface Request<Method extends string, Params> {
@@ -58,16 +58,25 @@ interface ToolUse {
   toolName: string
 }
 
-export type HarnessTurnEvent =
-  | { type: 'text-delta' | 'reasoning-delta'; text: string }
-  | ({ type: 'tool-call'; input: JSONValue } & ToolUse)
-  | ({ type: 'tool-result'; output: JSONValue } & ToolUse)
-  | { type: 'finish'; finishReason: string }
-  | { type: 'error'; message: string }
+/** What each event of a turn carries, by its type. */
+interface TurnEventData {
+  'text-delta': { text: string }
+  'reasoning-delta': { text: string }
+  'tool-call': ToolUse & { input: JSONValue }
+  'tool-result': ToolUse & { output: JSONValue }
+  finish: { finishReason: string }
+  error: { message: string }
+}
 
-export type HarnessSidecarMessage =
-  | { type: 'response'; id: string; result?: JSONValue; error?: string }
-  | { type: 'turn.event'; id: string; event: HarnessTurnEvent }
+export type HarnessTurnEvent = {
+  [Type in keyof TurnEventData]: { type: Type } & TurnEventData[Type]
+}[keyof TurnEventData]
+
+/** A line the companion writes, about the request of that id. */
+export type HarnessSidecarMessage = { id: string } & (
+  | { type: 'response'; result?: JSONValue; error?: string }
+  | { type: 'turn.event'; event: HarnessTurnEvent }
+)
 
 export const MAX_PROTOCOL_LINE_BYTES = 2 ** 20
 export const MAX_PROMPT_LENGTH = 2 ** 18
@@ -113,9 +122,9 @@ function readConfiguration(value: unknown): HarnessSessionConfiguration {
     adapter,
     sandbox,
     model: readText(fields, 'model'),
-    ...(settings && { settings: settings as Record<string, JSONValue> }),
+    ...(settings && { settings: settings as JSONObject }),
     ...(mcpServers && {
-      mcpServers: mcpServers as Record<string, Record<string, JSONValue>>
+      mcpServers: mcpServers as Record<string, JSONObject>
     }),
     ...(typeof fields.instructions === 'string' && { instructions: fields.instructions })
   }

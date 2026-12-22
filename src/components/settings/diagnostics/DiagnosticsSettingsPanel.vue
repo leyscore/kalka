@@ -29,11 +29,10 @@ const {
   diagnosticsEnabled,
   usageEnabled,
   diagnosticsRetention: kept,
-  diagnosticsCount: count,
-  diagnosticsSize,
-  refreshDiagnosticsStats: refreshStats
+  recordedSize,
+  measureRecorded
 } = useDiagnosticsSettings()
-const kilobytes = computed(() => Math.ceil(diagnosticsSize.value / 1024))
+const kilobytes = computed(() => Math.ceil(recordedSize.value.characters / 1024))
 
 const report = useDiagnosticsReport((outcome) => {
   const failed = outcome === 'copyFailed' || outcome === 'saveFailed'
@@ -43,14 +42,14 @@ const report = useDiagnosticsReport((outcome) => {
 /** Keeping fewer events drops the oldest at once, when the number is settled rather than typed. */
 async function prune(limit: number): Promise<void> {
   await pruneDiagnostics(limit)
-  await refreshStats()
+  await measureRecorded()
 }
 
 const confirmingClear = ref(false)
 async function clear(): Promise<void> {
   await report.clear()
   clearUsage()
-  await refreshStats()
+  await measureRecorded()
   confirmingClear.value = false
 }
 </script>
@@ -85,9 +84,9 @@ async function clear(): Promise<void> {
         />
       </SettingsRow>
     </SettingsGroup>
-    <DiagnosticsEventList :refresh-stats="refreshStats" />
+    <DiagnosticsEventList @recorded="measureRecorded" />
     <div class="flex items-center justify-between text-2xs text-muted">
-      <span>{{ messages.eventCount({ count, size: kilobytes }) }}</span>
+      <span>{{ messages.eventCount({ count: recordedSize.events, size: kilobytes }) }}</span>
       <div class="flex items-center gap-1.5">
         <AppButton size="xs" @click="report.copy">
           <template #leading><icon-hugeicons-copy /></template>
@@ -97,7 +96,12 @@ async function clear(): Promise<void> {
           <template #leading><icon-hugeicons-download-01 /></template>
           {{ messages.save }}
         </AppButton>
-        <AppButton size="xs" color="error" :disabled="count === 0" @click="confirmingClear = true">
+        <AppButton
+          size="xs"
+          color="error"
+          :disabled="recordedSize.events === 0"
+          @click="confirmingClear = true"
+        >
           <template #leading><icon-hugeicons-delete-02 /></template>
           {{ messages.clear }}
         </AppButton>

@@ -8,7 +8,6 @@ import { createConversationHistory } from '@/app/ai/chat/history/controller'
 import type { Answerer } from '@/app/ai/chat/history/types'
 import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import {
-  credentialsReady,
   isACPProvider,
   isConfigured,
   isHarnessProvider,
@@ -32,11 +31,6 @@ let session: Promise<ChatSessionManager> | null = null
 async function createSession(): Promise<ChatSessionManager> {
   const { createChatSessionManager } = await import('@/app/ai/chat/transports')
   const created = createChatSessionManager({
-    isConfigured,
-    isACPProvider,
-    isHarnessProvider,
-    providerID: designProviderID,
-    credentialsReady,
     getActiveEditorStore,
     agentChoice: agentChoices.choiceOf,
     failure: chatFailure

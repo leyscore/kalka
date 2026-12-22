@@ -1,21 +1,18 @@
 import 'fake-indexeddb/auto'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { addCommentThread, findCommentThread, setCommentAgentState } from '@kalka/scene-graph'
 
 import { settleAgentComments } from '@/app/comments/agent-run'
 import { asksBuiltInAgent, mentionSuggestions } from '@/app/comments/service'
-import { createEditorStore } from '@/app/editor/session/create'
 import { addAgent } from '@/app/presence/registry'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 function setup() {
-  const store = createEditorStore()
-  stores.push(store)
+  const store = openDocument()
   return store
 }
 

@@ -3,7 +3,7 @@ import * as v from 'valibot'
 import { appRuntimeConfig } from '@/app/runtime/config'
 import { COLLAB_APP_ID } from '@/constants'
 
-import { MAX_ACTION_NAME_BYTES, type CollabActionReceiver, type CollabRoomTransport } from './types'
+import { MAX_CHANNEL_NAME_BYTES, type CollabRoomTransport, type ReceiveMessage } from './types'
 
 const MAX_MESSAGE_LENGTH = 8 * 1024 * 1024
 /** Peers greet each other through the relay as soon as they connect. */
@@ -48,7 +48,7 @@ export function joinTestCollabRoom(roomId: string): CollabRoomTransport {
   const ownId = crypto.randomUUID()
   const socket = new WebSocket(url)
   const present = new Set<string>()
-  const receivers = new Map<string, CollabActionReceiver>()
+  const receivers = new Map<string, ReceiveMessage | undefined>()
   let greet: (peerId: string) => void = () => undefined
   let farewell: (peerId: string) => void = () => undefined
   let left = false
@@ -98,20 +98,15 @@ export function joinTestCollabRoom(roomId: string): CollabRoomTransport {
   post({ type: 'hello' })
 
   return {
-    makeAction(namespace) {
-      // Trystero refuses these too, so a name that is too long fails here first.
-      if (new TextEncoder().encode(namespace).length > MAX_ACTION_NAME_BYTES) {
-        throw new Error(`Action name "${namespace}" exceeds ${MAX_ACTION_NAME_BYTES} bytes`)
+    channel(name, receive) {
+      // Trystero refuses these too, so a mistake in either fails here first.
+      if (new TextEncoder().encode(name).length > MAX_CHANNEL_NAME_BYTES) {
+        throw new Error(`Channel name "${name}" exceeds ${MAX_CHANNEL_NAME_BYTES} bytes`)
       }
-      return [
-        (data, targetId) => post({ type: 'action', targetId, namespace, data: [...data] }),
-        (handler) => {
-          if (receivers.has(namespace)) {
-            throw new Error(`Collaboration action ${namespace} is already registered`)
-          }
-          receivers.set(namespace, handler)
-        }
-      ]
+      if (receivers.has(name)) throw new Error(`Channel "${name}" is already open`)
+      receivers.set(name, receive)
+      return (data, targetId) =>
+        post({ type: 'action', targetId, namespace: name, data: [...data] })
     },
     onPeerJoin(handler) {
       greet = handler

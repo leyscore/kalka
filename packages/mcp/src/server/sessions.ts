@@ -42,7 +42,7 @@ interface MCPSessionsOptions {
     streams: boolean,
     onToolSettled: MCPToolSettled
   ) => void | Promise<void>
-  /** Told when a session ends, so the app stops showing its agent. */
+  /** Lets the app take the agent of a finished session off the screen. */
   onSessionClosed?: (sessionId: string) => void
 }
 

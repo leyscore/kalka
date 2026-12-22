@@ -22,7 +22,7 @@ const address = {
 const access = {
   authToken: v.nullable(v.string()),
   authRequired: v.boolean(),
-  /** Read by stdio clients started outside the app. */
+  /** For the stdio clients, which the app does not start and so cannot tell in person. */
   scope: v.optional(v.picklist(MCP_TOOL_SCOPES), 'document'),
   disabledTools: v.optional(v.array(v.string()), () => [])
 }

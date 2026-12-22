@@ -79,3 +79,12 @@ export async function readToEnd(
 ): Promise<void> {
   await stream.pipeTo(new WritableStream(), { signal })
 }
+
+/** What the app's tool loop asks to know of a model, for one that a test plays. */
+export const playedModel = (model: MockLanguageModelV4) => ({
+  model,
+  effectiveModelID: 'played',
+  providerID: 'openai' as const,
+  thinkingLevel: () => 'default' as const,
+  maxOutputTokens: 4096
+})

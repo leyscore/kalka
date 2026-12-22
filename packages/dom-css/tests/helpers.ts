@@ -1,15 +1,11 @@
-import { parse, type CSSStyleDeclarationLike } from '@acemir/cssom'
+import { parse } from '@acemir/cssom'
 
-interface Rule {
-  selectorText?: string
-  style?: CSSStyleDeclarationLike
-  cssRules?: ArrayLike<Rule>
-}
+type Rule = Partial<Pick<CSSStyleRule, 'selectorText' | 'style'>> & { cssRules?: ArrayLike<Rule> }
 
 /** The declarations of each selector in a stylesheet, whatever media query it is in. */
 export function cssRules(css: string): Map<string, Record<string, string>> {
   const found = new Map<string, Record<string, string>>()
-  const pending = [...parse(css).cssRules] as Rule[]
+  const pending = parse(css).cssRules as Rule[]
   for (const { selectorText, style, cssRules: nested } of pending) {
     if (nested) pending.push(...Array.from(nested))
     if (!selectorText || !style) continue

@@ -4,11 +4,12 @@ import { SceneGraph } from '@kalka/scene-graph'
 
 import { agentStarted, endAgentSession, type AgentSession } from '@/app/automation/agents'
 import { connectAutomation } from '@/app/automation/bridge/server'
-import { createEditorStore, type EditorStore } from '@/app/editor/session'
+import type { EditorStore } from '@/app/editor/session'
 import { presenceOf } from '@/app/presence/registry'
 
 import { expectDefined } from '#tests/helpers/assert'
 import { asDouble } from '#tests/helpers/doubles'
+import { documentsPerTest } from '#tests/helpers/editor/stores'
 
 const CLAUDE: AgentSession = { session: 'bridge-session', kind: 'mcp', client: 'claude-code' }
 
@@ -39,17 +40,17 @@ class FakeSocket {
 }
 
 const { WebSocket } = globalThis
+const openDocument = documentsPerTest()
 let store: EditorStore
 
 beforeEach(() => {
   globalThis.WebSocket = asDouble<typeof WebSocket>(FakeSocket)
-  store = createEditorStore(new SceneGraph())
+  store = openDocument(new SceneGraph())
   agentStarted(store, CLAUDE, store.graph.getPages()[0].id)
 })
 
 afterEach(() => {
   endAgentSession(CLAUDE.session)
-  store.preparationController.dispose()
   globalThis.WebSocket = WebSocket
 })
 

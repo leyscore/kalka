@@ -20,7 +20,7 @@ interface BoundedBodyOptions {
  * body early but never let one in.
  */
 export async function readBoundedBody(
-  response: Response,
+  { headers, body }: Response,
   maxBytes: number,
   { onExceeded, sizeError = `exceeds ${Math.floor(maxBytes / MIB)} MiB` }: BoundedBodyOptions = {}
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -29,18 +29,14 @@ export async function readBoundedBody(
     onExceeded?.()
     throw new Error(sizeError)
   }
-  assertFits(Number(response.headers.get('content-length')) || 0)
+  assertFits(Number(headers.get('content-length')) || 0)
 
-  if (!response.body) {
-    const whole = await response.arrayBuffer()
-    assertFits(whole.byteLength)
-    return new Uint8Array(whole)
-  }
+  if (!body) return new Uint8Array()
 
   const chunks: BlobPart[] = []
   let size = 0
   // A write that throws cancels the body and rejects with what it threw.
-  await response.body.pipeTo(
+  await body.pipeTo(
     new WritableStream<Uint8Array<ArrayBuffer>>({
       write(chunk) {
         size += chunk.byteLength

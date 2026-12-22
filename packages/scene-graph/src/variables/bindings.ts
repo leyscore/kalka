@@ -211,8 +211,8 @@ function setEffectNumber(effect: Effect, property: EffectBindingProperty, value:
 }
 
 /**
- * The layers a reconcile looks at: those bound to these variables, directly or through a variable
- * aliasing them, or the layers in these subtrees. Without a scope, every layer.
+ * Where to look for bound layers after a change: wherever these variables are used, even through an
+ * alias, or anywhere below these layers. It is the whole document when left out.
  */
 export type BindingScope = { variables: Iterable<string> } | { subtrees: Iterable<string> }
 

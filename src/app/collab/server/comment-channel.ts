@@ -66,8 +66,7 @@ export function bindServerComments({
   personName,
   quietly
 }: ServerCommentOptions): ServerComments {
-  const [sendComment, onComment] = room.makeAction(SERVER_COMMENT)
-  const [sendAck] = room.makeAction(SERVER_COMMENT_ACK)
+  const sendAck = room.channel(SERVER_COMMENT_ACK)
   const canEdit = () => room.role() !== null && room.role() !== 'viewer'
   /** A viewer's comments waiting to reach the document: their own and others' the server kept. */
   let pending: PendingComments[] = []
@@ -123,7 +122,7 @@ export function bindServerComments({
     waiting.clear()
   }
 
-  onComment((data, peerId) => {
+  const sendComment = room.channel(SERVER_COMMENT, (data, peerId) => {
     // Only the server's stamp says who wrote a comment; nothing a peer relays is taken.
     if (peerId !== SERVER_PEER) return
     const queued = decodeQueuedComments(data)

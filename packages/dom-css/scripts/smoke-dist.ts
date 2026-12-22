@@ -28,5 +28,5 @@ deepEqual(await converted('box', '.box { display: flex; width: 90px }'), [
 // These need a page to run in, so that they are there is all that can be told here.
 for (const entry of [main, browser]) {
   equal(typeof entry.browserHTMLToSceneGraph, 'function')
-  equal(typeof entry.browserTailwindJSXToDesignDocument, 'function')
+  equal(typeof entry.browserJSXToDesignDocument, 'function')
 }

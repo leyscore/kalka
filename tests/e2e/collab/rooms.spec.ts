@@ -12,7 +12,6 @@ test('a share link waits on its own screen until someone who has the file is the
 }) => {
   const guest = await company.arrives('Guest', { byLink: true })
   const screen = guest.page.getByTestId('room-screen')
-  // It looks for people before it says there is nobody.
   await expect(screen).toHaveAttribute('data-status', /^(connecting|looking)$/)
   await expect(screen).toHaveAttribute('data-status', 'waiting', { timeout: 15_000 })
   await expect(
