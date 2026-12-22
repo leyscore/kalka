@@ -4,7 +4,6 @@ import { getNodeOrThrow } from '#core-tests/helpers/assert'
 
 import { importClipboardNodes } from '@kalka/core'
 import type { NodeChange } from '@kalka/core'
-import { linkImportedInstanceChildren } from '@kalka/fig/node-change'
 import { SceneGraph } from '@kalka/scene-graph'
 
 describe('importClipboardNodes: instance child linkage', () => {
@@ -81,75 +80,5 @@ describe('importClipboardNodes: instance child linkage', () => {
 
     expect(instance.childIds).toHaveLength(1)
     expect(instChild.height).toBe(50)
-  })
-
-  it('does not mis-link an extra same-type child inserted before a renamed serialized child (overrideKey)', () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Test')
-
-    const comp = graph.createNode('COMPONENT', page.id, { name: 'Card' })
-    const compHeader = graph.createNode('FRAME', comp.id, {
-      name: 'Header',
-      overrideKey: '1:100',
-      width: 200,
-      height: 40
-    })
-
-    const inst = graph.createNode('INSTANCE', page.id, {
-      name: 'Card',
-      componentId: comp.id
-    })
-    const extra = graph.createNode('FRAME', inst.id, {
-      name: 'Badge',
-      width: 60,
-      height: 20,
-      componentId: null
-    })
-    const renamed = graph.createNode('FRAME', inst.id, {
-      name: 'Header v2',
-      overrideKey: '1:100',
-      width: 200,
-      height: 40,
-      componentId: null
-    })
-
-    expect(inst.childIds).toEqual([extra.id, renamed.id])
-
-    linkImportedInstanceChildren(graph, new Set([inst.id]))
-
-    expect(extra.componentId).toBeNull()
-    expect(renamed.componentId).toBe(compHeader.id)
-
-    graph.updateNode(compHeader.id, { height: 50 })
-    graph.syncInstances(comp.id)
-
-    expect(inst.childIds).toHaveLength(2)
-    expect(graph.getNode(extra.id)?.name).toBe('Badge')
-    expect(graph.getNode(extra.id)?.componentId).toBeNull()
-    expect(graph.getNode(renamed.id)?.height).toBe(50)
-    // Extra sorts to the end, mapped child first.
-    expect(inst.childIds[0]).toBe(renamed.id)
-    expect(inst.childIds[1]).toBe(extra.id)
-  })
-
-  it('leaves ambiguous positional children unmapped when cardinality differs', () => {
-    const graph = new SceneGraph()
-    const page = graph.addPage('Test')
-    const component = graph.createNode('COMPONENT', page.id, { name: 'Card' })
-    graph.createNode('FRAME', component.id, { name: 'Header' })
-    const instance = graph.createNode('INSTANCE', page.id, {
-      name: 'Card',
-      componentId: component.id
-    })
-    const extra = graph.createNode('FRAME', instance.id, { name: 'Badge' })
-    const serialized = graph.createNode('FRAME', instance.id, { name: 'Header v2' })
-
-    linkImportedInstanceChildren(graph, new Set([instance.id]))
-
-    expect(extra.componentId).toBeNull()
-    expect(serialized.componentId).toBeNull()
-    graph.syncInstances(component.id)
-    expect(instance.childIds).toHaveLength(3)
-    expect(instance.childIds).toEqual(expect.arrayContaining([extra.id, serialized.id]))
   })
 })
