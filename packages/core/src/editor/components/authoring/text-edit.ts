@@ -1,17 +1,19 @@
-import { pick } from 'es-toolkit/object'
-
 import {
   applyComponentPropertyValue,
-  cloneInstanceOverrideState,
-  componentPropertyDefinitions,
-  findComponentPropertyTargets
+  findComponentPropertyTargets,
+  type SceneNode
 } from '@kalka/scene-graph'
-import type { SceneNode } from '@kalka/scene-graph'
 
+import {
+  readBeforeChanges,
+  readLayerFields,
+  writeLayerFields,
+  type LayerFields
+} from '#core/editor/components/layer-fields'
 import type { EditorContext } from '#core/editor/types'
 
-import { componentAuthoringContext, componentPropertySources } from './context'
-import { componentPropertyTextChanges } from './values'
+import { componentAuthoringContext, componentPropertySources, instanceOfProperty } from './context'
+import { shownTextChanges } from './fields'
 
 /**
  * Text typed into a layer a text property drives becomes the property's value, as in Figma:
@@ -20,102 +22,70 @@ import { componentPropertyTextChanges } from './values'
  */
 export function applyBoundTextEdit(ctx: EditorContext, nodeId: string, text: string): void {
   const node = ctx.graph.getNode(nodeId)
-  const propertyId = node?.componentPropertyReferences.find(
-    (reference) => reference.field === 'TEXT'
-  )?.propertyId
-  if (!node || !propertyId) return
-  if (componentAuthoringContext(ctx.graph, nodeId)) setDefault(ctx, node, propertyId, text)
-  else setInstanceValue(ctx, node, propertyId, text)
+  const link = node?.componentPropertyReferences.find(({ field }) => field === 'TEXT')
+  if (!node || !link) return
+  const context = componentAuthoringContext(ctx.graph, nodeId)
+  if (context) setDefault(ctx, context.owners, node, link.propertyId, text)
+  else setInstanceValue(ctx, node, link.propertyId, text)
 }
 
-interface LayerChanges {
-  id: string
-  changes: Partial<SceneNode>
+/** Shows the text on the other layers the property drives, resized as an edit would. */
+function othersShowing(sources: { node: SceneNode }[], edited: SceneNode, text: string) {
+  return sources
+    .filter(({ node }) => node.id !== edited.id && node.type === 'TEXT')
+    .map(({ node }): LayerFields[number] => [node.id, shownTextChanges(node, text)])
 }
 
-/** What showing `text` changes on each layer, resizing included, and what it changes back. */
-function layerTextChanges(layers: SceneNode[], text: string) {
-  const after: LayerChanges[] = layers.map((layer) => ({
-    id: layer.id,
-    changes: componentPropertyTextChanges(layer, text)
-  }))
-  const before: LayerChanges[] = after.map(({ id, changes }, index) => ({
-    id,
-    changes: pick(layers[index], Object.keys(changes) as (keyof SceneNode)[])
-  }))
-  return { before, after }
-}
-
-function setDefault(ctx: EditorContext, node: SceneNode, propertyId: string, text: string) {
-  const context = componentAuthoringContext(ctx.graph, node.id)
-  const owner = context?.owners.find((item) =>
-    item.componentPropertyDefinitions.some((definition) => definition.id === propertyId)
-  )
-  const definition = owner?.componentPropertyDefinitions.find((item) => item.id === propertyId)
-  if (!owner || !definition || definition.defaultValue === text) return
-  const before = structuredClone(owner.componentPropertyDefinitions)
-  const after = before.map((item) =>
-    item.id === propertyId ? { ...item, defaultValue: text } : item
-  )
-  // Every other layer the property drives shows the same default, resized as an edit would be.
-  const others = componentPropertySources(ctx.graph, owner.id, propertyId).flatMap((source) =>
-    source.node.id !== node.id && source.node.type === 'TEXT' ? [source.node] : []
-  )
-  const { before: othersBefore, after: othersAfter } = layerTextChanges(others, text)
-  const apply = (definitions: typeof before, layers: LayerChanges[]) => {
-    ctx.graph.updateNode(owner.id, { componentPropertyDefinitions: structuredClone(definitions) })
-    for (const layer of layers) {
-      ctx.graph.updateNode(layer.id, structuredClone(layer.changes))
-      ctx.runLayoutForNode(layer.id)
-    }
+/** Undo steps that write layers, then lay some of them out. */
+function writing(ctx: EditorContext, layers: LayerFields, laidOut: string[]) {
+  return () => {
+    writeLayerFields(ctx.graph, layers)
+    for (const id of laidOut) ctx.runLayoutForNode(id)
     ctx.requestRender()
   }
+}
+
+function setDefault(
+  ctx: EditorContext,
+  owners: SceneNode[],
+  node: SceneNode,
+  propertyId: string,
+  defaultValue: string
+) {
+  const defines = ({ componentPropertyDefinitions: definitions }: SceneNode) =>
+    definitions.find(({ id }) => id === propertyId)
+  const owner = owners.find(defines)
+  const property = owner && defines(owner)
+  if (!property || property.defaultValue === defaultValue) return
+  const componentPropertyDefinitions = owner.componentPropertyDefinitions.map((definition) =>
+    definition === property ? { ...property, defaultValue } : definition
+  )
+  const sources = componentPropertySources(ctx.graph, owner.id, propertyId)
+  const others = othersShowing(sources, node, defaultValue)
+  const after: LayerFields = [[owner.id, { componentPropertyDefinitions }], ...others]
+  const laidOut = others.map(([id]) => id)
   ctx.undo.execute({
     label: 'Edit text',
-    forward: () => apply(after, othersAfter),
-    inverse: () => apply(before, othersBefore)
+    forward: writing(ctx, after, laidOut),
+    inverse: writing(ctx, readBeforeChanges(ctx.graph, after), laidOut)
   })
 }
 
 function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: string, text: string) {
-  const instance = node.parentId
-    ? ctx.graph.closest(
-        node.parentId,
-        (item) =>
-          item.type === 'INSTANCE' &&
-          componentPropertyDefinitions(ctx.graph, item).some(
-            (definition) => definition.id === propertyId
-          )
-      )
-    : undefined
-  const definition = instance
-    ? componentPropertyDefinitions(ctx.graph, instance).find((item) => item.id === propertyId)
-    : undefined
-  if (!instance || !definition) return
-  const before = {
-    componentPropertyAssignments: { ...instance.componentPropertyAssignments },
-    instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides)
-  }
+  const scope = instanceOfProperty(ctx.graph, node, propertyId)
+  if (!scope) return
+  const { instance, definition } = scope
+  const readInstance = () =>
+    readLayerFields(ctx.graph, [instance.id], ['componentPropertyAssignments', 'instanceOverrides'])
   // Other layers the property drives in this instance change and resize with it, and undo with it.
-  const others = findComponentPropertyTargets(ctx.graph, instance, propertyId).flatMap((target) =>
-    target.node.id !== node.id && target.node.type === 'TEXT' ? [target.node] : []
-  )
-  const { before: othersBefore, after: othersAfter } = layerTextChanges(others, text)
-  const apply = (values: typeof before, layers: LayerChanges[]) => {
-    ctx.graph.updateNode(instance.id, structuredClone(values))
-    for (const layer of layers) ctx.graph.updateNode(layer.id, structuredClone(layer.changes))
-    ctx.runLayoutForNode(instance.id)
-    ctx.requestRender()
-  }
+  const targets = findComponentPropertyTargets(ctx.graph, instance, propertyId)
+  const others = othersShowing(targets, node, text)
+  const before = [...readInstance(), ...readBeforeChanges(ctx.graph, others)]
   applyComponentPropertyValue(ctx.graph, instance.id, definition, text)
-  const after = {
-    componentPropertyAssignments: { ...instance.componentPropertyAssignments },
-    instanceOverrides: cloneInstanceOverrideState(instance.instanceOverrides)
-  }
-  apply(after, othersAfter)
-  ctx.undo.push({
+  const after = [...readInstance(), ...others]
+  ctx.undo.execute({
     label: 'Edit text',
-    forward: () => apply(after, othersAfter),
-    inverse: () => apply(before, othersBefore)
+    forward: writing(ctx, after, [instance.id]),
+    inverse: writing(ctx, before, [instance.id])
   })
 }
