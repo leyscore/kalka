@@ -5,6 +5,7 @@
 ### Added
 
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
+- Forms and tables of a page written in HTML are edited like in a document: type in a field, a drop-down or a cell on the canvas, set a field's type, options and rules in the Design panel, and add, move, resize, align or delete rows and columns from the panel or the right-click menu. The code stays a real form and a real table.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
 - Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
 - Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.

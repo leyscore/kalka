@@ -37,7 +37,8 @@ function menu({ is = {}, selectedCount = 1, missingMain = false }: MenuSelection
     }),
     otherPages: [],
     moveSelectionToPage: (pageId: string) => pageId,
-    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange' }
+    table: null,
+    t: { moveToPage: 'Move to page', arrangeAndMask: 'Arrange', table: 'Table' }
   })
 }
 

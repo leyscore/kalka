@@ -40,6 +40,32 @@ function itemIds(menu: ReturnType<typeof buildCanvasContextMenu>) {
 }
 
 describe('buildCanvasContextMenu', () => {
+  test('offers rows and columns for a table', () => {
+    const action = (label: string) => ({
+      id: label,
+      kind: 'after' as const,
+      label,
+      disabled: label === 'Delete row',
+      run: () => undefined
+    })
+    const table = {
+      rows: [action('Add row'), action('Delete row')],
+      columns: [action('Add column')],
+      column: null,
+      edit: () => undefined
+    }
+    const t = { moveToPage: 'Move to page', arrangeAndMask: 'Arrange and mask', table: 'Table' }
+    const entry = buildCanvasContextMenu(options({ table, t })).find(
+      (item): item is MenuActionNode => !item.separator && item.label === 'Table'
+    )
+    expect(entry?.sub?.map((item) => (item.separator ? '---' : item.label))).toEqual([
+      'Add row',
+      'Delete row',
+      '---',
+      'Add column'
+    ])
+  })
+
   test('keeps the default selection menu in semantic groups', () => {
     expect(itemIds(buildCanvasContextMenu(options()))).toEqual([
       'selection.duplicate',

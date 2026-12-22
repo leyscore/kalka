@@ -75,6 +75,7 @@ export interface EngineExports {
     rem: number
   ): number
   engine_source_marked(handle: number, id: number, ptr: number, len: number): number
+  engine_source_elements(handle: number, id: number, alone: number): number
   engine_source_edit(handle: number, ptr: number, len: number): number
 }
 

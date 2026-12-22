@@ -7,6 +7,7 @@ export {
   HTMLSource,
   type HTMLEdit,
   type HTMLEditRefusal,
+  type HTMLElementNode,
   type HTMLNode,
   type LetterStyle
 } from './html-source'

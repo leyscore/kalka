@@ -7,6 +7,7 @@ import {
   type SlotScope
 } from '@kalka/scene-graph'
 
+import { isClosedElement } from '#core/editor/page-elements/containers'
 import type { EditorContext } from '#core/editor/types'
 
 import { recordSubtreeEdit } from './history'
@@ -32,14 +33,20 @@ export function prepareSlotEdits(ctx: EditorContext, parentIds: Iterable<string>
   return true
 }
 
-/** Whether layers may be added to or removed from this parent at all. */
-export const acceptsChildren = ({ graph }: WithGraph, parentId: string): boolean =>
-  slotScope(graph, parentId).kind !== 'locked'
+/** Whether an instance keeps the layers in this parent from being added to or removed. */
+export const isLockedByInstance = ({ graph }: WithGraph, parentId: string): boolean =>
+  slotScope(graph, parentId).kind === 'locked'
 
-/** The parent itself, or the nearest one outside the locked part of an instance. */
+/** Whether layers may come and go in this parent; a form field and a table only hold their own. */
+export const acceptsChildren = (ctx: WithGraph, parentId: string): boolean =>
+  !isLockedByInstance(ctx, parentId) && !isClosedElement(ctx.graph, parentId)
+
+/** The parent itself, or the nearest one around it that takes layers. */
 export function acceptingParent(ctx: WithGraph, parentId: string): string {
   const scope = slotScope(ctx.graph, parentId)
-  const outside = scope.kind === 'locked' ? scope.instance.parentId : null
+  const holder = scope.kind === 'locked' ? scope.instance.id : parentId
+  const isClosed = holder !== parentId || isClosedElement(ctx.graph, parentId)
+  const outside = isClosed ? ctx.graph.getNode(holder)?.parentId : null
   return outside ? acceptingParent(ctx, outside) : parentId
 }
 

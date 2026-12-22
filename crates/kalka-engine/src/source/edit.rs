@@ -107,7 +107,12 @@ impl Source {
                     || super::lexer::tag_name(&self.text, open.start).end,
                     |attribute| attribute.range.end,
                 );
-                Splice::insert(at, format!(" {name}=\"{}\"", escape_value(value, '"')))
+                let with = if value.is_empty() && is_switch(name) {
+                    format!(" {name}")
+                } else {
+                    format!(" {name}=\"{}\"", escape_value(value, '"'))
+                };
+                Splice::insert(at, with)
             }
         };
         self.change(splice, &[], |next| {
@@ -375,6 +380,14 @@ impl Source {
             .iter()
             .map(|node| (node.id, node.parent.map(|parent| self.nodes[parent].id)))
     }
+}
+
+/// Whether an attribute of a form only has to be there, as `checked` does, whatever it says.
+fn is_switch(name: &str) -> bool {
+    matches!(
+        name,
+        "checked" | "disabled" | "multiple" | "readonly" | "required" | "selected"
+    )
 }
 
 pub(super) fn same_kind(a: &Node, b: &Node) -> bool {

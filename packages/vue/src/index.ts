@@ -91,6 +91,8 @@ export { formatShortcut, shortcutPlatform } from '#vue/editor/commands/shortcut'
 export type { EditorCommandMetadata } from '#vue/editor/commands/types'
 export type { ShortcutPlatform } from '#vue/editor/commands/shortcut'
 export type { EditorCommand, EditorCommandId } from '#vue/editor/commands/use'
+export { usePageTable } from '#vue/editor/page-elements/table-actions'
+export type { PageTableAction } from '#vue/editor/page-elements/table-actions'
 export { useMenuModel } from '#vue/editor/menu-model/use'
 export type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/use'
 

@@ -628,3 +628,31 @@ fn a_text_beside_elements_is_typed_in_moved_and_wrapped() {
     let parent = source.nodes()[source.index_of(id).unwrap()].parent.unwrap();
     assert_eq!(source.nodes()[parent].id, p);
 }
+
+#[test]
+fn tells_what_an_element_and_all_in_it_are() {
+    let source = Source::new("<table><!-- unsaid --><tr><td class='a &amp; b'>1</table>");
+    let table = id_of(&source, "table", 0);
+    let told = source.tell(table, false);
+    assert!(told.contains(r#""name":"tbody""#), "{told}");
+    assert!(told.contains(r#""written":false"#), "{told}");
+    assert!(told.contains(r#"{"class":"a & b"}"#), "{told}");
+    assert!(told.contains(r#""text":"1""#), "{told}");
+    assert!(!told.contains("unsaid"), "{told}");
+    assert!(!source.tell(table, true).contains("tbody"));
+    assert_eq!(source.tell(999, false), "[]");
+}
+
+#[test]
+fn writes_a_switch_as_its_name_alone() {
+    let mut source = Source::new("<input type=checkbox><img src=a>");
+    let (input, img) = (id_of(&source, "input", 0), id_of(&source, "img", 0));
+    source.set_attribute(input, "checked", Some("")).unwrap();
+    source.set_attribute(img, "alt", Some("")).unwrap();
+    assert_eq!(
+        source.text(),
+        "<input type=checkbox checked><img src=a alt=\"\">"
+    );
+    source.set_attribute(input, "checked", None).unwrap();
+    assert!(source.text().starts_with("<input type=checkbox><"));
+}
