@@ -82,7 +82,7 @@ test('publishing lets one pick the changes that go out, and keeps the others for
   await desk.openPublish()
   await dialog.getByLabel('Library ID').fill('manager-e2e')
   await dialog.getByLabel('Library name').fill(LIBRARY)
-  await expect(dialog.getByText('Changes')).toBeVisible()
+  await expect(dialog.getByText('Changes', { exact: true })).toBeVisible()
   await expect(dialog.getByLabel('Button')).toBeChecked()
   await expect(dialog.getByLabel('Card')).toBeChecked()
   await desk.confirmPublish()
