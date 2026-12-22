@@ -158,7 +158,7 @@ pub fn write(json: &mut Json, record: &Record) {
     let painted = any_visible(record.get("fillPaints")) || any_visible(record.get("strokePaints"));
     if mode != "NONE" && hugs && painted {
         let transform = record.get("transform").and_then(|t| t.object());
-        let field = |name: &str| transform.as_ref()?.get(name)?.number();
+        let field = |name: &'static str| transform.as_ref()?.get(name)?.number();
         json.key("derivedLayout").begin_object();
         json.key("x").number(field("m02").unwrap_or(0.0));
         json.key("y").number(field("m12").unwrap_or(0.0));

@@ -2,12 +2,13 @@ import { decompress as zstdDecompress } from 'fzstd'
 
 import { decodeBinarySchema, compileSchema, ByteBuffer, type HeaderFields } from '../schema-runtime'
 import type { FigmaMessage, NodeChange } from './codec'
-import { decodeCompactedHeaders } from './compact-headers'
+import { decodeCompactedHeaders, type FigRecordBytes } from './compact-headers'
 import { inflateFigData } from './inflate'
 import { extractFigPageManifest, type FigPageManifestEntry } from './page-manifest'
 import { isZstdCompressed } from './protocol'
 
 export type { NodeChange } from './codec'
+export type { FigRecordBytes } from './compact-headers'
 
 /**
  * Deduplicates pluginData/pluginRelaunchData entries on raw NodeChange objects.
@@ -92,6 +93,8 @@ export interface FigKiwiDecodeResult {
   figKiwiVersion: number
   /** Deflated kiwi schema bytes from the original file (for roundtrip fidelity). */
   figSchemaDeflated: Uint8Array
+  /** The records as bytes, when they were decoded as headers through the engine. */
+  records?: FigRecordBytes
 }
 
 /** Decode one raw `fig-kiwi` canvas payload. Outer `.fig` archive handling lives in `@kalka/fig`. */
@@ -115,9 +118,9 @@ export function decodeFigKiwiCanvas(
   }
   const codec = compileSchema(schema, headers)
   const compiled = codec as CompiledKiwiSchema
-  const message =
-    (headers && decodeCompactedHeaders(schema, schemaBytes, payload.dataRaw, headers, codec)) ??
-    (compiled.decodeMessage(payload.dataRaw) as FigmaMessage)
+  const compacted =
+    headers && decodeCompactedHeaders(schema, schemaBytes, payload.dataRaw, headers, codec)
+  const message = compacted?.message ?? (compiled.decodeMessage(payload.dataRaw) as FigmaMessage)
 
   const nodeChanges = message.nodeChanges
   if (!nodeChanges || nodeChanges.length === 0) {
@@ -134,6 +137,7 @@ export function decodeFigKiwiCanvas(
     nodeChanges,
     blobs,
     figKiwiVersion: payload.version,
-    figSchemaDeflated: payload.schemaDeflated
+    figSchemaDeflated: payload.schemaDeflated,
+    records: compacted?.records
   }
 }

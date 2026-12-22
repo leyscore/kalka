@@ -1,7 +1,7 @@
 //! Plugin data on a record: every plugin's entries as the layer keeps them, and the values
 //! Kalka keeps there for what Figma's format has no field for (`plugin-data.ts`).
 
-use super::record::Record;
+use super::record::{KalkaEntries, Record};
 use crate::json::Json;
 use crate::json_parse::{self, JsonValue};
 use crate::kiwi::Value;
@@ -79,23 +79,28 @@ fn canonical_plugin_id(id: &str) -> &str {
     }
 }
 
-fn text_of<'a>(entry: &crate::kiwi::Object<'a>, name: &str) -> Option<&'a str> {
+fn text_of<'a>(entry: &crate::kiwi::Object<'a>, name: &'static str) -> Option<&'a str> {
     entry.get(name).and_then(|value| value.text())
 }
 
 /// The value of the first Kalka plugin-data entry with `key`, as `readNodeChangePluginData`
 /// finds it before decoding.
 pub fn kalka_value<'a>(record: &Record<'a>, key: &str) -> Option<&'a str> {
-    record.get("pluginData")?.items()?.find_map(|entry| {
-        let entry = entry.object()?;
-        let ours = text_of(&entry, "pluginID")
-            .is_some_and(|id| canonical_plugin_id(id) == KALKA_PLUGIN_ID);
-        if !ours || text_of(&entry, "key") != Some(key) {
-            return None;
-        }
-        // The first matching entry answers, even without a value.
-        Some(text_of(&entry, "value"))
-    })?
+    let entries = record.kalka_entries(kalka_entries);
+    // The first matching entry answers, even without a value.
+    entries.iter().find(|(name, _)| *name == key)?.1
+}
+
+/// The key and value of each of Kalka's entries.
+fn kalka_entries<'a>(record: &Record<'a>) -> KalkaEntries<'a> {
+    let entries = record.get("pluginData").and_then(|data| data.objects());
+    let entries = entries.into_iter().flatten().flatten();
+    entries
+        .filter(|entry| {
+            text_of(entry, "pluginID").is_some_and(|id| canonical_plugin_id(id) == KALKA_PLUGIN_ID)
+        })
+        .filter_map(|entry| Some((text_of(&entry, "key")?, text_of(&entry, "value"))))
+        .collect()
 }
 
 /// A plugin-data value kept only when it is one of `values`, as `textPluginDataField` reads it.
@@ -129,7 +134,11 @@ fn template_text(value: Option<Value>) -> String {
 
 /// An array field's entries with exact repeats left out, the first of each kept, as
 /// `deduplicateNodeChangePluginData` keeps them.
-fn distinct_entries<'a>(record: &Record<'a>, field: &str, keys: &[&str]) -> Vec<Value<'a>> {
+fn distinct_entries<'a>(
+    record: &Record<'a>,
+    field: &'static str,
+    keys: &[&'static str],
+) -> Vec<Value<'a>> {
     let Some(items) = record.get(field).and_then(|value| value.items()) else {
         return Vec::new();
     };

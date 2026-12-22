@@ -46,6 +46,9 @@ export interface EngineExports {
   engine_graph_byte_size(handle: number): number
   engine_graph_load_fig(handle: number, ptr: number, len: number): number
   engine_graph_load_batch(handle: number, ptr: number, len: number): number
+  engine_fig_open(ptr: number, len: number): number
+  engine_fig_close(handle: number): void
+  engine_fig_layers(handle: number, ptr: number, len: number): number
   engine_spatial_new(): number
   engine_spatial_drop(handle: number): void
   engine_spatial_load(handle: number, ptr: number, len: number): number
@@ -121,27 +124,39 @@ export function run(
 ): Uint8Array<ArrayBuffer> | undefined {
   const engine = enabled ? load() : null
   if (!engine) return undefined
-  // Parts are copied one after another into one buffer, so a large input is copied only once.
-  const parts = input instanceof Uint8Array ? [input] : input
+  return takeResult(
+    engine,
+    withInput(engine, input instanceof Uint8Array ? [input] : input, (ptr, length) => {
+      // The deflate level and the store's handle ride in the same extra argument.
+      if (operation === 'engine_deflate_raw') return engine[operation](ptr, length, level ?? 6)
+      if (operation === 'engine_graph_load_fig' || operation === 'engine_graph_load_batch')
+        return engine[operation](level ?? 0, ptr, length)
+      return engine[operation](ptr, length)
+    })
+  )
+}
+
+/**
+ * Calls `use` with the parts in the engine's memory, one after another in a buffer of `length`
+ * bytes at `ptr`, which is freed afterwards.
+ */
+export function withInput(
+  engine: EngineExports,
+  parts: readonly Uint8Array[],
+  use: (ptr: number, length: number) => number
+): number {
   const length = parts.reduce((total, part) => total + part.length, 0)
   const ptr = engine.engine_alloc(length)
-  let status: number
   try {
     let offset = ptr
     for (const part of parts) {
       new Uint8Array(engine.memory.buffer, offset, part.length).set(part)
       offset += part.length
     }
-    // The deflate level and the store's handle ride in the same extra argument.
-    if (operation === 'engine_deflate_raw')
-      status = engine.engine_deflate_raw(ptr, length, level ?? 6)
-    else if (operation === 'engine_graph_load_fig' || operation === 'engine_graph_load_batch')
-      status = engine[operation](level ?? 0, ptr, length)
-    else status = engine[operation](ptr, length)
+    return use(ptr, length)
   } finally {
     engine.engine_free(ptr, length)
   }
-  return takeResult(engine, status)
 }
 
 /** Copies the last operation's result out of the engine; throws its message when it failed. */

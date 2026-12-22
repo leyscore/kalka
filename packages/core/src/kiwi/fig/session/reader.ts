@@ -1,5 +1,6 @@
 import { createFigDocumentSession } from '@kalka/fig'
 import type { FigPageManifestEntry } from '@kalka/kiwi/fig'
+import type { PackedLayers } from '@kalka/scene-graph'
 
 import {
   buildFigPopulationDelta,
@@ -42,17 +43,24 @@ export function openReaderSession(
    * step budget or the page is whole. A page with no layers left loads whole, which also creates
    * a page that has none.
    */
-  function loadLayerStep(sourceId: string, onProgress?: () => void): void {
-    const pending = session.pendingLayerIds(sourceId)
+  function loadLayerStep(
+    sourceId: string,
+    onProgress?: () => void,
+    /** Where layers that can be read packed go, rather than into the session's graph. */
+    packed?: PackedLayers[]
+  ): void {
     const budget = stepBudgets.get(sourceId) ?? LAYER_STEP_NODES
     stepBudgets.set(sourceId, Math.min(budget * 2, MAX_LAYER_STEP_NODES))
-    const start = session.graph.nodeCount
+    const plain = packed && session.packLayers(sourceId, budget)
+    if (plain?.packed) packed?.push(plain.packed)
+    const pending = plain?.left ?? session.pendingLayerIds(sourceId)
+    const start = session.graph.nodeCount - (plain?.packed?.ids.length ?? 0)
     let next = 0
     let take = 4
     // A few artboards at first, so a page of a few huge ones does not overshoot by much; then as
     // many as the layers per artboard seen so far say the rest of the budget holds, at most
     // twice as many as were loaded so far.
-    while (next < pending.length && session.graph.nodeCount - start < budget) {
+    while (next < pending.length && (next === 0 || session.graph.nodeCount - start < budget)) {
       session.loadLayers(sourceId, pending.slice(next, next + take), onProgress)
       next += take
       const added = session.graph.nodeCount - start
@@ -79,7 +87,9 @@ export function openReaderSession(
    * A step loaded ahead of its request, while the main thread was busy with the one before: the
    * page it belongs to, the journal still recording it, and what went wrong if it failed.
    */
-  let ahead: { sourceId: string; journal: FigMutationJournal; error?: Error } | undefined
+  let ahead:
+    | { sourceId: string; journal: FigMutationJournal; packed?: PackedLayers[]; error?: Error }
+    | undefined
   return {
     session,
     /** Records skipped so far, including those of pages loaded later. */
@@ -95,13 +105,14 @@ export function openReaderSession(
      * main thread lays out and draws the step before. The next `populate` of any page sends it
      * along with what that call loads; a step of the same page is then already done.
      */
-    prepareNextStep(pageId: string) {
+    prepareNextStep(pageId: string, packs = false) {
       const sourceId = sourceByGraph.get(pageId)
       if (!sourceId || ahead || session.loadedPageIds.has(sourceId)) return
       const journal = installFigMutationJournal(session.graph)
-      ahead = { sourceId, journal }
+      const packed = packs ? [] : undefined
+      ahead = { sourceId, journal, packed }
       try {
-        loadLayerStep(sourceId)
+        loadLayerStep(sourceId, undefined, packed)
       } catch (error) {
         ahead.error = error instanceof Error ? error : new Error(String(error))
       }
@@ -119,16 +130,21 @@ export function openReaderSession(
       const readyStep = step && prepared?.sourceId === sourceId
       const populated = prepared?.sourceId === sourceId || !session.loadedPageIds.has(sourceId)
       const journal = prepared?.journal ?? installFigMutationJournal(session.graph)
+      const packed = prepared?.packed ?? (packs ? [] : undefined)
       try {
         if (prepared?.error) throw prepared.error
-        if (step && !readyStep) loadLayerStep(sourceId, onProgress)
-        else if (!step) session.loadPage(sourceId, onProgress)
+        if (step && !readyStep) loadLayerStep(sourceId, onProgress, packed)
+        else if (!step) {
+          const plain = packed && session.packLayers(sourceId)
+          if (plain?.packed) packed?.push(plain.packed)
+          session.loadPage(sourceId, onProgress)
+        }
         onProgress?.()
         return {
           checkpoint: session.checkpoint(),
           populated,
           pageComplete: session.loadedPageIds.has(sourceId),
-          delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds(), packs)
+          delta: buildFigPopulationDelta(session.graph, journal, loadedGraphIds(), packed)
         }
       } finally {
         journal.stop()

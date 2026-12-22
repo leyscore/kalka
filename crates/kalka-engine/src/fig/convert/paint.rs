@@ -15,15 +15,15 @@ fn truthy(value: Option<f64>) -> Option<f64> {
     value.filter(|n| *n != 0.0 && !n.is_nan())
 }
 
-fn number(object: &Object, name: &str) -> Option<f64> {
+fn number(object: &Object, name: &'static str) -> Option<f64> {
     object.get(name)?.number()
 }
 
-fn text<'a>(object: &Object<'a>, name: &str) -> Option<&'a str> {
+fn text<'a>(object: &Object<'a>, name: &'static str) -> Option<&'a str> {
     object.get(name)?.text()
 }
 
-fn boolean(object: &Object, name: &str) -> Option<bool> {
+fn boolean(object: &Object, name: &'static str) -> Option<bool> {
     object.get(name)?.boolean()
 }
 

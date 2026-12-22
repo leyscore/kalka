@@ -1309,7 +1309,7 @@ export class SceneGraph {
 export * from './annotations'
 export * from './class-styles'
 export * from './comments'
-export { type PackedLayers, packLayers } from './packed/batch'
+export { type PackedLayers, packLayers, packUsualFields } from './packed/batch'
 export type { NodeFields } from './packed/layer'
 export * from './review'
 export * from './dev-resources'

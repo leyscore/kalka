@@ -168,7 +168,7 @@ pub fn place(record: &Record) -> Place {
         .get("transform")
         .and_then(|t| t.object())
         .map(|transform| {
-            let field = |name: &str| transform.get(name).and_then(|value| value.number());
+            let field = |name: &'static str| transform.get(name).and_then(|value| value.number());
             [
                 field("m00"),
                 field("m01"),
@@ -236,7 +236,7 @@ fn write_corners(json: &mut Json, record: &Record) {
 
 /// `minimumSizeDimension` and `maximumSizeDimension`: a positive minimum, a finite maximum.
 fn write_size_limits(json: &mut Json, record: &Record) {
-    let dimension = |field: &str, axis: &str| {
+    let dimension = |field: &'static str, axis: &'static str| {
         record
             .get(field)?
             .get("value")?

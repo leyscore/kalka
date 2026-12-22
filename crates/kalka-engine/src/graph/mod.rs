@@ -12,6 +12,8 @@ pub mod value;
 
 use std::collections::HashMap;
 
+use crate::names::RecentNames;
+
 /// No slot: a layer without a parent, or an id the store does not hold.
 pub const NONE: u32 = u32::MAX;
 
@@ -21,10 +23,22 @@ pub const NONE: u32 = u32::MAX;
 pub struct Keys {
     by_name: HashMap<Box<str>, u32>,
     names: Vec<Box<str>>,
+    recent: RecentNames,
 }
 
 impl Keys {
     pub fn id(&mut self, name: &str) -> u32 {
+        if let Some(id) = self.recent.guess(name, 0) {
+            if self.name(id) == Some(name) {
+                return id;
+            }
+        }
+        let id = self.number(name);
+        self.recent.note(name, 0, id);
+        id
+    }
+
+    fn number(&mut self, name: &str) -> u32 {
         if let Some(&id) = self.by_name.get(name) {
             return id;
         }

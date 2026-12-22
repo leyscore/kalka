@@ -31,6 +31,17 @@ struct ValueOut {
     keys: crate::graph::Keys,
     /// Per open array or object: where its count goes and how many items it has so far.
     open: Vec<(usize, u64)>,
+    /// The entries of the outermost object: their keys and where their values start.
+    entries: Vec<(u32, usize)>,
+    /// The blobs named so far, when each is to be written by its place among them.
+    blobs: Option<BlobNumbers>,
+}
+
+/// The message blobs written, each once, and the number of each.
+#[derive(Default)]
+struct BlobNumbers {
+    list: Vec<usize>,
+    numbers: std::collections::HashMap<usize, usize>,
 }
 
 impl Json {
@@ -49,6 +60,8 @@ impl Json {
                 bytes: Vec::new(),
                 keys,
                 open: Vec::new(),
+                entries: Vec::new(),
+                blobs: None,
             }),
             ..Self::default()
         }
@@ -60,6 +73,48 @@ impl Json {
             Some(values) => (values.bytes, values.keys),
             None => (Vec::new(), crate::graph::Keys::default()),
         }
+    }
+
+    /// Writes each blob by its place among those written, rather than its index in the message.
+    pub fn number_blobs(&mut self) {
+        if let Some(values) = self.values.as_mut() {
+            values.blobs = Some(BlobNumbers::default());
+        }
+    }
+
+    /// The message blobs written since `number_blobs`, in the order of their numbers.
+    pub fn numbered_blobs(&mut self) -> Vec<usize> {
+        let blobs = self.values.as_mut().and_then(|values| values.blobs.take());
+        blobs.unwrap_or_default().list
+    }
+
+    /// The entries of the one object written, each its key and its value.
+    pub fn entries(&self) -> impl Iterator<Item = (u32, &[u8])> {
+        let values = self.values.iter();
+        values.flat_map(|values| {
+            let ends =
+                values.entries.iter().skip(1).map(|&(key, start)| {
+                    start - crate::graph::value::varint_length(u64::from(key))
+                });
+            let ends = ends.chain([values.bytes.len()]);
+            let entries = values.entries.iter().zip(ends);
+            entries.map(|(&(key, start), end)| (key, &values.bytes[start..end]))
+        })
+    }
+
+    /// Empties the writer of values for more.
+    pub fn clear(&mut self) {
+        if let Some(values) = self.values.as_mut() {
+            values.bytes.clear();
+            values.open.clear();
+            values.entries.clear();
+        }
+        self.after_key = false;
+    }
+
+    /// The number of an object key; 0 for a text writer, which has none.
+    pub fn key_number(&mut self, key: &str) -> u32 {
+        self.values.as_mut().map_or(0, |values| values.keys.id(key))
     }
 
     /// Starts a value in value mode: counts it in its container. True when writing values.
@@ -93,7 +148,9 @@ impl Json {
         }
         if let Some(values) = self.values.as_mut() {
             values.bytes.push(tag);
+            // One byte for the count, which nearly always fits in it.
             values.open.push((values.bytes.len(), 0));
+            values.bytes.push(0);
         }
         true
     }
@@ -103,9 +160,19 @@ impl Json {
             return false;
         };
         if let Some((at, count)) = values.open.pop() {
-            let mut varint = Vec::new();
-            crate::graph::value::write_varint(&mut varint, count);
-            values.bytes.splice(at..at, varint);
+            if count < 0x80 {
+                values.bytes[at] = count as u8;
+            } else {
+                let mut varint = Vec::new();
+                crate::graph::value::write_varint(&mut varint, count);
+                let longer = varint.len() - 1;
+                values.bytes.splice(at..=at, varint);
+                if values.open.is_empty() {
+                    for (_, start) in &mut values.entries {
+                        *start += longer;
+                    }
+                }
+            }
         }
         true
     }
@@ -169,6 +236,9 @@ impl Json {
             }
             let id = values.keys.id(key);
             crate::graph::value::write_varint(&mut values.bytes, u64::from(id));
+            if values.open.len() == 1 {
+                values.entries.push((id, values.bytes.len()));
+            }
             self.after_key = true;
             return self;
         }
@@ -239,6 +309,17 @@ impl Json {
     /// A blob of the message, by its index: `"\u0000blob:3"`, which the reader turns back into
     /// the same bytes it decoded, so the answer never copies them.
     pub fn blob(&mut self, index: usize) -> &mut Self {
+        let numbered = self
+            .values
+            .as_mut()
+            .and_then(|values| values.blobs.as_mut());
+        let index = match numbered {
+            Some(BlobNumbers { list, numbers }) => *numbers.entry(index).or_insert_with(|| {
+                list.push(index);
+                list.len() - 1
+            }),
+            None => index,
+        };
         if self.push_value(|out| crate::graph::value::write_blob(out, index)) {
             return self;
         }

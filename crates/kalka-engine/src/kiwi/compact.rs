@@ -11,8 +11,9 @@ pub struct CompactRequest<'a> {
     pub records: &'a str,
     /// The fields each record keeps; every other field is left out.
     pub keep: &'a [&'a str],
-    /// A field name to look for anywhere inside each record, kept or not, such as `assetRef`.
-    pub watch: Option<&'a str>,
+    /// Up to eight groups of field names to look for anywhere inside each record, kept or not,
+    /// such as `assetRef`.
+    pub watch: &'a [Vec<&'a str>],
 }
 
 pub struct Compacted {
@@ -21,23 +22,22 @@ pub struct Compacted {
     pub message: Vec<u8>,
     /// Where each record starts in the original message, to read it whole from there.
     pub starts: Vec<u32>,
-    /// Whether each record holds the watched field somewhere.
-    pub watched: Vec<bool>,
+    /// Per record, one bit per watched group: whether the record holds one of its fields.
+    pub watched: Vec<u8>,
 }
 
 /// What skipping needs to know about the schema, computed once per call.
 struct Plan<'s> {
     schema: &'s Schema,
-    /// Per definition and field index: whether the field is the watched one.
-    watched: Vec<Vec<bool>>,
-    /// Per definition: whether any value of it can hold the watched field, so the rest are
-    /// skipped without looking.
-    reaches: Vec<bool>,
+    /// Per definition and field index: the bits of the groups that name the field.
+    watched: Vec<Vec<u8>>,
+    /// Per definition: the bits any value of it can set, so the rest are skipped without looking.
+    reaches: Vec<u8>,
 }
 
 impl<'s> Plan<'s> {
-    fn new(schema: &'s Schema, watch: Option<&str>) -> Self {
-        let watched: Vec<Vec<bool>> = schema
+    fn new(schema: &'s Schema, watch: &[Vec<&str>]) -> Self {
+        let watched: Vec<Vec<u8>> = schema
             .definitions
             .iter()
             .map(|definition| {
@@ -45,28 +45,36 @@ impl<'s> Plan<'s> {
                     .fields
                     .iter()
                     .map(|field| {
-                        definition.kind != Kind::Enum && Some(field.name.as_str()) == watch
+                        let named = |group: &Vec<&str>| {
+                            definition.kind != Kind::Enum && group.contains(&field.name.as_str())
+                        };
+                        (0..).zip(watch).fold(0, |bits, (bit, group)| {
+                            bits | (u8::from(named(group)) << bit)
+                        })
                     })
                     .collect()
             })
             .collect();
-        // A definition reaches the watched field when one of its fields is it or reaches it.
-        let mut reaches: Vec<bool> = watched
+        // A definition reaches what its fields are, and what their own definitions reach.
+        let mut reaches: Vec<u8> = watched
             .iter()
-            .map(|fields| fields.contains(&true))
+            .map(|fields| fields.iter().fold(0, |bits, field| bits | field))
             .collect();
         loop {
             let mut changed = false;
             for (index, definition) in schema.definitions.iter().enumerate() {
-                if reaches[index] || definition.kind == Kind::Enum {
+                if definition.kind == Kind::Enum {
                     continue;
                 }
-                let reached = definition.fields.iter().any(|field| match field.ty {
-                    Type::Definition(target) => reaches[target],
-                    _ => false,
-                });
-                if reached {
-                    reaches[index] = true;
+                let reached = definition
+                    .fields
+                    .iter()
+                    .fold(reaches[index], |bits, field| match field.ty {
+                        Type::Definition(target) => bits | reaches[target],
+                        _ => bits,
+                    });
+                if reached != reaches[index] {
+                    reaches[index] = reached;
                     changed = true;
                 }
             }
@@ -81,7 +89,7 @@ impl<'s> Plan<'s> {
         }
     }
 
-    fn skip_value(&self, ty: Type, reader: &mut Reader, seen: &mut bool) -> ReadResult<()> {
+    fn skip_value(&self, ty: Type, reader: &mut Reader, seen: &mut u8) -> ReadResult<()> {
         match ty {
             Type::Bool | Type::Byte => reader.skip(1),
             Type::Int | Type::Uint => reader.var_uint().map(drop),
@@ -92,21 +100,16 @@ impl<'s> Plan<'s> {
         }
     }
 
-    fn skip_definition(
-        &self,
-        index: usize,
-        reader: &mut Reader,
-        seen: &mut bool,
-    ) -> ReadResult<()> {
+    fn skip_definition(&self, index: usize, reader: &mut Reader, seen: &mut u8) -> ReadResult<()> {
         let definition = &self.schema.definitions[index];
-        // Once the field is found, nothing below can change the answer.
-        let look = !*seen && self.reaches[index];
+        // Once everything below is found, nothing there can change the answer.
+        let look = self.reaches[index] & !*seen != 0;
         match definition.kind {
             Kind::Enum => reader.var_uint().map(drop),
             Kind::Struct => {
                 for (position, field) in definition.fields.iter().enumerate() {
-                    if look && self.watched[index][position] {
-                        *seen = true;
+                    if look {
+                        *seen |= self.watched[index][position];
                     }
                     self.skip_field(field.ty, field.is_array, reader, seen)?;
                 }
@@ -118,8 +121,8 @@ impl<'s> Plan<'s> {
                     return Ok(());
                 }
                 let position = message_field(&definition.by_id, id)?;
-                if look && self.watched[index][position] {
-                    *seen = true;
+                if look {
+                    *seen |= self.watched[index][position];
                 }
                 let field = &definition.fields[position];
                 self.skip_field(field.ty, field.is_array, reader, seen)?;
@@ -132,7 +135,7 @@ impl<'s> Plan<'s> {
         ty: Type,
         is_array: bool,
         reader: &mut Reader,
-        seen: &mut bool,
+        seen: &mut u8,
     ) -> ReadResult<()> {
         if !is_array {
             return self.skip_value(ty, reader, seen);
@@ -191,7 +194,7 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
     let mut out = Vec::with_capacity(message.len() / 8);
     let mut starts = Vec::new();
     let mut watched = Vec::new();
-    let mut ignored = false;
+    let mut ignored = 0;
     loop {
         let field_start = reader.pos;
         let id = reader.var_uint()?;
@@ -216,7 +219,7 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
         watched.reserve(count as usize);
         for _ in 0..count {
             starts.push(u32::try_from(reader.pos).map_err(|_| "Message over 4 GiB".to_string())?);
-            let mut seen = false;
+            let mut seen = 0;
             loop {
                 let kept_start = reader.pos;
                 let id = reader.var_uint()?;
@@ -225,9 +228,7 @@ pub fn compact(schema: &Schema, message: &[u8], request: &CompactRequest) -> Rea
                     break;
                 }
                 let position = message_field(&record.by_id, id)?;
-                if plan.reaches[record_index] && plan.watched[record_index][position] {
-                    seen = true;
-                }
+                seen |= plan.watched[record_index][position];
                 let field = &record.fields[position];
                 plan.skip_field(field.ty, field.is_array, &mut reader, &mut seen)?;
                 if kept[position] {
@@ -393,7 +394,7 @@ mod tests {
                 root: "Root",
                 records: "nodes",
                 keep: &["guid", "name"],
-                watch: Some("assetRef"),
+                watch: &[vec!["assetRef"], vec!["big", "missing"]],
             },
         )
         .unwrap();
@@ -404,7 +405,7 @@ mod tests {
         expected.extend_from_slice(&[3, 2, 9, 9, 0]);
         assert_eq!(compacted.message, expected);
         assert_eq!(compacted.starts, vec![first as u32, second as u32]);
-        assert_eq!(compacted.watched, vec![false, true]);
+        assert_eq!(compacted.watched, vec![0b10, 0b11]);
     }
 
     #[test]
@@ -414,7 +415,7 @@ mod tests {
             root: "Root",
             records: "nodes",
             keep: &["name"],
-            watch: None,
+            watch: &[],
         };
         // A field ID the schema does not have.
         assert!(compact(&schema, &[9, 0], &request).is_err());

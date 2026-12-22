@@ -60,7 +60,7 @@ impl<'a> Styles<'a> {
             .find_map(|(_, entry)| entry.get("fillPaints"))
     }
 
-    fn text(&self, id: u32, field: &str) -> Option<&'a str> {
+    fn text(&self, id: u32, field: &'static str) -> Option<&'a str> {
         self.get(id)?
             .get(field)?
             .text()
@@ -162,8 +162,9 @@ impl<'a> Network<'a> {
         for index in 0..self.vertices {
             let at = self.vertex_at(index);
             let style = styles.get(self.vertex_style(index));
-            let field = |name: &str| style.and_then(|style| style.get(name));
-            let text = |name: &str| field(name).and_then(|v| v.text()).filter(|t| !t.is_empty());
+            let field = |name: &'static str| style.and_then(|style| style.get(name));
+            let text =
+                |name: &'static str| field(name).and_then(|v| v.text()).filter(|t| !t.is_empty());
             json.begin_object();
             json.key("x").number(f32_at(data, at + 4) * sx);
             json.key("y").number(f32_at(data, at + 8) * sy);
@@ -273,14 +274,14 @@ pub fn write_network(json: &mut Json, record: &Record, vector: &VectorData) {
     let normalized = record
         .get("vectorData")
         .and_then(|data| data.get("normalizedSize"));
-    let normalized_axis = |axis: &str| {
+    let normalized_axis = |axis: &'static str| {
         normalized
             .as_ref()
             .and_then(|size| size.get(axis))
             .and_then(|value| value.number())
     };
-    let layer_axis = |axis: &str| record.nested_number("size", axis).unwrap_or(0.0);
-    let scale = |axis: &str| match (normalized_axis(axis), layer_axis(axis)) {
+    let layer_axis = |axis: &'static str| record.nested_number("size", axis).unwrap_or(0.0);
+    let scale = |axis: &'static str| match (normalized_axis(axis), layer_axis(axis)) {
         (Some(drawn), layer) if drawn > 0.0 && layer > 0.0 => layer / drawn,
         _ => 1.0,
     };
@@ -294,13 +295,13 @@ pub fn write_text_path_data(json: &mut Json, record: &Record, vector: &VectorDat
         return;
     };
     let data = record.get("vectorData");
-    let size = |axis: &str| {
+    let size = |axis: &'static str| {
         data.as_ref()
             .and_then(|data| data.get("normalizedSize")?.get(axis)?.number())
             .unwrap_or(f64::NAN)
     };
     let start = record.get("textPathStart");
-    let start_field = |name: &str| start.as_ref().and_then(|start| start.get(name));
+    let start_field = |name: &'static str| start.as_ref().and_then(|start| start.get(name));
     json.key("textPathData").begin_object();
     json.key("network");
     network.write(json, &vector.styles, 1.0, 1.0);
@@ -326,7 +327,11 @@ struct GeometryPath<'b> {
     style_id: u32,
 }
 
-fn geometry_paths<'b>(record: &Record, field: &str, blobs: &[&'b [u8]]) -> Vec<GeometryPath<'b>> {
+fn geometry_paths<'b>(
+    record: &Record,
+    field: &'static str,
+    blobs: &[&'b [u8]],
+) -> Vec<GeometryPath<'b>> {
     record
         .get(field)
         .and_then(|paths| paths.items())

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
 use super::buffer::{ReadResult, Reader};
+use crate::names::RecentNames;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -44,6 +45,7 @@ pub struct Definition {
 
 pub struct Schema {
     pub definitions: Vec<Definition>,
+    recent: RecentNames,
 }
 
 const NATIVE: [Type; 8] = [
@@ -126,7 +128,21 @@ impl Schema {
                 by_id,
             });
         }
-        Ok(Schema { definitions })
+        Ok(Schema {
+            definitions,
+            recent: RecentNames::default(),
+        })
+    }
+
+    /// The index of a definition's field in its fields, by name.
+    pub fn field(&self, definition: usize, name: &'static str) -> Option<usize> {
+        // A literal's address always holds that literal, so the guess is right.
+        if let Some(index) = self.recent.guess(name, definition as u32) {
+            return Some(index as usize);
+        }
+        let index = *self.definitions[definition].by_name.get(name)?;
+        self.recent.note(name, definition as u32, index as u32);
+        Some(index)
     }
 
     pub fn find(&self, name: &str) -> Option<usize> {

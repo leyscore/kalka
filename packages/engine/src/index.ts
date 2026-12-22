@@ -34,8 +34,8 @@ export interface KiwiCompactRequest {
   records: string
   /** The fields each record keeps. */
   keep: readonly string[]
-  /** A field to look for anywhere inside each record, such as `assetRef`. */
-  watch?: string
+  /** Up to eight groups of fields to look for anywhere inside each record, such as `assetRef`. */
+  watch?: ReadonlyArray<readonly string[]>
 }
 
 export interface KiwiCompacted {
@@ -43,7 +43,7 @@ export interface KiwiCompacted {
   message: Uint8Array<ArrayBuffer>
   /** Where each record starts in the original message. */
   starts: Uint32Array<ArrayBuffer>
-  /** 1 where a record holds the watched field somewhere, 0 elsewhere. */
+  /** Per record, a bit for each watched group it holds a field of, the first group's lowest. */
   watched: Uint8Array<ArrayBuffer>
 }
 
@@ -53,7 +53,8 @@ export interface KiwiCompacted {
  * without the engine; throws when the message does not match its schema.
  */
 export function compactKiwiMessage(request: KiwiCompactRequest): KiwiCompacted | undefined {
-  const names = [request.root, request.records, request.watch ?? '', ...request.keep]
+  const watch = (request.watch ?? []).map((group) => group.join(',')).join(';')
+  const names = [request.root, request.records, watch, ...request.keep]
   if (names.some((name) => name.includes('\0'))) throw new Error('A name holds a NUL byte')
   const config = new TextEncoder().encode(names.join('\0'))
   const answer = run('engine_kiwi_compact', [
@@ -191,4 +192,5 @@ function isFieldRecord(value: unknown): value is Record<string, unknown> {
 
 export { GRAPH_NUMBER_FIELDS, GraphStore, type GraphNumberField } from './graph/store'
 export { type LayerBatch, LayerBatchWriter } from './graph/batch'
+export { FigReader, type FigReaderInput, type FigLayerPlace, type FigLayers } from './fig-reader'
 export type { GraphValue } from './graph/value'

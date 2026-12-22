@@ -75,7 +75,7 @@ fn write_arc(json: &mut Json, record: &Record) {
         json.null();
         return;
     };
-    let field = |name: &str, fallback: f64| {
+    let field = |name: &'static str, fallback: f64| {
         arc.get(name)
             .map_or(fallback, |value| value.number().unwrap_or(f64::NAN))
     };
@@ -97,7 +97,7 @@ fn write_width_profile(json: &mut Json, record: &Record) {
         let Some(point) = point.object() else {
             continue;
         };
-        let field = |name: &str, fallback: f64| match point.get(name) {
+        let field = |name: &'static str, fallback: f64| match point.get(name) {
             None => Some(fallback),
             Some(value) => value.number().filter(|number| number.is_finite()),
         };

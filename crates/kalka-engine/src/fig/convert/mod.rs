@@ -20,6 +20,7 @@ mod prototype;
 pub mod record;
 mod source;
 mod stroke;
+mod style_runs;
 mod styles;
 mod text;
 mod text_path;
@@ -65,6 +66,7 @@ pub fn write_record_fields(
     paint::write(json, &record, Some(join));
     styles::write(json, &record);
     text::write(json, &record, layout.as_ref());
+    style_runs::write(json, &record);
     font::write(json, &record);
     derived_text::write_glyphs(json, &glyphs);
     if let Some(path_text_box) = &path_text_box {

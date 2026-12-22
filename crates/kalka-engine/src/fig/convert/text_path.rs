@@ -60,7 +60,7 @@ fn has_text_path(record: &Record, blobs: &[&[u8]]) -> bool {
     let Some(data) = record.get("vectorData") else {
         return false;
     };
-    let size = |axis: &str| data.get("normalizedSize")?.get(axis)?.number();
+    let size = |axis: &'static str| data.get("normalizedSize")?.get(axis)?.number();
     let positive = |value: Option<f64>| value.is_some_and(|value| value > 0.0);
     let blob = data
         .get("vectorNetworkBlob")
