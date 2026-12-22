@@ -50,6 +50,8 @@ export interface SpeechStatus {
   downloaded: CatalogModelID[]
   /** The download under way or just ended, if any. */
   download: DownloadState | null
+  /** The model a first dictation downloads by itself, where the page ships no Whisper runtime. */
+  firstModel?: CatalogModelID
 }
 
 /** Where Kalka keeps the models it downloads; read first, like another app's folder. */
@@ -79,6 +81,14 @@ export function nativeHelper(name: 'kalka-speech' | 'whisper-cli' | 'parakeet-cl
     ? join(process.resourcesPath, 'native', file)
     : join(dirname(fileURLToPath(import.meta.url)), '..', 'native', 'bin', file)
   return existsSync(path) ? path : null
+}
+
+/**
+ * On a Mac the app leaves out the page's own Whisper runtime when `whisper-cli` ships
+ * (`scripts/after-pack.cjs`), so dictation downloads a model of the same size for that tool.
+ */
+function firstModel(): CatalogModelID | undefined {
+  return process.platform === 'darwin' && nativeHelper('whisper-cli') ? 'whisper-base' : undefined
 }
 
 function run(helper: string | null, args: string[], timeout: number): Promise<string> {
@@ -142,7 +152,8 @@ export function speechHandlers() {
         installed: model && { app: model.app, model: model.name },
         catalog,
         downloaded: catalog.filter((id) => existsSync(join(ownModels(), CATALOG[id].file))),
-        download: downloadState()
+        download: downloadState(),
+        firstModel: firstModel()
       }
     },
     /** Downloads one of the offered models in the background; `status` reports its progress. */

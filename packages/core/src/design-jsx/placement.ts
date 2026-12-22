@@ -124,14 +124,15 @@ export function resolveRenderPlacement(
 }
 
 const INHERITED_TEXT_PROPERTY =
-  /^(?:color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
+  /^(?:--.+|color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
 
-/** A value that means something else here than on its layer (`1.2em`, `90%`) or page (`var()`). */
-const CONTEXTUAL_VALUE = /var\(|[\d.](?:em|%)/
+/** A size relative to its own layer's font, which the layer that inherits it does not have. */
+const RELATIVE_TO_FONT = /[\d.](?:em|%)/
 
 /**
- * The text styles that HTML written into a layer inherits, from the CSS its frames were written
- * with. A section written after its page then reads as it would nested in the page's own HTML.
+ * The text styles and variables that HTML written into a layer inherits, from the CSS its frames
+ * were written with. A section written after its page then reads as it would nested in the page's
+ * own HTML.
  */
 export function inheritedTextStyle(graph: SceneGraph, parentId: string): Record<string, string> {
   const inherited: Record<string, string> = {}
@@ -139,7 +140,7 @@ export function inheritedTextStyle(graph: SceneGraph, parentId: string): Record<
   if (!frame || frame.type === 'CANVAS') return inherited
   if (frame.parentId) Object.assign(inherited, inheritedTextStyle(graph, frame.parentId))
   for (const [property, value] of Object.entries(frame.style)) {
-    if (!INHERITED_TEXT_PROPERTY.test(property) || CONTEXTUAL_VALUE.test(value)) continue
+    if (!INHERITED_TEXT_PROPERTY.test(property) || RELATIVE_TO_FONT.test(value)) continue
     // Written again it goes last, so a nearer `font` resets what a farther frame gave.
     Reflect.deleteProperty(inherited, property)
     inherited[property] = value

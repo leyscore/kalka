@@ -437,13 +437,13 @@ fr:variables.tweaksPresetDefault
 fr:variables.tweaksPresets
 fr:variables.unitAuto
 fr:versions.count
-fr:versions.countOne
 fr:versions.stateName
 fr:versions.versionName
 fr:welcome.jobDesigner
 fr:welcome.jobMarketing
 fr:welcome.jobProduct
 fr:welcome.presetMobile
+fr:welcome.siteContact
 fr:welcome.sourceGithub
 fr:welcome.sourceLinkedin
 fr:welcome.sourceProducthunt

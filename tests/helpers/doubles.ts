@@ -1,9 +1,6 @@
 /**
- * Tests drive entry points with stand-ins that implement only the slice of a large interface the
- * case under test touches, and some members (CanvasKit Embind handles, a live `EditorStore`) are
- * values a test cannot build. Such a stand-in can never match the real shape structurally, so the
- * widening happens here once, in one named place, instead of as an unexplained cast at every call
- * site.
+ * Passes an object that has only what a test needs off as the whole thing, such as an open editor
+ * or a part of CanvasKit. Nothing checks that enough of it is there: the test fails if not.
  */
 export function asDouble<T>(double: object): T {
   return double as T

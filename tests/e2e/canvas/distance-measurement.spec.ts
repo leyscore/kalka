@@ -1,102 +1,50 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { pointAt, stateOf } from '#tests/helpers/editor/gesture'
+import { box } from '#tests/helpers/editor/layout'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import { expectClip } from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
 
-test('Option hover shows temporary distances between layers', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    const pageId = store.state.currentPageId
-    const selected = store.graph.createNode('RECTANGLE', pageId, {
-      name: 'Selected',
-      x: 120,
-      y: 140,
-      width: 100,
-      height: 80,
-      fills: [
-        { type: 'SOLID', color: { r: 0.25, g: 0.52, b: 0.96, a: 1 }, visible: true, opacity: 1 }
-      ]
-    })
-    store.graph.createNode('RECTANGLE', pageId, {
-      name: 'Target',
-      x: 300,
-      y: 290,
-      width: 120,
-      height: 90,
-      fills: [
-        { type: 'SOLID', color: { r: 0.95, g: 0.55, b: 0.2, a: 1 }, visible: true, opacity: 1 }
-      ]
-    })
-    store.select([selected.id])
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-  await editor.canvas.hover(340, 330)
-  await editor.page.keyboard.down('Alt')
-  await expect
-    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().state.measurementMode))
-    .toBe('shallow')
-  await editor.canvas.waitForRender()
-
-  expect(
-    await editor.page.screenshot({
-      clip: { x: 80, y: 90, width: 390, height: 340 }
-    })
-  ).toMatchSnapshot('distance-measurement.png')
-
-  await editor.page.keyboard.up('Alt')
-  await expect
-    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().state.measurementMode))
-    .toBe('off')
+test.afterEach(async () => {
+  for (const key of ['Control', 'Alt']) await editor.page.keyboard.up(key)
 })
 
-test('deep measurement modifier targets a nested component child', async () => {
-  const ids = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-    const pageId = store.state.currentPageId
-    const selected = store.graph.createNode('RECTANGLE', pageId, {
-      x: 100,
-      y: 100,
-      width: 50,
-      height: 50
-    })
-    const component = store.graph.createNode('COMPONENT', pageId, {
-      x: 250,
-      y: 100,
-      width: 200,
-      height: 160,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, visible: true, opacity: 1 }]
-    })
-    const child = store.graph.createNode('RECTANGLE', component.id, {
-      x: 30,
-      y: 30,
-      width: 80,
-      height: 60
-    })
-    store.select([selected.id])
-    store.requestRender()
-    return { componentId: component.id, childId: child.id }
-  })
-  await editor.canvas.waitForRender()
-  await editor.canvas.hover(300, 150)
+test('Alt shows how far the layer under the pointer is, until it is let go', async () => {
+  const { Selected } = await editor.arrange([
+    { ...box('Selected', 100, 80, 120, 140), fills: [solidPaint(0.25, 0.52, 0.96)] },
+    { ...box('Target', 120, 90, 300, 290), fills: [solidPaint(0.95, 0.55, 0.2)] }
+  ])
+  await editor.select(Selected)
+  await pointAt(editor, { x: 340, y: 330 })
+  const measuring = () => stateOf(editor, 'measurementMode')
 
   await editor.page.keyboard.down('Alt')
-  await expect
-    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().state.hoveredNodeId))
-    .toBe(ids.componentId)
-  await editor.page.keyboard.down('Control')
-  await expect
-    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().state.hoveredNodeId))
-    .toBe(ids.childId)
+  await expect.poll(measuring).toBe('shallow')
+  await expectClip(editor, 'distance-measurement', { x: 80, y: 90, width: 390, height: 340 })
 
-  await editor.page.keyboard.up('Control')
   await editor.page.keyboard.up('Alt')
+  await expect.poll(measuring).toBe('off')
+})
+
+test('with Control too, it measures to a layer inside a component', async () => {
+  const { Selected, Card, Inside } = await editor.arrange([
+    box('Selected', 50, 50, 100, 100),
+    {
+      ...box('Card', 200, 160, 250, 100),
+      type: 'COMPONENT',
+      fills: [solidPaint(1, 1, 1)],
+      holds: [box('Inside', 80, 60, 30, 30)]
+    }
+  ])
+  await editor.select(Selected)
+  await pointAt(editor, { x: 300, y: 150 })
+  const measuredTo = () => stateOf(editor, 'hoveredNodeId')
+
+  await editor.page.keyboard.down('Alt')
+  await expect.poll(measuredTo).toBe(Card)
+  await editor.page.keyboard.down('Control')
+  await expect.poll(measuredTo).toBe(Inside)
 })
