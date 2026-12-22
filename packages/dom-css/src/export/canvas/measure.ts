@@ -57,12 +57,18 @@ export function measureLayerBoxes(
   }
   // A flip mirrors the box as a turn does, and a translation moves it: none of these boxes is
   // the layer's position.
-  const rotated = (element: Element) => {
-    let turned = element.closest(TRANSFORMED)
+  const turned = new Map<Element, boolean>()
+  /** Whether the element or one around it is turned, asked once for each: most share the same. */
+  const rotated = (element: Element): boolean => {
+    const known = turned.get(element)
+    if (known !== undefined) return known
+    const parent = element.parentElement
     // `grayscale()` names no transform: the browser says which of these there are.
-    while (turned && !isTransformed(turned))
-      turned = turned.parentElement?.closest(TRANSFORMED) ?? null
-    return turned !== null
+    const isTurned =
+      (parent !== null && rotated(parent)) ||
+      (element.matches(TRANSFORMED) && isTransformed(element))
+    turned.set(element, isTurned)
+    return isTurned
   }
   if (!scopes && !rotated(root)) {
     measured.set(artboardId, sizeOf(artboardId, root, rectOf(root)))
