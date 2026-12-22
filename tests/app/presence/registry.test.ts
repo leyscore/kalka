@@ -115,7 +115,13 @@ describe('following someone', () => {
     people({ clientId: 4 })
     followPerson(4)
     expect(followed()).toBe(4)
-    expect(label()).toEqual({ kind: 'person', name: 'Ana', color: RED, auto: false })
+    expect(label()).toEqual({
+      id: 'person:4',
+      kind: 'person',
+      name: 'Ana',
+      color: RED,
+      auto: false
+    })
     people({ clientId: 4, cursor: { x: 40, y: 50, pageId: here, zoom: 2 } })
     expect(store.state.zoom).toBe(2)
     expect(center()).toEqual({ x: 40, y: 50 })

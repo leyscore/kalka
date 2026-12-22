@@ -1,4 +1,5 @@
 import type { DocumentChange, PageSnapshot } from '@kalka/core/editor'
+import type { PlannedSection } from '@kalka/core/figma-api'
 import type { StepBudget } from '@kalka/core/tools'
 import type { UndoEntry } from '@kalka/scene-graph/undo'
 import type { AgentEdit } from '@kalka/vue'
@@ -18,7 +19,6 @@ import { DEFAULT_CALLSIGN } from '@/app/presence/callsigns'
 import { showAgentEdit, stopAgentReveals } from '@/app/presence/edit-effect'
 import { agentWorkEnded } from '@/app/presence/finished'
 import { addAgent, agentPlacement, type AgentHandle } from '@/app/presence/registry'
-import type { AgentPlanSection } from '@/app/presence/types'
 
 /** An undo entry one of a run's tool calls pushed. */
 export interface RunUndoCall extends CallRef {
@@ -265,7 +265,7 @@ export function setRunStatus(store: EditorStore, text: string, lane = LEAD_LANE)
 /** The run's agent announces the sections it will build; an empty list clears them. */
 export function setRunPlan(
   store: EditorStore,
-  sections: readonly AgentPlanSection[],
+  sections: readonly PlannedSection[],
   lane = LEAD_LANE
 ): void {
   getRunState(store, lane).agent?.update({ plan: sections.length > 0 ? [...sections] : undefined })

@@ -10,7 +10,7 @@ import * as Y from 'yjs'
 
 import { joinCollabRoom, type JoinCollabRoom } from '@/app/collab/transport'
 import { concatBytes } from '@/app/collab/transport/server-protocol'
-import type { CollabAction, CollabRoomTransport } from '@/app/collab/transport/types'
+import type { CollabRoomTransport } from '@/app/collab/transport/types'
 import { MAX_COLLAB_MESSAGE_BYTES } from '@/constants'
 
 export interface CollabRoomOptions {
@@ -28,8 +28,6 @@ export interface CollabRoomConnection {
   room: CollabRoomTransport
   /** Sends a document update to everyone in the room. */
   sendYjsUpdate: (update: Uint8Array) => void
-  /** What agents build as it streams (`app/collab/agent-preview.ts`). */
-  agentPreview: CollabAction
   /** Tells when a peer leaves the room; returns the stop. */
   onPeerLeave: (handler: (peerId: string) => void) => () => void
 }
@@ -55,11 +53,6 @@ export function connectCollabRoom({
   maxMessageBytes = MAX_COLLAB_MESSAGE_BYTES
 }: CollabRoomOptions): CollabRoomConnection {
   const room = joinRoom(roomId)
-  const [sendUpdate, onUpdate] = room.makeAction('yjs-update')
-  const [sendAwareness, onAwareness] = room.makeAction('awareness')
-  const [sendStateVector, onStateVector] = room.makeAction('sync-step1')
-  const [sendMissing, onMissing] = room.makeAction('sync-reply')
-  const agentPreview = room.makeAction('agent-prev')
   /** Which awareness entries came from each peer, to drop them when it leaves. */
   const clientsOf = new Map<string, number[]>()
   /** A transport takes a single leave handler, which these share. */
@@ -82,15 +75,17 @@ export function connectCollabRoom({
     }
   }
 
-  onUpdate(
-    (data, peerId) => void receive(peerId, () => (data.length > maxMessageBytes ? null : data))
+  const sendUpdate = room.channel('yjs-update', (data, from) => {
+    receive(from, () => (data.length > maxMessageBytes ? null : data))
+  })
+  const sendMissing = room.channel('sync-reply', (data, from) => {
+    receive(from, () => inflateWithin(data, maxMessageBytes))
+  })
+  const sendStateVector = room.channel('sync-step1', (stateVector, from) =>
+    sendMissing(deflateSync(Y.encodeStateAsUpdateV2(ydoc, stateVector)), from)
   )
-  onMissing((data, peerId) => void receive(peerId, () => inflateWithin(data, maxMessageBytes)))
-  onStateVector((stateVector, peerId) =>
-    sendMissing(deflateSync(Y.encodeStateAsUpdateV2(ydoc, stateVector)), peerId)
-  )
-  onAwareness((data, peerId) => {
-    clientsOf.set(peerId, readAwarenessClients(data))
+  const sendAwareness = room.channel('awareness', (data, from) => {
+    clientsOf.set(from, readAwarenessClients(data))
     applyAwarenessUpdate(awareness, data, REMOTE)
   })
 
@@ -120,10 +115,9 @@ export function connectCollabRoom({
   return {
     room,
     sendYjsUpdate: (update) => sendUpdate(update),
-    agentPreview,
-    onPeerLeave(handler) {
-      leaveHandlers.add(handler)
-      return () => leaveHandlers.delete(handler)
+    onPeerLeave(gone) {
+      leaveHandlers.add(gone)
+      return () => leaveHandlers.delete(gone)
     }
   }
 }

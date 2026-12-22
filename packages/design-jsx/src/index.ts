@@ -46,8 +46,6 @@ export {
   designJSXPropertyNames,
   INTRINSIC_ELEMENTS,
   type DesignJSXElementDefinition,
-  type DesignJSXHelperDefinition,
-  type DesignJSXPropertyDefinition,
   type DesignJSXStyleKey
 } from './schema'
 export * from './reference'

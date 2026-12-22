@@ -1,6 +1,7 @@
-import { behaviourArgs, type BehaviourArgs } from '#dom-css/behaviours/args'
+import { behaviourArgs, type BehaviourArgs, type BooleanArg } from '#dom-css/behaviours/args'
 import { claimName } from '#dom-css/names'
 import { partition, uniq } from 'es-toolkit/array'
+import { omit } from 'es-toolkit/object'
 
 import { defaultVariant, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { deriveSlashVariantProperties } from '@kalka/scene-graph/variant-properties'
@@ -11,14 +12,15 @@ import { deriveSlashVariantProperties } from '@kalka/scene-graph/variant-propert
  * but for a boolean `disabled`, where the design draws that.
  */
 export type StoryControl =
-  | { type: 'boolean'; name: string; on: string; off: string }
-  | { type: 'state'; rest: string; disabled?: string }
+  | ({ type: 'boolean' } & BooleanArg)
+  | ({ type: 'state' } & Omit<NonNullable<BehaviourArgs['states']>, 'property'>)
 
 /** A variant property of a group. */
 export interface StoryProp {
   name: string
-  options: string[]
+  /** What sets it, if not a choice of its values. */
   control?: StoryControl
+  options: string[]
 }
 
 export interface StoryVariant {
@@ -44,7 +46,7 @@ function controlOf(property: string, args: BehaviourArgs | null): StoryControl |
   const boolean = args?.booleans.get(property)
   if (boolean) return { type: 'boolean', ...boolean }
   if (args?.states?.property !== property) return undefined
-  return { type: 'state', rest: args.states.rest, disabled: args.states.disabled }
+  return { type: 'state', ...omit(args.states, ['property']) }
 }
 
 /** Has layer names tell variants apart where their values do not, as in a set with a conflict. */

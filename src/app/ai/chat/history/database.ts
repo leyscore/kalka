@@ -2,7 +2,11 @@ import type { DBSchema, IDBPTransaction, StoreNames } from 'idb'
 
 import type { ConversationMeta } from '@/app/ai/chat/history/types'
 import type { RunTrace, TraceAsset } from '@/app/ai/chat/trace/types'
-import { APP_DATABASE_NAMES, connectAppDatabase, defineAppDatabase } from '@/app/storage/idb'
+import {
+  APP_DATABASE_NAMES,
+  connectAppDatabase,
+  type AppDatabaseDefinition
+} from '@/app/storage/idb'
 
 type ById<Value> = { key: string; value: Value }
 
@@ -23,28 +27,26 @@ export interface ChatDatabase extends DBSchema {
 
 type Stores = StoreNames<ChatDatabase>[]
 
-const definition = defineAppDatabase<ChatDatabase>({
+const definition: AppDatabaseDefinition<ChatDatabase> = {
   name: APP_DATABASE_NAMES.chats,
   version: 4,
-  callbacks: {
-    // Each block takes a database one version further, so an old one passes through them all.
-    upgrade(database, from) {
-      if (from < 1) {
-        const conversations = database.createObjectStore('conversations', { keyPath: 'id' })
-        conversations.createIndex('document', 'documentId')
-        database.createObjectStore('messages')
-        database.createObjectStore('selected')
-      }
-      if (from < 2) database.createObjectStore('deleted')
-      if (from < 3) database.createObjectStore('files')
-      if (from < 4) {
-        const runs = database.createObjectStore('runs', { keyPath: ['conversationId', 'runId'] })
-        runs.createIndex('conversation', 'conversationId')
-        database.createObjectStore('traceAssets')
-      }
+  // Each block takes a database one version further, so an old one passes through them all.
+  upgrade(database, from) {
+    if (from < 1) {
+      const conversations = database.createObjectStore('conversations', { keyPath: 'id' })
+      conversations.createIndex('document', 'documentId')
+      database.createObjectStore('messages')
+      database.createObjectStore('selected')
+    }
+    if (from < 2) database.createObjectStore('deleted')
+    if (from < 3) database.createObjectStore('files')
+    if (from < 4) {
+      const runs = database.createObjectStore('runs', { keyPath: ['conversationId', 'runId'] })
+      runs.createIndex('conversation', 'conversationId')
+      database.createObjectStore('traceAssets')
     }
   }
-})
+}
 
 /** The chat database: one connection, and transactions that commit whole or not at all. */
 export function openChatDatabase() {

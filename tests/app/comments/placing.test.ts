@@ -1,17 +1,14 @@
 import 'fake-indexeddb/auto'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { commentPlacing, stopCommentPlacing, toggleCommentPlacing } from '@/app/comments/service'
-import { createEditorStore } from '@/app/editor/session/create'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 test('picking a tool leaves comment mode', () => {
-  const store = createEditorStore()
-  stores.push(store)
+  const store = openDocument()
   toggleCommentPlacing(store)
   expect(commentPlacing(store)).toBe(true)
   stopCommentPlacing(store)

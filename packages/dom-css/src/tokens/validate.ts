@@ -1,4 +1,3 @@
-import type { CSSStyleSheetLike } from '@acemir/cssom'
 import valueParser from 'postcss-value-parser'
 
 /** The part of a CSS rule object the checks look at, in the browser's model and the headless one. */
@@ -34,10 +33,10 @@ export interface TokenValidator {
  * rule expected, and is turned down.
  */
 export function createTokenValidator(
-  parse: (cssText: string) => CSSStyleSheetLike
+  parse: (cssText: string) => readonly CSSRule[]
 ): TokenValidator {
   const onlyRule = (cssText: string): RuleShape | undefined => {
-    const rules: unknown[] = parse(cssText).cssRules.filter(isRule)
+    const rules: unknown[] = parse(cssText).filter(isRule)
     const [rule] = rules
     return rules.length === 1 && isRule(rule) ? rule : undefined
   }
@@ -71,8 +70,8 @@ export function createTokenValidator(
 }
 
 /** Has the browser itself parse, in a sheet that is never attached to a page. */
-export function parseWithBrowser(cssText: string): CSSStyleSheetLike {
+export function parseWithBrowser(cssText: string): CSSRule[] {
   const scratch = new CSSStyleSheet()
   scratch.replaceSync(cssText)
-  return { cssRules: Array.from(scratch.cssRules) }
+  return Array.from(scratch.cssRules)
 }

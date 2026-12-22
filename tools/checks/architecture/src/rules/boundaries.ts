@@ -1,5 +1,5 @@
 import { boundary } from '../rule.ts'
-import type { Import } from '../tree.ts'
+import { homeOfAlias, type Import } from '../tree.ts'
 
 /** Paths below any of these folders, given with their final slash, or exactly these files. */
 const within =
@@ -27,23 +27,6 @@ const SCHEMA_RUNTIME = 'packages/core/src/kiwi/schema-runtime/'
 const isAppComponent = (imported: Import): boolean =>
   leadsTo('src/components/')(imported) && !leadsTo(SHARED_UI)(imported)
 
-/** The folder each package-local alias belongs to; a package's tests use its aliases as well. */
-const ALIAS_HOMES: Record<string, string> = {
-  '#cli/': 'packages/cli/',
-  '#core/': 'packages/core/',
-  '#core-tests/': 'packages/core/tests/',
-  '#dom-css-tests/': 'packages/dom-css/tests/',
-  '#fig/': 'packages/fig/',
-  '#fig-tests/': 'packages/fig/tests/',
-  '#mcp/': 'packages/mcp/src/',
-  '#vue/': 'packages/vue/',
-  '#vue-tests/': 'packages/vue/tests/'
-}
-
-function homeOf({ specifier }: Import): string | undefined {
-  return Object.entries(ALIAS_HOMES).find(([alias]) => specifier.startsWith(alias))?.[1]
-}
-
 function leadsToGeneratedCode(imported: Import, importer: string): boolean {
   if (leadsTo('scratch/')(imported)) return true
   // The desktop shell builds its native menus from its generated files.
@@ -68,7 +51,7 @@ export const boundaries = [
   }),
   boundary('no-foreign-package-local-aliases', {
     from: outside('scripts/', 'tests/'),
-    forbids: (imported, path) => !path.startsWith(homeOf(imported) ?? ''),
+    forbids: (imported, path) => !path.startsWith(homeOfAlias(imported.specifier) ?? ''),
     message: "This alias is private to another package; import that package's public export."
   }),
   boundary('no-ui-imports-in-core', {

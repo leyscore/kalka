@@ -24,9 +24,7 @@ async function withCopiedLayers(paste: (html: string) => Promise<void>): Promise
 
 /** Figma's Paste to replace: the copied layers take the place of the selected ones. */
 export function pasteClipboardToReplace(store: EditorStore): Promise<void> {
-  return withCopiedLayers((html) =>
-    pasteClipboardHTML(store, html, undefined, { replaceSelection: true })
-  )
+  return withCopiedLayers((html) => pasteClipboardHTML(store, html, { replaceSelection: true }))
 }
 
 /** The middle of the selected layers on the page, if any is. */
@@ -44,6 +42,6 @@ export function selectionCenter({ selectedNodes, graph }: EditorStore): Vector |
  */
 export async function pasteOverSelection(store: EditorStore): Promise<void> {
   const center = selectionCenter(store)
-  if (center) await withCopiedLayers((html) => pasteClipboardHTML(store, html, center))
+  if (center) await withCopiedLayers((html) => pasteClipboardHTML(store, html, { at: center }))
   else await executeClipboardCommand(store, 'paste')
 }

@@ -4,7 +4,7 @@ import {
   APP_DATABASE_NAMES,
   binaryStorage,
   connectAppDatabase,
-  defineAppDatabase,
+  type AppDatabaseDefinition,
   readStoredBinary,
   type StoredBinary
 } from '@/app/storage/idb'
@@ -36,17 +36,15 @@ interface VersionsDatabase extends DBSchema {
   data: { key: string; value: StoredBinary }
 }
 
-const versionsDatabase = defineAppDatabase<VersionsDatabase>({
+const versionsDatabase: AppDatabaseDefinition<VersionsDatabase> = {
   name: APP_DATABASE_NAMES.versions,
   version: 1,
-  callbacks: {
-    upgrade(database) {
-      const meta = database.createObjectStore('meta', { keyPath: 'id' })
-      meta.createIndex('byDocument', 'documentKey')
-      database.createObjectStore('data')
-    }
+  upgrade(database) {
+    const meta = database.createObjectStore('meta', { keyPath: 'id' })
+    meta.createIndex('byDocument', 'documentKey')
+    database.createObjectStore('data')
   }
-})
+}
 
 const database = connectAppDatabase(versionsDatabase)
 

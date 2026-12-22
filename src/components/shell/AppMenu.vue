@@ -3,9 +3,9 @@ import { computed } from 'vue'
 
 import { shortcutPlatform, useEditorCommands } from '@kalka/vue'
 
+import { useCollabInjected } from '@/app/collab/context'
 import { serverAccount } from '@/app/collab/server/account'
 import { isServerRoom } from '@/app/collab/server/documents'
-import { useCollabInjected } from '@/app/collab/use'
 import { useDocumentViewOnly } from '@/app/collab/view-only'
 import { useAppMenu } from '@/app/shell/menu/app-menu'
 import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
@@ -28,7 +28,7 @@ const { topMenus } = useAppMenu()
 const collab = useCollabInjected()
 /** The server that keeps the active document, when it is a server document. */
 const documentServer = computed(() => {
-  const room = collab?.state.value.roomId
+  const room = collab?.room.value.roomId
   if (!room || !isServerRoom(room)) return null
   return serverAccount.value?.serverName ?? null
 })
