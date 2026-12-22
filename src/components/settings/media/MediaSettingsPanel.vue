@@ -22,6 +22,7 @@ import MediaCredentialEditor from './MediaCredentialEditor.vue'
 const media = useMediaMessages()
 const settings = useSettingsMessages()
 const editing = ref<MediaSettingsService | null>(null)
+const edit = (service: MediaSettingsService | null) => (editing.value = service)
 
 const libraries = [
   { id: 'pexels', name: 'Pexels', status: pexelsKeyStatus },
@@ -48,16 +49,11 @@ const agentReferences = computed({
 
 <template>
   <div :class="settingsFill" data-test-id="settings-media-panel">
-    <MediaCredentialEditor
-      v-if="editing"
-      :key="editing"
-      :service="editing"
-      @done="editing = null"
-    />
+    <MediaCredentialEditor v-if="editing" :key="editing" :service="editing" @done="edit(null)" />
     <SettingsPage v-else>
       <div :class="settingsParts()">
         <SettingsSection :heading="settings.media">
-          <AppActionRow v-for="row in rows" :key="row.id" @click="editing = row.id">
+          <AppActionRow v-for="row in rows" :key="row.id" @click="edit(row.id)">
             {{ row.name }}
             <template #description>{{ row.status }}</template>
             <template #trailing>
@@ -83,7 +79,7 @@ const agentReferences = computed({
           :heading="media.vectorization"
           :description="media.vectorizationDescription"
         >
-          <AppActionRow data-vectorize-settings @click="editing = 'vectorize'">
+          <AppActionRow data-vectorize-settings @click="edit('vectorize')">
             {{ vectorizer }}
             <template #trailing>
               {{ settings.edit }}

@@ -15,11 +15,14 @@ import { useMenuUI, type MenuUI } from './menu'
 defineOptions({ inheritAttrs: false })
 const {
   modal = true,
+  present = true,
   triggerKey,
   ui
 } = defineProps<{
   /** While open, keeps the pointer from what is behind. */
   modal?: boolean
+  /** False takes the menu away at once, open or not. */
+  present?: boolean
   /** Changes when another element takes the trigger's place, for the menu to hang from it. */
   triggerKey?: string
   ui?: MenuUI
@@ -31,7 +34,7 @@ const classes = useMenuUI(ui)
 <template>
   <DropdownMenuRoot v-model:open="open" :modal="modal">
     <DropdownMenuTrigger :key="triggerKey" as-child><slot name="trigger" /></DropdownMenuTrigger>
-    <DropdownMenuPortal>
+    <DropdownMenuPortal v-if="present">
       <DropdownMenuContent
         v-bind="$attrs"
         :class="classes.content"
