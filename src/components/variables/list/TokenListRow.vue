@@ -4,23 +4,32 @@ import { computed } from 'vue'
 
 import type { VariableCollectionMode, VariableValue } from '@kalka/scene-graph'
 
+import { tokenDrawing } from '@/app/editor/tokens/drawing'
 import type { TokenModeValue, TokenRow } from '@/app/editor/tokens/list'
 import { parseTokenValueText, solidFill, tokenValueText } from '@/app/editor/tokens/values'
 import BindingPill from '@/components/ui/binding/BindingPill.vue'
 import FillSwatch from '@/components/ui/paint/FillSwatch.vue'
-import { rowClasses as classes } from '@/components/variables/list/row-classes'
+import { rowClasses } from '@/components/variables/list/row-classes'
 import TokenCellInput from '@/components/variables/list/TokenCellInput.vue'
+import TokenDrawing from '@/components/variables/list/TokenDrawing.vue'
 import { NAME_CELL } from '@/components/variables/list/useCellEditing'
-import { TOKEN_TYPES } from '@/components/variables/token-types'
 
-/** One token: its name, its custom property, and its value in each mode on screen. */
-const { row, modes, editing, nameLabel } = defineProps<{
+/** One token: its name, what it is for, and its value in each mode on screen. */
+const {
+  row,
+  modes,
+  editing,
+  nameLabel,
+  code = false
+} = defineProps<{
   row: TokenRow
   modes: readonly VariableCollectionMode[]
   /** The cell being typed in: `NAME_CELL`, or the mode of a value. */
   editing?: string
   /** What the column of names is called. */
   nameLabel: string
+  /** Shows the custom property's name too. */
+  code?: boolean
 }>()
 const emit = defineEmits<{
   select: [event: CustomEvent<{ originalEvent: Event }>]
@@ -30,11 +39,12 @@ const emit = defineEmits<{
   setValue: [modeId: string, value: VariableValue]
 }>()
 
+const classes = computed(() => (code ? rowClasses.code : rowClasses.plain))
 const cells = computed(() => {
   const byMode = new Map(row.values.map((value) => [value.modeId, value]))
   return modes.flatMap(({ modeId, name }) => {
     const value = byMode.get(modeId)
-    return value ? [{ name, value }] : []
+    return value ? [{ name, value, drawing: tokenDrawing(row.variable, modeId) }] : []
   })
 })
 
@@ -73,21 +83,20 @@ function valueTyped(modeId: string, text?: string) {
     @select="emit('select', $event)"
   >
     <span :class="classes.name" @dblclick.stop="emit('edit', NAME_CELL)">
-      <span :class="classes.nameLine">
-        <component :is="TOKEN_TYPES[row.variable.type].icon" :class="classes.typeIcon" />
-        <TokenCellInput
-          v-if="editing === NAME_CELL"
-          :value="row.label"
-          :label="nameLabel"
-          @done="nameTyped"
-        />
-        <span v-else class="truncate">{{ row.label }}</span>
+      <TokenCellInput
+        v-if="editing === NAME_CELL"
+        :value="row.label"
+        :label="nameLabel"
+        @done="nameTyped"
+      />
+      <span v-else :class="classes.label">{{ row.label }}</span>
+      <span v-if="row.variable.description" :class="classes.description">
+        {{ row.variable.description }}
       </span>
-      <span :class="classes.cssBelow">--{{ row.cssName }}</span>
     </span>
-    <span :class="classes.cssColumn">--{{ row.cssName }}</span>
+    <span v-if="code" :class="classes.cssName">--{{ row.cssName }}</span>
     <span
-      v-for="{ name, value } in cells"
+      v-for="{ name, value, drawing } in cells"
       :key="value.modeId"
       :class="classes.value"
       @dblclick.stop="editValue(value)"
@@ -100,6 +109,7 @@ function valueTyped(modeId: string, text?: string) {
       />
       <template v-else>
         <FillSwatch v-if="value.color" :fill="solidFill(value.color)" :class="classes.swatch" />
+        <TokenDrawing v-else-if="drawing" :drawing="drawing" />
         <span v-if="value.expression" :class="classes.expression">{{ value.expression }}</span>
         <BindingPill v-else-if="value.alias" :label="value.alias" />
         <span v-else class="truncate">{{ value.css }}</span>

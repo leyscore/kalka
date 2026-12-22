@@ -38,6 +38,28 @@ export const TOKEN_SCOPES = {
 /** A field a variable can be limited to, whichever its type. */
 export type TokenScope = (typeof TOKEN_SCOPES)[VariableType][number]
 
+/** The places a variable is most often limited to; the others are finer, or rarer. */
+const USUAL: ReadonlySet<VariableScope> = new Set<VariableScope>([
+  'ALL_FILLS',
+  'TEXT_FILL',
+  'STROKE',
+  'CORNER_RADIUS',
+  'WIDTH_HEIGHT',
+  'GAP',
+  'FONT_SIZE',
+  'FONT_FAMILY',
+  'TEXT_CONTENT'
+])
+
+/** The fields to offer first for a type: the usual ones, and any a token already has. */
+export function offeredScopes(
+  type: VariableType,
+  chosen: readonly VariableScope[] = []
+): TokenScope[] {
+  const all: readonly TokenScope[] = TOKEN_SCOPES[type]
+  return all.filter(({ scope }) => USUAL.has(scope) || chosen.includes(scope))
+}
+
 /** A token's scopes with one more or one less; none left means every field again. */
 export function withScope(
   scopes: readonly VariableScope[] | undefined,

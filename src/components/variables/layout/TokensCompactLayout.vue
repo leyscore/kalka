@@ -23,7 +23,7 @@ import theme from '@/theme/tokens/panel'
 
 /** One thing at a time: the list, or what was opened from it, with a button back. */
 const { collection } = defineProps<{ collection: VariableCollection }>()
-const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: [] }>()
+const emit = defineEmits<{ copy: [format: TokenStylesheetFormat]; export: []; import: [] }>()
 
 const { variables: messages, common } = useI18n()
 const {
@@ -58,11 +58,7 @@ const modeOptions = computed(() =>
         :collection="collection"
       />
       <TokenBulkInspector v-else-if="detail?.view === 'tokens'" layout="full" />
-      <CollectionInspector
-        v-else-if="detail?.view === 'collection'"
-        layout="full"
-        :collection="collection"
-      />
+      <CollectionInspector v-else-if="detail?.view === 'collection'" :collection="collection" />
       <TokenOutput
         v-else
         layout="full"
@@ -88,6 +84,14 @@ const modeOptions = computed(() =>
           @click="addCollection()"
         >
           <icon-hugeicons-folder-plus class="size-4" />
+        </IconButton>
+        <IconButton
+          size="sm"
+          :label="messages.importDesignTokens"
+          data-test-id="variables-import-tokens"
+          @click="emit('import')"
+        >
+          <icon-hugeicons-file-input class="size-4" />
         </IconButton>
         <slot name="actions" />
       </div>
