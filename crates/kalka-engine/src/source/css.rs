@@ -44,6 +44,18 @@ pub fn block(text: &str) -> Vec<Item> {
     Reader { text }.items(0..text.len(), true, 0)
 }
 
+/// The end of the comment, the string, the escape or the `url(…)` at `at`, or `at` when the
+/// text there is none of these.
+pub(super) fn pass_over(text: &str, at: usize, end: usize) -> usize {
+    let reader = Reader { text };
+    match reader.byte(at) {
+        Some(b'"' | b'\'' | b'\\') => reader.plain(at, end),
+        Some(b'/') if reader.byte(at + 1) == Some(b'*') => reader.plain(at, end),
+        Some(b'(') => reader.bare_url(at, end).unwrap_or(at),
+        _ => at,
+    }
+}
+
 struct Reader<'a> {
     text: &'a str,
 }

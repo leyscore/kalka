@@ -22,6 +22,7 @@ import type {
   VideoPlayback
 } from './prototype'
 import type { ShaderLayer } from './shader'
+import type { WrittenHTML } from './written'
 
 export interface SceneGraphEvents {
   'node:created': (node: SceneNode) => void
@@ -635,6 +636,13 @@ export interface SceneNode {
    * custom elements), kept to write back in place; on a page, also what its `<head>` adds.
    */
   keptHTML: KeptHTML[]
+  /**
+   * The HTML and CSS a top-level layer was written as, which draws it: the layers in it are a
+   * reading of that code. Null for a layer drawn from its own fields.
+   */
+  written: WrittenHTML | null
+  /** The element of the {@link written} code around it that a layer was read from. */
+  writtenElement: number | null
   /** The document's CSS classes, in stylesheet order; only the document's root holds any. */
   cssClasses: CSSClass[]
   /** The document's comment threads; only the document's root holds any. */
