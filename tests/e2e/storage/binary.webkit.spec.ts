@@ -14,8 +14,10 @@ test.beforeEach(({ page }) => page.goto('/?test').then(() => undefined))
 
 test('a draft to recover is given back as it was', async ({ page }) => {
   const kept = await page.evaluate(async (bytes) => {
-    const path = '/src/app/document/recovery/idb.ts'
-    const drafts = (await import(path)).createIdbRecoveryStore()
+    const folder = '/src/app/document/recovery'
+    const { createRecoveryStore } = await import(`${folder}/store.ts`)
+    const { createDatabaseShelf } = await import(`${folder}/shelves/database.ts`)
+    const drafts = createRecoveryStore(createDatabaseShelf())
     await drafts.write({ id: 'draft', documentName: 'Draft', figBytes: new Uint8Array(bytes) })
     const draft = await drafts.read('draft')
     await drafts.remove('draft')
