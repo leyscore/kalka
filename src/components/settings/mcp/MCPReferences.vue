@@ -27,9 +27,11 @@ const first = computed({
 </script>
 
 <template>
-  <SettingsSection data-test-id="settings-mcp-references">
-    <template #title>{{ automation.suggestedConnections }}</template>
-    <template #description>{{ automation.suggestedConnectionsDescription }}</template>
+  <SettingsSection
+    data-test-id="settings-mcp-references"
+    :heading="automation.suggestedConnections"
+    :description="automation.suggestedConnectionsDescription"
+  >
     <SettingsGroup>
       <LibraryList
         place="settings"

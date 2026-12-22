@@ -23,7 +23,7 @@ import SettingsSection from '@/components/settings/layout/SettingsSection.vue'
 import ProviderSelect from '@/components/settings/provider-select/ProviderSelect.vue'
 import ProviderConnectionTestButton from '@/components/settings/provider/ProviderConnectionTestButton.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import AppAlert from '@/components/ui/feedback/AppAlert.vue'
 import AppCombobox from '@/components/ui/select/AppCombobox.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
@@ -65,6 +65,20 @@ const { state: piState } = pi
 const advanced = ref(draft.customModelID.trim() !== '')
 const deleting = ref(false)
 
+/** What the menu of the provider's models says, and which of them is chosen. */
+const modelMenu = computed(() => ({
+  label: ai.value.modelID,
+  options: modelOptions.value,
+  modelValue: isCustom.value ? CUSTOM_MODEL : draft.modelID,
+  placeholder: ai.value.selectModel,
+  searchPlaceholder: ai.value.searchModels,
+  emptyLabel: common.value.noResults
+}))
+const apiTypes = computed(() => [
+  { value: 'completions' as const, label: ai.value.completions },
+  { value: 'responses' as const, label: ai.value.responses }
+])
+
 function chooseProvider(id: AIProviderID): void {
   editor.updateProvider(id)
   advanced.value = id === HARNESS_PROVIDER_ID
@@ -98,9 +112,10 @@ async function remove(): Promise<void> {
     @save="save"
     @cancel="emit('done')"
   >
-    <SettingsSection>
-      <template #title>{{ profileId ? ai.editModel : ai.addModel }}</template>
-      <template #description>{{ ai.modelEditorDescription }}</template>
+    <SettingsSection
+      :heading="profileId ? ai.editModel : ai.addModel"
+      :description="ai.modelEditorDescription"
+    >
       <AppAlert
         v-if="reason === 'reconnect'"
         tone="warning"
@@ -120,19 +135,14 @@ async function remove(): Promise<void> {
         />
         <SettingsField :label="ai.provider">
           <ProviderSelect
-            :model-value="draft.providerID"
-            :aria-label="ai.provider"
             data-test-id="settings-model-provider"
+            :aria-label="ai.provider"
+            :model-value="draft.providerID"
             @update:model-value="chooseProvider"
           />
         </SettingsField>
         <div v-if="piState" class="flex flex-col gap-2" data-test-id="settings-pi-setup">
-          <PiSetup
-            :setup="piState"
-            @check="pi.refresh()"
-            @install-harness="pi.installHarness()"
-            @install-mcp="pi.installMCP()"
-          />
+          <PiSetup :setup="piState" @check="pi.refresh()" @install="pi.install" />
         </div>
 
         <template v-if="!isAgent">
@@ -145,13 +155,7 @@ async function remove(): Promise<void> {
             @blur="blur('modelID')"
           >
             <AppCombobox
-              v-bind="control"
-              :model-value="isCustom ? CUSTOM_MODEL : draft.modelID"
-              :options="modelOptions"
-              :label="ai.modelID"
-              :placeholder="ai.selectModel"
-              :search-placeholder="ai.searchModels"
-              :empty-label="common.noResults"
+              v-bind="{ ...control, ...modelMenu }"
               @update:model-value="chooseModel(String($event))"
             />
           </SettingsField>
@@ -177,14 +181,7 @@ async function remove(): Promise<void> {
             @blur="blur('baseURL')"
           />
           <SettingsField v-if="draft.providerID === 'openai-compatible'" :label="ai.apiType">
-            <AppSelect
-              v-model="draft.customAPIType"
-              :label="ai.apiType"
-              :options="[
-                { value: 'completions', label: ai.completions },
-                { value: 'responses', label: ai.responses }
-              ]"
-            />
+            <AppSelect v-model="draft.customAPIType" :options="apiTypes" :label="ai.apiType" />
           </SettingsField>
           <SettingsKeyField
             v-model="key"
@@ -224,14 +221,10 @@ async function remove(): Promise<void> {
     </template>
   </SettingsForm>
 
-  <AppConfirmationDialog
+  <AppDeletionDialog
     v-model:open="deleting"
-    tone="danger"
-    data-test-id="delete-model-dialog"
-    :heading="ai.deleteModel"
+    :action="ai.deleteModel"
     :description="ai.deleteModelDescription"
-    :cancel-label="common.cancel"
-    :confirm-label="ai.deleteModel"
     @confirm="remove"
   />
 </template>

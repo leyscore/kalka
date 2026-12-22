@@ -56,8 +56,7 @@ const agentReferences = computed({
     />
     <SettingsPage v-else>
       <div :class="settingsParts()">
-        <SettingsSection>
-          <template #title>{{ settings.media }}</template>
+        <SettingsSection :heading="settings.media">
           <AppActionRow v-for="row in rows" :key="row.id" @click="editing = row.id">
             {{ row.name }}
             <template #description>{{ row.status }}</template>
@@ -80,9 +79,10 @@ const agentReferences = computed({
           </SettingsGroup>
         </SettingsSection>
 
-        <SettingsSection>
-          <template #title>{{ media.vectorization }}</template>
-          <template #description>{{ media.vectorizationDescription }}</template>
+        <SettingsSection
+          :heading="media.vectorization"
+          :description="media.vectorizationDescription"
+        >
           <AppActionRow data-vectorize-settings @click="editing = 'vectorize'">
             {{ vectorizer }}
             <template #trailing>

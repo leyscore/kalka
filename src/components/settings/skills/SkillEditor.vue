@@ -9,7 +9,7 @@ import SettingsField from '@/components/settings/form/SettingsField.vue'
 import SettingsForm from '@/components/settings/form/SettingsForm.vue'
 import SettingsTextField from '@/components/settings/form/SettingsTextField.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { AppConfirmationDialog } from '@/components/ui/dialog'
+import { AppDeletionDialog } from '@/components/ui/dialog'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
 import { settingsFields } from '@/theme/settings/form'
 
@@ -19,7 +19,7 @@ const { name } = defineProps<{
   name: string | null
 }>()
 const emit = defineEmits<{ done: [] }>()
-const { common, settings } = useI18n()
+const { settings } = useI18n()
 
 const editor = useSkillEditor(name)
 const { name: typed, text, problem, dirty } = editor
@@ -72,13 +72,10 @@ function remove(): void {
     </template>
   </SettingsForm>
 
-  <AppConfirmationDialog
+  <AppDeletionDialog
     v-model:open="deleting"
-    tone="danger"
-    :heading="settings.deleteSkill"
+    :action="settings.deleteSkill"
     :description="settings.deleteSkillDescription"
-    :cancel-label="common.cancel"
-    :confirm-label="settings.deleteSkill"
     @confirm="remove"
   />
 </template>

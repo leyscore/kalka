@@ -78,11 +78,7 @@ async function send(): Promise<void> {
         <p class="m-0 text-sm text-surface">{{ messages.inviteLinkReady }}</p>
         <div v-for="invite in links" :key="invite.url" class="flex flex-col gap-1">
           <span v-if="invite.email" class="text-xs text-muted">{{ invite.email }}</span>
-          <AppCopyField
-            :value="invite.url"
-            :copy-label="common.copy"
-            :copied-label="common.copied"
-          />
+          <AppCopyField :value="invite.url" />
         </div>
       </div>
       <form v-else class="flex flex-col gap-4" @submit.prevent="send">

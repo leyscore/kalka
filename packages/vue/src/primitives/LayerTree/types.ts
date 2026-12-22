@@ -34,7 +34,7 @@ export type LayerSelectionMode = Record<'additive' | 'range', boolean>
 
 /** The part of a list virtualizer the tree uses, to bring a selected row into view. */
 export type LayerTreeVirtualizer = {
-  scrollToIndex: (row: number, how?: { align?: ScrollLogicalPosition | 'auto' }) => void
+  scrollToIndex: (row: number, how?: { align?: 'start' | 'center' | 'end' | 'auto' }) => void
 }
 
 /** Where a dragged layer would go: in front of the row, behind it, or inside it. */

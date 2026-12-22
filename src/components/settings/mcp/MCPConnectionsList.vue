@@ -38,9 +38,12 @@ const rows = computed(() =>
       {{ automation.addConnection }}
     </AppButton>
   </DefineAddButton>
-  <SettingsSection :aria-busy="busy" data-mcp-connections>
-    <template #title>{{ automation.connections }}</template>
-    <template #description>{{ automation.connectionsDescription }}</template>
+  <SettingsSection
+    :aria-busy="busy"
+    data-mcp-connections
+    :heading="automation.connections"
+    :description="automation.connectionsDescription"
+  >
     <SettingsGroup v-if="rows.length === 0">
       <SettingsRow :label="automation.noConnections">
         <AddButton />
