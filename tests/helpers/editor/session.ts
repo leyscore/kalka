@@ -59,8 +59,11 @@ export class EditorSession {
   /** Back to an empty first page at 100 %, with the Move tool and nothing open. */
   async startOver(): Promise<void> {
     await this.page.evaluate(() => {
-      const state = window.kalka?.getStore?.()?.state
-      if (state) state.variablesOpen = false
+      const store = window.kalka?.getStore?.()
+      if (!store) return
+      store.state.variablesOpen = false
+      // The value editor over a frame closes with its selection.
+      store.clearSelection()
     })
     // A popover over a dialog takes the first Escape.
     await expect(async () => {
