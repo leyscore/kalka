@@ -1,25 +1,26 @@
+import type { Vector } from '@kalka/scene-graph/primitives'
+
 import type { LibraryAssetDescriptor, LibrarySummary } from '#core/library'
 
 /** A component a library publishes, and which revision of the library it comes from. */
 export interface ComponentCatalogLibraryAsset {
-  asset: LibraryAssetDescriptor
-  libraryId: string
-  libraryName: string
-  revisionId: string
-  /** Whether the document may use the library. */
-  enabled: boolean
   /** Higher ones are listed first. */
   priority: number
+  /** Whether the document may use the library. */
+  enabled: boolean
+  libraryId: string
+  revisionId: string
+  libraryName: string
+  asset: LibraryAssetDescriptor
 }
 
-export interface ComponentCatalogInsertInput {
-  libraryId: string
+/** Which component to insert, and where; the revision in use, on the page, when not said. */
+export interface ComponentCatalogInsertInput extends Partial<Vector> {
   assetKey: string
+  libraryId: string
   revisionId?: string
-  parentId?: string
   variantValues?: Record<string, string>
-  x?: number
-  y?: number
+  parentId?: string
 }
 
 interface ComponentFilter {

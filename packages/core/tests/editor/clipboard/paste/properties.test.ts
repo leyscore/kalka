@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
+import { getNodeOrThrow } from '#core-tests/helpers/assert'
+
 import { createEditor, type Editor } from '@kalka/core/editor'
 import { colorToFill } from '@kalka/scene-graph/color'
 
 import { withResolvableLinks } from '#core/editor/clipboard/paste/properties'
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
 
 const RED = colorToFill('#ff0000')
 const GREEN = colorToFill('#00ff00')

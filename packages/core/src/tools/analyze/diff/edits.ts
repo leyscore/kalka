@@ -4,19 +4,35 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { stayingPlaces } from './alignment'
 
 /** One edit to a layer tree; a list of them turns the old tree into the new one. */
-export type TreeEdit =
-  | {
-      kind: 'update'
-      path: string
-      id: string
-      /** JSX attributes the layer has now and loses, as the export prints them. */
-      removed: string[]
-      /** JSX attributes it gains. */
-      added: string[]
-    }
-  | { kind: 'remove'; path: string; id: string }
-  | { kind: 'move'; path: string; id: string; index: number }
-  | { kind: 'add'; path: string; parentId: string; index: number; jsx: string }
+export type TreeEdit = LayerEdit | LayerAddition
+
+interface Located {
+  /** Names from the root down, for people to read. */
+  path: string
+}
+
+/** An edit to a layer the old tree has. */
+type LayerEdit = Located & { id: string } & (AttributeChange | { kind: 'remove' } | Move)
+
+interface AttributeChange {
+  kind: 'update'
+  /** JSX attributes the layer has now and loses, as the export prints them. */
+  removed: string[]
+  /** JSX attributes it gains. */
+  added: string[]
+}
+
+interface Move {
+  kind: 'move'
+  index: number
+}
+
+interface LayerAddition extends Located {
+  kind: 'add'
+  jsx: string
+  parentId: string
+  index: number
+}
 
 /** A tree to compare: a layer and those below it, in the document that holds them. */
 export interface TreeRoot {
