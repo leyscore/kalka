@@ -4,7 +4,7 @@ import { vectorElement } from '@kalka/core/io'
 import { exportStorybook, STORYBOOK_FRAMEWORKS, type StorybookFramework } from '@kalka/dom-css'
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import { applyExportFontPolicy } from '#cli/commands/export/font-policy'
+import { applyFontPolicy, type ExportTarget } from '#cli/commands/export/font-policy'
 import type { ExportArgs } from '#cli/commands/export/options'
 import { ok } from '#cli/format'
 import { io, loadPages, loadDocument, requirePage } from '#cli/headless'
@@ -56,8 +56,8 @@ async function exportStories(
   await loadPages(graph)
   const drawsImages = args['design-images']
   if (drawsImages) {
-    const pageIds = pageId ? [pageId] : graph.getPages().map(({ id }) => id)
-    await applyExportFontPolicy(graph, pageIds, 'PNG', args['font-policy'])
+    const target: ExportTarget = pageId ? { scope: 'page', pageId } : { scope: 'document' }
+    await applyFontPolicy(args['font-policy'], { graph, target, format: 'PNG' })
   }
 
   // Read for each export, so that a watch follows changes to them.
