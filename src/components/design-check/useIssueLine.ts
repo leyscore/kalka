@@ -2,9 +2,10 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { issueAction, issueDetail, issueSwatch } from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
-import { IconFrame, sceneNodeIcon } from '@/app/editor/icons'
+import { issueAction } from '@/app/editor/design-check/fix'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
+import { issueDetail, issueSwatch } from '@/app/editor/design-check/rules'
+import { IconFrame, sceneLayerIcon } from '@/app/editor/icons/layers'
 
 import type { IssueLine } from './types'
 
@@ -33,7 +34,7 @@ export function useIssueLine(layer: (id: string) => SceneNode | undefined) {
     return {
       ...shared,
       layer: node.name,
-      icon: sceneNodeIcon(node),
+      icon: sceneLayerIcon(node),
       action: issueAction(issue, messages.value),
       hidden: store.graph.closest(node.id, ({ visible }) => !visible) !== undefined
     }

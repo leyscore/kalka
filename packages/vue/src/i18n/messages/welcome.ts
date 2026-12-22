@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const welcomeMessageDefaults = {
+export const welcome = {
   heroTitle: 'Your agents design. In real code.',
   intro:
     'Welcome to Kalka. Everything you draw here is real HTML and CSS, and your agents work on the same canvas as you.',
@@ -36,8 +34,6 @@ export const welcomeMessageDefaults = {
   spaceKey: 'Space',
   voiceDownload: params('Download {model}'),
   voiceSize: params('{size} MB'),
-  voiceProgress: params('{model}, {percent}%'),
-  voiceFailed: 'The download stopped. You can start it again from the chat.',
   modelParakeet: 'Fast and very precise',
   modelWhisperTurbo: 'The most precise, a little slower',
   modelWhisperSmall: 'Light, a little less precise',
@@ -94,7 +90,6 @@ export const welcomeMessageDefaults = {
   sourceOther: 'Other',
   sourceIntro: 'It helps us know where to share what is new.',
   homeTitle: 'What do you want to create?',
-  startWithSize: 'Start with a size',
   orStartWithSize: 'Or start with a size',
   presetDesktop: 'Desktop',
   presetLaptop: 'Laptop',
@@ -103,16 +98,12 @@ export const welcomeMessageDefaults = {
   presetSocial: 'Social post',
   presetCustom: 'Custom',
   presetCustomHint: 'Any size',
-  bringSomethingIn: 'Or bring something in',
   openFile: 'Open a .fig or .html file',
   pasteHTML: 'Paste HTML',
   openURL: 'Open from a URL',
   importFigma: 'Import from Figma…',
   openSample: 'Open the sample file',
-  importSentence: params('Or import {file}, {html}, {url} or {claude}.'),
-  importFile: 'a .fig or .html file',
   importHTML: 'HTML code',
-  importURL: 'a web address',
   importClaudeDesign: 'a Claude Design project',
   promptLabel: 'Ask your agent for a design',
   promptPlaceholder: 'Describe a page, a screen or a component',
@@ -127,7 +118,6 @@ export const welcomeMessageDefaults = {
   linkInspireHint: 'The agent looks at it, then draws something else.',
   linkInspirePrompt: params('Look at {url} and design an original page in the same spirit.'),
   sampleFile: 'Sample file',
-  sampleFileHint: 'A landing page to explore',
   pasteHTMLHint:
     'Kalka turns it into layers you can edit. Styles in <style> tags and style attributes are kept.',
   openURLHint: 'A web page, or a link to a .fig, .pen or .html file.',
@@ -143,11 +133,8 @@ export const welcomeMessageDefaults = {
   cancel: 'Cancel',
   learnBasics: 'Learn the basics',
   learnTour: 'Take the tour',
-  learnTourHint: 'One minute, on the sample file',
   learnCode: 'Every layer is code',
-  learnCodeHint: 'The HTML and CSS of your drawings',
   learnClaude: 'Design with an AI agent',
-  learnClaudeHint: 'Connect your agent to the canvas',
   stepOf: params('Step {current} of {total}'),
   continue: 'Continue',
   jobLabel: 'What do you do?',
@@ -194,5 +181,3 @@ export const welcomeMessageDefaults = {
   tourHistoryBody:
     'Record a version when something works. Connect GitHub once and every version is kept online too.'
 } as const
-
-export const welcomeMessages = i18n('welcome', welcomeMessageDefaults)
