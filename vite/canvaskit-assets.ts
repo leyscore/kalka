@@ -1,62 +1,44 @@
-import { copyFileSync, createReadStream, existsSync, mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { createReadStream, existsSync } from 'node:fs'
+import { copyFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
-import type { Connect, Plugin, ResolvedConfig } from 'vite'
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite'
 
-function syncWasmFromNodeModules(root: string, source: string, destination: string) {
-  const sourcePath = resolve(root, source)
-  const destinationPath = resolve(root, destination)
-  if (!existsSync(sourcePath)) {
-    console.warn(`[copy-canvaskit-wasm] Missing source (run \`bun install\`): ${sourcePath}`)
-    return
-  }
-  mkdirSync(dirname(destinationPath), { recursive: true })
-  copyFileSync(sourcePath, destinationPath)
-}
+const FILE = 'canvaskit.wasm'
 
-function serveCanvasKitWasm(root: string): Connect.NextHandleFunction {
-  return (req, res, next) => {
-    const pathname = req.url?.split('?')[0] ?? ''
-    if (pathname !== '/canvaskit.wasm') {
-      next()
-      return
-    }
-
-    const publicPath = resolve(root, pathname.slice(1))
-    const fallbackPath = resolve(root, 'node_modules/canvaskit-wasm/bin/canvaskit.wasm')
-    const file = existsSync(publicPath) ? publicPath : fallbackPath
+/** Answers for the file with the package's own, as built pages have it at their root. */
+function serveFromPackage(server: ViteDevServer | PreviewServer, file: string): void {
+  server.middlewares.use(`/${FILE}`, (_request, response, next) => {
     if (!existsSync(file)) {
       next()
       return
     }
-
-    res.setHeader('Content-Type', 'application/wasm')
-    res.setHeader('Cache-Control', 'no-cache')
-    createReadStream(file).on('error', next).pipe(res)
-  }
+    response.setHeader('Content-Type', 'application/wasm')
+    // The file changes with the package's version, and its address does not.
+    response.setHeader('Cache-Control', 'no-cache')
+    createReadStream(file).on('error', next).pipe(response)
+  })
 }
 
+/** Puts CanvasKit's WebAssembly beside the page, where `getCanvasKit` looks for it. */
 export function copyCanvasKitAssetsPlugin(): Plugin {
   let root = process.cwd()
-
+  const packaged = () => join(root, 'node_modules/canvaskit-wasm/bin', FILE)
+  const serve = (server: ViteDevServer | PreviewServer) => {
+    serveFromPackage(server, packaged())
+  }
   return {
     name: 'copy-canvaskit-wasm',
     enforce: 'pre',
-    configResolved(config: ResolvedConfig) {
+    configResolved(config) {
       root = config.root
     },
-    buildStart() {
-      syncWasmFromNodeModules(
-        root,
-        'node_modules/canvaskit-wasm/bin/canvaskit.wasm',
-        'public/canvaskit.wasm'
-      )
+    // Into `public`, before Vite copies that folder to the build.
+    async buildStart() {
+      if (existsSync(packaged())) await copyFile(packaged(), join(root, 'public', FILE))
+      else this.warn(`${packaged()} is missing; run \`bun install\``)
     },
-    configureServer(server) {
-      server.middlewares.use(serveCanvasKitWasm(server.config.root))
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use(serveCanvasKitWasm(server.config.root))
-    }
+    configureServer: serve,
+    configurePreviewServer: serve
   }
 }

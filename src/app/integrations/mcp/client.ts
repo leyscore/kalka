@@ -6,7 +6,7 @@ import {
 } from '@modelcontextprotocol/client'
 import { dynamicTool, jsonSchema, type JSONSchema7, type Tool } from 'ai'
 
-import { describeDiagnosticError, recordMCPConnectionFailure } from '@/app/diagnostics'
+import { recordFailure } from '@/app/diagnostics'
 import { APP_VERSION } from '@/app/runtime/version'
 import { isTauri } from '@/app/tauri/env'
 import { tauriFetch } from '@/app/tauri/http'
@@ -145,7 +145,7 @@ export function createExternalMCPTools() {
       sessions.set(connection.id, session)
       return session
     } catch (error) {
-      recordMCPConnectionFailure({ operation: 'connect', ...describeDiagnosticError(error) })
+      recordFailure('mcp.connection.failed', { operation: 'connect' }, error)
       return null
     }
   }
