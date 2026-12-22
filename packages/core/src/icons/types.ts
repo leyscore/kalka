@@ -1,4 +1,5 @@
 import type { VectorNetwork, WindingRule } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
 /** How an SVG paints a path, with colors as it writes them and null for `none`. */
 interface PathPaint {
