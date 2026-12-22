@@ -18,7 +18,7 @@ import { toast } from '@/app/shell/ui'
 import ColorInput from '@/components/ColorPicker/ColorInput.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import { AppDialog } from '@/components/ui/dialog'
+import { AppDialogActions, AppDialog } from '@/components/ui/dialog'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
@@ -190,18 +190,13 @@ function create() {
         {{ firstTheme ? variables.firstThemeNote : '' }}
       </span>
       <div class="flex gap-2">
-        <AppButton color="neutral" variant="ghost" @click="open = false">
-          {{ common.cancel }}
-        </AppButton>
-        <AppButton
-          color="primary"
-          variant="solid"
-          :disabled="!canCreate"
+        <AppDialogActions
+          size="sm"
           data-test-id="theme-confirm"
-          @click="create"
-        >
-          {{ variables.createThemeAction }}
-        </AppButton>
+          :action="variables.createThemeAction"
+          :disabled="!canCreate"
+          @confirm="create"
+        />
       </div>
     </template>
   </AppDialog>

@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  ContextMenuPortal,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  TreeItem,
-  TreeVirtualizer
-} from 'reka-ui'
+import { TreeItem, TreeVirtualizer } from 'reka-ui'
 import { reactive, useTemplateRef, watch } from 'vue'
 
 import {
@@ -96,67 +90,62 @@ useFlip(viewport, { items: '[data-node-id]', key: 'data-node-id' })
 
 <template>
   <LayerTreeRoot v-slot="{ actions }" :indent-per-level="LAYER_INDENT">
-    <ContextMenuRoot :modal="false">
-      <div
-        v-bind="$attrs"
-        :class="frame()"
-        @focusin="actions.setFocused(true)"
-        @focusout="actions.setFocused(staysInTree($event))"
-      >
-        <ContextMenuTrigger as-child @contextmenu="selectForMenu">
-          <div
-            ref="viewport"
-            data-test-id="layers-scroll"
-            data-slot="viewport"
-            :class="viewportClass()"
+    <div
+      v-bind="$attrs"
+      :class="frame()"
+      @focusin="actions.setFocused(true)"
+      @focusout="actions.setFocused(staysInTree($event))"
+    >
+      <CanvasMenu @contextmenu="selectForMenu">
+        <div
+          ref="viewport"
+          data-test-id="layers-scroll"
+          data-slot="viewport"
+          :class="viewportClass()"
+        >
+          <TreeVirtualizer
+            v-slot="{ item, virtualizer }"
+            :estimate-size="LAYER_ROW_HEIGHT"
+            :text-content="(value) => reactive(asLayer(value)).name"
           >
-            <TreeVirtualizer
-              v-slot="{ item, virtualizer }"
-              :estimate-size="LAYER_ROW_HEIGHT"
-              :text-content="(value) => reactive(asLayer(value)).name"
+            <TreeItem
+              v-slot="{ isExpanded }"
+              v-bind="bindRow(item.bind, () => actions.setVirtualizer(virtualizer))"
+              as-child
+              @select.prevent="
+                actions.select(asLayer(item.value).id, selectionMode($event.detail.originalEvent))
+              "
+              @toggle="keepFold"
             >
-              <TreeItem
-                v-slot="{ isExpanded }"
-                v-bind="bindRow(item.bind, () => actions.setVirtualizer(virtualizer))"
-                as-child
-                @select.prevent="
-                  actions.select(asLayer(item.value).id, selectionMode($event.detail.originalEvent))
-                "
-                @toggle="keepFold"
+              <LayerTreeItem
+                v-slot="{ node: layer }"
+                :node="asLayer(item.value)"
+                :level="item.level"
+                :has-children="item.hasChildren"
               >
-                <LayerTreeItem
-                  v-slot="{ node: layer }"
-                  :node="asLayer(item.value)"
+                <LayerRenameRow
+                  v-if="rename.editingId.value === layer.id"
+                  :layer
                   :level="item.level"
-                  :has-children="item.hasChildren"
-                >
-                  <LayerRenameRow
-                    v-if="rename.editingId.value === layer.id"
-                    :layer
-                    :level="item.level"
-                    :foldable="item.hasChildren"
-                    :expanded="isExpanded"
-                    :edit="rename"
-                    @fold="actions.toggleExpand(layer.id)"
-                  />
-                  <LayerItem
-                    v-else
-                    :layer
-                    :level="item.level"
-                    :foldable="item.hasChildren"
-                    :expanded="isExpanded"
-                    :issue="issues?.get(layer.id)"
-                    @rename="rename.start(layer.id, layer.name)"
-                  />
-                </LayerTreeItem>
-              </TreeItem>
-            </TreeVirtualizer>
-          </div>
-        </ContextMenuTrigger>
-      </div>
-      <ContextMenuPortal>
-        <CanvasMenu />
-      </ContextMenuPortal>
-    </ContextMenuRoot>
+                  :foldable="item.hasChildren"
+                  :expanded="isExpanded"
+                  :edit="rename"
+                  @fold="actions.toggleExpand(layer.id)"
+                />
+                <LayerItem
+                  v-else
+                  :layer
+                  :level="item.level"
+                  :foldable="item.hasChildren"
+                  :expanded="isExpanded"
+                  :issue="issues?.get(layer.id)"
+                  @rename="rename.start(layer.id, layer.name)"
+                />
+              </LayerTreeItem>
+            </TreeItem>
+          </TreeVirtualizer>
+        </div>
+      </CanvasMenu>
+    </div>
   </LayerTreeRoot>
 </template>

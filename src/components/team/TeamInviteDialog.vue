@@ -9,6 +9,7 @@ import { toast } from '@/app/shell/ui'
 import { useTeam, type CreatedInvite } from '@/app/team/store'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import {
+  AppDialogActions,
   AppDialogBody,
   AppDialogFooter,
   AppDialogHeader,
@@ -109,18 +110,14 @@ async function send(): Promise<void> {
       <AppButton v-if="links.length" color="primary" variant="solid" @click="open = false">
         {{ common.done }}
       </AppButton>
-      <template v-else>
-        <AppButton variant="ghost" @click="open = false">{{ common.cancel }}</AppButton>
-        <AppButton
-          color="primary"
-          variant="solid"
-          :loading="busy"
-          data-test-id="team-invite-send"
-          @click="send"
-        >
-          {{ addresses.length ? messages.sendInvites : messages.createInviteLink }}
-        </AppButton>
-      </template>
+      <AppDialogActions
+        v-else
+        size="sm"
+        data-test-id="team-invite-send"
+        :action="addresses.length ? messages.sendInvites : messages.createInviteLink"
+        :busy="busy"
+        @confirm="send"
+      />
     </AppDialogFooter>
   </AppDialogRoot>
 </template>
