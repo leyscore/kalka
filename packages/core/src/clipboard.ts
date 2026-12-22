@@ -114,8 +114,10 @@ export function buildFigmaClipboardHTML(
   assetType: FigmaClipboardAssetType = 'UNKNOWN'
 ): Promise<string | null> {
   const written = clipboardGraph(withDeletedComponents(graph))
+  // Making a deleted component again can link the layers to another one.
+  const layers = nodes.map((node) => written.getNode(node.id) ?? node)
   return withFigExportRuntime(written, undefined, (runtime) =>
-    writeFigmaClipboardHTML(nodes, written, runtime, assetType)
+    writeFigmaClipboardHTML(layers, written, runtime, assetType)
   )
 }
 
@@ -202,7 +204,8 @@ async function writeFigmaClipboardHTML(
     ) {
       const component = graph.getNode(node.componentId)
       if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
-      dependencies.set(component.id, component)
+      // An instance in a component shows the one in there, which is written with its component.
+      if (component.type !== 'INSTANCE') dependencies.set(component.id, component)
       visitDependencies(component)
     }
     for (const child of graph.getChildren(node.id)) visitDependencies(child)

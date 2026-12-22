@@ -13,14 +13,10 @@ import {
 import { stacksFirstOnTop, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { blendModeToCSS } from '@kalka/scene-graph/css-model'
 
-import { buildNode, isElementNode, patchAttributes } from './build'
+import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
 import { deviceScale, HAIRLINE_SCALE, setDeviceScale } from './device-scale'
-import {
-  addArtboardFont,
-  placeArtboardFrame,
-  setArtboardTokens,
-  type ArtboardFontFace
-} from './frame'
+import { addEveryArtboardFont, offerArtboardFont, offerArtboardFonts } from './fonts'
+import { placeArtboardFrame, setArtboardTokens, type ArtboardFontFace } from './frame'
 import { maskedParentsAround } from './masks'
 import { measureScopes } from './measure-scope'
 import { setArtboardOutlines } from './outlines'
@@ -221,6 +217,8 @@ export class DomSceneProjector {
    * that read or edit its DOM, such as the text editor.
    */
   retain(artboardId: string): () => void {
+    const doc = this.artboards.get(artboardId)?.doc
+    if (doc) addEveryArtboardFont(doc)
     return this.artboards.retain(artboardId)
   }
 
@@ -415,7 +413,7 @@ export class DomSceneProjector {
       if (slot.thumbnail && !slot.thumbnail.kept) slot.content++
       const doc = slot.doc
       // Its `loadingdone` reads the boxes again once text set in it has reflowed.
-      if (doc) addArtboardFont(doc, face)
+      if (doc) offerArtboardFont(doc, face)
     }
   }
 
@@ -554,6 +552,7 @@ export class DomSceneProjector {
     if (!showWrittenPage(doc, this.graph, artboard, (id, element) => this.register(id, element)))
       return false
     slot.written = artboard.written
+    addEveryArtboardFont(doc)
     slot.patched = null
     return true
   }
@@ -800,7 +799,8 @@ export class DomSceneProjector {
     const doc = slot.doc
     if (doc) {
       setDeviceScale(doc, this.#deviceScale)
-      for (const face of this.options.fonts?.() ?? []) addArtboardFont(doc, face)
+      offerArtboardFonts(doc, this.options.fonts?.() ?? [])
+      if (slot.retained > 0) addEveryArtboardFont(doc)
       setArtboardTokens(doc, this.#tokensCSS)
       if (this.#outlines) setArtboardOutlines(doc, this.#outlines(slot.id))
       doc.fonts.addEventListener('loadingdone', () => this.fontArrived(slot, doc))
@@ -933,7 +933,7 @@ export class DomSceneProjector {
     if (projected?.type !== 'element') return
     const style = this.attributesFor(node, projected, isRoot).get('style')
     if (style === undefined) element.removeAttribute('style')
-    else if (element.getAttribute('style') !== style) element.setAttribute('style', style)
+    else if (element.getAttribute('style') !== style) setAttribute(element, 'style', style)
   }
 
   /** An element's attributes; an artboard's own element hugs its content as in its iframe. */
