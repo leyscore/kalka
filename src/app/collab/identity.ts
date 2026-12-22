@@ -24,7 +24,7 @@ export const useCollabIdentity = createGlobalState(() => {
     // Fixed at launch: the avatar and everything already drawn in a room use it.
     color: PEER_COLORS[colorIndex.value] ?? PEER_COLORS[0],
     hasChosenName: computed(() => chosenName.value.trim() !== ''),
-    setName(name: string) {
+    setName: (name: string): void => {
       chosenName.value = name.trim()
     }
   }

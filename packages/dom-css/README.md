@@ -22,18 +22,15 @@ To decide yourself, pass a `runtime` made with `createBrowserCSSRuntime()` or `c
 
 ## Tailwind
 
-`tailwindHTMLToSceneGraph(html, classes)` runs Tailwind itself on the classes you list, then does the same as above:
+Every import takes `tailwind`, with the classes to compile. Tailwind itself runs on them, and what it writes comes before `cssText`:
 
 ```ts
-import { tailwindHTMLToSceneGraph } from '@kalka/dom-css'
-
-const graph = await tailwindHTMLToSceneGraph('<p class="w-60 p-3">Back at noon</p>', [
-  'w-60',
-  'p-3'
-])
+const graph = await htmlToSceneGraph('<p class="w-60 p-3">Back at noon</p>', {
+  tailwind: { classes: ['w-60', 'p-3'] }
+})
 ```
 
-In Bun and Node it finds the installed `tailwindcss`. A browser has no files to look in, so there either pass `css` and a `loadStylesheet` that fetches what it imports, or compile the stylesheet when you build your app and give it to `browserHTMLToSceneGraph` as `cssText`.
+In Bun and Node it finds the installed `tailwindcss`. A browser has no files to look in, so there either add `css` and a `loadStylesheet` that fetches what it imports, or compile the stylesheet when you build your app and give it as `cssText`.
 
 ## JSX
 

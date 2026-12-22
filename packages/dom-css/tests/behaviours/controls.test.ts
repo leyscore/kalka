@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 
 import { draw, frame, use } from '#dom-css-tests/drawing'
 import { behaviourArgs } from '#dom-css/behaviours/args'
-import { behaviourControls, booleanOf } from '#dom-css/behaviours/controls'
-import { controlRoles } from '#dom-css/behaviours/roles'
+import { behaviourControls, drawnOn } from '#dom-css/behaviours/controls'
+import { ControlRoles } from '#dom-css/behaviours/roles'
 
 import { emptyBehaviour } from '@kalka/scene-graph'
 
@@ -23,17 +23,14 @@ test('the controls in a layer are found by their path, as the design shows them'
   expect(others).toEqual([])
   expect(path).toBe('Wifi')
   expect(wifi.kind).toBe('switch')
-  expect(booleanOf(wifi, 'value')).toMatchObject({ designed: true })
+  expect(drawnOn(wifi, 'value')).toBe(true)
   // A switch has nothing to open.
-  expect(booleanOf(wifi, 'open')).toBeUndefined()
+  expect(drawnOn(wifi, 'open')).toBeUndefined()
 })
 
 test('the layer of a control is its root, and the one it names is a part of it', () => {
-  const roles = controlRoles(wifiCard())
-  expect(Array.from(roles, ([path, { type }]) => [path, type])).toEqual([
-    ['Wifi', 'root'],
-    ['Wifi/Thumb', 'part']
-  ])
+  const roles = new ControlRoles(wifiCard().values())
+  expect(roles.types()).toEqual({ Wifi: 'root', 'Wifi/Thumb': 'part' })
 })
 
 /** A toggle that this property says whether it is pressed. */

@@ -104,7 +104,6 @@ const ODD_RADIUS: Lines = {
     icon: IconFrame,
     detail: '10 px',
     action: {
-      kind: 'set',
       label: 'Change to 12 px',
       request: { nodeId: 'card', fix: { kind: 'set', changes: { cornerRadius: 12 } } }
     }

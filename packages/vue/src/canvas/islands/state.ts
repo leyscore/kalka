@@ -1,12 +1,7 @@
 import { computed, reactive, shallowRef, watch } from 'vue'
 
 import type { Editor, InstanceState } from '@kalka/core/editor'
-import {
-  behaviourControls,
-  booleanOf,
-  controlRoles,
-  type ControlModel
-} from '@kalka/dom-css/export'
+import { behaviourControls, drawnOn, ControlRoles, type ControlModel } from '@kalka/dom-css/export'
 import { numberSettings, type BehaviourKind, type InteractionState } from '@kalka/scene-graph'
 
 type Controls = ReadonlyMap<string, ControlModel>
@@ -35,18 +30,15 @@ const FIELDS: ReadonlySet<BehaviourKind> = new Set(['textField', 'textarea', 'nu
 /** The item drawn on. Tabs and radios always have one on; other groups may have none. */
 function drawnChoice({ kind, items }: ControlModel): string {
   if (kind === 'tabs') return '0'
-  const drawn = items.findIndex(
-    (item) => (booleanOf(item, 'value') ?? booleanOf(item, 'open'))?.designed
-  )
+  const drawn = items.findIndex((item) => drawnOn(item, 'value') ?? drawnOn(item, 'open'))
   if (drawn !== -1) return String(drawn)
   return kind === 'radioGroup' ? '0' : ''
 }
 
 /** A control as its instance is drawn; a field drawn empty shows its text as the placeholder. */
 function startState(control: ControlModel): ControlState {
-  const isEmpty = booleanOf(control, 'filled')?.designed === false
-  const booleans: ControlState['booleans'] = {}
-  for (const id of Object.keys(control.booleans)) booleans[id] = control.booleans[id].designed
+  const isEmpty = drawnOn(control, 'filled') === false
+  const booleans: ControlState['booleans'] = { ...control.designed }
   const texts: ControlState['texts'] = {}
   for (const id of Object.keys(control.texts)) texts[id] = isEmpty ? '' : control.texts[id].designed
   return {
@@ -76,7 +68,8 @@ export function useRunningControls(editor: Editor, rootId: () => string, revisio
   const design = computed(() => {
     void editor.state.sceneVersion
     const controls = behaviourControls(editor.graph, rootId())
-    return { controls, roles: controlRoles(controls), paths: [...controls.keys()].join('\n') }
+    const roles = new ControlRoles(controls.values())
+    return { controls, roles, paths: [...controls.keys()].join('\n') }
   })
   const running = shallowRef(createIslandState(design.value.controls))
   watch([rootId, revision, () => design.value.paths], () => {
@@ -112,12 +105,12 @@ function drawnAs(control: ControlModel, state: ControlState): InstanceState {
   }
   const isField = FIELDS.has(control.kind)
   for (const id of Object.keys(control.booleans)) {
-    const { definition, on, off } = control.booleans[id]
+    const { property, binding } = control.booleans[id]
     const isOn = id === 'filled' && isField ? Boolean(state.texts.value) : state.booleans[id]
     if (isOn === undefined) continue
-    const variant = isOn ? on : off
-    if (definition.type === 'BOOLEAN') drawn.properties[definition.id] = String(isOn)
-    else if (variant) drawn.variants[definition.name] = variant
+    const variant = isOn ? binding.on : binding.off
+    if (property.type === 'BOOLEAN') drawn.properties[property.id] = String(isOn)
+    else if (variant) drawn.variants[property.name] = variant
   }
   if (control.states) {
     const { name, values } = control.states

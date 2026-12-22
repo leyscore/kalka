@@ -66,7 +66,7 @@ function pasteOver(store: EditorStore, pasted: Pasted, center: Vector) {
     return
   }
   const source = html || otherHTML(pasted)
-  if (source) void pasteClipboardHTML(store, source, center)
+  if (source) void pasteClipboardHTML(store, source, { at: center })
   else saysNothingToPaste()
 }
 

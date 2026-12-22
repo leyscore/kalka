@@ -23,25 +23,15 @@ export function modeSlug(collection: VariableCollection, mode: VariableCollectio
   return ownSlug(mode)
 }
 
-/** The attribute that switches a collection's modes when the document names none: `data-theme`. */
-export function defaultModeAttributeName(collection: VariableCollection): string {
-  return `data-${tokenSlug(collection.name) || 'mode'}`
-}
+/** The attribute a collection's modes go by when the document names none, such as `data-theme`. */
+export const attributeForCollection = (name: string) => `data-${tokenSlug(name) || 'mode'}`
 
-/** What to set on an element to put it, and what is inside it, in a mode without a condition. */
-export function modeAttribute(
-  collection: VariableCollection,
-  mode: VariableCollectionMode
-): { name: string; value: string } {
-  const name = collection.modeAttribute ?? defaultModeAttributeName(collection)
-  return { name, value: modeSlug(collection, mode) }
-}
-
-/** The selector of elements put in a mode by its attribute: `[data-theme="dark"]`. */
-export function defaultModeCondition(
-  collection: VariableCollection,
-  mode: VariableCollectionMode
-): string {
-  const { name, value } = modeAttribute(collection, mode)
-  return `[${name}="${value}"]`
+/**
+ * How a mode with no condition of its own is turned on: by an attribute, for the element that has
+ * it and all inside, which a stylesheet finds by the selector.
+ */
+export function modeSwitch(collection: VariableCollection, mode: VariableCollectionMode) {
+  const attribute = collection.modeAttribute ?? attributeForCollection(collection.name)
+  const value = modeSlug(collection, mode)
+  return { attribute, value, selector: `[${attribute}="${value}"]` }
 }

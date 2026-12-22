@@ -14,9 +14,7 @@ export interface JSXPreviewNode extends TreeNode {
 }
 
 /** A stretch of source the preview leaves out for now. */
-export interface JSXPreviewPending {
-  from: number
-  to: number
+export interface JSXPreviewPending extends Pick<SyntaxNode, 'from' | 'to'> {
   /** `incomplete` when the rest may still come, `unsupported` when it takes running code. */
   reason: 'incomplete' | 'unsupported'
 }

@@ -16,14 +16,15 @@ const PROBLEMS = new Set<DiagnosticEvent['level']>(['warning', 'error'])
 
 export type DiagnosticsLevelFilter = 'all' | 'problems'
 
-/**
- * The latest events, newest first, narrowed down by the two filters. There can be thousands of
- * them, so only the ones on the page are put into words.
- */
-export function useRecentDiagnostics(
-  summarize: (event: DiagnosticEvent) => DiagnosticEventSummary,
-  refreshStats: () => Promise<void>
-) {
+interface RecentOptions {
+  /** Puts an event into words. There can be thousands, so only those on the page are. */
+  summarize: (event: DiagnosticEvent) => DiagnosticEventSummary
+  /** Hears that events were added or deleted, and of those there are to begin with. */
+  onRecorded: () => unknown
+}
+
+/** The latest events, newest first, narrowed down by the two filters. */
+export function useRecentDiagnostics({ summarize, onRecorded }: RecentOptions) {
   const recorded = shallowRef<DiagnosticEvent[]>([])
   const level = ref<DiagnosticsLevelFilter>('all')
   const category = ref<DiagnosticCategory | 'all'>('all')
@@ -48,7 +49,7 @@ export function useRecentDiagnostics(
   }
   function refresh(): void {
     void read()
-    void refreshStats()
+    onRecorded()
   }
   tryOnScopeDispose(diagnostics.subscribe(refresh))
   refresh()

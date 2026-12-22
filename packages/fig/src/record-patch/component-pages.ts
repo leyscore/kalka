@@ -29,8 +29,8 @@ function surroundings(byId: ReadonlyMap<string, NodeChange>, layerId: string) {
 }
 
 /**
- * The pages whose instances use these components, directly or through a component that nests
- * one of them. Their records carry overrides and sizes derived from the components.
+ * The pages to save again after an edit to these components: those with an instance of one, or of a
+ * component made with one, since instances are saved with sizes worked out from it.
  */
 export function figComponentUsePages(
   records: readonly NodeChange[],

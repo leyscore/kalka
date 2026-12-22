@@ -5,38 +5,47 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import type { CSSComputeOptions, CSSRuntime, DesignDocument } from '../types'
+import { mergeCSSText } from './css-text'
 import { designDocumentToSceneGraph, type ToSceneGraphOptions } from './scene-graph'
 import type { CompileTailwindCSSOptions } from './tailwind'
 
-/** How a source is styled on its way to a design document. */
-export interface StylingOptions {
-  /** A stylesheet for the source, coming after any it brings. */
+/** Utility classes to compile, and what Tailwind compiles them with. */
+export interface TailwindClasses extends CompileTailwindCSSOptions {
+  /** The classes, one by one or as they stand in markup. */
+  classes: Iterable<string>
+}
+
+/** The CSS a source is drawn with, besides the stylesheets it brings itself. */
+export interface ImportStyles {
+  /** Comes after the source's own stylesheets. */
   cssText?: string
-  /** What computes the styles, when not the runtime for where this runs. */
-  runtime?: CSSRuntime
+  /** Comes before `cssText`. */
+  tailwind?: TailwindClasses
   compute?: CSSComputeOptions
 }
 
-/** The same with the stylesheet compiled from Tailwind classes. */
-export type WithTailwind<Options> = Omit<Options, 'cssText'> & CompileTailwindCSSOptions
-
-/** Compiles Tailwind classes. The compiler is large, so it only loads for those who use it. */
-export async function tailwindCSSText(
-  candidates: string | Iterable<string>,
-  options: CompileTailwindCSSOptions
-): Promise<string> {
-  const { compileTailwindCSS } = await import('./tailwind')
-  return compileTailwindCSS(candidates, options)
+/** How a source is styled on its way to a design document. */
+export interface StylingOptions extends ImportStyles {
+  /** What computes the styles, when not the runtime for where this runs. */
+  runtime?: CSSRuntime
 }
 
-/** Waits for a document and builds its layers, unless the import is called off in between. */
-export async function layersOf(
+/** The stylesheet an import adds. Tailwind's compiler is large, so only its users load it. */
+export async function addedCSS({ cssText, tailwind }: ImportStyles): Promise<string | undefined> {
+  if (!tailwind) return cssText
+  const { compileTailwindCSS } = await import('./tailwind')
+  return mergeCSSText(await compileTailwindCSS(tailwind.classes, tailwind), cssText)
+}
+
+/** Builds the layers of a document once it is read, unless `signal` calls the import off. */
+export function layersOf(
   reading: Promise<DesignDocument>,
-  options: ToSceneGraphOptions & { signal?: AbortSignal }
+  { signal, ...options }: ToSceneGraphOptions & { signal?: AbortSignal }
 ): Promise<SceneGraph> {
-  const document = await reading
-  options.signal?.throwIfAborted()
-  const graph = designDocumentToSceneGraph(document, options)
-  options.signal?.throwIfAborted()
-  return graph
+  return reading.then((design) => {
+    signal?.throwIfAborted()
+    const layers = designDocumentToSceneGraph(design, options)
+    signal?.throwIfAborted()
+    return layers
+  })
 }

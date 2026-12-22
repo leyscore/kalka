@@ -5,12 +5,9 @@ import type { LayerFields } from './paint'
 import type { PenSize } from './size'
 import type { PenVariables } from './variables'
 
-const MODES = new Map<string | undefined, LayoutMode>([
-  ['row', 'HORIZONTAL'],
-  ['horizontal', 'HORIZONTAL'],
-  ['column', 'VERTICAL'],
-  ['vertical', 'VERTICAL']
-])
+/** Pencil's word for a layout, which can be CSS's. */
+const ROWS = new Set<string | undefined>(['row', 'horizontal'])
+const COLUMNS = new Set<string | undefined>(['column', 'vertical'])
 const JUSTIFY = new Map<string | undefined, SceneNode['primaryAxisAlign']>([
   ['center', 'CENTER'],
   ['end', 'MAX'],
@@ -25,7 +22,8 @@ const ALIGN = new Map<string | undefined, SceneNode['counterAxisAlign']>([
 /** How a node lays out its children; a frame that does not say puts them in a row. */
 export function layoutModeOf({ type, layout }: PenNode): LayoutMode {
   if (type === 'frame' && layout === undefined) return 'HORIZONTAL'
-  return MODES.get(layout) ?? 'NONE'
+  if (ROWS.has(layout)) return 'HORIZONTAL'
+  return COLUMNS.has(layout) ? 'VERTICAL' : 'NONE'
 }
 
 type Sides = Record<'width' | 'height', PenSize>

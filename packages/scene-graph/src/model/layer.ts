@@ -101,9 +101,8 @@ interface ShapeFields extends CornerRadii {
 interface StrokeFields {
   strokes: Stroke[]
   /**
-   * The weight and alignment a node keeps for its strokes, as Figma keeps them on the node: they
-   * last while it has no strokes, and a stroke added to it takes them. Each stroke still carries
-   * its own `weight` and `align`, which win while the node has strokes.
+   * What the next stroke added to the layer will look like. Figma has these on the layer, where
+   * they outlive its strokes; here every stroke has its own, and those are the ones drawn.
    */
   strokeWeight: number
   strokeAlign: Stroke['align']
@@ -205,9 +204,9 @@ interface VariableFields {
   /** The id of a variable by the field, or the part of a paint or effect, that follows it. */
   boundVariables: Record<string, string>
   variableModes: VariableModeMap
-  /** Multipliers from bound numeric values to this occurrence's scene units. */
+  /** What to multiply a bound number by, by field, in an instance that was scaled. */
   variableBindingScales: Partial<Record<string, number>>
-  /** Numeric units for new declarations owned by this node's occurrence scope. */
+  /** The same for fields that are not bound yet, applied when a variable is. */
   variableAssignmentScales: Partial<Record<string, number>>
 }
 
@@ -254,7 +253,7 @@ export interface SceneNode
   sharedStyleType: SharedStyleType | null
 }
 
-/** Scalar numeric node fields accepted by numeric property controls. */
+/** The fields that a number input can edit. */
 export type NumericNodeProperty = {
   [Field in keyof SceneNode]-?: SceneNode[Field] extends number ? Field : never
 }[keyof SceneNode]

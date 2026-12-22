@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 
 import { at, box, component, frame, group, type Sketch, stage, variants } from '../helpers/stage'
 
-// Each case was seen in Figma desktop 126, with real pointer input.
+// What is expected here is what Figma's desktop app, version 126, does with these layers under a
+// real pointer.
 
 type Point = readonly [x: number, y: number]
 

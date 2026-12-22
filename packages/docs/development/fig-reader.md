@@ -1,59 +1,41 @@
-# .fig Reader Architecture
+---
+title: Reading .fig files
+description: How Kalka opens Figma files, and where the details are.
+---
 
-The reader interprets Figma source records into independently editable scene occurrences.
-One reader serves the application, CLI, MCP, and worker paths; the earlier importer and its
-repair pipeline are gone.
+# Reading `.fig` files
 
-::: warning Implementation status
-The reader is the only import path: synchronous parsing, the document worker, page population,
-recovery, export, and clipboard paste all use it, and the previous importer is removed.
-Corpus-wide fidelity (export still reassigns node identities and drops some raw text metadata)
-and performance acceptance remain unfinished. The diagram describes responsibilities, not a
-claim of complete Figma parity.
-:::
+Kalka opens a `.fig` without Figma, and saves it as a file Figma opens. The app, the CLI, the MCP
+server and pasting from Figma all use the same reader, `@kalka/fig`.
 
 ```mermaid
-flowchart TD
-  Archive[FIG archive and resources] --> Sources[Indexed source records]
-  Sources --> Closure[Selected pages and component dependencies]
-  Closure --> Evaluation[Occurrence evaluation and provenance]
-  Evaluation --> Graph[Editable SceneGraph]
-  Graph --> Sessions[Page sessions and recovery]
-  Graph --> Editor[Editor actions and undo]
-  Editor --> Export[FIG export]
-  Export --> Oracle[Figma reopen and visual validation]
+flowchart LR
+  File[.fig file] -->|headers| Pages[List of pages]
+  Pages -->|page asked for| Records[Its records and their components]
+  Records --> Instances[What each instance shows]
+  Instances --> Layers[Layers you can edit]
+  Layers -->|only what changed| File
 ```
 
-## Key distinctions
+A few choices explain most of the code:
 
-- A **source record** identifies an archive node; an **occurrence** identifies one use of it.
-- An **owner** establishes the component scope for an override **claim**.
-- An effective value is not enough to determine whether it is inherited or overridden.
-- Saved appearance, editable layout, and exported-file fidelity are separate contracts.
+- **Pages come one at a time.** Opening lists them and reads the one on screen.
+- **Instances are worked out, not copied.** The file only has what an instance changes. Kalka
+  keeps that a value was set, even one equal to the component's, so a later edit of the component
+  leaves it alone.
+- **Saving touches little.** What you did not edit is copied from the file as it was.
+- **Figma decides.** When its files leave a doubt, we try the case in Figma.
 
-```text
-                         Inherited default       Explicit equal value
-Initial text             "Badge"                 "Badge"
-Component changes        "Updated"               "Updated"
-Instance result          "Updated"               "Badge"
-```
+## Limits
 
-## Package documentation
+A document can hold things Figma cannot show, such as breakpoints. They are kept in the file for
+Kalka, and the export says so. Small differences of layout are possible in a text that Figma
+measures again on opening. [Figma compatibility](../reference/figma-compatibility) lists what is
+supported.
 
-The canonical implementation documentation lives alongside the package in
-[`packages/fig/docs`](https://github.com/leyscore/kalka/tree/main/packages/fig/docs).
-This page is the development-site entry point, not a second copy of those contracts.
+## Going further
 
-Read in order:
-
-1. [Architecture and ownership](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/architecture.md)
-2. [Source model and identities](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/source-model.md)
-3. [Instance evaluation and precedence](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/instance-evaluation.md)
-4. [SceneGraph materialization](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/materialization.md)
-5. [Document sessions, rollback, and recovery](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/document-sessions.md)
-6. [Export contracts](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/export.md)
-7. [Validation and oracle methodology](https://github.com/leyscore/kalka/blob/main/packages/fig/docs/validation.md)
-
-See also [system architecture](./architecture), [testing](./testing), and the
-[page on Figma files](../reference/figma-compatibility). Fixture provenance belongs next to fixtures; individual
-benchmark runs and temporary oracle results do not belong in architecture documentation.
+The details are next to the code, in
+[`packages/fig/docs`](https://github.com/leyscore/kalka/tree/main/packages/fig/docs): reading,
+instances, open documents, saving, what we measured in Figma, and how to compare with it. See
+also [the architecture of Kalka](./architecture) and [how it is tested](./testing).

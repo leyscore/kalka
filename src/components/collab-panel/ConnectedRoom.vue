@@ -28,15 +28,15 @@ const status = slotClasses(roomStatusLine())
 const summary = computed(() =>
   roomStatusText(
     panel.messages,
-    panel.state.status ?? 'connecting',
-    panel.state.peers.length,
+    panel.room.status ?? 'connecting',
+    panel.room.peers.length,
     panel.inServerRoom ? panel.serverName : null
   )
 )
 </script>
 
 <template>
-  <p data-test-id="collab-room-status" :data-status="panel.state.status" :class="status.root">
+  <p data-test-id="collab-room-status" :data-status="panel.room.status" :class="status.root">
     <span aria-hidden="true" :class="status.dot" />
     {{ summary }}
   </p>

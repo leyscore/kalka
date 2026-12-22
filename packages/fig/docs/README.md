@@ -1,40 +1,33 @@
-# FIG package architecture
+# How Kalka reads and writes `.fig` files
 
-These documents explain the `.fig` reader and its editing/export contracts.
-They are package implementation documentation, not a release-status log.
+For whoever changes `packages/fig`, or meets a file that opens wrong. Start with the page that
+matches the question:
 
-## Reading order
+| You want to know                                                      | Read                              |
+| --------------------------------------------------------------------- | --------------------------------- |
+| what is in a file, and how a page of it becomes layers                | [Reading](./reading.md)           |
+| why a layer of an instance has the value it has                       | [Instances](./instances.md)       |
+| what happens while a document is open: pages on demand, workers, undo | [Open documents](./sessions.md)   |
+| what a save writes, and which GUIDs, sizes and glyphs it gives        | [Saving](./saving.md)             |
+| what Figma itself does, as measured in it                             | [Figma's rules](./figma-rules.md) |
+| how to compare Kalka with Figma                                       | [Checking](./checking.md)         |
 
-| Document                                        | Question                                       |
-| ----------------------------------------------- | ---------------------------------------------- |
-| [Architecture](./architecture.md)               | Which package owns each stage?                 |
-| [Source model](./source-model.md)               | What are records, resources, and identities?   |
-| [Instance evaluation](./instance-evaluation.md) | How do bindings and overrides resolve?         |
-| [Materialization](./materialization.md)         | How do occurrences become editable nodes?      |
-| [Document sessions](./document-sessions.md)     | How do incremental loads and recovery work?    |
-| [Export](./export.md)                           | How are runtime identities and claims encoded? |
-| [Validation](./validation.md)                   | What constitutes compatibility evidence?       |
+The way through the code, and back:
 
 ```text
-archive -> source model -> instance evaluation -> materialization
-                                                    |
-                                  document sessions + editor actions
-                                                    |
-                                                  export
-                                                    |
-                                            Figma validation
+bytes ── archive.ts ──► records ── document/read.ts ──► occurrences ── document/page-builder.ts ──► layers
+                                                                                                      │
+bytes ◄── archive.ts, record-patch/ ◄── records ◄── node-change/export/ ◄─────────────────────────────┘
 ```
 
-## Status vocabulary
+Words used throughout:
 
-- **Required invariant:** a correctness constraint, whether or not all cases satisfy it yet.
-- **Implemented:** behavior present in the linked modules and covered by the cited tests.
-- **Known limitation:** a boundary not yet implemented or validated; not a supported fallback.
+- **Record**: one entry of the file, a `NodeChange`. Its GUID is written `session:local`, as `1:42`.
+- **Occurrence**: a record as it shows in one place. The label of a button is one record, and one
+  occurrence in every instance of the button.
+- **Claim**: a value an instance sets on a layer in it. It counts as set even when it equals what
+  the component has.
+- **Layer**: a node of the scene graph, which the editor changes.
 
-Every consumer uses this reader; the previous importer and its repair pipeline are gone, so there is
-one interpretation path, not a legacy mode. Remaining work is fidelity and performance
-acceptance against Figma, tracked per document as known limitations.
-
-Keep temporary file keys, benchmark runs, experimental findings, and current blockers in
-ignored `scratch/` notes or the integration PR. Fixture provenance belongs alongside fixtures.
-[Kalka and Figma Files](../../docs/reference/figma-compatibility.md) says what this means for people.
+Numbers from one run, file keys and open problems go in the pull request. A fixture says next to
+itself where it came from.

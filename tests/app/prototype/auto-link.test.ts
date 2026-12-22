@@ -1,19 +1,16 @@
 import 'fake-indexeddb/auto'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import { frameReview, setFrameDevStatus } from '@kalka/scene-graph'
 
-import { createEditorStore } from '@/app/editor/session/create'
 import { linkScreens } from '@/app/prototype/auto-link'
 
-const stores: ReturnType<typeof createEditorStore>[] = []
-afterEach(() => {
-  for (const store of stores.splice(0)) store.dispose()
-})
+import { documentsPerTest } from '#tests/helpers/editor/stores'
+
+const openDocument = documentsPerTest()
 
 function twoScreens() {
-  const store = createEditorStore()
-  stores.push(store)
+  const store = openDocument()
   const { graph } = store
   const pageId = store.state.currentPageId
   const home = graph.createNode('FRAME', pageId, { name: 'Home', width: 1440, height: 900 })

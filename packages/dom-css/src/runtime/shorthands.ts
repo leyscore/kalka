@@ -1,6 +1,7 @@
 import { tryParseColor } from '@kalka/scene-graph/color'
 import { parseCSSNumber, splitCSSValue } from '@kalka/scene-graph/css'
 
+import { perSide } from '../sides'
 import type { DesignStyleDeclaration } from '../types'
 
 /** `transparent` is a color here: a shorthand may well be setting it on purpose. */
@@ -22,12 +23,8 @@ function sides(
   property: string,
   [top, right = top, bottom = top, left = right]: string[]
 ): Record<string, string> {
-  return {
-    [`${property}-top`]: top,
-    [`${property}-right`]: right,
-    [`${property}-bottom`]: bottom,
-    [`${property}-left`]: left
-  }
+  const values = [top, right, bottom, left]
+  return Object.fromEntries(perSide(property).map((longhand, at) => [longhand, values[at]]))
 }
 
 /** Adds the longhands that shorthands in `style` stand for, where it does not state its own. */

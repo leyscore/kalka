@@ -7,7 +7,11 @@ import { documentSummary } from '@kalka/core/tools'
 
 import { agentModelName, type AgentChoice } from '@/app/ai/acp/offer'
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
-import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
+import {
+  createAIModelRuntime,
+  designProviderID,
+  resolveModelConnectionAPIKey
+} from '@/app/ai/models'
 import type { ResolvedAIModelRole } from '@/app/ai/models/types'
 import { createRunPreview } from '@/app/ai/preview/run'
 import { restAgents } from '@/app/automation/agents'
@@ -27,6 +31,7 @@ import { agentOffers, refuseAgentChoice, rememberOffer } from './agent-offers'
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
 import { agentAccess } from './preferences'
+import { credentialsReady, isACPProvider, isConfigured, isHarnessProvider } from './storage'
 import { CONNECTED_AGENT_PROMPT } from './system-prompt'
 import { createToolLoopTransport, directModelOptions } from './tool-loop'
 import { createRunRecorder } from './trace/recorder'
@@ -127,11 +132,7 @@ async function createPiTransport(sessionId: string) {
 }
 
 interface ChatSessionOptions {
-  isConfigured: Readonly<Ref<boolean>>
-  isACPProvider: Readonly<Ref<boolean>>
-  isHarnessProvider: Readonly<Ref<boolean>>
-  providerID: Readonly<Ref<AIProviderID>>
-  credentialsReady: Promise<void>
+  /** The document the chat is about. */
   getActiveEditorStore: () => EditorStore
   /** The model and effort the open conversation gives a coding agent. */
   agentChoice?: (agent: ACPAgentID) => AgentChoice
@@ -143,11 +144,6 @@ export type ChatSessionManager = ReturnType<typeof createChatSessionManager>
 
 /** Keeps the open conversation connected to the agent Settings names, one document at a time. */
 export function createChatSessionManager({
-  isConfigured,
-  isACPProvider,
-  isHarnessProvider,
-  providerID,
-  credentialsReady,
   getActiveEditorStore,
   agentChoice,
   failure = ref<AIChatFailure | null>(null)
@@ -182,7 +178,7 @@ export function createChatSessionManager({
       await releaseAgent()
       await assertAgentReady('acp')
       const transport = await createACPTransport(
-        providerID.value,
+        designProviderID.value,
         onError,
         store,
         sessionId,
@@ -255,7 +251,7 @@ export function createChatSessionManager({
 
   // Another model or effort needs no other session: the agent changes the one it has.
   const chosenNow = () => {
-    const agent = ACP_AGENTS.find(({ id }) => `acp:${id}` === providerID.value)
+    const agent = ACP_AGENTS.find(({ id }) => `acp:${id}` === designProviderID.value)
     return agent && agentChoice?.(agent.id)
   }
   watch(chosenNow, () => tellAgent?.())
@@ -269,16 +265,17 @@ export function createChatSessionManager({
     markTransportDirty,
 
     /** The open document's chat, connected again when the document or the agent changed. */
-    async ensureChat(
-      initialMessages?: UIMessage[],
-      sessionId: string = crypto.randomUUID()
-    ): Promise<Chat<UIMessage> | null> {
+    async ensureChat(messages?: UIMessage[], sessionId?: string) {
       await credentialsReady
       if (!isConfigured.value) return null
       const store = getActiveEditorStore()
       if (open) keptMessages.set(open.store, open.chat.messages)
       if (open?.store === store && !outdated) return open.chat
-      const chat = await createChat(store, initialMessages ?? keptMessages.get(store), sessionId)
+      const chat = await createChat(
+        store,
+        messages ?? keptMessages.get(store),
+        sessionId ?? crypto.randomUUID()
+      )
       open = { chat, store }
       outdated = false
       return chat

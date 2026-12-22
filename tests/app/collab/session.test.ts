@@ -17,13 +17,13 @@ afterEach(() => {
 function network() {
   const { join: joinRoom, settle } = createMemoryRooms()
 
-  function openTab(room: string, origin: 'shared' | 'joined', name = 'Untitled') {
+  function openTab(room: string, joined: boolean, name = 'Untitled') {
     const store = createEditorStore(new SceneGraph())
     store.state.documentName = name
     const session = openRoomSession({
       roomId: room.repeat(32),
       store,
-      origin,
+      joined,
       joinRoom,
       openSavedCopy: () => ({ whenSynced: Promise.resolve(), destroy: () => undefined })
     })
@@ -44,10 +44,10 @@ function network() {
   }
   return {
     settle,
-    join: (room: string) => openTab(room, 'joined'),
+    join: (room: string) => openTab(room, true),
     /** Shares a document, once `prepare` has put something in it. */
     share(room: string, name?: string, prepare?: (tab: ReturnType<typeof openTab>) => void) {
-      const tab = openTab(room, 'shared', name)
+      const tab = openTab(room, false, name)
       prepare?.(tab)
       tab.session.shareDocument()
       return tab

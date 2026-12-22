@@ -18,8 +18,8 @@ export function stdioToolPolicy(
       env.KALKA_MCP_DISABLED_TOOLS === undefined
         ? (discovery?.disabledTools ?? [])
         : parseDisabledTools(env.KALKA_MCP_DISABLED_TOOLS),
-    // The server enforces its own scope on every call; this keeps the tool list in step with it,
-    // and lets the client limit itself further.
+    // Only decides which tools to list, as the server checks each call anyway. The variable can
+    // make the client stricter than the server, never the other way round.
     scope: narrowestScope(discovery?.scope ?? 'document', parseToolScope(env.KALKA_MCP_SCOPE))
   }
 }

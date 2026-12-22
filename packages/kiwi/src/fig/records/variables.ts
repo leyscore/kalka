@@ -32,7 +32,7 @@ export interface VariableAnyValue {
   colorValue?: Color
   alias?: Reference
   symbolIdValue?: Pick<Reference, 'guid'>
-  /** The component property a parameter entry points at (`PropRefValue`). */
+  /** For a value that comes from a property of the component: which one. */
   propRefValue?: Optional<GUID, 'defId'>
   mapValue?: { values?: Array<{ key?: string; guidKey?: GUID; value?: VariableDataEntry }> }
   colorArrayValue?: Optional<VariableDataEntry[], 'colors'>
@@ -47,7 +47,7 @@ export interface VariableConsumptionEntry {
   variableData?: VariableDataEntry
 }
 
-/** A variable's value in one mode of its collection. */
+/** What a variable is worth in a mode. */
 export type VariableDataValuesEntry = { modeID: GUID; variableData: VariableDataEntry }
 
 /** Fields of the records that are variables or collections, and of the records that use them. */

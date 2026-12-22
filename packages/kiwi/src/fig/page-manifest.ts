@@ -14,7 +14,7 @@ import type { FigmaMessage, NodeChange } from './records'
 
 /** A page as a list of pages shows it, known before the file's records are decoded. */
 export interface FigPageManifestEntry {
-  /** The page record's GUID, as `session:local`. */
+  /** The GUID the page has in the file, written `session:local`. */
   sourceId: string
   name: string
   /** Its place among the pages, as a sortable key. */

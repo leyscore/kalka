@@ -53,7 +53,7 @@ export const SIDEBARS: Record<string, Item[]> = {
       page('Contributing', '/development/contributing'),
       page('Testing', '/development/testing'),
       page('Architecture', '/development/architecture'),
-      page('The .fig Reader', '/development/fig-reader'),
+      page('Reading .fig files', '/development/fig-reader'),
       page('Tech Stack', '/development/tech-stack'),
       page('AI Chat Replies', '/development/ai-chat'),
       page('Anti-slop Research', '/development/anti-slop'),
