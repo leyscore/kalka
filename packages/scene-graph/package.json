@@ -163,7 +163,7 @@
     },
     "./geometry": {
       "types": "./dist/geometry.d.ts",
-      "bun": "./src/geometry.ts",
+      "bun": "./src/geometry/index.ts",
       "import": "./dist/geometry.js",
       "default": "./dist/geometry.js"
     },

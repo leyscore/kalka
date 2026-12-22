@@ -24,8 +24,8 @@ regexes = ['''GOOGLE_FONTS_API_KEY''']
 [[allowlists]]
 description = "Keyboard shortcut metadata is not a secret"
 regexTarget = "line"
-paths = ['''packages/vue/src/editor/commands/registry\.ts''']
-regexes = ['''keybinding:\s*['\"][^'\"]+['\"]''']
+paths = ['''packages/vue/src/editor/commands/catalog/[a-z-]+\.ts''']
+regexes = ['''keybinding:\s*\[?['\"][^'\"]+['\"]''']
 
 [[allowlists]]
 description = "A tokens fingerprint is a 12-hex digest of the document's variables, not a key"

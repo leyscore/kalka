@@ -1,4 +1,5 @@
-import type { ShortcutDefinition } from '@/app/shell/keyboard/registry'
+import type { ShortcutDefinition } from '@/app/shell/keyboard/definition'
+import { deleteSelection } from '@/app/shell/keyboard/selection'
 import { createVectorMenuActions } from '@/app/shell/menu/vector-actions'
 
 /**
@@ -7,9 +8,10 @@ import { createVectorMenuActions } from '@/app/shell/menu/vector-actions'
  * outside a path deletes as Delete does.
  */
 export function vectorShortcutDefinitions(): ShortcutDefinition[] {
-  const heal: ShortcutDefinition['run'] = ({ store, actions }) => {
+  const heal: ShortcutDefinition['run'] = (context) => {
+    const { store } = context
     if (store.state.nodeEditState) createVectorMenuActions(store)['vector.delete-and-heal']()
-    else actions.smartDelete(false)
+    else deleteSelection(context)
   }
   return [
     {
@@ -22,7 +24,7 @@ export function vectorShortcutDefinitions(): ShortcutDefinition[] {
 }
 
 /** ⌘J: Join selection in a path being edited, the AI panel everywhere else. */
-export const joinOrToggleAI: ShortcutDefinition['run'] = ({ store, actions }) => {
+export const joinOrToggleAgent: ShortcutDefinition['run'] = ({ store, toggleAgent }) => {
   if (store.state.nodeEditState) createVectorMenuActions(store)['vector.join']()
-  else actions.toggleAI()
+  else toggleAgent()
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watch } from 'vue'
 
-import { formatShortcut, useI18n } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import { useAIChat } from '@/app/ai/chat/use'
 import { openFolderFile } from '@/app/document/folder/view'
@@ -9,10 +9,13 @@ import { useEditorStore } from '@/app/editor/active-store'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useLeftPanel } from '@/app/shell/left-panel/use'
 import { useDocumentNameRename } from '@/app/shell/menu/document-name'
-import { appMenuShortcut, appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
+import { appMenuShortcutLabel } from '@/app/shell/menu/shortcut'
 import { propertiesPinned, setPropertiesPinned } from '@/app/shell/workspace/layout'
 import { useTabsHost } from '@/app/tabs/placement'
 import CollabPanel from '@/components/collab-panel/CollabPanel.vue'
+import BreakpointSwitcher from '@/components/editor/BreakpointSwitcher.vue'
+import WorkspaceLayoutMenu from '@/components/editor/WorkspaceLayoutMenu.vue'
+import ZoomDropdown from '@/components/editor/ZoomDropdown.vue'
 import FolderFileBar from '@/components/folder/FolderFileBar.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import AgentInbox from '@/components/presence/AgentInbox.vue'
@@ -21,10 +24,6 @@ import TabBar from '@/components/TabBar.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import { BREAKPOINTS_UI, IS_TAURI } from '@/constants'
 import { editorTopBar } from '@/theme/editor-top-bar'
-
-import BreakpointSwitcher from './BreakpointSwitcher.vue'
-import WorkspaceLayoutMenu from './WorkspaceLayoutMenu.vue'
-import ZoomDropdown from './ZoomDropdown.vue'
 
 /** Over the full-screen canvas the bar breaks into islands, and offers to keep the properties open. */
 const { islands = false } = defineProps<{ islands?: boolean }>()
@@ -107,11 +106,7 @@ const { toggleAgent } = useLeftPanel()
       <WorkspaceLayoutMenu :button-class="styles.action()" />
       <IconButton
         v-if="!openFolderFile"
-        :label="
-          editor.startPreview({
-            shortcut: formatShortcut(appMenuShortcut('toggle-preview')) ?? ''
-          })
-        "
+        :label="editor.startPreview({ shortcut: appMenuShortcutLabel('toggle-preview') ?? '' })"
         side="bottom"
         data-test-id="editor-start-preview"
         :class="styles.action()"
