@@ -5,128 +5,118 @@ import { createSSRApp } from 'vue'
 import { parse } from 'vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 
-/** Renders printed markup with Vue's own template compiler and server renderer. */
-async function render(node: vue.VueNode, data: Record<string, unknown> = {}): Promise<string> {
-  const app = createSSRApp({ template: vue.printTemplate(node), data: () => data })
-  return renderToString(app)
+/** The HTML Vue itself makes of a printed template. */
+function html(root: vue.VueNode, data: Record<string, unknown> = {}): Promise<string> {
+  return renderToString(createSSRApp({ template: vue.printTemplate(root), data: () => data }))
 }
 
-describe('Vue templates', () => {
-  test.each(['{{ evil }}', '<b>bold</b>', 'Fish &amp; chips', 'a { b } c'])(
-    'keep text %p as written',
+const escaped = (value: string) =>
+  value.replace(/[&<>]/g, (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[sign] ?? sign)
+
+const name = vue.interpolation(es.identifier('name'))
+
+describe('text in a template', () => {
+  test.each(['{{ secret }}', 'if (a) { b }', '<i>no</i>', 'R&amp;D', 'R&D'])(
+    'reads %p as it was written',
     async (value) => {
-      const html = await render(vue.element('p', [], [vue.text(value)]), { evil: 'injected' })
-      const escaped = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      expect(html).toBe(`<p>${escaped}</p>`)
+      const label = vue.element('label', [], [vue.text(value)])
+      expect(await html(label, { secret: 'leaked' })).toBe(`<label>${escaped(value)}</label>`)
     }
   )
 
-  test('interpolate an expression, keeping text beside it as written', async () => {
-    const node = vue.element(
-      'p',
-      [],
-      [vue.text('Hi, {name} '), vue.interpolation(es.identifier('name'))]
-    )
-    expect(vue.printTemplate(node)).toBe('<p>Hi, &#123;name} {{ name }}</p>')
-    expect(await render(node, { name: '<b>Ada</b>' })).toBe(
-      '<p>Hi, {name} &lt;b&gt;Ada&lt;/b&gt;</p>'
+  test('stays apart from the expressions beside it', async () => {
+    const label = vue.element('label', [], [vue.text('For {name}: '), name])
+    expect(vue.printTemplate(label)).toBe('<label>For &#123;name}: {{ name }}</label>')
+    expect(await html(label, { name: '<b>Lea</b>' })).toBe(
+      '<label>For {name}: &lt;b&gt;Lea&lt;/b&gt;</label>'
     )
   })
 
-  test('refuse an interpolation the template would end early', () => {
-    const node = vue.element('p', [], [vue.interpolation(es.string('}}'))])
-    expect(() => vue.printTemplate(node)).toThrow('}}')
-  })
-
-  test('keep attribute values with quotes and entities as written', async () => {
-    const value = 'say "hi" &amp; leave'
-    const html = await render(vue.element('div', [vue.attribute('title', value)]))
-    expect(html).toBe('<div title="say &quot;hi&quot; &amp;amp; leave"></div>')
-  })
-
-  test('bind expressions, including string literals with quotes', async () => {
-    const node = vue.element('div', [
-      vue.bound('data-size', es.identifier('size')),
-      vue.bound('title', es.string('a "quoted" title'))
-    ])
-    expect(vue.printTemplate(node)).toBe(
-      `<div :data-size="size" :title="'a &quot;quoted&quot; title'" />`
-    )
-    expect(await render(node, { size: 'Large' })).toBe(
-      '<div data-size="Large" title="a &quot;quoted&quot; title"></div>'
-    )
-  })
-
-  test('print v-model with and without an argument', () => {
-    const node = vue.element('Toggle', [
-      vue.model(es.identifier('pressed')),
-      vue.model(es.identifier('open'), 'open')
-    ])
-    expect(vue.printTemplate(node)).toBe('<Toggle v-model="pressed" v-model:open="open" />')
-  })
-
-  test('print a component with script setup, nested template, and scoped style', () => {
-    const script = es.parseModule("import { SwitchRoot } from 'reka-ui'")
-    const template = vue.element(
-      'SwitchRoot',
-      [vue.attribute('class', 'switch')],
-      [vue.element('span', [], [vue.text('On')])]
-    )
-    expect(vue.printComponent({ script, template, style: '.switch { width: 40px; }' })).toBe(
-      [
-        '<script setup lang="ts">',
-        "import { SwitchRoot } from 'reka-ui';",
-        '</script>',
-        '',
-        '<template>',
-        '  <SwitchRoot class="switch">',
-        '    <span>On</span>',
-        '  </SwitchRoot>',
-        '</template>',
-        '',
-        '<style scoped>',
-        '.switch { width: 40px; }',
-        '</style>',
-        ''
-      ].join('\n')
-    )
-  })
-
-  test('keep text next to elements without adding a space', async () => {
-    const node = vue.element(
+  test('gets no space from the elements around it', async () => {
+    const bold = vue.element('b', [], [vue.text('now')])
+    const root = vue.element(
       'div',
       [],
-      [vue.element('p', [], [vue.text('Hello'), vue.element('strong', [], [vue.text('!')])])]
+      [vue.element('p', [], [vue.text('Go '), bold, vue.text('!')])]
     )
-    expect(await render(node)).toBe('<div><p>Hello<strong>!</strong></p></div>')
+    expect(vue.printTemplate(root)).toBe('<div>\n  <p>Go <b>now</b>!</p>\n</div>')
+    expect(await html(root)).toBe('<div><p>Go <b>now</b>!</p></div>')
   })
 
-  test('keep closing tags in script strings and style values inside their blocks', () => {
-    const script = es.fill(es.parseModule('const label = $label'), {
-      $label: es.string('</script> and </STYLE>')
-    })
-    const source = vue.printComponent({
-      script,
-      template: vue.element('div'),
-      style: '.label::after { content: "</style>"; }'
-    })
-    const { descriptor, errors } = parse(source)
-    expect(errors).toEqual([])
-    expect(descriptor.scriptSetup?.content).toContain('<\\/script> and <\\/STYLE>')
-    expect(descriptor.styles.map((style) => style.content.trim())).toEqual([
-      '.label::after { content: "<\\/style>"; }'
-    ])
-    expect(descriptor.template?.content.trim()).toBe('<div />')
+  test('refuses an expression that would end its own braces', () => {
+    const ending = vue.interpolation(es.string('a }} b'))
+    expect(() => vue.printTemplate(vue.element('p', [], [ending]))).toThrow('}}')
   })
 })
 
-describe('conditional elements', () => {
-  test('render with v-if, the condition escaped as an attribute', () => {
-    const node = vue.element('span', [
-      vue.renderIf(es.parseExpression('showIcon && size !== "small"'))
+describe('attributes in a template', () => {
+  test('hold what they were given, quotes and entities included', async () => {
+    const field = vue.element('i', [vue.attribute('title', '"R&amp;D"')])
+    expect(await html(field)).toBe('<i title="&quot;R&amp;amp;D&quot;"></i>')
+  })
+
+  test('are bound to expressions, strings with quotes among them', async () => {
+    const field = vue.element('i', [
+      vue.bound('data-size', es.identifier('size')),
+      vue.bound('title', es.string('the "big" one'))
     ])
-    expect(vue.printTemplate(node)).toBe(
-      '<span v-if="showIcon &amp;&amp; size !== &quot;small&quot;" />'
+    expect(vue.printTemplate(field)).toBe(
+      '<i :data-size="size" :title="\'the &quot;big&quot; one\'" />'
     )
+    expect(await html(field, { size: 4 })).toBe(
+      '<i data-size="4" title="the &quot;big&quot; one"></i>'
+    )
+  })
+
+  test('are the directives Vue has for models and conditions', () => {
+    const picker = vue.element('Picker', [
+      vue.model(es.identifier('color')),
+      vue.model(es.identifier('shown'), 'open'),
+      vue.renderIf(es.parseExpression('shown || color === "red" && ready'))
+    ])
+    const condition = 'shown || color === &quot;red&quot; &amp;&amp; ready'
+    expect(vue.printTemplate(picker)).toBe(
+      `<Picker v-model="color" v-model:open="shown" v-if="${condition}" />`
+    )
+  })
+})
+
+describe('a component file', () => {
+  const script = es.parseModule("import { Tab } from './tab'")
+
+  test('has its script, then its template indented, then its style', () => {
+    const template = vue.element('Tab', [], [vue.element('i', [], [vue.text('One')])])
+    expect(vue.printComponent({ script, template, style: 'i { color: red; }' }))
+      .toBe(`<script setup lang="ts">
+import { Tab } from './tab';
+</script>
+
+<template>
+  <Tab>
+    <i>One</i>
+  </Tab>
+</template>
+
+<style scoped>
+i { color: red; }
+</style>
+`)
+    const { descriptor } = parse(vue.printComponent({ script, template }))
+    expect(descriptor.styles).toBeEmpty()
+  })
+
+  test('is not cut short by a closing tag in a string or a style', () => {
+    const quoting = es.fill(es.parseModule('const tags = $tags'), {
+      $tags: es.string('</script></Style>')
+    })
+    const style = 'i::before { content: "</style>"; }'
+    const file = vue.printComponent({ script: quoting, template: vue.element('i'), style })
+    const { descriptor, errors } = parse(file)
+    expect(errors).toBeEmpty()
+    expect(descriptor.scriptSetup?.content).toContain(String.raw`<\/script><\/Style>`)
+    expect(descriptor.template?.content.trim()).toBe('<i />')
+    expect(descriptor.styles.map(({ content }) => content.trim())).toEqual([
+      style.replace('</', String.raw`<\/`)
+    ])
   })
 })

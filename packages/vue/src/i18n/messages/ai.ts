@@ -45,11 +45,15 @@ export const aiMessageDefaults = {
   chatInterrupted: 'This response was interrupted.',
   agentTabs: 'Agents in this document',
   mainAgent: 'Main chat',
-  designAgent: 'Design agent',
   agentWorking: 'Working',
   agentWaiting: 'Waiting for you',
   agentReady: 'Ready',
   agentNotConnected: 'Not connected',
+  addAgent: 'Add an agent',
+  agentWaitsForYou: params('{agent} is waiting for you'),
+  agentLeaves: params('Remove {agent} from this document'),
+  closeConversation: 'Close the conversation',
+  canvasPromptPlaceholder: 'Describe what you want to draw',
   otherAgentsWorking: params('{count} more agents at work'),
   aboutLabel: 'About',
   aboutWholePage: params('{page}, whole page'),
@@ -296,6 +300,9 @@ export const aiMessageDefaults = {
   reconnect: 'Reconnect',
   reconnecting: 'Reconnecting…',
   chatAgentSignInExpired: params('{agent} needs you to sign in again. Reconnect to continue.'),
+  chatAgentExited: params(
+    '{agent} stopped unexpectedly. What it wrote is kept. Try again to start it over.'
+  ),
   chatOpenRouterSignInExpired:
     'Your OpenRouter sign-in no longer works. Reconnect to sign in again.',
   chatReconnectedHeading: 'Reconnected',

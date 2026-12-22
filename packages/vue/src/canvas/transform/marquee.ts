@@ -36,10 +36,10 @@ function layersIn(marquee: Rect, scopeId: string | null | undefined, editor: Edi
 
 export function handleMarqueeMove(editor: Editor, d: DragMarquee, cx: number, cy: number) {
   const marquee = {
-    x: Math.min(d.startX, cx),
-    y: Math.min(d.startY, cy),
-    width: Math.abs(cx - d.startX),
-    height: Math.abs(cy - d.startY)
+    x: Math.min(d.start.x, cx),
+    y: Math.min(d.start.y, cy),
+    width: Math.abs(cx - d.start.x),
+    height: Math.abs(cy - d.start.y)
   }
   const taken = layersIn(marquee, d.containerId ?? editor.state.enteredContainerId, editor)
   // Selecting the same layers again would update every panel that shows the selection.

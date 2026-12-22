@@ -41,29 +41,24 @@ export type { DocumentFontInfo, FontSearchResult } from './fonts'
 export class KalkaAPI {
   constructor(private readonly figma: FigmaAPI) {}
 
-  /** The behaviour kinds, after Reka UI's primitives, with the values and parts each binds. */
+  /** Every kind of behaviour, after Reka UI's primitives, and the values and parts it binds. */
   get behaviourKinds() {
     return BEHAVIOUR_KINDS.map((kind) => ({ kind, ...structuredClone(BEHAVIOUR_CONTRACTS[kind]) }))
   }
 
-  /** The behaviour a node's main component keeps, or null; a variant reads its set's. */
-  getBehaviour(node: NodeRef): BehaviourHandle | null {
-    return getBehaviour(this.figma.graph, node)
-  }
+  /** The behaviour of a layer's main component, a variant's being its set's; null when none. */
+  getBehaviour = (node: NodeRef): BehaviourHandle | null => getBehaviour(this.figma.graph, node)
 
   /**
-   * Give a main component or component set a behaviour, replacing any it has: a kind alone, or
-   * a spec naming its properties and slots, such as
+   * Gives a main component or component set a behaviour in place of any it has. `spec` is a kind
+   * alone, or names the properties and slots to bind too, such as
    * `{ kind: 'switch', values: { value: 'State' }, parts: { thumb: 'Thumb' }, states: 'Interaction' }`.
    */
-  setBehaviour(node: NodeRef, spec: BehaviourKind | BehaviourSpec): BehaviourHandle {
-    return setBehaviour(this.figma.graph, node, spec)
-  }
+  setBehaviour = (node: NodeRef, spec: BehaviourKind | BehaviourSpec): BehaviourHandle =>
+    setBehaviour(this.figma.graph, node, spec)
 
-  /** Make a frame of a main component a slot, as Create slot does; returns the slot's name. */
-  createSlot(frame: NodeRef): string {
-    return makeSlot(this.figma.graph, frame)
-  }
+  /** Turns a frame of a main component into a slot, as Create slot does, and names the slot. */
+  createSlot = (frame: NodeRef): string => makeSlot(this.figma.graph, frame)
 
   /** The fonts the document carries, saved with it so its text draws the same everywhere. */
   get fonts(): DocumentFontInfo[] {

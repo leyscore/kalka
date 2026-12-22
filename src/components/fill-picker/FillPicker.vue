@@ -44,7 +44,6 @@ const {
 } = defineProps<{
   fill: Fill
   okhcl?: OkHCLControls | null
-  swatchBackground?: string
   /** Names the trigger for a paint that is not a fill, such as a stroke. */
   label?: string
   /** Where the paint sits on the selection, which shows a gradient's handles on the canvas. */
@@ -101,10 +100,7 @@ function closeFromEscape(event: KeyboardEvent) {
           :class="ui.trigger()"
         >
           <FillSwatch v-slot="{ background }" :fill :class="ui.swatch()">
-            <span
-              :class="ui.swatchColor()"
-              :style="{ background: swatchBackground ?? background }"
-            />
+            <span :class="ui.swatchColor()" :style="{ background }" />
           </FillSwatch>
         </button>
       </PopoverTrigger>

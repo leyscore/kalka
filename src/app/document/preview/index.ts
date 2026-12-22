@@ -161,6 +161,18 @@ export function dismissDocumentPreview(store: EditorStore): void {
   preview.value = null
 }
 
+/** Documents whose tab closed: nothing waits for their canvas any more. */
+const closed = new WeakSet<EditorStore>()
+
+/**
+ * Stops waiting for a closed document's canvas, which never draws again: the wait kept the whole
+ * document in memory for minutes.
+ */
+export function closeDocumentPreview(store: EditorStore): void {
+  closed.add(store)
+  dismissDocumentPreview(store)
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -181,12 +193,12 @@ async function untilPictured(store: EditorStore): Promise<void> {
   const end = Date.now() + PREVIEW_TIMEOUT_MS
   const progress = { undrawn: canvasUndrawn(store) }
   const moved = () => {
-    if (canvasPictured(store) === true) return true
+    if (closed.has(store) || canvasPictured(store) === true) return true
     const now = canvasUndrawn(store)
     return now !== null && (progress.undrawn === null || now < progress.undrawn)
   }
   while (Date.now() < end && (await until(moved, PICTURED_TIMEOUT_MS))) {
-    if (canvasPictured(store) === true) return
+    if (closed.has(store) || canvasPictured(store) === true) return
     progress.undrawn = canvasUndrawn(store)
   }
 }
@@ -194,7 +206,7 @@ async function untilPictured(store: EditorStore): Promise<void> {
 /** The first picture of the page's artboards the canvas can give, while the page stays shown. */
 async function firstOverview(store: EditorStore, pageId: string): Promise<ArtboardOverview | null> {
   const end = Date.now() + KEEP_TIMEOUT_MS
-  while (Date.now() < end && store.state.currentPageId === pageId) {
+  while (Date.now() < end && !closed.has(store) && store.state.currentPageId === pageId) {
     const overview = canvasOverview(store, PREVIEW_MAX_PIXELS)
     if (overview) return overview
     await wait(POLL_MS * 10)
