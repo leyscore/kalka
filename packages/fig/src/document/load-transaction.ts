@@ -28,13 +28,9 @@ function copyExisting(
   { graph, sources }: AssemblyState,
   { contentIds, ancestorIds }: SceneDependencyClosure
 ): Map<string, SceneNode> {
-  const copies = new Map<string, SceneNode>()
-  const saved = [...contentIds, ...ancestorIds].flatMap((sourceId) => sources.get(sourceId) ?? [])
-  for (const id of new Set([graph.rootId, ...saved])) {
-    const node = graph.getNode(id)
-    if (node) copies.set(id, structuredClone(node))
-  }
-  return copies
+  const again = [...contentIds, ...ancestorIds].map((sourceId) => sources.get(sourceId))
+  const layers = [graph.rootId, ...again].flatMap((id) => (id && graph.getNode(id)) || [])
+  return new Map([...new Set(layers)].map((layer) => [layer.id, structuredClone(layer)]))
 }
 
 /** Lists an instance under the component it shows, or takes it off that list. */
@@ -74,13 +70,12 @@ export function loadPageTransaction(
       listInstance(graph, node, false)
       graph.deleteNodeRaw(id)
     }
-    for (const [id, copy] of copies) {
-      const node = graph.getNode(id)
-      if (!node) continue
-      listInstance(graph, node, false)
+    copies.forEach((copy, id) => {
+      const loaded = graph.getNode(id)
+      if (loaded) listInstance(graph, loaded, false)
       graph.setNodeFieldsRaw(id, copy)
-      if (node.type === 'INSTANCE') listInstance(graph, node, true)
-    }
+      if (copy.type === 'INSTANCE') listInstance(graph, copy, true)
+    })
     for (const [componentId, instances] of graph.instanceIndex)
       if (instances.size === 0) graph.instanceIndex.delete(componentId)
     graph.clearAbsPosCache()
