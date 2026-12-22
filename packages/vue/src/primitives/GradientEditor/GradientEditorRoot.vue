@@ -20,6 +20,8 @@ const { state, actions } = slotModel(
   ['stops', 'subtype', 'subtypes', 'activeStopIndex', 'activeColor', 'barBackground'],
   [
     'setSubtype',
+    'setSpread',
+    'setFocus',
     'selectStop',
     'addStop',
     'removeStop',

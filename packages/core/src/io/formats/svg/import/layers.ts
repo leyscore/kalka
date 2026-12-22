@@ -1,8 +1,18 @@
 import { groupBy } from 'es-toolkit/array'
 import { omit } from 'es-toolkit/object'
 
-import { fitEnclosingGroups, type Fill, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
-import type { Mat3 } from '@kalka/scene-graph/matrix'
+import {
+  cornersIn,
+  fitEnclosingGroups,
+  getNodeLocalMatrix,
+  localTransformFromWorld,
+  slantedBox,
+  slantOf,
+  type Fill,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
+import Matrix, { type Mat3 } from '@kalka/scene-graph/matrix'
 
 import { BLACK } from '#core/constants'
 import type { SVGElementLayer } from '#core/icons/types'
@@ -14,7 +24,8 @@ import type {
   VectorizedText,
   VectorizedTextPiece
 } from '#core/vector/vectorize/svg/to-vectors'
-import { turnOf } from '#core/vector/vectorize/svg/transform'
+import { svgMatrix, turnOf } from '#core/vector/vectorize/svg/transform'
+import type { SVGViewport } from '#core/vector/vectorize/svg/viewport'
 
 import { placedText } from './text'
 
@@ -65,16 +76,20 @@ class SVGLayerBuilder {
   private open: OpenElement[] = []
   /** Every group that was given a layer, to fit once all its layers are in. */
   private readonly filled = new Set<string>()
+  /** The groups of elements that a transform turns or skews, outer ones first. */
+  private readonly turned: { groupId: string; matrix: Mat3 }[] = []
 
   constructor(
     private readonly graph: SceneGraph,
-    private readonly rootId: string
+    private readonly rootId: string,
+    private readonly viewport: SVGViewport
   ) {}
 
   addPath(path: VectorizedPath): void {
     this.enter(path, (parentId, element) => {
       const { name, opacity } = element
-      const look = { opacity, ...vectorizedPathPaints(path), ...writtenAs(element) }
+      const { slant } = path
+      const look = { opacity, slant, ...vectorizedPathPaints(path), ...writtenAs(element) }
       const shape = writtenShape(element, path.matrix)
       const drawn = turnedVector(path.vectorNetwork, path.turn)
       if (shape)
@@ -120,6 +135,31 @@ class SVGLayerBuilder {
 
   fitGroups(): void {
     fitEnclosingGroups(this.graph, [...this.filled])
+    for (const { groupId, matrix } of this.turned.toReversed()) this.turn(groupId, matrix)
+    if (this.turned.length > 0) fitEnclosingGroups(this.graph, [...this.filled])
+  }
+
+  /** Turns a group as its element is, or slants its outline, and leaves what it holds in place. */
+  private turn(groupId: string, matrix: Mat3): void {
+    const { graph } = this
+    const group = graph.getNode(groupId)
+    if (!group) return
+    const children = graph.getChildren(groupId)
+    const rotation = turnOf(matrix)
+    if (rotation === null) {
+      const [xx, yx, , xy, yy] = matrix
+      const around = slantedBox([xx, yx, 0, xy, yy, 0, 0, 0, 1], cornersIn(children))
+      if (around) graph.updateNode(groupId, { slant: slantOf(around, group) })
+      return
+    }
+    const was = getNodeLocalMatrix(group)
+    const now = getNodeLocalMatrix({ ...group, rotation })
+    graph.updateNode(groupId, { rotation })
+    for (const child of children) {
+      const place = Matrix.multiply(was, getNodeLocalMatrix(child))
+      const placed = localTransformFromWorld(child, place, now)
+      if (placed) graph.updateNode(child.id, placed)
+    }
   }
 
   /** Opens the groups `drawn` sits in, then adds its layer to the innermost one. */
@@ -138,6 +178,9 @@ class SVGLayerBuilder {
       const parentId = this.clipped(this.innermost(), clip, clips)
       const groupId = this.group(parentId, { name: name ?? 'Group', opacity, ...writtenAs(around) })
       this.open.push({ key, groupId })
+      if (around.element === undefined) continue
+      const matrix = svgMatrix(around.transform, this.viewport)
+      if (turnOf(matrix) !== 0) this.turned.push({ groupId, matrix })
     }
     add(this.clipped(this.innermost(), element.clip, clips), element)
   }
@@ -181,9 +224,9 @@ class SVGLayerBuilder {
 export function addSVGLayers(
   graph: SceneGraph,
   rootId: string,
-  { paths, texts }: Pick<SVGVectorizeResult, 'paths' | 'texts'>
+  { paths, texts, viewport }: Pick<SVGVectorizeResult, 'paths' | 'texts' | 'viewport'>
 ): void {
-  const builder = new SVGLayerBuilder(graph, rootId)
+  const builder = new SVGLayerBuilder(graph, rootId, viewport)
   const textsBefore = groupBy(texts, ({ pathIndex }) => pathIndex)
   const addTextsBefore = (index: number) => {
     for (const text of textsBefore[index] ?? []) builder.addText(text)

@@ -173,6 +173,21 @@ const NATIVE_GRADIENTS: Partial<Record<Fill['type'], { tag: string; line: SVGAtt
   GRADIENT_RADIAL: { tag: 'radialGradient', line: { cx: 0.5, cy: 0.5, r: 0.5 } }
 }
 
+const SPREADS = { PAD: undefined, REPEAT: 'repeat', REFLECT: 'reflect' } as const
+
+/** What only an SVG says of a gradient: what is past its ends, and where a circle starts. */
+function svgOnly({ type, gradientSpread = 'PAD', gradientFocus }: Fill): SVGAttrs {
+  const spreadMethod = SPREADS[gradientSpread]
+  if (type !== 'GRADIENT_RADIAL' || !gradientFocus) return { spreadMethod }
+  const { x, y, radius } = gradientFocus
+  const isCentred = unit(x) === CENTRE && unit(y) === CENTRE
+  return {
+    spreadMethod,
+    ...(!isCentred && { fx: unit(x), fy: unit(y) }),
+    ...(radius > 0 && { fr: unit(radius) })
+  }
+}
+
 /** Maps gradient space onto the bounding box of the shape painted, as fills are. */
 function onBoundingBox(toLayer: GradientTransform): SVGAttrs {
   return {
@@ -207,5 +222,9 @@ export function gradientServer(
   const id = drawing.nextId('grad')
   const toLayer = invertGradientTransform(transform)
   const units = strokeReach === undefined ? onBoundingBox(toLayer) : onLayer(toLayer, node)
-  return svg(native.tag, { id, ...native.line, ...units }, ...stopElements(stops, drawing))
+  return svg(
+    native.tag,
+    { id, ...native.line, ...svgOnly(fill), ...units },
+    ...stopElements(stops, drawing)
+  )
 }

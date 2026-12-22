@@ -13,9 +13,9 @@ import {
   fittedViewport,
   nestedViewport,
   svgMatrix,
-  viewBoxOf,
-  type SVGViewport
+  viewBoxOf
 } from '#core/vector/vectorize/svg/transform'
+import type { SVGViewport } from '#core/vector/vectorize/svg/viewport'
 
 import { isPlacedBy, originIn, placedByStyle, PLACING, translationIn, type SaidPlace } from './css'
 
