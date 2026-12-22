@@ -11,8 +11,9 @@ const MOST_REMEMBERED = 1000
 
 /** The events since the page opened, oldest first: what is shown when the disk fails. */
 let remembered: DiagnosticEvent[] = []
-/** Null once it failed, or where there is none: the page's own events are then all there is. */
-let disk: EventsOnDisk | null | undefined
+let disk: EventsOnDisk | null = null
+/** Set for good once the disk failed: what it then lacks is only remembered. */
+let diskFailed = false
 
 const inOrder = createTaskQueue()
 const listeners = new Set<() => void>()
@@ -24,12 +25,13 @@ function tellListeners(): void {
 /** Works on what is stored, after every change already asked for; null when nothing can be. */
 function onDisk<T>(work: (events: EventsOnDisk) => Promise<T>): Promise<T | null> {
   return inOrder(async () => {
+    if (diskFailed || typeof indexedDB === 'undefined') return null
     try {
-      disk ??= disk === null || typeof indexedDB === 'undefined' ? null : openEventsOnDisk()
-      return disk && (await work(disk))
+      disk ??= openEventsOnDisk()
+      return await work(disk)
     } catch (error) {
       console.warn('[Diagnostics] Events are only remembered until the page closes:', error)
-      disk = null
+      diskFailed = true
       return null
     }
   })

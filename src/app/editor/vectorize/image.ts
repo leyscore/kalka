@@ -18,9 +18,9 @@ const waiting = new WeakSet<EditorStore>()
 /** The picture a layer shows, when it is nothing but a picture. */
 function pictureOf(node: SceneNode | undefined): string | null {
   if (node?.type !== 'RECTANGLE' || node.childIds.length > 0) return null
-  const [fill, ...others] = node.fills
-  if (others.length > 0 || fill?.type !== 'IMAGE') return null
-  return fill.imageHash || null
+  if (node.fills.length !== 1) return null
+  const [fill] = node.fills
+  return (fill.type === 'IMAGE' && fill.imageHash) || null
 }
 
 export function canVectorizeImageNode(store: EditorStore): boolean {

@@ -39,7 +39,7 @@ function from(url: string, body: string): Response {
 const draw = (id: VectorizerID, png = PNG) => requestDrawing(vectorizerOf(id), png, 'my-key')
 
 describe('having a picture drawn again', () => {
-  test.each(VECTORIZER_IDS)('%s gets the picture and gives a drawing', async (id) => {
+  test.each([...VECTORIZER_IDS])('%s gets the picture and gives a drawing', async (id) => {
     answers = [Response.json({ image: { url: FROM[id] } }), from(FROM[id], DRAWING)]
     expect(await draw(id)).toBe(DRAWING)
     expect(requests.map(({ url }) => url)).toEqual([vectorizerOf(id).endpoint, FROM[id]])

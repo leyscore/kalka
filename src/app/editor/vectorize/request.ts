@@ -85,10 +85,12 @@ export async function requestDrawing(
 ): Promise<string> {
   if (png.byteLength > LARGEST_PICTURE) throw new Error('Image is too large to vectorize')
   const { name, endpoint, keyScheme, pack } = vectorizer
-  const { headers, body } = pack(png)
+  const { headers: described, body } = pack(png)
+  const headers = new Headers(described)
+  headers.set('Authorization', `${keyScheme} ${key}`)
   const response = await send(endpoint, LARGEST_ANSWER, {
     method: 'POST',
-    headers: { ...headers, Authorization: `${keyScheme} ${key}` },
+    headers,
     body
   })
   if (!response.ok) throw await refusal(name, response)
