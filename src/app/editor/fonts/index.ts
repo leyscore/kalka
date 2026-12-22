@@ -4,6 +4,7 @@ import { watch } from 'vue'
 import {
   DEFAULT_WEB_FONT_PROVIDER_SETTINGS,
   WEB_FONT_PROVIDER_IDS,
+  clearTextPictures,
   collectGraphFontRequirements,
   fontManager,
   missingGraphFontScripts,
@@ -186,16 +187,6 @@ export async function ensureGraphFonts(
     fontManager.unblockNodes(nodeIds)
     renderer?.invalidateAllPictures()
   }
-}
-
-function clearTextPictures(graph: SceneGraph, nodeIds: string[]): void {
-  const clear = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    if (node.type === 'TEXT') graph.setNodeFieldsRaw(id, { textPicture: null })
-    for (const childId of node.childIds) clear(childId)
-  }
-  for (const id of nodeIds) clear(id)
 }
 
 type NativeFontLoadError = { code?: 'not-found' | 'unsupported-format' | 'failed' }

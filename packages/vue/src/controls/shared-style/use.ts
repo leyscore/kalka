@@ -77,54 +77,45 @@ export function useSharedStyles(kind: SharedStyleKind) {
   }
 }
 
+/** The style of one kind that the selected layers follow, and how to change it. */
 export function useSharedStyleBinding(kind: SharedStyleKind) {
   const { store, nodes, merged } = useNodeProps()
-  const refKey = sharedStyleRefKey(kind)
-  const active = computed(
-    () => nodes.value.length > 0 && nodes.value.every((node) => supportsSharedStyle(node, kind))
-  )
-  const styleId = computed(() => merged(refKey))
   const { styles, definition } = useSharedStyles(kind)
+  /** Whether every selected layer can follow such a style. */
+  const active = computed(
+    () => nodes.value.length > 0 && nodes.value.every((layer) => supportsSharedStyle(layer, kind))
+  )
 
-  function update(label: string, apply: (node: SceneNode) => Partial<SceneNode>) {
+  function patchLayers(label: string, patch: (layer: SceneNode) => Partial<SceneNode>): void {
     if (!active.value) return
-    const targets = nodes.value
-    const run = () => {
-      for (const node of targets) store.updateNodeWithUndo(node.id, apply(node), label)
+    const layers = nodes.value
+    const apply = () => {
+      for (const layer of layers) store.updateNodeWithUndo(layer.id, patch(layer), label)
     }
-    if (targets.length > 1) store.undo.runBatch(label, run)
-    else run()
-  }
-
-  function bind(nextStyleId: string) {
-    const styleInfo = styles.value.find((style) => style.id === nextStyleId)
-    const styleNode = styleInfo ? (store.graph.getNode(styleInfo.nodeId) ?? null) : null
-    if (styleNode?.sharedStyleType !== sharedStyleTypeForKind(kind)) return
-    update(`Apply ${kind} style`, (node) => sharedStylePatch(kind, node, nextStyleId, styleNode))
-  }
-
-  function unbind() {
-    update(`Detach ${kind} style`, () => sharedStyleDetachPatch(kind))
-  }
-
-  /** Makes a style from the selected layers' properties and applies it to them. */
-  function createStyle(name: string) {
-    if (!active.value) return null
-    return store.createSharedStyle(
-      kind,
-      name,
-      nodes.value.map((node) => node.id)
-    )
+    if (layers.length > 1) store.undo.runBatch(label, apply)
+    else apply()
   }
 
   return {
     kind,
     active,
-    styleId,
+    /** The followed style, or MIXED. */
+    styleId: computed(() => merged(sharedStyleRefKey(kind))),
     styles,
     definition,
-    bind,
-    unbind,
-    createStyle
+
+    bind: (styleId: string): void => {
+      const style = styles.value.find(({ id }) => id === styleId)
+      const source = style && store.graph.getNode(style.nodeId)
+      if (source?.sharedStyleType !== sharedStyleTypeForKind(kind)) return
+      patchLayers(`Apply ${kind} style`, (layer) => sharedStylePatch(kind, layer, styleId, source))
+    },
+    /** The layers keep how they look, but no longer change with the style. */
+    unbind: (): void => patchLayers(`Detach ${kind} style`, () => sharedStyleDetachPatch(kind)),
+    /** Makes a style of how the selected layers look, which they then follow. */
+    createStyle: (name: string) => {
+      const ids = nodes.value.map(({ id }) => id)
+      return active.value ? store.createSharedStyle(kind, name, ids) : null
+    }
   }
 }
