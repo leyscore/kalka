@@ -16,15 +16,10 @@ export function usePermissionRequest() {
       reject: offered.filter(({ kind }) => kind.startsWith('reject'))
     }
   })
-  /** What the tool would run with; an input that cannot be written as JSON shows as text. */
+  /** What the tool would run with, which reached the app as JSON. */
   const input = computed(() => {
     const raw = request.value?.toolCall.rawInput
-    if (!raw) return ''
-    try {
-      return JSON.stringify(raw, null, 2)
-    } catch {
-      return String(raw)
-    }
+    return raw ? JSON.stringify(raw, null, 2) : ''
   })
   return { request, tool, answers, input }
 }

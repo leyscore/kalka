@@ -10,7 +10,7 @@ export interface PendingPermission {
 }
 
 export const permissionQueue = shallowRef<PendingPermission[]>([])
-export const currentPermission = computed(() => permissionQueue.value[0] ?? null)
+export const currentPermission = computed(() => permissionQueue.value.at(0) ?? null)
 
 function findRejectOption(request: RequestPermissionRequest): string {
   const reject = request.options.find((o) => o.kind.startsWith('reject'))
