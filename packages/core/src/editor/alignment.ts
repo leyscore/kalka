@@ -12,7 +12,7 @@ import {
   type SmartGrid
 } from './alignment/smart-selection'
 import { tidyPositions, type TidyItem } from './alignment/tidy'
-import { collectNodePositions, pushPositionUndo } from './history/position'
+import { positionsOf, recordStates } from './history/layer-states'
 import type { EditorContext } from './types'
 
 type Axis = 'horizontal' | 'vertical'
@@ -47,9 +47,9 @@ export function createAlignmentActions(ctx: EditorContext) {
 
   /** Runs `move` on the layers as one undo step, then lays out what it moved. */
   function rearrange(label: string, nodeIds: readonly string[], move: () => void) {
-    const before = collectNodePositions(ctx, nodeIds)
+    const before = positionsOf(ctx.graph, nodeIds)
     move()
-    pushPositionUndo(ctx, label, before, collectNodePositions(ctx, before.keys()))
+    recordStates(ctx, label, before, positionsOf(ctx.graph, before.keys()))
     for (const id of nodeIds) ctx.runLayoutForNode(id)
     ctx.requestRender()
   }
@@ -163,12 +163,12 @@ export function createAlignmentActions(ctx: EditorContext) {
   /** Records the layers' moves since `originals`, their positions in their parents, as one step. */
   function commitArrangement(originals: ReadonlyMap<string, Vector>, label: string) {
     const before = new Map(originals)
-    const after = collectNodePositions(ctx, before.keys())
+    const after = positionsOf(ctx.graph, before.keys())
     const moved = [...after].some(([id, { x, y }]) => {
       const from = before.get(id)
       return from?.x !== x || from.y !== y
     })
-    if (moved) pushPositionUndo(ctx, label, before, after)
+    if (moved) recordStates(ctx, label, before, after)
   }
 
   return {

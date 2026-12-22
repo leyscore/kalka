@@ -6,7 +6,6 @@
   "recording": "Aufnahme",
   "recordingHint": "Klicken Sie auf eine Ebene, um sie zu zeigen, und sprechen Sie darüber",
   "showing": "Zeigt {names}",
-  "showingPage": "Zeigt die ganze Seite",
   "moments": {
     "one": "{count} Moment",
     "many": "{count} Momente"

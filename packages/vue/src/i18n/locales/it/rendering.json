@@ -4,5 +4,7 @@
   "documentPageColor": "Sfondo proprio della pagina",
   "documentPageColorDescription": "Mostra dietro gli artboard il colore di sfondo salvato in ogni pagina, invece della tela di Kalka.",
   "instantPreviews": "Anteprime istantanee",
-  "instantPreviewsDescription": "Disegna le tavole da disegno viste da lontano partendo da ciò che il browser ha dipinto e mostra un documento già aperto mentre viene caricato. Solo nell’app desktop."
+  "instantPreviewsDescription": "Disegna le tavole da disegno viste da lontano partendo da ciò che il browser ha dipinto e mostra un documento già aperto mentre viene caricato. Solo nell’app desktop.",
+  "compactLayers": "Compatta i documenti grandi",
+  "compactLayersDescription": "Tenere in forma compatta i livelli dei documenti grandi che nessuno sta modificando: si aprono più in fretta e usano meno memoria. Vale per i documenti aperti in seguito."
 }

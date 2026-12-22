@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { guid } from '#fig-tests/helpers/guid'
-import { figComponentUsePages, patchFigMessage, patchFigRecords } from '#fig/record-patch/index'
+import { figComponentUsePages, patchFigRecords } from '#fig/record-patch/index'
+import { patchFigMessage } from '#fig/record-patch/message'
 import { deflateSync } from 'fflate'
 
 import {
@@ -107,6 +108,24 @@ describe('patching archive records', () => {
     expect(result.find((change) => change.guid?.localID === 7)?.parentIndex?.position).toBe('7')
     const added = result.find((change) => change.guid?.localID === 9)?.parentIndex?.position ?? ''
     expect(added > '7').toBe(true)
+  })
+
+  test('puts a new variable after those that go back to their places in the archive', () => {
+    const set = record(6, 1, { type: 'VARIABLE_SET' })
+    const saved = record(7, 6, { type: 'VARIABLE', parentIndex: { guid: guid(6), position: 'x' } })
+    const place = (position: string) => ({ parentIndex: { guid: guid(6), position } })
+    const result = patchFigRecords([...archive, set, saved], {
+      records: [
+        record(6, 1, { type: 'VARIABLE_SET' }),
+        record(7, 6, { type: 'VARIABLE', ...place('!') }),
+        record(9, 6, { type: 'VARIABLE', ...place('"') })
+      ],
+      removed: [],
+      replaceVariables: true
+    })
+    const [kept, added] = result.slice(-2).map((change) => change.parentIndex?.position ?? '')
+    expect(kept).toBe('x')
+    expect(added > kept).toBe(true)
   })
 })
 

@@ -40,7 +40,8 @@ export function instanceExportAddress(
   return path
 }
 
-function sourceOf(scope: SceneNode, node: SceneNode): string | null {
+/** The component layer a layer of `scope` shows, which a swapped layer keeps apart. */
+export function sourceOf(scope: SceneNode, node: SceneNode): string | null {
   const mapped = getInstanceOverride(
     scope.instanceOverrides,
     scope.id,

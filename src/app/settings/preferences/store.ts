@@ -54,6 +54,7 @@ export const updateReduceAgentAnimations = setter('appearance', 'reduceAgentAnim
 export const updateRecoveryEnabled = setter('recovery', 'enabled')
 export const updateCanvasBackground = setter('rendering', 'canvasBackground')
 export const updateInstantPreviews = setter('rendering', 'instantPreviews')
+export const updateCompactLayers = setter('rendering', 'compactLayers')
 export const updateDefaultCodeSource = setter('code', 'defaultSource')
 export const updateAISetupState = setter('onboarding', 'aiSetup')
 
