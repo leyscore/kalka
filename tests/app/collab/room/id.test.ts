@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { generateRoomId } from '@/app/collab/awareness'
 import { parseRoomInput } from '@/app/collab/room/id'
 
 const ROOM = 'abcdefghijklmnopqrstuvwxyz012345'
@@ -27,4 +28,10 @@ test.each([
   'https://kalka.design/demo'
 ])('%p is not', (pasted) => {
   expect(parseRoomInput(pasted)).toBeNull()
+})
+
+test('a new room has a name no other has, which its link can carry', () => {
+  const rooms = Array.from({ length: 50 }, generateRoomId)
+  expect(rooms.map(parseRoomInput)).toEqual(rooms)
+  expect(new Set(rooms).size).toBe(50)
 })

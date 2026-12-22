@@ -2,8 +2,6 @@
 # packages/docs/development/testing.md. New tests go to the owner's canonical
 # home; remove a line here when its file moves. Regenerate with
 # `bun tools/checks/test-homes/src/index.ts --write`.
-tests/engine/acp/permission.test.ts
-tests/engine/acp/transport.test.ts
 tests/engine/app/ai/attachment/image.test.ts
 tests/engine/app/ai/catalog.test.ts
 tests/engine/app/ai/context.test.ts
@@ -34,26 +32,6 @@ tests/engine/cli/fonts.test.ts
 tests/engine/cli/headless.test.ts
 tests/engine/cli/import.test.ts
 tests/engine/cli/overlaps.test.ts
-tests/engine/clipboard/figma/bounds.test.ts
-tests/engine/clipboard/figma/codec.test.ts
-tests/engine/clipboard/figma/html.test.ts
-tests/engine/clipboard/figma/images.test.ts
-tests/engine/clipboard/fixtures/gold-preview-roundtrip.test.ts
-tests/engine/clipboard/kalka/green-50.test.ts
-tests/engine/clipboard/kalka/images.test.ts
-tests/engine/collab/room-id.test.ts
-tests/engine/collab/yjs-sync.test.ts
-tests/engine/color/basic.test.ts
-tests/engine/color/color-model.test.ts
-tests/engine/color/document-space-conversion.test.ts
-tests/engine/color/okhcl/basic.test.ts
-tests/engine/color/okhcl/document-color-space.test.ts
-tests/engine/color/okhcl/toggle-conversion.test.ts
-tests/engine/color/okhcl/ui-logic.test.ts
-tests/engine/color/solid-commit.test.ts
-tests/engine/core/cache/resource.test.ts
-tests/engine/core/editor/text/path-edit.test.ts
-tests/engine/core/editor/text/start-editing-gate.test.ts
 tests/engine/figma/api/absolute/position.test.ts
 tests/engine/figma/api/auto-layout/basic.test.ts
 tests/engine/figma/api/auto-layout/extras.test.ts
@@ -93,8 +71,6 @@ tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
 tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
-tests/engine/icons/api.test.ts
-tests/engine/icons/iconify.test.ts
 tests/engine/layout/absolute-position/cache.test.ts
 tests/engine/layout/auto-layout/absolute/positioning.test.ts
 tests/engine/layout/auto-layout/alignment/counter-axis.test.ts
@@ -120,8 +96,6 @@ tests/engine/layout/auto-layout/text/measurement.test.ts
 tests/engine/layout/auto-layout/vertical/basic.test.ts
 tests/engine/layout/auto-layout/wrap/layout.test.ts
 tests/engine/layout/grid-layout.test.ts
-tests/engine/lint/basic.test.ts
-tests/engine/lint/variable-binding-validation.test.ts
 tests/engine/mcp/auth.test.ts
 tests/engine/mcp/browser-rpc.test.ts
 tests/engine/mcp/path-scoping.test.ts
@@ -173,17 +147,6 @@ tests/engine/render/jsx/reference.test.ts
 tests/engine/render/jsx/render-tree.test.ts
 tests/engine/render/jsx/scalar-variables.test.ts
 tests/engine/render/jsx/text-props.test.ts
-tests/engine/tauri/acp-transport.test.ts
-tests/engine/tauri/automation-files.test.ts
-tests/engine/tauri/command.test.ts
-tests/engine/tauri/fig-export.test.ts
-tests/engine/tauri/harness-process.test.ts
-tests/engine/tauri/http.test.ts
-tests/engine/tauri/mcp-spawn.test.ts
-tests/engine/tauri/mock-cleanup.test.ts
-tests/engine/tauri/processes.test.ts
-tests/engine/text/edit-undo.test.ts
-tests/engine/text/rtl-auto-layout-input.test.ts
 tests/engine/tools/ai-adapter.test.ts
 tests/engine/tools/analyze/overlaps/bounds.test.ts
 tests/engine/tools/analyze/overlaps/index.test.ts

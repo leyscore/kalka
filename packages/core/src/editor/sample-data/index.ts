@@ -113,18 +113,12 @@ export function createSampleDataActions(ctx: EditorContext, nodes: NodeActions) 
       })
       if (copy) created.push(copy.id)
     }
-    const snapshots = new Map<string, SceneNode>()
-    for (const id of created)
-      for (const [nodeId, snapshot] of snapshotSubtree(ctx.graph, id))
-        snapshots.set(nodeId, snapshot)
+    const copies = snapshotSubtree(ctx.graph, ...created)
     ctx.undo.push({
       label: 'Fill with data',
       forward: () => {
-        for (const id of created) {
-          const snapshot = snapshots.get(id)
-          if (ctx.graph.getNode(id) || !snapshot) continue
-          restoreSubtree(ctx.graph, snapshot, parentId, snapshots)
-        }
+        for (const id of created)
+          if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, copies, id, parentId)
         ctx.runLayoutForNode(parentId)
       },
       inverse: () => {

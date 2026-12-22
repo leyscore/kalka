@@ -51,7 +51,7 @@ describe('useFontSettings', () => {
     expect(settings.accessState.value).toBe('granted')
     expect(settings.accessStateLabel.value).toBe('Enabled')
     expect(settings.canRequestLocalFonts.value).toBe(false)
-    expect(settings.status.value).toBe('Local font access enabled.')
+    expect(settings.status.value).toBe('Kalka can now use your local fonts.')
     expect(settings.busyAction.value).toBeNull()
   })
 
@@ -96,7 +96,7 @@ describe('useFontSettings', () => {
     expect(calls).toEqual(['clear', 'summary'])
     expect(settings.cacheCount.value).toBe(0)
     expect(settings.cacheSize.value).toBe('0 MB')
-    expect(settings.status.value).toBe('Downloaded font cache cleared.')
+    expect(settings.status.value).toBe('The downloaded fonts were deleted.')
   })
 
   test('reports action failures without leaving busy state stuck', async () => {
@@ -110,7 +110,7 @@ describe('useFontSettings', () => {
 
     await settings.requestAccess()
 
-    expect(settings.status.value).toBe('Local font access was not granted.')
+    expect(settings.status.value).toBe('Kalka wasn’t allowed to use your local fonts.')
     expect(settings.busyAction.value).toBeNull()
   })
 })
