@@ -2,27 +2,6 @@
 # packages/docs/development/testing.md. New tests go to the owner's canonical
 # home; remove a line here when its file moves. Regenerate with
 # `bun tools/checks/test-homes/src/index.ts --write`.
-tests/engine/app/ai/attachment/image.test.ts
-tests/engine/app/ai/catalog.test.ts
-tests/engine/app/ai/context.test.ts
-tests/engine/app/ai/markdown.test.ts
-tests/engine/app/ai/model-roles.test.ts
-tests/engine/app/ai/model-settings.test.ts
-tests/engine/app/ai/model.test.ts
-tests/engine/app/ai/profile-selection.test.ts
-tests/engine/app/automation/mcp-runtime.test.ts
-tests/engine/app/cache.test.ts
-tests/engine/app/chat/history/continuation.test.ts
-tests/engine/app/chat/history/controller.test.ts
-tests/engine/app/chat/history/idb.test.ts
-tests/engine/app/chat/step-limit.test.ts
-tests/engine/app/chat/tool-access.test.ts
-tests/engine/app/clipboard/notifications.test.ts
-tests/engine/app/code/sandbox.test.ts
-tests/engine/app/settings/font.test.ts
-tests/engine/app/settings/model-schema.test.ts
-tests/engine/app/tauri/http.test.ts
-tests/engine/app/usage/summarize.test.ts
 tests/engine/mcp/test-support/discovery-isolation.test.ts
 tests/engine/mcp/tools.test.ts
 tests/engine/mcp/webmcp-settings.test.ts
