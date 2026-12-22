@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-
 import type { Stroke } from '@kalka/scene-graph'
-import { useI18n, useRetainedPopup } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
+import SettingsFlyout from '@/components/properties/panel/SettingsFlyout.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
-import { usePopoverUI } from '@/components/ui/overlay/popover'
 
 import StrokeDashControls from './StrokeDashControls.vue'
 import StrokeDrawControls from './StrokeDrawControls.vue'
@@ -17,45 +15,20 @@ const { stroke } = defineProps<{
   stroke?: Stroke
 }>()
 const emit = defineEmits<{ patch: [changes: Partial<Stroke>] }>()
-
-const { common, panels } = useI18n()
-const { open, portalActive } = useRetainedPopup()
-const classes = usePopoverUI({
-  content: 'w-64 max-w-[calc(100vw-1rem)]',
-  header: 'flex items-center justify-between border-b border-border px-3 py-2',
-  body: 'flex flex-col gap-3 p-3'
-})
+const { panels } = useI18n()
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
+  <SettingsFlyout :heading="panels.strokeSettings">
+    <template #trigger>
       <AppButton data-property="stroke-settings" :aria-label="panels.strokeSettings">
         <icon-hugeicons-sliders-horizontal class="size-3.5" />
       </AppButton>
-    </PopoverTrigger>
-    <PopoverPortal v-if="portalActive">
-      <PopoverContent
-        align="start"
-        side="left"
-        :side-offset="8"
-        :aria-label="panels.strokeSettings"
-        :class="classes.content"
-      >
-        <div :class="classes.header">
-          <h3 class="text-xs font-semibold text-surface">{{ panels.strokeSettings }}</h3>
-          <PopoverClose as-child>
-            <AppButton :aria-label="common.close">
-              <icon-hugeicons-x class="size-3.5" />
-            </AppButton>
-          </PopoverClose>
-        </div>
-        <div :class="classes.body">
-          <StrokeDashControls v-if="stroke" :stroke="stroke" @patch="emit('patch', $event)" />
-          <StrokeDrawControls />
-          <StrokeGeometryControls />
-        </div>
-      </PopoverContent>
-    </PopoverPortal>
-  </PopoverRoot>
+    </template>
+    <div class="flex flex-col gap-3 p-3">
+      <StrokeDashControls v-if="stroke" :stroke="stroke" @patch="emit('patch', $event)" />
+      <StrokeDrawControls />
+      <StrokeGeometryControls />
+    </div>
+  </SettingsFlyout>
 </template>

@@ -1,80 +1,76 @@
-import { reactive, watch, type Ref, type WatchStopHandle } from 'vue'
-import type { WebMCP } from 'webmcp-types'
+import { noop } from '@vueuse/core'
+import { reactive, watch, type Ref } from 'vue'
 
 import { getWebMCPTools, type WebMCPMode } from './policy'
-import {
-  registerWebMCPTools,
-  type WebMCPExecutionTarget,
-  type WebMCPRegistration
-} from './registration'
+import { registerWebMCPTools, type WebMCPExecutionTarget, type WebMCPHost } from './registration'
 
 export interface WebMCPRuntimeState {
   status: 'unsupported' | 'off' | 'starting' | 'ready' | 'error'
-  toolCount: number
   error: string | null
+  /** How many tools the browser's agent has. */
+  toolCount: number
 }
 
-/** Own browser registration lifetimes independently of the settings presentation. */
+/** Offers tools to the browser's agent as the access people give it changes. */
 export function createWebMCPRuntimeService() {
-  const state = reactive<WebMCPRuntimeState>({
-    status: 'off',
-    toolCount: 0,
-    error: null
-  })
-  let stopWatch: WatchStopHandle | undefined
-  let registration: WebMCPRegistration | undefined
-  let version = 0
-  let pending = Promise.resolve()
+  const state = reactive<WebMCPRuntimeState>({ status: 'off', toolCount: 0, error: null })
+  const show = (status: WebMCPRuntimeState['status'], more: Partial<WebMCPRuntimeState> = {}) =>
+    Object.assign(state, { toolCount: 0, error: null, ...more, status })
 
-  function stop() {
-    version++
-    stopWatch?.()
-    stopWatch = undefined
-    registration?.dispose()
-    registration = undefined
-    state.status = 'off'
-    state.toolCount = 0
-    state.error = null
+  /** Takes back the tools offered now, or being offered. */
+  let withdraw: () => void = noop
+  let unwatch: () => void = noop
+  /** Registering waits for the round before, which stops at its next tool once withdrawn. */
+  let rounds = Promise.resolve()
+
+  function offer(
+    host: WebMCPHost | undefined,
+    mode: WebMCPMode,
+    getTarget: () => WebMCPExecutionTarget
+  ): void {
+    withdraw()
+    withdraw = noop
+    if (!host) return void show('unsupported')
+    if (mode === 'off') return void show('off')
+
+    show('starting')
+    const round = new AbortController()
+    const isOver = () => round.signal.aborted
+    withdraw = () => round.abort()
+    const before = rounds
+    const register = async () => {
+      await before
+      if (isOver()) return
+      const registration = registerWebMCPTools(host, getTarget, mode)
+      round.signal.addEventListener('abort', registration.dispose)
+      try {
+        await registration.ready
+        if (!isOver()) show('ready', { toolCount: getWebMCPTools(mode).length })
+      } catch (error) {
+        if (!isOver())
+          show('error', { error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    rounds = register()
+  }
+
+  function stop(): void {
+    unwatch()
+    withdraw()
+    unwatch = withdraw = noop
+    show('off')
   }
 
   function start(
-    context: Pick<WebMCP.ModelContext, 'registerTool'> | undefined,
+    host: WebMCPHost | undefined,
     mode: Readonly<Ref<WebMCPMode>>,
     getTarget: () => WebMCPExecutionTarget
   ) {
     stop()
-    stopWatch = watch(
-      mode,
-      (value) => {
-        const request = ++version
-        registration?.dispose()
-        registration = undefined
-        state.toolCount = 0
-        state.error = null
-        state.status = value === 'off' ? 'off' : 'starting'
-        if (!context) state.status = 'unsupported'
-        if (!context || value === 'off') return
-
-        // Wait for any pending registerTool call to observe its aborted lifetime.
-        async function configure() {
-          if (request !== version) return
-          const next = registerWebMCPTools(context, getTarget, value)
-          registration = next
-          try {
-            await next.ready
-            if (request !== version) return
-            state.toolCount = getWebMCPTools(value).length
-            state.status = 'ready'
-          } catch (error) {
-            if (request !== version) return
-            state.status = 'error'
-            state.error = error instanceof Error ? error.message : String(error)
-          }
-        }
-        pending = pending.then(configure)
-      },
-      { immediate: true, flush: 'sync' }
-    )
+    unwatch = watch(mode, (access) => offer(host, access, getTarget), {
+      immediate: true,
+      flush: 'sync'
+    })
     return stop
   }
 

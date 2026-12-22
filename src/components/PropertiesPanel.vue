@@ -12,6 +12,8 @@ import AppTabsTrigger from '@/components/ui/tabs/AppTabsTrigger.vue'
 
 import DesignPanel from './DesignPanel.vue'
 
+/** `actions` sit beside the tabs, such as keeping a floating panel open. */
+defineSlots<{ actions?: () => unknown }>()
 const store = useEditorStore()
 const m = usePrototypeMessages()
 // The canvas outlines a new selection before this panel is built for it. A field being typed in
@@ -33,7 +35,10 @@ const tab = computed({
     class="flex min-w-0 flex-1 flex-col overflow-hidden"
     style="contain: paint layout style"
   >
-    <AppTabsRoot v-model="tab" class="flex-none border-b border-hairline">
+    <AppTabsRoot
+      v-model="tab"
+      class="flex-none flex-row items-center border-b border-hairline pr-1.5"
+    >
       <AppTabsList :label="m.prototypeTab">
         <AppTabsTrigger value="design" data-test-id="properties-tab-design">
           {{ m.design }}
@@ -42,6 +47,8 @@ const tab = computed({
           {{ m.prototypeTab }}
         </AppTabsTrigger>
       </AppTabsList>
+      <div class="flex-1" />
+      <slot name="actions" />
     </AppTabsRoot>
     <PrototypePanel
       v-if="tab === 'prototype'"

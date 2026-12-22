@@ -4,92 +4,60 @@ import { printExpression, printModule, type SyntaxNode } from './estree'
 
 // --- Template model ---
 
-export type VueAttribute =
-  | { type: 'static'; name: string; value: string }
-  /** `:name="expression"` */
-  | { type: 'bound'; name: string; expression: SyntaxNode }
-  /** `v-model="expression"`, or `v-model:argument` for a model the component names */
-  | { type: 'model'; argument?: string; expression: SyntaxNode }
-  /** `v-if="expression"` */
-  | { type: 'if'; expression: SyntaxNode }
+/** Something written between a tag's name and its end: text as it is, or an expression to run. */
+export type VueAttribute = { name: string; value: string } | { name: string; run: SyntaxNode }
 
-/** Text a design holds. It is never read as template syntax, whatever it says. */
-export interface VueText {
-  type: 'text'
-  value: string
-}
-
-/** `{{ expression }}`, from a syntax tree so that nothing but the expression is in it. */
-export interface VueInterpolation {
-  type: 'interpolation'
-  expression: SyntaxNode
-}
+export type VueNode =
+  /** Text a design holds. It is never read as template syntax, whatever it says. */
+  | { type: 'text'; value: string }
+  /** `{{ expression }}`, from a syntax tree so that nothing but the expression is in it. */
+  | { type: 'interpolation'; expression: SyntaxNode }
+  | VueElement
 
 export interface VueElement {
   type: 'element'
-  tag: string
-  attributes: VueAttribute[]
   children: VueNode[]
+  attributes: VueAttribute[]
+  tag: string
 }
 
-export type VueNode = VueInterpolation | VueText | VueElement
+// --- Making nodes ---
 
-export function attribute(name: string, value: string): VueAttribute {
-  return { type: 'static', name, value }
-}
+export const attribute = (name: string, value: string): VueAttribute => ({ name, value })
 
-export function bound(name: string, expression: SyntaxNode): VueAttribute {
-  return { type: 'bound', name, expression }
-}
+/** `:name="expression"` */
+export const bound = (name: string, run: SyntaxNode): VueAttribute => ({ name: `:${name}`, run })
 
-export function model(expression: SyntaxNode, argument?: string): VueAttribute {
-  return { type: 'model', expression, argument }
-}
+/** `v-model="expression"`, or `v-model:argument` for a model the component names. */
+export const model = (run: SyntaxNode, argument?: string): VueAttribute => ({
+  name: argument ? `v-model:${argument}` : 'v-model',
+  run
+})
 
-/** Renders the element it is on only while `expression` holds. */
-export function renderIf(expression: SyntaxNode): VueAttribute {
-  return { type: 'if', expression }
-}
+/** Renders the element it is on only while `condition` holds. */
+export const renderIf = (condition: SyntaxNode): VueAttribute => ({ name: 'v-if', run: condition })
 
-export function text(value: string): VueText {
-  return { type: 'text', value }
-}
+export const text = (value: string): VueNode => ({ type: 'text', value })
 
-export function interpolation(expression: SyntaxNode): VueInterpolation {
-  return { type: 'interpolation', expression }
-}
+export const interpolation = (expression: SyntaxNode): VueNode => ({
+  type: 'interpolation',
+  expression
+})
 
-export function element(
+export const element = (
   tag: string,
   attributes: VueAttribute[] = [],
   children: VueNode[] = []
-): VueElement {
-  return { type: 'element', tag, attributes, children }
-}
+): VueElement => ({ type: 'element', tag, attributes, children })
 
 // --- Printing templates ---
 
-/** The attribute's name in the template, with the directive or shorthand its kind is written as. */
-function attributeName(item: VueAttribute): string {
-  switch (item.type) {
-    case 'static':
-      return item.name
-    case 'bound':
-      return `:${item.name}`
-    case 'model':
-      return item.argument ? `v-model:${item.argument}` : 'v-model'
-    default:
-      return 'v-if'
-  }
-}
-
 function openingTag({ tag, attributes }: VueElement): string {
-  let opening = `<${tag}`
-  for (const item of attributes) {
-    const value = item.type === 'static' ? item.value : printExpression(item.expression)
-    opening += ` ${attributeName(item)}="${escapeAttribute(value)}"`
-  }
-  return opening
+  const written = attributes.map((item) => {
+    const value = 'run' in item ? printExpression(item.run) : item.value
+    return ` ${item.name}="${escapeAttribute(value)}"`
+  })
+  return `<${tag}${written.join('')}`
 }
 
 /** Vue looks for `{{` before it decodes entities, so a brace written as one stays a brace. */
@@ -97,8 +65,8 @@ function printText(value: string): string {
   return escapeText(value).replaceAll('{', '&#123;')
 }
 
-function printInterpolation(node: VueInterpolation): string {
-  const code = printExpression(node.expression)
+function printInterpolation(expression: SyntaxNode): string {
+  const code = printExpression(expression)
   // The template compiler stops at the first `}}`, even one inside a string.
   if (code.includes('}}')) {
     throw new Error(`An interpolated expression cannot contain "}}": ${code}`)
@@ -114,7 +82,7 @@ function printInterpolation(node: VueInterpolation): string {
 function printNode(node: VueNode, depth: number | null): string {
   const indent = depth === null ? '' : '  '.repeat(depth)
   if (node.type === 'text') return indent + printText(node.value)
-  if (node.type === 'interpolation') return indent + printInterpolation(node)
+  if (node.type === 'interpolation') return indent + printInterpolation(node.expression)
 
   const opening = indent + openingTag(node)
   if (node.children.length === 0) return `${opening} />`

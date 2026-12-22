@@ -10,7 +10,7 @@ test('Design profile selector exposes provider and capabilities', async ({
 }) => {
   await chat.profileTrigger.click()
 
-  await expect(chat.page.getByText('Design agent', { exact: true })).toBeVisible()
+  await expect(chat.page.getByText('Pebble', { exact: true })).toBeVisible()
   await expect(chat.page.getByRole('option', { name: /Claude Sonnet/ })).toContainText('OpenRouter')
   await expect(chat.page.getByLabel('Supports image input')).toBeVisible()
   await expect(chat.page.getByRole('button', { name: 'Manage models and roles…' })).toBeVisible()

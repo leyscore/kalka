@@ -2,8 +2,11 @@ import { computed, ref, watch, type Ref } from 'vue'
 
 import type { EditorStore } from '@/app/editor/session'
 import { notificationMessages } from '@/app/i18n/notifications'
-import { createActiveStorageAdapter, storagePreferencesComplete } from '@/app/integrations/storage'
-import { activeStorageProviderID } from '@/app/integrations/storage/preferences'
+import {
+  activeStorageProviderID,
+  connectStorage,
+  storagePreferencesComplete
+} from '@/app/integrations/storage'
 import {
   readLibraryCatalogSource,
   readLibraryPriority,
@@ -63,7 +66,7 @@ export function useLibraryManager(
       else {
         const providerId = activeStorageProviderID.value
         if (!storagePreferencesComplete(providerId)) throw new Error('Storage is not configured')
-        const objects = createActiveStorageAdapter(providerId).libraryObjects
+        const objects = connectStorage(providerId).libraryObjects
         if (!objects) throw new Error('Storage libraries are unavailable')
         service.useStorageCatalog(new StorageLibraryCatalog(objects))
       }

@@ -2,6 +2,7 @@ import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
 
 import type { HarnessSessionConfiguration, HarnessSidecarMessage } from '@kalka/harness'
 
+import { AgentExitedError } from '@/app/ai/agents/exited'
 import { stampRunTimes } from '@/app/ai/chat/progress/stats'
 import { createDeferred, type Deferred } from '@/app/runtime/deferred'
 
@@ -134,10 +135,7 @@ export class HarnessChatTransport implements ChatTransport<UIMessage> {
   private async ensureProcess(): Promise<HarnessProcess> {
     if (this.process) return this.process
     this.destroyed = false
-    this.process = await this.spawnProcess({
-      environment: this.environment,
-      onUnexpectedClose: () => this.fail(new Error('Harness process exited unexpectedly'))
-    })
+    this.process = await this.spawnProcess({ environment: this.environment })
     void this.readMessages(this.process)
     return this.process
   }
@@ -148,6 +146,8 @@ export class HarnessChatTransport implements ChatTransport<UIMessage> {
       for (let read = await reader.read(); !read.done; read = await reader.read()) {
         this.receive(read.value)
       }
+      // Everything it managed to send was read; what it left unanswered never will be.
+      if (this.process === process) this.fail(new AgentExitedError())
     } catch (error) {
       // A process whose messages can no longer be read is given up on, so it must not outlive it.
       await killQuietly(process)

@@ -111,10 +111,7 @@ const { copy: copyReference, copied: referenceCopied } = useClipboard({ copiedDu
         :read-only="readOnly"
         :autofocus="composing"
         :model-value="draft"
-        :layer-links="layers.links.value"
-        :layer-issues="layers.issues.value"
-        :describe-layer="editsDesign ? layers.describe : undefined"
-        :layer-snippet="editsDesign ? layers.snippet : undefined"
+        :layers="layers.linked.value"
         @update:model-value="panel.write"
         @active-layers="layers.markActive"
       />
