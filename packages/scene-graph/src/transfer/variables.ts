@@ -1,83 +1,80 @@
-import type { Variable, VariableCollection, VariableValue } from '../types'
+import type { Variable, VariableCollection } from '../types'
 import { mapVariableValueReferences } from '../variables/unsupported'
-import { requireTransferReference as mapped } from './references'
+import { transferredId, type VariableTransferReferences } from './references'
 
-export interface VariableTransferReferences {
-  variables: ReadonlyMap<string, string>
-  collections: ReadonlyMap<string, string>
-  modes: ReadonlyMap<string, string>
-}
-
-function assertUniqueMappings(ids: ReadonlyMap<string, string>, kind: string): void {
-  if (new Set(ids.values()).size !== ids.size)
-    throw new Error(`Colliding ${kind} transfer mappings`)
-}
-
-function assertResourceOwnership(
+/** Refuses collections and variables that don't fit together, or that two things share an id of. */
+function checkVariables(
   variables: readonly Variable[],
   collections: readonly VariableCollection[]
 ): void {
-  const sets = new Map(collections.map((collection) => [collection.id, collection]))
-  const tokens = new Map(variables.map((variable) => [variable.id, variable]))
-  if (sets.size !== collections.length || tokens.size !== variables.length)
+  const variableById = new Map(variables.map((variable) => [variable.id, variable]))
+  const modesByCollection = new Map(
+    collections.map(({ id, modes }) => [id, new Set(modes.map(({ modeId }) => modeId))])
+  )
+  if (variableById.size < variables.length || modesByCollection.size < collections.length)
     throw new Error('Duplicate source variable resource')
-  for (const collection of collections) {
-    const modes = new Set(collection.modes.map((mode) => mode.modeId))
-    if (!modes.has(collection.defaultModeId) || modes.size !== collection.modes.length)
-      throw new Error(`Invalid modes for collection ${collection.id}`)
-    for (const id of collection.variableIds) {
-      if (tokens.get(id)?.collectionId !== collection.id)
-        throw new Error(`Invalid variable membership ${id} in ${collection.id}`)
+
+  const listed = new Set<string>()
+  for (const { id, modes, defaultModeId, variableIds } of collections) {
+    const ownModes = modesByCollection.get(id)
+    if (ownModes?.size !== modes.length || !ownModes.has(defaultModeId))
+      throw new Error(`Invalid modes for collection ${id}`)
+    for (const variableId of variableIds) {
+      if (variableById.get(variableId)?.collectionId !== id)
+        throw new Error(`Invalid variable membership ${variableId} in ${id}`)
+      listed.add(variableId)
     }
   }
-  for (const variable of variables) {
-    const collection = sets.get(variable.collectionId)
-    if (!collection?.variableIds.includes(variable.id))
-      throw new Error(`Missing collection membership for ${variable.id}`)
-    const modes = new Set(collection.modes.map((mode) => mode.modeId))
-    for (const mode of Object.keys(variable.valuesByMode)) {
-      if (!modes.has(mode)) throw new Error(`Unknown mode ${mode} for ${variable.id}`)
-    }
+
+  for (const { id, collectionId, valuesByMode } of variables) {
+    if (!listed.has(id)) throw new Error(`Missing collection membership for ${id}`)
+    const unknown = Object.keys(valuesByMode).find(
+      (mode) => !modesByCollection.get(collectionId)?.has(mode)
+    )
+    if (unknown !== undefined) throw new Error(`Unknown mode ${unknown} for ${id}`)
   }
 }
 
-/** Prepare isolated resource copies; never mutate the source or destination graph. */
+/** Refuses two things that would become one. */
+function checkDistinct(references: VariableTransferReferences): void {
+  for (const kind of ['variables', 'collections', 'modes'] as const) {
+    const ids = references[kind]
+    if (new Set(ids.values()).size < ids.size)
+      throw new Error(`Colliding ${kind.slice(0, -1)} transfer mappings`)
+  }
+}
+
+/** Copies of variables and their collections, as another document will hold them. */
 export function prepareVariableTransfer(
   variables: readonly Variable[],
   collections: readonly VariableCollection[],
   references: VariableTransferReferences
 ): { variables: Variable[]; collections: VariableCollection[] } {
-  assertResourceOwnership(variables, collections)
-  assertUniqueMappings(references.variables, 'variable')
-  assertUniqueMappings(references.collections, 'collection')
-  assertUniqueMappings(references.modes, 'mode')
-  const value = (input: VariableValue): VariableValue =>
-    mapVariableValueReferences(
-      input,
-      (id) => mapped(references.variables, id, 'variable alias'),
-      (id) => references.modes.get(id) ?? id
+  checkVariables(variables, collections)
+  checkDistinct(references)
+  const variableId = (id: string) => transferredId(references.variables, id, 'variable')
+  const collectionId = (id: string) => transferredId(references.collections, id, 'collection')
+  const modeId = (id: string) => transferredId(references.modes, id, 'mode')
+
+  const copyVariable = (variable: Variable): Variable => ({
+    ...structuredClone(variable),
+    id: variableId(variable.id),
+    collectionId: collectionId(variable.collectionId),
+    valuesByMode: Object.fromEntries(
+      Object.entries(variable.valuesByMode).map(([mode, value]) => [
+        modeId(mode),
+        // An expression can name a mode of a library that the document doesn't hold.
+        mapVariableValueReferences(value, variableId, (id) => references.modes.get(id) ?? id)
+      ])
     )
-  return {
-    collections: collections.map((collection) => ({
-      ...structuredClone(collection),
-      id: mapped(references.collections, collection.id, 'collection'),
-      defaultModeId: mapped(references.modes, collection.defaultModeId, 'mode'),
-      modes: collection.modes.map((mode) => ({
-        ...mode,
-        modeId: mapped(references.modes, mode.modeId, 'mode')
-      })),
-      variableIds: collection.variableIds.map((id) => mapped(references.variables, id, 'variable'))
-    })),
-    variables: variables.map((variable) => ({
-      ...structuredClone(variable),
-      id: mapped(references.variables, variable.id, 'variable'),
-      collectionId: mapped(references.collections, variable.collectionId, 'collection'),
-      valuesByMode: Object.fromEntries(
-        Object.entries(variable.valuesByMode).map(([mode, input]) => [
-          mapped(references.modes, mode, 'mode'),
-          value(input)
-        ])
-      )
-    }))
+  })
+  const copyCollection = (collection: VariableCollection): VariableCollection => {
+    const copy = structuredClone(collection)
+    copy.id = collectionId(copy.id)
+    copy.defaultModeId = modeId(copy.defaultModeId)
+    copy.variableIds = copy.variableIds.map(variableId)
+    for (const mode of copy.modes) mode.modeId = modeId(mode.modeId)
+    return copy
   }
+  return { variables: variables.map(copyVariable), collections: collections.map(copyCollection) }
 }

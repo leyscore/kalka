@@ -1,73 +1,66 @@
 import type { SceneGraph } from '../'
 import { instanceMainComponent } from './main-component'
 
-/** Components at or above `parentId`, counting the component each enclosing instance shows. */
-function enclosingComponents(graph: SceneGraph, parentId: string): Set<string> {
-  const ancestors = new Set<string>()
-  graph.closest(parentId, (node) => {
-    if (node.type === 'COMPONENT') ancestors.add(node.id)
-    if (node.type === 'INSTANCE') {
-      const main = instanceMainComponent(graph, node)
-      if (main) ancestors.add(main.id)
-    }
+/** The components that a layer in `parentId` would be part of, directly or through an instance. */
+function componentsAround(graph: SceneGraph, parentId: string): Set<string> {
+  const components = new Set<string>()
+  graph.closest(parentId, (layer) => {
+    const component = layer.type === 'INSTANCE' ? instanceMainComponent(graph, layer) : layer
+    if (component?.type === 'COMPONENT') components.add(component.id)
     return false
   })
-  return ancestors
+  return components
 }
 
 /**
- * Whether moving `nodeId` under `parentId` would make a component contain itself: its layers,
- * followed through instances into their components, reach a component at or above the parent.
- * Both components and instances above the parent count: an instance's layers are its
- * component's, so a swap inside one may not bring that component back in.
+ * Whether a layer put in `parentId` would bring a component inside itself, by what it holds or
+ * what the instances in it show. What an instance holds is its component's, so its component
+ * can't come into it either.
  */
 export function createsComponentCycle(
   graph: SceneGraph,
   nodeId: string,
   parentId: string
 ): boolean {
-  const ancestors = enclosingComponents(graph, parentId)
-  if (ancestors.size === 0) return false
-  const visited = new Set<string>()
-  function reachesAncestor(id: string): boolean {
-    if (ancestors.has(id)) return true
-    if (visited.has(id)) return false
-    visited.add(id)
-    const node = graph.getNode(id)
-    if (!node) return false
-    if (node.type === 'INSTANCE' && node.componentId && reachesAncestor(node.componentId))
-      return true
-    return node.childIds.some(reachesAncestor)
+  const around = componentsAround(graph, parentId)
+  if (around.size === 0) return false
+  // The set grows as it is read, with what each layer leads to.
+  const reached = new Set([nodeId])
+  for (const id of reached) {
+    if (around.has(id)) return true
+    const layer = graph.getNode(id)
+    if (layer?.type === 'INSTANCE' && layer.componentId) reached.add(layer.componentId)
+    for (const childId of layer?.childIds ?? []) reached.add(childId)
   }
-  return reachesAncestor(nodeId)
+  return false
 }
 
-/** Whether placing this definition's instance under `parentId` would make a component contain itself. */
+/** Whether `componentId` is a component that can have an instance in `parentId`. */
 export function canCreateInstance(
   graph: SceneGraph,
   componentId: string,
   parentId: string
 ): boolean {
-  if (graph.getNode(componentId)?.type !== 'COMPONENT') return false
-  return !createsComponentCycle(graph, componentId, parentId)
+  const isComponent = graph.getNode(componentId)?.type === 'COMPONENT'
+  return isComponent && !createsComponentCycle(graph, componentId, parentId)
 }
 
 /**
- * `parentId`, or its nearest ancestor that can hold these layers or instances of these
- * components without a component containing itself. Figma pastes an instance next to its own
- * component, not in it.
+ * Where to put layers, or instances of components, meant for `parentId`: there, or in the nearest
+ * layer around it where no component ends up inside itself. So pasting an instance in its own
+ * component puts it next to the component, as in Figma.
  */
 export function cycleSafeParent(
   graph: SceneGraph,
   parentId: string,
   nodeIds: readonly string[]
 ): string {
-  const safe = graph.closest(
+  const isSafe = (id: string) =>
+    nodeIds.every((nodeId) => !createsComponentCycle(graph, nodeId, id))
+  // A set takes nothing but variants, so it is no place to fall back to.
+  const parent = graph.closest(
     parentId,
-    (node) =>
-      // Climbing out of a variant passes its set, which holds only variants.
-      (node.id === parentId || node.type !== 'COMPONENT_SET') &&
-      nodeIds.every((id) => !createsComponentCycle(graph, id, node.id))
+    ({ id, type }) => (id === parentId || type !== 'COMPONENT_SET') && isSafe(id)
   )
-  return safe?.id ?? parentId
+  return parent?.id ?? parentId
 }
