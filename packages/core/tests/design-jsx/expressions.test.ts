@@ -42,3 +42,8 @@ test('a statement before the JSX fails with guidance added to the undefined name
   expect(error.message).toStartWith(error.cause.message)
   expect(error.message.length).toBeGreaterThan(error.cause.message.length)
 })
+
+test('a syntax error is on the line its author wrote', () => {
+  const source = '<Frame>\n  <Text>Hi</Text>\n  <Text color=>Bye</Text>\n</Frame>'
+  return expect(renderJSX(new SceneGraph(), source)).rejects.toThrow('(3:')
+})

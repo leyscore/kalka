@@ -1,92 +1,59 @@
-import { createDesignJSXRenderer, type SVGSource, type TreeNode } from '@kalka/design-jsx'
+import { createDesignJSXRenderer, type DesignJSXRenderer, type TreeNode } from '@kalka/design-jsx'
 
 import { iconify, placeIcon, type IconProvider } from '#core/icons'
-import { extractPaths, extractPathsFromElements, scalePathInfos } from '#core/icons/svg'
 import type { IconData } from '#core/icons/types'
 import { computeAllLayouts } from '#core/layout'
 
-function parseViewBox(viewBox: string | undefined): { w: number; h: number } {
-  if (!viewBox) return { w: 0, h: 0 }
-  const parts = viewBox
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  return { w: parts[2] ?? 0, h: parts[3] ?? 0 }
-}
+import { INLINE_SVG, inlineSVG } from './artwork'
 
-/** The set inline SVG artwork is reported in, which no icon provider has. */
-const INLINE_SVG = 'svg'
-
-/** Inline SVG through the same path pipeline as Iconify icons, scaled from its viewBox. */
-function svgIconData({ body, elements, props }: SVGSource, size: number): IconData | null {
-  // Children may arrive as parsed SVG elements rather than markup; both use the same shapes.
-  let pathInfos = body.trim() ? extractPaths(body) : []
-  if (pathInfos.length === 0) pathInfos = extractPathsFromElements(elements, props)
-  if (pathInfos.length === 0) return null
-  const viewBox = parseViewBox(props.viewBox as string | undefined)
-  return {
-    prefix: INLINE_SVG,
-    name: (props.name as string | undefined) ?? 'custom',
-    width: size,
-    height: size,
-    paths: scalePathInfos(
-      pathInfos,
-      viewBox.w > 0 ? size / viewBox.w : 1,
-      viewBox.h > 0 ? size / viewBox.h : 1
-    )
-  }
-}
-
-/** Runs Design JSX to its root elements outside the page, where the page may not run code. */
+/** Runs design JSX somewhere else than here, and gives back the elements it makes. */
 export type DesignJSXEvaluator = (jsx: string) => Promise<TreeNode[]>
 
-let evaluator: DesignJSXEvaluator | null = null
+let installed: DesignJSXEvaluator | undefined
 
 /**
- * Has `render` and the other Design JSX tools run their code with `evaluate` instead of in the
- * page, such as in the app's sandbox, whose page policy forbids `eval`. Returns the uninstall.
+ * Makes every design JSX string run in `evaluate`. The app needs this: its page may not run code
+ * from a string, but its sandbox may. Returns a function that undoes it.
  */
 export function installDesignJSXEvaluator(evaluate: DesignJSXEvaluator): () => void {
-  evaluator = evaluate
+  installed = evaluate
   return () => {
-    if (evaluator === evaluate) evaluator = null
+    // Another may have been installed since.
+    if (installed === evaluate) installed = undefined
   }
 }
 
-function createRenderer(icons: IconProvider) {
+function rendererWith(icons: IconProvider): DesignJSXRenderer {
   return createDesignJSXRenderer<IconData>({
-    async icon(name, size) {
-      const icon = (await icons.icons([name], size)).get(name)
-      return icon && icon.paths.length > 0 ? icon : null
+    icon: async (name, size) => {
+      const found = await icons.icons([name], size)
+      const icon = found.get(name)
+      return icon?.paths.length ? icon : null
     },
-    svg: svgIconData,
-    createArtwork: (graph, icon, { parentId, size, color, overrides }) =>
-      placeIcon(graph, parentId, icon, {
-        size,
-        color,
-        overrides,
-        // Inline SVG is artwork, not an icon from a set.
-        identity: icon.prefix !== INLINE_SVG
-      }),
+    svg: inlineSVG,
+    createArtwork(graph, icon, { parentId, ...placement }) {
+      // Only an icon from a set can be found there again, to be swapped or updated.
+      const identity = icon.prefix !== INLINE_SVG
+      return placeIcon(graph, parentId, icon, { ...placement, identity })
+    },
     layout: computeAllLayouts,
-    evaluate: (jsx) => (evaluator ? evaluator(jsx) : Promise.resolve(null))
+    evaluate: async (jsx) => (installed ? installed(jsx) : null)
   })
 }
 
-const renderers = new WeakMap<IconProvider, ReturnType<typeof createRenderer>>()
+const byIcons = new WeakMap<IconProvider, DesignJSXRenderer>()
 
 /**
- * Design JSX rendering with Kalka's SVG conversion and layout, drawing `<Icon>` from
- * `icons`, such as the `FigmaAPI`'s provider, so a host's own icons render too.
+ * Renders design JSX with Kalka's layout and SVG paths. `<Icon>` is looked up in `icons`, so a
+ * host that has icons of its own, such as `FigmaAPI`'s, gets them in JSX too.
  */
-export function designJSXRenderer(icons: IconProvider = iconify) {
-  let renderer = renderers.get(icons)
-  if (!renderer) {
-    renderer = createRenderer(icons)
-    renderers.set(icons, renderer)
-  }
+export function designJSXRenderer(icons: IconProvider = iconify): DesignJSXRenderer {
+  const known = byIcons.get(icons)
+  if (known) return known
+  const renderer = rendererWith(icons)
+  byIcons.set(icons, renderer)
   return renderer
 }
 
-/** Design JSX rendering with Iconify's icons. */
+/** The renderer with Iconify's icons. */
 export const { renderJSX, renderTree } = designJSXRenderer()

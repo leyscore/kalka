@@ -1,47 +1,45 @@
-import { node, type BaseProps, type TreeNode } from '../tree'
-import { REKA_ELEMENTS, type BindingProp, type RekaNamespaces } from './index'
+import { mapValues } from 'es-toolkit/object'
 
-/** Props of a Reka element: a frame's, plus the behaviour a root binds and a group item's component. */
-export interface RekaProps extends BaseProps {
-  modelValue?: BindingProp
-  open?: BindingProp
-  disabled?: BindingProp
-  filled?: BindingProp
-  /** The variant property whose values draw rest, hover, pressed, focus, and disabled. */
+import { elementFunction } from '../components'
+import type { BaseProps, TreeChild, TreeNode } from '../tree'
+import { REKA_PARTS, type BindingProp, type RekaNamespaces } from './index'
+
+type ValueBindings = Partial<Record<'modelValue' | 'open' | 'disabled' | 'filled', BindingProp>>
+type NumberRange = Partial<Record<'min' | 'max' | 'step' | 'defaultValue', number>>
+
+/** What a frame takes, with what a root says about its behaviour. */
+export interface RekaProps extends BaseProps, ValueBindings, NumberRange {
+  /** Names the variant property that draws rest, hover, pressed, focus, and disabled. */
   states?: string
-  min?: number
-  max?: number
-  step?: number
-  defaultValue?: number
-  /** For a group's item: the component or set it is an instance of. */
+  /** In a group's root: the component or component set this item is an instance of. */
   of?: string
 }
 
-type Child = TreeNode | string
-export type RekaElement = (props?: RekaProps, ...children: Child[]) => TreeNode
+export type RekaElement = (props?: RekaProps, ...children: TreeChild[]) => TreeNode
 
-/** One Reka namespace as element functions, such as `Switch.Root` and `Switch.Thumb`. */
-function namespace<N extends keyof RekaNamespaces>(name: N) {
-  const element =
-    (part: string): RekaElement =>
-    (props = {}, ...children) =>
-      node(`${name}.${part}`, children.length > 0 ? { ...props, children } : props)
-  return Object.fromEntries(
-    Object.keys(REKA_ELEMENTS[name]).map((part) => [part, element(part)])
-  ) as { [P in keyof RekaNamespaces[N]]: RekaElement }
+function rekaElement(type: string): RekaElement {
+  const element = elementFunction<RekaProps>(type)
+  return (props = {}, ...children) => element(props, ...children)
 }
 
-export const Button = namespace('Button')
-export const Toggle = namespace('Toggle')
-export const Switch = namespace('Switch')
-export const Checkbox = namespace('Checkbox')
-export const RadioGroup = namespace('RadioGroup')
-export const ToggleGroup = namespace('ToggleGroup')
-export const Slider = namespace('Slider')
-export const Progress = namespace('Progress')
-export const Tabs = namespace('Tabs')
-export const Collapsible = namespace('Collapsible')
-export const Accordion = namespace('Accordion')
-export const NumberField = namespace('NumberField')
-export const TextField = namespace('TextField')
-export const Textarea = namespace('Textarea')
+/** The parts of a namespace as functions, so TSX can write `<Switch.Thumb />`. */
+function partsOf<Name extends keyof RekaNamespaces>(
+  name: Name
+): Record<keyof RekaNamespaces[Name], RekaElement> {
+  return mapValues(REKA_PARTS[name], (_, part) => rekaElement(`${name}.${String(part)}`))
+}
+
+export const Accordion = partsOf('Accordion')
+export const Button = partsOf('Button')
+export const Checkbox = partsOf('Checkbox')
+export const Collapsible = partsOf('Collapsible')
+export const NumberField = partsOf('NumberField')
+export const Progress = partsOf('Progress')
+export const RadioGroup = partsOf('RadioGroup')
+export const Slider = partsOf('Slider')
+export const Switch = partsOf('Switch')
+export const Tabs = partsOf('Tabs')
+export const TextField = partsOf('TextField')
+export const Textarea = partsOf('Textarea')
+export const Toggle = partsOf('Toggle')
+export const ToggleGroup = partsOf('ToggleGroup')
