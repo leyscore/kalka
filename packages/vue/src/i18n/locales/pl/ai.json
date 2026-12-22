@@ -1,4 +1,7 @@
 {
+  "conversations": "Rozmowy",
+  "backToConversation": "Wróć do rozmowy",
+  "agentsAtWork": "Agenci przy pracy",
   "maxAgentSteps": "Maksymalna liczba kroków na wiadomość",
   "maxAgentStepsHint": "Tylko dla wbudowanej AI; ACP i Pi zarządzają własnymi limitami. Zapis po naciśnięciu Enter lub opuszczeniu pola, obowiązuje od następnej wiadomości. Wyższe limity mogą zwiększyć koszt.",
   "maxAgentStepsRange": "Wpisz liczbę całkowitą od {min} do {max}.",

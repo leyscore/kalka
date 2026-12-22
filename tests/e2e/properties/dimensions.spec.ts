@@ -1,57 +1,33 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { inBothThemes, PanelBench } from '#tests/helpers/panel'
+import { propertyField, propertySection } from '#tests/helpers/properties'
 
-for (const theme of ['light', 'dark']) {
-  test.describe(`dimension fields in ${theme}`, () => {
-    test.use({
-      storageState: async ({ baseURL }, use) => {
-        if (!baseURL) throw new Error('Dimensions tests require a baseURL')
-        await use({
-          cookies: [],
-          origins: [
-            {
-              origin: new URL(baseURL).origin,
-              localStorage: [{ name: 'kalka:theme', value: theme }]
-            }
-          ]
-        })
-      }
-    })
-    test('values and long variable bindings share space with sizing controls', async ({ page }) => {
-      await page.goto('/?test')
-      await new CanvasHelper(page).waitForInit()
-      await page.evaluate(() => {
-        const editor = window.kalka?.getStore?.()
-        if (!editor) throw new Error('Editor unavailable')
-        const id = editor.createShape('FRAME', 0, 0, 12345, 6789)
-        editor.select([id])
-      })
-      const section = page.getByRole('region', { name: 'Layout', exact: true })
-      const width = section.locator('[data-property="width"]')
-      await expect(width).toContainText('12345')
-      await expect(section.locator('[data-property="height"]')).toContainText('6789')
-      for (const axis of ['width', 'height']) {
-        const value = section
-          .locator(`[data-property="${axis}"] [data-slot="value"] > span`)
-          .first()
-        await expect(value).toBeVisible()
-        await expect
-          .poll(() => value.evaluate((element) => element.scrollWidth <= element.clientWidth))
-          .toBe(true)
-      }
-      await width.getByRole('button', { name: 'Apply variable' }).click()
-      await page.getByRole('button', { name: 'Make 12345 a number variable', exact: true }).click()
-      await page
-        .getByPlaceholder('Variable name')
-        .fill('Dimensions/Content/Maximum comfortable width')
-      await page.getByRole('button', { name: 'Create', exact: true }).click()
-      await expect(width).toHaveAttribute('data-bound')
-      if (theme === 'light') await expect(section).toHaveScreenshot('dimensions-bound-light.png')
-      await width.getByRole('combobox', { name: 'Width', exact: true }).click()
-      await expect(page.getByRole('option', { name: 'Fixed', exact: true })).toBeVisible()
-      await page.keyboard.press('Escape')
-      await expect(width).toHaveAttribute('data-bound')
-    })
+inBothThemes((theme) => {
+  test('values and long variable bindings share space with sizing controls', async ({ page }) => {
+    const bench = await new PanelBench(page).open()
+    await bench.shape('FRAME', [0, 0, 12345, 6789])
+    const width = propertyField(page, 'width')
+
+    // Even long numbers show whole, next to the menu that says how the side is sized.
+    for (const [side, size] of Object.entries({ width: '12345', height: '6789' })) {
+      const value = propertyField(page, side).locator('[data-slot="value"] > span').first()
+      await expect(propertyField(page, side)).toContainText(size)
+      await expect(value).toBeVisible()
+      const hidden = () => value.evaluate((text) => text.scrollWidth - text.clientWidth)
+      await expect.poll(hidden).toBeLessThanOrEqual(0)
+    }
+
+    const name = 'Dimensions/Content/Maximum comfortable width'
+    await bench.extractVariable(width, 'Make 12345 a number variable', name)
+    await expect(width).toHaveAttribute('data-bound')
+    if (theme === 'light')
+      await expect(propertySection(page, 'Layout')).toHaveScreenshot('dimensions-bound-light.png')
+
+    // Looking at the ways to size it does not take it off the variable.
+    await width.getByRole('combobox', { name: 'Width', exact: true }).click()
+    await expect(page.getByRole('option', { name: 'Fixed', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(width).toHaveAttribute('data-bound')
   })
-}
+})

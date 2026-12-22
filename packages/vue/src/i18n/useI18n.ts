@@ -26,6 +26,7 @@ const wordsOf =
   () =>
     useI18nNamespace(messages)
 
+export const useAgentsMessages = wordsOf(words.agentsMessages)
 export const useAIMessages = wordsOf(words.aiMessages)
 export const useAutomationMessages = wordsOf(words.automationMessages)
 export const useBriefMessages = wordsOf(words.briefMessages)

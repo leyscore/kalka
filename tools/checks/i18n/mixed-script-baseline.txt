@@ -1,3 +1,4 @@
+ja:agents.needsProvider
 ja:ai.agentGroupKalka
 ja:ai.agentsNeedDirectModel
 ja:ai.aiSetupAccessAPI
@@ -384,6 +385,7 @@ ja:welcome.voiceSystemDownload
 ja:welcome.voiceSystemIntro
 ja:welcome.voiceSystemName
 ja:welcome.voiceWebIntro
+zh-cn:agents.needsProvider
 zh-cn:ai.agentGroupKalka
 zh-cn:ai.agentsNeedDirectModel
 zh-cn:ai.aiSetupAccessAPI

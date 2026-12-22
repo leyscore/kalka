@@ -1,527 +1,343 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
-import { propertyField, propertyItems, propertySection } from '#tests/helpers/properties'
-import { getPageChildren, getSelectedNode } from '#tests/helpers/store'
+import type { Locator } from '@playwright/test'
 
-const editor = useEditorSetup()
+import type { SceneNode } from '@kalka/scene-graph'
+
+import { expect, test } from '#tests/e2e/fixtures'
+import { expectDefined } from '#tests/helpers/assert'
+import { usePanel } from '#tests/helpers/panel'
+import { propertyField, propertyItems, propertySection } from '#tests/helpers/properties'
+
+const bench = usePanel()
+
+const section = (name: string) => propertySection(bench().page, name)
+const field = (property: string) => propertyField(bench().page, property)
+const firstFill = () => propertyItems(bench().page, 'fills').first()
+const swatch = () => firstFill().getByTestId('fill-picker-swatch')
+const bounds = async (part: Locator) => expectDefined(await part.boundingBox(), 'bounds')
+const tooltips = () => bench().page.getByRole('tooltip')
+
+/** The page holds nothing but one 80 × 80 rectangle, selected. */
+async function freshRectangle(x = 200, y = 200) {
+  await bench().canvas.clearCanvas()
+  await bench().canvas.drawRect(x, y, 80, 80)
+}
+
+/** A one-mode variable, not yet used by any layer. */
+function addVariable(name: string) {
+  return bench().ask(({ editor, with: label }) => {
+    const red = { r: 1, g: 0, b: 0, a: 1 }
+    const { id: collection } = editor.graph.createCollection('Colors')
+    const { id } = editor.graph.createVariable(label, 'COLOR', collection, red)
+    editor.state.sceneVersion++
+    return id
+  }, name)
+}
+
+/** The color the selected layer's first fill shows, and the variable it follows. */
+async function fillPaint() {
+  const [{ boundVariables, fills }] = await bench().readAll('selection', 'fills', 'boundVariables')
+  return { color: fills[0]?.color, binding: boundVariables['fills/0/color'] }
+}
+
+/** Clicks a button of the panel, then reads one property of the selected layer. */
+async function press<Key extends keyof SceneNode>(button: Locator, reads: Key) {
+  await button.click()
+  await bench().canvas.waitForRender()
+  return (await bench().selection(reads))[0]
+}
 
 test('property sections are always expanded (no collapse on title click)', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-
-  const section = propertySection(editor.page, 'Appearance')
-  const blendMode = section.getByRole('combobox', { name: 'Blend mode' })
-  await expect(blendMode).toBeVisible()
-  // Section titles are static (Figma-like): clicking must not collapse.
-  await section.getByText('Appearance', { exact: true }).first().click()
-  await expect(blendMode).toBeVisible()
+  await freshRectangle()
+  const inside = section('Appearance').getByRole('combobox', { name: 'Blend mode' })
+  await expect(inside).toBeVisible()
+  // As in Figma, a title is only a title.
+  await section('Appearance').getByText('Appearance', { exact: true }).first().click()
+  await expect(inside).toBeVisible()
 })
 
-test('appearance fields share control height and show variable actions', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
+test.describe('the variable button of a field', () => {
+  const button = () => section('Appearance').getByRole('button', { name: 'Apply variable' }).first()
+  const picker = () => bench().page.getByRole('dialog', { name: 'Apply variable' })
 
-  const section = propertySection(editor.page, 'Appearance')
-  const controls = [
-    section.getByRole('combobox', { name: 'Blend mode' }),
-    section.getByRole('spinbutton', { name: 'Opacity' }),
-    section.getByRole('spinbutton', { name: 'Radius' }),
-    section.getByRole('spinbutton', { name: 'Corner smoothing' })
-  ]
-  for (const control of controls) {
-    await expect(control).toHaveCSS('height', '28px')
-  }
+  test('appearance fields share control height and show variable actions', async () => {
+    await freshRectangle()
+    await expect(section('Appearance').getByRole('combobox', { name: 'Blend mode' })).toHaveCSS(
+      'height',
+      '28px'
+    )
+    for (const name of ['Opacity', 'Radius', 'Corner smoothing'])
+      await expect(section('Appearance').getByRole('spinbutton', { name })).toHaveCSS(
+        'height',
+        '28px'
+      )
 
-  const applyVariable = section.getByRole('button', { name: 'Apply variable' }).first()
-  await expect(applyVariable).toBeVisible()
-  await expect(applyVariable).toHaveCSS('opacity', '1')
-  await expect(applyVariable).toHaveCSS('width', '20px')
-  await expect(applyVariable).toHaveCSS('height', '20px')
+    await expect(button()).toBeVisible()
+    const drawn = { opacity: '1', width: '20px', height: '20px' }
+    for (const [style, value] of Object.entries(drawn))
+      await expect(button()).toHaveCSS(style, value)
+    await button().hover()
+    await expect(button()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  })
 
-  await applyVariable.hover()
-  await expect(applyVariable).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  test('opens the picker beside the panel, on its left, as Figma does', async () => {
+    await button().click()
+    await expect(picker()).toHaveAttribute('data-side', 'left')
+    await expect(picker()).toBeVisible()
+    const { x, width } = await bounds(picker())
+    expect(x + width).toBeLessThanOrEqual((await bounds(button())).x)
+    await bench().page.keyboard.press('Escape')
+    await expect(picker()).toBeHidden()
+  })
 
-  // The shared picker opens beside the panel, to the left of its trigger, like Figma's.
-  await applyVariable.click()
-  const picker = editor.page.getByRole('dialog', { name: 'Apply variable' })
-  await expect(picker).toBeVisible()
-  await expect(picker).toHaveAttribute('data-side', 'left')
-  const triggerBox = expectDefined(await applyVariable.boundingBox(), 'variable trigger bounds')
-  const pickerBox = expectDefined(await picker.boundingBox(), 'variable picker bounds')
-  expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(triggerBox.x)
-  await editor.page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
-
-  // Near the bottom of the window it shifts up to stay fully visible.
-  const viewport = editor.page.viewportSize()
-  if (!viewport) throw new Error('Viewport unavailable')
-  const height = Math.ceil(triggerBox.y + triggerBox.height + 24)
-  await editor.page.setViewportSize({ width: viewport.width, height })
-  try {
-    await applyVariable.click()
-    await expect(picker).toBeVisible()
-    const shifted = expectDefined(await picker.boundingBox(), 'shifted picker bounds')
-    expect(shifted.y).toBeGreaterThanOrEqual(0)
-    expect(shifted.y + shifted.height).toBeLessThanOrEqual(height)
-    await editor.page.keyboard.press('Escape')
-  } finally {
-    await editor.page.setViewportSize(viewport)
-  }
+  test('keeps the whole picker on screen near the bottom of the window', async () => {
+    const { page } = bench()
+    const full = expectDefined(page.viewportSize(), 'viewport')
+    const trigger = await bounds(button())
+    const short = Math.ceil(trigger.y + trigger.height) + 24
+    await page.setViewportSize({ ...full, height: short })
+    try {
+      await button().click()
+      await expect(picker()).toBeVisible()
+      const { y, height } = await bounds(picker())
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(y + height).toBeLessThanOrEqual(short)
+      await page.keyboard.press('Escape')
+    } finally {
+      await page.setViewportSize(full)
+    }
+  })
 })
 
 test('paint fields retain editable color and opacity widths', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-  const fillItem = propertyItems(editor.page, 'fills').first()
-  const paintField = fillItem.locator('[data-slot="paint-field"]')
-  await expect(paintField).toHaveCSS('height', '28px')
-  const colorBox = expectDefined(
-    await fillItem.getByRole('textbox', { name: 'Fill' }).boundingBox(),
-    'fill color bounds'
-  )
-  const opacityBox = expectDefined(
-    await fillItem.getByRole('spinbutton', { name: 'Opacity' }).boundingBox(),
-    'fill opacity bounds'
-  )
-  expect(colorBox.width).toBeGreaterThanOrEqual(42)
-  expect(opacityBox.width).toBeGreaterThanOrEqual(40)
+  await freshRectangle()
+  await expect(firstFill().locator('[data-slot="paint-field"]')).toHaveCSS('height', '28px')
+  const color = await bounds(firstFill().getByRole('textbox', { name: 'Fill' }))
+  const opacity = await bounds(firstFill().getByRole('spinbutton', { name: 'Opacity' }))
+  expect([color.width >= 42, opacity.width >= 40]).toEqual([true, true])
 })
 
 test('property fields show only the most specific tooltip', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
+  await freshRectangle()
+  const only = async (text: string) => {
+    await expect(tooltips()).toHaveText(text)
+    await expect(tooltips()).toHaveCount(1)
+  }
+  const overLabel = { position: { x: 40, y: 12 } }
+  const variable = field('width').getByRole('button', { name: 'Apply variable' })
 
-  const widthField = propertyField(editor.page, 'width')
-  const variableTrigger = widthField.getByRole('button', { name: 'Apply variable' })
-  const tooltips = editor.page.getByRole('tooltip')
-
-  await widthField.hover({ position: { x: 40, y: 12 } })
-  await expect(tooltips).toHaveText('Width')
-  await expect(tooltips).toHaveCount(1)
-
-  await variableTrigger.hover()
-  await expect(tooltips).toHaveText('Apply variable')
-  await expect(tooltips).toHaveCount(1)
-
-  await editor.page.mouse.move(500, 400)
-  await variableTrigger.focus()
-  await expect(tooltips).toHaveText('Apply variable')
-  await expect(tooltips).toHaveCount(1)
-
-  await propertyField(editor.page, 'height').hover({ position: { x: 40, y: 12 } })
-  await expect(tooltips).toHaveText('Height')
-  await expect(tooltips).toHaveCount(1)
+  await field('width').hover(overLabel)
+  await only('Width')
+  await variable.hover()
+  await only('Apply variable')
+  // The keyboard shows it too.
+  await bench().page.mouse.move(500, 400)
+  await variable.focus()
+  await only('Apply variable')
+  await field('height').hover(overLabel)
+  await only('Height')
 })
 
 test('NumberField drag changes X position', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(100, 100, 80, 80)
-  const before = await getSelectedNode(editor.page)
-  const initialX = expectDefined(before, 'selected rectangle before drag').x
-
-  const xField = propertyField(editor.page, 'x')
-  await editor.canvas.dragNumberField(xField, 50)
-
-  const after = await getSelectedNode(editor.page)
-  expect(after?.x).not.toBe(initialX)
-  editor.canvas.assertNoErrors()
+  await freshRectangle(100, 100)
+  const [from] = await bench().selection('x')
+  await bench().canvas.dragNumberField(field('x'), 50)
+  expect(await bench().selection('x')).not.toEqual([from])
+  bench().canvas.assertNoErrors()
 })
 
 test('corner radius uniform sets cornerRadius', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-
-  const scrubContainer = propertyField(editor.page, 'cornerRadius')
-  await scrubContainer.click()
-  await editor.canvas.waitForRender()
-  const input = scrubContainer.getByRole('spinbutton', { name: 'Radius' })
-  await input.fill('12')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-
-  const node = await getSelectedNode(editor.page)
-  expect(node?.cornerRadius).toBe(12)
-  editor.canvas.assertNoErrors()
+  await freshRectangle()
+  await field('cornerRadius').click()
+  await bench().type(field('cornerRadius').getByRole('spinbutton', { name: 'Radius' }), '12')
+  expect(await bench().selection('cornerRadius')).toEqual([12])
 })
 
 test('independent corners toggle shows four corner inputs', async () => {
-  await propertySection(editor.page, 'Appearance')
-    .getByRole('button', { name: 'Independent corner radii' })
-    .click()
-  await editor.canvas.waitForRender()
-
-  await expect(propertyField(editor.page, 'topLeftRadius')).toBeVisible()
-  await expect(propertyField(editor.page, 'topRightRadius')).toBeVisible()
-  await expect(propertyField(editor.page, 'bottomRightRadius')).toBeVisible()
-  await expect(propertyField(editor.page, 'bottomLeftRadius')).toBeVisible()
-  editor.canvas.assertNoErrors()
+  await section('Appearance').getByRole('button', { name: 'Independent corner radii' }).click()
+  for (const corner of ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'])
+    await expect(field(`${corner}Radius`)).toBeVisible()
+  bench().canvas.assertNoErrors()
 })
 
 test('fill gradient switch changes fill type', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.pressKey('Escape')
-  await editor.canvas.waitForRender()
-  // fresh rect with default solid fill
-  await editor.canvas.drawRect(300, 300, 80, 80)
-  await editor.canvas.waitForRender()
-
-  await expect(propertySection(editor.page, 'Fill')).toBeVisible({ timeout: 5000 })
-
-  const fillItem = propertyItems(editor.page, 'fills').first()
-  await expect(fillItem).toBeVisible({ timeout: 5000 })
-  const fillSwatch = fillItem.getByTestId('fill-picker-swatch')
-  await expect(fillSwatch).toBeVisible({ timeout: 5000 })
-  await fillSwatch.click()
-  await editor.canvas.waitForRender()
-
-  await editor.page.getByTestId('fill-picker-tab-gradient').click()
-  await editor.canvas.waitForRender()
-
-  const node = expectDefined(await getSelectedNode(editor.page), 'gradient-filled node')
-  expect(node.fills[0]?.type).toBe('GRADIENT_LINEAR')
-  await fillSwatch.click()
-  editor.canvas.assertNoErrors()
+  await freshRectangle(300, 300)
+  await expect(section('Fill')).toBeVisible()
+  await swatch().click()
+  const fills = await press(bench().page.getByTestId('fill-picker-tab-gradient'), 'fills')
+  expect(fills[0]?.type).toBe('GRADIENT_LINEAR')
+  await swatch().click()
+  bench().canvas.assertNoErrors()
 })
 
-test('variable bind badge appears on fill', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
+test.describe('a fill and its variable', () => {
+  test.beforeEach(() => freshRectangle())
+  test.afterEach(() => bench().canvas.assertNoErrors())
 
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const col = store.graph.createCollection('Colors')
-    const v = store.graph.createVariable('brand-red', 'COLOR', col.id, { r: 1, g: 0, b: 0, a: 1 })
-    const id = [...store.state.selectedIds][0]
-    if (!id) return
-    store.graph.bindVariable(id, 'fills/0/color', v.id)
-    store.state.sceneVersion++
+  test('variable bind badge appears on fill', async () => {
+    const variable = await addVariable('brand-red')
+    await bench().ask(({ editor, with: id }) => {
+      for (const layer of editor.state.selectedIds)
+        editor.graph.bindVariable(layer, 'fills/0/color', id)
+      editor.state.sceneVersion++
+    }, variable)
+    await expect(firstFill().getByText('brand-red')).toBeVisible()
   })
-  await editor.canvas.waitForRender()
 
-  await expect(propertyItems(editor.page, 'fills').first().getByText('brand-red')).toBeVisible()
-  editor.canvas.assertNoErrors()
-})
+  test('fill color can bind an existing variable', async () => {
+    const variable = await addVariable('test-brand-red')
+    const badge = firstFill().getByText('test-brand-red')
+    await firstFill().getByLabel('Apply variable').click()
+    await bench().page.getByText('test-brand-red', { exact: true }).click()
+    await expect(badge).toBeVisible()
+    const shown = swatch().locator('[data-slot="swatch"] > span')
+    await expect(shown).toHaveCSS('background-color', 'rgb(255, 0, 0)')
 
-test('fill color can bind an existing variable', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
+    // A color of its own takes the fill off the variable, in one step.
+    await swatch().click()
+    const red = bench().page.getByRole('spinbutton', { name: 'Red' })
+    await expect(red).toHaveValue('255')
+    await bench().type(red, '0')
+    await swatch().click()
+    await expect(bench().page.locator('[data-picker-content]')).toHaveCount(0)
+    await expect(badge).toHaveCount(0)
+    expect(await bench().lastEdit()).toBe('Change fill color')
+    expect((await fillPaint()).binding).toBeUndefined()
 
-  const variableId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const col = store.graph.createCollection('Colors')
-    const variable = store.graph.createVariable('test-brand-red', 'COLOR', col.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    store.state.sceneVersion++
-    return variable.id
+    await bench().canvas.undo()
+    expect(await bench().lastEdit()).toBe('Bind variable')
+    expect((await fillPaint()).binding).toBe(variable)
+    await expect(badge).toBeVisible()
   })
-  await editor.canvas.waitForRender()
 
-  const fillItem = propertyItems(editor.page, 'fills').first()
-  await fillItem.getByLabel('Apply variable').click()
-  await editor.page.getByText('test-brand-red', { exact: true }).click()
-  await editor.canvas.waitForRender()
-
-  await expect(fillItem.getByText('test-brand-red')).toBeVisible()
-  const fillSwatch = fillItem.getByTestId('fill-picker-swatch')
-  await expect(fillSwatch.locator('[data-slot="swatch"] > span')).toHaveCSS(
-    'background-color',
-    'rgb(255, 0, 0)'
-  )
-  await fillSwatch.click()
-  const redInput = editor.page.getByRole('spinbutton', { name: 'Red' })
-  await expect(redInput).toHaveValue('255')
-  await redInput.fill('0')
-  await redInput.press('Enter')
-  await fillSwatch.click()
-  await expect(editor.page.locator('[data-picker-content]')).toHaveCount(0)
-  await editor.canvas.waitForRender()
-  await expect(fillItem.getByText('test-brand-red')).toHaveCount(0)
-  const undoLabel = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.undo.undoLabel
-  })
-  expect(undoLabel).toBe('Change fill color')
-  const boundVariableId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    return id ? (store.getNode(id)?.boundVariables['fills/0/color'] ?? null) : null
-  })
-  expect(boundVariableId).toBeNull()
-
-  await editor.canvas.undo()
-  await editor.canvas.waitForRender()
-  const undoLabelAfter = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    return store.undo.undoLabel
-  })
-  expect(undoLabelAfter).toBe('Bind variable')
-  const restoredBinding = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    return id ? store.getNode(id)?.boundVariables['fills/0/color'] : undefined
-  })
-  expect(restoredBinding).toBe(variableId)
-  await expect(fillItem.getByText('test-brand-red')).toBeVisible()
-  editor.canvas.assertNoErrors()
-})
-
-test('bound fill picker opens non-destructively, and Escape keeps an edit that undo rolls back', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-
-  const before = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const collection = store.graph.createCollection('Colors')
-    const variable = store.graph.createVariable('rollback-brand', 'COLOR', collection.id, {
-      r: 1,
-      g: 0,
-      b: 0,
-      a: 1
-    })
-    const id = [...store.state.selectedIds][0]
-    if (!id) throw new Error('Expected selected node')
+  test('bound fill picker opens non-destructively, and Escape keeps an edit that undo rolls back', async () => {
+    const { canvas, page } = bench()
+    const badge = firstFill().getByText('rollback-brand')
     // Bound as the editor binds, so the fill already shows the variable's color.
-    store.bindVariable(id, 'fills/0/color', variable.id)
-    const node = store.getNode(id)
-    return { color: node?.fills[0]?.color, binding: node?.boundVariables['fills/0/color'] }
+    await bench().ask(
+      ({ editor, with: id }) => {
+        for (const layer of editor.state.selectedIds)
+          editor.bindVariable(layer, 'fills/0/color', id)
+      },
+      await addVariable('rollback-brand')
+    )
+    await canvas.waitForRender()
+    const bound = await fillPaint()
+
+    await swatch().click()
+    await expect(badge).toBeVisible()
+    expect(await fillPaint()).toEqual(bound)
+
+    // Escape closes the picker and keeps the edit, as in Figma; the edit left the variable.
+    const area = await bounds(page.locator('.cursor-crosshair').first())
+    await page.mouse.click(area.x + area.width - 8, area.y + 8)
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => (await fillPaint()).binding).toBeUndefined()
+    expect((await fillPaint()).color).not.toEqual(bound.color)
+    await expect(page.locator('[data-picker-content]')).toHaveCount(0)
+
+    await canvas.undo()
+    expect(await fillPaint()).toEqual(bound)
+    await expect(badge).toBeVisible()
   })
-  await editor.canvas.waitForRender()
 
-  const fillItem = propertyItems(editor.page, 'fills').first()
-  await fillItem.getByTestId('fill-picker-swatch').click()
-  await expect(fillItem.getByText('rollback-brand')).toBeVisible()
-
-  const opened = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.fills[0]?.color, binding: node?.boundVariables['fills/0/color'] }
+  test('fill color can create and bind a variable', async () => {
+    const offer = /^Make #?[0-9A-F]{6} a color variable$/
+    await bench().extractVariable(firstFill(), offer, 'Surface/default')
+    await expect(firstFill().getByText('Surface/default')).toBeVisible()
+    expect(await bench().boundName('fills/0/color')).toBe('Surface/default')
   })
-  expect(opened).toEqual(before)
-
-  const area = editor.page.locator('.cursor-crosshair').first()
-  const box = expectDefined(await area.boundingBox(), 'color area bounds')
-  await editor.page.mouse.click(box.x + box.width - 8, box.y + 8)
-  await editor.page.keyboard.press('Escape')
-  await editor.canvas.waitForRender()
-
-  const after = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.fills[0]?.color, binding: node?.boundVariables['fills/0/color'] }
-  })
-  // Escape closes the picker and keeps the edit, as in Figma; the edit detached the variable.
-  expect(after.color).not.toEqual(before.color)
-  expect(after.binding).toBeUndefined()
-
-  await expect(editor.page.locator('[data-picker-content]')).toHaveCount(0)
-  await editor.canvas.undo()
-  await editor.canvas.waitForRender()
-  const undone = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return { color: node?.fills[0]?.color, binding: node?.boundVariables['fills/0/color'] }
-  })
-  expect(undone).toEqual(before)
-  await expect(fillItem.getByText('rollback-brand')).toBeVisible()
-  editor.canvas.assertNoErrors()
-})
-
-test('fill color can create and bind a variable', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-
-  const fillItem = propertyItems(editor.page, 'fills').first()
-  await fillItem.getByLabel('Apply variable').click()
-  await expect(editor.page.getByText(/Make #?[0-9A-F]{6} a color variable/)).toBeVisible()
-  await editor.page.getByText(/Make #?[0-9A-F]{6} a color variable/).click()
-  await editor.page.getByPlaceholder('Variable name').fill('Surface/default')
-  await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
-  await editor.canvas.waitForRender()
-
-  await expect(fillItem.getByText('Surface/default')).toBeVisible()
-  const boundVariable = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const node = store.getNode(id)
-    const variableId = node?.boundVariables['fills/0/color']
-    return variableId ? store.getVariable(variableId)?.name : null
-  })
-  expect(boundVariable).toBe('Surface/default')
-  editor.canvas.assertNoErrors()
 })
 
 test('width can create, bind, and detach a number variable', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-  const widthField = propertyField(editor.page, 'width')
+  await freshRectangle()
+  const badge = field('width').getByText('Card/width')
+  await bench().extractVariable(field('width'), 'Make 80 a number variable', 'Card/width')
+  await expect(badge).toBeVisible()
+  expect(await bench().boundName('width')).toBe('Card/width')
 
-  await widthField.getByLabel('Apply variable').click()
-  await editor.page.getByText('Make 80 a number variable').click()
-  await editor.page.getByPlaceholder('Variable name').fill('Card/width')
-  await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
-  await editor.canvas.waitForRender()
-
-  await expect(widthField.getByText('Card/width')).toBeVisible()
-  const boundVariable = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    if (!id) return null
-    const node = store.getNode(id)
-    const variableId = node?.boundVariables.width
-    return variableId ? store.getVariable(variableId)?.name : null
-  })
-  expect(boundVariable).toBe('Card/width')
-
-  await widthField.focus()
-  const widthInput = widthField.getByRole('spinbutton')
-  await widthInput.fill('120')
-  await widthInput.press('Enter')
-  await editor.canvas.waitForRender()
-
-  await expect(widthField.getByText('Card/width')).toHaveCount(0)
-  const directWidth = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = [...store.state.selectedIds][0]
-    const node = id ? store.getNode(id) : null
-    return node ? { width: node.width, binding: node.boundVariables.width ?? null } : null
-  })
-  expect(directWidth).toEqual({ width: 120, binding: null })
-  editor.canvas.assertNoErrors()
+  await field('width').focus()
+  await bench().type(field('width').getByRole('spinbutton'), '120')
+  await expect(badge).toHaveCount(0)
+  expect(await bench().selection('width')).toEqual([120])
+  expect(await bench().boundName('width')).toBeNull()
+  bench().canvas.assertNoErrors()
 })
 
 test('bound NumberField detach edit is one undo step', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
+  await freshRectangle()
+  const { canvas, page } = bench()
+  const radius = field('cornerRadius')
+  const input = radius.getByRole('spinbutton', { name: 'Radius' })
+  const state = async () => [
+    (await bench().selection('cornerRadius'))[0],
+    await bench().boundName('cornerRadius')
+  ]
+  const free = [0, null]
+  const bound = [0, 'Radius/default']
+  const startEditing = () => radius.click({ position: { x: 40, y: 13 } })
 
-  const field = propertyField(editor.page, 'cornerRadius')
-  await field.getByLabel('Apply variable').click()
-  // The list previews the variable under the pointer; leave it before reading the field's own value.
-  await editor.page.getByRole('button', { name: /^Make .* a number variable$/ }).hover()
-  await editor.page.getByText('Make 0 a number variable').click()
-  await editor.page.getByPlaceholder('Variable name').fill('Radius/default')
-  await editor.page.getByRole('button', { name: 'Create', exact: true }).click()
-  await editor.canvas.waitForRender()
-  await expect(field.getByText('Radius/default')).toBeVisible()
+  await bench().extractVariable(radius, 'Make 0 a number variable', 'Radius/default')
+  await expect(radius.getByText('Radius/default')).toBeVisible()
 
-  const readState = () =>
-    editor.page.evaluate(() => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const id = [...store.state.selectedIds][0]
-      const node = id ? store.getNode(id) : null
-      const variableId = node?.boundVariables.cornerRadius
-      return node
-        ? {
-            radius: node.cornerRadius,
-            binding: variableId ? store.getVariable(variableId)?.name : null
-          }
-        : null
-    })
-
-  await field.click({ position: { x: 40, y: 13 } })
-  const input = field.getByRole('spinbutton', { name: 'Radius' })
+  // Passing through the field is no edit: undo still takes back the binding.
+  await startEditing()
   await input.press('Tab')
-  expect(await readState()).toEqual({ radius: 0, binding: 'Radius/default' })
-  await editor.canvas.pressKey('Meta+z')
-  await editor.canvas.waitForRender()
-  expect(await readState()).toEqual({ radius: 0, binding: null })
-  await editor.canvas.pressKey('Meta+Shift+z')
-  await editor.canvas.waitForRender()
-  expect(await readState()).toEqual({ radius: 0, binding: 'Radius/default' })
+  expect(await state()).toEqual(bound)
+  await canvas.undo()
+  expect(await state()).toEqual(free)
+  await canvas.redo()
+  expect(await state()).toEqual(bound)
 
-  await field.getByLabel('Apply variable').click()
-  const variableSearch = editor.page
+  // Neither is looking through the variables, nor a value given up.
+  await radius.getByLabel('Apply variable').click()
+  const search = page
     .getByRole('dialog', { name: 'Apply variable' })
     .getByRole('textbox', { name: 'Search…', exact: true })
-  await expect(variableSearch).toBeVisible()
-  await variableSearch.press('Escape')
-  expect(await readState()).toEqual({ radius: 0, binding: 'Radius/default' })
+  await expect(search).toBeVisible()
+  await search.press('Escape')
+  expect(await state()).toEqual(bound)
+  await startEditing()
+  await bench().type(input, '12', 'Escape')
+  expect(await state()).toEqual(bound)
 
-  await field.click({ position: { x: 40, y: 13 } })
-  await input.fill('12')
-  await input.press('Escape')
-  await editor.canvas.waitForRender()
-  expect(await readState()).toEqual({ radius: 0, binding: 'Radius/default' })
-
-  await field.click({ position: { x: 40, y: 13 } })
-  await input.fill('24')
-  await input.press('Enter')
-  await editor.canvas.waitForRender()
-  expect(await readState()).toEqual({ radius: 24, binding: null })
-  await editor.canvas.pressKey('Meta+z')
-  await editor.canvas.waitForRender()
-  expect(await readState()).toEqual({ radius: 0, binding: 'Radius/default' })
-  editor.canvas.assertNoErrors()
+  await startEditing()
+  await bench().type(input, '24')
+  expect(await state()).toEqual([24, null])
+  await canvas.undo()
+  expect(await state()).toEqual(bound)
+  canvas.assertNoErrors()
 })
 
 test('alignment buttons align nodes to same X', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(50, 200, 60, 60)
-  await editor.canvas.drawRect(250, 200, 60, 60)
-  await editor.canvas.pressKey('Meta+a')
-  await editor.canvas.waitForRender()
-
-  await propertySection(editor.page, 'Position').getByRole('button', { name: 'Align left' }).click()
-  await editor.canvas.waitForRender()
-
-  const children = await getPageChildren(editor.page)
-  expect(children.length).toBe(2)
-  expect(children[0].x).toBe(children[1].x)
-  editor.canvas.assertNoErrors()
+  const { canvas } = bench()
+  await freshRectangle(50)
+  await canvas.drawRect(250, 200, 60, 60)
+  await canvas.selectAll()
+  await section('Position').getByRole('button', { name: 'Align left' }).click()
+  await canvas.waitForRender()
+  const lefts = await bench().selection('x')
+  expect(lefts).toHaveLength(2)
+  expect(new Set(lefts).size).toBe(1)
+  canvas.assertNoErrors()
 })
 
 test('flip horizontal sets flipX', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.drawRect(200, 200, 80, 80)
-
-  await propertySection(editor.page, 'Position')
-    .getByRole('button', { name: 'Flip horizontal' })
-    .click()
-  await editor.canvas.waitForRender()
-
-  const node = await getSelectedNode(editor.page)
-  expect(node?.flipX).toBe(true)
-  editor.canvas.assertNoErrors()
+  await freshRectangle()
+  const flip = section('Position').getByRole('button', { name: 'Flip horizontal' })
+  expect(await press(flip, 'flipX')).toBe(true)
+  bench().canvas.assertNoErrors()
 })
 
 test('clip content checkbox toggles clipsContent', async () => {
-  await editor.canvas.clearCanvas()
-  await editor.canvas.pressKey('f')
-  await editor.canvas.drag(100, 100, 300, 300)
-  await editor.canvas.waitForRender()
-
-  // Enable auto-layout so the clip-content checkbox is visible
-  await editor.canvas.pressKey('Shift+a')
-  await editor.canvas.waitForRender()
-
-  const before = expectDefined(await getSelectedNode(editor.page), 'selected frame before clipping')
-  const initialValue = before.clipsContent
-
-  await editor.page.getByTestId('clip-content-checkbox').click()
-  await editor.canvas.waitForRender()
-
-  const after = await getSelectedNode(editor.page)
-  expect(after?.clipsContent).toBe(!initialValue)
-  editor.canvas.assertNoErrors()
+  const { canvas, page } = bench()
+  await canvas.clearCanvas()
+  await canvas.selectTool('frame')
+  await canvas.drag(100, 100, 300, 300)
+  await canvas.waitForRender()
+  // The checkbox shows in a frame with auto layout.
+  await canvas.pressKey('Shift+a')
+  await canvas.waitForRender()
+  const [clipped] = await bench().selection('clipsContent')
+  expect(await press(page.getByTestId('clip-content-checkbox'), 'clipsContent')).toBe(!clipped)
+  canvas.assertNoErrors()
 })

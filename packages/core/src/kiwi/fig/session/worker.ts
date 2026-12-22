@@ -55,7 +55,7 @@ function populate(request: Extract<FigSessionRequest, { type: 'populate' }>): vo
     // waits for it, and takes it along.
     const pending = session
     setTimeout(() => {
-      if (session === pending) pending.prepareNextStep(request.pageId)
+      if (session === pending) pending.prepareNextStep(request.pageId, request.packs === true)
     }, 0)
   }
 }

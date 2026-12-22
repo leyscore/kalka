@@ -1,9 +1,11 @@
+import { castArray } from 'es-toolkit/compat'
+import { isString } from 'es-toolkit/predicate'
 import * as v from 'valibot'
 
 import type { AgentEdit } from '@kalka/vue'
 
 import { dropSessionQuestions } from '@/app/ai/questions/queue'
-import { isUnknownRecord } from '@/app/automation/bridge/target'
+import { isUnknownRecord, type UnknownRecord } from '@/app/automation/bridge/target'
 import type { EditorStore } from '@/app/editor/active-store'
 import {
   finishWorking,
@@ -25,140 +27,127 @@ export const MCP_AGENT_IDLE_MS = 20_000
 export const MCP_AGENT_BUILDING_MS = 3 * 60_000
 /** A session that never says goodbye, such as one whose client crashed, is dropped after this. */
 export const MCP_AGENT_GONE_MS = 10 * 60_000
-const MAX_SESSION_ID = 128
-/** Argument and result fields that name the layers a tool works on. */
-const NODE_ID_FIELDS = ['id', 'ids', 'node_id', 'node_ids', 'parent_id', 'root_id', 'target_id']
-/** Argument fields that name the layers an editing tool changes, rather than where it puts them. */
-const TARGET_ID_FIELDS = ['id', 'ids', 'node_id', 'node_ids', 'target_id']
-const NODE_LIST_FIELDS = ['results', 'selection', 'nodes']
 
-const agentSessionSchema = v.object({
-  session: v.pipe(v.string(), v.minLength(1), v.maxLength(MAX_SESSION_ID)),
+const clientName = v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))
+const agentSession = v.object({
   kind: v.picklist(['mcp', 'acp', 'harness']),
-  client: v.fallback(
-    v.optional(v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))),
-    undefined
-  )
+  session: v.pipe(v.string(), v.minLength(1), v.maxLength(128)),
+  // A name that does not fit is left out rather than losing the call.
+  client: v.fallback(v.optional(clientName), undefined)
 })
 
-/** The MCP session a tool call came from, as the MCP server forwards it. */
-export type AgentSession = v.InferOutput<typeof agentSessionSchema>
+/** Who made a tool call: a session of an MCP client, or one of the app's own chats. */
+export type AgentSession = v.InferOutput<typeof agentSession>
 
+/** The session the MCP server says a call came from; null when it names none. */
 export function readAgentSession(value: unknown): AgentSession | null {
-  const result = v.safeParse(agentSessionSchema, value)
-  return result.success ? result.output : null
+  const { success, output } = v.safeParse(agentSession, value)
+  return success ? output : null
 }
 
-interface SessionAgent {
-  handle: AgentHandle
-  kind: AgentSession['kind']
-  /** Counts the times its chat's replies ended; a tool call from an earlier reply is ignored. */
-  replies: number
-  idleTimer?: ReturnType<typeof setTimeout>
-  goneTimer?: ReturnType<typeof setTimeout>
+type Timer = ReturnType<typeof setTimeout>
+
+/** A session's agent in one document: its presence there, and when it rests and leaves. */
+class SessionAgent {
+  readonly kind: AgentSession['kind']
+  readonly handle: AgentHandle
+  /** How many of its chat's replies ended; a call of an earlier one no longer shows. */
+  replies = 0
+  private resting?: Timer
+  private leaving?: Timer
+
+  constructor(
+    private readonly store: EditorStore,
+    private readonly session: AgentSession
+  ) {
+    this.kind = session.kind
+    this.handle = addAgent(store, session.kind, session.client || undefined)
+  }
+
+  /** Something it did: it stays for a while from now on. */
+  stay(): void {
+    this.dropTimers()
+    const { agents } = presenceOf(this.store)
+    const isBuilding = !!agents.value.find(({ id }) => id === this.handle.id)?.note
+    const patience = isBuilding ? MCP_AGENT_BUILDING_MS : MCP_AGENT_IDLE_MS
+    this.resting = setTimeout(() => this.rest(), patience)
+    this.leaving = setTimeout(() => leave(this.session.session, this.store), MCP_AGENT_GONE_MS)
+  }
+
+  /** Off the canvas, still among the document's agents. */
+  rest(): void {
+    clearTimeout(this.resting)
+    stopAgentReveals(this.handle)
+    const nothing = { note: undefined, plan: undefined, cursor: undefined, selection: undefined }
+    this.handle.update({ status: 'idle', ...nothing })
+  }
+
+  remove(): void {
+    this.dropTimers()
+    stopAgentReveals(this.handle)
+    this.handle.remove()
+  }
+
+  private dropTimers(): void {
+    clearTimeout(this.resting)
+    clearTimeout(this.leaving)
+  }
 }
 
-/** Each session's agent in every document it works in; tool calls name their document. */
+/** The agents of each session, by the document they work in: every call names its own. */
 const sessions = new Map<string, Map<EditorStore, SessionAgent>>()
 
-function sessionAgent(store: EditorStore, session: AgentSession): SessionAgent {
-  let agents = sessions.get(session.session)
-  if (!agents) {
-    agents = new Map()
-    sessions.set(session.session, agents)
-  }
-  let agent = agents.get(store)
-  if (!agent) {
-    agent = {
-      handle: addAgent(store, session.kind, session.client || undefined),
-      kind: session.kind,
-      replies: 0
-    }
-    agents.set(store, agent)
-  }
-  return agent
+const existingAgent = (store: EditorStore, { session }: AgentSession) =>
+  sessions.get(session)?.get(store)
+
+/** The agent of a session in a document, which arrives there with its first call. */
+function agentOf(store: EditorStore, session: AgentSession): SessionAgent {
+  const known = existingAgent(store, session)
+  if (known) return known
+  const arrived = new SessionAgent(store, session)
+  const documents = sessions.get(session.session) ?? new Map<EditorStore, SessionAgent>()
+  sessions.set(session.session, documents.set(store, arrived))
+  return arrived
 }
 
-function remove(sessionId: string, store: EditorStore): void {
-  const agents = sessions.get(sessionId)
-  const agent = agents?.get(store)
-  if (!agents || !agent) return
-  clearTimeout(agent.idleTimer)
-  clearTimeout(agent.goneTimer)
-  stopAgentReveals(agent.handle)
-  agent.handle.remove()
-  agents.delete(store)
-  if (agents.size === 0) sessions.delete(sessionId)
+function leave(sessionId: string, store: EditorStore): void {
+  const documents = sessions.get(sessionId)
+  documents?.get(store)?.remove()
+  documents?.delete(store)
+  if (documents?.size === 0) sessions.delete(sessionId)
 }
 
-function restartTimers(store: EditorStore, sessionId: string, agent: SessionAgent): void {
-  clearTimeout(agent.idleTimer)
-  clearTimeout(agent.goneTimer)
-  const building = presenceOf(store).agents.value.find(
-    (entry) => entry.id === agent.handle.id
-  )?.note
-  agent.idleTimer = setTimeout(
-    () => {
-      stopAgentReveals(agent.handle)
-      agent.handle.update({
-        status: 'idle',
-        note: undefined,
-        plan: undefined,
-        cursor: undefined,
-        selection: undefined
-      })
-    },
-    building ? MCP_AGENT_BUILDING_MS : MCP_AGENT_IDLE_MS
-  )
-  agent.goneTimer = setTimeout(() => remove(sessionId, store), MCP_AGENT_GONE_MS)
+/** The arguments of an editing tool that name what it changes. */
+const TARGETS = ['id', 'ids', 'node_id', 'node_ids', 'target_id']
+/** The arguments and results of any tool that name layers, those it only writes into included. */
+const LAYERS = [...TARGETS, 'parent_id', 'root_id']
+/** The lists of layers in a tool's result. */
+const LAYER_LISTS = ['results', 'selection', 'nodes']
+
+const entriesOf = (record: UnknownRecord, fields: readonly string[]) =>
+  fields.flatMap((field) => castArray(record[field]))
+
+/** The layers `value`, a call's arguments or result, names in its own fields and in its lists. */
+function layersIn(value: unknown): string[] {
+  if (!isUnknownRecord(value)) return []
+  const listed = entriesOf(value, LAYER_LISTS).map((item) => isUnknownRecord(item) && item.id)
+  return [...entriesOf(value, LAYERS), ...listed].filter(isString)
 }
 
-function collectIds(
-  value: unknown,
-  ids: Set<string>,
-  fields: readonly string[] = NODE_ID_FIELDS
-): void {
-  if (!isUnknownRecord(value)) return
-  const record = value
-  for (const field of fields) {
-    const entry = record[field]
-    if (typeof entry === 'string') ids.add(entry)
-    else if (Array.isArray(entry)) {
-      for (const item of entry) if (typeof item === 'string') ids.add(item)
-    }
-  }
-  if (fields !== NODE_ID_FIELDS) return
-  for (const field of NODE_LIST_FIELDS) {
-    const list = record[field]
-    if (!Array.isArray(list)) continue
-    for (const item of list) {
-      if (isUnknownRecord(item) && typeof item.id === 'string') ids.add(item.id)
-    }
-  }
-}
-
-function layersOnly(store: EditorStore, ids: Iterable<string>): string[] {
-  return [...ids].filter((id) => {
-    const node = store.graph.getNode(id)
-    // Pages and the document root are where the agent is, not what it works on.
-    return node !== undefined && node.type !== 'CANVAS' && id !== store.graph.rootId
+/** `ids` once each, without pages and the document: those are where an agent is, not its work. */
+const onlyLayers = ({ graph }: EditorStore, ids: string[]) =>
+  [...new Set(ids)].filter((id) => {
+    const type = graph.getNode(id)?.type
+    return type !== undefined && type !== 'CANVAS' && id !== graph.rootId
   })
-}
 
 /** The layers a tool call works on: what its arguments name, then what its result names. */
-export function touchedNodeIds(store: EditorStore, args: unknown, result: unknown): string[] {
-  const ids = new Set<string>()
-  collectIds(args, ids)
-  collectIds(result, ids)
-  return layersOnly(store, ids)
-}
+export const touchedNodeIds = (store: EditorStore, args: unknown, result: unknown): string[] =>
+  onlyLayers(store, [...layersIn(args), ...layersIn(result)])
 
 /** The layers an editing call's arguments say it changes, not the parent it writes into. */
-export function targetNodeIds(store: EditorStore, args: unknown): string[] {
-  const ids = new Set<string>()
-  collectIds(args, ids, TARGET_ID_FIELDS)
-  return layersOnly(store, ids)
-}
+export const targetNodeIds = (store: EditorStore, args: unknown): string[] =>
+  onlyLayers(store, isUnknownRecord(args) ? entriesOf(args, TARGETS).filter(isString) : [])
 
 /** What one agent call read, what it wrote, and the layers it builds from then on. */
 export interface AgentActivity {
@@ -172,65 +161,54 @@ export interface AgentActivity {
  * reply the call belongs to, for `agentFinished`.
  */
 export function agentStarted(store: EditorStore, session: AgentSession, pageId: string): number {
-  const agent = sessionAgent(store, session)
+  const agent = agentOf(store, session)
   agent.handle.update({ status: 'thinking', pageId })
-  restartTimers(store, session.session, agent)
+  agent.stay()
   return agent.replies
+}
+
+/** A finished tool call, as its agent shows it. */
+interface FinishedCall {
+  /** What `agentStarted` gave. */
+  reply: number
+  pageId: string
+  nodeIds: readonly string[]
+  edited: boolean
+  edit?: AgentEdit
+  activity?: AgentActivity
 }
 
 /**
  * A session's tool call finished: its agent points at the layers the call read or changed, so
  * people see the context it works with, and edits show as editing.
  */
-export function agentFinished(
-  store: EditorStore,
-  session: AgentSession,
-  work: {
-    pageId: string
-    nodeIds: readonly string[]
-    edited: boolean
-    edit?: AgentEdit
-    activity?: AgentActivity
-    reply: number
-  }
-): void {
-  const agent = sessionAgent(store, session)
+export function agentFinished(store: EditorStore, session: AgentSession, call: FinishedCall): void {
+  const agent = agentOf(store, session)
   // A call that was running when its chat's reply ended lands without bringing the agent back
   // or moving it away from what a later reply works on.
-  if (work.reply !== agent.replies) return
-  const placement = agentPlacement(store, work.nodeIds, work.pageId)
-  agent.handle.update({
-    status: work.edited ? 'editing' : 'thinking',
-    pageId: work.pageId,
-    ...placement
-  })
-  const { activity } = work
+  if (call.reply !== agent.replies) return
+  const { handle } = agent
+  const { pageId, activity } = call
+  const status = call.edited ? 'editing' : 'thinking'
+  handle.update({ status, pageId, ...agentPlacement(store, call.nodeIds, pageId) })
   if (activity) {
-    recordLayerActivity(store, agent.handle, 'read', activity.read)
-    recordLayerActivity(store, agent.handle, 'write', activity.written)
-    markWorking(store, agent.handle, activity.worked)
+    recordLayerActivity(store, handle, 'read', activity.read)
+    recordLayerActivity(store, handle, 'write', activity.written)
+    markWorking(store, handle, activity.worked)
   }
-  keepWorking(store, agent.handle)
+  keepWorking(store, handle)
   // An edit loads on the canvas, after the agent's edits still loading.
-  if (work.edit) showAgentEdit(store, work.edit, { agent: agent.handle })
-  restartTimers(store, session.session, agent)
+  if (call.edit) showAgentEdit(store, call.edit, { agent: handle })
+  agent.stay()
 }
 
-/**
- * A session's agent says it is done with `nodeIds`, or with all it builds in this document, as
- * `finish_working_on_nodes` does. Returns the layers it let go of.
- */
 /** The name a session's agent goes by in this document, which its comment replies carry. */
-export function sessionAgentName(store: EditorStore, session: AgentSession): string {
-  return sessionAgent(store, session).handle.name
-}
+export const sessionAgentName = (store: EditorStore, session: AgentSession): string =>
+  agentOf(store, session).handle.name
 
 /** A session's agent says what it is doing now, shown by its name; an empty text clears it. */
 export function setSessionStatus(store: EditorStore, session: AgentSession, text: string): void {
-  sessions
-    .get(session.session)
-    ?.get(store)
-    ?.handle.update({ note: text || undefined })
+  existingAgent(store, session)?.handle.update({ note: text || undefined })
 }
 
 /** A session's agent announces the sections it will build; an empty list clears them. */
@@ -239,17 +217,20 @@ export function setSessionPlan(
   session: AgentSession,
   sections: readonly AgentPlanSection[]
 ): void {
-  const agent = sessions.get(session.session)?.get(store)
-  if (!agent) return
-  agent.handle.update({ plan: sections.length > 0 ? [...sections] : undefined })
+  const plan = sections.length > 0 ? [...sections] : undefined
+  existingAgent(store, session)?.handle.update({ plan })
 }
 
+/**
+ * A session's agent says it is done with `nodeIds`, or with all it builds in this document, as
+ * `finish_working_on_nodes` does. Returns the layers it let go of.
+ */
 export function finishSessionWork(
   store: EditorStore,
   session: AgentSession,
   nodeIds: readonly string[] | null
 ): string[] {
-  const agent = sessions.get(session.session)?.get(store)
+  const agent = existingAgent(store, session)
   return agent ? finishWorking(store, agent.handle, nodeIds) : []
 }
 
@@ -259,27 +240,18 @@ export function finishSessionWork(
  * (`src/app/integrations/mcp`), so no outside MCP client is touched.
  */
 export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>): void {
-  for (const agents of sessions.values()) {
-    for (const [store, agent] of agents) {
-      if (agent.kind !== kind) continue
-      clearTimeout(agent.idleTimer)
-      agent.replies++
-      stopAgentReveals(agent.handle)
-      agent.handle.update({
-        status: 'idle',
-        note: undefined,
-        plan: undefined,
-        cursor: undefined,
-        selection: undefined
-      })
-      finishWorking(store, agent.handle)
-    }
+  const everywhere = [...sessions.values()].flatMap((documents) => [...documents])
+  for (const [store, agent] of everywhere) {
+    if (agent.kind !== kind) continue
+    agent.replies++
+    agent.rest()
+    finishWorking(store, agent.handle)
   }
 }
 
 /** The MCP server says a session ended: its agents leave every document. */
 export function endAgentSession(sessionId: string): void {
   dropSessionQuestions(sessionId)
-  // Removing entries while iterating a Map is safe: visited ones stay visited.
-  for (const store of sessions.get(sessionId)?.keys() ?? []) remove(sessionId, store)
+  const documents = [...(sessions.get(sessionId)?.keys() ?? [])]
+  for (const store of documents) leave(sessionId, store)
 }

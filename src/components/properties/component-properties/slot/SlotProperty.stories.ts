@@ -1,77 +1,78 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, screen, userEvent, within } from 'storybook/test'
 
 import SlotSettings from './examples/Settings.vue'
-import SlotPropertyStates from './examples/States.vue'
+import SlotStates from './examples/States.vue'
 
-const meta = {
+const meta: Meta = {
   title: 'App/Editor/Properties/Slot Property',
-  component: SlotPropertyStates,
+  component: SlotStates,
   tags: ['autodocs'],
   parameters: {
     docs: {
       description: {
         component:
-          'Slot properties of a selected instance: default and modified content, item counts, slot limits, and Add instances.'
+          'Slots of a selected instance, from untouched to breaking every limit, and the settings of a slot on its main component.'
       }
     }
   }
-} satisfies Meta<typeof SlotPropertyStates>
+}
 
 export default meta
-type Story = StoryObj<typeof meta>
 
-export const Rows: Story = {}
-
-/** The row of the named slot and the document body its popovers open in. */
-function slotRow(canvasElement: HTMLElement, name: string) {
-  const row = within(canvasElement).getByText(name).closest('[data-panel-field-group]')
-  if (!(row instanceof HTMLElement)) throw new Error(`Missing ${name} slot`)
-  return { row: within(row), page: within(canvasElement.ownerDocument.body) }
+/** Queries limited to the slot called `name` in the demo. */
+function inSlot(demo: HTMLElement, name: string) {
+  const group = within(demo)
+    .getAllByText(name)
+    .map((label) => label.closest<HTMLElement>('[data-panel-field-group]'))
+    .find((element) => element !== null)
+  if (!group) throw new Error(`The demo has no ${name} slot`)
+  return within(group)
 }
 
-export const LimitsPopover: Story = {
-  play: async ({ canvasElement }) => {
-    const { row, page } = slotRow(canvasElement, 'Items')
-    await userEvent.click(row.getByText('3 limits'))
-    await waitFor(() => expect(page.getByText('Takes 3 layers or fewer')).toBeVisible())
-    await waitFor(() =>
-      expect(page.getByText('1 layer is outside the preferred ones')).toBeVisible()
+export const Rows: StoryObj = {}
+
+export const LimitsPopover: StoryObj = {
+  async play({ canvasElement }) {
+    await userEvent.click(inSlot(canvasElement, 'Items').getByText('3 limits'))
+    const card = within(await screen.findByRole('dialog', { name: 'Slot limits' }))
+    await expect(await card.findByText('Takes 3 layers or fewer')).toBeVisible()
+    await expect(card.getByText('1 layer is outside the preferred ones')).toBeVisible()
+  }
+}
+
+export const AddInstances: StoryObj = {
+  async play({ canvasElement }) {
+    await userEvent.click(
+      inSlot(canvasElement, 'Body').getByRole('button', { name: 'Add instances' })
     )
+    await expect(await screen.findByText('Preferred')).toBeVisible()
+    await expect(screen.getByText('Avatar')).toBeVisible()
   }
 }
 
-export const AddInstances: Story = {
-  play: async ({ canvasElement }) => {
-    const { row, page } = slotRow(canvasElement, 'Body')
-    await userEvent.click(row.getByRole('button', { name: 'Add instances' }))
-    await waitFor(() => expect(page.getByText('Preferred')).toBeVisible())
-    await waitFor(() => expect(page.getByText('Avatar')).toBeVisible())
+export const AddPreferredOnly: StoryObj = {
+  async play({ canvasElement }) {
+    await userEvent.click(
+      inSlot(canvasElement, 'Items').getByRole('button', { name: 'Add instances' })
+    )
+    await expect(await screen.findByText('List item')).toBeVisible()
+    await expect(screen.queryByText('Avatar')).not.toBeInTheDocument()
   }
 }
 
-export const AddPreferredOnly: Story = {
-  play: async ({ canvasElement }) => {
-    const { row, page } = slotRow(canvasElement, 'Items')
-    await userEvent.click(row.getByRole('button', { name: 'Add instances' }))
-    await waitFor(() => expect(page.getByText('List item')).toBeVisible())
-    await expect(page.queryByText('Avatar')).toBeNull()
-  }
-}
+export const Settings: StoryObj = {
+  render: () => SlotSettings,
+  async play({ canvasElement }) {
+    const demo = within(canvasElement)
+    await userEvent.click(demo.getByRole('button', { name: 'Slot settings' }))
+    const most = await screen.findByLabelText('Maximum layers')
+    await userEvent.clear(most)
+    await userEvent.type(most, '5{Tab}')
+    await expect(await demo.findByText('limits: 1..5')).toBeVisible()
 
-export const Settings: Story = {
-  render: () => ({ components: { SlotSettings }, template: '<SlotSettings />' }),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const page = within(canvasElement.ownerDocument.body)
-    await userEvent.click(canvas.getByRole('button', { name: 'Slot settings' }))
-    const maximum = await page.findByLabelText('Maximum layers')
-    await userEvent.clear(maximum)
-    await userEvent.type(maximum, '5')
-    await userEvent.tab()
-    await expect(canvas.getByText('limits: 1..5')).toBeVisible()
-    await userEvent.click(page.getByRole('button', { name: 'Add preferred instances' }))
-    await userEvent.click(await page.findByRole('option', { name: /Divider/ }))
-    await expect(canvas.getByText('prefer divider')).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Add preferred instances' }))
+    await userEvent.click(await screen.findByRole('option', { name: /Divider/ }))
+    await expect(await demo.findByText('prefer divider')).toBeVisible()
   }
 }

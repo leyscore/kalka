@@ -1,4 +1,5 @@
 import { i18n } from '#vue/i18n/create'
+import { agents } from '#vue/i18n/messages/agents'
 import { ai } from '#vue/i18n/messages/ai'
 import { automation } from '#vue/i18n/messages/automation'
 import { brief } from '#vue/i18n/messages/brief'
@@ -38,6 +39,7 @@ import { welcome } from '#vue/i18n/messages/welcome'
 
 /** The editor's words in English, by domain; every translation has the same shape. */
 export const messageDefaults = {
+  agents,
   ai,
   automation,
   brief,
@@ -81,6 +83,7 @@ type Domain = keyof typeof messageDefaults
 /** A domain's words in the language in use, for code to read or follow. */
 const inUse = <D extends Domain>(domain: D) => i18n(domain, messageDefaults[domain])
 
+export const agentsMessages = inUse('agents')
 export const aiMessages = inUse('ai')
 export const automationMessages = inUse('automation')
 export const briefMessages = inUse('brief')

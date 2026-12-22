@@ -1,4 +1,7 @@
 {
+  "conversations": "Conversations",
+  "backToConversation": "Revenir à la conversation",
+  "agentsAtWork": "Agents au travail",
   "maxAgentSteps": "Nombre maximal d’étapes par message",
   "maxAgentStepsHint": "Pour l’IA intégrée uniquement ; ACP et Pi gèrent leurs propres limites. Enregistré avec Entrée ou en quittant le champ, puis appliqué au prochain message. Une limite élevée peut augmenter le coût.",
   "maxAgentStepsRange": "Saisissez un nombre entier entre {min} et {max}.",
