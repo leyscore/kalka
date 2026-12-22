@@ -67,7 +67,6 @@ export function removeVariable(graph: SceneGraph, id: string): void {
       },
       {}
     )
-    markBoundVariablesOverrideOnInstance(graph, node.id)
   }
 }
 
