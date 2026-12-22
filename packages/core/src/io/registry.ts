@@ -1,3 +1,5 @@
+import { capitalize } from 'es-toolkit'
+
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import type {
@@ -8,13 +10,6 @@ import type {
   IOFormatSupport,
   ReadDocumentInput
 } from './types'
-
-const EXPORT_SUPPORT = {
-  document: 'exportDocument',
-  page: 'exportPage',
-  selection: 'exportSelection',
-  node: 'exportNode'
-} as const satisfies Record<ExportTarget['scope'], keyof IOFormatSupport>
 
 /** The file formats an app knows, in the order it lists them. */
 export class IORegistry {
@@ -38,7 +33,7 @@ export class IORegistry {
 
   /** The formats that export this kind of target. */
   listExportFormats(scope: ExportTarget['scope']): IOFormatAdapter[] {
-    return this.#supporting(EXPORT_SUPPORT[scope])
+    return this.#supporting(`export${capitalize(scope)}`)
   }
 
   #supporting(work: keyof IOFormatSupport): IOFormatAdapter[] {
@@ -57,22 +52,25 @@ export class IORegistry {
 
   async readDocument(input: ReadDocumentInput, context?: IOContext) {
     const { name = '', mimeType } = input
-    const read = this.findReader(name, mimeType)?.readDocument
-    if (!read) throw new Error(`Unsupported document format: ${input.name ?? 'unknown'}`)
-    return read(input, context)
+    const reader = this.findReader(name, mimeType)
+    if (!reader?.readDocument)
+      throw new Error(`Unsupported document format: ${input.name ?? 'unknown'}`)
+    return reader.readDocument(input, context)
   }
 
   async writeDocument(id: string, graph: SceneGraph, options?: unknown, context?: IOContext) {
-    return this.#method(id, 'writeDocument')(graph, options, context)
+    const format = this.getFormat(id)
+    if (!format?.writeDocument) throw unsupported('writeDocument', id)
+    return format.writeDocument(graph, options, context)
   }
 
   async exportContent(id: string, request: ExportRequest, options?: unknown, context?: IOContext) {
-    return this.#method(id, 'exportContent')(request, options, context)
+    const format = this.getFormat(id)
+    if (!format?.exportContent) throw unsupported('exportContent', id)
+    return format.exportContent(request, options, context)
   }
+}
 
-  #method<Name extends 'writeDocument' | 'exportContent'>(id: string, name: Name) {
-    const method = this.getFormat(id)?.[name]
-    if (!method) throw new Error(`Format does not support ${name}: ${id}`)
-    return method
-  }
+function unsupported(work: string, id: string): Error {
+  return new Error(`Format does not support ${work}: ${id}`)
 }

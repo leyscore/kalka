@@ -82,7 +82,10 @@ describeConventions({
     allows: [
       'if (IS_BROWSER) run()',
       "if (typeof frame === 'undefined') run()",
-      ['src/constants.ts', "export const IS_BROWSER = typeof window !== 'undefined'"]
+      [
+        'packages/core/src/constants/environment.ts',
+        "export const IS_BROWSER = typeof window !== 'undefined'"
+      ]
     ]
   },
   'no-direct-storage-access': {

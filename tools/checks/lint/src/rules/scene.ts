@@ -122,7 +122,7 @@ export const sceneRules: RuleSet = {
   'no-hardcoded-color-constants': rule({
     about: 'Black and transparent are named constants.',
     message: 'Use the named color constant.',
-    files: (path) => !under('tests')(path) && !files('packages/core/src/constants.ts')(path),
+    files: not(under('tests')),
     visit: ({ flag }) => ({
       ObjectExpression(object) {
         const entries = literalEntries(object)

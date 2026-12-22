@@ -14,8 +14,8 @@ const LISTED_ATTRIBUTES = `
 /** A property as an attribute has it, or null for one that the layer does not have or set. */
 function attributeText(layer: SceneNode, name: string): string | null {
   const value: unknown = Reflect.get(layer, name)
-  if (value === null || typeof value === 'object') return value && JSON.stringify(value)
-  return value === undefined ? null : String(value)
+  if (value === undefined || value === null) return null
+  return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
 class LayerAttribute {
@@ -132,7 +132,7 @@ export async function queryByXPath(
     const selected = evaluateXPathToNodes(
       selector,
       new PageDocument(graph, page),
-      LAYER_DOM as unknown as FontoxpathModule.IDomFacade
+      LAYER_DOM as FontoxpathModule.IDomFacade
     )
     for (const node of selected) {
       if (!(node instanceof LayerElement))
@@ -154,7 +154,7 @@ export async function matchByXPath(
     return evaluateXPathToBoolean(
       `self::*[${condition}]`,
       new LayerElement(graph, layer),
-      LAYER_DOM as unknown as FontoxpathModule.IDomFacade
+      LAYER_DOM as FontoxpathModule.IDomFacade
     )
   } catch {
     return false

@@ -70,7 +70,7 @@ class Taken extends Set<string> {
       const layer = this.source.getNode(id)
       if (layer?.type !== 'INSTANCE' || !layer.componentId) continue
       const componentId = this.#mainComponent(layer.componentId)
-      const [set] = above(this.source, componentId)
+      const set = above(this.source, componentId).next().value
       const shown = wholeSets && set?.type === 'COMPONENT_SET' ? set.id : componentId
       if (!this.has(shown)) this.addTree(shown)
     }
