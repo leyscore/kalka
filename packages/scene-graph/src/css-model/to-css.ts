@@ -15,6 +15,7 @@ import {
   type ImageFilters,
   type Stroke
 } from '../types'
+import { diamondGradientToCSS } from './diamond'
 import { effectFilters } from './effects'
 import { type CSSDeclarations, px } from './types'
 
@@ -178,9 +179,8 @@ export function fillLayerToCSS(fill: Fill, width: number, height: number): strin
     return `linear-gradient(${color}, ${color})`
   }
   if (fill.type === 'GRADIENT_LINEAR') return linearGradientToCSS(fill, width, height)
-  // CSS has no diamond gradient; a radial one is the nearest.
-  if (fill.type === 'GRADIENT_RADIAL' || fill.type === 'GRADIENT_DIAMOND')
-    return radialGradientToCSS(fill, width, height)
+  if (fill.type === 'GRADIENT_RADIAL') return radialGradientToCSS(fill, width, height)
+  if (fill.type === 'GRADIENT_DIAMOND') return diamondGradientToCSS(fill)
   if (fill.type === 'GRADIENT_ANGULAR') return angularGradientToCSS(fill, width, height)
   return undefined
 }

@@ -1,5 +1,3 @@
-import { Mutex } from 'es-toolkit/promise'
-
 export type WebFontFetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** The hosts font services answer from: their lists, their stylesheets and their files' index. */
@@ -38,43 +36,50 @@ export async function untilAborted<T>(operation: Promise<T>, signal?: AbortSigna
 
 /**
  * The fetch font services are reached through, which the host may set to its own. The service
- * clients call the global `fetch`, so it is replaced while one runs, one client at a time, and
- * for the services' own hosts only: the app's other requests keep theirs.
+ * clients call the global `fetch`, so it is replaced while any runs, for the services' own hosts
+ * only: the app's other requests keep theirs. Clients run side by side, since one that waits for
+ * a long list, or for a service that does not answer, must not hold up the font just chosen.
  */
 export class ProviderFetch {
   remote: WebFontFetch | null = null
-  readonly #turn = new Mutex()
+  #running = 0
+  #restore: (() => void) | null = null
 
   readonly fetch: WebFontFetch = (url, init) => (this.remote ?? fetch)(url, init)
 
-  /** Runs a service client with its requests going through the host's fetch, when there is one. */
+  /**
+   * Runs a service client with its requests going through the host's fetch, when there is one.
+   * Aborting ends the wait at once; the client then ends by itself, still through that fetch.
+   */
   async run<T>(client: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    const { remote } = this
-    if (!remote) return client()
+    signal?.throwIfAborted()
+    if (!this.remote) return client()
 
-    const turn = this.#turn.acquire()
-    try {
-      await untilAborted(turn, signal)
-    } catch (error) {
-      void turn.then(() => this.#turn.release())
-      throw error
-    }
+    this.#running++
+    this.#restore ??= this.#replaceFetch()
+    const running = Promise.resolve()
+      .then(client)
+      .finally(() => {
+        this.#running--
+        if (this.#running > 0) return
+        this.#restore?.()
+        this.#restore = null
+      })
+    return untilAborted(running, signal)
+  }
 
+  /** Puts the routed fetch in place, and returns what puts the app's back. */
+  #replaceFetch(): () => void {
     const appFetch = globalThis.fetch
     const routed = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : input.toString()
-      if (!isProviderURL(url)) return appFetch(input, init)
-      signal?.throwIfAborted()
-      return remote(url, { ...init, signal: signal ?? init?.signal })
+      return isProviderURL(url) ? (this.remote ?? appFetch)(url, init) : appFetch(input, init)
     }
     // Bun's `fetch` type also asks for a `preconnect`, which no provider calls.
     const replacement = routed as typeof fetch
     globalThis.fetch = replacement
-    try {
-      return await untilAborted(client(), signal)
-    } finally {
+    return () => {
       if (globalThis.fetch === replacement) globalThis.fetch = appFetch
-      this.#turn.release()
     }
   }
 }

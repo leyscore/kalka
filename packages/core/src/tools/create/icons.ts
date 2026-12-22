@@ -3,6 +3,7 @@ import * as v from 'valibot'
 
 import { parseColor } from '@kalka/scene-graph/color'
 
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { placeIcon } from '#core/icons'
 import { number, text, textList } from '#core/tools/input'
 import { reportingAsync } from '#core/tools/layers'
@@ -91,10 +92,11 @@ export const insertIcon = defineTool({
     if ('error' in icons) return icons
 
     const [drawable, absent] = partition(names, (name) => !!icons.get(name)?.paths.length)
+    const parent = args.parent_id ?? figma.currentPage.id
+    prepareSlotInsert(figma.graph, parent)
     const inserted = drawable.flatMap((name) => {
       const icon = icons.get(name)
       if (!icon) return []
-      const parent = args.parent_id ?? figma.currentPage.id
       const frame = placeIcon(figma.graph, parent, icon, { size, color })
       return [{ id: frame.id, name: frame.name, icon: name }]
     })

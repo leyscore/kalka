@@ -30,6 +30,23 @@ function offsetIn(inline: string, side: 'left' | 'top'): number {
 }
 
 /**
+ * The side of a layer an edit leaves alone, once the edit has its element count padding and
+ * borders in its size: a side in pixels of a page that left them out has to be said with them, or
+ * a drag of the bottom edge would also make it narrower. Pixels come from the `style` attribute,
+ * or are the width of an artboard; a side that follows its content or its page stays free.
+ */
+function untouchedSide(edits: CSSDeclarations, layer: SceneNode, inline: string): CSSDeclarations {
+  if (!('box-sizing' in edits)) return {}
+  const inPixels = (side: 'width' | 'height') =>
+    new RegExp(`(?:^|;)\\s*${side}\\s*:\\s*[\\d.]+px`, 'i').test(inline)
+  const kept: CSSDeclarations = {}
+  if (!('width' in edits) && (layer.written !== null || inPixels('width')))
+    kept.width = px(layer.width)
+  if (!('height' in edits) && inPixels('height')) kept.height = px(layer.height)
+  return kept
+}
+
+/**
  * {@link styleEdits} for a layer drawn by its element in the page it was written in. One that the
  * page lays out moves from its place there, which stays its own, so nothing around it moves.
  */
@@ -39,7 +56,8 @@ export function pageStyleEdits(
   parent: SceneNode | undefined,
   inline: string
 ): CSSDeclarations {
-  const edits = styleEdits(before, after, parent)
+  const changed = styleEdits(before, after, parent)
+  const edits = { ...changed, ...untouchedSide(changed, after, inline) }
   if (!laidOutByPage(before, parent, inline)) return edits
   const isMoved = { left: 'left' in edits, top: 'top' in edits }
   if (!isMoved.left && !isMoved.top) return edits

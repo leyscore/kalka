@@ -21,13 +21,15 @@ export function useIconPicker(open: Ref<boolean>, askedSet: () => string | undef
 
   /** The icons in the document as the picker opened. */
   const placed = shallowRef<string[]>([])
-  watch(open, (opened) => {
+  function begin(opened: boolean) {
     if (!opened) return
     void search.loadSets()
     sets.visit(askedSet())
     placed.value = iconNames(store.graph.nodesSetting('pluginData'))
     search.want([...placed.value, ...recentIcons.value])
-  })
+  }
+  // The toolbar's picker comes with its button, already open.
+  watch(open, begin, { immediate: true })
 
   function item(name: string, group?: string): AppPickerItem {
     const label = name.slice(name.indexOf(':') + 1)
