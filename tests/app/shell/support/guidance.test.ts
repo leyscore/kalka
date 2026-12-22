@@ -1,168 +1,130 @@
 import { describe, expect, test } from 'bun:test'
 
+import { BROWSER_BASELINE as OLDEST } from '@/app/shell/support/baseline'
 import type { SupportEnvironment } from '@/app/shell/support/detect'
 import {
-  SYSTEM_REQUIREMENTS_URL,
-  WEBVIEW2_DOWNLOAD_URL,
   bootFailureNotice,
-  unsupportedNotice
+  SYSTEM_REQUIREMENTS_URL,
+  unsupportedNotice,
+  WEBVIEW2_DOWNLOAD_URL,
+  type SupportNotice
 } from '@/app/shell/support/guidance'
 
-const MISSING = ['String.prototype.isWellFormed']
+const on = (known: Partial<SupportEnvironment>): SupportEnvironment => ({
+  host: 'browser',
+  os: 'windows',
+  browser: 'unknown',
+  userAgent: 'Some browser',
+  ...known
+})
+const inDesktopApp = (known: Partial<SupportEnvironment>) => on({ host: 'desktop', ...known })
+const adviceFor = (environment: SupportEnvironment) => unsupportedNotice(environment, ['toSorted'])
 
-function environment(overrides: Partial<SupportEnvironment>): SupportEnvironment {
-  return {
-    host: 'browser',
-    os: 'unknown',
-    browser: 'unknown',
-    userAgent: 'test-agent',
-    ...overrides
-  }
+/** What the bug report form opens filled in with. */
+function report({ links }: SupportNotice) {
+  const [link] = links.filter(({ label }) => label === 'Report a problem')
+  const { origin, pathname, searchParams } = new URL(link.url)
+  return { form: origin + pathname, ...Object.fromEntries(searchParams) }
 }
 
-function reportLink(notice: ReturnType<typeof unsupportedNotice>): URL {
-  const link = notice.links.find((entry) => entry.label === 'Report a problem')
-  expect(link).toBeDefined()
-  return new URL(link?.url ?? '')
-}
-
-describe('unsupported engine guidance', () => {
-  test('tells a desktop Mac on a supported macOS to install Software Update', () => {
-    const notice = unsupportedNotice(
-      environment({ host: 'desktop', os: 'macos', browser: 'safari', osVersion: '13.7.8' }),
-      MISSING
-    )
-    expect(notice.heading).toBe('Update macOS to run Kalka')
-    expect(notice.paragraphs[0]).toContain('macOS 13.7.8')
-    expect(notice.paragraphs[1]).toContain('Software Update')
-    expect(reportLink(notice).searchParams.get('platform')).toBe('macOS (Tauri)')
-  })
-
-  test('tells a desktop Mac below the minimum macOS to upgrade the OS', () => {
-    const notice = unsupportedNotice(
-      environment({ host: 'desktop', os: 'macos', browser: 'safari', osVersion: '12.6.4' }),
-      MISSING
-    )
-    expect(notice.heading).toBe('Kalka needs macOS 13 or later')
-  })
-
-  test('names the WebKitGTK package on Linux desktops', () => {
-    const notice = unsupportedNotice(
-      environment({ host: 'desktop', os: 'linux', browser: 'safari', webviewVersion: '2.38.6' }),
-      MISSING
-    )
-    expect(notice.heading).toBe('Update WebKitGTK to run Kalka')
-    expect(notice.paragraphs[0]).toContain('2.38.6')
-    expect(notice.paragraphs[1]).toContain('webkit2gtk-4.1')
-  })
-
-  test('links the WebView2 runtime on Windows desktops', () => {
-    const notice = unsupportedNotice(
-      environment({ host: 'desktop', os: 'windows', browser: 'edge', browserVersion: 100 }),
-      MISSING
-    )
-    expect(notice.heading).toBe('Update WebView2 to run Kalka')
-    expect(notice.links.map((link) => link.url)).toContain(WEBVIEW2_DOWNLOAD_URL)
-  })
-
+describe('someone whose browser is too old', () => {
   test.each([
-    [
-      'chrome',
-      105,
-      'Update Chrome to run Kalka',
-      'Chrome 105 detected. Kalka needs Chrome 111 or later.'
-    ],
-    ['edge', 109, 'Update Edge to run Kalka', 'Edge 109 detected. Kalka needs Edge 111 or later.'],
-    [
-      'firefox',
-      115,
-      'Update Firefox to run Kalka',
-      'Firefox 115 detected. Kalka needs Firefox 128 or later.'
-    ],
-    [
-      'safari',
-      16.2,
-      'Update Safari to run Kalka',
-      'Safari 16.2 detected. Kalka needs Safari 16.4 or later.'
-    ],
-    [
-      'opera',
-      108,
-      'Update Opera to run Kalka',
-      'Opera 108 detected. Kalka needs Opera built on Chrome 111 or later.'
-    ]
-  ] as const)(
-    'names the outdated %s version and the minimum',
-    (browser, version, heading, first) => {
-      const notice = unsupportedNotice(
-        environment({ os: 'windows', browser, browserVersion: version }),
-        MISSING
-      )
-      expect(notice.heading).toBe(heading)
-      expect(notice.paragraphs[0]).toBe(first)
-      expect(notice.paragraphs[1]).not.toHaveLength(0)
-    }
-  )
+    ['chrome', 'Chrome', 100, `Chrome ${OLDEST.chrome}`],
+    ['edge', 'Edge', 101, `Edge ${OLDEST.edge}`],
+    ['firefox', 'Firefox', 102, `Firefox ${OLDEST.firefox}`],
+    ['safari', 'Safari', 15.6, `Safari ${OLDEST.safari}`],
+    // Opera is as old as the Chrome it is built on.
+    ['opera', 'Opera', 103, `Opera built on Chrome ${OLDEST.chrome}`]
+  ] as const)('is told which %s they have and need, and where to get it', (...row) => {
+    const [browser, name, browserVersion, needed] = row
+    const { heading, paragraphs } = adviceFor(on({ browser, browserVersion }))
+    expect(heading).toBe(`Update ${name} to run Kalka`)
+    expect(paragraphs).toEqual([
+      `${name} ${browserVersion} detected. Kalka needs ${needed} or later.`,
+      expect.stringMatching(/Open|Update/)
+    ])
+  })
 
-  test('sends every iOS browser to the system software update', () => {
-    const notice = unsupportedNotice(
-      environment({ os: 'ios', browser: 'safari', browserVersion: 16.1 }),
-      MISSING
-    )
+  test('is sent to the system update on an iPhone, whatever the browser', () => {
+    const notice = adviceFor(on({ os: 'ios', browser: 'safari', browserVersion: 15 }))
     expect(notice.heading).toBe('Update iOS to run Kalka')
-    expect(notice.paragraphs[0]).toContain('iOS 16.4')
+    expect(notice.paragraphs.join()).toContain(`iOS ${OLDEST.ios}`)
   })
 
-  test('does not ask a browser that already meets the baseline to update', () => {
-    const notice = unsupportedNotice(
-      environment({ os: 'windows', browser: 'chrome', browserVersion: 120 }),
-      MISSING
-    )
-    expect(notice.heading).toBe('A required browser feature is unavailable')
-    expect(notice.paragraphs[0]).toContain('Chrome 120')
-    expect(notice.paragraphs[0]).toContain('String.prototype.isWellFormed')
+  test('is told every browser that will do when theirs is not known', () => {
+    const { heading, paragraphs } = adviceFor(on({}))
+    expect(heading).toBe("Kalka can't run in this browser")
+    const { chrome, edge, firefox, safari } = OLDEST
+    expect(paragraphs).toEqual([
+      `Kalka needs Chrome ${chrome}, Edge ${edge}, Firefox ${firefox}, or Safari ${safari} or later.`
+    ])
   })
 
-  test('falls back to the full requirements for an unknown browser', () => {
-    const notice = unsupportedNotice(environment({}), MISSING)
-    expect(notice.heading).toBe("Kalka can't run in this browser")
-    expect(notice.paragraphs[0]).toBe(
-      'Kalka needs Chrome 111, Edge 111, Firefox 128, or Safari 16.4 or later.'
-    )
-  })
-
-  test('prefills the bug report with the missing features and environment', () => {
-    const notice = unsupportedNotice(
-      environment({ os: 'linux', browser: 'firefox', browserVersion: 115 }),
-      MISSING
-    )
-    const url = reportLink(notice)
-    expect(url.origin + url.pathname).toBe('https://github.com/leyscore/kalka/issues/new')
-    expect(url.searchParams.get('template')).toBe('bug_report.yml')
-    expect(url.searchParams.get('platform')).toBe('Web (kalka.design)')
-    expect(url.searchParams.get('browser')).toBe('test-agent')
-    expect(url.searchParams.get('logs')).toContain('Missing: String.prototype.isWellFormed')
-    expect(url.searchParams.get('logs')).toContain('Browser: Firefox 115')
-    expect(notice.links.map((link) => link.url)).toContain(SYSTEM_REQUIREMENTS_URL)
+  test('is not told to update one that is recent, but what it lacks', () => {
+    const { heading, paragraphs } = adviceFor(on({ browser: 'chrome', browserVersion: 130 }))
+    expect(heading).toBe('A required browser feature is unavailable')
+    expect(paragraphs[0]).toMatch(/Chrome 130.*missing toSorted/)
   })
 })
 
-describe('boot failure guidance', () => {
-  test('explains a blank window and carries the error into the details', () => {
-    const error = new TypeError('Promise.withResolvers is not a function')
-    const notice = bootFailureNotice(
-      environment({ host: 'desktop', os: 'macos', browser: 'safari', osVersion: '13.7.8' }),
-      error
-    )
-    expect(notice.heading).toBe("Kalka couldn't start")
-    expect(notice.paragraphs[1]).toContain('Safari updates')
-    expect(notice.details[0]).toBe('TypeError: Promise.withResolvers is not a function')
-    expect(reportLink(notice).searchParams.get('logs')).toContain('OS: macos 13.7.8')
+test.each([
+  ['macos', { osVersion: '13.2' }, 'Update macOS to run Kalka', ['macOS 13.2', 'Software Update']],
+  ['macos', { osVersion: '12.7' }, 'Kalka needs macOS 13 or later', ['macOS 12.7', 'Upgrade']],
+  ['linux', { webviewVersion: '2.36' }, 'Update WebKitGTK to run Kalka', ['2.36', '4.1 package']],
+  ['windows', { webviewVersion: '99' }, 'Update WebView2 to run Kalka', ['99', 'Evergreen']],
+  ['unknown', {}, 'Kalka needs a newer WebView', ['operating system updates']]
+] as const)('the desktop app on %s %p updates what draws it', (os, known, title, says) => {
+  const { heading, paragraphs, links } = adviceFor(inDesktopApp({ os, ...known }))
+  expect(heading).toBe(title)
+  for (const words of says) expect(paragraphs.join('\n')).toContain(words)
+  const urls = links.map(({ url }) => url)
+  expect(urls).toContain(SYSTEM_REQUIREMENTS_URL)
+  expect(urls.includes(WEBVIEW2_DOWNLOAD_URL)).toBe(os === 'windows')
+})
+
+describe('the bug report', () => {
+  test('is filled in with what is missing and where', () => {
+    const { logs, ...fields } = report(adviceFor(on({ browser: 'firefox', browserVersion: 102 })))
+    expect(fields).toMatchObject({
+      form: 'https://github.com/leyscore/kalka/issues/new',
+      template: 'bug_report.yml',
+      platform: 'Web (kalka.design)',
+      browser: 'Some browser'
+    })
+    expect(logs.split('\n')).toEqual([
+      'Missing: toSorted',
+      'Host: browser',
+      'OS: windows',
+      'Browser: Firefox 102',
+      'User agent: Some browser'
+    ])
   })
 
-  test('states the browser requirements for a web boot failure', () => {
-    const notice = bootFailureNotice(environment({ os: 'windows', browser: 'chrome' }), 'boom')
-    expect(notice.paragraphs[1]).toContain('Chrome 111')
-    expect(notice.details[0]).toBe('boom')
+  test.each([
+    ['macos', 'macOS (Tauri)'],
+    ['windows', 'Windows (Tauri)'],
+    ['linux', 'Linux (Tauri)'],
+    ['unknown', 'Not sure']
+  ] as const)('names the desktop app on %s as the form does', (os, platform) => {
+    expect(report(adviceFor(inDesktopApp({ os }))).platform).toBe(platform)
+  })
+})
+
+describe('an app that did not start', () => {
+  test('says so, with the error for the report', () => {
+    const mac = inDesktopApp({ os: 'macos', osVersion: '14.1' })
+    const notice = bootFailureNotice(mac, new RangeError('Too deep'))
+    expect(notice.heading).toBe("Kalka couldn't start")
+    expect(notice.paragraphs[1]).toContain('Safari updates')
+    expect(notice.details[0]).toBe('RangeError: Too deep')
+    // The error once, though some engines begin its stack with it too.
+    expect(notice.details.filter((line) => line.includes('Too deep'))).toHaveLength(1)
+    expect(report(notice).logs).toContain('OS: macos 14.1')
+  })
+
+  test('says what a browser needs, and takes anything thrown for an error', () => {
+    const { paragraphs, details } = bootFailureNotice(on({ browser: 'chrome' }), 'nothing left')
+    expect(paragraphs[1]).toContain(`Chrome ${OLDEST.chrome}`)
+    expect(details[0]).toBe('nothing left')
   })
 })
