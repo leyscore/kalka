@@ -57,7 +57,7 @@ impl Source {
     }
 
     /// The ids of a node and all in it, in document order.
-    fn subtree(&self, index: usize) -> Vec<u32> {
+    pub(super) fn subtree(&self, index: usize) -> Vec<u32> {
         let mut ids = vec![self.nodes[index].id];
         for &child in &self.nodes[index].children {
             ids.extend(self.subtree(child));

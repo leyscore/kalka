@@ -2,6 +2,7 @@ import { isEqual, pick } from 'es-toolkit'
 
 import { HTMLSource } from '@kalka/engine'
 
+import type { SceneGraph } from './index'
 import type { SceneNode } from './types'
 
 /**
@@ -19,6 +20,9 @@ export interface WrittenHTML {
 
 /** The attribute that carries an element's id from the code to what a browser makes of it. */
 export const WRITTEN_ELEMENT_ATTR = 'data-kalka-element'
+
+/** The attribute that carries a layer's id in the HTML agents read and write back. */
+export const LAYER_MARK = 'data-kalka-node-id'
 
 /** A window no wider than this is a phone's. */
 const PHONE_WIDTH = 500
@@ -71,6 +75,30 @@ export function editWritten(
   const edited: WrittenHTML = ids ? { html, ids } : { html }
   sources.set(edited, source)
   return edited
+}
+
+/** The artboard whose code a layer is part of; null for a layer that is in none. */
+export function writtenArtboard(graph: SceneGraph, node: SceneNode): SceneNode | null {
+  let layer: SceneNode | undefined = node
+  while (layer && !layer.written) layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  return layer ?? null
+}
+
+/** Documents whose layers are being read from their code. */
+const reading = new WeakSet<SceneGraph>()
+
+/** Changes layers to what their code says, which is then not to be written into it again. */
+export function readingWritten(graph: SceneGraph, change: () => void): void {
+  reading.add(graph)
+  try {
+    change()
+  } finally {
+    reading.delete(graph)
+  }
+}
+
+export function isReadingWritten(graph: SceneGraph): boolean {
+  return reading.has(graph)
 }
 
 /**

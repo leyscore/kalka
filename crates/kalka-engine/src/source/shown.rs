@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use super::css::{self, Declaration, Item};
 use super::lexer::tag_name;
-use super::{NodeKind, Source};
+use super::{Node, NodeKind, Source};
 
 fn is_name(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') || !byte.is_ascii()
@@ -138,7 +138,49 @@ fn fix_items(css: &str, items: &[Item], start: usize, height: f64, into: &mut Sp
     }
 }
 
+/// `text` from `range` with each of `splices`, which lie in it, made.
+fn made(text: &str, range: Range<usize>, mut splices: Splices) -> String {
+    splices.sort_by_key(|(range, _)| range.start);
+    let mut out = String::with_capacity(range.len() + splices.len() * 24);
+    let mut at = range.start;
+    for (splice, with) in splices {
+        out.push_str(&text[at..splice.start]);
+        out.push_str(&with);
+        at = splice.end;
+    }
+    out.push_str(&text[at..range.end]);
+    out
+}
+
 impl Source {
+    /// The text of an element, or of the whole page for the document's id, with the id of each
+    /// written element in the attribute `mark`. None for one no text says.
+    pub fn marked(&self, id: u32, mark: &str) -> Option<String> {
+        let index = self.index_of(id)?;
+        let range = match &self.nodes[index].kind {
+            NodeKind::Root => 0..self.text.len(),
+            _ => self.nodes[index].range.clone()?,
+        };
+        let marks = self
+            .nodes
+            .iter()
+            .filter_map(|node| self.mark(node, mark))
+            .filter(|(at, _)| range.start <= at.start && at.end <= range.end);
+        Some(made(&self.text, range.clone(), marks.collect()))
+    }
+
+    /// The attribute `mark` with the id of an element, where it goes in its start tag.
+    fn mark(&self, node: &Node, mark: &str) -> Option<(Range<usize>, String)> {
+        let NodeKind::Element {
+            open: Some(open), ..
+        } = &node.kind
+        else {
+            return None;
+        };
+        let name = tag_name(&self.text, open.start).end;
+        Some((name..name, format!(" {mark}=\"{}\"", node.id)))
+    }
+
     /// The text to show in a frame of any height, laid out as in a window `height` pixels tall,
     /// with the id of each written element in the attribute `mark`.
     pub fn shown(&self, mark: &str, height: f64) -> String {
@@ -148,14 +190,10 @@ impl Source {
             fix_items(css, &css::sheet(css), sheet.start, height, &mut splices);
         }
         for (index, node) in self.nodes.iter().enumerate() {
-            let NodeKind::Element {
-                open: Some(open), ..
-            } = &node.kind
-            else {
+            let Some(marked) = self.mark(node, mark) else {
                 continue;
             };
-            let name = tag_name(&self.text, open.start).end;
-            splices.push((name..name, format!(" {mark}=\"{}\"", node.id)));
+            splices.push(marked);
             for attribute in self.written_attributes(index) {
                 let Some(value) = attribute.value else {
                     continue;
@@ -166,15 +204,6 @@ impl Source {
                 }
             }
         }
-        splices.sort_by_key(|(range, _)| range.start);
-        let mut shown = String::with_capacity(self.text.len() + splices.len() * 24);
-        let mut at = 0;
-        for (range, with) in splices {
-            shown.push_str(&self.text[at..range.start]);
-            shown.push_str(&with);
-            at = range.end;
-        }
-        shown.push_str(&self.text[at..]);
-        shown
+        made(&self.text, 0..self.text.len(), splices)
     }
 }

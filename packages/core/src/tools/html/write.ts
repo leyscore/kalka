@@ -2,7 +2,6 @@ import { isEmptyObject } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
-import type { PageRules } from '@kalka/dom-css/import'
 import {
   cssClassKind,
   findCSSClass,
@@ -16,58 +15,35 @@ import {
 import {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
-  resolveRenderPlacement
+  resolveRenderPlacement,
+  type RenderPlacement
 } from '#core/design-jsx/placement'
 import { declarationChanges } from '#core/editor/css-writes'
+import { computeAllLayouts } from '#core/layout'
 import {
   cssClassFromDeclarations,
   documentClassSheet,
   inferredClassKind,
   rememberClassCSS
 } from '#core/tools/html/class-css'
+import { codePlace, writeCode } from '#core/tools/html/code'
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
 import {
+  asOnePage,
   BARE_BOX_CSS,
   BARE_PAGE_CSS,
-  inlineCSS,
+  KEPT_CODE_FONT,
   pageBackground,
   rootRule,
   styleSheets,
   variablesInScope
 } from '#core/tools/html/page-css'
+import { copySubtree } from '#core/tools/html/subtree'
 import { keptCode } from '#core/tools/html/written'
 import { insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
-
-/**
- * Recreates an imported subtree in the document, under `parentId`. The imported graph is dropped
- * once written, so its values move to the document as they are, without a copy.
- */
-function copySubtree(
-  from: SceneGraph,
-  node: SceneNode,
-  to: SceneGraph,
-  parentId: string
-): SceneNode {
-  const { id: _id, childIds, parentId: _parentId, ...props } = node
-  const created = to.createNode(node.type, parentId, { ...props, childIds: [] })
-  for (const childId of childIds) {
-    const child = from.getNode(childId)
-    if (child) copySubtree(from, child, to, created.id)
-  }
-  return created
-}
-
-/**
- * Several elements written onto a page follow one another, as in a browser's body and in the
- * preview drawn while they stream, so they become one frame laid out like that body.
- */
-function asOnePage(html: string, { variables, body }: PageRules): string {
-  const style = inlineCSS({ width: `${HTML_PAGE_WIDTH}px`, ...variables, ...body })
-  return `<div style="${style}">${html}</div>`
-}
 
 /** CSS the width of the window decides: `@media` rules and viewport units. */
 const WINDOW_CSS = /@media\b|\d(?:[sld]?v(?:w|i|min|max))\b/
@@ -139,6 +115,28 @@ async function registerClasses(
   return ignored
 }
 
+/**
+ * Writes HTML into the code of the page around its place, as it is, when that page's code is
+ * kept; null when it is not, or cannot take it.
+ */
+async function writeInCode(
+  graph: SceneGraph,
+  html: string,
+  { parentId, insertIndex, replaceId, x, y }: RenderPlacement
+): Promise<SceneNode[] | null> {
+  const place = replaceId ? { replace: replaceId } : { parent: parentId, index: insertIndex }
+  const layer = codePlace(graph, place)
+  if (!layer?.artboard.written || layer.artboard.id === replaceId) return null
+  // The page is drawn from its code alone, so the document's classes come along.
+  const classSheet = await documentClassSheet(graph)
+  const kept = layer.artboard.written.html.includes(classSheet) ? '' : classSheet
+  const code = await keptCode(graph, html, kept)
+  const layers = code && (await writeCode(graph, place, code.html))
+  if (layers?.length === 1 && !replaceId && (x !== undefined || y !== undefined))
+    graph.updateNode(layers[0].id, { x: x ?? layers[0].x, y: y ?? layers[0].y })
+  return layers
+}
+
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
@@ -177,9 +175,21 @@ export const writeHTML = defineTool({
     let width = windowWidth(graph, placement.parentId)
     const onPage = placement.parentId === placement.pageId
     const placesInstances = placeholders.html !== written.html
+    const inCode = placesInstances ? null : await writeInCode(graph, written.html, placement)
+    if (inCode) {
+      const ignored = await registerClasses(graph, html, inCode, {
+        ...inherited,
+        ...page.variables
+      })
+      computeAllLayouts(graph, placement.pageId)
+      return {
+        layers: inCode.map(({ id, name, type }) => ({ id, name, type })),
+        ...(!isEmptyObject(ignored) && { class_css_not_kept: ignored }),
+        ...(written.decoded && { note: ESCAPED_HTML_NOTE })
+      }
+    }
     const code = onPage && !placesInstances ? await keptCode(graph, written.html, classSheet) : null
-    // Kept code is drawn by the browser alone, whose own font its text falls back to.
-    const font = code ? 'html{font-family:initial}' : ''
+    const font = code ? KEPT_CODE_FONT : ''
     const sheet = `<style>${font}${rootRule(inherited)}${classSheet}</style>`
     // Kept code is read as it is shown, so each layer knows the element it stands for.
     const markup = () => {
@@ -200,7 +210,8 @@ export const writeHTML = defineTool({
     let { imported, roots } = await importHTML(markup())
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
     const wrapped = onPage && roots.length > 1
-    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(markup(), page)))
+    if (wrapped)
+      ({ imported, roots } = await importHTML(asOnePage(markup(), page, HTML_PAGE_WIDTH)))
     else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
       // A screen written at its own width, such as a phone's, is the window its CSS reads.
       width = Math.max(1, Math.round(roots[0].width))

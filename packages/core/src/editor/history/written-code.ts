@@ -1,7 +1,9 @@
 import {
   editWritten,
+  isReadingWritten,
   keepsWrittenHTML,
   PreviewedLayers,
+  writtenArtboard,
   type SceneNode,
   type WrittenHTML
 } from '@kalka/scene-graph'
@@ -32,17 +34,14 @@ export function createWrittenCodeJournal() {
   let stopObserving: (() => void) | null = null
   let context: EditorContext | null = null
 
-  function writtenArtboard(node: SceneNode): SceneNode | null {
-    const graph = context?.graph
-    let layer: SceneNode | undefined = node
-    while (layer && !layer.written)
-      layer = layer.parentId ? graph?.getNode(layer.parentId) : undefined
-    return layer ?? null
-  }
-
   /** Whether a change of layers is an edit, rather than undo or layout measuring what it gave. */
   function isEdit({ graph, undo }: EditorContext): boolean {
-    return !undo.isReplaying && !graph.isApplyingLayout && !graph.isApplyingDerivedLayout
+    return (
+      !undo.isReplaying &&
+      !graph.isApplyingLayout &&
+      !graph.isApplyingDerivedLayout &&
+      !isReadingWritten(graph)
+    )
   }
 
   function onPreviewed(
@@ -62,7 +61,7 @@ export function createWrittenCodeJournal() {
     const { graph } = context
     const node = graph.getNode(id)
     if (!node || node.writtenElement === null) return
-    const artboard = writtenArtboard(node)
+    const artboard = writtenArtboard(graph, node)
     // A layer that has just come in is written whole, as it then is.
     if (!artboard?.written || restructured.get(artboard.id)?.arrived.has(id)) return
     const parent = node.parentId ? graph.getNode(node.parentId) : undefined
@@ -97,7 +96,7 @@ export function createWrittenCodeJournal() {
 
   function onWillChange(node: SceneNode): void {
     if (!context || node.writtenElement === null || !keepsWrittenHTML() || !isEdit(context)) return
-    const artboard = writtenArtboard(node)
+    const artboard = writtenArtboard(context.graph, node)
     if (artboard) leaving.set(node.id, { element: node.writtenElement, artboardId: artboard.id })
   }
 
@@ -108,7 +107,7 @@ export function createWrittenCodeJournal() {
       queueMicrotask(() => copied.clear())
       return
     }
-    const artboard = writtenArtboard(node)
+    const artboard = writtenArtboard(context.graph, node)
     if (artboard && !copied.has(artboard.id)) changesOf(artboard.id).arrived.add(node.id)
   }
 
@@ -126,8 +125,8 @@ export function createWrittenCodeJournal() {
     const parent = node?.parentId ? graph.getNode(node.parentId) : undefined
     if (!node || !parent || node.written) return
     const oldParent = from ? graph.getNode(from) : undefined
-    const previous = oldParent && writtenArtboard(oldParent)
-    const artboardId = writtenArtboard(parent)?.id
+    const previous = oldParent && writtenArtboard(graph, oldParent)
+    const artboardId = writtenArtboard(graph, parent)?.id
     if (artboardId !== undefined && previous?.id === artboardId) {
       changesOf(artboardId).moved.add(id)
       return

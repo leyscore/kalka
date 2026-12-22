@@ -552,3 +552,44 @@ fn an_element_moves_and_is_copied_as_it_is_written() {
     // Into itself is nowhere.
     assert_eq!(source.relocate(ul, li, None), Err(Refusal::NotFound));
 }
+
+#[test]
+fn an_element_written_again_keeps_the_ids_of_what_is_still_there() {
+    let page = "<style>p { color: red }</style>\n<main><section class=a><h1>One</h1><p>Two</p><p>Three</p></section><p>Out</p></main>";
+    let mut source = Source::new(page);
+    let (section, title, two, three) = (
+        id_of(&source, "section", 0),
+        id_of(&source, "h1", 0),
+        id_of(&source, "p", 0),
+        id_of(&source, "p", 1),
+    );
+    assert_eq!(
+        source.marked(section, "data-e").unwrap(),
+        format!("<section data-e=\"{section}\" class=a><h1 data-e=\"{title}\">One</h1><p data-e=\"{two}\">Two</p><p data-e=\"{three}\">Three</p></section>")
+    );
+    source
+        .replace(
+            section,
+            "<section class=b><p>Three</p><h1>Uno</h1><p>New</p><hr></section>",
+        )
+        .unwrap();
+    assert_eq!(id_of(&source, "section", 0), section);
+    assert_eq!(id_of(&source, "p", 0), three);
+    assert_eq!(id_of(&source, "h1", 0), title);
+    assert_eq!(id_of(&source, "p", 1), two);
+    assert!(id_of(&source, "hr", 0) > three);
+
+    // What would swallow the rest of the page is refused.
+    let before = source.text().to_string();
+    assert_eq!(
+        source.replace(section, "<section><!-- "),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(source.text(), before);
+
+    let document = source.nodes()[0].id;
+    let page = source.text().replace("color: red", "color: blue");
+    source.replace(document, &page).unwrap();
+    assert_eq!(source.text(), page);
+    assert_eq!(id_of(&source, "h1", 0), title);
+}

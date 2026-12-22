@@ -355,7 +355,7 @@ impl Source {
     }
 
     /// Whether every element of `old`, but the ones in `removed`, is here under the same parent.
-    fn holds_all_of(&self, old: &Source, removed: &[u32]) -> bool {
+    pub(super) fn holds_all_of(&self, old: &Source, removed: &[u32]) -> bool {
         let parents: HashMap<u32, Option<u32>> = self.parents().collect();
         let mut gone = vec![false; old.nodes.len()];
         for (index, node) in old.nodes.iter().enumerate() {
@@ -377,14 +377,14 @@ impl Source {
     }
 }
 
-fn same_kind(a: &Node, b: &Node) -> bool {
+pub(super) fn same_kind(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (NodeKind::Element { name: a, .. }, NodeKind::Element { name: b, .. }) => a == b,
         (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }
 
-fn spliced(text: &str, splice: &Splice) -> String {
+pub(super) fn spliced(text: &str, splice: &Splice) -> String {
     let mut out = String::with_capacity(text.len() + splice.with.len());
     out.push_str(&text[..splice.range.start]);
     out.push_str(&splice.with);

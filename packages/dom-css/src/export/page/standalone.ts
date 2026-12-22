@@ -122,7 +122,7 @@ async function pageContent(
 }
 
 /** The page around its body, `head` being what its head has beyond what every page has. */
-function pageHTML(
+export function pageHTML(
   head: readonly string[],
   body: string,
   { pretty, title }: ResolvedBundleOptions

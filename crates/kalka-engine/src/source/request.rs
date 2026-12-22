@@ -84,6 +84,7 @@ impl Source {
             "insert" => self.insert_before(id, next(request)?, text(request, "html")?),
             "move" => self.relocate(id, index(request, "parent")?, next(request)?),
             "copy" => self.copy(id, index(request, "parent")?, next(request)?),
+            "replace" => self.replace(id, text(request, "html")?),
             "remove" => self.remove(id),
             other => return Err(format!("A page has no edit `{other}`")),
         })

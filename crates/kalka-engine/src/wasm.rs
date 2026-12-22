@@ -669,6 +669,27 @@ pub unsafe extern "C" fn engine_source_shown(
     )
 }
 
+/// `Source::marked`, with the name of the attribute as input; fails for what no text says.
+///
+/// # Safety
+/// See `input`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_source_marked(
+    handle: u32,
+    id: u32,
+    ptr: *const u8,
+    len: usize,
+) -> u32 {
+    finish(utf8(input(ptr, len)).and_then(|mark| {
+        with_source(handle, |source| {
+            source
+                .marked(id, mark)
+                .map(String::into_bytes)
+                .ok_or_else(|| format!("No text of the page says element {id}"))
+        })
+    }))
+}
+
 /// `Source::edit`; the result is empty, or names why the page refused the edit.
 ///
 /// # Safety

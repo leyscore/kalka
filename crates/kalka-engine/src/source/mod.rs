@@ -11,6 +11,7 @@ mod edit;
 mod lexer;
 mod moved;
 mod read;
+mod replace;
 mod request;
 mod shown;
 #[cfg(test)]

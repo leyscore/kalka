@@ -23,6 +23,11 @@ export type HTMLEdit =
   | { op: 'dress'; id: number; was: string; start: number; end: number; styles: LetterStyle[] }
   /** Writes an element's content again. */
   | { op: 'content'; id: number; html: string }
+  /**
+   * Writes an element again, or the whole page for the document's id; what is still there keeps
+   * its id.
+   */
+  | { op: 'replace'; id: number; html: string }
   /** Writes HTML in an element, before one of its children or, for null, after the last. */
   | { op: 'insert'; id: number; before: number | null; html: string }
   /**
@@ -101,6 +106,20 @@ export class HTMLSource {
     return decoder.decode(
       lend(engine, encoder.encode(mark), (ptr, length) =>
         engine.engine_source_shown(handle, ptr, length, windowHeight)
+      )
+    )
+  }
+
+  /**
+   * The HTML of an element as it is written, or the whole page for the document's id, each
+   * element with its id in the attribute `mark`. The browser adds elements no text says, such as
+   * a `<body>`: {@link outline} does not tell them apart, and asking for one throws.
+   */
+  marked(id: number, mark: string): string {
+    const { engine, handle } = this
+    return decoder.decode(
+      lend(engine, encoder.encode(mark), (ptr, length) =>
+        engine.engine_source_marked(handle, id, ptr, length)
       )
     )
   }
