@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
@@ -20,6 +21,8 @@
 
 ### Fixed
 
+- A new variable saved into a `.fig` always comes after the variables the file already had, instead of sometimes sharing the place of one.
+- Deleting the last layer of a component used inside another component empties it everywhere, and the document can still be saved as `.fig`.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
 - A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
 - A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
@@ -30,6 +33,7 @@
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
 - A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
+- What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
 - A PNG or JPG exported at 2x or more in the desktop app always fills the image, instead of sometimes coming out small in the corner of an empty one.
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.

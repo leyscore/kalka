@@ -89,15 +89,11 @@ export function tokenValues(
   })
 }
 
+const CORNERS = ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
+
 /** Numeric fields by the Figma scope that lets a variable bind them. */
 const NUMBER_FIELDS_BY_SCOPE: Partial<Record<VariableScope, readonly string[]>> = {
-  CORNER_RADIUS: [
-    'cornerRadius',
-    'topLeftRadius',
-    'topRightRadius',
-    'bottomLeftRadius',
-    'bottomRightRadius'
-  ],
+  CORNER_RADIUS: ['cornerRadius', ...CORNERS.map((corner) => `${corner}Radius`)],
   WIDTH_HEIGHT: ['width', 'height', 'minWidth', 'maxWidth', 'minHeight', 'maxHeight'],
   GAP: [
     'itemSpacing',

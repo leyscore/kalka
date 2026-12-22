@@ -30,6 +30,7 @@ import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
+import { showWrittenPage, untransformed, writtenPageSize } from './written'
 
 export type { ProjectorView } from './slots'
 
@@ -534,6 +535,7 @@ export class DomSceneProjector {
       const slot = artboardId ? this.artboards.get(artboardId) : undefined
       if (!node || !artboardId || !slot) continue
       if (!slot.doc) asleep.add(artboardId)
+      else if (this.showsCode(slot, slot.doc)) touched.add(artboardId)
       else if (this.patchLayer(id, node, artboardId, slot.doc)) {
         touched.add(artboardId)
         slot.patched?.add(id)
@@ -541,6 +543,19 @@ export class DomSceneProjector {
     }
     for (const id of touched) this.placeChanged(id, true)
     for (const id of asleep) this.placeChanged(id, false)
+  }
+
+  /** Draws an artboard from the code it was written as, if it has any; false when it has none. */
+  private showsCode(slot: ArtboardSlot, doc: Document): boolean {
+    const artboard = this.graph.getNode(slot.id)
+    if (!artboard?.written) return false
+    if (slot.written === artboard.written) return true
+    this.unregisterSubtree(doc.body)
+    if (!showWrittenPage(doc, this.graph, artboard, (id, element) => this.register(id, element)))
+      return false
+    slot.written = artboard.written
+    slot.patched = null
+    return true
   }
 
   /** Places an artboard whose layers changed: what it draws past its box can change with them. */
@@ -668,13 +683,16 @@ export class DomSceneProjector {
     slot.patched = new Set()
     slot.derived = false
     slot.measured = true
-    return measureLayerBoxes(
-      root,
-      artboardId,
-      LAYER_ID_ATTR,
-      (id, element, rect) => this.measuredSize(id, element, rect),
-      scopes ?? undefined
-    )
+    const read = () =>
+      measureLayerBoxes(
+        root,
+        artboardId,
+        LAYER_ID_ATTR,
+        (id, element, rect) => this.measuredSize(id, element, rect),
+        scopes ?? undefined,
+        slot.written !== null
+      )
+    return slot.written ? untransformed(slot.doc, read) : read()
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */
@@ -692,6 +710,7 @@ export class DomSceneProjector {
    * at least a pixel on each side; a layer thinner than that, such as a line, keeps its own size.
    */
   private measuredSize(id: string, element: Element, rect: DOMRect) {
+    if (element.localName === 'body') return writtenPageSize(element, rect)
     const node = element.localName === 'svg' ? this.graph.getNode(id) : undefined
     return {
       width: node && node.width < 1 ? node.width : rect.width,

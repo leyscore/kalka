@@ -28,6 +28,7 @@ import { createStoreCanvasKit } from './canvaskit'
 import { startPackingIdleNodes } from './idle-nodes'
 import { inScopeOfItsOwn } from './scope'
 import { createAppEditorState, type AppEditorState } from './state'
+import { followWrittenHTMLSetting } from './written-html'
 
 /** Keeps the document's color space in the state, which the interface can follow. */
 function followColorSpace(editor: Editor, state: AppEditorState): void {
@@ -103,6 +104,7 @@ function buildEditorStore(layers?: SceneGraph) {
     preparationController
   )
   const designCheck = createDesignCheck(editor, state)
+  followWrittenHTMLSetting()
   const stopPackingIdleNodes = startPackingIdleNodes(() => editor.graph)
 
   const store = lookUpReplaced(
