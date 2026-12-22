@@ -6,6 +6,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 import { writeKalkaFolderFiles } from '@/app/document/io/kalka-folder'
 import { createEditorStore } from '@/app/editor/session'
 
+import { repoPath } from '#tests/helpers/paths'
 import { memoryFileSystem } from '#tests/helpers/tauri/memory-fs'
 import { clearTauriMocks } from '#tests/helpers/tauri/mocks'
 
@@ -48,5 +49,18 @@ describe('reading a document again from where it is saved', () => {
 
     await store.reloadFromDisk()
     expect(layerNames(store)).toContain('From disk')
+  })
+
+  test('reads a .fig file as Figma wrote it', async () => {
+    const files = await memoryFileSystem()
+    files.set('/work/doc.fig', await Bun.file(repoPath('tests/fixtures/circle-text.fig')).bytes())
+    const store = createEditorStore()
+    stores.push(store)
+    store.setDocumentSource('doc.fig', 'fig', undefined, '/work/doc.fig')
+    const before = layerNames(store)
+
+    await store.reloadFromDisk()
+    expect(layerNames(store).length).toBeGreaterThan(before.length)
+    expect(store.graph.getPages().map(({ name }) => name)).toEqual(['Page 1'])
   })
 })

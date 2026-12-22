@@ -12,53 +12,60 @@ type ToolArgs = Record<string, unknown>
 type ToolCall = { toolCallId: string }
 type ModelOutput = ToolResultPart['output']
 
-/** One finished call, for diagnostics. */
-export interface ToolLogEntry {
-  tool: string
-  args: ToolArgs
+interface ToolOutcome {
   result: unknown
+  /** What went wrong, as the model hears it. */
   error?: string
-  /** What the tool threw; the model only gets `error`. */
+  /** What the tool threw, which the model does not get. */
   cause?: unknown
+}
+
+/** One finished call, for diagnostics. */
+export interface ToolLogEntry extends ToolOutcome {
+  tool: string
+  mutates: boolean
+  args: ToolArgs
+  /** When the call began, and how long it took, in milliseconds. */
   timestamp: number
   durationMs: number
-  mutates: boolean
 }
 
-export interface StepBudget {
-  current: number
-  max: number
-}
+/** How many steps a reply has taken, of how many it may take. */
+export type StepBudget = Record<'current' | 'max', number>
 
 export interface AIAdapterOptions {
+  /** The document of the call about to run. */
   getFigma: () => FigmaAPI
-  onBeforeExecute?: (def: ToolDef) => void
   /** Runs the tool in place of `def.execute`. */
   executeTool?: (def: ToolDef, figma: FigmaAPI, args: ToolArgs, call: ToolCall) => Promise<unknown>
-  onAfterExecute?: (def: ToolDef) => Promise<void> | void
+  /** With it, a result warns the model when few steps are left. */
+  getStepBudget?: () => StepBudget
+  onBeforeExecute?: (def: ToolDef) => void
   /** Gets the layers that a tool says it changed. */
   onFlashNodes?: (nodeIds: string[]) => void
   onToolLog?: (entry: ToolLogEntry) => void
-  getStepBudget?: () => StepBudget
+  /** Called last, whether the tool worked or threw. */
+  onAfterExecute?: (def: ToolDef) => Promise<void> | void
 }
 
+/** The SDK comes as an argument, so that Core does not load it for callers without a chat. */
 export function toolsToAI(
   tools: ToolDef[],
   options: AIAdapterOptions,
-  { tool }: { tool: typeof createTool }
+  sdk: { tool: typeof createTool }
 ): ToolSet {
-  const offered = tools.filter((def) => isToolExposed(def, 'ai'))
-  return Object.fromEntries(
-    offered.map((def) => {
-      const definition = {
-        description: def.description,
-        inputSchema: toStandardJSONSchema(toolInputFor(def, 'ai')),
-        execute: (args: ToolArgs, call: ToolCall) => runForModel(def, options, args, call),
-        toModelOutput: ({ output }: { output: unknown }) => modelOutput(output)
-      }
-      return [def.name, tool(definition as never)]
-    })
-  )
+  const set: ToolSet = {}
+  for (const def of tools) {
+    if (!isToolExposed(def, 'ai')) continue
+    const definition = {
+      description: def.description,
+      inputSchema: toStandardJSONSchema(toolInputFor(def, 'ai')),
+      toModelOutput: ({ output }: { output: unknown }) => modelOutput(output),
+      execute: (args: ToolArgs, call: ToolCall) => runForModel(def, options, args, call)
+    }
+    set[def.name] = sdk.tool(definition as never)
+  }
+  return set
 }
 
 /** Runs one call. A tool that throws gives the model an `{ error }` it can recover from. */
@@ -70,7 +77,7 @@ async function runForModel(
 ): Promise<unknown> {
   const timestamp = Date.now()
   const figma = options.getFigma()
-  const log = (outcome: Pick<ToolLogEntry, 'result' | 'error' | 'cause'>) =>
+  const log = (outcome: ToolOutcome) =>
     options.onToolLog?.({
       tool: def.name,
       args,
