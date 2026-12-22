@@ -1,114 +1,91 @@
-import type { NodeChange, Paint } from '@kalka/kiwi/fig/codec'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { normalizeFontFamily } from '@kalka/scene-graph'
 import type { CharacterStyleOverride, SceneNode } from '@kalka/scene-graph'
 
 import { applyFontFeaturesToKiwi } from '../font/features'
 import { weightToFigmaStyle } from '../font/style'
 import { stringToFigmaAxisTag } from '../font/variations'
+import { fillToKiwiPaint } from '../paint'
+import { exportTextLines } from './lines'
 
-export function fontVariationToKiwi(variation: SceneNode['fontVariations'][number]) {
-  const axisTag = stringToFigmaAxisTag(variation.axis)
-  return axisTag === undefined
-    ? { axisName: variation.axis, value: variation.value }
-    : { axisTag, axisName: variation.axis, value: variation.value }
+type FontVariation = SceneNode['fontVariations'][number]
+
+export function fontVariationToKiwi({ axis, value }: FontVariation) {
+  const variation = { axisName: axis, value }
+  const axisTag = stringToFigmaAxisTag(axis)
+  return axisTag === undefined ? variation : { ...variation, axisTag }
 }
 
-function applyTextDecorationOverrideFields(
-  override: Record<string, unknown>,
-  style: CharacterStyleOverride,
-  fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
-): void {
-  if (style.textDecoration) override.textDecoration = style.textDecoration
-  if (style.textDecorationStyle) override.textDecorationStyle = style.textDecorationStyle
-  if (style.textDecorationThickness != null) {
-    override.textDecorationThickness = { value: style.textDecorationThickness, units: 'PIXELS' }
-  }
-  if (style.textDecorationSkipInk !== undefined)
-    override.textDecorationSkipInk = style.textDecorationSkipInk
-  if (style.textUnderlineOffset != null) {
-    override.textUnderlineOffset = { value: style.textUnderlineOffset, units: 'PIXELS' }
-  }
-  if (style.textDecorationFills && style.textDecorationFills.length > 0) {
-    override.textDecorationFillPaints = style.textDecorationFills.map(fillToKiwiPaint)
-  }
-}
-
-function textStyleOverrideToKiwi(
-  id: number,
-  style: CharacterStyleOverride,
-  node: SceneNode,
-  fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
-): NodeChange {
-  const override: Record<string, unknown> = { styleID: id }
-  const weight = style.fontWeight ?? node.fontWeight
-  const italic = style.italic ?? node.italic
-  override.fontName = {
-    family: normalizeFontFamily(style.fontFamily ?? node.fontFamily),
+export function figmaFontName(family: string, weight: number, italic: boolean) {
+  return {
+    family: normalizeFontFamily(family),
     style: weightToFigmaStyle(weight, italic),
     postscript: ''
   }
-  if (style.fontSize !== undefined) override.fontSize = style.fontSize
-  if (style.fontVariations && style.fontVariations.length > 0) {
-    override.fontVariations = style.fontVariations.map(fontVariationToKiwi)
-  }
-  if (style.fontFeatures && style.fontFeatures.length > 0) {
-    applyFontFeaturesToKiwi(override as NodeChange, style.fontFeatures)
-  }
-  if (style.letterSpacing !== undefined) {
-    override.letterSpacing = { value: style.letterSpacing, units: 'PIXELS' }
-  }
-  if (style.lineHeight !== undefined && style.lineHeight !== null) {
-    override.lineHeight = { value: style.lineHeight, units: 'PIXELS' }
-  }
-  applyTextDecorationOverrideFields(override, style, fillToKiwiPaint)
-  if (style.hyperlink?.type === 'URL') override.hyperlink = { url: style.hyperlink.value }
-  if (style.fills && style.fills.length > 0) {
-    override.fillPaints = style.fills.map(fillToKiwiPaint)
-  }
-  return override as NodeChange
 }
 
-function collectTextStyleOverrides(node: SceneNode): {
-  charIds: number[]
-  styleMap: Map<string, { id: number; style: CharacterStyleOverride }>
-} {
-  const charIds = Array.from<number>({ length: node.text.length }).fill(0)
-  const styleMap = new Map<string, { id: number; style: CharacterStyleOverride }>()
-  let nextId = 1
-
-  for (const run of node.styleRuns) {
-    const key = JSON.stringify(run.style)
-    let entry = styleMap.get(key)
-    if (!entry) {
-      entry = { id: nextId++, style: run.style }
-      styleMap.set(key, entry)
-    }
-    for (let i = run.start; i < run.start + run.length && i < charIds.length; i++) {
-      charIds[i] = entry.id
-    }
-  }
-
-  return { charIds, styleMap }
+export function inPixels(value: number) {
+  return { value, units: 'PIXELS' as const }
 }
 
-export function exportTextData(
-  node: SceneNode,
-  textLines: (node: SceneNode) => NonNullable<NodeChange['textData']>['lines'],
-  fillToKiwiPaint: (fill: SceneNode['fills'][number]) => Paint
-): NodeChange['textData'] {
-  if (node.styleRuns.length === 0) {
-    return { characters: node.text, lines: textLines(node) }
-  }
+function setDecoration(entry: NodeChange, style: CharacterStyleOverride): void {
+  if (style.textDecoration) entry.textDecoration = style.textDecoration
+  if (style.textDecorationStyle) entry.textDecorationStyle = style.textDecorationStyle
+  if (style.textDecorationSkipInk !== undefined)
+    entry.textDecorationSkipInk = style.textDecorationSkipInk
+  if (typeof style.textDecorationThickness === 'number')
+    entry.textDecorationThickness = inPixels(style.textDecorationThickness)
+  if (typeof style.textUnderlineOffset === 'number')
+    entry.textUnderlineOffset = inPixels(style.textUnderlineOffset)
+  if (style.textDecorationFills?.length)
+    entry.textDecorationFillPaints = style.textDecorationFills.map(fillToKiwiPaint)
+}
 
-  const { charIds, styleMap } = collectTextStyleOverrides(node)
-  const overrideTable = [...styleMap.values()].map(({ id, style }) =>
-    textStyleOverrideToKiwi(id, style, node, fillToKiwiPaint)
-  )
-
-  return {
-    characters: node.text,
-    lines: textLines(node),
-    characterStyleIDs: charIds,
-    styleOverrideTable: overrideTable
+/**
+ * A range's style as an entry of the text's style table: what the range sets, and its font,
+ * which Figma reads whole, so what the range leaves out of it comes from the layer.
+ */
+function styleEntry(node: SceneNode, style: CharacterStyleOverride, styleID: number): NodeChange {
+  const entry: NodeChange = {
+    styleID,
+    fontName: figmaFontName(
+      style.fontFamily ?? node.fontFamily,
+      style.fontWeight ?? node.fontWeight,
+      style.italic ?? node.italic
+    )
   }
+  if (style.fontSize !== undefined) entry.fontSize = style.fontSize
+  if (style.fontVariations?.length)
+    entry.fontVariations = style.fontVariations.map(fontVariationToKiwi)
+  if (style.fontFeatures?.length) applyFontFeaturesToKiwi(entry, style.fontFeatures)
+  if (style.letterSpacing !== undefined) entry.letterSpacing = inPixels(style.letterSpacing)
+  if (typeof style.lineHeight === 'number') entry.lineHeight = inPixels(style.lineHeight)
+  if (style.fills?.length) entry.fillPaints = style.fills.map(fillToKiwiPaint)
+  if (style.hyperlink?.type === 'URL') entry.hyperlink = { url: style.hyperlink.value }
+  setDecoration(entry, style)
+  return entry
+}
+
+/**
+ * A text's characters, its lines and its styled ranges: a table of the styles they use, each
+ * once, and for every character the entry it is drawn with, 0 being the layer's own style.
+ */
+export function exportTextData(node: SceneNode): NonNullable<NodeChange['textData']> {
+  const text = { characters: node.text, lines: exportTextLines(node) }
+  if (node.styleRuns.length === 0) return text
+
+  const idOf = new Map<string, number>()
+  const styleOverrideTable: NodeChange[] = []
+  const characterStyleIDs = Array.from({ length: node.text.length }, () => 0)
+  for (const { start, length, style } of node.styleRuns) {
+    const content = JSON.stringify(style)
+    let id = idOf.get(content)
+    if (id === undefined) {
+      id = styleOverrideTable.length + 1
+      idOf.set(content, id)
+      styleOverrideTable.push(styleEntry(node, style, id))
+    }
+    characterStyleIDs.fill(id, start, start + length)
+  }
+  return { ...text, characterStyleIDs, styleOverrideTable }
 }

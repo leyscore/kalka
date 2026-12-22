@@ -10,12 +10,16 @@ export const DEFAULT_SLOT_SETTINGS: SlotSettings = {
   stretchChildOnInsert: false
 }
 
-/** The component that a layer is part of, which none is when it is in an instance. */
+/**
+ * The component that a layer is part of, which none is when it is in an instance, even within a
+ * component that the instance shows inside its own.
+ */
 export function slotOwner(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
   const holder = closestAround(
     graph,
     node,
-    ({ type }) => type === 'COMPONENT' || type === 'INSTANCE'
+    (around) =>
+      around.type === 'INSTANCE' || (around.type === 'COMPONENT' && !isInstanceCopy(graph, around))
   )
   return holder?.type === 'COMPONENT' ? holder : undefined
 }
@@ -65,6 +69,11 @@ function unusedName({ componentPropertyDefinitions }: SceneNode, name: string): 
   let unused = name
   for (let number = 2; used.has(unused); number++) unused = `${name} ${number}`
   return unused
+}
+
+/** Whether a component is what an instance around it shows of its own component. */
+function isInstanceCopy(graph: SceneGraph, { componentId, parentId }: SceneNode): boolean {
+  return !!componentId && !!parentId && !!graph.closest(parentId, ({ type }) => type === 'INSTANCE')
 }
 
 /**
