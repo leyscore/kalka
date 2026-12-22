@@ -12,10 +12,6 @@
 ### Fixed
 
 - A `.fig` file with a slot inside another slot, or a component inside a component in a slot, opens again.
-- An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
-- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
-- A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
-- A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
 - What an instance inside another one has in its slot is kept in `.fig` files, and a document whose component with a slot was deleted can be saved as `.fig` again.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.

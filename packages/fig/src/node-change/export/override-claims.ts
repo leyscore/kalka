@@ -3,7 +3,7 @@ import {
   type OverrideField,
   SCENE_OVERRIDE_FIELDS
 } from '#fig/instance-overrides/fields'
-import { compact } from 'es-toolkit'
+import { compact, isEqual } from 'es-toolkit'
 
 import {
   forEachInstanceOverride,
