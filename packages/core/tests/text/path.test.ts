@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
-import { FIXTURES, loadFigFixture } from '#core-tests/helpers/fig/fixtures'
+import { parseFixture } from '#core-tests/helpers/fig/fixtures'
 
 import type { DerivedTextGlyph, TextPathData, Vector } from '@kalka/scene-graph'
 
@@ -232,9 +232,7 @@ describe('what the selection draws of text on a curve', () => {
 })
 
 test('a file from Figma keeps its glyphs on their curve', async () => {
-  const graph = await loadFigFixture(`${FIXTURES}/circle-text.fig`)
-  // The fixture is only there once Git LFS fetched it.
-  if (!graph) return
+  const graph = await parseFixture('circle-text.fig')
   const text = expectDefined([...graph.getAllNodes()].find((node) => node.textPathData))
   const data = expectDefined(text.textPathData)
   const box = expectDefined(text.textPathBox)
