@@ -568,6 +568,7 @@ export class DomSceneProjector {
           this.withLivePatches(read)
         )
         touched.add(artboardId)
+        slot.patched?.add(id)
       } else if (this.patchLayer(id, node, artboardId, slot.doc)) {
         touched.add(artboardId)
         slot.patched?.add(id)

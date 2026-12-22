@@ -1,6 +1,5 @@
 import { isEqual } from 'es-toolkit'
 
-import type { HTMLSource } from '@kalka/engine'
 import {
   editWritten,
   isReadingWritten,
@@ -15,15 +14,8 @@ import type { UndoEntry } from '@kalka/scene-graph/undo'
 
 import type { EditorContext } from '#core/editor/types'
 
-import { writeStructure, type StructureChanges } from './structure'
+import { styleable, writeStructure, type LayerBefore, type StructureChanges } from './structure'
 import { writeWords } from './words'
-
-/** The element to style for `id`: itself, or one put around it when it is a text. */
-function styleable(source: HTMLSource, id: number): number {
-  const known = new Map(source.outline().map((node) => [node.id, node.kind]))
-  if (known.get(id) !== 'text' || source.edit({ op: 'wrap', id })) return id
-  return source.outline().find((node) => !known.has(node.id) && node.kind === 'element')?.id ?? id
-}
 
 /**
  * Writes the edits of layers into the code of the page they were written as, which is what the
@@ -35,8 +27,8 @@ export function createWrittenCodeJournal() {
   const previewed = new PreviewedLayers()
   /** What came, went and moved in each artboard and is not in its code yet. */
   const restructured = new Map<string, StructureChanges>()
-  /** The element and artboard of each layer about to change, which one deleted no longer tells. */
-  const leaving = new Map<string, { element: number; artboardId: string }>()
+  /** Each layer about to change as it is until then, which one deleted no longer tells. */
+  const leaving = new Map<string, LayerBefore & { element: number; artboardId: string }>()
   /** Artboards made just now with their code, which has their layers already. */
   const copied = new Set<string>()
   /** The elements layers had before the edit being made. */
@@ -105,7 +97,7 @@ export function createWrittenCodeJournal() {
   function changesOf(artboardId: string): StructureChanges {
     let changes = restructured.get(artboardId)
     if (!changes) {
-      changes = { gone: new Set(), arrived: new Set(), moved: new Set() }
+      changes = { gone: new Set(), arrived: new Set(), moved: new Map() }
       restructured.set(artboardId, changes)
       // Most edits record a step, which writes the changes; those of a script may not.
       queueMicrotask(writeRestructured)
@@ -115,8 +107,16 @@ export function createWrittenCodeJournal() {
 
   function onWillChange(node: SceneNode): void {
     if (!context || node.writtenElement === null || !keepsWrittenHTML() || !isEdit(context)) return
+    // A step that moves a layer also changes it: what counts is how it was before all of that.
+    if (leaving.has(node.id)) return
     const artboard = writtenArtboard(context.graph, node)
-    if (artboard) leaving.set(node.id, { element: node.writtenElement, artboardId: artboard.id })
+    if (!artboard) return
+    leaving.set(node.id, {
+      element: node.writtenElement,
+      artboardId: artboard.id,
+      layer: { ...node },
+      parent: node.parentId ? context.graph.getNode(node.parentId) : undefined
+    })
   }
 
   function onCreated(node: SceneNode): void {
@@ -137,6 +137,11 @@ export function createWrittenCodeJournal() {
       changesOf(left.artboardId).gone.add(left.element)
   }
 
+  function noteMoved(artboardId: string, layer: SceneNode, parent: SceneNode | undefined): void {
+    const { moved } = changesOf(artboardId)
+    if (!moved.has(layer.id)) moved.set(layer.id, leaving.get(layer.id) ?? { layer, parent })
+  }
+
   function onMoved(id: string, from: string | null): void {
     if (!context || !keepsWrittenHTML() || !isEdit(context)) return
     const { graph } = context
@@ -147,7 +152,7 @@ export function createWrittenCodeJournal() {
     const previous = oldParent && writtenArtboard(graph, oldParent)
     const artboardId = writtenArtboard(graph, parent)?.id
     if (artboardId !== undefined && previous?.id === artboardId) {
-      changesOf(artboardId).moved.add(id)
+      noteMoved(artboardId, node, oldParent)
       return
     }
     if (previous && node.writtenElement !== null)

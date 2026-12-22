@@ -355,3 +355,102 @@ test('an agent changes a rule of the page and the canvas shows it on the same la
   expect(await code(page)).toContain('.card { padding: 60px }')
   expect(await largestGap(page)).toBeLessThan(1)
 })
+
+/** A page whose layout and colors are written on its elements, as agents write them. */
+const GRID = `<style>* { box-sizing: border-box } h1, p { margin: 0 }</style>
+  <main style="width: 900px; padding: 20px; display: flex; flex-direction: column; gap: 10px; background: #fff7ed; color: #7c2d12">
+    <h1>Bread</h1><p>Open daily</p>
+    <div class="grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px">
+      ${['Rye', 'Oat', 'Fig', 'Nut', 'Bun', 'Pie'].map((name) => `<div class="card" style="background: #fed7aa; color: #7c2d12; padding: 20px">${name}</div>`).join('')}
+    </div>
+  </main>`
+
+/** Where the element that says `text` is drawn in its artboard, and its size. */
+function boxOf(page: Page, text: string) {
+  return page.evaluate((text) => {
+    const doc = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-kalka-artboard]'
+    )?.contentDocument
+    const element = [...(doc?.querySelectorAll('h1, p, .card') ?? [])].find(
+      (element) => element.textContent === text
+    )
+    if (!element) return null
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return [x, y, width, height].map(Math.round)
+  }, text)
+}
+
+test('a page keeps its colors when it is resized and when a card in it is painted', async ({
+  page
+}) => {
+  const canvas = await write(page, GRID)
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const root = store && [...store.graph.getAllNodes()].find((node) => node.written)
+    if (!store || !root) throw new Error('No page')
+    store.updateNodeWithUndo(root.id, { width: 1000 }, 'Resize')
+  })
+  await expect.poll(async () => (await boxOf(page, 'Rye'))?.[2]).toBe(309)
+  expect(await drawn(page, 'main', 'background-color')).toBe('rgb(255, 247, 237)')
+  expect(await drawn(page, '.card', 'background-color')).toBe('rgb(254, 215, 170)')
+  expect(await drawn(page, '.card', 'color')).toBe('rgb(124, 45, 18)')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
+
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const card =
+      store && [...store.graph.getAllNodes()].find((node) => node.htmlClasses.includes('card'))
+    if (!store || !card) throw new Error('No card')
+    const [fill] = card.fills
+    const color = { r: 0, g: 0, b: 1, a: 1 }
+    store.updateNodeWithUndo(card.id, { fills: [{ ...fill, color }] }, 'Change fill')
+  })
+  await expect.poll(() => drawn(page, '.card', 'background-color')).toBe('rgb(0, 0, 255)')
+  expect(await drawn(page, '.card', 'color')).toBe('rgb(124, 45, 18)')
+  canvas.assertNoErrors()
+})
+
+test('cards of a grid stay where they are when they are grouped', async ({ page }) => {
+  const canvas = await write(page, GRID)
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  const before = [await boxOf(page, 'Oat'), await boxOf(page, 'Fig')]
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const cards =
+      store && [...store.graph.getAllNodes()].filter((node) => node.htmlClasses.includes('card'))
+    if (!store || !cards) throw new Error('No cards')
+    store.select([cards[1].id, cards[2].id])
+    store.groupSelected()
+  })
+  await expect.poll(() => drawn(page, '.grid > div > .card', 'position')).toBe('absolute')
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  expect([await boxOf(page, 'Oat'), await boxOf(page, 'Fig')]).toEqual(before)
+  await page.evaluate(() => window.kalka?.getStore?.().undo.undo())
+  expect(await code(page)).toBe(written)
+  canvas.assertNoErrors()
+})
+
+test('a layer its page lays out stays on its element when the arrow keys push it', async ({
+  page
+}) => {
+  const canvas = await write(page, GRID)
+  await expect.poll(() => largestGap(page)).toBeLessThan(0.6)
+  const written = await code(page)
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const text = store && [...store.graph.getAllNodes()].find((node) => node.text === 'Open daily')
+    if (!store || !text) throw new Error('No text')
+    store.select([text.id])
+  })
+  await page.keyboard.press('Shift+ArrowDown')
+  // The run of presses ends, and is recorded, a while after the last.
+  await page.waitForTimeout(600)
+  expect(await code(page)).toBe(written)
+  expect(await largestGap(page)).toBeLessThan(0.6)
+  canvas.assertNoErrors()
+})
