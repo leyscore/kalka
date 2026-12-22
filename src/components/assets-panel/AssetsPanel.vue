@@ -103,14 +103,10 @@ function componentSetVariantInfo(componentSetId: string) {
 
 const graphNodes = computed(() => ({
   sceneVersion: editor.state.sceneVersion,
-  nodes: [...editor.graph.getAllNodes()]
+  nodes: editor.graph.nodesOfType('COMPONENT', 'COMPONENT_SET')
 }))
 
-const assetNodes = computed(() =>
-  graphNodes.value.nodes.filter(
-    (node) => node.type === 'COMPONENT' || node.type === 'COMPONENT_SET'
-  )
-)
+const assetNodes = computed(() => graphNodes.value.nodes)
 
 const pageByNodeId = computed(() => {
   const pages = new Map<string, { id: string; name: string }>()

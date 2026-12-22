@@ -266,7 +266,7 @@ function watchGraphEdits(graph: SceneGraph, resumed: boolean): { readonly edited
 /** Definition types already in the graph; only needed once, or after a resume. */
 function seedDefinitionTypes(graph: SceneGraph): Map<string, string> {
   const types = new Map<string, string>()
-  for (const node of graph.getAllNodes())
+  for (const node of graph.nodesSetting('componentPropertyDefinitions'))
     for (const definition of node.componentPropertyDefinitions)
       types.set(definition.id, definition.type)
   return types

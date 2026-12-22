@@ -25,6 +25,8 @@ export interface FigSessionPopulateRequest {
   pageId: string
   /** Load only the page's next few artboards, rather than the rest of it. */
   step?: boolean
+  /** The graph the layers are for packs its nodes, and takes them packed. */
+  packs?: boolean
 }
 
 export interface FigSessionOriginalArchiveRequest {

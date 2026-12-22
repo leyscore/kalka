@@ -34,40 +34,52 @@ export function patchLayerNode(target: LayerNode, source: SceneNode): boolean {
  * A page's layers as the panel lists them, as Figma does: front to back, the layer drawn over
  * the others first. A parent keeps its children the other way round, in paint and HTML order.
  *
- * They are kept by top-level layer, an artboard as a rule, and only those an edit touched are
- * listed again: adding one screen to a page of a hundred thousand layers lists that screen.
+ * A layer's children are listed when they are first read, so a page of a hundred thousand layers
+ * costs the rows that show. Rows are kept by top-level layer, an artboard as a rule, and only
+ * those an edit touched are listed again.
  */
 export interface LayerTreeIndex {
-  /** Every layer listed, at any depth. */
-  readonly byId: Map<string, LayerNode>
+  /** The rows listed so far, at any depth. */
+  readonly byId: ReadonlyMap<string, LayerNode>
   /** The page's own layers, once what was touched, added or removed is listed again. */
   items(): LayerNode[]
+  /** Whether a layer is in the page's tree, listed yet or not. */
+  holds(id: string): boolean
   /** Marks the top-level layer that holds `id`, or is it, as changed. */
   touch(id: string | null | undefined): void
 }
 
 export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTreeIndex {
   const byId = new Map<string, LayerNode>()
-  /** The layers listed under each top-level layer, itself first. */
+  /** The rows listed under each top-level layer, itself first. */
   const branches = new Map<string, LayerNode[]>()
   const touched = new Set<string>()
 
   /** The children shown of a layer, front to back. */
-  function shownChildren(layer: SceneNode): SceneNode[] {
+  function shownChildren(parentId: string): SceneNode[] {
+    const childIds = graph.getNode(parentId)?.childIds ?? []
     const shown: SceneNode[] = []
-    for (let at = layer.childIds.length - 1; at >= 0; at--) {
-      const child = graph.getNode(layer.childIds[at])
+    for (let at = childIds.length - 1; at >= 0; at--) {
+      const child = graph.getNode(childIds[at])
       if (child && !child.internalOnly) shown.push(child)
     }
     return shown
   }
 
-  function listInto(branch: LayerNode[], layer: SceneNode): LayerNode {
+  function listInto(branch: LayerNode[], topId: string, layer: SceneNode): LayerNode {
     const row: LayerNode = layerLook(layer)
-    byId.set(row.id, row)
-    branch.push(row)
+    // A row still held after its branch was listed again must not come back into the index.
+    if (branches.get(topId) === branch) {
+      byId.set(row.id, row)
+      branch.push(row)
+    }
     if (layer.childIds.length > 0) {
-      row.children = shownChildren(layer).map((child) => listInto(branch, child))
+      let children: LayerNode[] | undefined
+      Object.defineProperty(row, 'children', {
+        enumerable: true,
+        get: () =>
+          (children ??= shownChildren(row.id).map((child) => listInto(branch, topId, child)))
+      })
     }
     return row
   }
@@ -77,14 +89,26 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
     if (listed) return listed
     const branch: LayerNode[] = []
     branches.set(top.id, branch)
-    return listInto(branch, top)
+    return listInto(branch, top.id, top)
+  }
+
+  /** The layers from `id` up to the page's own, that one last; none when it is not in the page. */
+  function pathTo(id: string | null | undefined): SceneNode[] {
+    const path: SceneNode[] = []
+    let layer = id ? graph.getNode(id) : undefined
+    // No longer a climb than there are layers, so parents in a loop in bad data cannot hang it.
+    while (layer && path.length < graph.nodeCount) {
+      path.push(layer)
+      if (layer.parentId === pageId) return path
+      layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+    }
+    return []
   }
 
   return {
     byId,
     items() {
-      const page = graph.getNode(pageId)
-      const tops = page ? shownChildren(page) : []
+      const tops = shownChildren(pageId)
       const present = new Set(tops.map((top) => top.id))
       // All that is out of date goes before anything is listed again: a layer moved between two
       // artboards is in the old rows of one and the new rows of the other.
@@ -96,14 +120,13 @@ export function createLayerTreeIndex(graph: SceneGraph, pageId: string): LayerTr
       touched.clear()
       return tops.map(rowOf)
     },
+    holds(id) {
+      const path = pathTo(id)
+      return path.length > 0 && !path.some((layer) => layer.internalOnly)
+    },
     touch(id) {
-      let layer = id ? graph.getNode(id) : undefined
-      // No longer a walk than there are layers, so parents in a loop in bad data cannot hang it.
-      let stepsLeft = graph.nodeCount
-      while (layer?.parentId && layer.parentId !== pageId && stepsLeft-- > 0) {
-        layer = graph.getNode(layer.parentId)
-      }
-      if (layer?.parentId === pageId) touched.add(layer.id)
+      const top = pathTo(id).at(-1)
+      if (top) touched.add(top.id)
     }
   }
 }
@@ -116,7 +139,8 @@ export interface LayerTreeModel {
 /** The rows under a page or a layer, for a tree that is listed once. */
 export function buildLayerTreeModel(graph: SceneGraph, parentId: string): LayerTreeModel {
   const index = createLayerTreeIndex(graph, parentId)
-  return { items: index.items(), byId: index.byId }
+  const items = index.items()
+  return { items, byId: indexLayerNodes(items) }
 }
 
 export function indexLayerNodes(items: readonly LayerNode[]): Map<string, LayerNode> {

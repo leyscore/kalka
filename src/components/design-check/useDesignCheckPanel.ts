@@ -144,6 +144,7 @@ export function useDesignCheckPanel(options: {
     else invalidateNode(id)
   })
   useEditorEvent('node:created', (node) => invalidateNode(node.id))
+  useEditorEvent('nodes:loaded', invalidateRows)
   useEditorEvent('node:deleted', (id) => invalidateNode(id))
   useEditorEvent('node:reparented', invalidateRows)
   useEditorEvent('graph:replaced', invalidateRows)

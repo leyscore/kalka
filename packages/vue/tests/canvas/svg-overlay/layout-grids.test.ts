@@ -77,4 +77,22 @@ describe('layout grids', () => {
     expect(layoutGridsLayer(context(graph), page, frames)).toEqual([])
     frames.dispose()
   })
+
+  test('leave out frames of another page, or in a hidden layer', () => {
+    const graph = new SceneGraph()
+    const page = graph.getPages()[0].id
+    const layoutGrids = [{ pattern: 'GRID', sectionSize: 100, visible: true } as const]
+    const size = { width: 400, height: 300 }
+    const around = graph.createNode('FRAME', page, size)
+    graph.createNode('FRAME', around.id, { ...size, layoutGrids: structuredClone(layoutGrids) })
+    graph.createNode('FRAME', graph.addPage('Other').id, {
+      ...size,
+      layoutGrids: structuredClone(layoutGrids)
+    })
+    const frames = createGridFrames()
+    expect(layoutGridsLayer(context(graph), page, frames)).toHaveLength(1)
+    graph.updateNode(around.id, { visible: false })
+    expect(layoutGridsLayer(context(graph), page, frames)).toEqual([])
+    frames.dispose()
+  })
 })
