@@ -52,20 +52,20 @@ async function readPage(
  * sites go in the document. Null when it has nothing to see.
  */
 export async function readWrittenImport(
-  document: SceneGraph,
+  into: SceneGraph,
   html: string,
   { pageWidth, name, signal }: WrittenImportOptions = {}
 ): Promise<CodeReading | null> {
   signal?.throwIfAborted()
-  const code = { html: (await withRemoteFiles(document, { html })).html }
+  const code = { html: (await withRemoteFiles(into, { html })).html }
   const read = () =>
     pageWidth === undefined
-      ? readCode(document, { width: HTML_PAGE_WIDTH, isElement: true }, code)
-      : readPage(document, code, pageWidth, name)
+      ? readCode(into, { width: HTML_PAGE_WIDTH, isElement: true }, code)
+      : readPage(into, code, pageWidth, name)
   signal?.throwIfAborted()
   let reading = await read()
   // Text measured in another font than the page's has other widths.
-  if (reading && (await loadNewFaces(reading.graph, document.interVersion))) reading = await read()
+  if (reading && (await loadNewFaces(reading.graph, into.interVersion))) reading = await read()
   signal?.throwIfAborted()
   reading?.graph.updateNode(reading.root.id, { written: code })
   return reading
@@ -73,17 +73,17 @@ export async function readWrittenImport(
 
 /** {@link readWrittenImport} onto a page of the document. Returns the artboard. */
 export async function importWritten(
-  document: SceneGraph,
+  into: SceneGraph,
   pageId: string,
   html: string,
   { place, ...options }: WrittenImportOptions & { place?: Partial<SceneNode> } = {}
 ): Promise<SceneNode | null> {
-  const reading = await readWrittenImport(document, html, options)
+  const reading = await readWrittenImport(into, html, options)
   if (!reading) return null
   const { graph, root } = reading
   if (place) graph.updateNode(root.id, place)
-  for (const [hash, bytes] of graph.images) document.images.set(hash, bytes)
-  return copySubtree(graph, graph.getNode(root.id) ?? root, document, pageId)
+  for (const [hash, bytes] of graph.images) into.images.set(hash, bytes)
+  return copySubtree(graph, graph.getNode(root.id) ?? root, into, pageId)
 }
 
 /**
@@ -91,12 +91,12 @@ export async function importWritten(
  * the layers it made; null, changing nothing, where there is no code or the page refuses it.
  */
 export async function insertWritten(
-  document: SceneGraph,
+  into: SceneGraph,
   parentId: string,
   html: string
 ): Promise<SceneNode[] | null> {
   const place = { parent: parentId }
-  if (!codePlace(document, place)) return null
-  const code = await withRemoteFiles(document, { html })
-  return writeCode(document, place, code.html)
+  if (!codePlace(into, place)) return null
+  const code = await withRemoteFiles(into, { html })
+  return writeCode(into, place, code.html)
 }
