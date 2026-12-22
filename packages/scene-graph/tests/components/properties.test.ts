@@ -5,191 +5,118 @@ import {
   componentPropertyDefinitions,
   componentPropertyOwners,
   findComponentPropertyTarget,
-  forEachInstanceOverride,
+  getInstanceOverride,
   removeComponentProperty,
   resolveComponentPropertyValue,
-  SceneGraph
+  type SceneNode
 } from '@kalka/scene-graph'
 
-function component(
-  graph: SceneGraph,
-  name: string,
-  parentId: string
-): ReturnType<SceneGraph['createNode']> {
-  return graph.createNode('COMPONENT', parentId, { name })
+import { assigns, defines, drivenBy } from '../helpers/properties'
+import { component, frame, stage, type Stage, text, use, variants } from '../helpers/stage'
+
+const names = (nodes: SceneNode[]) => nodes.map(({ name }) => name)
+
+/** Sets a property of an instance, as its panel does. */
+function assign({ graph }: Stage, instance: SceneNode, id: string, value: string) {
+  const property = componentPropertyDefinitions(graph, instance).find((each) => each.id === id)
+  if (!property) throw new Error(`The instance has no ${id}`)
+  return applyComponentPropertyValue(graph, instance.id, property, value)
 }
 
-describe('component properties', () => {
-  test('resolves component and component-set owners and definitions', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const first = component(graph, 'Button/Default', page.id)
-    const second = component(graph, 'Button/Hover', page.id)
-    const set = graph.createNode('COMPONENT_SET', page.id)
-    graph.reparentNode(first.id, set.id)
-    graph.reparentNode(second.id, set.id)
-    const instance = graph.createInstance(first.id, page.id)
-    if (!instance) throw new Error('instance creation failed')
-    graph.updateNode(set.id, {
-      componentPropertyDefinitions: [
-        { id: 'prop:state', name: 'State', type: 'VARIANT', defaultValue: 'Default' }
-      ]
-    })
+/** A button with an icon that can be swapped, and in it a label and a dot. */
+function iconButton() {
+  const s = stage(component('Icon'), component('Other icon'), component('Button', {}, use('Icon')))
+  const slot = s.within(s.layer('Button'), 'Icon')
+  s.graph.updateNode(slot.id, drivenBy('icon', 'INSTANCE_SWAP'))
+  s.draw(
+    slot.id,
+    text('Label', { text: '', ...drivenBy('label', 'TEXT') }),
+    frame('Dot', drivenBy('dot', 'VISIBLE'))
+  )
+  s.graph.updateNode(
+    s.id('Button'),
+    defines(
+      ['icon', 'INSTANCE_SWAP', s.id('Icon')],
+      ['label', 'TEXT', ''],
+      ['dot', 'BOOLEAN', 'true']
+    )
+  )
+  return { s, slot, instance: s.instance('Button') }
+}
 
-    expect(componentPropertyOwners(graph, instance).map((node) => node.id)).toEqual([
-      set.id,
-      first.id
-    ])
+describe('the properties of an instance', () => {
+  test('are those of its component, and of the set that it is in', () => {
+    const s = stage(
+      variants('Button', defines(['state', 'VARIANT', 'Default']), component('Default'))
+    )
+    const instance = s.instance('Default')
+    expect(names(componentPropertyOwners(s.graph, instance))).toEqual(['Button', 'Default'])
+    expect(componentPropertyDefinitions(s.graph, instance)).toMatchObject([{ id: 'state' }])
+  })
+
+  test('set the text, the visibility and the instance that they are for', () => {
+    const { s, instance } = iconButton()
+    const target = (id: string) => findComponentPropertyTarget(s.graph, instance, id)?.node
+    assign(s, instance, 'label', 'Save')
+    expect(target('label')?.text).toBe('Save')
+    assign(s, instance, 'dot', 'false')
+    expect(target('dot')?.visible).toBe(false)
+
+    const other = s.id('Other icon')
+    expect(assign(s, instance, 'icon', other)?.id).toBe(other)
+    const swapped = target('icon')
+    expect(swapped).toMatchObject({ type: 'INSTANCE', componentId: other })
+    const { componentPropertyAssignments, instanceOverrides } = instance
+    expect(componentPropertyAssignments.icon).toBe(other)
     expect(
-      componentPropertyDefinitions(graph, instance).map((definition) => definition.id)
-    ).toEqual(['prop:state'])
+      getInstanceOverride(instanceOverrides, instance.id, swapped?.id ?? '', 'componentId')
+    ).toBeDefined()
   })
 
-  test('resolves component IDs, keys, library keys, and component-set defaults', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const icon = component(graph, 'Icon', page.id)
-    const keyed = component(graph, 'Keyed', page.id)
-    graph.updateNode(keyed.id, { componentKey: 'icon-key' })
-    const library = component(graph, 'Library', page.id)
-    graph.updateNode(library.id, { sourceLibraryKey: 'library-key' })
-    const set = graph.createNode('COMPONENT_SET', page.id)
-    graph.reparentNode(icon.id, set.id)
-
-    expect(resolveComponentPropertyValue(graph, keyed.id)?.id).toBe(keyed.id)
-    expect(resolveComponentPropertyValue(graph, 'icon-key')?.id).toBe(keyed.id)
-    expect(resolveComponentPropertyValue(graph, 'library-key')?.id).toBe(library.id)
-    expect(resolveComponentPropertyValue(graph, set.id)?.id).toBe(icon.id)
+  test('that choose a variant are not set this way', () => {
+    const s = stage(component('Button', defines(['state', 'VARIANT', 'Default'])))
+    const instance = s.instance('Button')
+    expect(assign(s, instance, 'state', 'Hover')).toBeNull()
+    expect(instance.componentPropertyAssignments).toEqual({})
   })
 
-  test('applies text, boolean, and instance-swap properties to nested targets', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const host = component(graph, 'Host', page.id)
-    const icon = component(graph, 'Icon', page.id)
-    const alternate = component(graph, 'Alternate', page.id)
-    const slot = graph.createInstance(icon.id, host.id)
-    if (!slot) throw new Error('slot creation failed')
-    graph.updateNode(host.id, {
-      componentPropertyDefinitions: [
-        { id: 'prop:swap', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: icon.id },
-        { id: 'prop:text', name: 'Label', type: 'TEXT', defaultValue: '' },
-        { id: 'prop:visible', name: 'Visible', type: 'BOOLEAN', defaultValue: 'true' }
-      ]
-    })
-    graph.updateNode(slot.id, {
-      componentPropertyReferences: [{ propertyId: 'prop:swap', field: 'INSTANCE_SWAP' }]
-    })
-    const text = graph.createNode('TEXT', slot.id)
-    graph.updateNode(text.id, {
-      text: '',
-      componentPropertyReferences: [{ propertyId: 'prop:text', field: 'TEXT' }]
-    })
-    const visibility = graph.createNode('FRAME', slot.id)
-    graph.updateNode(visibility.id, {
-      componentPropertyReferences: [{ propertyId: 'prop:visible', field: 'VISIBLE' }]
-    })
-    const instance = graph.createInstance(host.id, page.id)
-    if (!instance) throw new Error('host instance creation failed')
-
-    const textDefinition = host.componentPropertyDefinitions[1]
-    applyComponentPropertyValue(graph, instance.id, textDefinition, 'Save')
-    expect(findComponentPropertyTarget(graph, instance, 'prop:text')?.node.text).toBe('Save')
-    const visibleDefinition = host.componentPropertyDefinitions[2]
-    applyComponentPropertyValue(graph, instance.id, visibleDefinition, 'false')
-    expect(findComponentPropertyTarget(graph, instance, 'prop:visible')?.node.visible).toBe(false)
-
-    const swapDefinition = host.componentPropertyDefinitions[0]
-    const swapped = applyComponentPropertyValue(graph, instance.id, swapDefinition, alternate.id)
-    expect(swapped?.id).toBe(alternate.id)
-    const updatedInstance = graph.getNode(instance.id)
-    expect(updatedInstance?.componentPropertyAssignments['prop:swap']).toBe(alternate.id)
-    expect(
-      (() => {
-        let found = false
-        forEachInstanceOverride(
-          updatedInstance?.instanceOverrides ?? { self: new Map(), descendants: new Map() },
-          (_nodeId, field) => {
-            if (field === 'componentId') found = true
-          }
-        )
-        return found
-      })()
-    ).toBe(true)
-
-    const target = findComponentPropertyTarget(graph, instance, 'prop:swap')?.node
-    expect(target?.type).toBe('INSTANCE')
-    expect(target?.componentId).toBe(alternate.id)
-  })
-
-  test('rejects variant assignment', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const host = component(graph, 'Host', page.id)
-    graph.updateNode(host.id, {
-      componentPropertyDefinitions: [
-        { id: 'prop:variant', name: 'State', type: 'VARIANT', defaultValue: 'Default' }
-      ]
-    })
-    const instance = graph.createInstance(host.id, page.id)
-    if (!instance) throw new Error('instance creation failed')
-
-    expect(
-      applyComponentPropertyValue(graph, instance.id, host.componentPropertyDefinitions[0], 'Hover')
-    ).toBeNull()
-    expect(graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
-  })
-  test('removes definitions, references, and assignments', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const host = component(graph, 'Host', page.id)
-    const icon = component(graph, 'Icon', page.id)
-    const slot = graph.createInstance(icon.id, host.id)
-    if (!slot) throw new Error('slot creation failed')
-    graph.updateNode(host.id, {
-      componentPropertyDefinitions: [
-        { id: 'prop:swap', name: 'Icon', type: 'INSTANCE_SWAP', defaultValue: icon.id }
-      ]
-    })
-    graph.updateNode(slot.id, {
-      componentPropertyReferences: [{ propertyId: 'prop:swap', field: 'INSTANCE_SWAP' }]
-    })
-    const instance = graph.createInstance(host.id, page.id)
-    if (!instance) throw new Error('instance creation failed')
-    graph.updateNode(instance.id, { componentPropertyAssignments: { 'prop:swap': icon.id } })
-
-    expect(removeComponentProperty(graph, host.id, 'prop:swap')).toBe(true)
-    expect(graph.getNode(host.id)?.componentPropertyDefinitions).toEqual([])
-    expect(graph.getNode(slot.id)?.componentPropertyReferences).toEqual([])
-    expect(graph.getNode(instance.id)?.componentPropertyAssignments).toEqual({})
+  test('are those of the component it shows if it is inside another instance', () => {
+    const s = stage(
+      component(
+        'Button',
+        defines(['label', 'TEXT', 'OK']),
+        text('Label', { text: 'OK', ...drivenBy('label', 'TEXT') })
+      ),
+      component('Toolbar', {}, use('Button'))
+    )
+    const nested = s.within(s.instance('Toolbar'), 'Button')
+    expect(names(componentPropertyOwners(s.graph, nested))).toEqual(['Button'])
+    expect(componentPropertyDefinitions(s.graph, nested)).toMatchObject([{ id: 'label' }])
+    assign(s, nested, 'label', 'Save')
+    expect(s.within(nested, 'Label').text).toBe('Save')
   })
 })
 
-describe('nested instances', () => {
-  test('read and apply the properties of the component they show', () => {
-    const graph = new SceneGraph()
-    const pageId = graph.getPages()[0].id
-    const button = graph.createNode('COMPONENT', pageId, {
-      name: 'Button',
-      componentPropertyDefinitions: [
-        { id: 'button:label', name: 'Label', type: 'TEXT', defaultValue: 'OK' }
-      ]
-    })
-    graph.createNode('TEXT', button.id, {
-      name: 'Label',
-      text: 'OK',
-      componentPropertyReferences: [{ propertyId: 'button:label', field: 'TEXT' }]
-    })
-    const toolbar = graph.createNode('COMPONENT', pageId, { name: 'Toolbar' })
-    graph.createInstance(button.id, toolbar.id)
-    const instance = graph.createInstance(toolbar.id, pageId)
-    const [nested] = graph.getChildren(instance?.id ?? '')
-    if (nested.type !== 'INSTANCE') throw new Error('Missing nested instance')
+test('a component to swap in is named by its id, a key, or the set whose first it is', () => {
+  const s = stage(
+    variants('Icons', {}, component('First'), component('Second')),
+    component('Keyed', { componentKey: 'key' }),
+    component('From a library', { sourceLibraryKey: 'library-key' })
+  )
+  const named = (value: string) => resolveComponentPropertyValue(s.graph, value)?.name
+  expect(named(s.id('Keyed'))).toBe('Keyed')
+  expect(named('key')).toBe('Keyed')
+  expect(named('library-key')).toBe('From a library')
+  expect(named(s.id('Icons'))).toBe('First')
+})
 
-    expect(componentPropertyOwners(graph, nested).map((owner) => owner.id)).toEqual([button.id])
-    expect(componentPropertyDefinitions(graph, nested).map(({ name }) => name)).toEqual(['Label'])
-    const [label] = componentPropertyDefinitions(graph, nested)
-    applyComponentPropertyValue(graph, nested.id, label, 'Save')
-    expect(graph.getChildren(nested.id)[0]?.text).toBe('Save')
-  })
+test('a removed property is gone from the component, its layers and its instances', () => {
+  const { s, slot, instance } = iconButton()
+  s.graph.updateNode(instance.id, assigns({ icon: s.id('Icon') }))
+  const button = s.layer('Button')
+
+  expect(removeComponentProperty(s.graph, button.id, 'icon')).toBe(true)
+  expect(button.componentPropertyDefinitions).toMatchObject([{ id: 'label' }, { id: 'dot' }])
+  expect(slot.componentPropertyReferences).toEqual([])
+  expect(instance.componentPropertyAssignments).toEqual({})
 })

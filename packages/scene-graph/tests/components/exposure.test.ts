@@ -1,51 +1,46 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  exposableInstances,
-  exposedInstances,
-  SceneGraph
-} from '@kalka/scene-graph'
+import { exposableInstances, exposedInstances, type SceneNode } from '@kalka/scene-graph'
 
-function setup() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0].id
-  const icon = graph.createNode('COMPONENT', page, { name: 'Icon' })
-  const button = graph.createNode('COMPONENT', page, { name: 'Button' })
-  const buttonIcon = graph.createInstance(icon.id, button.id, { name: 'Icon' })
-  const card = graph.createNode('COMPONENT', page, { name: 'Card' })
-  const footer = graph.createNode('FRAME', card.id, { name: 'Footer' })
-  const action = graph.createInstance(button.id, footer.id, { name: 'Action' })
-  const badge = graph.createInstance(icon.id, card.id, { name: 'Badge' })
-  if (!buttonIcon || !action || !badge) throw new Error('instances were not created')
-  return { graph, page, icon, button, card, action, badge }
+import { component, frame, stage, use } from '../helpers/stage'
+
+const names = (nodes: SceneNode[]) => nodes.map(({ name }) => name)
+
+/** A card with a button in its footer, which has an icon, and an icon of its own. */
+function card() {
+  const s = stage(
+    component('Icon'),
+    component('Button', {}, use('Icon')),
+    component(
+      'Card',
+      {},
+      frame('Footer', {}, use('Button', { name: 'Action' })),
+      use('Icon', { name: 'Badge' })
+    )
+  )
+  const expose = (name: string) => s.graph.updateNode(s.id(name), { isExposedInstance: true })
+  return { s, expose }
 }
 
-describe('exposed nested instances', () => {
-  test('a component can expose the instances in its own layers, not inside them', () => {
-    const { graph, card, action, badge } = setup()
-    expect(exposableInstances(graph, card.id).map((node) => node.id)).toEqual([action.id, badge.id])
+describe('the instances that a component can expose', () => {
+  test('are those in its own layers, but not those inside them', () => {
+    const { s } = card()
+    expect(names(exposableInstances(s.graph, s.id('Card')))).toEqual(['Action', 'Badge'])
   })
 
-  test('an instance finds the layers its component exposes, wherever they are nested', () => {
-    const { graph, page, card, action } = setup()
-    graph.updateNode(action.id, { isExposedInstance: true })
-    const instance = graph.createInstance(card.id, page)
-    if (!instance) throw new Error('card instance was not created')
-
-    const exposed = exposedInstances(graph, instance)
-    expect(exposed.map((node) => node.name)).toEqual(['Action'])
-    expect(exposed[0].id).not.toBe(action.id)
-    expect(exposed[0].parentId).not.toBe(card.id)
+  test('are found in an instance of it, however deep they are there', () => {
+    const { s, expose } = card()
+    expose('Action')
+    const instance = s.instance('Card')
+    expect(exposedInstances(s.graph, instance)).toEqual([s.within(instance, 'Footer', 'Action')])
   })
 
-  test('exposure follows the component after the instance was created', () => {
-    const { graph, page, card, action, badge } = setup()
-    const instance = graph.createInstance(card.id, page)
-    if (!instance) throw new Error('card instance was not created')
-    expect(exposedInstances(graph, instance)).toEqual([])
-
-    graph.updateNode(badge.id, { isExposedInstance: true })
-    graph.updateNode(action.id, { isExposedInstance: true })
-    expect(exposedInstances(graph, instance).map((node) => node.name)).toEqual(['Action', 'Badge'])
+  test('are also found if they were exposed after the instance was made', () => {
+    const { s, expose } = card()
+    const instance = s.instance('Card')
+    expect(exposedInstances(s.graph, instance)).toEqual([])
+    expose('Badge')
+    expose('Action')
+    expect(names(exposedInstances(s.graph, instance))).toEqual(['Action', 'Badge'])
   })
 })
