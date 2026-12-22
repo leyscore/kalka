@@ -86,6 +86,16 @@ if (IS_BROWSER) {
   })
 }
 
+/**
+ * Starts a connected agent (Claude Code, Codex, Gemini) as the chat opens, so the first message
+ * does not wait the half minute it takes to start and connect Kalka's tools. A failure stays
+ * silent here; the first message tries again and reports it.
+ */
+function warmAgent(): void {
+  if (!isACPProvider.value || !isConfigured.value) return
+  history.ensureChat().catch(() => undefined)
+}
+
 export function useAIChat() {
   return {
     /** The panel the right side shows; the agent's conversation is one of them. */
@@ -97,6 +107,7 @@ export function useAIChat() {
     chatFailure,
     clearChatFailure,
     /** The next message rebuilds the transport, restarting an agent with its new sign-in. */
-    markTransportDirty
+    markTransportDirty,
+    warmAgent
   }
 }

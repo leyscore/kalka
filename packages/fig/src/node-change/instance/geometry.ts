@@ -2,7 +2,6 @@ import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 
 import type { GUID } from '@kalka/kiwi/fig/codec'
 import {
-  findInstanceAncestor,
   getInstanceOverride,
   ownsSlotContent,
   type SceneGraph,
@@ -52,6 +51,21 @@ function sourceOf(scope: SceneNode, node: SceneNode): string | null {
 }
 
 /**
+ * The instance a layer is a copy inside of, whose layers have no records of their own. A main
+ * component and a slot's own content are written as records even when an instance holds them.
+ */
+function copyOwner(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  let current: SceneNode | undefined = layer
+  while (current && current.type !== 'COMPONENT') {
+    const parent: SceneNode | undefined = graph.getNode(current.parentId ?? '')
+    if (parent?.type === 'INSTANCE') return parent
+    if (parent && ownsSlotContent(graph, parent)) return undefined
+    current = parent
+  }
+  return undefined
+}
+
+/**
  * Only definition-level nodes are written as records, so a path segment must name one.
  * A source that itself sits inside an instance (a nested instance's child as seen from the
  * enclosing component) resolves through its own correspondence until it leaves every instance.
@@ -60,7 +74,7 @@ function definitionSource(graph: SceneGraph, id: string | null): string | undefi
   const seen = new Set<string>()
   let current = id ? graph.getNode(id) : undefined
   while (current) {
-    const owner = current.parentId ? findInstanceAncestor(graph, current.parentId) : undefined
+    const owner = copyOwner(graph, current)
     if (!owner) return current.id
     if (seen.has(current.id)) return undefined
     seen.add(current.id)

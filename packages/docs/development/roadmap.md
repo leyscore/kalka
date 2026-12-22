@@ -292,7 +292,7 @@ These are parsed or visible in Figma docs and most likely to cause visible diffe
 | `.fig` metadata policy     | `packages/fig/src/source-metadata.ts`                                                         |
 | Kiwi import mapping        | `packages/fig/src/node-change/convert.ts`                                                     |
 | Kiwi export mapping        | `packages/fig/src/node-change/export/node.ts`, `packages/fig/src/node-change/serialize.ts`    |
-| Kiwi schema                | `packages/kiwi/src/fig/schema/fig.kiwi`, `tests/engine/io/fig/import/schema-coverage.test.ts` |
+| Kiwi schema                | `packages/kiwi/src/fig/schema/fig.kiwi`, `packages/fig/tests/node-change/schema-fields.test.ts` |
 | Renderer dispatch          | `packages/core/src/canvas/scene.ts`                                                           |
 | Fills / images / gradients | `packages/core/src/canvas/fills.ts`                                                           |
 | Strokes                    | `packages/core/src/canvas/strokes.ts`                                                         |
