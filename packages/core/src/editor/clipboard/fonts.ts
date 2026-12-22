@@ -1,7 +1,7 @@
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 import { fontManager } from '#core/text/fonts'
-import { collectGraphFontRequirements } from '#core/text/requirements'
+import { clearTextPictures, collectGraphFontRequirements } from '#core/text/requirements'
 import { missingGraphFontScripts } from '#core/text/resolved-requirements'
 
 export function createClipboardFontActions(ctx: EditorContext) {
@@ -22,10 +22,7 @@ export function createClipboardFontActions(ctx: EditorContext) {
       const missingFallback = requiredFallbacks.some(
         (script) => (fallbacks[script]?.length ?? 0) === 0
       )
-      if (failed.length === 0 && !missingFallback) {
-        for (const node of requirements.nodes)
-          if (node.type === 'TEXT') ctx.graph.setNodeFieldsRaw(node.id, { textPicture: null })
-      }
+      if (failed.length === 0 && !missingFallback) clearTextPictures(ctx.graph, nodeIds)
       computeAllLayouts(ctx.graph, ctx.state.currentPageId)
       return failed
     } finally {

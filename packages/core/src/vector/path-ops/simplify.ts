@@ -1,7 +1,8 @@
 import type { VectorNetwork, VectorRegion, VectorSegment, VectorVertex } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { computeAccurateBounds, evalCubic, type CubicPoints } from '#core/vector/curve-math'
+import { pointOnCubic, type CubicPoints } from '#core/vector/curve'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 import { findChains, stepCurve, type ChainStep, type PathChain } from './chains'
 import { fitCubics, unitVector } from './fit'
@@ -85,9 +86,7 @@ function samplePoints(curves: readonly CubicPoints[]): Vector[] {
   for (const curve of curves) {
     const samples = Math.min(64, Math.max(6, Math.ceil(controlLength(curve) / 1.5)))
     for (let s = 1; s <= samples; s++) {
-      const t = s / samples
-      const { p0, cp1, cp2, p3 } = curve
-      points.push(evalCubic(p0.x, p0.y, cp1.x, cp1.y, cp2.x, cp2.y, p3.x, p3.y, t))
+      points.push(pointOnCubic(curve, s / samples))
     }
   }
   return points
