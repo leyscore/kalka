@@ -1,5 +1,5 @@
 import { DEFAULT_SLOT_CONTENT, type ComponentPropAssignment } from '#fig/instance-overrides/types'
-import { omit } from 'es-toolkit/object'
+import { compact, isEqual, omit } from 'es-toolkit'
 
 import {
   ownsSlotContent,
@@ -10,6 +10,7 @@ import {
 } from '@kalka/scene-graph'
 import type { GUID } from '@kalka/scene-graph/primitives'
 
+import { sourceOf } from '../instance/geometry'
 import type { ExportSession, KiwiNodeChange } from './session'
 
 const SLOT_CONTENT = 'SLOT_CONTENT_ID'
@@ -79,6 +80,50 @@ export function slotAssignment(
   if (!root.guid) return undefined
   session.slotContent.push(asContent(root), ...inside)
   return { defID, varValue: contentValue(root.guid) }
+}
+
+/** What tells two layers apart without changing what they show. */
+const IDENTITY = [
+  'id',
+  'parentId',
+  'childIds',
+  'source',
+  'instanceOverrides'
+] as const satisfies ReadonlyArray<keyof SceneNode>
+
+function sameLayers(graph: SceneGraph, one: SceneNode, other: SceneNode): boolean {
+  const layers = graph.getChildren(one.id)
+  const others = graph.getChildren(other.id)
+  return (
+    layers.length === others.length &&
+    layers.every((layer, index) => {
+      const match = others[index]
+      return (
+        isEqual(omit(layer, IDENTITY), omit(match, IDENTITY)) && sameLayers(graph, layer, match)
+      )
+    })
+  )
+}
+
+/**
+ * The slots an instance fills inside another one, which has to say so for it: the nested instance
+ * has no record. Content it shows because the component has it there needs no saying.
+ */
+export function nestedSlotAssignments(
+  session: ExportSession,
+  around: SceneNode,
+  nested: SceneNode,
+  writeLayer: LayerWriter
+): ComponentPropAssignment[] {
+  const { graph, properties } = session
+  const source = sourceOf(graph, around, nested)
+  const filled = Object.keys(nested.componentPropertyAssignments).filter((property) => {
+    if (properties.get(property)?.type !== 'SLOT') return false
+    const content = filledSlot(graph, nested, property)
+    const original = source && filledSlot(graph, source, property)
+    return content && !(original && sameLayers(graph, content, original))
+  })
+  return compact(filled.map((property) => slotAssignment(session, nested, property, writeLayer)))
 }
 
 /**

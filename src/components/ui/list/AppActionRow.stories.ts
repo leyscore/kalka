@@ -3,14 +3,16 @@ import IconChevronRight from '~icons/hugeicons/chevron-right'
 import IconFolder from '~icons/hugeicons/folder-01'
 import IconPlug from '~icons/hugeicons/plug'
 
+import { stage } from '@/components/ui/story'
+
 import AppActionRow from './AppActionRow.vue'
 
 const meta = {
   title: 'Design System/Lists/Action Row',
   component: AppActionRow,
-  render: () => ({
-    components: { AppActionRow, IconChevronRight, IconFolder, IconPlug },
-    template: `
+  render: stage(
+    { AppActionRow, IconChevronRight, IconFolder, IconPlug },
+    `
       <div class="flex w-80 flex-col gap-2 bg-panel p-4">
         <AppActionRow>
           <template #leading><IconFolder class="size-4" /></template>
@@ -30,7 +32,7 @@ const meta = {
         </AppActionRow>
       </div>
     `
-  })
+  )
 } satisfies Meta<typeof AppActionRow>
 
 export default meta

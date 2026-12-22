@@ -1,13 +1,7 @@
-import {
-  SIZE_FONT_SIZE,
-  SIZE_PILL_HEIGHT,
-  SIZE_PILL_PADDING_X,
-  SIZE_PILL_RADIUS,
-  SIZE_PILL_TEXT_OFFSET_Y
-} from '@kalka/core/constants'
 import { createSceneGeometry } from '@kalka/core/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
 
+import { READOUT } from '#vue/canvas/svg-overlay/look'
 import { css, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 import {
   CORNER_HANDLE_RADIUS,
@@ -56,7 +50,7 @@ export function cornerRadiusLayer(context: OverlayContext): OverlayShape[] {
   if (!dragged) return shapes
   const [x, y] = Matrix.mapPoints(matrix, [dragged.x, dragged.y])
   const text = String(Math.round(dragged.radius))
-  const width = context.measureText(text, SIZE_FONT_SIZE) + SIZE_PILL_PADDING_X * 2
+  const width = context.measureText(text, READOUT.fontSize) + READOUT.padding * 2
   const left = x + LABEL_OFFSET
   const top = y + LABEL_OFFSET
   return [
@@ -66,17 +60,17 @@ export function cornerRadiusLayer(context: OverlayContext): OverlayShape[] {
       x: left,
       y: top,
       width,
-      height: SIZE_PILL_HEIGHT,
-      rx: SIZE_PILL_RADIUS,
+      height: READOUT.height,
+      rx: READOUT.radius,
       fill: css(color)
     },
     {
       type: 'text',
-      x: left + SIZE_PILL_PADDING_X,
-      y: top + SIZE_PILL_TEXT_OFFSET_Y,
+      x: left + READOUT.padding,
+      y: top + READOUT.baseline,
       text,
       fill: WHITE,
-      fontSize: SIZE_FONT_SIZE
+      fontSize: READOUT.fontSize
     }
   ]
 }

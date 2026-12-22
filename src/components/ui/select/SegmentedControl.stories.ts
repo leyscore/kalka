@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ref } from 'vue'
 
+import { stage } from '@/components/ui/story'
+
 import SegmentedControl from './SegmentedControl.vue'
 
 const DIRECTIONS = [
@@ -11,15 +13,15 @@ const DIRECTIONS = [
 
 const meta = {
   title: 'Design System/Selection/Segmented Control',
-  render: () => ({
-    components: { SegmentedControl },
-    setup: () => ({ direction: ref('row'), options: DIRECTIONS }),
-    template: `
+  render: stage(
+    { SegmentedControl },
+    `
       <div class="flex w-64 flex-col gap-3">
         <SegmentedControl v-model="direction" :options="options" label="Layout direction" />
         <p class="m-0 text-xs text-muted">Direction: {{ direction }}</p>
-      </div>`
-  })
+      </div>`,
+    () => ({ direction: ref('row'), options: DIRECTIONS })
+  )
 } satisfies Meta
 
 export default meta

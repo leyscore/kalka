@@ -12,6 +12,7 @@ import {
   slotScope,
   type ComponentPropertyType,
   type SceneGraph,
+  type SceneNode,
   type SlotLimitViolation,
   type SlotSettings
 } from '@kalka/scene-graph'
@@ -67,6 +68,30 @@ export function prepareSlotMove(
   claimChildren(scene, move.into, `in ${move.by}: Cannot move node. ${reason}`)
   const left = scene.getNode(move.child)?.parentId
   if (left) claimChildren(scene, left, null)
+}
+
+/**
+ * Readies putting layers into a new one, as `group` and `createComponentFromNode` do. Neither the
+ * layers nor the place of the new one may be a component's inside an instance: the document could
+ * not be written as a `.fig` file after.
+ */
+export function prepareSlotWrap(
+  scene: SceneGraph,
+  wrap: { layers: readonly string[]; into: string; by: string }
+): void {
+  const parents = new Set([wrap.into, ...wrap.layers.map((id) => scene.getNode(id)?.parentId)])
+  const refusal = `in ${wrap.by}: Cannot move node. Node is inside of an instance`
+  const locked = [...parents].some((id) => !!id && slotScope(scene, id).kind === 'locked')
+  if (locked) throw new Error(refusal)
+  for (const id of parents) if (id) claimChildren(scene, id, refusal)
+}
+
+/** The layer a copy of `node` goes in: beside it, or on `pageId` when an instance's layers are fixed. */
+export function prepareSlotCopy(scene: SceneGraph, node: SceneNode, pageId: string): string {
+  const { parentId } = node
+  if (!parentId || slotScope(scene, parentId).kind === 'locked') return pageId
+  claimChildren(scene, parentId, null)
+  return parentId
 }
 
 /** Readies removing a layer the way Figma's `remove` does; a slot's own frame stays too. */

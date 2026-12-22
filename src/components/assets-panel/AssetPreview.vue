@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Asset } from '@/app/editor/assets/catalog'
-import { NODE_ICONS } from '@/app/editor/icons'
+import { layerIcon } from '@/app/editor/icons/layers'
 import { useLayerPicture } from '@/components/assets-panel/useLayerPicture'
 import { slotClasses } from '@/components/ui/styles'
 import { assetPreview } from '@/theme/assets/details'
@@ -26,7 +26,11 @@ const classes = slotClasses(assetPreview())
     />
     <div v-else :class="classes.placeholder">
       <icon-hugeicons-loading-03 v-if="drawing" :class="classes.spinner" />
-      <component :is="NODE_ICONS[asset.type]" v-else :class="classes.icon" />
+      <component
+        :is="layerIcon({ type: asset.type, layoutMode: 'NONE' })"
+        v-else
+        :class="classes.icon"
+      />
       <p :class="classes.name">{{ asset.name }}</p>
     </div>
   </div>

@@ -11,15 +11,15 @@ import {
   onlineFontsEnabled,
   predownloadFallbackFonts,
   requestLocalFontAccess,
+  type DownloadedFontsSummary,
   type FontProviderSettings
 } from '@/app/editor/fonts'
-import type { DownloadedFontCacheSummary } from '@/app/editor/fonts/cache'
 
 /** What the settings act on: the app's fonts, or stand-ins in a test. */
 export interface FontSettingsActions {
   localFontAccessState: () => LocalFontAccessState
   requestLocalFontAccess: () => Promise<string[] | FontFamilyOption[]>
-  downloadedFontCacheSummary: () => Promise<DownloadedFontCacheSummary>
+  downloadedFontCacheSummary: () => Promise<DownloadedFontsSummary>
   predownloadFallbackFonts: () => Promise<unknown>
   clearDownloadedFontCache: () => Promise<void>
   onlineFontsEnabled: { value: boolean }
@@ -45,7 +45,7 @@ const BYTES_PER_MB = 1024 * 1024
 export function useFontSettings(app: FontSettingsActions = APP_FONTS) {
   const { common, fonts } = useI18n()
   const accessState = ref(app.localFontAccessState())
-  const cache = ref<DownloadedFontCacheSummary>({ count: 0, byteLength: 0, updatedAt: null })
+  const cache = ref<DownloadedFontsSummary>({ count: 0, byteLength: 0, updatedAt: null })
   const busyAction = ref<FontSettingsBusyAction | null>(null)
   /** How the last action ended, said under the settings. */
   const status = ref('')

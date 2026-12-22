@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 
+import { stage } from '@/components/ui/story'
 import type dropTheme from '@/theme/feedback/drop-overlay'
 
 import AppDropOverlay from './AppDropOverlay.vue'
@@ -34,7 +35,7 @@ const composer: Story['render'] = (args) => ({
 })
 
 export const FieldAccepts: Story = {
-  args: { shape: 'field', label: 'Drop images to attach them' },
+  args: { shape: 'field', label: 'Drop your images here' },
   render: composer
 }
 
@@ -45,9 +46,8 @@ export const FieldRefuses: Story = {
 }
 
 export const Surface: Story = {
-  render: (args) => ({
-    components: { AppDropOverlay },
-    setup: () => ({ args }),
-    template: '<div class="relative h-48 w-80 bg-canvas"><AppDropOverlay v-bind="args" /></div>'
-  })
+  render: stage(
+    { AppDropOverlay },
+    '<div class="relative h-48 w-80 bg-canvas"><AppDropOverlay v-bind="args" /></div>'
+  )
 }

@@ -12,7 +12,11 @@ import {
 type FindGuid = (id: string) => GUID | undefined
 
 /** The layer that one in an instance stands for, which the instance may have changed. */
-function sourceOf(graph: SceneGraph, instance: SceneNode, layer: SceneNode): SceneNode | undefined {
+export function sourceOf(
+  graph: SceneGraph,
+  instance: SceneNode,
+  layer: SceneNode
+): SceneNode | undefined {
   const { instanceOverrides, id } = instance
   const changed = getInstanceOverride(instanceOverrides, id, layer.id, 'sourceComponentId')
   const source = typeof changed === 'string' ? changed : layer.componentId

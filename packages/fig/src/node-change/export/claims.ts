@@ -5,8 +5,9 @@ import {
   type OverrideField,
   type RawOverrideField
 } from '#fig/instance-overrides/fields'
-import type { SymbolOverride } from '#fig/instance-overrides/types'
-import { isEqual } from 'es-toolkit'
+import type { ComponentPropAssignment, SymbolOverride } from '#fig/instance-overrides/types'
+import { differenceWith, isEqual } from 'es-toolkit'
+import { isEmptyObject } from 'es-toolkit/predicate'
 
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
@@ -24,6 +25,7 @@ import { overrideVariableBindingEntry } from '../variable/export'
 import { fillsOwnSizingAxis, HUG } from './layout'
 import { writtenPaints } from './paints'
 import type { ExportSession, KiwiNodeChange } from './session'
+import { nestedSlotAssignments, type LayerWriter } from './slots'
 
 const BINDING = 'boundVariables/'
 const PAINT_BINDING = /^(fills|strokes)\/\d+\/color$/
@@ -178,7 +180,8 @@ function claimOf(layer: ClaimedLayer, field: string, saved: unknown): SymbolOver
 export function instanceClaims(
   session: ExportSession,
   owner: SceneNode,
-  writeStyle: StyleWriter
+  writeStyle: StyleWriter,
+  writeLayer: LayerWriter
 ): SymbolOverride[] {
   const claims: SymbolOverride[] = []
   const layers = new Map<string, ClaimedLayer | undefined>()
@@ -186,15 +189,26 @@ export function instanceClaims(
     if (!layers.has(id)) layers.set(id, claimedLayer(session, owner, id, writeStyle))
     return layers.get(id)
   }
-  const collect = (node: SceneNode): void => {
-    if (node.type === 'INSTANCE')
+  const claim = (id: string, values: SymbolOverride): void => {
+    const layer = layerOf(id)
+    if (layer) claims.push({ guidPath: { guids: [...layer.path] }, ...values })
+  }
+  const collect = (node: SceneNode, around?: SceneNode): void => {
+    const isInstance = node.type === 'INSTANCE'
+    if (isInstance && around) {
+      const slots = nestedSlotAssignments(session, around, node, writeLayer)
+      if (slots.length > 0) claim(node.id, { componentPropAssignments: slots })
+    }
+    if (isInstance)
       forEachInstanceOverride(node.instanceOverrides, (id, field, value) => {
-        const layer = layerOf(id || node.id)
-        const claim = layer && claimOf(layer, field, value)
-        if (claim && Object.keys(claim).length > 0)
-          claims.push({ guidPath: { guids: [...layer.path] }, ...claim })
+        const changed = id || node.id
+        const layer = layerOf(changed)
+        const values = layer && claimOf(layer, field, value)
+        if (values && !isEmptyObject(values)) claim(changed, values)
       })
-    if (!ownsSlotContent(session.graph, node)) session.graph.getChildren(node.id).forEach(collect)
+    if (ownsSlotContent(session.graph, node)) return
+    for (const child of session.graph.getChildren(node.id))
+      collect(child, isInstance ? node : around)
   }
   collect(owner)
   return claims
@@ -202,6 +216,18 @@ export function instanceClaims(
 
 function pathKey({ guidPath }: SymbolOverride): string {
   return (guidPath?.guids ?? []).map(guidToString).join('/')
+}
+
+function isSameProperty(one: ComponentPropAssignment, other: ComponentPropAssignment): boolean {
+  return isEqual(one.defID, other.defID)
+}
+
+/** Two claims on one instance may each set some of its component's properties. */
+function mergedAssignments(before: SymbolOverride, claim: SymbolOverride): SymbolOverride {
+  const { componentPropAssignments: added } = claim
+  if (!added) return {}
+  const { componentPropAssignments: saved = [] } = before
+  return { componentPropAssignments: [...differenceWith(saved, added, isSameProperty), ...added] }
 }
 
 /**
@@ -216,7 +242,12 @@ export function mergeOverrides(overrides: SymbolOverride[], claims: SymbolOverri
     if (place === undefined) places.set(path, overrides.push(claim) - 1)
     else {
       const before = overrides[place]
-      overrides[place] = { ...before, ...claim, ...mergeVariableConsumptionMaps(before, claim) }
+      overrides[place] = {
+        ...before,
+        ...claim,
+        ...mergedAssignments(before, claim),
+        ...mergeVariableConsumptionMaps(before, claim)
+      }
     }
   }
 }

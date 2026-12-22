@@ -30,7 +30,7 @@ test('automatic line height survives focus and can be restored with undo', async
   await expect.poll(lineHeight).toBe(32)
 
   // Automatic also takes the text off a variable, until undone.
-  const offer = 'Create number variable from 32'
+  const offer = 'Make 32 a number variable'
   await bench.extractVariable(field, offer, 'Typography/Line height/Body')
   await expect(field).toHaveAttribute('data-bound')
   await bench.choose(mode, 'Auto')
