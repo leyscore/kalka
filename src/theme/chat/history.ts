@@ -10,6 +10,8 @@ export const chatHeaderTheme = tv({
     root: 'relative shrink-0 overflow-hidden border-b border-border data-sky:chat-sky',
     bar: 'relative flex min-w-0 items-center gap-1 px-2 py-1.5',
     icon: 'size-3.5 shrink-0',
+    list: 'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-left text-xs text-surface outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-panel-focus disabled:opacity-50',
+    title: 'min-w-0 flex-1 truncate',
     menuTrigger: [iconButton.base, iconButton.variants.size.sm],
     renameForm: 'space-y-2 border-t border-border p-2',
     renameActions: 'flex justify-end gap-1'

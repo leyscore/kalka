@@ -9,11 +9,12 @@ export function createClipboardFontActions(ctx: EditorContext) {
     fontManager.blockNodesUntilFontsResolve(nodeIds)
     try {
       const requirements = collectGraphFontRequirements(ctx.graph, nodeIds)
-      const toLoad = fontManager.collectFontKeys(ctx.graph, nodeIds)
       const results = await Promise.all(
-        toLoad.map(([family, style]) => ctx.loadFont(family, style, requirements.characters))
+        requirements.faces.map(([family, style]) =>
+          ctx.loadFont(family, style, requirements.characters)
+        )
       )
-      const failed = toLoad.filter((_, index) => results[index] === null)
+      const failed = requirements.faces.filter((_, index) => results[index] === null)
       const requiredFallbacks = missingGraphFontScripts(requirements)
       const fallbacks = await fontManager.ensureFallbackPack(
         requiredFallbacks,
