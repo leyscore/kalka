@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use super::convert;
 use super::convert::record::Record;
 use super::convert::sections::{Blanks, Sections};
-use crate::graph::{value, Keys, Store, NONE, NUMBER_FIELDS};
+use crate::graph::{value, Keys, Own, SharedValues, Store, NONE, NUMBER_FIELDS};
 use crate::json::Json;
 use crate::kiwi::{take_part, Object, Schema, Type, Value};
 
@@ -226,6 +226,7 @@ impl Reader {
         }
 
         let known = Known::new(json);
+        let mut shared = SharedValues::default();
         let mut out = Vec::new();
         let mut failed = Vec::new();
         // The first layer this one is in or is, and where it starts in `out`.
@@ -244,7 +245,7 @@ impl Reader {
             let written = self.convert_record(json, record, &blobs);
             let written = written.and_then(|()| {
                 value::write_string(&mut out, &ids[index]);
-                self.write_fields(&mut out, &known, json, parent, children)
+                self.write_fields(&mut out, &mut shared, &known, json, parent, children)
             });
             json.clear();
             if written.is_err() {
@@ -252,7 +253,10 @@ impl Reader {
                 failed.push(group);
             }
         }
-        Ok((out, failed))
+        // Those only a layer left out held are in the list too: no layer names them.
+        let mut layers = shared.list();
+        layers.append(&mut out);
+        Ok((layers, failed))
     }
 
     /// Writes a layer's fields into `json`, some of those a new layer has the same left out.
@@ -273,10 +277,11 @@ impl Reader {
     }
 
     /// Writes a layer's count of fields and its fields, from the object the conversion wrote
-    /// in `json`.
+    /// in `json`, those of its values that others may have too kept in `shared`.
     fn write_fields<'a>(
         &self,
         out: &mut Vec<u8>,
+        shared: &mut SharedValues,
         known: &Known,
         json: &Json,
         parent: &str,
@@ -300,7 +305,9 @@ impl Reader {
                 key
             };
             value::write_varint(out, u64::from(key));
-            out.extend_from_slice(value);
+            shared
+                .keep(value, 0, &Own, out)
+                .ok_or("A converted field is not a value")?;
         }
         value::write_varint(out, u64::from(known.parent));
         value::write_string(out, parent);

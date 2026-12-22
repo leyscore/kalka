@@ -8,6 +8,11 @@ export {
   createFigDocumentSession,
   type DocumentAssemblyOptions
 } from './document/materialize'
+export {
+  openPlainLayers,
+  type PlainLayerGroup,
+  type PlainLayerSource
+} from './document/plain-layers'
 export { figCheckpointRecords } from './document/checkpoint-records'
 export {
   compressFigDataSync,

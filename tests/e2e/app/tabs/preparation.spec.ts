@@ -1,25 +1,32 @@
-import type * as AppTabs from '@/app/tabs'
+import { expect, test } from '@playwright/test'
 
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { OpenDocuments } from '#tests/helpers/editor/documents'
+import { openEditor } from '#tests/helpers/editor/session'
 
-const editor = useEditorSetup('/?test')
+test('a document that prepares behind another shows how far it is in its tab only', async ({
+  page
+}) => {
+  await openEditor(page)
+  const documents = new OpenDocuments(page)
+  const behind = await page.evaluateHandle(() => {
+    const store = window.kalka?.getStore?.()
+    if (!store) throw new Error('No open document')
+    store.state.documentName = 'Large brochure'
+    return store
+  })
+  await documents.startNew()
 
-test('shows preparation status in an inactive tab without covering the active canvas', async () => {
-  await editor.page.evaluate(async () => {
-    const tabsURL = '/src/app/tabs/index.ts'
-    const tabs: typeof AppTabs = await import(tabsURL)
-    const first = tabs.getActiveStore()
-    first.state.documentName = 'Preparing file'
-    tabs.createTab()
-    first.preparationController
-      .begin({ kind: 'document-open', phase: 'resolving-fonts', subject: 'preparing.fig' })
-      .update({ phase: 'resolving-fonts', completed: 3, total: 4, unit: 'fonts' })
+  await behind.evaluate(({ preparationController }) => {
+    const fonts = { phase: 'resolving-fonts', completed: 3, total: 4, unit: 'fonts' } as const
+    preparationController
+      .begin({ kind: 'document-open', phase: fonts.phase, subject: 'Large brochure.fig' })
+      .update(fonts)
   })
 
-  const tab = editor.page.getByTestId('tabbar-tab').filter({ hasText: 'Preparing file' })
-  await expect(tab.getByRole('progressbar', { name: 'Preparing document' })).toHaveAttribute(
-    'aria-valuenow',
-    '75'
-  )
-  await expect(editor.page.getByTestId('canvas-loading')).toBeHidden()
+  const progress = documents
+    .named('Large brochure')
+    .getByRole('progressbar', { name: 'Preparing document' })
+  await expect(progress).toHaveAttribute('aria-valuenow', '75')
+  await expect(documents.front.getByRole('progressbar')).toHaveCount(0)
+  await expect(page.getByTestId('canvas-loading')).toBeHidden()
 })
