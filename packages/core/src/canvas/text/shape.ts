@@ -53,8 +53,8 @@ function hasDecoration({ textDecoration, styleRuns }: SceneNode): boolean {
 }
 
 /**
- * Whether saved glyphs could stand for `text`: truncation, and case changes that alter its
- * length, move glyphs off the characters they came from, and a path places text its own way.
+ * Whether glyphs from a file can be drawn for `text`. They cannot once the text is truncated or set
+ * on a path, nor when its case adds or removes characters.
  */
 function canBeSaved(node: SceneNode, text: string): boolean {
   if (!text || node.textTruncation === 'ENDING' || node.textPathData) return false

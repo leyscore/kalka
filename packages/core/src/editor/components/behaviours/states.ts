@@ -15,7 +15,7 @@ import type { EditorContext } from '#core/editor/types'
 
 import { behaviourOn, variantsOf, type BindProperty, type SetBehaviour } from './owner'
 
-/** The variant value a new states property draws each interaction state with. */
+/** What each state is called in a variant's name. */
 const STATE_VALUES: Record<InteractionState, string> = {
   rest: 'Default',
   hover: 'Hover',
@@ -25,7 +25,6 @@ const STATE_VALUES: Record<InteractionState, string> = {
 }
 /** Names a new states property can take; the first the set does not have is its own. */
 const STATE_PROPERTY_NAMES = ['State', 'Interaction', 'Interaction state']
-/** Space between variants in a set laid out as a grid. */
 const SET_GAP = 20
 
 const tallest = (row: SceneNode[]) => Math.max(...row.map(({ height }) => height))
@@ -60,8 +59,8 @@ export function createStateCompletions(
   >
 ) {
   /**
-   * The set a behaviour's owner draws its variants in: the owner itself, or, for a lone main
-   * component, a new set it becomes the only variant of, which takes over the behaviour.
+   * The set that holds the owner's states. A component on its own is wrapped in a new one, and the
+   * behaviour moves up to it.
    */
   function ownSet(owner: SceneNode, behaviour: Behaviour): SceneNode | undefined {
     if (owner.type === 'COMPONENT_SET') return owner
@@ -111,7 +110,7 @@ export function createStateCompletions(
     })
   }
 
-  /** Holds a boolean value in a new variant property `name`, with values Off and On. */
+  /** Adds an Off/On variant property `name` that stands for a boolean. */
   const addBehaviourVariant = (ownerId: string, valueId: string, name: string) =>
     drawValues(
       ownerId,

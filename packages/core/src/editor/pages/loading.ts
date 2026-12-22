@@ -41,8 +41,8 @@ export function createPageLoading(ctx: EditorContext) {
   let source: { worker?: FigPopulationWorker } = {}
   /** Counts page switches: one that starts supersedes those still in progress. */
   let generation = 0
-  // Off-screen preparations per document, shared by concurrent callers and kept once they
-  // succeed. Later edits lay out their own scope, as they do on the page on screen.
+  // Pages made ready while another is shown, by document. Two callers wait for the same work, and a
+  // page is done once: edits made afterwards run their own layout.
   const offscreen = new WeakMap<SceneGraph, Map<string, Promise<boolean>>>()
 
   const pageNamed = (pageId: string): SceneNode | undefined => {
@@ -125,8 +125,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
 
   /**
-   * Loads a page's layers so they can be searched, without fonts, layout, or switching to
-   * it — and without superseding a page switch the user has in progress.
+   * Reads a page from the file for a search. It skips fonts and layout, and a page that is being
+   * opened goes on opening.
    */
   async function loadPageNodes(pageId: string): Promise<void> {
     if (pageNamed(pageId)) await populate(pageId)
@@ -142,9 +142,8 @@ export function createPageLoading(ctx: EditorContext) {
   }
 
   /**
-   * Loads a page's layers with their fonts and layout, ready to render, without switching to
-   * it or superseding a page switch in progress. False when the document was closed or
-   * replaced first. The page on screen already was prepared, when it was shown.
+   * Makes a page ready to draw while another one is shown, as a thumbnail or an export needs. False
+   * when its document is no longer the open one. Nothing to do for the current page.
    */
   async function preparePageNodes(pageId: string): Promise<boolean> {
     const { graph } = ctx
@@ -163,7 +162,7 @@ export function createPageLoading(ctx: EditorContext) {
       ready = await preparation
       return ready
     } finally {
-      // A failed or superseded preparation is retried by the next caller.
+      // Forget what did not work, or it would be the answer from now on.
       if (!ready && preparations.get(pageId) === preparation) preparations.delete(pageId)
     }
   }
@@ -209,7 +208,7 @@ export function createPageLoading(ctx: EditorContext) {
     await fontsArrived(graph)
   }
 
-  /** Advances whenever a page switch starts, so a caller can tell it was overtaken. */
+  /** Counts page switches. A caller that sees it change knows that a newer one began. */
   const pageSwitchCount = () => generation
 
   /** Gives up what is loading, as the document it belongs to has been replaced. */

@@ -16,9 +16,9 @@ import { componentAuthoringContext, componentPropertySources, instanceOfProperty
 import { shownTextChanges } from './show'
 
 /**
- * Text typed into a layer a text property drives becomes the property's value, as in Figma:
- * the default when the layer is in the main component, the instance's value when it is in an
- * instance. The caller records the edit itself; this records the property change beside it.
+ * Carries typed text over to the text property that the layer shows. In a main component it becomes
+ * the default, in an instance that instance's value. The undo step for the typing is the caller's;
+ * this adds one for the property.
  */
 export function applyBoundTextEdit(ctx: EditorContext, nodeId: string, text: string): void {
   const node = ctx.graph.getNode(nodeId)
@@ -77,7 +77,7 @@ function setInstanceValue(ctx: EditorContext, node: SceneNode, propertyId: strin
   const { instance, definition } = scope
   const readInstance = () =>
     readLayerFields(ctx.graph, [instance.id], ['componentPropertyAssignments', 'instanceOverrides'])
-  // Other layers the property drives in this instance change and resize with it, and undo with it.
+  // The same property can show in several texts of the instance.
   const targets = findComponentPropertyTargets(ctx.graph, instance, propertyId)
   const others = othersShowing(targets, node, text)
   const before = [...readInstance(), ...readBeforeChanges(ctx.graph, others)]

@@ -37,7 +37,7 @@ class DocumentReading {
     this.#reached = reached
   }
 
-  /** Which records became which layers, and which pages are loaded. */
+  /** How far reading the file has come: its pages, and the layer made of each record. */
   get checkpoint(): FigSessionCheckpoint | undefined {
     return this.#source?.session?.checkpoint() ?? this.#reached
   }

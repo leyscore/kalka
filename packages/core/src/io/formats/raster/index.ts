@@ -8,6 +8,5 @@ export {
   renderNodesToImage,
   renderThumbnail,
   thumbnailFrame,
-  type LayersOfPage,
   type ThumbnailFrame
 } from './render'

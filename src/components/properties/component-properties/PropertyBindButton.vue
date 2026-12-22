@@ -5,8 +5,8 @@ import IconPlus from '~icons/hugeicons/plus'
 
 import { usePanelMessages } from '@kalka/vue'
 
+import type { MenuActionGroup } from '@/components/menu-rows/rows'
 import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
-import type { MenuActionGroup } from '@/components/properties/panel/actions'
 import IconButton from '@/components/ui/button/IconButton.vue'
 
 import PropertyTypeIcon from './PropertyTypeIcon.vue'

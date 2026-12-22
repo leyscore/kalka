@@ -6,7 +6,7 @@ import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { SceneGraph, type Color } from '@kalka/scene-graph'
 
 const gray = (level: number): Color => ({ r: level, g: level, b: level, a: 1 })
-// Recorded in Figma desktop 126: a page made in the dark theme is #1E1E1E, in the light one #F5F5F5.
+// The two backgrounds were read off new pages in Figma desktop 126.
 const dark = gray(0x1e / 255)
 const light = gray(0.96)
 const red: Color = { r: 1, g: 0, b: 0, a: 1 }

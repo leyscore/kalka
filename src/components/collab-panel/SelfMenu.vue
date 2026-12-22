@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '@kalka/vue'
 
-import type { FollowTarget } from '@/app/presence/types'
 import PersonAvatar from '@/components/presence/PersonAvatar.vue'
 import type { PresencePersonRow } from '@/components/presence/rows'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -13,7 +12,6 @@ import PeopleMenu from './PeopleMenu.vue'
 /** Your own avatar, which opens your row, to change your name, and the way out of the room. */
 const { you, live, inRoom } = defineProps<{
   you: PresencePersonRow
-  following: FollowTarget | null
   /** Marks you as live: someone else is in the room. */
   live: boolean
   inRoom: boolean
@@ -25,7 +23,7 @@ const classes = slotClasses(peopleControls())
 </script>
 
 <template>
-  <PeopleMenu :people="[you]" :following="following" data-test-id="collab-self-menu">
+  <PeopleMenu :people="[you]" data-test-id="collab-self-menu">
     <template #trigger>
       <button
         type="button"

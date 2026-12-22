@@ -37,16 +37,15 @@ interface VariableSource {
   collectionName?(variable: Variable): string | undefined
 }
 
-/** Makes one undo step of several changes; all of `begin`, `commit` and `rollback` or none. */
-interface BindingBatches {
-  runBatch?<T>(label: string, action: () => T): T
-  beginBatch?(label: string): void
-  commitBatch?(): void
-  rollbackBatch?(): void
+/** Changes that are one step to undo once kept. */
+export interface BindingBatch {
+  keep(): void
+  /** Takes every change back. */
+  drop(): void
 }
 
 /** What a bindable value needs of an app: its variables, and how to bind targets to them. */
-export interface BindingProvider<V = unknown> extends VariableSource, BindingBatches {
+export interface BindingProvider<V = unknown> extends VariableSource {
   /** Changes whenever bindings may have, so that what reads them does so again. */
   revision?: Readonly<Ref<unknown>>
 
@@ -57,6 +56,8 @@ export interface BindingProvider<V = unknown> extends VariableSource, BindingBat
   /** A variable's value, in the mode of the target's layer when one is given. */
   resolve(variableId: string, target?: BindingTarget): V | undefined
 
+  /** Groups what follows until the batch is kept or dropped, in an app that has an undo history. */
+  startBatch?(label: string): BindingBatch
   bind(target: BindingTarget, variableId: string): void
   unbind(target: BindingTarget): void
   /** Shows the targets as if bound while a variable is hovered; `null` ends that. */

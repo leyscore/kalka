@@ -12,6 +12,7 @@ import HandoffSection from '@/components/handoff/HandoffSection.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppPlaceholder from '@/components/ui/feedback/AppPlaceholder.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 import { codePanel } from '@/theme/code/panel'
 import statusTheme from '@/theme/feedback/status'
 
@@ -34,11 +35,13 @@ const { source, draft, edited, composing, layers, status, error, readOnly, empty
 
 const editsDesign = computed(() => source.value === 'design-jsx')
 const isHTML = computed(() => source.value === 'html-css')
-const sources = computed(() => [
-  { value: 'design-jsx' as const, label: code.value.sourceDesignJSX },
-  { value: 'tailwind-jsx' as const, label: code.value.sourceTailwindJSX },
-  { value: 'html-css' as const, label: code.value.sourceHTMLCSS }
-])
+const sources = computed(() =>
+  namedChoices(code.value, {
+    'design-jsx': 'sourceDesignJSX',
+    'tailwind-jsx': 'sourceTailwindJSX',
+    'html-css': 'sourceHTMLCSS'
+  })
+)
 
 const TONES = { idle: 'neutral', updating: 'neutral', updated: 'success', error: 'error' } as const
 const tone = computed(() => TONES[status.value])

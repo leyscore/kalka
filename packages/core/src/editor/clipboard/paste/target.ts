@@ -9,8 +9,8 @@ import type { EditorContext } from '#core/editor/types'
 import { findPageId } from '#core/io/subgraph'
 
 /**
- * Where ordinary paste and file drops insert; replacement paste uses its target's parent.
- * Never the locked part of an instance, only its slots.
+ * The layer that takes what is pasted or dropped. Paste to replace goes elsewhere, beside the layer
+ * it replaces. In an instance, only a slot qualifies.
  */
 export function resolvePasteTarget(ctx: Pick<EditorContext, 'graph' | 'state'>): string {
   return acceptingParent(ctx, pasteTargetCandidate(ctx))

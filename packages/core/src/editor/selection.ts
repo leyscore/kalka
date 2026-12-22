@@ -27,8 +27,8 @@ export function createSelectionActions(ctx: EditorContext) {
   }
 
   /**
-   * Figma never selects a layer together with one of its ancestors. A plain selection keeps the
-   * outermost layers; adding a layer replaces its selected ancestors and descendants.
+   * A selection never holds a layer and something inside it. Of the two, a plain selection keeps
+   * the outer one, and adding to it keeps the one just added.
    */
   function select(ids: string[], additive = false) {
     const chosen = new Set(ids)

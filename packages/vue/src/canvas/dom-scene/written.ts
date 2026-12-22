@@ -1,4 +1,4 @@
-import { imageDataURL, LAYER_ID_ATTR } from '@kalka/dom-css/export'
+import { animationKeyframesCSS, imageDataURL, LAYER_ID_ATTR } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
   WRITTEN_PAGE_CSS,
@@ -15,17 +15,15 @@ import { inertPage, openShadowRoots } from './inert-page'
  * are tied to the elements they stand for, so they are found, selected and measured as others.
  */
 
-/**
- * What the canvas adds to a page's own styles. Its frame is as tall as the page, so nothing
- * scrolls, and what moves is shown where it comes to rest.
- */
-const STILL_CSS = [
-  'html{overflow:hidden!important;color-scheme:light}',
-  '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
-].join('')
-
 /** What another site shows is not in the design; a tint says that something goes there. */
 const EMPTY_EMBED_CSS = ':where(iframe,object){background:rgb(128 128 128/.16)}'
+
+/** The canvas's frame around a page is as tall as the page, so nothing in it scrolls. */
+const FRAME_CSS = `html{overflow:hidden!important;color-scheme:light}${EMPTY_EMBED_CSS}`
+
+/** What moves is shown where it comes to rest. */
+const STILL_CSS =
+  '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}'
 
 /** An artboard that is one element of its page leaves out the box of the `body` around it. */
 const BARE_BODY_CSS =
@@ -103,22 +101,37 @@ export interface WrittenPage {
   root: Element
 }
 
-/**
- * The page an artboard was written as, each element carrying the id of its layer. It rests as the
- * canvas shows it, or with `rem`, the font size of its root, plays in a document not its own.
- */
+/** How a page is shown: at rest on the canvas, or with what moves in it playing. */
+export type PageShowing =
+  | { in: 'frame'; plays: boolean }
+  /** Playing in a document that is not its own, `rem` being the font size of its root. */
+  | { in: 'presenter'; rem: number }
+
+const AT_REST: PageShowing = { in: 'frame', plays: false }
+
+const isAtRest = (showing: PageShowing) => showing.in === 'frame' && !showing.plays
+
+function baseCSS(html: string, showing: PageShowing): string {
+  if (isAtRest(showing)) return FRAME_CSS + STILL_CSS + WRITTEN_PAGE_CSS
+  // The code names the animations of the Prototype tab, and whoever plays it brings them.
+  const base = WRITTEN_PAGE_CSS + animationKeyframesCSS(html)
+  return showing.in === 'frame' ? FRAME_CSS + base : base
+}
+
+/** The page an artboard was written as, each element carrying the id of its layer. */
 export function writtenPage(
   graph: SceneGraph,
   artboard: SceneNode,
   owner: Document,
-  rem?: number
+  showing = AT_REST
 ): WrittenPage | null {
+  const rem = showing.in === 'presenter' ? showing.rem : undefined
   const html = artboard.written ? writtenMarkup(artboard.written, artboard.width, rem) : undefined
   const Parser = owner.defaultView?.DOMParser
   if (html === undefined || !Parser) return null
   const page = new Parser().parseFromString(html, 'text/html')
   const embeds = inertPage(page)
-  const roots = openShadowRoots(page, rem === undefined ? STILL_CSS : '')
+  const roots = openShadowRoots(page, isAtRest(showing) ? STILL_CSS : '')
   for (const root of [page, ...roots]) resolveImages(root, graph)
 
   const layers = layersByElement(graph, artboard)
@@ -139,8 +152,7 @@ export function writtenPage(
 
   const style = page.createElement('style')
   style.setAttribute(PAGE_STYLE_ATTR, '')
-  const still = rem === undefined ? STILL_CSS + EMPTY_EMBED_CSS : ''
-  style.textContent = still + embeds + WRITTEN_PAGE_CSS
+  style.textContent = baseCSS(html, showing) + embeds
   page.head.prepend(style)
   if (root !== page.body) {
     const bare = page.createElement('style')
@@ -210,6 +222,8 @@ export function showWrittenPage(
   takeAttributes(page.documentElement, doc.documentElement)
   takeAttributes(page.body, doc.body)
   doc.body.replaceChildren(...[...page.body.childNodes].map((node) => doc.adoptNode(node)))
+  // What a drawing animates by itself takes no notice of the page's styles.
+  for (const svg of doc.querySelectorAll('svg')) svg.pauseAnimations()
   for (const element of doc.querySelectorAll(`[${LAYER_ID_ATTR}]`)) {
     const id = element.getAttribute(LAYER_ID_ATTR)
     if (id) register(id, element)

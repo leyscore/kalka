@@ -55,7 +55,6 @@ export function createPageChanges(ctx: EditorContext, undo: UndoActions) {
     return true
   }
 
-  /** Returns whether the page took the change. */
   return function changePage(...change: Parameters<typeof run>): Promise<boolean> {
     const done = last.then(() => run(...change))
     last = done.catch(() => undefined)
