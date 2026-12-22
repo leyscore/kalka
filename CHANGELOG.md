@@ -11,6 +11,10 @@
 
 ### Fixed
 
+- Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
+- A component added to a file since its library was last published can be published too, instead of stopping the publication.
+- Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
+- Instances of a component set's variants are offered their library updates again, and Update moves them to the same variant of the new version.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
