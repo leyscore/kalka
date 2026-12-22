@@ -117,18 +117,6 @@ function scaleNetwork(network: VectorNetwork, growth: Vector): VectorNetwork {
   }
 }
 
-/** The network drawn at the new size, or null when it stays as it is. */
-export function scaleVectorNetworkForResize(
-  vectorNetwork: VectorNetwork | null,
-  originalWidth: number,
-  originalHeight: number,
-  width: number,
-  height: number
-): VectorNetwork | null {
-  const growth = growthOf({ width: originalWidth, height: originalHeight }, { width, height })
-  return vectorNetwork && growth && scaleNetwork(vectorNetwork, growth)
-}
-
 export function createResizeSnapshot(node: SceneNode): ResizeSnapshot {
   const { x, y, width, height, vectorNetwork, textPathData, textPathBox } = node
   return {
@@ -179,12 +167,10 @@ function scaledPathText(
 /** The changes that redraw a layer's own geometry at the new size; none when it stays the same. */
 export function scaledGeometryChanges(
   original: SizedGeometry,
-  originalWidth: number,
-  originalHeight: number,
-  width: number,
-  height: number
+  before: Size,
+  after: Size
 ): Partial<SceneNode> {
-  const growth = growthOf({ width: originalWidth, height: originalHeight }, { width, height })
+  const growth = growthOf(before, after)
   if (!growth) return {}
   const changes: Partial<SceneNode> = scaledPathText(original, growth)
   const { vectorNetwork, fillGeometry, strokeGeometry, strokes } = original
@@ -259,9 +245,7 @@ export function computeConstrainedResizeChanges(
       const box = scales
         ? scaledChildRect(original, before, after)
         : constrainedChildRect(original, before, after, horizontalConstraint, verticalConstraint)
-      const { width, height } = original
-      const geometry = scaledGeometryChanges(original, width, height, box.width, box.height)
-      changes.set(id, { ...box, ...geometry })
+      changes.set(id, { ...box, ...scaledGeometryChanges(original, original, box) })
       // A layer with a layout has the size that this gave it, which can hug what it holds.
       resizeLayersOf(id, original, layer.layoutMode === 'NONE' ? box : layer)
     }

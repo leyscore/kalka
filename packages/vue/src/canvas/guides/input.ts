@@ -57,7 +57,7 @@ export function createGuideInput(options: GuideInputOptions) {
   /** The frame or component under a point, which a guide dropped there belongs to, or the page. */
   function ownerAt(cx: number, cy: number): string {
     const { graph, state } = editor
-    let node = graph.hitTestDeep(cx, cy, state.currentPageId) ?? undefined
+    let node = graph.hitTestDeep({ x: cx, y: cy }, { scopeId: state.currentPageId }) ?? undefined
     while (node && node.type !== 'FRAME' && node.type !== 'COMPONENT')
       node = graph.getNode(node.parentId ?? '')
     return node?.id ?? state.currentPageId

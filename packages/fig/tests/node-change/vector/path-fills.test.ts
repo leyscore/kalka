@@ -4,7 +4,8 @@ import { BLUE, RED, solidPaint } from '#fig-tests/helpers/records'
 import {
   resolveGeometryPaths,
   resolveStyleOverrideFills,
-  sceneNodeToKiwi
+  ExportSession,
+  writeLayer
 } from '#fig/node-change/index'
 
 import { SceneGraph } from '@kalka/scene-graph'
@@ -43,7 +44,7 @@ test('paths are written with a style for each that has its own paints', () => {
     })
   })
   const page = { sessionID: 1, localID: 1 }
-  const [record] = sceneNodeToKiwi(vector, page, 0, { value: 2 }, graph, [])
+  const [record] = writeLayer(new ExportSession(graph, [], { value: 2 }), vector, page, 0)
   expect(record.fillGeometry?.map(({ styleID }) => styleID)).toEqual([1, 2, undefined])
   expect(record.vectorData).toMatchObject({
     styleOverrideTable: [

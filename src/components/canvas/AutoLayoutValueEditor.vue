@@ -56,7 +56,7 @@ function editing(isEditing: boolean) {
     :anchor
     :above="PADDING_OFFSET.y"
     :align-offset="PADDING_OFFSET.x"
-    @keydown.escape.prevent="emit('cancel')"
+    @escape-key-down="emit('cancel')"
   >
     <NumberField
       v-if="edit"

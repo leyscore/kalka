@@ -23,7 +23,7 @@ const ui = settingsSection()
   <section :class="ui.root()" :aria-labelledby="titleId">
     <div :class="ui.header()">
       <div :class="ui.words()">
-        <h3 :id="titleId" :class="ui.title()">{{ heading }}</h3>
+        <h2 :id="titleId" :class="ui.title()">{{ heading }}</h2>
         <p v-if="description || $slots.description" :class="ui.description()">
           <slot name="description">{{ description }}</slot>
         </p>

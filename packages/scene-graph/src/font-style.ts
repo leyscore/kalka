@@ -68,10 +68,14 @@ export function styleToVariant(style: string): string {
   return slant || 'regular'
 }
 
-/** The style as font files name it, such as `SemiBold Italic`, for the nearest hundred. */
-export function weightToStyle(weight: number, italic = false): string {
+/** The style as Figma names it, such as `Semi Bold Italic`, for the nearest hundred. */
+export function weightToFigmaStyle(weight: number, italic = false): string {
   const shown = FONT_WEIGHT_NAMES[Math.round(weight / 100) * 100] ?? FONT_WEIGHT_NAMES[REGULAR]
-  const words = [shown.replaceAll(' ', '')]
-  if (italic) words.push('Italic')
-  return words.join(' ')
+  return italic ? `${shown} Italic` : shown
+}
+
+/** The style as font files name it, such as `SemiBold Italic`. */
+export function weightToStyle(weight: number, italic = false): string {
+  const upright = weightToFigmaStyle(weight).replaceAll(' ', '')
+  return italic ? `${upright} Italic` : upright
 }

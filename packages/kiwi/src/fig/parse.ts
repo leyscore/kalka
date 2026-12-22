@@ -62,15 +62,17 @@ export interface FigKiwiDecodeResult {
   records?: FigRecordBytes
 }
 
-/**
- * Decodes the canvas of a `.fig` file; `@kalka/fig` reads the archive around it. `onPages` gets
- * the pages before the records are decoded, and `headers` names the record types decoded as
- * headers.
- */
+export interface FigKiwiDecodeOptions {
+  /** Told the pages of the file before its records are decoded, which takes longer. */
+  onPages?: (pages: FigPageManifestEntry[]) => void
+  /** The record types decoded as headers, with the fields to keep; the rest stay as bytes. */
+  headers?: HeaderFields
+}
+
+/** Decodes the canvas of a `.fig` file; `@kalka/fig` reads the archive around it. */
 export function decodeFigKiwiCanvas(
   data: Uint8Array,
-  onPages?: (pages: FigPageManifestEntry[]) => void,
-  headers?: HeaderFields
+  { onPages, headers }: FigKiwiDecodeOptions = {}
 ): FigKiwiDecodeResult {
   const payload = parseFigKiwiContainer(data)
   if (!payload) throw new Error('Invalid fig-kiwi container')

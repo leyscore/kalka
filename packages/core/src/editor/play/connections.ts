@@ -79,7 +79,7 @@ export function createPrototypeActions(ctx: EditorContext, updateNodeWithUndo: N
    * the source's own screen.
    */
   function prototypeTargetAt(sourceId: string, x: number, y: number): string | null {
-    const hit = ctx.graph.hitTestDeep(x, y, ctx.state.currentPageId)
+    const hit = ctx.graph.hitTestDeep({ x, y }, { scopeId: ctx.state.currentPageId })
     const screen = hit ? screenOf(ctx.graph, hit.id) : undefined
     if (!screen || screen.type === 'SECTION') return null
     return screen.id === screenOf(ctx.graph, sourceId)?.id ? null : screen.id

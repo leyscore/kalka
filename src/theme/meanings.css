@@ -5,7 +5,7 @@
 @theme {
   /* What a layer is. */
   --color-component: light-dark(#7c3aed, #bb8cff);
-  --color-slot: light-dark(#db2777, #f45cc4);
+  --color-slot: light-dark(#d02571, #f45cc4);
 
   /* How something went, in words and icons. */
   --color-success: light-dark(#15803d, #4ade80);

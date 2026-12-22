@@ -2,21 +2,18 @@ import type { ComponentPropDef, ComponentPropRef } from '#fig/instance-overrides
 
 import type { GUID, NodeChange } from '@kalka/kiwi/fig/codec'
 
-/** Export writes preferred values onto a definition; the interpreter never reads them. */
-export interface ExportedComponentPropDef extends ComponentPropDef {
+/** What a file can write of a property, more of it than reading an instance needs. */
+type WrittenProperty = ComponentPropDef & {
   preferredValues?: {
-    instanceSwapValues?: Array<{ type?: string; key?: string; version?: string }>
+    instanceSwapValues?: Partial<Record<'type' | 'key' | 'version', string>>[]
   }
 }
 
-/** The Kiwi codec types node fields as `unknown`; read exported definitions through here. */
-export function componentPropDefsOf(record: NodeChange): ExportedComponentPropDef[] | undefined {
-  return record.componentPropDefs as ExportedComponentPropDef[] | undefined
-}
-
-export function componentPropRefsOf(record: NodeChange): ComponentPropRef[] | undefined {
-  return record.componentPropRefs as ComponentPropRef[] | undefined
-}
+/** The properties that a record defines and those it follows, which its own type leaves unknown. */
+export const propertiesOf = ({ componentPropDefs, componentPropRefs }: NodeChange) => ({
+  defined: (componentPropDefs ?? []) as WrittenProperty[],
+  followed: (componentPropRefs ?? []) as ComponentPropRef[]
+})
 
 const BOUND_FIELD_TYPES = {
   VISIBLE: 'BOOLEAN',

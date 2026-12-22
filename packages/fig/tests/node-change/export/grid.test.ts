@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { applyGridAnchors } from '#fig/node-change/grid'
-import { nodeChangeToProps, sceneNodeToKiwi } from '#fig/node-change/index'
+import { nodeChangeToProps, ExportSession, writeLayer } from '#fig/node-change/index'
 
 import { getCompiledSchema, initCodec, type NodeChange } from '@kalka/kiwi/fig/codec'
 import { SceneGraph } from '@kalka/scene-graph'
@@ -48,7 +48,12 @@ describe('Figma grid layout export', () => {
 
   test('writes a grid frame and its child as Figma saves them, and reads them back', () => {
     const { graph, grid } = gridDocument()
-    const changes = sceneNodeToKiwi(grid, { sessionID: 0, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = writeLayer(
+      new ExportSession(graph, [], { value: 2 }),
+      grid,
+      { sessionID: 0, localID: 1 },
+      0
+    )
     const [gridChange, childChange] = roundTrip(changes)
 
     expect(gridChange.stackMode).toBe('GRID')
@@ -95,7 +100,12 @@ describe('Figma grid layout export', () => {
         entries: [track(30, ' '), track(31, '!'), track(32, '"')]
       }
     })
-    const changes = sceneNodeToKiwi(grid, { sessionID: 0, localID: 1 }, 0, { value: 2 }, graph, [])
+    const changes = writeLayer(
+      new ExportSession(graph, [], { value: 2 }),
+      grid,
+      { sessionID: 0, localID: 1 },
+      0
+    )
     const ids = (changes[0].gridColumns as { entries: { id: unknown }[] }).entries.map(
       (entry) => entry.id
     )
