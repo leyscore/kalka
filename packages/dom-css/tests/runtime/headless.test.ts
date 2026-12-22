@@ -55,8 +55,8 @@ describe('without a browser', () => {
       ),
       `
         #first { width: 320px; background: white; }
-        .post { width: 300px; color: rgb(4, 5, 6); }
-        article { width: 200px; color: rgb(1, 2, 3); padding: 8px 16px; }
+        .post { width: 300px; color: teal; }
+        article { width: 200px; color: navy; padding: 8px 16px; }
         article.post > header { gap: 12px; }
         article > .name { font-size: 99px; }
         .post .name { font-size: 24px; }
@@ -66,18 +66,18 @@ describe('without a browser', () => {
 
     expect(elementAt(styled, 0).computedStyle).toMatchObject({
       width: '320px',
-      color: 'rgb(4, 5, 6)',
+      color: 'teal',
       'padding-top': '8px',
       'padding-right': '16px',
       'background-color': 'white'
     })
     expect(elementAt(styled, 0, 0).computedStyle).toMatchObject({
       gap: '12px',
-      color: 'rgb(4, 5, 6)'
+      color: 'teal'
     })
     expect(elementAt(styled, 0, 0, 0).computedStyle).toMatchObject({
       'font-size': '24px',
-      color: 'rgb(4, 5, 6)'
+      color: 'teal'
     })
   })
 })
