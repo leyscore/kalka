@@ -8,11 +8,19 @@ function parentOf(node: SceneNode | undefined, editor: Editor): SceneNode | unde
   return node?.parentId ? editor.graph.getNode(node.parentId) : undefined
 }
 
-/** The layer that takes what is dropped on `target`: an instance only takes layers in a slot. */
-function acceptingTarget(target: SceneNode | null | undefined, editor: Editor): SceneNode | null {
-  if (!target) return null
-  const accepting = editor.graph.getNode(editor.acceptingParent(target.id))
-  const accepts = accepting && accepting.type !== 'CANVAS' && editor.acceptsChildren(accepting.id)
+/**
+ * The layer that takes what is dropped on `target`, the page when null: an instance only takes
+ * layers in a slot. `ids` are the layers dropped, unless they are new.
+ */
+function acceptingTarget(
+  target: SceneNode | null | undefined,
+  editor: Editor,
+  ids?: readonly string[]
+): SceneNode | null {
+  const { graph, state } = editor
+  const accepting = graph.getNode(editor.acceptingParent(target?.id ?? state.currentPageId, ids))
+  const accepts =
+    accepting && accepting.type !== 'CANVAS' && editor.acceptsChildren(accepting.id, ids)
   return accepts ? accepting : null
 }
 
@@ -48,7 +56,7 @@ export function findMoveDropTarget(
     componentSetIds
   })
   if (target?.type !== 'SECTION' && moving.some((node) => node?.type === 'SECTION')) return null
-  return cycleSafeTarget(acceptingTarget(target, editor), ids, editor)
+  return cycleSafeTarget(acceptingTarget(target, editor, ids), ids, editor)
 }
 
 /** Whether a new layer goes into the one it is drawn over; sections only go into sections. */

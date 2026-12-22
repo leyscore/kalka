@@ -2,7 +2,7 @@ import type { Element, Node } from '@xmldom/xmldom'
 
 import type { SVGTextPiece, SVGTextRun } from '#core/icons/types'
 
-import { isElement, tagOf } from './dom'
+import { elementIdOf, isElement, tagOf } from './dom'
 import { numberIn, numberOf, opacityIn, paintIn, styleOf, type SVGStyle } from './style'
 
 /** Figma draws SVG text without a size at 12px. */
@@ -83,7 +83,8 @@ export function textPieces(text: Element, style: SVGStyle): SVGTextPiece[] {
           x: child.hasAttribute('x') ? numberOf(child, 'x') : x,
           y: child.hasAttribute('y') ? numberOf(child, 'y') : y,
           anchor: anchorIn(own),
-          runs: []
+          runs: [],
+          element: elementIdOf(child)
         })
       }
       read(child, own)

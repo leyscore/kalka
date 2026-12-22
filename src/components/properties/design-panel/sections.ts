@@ -20,6 +20,7 @@ import IconSetSection from '@/components/properties/IconSetSection.vue'
 import LayoutGridSection from '@/components/properties/layout/guides/LayoutGridSection.vue'
 import LayoutSection from '@/components/properties/layout/LayoutSection.vue'
 import MaskSection from '@/components/properties/MaskSection.vue'
+import DisclosureSection from '@/components/properties/page-elements/DisclosureSection.vue'
 import FieldSection from '@/components/properties/page-elements/FieldSection.vue'
 import TableSection from '@/components/properties/page-elements/TableSection.vue'
 import PageStatesSection from '@/components/properties/page-states/PageStatesSection.vue'
@@ -85,6 +86,7 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   // What it is in a page kept as it was written.
   field: [FieldSection, alone],
   table: [TableSection, always],
+  disclosure: [DisclosureSection, (target) => alone(target) && editable(target)],
   // Where it is and how it is laid out.
   icon: [IconSection, alone],
   scale: [ScaleToolSection, always],

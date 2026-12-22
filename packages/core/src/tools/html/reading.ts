@@ -9,6 +9,7 @@ import {
   type WrittenHTML
 } from '@kalka/scene-graph'
 
+import { addDrawing } from '#core/tools/html/drawing'
 import { asOnePage, BARE_BOX_CSS, styleSheets } from '#core/tools/html/page-css'
 import { copySubtree } from '#core/tools/html/subtree'
 import { nameTexts } from '#core/tools/html/texts'
@@ -38,7 +39,11 @@ async function read(
   const markup = resolveHTMLImageReferences(graph, writtenMarkup(code, width) ?? code.html)
   const importHTML = async (html: string) => {
     const page = `<style>${WRITTEN_PAGE_CSS}</style>${html}<style>${BARE_BOX_CSS}</style>`
-    const read = await htmlToSceneGraph(page, { pageName: 'HTML', compute: { windowWidth: width } })
+    const read = await htmlToSceneGraph(page, {
+      pageName: 'HTML',
+      compute: { windowWidth: width },
+      addDrawing
+    })
     return { read, roots: read.getPages().flatMap((page) => read.getChildren(page.id)) }
   }
   const whole = () => asOnePage(markup, parsePageRules(styleSheets(markup)), width)

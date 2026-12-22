@@ -3,6 +3,7 @@ import { getWorldMatrix } from './coordinate'
 import Matrix from './matrix'
 import { childIdsTopFirst } from './stacking'
 import { parentOf } from './tree'
+import { isShownOnCanvas } from './written-opened'
 
 /**
  * Finds the layer at a point of the canvas, as Figma does for clicks, hovers and drops. A click
@@ -97,7 +98,7 @@ class Probe {
     let found: SceneNode | null = null
     for (const id of childIdsTopFirst(parent)) {
       const layer = this.near?.layers.has(id) === false ? undefined : this.graph.getNode(id)
-      if (layer?.visible && !layer.internalOnly) found = find(layer)
+      if (layer && isShownOnCanvas(this.graph, layer) && !layer.internalOnly) found = find(layer)
       if (found) break
     }
     this.near = near

@@ -22,6 +22,7 @@ import { createGraphReadActions } from './graph-reads'
 import { createSelectionJournal } from './history/selection'
 import { createStyleJournal } from './history/style-journal'
 import { createWrittenCodeJournal } from './history/written/code'
+import { followSelectionOpen } from './page-elements/closed'
 import { createResponsiveSync } from './responsive-sync'
 import { createEditorActions } from './session/actions'
 import { createCanvases } from './session/canvases'
@@ -117,6 +118,7 @@ export function createEditor(options: EditorOptions = {}) {
     }
   }
   for (const journal of journals) journal.bind(ctx)
+  followSelectionOpen(ctx)
   const actions = createEditorActions(ctx)
 
   /** Opens another document in this editor, on its first page. */

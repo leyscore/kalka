@@ -84,6 +84,7 @@ export function useDomScene(
     tiers?.follow(view())
     live.sync(projector)
     if (projector.needsFlush) projector.flush()
+    projector.syncOpened()
     // Whatever changed the DOM this frame is read back before the next one draws.
     if (reflowed.size > 0) {
       engine?.refresh(reflowed)

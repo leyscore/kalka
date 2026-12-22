@@ -33,7 +33,7 @@ const BARE_BODY_CSS =
 
 /** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
 const UNTRANSFORMED_CSS =
-  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
+  ':not(svg *){transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
 
 const PAGE_STYLE_ATTR = 'data-kalka-page'
 
@@ -42,6 +42,9 @@ const KEPT_TAGS = new Set(['head', 'style', 'template', 'noscript'])
 
 const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
 const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
+
+/** SVG elements whose content is only drawn where another refers to it. */
+const UNDRAWN = 'defs, symbol, clipPath, mask, pattern, marker'
 
 function layersByElement(graph: SceneGraph, artboard: SceneNode): Map<string, string> {
   const layers = new Map<string, string>()
@@ -112,6 +115,36 @@ function fillImages(page: Document, graph: SceneGraph): void {
   }
 }
 
+/** Gives each element the id of its layer, and returns the one of `artboard`, if it has its own. */
+function tieLayers(page: Document, graph: SceneGraph, artboard: SceneNode): Element | null {
+  const layers = layersByElement(graph, artboard)
+  let root: Element | null = null
+  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
+    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
+    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
+    // What a `<use>` draws is only shown by it: its own element has no place on the page.
+    if (!layer || element.closest(UNDRAWN)) continue
+    element.setAttribute(LAYER_ID_ATTR, layer)
+    if (layer === artboard.id) root = element
+  }
+  return root
+}
+
+/** The `<svg>` whose layer is `root`, read from `markup` as `writtenPage` reads a page. */
+export function writtenDrawing(
+  owner: Document,
+  graph: SceneGraph,
+  root: SceneNode,
+  markup: string
+): Element | null {
+  const Parser = owner.defaultView?.DOMParser
+  if (!Parser) return null
+  const page = new Parser().parseFromString(markup, 'text/html')
+  sanitize(page)
+  resolveImages(page, graph)
+  return tieLayers(page, graph, root)
+}
+
 export interface WrittenPage {
   /** The page, in a document of its own where nothing loads. */
   page: Document
@@ -136,15 +169,7 @@ export function writtenPage(
   sanitize(page)
   resolveImages(page, graph)
 
-  const layers = layersByElement(graph, artboard)
-  let root: Element | null = null
-  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
-    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
-    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
-    if (!layer) continue
-    element.setAttribute(LAYER_ID_ATTR, layer)
-    if (layer === artboard.id) root = element
-  }
+  let root = tieLayers(page, graph, artboard)
   if (artboard.writtenElement === null) {
     root = page.body
     root.setAttribute(LAYER_ID_ATTR, artboard.id)

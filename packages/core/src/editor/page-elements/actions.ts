@@ -4,6 +4,7 @@ import type { EditorContext } from '#core/editor/types'
 import type { createUndoActions } from '#core/editor/undo'
 
 import { createPageChanges } from './change'
+import { disclosedLayers, disclosureOf, type PageDisclosure } from './closed'
 import { movingLayer } from './containers'
 import {
   editField,
@@ -72,6 +73,24 @@ export function createPageElementActions(
   const pageTable = (ids: Iterable<string> = ctx.state.selectedIds): SelectedTable | null =>
     selectedTable(ctx.graph, ids)
 
+  /** The dialog or `<details>` a layer is, or that shows it; null for any other layer. */
+  function pageDisclosure(id: string): PageDisclosure | null {
+    const { graph } = ctx
+    const layer = graph.getNode(id)
+    if (!layer) return null
+    const parent = layer.parentId ? disclosureOf(graph, layer.parentId) : null
+    // Its label is all there is to click of a closed one.
+    return disclosureOf(graph, id) ?? (parent?.tag === 'details' ? parent : null)
+  }
+
+  /** Selects what a closed dialog or `<details>` holds, which opens it on the canvas. */
+  function selectDisclosed(id: string): void {
+    const disclosure = pageDisclosure(id)
+    const [layer] = disclosure ? disclosedLayers(ctx.graph, disclosure) : []
+    if (layer) ctx.setSelectedIds(new Set([layer.id]))
+    ctx.requestRender()
+  }
+
   async function editPageField(id: string, edit: PageFieldEdit): Promise<boolean> {
     const selected = pageField(id)
     const place = selected && layerElement(ctx.graph, selected.layer)
@@ -87,6 +106,20 @@ export function createPageElementActions(
     const { artboard, table } = selected
     return changePage(artboard.id, TABLE_LABELS[edit.kind], (source) =>
       editTable(source, table.id, edit)
+    )
+  }
+
+  /** Has a dialog or a `<details>` of a page start open, or closed. */
+  async function setPageDisclosure(id: string, isOpen: boolean): Promise<boolean> {
+    const disclosure = pageDisclosure(id)
+    if (!disclosure || disclosure.isOpen === isOpen) return false
+    return changePage(disclosure.artboard.id, isOpen ? 'Open' : 'Close', (source) =>
+      source.edit({
+        op: 'attribute',
+        id: disclosure.element,
+        name: 'open',
+        value: isOpen ? '' : null
+      })
     )
   }
 
@@ -175,6 +208,9 @@ export function createPageElementActions(
   return {
     pageField,
     pageTable,
+    pageDisclosure,
+    setPageDisclosure,
+    selectDisclosed,
     editPageField,
     editPageTable,
     previewPageTable,

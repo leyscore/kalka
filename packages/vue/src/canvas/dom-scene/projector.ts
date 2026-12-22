@@ -10,7 +10,12 @@ import {
   type MeasuredGeometry,
   type VectorElementRenderer
 } from '@kalka/dom-css/export'
-import { stacksFirstOnTop, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  setClosedBoxes,
+  stacksFirstOnTop,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { blendModeToCSS } from '@kalka/scene-graph/css-model'
 
 import { buildNode, isElementNode, patchAttributes, setAttribute } from './build'
@@ -26,8 +31,9 @@ import { ArtboardSlot } from './slot'
 import { ArtboardSlots, type ArtboardSlotsHost, type ProjectorView } from './slots'
 import type { ThumbnailCache } from './thumbnails'
 import { isLive, type ArtboardTier } from './tiers'
-import { showWrittenPage, untransformed, writtenPageSize } from './written'
+import { showWrittenPage, untransformed, writtenPageSize, writtenDrawing } from './written'
 import { WrittenGesture } from './written-gesture'
+import { isLeftOut, OpenedOnCanvas } from './written-opened'
 import { measureTextsBesideElements } from './written-texts'
 
 export type { ProjectorView } from './slots'
@@ -145,6 +151,7 @@ export class DomSceneProjector {
   private readonly maskParents = new Set<string>()
   private readonly patternUsers = new PatternUsers()
   private readonly gesture = new WrittenGesture()
+  private readonly opened = new OpenedOnCanvas()
   private pageDirty = true
   private pageId: string | null = null
   private destroyed = false
@@ -456,6 +463,7 @@ export class DomSceneProjector {
     this.maskParents.clear()
     this.patternUsers.clear()
     this.gesture.clear()
+    this.opened.clear()
     this.dirty.clear()
     this.pageDirty = true
   }
@@ -575,8 +583,27 @@ export class DomSceneProjector {
         slot.patched?.add(id)
       }
     }
+    this.gesture.drawShapes(
+      this.graph,
+      (read) => this.withLivePatches(read),
+      (id) => this.options.livePatches?.().has(id) ?? false,
+      (root, markup) => this.redrawShapes(root, markup)
+    )
     for (const id of touched) this.placeChanged(id, true)
     for (const id of asleep) this.placeChanged(id, false)
+  }
+
+  /** Draws what an SVG of a page holds from `markup`, in place of what it held. */
+  private redrawShapes(root: SceneNode, markup: string): void {
+    const svg = this.elements.get(root.id)
+    // Drawing them again would take away the element being typed in.
+    if (this.isTypedIn(this.artboardIdOf(root.id) ?? '')) return
+    const drawn = svg && writtenDrawing(svg.ownerDocument, this.graph, root, markup)
+    if (!drawn) return
+    for (const child of svg.children) this.unregisterSubtree(child)
+    svg.replaceChildren(...[...drawn.childNodes].map((node) => svg.ownerDocument.adoptNode(node)))
+    for (const element of svg.querySelectorAll(`[${LAYER_ID_ATTR}]`))
+      this.register(element.getAttribute(LAYER_ID_ATTR) ?? '', element)
   }
 
   /** Draws an artboard from the code it was written as, if it has any; false when it has none. */
@@ -592,7 +619,21 @@ export class DomSceneProjector {
     slot.written = artboard.written
     addEveryArtboardFont(doc)
     slot.patched = null
+    this.syncOpened()
     return true
+  }
+
+  /** Shows the closed dialogs and answers being worked in open, and closes the others again. */
+  syncOpened(): void {
+    for (const id of this.opened.sync(this.graph, (layer) => this.elements.get(layer))) {
+      const slot = this.artboards.get(this.artboardIdOf(id) ?? '')
+      const node = this.graph.getNode(slot?.id ?? '')
+      if (!slot?.doc || !node) continue
+      this.placeArtboard(node, slot)
+      // Nothing of the document changed: where its layers are now is only how it is looked at.
+      slot.derived = true
+      this.reflowed(slot, slot.doc)
+    }
   }
 
   /** Places an artboard whose layers changed: what it draws past its box can change with them. */
@@ -720,20 +761,26 @@ export class DomSceneProjector {
     slot.patched = new Set()
     slot.derived = false
     slot.measured = true
-    const read = () =>
+    const read = (within = scopes) =>
       measureLayerBoxes(
         root,
         artboardId,
         LAYER_ID_ATTR,
         (id, element, rect) => this.measuredSize(id, element, rect),
-        scopes ?? undefined
+        within ?? undefined
       )
     if (!slot.written) return read()
     const elementOf = (id: string) => this.elements.get(id)
-    return untransformed(
-      slot.doc,
-      () => new Map([...read(), ...measureTextsBesideElements(this.graph, artboardId, elementOf)])
-    )
+    const readDrawn = (within = scopes) => {
+      const drawn = [...read(within)].filter(([id]) => !isLeftOut(elementOf(id)))
+      return new Map([...drawn, ...measureTextsBesideElements(this.graph, artboardId, elementOf)])
+    }
+    return untransformed(slot.doc, () => {
+      // A save has the page as it starts, not as it is shown while someone works in an answer.
+      const closed = this.opened.whileClosed(root, () => readDrawn(null))
+      setClosedBoxes(this.graph, artboardId, closed)
+      return readDrawn()
+    })
   }
 
   /** A layer's element, or that of its closest drawn parent when it has none now. */

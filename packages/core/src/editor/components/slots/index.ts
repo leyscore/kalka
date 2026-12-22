@@ -7,7 +7,8 @@ import {
   type SlotScope
 } from '@kalka/scene-graph'
 
-import { isClosedElement } from '#core/editor/page-elements/containers'
+import { drawingOf, isClosedElement } from '#core/editor/page-elements/containers'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 
 import { recordSubtreeEdit } from './history'
@@ -37,14 +38,34 @@ export function prepareSlotEdits(ctx: EditorContext, parentIds: Iterable<string>
 export const isLockedByInstance = ({ graph }: WithGraph, parentId: string): boolean =>
   slotScope(graph, parentId).kind === 'locked'
 
-/** Whether layers may come and go in this parent; a form field and a table only hold their own. */
-export const acceptsChildren = (ctx: WithGraph, parentId: string): boolean =>
-  !isLockedByInstance(ctx, parentId) && !isClosedElement(ctx.graph, parentId)
+/**
+ * Whether layers may come and go in this parent; a form field and a table only hold their own,
+ * and an SVG its shapes. `layers` are the ones that would, unless they are new.
+ */
+export const acceptsChildren = (
+  ctx: WithGraph,
+  parentId: string,
+  layers?: readonly string[]
+): boolean => !isLockedByInstance(ctx, parentId) && !isClosedElement(ctx.graph, parentId, layers)
 
-/** The parent itself, or the nearest one around it that takes layers. */
-export function acceptingParent(ctx: WithGraph, parentId: string): string {
-  const scope = slotScope(ctx.graph, parentId)
-  const closed = isClosedElement(ctx.graph, parentId) ? ctx.graph.getNode(parentId) : null
+/**
+ * The parent itself, or the nearest one around it that takes layers. Those in `layers` that an
+ * SVG draws only go somewhere in it.
+ */
+export function acceptingParent(
+  ctx: WithGraph,
+  parentId: string,
+  layers: readonly string[] = []
+): string {
+  const { graph } = ctx
+  const isClosed = isClosedElement(graph, parentId, layers)
+  const drawing = drawingOf(graph, layers)
+  if (drawing) {
+    const isInside = drawingHolding(graph, parentId)?.id === drawing.id
+    return isInside && !isClosed ? parentId : drawing.id
+  }
+  const scope = slotScope(graph, parentId)
+  const closed = isClosed ? graph.getNode(parentId) : null
   const outside = scope.kind === 'locked' ? scope.instance.parentId : closed?.parentId
   return outside ? acceptingParent(ctx, outside) : parentId
 }

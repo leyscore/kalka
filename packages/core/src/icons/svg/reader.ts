@@ -1,5 +1,7 @@
 import type { Element } from '@xmldom/xmldom'
 
+import type { Size } from '@kalka/scene-graph/primitives'
+
 import type {
   IconPathInfo,
   SVGClipPathRegion,
@@ -7,10 +9,12 @@ import type {
   SVGElementLayer,
   SVGTextInfo
 } from '#core/icons/types'
+import { nestedViewport } from '#core/vector/vectorize/svg/transform'
 
-import { isElement, tagOf } from './dom'
-import { isShape, outlineOf } from './outline'
+import { elementIdOf, isElement, tagOf } from './dom'
+import { isShape, outlineOf, radiusOf } from './outline'
 import {
+  dashesIn,
   INITIAL_STYLE,
   numberIn,
   numberOf,
@@ -35,11 +39,26 @@ interface Surroundings {
   /** The clips and layers around the element, outermost first. */
   clipPaths: SVGClipPathRegion[]
   elements: SVGElementLayer[]
+  /** The size of the box the element is in, which lengths in percent are a share of, if any. */
+  viewport: Size | null
+  /** The `<use>` that draws the element, if one does. */
+  use?: Element
   /** Whether a reference draws the element. Its id then names the original, not this copy. */
   isCopy: boolean
 }
 
-const NOTHING = { style: INITIAL_STYLE, transform: null, clipPaths: [], elements: [] }
+/** The box of an SVG that says no size of its own, as browsers give it. */
+const UNSIZED: Size = { width: 300, height: 150 }
+
+const NOTHING = {
+  style: INITIAL_STYLE,
+  transform: null,
+  clipPaths: [],
+  elements: [],
+  viewport: null
+}
+
+const reading = (element: Element) => (name: string) => element.getAttribute(name) || null
 
 function joinTransforms(outer: string | null, inner: string | null): string | null {
   return outer && inner ? `${outer} ${inner}` : (inner ?? outer)
@@ -75,17 +94,31 @@ class SVGReader {
 
   #draw(element: Element, around: Surroundings): void {
     const tag = tagOf(element)
-    const transform = joinTransforms(around.transform, element.getAttribute('transform'))
+    const use = around.use && reading(around.use)
+    // The root only wraps the markup, which may be a whole SVG.
+    const box =
+      element !== this.#root && (tag === 'symbol' || tag === 'svg')
+        ? nestedViewport(reading(element), around.viewport ?? UNSIZED, use)
+        : null
+    // What the outermost SVG does is left to who draws it, for the size it is drawn at.
+    const fit = (around.viewport && box?.transform) ?? null
+    const own = joinTransforms(around.transform, element.getAttribute('transform'))
+    const transform = joinTransforms(own, fit)
+    const viewport = box?.size ?? around.viewport
     const clip = this.#clipOf(element, transform)
     const clipPaths = clip ? [...around.clipPaths, clip] : around.clipPaths
-    const inside = { ...around, style: styleOf(element, around.style), transform, clipPaths }
+    const style = styleOf(element, around.style)
+    const inside = { ...around, style, transform, clipPaths, viewport, use: undefined }
     const layered = (kind: SVGElementLayer['kind']): Surroundings => {
       const layer: SVGElementLayer = {
         key: this.#layers++,
         kind,
         name: around.isCopy ? null : element.getAttribute('id') || null,
         opacity: opacityIn(ownStyle(element)('opacity')),
-        clip: clip && clipPaths.length - 1
+        clip: clip && clipPaths.length - 1,
+        element: elementIdOf(element),
+        tag,
+        radius: tag === 'rect' ? radiusOf(element) : undefined
       }
       return { ...inside, elements: [...around.elements, layer] }
     }
@@ -96,7 +129,8 @@ class SVGReader {
     // A group is a layer; another container only becomes one to keep its clip or opacity.
     const group = layered('group')
     const fades = group.elements[group.elements.length - 1].opacity !== 1 && element !== this.#root
-    const within = tag === 'g' || clip || fades ? group : inside
+    const isWritten = tag === 'use' && elementIdOf(element) !== undefined
+    const within = tag === 'g' || clip || fades || isWritten ? group : inside
     if (tag === 'use') this.#follow(element, within)
     else
       for (const child of element.childNodes)
@@ -124,7 +158,7 @@ class SVGReader {
     if (HOLDERS.has(tag) && tag !== 'symbol') return
     if (around.isCopy && ++this.#nestedCopies > NESTED_COPIES) return
     const transform = joinTransforms(around.transform, move)
-    this.#read(target, { ...around, transform, isCopy: true })
+    this.#read(target, { ...around, transform, use, isCopy: true })
   }
 
   /** The region of the `<clipPath>` that an element's `clip-path` names. Nothing clips a clip. */
@@ -170,7 +204,8 @@ function pathOf(d: string, around: Surroundings): IconPathInfo {
     strokeOpacity: opacityIn(style['stroke-opacity']),
     strokeWidth: numberIn(style['stroke-width'], 1),
     strokeCap: style['stroke-linecap'],
-    strokeJoin: style['stroke-linejoin']
+    strokeJoin: style['stroke-linejoin'],
+    dashes: dashesIn(style['stroke-dasharray'])
   }
 }
 

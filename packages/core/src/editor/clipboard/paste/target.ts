@@ -5,6 +5,8 @@ import { CONTAINER_TYPES } from '@kalka/scene-graph/node-defaults'
 
 import type { ClipboardNodeTree } from '#core/editor/clipboard/snapshot'
 import { acceptingParent } from '#core/editor/components/slots'
+import { isClosedElement } from '#core/editor/page-elements/containers'
+import { drawingHolding } from '#core/editor/page-elements/drawings'
 import type { EditorContext } from '#core/editor/types'
 import { findPageId } from '#core/io/subgraph'
 
@@ -25,6 +27,19 @@ function pasteTargetCandidate({ graph, state }: Pick<EditorContext, 'graph' | 's
   return (holdsLayers ? selected?.id : selected?.parentId) ?? state.currentPageId
 }
 
+/** Whether layers copied out of `sourceIds` go back into the SVG that draws the layer `id`. */
+function comeFromDrawing(
+  graph: SceneGraph,
+  id: string,
+  sourceIds: readonly (string | null)[]
+): boolean {
+  const drawing = drawingHolding(graph, id)
+  if (!drawing || sourceIds.length === 0) return false
+  // A closed element in the SVG, such as a `<use>`, takes nothing.
+  if (id !== drawing.id && isClosedElement(graph, id, graph.getNode(id)?.childIds)) return false
+  return sourceIds.every((source) => drawingHolding(graph, source)?.id === drawing.id)
+}
+
 /**
  * Where a paste with nothing selected goes, as Figma pastes it: back into the frame or section
  * the layers were copied out of, while it still exists on this page and takes layers. Null for
@@ -41,7 +56,8 @@ export function sourcePasteTarget(
   if (!node || node.type === 'CANVAS' || findPageId(ctx.graph, id) !== ctx.state.currentPageId) {
     return null
   }
-  return acceptingParent(ctx, id) === id ? id : null
+  const isAccepted = acceptingParent(ctx, id) === id || comeFromDrawing(ctx.graph, id, sourceIds)
+  return isAccepted ? id : null
 }
 
 /**
@@ -55,8 +71,11 @@ export function requestedPasteTarget(
   atCursor: boolean
 ): { requestedTarget: string; returningTo: string | null } {
   const returningTo = replacedParentId || atCursor ? null : sourcePasteTarget(ctx, sourceIds)
+  const candidate = pasteTargetCandidate(ctx)
+  const isInDrawing = comeFromDrawing(ctx.graph, candidate, sourceIds)
   return {
-    requestedTarget: replacedParentId ?? returningTo ?? resolvePasteTarget(ctx),
+    requestedTarget:
+      replacedParentId ?? returningTo ?? (isInDrawing ? candidate : resolvePasteTarget(ctx)),
     returningTo
   }
 }

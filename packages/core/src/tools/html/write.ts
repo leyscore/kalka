@@ -37,6 +37,7 @@ import {
 } from '#core/tools/html/class-css'
 import { codePlace, writeCode } from '#core/tools/html/code'
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
+import { addDrawing } from '#core/tools/html/drawing'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
 import {
@@ -298,7 +299,8 @@ export const writeHTML = defineTool({
     const importHTML = async (source: string) => {
       const imported = await htmlToSceneGraph(`${sheet}${source}<style>${bare}</style>`, {
         pageName: 'HTML',
-        compute: { windowWidth: width, container }
+        compute: { windowWidth: width, container },
+        addDrawing: code ? addDrawing : undefined
       })
       return {
         imported,
