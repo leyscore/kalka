@@ -34,8 +34,11 @@ export function pathTextEditChanges(
     ...layer,
     ...pick(changes, ['fontFamily', 'fontWeight', 'italic', 'fontSize', 'letterSpacing'])
   }
-  const style = weightToStyle(fontWeight, italic)
-  const outlines = getGlyphOutlineMetricsSync(fontFamily, style, text, fontSize)
+  const outlines = getGlyphOutlineMetricsSync(text, {
+    family: fontFamily,
+    style: weightToStyle(fontWeight, italic),
+    size: fontSize
+  })
   const place = outlines && calibratePathTextLayout(old, curve, box)
   if (!place) return {}
 
@@ -45,6 +48,8 @@ export function pathTextEditChanges(
     // In ems, letter spacing included.
     advance: (advance + letterSpacing) / fontSize
   }))
-  const set = layoutPathTextFromAdvances(curve, box, place.anchor, mean(place.offsets), glyphs)
+  const { anchor, offsets } = place
+  const start = { anchor, offset: mean(offsets) }
+  const set = layoutPathTextFromAdvances(curve, box, start, glyphs)
   return set ? lettered(set) : {}
 }

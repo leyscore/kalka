@@ -1,6 +1,4 @@
-import type { SceneNode, StyleRun } from '@kalka/scene-graph'
-
-import { replaceRangeInRuns } from '#core/text/style-runs'
+import { replacedCharacters, type StyledText } from '#core/text/style-runs'
 
 import { findRanges, type FindOptions } from './search'
 
@@ -12,22 +10,20 @@ export type ReplaceMatchOptions = Pick<FindOptions, 'query' | 'matchCase' | 'who
  * style of the first character it replaces, so bold or coloured words keep their look.
  */
 export function replacedText(
-  node: Pick<SceneNode, 'text' | 'styleRuns'>,
+  node: StyledText,
   ranges: ReadonlyArray<readonly [number, number]>,
   replacement: string,
   options: ReplaceMatchOptions
-): { text: string; styleRuns: StyleRun[]; count: number } | null {
+): (StyledText & { count: number }) | null {
   const current = new Set(findRanges(node.text, options).map(([start, end]) => `${start}:${end}`))
   const valid = ranges
     .filter(([start, end]) => current.has(`${start}:${end}`))
     .toSorted((a, b) => b[0] - a[0])
   if (valid.length === 0) return null
-  let text = node.text
-  let styleRuns = node.styleRuns
+  let replaced: StyledText = node
   // From the end, so the ranges still to replace keep their offsets.
   for (const [start, end] of valid) {
-    styleRuns = replaceRangeInRuns(styleRuns, start, end, replacement.length, text.length)
-    text = text.slice(0, start) + replacement + text.slice(end)
+    replaced = replacedCharacters(replaced, replacement, { start, end })
   }
-  return { text, styleRuns, count: valid.length }
+  return { ...replaced, count: valid.length }
 }

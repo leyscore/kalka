@@ -72,7 +72,8 @@ describe('what a file saves of a text', () => {
   test('is the glyph that the font has for letters together, such as an arrow', async () => {
     const { glyphs, logicalIndexToCharacterOffsetMap: offsets } = await shaped('x->y')
     const [, arrow, ...others] = glyphs
-    const [dash] = getGlyphOutlineMetricsSync(FAMILY, 'Regular', '-', 14) ?? []
+    const [dash] =
+      getGlyphOutlineMetricsSync('-', { family: FAMILY, style: 'Regular', size: 14 }) ?? []
 
     expect(others).toHaveLength(1)
     expect(arrow.firstCharacter).toBe(1)

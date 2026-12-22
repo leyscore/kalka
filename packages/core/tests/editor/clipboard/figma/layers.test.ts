@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { copied, pasteFromFigma } from '#core-tests/helpers/clipboard'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import type { NodeChange, SceneNode } from '@kalka/core'
 
@@ -65,12 +66,7 @@ describe('layers copied in Figma', () => {
     expect(names.filter((name) => /Primitives|Brand|^A /.test(name))).toEqual([])
   })
 
-  const solid = (r: number, b: number) => ({
-    type: 'SOLID',
-    color: { r, g: 0, b, a: 1 },
-    opacity: 1,
-    visible: true
-  })
+  const solid = (r: number, b: number) => paintOf({ r, g: 0, b, a: 1 })
   const words = (fields: NodeChange) => ({
     fontSize: 20,
     textData: { characters: 'Words' },

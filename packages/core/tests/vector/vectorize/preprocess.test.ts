@@ -4,7 +4,7 @@ import { expectDefined } from '#core-tests/helpers/assert'
 import type { CanvasKit } from 'canvaskit-wasm'
 
 import { initCanvasKit } from '@kalka/core/io'
-import { preprocessForVectorize } from '@kalka/core/vector'
+import { traceableImage } from '@kalka/core/vector'
 import type { Size } from '@kalka/scene-graph/primitives'
 
 let ck: CanvasKit
@@ -51,7 +51,7 @@ function decoded(bytes: Uint8Array) {
 
 function prepared(bytes: Uint8Array) {
   return expectDefined(
-    preprocessForVectorize(bytes, () => ck),
+    traceableImage(bytes, () => ck),
     'prepared image'
   )
 }
@@ -62,23 +62,19 @@ describe('an image made ready for tracing', () => {
     ['grows to 256 on its short side', { width: 100, height: 200 }, { width: 256, height: 512 }],
     ['shrinks to 4096 on its long side', { width: 5000, height: 500 }, { width: 4096, height: 410 }]
   ])('%s', (_, size, expected) => {
-    const { pngBytes, ...sizes } = prepared(halfPNG(size))
-    expect(sizes).toEqual({
-      originalWidth: size.width,
-      originalHeight: size.height,
-      ...expected
-    })
-    expect(decoded(pngBytes)).toMatchObject(expected)
+    const { png, ...sizes } = prepared(halfPNG(size))
+    expect(sizes).toEqual({ original: size, ...expected })
+    expect(decoded(png)).toMatchObject(expected)
   })
 
   test('stays transparent where it was, once resized', () => {
-    const { alphaAt } = decoded(prepared(halfPNG({ width: 128, height: 128 })).pngBytes)
+    const { alphaAt } = decoded(prepared(halfPNG({ width: 128, height: 128 })).png)
     expect([alphaAt(0.25, 0.5), alphaAt(0.75, 0.5)]).toEqual([255, 0])
   })
 
   test('is refused when it is no image, or before there is anything to read it with', () => {
-    expect(preprocessForVectorize(new Uint8Array(8), () => ck)).toBeNull()
-    expect(preprocessForVectorize(halfPNG({ width: 300, height: 300 }), () => null)).toBeNull()
+    expect(traceableImage(new Uint8Array(8), () => ck)).toBeNull()
+    expect(traceableImage(halfPNG({ width: 300, height: 300 }), () => null)).toBeNull()
   })
 
   test.each([
@@ -87,8 +83,8 @@ describe('an image made ready for tracing', () => {
     ['pilot_avatar', { width: 412, height: 364 }, true],
     ['sander_test_01', { width: 417, height: 391 }, false]
   ])('from a real file: %s', async (name, size, hasTransparency) => {
-    const { pngBytes } = prepared(await fixture(name))
-    const { alphas, ...image } = decoded(pngBytes)
+    const { png } = prepared(await fixture(name))
+    const { alphas, ...image } = decoded(png)
     expect(image).toMatchObject(size)
     expect(alphas.includes(0)).toBe(hasTransparency)
   })

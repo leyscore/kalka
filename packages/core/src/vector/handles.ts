@@ -1,4 +1,4 @@
-import type { VectorNetwork } from '@kalka/scene-graph'
+import type { VectorNetwork, VectorVertex } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
 export type VectorHandleField = 'tangentStart' | 'tangentEnd'
@@ -21,17 +21,20 @@ export function vectorHandleParts(handleId: number): HandlePlace | null {
   return { segmentIndex: (handleId - side) / FIELDS.length, tangentField: FIELDS[side] }
 }
 
-/** The handle across a point from a dragged one, or null when the point leaves it free. */
+/**
+ * What the handle across a point becomes when one is dragged, or null when the point leaves it
+ * free. A point that mirrors angles alone lets it keep its length, once it has one.
+ */
 export function mirrorHandle(
   handle: Vector,
-  mode: 'NONE' | 'ANGLE' | 'ANGLE_AND_LENGTH',
-  oppositeLength?: number
+  mode: NonNullable<VectorVertex['handleMirroring']>,
+  across?: Vector
 ): Vector | null {
   if (mode === 'NONE') return null
   if (mode === 'ANGLE_AND_LENGTH') return { x: -handle.x, y: -handle.y }
   const length = Math.hypot(handle.x, handle.y)
   if (length < 1e-9) return { x: 0, y: 0 }
-  const scale = (oppositeLength ?? length) / length
+  const scale = (across ? Math.hypot(across.x, across.y) : length) / length
   return { x: -handle.x * scale, y: -handle.y * scale }
 }
 
@@ -50,14 +53,9 @@ export function findAllHandles(
   ])
 }
 
-/** The first handle at a point that belongs to another segment than the given one. */
-export function findOppositeHandle(
+/** Among the handles at a point, the first that bends another segment than `dragged` does. */
+export const findOppositeHandle = (
   network: VectorNetwork,
-  vertexIndex: number,
-  segmentIndex: number
-): HandlePlace | null {
-  const across = findAllHandles(network, vertexIndex).find(
-    (handle) => handle.segmentIndex !== segmentIndex
-  )
-  return across ? { segmentIndex: across.segmentIndex, tangentField: across.tangentField } : null
-}
+  at: { vertexIndex: number; dragged: number }
+): HandlePlace | undefined =>
+  findAllHandles(network, at.vertexIndex).find(({ segmentIndex }) => segmentIndex !== at.dragged)

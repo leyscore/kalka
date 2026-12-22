@@ -62,7 +62,7 @@ describe('the pen', () => {
     expect(editor.state.penState?.segments[0]?.tangentEnd).toEqual({ x: -30, y: -10 })
     editor.penSetDragTangent(0, 50, { keepOpposite: true })
     expect(editor.state.penState?.segments[0]?.tangentEnd).toEqual({ x: -30, y: -10 })
-    expect(editor.state.penState?.dragTangent).toEqual({ x: 0, y: 50 })
+    expect(editor.state.penState?.pulled?.handle).toEqual({ x: 0, y: 50 })
     expect(editor.state.penState?.vertices[1]?.handleMirroring).toBe('NONE')
     editor.dispose()
   })

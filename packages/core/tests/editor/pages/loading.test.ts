@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stacked } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { populateFigPage } from '@kalka/core/io/formats/fig'
@@ -125,9 +127,7 @@ describe('reading another page while going to one', () => {
     const row = graph.createNode('FRAME', page('Other'), {
       width: 10,
       height: 10,
-      layoutMode: 'HORIZONTAL',
-      primaryAxisSizing: 'HUG',
-      counterAxisSizing: 'FIXED'
+      ...stacked('HORIZONTAL', 'HUG', 'FIXED')
     })
     graph.createNode('FRAME', row.id, { width: 30, height: 10 })
     const prepare = () => editor.preparePageNodes(page('Other'))

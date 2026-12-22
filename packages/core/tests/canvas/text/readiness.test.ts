@@ -17,7 +17,7 @@ test('a picture of text is good for the fonts it was first drawn with', () => {
 
 test('text is drawn slanted by Skia when its family has no italic', () => {
   const fontFamily = 'Upright Only'
-  const demand = fontFaceDemand(fontFamily, 'Regular Italic', 'Hello')
+  const demand = fontFaceDemand({ family: fontFamily, style: 'Regular Italic' }, 'Hello')
   fontResolver.exhaust(demand)
   fontManager.markLoaded(fontFamily, 'Regular', new ArrayBuffer(12))
   try {

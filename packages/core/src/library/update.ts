@@ -12,13 +12,21 @@ export type LibraryUpdateSummary = {
   changes: LibraryAssetChange[]
 }
 
-/** An instance to move from one revision's component to another's. */
-export type LibraryInstanceUpdate = {
-  instanceId: string
-  previousComponentId: string
-  componentId: string
-  /** The new revision has no such variant, so the instance gets the set's first one. */
+/** The way from one revision's component to another's. */
+interface ComponentMove {
+  from: string
+  to: string
+  /** The new revision has no such variant, so instances get the set's first one. */
   fallback: boolean
+}
+
+/** An instance to move from one revision's component to another's. */
+export type LibraryInstanceUpdate = ComponentMove & { instanceId: string }
+
+/** What to plan the move of; everything there is when left out. */
+export interface OutdatedInstancesFilter {
+  assetKeys?: ReadonlySet<string>
+  instanceIds?: ReadonlySet<string>
 }
 
 export function summarizeLibraryUpdate(
@@ -65,16 +73,15 @@ export function libraryAssetKeyForComponent(graph: SceneGraph, componentId: stri
 export function planOutdatedLibraryInstances(
   graph: SceneGraph,
   revision: ComponentLibraryRevision,
-  assetKeys?: ReadonlySet<string>,
-  instanceIds?: ReadonlySet<string>
+  { assetKeys, instanceIds }: OutdatedInstancesFilter = {}
 ): LibraryInstanceUpdate[] {
   const { libraryId, revisionId, assets } = revision.manifest
   const published = new Set(assets.map((asset) => asset.key))
   const definitions = new LibraryDefinitions(graph)
 
   /** Where instances of a component go, worked out once for all of them. */
-  const moves = new Map<string, Omit<LibraryInstanceUpdate, 'instanceId'> | null>()
-  const planMove = (component: SceneNode) => {
+  const moves = new Map<string, ComponentMove | null>()
+  const planMove = (component: SceneNode): ComponentMove | null => {
     const identity = libraryAssetForComponent(graph, component.id)
     if (identity?.libraryId !== libraryId || identity.revisionId === revisionId) return null
     const { assetKey } = identity
@@ -84,7 +91,7 @@ export function planOutdatedLibraryInstances(
     const match = sameVariant(component, variants)
     const target = match ?? firstVariant(variants)
     if (!target) return null
-    return { previousComponentId: component.id, componentId: target.id, fallback: !match }
+    return { from: component.id, to: target.id, fallback: !match }
   }
 
   const updates: LibraryInstanceUpdate[] = []

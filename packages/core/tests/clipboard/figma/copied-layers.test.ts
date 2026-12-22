@@ -4,6 +4,7 @@ import { expectDefined } from '#core-tests/helpers/assert'
 import { sharedGoldPreviewFixture } from '#core-tests/helpers/fig/fixtures'
 import { FIXTURES } from '#core-tests/helpers/paths'
 import { firstPageId } from '#core-tests/helpers/scene'
+import { pictureOf, solid } from '#core-tests/helpers/sketch'
 import { loadInter } from '#core-tests/helpers/text'
 import { pick } from 'es-toolkit/object'
 
@@ -25,9 +26,9 @@ async function copyOf(layers: SceneNode[], graph: SceneGraph) {
 
 /** The layers pasted in a new document, from what Figma reads of a copy. */
 async function pasted(layers: SceneNode[], graph: SceneGraph) {
-  const { nodes, blobs } = await copyOf(layers, graph)
+  const copy = await copyOf(layers, graph)
   const target = new SceneGraph()
-  const ids = importClipboardNodes(nodes, target, firstPageId(target), 0, 0, blobs)
+  const ids = importClipboardNodes(copy, { graph: target, parentId: firstPageId(target) })
   return { target, layers: ids.map((id) => expectDefined(target.getNode(id))) }
 }
 
@@ -39,15 +40,7 @@ describe('layers copied to Figma', () => {
       width: 300,
       height: 200,
       cornerRadius: 12,
-      fills: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          blendMode: 'NORMAL'
-        }
-      ],
+      fills: [solid(1, 0, 0)],
       layoutMode: 'HORIZONTAL',
       itemSpacing: 16,
       paddingLeft: 20,
@@ -122,16 +115,7 @@ describe('layers copied to Figma', () => {
     const graph = new SceneGraph()
     const bytes = await Bun.file(`${FIXTURES}/vectorize/python_logo.png`).bytes()
     const { hash } = new FigmaAPI(graph).createImage(bytes)
-    const fills: SceneNode['fills'] = [
-      {
-        type: 'IMAGE',
-        imageHash: hash,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true
-      }
-    ]
+    const fills: SceneNode['fills'] = [pictureOf(hash)]
     const layers = [1, 2].map(() => graph.createNode('RECTANGLE', firstPageId(graph), { fills }))
 
     const { nodes, blobs } = await copyOf(layers, graph)

@@ -70,11 +70,8 @@ export function createPenActions(editor: Editor, state: EditorState) {
       const onPage = transformVectorNetwork(getWorldMatrix(layer, graph), layer.vectorNetwork)
       state.penState = {
         ...drawnUpTo(onPage, endpoint),
-        resumingNodeId: nodeId,
-        resumedFills: [...layer.fills],
-        resumedStrokes: [...layer.strokes],
-        dragTangent: null,
-        oppositeDragTangent: null,
+        resumed: { id: nodeId, fills: [...layer.fills], strokes: [...layer.strokes] },
+        pulled: null,
         closingToFirst: false,
         pendingClose: false
       }

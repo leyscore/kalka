@@ -110,13 +110,13 @@ describe('loading a font', () => {
       write: () => Promise.resolve()
     })
     const requested: Array<string | undefined> = []
-    manager.loadRemoteFont = (_family, _style, characters) => {
+    manager.loadRemoteFont = (_family, _style, { characters } = {}) => {
       requested.push(characters)
       return Promise.resolve(kept)
     }
-    expect(await manager.loadFont('Example', 'Regular', 'A')).toBe(kept)
+    expect(await manager.loadFont('Example', 'Regular', { characters: 'A' })).toBe(kept)
     expect(requested).toEqual([])
-    await manager.loadFont('Example', 'Regular', 'B')
+    await manager.loadFont('Example', 'Regular', { characters: 'B' })
     expect(requested).toHaveLength(1)
     expect(requested[0]).toContain('B')
   })
@@ -124,13 +124,13 @@ describe('loading a font', () => {
   test('stops the downloads of a fallback when it is no longer wanted', async () => {
     const manager = new FontManager()
     const abort = new AbortController()
-    manager.loadRemoteFont = (_family, _style, _characters, signal) => {
+    manager.loadRemoteFont = (_family, _style, { signal } = {}) => {
       queueMicrotask(() => abort.abort())
       return new Promise((_resolve, reject) => {
         signal?.addEventListener('abort', () => reject(signal.reason))
       })
     }
-    const loading = manager.ensureFallbackPack(['cjk'], '字', abort.signal)
+    const loading = manager.ensureFallbackPack(['cjk'], { characters: '字', signal: abort.signal })
     await expect(loading).rejects.toHaveProperty('name', 'AbortError')
   })
 

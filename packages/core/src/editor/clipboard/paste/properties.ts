@@ -289,7 +289,7 @@ export function createClipboardPropertiesActions(
     if (nodes.length === 0) return 0
     const changed = ctx.undo.runBatch(LABEL, () => {
       const [source] = importClipboardDependenciesWithUndo(ctx, snapshot).nodes
-      return apply(source, snapshot.images, nodes)
+      return apply(source, snapshot.needs.images, nodes)
     })
     return finish(changed)
   }

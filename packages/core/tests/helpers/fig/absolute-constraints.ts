@@ -1,3 +1,5 @@
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 
 import { instanceRecord, record } from './records'
@@ -24,7 +26,7 @@ export function absoluteConstraintRecords(): NodeChange[] {
         verticalConstraint: 'STRETCH',
         transform: { m00: 1, m01: 0, m02: 80, m10: 0, m11: 1, m12: 10 },
         size: { x: 10, y: 60 },
-        fillPaints: [{ type: 'SOLID', color: GREY, opacity: 1, visible: true }]
+        fillPaints: [paintOf(GREY)]
       },
       row
     ),

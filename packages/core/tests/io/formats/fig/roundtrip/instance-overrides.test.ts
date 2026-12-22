@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+import { paintOf } from '#core-tests/helpers/sketch'
 
 import { exportFigFile, initCodec, parseFigFile, SceneGraph } from '@kalka/core'
 import { hasInstanceOverride, recordInstanceOverride, type Stroke } from '@kalka/scene-graph'
@@ -65,12 +66,7 @@ test('an instance that clears its component’s fill style keeps it cleared afte
   // Figma desktop 126 claims the cleared style as the unset GUID, with the paints it keeps.
   const graph = new SceneGraph()
   const page = graph.getPages()[0].id
-  const red = {
-    type: 'SOLID' as const,
-    color: { r: 1, g: 0, b: 0, a: 1 },
-    opacity: 1,
-    visible: true
-  }
+  const red = paintOf({ r: 1, g: 0, b: 0, a: 1 })
   const style = graph.createNode('RECTANGLE', page, {
     name: 'Red',
     sharedStyleType: 'FILL',

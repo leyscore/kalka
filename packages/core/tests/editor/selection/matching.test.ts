@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 
-const solid = (r: number) => [
-  { type: 'SOLID' as const, color: { r, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
-]
+const solid = (r: number) => [paintOf({ r, g: 0, b: 0, a: 1 })]
 
 function setup() {
   const editor = createEditor()

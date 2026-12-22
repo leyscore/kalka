@@ -26,6 +26,7 @@ export const noHardcodedColors: Rule = {
     category: 'design-tokens',
     description: 'Colors that match a color variable should be bound to it'
   },
+  severity: 'info',
   types: PAINTED,
   check({ fills, boundVariables }, _place, system) {
     const findings: Finding[] = []
@@ -57,6 +58,7 @@ export const colorContrast: Rule = {
     category: 'accessibility',
     description: 'Text must have sufficient contrast against its background'
   },
+  severity: 'error',
   types: ['TEXT'],
   check(layer, place) {
     const background = place?.backdrop
@@ -85,6 +87,7 @@ export const effectStyleRequired: Rule = {
     category: 'design-tokens',
     description: 'Effects should use shared effect presets or tokens'
   },
+  severity: 'info',
   check({ effects, effectStyleId }) {
     if (effects.length === 0 || effectStyleId) return null
     const shown = effects.filter(({ visible }) => visible)
@@ -123,6 +126,7 @@ export const buttonGlow: Rule = {
     category: 'design-tokens',
     description: 'Buttons should not float on a coloured shadow'
   },
+  severity: 'info',
   types: ['COMPONENT', 'FRAME', 'INSTANCE', 'RECTANGLE'],
   check(layer) {
     if (layer.effects.length === 0 || !layer.visible) return null

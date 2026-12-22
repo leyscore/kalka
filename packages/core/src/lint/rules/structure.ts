@@ -18,6 +18,7 @@ export const noDefaultNames: Rule = {
     category: 'naming',
     description: 'Layers should have descriptive names'
   },
+  severity: 'info',
   check({ name, type, width, height }) {
     if (!isDefaultName(name)) return null
     // A dot or a hairline says what it is by its shape.
@@ -37,6 +38,7 @@ export const noHiddenLayers: Rule = {
     category: 'structure',
     description: 'Hidden layers may indicate unused elements'
   },
+  severity: 'info',
   check(layer, place) {
     if (layer.visible) return null
     return {
@@ -53,6 +55,7 @@ export const noDeeplyNested: Rule = {
     category: 'structure',
     description: 'Avoid deeply nested layers'
   },
+  severity: 'info',
   check(_layer, place, _system, options) {
     const maxDepth = numberOption(options, 'maxDepth', 6)
     // Only the first level past the limit: what is deeper follows from it.
@@ -72,6 +75,7 @@ export const noEmptyFrames: Rule = {
     category: 'structure',
     description: 'Frames should not be empty unless used as spacers'
   },
+  severity: 'info',
   types: ['FRAME'],
   check({ name, width, height, childIds, fills }) {
     if (childIds.length > 0 || Math.min(width, height) <= 1) return null
@@ -90,6 +94,7 @@ export const noGroups: Rule = {
     category: 'structure',
     description: 'Use frames instead of groups for better layout control'
   },
+  severity: 'info',
   types: ['GROUP'],
   check(layer, place) {
     return {
@@ -114,6 +119,9 @@ export const noDetachedInstances: Rule = {
     category: 'components',
     description: 'Copies of a component should be instances, not detached frames'
   },
+  severity: 'info',
+  // A name alone is a weak sign of a detached copy, so only Strict goes by it.
+  presetOptions: { strict: { byName: true } },
   types: ['FRAME'],
   readsComponents: true,
   check(layer, place, system, options) {
@@ -143,6 +151,7 @@ export const brokenImage: Rule = {
     category: 'structure',
     description: 'Images should show a picture, not an empty box'
   },
+  severity: 'warning',
   check(layer) {
     // A layer that holds others is drawn as a box, whatever its image was.
     if (!layer.visible || (layer.childIds.length > 0 && !layer.htmlTag)) return null

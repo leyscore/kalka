@@ -120,8 +120,7 @@ export function createIconifyProvider(client = createIconifyAPIClient()): IconPr
   function build(name: string, icon: BoxedIcon, size: number): IconData {
     const key = `${name}@${size}`
     const { prefix, iconName } = parsed(name)
-    const data =
-      built.get(key) ?? buildIconData(icon, prefix, iconName, icon.width, icon.height, size)
+    const data = built.get(key) ?? buildIconData(icon, { prefix, name: iconName }, size)
     built.set(key, data)
     return data
   }

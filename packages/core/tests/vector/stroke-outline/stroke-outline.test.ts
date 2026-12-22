@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createDefaultNode, type SceneNode, type Stroke, type VectorNetwork } from '@kalka/scene-graph'
+import { strokeOf } from '#core-tests/helpers/sketch'
+
+import {
+  createDefaultNode,
+  type SceneNode,
+  type Stroke,
+  type VectorNetwork
+} from '@kalka/scene-graph'
 
 import {
   defaultStrokeBrush,
@@ -29,14 +36,7 @@ function polyline(points: [number, number][]): VectorNetwork {
   }
 }
 
-const stroke: Stroke = {
-  type: 'SOLID',
-  color: { r: 0, g: 0, b: 0, a: 1 },
-  opacity: 1,
-  visible: true,
-  weight: 10,
-  align: 'CENTER'
-}
+const stroke: Stroke = strokeOf({ r: 0, g: 0, b: 0, a: 1 }, 10)
 
 function pathLayer(points: [number, number][], changes: Partial<SceneNode> = {}): SceneNode {
   return {
@@ -77,12 +77,33 @@ describe('width profiles', () => {
   })
 
   test('a plain stroke is no outline', () => {
-    expect(drawsStrokeOutline(pathLayer([[0, 0], [100, 0]]))).toBe(false)
-    expect(strokeOutlinePolygons(pathLayer([[0, 0], [100, 0]]), stroke)).toBeNull()
+    expect(
+      drawsStrokeOutline(
+        pathLayer([
+          [0, 0],
+          [100, 0]
+        ])
+      )
+    ).toBe(false)
+    expect(
+      strokeOutlinePolygons(
+        pathLayer([
+          [0, 0],
+          [100, 0]
+        ]),
+        stroke
+      )
+    ).toBeNull()
   })
 
   test('an eye profile is thin at the ends and full in the middle', () => {
-    const layer = pathLayer([[0, 0], [100, 0]], { strokeWidthProfile: strokeWidthPreset('eye') })
+    const layer = pathLayer(
+      [
+        [0, 0],
+        [100, 0]
+      ],
+      { strokeWidthProfile: strokeWidthPreset('eye') }
+    )
     const polygons = strokeOutlinePolygons(layer, stroke) ?? []
     expect(reachAt(polygons, 50)).toBeCloseTo(5, 1)
     expect(reachAt(polygons, 0)).toBeLessThan(0.5)
@@ -90,9 +111,15 @@ describe('width profiles', () => {
   })
 
   test('one side can be wider than the other', () => {
-    const layer = pathLayer([[0, 0], [100, 0]], {
-      strokeWidthProfile: [{ position: 0, ascent: 1, descent: 0.2 }]
-    })
+    const layer = pathLayer(
+      [
+        [0, 0],
+        [100, 0]
+      ],
+      {
+        strokeWidthProfile: [{ position: 0, ascent: 1, descent: 0.2 }]
+      }
+    )
     const polygons = strokeOutlinePolygons(layer, stroke) ?? []
     const ys = polygons.flatMap((polygon) => polygon.filter((_, index) => index % 2 === 1))
     // Left of a path going right is up on a y-down canvas.
@@ -119,7 +146,13 @@ describe('brushes', () => {
   test('every brush draws along a path', () => {
     for (const type of ['STRETCH', 'SCATTER'] as const) {
       for (const id of STROKE_BRUSHES[type]) {
-        const layer = pathLayer([[0, 0], [100, 0]], { strokeBrush: defaultStrokeBrush(type, id) })
+        const layer = pathLayer(
+          [
+            [0, 0],
+            [100, 0]
+          ],
+          { strokeBrush: defaultStrokeBrush(type, id) }
+        )
         const polygons = strokeOutlinePolygons(layer, stroke) ?? []
         expect(polygons.length).toBeGreaterThan(0)
         const xs = polygons.flatMap((polygon) => polygon.filter((_, index) => index % 2 === 0))
@@ -131,11 +164,23 @@ describe('brushes', () => {
 
   test('a scatter brush drops a copy every gap of stroke weights, the same for one seed', () => {
     const brush = { ...defaultStrokeBrush('SCATTER', 'dots'), gap: 2 }
-    const layer = pathLayer([[0, 0], [100, 0]], { strokeBrush: brush })
+    const layer = pathLayer(
+      [
+        [0, 0],
+        [100, 0]
+      ],
+      { strokeBrush: brush }
+    )
     expect(strokeOutlinePolygons(layer, stroke)?.length).toBe(5)
-    const jittered = pathLayer([[0, 0], [100, 0]], {
-      strokeBrush: { ...brush, sizeJitter: 1, wiggle: 1, seed: 7 }
-    })
+    const jittered = pathLayer(
+      [
+        [0, 0],
+        [100, 0]
+      ],
+      {
+        strokeBrush: { ...brush, sizeJitter: 1, wiggle: 1, seed: 7 }
+      }
+    )
     expect(strokeOutlineSVGPath(jittered, stroke)).toBe(strokeOutlineSVGPath(jittered, stroke))
     const random = seededRandom(7)
     const first = [random(), random()]

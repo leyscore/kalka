@@ -14,10 +14,10 @@ const LOADERS: Record<FontCandidateSource, FontResolutionLoader> = {
   local: async ({ family, style }) => (await fontManager.loadLocalFont(family, style)) !== null,
   cache: async ({ family, style }) => (await fontManager.loadCachedFont(family, style)) !== null,
   remote: async ({ family, style }, { characters }) =>
-    (await fontManager.loadRemoteFont(family, style, characters)) !== null,
+    (await fontManager.loadRemoteFont(family, style, { characters })) !== null,
   fallback: async ({ family }, { characters }) => {
     const script = family as FontFallbackScript
-    const families = await fontManager.ensureFallbackPack([script], characters)
+    const families = await fontManager.ensureFallbackPack([script], { characters })
     return (families[script] ?? []).length > 0
   }
 }

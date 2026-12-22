@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 
+import { paintOf } from '#core-tests/helpers/sketch'
+
 import { createEditor } from '@kalka/core/editor'
 import { readKalkaFolder, writeKalkaFolder } from '@kalka/core/io/formats/kalka'
 import { getSharedStyles, SceneGraph } from '@kalka/scene-graph'
 
-const RED = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true } as const
+const RED = paintOf({ r: 1, g: 0, b: 0, a: 1 })
 
 /** A document whose second page uses the colour style made on its first. */
 function setup() {

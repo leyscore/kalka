@@ -24,7 +24,7 @@ class Card {
   }
 
   icon(body: string): SceneNode {
-    const data = buildIconData({ body }, 'kit', 'leaf', 24, 24, 24)
+    const data = buildIconData({ body, width: 24, height: 24 }, { prefix: 'kit', name: 'leaf' }, 24)
     return placeIcon(this.graph, this.frame.id, data, { size: 24, color: GREEN })
   }
 

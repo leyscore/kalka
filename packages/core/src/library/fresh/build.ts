@@ -39,7 +39,7 @@ async function importVariant(graph: SceneGraph, pageId: string, html: string): P
     .at(0)
   if (!root) throw new Error('A Fresh component variant has no visible element')
   const mapped = new Map<string, string>()
-  copyLibraryTree(imported, graph, root.id, pageId, mapped)
+  copyLibraryTree({ graph: imported, id: root.id }, { graph, id: pageId }, mapped)
   for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
   const created = graph.getNode(mapped.get(root.id) ?? '')
   if (!created) throw new Error('A Fresh component variant could not be copied')

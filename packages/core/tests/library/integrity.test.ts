@@ -105,5 +105,5 @@ test('instances of one component are planned together, others are left where the
 
   const plan = planOutdatedLibraryInstances(consumer, latest)
   expect(plan.map((move) => move.instanceId)).toEqual(buttons)
-  expect(new Set(plan.map((move) => move.componentId))).toEqual(new Set([next.componentId]))
+  expect(new Set(plan.map((move) => move.to))).toEqual(new Set([next.componentId]))
 })

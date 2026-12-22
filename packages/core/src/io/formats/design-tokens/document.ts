@@ -78,13 +78,16 @@ export function mergedTokens(documents: Iterable<TokenDocument>): ReadToken[] {
   return [...merged.values()]
 }
 
-const ModeInfoSchema = v.object({
-  collection: v.optional(v.string()),
-  mode: v.optional(v.string()),
-  default: v.optional(v.boolean()),
-  condition: v.optional(v.string()),
-  modeAttribute: v.optional(v.string())
-})
+const text = v.string()
+const ModeInfoSchema = v.partial(
+  v.object({
+    collection: text,
+    mode: text,
+    default: v.boolean(),
+    condition: text,
+    modeAttribute: text
+  })
+)
 export type ModeInfo = v.InferOutput<typeof ModeInfoSchema>
 
 /** What a file Kalka wrote says of the collection and mode it holds; nothing for another's. */

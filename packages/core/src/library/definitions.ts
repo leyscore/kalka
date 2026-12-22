@@ -28,11 +28,9 @@ export class LibraryDefinitions {
 /** The document's copy of a library asset at a revision, if it has one. */
 export function findLibraryDefinition(
   graph: SceneGraph,
-  libraryId: string,
-  assetKey: string,
-  revisionId: string
+  identity: LibraryAssetIdentity
 ): SceneNode | undefined {
-  return new LibraryDefinitions(graph).find({ libraryId, assetKey, revisionId })
+  return new LibraryDefinitions(graph).find(identity)
 }
 
 /** The components an instance of an asset can show: a set's variants, or the component alone. */

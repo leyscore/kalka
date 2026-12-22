@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { layOut, type Box } from '#core-tests/helpers/laid-out'
+import { stacked } from '#core-tests/helpers/sketch'
 
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
@@ -21,9 +22,7 @@ test('right to left starts after the right padding', () => {
 function sheet(sheetSet: Partial<SceneNode>, rowSet: Partial<SceneNode>, between = false) {
   const graph = new SceneGraph()
   const flow = {
-    layoutMode: 'HORIZONTAL',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'FIXED'
+    ...stacked('HORIZONTAL', 'FIXED', 'FIXED')
   } as const
   const size = { width: 200, height: 40 }
   const outer = graph.createNode('FRAME', graph.getPages()[0].id, { ...flow, ...size, ...sheetSet })

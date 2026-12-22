@@ -1,18 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
+import { strokeOf } from '#core-tests/helpers/sketch'
+
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { SceneGraph } from '@kalka/scene-graph'
 
 /** A colour Kalka and the Plugin API both read: an RGB with its alpha. */
 const BLACK = { r: 0, g: 0, b: 0, a: 1 }
-const BLACK_STROKE = {
-  type: 'SOLID' as const,
-  color: BLACK,
-  opacity: 1,
-  visible: true,
-  weight: 1,
-  align: 'CENTER' as const
-}
+const BLACK_STROKE = strokeOf(BLACK, 1)
 
 function setup() {
   const graph = new SceneGraph()

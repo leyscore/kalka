@@ -60,7 +60,7 @@ describe('the room a label takes', () => {
   const text = { width: 90, height: 12 }
 
   test('over a section, a tag with space around its text', () => {
-    expect(labelLayout('section', 200, false, text)).toMatchObject({
+    expect(labelLayout('section', { screenWidth: 200, inside: false, text })).toMatchObject({
       bounds: { x: 0, y: -30, width: 102, height: 24 },
       text: { x: 6, y: -24 },
       fontWeight: 600,
@@ -69,16 +69,16 @@ describe('the room a label takes', () => {
   })
 
   test('in the corner of a section that is in another, no wider than it', () => {
-    expect(labelLayout('section', 50, true, text)).toMatchObject({
+    expect(labelLayout('section', { screenWidth: 50, inside: true, text })).toMatchObject({
       bounds: { x: 6, y: 6, width: 44, height: 24 },
       text: { x: 12, y: 12 },
       maxTextWidth: 32
     })
-    expect(labelLayout('section', 6, true, text)).toBeNull()
+    expect(labelLayout('section', { screenWidth: 6, inside: true, text })).toBeNull()
   })
 
   test('over a component, its icon and what is left for its name', () => {
-    const label = labelLayout('component', 70, false, text)
+    const label = labelLayout('component', { screenWidth: 70, inside: false, text })
     if (!label?.icon) throw new Error('A component has an icon')
     const { bounds, icon } = label
     expect(bounds.width).toBe(70)
@@ -86,7 +86,7 @@ describe('the room a label takes', () => {
     expect(bounds.y + bounds.height).toBeGreaterThanOrEqual(icon.y + icon.height)
     expect(label.text.x).toBeGreaterThan(icon.width)
     expect(label.maxTextWidth).toBe(70 - label.text.x)
-    expect(labelLayout('component', label.text.x)).toBeNull()
+    expect(labelLayout('component', { screenWidth: label.text.x })).toBeNull()
   })
 
   test('is none for the names of frames when the view is far out', () => {
