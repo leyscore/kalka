@@ -18,9 +18,32 @@ const bothMismatches = (file: Uint8Array) => [
   ...engineMismatches(file, 20, 'store')
 ]
 
+/** Texts whose line height is read as set, by its mark, or from the saved lines without it. */
+const SET_HEIGHTS: Array<NodeChange['lineHeight']> = [
+  undefined,
+  { value: 48, units: 'PIXELS' },
+  { value: 1.5, units: 'RAW' },
+  { value: 100, units: 'PERCENT' },
+  { value: 120, units: 'PERCENT' }
+]
+const LINE_HEIGHTS = SET_HEIGHTS.flatMap((lineHeight, index) =>
+  [0, 1, 2, 3].map((variant): NodeChange => ({
+    guid: guid(5000 + index * 4 + variant),
+    type: 'TEXT',
+    fontSize: 44,
+    lineHeight,
+    textData: { characters: 'Hi' },
+    ...(variant % 2 && { pluginData: [kalka('lineHeight', 'AS_SET')] }),
+    ...(variant > 1 && {
+      derivedTextData: { layoutSize: { x: 60, y: 59 }, baselines: [{ lineHeight: 59, lineY: 0 }] }
+    })
+  }))
+)
+
 /** Records that reach the branches the fixtures may not: one of each kind of edge case. */
 const RECORDS: NodeChange[] = [
   { guid: guid(1), type: 'DOCUMENT', name: 'Document' },
+  ...LINE_HEIGHTS,
   {
     guid: guid(2),
     type: 'CANVAS',
