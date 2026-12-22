@@ -8,36 +8,31 @@ import type { OkHCLControls } from '@kalka/vue'
 import ColorPickerPanel from '@/components/color-picker-panel/ColorPickerPanel.vue'
 import { usePopoverUI } from '@/components/ui/overlay/popover'
 
-const { panels } = useI18n()
+/** A swatch, or the trigger given instead, that opens the color panel beside it. */
 const { color, okhcl = null } = defineProps<{ color: Color; okhcl?: OkHCLControls | null }>()
-defineSlots<{
-  trigger?(props: { style: { background: string } }): VNode[]
-}>()
-const emit = defineEmits<{
-  update: [color: Color]
-  openChange: [open: boolean]
-  cancel: []
-}>()
-const cls = usePopoverUI({ content: 'w-56 p-2' })
+const emit = defineEmits<{ update: [color: Color]; openChange: [open: boolean]; cancel: [] }>()
+const slots = defineSlots<{ trigger?(props: { style: { background: string } }): VNode[] }>()
+
+const { panels } = useI18n()
+const parts = {
+  content: usePopoverUI({ content: 'w-56 p-2' }).content,
+  swatch: 'size-5 shrink-0 cursor-pointer rounded border border-border p-0'
+}
 </script>
 
 <template>
   <ColorPickerRoot
-    :color="color"
+    :color
     :label="panels.editColor"
-    :ui="{
-      content: cls.content,
-      swatch: 'size-5 shrink-0 cursor-pointer rounded border border-border p-0'
-    }"
-    @update="emit('update', $event)"
+    :ui="parts"
     @open-change="emit('openChange', $event)"
     @cancel="emit('cancel')"
   >
-    <template v-if="$slots.trigger" #trigger="trigger">
-      <slot name="trigger" v-bind="trigger" />
+    <template v-if="slots.trigger" #trigger="{ style }">
+      <slot name="trigger" :style="style" />
     </template>
-    <template #default="{ color: currentColor }">
-      <ColorPickerPanel :color="currentColor" :okhcl="okhcl" @update="emit('update', $event)" />
+    <template #default="picked">
+      <ColorPickerPanel :color="picked.color" :okhcl @update="emit('update', $event)" />
     </template>
   </ColorPickerRoot>
 </template>
