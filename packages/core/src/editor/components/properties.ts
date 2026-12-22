@@ -167,8 +167,6 @@ export function createComponentPropertyActions(
   return {
     getInstanceComponentPropertyDefinitions,
     getInstanceComponentPropertyValue,
-    reapplyInstanceComponentProperties: (instanceId: string) =>
-      reapplyInstanceComponentProperties(ctx, instanceId),
     setInstanceComponentProperty
   }
 }

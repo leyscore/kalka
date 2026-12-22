@@ -98,6 +98,30 @@ describe('promptStream', () => {
     expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'error' })
   })
 
+  test('draws the HTML of a reply on the canvas and shows only its words', async () => {
+    const turn = Promise.withResolvers<PromptResponse>()
+    const session = fakeSession(turn.promise)
+    const drawn: string[] = []
+    const stream = promptStream(session, 'test', undefined, String, {
+      start: () => undefined,
+      delta: (_id, text) => void drawn.push(text),
+      finish: () => void drawn.push('finished')
+    })
+    const text = 'Here.\n```kalka-html name=hero\n<h1>Signal</h1>\n```\nDone.'
+    session.onUpdate?.({
+      sessionId: 'session',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+    })
+    turn.resolve({ stopReason: 'end_turn' })
+    const words = (await readAll(stream)).flatMap((chunk) =>
+      chunk.type === 'text-delta' ? [chunk.delta] : []
+    )
+    expect(words.join('')).toContain('Done.')
+    expect(words.join('')).not.toContain('Signal')
+    expect(drawn.join('')).toContain('<h1>Signal</h1>')
+    expect(drawn.at(-1)).toBe('finished')
+  })
+
   test('ends with a failure when the agent exits, keeping what it wrote', async () => {
     const { session, say, exit } = unansweredSession()
     session.reply = new AbortController()
@@ -137,6 +161,29 @@ describe('promptStream', () => {
 })
 
 describe('ACPChatTransport', () => {
+  test('starts again with the first message when the start ahead of it failed', async () => {
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    let starts = 0
+    Reflect.set(transport, 'startSession', async () => {
+      starts += 1
+      if (starts === 1) throw new Error('Not ready')
+      return { ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })), briefed: false }
+    })
+    transport.warm()
+    transport.warm()
+    const chunks = await readAll(
+      await transport.sendMessages({
+        trigger: 'submit-message',
+        chatId: 'chat',
+        messageId: undefined,
+        messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+        abortSignal: undefined
+      })
+    )
+    expect(starts).toBe(2)
+    expect(chunks.at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
+  })
+
   test('still briefs the agent when the first message was stopped before it was sent', async () => {
     const prompts: string[] = []
     const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })

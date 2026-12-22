@@ -1,8 +1,8 @@
 import type { SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
-import type { Rect, Vector } from '@kalka/scene-graph/primitives'
+import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { collectNodePositions } from '#core/editor/history/position'
+import { placeInTree, putInTree } from '#core/editor/history/place'
 import type { EditorContext } from '#core/editor/types'
 
 /** Whether `inner` lies within `outer`, edges included. */
@@ -35,19 +35,25 @@ export function adoptCoveredLayers(ctx: EditorContext, containerId: string) {
     .map(({ id }) => id)
   if (covered.length === 0) return
 
-  const before = collectNodePositions(ctx, covered)
+  /** Where the layers are now, from the back, so that each finds its place again in that order. */
+  const record = () =>
+    covered.flatMap((id) => {
+      const node = graph.getNode(id)
+      return node ? [{ id, x: node.x, y: node.y, place: placeInTree(ctx, node) }] : []
+    })
+  const before = record()
   for (const id of covered) graph.reparentNode(id, containerId)
-  const after = collectNodePositions(ctx, covered)
+  const after = record()
 
-  const moveTo = (ownerId: string, positions: ReadonlyMap<string, Vector>) => () => {
-    for (const [id, position] of positions) {
-      ctx.graph.reparentNode(id, ownerId)
-      ctx.graph.updateNode(id, position)
+  const restore = (layers: typeof before) => () => {
+    for (const { id, x, y, place } of layers) {
+      putInTree(ctx, id, place)
+      ctx.graph.updateNode(id, { x, y })
     }
   }
   ctx.undo.push({
     label: 'Adopt covered layers',
-    forward: moveTo(containerId, after),
-    inverse: moveTo(parentId, before)
+    forward: restore(after),
+    inverse: restore(before)
   })
 }

@@ -1,6 +1,6 @@
 import type { ReferenceLibraryKey } from '@/app/settings/preferences/choices'
 
-import { createMCPConnectionDraft } from './store'
+import { createMCPConnectionDraft } from './draft'
 import type { MCPAuthenticationType, MCPConnection, MCPConnectionDraft } from './types'
 
 /**

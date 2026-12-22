@@ -1,4 +1,4 @@
-import type { DocumentSourceIdentity } from '@/app/document/io/types'
+import type { DocumentSourceIdentity } from '@/app/document/io/place'
 
 /** Anything open on a file: a tab, by the session that knows where its document came from. */
 interface OpenedFile {

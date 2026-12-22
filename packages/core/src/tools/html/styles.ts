@@ -10,7 +10,7 @@ import { RUN, defineTool } from '#core/tools/schema'
 export const updateStyles = defineTool({
   name: 'update_styles',
   description:
-    'Change a layer with CSS declarations, such as { "padding": "24px", "background-color": "#2F5BEA", "display": "flex", "gap": "12px", "border-radius": "16px" } or, on text, { "font-size": "40px", "color": "#121214" }. Only the given properties change.',
+    'Change a layer with CSS declarations, such as { "padding": "24px", "background-color": "#2F5BEA", "display": "flex", "gap": "12px", "border-radius": "16px" } or, on text, { "font-size": "40px", "color": "#121214" }. Only the given properties change. To change several layers, make one batch_update call with styles for each instead of one update_styles per layer.',
   execution: RUN.editAsync,
   input: v.strictObject({
     id: nodeIdInput,

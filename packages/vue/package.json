@@ -1,6 +1,6 @@
 {
   "name": "@kalka/vue",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -15,6 +15,9 @@
   "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "imports": {
+    "#vue-tests/*": "./tests/*.ts"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

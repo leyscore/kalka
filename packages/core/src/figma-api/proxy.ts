@@ -1,307 +1,147 @@
-import { createsComponentCycle, recordInstanceOverride, slotPropertyId } from '@kalka/scene-graph'
-import type {
-  GroupFitOptions,
-  SceneGraph,
-  SceneNode,
-  NodeType,
-  Fill,
-  Stroke,
-  LayoutGrid,
-  LayoutMode
-} from '@kalka/scene-graph'
-import {
-  getFillOkHCL,
-  getStrokeOkHCL,
-  setNodeFillOkHCL,
-  setNodeStrokeOkHCL
-} from '@kalka/scene-graph/color'
-import type { OkHCLColor, OkHCLPayload } from '@kalka/scene-graph/color'
-import { layerCSS } from '@kalka/scene-graph/css-model'
-import type { Rect } from '@kalka/scene-graph/primitives'
+import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-import { assertNodeEditable } from '#core/editor/capabilities'
-import type { FigmaEffect } from '#core/figma-api/effects'
-
-import { prepareFollowedFieldEdit, fitGroupsAround } from './accessor-utils'
-import { installBasicNodeProxyAccessors } from './accessors/basic'
-import { installLayoutNodeProxyAccessors } from './accessors/layout'
-import { installStrokeNodeProxyAccessors } from './accessors/strokes'
-import { installTextNodeProxyAccessors } from './accessors/text'
-import { installVariableModeNodeProxyAccessors } from './accessors/variables'
-import {
-  installVectorNodeProxyAccessors,
-  type FigmaVectorNetwork,
-  type FigmaVectorPath
-} from './accessors/vector'
-import { installVisualNodeProxyAccessors } from './accessors/visual'
-import type {
-  FigmaComplexStrokeProperties,
-  FigmaVariableWidthStrokeProperties
-} from './complex-strokes'
-import { installComponentPropertyAccessors } from './components'
-import type { FigmaFontName } from './fonts'
-import { installHandoffAccessors } from './handoff'
+import { handoffMethods, handoffProperties } from './handoff'
+import { LAYER, LayerHandle, type NodeProxyHost } from './layer'
 import type { FigmaFrameNode, FigmaInstanceNode } from './node-types'
-import { installInstanceOverrideAccessors, type FigmaInstanceOverride } from './overrides'
-import { getPageBackgrounds, setPageBackgrounds } from './page-backgrounds'
-import * as PluginData from './plugin-data'
-import { installPrototypeAccessors } from './prototype'
-import { nodeProxyToJSON } from './serialization'
-import { installSlotAccessors, prepareSlotMove, prepareSlotRemoval } from './slots'
-import * as TextProxy from './text'
-import { containerTransform, setContainerTransform } from './transform'
-import * as Traversal from './traversal'
-import type { FigmaTransform } from './types'
-import type { FigmaVariableAlias } from './variables'
+import { overrideMethods, overrideProperties } from './overrides'
+import { pluginDataMethods } from './plugin-data'
+import { componentMethods, componentProperties } from './properties/component'
+import { layoutProperties } from './properties/layout'
+import { lookMethods, lookProperties } from './properties/look'
+import { placeMethods, placeProperties } from './properties/place'
+import { strokeProperties } from './properties/stroke'
+import { textMethods, textProperties } from './properties/text'
+import { variableMethods, variableProperties } from './properties/variables'
+import { vectorMethods, vectorProperties } from './properties/vector'
+import { defineMethods, defineProperties, type MethodsOf, type PropertiesOf } from './property'
+import { prototypeMethods, prototypeProperties } from './prototype'
+import { layerJSON } from './serialization'
+import { slotMethods, slotProperties } from './slots'
+import { duplicate, moveInto, nodesBelow, removeLayer } from './tree'
 
-const MIXED = Symbol('mixed')
+/** The node a layer is, over the handle every property and method goes through. */
+class LayerMembers {
+  readonly [LAYER]: LayerHandle
 
-export { styleNameToWeight, weightToStyleName, type FigmaFont, type FigmaFontName } from './fonts'
-
-export const INTERNAL_ID = Symbol('id')
-export const INTERNAL_GRAPH = Symbol('graph')
-export const INTERNAL_API = Symbol('api')
-
-export interface NodeProxyHost {
-  wrapNode(id: string): FigmaNodeProxy
-  readonly currentPageId: string
-  /** How groups and booleans refit; booleans size to their result when a renderer is attached. */
-  readonly groupFitOptions: GroupFitOptions
+  constructor(layer: LayerHandle) {
+    this[LAYER] = layer
+  }
 }
 
-export { MIXED }
-
-/** Figma refuses a move that would make a component contain itself. */
-function assertNoComponentCycle(
-  graph: SceneGraph,
-  parentId: string,
-  childId: string,
-  method: 'appendChild' | 'insertChild'
-): void {
-  if (createsComponentCycle(graph, childId, parentId))
-    throw new Error(`in ${method}: Cannot move node. Reparenting would create a component cycle`)
+const properties = {
+  ...placeProperties,
+  ...lookProperties,
+  ...strokeProperties,
+  ...layoutProperties,
+  ...textProperties,
+  ...variableProperties,
+  ...overrideProperties,
+  ...prototypeProperties,
+  ...handoffProperties
 }
 
-export class FigmaNodeProxy {
-  [INTERNAL_ID]: string;
-  [INTERNAL_GRAPH]: SceneGraph;
-  [INTERNAL_API]: NodeProxyHost
+const methods = {
+  ...placeMethods,
+  ...lookMethods,
+  ...textMethods,
+  ...variableMethods,
+  ...overrideMethods,
+  ...prototypeMethods,
+  ...handoffMethods,
+  ...pluginDataMethods
+}
 
-  declare readonly id: string
-  /** A slot frame reads as `'SLOT'`, as Figma's `SlotNode` does. */
-  declare readonly type: NodeType | 'SLOT'
-  declare name: string
-  declare readonly removed: boolean
-  declare x: number
-  declare y: number
-  declare readonly width: number
-  declare readonly height: number
-  declare rotation: number
-  declare relativeTransform: FigmaTransform
-  declare resize: (width: number, height: number) => void
-  declare resizeWithoutConstraints: (width: number, height: number) => void
-  declare rescale: (scale: number) => void
-  declare readonly absoluteTransform: FigmaTransform
-  declare readonly absoluteBoundingBox: Rect
-  declare readonly absoluteRenderBounds: Rect | null
+defineProperties(LayerMembers.prototype, properties)
+defineMethods(LayerMembers.prototype, methods)
+// What only components, instances, and slots have is typed by Figma's own node types, which
+// `./node-types` puts over a proxy.
+defineProperties(LayerMembers.prototype, { ...componentProperties, ...slotProperties })
+defineMethods(LayerMembers.prototype, { ...componentMethods, ...slotMethods })
 
-  declare fills: readonly Fill[]
-  declare strokes: readonly Stroke[]
-  declare effects: readonly FigmaEffect[]
-  declare opacity: number
-  declare visible: boolean
-  declare locked: boolean
-  declare blendMode: string
-  declare clipsContent: boolean
-  declare cornerRadius: number | typeof MIXED
-  declare topLeftRadius: number
-  declare topRightRadius: number
-  declare bottomLeftRadius: number
-  declare bottomRightRadius: number
-  declare cornerSmoothing: number
+type Properties = PropertiesOf<typeof properties & typeof vectorProperties>
+type Methods = MethodsOf<typeof methods & typeof vectorMethods>
 
-  declare layoutMode: LayoutMode
-  declare layoutGrids: readonly LayoutGrid[]
-  declare layoutDirection: string
-  declare primaryAxisAlignItems: string
-  declare counterAxisAlignItems: string
-  declare itemSpacing: number
-  declare counterAxisSpacing: number
-  declare paddingTop: number
-  declare paddingRight: number
-  declare paddingBottom: number
-  declare paddingLeft: number
-  declare layoutWrap: string
-  declare primaryAxisSizingMode: string
-  declare counterAxisSizingMode: string
-  declare counterAxisAlignContent: string
-  declare itemReverseZIndex: boolean
-  declare strokesIncludedInLayout: boolean
-  declare gridChildHorizontalAlign: string
-  declare gridChildVerticalAlign: string
-  declare layoutPositioning: string
-  declare layoutGrow: number
-  declare layoutAlign: string
-  declare layoutSizingHorizontal: string
-  declare layoutSizingVertical: string
-  declare constraints: { horizontal: string; vertical: string }
-  declare minWidth: number | null
-  declare maxWidth: number | null
-  declare minHeight: number | null
-  declare maxHeight: number | null
-  declare vectorPaths: readonly FigmaVectorPath[]
-  declare vectorNetwork: FigmaVectorNetwork
-  declare setVectorNetworkAsync: (vectorNetwork: FigmaVectorNetwork) => Promise<void>
-  declare handleMirroring: SceneNode['handleMirroring'] | typeof MIXED
-  declare readonly explicitVariableModes: Readonly<Record<string, string>>
-  declare readonly resolvedVariableModes: Readonly<Record<string, string>>
-  declare readonly boundVariables: Readonly<
-    Record<string, FigmaVariableAlias | readonly FigmaVariableAlias[]>
-  >
-  declare setBoundVariable: (field: string, variable: { readonly id: string } | null) => void
-  declare setExplicitVariableModeForCollection: (
-    collection: { readonly id: string } | string,
-    modeId: string
-  ) => void
-  declare clearExplicitVariableModeForCollection: (
-    collection: { readonly id: string } | string
-  ) => void
-  declare readonly overrides: FigmaInstanceOverride[] | undefined
-  declare resetOverrides: () => void
+const NodeMembers = LayerMembers as new (layer: LayerHandle) => LayerMembers & Properties & Methods
 
-  declare reactions: readonly unknown[]
-  declare setReactionsAsync: (reactions: readonly unknown[]) => Promise<void>
-  declare flowStartingPoints: readonly { nodeId: string; name: string }[] | undefined
-  declare annotations: readonly unknown[]
-  declare devStatus: { type: 'READY_FOR_DEV' | 'COMPLETED'; description?: string } | null
-  declare getDevResourcesAsync: (options?: {
-    includeChildren?: boolean
-  }) => Promise<{ name: string; url: string; nodeId: string; inheritedNodeId?: string }[]>
-  declare addDevResourceAsync: (url: string, name?: string) => Promise<void>
-  declare editDevResourceAsync: (
-    currentURL: string,
-    next: { name?: string; url?: string }
-  ) => Promise<void>
-  declare deleteDevResourceAsync: (url: string) => Promise<void>
+/** The layer when it is of the type a method works on; otherwise the method refuses it. */
+function requireType({ node }: LayerHandle, type: SceneNode['type'], refusal: string): SceneNode {
+  if (node.type !== type) throw new Error(refusal)
+  return node
+}
 
-  declare strokeWeight: number
-  declare strokeAlign: string
-  declare dashPattern: readonly number[]
-  declare strokeCap: string
-  declare strokeJoin: string
-  declare strokeMiterLimit: number
-  declare variableWidthStrokeProperties: FigmaVariableWidthStrokeProperties | null
-  declare complexStrokeProperties: FigmaComplexStrokeProperties
-  declare strokeTopWeight: number
-  declare strokeBottomWeight: number
-  declare strokeLeftWeight: number
-  declare strokeRightWeight: number
+type Test = (node: FigmaNodeProxy) => boolean
 
-  declare characters: string
-  declare fontSize: number
-  declare fontName: FigmaFontName
-  declare fontWeight: number
-  declare textAlignHorizontal: string
-  declare textAlignVertical: string
-  declare textDirection: string
-  declare textAutoResize: string
-  declare letterSpacing: number
-  declare lineHeight: number | null
-  declare textCase: string
-  declare textDecoration: string
-  declare maxLines: number | null
-  declare textTruncation: string
-  declare autoRename: boolean
-
-  constructor(id: string, graph: SceneGraph, api: NodeProxyHost) {
-    this[INTERNAL_ID] = id
-    this[INTERNAL_GRAPH] = graph
-    this[INTERNAL_API] = api
-    if (graph.getNode(id)?.type === 'VECTOR') {
-      installVectorNodeProxyAccessors(
-        this,
-        { id: INTERNAL_ID, graph: INTERNAL_GRAPH, api: INTERNAL_API },
-        MIXED
-      )
-    }
+/** A layer as Figma's Plugin API shows it to scripts. */
+export class FigmaNodeProxy extends NodeMembers {
+  constructor(id: string, scene: SceneGraph, host: NodeProxyHost) {
+    super(new LayerHandle(scene, id, host))
+    if (scene.getNode(id)?.type !== 'VECTOR') return
+    // Scripts tell vectors by these being there, so only vectors have them.
+    const own = { configurable: true, enumerable: true }
+    defineProperties(this, vectorProperties, own)
+    defineMethods(this, vectorMethods, own)
   }
 
-  private _update(changes: Partial<SceneNode>): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    const graph = this[INTERNAL_GRAPH]
-    const id = this[INTERNAL_ID]
-    graph.updateNode(id, changes)
-    recordInstanceOverride(graph, id, Object.keys(changes))
+  get parent(): FigmaNodeProxy | null {
+    const { node, host } = this[LAYER]
+    return node.parentId ? host.wrapNode(node.parentId) : null
   }
 
-  private _raw(): SceneNode {
-    const n = this[INTERNAL_GRAPH].getNode(this[INTERNAL_ID])
-    if (!n) throw new Error(`Node ${this[INTERNAL_ID]} has been removed`)
-    return n
+  get children(): FigmaNodeProxy[] {
+    const { scene, id, host } = this[LAYER]
+    return scene.getChildren(id).map((child) => host.wrapNode(child.id))
   }
 
-  insertCharacters(start: number, characters: string): void {
-    TextProxy.insertCharacters(this[INTERNAL_GRAPH], this._raw(), start, characters)
+  appendChild(child: FigmaNodeProxy): void {
+    const { [LAYER]: layer } = this
+    const { id } = child[LAYER]
+    moveInto(layer, child[LAYER], 'appendChild')
+    // A child already here moves to the end, as Figma does; reparenting leaves it in place.
+    const { childIds } = layer.node
+    if (childIds.at(-1) !== id) layer.scene.insertChildAt(id, layer.id, childIds.length - 1)
   }
 
-  deleteCharacters(start: number, end: number): void {
-    TextProxy.deleteCharacters(this[INTERNAL_GRAPH], this._raw(), start, end)
+  insertChild(index: number, child: FigmaNodeProxy): void {
+    const { [LAYER]: layer } = this
+    moveInto(layer, child[LAYER], 'insertChild')
+    layer.scene.reorderChild(child[LAYER].id, layer.id, index)
   }
 
-  getStyledTextSegments(
-    fields: readonly string[],
-    start?: number,
-    end?: number
-  ): TextProxy.StyledTextSegment[] {
-    return TextProxy.styledTextSegments(this._raw(), fields, start, end)
+  clone(): FigmaNodeProxy {
+    return this[LAYER].host.wrapNode(duplicate(this[LAYER]).id)
   }
 
-  get isMask(): boolean {
-    return this._raw().isMask
+  remove(): void {
+    removeLayer(this[LAYER])
   }
 
-  set isMask(v: boolean) {
-    prepareFollowedFieldEdit(this[INTERNAL_GRAPH], this._raw(), 'isMask', 'is-mask')
-    this._update({ isMask: v })
+  findAll(callback: Test = () => true): FigmaNodeProxy[] {
+    const found: FigmaNodeProxy[] = []
+    for (const node of nodesBelow(this[LAYER])) if (callback(node)) found.push(node)
+    return found
   }
 
-  get maskType(): string {
-    return this._raw().maskType
+  findOne(callback: Test): FigmaNodeProxy | null {
+    for (const node of nodesBelow(this[LAYER])) if (callback(node)) return node
+    return null
   }
 
-  set maskType(v: string) {
-    prepareFollowedFieldEdit(this[INTERNAL_GRAPH], this._raw(), 'maskType', 'mask-type')
-    this._update({ maskType: v as SceneNode['maskType'] })
+  findChild(callback: Test): FigmaNodeProxy | null {
+    return this.children.find((node) => callback(node)) ?? null
   }
 
-  // --- UI state ---
-
-  get expanded(): boolean {
-    return this._raw().expanded
+  findChildren(callback: Test = () => true): FigmaNodeProxy[] {
+    return this.children.filter((node) => callback(node))
   }
 
-  set expanded(v: boolean) {
-    this._update({ expanded: v })
+  findAllWithCriteria({ types }: { types?: string[] }): FigmaNodeProxy[] {
+    return this.findAll(({ type }) => !types || types.includes(type))
   }
 
-  // --- Components ---
-
-  get backgrounds(): readonly Fill[] {
-    return getPageBackgrounds(this._raw())
-  }
-
-  set backgrounds(value: readonly Fill[]) {
-    setPageBackgrounds(this[INTERNAL_GRAPH], this._raw(), value)
-  }
-
-  /**
-   * The layer's CSS, property to value, as Figma's `getCSSAsync` gives it. In Kalka it is the
-   * CSS the layer is drawn with: what its fields write, and the CSS kept as written beside them.
-   */
-  async getCSSAsync(): Promise<Record<string, string>> {
-    const node = this._raw()
-    const parent = node.parentId ? this[INTERNAL_GRAPH].getNode(node.parentId) : undefined
-    return layerCSS(node, parent)
+  get mainComponent(): FigmaNodeProxy | null {
+    const { scene, node, host } = this[LAYER]
+    const component = scene.getNode(node.componentId ?? '')
+    return component ? host.wrapNode(component.id) : null
   }
 
   /** The async form Figma requires in dynamic-page mode; same result as mainComponent. */
@@ -309,259 +149,50 @@ export class FigmaNodeProxy {
     return this.mainComponent
   }
 
-  get mainComponent(): FigmaNodeProxy | null {
-    const n = this._raw()
-    if (!n.componentId) return null
-    const comp = this[INTERNAL_GRAPH].getNode(n.componentId)
-    if (!comp) return null
-    return this[INTERNAL_API].wrapNode(comp.id)
-  }
-
   createInstance(): FigmaInstanceNode {
-    const n = this._raw()
-    if (n.type !== 'COMPONENT') throw new Error('createInstance() can only be called on components')
-    const pageId = this[INTERNAL_API].currentPageId
-    const inst = this[INTERNAL_GRAPH].createInstance(n.id, pageId)
-    if (!inst) throw new Error('Failed to create instance')
+    const { scene, host } = this[LAYER]
+    const component = requireType(
+      this[LAYER],
+      'COMPONENT',
+      'createInstance() can only be called on components'
+    )
+    const instance = scene.createInstance(component.id, host.currentPageId)
+    if (!instance) throw new Error('Failed to create instance')
     // `wrapNode` cannot know the node's type; this one just built an instance.
-    return this[INTERNAL_API].wrapNode(inst.id) as FigmaInstanceNode
+    return host.wrapNode(instance.id) as FigmaInstanceNode
   }
 
   /** Turns this instance into a frame that keeps its current content, like Figma's. */
   detachInstance(): FigmaFrameNode {
-    const n = this._raw()
-    if (n.type !== 'INSTANCE') throw new Error('detachInstance() can only be called on instances')
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    this[INTERNAL_GRAPH].detachInstance(n.id)
+    const { [LAYER]: layer } = this
+    requireType(this[LAYER], 'INSTANCE', 'detachInstance() can only be called on instances')
+    layer.requireEditable()
+    layer.scene.detachInstance(layer.id)
     // The node is a frame once detached, which `wrapNode` has no way to tell.
-    return this[INTERNAL_API].wrapNode(n.id) as FigmaFrameNode
+    return layer.host.wrapNode(layer.id) as FigmaFrameNode
   }
 
   /** Points this instance at another component, as Figma's swapComponent does. */
   swapComponent(component: FigmaNodeProxy): void {
-    const n = this._raw()
-    if (n.type !== 'INSTANCE') throw new Error('swapComponent() can only be called on instances')
-    const target = this[INTERNAL_GRAPH].getNode(component[INTERNAL_ID])
+    const { [LAYER]: layer } = this
+    requireType(this[LAYER], 'INSTANCE', 'swapComponent() can only be called on instances')
+    const target = layer.scene.getNode(component[LAYER].id)
     if (target?.type !== 'COMPONENT') throw new Error('swapComponent() needs a component')
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    this[INTERNAL_GRAPH].swapInstanceComponent(n.id, target.id)
+    layer.requireEditable()
+    layer.scene.swapInstanceComponent(layer.id, target.id)
   }
-
-  // --- Tree ---
-
-  get parent(): FigmaNodeProxy | null {
-    const n = this._raw()
-    if (!n.parentId) return null
-    return this[INTERNAL_API].wrapNode(n.parentId)
-  }
-
-  get children(): FigmaNodeProxy[] {
-    return this[INTERNAL_GRAPH]
-      .getChildren(this[INTERNAL_ID])
-      .map((c) => this[INTERNAL_API].wrapNode(c.id))
-  }
-
-  appendChild(child: FigmaNodeProxy): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    assertNodeEditable(this[INTERNAL_GRAPH], child[INTERNAL_ID])
-    assertNoComponentCycle(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_ID],
-      child[INTERNAL_ID],
-      'appendChild'
-    )
-    prepareSlotMove(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
-    this._reparentAndFit(child[INTERNAL_ID])
-    // A child already here moves to the end, as Figma does; reparenting leaves it in place.
-    const last = this._raw().childIds.length - 1
-    if (this._raw().childIds[last] !== child[INTERNAL_ID])
-      this[INTERNAL_GRAPH].insertChildAt(child[INTERNAL_ID], this[INTERNAL_ID], last)
-  }
-
-  /**
-   * Moves a child here as Figma does: it keeps its transform into its container, so its `x`, `y`,
-   * and rotation stay and it moves with its new parent. The groups it left and joined refit.
-   */
-  private _reparentAndFit(childId: string): void {
-    const scene = this[INTERNAL_GRAPH]
-    const child = scene.getNode(childId)
-    if (!child) return
-    const previousParentId = child.parentId
-    const transform = containerTransform(child, scene)
-    scene.reparentNode(childId, this[INTERNAL_ID])
-    setContainerTransform(scene, child, transform)
-    const options = this[INTERNAL_API].groupFitOptions
-    fitGroupsAround(scene, previousParentId, options)
-    fitGroupsAround(scene, this[INTERNAL_ID], options)
-  }
-
-  insertChild(index: number, child: FigmaNodeProxy): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    assertNodeEditable(this[INTERNAL_GRAPH], child[INTERNAL_ID])
-    assertNoComponentCycle(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_ID],
-      child[INTERNAL_ID],
-      'insertChild'
-    )
-    prepareSlotMove(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
-    this._reparentAndFit(child[INTERNAL_ID])
-    this[INTERNAL_GRAPH].reorderChild(child[INTERNAL_ID], this[INTERNAL_ID], index)
-  }
-
-  clone(): FigmaNodeProxy {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    const n = this._raw()
-    const parentId = n.parentId ?? this[INTERNAL_API].currentPageId
-    const cloned = this[INTERNAL_GRAPH].cloneTree(this[INTERNAL_ID], parentId)
-    if (!cloned) throw new Error(`Failed to clone node ${this[INTERNAL_ID]}`)
-    // A slot's copy is a plain frame: the slot binding belongs to the original alone.
-    if (slotPropertyId(cloned))
-      this[INTERNAL_GRAPH].updateNode(cloned.id, {
-        componentPropertyReferences: cloned.componentPropertyReferences.filter(
-          (reference) => reference.field !== 'SLOT_CONTENT'
-        )
-      })
-    return this[INTERNAL_API].wrapNode(cloned.id)
-  }
-
-  remove(): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    prepareSlotRemoval(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    const parentId = this._raw().parentId
-    this[INTERNAL_GRAPH].deleteNode(this[INTERNAL_ID])
-    fitGroupsAround(this[INTERNAL_GRAPH], parentId, this[INTERNAL_API].groupFitOptions)
-  }
-
-  findAll(callback?: (node: FigmaNodeProxy) => boolean): FigmaNodeProxy[] {
-    return Traversal.findAll(this[INTERNAL_GRAPH], this[INTERNAL_API], this[INTERNAL_ID], callback)
-  }
-
-  findOne(callback: (node: FigmaNodeProxy) => boolean): FigmaNodeProxy | null {
-    return Traversal.findOne(this[INTERNAL_GRAPH], this[INTERNAL_API], this[INTERNAL_ID], callback)
-  }
-
-  findChild(callback: (node: FigmaNodeProxy) => boolean): FigmaNodeProxy | null {
-    return Traversal.findChild(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_API],
-      this[INTERNAL_ID],
-      callback
-    )
-  }
-
-  findChildren(callback?: (node: FigmaNodeProxy) => boolean): FigmaNodeProxy[] {
-    return Traversal.findChildren(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_API],
-      this[INTERNAL_ID],
-      callback
-    )
-  }
-
-  findAllWithCriteria(criteria: { types?: string[] }): FigmaNodeProxy[] {
-    return Traversal.findAllWithCriteria(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_API],
-      this[INTERNAL_ID],
-      criteria
-    )
-  }
-
-  // --- Plugin data ---
-
-  getPluginData(key: string): string {
-    return PluginData.getPluginData(this._raw(), key)
-  }
-
-  setPluginData(key: string, value: string): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    PluginData.setPluginData(this[INTERNAL_GRAPH], this._raw(), key, value)
-  }
-
-  getPluginDataKeys(): string[] {
-    return PluginData.getPluginDataKeys(this._raw())
-  }
-
-  getSharedPluginData(namespace: string, key: string): string {
-    return PluginData.getSharedPluginData(this._raw(), namespace, key)
-  }
-
-  setSharedPluginData(namespace: string, key: string, value: string): void {
-    assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
-    PluginData.setSharedPluginData(this[INTERNAL_GRAPH], this._raw(), namespace, key, value)
-  }
-
-  getSharedPluginDataKeys(namespace: string): string[] {
-    return PluginData.getSharedPluginDataKeys(this._raw(), namespace)
-  }
-
-  getFillOkHCL(index = 0): OkHCLPayload | null {
-    return getFillOkHCL(this._raw(), index)
-  }
-
-  setFillOkHCL(color: OkHCLColor, index = 0): void {
-    this._update(
-      setNodeFillOkHCL(this._raw(), index, color, this[INTERNAL_GRAPH].documentColorSpace)
-    )
-  }
-
-  getStrokeOkHCL(index = 0): OkHCLPayload | null {
-    return getStrokeOkHCL(this._raw(), index)
-  }
-
-  setStrokeOkHCL(color: OkHCLColor, index = 0): void {
-    this._update(
-      setNodeStrokeOkHCL(this._raw(), index, color, this[INTERNAL_GRAPH].documentColorSpace)
-    )
-  }
-
-  // --- Serialization ---
 
   toJSON(maxDepth?: number, currentDepth = 0): Record<string, unknown> {
-    return nodeProxyToJSON(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_API],
-      this[INTERNAL_ID],
-      maxDepth,
-      currentDepth
-    )
+    const { scene, id } = this[LAYER]
+    return layerJSON(scene, id, maxDepth, currentDepth)
   }
 
   toString(): string {
-    const n = this._raw()
-    return `[${n.type} "${n.name}" ${n.id}]`
+    const { type, name, id } = this[LAYER].node
+    return `[${type} "${name}" ${id}]`
   }
 
   [Symbol.for('nodejs.util.inspect.custom')](): string {
     return this.toString()
   }
 }
-
-installBasicNodeProxyAccessors(FigmaNodeProxy.prototype, {
-  id: INTERNAL_ID,
-  graph: INTERNAL_GRAPH,
-  api: INTERNAL_API
-})
-
-installVisualNodeProxyAccessors(
-  FigmaNodeProxy.prototype,
-  { id: INTERNAL_ID, graph: INTERNAL_GRAPH, api: INTERNAL_API },
-  MIXED
-)
-
-const proxyInternals = {
-  id: INTERNAL_ID,
-  graph: INTERNAL_GRAPH,
-  api: INTERNAL_API
-}
-
-installStrokeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installTextNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installLayoutNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installVariableModeNodeProxyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installComponentPropertyAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installInstanceOverrideAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installSlotAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installPrototypeAccessors(FigmaNodeProxy.prototype, proxyInternals)
-installHandoffAccessors(FigmaNodeProxy.prototype, proxyInternals)

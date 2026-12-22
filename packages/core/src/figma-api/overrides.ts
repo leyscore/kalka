@@ -14,9 +14,7 @@ import {
   resetInstanceOverrides
 } from '#core/editor/components/overrides'
 
-import type { NodeProxyInternals, ProxyThis } from './accessor-utils'
-import { assertProxyEditable, graph, raw } from './accessor-utils'
-import { flushPendingLayout } from './pending-layout'
+import type { MethodTable, PropertyTable } from './property'
 
 /** One layer of an instance and the fields an edit changed on it, as Figma's `overrides`. */
 export interface FigmaInstanceOverride {
@@ -180,28 +178,22 @@ export function instanceOverrides(graph: SceneGraph, root: SceneNode): FigmaInst
   return result
 }
 
-export function installInstanceOverrideAccessors(
-  prototype: object,
-  internals: NodeProxyInternals
-): void {
-  Object.defineProperties(prototype, {
-    overrides: {
-      get(this: ProxyThis): FigmaInstanceOverride[] | undefined {
-        const node = raw(this, internals)
-        if (node.type !== 'INSTANCE') return undefined
-        // Figma lists the size its layout gives the instance.
-        flushPendingLayout(graph(this, internals))
-        return instanceOverrides(graph(this, internals), node)
-      }
-    },
-    resetOverrides: {
-      value(this: ProxyThis) {
-        const node = raw(this, internals)
-        if (node.type !== 'INSTANCE')
-          throw new TypeError('resetOverrides() can only be called on instances')
-        assertProxyEditable(this, internals)
-        resetInstanceOverrides(graph(this, internals), node)
-      }
+export const overrideProperties = {
+  overrides: {
+    get(layer): FigmaInstanceOverride[] | undefined {
+      if (layer.node.type !== 'INSTANCE') return undefined
+      // Figma lists the size its layout gives the instance.
+      return instanceOverrides(layer.scene, layer.laidOut)
     }
-  })
-}
+  }
+} satisfies PropertyTable
+
+export const overrideMethods = {
+  resetOverrides(layer): void {
+    if (layer.node.type !== 'INSTANCE') {
+      throw new TypeError('resetOverrides() can only be called on instances')
+    }
+    layer.requireEditable()
+    resetInstanceOverrides(layer.scene, layer.node)
+  }
+} satisfies MethodTable
