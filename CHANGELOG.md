@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
