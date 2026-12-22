@@ -99,9 +99,12 @@ test('signing in with OpenRouter takes no key to paste, and picks a model for ea
     choice.split(' · ')[0].trim()
   )
   await finish(setup)
-  for (const name of chosen) {
-    await expect(settings.model(name).getByText('Connected', { exact: true })).toBeVisible()
-  }
+  const connection = page
+    .getByTestId('settings-model-list')
+    .getByRole('button', { name: /^OpenRouter/ })
+  await expect(connection.getByText('Connected', { exact: true })).toBeVisible()
+  await connection.click()
+  for (const name of chosen) await expect(settings.model(name)).toBeVisible()
 })
 
 function press(setup: Locator, name: string): Promise<void> {

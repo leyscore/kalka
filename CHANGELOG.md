@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
 - Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.
 - Settings › Usage shows what the AI cost and used: today, over 7 or 30 days, with a bar per day, then model by model and conversation by conversation, for one file or all of them. The cost comes from the agent when it gives one, or from each model's public price; it says so when neither is known.
 - When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
