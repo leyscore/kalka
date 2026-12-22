@@ -7,7 +7,7 @@ import { settingsSection } from '@/theme/settings/layout'
  * A titled part of a Settings page, announced under that title. On a wide page the words stand on
  * the left and the choices on the right; a narrow one stacks them.
  */
-defineProps<{ heading: string; description?: string }>()
+const { heading, description } = defineProps<{ heading: string; description?: string }>()
 defineSlots<{
   default(): unknown
   /** Words that take more than plain text. */

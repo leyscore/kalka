@@ -6,9 +6,13 @@ import { usePropertyListButton } from '#vue/primitives/PropertyList/context'
 
 import type { PropertyListItemFor, PropertyListKey, PropertyListPartProps } from './types'
 
-const { propKey, item, as = 'button', asChild, disabled } = defineProps<
-  PropertyListPartProps<K> & { item: PropertyListItemFor<K> }
->()
+const {
+  propKey,
+  item,
+  as = 'button',
+  asChild,
+  disabled
+} = defineProps<PropertyListPartProps<K> & { item: PropertyListItemFor<K> }>()
 const emit = defineEmits<{ add: [item: PropertyListItemFor<K>] }>()
 defineOptions({ inheritAttrs: false })
 

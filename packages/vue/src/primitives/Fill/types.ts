@@ -45,8 +45,7 @@ interface SwatchBinding {
   bindingState: BindingState
 }
 
-export interface FillSwatchSlotProps
-  extends FillLook, NoneOr<SwatchBinding> {
+export interface FillSwatchSlotProps extends FillLook, NoneOr<SwatchBinding> {
   /** CSS background that previews the fill. */
   background: string
   color: Color

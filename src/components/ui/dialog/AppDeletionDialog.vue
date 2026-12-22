@@ -4,7 +4,7 @@ import { useCommonMessages } from '@kalka/vue'
 import AppConfirmationDialog from './AppConfirmationDialog.vue'
 
 /** Asks before deleting something for good, in the same words as the button that says yes. */
-defineProps<{
+const { action, description } = defineProps<{
   /** What happens, such as Delete model: the question's title and its button. */
   action: string
   /** What is lost with it. */

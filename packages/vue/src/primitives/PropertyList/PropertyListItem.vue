@@ -13,9 +13,14 @@ import type {
   PropertyListPartProps
 } from './types'
 
-const { propKey, index, dragging, disabled, as = 'div', asChild } = defineProps<
-  PropertyListPartProps<K> & { index: number; dragging?: boolean }
->()
+const {
+  propKey,
+  index,
+  dragging,
+  disabled,
+  as = 'div',
+  asChild
+} = defineProps<PropertyListPartProps<K> & { index: number; dragging?: boolean }>()
 const emit = defineEmits<PropertyListItemEvents<K>>()
 defineSlots<{ default(row: PropertyListItemSlotProps<K>): VNode[] }>()
 defineOptions({ inheritAttrs: false })
