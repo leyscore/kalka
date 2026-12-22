@@ -1,0 +1,26 @@
+name: Update check
+on: push
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --no-package-lock playwright-core@1
+      - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v0.2.2/Kalka-0.2.2-arm64-mac.zip
+      - run: node check.mjs applications
+        if: always()
+      - run: node check.mjs applications-refused
+        if: always()
+      - run: node check.mjs other-volume
+        if: always()
+      - run: node check.mjs other-volume-refused
+        if: always()
