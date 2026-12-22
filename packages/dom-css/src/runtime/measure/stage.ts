@@ -102,32 +102,33 @@ function contentElement(page: Document, html: string): HTMLElement {
   return content
 }
 
-/** What to lay out: markup, its stylesheet, and how wide its window is. */
+/**
+ * Puts content in a box the size of the layer it is written into, for absolute roots to be placed
+ * in, and gives it the text styles of that layer. Without a layer, it stays on its own.
+ */
+function contained(
+  content: HTMLElement,
+  { container, width: windowWidth = DEFAULT_WIDTH }: Pick<Scene, 'container' | 'width'>
+): HTMLElement {
+  if (!container) return content
+  const { width, height, style } = container
+  // Roots in the flow have the room they have without a layer, unless its style says how much.
+  content.style.width = `${windowWidth}px`
+  for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
+  const box = content.ownerDocument.createElement('div')
+  box.style.cssText = `position:relative;width:${width}px;height:${height}px`
+  box.append(content)
+  return box
+}
+
+/** What to lay out: markup, its stylesheet, how wide its window is, and the layer it goes into. */
 export interface Scene {
   html: string
   cssText: string
   width: number | undefined
   /** HTML for a design, rather than a page brought in whole. */
   fragment?: boolean
-  container?: CSSComputeOptions['container']
-}
-
-/**
- * What the content is appended to: itself, or a box the size of the layer it goes into, which
- * absolute roots are placed in and text styles come from.
- */
-function contained(
-  content: HTMLElement,
-  { container, width = DEFAULT_WIDTH }: Pick<Scene, 'container' | 'width'>
-): HTMLElement {
-  if (!container) return content
-  const box = content.ownerDocument.createElement('div')
-  box.style.cssText = `position:relative;width:${container.width}px;height:${container.height}px`
-  content.style.width = `${width}px`
-  for (const [property, value] of Object.entries(container.style))
-    content.style.setProperty(property, value)
-  box.append(content)
-  return box
+  container: CSSComputeOptions['container']
 }
 
 /** Lays a scene out, hands its content over to be read, and clears it all away. */
@@ -142,9 +143,8 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
   const host = page.createElement('div')
   hideFromView(host, width)
   const content = contentElement(page, html)
-  host
-    .attachShadow({ mode: 'open' })
-    .append(styleElement(page, cssText), contained(content, { container, width }))
+  const shadow = host.attachShadow({ mode: 'open' })
+  shadow.append(styleElement(page, cssText), contained(content, { container, width }))
   page.body.append(host)
   try {
     await nextFrame(page)
@@ -156,7 +156,7 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width, containe
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
 export const inFrame: Stage = async (page, scene, read) => {
-  const { html, cssText, width, fragment } = scene
+  const { html, cssText, width, container, fragment } = scene
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -174,7 +174,7 @@ export const inFrame: Stage = async (page, scene, read) => {
     inside.head.append(styleElement(inside, cssText), atRest)
     shareFonts(page, inside)
     const content = contentElement(inside, html)
-    inside.body.append(contained(content, scene))
+    inside.body.append(contained(content, { container, width }))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
     // load once some text needs them, so this has it laid out before waiting.

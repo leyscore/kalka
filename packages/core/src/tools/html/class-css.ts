@@ -38,6 +38,15 @@ const NOT_HELD: Record<CSSClassKind, string> = {
   text: 'a text class holds type and color: set the rest on the layers'
 }
 
+/** A corner radius written as a percentage. */
+const PERCENT_RADIUS = /^border(?:-\w+-\w+)?-radius:.*%/
+
+/** A paint that takes the color of the text around each layer, which a class cannot know. */
+const CURRENT_COLOR = /\bcurrentcolor\b/i
+
+const BORDER_PROPERTY = /^border(?!.*radius)/
+const BORDER_FIELDS = ['strokes', 'strokeWeight', 'strokeAlign', 'dashPattern'] as const
+
 /** A length relative to the font size in pixels, or null when it is not one. */
 function resolvedAgainstFont(property: string, value: string, fontSize: number): string | null {
   const match = RELATIVE_TO_FONT.exec(value.trim())
@@ -107,6 +116,45 @@ export interface ClassFromCSS {
   ignored: Record<string, string>
 }
 
+/** A declaration as a class holds it, or why it cannot. */
+type Holding = { value: string } | { reason: string }
+
+/** A percentage radius is of each layer's own box, which a class does not have. */
+function heldRadius(value: string): Holding {
+  const shares = value.trim().split(/[\s/]+/)
+  const round = shares.every((share) => share.endsWith('%') && Number.parseFloat(share) >= 50)
+  if (round) return { value: '9999px' }
+  return { reason: "a share of each layer's size: set it in px, or on each layer" }
+}
+
+/** Layers hold line height and spacing in pixels, so a class resolves them against its own font. */
+function heldTextMeasure(property: string, value: string, fontSize: number | null): Holding {
+  const authored = value.trim()
+  if (!RELATIVE_TO_FONT.test(authored) || /^0(?:px)?$/.test(authored)) return { value }
+  const resolved = fontSize === null ? null : resolvedAgainstFont(property, value, fontSize)
+  if (resolved !== null) return { value: resolved }
+  return {
+    reason:
+      'relative to the font size, which this class does not set in px: add font-size to the class or set it on each layer'
+  }
+}
+
+/** What a class of `kind` makes of one declaration, whatever the layers that will use it. */
+function held(
+  kind: CSSClassKind,
+  property: string,
+  value: string,
+  fontSize: number | null
+): Holding {
+  if (!CLASS_PROPERTIES[kind].test(property)) return { reason: NOT_HELD[kind] }
+  if (CURRENT_COLOR.test(value) && property !== 'color')
+    return { reason: "currentColor is each layer's own text color: set it on each layer" }
+  if (PERCENT_RADIUS.test(`${property}:${value}`)) return heldRadius(value)
+  if (property === 'line-height' || property === 'letter-spacing')
+    return heldTextMeasure(property, value, fontSize)
+  return { value }
+}
+
 /** A class of `kind` holding what `declarations` set, read by the CSS engine. */
 export async function cssClassFromDeclarations(
   name: string,
@@ -120,25 +168,9 @@ export async function cssClassFromDeclarations(
   const kept: Record<string, string> = {}
   const fontSize = pixelFontSize(declarations)
   for (const [property, value] of Object.entries(declarations)) {
-    if (!CLASS_PROPERTIES[kind].test(property)) {
-      ignored[property] = NOT_HELD[kind]
-      continue
-    }
-    if (property === 'line-height' || property === 'letter-spacing') {
-      // Layers hold these in pixels, so a class resolves them against its own font size.
-      const relative = RELATIVE_TO_FONT.test(value.trim()) && !/^0(?:px)?$/.test(value.trim())
-      if (relative) {
-        const resolved = fontSize === null ? null : resolvedAgainstFont(property, value, fontSize)
-        if (resolved === null) {
-          ignored[property] =
-            'relative to the font size, which this class does not set in px: add font-size to the class or set it on each layer'
-          continue
-        }
-        kept[property] = resolved
-        continue
-      }
-    }
-    kept[property] = value
+    const holding = held(kind, property, value, fontSize)
+    if ('reason' in holding) ignored[property] = holding.reason
+    else kept[property] = holding.value
   }
 
   const fields: readonly string[] = CSS_CLASS_FIELDS[kind]
@@ -157,6 +189,13 @@ export async function cssClassFromDeclarations(
   )
   const layer = findLayer(imported, kind)
   const read = layer ? classStyleFromNode(layer) : {}
+  if (layer?.independentStrokeWeights) {
+    // A class holds one border for the four sides, which would close a chevron or box a row.
+    for (const field of BORDER_FIELDS) Reflect.deleteProperty(read, field)
+    for (const property of Object.keys(kept))
+      if (BORDER_PROPERTY.test(property))
+        ignored[property] = 'a border on some sides only: set it on each layer'
+  }
   const style = Object.fromEntries(Object.entries(read).filter(([field]) => owned.includes(field)))
   return { cssClass: { name, kind, style }, ignored }
 }

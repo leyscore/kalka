@@ -2,6 +2,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 import { mergedStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode } from '../types'
+import { authoredLayerName } from './html-element'
 import { hasMargins, isNotRendered, isOutOfFlow, styleOf } from './measured'
 import { paintsBox } from './phrasing'
 
@@ -32,7 +33,7 @@ function isPlaceholder(node: DesignNode): boolean {
   return (
     node.type === 'element' &&
     node.children.length === 0 &&
-    !!node.attrs.id &&
+    (!!authoredLayerName(node) || !!node.attrs.id) &&
     !paintsBox(mergedStyle(node))
   )
 }

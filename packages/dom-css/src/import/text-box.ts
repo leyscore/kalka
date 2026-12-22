@@ -32,12 +32,12 @@ export function sizeFlowText(
 }
 
 /**
- * Measured words as the text layer draws them: a line height looser than the font's own leaves
- * room over and under the glyphs, which the measure does not count and the layer does.
+ * Measured words as a text layer draws them. A line height looser than the font's own leaves room
+ * over and under the glyphs, which the layer counts and the measure does not.
  */
 export function lineBoxes({ lineHeight }: TextMetrics, words: LayoutBox): LayoutBox {
   if (!lineHeight) return words
-  // A last line shorter than its line height is still one; glyphs a little taller are not two.
+  // Glyphs a little taller than their line are not a second one.
   const lines = Math.ceil(words.height / lineHeight - 0.1)
   const leading = Math.max(0, lines * lineHeight - words.height)
   return { ...words, y: words.y - leading / 2, height: words.height + leading }

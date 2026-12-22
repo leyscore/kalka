@@ -1,16 +1,13 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { hugs, isInheritedProperty, sizeInsideBorder } from '@kalka/scene-graph/css-model'
+import { hugs, sizeInsideBorder } from '@kalka/scene-graph/css-model'
 
-import type { RenderPlacement } from './placement'
+import { inheritedTextStyle, type RenderPlacement } from './placement'
 
 /**
  * What HTML written into a layer takes from it, so a section written after its page reads as it
  * would nested in the page's own HTML: the page's stylesheet, its text styles, and the room it has
  * there.
  */
-
-/** A size relative to its own layer's font, which the layer that inherits it does not have. */
-const RELATIVE_TO_FONT = /[\d.](?:em|%)/
 
 /** The stylesheets layers were written with in this session, by the layer each one wrote. */
 const sheets = new WeakMap<SceneGraph, Map<string, string>>()
@@ -53,20 +50,6 @@ export function pageUsesClass(graph: SceneGraph, layerId: string, name: string):
     (root.htmlClasses.includes(name) ||
       graph.flattenTree(root.id).some(({ node }) => node.htmlClasses.includes(name)))
   )
-}
-
-/** The text styles HTML written into a layer inherits; its variables come as a `:root` rule. */
-function inheritedStyle(graph: SceneGraph, parentId: string): Record<string, string> {
-  const inherited: Record<string, string> = {}
-  for (const layer of lineage(graph, parentId))
-    for (const [property, value] of Object.entries(layer.style)) {
-      if (property.startsWith('--') || !isInheritedProperty(property)) continue
-      if (RELATIVE_TO_FONT.test(value)) continue
-      // Set again, a property comes last, so a nearer `font` resets what a farther frame gave.
-      Reflect.deleteProperty(inherited, property)
-      inherited[property] = value
-    }
-  return inherited
 }
 
 const COLUMN = { display: 'flex', 'flex-direction': 'column' }
@@ -122,6 +105,6 @@ export function frameContainer(
   return {
     width: sizeInsideBorder(parent, 'width'),
     height: sizeInsideBorder(parent, 'height'),
-    style: { ...inheritedStyle(graph, parentId), ...room(graph, parent, replaceId) }
+    style: { ...inheritedTextStyle(graph, parentId), ...room(graph, parent, replaceId) }
   }
 }

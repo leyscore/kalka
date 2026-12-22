@@ -5,6 +5,7 @@ import { watch } from 'vue'
 import {
   frameSheet,
   HTML_PAGE_WIDTH,
+  inheritedTextStyle,
   resolveRenderPlacement,
   stageJSXPreview
 } from '@kalka/core/design-jsx'
@@ -165,6 +166,7 @@ export function createCanvasPreview(
           y: origin.y + (placement.y ?? 0),
           width: replaced?.width || parent?.width || HTML_PAGE_WIDTH,
           fragment,
+          inherited: inheritedTextStyle(graph, placement.parentId),
           onLastElement(rect: Rect) {
             if (isCurrent(target)) onFocus?.({ cursor: trailingCorner(rect), outline: [rect] })
           }

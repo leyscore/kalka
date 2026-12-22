@@ -219,11 +219,3 @@ export const textWrap: PropertyFamily = {
     if (clamp !== null || style['text-overflow'] === 'ellipsis') node.textTruncation = 'ENDING'
   }
 }
-
-const INHERITED_PROPERTY =
-  /^(?:--.+|color|font(?:-(?:family|size|weight|style|stretch|variant.*|feature-settings|variation-settings))?|line-height|letter-spacing|word-spacing|text-align|text-transform|white-space)$/
-
-/** Whether text takes a property from the elements around it, as it takes a CSS variable. */
-export function isInheritedProperty(property: string): boolean {
-  return INHERITED_PROPERTY.test(property)
-}

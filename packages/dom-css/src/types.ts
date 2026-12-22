@@ -87,10 +87,10 @@ export interface CSSComputeOptions {
    */
   windowWidth?: number
   /**
-   * The layer the content is written into: its content box is what `inset: 0` on a root fills,
-   * and `style` the styles the content is laid out with and inherits there, such as `color`.
+   * The layer the content is written into. A root with `inset: 0` fills its content box, and the
+   * content inherits its text styles, such as `color`.
    */
-  container?: { width: number; height: number; style: DesignStyleDeclaration }
+  container?: { width: number; height: number; style: Record<string, string> }
 }
 
 /** Something that knows CSS: the browser, or what stands in for it elsewhere. */

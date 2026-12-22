@@ -8,14 +8,10 @@ async function writePage(page: Page, calls: Array<{ html: string; replace_id?: s
   const canvas = new CanvasHelper(page)
   await canvas.waitForInit()
   for (const call of calls)
-    await page.evaluate((input) => {
-      const layers = window.kalka?.getStore?.().graph.getAllNodes() ?? []
-      const replaced = [...layers].find((node) => node.name === input.replace_id)
-      return window.kalka?.test?.automation?.('tool', {
-        name: 'write_html',
-        args: { ...input, ...(replaced && { replace_id: replaced.id }) }
-      })
-    }, call)
+    await page.evaluate(
+      (input) => window.kalka?.test?.automation?.('tool', { name: 'write_html', args: input }),
+      call
+    )
   await canvas.waitForRender()
   return page.evaluate(() => {
     const store = window.kalka?.getStore?.()
@@ -58,13 +54,13 @@ test('a page keeps its variables, its cascade and what it draws before and after
         .tick::before { content: "✓"; margin-right: 8px }
         .bar::after { content: ""; position: absolute; left: 0; bottom: 0; width: 50%; height: 4px; background: var(--brand) }
       </style>
-      <div id="Root" style="width: 400px; height: 300px; background: #eee; font: 16px/24px Inter">
-        <div id="Row" style="height: 40px; border-bottom: 1px solid var(--line)"></div>
-        <div id="Solid" class="btn" style="height: 20px"></div>
-        <div id="Ghost" class="btn ghost" style="height: 20px"></div>
-        <div id="Bare" class="btn" style="height: 20px; background: none"></div>
-        <div id="Tick" class="tick">Frost</div>
-        <div id="Under" class="bar" style="position: relative; height: 30px"></div>
+      <div data-kalka-name="Root" style="width: 400px; height: 300px; background: #eee; font: 16px/24px Inter">
+        <div data-kalka-name="Row" style="height: 40px; border-bottom: 1px solid var(--line)"></div>
+        <div data-kalka-name="Solid" class="btn" style="height: 20px"></div>
+        <div data-kalka-name="Ghost" class="btn ghost" style="height: 20px"></div>
+        <div data-kalka-name="Bare" class="btn" style="height: 20px; background: none"></div>
+        <div data-kalka-name="Tick" class="tick">Frost</div>
+        <div data-kalka-name="Under" class="bar" style="position: relative; height: 30px"></div>
       </div>`
     }
   ])
@@ -81,17 +77,17 @@ test('a section is sized, placed and styled by the frame it goes into', async ({
   const layers = await writePage(page, [
     {
       html: `<style>.plan h3 { color: #ff0000; margin: 0 } * { box-sizing: border-box }</style>
-      <div id="Root" style="width: 640px; padding: 40px; display: flex; flex-direction: column">
-        <div id="Text" style="height: 20px"></div>
-        <div id="Plan" style="height: 20px"></div>
+      <div data-kalka-name="Root" style="width: 640px; padding: 40px; display: flex; flex-direction: column">
+        <div data-kalka-name="Text" style="height: 20px"></div>
+        <div data-kalka-name="Plan" style="height: 20px"></div>
       </div>`
     },
     {
-      html: '<section id="Text"><div id="Tall" style="height: 90px"></div></section>',
+      html: '<section data-kalka-name="Text"><div data-kalka-name="Tall" style="height: 90px"></div></section>',
       replace_id: 'Text'
     },
     {
-      html: '<section id="Plan" class="plan" style="padding: 10px"><h3>Seed</h3></section>',
+      html: '<section data-kalka-name="Plan" class="plan" style="padding: 10px"><h3>Seed</h3></section>',
       replace_id: 'Plan'
     }
   ])
@@ -107,15 +103,15 @@ test('sections without a size push each other down, and one pinned to the bottom
 }) => {
   const layers = await writePage(page, [
     {
-      html: `<div id="Root" style="position: relative; width: 500px; height: 600px">
-        <div id="Story"><div id="One"></div><div id="Two"></div></div>
-        <div id="Foot" style="position: absolute; left: 20px; right: 20px; bottom: 30px"></div>
+      html: `<div data-kalka-name="Root" style="position: relative; width: 500px; height: 600px">
+        <div data-kalka-name="Story"><div data-kalka-name="One"></div><div data-kalka-name="Two"></div></div>
+        <div data-kalka-name="Foot" style="position: absolute; left: 20px; right: 20px; bottom: 30px"></div>
       </div>`
     },
-    { html: '<div id="One" style="height: 70px"></div>', replace_id: 'One' },
-    { html: '<div id="Two" style="height: 50px"></div>', replace_id: 'Two' },
+    { html: '<div data-kalka-name="One" style="height: 70px"></div>', replace_id: 'One' },
+    { html: '<div data-kalka-name="Two" style="height: 50px"></div>', replace_id: 'Two' },
     {
-      html: '<div id="Foot" style="position: absolute; left: 20px; right: 20px; bottom: 30px; height: 100px"></div>',
+      html: '<div data-kalka-name="Foot" style="position: absolute; left: 20px; right: 20px; bottom: 30px; height: 100px"></div>',
       replace_id: 'Foot'
     }
   ])
@@ -130,16 +126,16 @@ test('boxes keep the size the page gave them inside padding, borders and transfo
 }) => {
   const layers = await writePage(page, [
     {
-      html: `<div id="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
-        <div style="padding: 20px"><div id="Full" style="width: 100%; height: 30px"></div></div>
-        <div id="Bubble" style="max-width: 100px; padding: 10px; border: 2px solid">Did the kiln survive the night?</div>
-        <div style="position: relative; height: 60px"><i id="Inset" style="position: absolute; inset: 10px; height: auto; background: #f00"></i></div>
-        <div id="Row" style="display: flex">
-          <div id="Turned" style="width: 30px; height: 30px; transform: rotate(45deg)"></div>
-          <div id="Skewed" style="width: 70px; height: 0; transform: skewX(-12deg)"></div>
-          <div id="Next" style="width: 10px; height: 10px"></div>
+      html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
+        <div style="padding: 20px"><div data-kalka-name="Full" style="width: 100%; height: 30px"></div></div>
+        <div data-kalka-name="Bubble" style="max-width: 100px; padding: 10px; border: 2px solid">Did the kiln survive the night?</div>
+        <div style="position: relative; height: 60px"><i data-kalka-name="Inset" style="position: absolute; inset: 10px; height: auto; background: #f00"></i></div>
+        <div data-kalka-name="Row" style="display: flex">
+          <div data-kalka-name="Turned" style="width: 30px; height: 30px; transform: rotate(45deg)"></div>
+          <div data-kalka-name="Skewed" style="width: 70px; height: 0; transform: skewX(-12deg)"></div>
+          <div data-kalka-name="Next" style="width: 10px; height: 10px"></div>
         </div>
-        <div id="Grid" style="display: grid; place-items: center; width: 60px; height: 60px; background: #eee">Ok</div>
+        <div data-kalka-name="Grid" style="display: grid; place-items: center; width: 60px; height: 60px; background: #eee">Ok</div>
       </div>`
     }
   ])
@@ -154,11 +150,11 @@ test('boxes keep the size the page gave them inside padding, borders and transfo
 
 test('text is measured in its own font the first time that font is written', async ({ page }) => {
   const title =
-    '<div style="width: 900px"><h1 id="Title" style="display: inline-block; margin: 0; font: 700 80px/90px Inter; white-space: nowrap">Know what ships</h1></div>'
+    '<div style="width: 900px"><h1 data-kalka-name="Title" style="display: inline-block; margin: 0; font: 700 80px/90px Inter; white-space: nowrap">Know what ships</h1></div>'
   const [first, second] = [
     await writePage(page, [{ html: title }]),
     await writePage(page, [{ html: title }, { html: title }])
-  ].map((layers) => layers['Know what ships']?.width ?? 0)
+  ].map((layers) => layers.Title?.width ?? 0)
   expect(first).toBeGreaterThan(0)
   expect(Math.abs((first ?? 0) - (second ?? 0))).toBeLessThan(1)
 })
@@ -170,12 +166,12 @@ test('lists, checkboxes and table rows keep what the browser draws for them', as
         table { border-collapse: collapse } td { padding: 4px }
         tr { border-bottom: 1px solid #ff0000 } tr:nth-child(even) { background: #eeeeee }
       </style>
-      <div id="Root" style="width: 400px; font: 16px/24px Inter">
+      <div data-kalka-name="Root" style="width: 400px; font: 16px/24px Inter">
         <ul style="margin: 0; padding-left: 24px"><li>Beans</li></ul>
         <ol start="3" style="margin: 0; padding-left: 24px"><li>Grind</li><li>Pour</li></ol>
         <ul style="margin: 0; list-style: none"><li>Plain</li></ul>
-        <input type="checkbox" checked id="Check" style="width: 16px; height: 16px">
-        <table><tr><td id="Odd">A</td></tr><tr><td id="Even">B</td></tr></table>
+        <input type="checkbox" checked data-kalka-name="Check" style="width: 16px; height: 16px">
+        <table><tr><td data-kalka-name="Odd">A</td></tr><tr><td data-kalka-name="Even">B</td></tr></table>
       </div>`
     }
   ])
