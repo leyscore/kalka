@@ -103,6 +103,8 @@
   "agentRightsDescription": "Co może robić. Te same opcje są pod polem czatu.",
   "drawingTools": "Narzędzia do rysowania",
   "drawingToolsDescription": "Zezwalaj na każde narzędzie lub je wyłączaj, grupami.",
+  "agentOwnSkills": "Umiejętności i agenci pomocniczy z tego komputera",
+  "agentOwnSkillsDescription": "Z Claude Code i Codex. Zużywają więcej tokenów w każdej odpowiedzi. Dotyczy nowych czatów.",
   "choose": "Wybierz",
   "agentAtWork": "Podczas pracy",
   "agentAtWorkDescription": "Jego limity i to, co pokazuje czat.",
