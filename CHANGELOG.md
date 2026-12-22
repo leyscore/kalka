@@ -12,20 +12,14 @@
 
 ### Fixed
 
-- Closing a large file soon after opening it frees its memory at once instead of minutes later.
-- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
-- Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
-- Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
 - Move to page leaves the layers of an instance in place instead of taking them out of it.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
 - An instance follows its component again once detaching it is undone.
-- Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
-- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
-- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
-- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
-- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
-- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
+- Closing a large file soon after opening it frees its memory at once instead of minutes later.
+- Copying an instance that sits inside another instance, such as a button in a card, works instead of failing without a word, and the copy follows the button's own component.
+- Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
+- Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
@@ -51,7 +45,6 @@
 - Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
-- A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 - In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
 - Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
 - Opening a vector's points no longer removes the colors given to parts of its shape.
@@ -62,7 +55,6 @@
 - Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 - Fields that open to be typed in take the keyboard every time: a link or a document added in the Project panel, and the dialogs for a text link, a theme, Offset path, Simplify and the font catalogue, which gave it to their Close button.
 - When an agent that runs on your computer stops by itself in the middle of a reply, or while it starts, the chat says so, keeps what the agent wrote and offers Retry, instead of staying on Working. A permission question it left open closes with it.
-- A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 
 ### Performance
 

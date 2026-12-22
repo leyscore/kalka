@@ -6,7 +6,6 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { linkCopiedInstances } from './standalone'
 import { captureClipboardVariables, type ClipboardVariables } from './variables'
 
 export type ClipboardNodeTree = SceneNode & { children?: ClipboardNodeTree[] }
@@ -58,7 +57,7 @@ export function captureClipboardSnapshot(
     return { ...structuredClone(node), children: graph.getChildren(node.id).map(capture) }
   }
   const nodes = roots.map(capture)
-  for (const node of nodes) linkToMainComponents(graph, node)
+  for (const node of nodes) linkCopiedInstances(graph, node)
   const componentDependencies = new Map<string, ClipboardNodeTree>()
   function captureComponent(id: string) {
     if (componentDependencies.has(id) || selectedIds.has(id)) return

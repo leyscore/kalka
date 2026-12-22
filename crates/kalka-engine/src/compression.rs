@@ -2,9 +2,7 @@
 
 /// Inflates raw DEFLATE data, with no zlib or gzip header, as `fflate.inflateSync` does.
 pub fn inflate_raw(input: &[u8]) -> Result<Vec<u8>, String> {
-    // The error also carries every byte inflated so far: only what stopped it is worth telling.
-    miniz_oxide::inflate::decompress_to_vec(input)
-        .map_err(|error| format!("Invalid DEFLATE data: {:?}", error.status))
+    miniz_oxide::inflate::decompress_to_vec(input).map_err(|error| format!("{error:?}"))
 }
 
 /// Deflates to raw DEFLATE data, with no zlib or gzip header.

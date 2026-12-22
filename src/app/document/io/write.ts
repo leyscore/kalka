@@ -7,28 +7,14 @@ import { isTauri } from '@/app/tauri/env'
 
 type WriteDocumentState = { documentName: string }
 
-type DocumentPlaceAccess = {
+type DocumentWriterOptions = {
+  state: WriteDocumentState
   getFilePath: () => string | null
   getFileHandle: () => FileSystemFileHandle | null
   getStorageBinding: () => StorageDocumentBinding | null
-}
-
-type DocumentWriterOptions = DocumentPlaceAccess & {
-  state: WriteDocumentState
   setSavedVersion: (version: number) => void
   setLastWriteTime: (time: number) => void
   onWriteSuccess?: (version: number) => void | Promise<void>
-}
-
-/** Where the document saves now: a stored document, a path or a file handle; null when nowhere. */
-export function documentPlace({
-  getFilePath,
-  getFileHandle,
-  getStorageBinding
-}: DocumentPlaceAccess): unknown {
-  const storage = getStorageBinding()
-  if (storage) return `${storage.providerId}:${storage.documentId}`
-  return getFilePath() ?? getFileHandle()
 }
 
 export function createDocumentWriter({
@@ -43,10 +29,12 @@ export function createDocumentWriter({
   /** The newest version written to each place, by the path, handle or stored document. */
   const newestWrites = new Map<unknown, number>()
 
-  /** The last write asked for; the next one starts when it ends, whether it worked or not. */
-  let lastWrite: Promise<unknown> = Promise.resolve()
-
-  const currentPlace = () => documentPlace({ getFilePath, getFileHandle, getStorageBinding })
+  function currentTarget(data: DocumentPayload): unknown {
+    if (!(data instanceof Uint8Array)) return getFilePath()
+    const storage = getStorageBinding()
+    if (storage) return `${storage.providerId}:${storage.documentId}`
+    return getFilePath() ?? getFileHandle()
+  }
 
   async function finishWrite(version: number, target: unknown): Promise<true> {
     if (target !== null) newestWrites.set(target, Math.max(newestWrites.get(target) ?? 0, version))
@@ -61,12 +49,10 @@ export function createDocumentWriter({
     return true
   }
 
-  async function write(data: DocumentPayload, version: number, place: unknown): Promise<boolean> {
-    const target = currentPlace()
-    // Save As moved the document while this save was built, maybe to another format.
-    if (target !== place) return false
+  return async function writeFile(data: DocumentPayload, version: number): Promise<boolean> {
     // A save built before another one to the same place finished, such as an autosave
     // overlapping a manual save, must not put the older state back over the newer one.
+    const target = currentTarget(data)
     const newest = newestWrites.get(target)
     if (target !== null && newest !== undefined && version < newest) return true
     setLastWriteTime(Date.now())
@@ -112,19 +98,5 @@ export function createDocumentWriter({
       })
       throw error
     }
-  }
-
-  /**
-   * Writes the document to `place`, where it saved when `data` was built. One write runs at a
-   * time: two at once could end in any order, and two saves of a folder share its staging files.
-   */
-  return function writeFile(
-    data: DocumentPayload,
-    version: number,
-    place: unknown = currentPlace()
-  ): Promise<boolean> {
-    const result = lastWrite.then(() => write(data, version, place))
-    lastWrite = result.catch(() => undefined)
-    return result
   }
 }

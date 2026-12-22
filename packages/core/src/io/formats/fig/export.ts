@@ -31,7 +31,6 @@ import {
 } from '#core/kiwi/fig/session/document-state'
 import { originalFigArchive } from '#core/kiwi/fig/session/original-archive'
 
-import { hasDeletedComponents, withDeletedComponents } from './deleted-components'
 import {
   appendVariableNodeChanges,
   sequentialPositions,
@@ -124,9 +123,8 @@ export async function exportFigFile(
     sourceGraph,
     options.ck,
     async (runtime) =>
-      (reuseArchive && !hasDeletedComponents(sourceGraph)
-        ? await writePatchedFigFile(sourceGraph, runtime, options)
-        : null) ?? writeFigFile(sourceGraph, runtime, options)
+      (reuseArchive ? await writePatchedFigFile(sourceGraph, runtime, options) : null) ??
+      writeFigFile(sourceGraph, runtime, options)
   )
 }
 
@@ -144,7 +142,6 @@ async function writeFigFile(
     graph = cloneSceneGraphForFigExport(sourceGraph)
     populateReaderExport(sourceGraph, graph)
   }
-  graph = withDeletedComponents(graph)
   const setup = await prepareFigExport(graph, runtime)
   const { compiled, schemaDeflated } = exportSchema(graph)
   const { canvasEntries, internalCanvasGuid, localIdCounter, blobs } = setup

@@ -6,7 +6,6 @@ import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { computeLayout } from '#core/layout'
 
-import { overrideEdit } from './history/override-edit'
 import { flowOrder, inferredCounterAlign, inferredFlow, inferredSpacing } from './layout-inference'
 import type { EditorContext } from './types'
 
@@ -20,10 +19,7 @@ export function createLayoutModeActions(ctx: EditorContext) {
     const places = node.layoutMode === 'NONE' ? layerPlaces(ctx.graph, id) : null
     const updates = layoutModeUpdates(ctx, node, id, mode)
 
-    const override = overrideEdit(ctx.graph, id, Object.keys(updates))
-
     ctx.graph.updateNode(id, updates)
-    override.mark()
     if (mode !== 'NONE') computeLayout(ctx.graph, id)
     ctx.runLayoutForNode(id)
 
@@ -36,13 +32,11 @@ export function createLayoutModeActions(ctx: EditorContext) {
       label: mode === 'NONE' ? 'Remove auto layout' : 'Add auto layout',
       forward: () => {
         ctx.graph.updateNode(id, finalState)
-        override.mark()
         if (mode !== 'NONE') computeLayout(ctx.graph, id)
         ctx.runLayoutForNode(id)
       },
       inverse: () => {
         ctx.graph.updateNode(id, previous)
-        override.forget()
         for (const [layerId, place] of moved) ctx.graph.updateNode(layerId, place)
         ctx.runLayoutForNode(id)
       }

@@ -2,8 +2,6 @@ import * as v from 'valibot'
 
 import { KALKA_PROJECT_FILE, zipKalkaFiles, type KalkaFile } from '@kalka/core/io/formats/kalka'
 
-import { withFolder } from '@/app/document/io/folder-lock'
-
 /** Folders a Kalka document owns and rewrites on every save; files in them that are no longer saved go. */
 const OWNED_FOLDERS = ['pages', 'assets/images', 'fonts']
 
@@ -22,12 +20,9 @@ export function folderName(path: string): string {
   )
 }
 
-/** Folders this window read or saved a document in: a folder's own name may end in `.kalka`. */
-const usedFolders = new Set<string>()
-
 /** Whether a Kalka document's path is its folder rather than a `.kalka` file. */
 export function isKalkaFolderPath(path: string | null): boolean {
-  return !!path && (usedFolders.has(path) || !path.toLowerCase().endsWith('.kalka'))
+  return !!path && !path.toLowerCase().endsWith('.kalka')
 }
 
 /**
@@ -110,13 +105,9 @@ async function alreadySaved(folder: string, file: KalkaFile): Promise<boolean> {
  */
 export async function readKalkaFolderAsFile(folder: string): Promise<File> {
   const { readFile } = await import('@tauri-apps/plugin-fs')
-  usedFolders.add(folder)
-  const files = await withFolder(folder, async () => {
-    const read: KalkaFile[] = []
-    for (const path of await listFolderFiles(folder))
-      read.push({ path, content: await readFile(joinFolderPath(folder, path)) })
-    return read
-  })
+  const files: KalkaFile[] = []
+  for (const path of await listFolderFiles(folder))
+    files.push({ path, content: await readFile(joinFolderPath(folder, path)) })
   const archive = zipKalkaFiles(files, { level: 0 })
   return new File([archive.slice().buffer], `${folderName(folder)}.kalka`, {
     type: 'application/zip'
@@ -144,12 +135,10 @@ const StagedSave = v.object({ files: v.array(v.string()) })
  * last save as it was; a crash after it is finished when the folder next opens. Other files in
  * the folder, such as a README or `.git`, stay as they are.
  */
-export function writeKalkaFolderFiles(folder: string, files: readonly KalkaFile[]): Promise<void> {
-  usedFolders.add(folder)
-  return withFolder(folder, () => saveFolder(folder, files))
-}
-
-async function saveFolder(folder: string, files: readonly KalkaFile[]): Promise<void> {
+export async function writeKalkaFolderFiles(
+  folder: string,
+  files: readonly KalkaFile[]
+): Promise<void> {
   const { exists, mkdir, remove, writeFile } = await import('@tauri-apps/plugin-fs')
   const staging = joinFolderPath(folder, STAGING_FOLDER)
   await mkdir(folder, { recursive: true })
@@ -177,11 +166,7 @@ async function saveFolder(folder: string, files: readonly KalkaFile[]): Promise<
  * Finishes a save a crash interrupted, or drops it when it was not all written, so the folder
  * opens as one save rather than a mix of two. Call it before reading a folder to open it.
  */
-export function finishInterruptedFolderSave(folder: string): Promise<void> {
-  return withFolder(folder, () => finishStagedSave(folder))
-}
-
-async function finishStagedSave(folder: string): Promise<void> {
+export async function finishInterruptedFolderSave(folder: string): Promise<void> {
   const { exists, readFile, remove } = await import('@tauri-apps/plugin-fs')
   const staging = joinFolderPath(folder, STAGING_FOLDER)
   if (!(await exists(staging))) return

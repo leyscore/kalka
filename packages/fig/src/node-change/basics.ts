@@ -1,5 +1,4 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { getNodeLocalMatrix } from '@kalka/scene-graph/coordinate'
 import type { Matrix } from '@kalka/scene-graph/primitives'
 
 export function mapToFigmaType(type: SceneNode['type']): string {
@@ -43,8 +42,25 @@ export function mapToFigmaType(type: SceneNode['type']): string {
   }
 }
 
-/** A layer's place as Figma writes it: the matrix the canvas draws the layer with. */
 export function computeExportTransform(node: SceneNode): Matrix {
-  const [m00, m01, m02, m10, m11, m12] = getNodeLocalMatrix(node)
-  return { m00, m01, m02, m10, m11, m12 }
+  const sx = node.flipX ? -1 : 1
+  const sy = node.flipY ? -1 : 1
+  const cos = Math.cos((node.rotation * Math.PI) / 180)
+  const sin = Math.sin((node.rotation * Math.PI) / 180)
+
+  const m00 = cos * sx
+  const m01 = -sin * sx
+  const m10 = sin * sy
+  const m11 = cos * sy
+  const centerX = node.width / 2
+  const centerY = node.height / 2
+
+  return {
+    m00,
+    m01,
+    m02: node.x + centerX - m00 * centerX - m01 * centerY,
+    m10,
+    m11,
+    m12: node.y + centerY - m10 * centerX - m11 * centerY
+  }
 }
