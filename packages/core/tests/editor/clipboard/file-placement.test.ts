@@ -1,64 +1,77 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { doAndUndo, stage } from '#core-tests/helpers/stage'
 
-function svgFile(name = 'mark.svg', width = 40, height = 20) {
-  return new File(
-    [
-      `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#f00"/></svg>`
-    ],
-    name,
-    { type: 'image/svg+xml' }
-  )
+const svg = (width: number, height: number, inside = `<rect width="5" height="5"/>`) =>
+  `<svg viewBox="0 0 ${width} ${height}">${inside}</svg>`
+const file = (name: string, content: string, type = 'image/svg+xml') =>
+  new File([content], name, { type })
+
+function empty() {
+  const drawn = stage([])
+  const { editor, page } = drawn
+  return {
+    ...drawn,
+    layers: () => editor.graph.getChildren(page),
+    /** Names, places and selection, which undo and redo have to bring back together. */
+    look: () =>
+      editor.graph
+        .getChildren(page)
+        .map(({ id, name, x, y }) => [name, x, y, editor.state.selectedIds.has(id)])
+  }
 }
 
-describe('dropped file placement', () => {
-  test('places files in order with one selection and undo entry', async () => {
-    const editor = createEditor()
-
-    await editor.placeFiles([svgFile(), svgFile('symbol.svg', 20, 10)], 200, 100)
-
-    const roots = editor.graph.getChildren(editor.state.currentPageId)
-    expect(roots.map((node) => node.name)).toEqual(['mark', 'symbol'])
-    expect(roots.map((node) => node.x)).toEqual([160, 220])
-    expect([...editor.state.selectedIds]).toEqual(roots.map((node) => node.id))
+describe('files dropped on the canvas', () => {
+  test('go side by side around the point, in one step', async () => {
+    const { editor, look } = empty()
+    await editor.placeFiles([file('mark.svg', svg(40, 20)), file('dot.svg', svg(20, 10))], 200, 100)
+    const placed = look()
+    expect(placed.map(([name, x, , selected]) => [name, x, selected])).toEqual([
+      ['mark', 160, true],
+      ['dot', 220, true]
+    ])
     expect(editor.undo.undoLabel).toBe('Place files')
-
     editor.undoAction()
-    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(0)
-    expect(editor.state.selectedIds.size).toBe(0)
-
+    expect([look(), editor.state.selectedIds.size]).toEqual([[], 0])
     editor.redoAction()
-    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(2)
-    expect(editor.state.selectedIds.size).toBe(2)
+    expect(look()).toEqual(placed)
   })
 
-  test('reads every file before mutating the graph', async () => {
-    const editor = createEditor()
-    const unreadable = {
-      name: 'broken.svg',
-      type: 'image/svg+xml',
-      text: () => Promise.reject(new Error('read failed'))
-    } as File
-
-    await expect(editor.placeFiles([svgFile(), unreadable], 200, 100)).rejects.toThrow(
-      'read failed'
-    )
-    expect(editor.graph.getChildren(editor.state.currentPageId)).toHaveLength(0)
-    expect(editor.undo.canUndo).toBe(false)
+  test('are all left out when one cannot be read', async () => {
+    const { editor, layers } = empty()
+    const broken = file('broken.svg', '')
+    broken.text = () => Promise.reject(new Error('the disk was removed'))
+    const placing = editor.placeFiles([file('mark.svg', svg(40, 20)), broken], 0, 0)
+    await expect(placing).rejects.toThrow('the disk was removed')
+    expect([layers(), editor.undo.canUndo]).toEqual([[], false])
   })
 
-  test('accepts an SVG filename when the drag source omits its MIME type', async () => {
-    const editor = createEditor()
-    const file = new File(
-      ['<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>'],
-      'fallback.SVG'
-    )
+  test('are known for SVG by their name when their type is not told', async () => {
+    const { editor, layers } = empty()
+    await editor.placeFiles([file('Logo.SVG', svg(10, 10), '')], 50, 50)
+    expect(layers()).toMatchObject([{ name: 'Logo', type: 'FRAME' }])
+  })
+})
 
-    await editor.placeFiles([file], 50, 50)
+describe('SVG code that is pasted', () => {
+  const badge = svg(40, 20, '<g id="dot"><circle cx="10" cy="10" r="10"/></g>')
 
-    const frame = editor.graph.getChildren(editor.state.currentPageId)[0]
-    expect(frame.name).toBe('fallback')
-    expect(frame.type).toBe('FRAME')
+  test('becomes layers centred on the point, in one step', async () => {
+    const { editor, layers, look, stack, result } = empty()
+    const code = `<?xml version="1.0"?>\n${badge.replace('<svg', '<svg id="badge"')}`
+    expect(await editor.pasteSVG(code, 200, 100)).toBe(true)
+    expect(look()).toEqual([['badge', 180, 90, true]])
+    expect(result().type).toBe('FRAME')
+    expect(stack()).toMatchObject([['badge', [['dot', expect.anything()]]]])
+    expect(editor.undo.undoLabel).toBe('Paste SVG')
+    editor.undoAction()
+    expect(layers()).toEqual([])
+    doAndUndo(editor, look, () => editor.redoAction())
+  })
+
+  test.each(['<p>not a drawing</p>', 'an <svg> in a sentence'])('is not %s', async (text) => {
+    const { editor, layers } = empty()
+    expect(await editor.pasteSVG(text, 0, 0)).toBe(false)
+    expect(layers()).toEqual([])
   })
 })

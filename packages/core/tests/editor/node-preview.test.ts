@@ -1,173 +1,132 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { at, box, component, doAndUndo, frame, stage, words } from '#core-tests/helpers/stage'
+
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-describe('owned node previews', () => {
-  test('publishes layout children with their layout provenance and preserves one-step undo', () => {
-    const editor = createEditor()
-    try {
-      const parent = editor.graph.createNode('FRAME', editor.state.currentPageId, {
-        width: 200,
-        height: 100,
-        layoutMode: 'HORIZONTAL',
-        primaryAxisSizing: 'FIXED',
-        counterAxisSizing: 'FIXED'
-      })
-      const child = editor.graph.createNode('RECTANGLE', parent.id, { layoutGrow: 1, height: 20 })
-      editor.runLayoutForNode(parent.id)
-      const updates: Array<{ id: string; changes: Partial<SceneNode>; layout: boolean }> = []
-      editor.onEditorEvent('node:updated', (id, changes) => {
-        updates.push({ id, changes, layout: editor.graph.isApplyingLayout })
-      })
-      const preview = editor.beginNodePreview('Resize')
-      expect(editor.isInteractiveEditing()).toBe(false)
-      preview.update(parent.id, { width: 320 })
-      preview.update(parent.id, { width: 340 })
-      expect(updates).toEqual([])
-      expect(editor.isInteractiveEditing()).toBe(true)
-      preview.commit()
-      expect(editor.isInteractiveEditing()).toBe(false)
-      expect(updates.find((update) => update.id === child.id)).toMatchObject({
-        changes: { width: 340 },
-        layout: true
-      })
-      expect(updates.filter((update) => update.id === child.id)).toHaveLength(1)
-      editor.undoAction()
-      expect([parent.width, child.width]).toEqual([200, 200])
-      expect(editor.undo.canUndo).toBe(false)
-      editor.redoAction()
-      expect([parent.width, child.width]).toEqual([340, 340])
-    } finally {
-      editor.dispose()
-    }
+/** What the editor told of one layer. */
+interface Told {
+  id: string
+  changes: Partial<SceneNode>
+  byLayout: boolean
+}
+
+function watched(...drawn: Parameters<typeof stage>) {
+  const all = stage(...drawn)
+  const { editor } = all
+  const told: Told[] = []
+  editor.onEditorEvent('node:updated', (id, changes) => {
+    told.push({ id, changes, byLayout: editor.graph.isApplyingLayout })
   })
+  return { ...all, told, about: (name: string) => told.filter(({ id }) => id === all.id(name)) }
+}
 
-  test('captures implicit style detachment and text-cache invalidation for commit, undo and cancel', () => {
-    const editor = createEditor()
-    try {
-      const node = editor.graph.createNode('TEXT', editor.state.currentPageId, {
-        text: 'Preview',
-        fontSize: 16,
-        textStyleId: 'linked-style',
-        derivedTextGlyphs: [],
-        textPicture: new Uint8Array([1, 2, 3])
-      })
-      const updates: Partial<SceneNode>[] = []
-      editor.onEditorEvent('node:updated', (id, changes) => {
-        if (id === node.id) updates.push(changes)
-      })
-      const preview = editor.beginNodePreview('Font size')
-      preview.update(node.id, { fontSize: 32 })
-      expect(updates).toEqual([])
-      expect(node.textStyleId).toBeNull()
-      preview.commit()
-      expect(updates[0]).toMatchObject({
-        fontSize: 32,
-        textStyleId: null,
-        derivedTextGlyphs: null,
-        textPicture: null
-      })
-      editor.undoAction()
-      expect(node.fontSize).toBe(16)
-      expect(node.textStyleId).toBe('linked-style')
-      expect(node.derivedTextGlyphs).toEqual([])
-      expect(node.textPicture).toEqual(new Uint8Array([1, 2, 3]))
-      const count = updates.length
-      const cancelled = editor.beginNodePreview()
-      cancelled.update(node.id, { fontSize: 48 })
-      cancelled.cancel()
-      expect(updates).toHaveLength(count)
-      expect(node.fontSize).toBe(16)
-      expect(node.textStyleId).toBe('linked-style')
-      expect(node.derivedTextGlyphs).toEqual([])
-    } finally {
-      editor.dispose()
-    }
-  })
-
-  for (const terminal of ['selection', 'replacement', 'disposal'] as const) {
-    test(`${terminal} cancels the old edit and ignores its trailing input`, () => {
-      const editor = createEditor()
-      try {
-        const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
-        const preview = editor.beginNodePreview()
-        preview.update(node.id, { x: 50 })
-        if (terminal === 'selection') editor.select([node.id])
-        if (terminal === 'replacement') editor.replaceGraph(new SceneGraph())
-        if (terminal === 'disposal') editor.dispose()
-        expect(preview.closed).toBe(true)
-        expect(node.x).toBe(10)
-        preview.update(node.id, { x: 90 })
-        preview.commit()
-        expect(node.x).toBe(10)
-        expect(editor.undo.canUndo).toBe(false)
-        expect(editor.isInteractiveEditing()).toBe(false)
-      } finally {
-        editor.dispose()
-      }
-    })
-  }
-
-  test('deleting an unchanged target cancels the other targets without resurrecting it', () => {
-    const editor = createEditor()
-    try {
-      const first = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
-      const second = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 20 })
-      const preview = editor.beginNodePreview()
-      preview.update(first.id, { x: 10 })
-      preview.update(second.id, { x: 30 })
-      editor.graph.deleteNode(first.id)
-      expect(preview.closed).toBe(true)
-      expect(editor.graph.getNode(first.id)).toBeUndefined()
-      expect(second.x).toBe(20)
-      expect(editor.isInteractiveEditing()).toBe(false)
-    } finally {
-      editor.dispose()
-    }
-  })
-
-  test('preview observers unwind after exceptions and include nested layout updates', () => {
-    const graph = new SceneGraph()
-    const node = graph.createNode('RECTANGLE', graph.getPages()[0].id, { x: 10 })
-    const previous: number[] = []
-    expect(() =>
-      graph.runPreviewUpdates(
-        () => {
-          graph.runPreviewUpdates(() => graph.updateNode(node.id, { x: 20 }))
-          throw new Error('Interrupted preview')
+describe('a value being dragged', () => {
+  test('is told once it is let go, with what layout moved, as one step', () => {
+    const { editor, id, each, told, about } = watched([
+      frame(
+        'Row',
+        {
+          ...at(0, 0, 200, 100),
+          layoutMode: 'HORIZONTAL',
+          primaryAxisSizing: 'FIXED',
+          counterAxisSizing: 'FIXED'
         },
-        (before) => {
-          previous.push(before.x)
-        }
+        box('Filling', { layoutGrow: 1, height: 20 })
       )
-    ).toThrow('Interrupted preview')
-    graph.runPreviewUpdates(() => graph.updateNode(node.id, { x: 30 }))
-    expect(previous).toEqual([10])
+    ])
+    editor.runLayoutForNode(id('Row'))
+    told.length = 0
+    const widths = () => each('width', 'Row', 'Filling')
+    const busy: boolean[] = []
+    const ended = doAndUndo(editor, widths, () => {
+      const drag = editor.beginNodePreview('Resize')
+      busy.push(editor.isInteractiveEditing())
+      for (const width of [320, 340]) drag.update(id('Row'), { width })
+      expect(told).toEqual([])
+      busy.push(editor.isInteractiveEditing())
+      drag.commit()
+      busy.push(editor.isInteractiveEditing())
+      expect(about('Filling')).toMatchObject([{ changes: { width: 340 }, byLayout: true }])
+      expect(about('Row')).toMatchObject([{ changes: { width: 340 }, byLayout: false }])
+    })
+    expect(ended).toEqual([340, 340])
+    expect(busy).toEqual([false, true, false])
+    editor.undoAction()
+    expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('history batches are not live interactions and interaction release is idempotent', () => {
-    const editor = createEditor()
-    try {
-      editor.undo.beginBatch('Programmatic work')
-      expect(editor.isInteractiveEditing()).toBe(false)
-      const endFirst = editor.beginInteractiveEdit()
-      const endSecond = editor.beginInteractiveEdit()
-      endFirst()
-      endFirst()
-      expect(editor.isInteractiveEditing()).toBe(true)
-      endSecond()
-      expect(editor.isInteractiveEditing()).toBe(false)
-      editor.undo.commitBatch()
-    } finally {
-      editor.dispose()
+  test('takes along what it implies: the style let go and the drawing to redo', () => {
+    const before = {
+      fontSize: 16,
+      textStyleId: 'linked-style',
+      derivedTextGlyphs: [],
+      textPicture: new Uint8Array([1, 2, 3])
     }
+    const { editor, id, layer, told } = watched([words('Title', { text: 'Preview', ...before })])
+    const drag = editor.beginNodePreview('Font size')
+    drag.update(id('Title'), { fontSize: 32 })
+    expect(layer('Title').textStyleId).toBeNull()
+    expect(told).toEqual([])
+    drag.commit()
+    const after = { fontSize: 32, textStyleId: null, derivedTextGlyphs: null, textPicture: null }
+    expect(told[0].changes).toMatchObject(after)
+    editor.undoAction()
+    expect(layer('Title')).toMatchObject(before)
+
+    const count = told.length
+    const dropped = editor.beginNodePreview()
+    dropped.update(id('Title'), { fontSize: 48 })
+    dropped.cancel()
+    expect(told).toHaveLength(count)
+    expect(layer('Title')).toMatchObject(before)
   })
 
-  test('rejects library-definition previews without leaving an active edit', () => {
-    const editor = createEditor()
-    try {
-      const node = editor.graph.createNode('COMPONENT', editor.state.currentPageId, {
+  test('leaves nothing to undo when it ends where it began', () => {
+    const { editor, id, layer } = stage([box('A', { x: 10, opacity: 1 })])
+    const drag = editor.beginNodePreview()
+    for (const x of [40, 10]) drag.update(id('A'), { x })
+    drag.commit()
+    editor.commitNodeUpdate(id('A'), { opacity: 1 })
+    expect(layer('A').x).toBe(10)
+    expect([drag.closed, editor.undo.canUndo]).toEqual([true, false])
+    expect(editor.isInteractiveEditing()).toBe(false)
+  })
+})
+
+describe('a drag is given up', () => {
+  type Editor = ReturnType<typeof stage>['editor']
+  test.each<[string, (editor: Editor, id: string) => void]>([
+    ['another layer is selected', (editor, id) => editor.select([id])],
+    ['another document is opened', (editor) => editor.replaceGraph(new SceneGraph())],
+    ['the editor closes', (editor) => editor.dispose()],
+    ['another drag begins', (editor) => editor.beginNodePreview()]
+  ])('when %s, and what still comes from it is ignored', (_what, interrupt) => {
+    const { editor, id, layer } = stage([box('A', { x: 10 })])
+    const node = layer('A')
+    const drag = editor.beginNodePreview()
+    drag.update(id('A'), { x: 50 })
+    interrupt(editor, id('A'))
+    expect([drag.closed, node.x]).toEqual([true, 10])
+    drag.update(id('A'), { x: 90 })
+    drag.commit()
+    expect(node.x).toBe(10)
+    expect([editor.undo.canUndo, editor.isInteractiveEditing()]).toEqual([false, false])
+  })
+
+  test('when one of its layers is deleted, even one it had not changed', () => {
+    const { editor, id, stack, layer } = stage([box('A', { x: 10 }), box('B', { x: 20 })])
+    const drag = editor.beginNodePreview()
+    drag.update(id('A'), { x: 10 })
+    drag.update(id('B'), { x: 30 })
+    editor.graph.deleteNode(id('A'))
+    expect([drag.closed, stack(), layer('B').x]).toEqual([true, ['B'], 20])
+    expect(editor.isInteractiveEditing()).toBe(false)
+  })
+
+  test('when the layer belongs to a library', () => {
+    const { editor, id, layer } = stage([
+      component('Button', {
         x: 10,
         librarySource: {
           identity: { libraryId: 'design-system', assetKey: 'button', revisionId: 'r1' },
@@ -175,40 +134,38 @@ describe('owned node previews', () => {
           readOnly: true
         }
       })
-      const preview = editor.beginNodePreview()
-      expect(() => preview.update(node.id, { x: 30 })).toThrow('Edit the source library')
-      expect(preview.closed).toBe(true)
-      expect(node.x).toBe(10)
-      expect(editor.isInteractiveEditing()).toBe(false)
-    } finally {
-      editor.dispose()
-    }
+    ])
+    const drag = editor.beginNodePreview()
+    expect(() => drag.update(id('Button'), { x: 30 })).toThrow('Edit the source library')
+    expect([drag.closed, layer('Button').x]).toEqual([true, 10])
+    expect(editor.isInteractiveEditing()).toBe(false)
   })
+})
 
-  test('unchanged terminal commits do not add history for non-preview controls', () => {
-    const editor = createEditor()
-    try {
-      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { opacity: 1 })
-      editor.commitNodeUpdate(node.id, { opacity: 1 })
-      expect(editor.undo.canUndo).toBe(false)
-    } finally {
-      editor.dispose()
-    }
-  })
+test('someone is editing until every edit they began is over, and only then', () => {
+  const { editor } = stage([])
+  editor.undo.beginBatch('Work of a script')
+  const seen = [editor.isInteractiveEditing()]
+  const [first, second] = [editor.beginInteractiveEdit(), editor.beginInteractiveEdit()]
+  for (const end of [first, first, second]) {
+    end()
+    seen.push(editor.isInteractiveEditing())
+  }
+  expect(seen).toEqual([false, true, true, false])
+})
 
-  test('returning to the original value closes without an undo entry', () => {
-    const editor = createEditor()
-    try {
-      const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { x: 10 })
-      const preview = editor.beginNodePreview()
-      preview.update(node.id, { x: 40 })
-      preview.update(node.id, { x: 10 })
-      preview.commit()
-      expect(preview.closed).toBe(true)
-      expect(editor.undo.canUndo).toBe(false)
-      expect(editor.isInteractiveEditing()).toBe(false)
-    } finally {
-      editor.dispose()
-    }
-  })
+test('who follows previews of a graph hears of nested ones, and no more once they fail', () => {
+  const graph = new SceneGraph()
+  const { id } = graph.createNode('RECTANGLE', graph.getPages()[0].id, { x: 10 })
+  const move = (x: number) => () => graph.updateNode(id, { x })
+  const heard: number[] = []
+  const interrupted = () => {
+    graph.runPreviewUpdates(move(20))
+    throw new Error('Interrupted')
+  }
+  expect(() => graph.runPreviewUpdates(interrupted, (before) => void heard.push(before.x))).toThrow(
+    'Interrupted'
+  )
+  graph.runPreviewUpdates(move(30))
+  expect(heard).toEqual([10])
 })

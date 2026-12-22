@@ -1,109 +1,81 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { box, component, doAndUndo, frame, oval, stage } from '#core-tests/helpers/stage'
 
-function renameOptions(replacement: string, match = '', startNumber = 1) {
-  return { match, replacement, startNumber }
-}
+describe('what is selected together', () => {
+  const nested = () => stage([frame('Frame', {}, box('Child')), box('Other')])
 
-describe('selection semantics', () => {
   // Figma desktop 126: a layer and its own ancestor are never selected together.
-  test('a plain selection keeps the outermost of nested layers', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
-    const child = editor.graph.createNode('RECTANGLE', frame.id, { name: 'Child' })
-    editor.select([child.id, frame.id])
-    expect(editor.state.selectedIds).toEqual(new Set([frame.id]))
+  test('of nested layers, the outermost', () => {
+    const { select, selected } = nested()
+    select('Child', 'Frame')
+    expect(selected()).toEqual(['Frame'])
   })
 
-  test('adding a layer replaces its selected ancestors and descendants', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const frame = editor.graph.createNode('FRAME', pageId, { name: 'Frame' })
-    const child = editor.graph.createNode('RECTANGLE', frame.id, { name: 'Child' })
-    const other = editor.graph.createNode('RECTANGLE', pageId, { name: 'Other' })
-    editor.select([frame.id, other.id])
-    editor.select([child.id], true)
-    expect(editor.state.selectedIds).toEqual(new Set([other.id, child.id]))
-    editor.select([frame.id], true)
-    expect(editor.state.selectedIds).toEqual(new Set([other.id, frame.id]))
-    editor.select([frame.id], true)
-    expect(editor.state.selectedIds).toEqual(new Set([other.id]))
+  test('of nested layers added one by one, the last', () => {
+    const { editor, id, select, selected } = nested()
+    select('Frame', 'Other')
+    const steps = ['Child', 'Frame', 'Frame'].map((name) => {
+      editor.select([id(name)], true)
+      return selected()
+    })
+    expect(steps).toEqual([['Other', 'Child'], ['Other', 'Frame'], ['Other']])
   })
 
-  test('selectInverse selects unselected top-level layers', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
-    const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Second' })
-    const third = editor.graph.createNode('RECTANGLE', pageId, { name: 'Third' })
-    editor.select([second.id])
-
+  test('the inverse is the other layers of the page, not what is inside them', () => {
+    const { editor, select, selected } = nested()
+    select('Other')
     editor.selectInverse()
+    expect(selected()).toEqual(['Frame'])
+  })
+})
 
-    expect(editor.state.selectedIds).toEqual(new Set([first.id, third.id]))
+describe('renaming the selection', () => {
+  const rename = (names: string[], [match, replacement, startNumber = 1]: Rename) => {
+    const { editor, ids, each, select } = stage(names.map((name) => box(name)))
+    select(...names)
+    editor.renameSelected({ match, replacement, startNumber })
+    const renamed = editor.graph.getChildren(editor.state.currentPageId).map(({ name }) => name)
+    return { editor, ids, each, renamed }
+  }
+  type Rename = [match: string, replacement: string, startNumber?: number]
+
+  test.each<[string, Rename, string[]]>([
+    ['one name for all', ['', 'Icon'], ['Icon', 'Icon']],
+    ['the part that matches', ['^Icon/', 'Image/'], ['Image/Home', 'Image/Search']],
+    [
+      'numbers going up, and the name so far',
+      ['', '$nn $&', 7],
+      ['07 Icon/Home', '08 Icon/Search']
+    ],
+    ['numbers going down', ['', '$NN $&', 7], ['08 Icon/Home', '07 Icon/Search']]
+  ])('gives %s', (_what, how, names) => {
+    expect(rename(['Icon/Home', 'Icon/Search'], how).renamed).toEqual(names)
   })
 
-  test('renameSelected applies one name and supports undo', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'First' })
-    const second = editor.graph.createNode('ELLIPSE', pageId, { name: 'Second' })
-    editor.select([first.id, second.id])
-
-    editor.renameSelected(renameOptions('Shared name'))
-    expect(editor.graph.getNode(first.id)?.name).toBe('Shared name')
-    expect(editor.graph.getNode(second.id)?.name).toBe('Shared name')
-
-    editor.undoAction()
-    expect(editor.graph.getNode(first.id)?.name).toBe('First')
-    expect(editor.graph.getNode(second.id)?.name).toBe('Second')
+  test('is undone for every layer at once', () => {
+    const { editor, each, select } = stage([box('First'), oval('Second')])
+    select('First', 'Second')
+    const names = () => each('name', 'First', 'Second')
+    const how = { match: '', replacement: 'Shared', startNumber: 1 }
+    expect(doAndUndo(editor, names, () => editor.renameSelected(how))).toEqual(['Shared', 'Shared'])
   })
 
-  test('renameSelected supports matching, current names, and numbered sequences', () => {
-    const editor = createEditor()
-    const pageId = editor.state.currentPageId
-    const first = editor.graph.createNode('RECTANGLE', pageId, { name: 'Icon/Home' })
-    const second = editor.graph.createNode('RECTANGLE', pageId, { name: 'Icon/Search' })
-    editor.select([first.id, second.id])
-
-    editor.renameSelected(renameOptions('Image/', '^Icon/'))
-    expect(editor.graph.getNode(first.id)?.name).toBe('Image/Home')
-    expect(editor.graph.getNode(second.id)?.name).toBe('Image/Search')
-
-    editor.renameSelected(renameOptions('$nn $&', '', 7))
-    expect(editor.graph.getNode(first.id)?.name).toBe('07 Image/Home')
-    expect(editor.graph.getNode(second.id)?.name).toBe('08 Image/Search')
-
-    editor.undoAction()
-    editor.renameSelected(renameOptions('$NN $&', '', 7))
-    expect(editor.graph.getNode(first.id)?.name).toBe('08 Image/Home')
-    expect(editor.graph.getNode(second.id)?.name).toBe('07 Image/Search')
-  })
-
-  test('renameSelected rejects invalid regular expressions', () => {
-    const editor = createEditor()
-    const node = editor.graph.createNode('RECTANGLE', editor.state.currentPageId, { name: 'Home' })
-    editor.select([node.id])
-
-    const preview = editor.previewRenameSelected(renameOptions('Icon', '['))
-    editor.renameSelected(renameOptions('Icon', '['))
-
-    expect(preview.error).toBe('invalid-pattern')
-    expect(editor.graph.getNode(node.id)?.name).toBe('Home')
+  test('changes nothing for a pattern that cannot be read, and says so beforehand', () => {
+    const { editor, renamed } = rename(['Home'], ['[', 'Icon'])
+    const how = { match: '[', replacement: 'Icon', startNumber: 1 }
+    expect(editor.previewRenameSelected(how).error).toBe('invalid-pattern')
+    expect(renamed).toEqual(['Home'])
     expect(editor.undo.canUndo).toBe(false)
   })
 
-  test('blank results restore readable default names', () => {
-    const editor = createEditor()
-    const componentSet = editor.graph.createNode('COMPONENT_SET', editor.state.currentPageId, {
-      name: 'Custom'
-    })
-    editor.select([componentSet.id])
-
-    editor.renameSelected(renameOptions(''))
-
-    expect(editor.graph.getNode(componentSet.id)?.name).toBe('Component set')
+  test('to nothing gives back the name of the kind of layer', () => {
+    const { editor, select, layer } = stage([
+      component('Custom'),
+      { ...box('Set'), type: 'COMPONENT_SET' }
+    ])
+    select('Custom', 'Set')
+    editor.renameSelected({ match: '', replacement: '', startNumber: 1 })
+    expect([layer('Custom').name, layer('Set').name]).toEqual(['Component', 'Component set'])
   })
 })
