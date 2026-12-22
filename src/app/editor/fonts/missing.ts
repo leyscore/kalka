@@ -5,11 +5,43 @@ import type { DocumentFontStatus, FontLoadedSource } from '@kalka/core/text'
 import { DEFAULT_FONT_FAMILY, styleToWeight, type SceneNode } from '@kalka/scene-graph'
 import { useEditorEvent } from '@kalka/vue'
 
-import { useEditorStore } from '@/app/editor/active-store'
+import { useEditorStore, type EditorStore } from '@/app/editor/active-store'
 import { addCatalogueFont, catalogueFamilies, type CatalogueFont } from '@/app/editor/fonts/project'
 
 /** Where a face drew from that the document does not carry: the computer, or the document. */
 const KEPT_SOURCES = new Set<FontLoadedSource>(['project', 'bundled', 'fallback', 'registered'])
+
+function createNoticeState(editor: EditorStore) {
+  const state = {
+    /** Families the catalogue was asked about, and what it has of them. */
+    checked: shallowRef(new Set<string>()),
+    catalogue: shallowRef(new Map<string, CatalogueFont>()),
+    dismissed: ref(false),
+    /** The faces set aside in the font issues, by family and style. */
+    dismissedFaces: shallowRef<ReadonlySet<string>>(new Set()),
+    adding: ref(false),
+    failed: ref<string | null>(null)
+  }
+  editor.onEditorEvent('graph:replaced', () => {
+    state.dismissed.value = false
+  })
+  return state
+}
+
+/**
+ * The font notices of each open document. They outlive the component that shows them, which the
+ * full-screen canvas mounts anew: a notice put away there would come back.
+ */
+const noticeStates = new WeakMap<EditorStore, ReturnType<typeof createNoticeState>>()
+
+function noticeState(editor: EditorStore) {
+  let state = noticeStates.get(editor)
+  if (!state) {
+    state = createNoticeState(editor)
+    noticeStates.set(editor, state)
+  }
+  return state
+}
 
 /**
  * The fonts a page names that the document does not carry, and which of them the free catalogue
@@ -18,19 +50,10 @@ const KEPT_SOURCES = new Set<FontLoadedSource>(['project', 'bundled', 'fallback'
  */
 export function useMissingDocumentFonts(status: Ref<DocumentFontStatus>) {
   const editor = useEditorStore()
+  const { checked, catalogue, dismissed, dismissedFaces, adding, failed } = noticeState(editor)
   const revision = ref(0)
   useEditorEvent('fonts:changed', () => revision.value++)
-  useEditorEvent('graph:replaced', () => {
-    revision.value++
-    dismissed.value = false
-  })
-
-  /** Families the catalogue was asked about, and what it has of them. */
-  const checked = shallowRef(new Set<string>())
-  const catalogue = shallowRef(new Map<string, CatalogueFont>())
-  const dismissed = ref(false)
-  const adding = ref(false)
-  const failed = ref<string | null>(null)
+  useEditorEvent('graph:replaced', () => revision.value++)
 
   /** Families the page uses that draw from no file the document or Kalka keeps. */
   const unkept = computed(() => {
@@ -122,11 +145,13 @@ export function useMissingDocumentFonts(status: Ref<DocumentFontStatus>) {
   }
 
   return {
+    addable,
     offered,
     replaceFace,
     unavailable,
     adding,
     failed,
+    dismissedFaces,
     addAll,
     dismiss: () => {
       dismissed.value = true

@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
+
 import { useI18n } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
+import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
+
+import MissingFontsList from './MissingFontsList.vue'
 
 /**
  * Offers to keep the fonts a design names with the document, when the free catalogue has them:
@@ -20,6 +25,11 @@ const {
 
 const emit = defineEmits<{ add: []; dismiss: [] }>()
 const { fonts } = useI18n()
+
+/** Past this many the names fold away, so the prompt and its buttons stay on screen. */
+const NAMES_SHOWN = 4
+const folded = computed(() => families.length > NAMES_SHOWN)
+const open = ref(false)
 </script>
 
 <template>
@@ -45,20 +55,17 @@ const { fonts } = useI18n()
         <p class="mt-0.5 text-muted">{{ fonts.missingFontsDescription }}</p>
       </div>
     </div>
-    <div class="flex flex-wrap items-center gap-2 ps-5.5">
-      <!-- The fonts get a row of their own: beside the buttons, a long name broke word by word. -->
-      <ul class="flex w-full min-w-0 flex-wrap gap-1.5">
-        <li
-          v-for="family in families"
-          :key="family"
-          class="max-w-full truncate rounded-md bg-input px-2 py-0.5 text-[13px] whitespace-nowrap"
-          :style="{ fontFamily: `'${family}', var(--font-sans)` }"
-        >
-          {{ family }}
-        </li>
-      </ul>
+    <div class="flex flex-col gap-2 ps-5.5">
+      <AppCollapsible
+        v-if="folded"
+        v-model:open="open"
+        :label="open ? fonts.hideMissingFonts : fonts.showMissingFonts"
+      >
+        <MissingFontsList :families="families" class="pt-2" />
+      </AppCollapsible>
+      <MissingFontsList v-else :families="families" />
       <div class="ms-auto flex shrink-0 items-center gap-1.5">
-        <AppButton size="sm" variant="ghost" :disabled="adding" @click="emit('dismiss')">
+        <AppButton size="sm" variant="ghost" @click="emit('dismiss')">
           {{ fonts.dismiss }}
         </AppButton>
         <AppButton size="sm" variant="solid" color="primary" :loading="adding" @click="emit('add')">

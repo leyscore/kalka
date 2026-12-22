@@ -63,6 +63,8 @@
   "missingFontTitle": "1 Schrift ist nicht mit diesem Dokument gespeichert",
   "missingFontsTitle": "{count} Schriften sind nicht mit diesem Dokument gespeichert",
   "missingFontsDescription": "Fügen Sie sie hinzu, damit das Design genau wie geplant aussieht, offline und für Ihr Team.",
+  "showMissingFonts": "Schriften anzeigen",
+  "hideMissingFonts": "Schriften ausblenden",
   "addMissingFont": "Schrift hinzufügen",
   "addMissingFonts": "Schriften hinzufügen",
   "addingFonts": "Schriften werden hinzugefügt…",
