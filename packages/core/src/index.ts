@@ -146,9 +146,7 @@ export {
   detectTextDirection,
   resolveTextDirection,
   resolveNodeTextDirection,
-  resolveNodeLayoutDirection,
-  isLogicalTextAlignStart,
-  isLogicalTextAlignEnd
+  resolveNodeLayoutDirection
 } from '@kalka/scene-graph/text-direction'
 export {
   FONT_WEIGHT_NAMES,
@@ -190,12 +188,8 @@ export {
 export {
   resolveOkHCLForPreview,
   resolveRGBAForPreview,
-  resolveNodeFillColor,
-  resolveNodeStrokeColor,
   colorToDisplayCSS,
-  getDefaultRenderColorSpace,
   type RenderColorSpace,
-  type ColorIntentSpace,
   type ColorPreviewOptions,
   type ResolvedRenderColor
 } from '@kalka/scene-graph/color'
