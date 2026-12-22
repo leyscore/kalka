@@ -106,8 +106,13 @@ export function createStructureActions(ctx: EditorContext) {
     const targetPage = ctx.graph.getNode(pageId)
     if (targetPage?.type !== 'CANVAS') return
     const prevSelection = new Set(ctx.state.selectedIds)
+    // Layers in the locked part of an instance stay where they are.
+    const movable = [...ctx.state.selectedIds].filter((id) => {
+      const parentId = ctx.graph.getNode(id)?.parentId
+      return parentId && prepareSlotEdits(ctx, [parentId])
+    })
     // Lowest in their parent's stack first, so undo puts each back while those below are there.
-    const moved = [...ctx.state.selectedIds]
+    const moved = movable
       .flatMap((id) => {
         const node = ctx.graph.getNode(id)
         const parent = node?.parentId ? ctx.graph.getNode(node.parentId) : undefined
@@ -208,7 +213,7 @@ export function createStructureActions(ctx: EditorContext) {
     ...createScaleActions(ctx),
     ...createShapeBuilderActions(ctx),
     ...createTextOnPathActions(ctx),
-    moveToPage,
+    moveToPage: (pageId: string) => ctx.undo.runBatch('Move to page', () => moveToPage(pageId)),
     previewRenameSelected,
     renameSelected,
     renameNode
