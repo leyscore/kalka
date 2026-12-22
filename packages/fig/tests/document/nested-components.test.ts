@@ -1,157 +1,115 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { figArchiveOf } from '#fig-tests/helpers/fig-fixtures'
-import { guid } from '#fig-tests/helpers/guid'
+import {
+  documentOf,
+  idOf,
+  instanceOf,
+  layer,
+  openLayers,
+  override
+} from '#fig-tests/helpers/records'
+import type { Layer } from '#fig-tests/helpers/records'
 import { checkpointComponent } from '#fig/document/component/checkpoint'
 import { createFigDocumentSession, materializeDocument } from '#fig/document/materialize'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-test('constructs nested definitions once under their actual component parent', () => {
-  const changes: NodeChange[] = [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    { guid: guid(3), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'a' } },
-    { guid: guid(4), type: 'SYMBOL', parentIndex: { guid: guid(3), position: 'a' } },
-    {
-      guid: guid(5),
-      type: 'TEXT',
-      parentIndex: { guid: guid(4), position: 'a' },
-      textData: { characters: 'Nested' }
-    },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(2), position: 'b' },
-      symbolData: { symbolID: guid(4) }
-    }
-  ]
-  const { graph, sources } = materializeDocument(changes)
-  const outer = sources.get('1:3')
-  const inner = sources.get('1:4')
-  const instance = sources.get('1:6')
-  if (!outer || !inner || !instance) throw new Error('Missing nodes')
-  expect(graph.getNode(inner)?.parentId).toBe(outer)
-  expect(graph.getNode(instance)?.componentId).toBe(inner)
-  expect([...graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')).toHaveLength(2)
-})
-
-function nestedComponentRecords(): NodeChange[] {
-  return [
-    { guid: guid(1), type: 'DOCUMENT' },
-    { guid: guid(2), type: 'CANVAS', parentIndex: { guid: guid(1), position: '!' } },
-    { guid: guid(3), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'a' } },
-    { guid: guid(4), type: 'SYMBOL', parentIndex: { guid: guid(3), position: 'a' } },
-    {
-      guid: guid(5),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(4), position: 'a' },
-      symbolData: { symbolID: guid(6) }
-    },
-    { guid: guid(6), type: 'SYMBOL', parentIndex: { guid: guid(2), position: 'b' } },
-    {
-      guid: guid(7),
-      type: 'TEXT',
-      parentIndex: { guid: guid(6), position: 'a' },
-      textData: { characters: 'Nested instance' }
-    }
-  ]
+/** A card with a component inside it, which shows a third one from beside the card. */
+function drawCard() {
+  const text = layer('TEXT', { name: 'Text', textData: { characters: 'New' } })
+  const badge = layer('SYMBOL', { name: 'Badge' }, [text])
+  const shown = instanceOf(badge, { name: 'Shown' })
+  const header = layer('SYMBOL', { name: 'Header' }, [shown])
+  const card = layer('SYMBOL', { name: 'Card' }, [header])
+  return { text, badge, shown, header, card }
 }
 
-test('keeps nested component instance descendants available to linking and checkpoints', () => {
-  const { graph, components } = materializeDocument(nestedComponentRecords())
-  const outer = components.get('1:3')
-  const inner = components.get('1:4')
-  const source = components.get('1:6')
-  if (!outer || !inner || !source) throw new Error('Missing components')
-  const instance = graph.getChildren(inner.materialized.root.id)[0]
-  const label = graph.getChildren(instance.id)[0]
-  expect(instance.type).toBe('INSTANCE')
-  expect(instance.componentId).toBe(source.materialized.root.id)
-  expect(label.text).toBe('Nested instance')
-  expect(graph.getChildren(outer.materialized.root.id)).toEqual([inner.materialized.root])
-  expect([...graph.getAllNodes()].filter((node) => node.type === 'INSTANCE')).toEqual([instance])
-  expect(checkpointComponent(outer).nodes.map((node) => node.nodeId)).toEqual([
-    outer.materialized.root.id,
-    inner.materialized.root.id,
-    instance.id,
-    label.id
-  ])
-  const sourceLabel = graph.getChildren(source.materialized.root.id)[0]
-  graph.updateNode(sourceLabel.id, { text: 'Updated' })
-  graph.syncInstances(source.materialized.root.id)
-  expect(graph.getChildren(instance.id)).toEqual([label])
-  expect(label.text).toBe('Updated')
-})
+const allOf = (graph: SceneGraph, type: 'COMPONENT' | 'INSTANCE') =>
+  [...graph.getAllNodes()].filter((node) => node.type === type)
 
-test('expands an instance of the enclosing component down to the nested instance it holds', () => {
-  const { graph, components } = materializeDocument([
-    ...nestedComponentRecords(),
-    {
-      guid: guid(8),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(2), position: 'c' },
-      symbolData: {
-        symbolID: guid(3),
-        symbolOverrides: [
-          { guidPath: { guids: [guid(5), guid(7)] }, textData: { characters: 'Overridden' } }
-        ]
-      }
-    } as NodeChange
-  ])
-  const outer = components.get('1:3')
-  const source = components.get('1:6')
-  if (!outer || !source) throw new Error('Missing components')
-  const placed = graph
-    .getChildren(graph.getPages()[0].id)
-    .find((node) => node.componentId === outer.materialized.root.id)
-  if (!placed) throw new Error('Missing placed instance')
-  const nested = graph.getChildren(graph.getChildren(placed.id)[0].id)[0]
-  expect(nested.componentId).toBe(source.materialized.root.id)
-  expect(graph.getChildren(nested.id)[0].text).toBe('Overridden')
-  const sourceLabel = graph.getChildren(source.materialized.root.id)[0]
-  graph.updateNode(sourceLabel.id, { text: 'Updated' })
-  graph.syncInstances(source.materialized.root.id)
-  expect(graph.getChildren(nested.id)[0].text).toBe('Overridden')
-})
+describe('a component inside another', () => {
+  test('is one layer there, which its instances are tied to', () => {
+    const { badge, header, card } = drawCard()
+    const placed = instanceOf(header)
+    const { graph, at } = openLayers([card, badge, placed])
+    expect(at(header).parentId).toBe(at(card).id)
+    expect(at(placed).componentId).toBe(at(header).id)
+    expect(allOf(graph, 'COMPONENT')).toHaveLength(3)
+  })
 
-test.each([
-  ['1:2', '1:8'],
-  ['1:8', '1:2']
-])(
-  'resumes nested definitions after loading %s, then loads %s without duplicating nodes',
-  async (first, second) => {
-    const records: NodeChange[] = [
-      ...nestedComponentRecords(),
-      { guid: guid(8), type: 'CANVAS', parentIndex: { guid: guid(1), position: 'b' } },
-      {
-        guid: guid(9),
-        type: 'INSTANCE',
-        parentIndex: { guid: guid(8), position: 'a' },
-        symbolData: { symbolID: guid(4) }
-      }
-    ]
-    const bytes = await figArchiveOf(records)
-    const initial = createFigDocumentSession(bytes)
-    initial.loadPage(first)
-    const before = initial.checkpoint()
-    const resumed = createFigDocumentSession(
-      bytes,
-      {},
-      { graph: initial.graph, checkpoint: before }
+  test('has the instances in it, followed and found again as any other', () => {
+    const { badge, header, card } = drawCard()
+    const { graph, components } = materializeDocument(documentOf([card, badge]))
+    const [outer, inner, source] = [card, header, badge].map((each) => {
+      const component = components.get(idOf(each))
+      if (!component) throw new Error(`No component for ${each.record.name}`)
+      return component
+    })
+    const rootOf = ({ materialized }: typeof outer) => materialized.root
+
+    expect(graph.getChildren(rootOf(outer).id)).toEqual([rootOf(inner)])
+    const instances = allOf(graph, 'INSTANCE')
+    expect(instances.map(({ name }) => name)).toEqual(['Shown'])
+    const [instance] = instances
+    expect(instance).toMatchObject({
+      parentId: rootOf(inner).id,
+      componentId: rootOf(source).id
+    })
+    const [text] = graph.getChildren(instance.id)
+    expect(text.text).toBe('New')
+    expect(checkpointComponent(outer).nodes.map(({ nodeId }) => nodeId)).toEqual(
+      [rootOf(outer), rootOf(inner), instance, text].map(({ id }) => id)
     )
-    expect(resumed.checkpoint()).toEqual(before)
-    const existing = [...initial.graph.getAllNodes()]
+
+    changeBadge(graph, rootOf(source).id)
+    expect(graph.getChildren(instance.id)).toEqual([text])
+    expect(text.text).toBe('Changed')
+  })
+
+  test('is in the instances of that one, down to a text changed there alone', () => {
+    const { text, badge, shown, card } = drawCard()
+    const placed = instanceOf(card, {}, [
+      override([shown, text], { textData: { characters: 'Sale' } })
+    ])
+    const { graph, at } = openLayers([card, badge, placed])
+    expect(at(placed, 'Header', 'Shown').componentId).toBe(at(badge).id)
+    expect(at(placed, 'Header', 'Shown', 'Text').text).toBe('Sale')
+    changeBadge(graph, at(badge).id)
+    expect(at(placed, 'Header', 'Shown', 'Text').text).toBe('Sale')
+  })
+
+  // One page has the components, the other only shows one of them. Either can be opened first.
+  test.each([
+    ['first', (components: Layer, design: Layer) => [components, design]],
+    ['last', (components: Layer, design: Layer) => [design, components]]
+  ])('is made once when the page it is on is loaded %s, after a restart', async (_when, order) => {
+    const { badge, header, card } = drawCard()
+    const placed = instanceOf(header)
+    const parts = layer('CANVAS', { name: 'Parts' }, [card, badge])
+    const design = layer('CANVAS', { name: 'Design' }, [placed])
+    const file = await figArchiveOf(documentOf([parts, design]))
+    const [first, second] = order(parts, design).map(idOf)
+
+    const { graph, ...begun } = createFigDocumentSession(file)
+    begun.loadPage(first)
+    const layers = new Map([...graph.getAllNodes()].map((node) => [node.id, node]))
+    const checkpoint = begun.checkpoint()
+    const resumed = createFigDocumentSession(file, {}, { graph, checkpoint })
+    expect(resumed.checkpoint()).toEqual(checkpoint)
     resumed.loadPage(second)
-    for (const node of existing) expect(resumed.graph.getNode(node.id)).toBe(node)
-    const source = new Map(resumed.checkpoint().sources)
-    const instance = resumed.graph.getNode(source.get('1:9') ?? '')
-    if (!instance) throw new Error('Missing page instance')
-    const nested = resumed.graph.getChildren(instance.id)[0]
-    expect(nested.type).toBe('INSTANCE')
-    expect(resumed.graph.getChildren(nested.id)[0].text).toBe('Nested instance')
-    expect(
-      [...resumed.graph.getAllNodes()].filter((node) => node.type === 'COMPONENT')
-    ).toHaveLength(3)
-  }
-)
+
+    for (const [id, node] of layers) expect(resumed.graph.getNode(id)).toBe(node)
+    expect(allOf(resumed.graph, 'COMPONENT')).toHaveLength(3)
+    const instanceId = new Map(resumed.checkpoint().sources).get(idOf(placed)) ?? ''
+    const [shown] = resumed.graph.getChildren(instanceId)
+    expect(shown.type).toBe('INSTANCE')
+    expect(resumed.graph.getChildren(shown.id)[0].text).toBe('New')
+  })
+})
+
+/** Writes another text in the badge, for its instances to follow. */
+function changeBadge(graph: SceneGraph, badgeId: string) {
+  graph.updateNode(graph.getChildren(badgeId)[0].id, { text: 'Changed' })
+  graph.syncInstances(badgeId)
+}

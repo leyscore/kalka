@@ -1,246 +1,217 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 
-import { expectDefined } from '#fig-tests/helpers/assert'
 import {
   buildNodeDerivedTextData,
   convertFigmaDerivedTextGlyphs,
+  sceneNodeToKiwi,
   type DerivedTextBuildContext,
   type ShapedText
 } from '#fig/node-change/index'
 
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
-import { SceneGraph } from '@kalka/scene-graph'
-import type { SceneNode } from '@kalka/scene-graph'
+import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
-const SQUARE = [
+// A file has where each letter of a text goes, and its outline, for who opens it without the font.
+
+type Shaped = ShapedText['glyphs'][number]
+type Saved = NonNullable<NodeChange['derivedTextData']>
+
+const SQUARE: Shaped['commands'] = [
   { type: 'M', x: 0, y: 0 },
   { type: 'L', x: 8, y: 0 },
   { type: 'L', x: 8, y: -8 },
   { type: 'Z' }
 ]
 
-function textNode(props: Partial<SceneNode> = {}): SceneNode {
+function textLayer(fields: Partial<SceneNode> = {}) {
   const graph = new SceneGraph()
-  return graph.createNode('TEXT', graph.getPages()[0].id, {
-    text: 'Ab c',
-    width: 20,
-    height: 32,
-    fontSize: 16,
-    ...props
-  })
+  const size = { width: 20, height: 32, fontSize: 16 }
+  const [{ id: pageId }] = graph.getPages()
+  return { graph, node: graph.createNode('TEXT', pageId, { text: 'Ab c', ...size, ...fields }) }
 }
 
-function context(shaped: ShapedText | null): DerivedTextBuildContext & { blobs: Uint8Array[] } {
-  return {
-    digestMap: new Map(),
-    blobs: [],
-    glyphBlobMap: new Map(),
-    shapeText: () => shaped
-  }
+/** What is written for a text that `shapeText` lays out. */
+function write(
+  fields: Partial<SceneNode> = {},
+  shapeText: DerivedTextBuildContext['shapeText'] = () => null
+) {
+  const blobs: Uint8Array[] = []
+  const context = { digestMap: new Map(), glyphBlobMap: new Map(), blobs, shapeText }
+  const data = buildNodeDerivedTextData(textLayer(fields).node, context)
+  if (!data) throw new Error('Nothing is written for the text')
+  return { ...data, glyphs: data.glyphs ?? [], baselines: data.baselines ?? [], blobs }
 }
 
-function twoLines(commands: ShapedText['glyphs'][number]['commands']): ShapedText {
-  return {
-    glyphs: [
-      { commands, x: 0, y: 12, fontSize: 16, firstCharacter: 0, advance: 8 },
-      { commands, x: 8, y: 12, fontSize: 16, firstCharacter: 1, advance: 8 },
-      { commands: commands && [], x: 16, y: 12, fontSize: 16, firstCharacter: 2, advance: 4 },
-      { commands, x: 0, y: 28, fontSize: 16, firstCharacter: 3, advance: 8 }
-    ],
-    baselines: [
-      {
-        firstCharacter: 0,
-        endCharacter: 3,
-        position: { x: 0, y: 12 },
-        width: 20,
-        lineY: 0,
-        lineHeight: 16,
-        lineAscent: 12
-      },
-      {
-        firstCharacter: 3,
-        endCharacter: 4,
-        position: { x: 0, y: 28 },
-        width: 8,
-        lineY: 16,
-        lineHeight: 16,
-        lineAscent: 12
-      }
-    ],
-    logicalIndexToCharacterOffsetMap: [0, 8, 16, 0]
-  }
-}
-
-describe('derived text writer', () => {
-  test('writes shaped lines with em advances and deduplicated outlines', () => {
-    const writer = context(twoLines(SQUARE))
-    const data = expectDefined(buildNodeDerivedTextData(textNode(), writer), 'derived text')
-    const glyphs = expectDefined(data.glyphs, 'glyphs')
-
-    expect(data.baselines).toHaveLength(2)
-    expect(glyphs.map((glyph) => glyph.position.y)).toEqual([12, 12, 12, 28])
-    expect(glyphs[0].advance).toBe(0.5)
-    expect(data.logicalIndexToCharacterOffsetMap).toEqual([0, 8, 16, 0])
-    expect(glyphs[0].commandsBlob).toBe(glyphs[1].commandsBlob)
-    // Figma writes whitespace as a lone close command.
-    expect([...writer.blobs[expectDefined(glyphs[2].commandsBlob, 'space blob')]]).toEqual([0])
-    expect(writer.blobs).toHaveLength(2)
+describe('the layout written for a text', () => {
+  const line = (firstCharacter: number, endCharacter: number, lineY: number, width: number) => ({
+    firstCharacter,
+    endCharacter,
+    width,
+    lineY,
+    position: { x: 0, y: lineY + 12 },
+    lineHeight: 16,
+    lineAscent: 12
   })
-
-  test('writes the layout without outlines when the shaper has none', () => {
-    const writer = context(twoLines(null))
-    const data = expectDefined(buildNodeDerivedTextData(textNode(), writer), 'derived text')
-
-    expect(data.baselines).toHaveLength(2)
-    expect(data.glyphs?.every((glyph) => glyph.commandsBlob === undefined)).toBe(true)
-    expect(writer.blobs).toHaveLength(0)
-  })
-
-  test('writes no glyphs for text that could not be shaped', () => {
-    const data = expectDefined(buildNodeDerivedTextData(textNode(), context(null)), 'derived')
-
-    expect(data.glyphs).toEqual([])
-    expect(data.baselines).toEqual([])
-    expect(data.layoutSize).toEqual({ x: 20, y: 32 })
-  })
-
-  test('writes no glyphs, rather than failing, when the shaper throws', () => {
-    const writer = context(null)
-    writer.shapeText = () => {
-      throw new Error('shaper failed')
+  /** "Ab " on a line and "c" on the next, each letter with this outline. */
+  const onTwoLines = (outline: Shaped['commands']): ShapedText => {
+    const glyph = (firstCharacter: number, x: number, y: number, commands = outline): Shaped => ({
+      firstCharacter,
+      x,
+      y,
+      commands,
+      fontSize: 16,
+      advance: firstCharacter === 2 ? 4 : 8
+    })
+    const space = outline ? [] : outline
+    return {
+      glyphs: [glyph(0, 0, 12), glyph(1, 8, 12), glyph(2, 16, 12, space), glyph(3, 0, 28)],
+      baselines: [line(0, 3, 0, 20), line(3, 4, 16, 8)],
+      logicalIndexToCharacterOffsetMap: [0, 8, 16, 0]
     }
+  }
+
+  test('has the lines, the letters and one outline for all that look the same', () => {
+    const written = write({}, () => onTwoLines(SQUARE))
+    const { glyphs, blobs } = written
+    expect(written.baselines).toHaveLength(2)
+    expect(written.logicalIndexToCharacterOffsetMap).toEqual([0, 8, 16, 0])
+    expect(glyphs.map(({ position }) => position.y)).toEqual([12, 12, 12, 28])
+    // This is for a font size of 1.
+    expect(glyphs[0].advance).toBe(0.5)
+
+    const [first, second, space] = glyphs.map(({ commandsBlob = -1 }) => commandsBlob)
+    expect(second).toBe(first)
+    expect(blobs).toHaveLength(2)
+    // A space only closes its outline, as in Figma's files.
+    expect(blobs[space]).toEqual(Uint8Array.of(0))
+  })
+
+  test('can be without outlines', () => {
+    const { baselines, glyphs, blobs } = write({}, () => onTwoLines(null))
+    expect(baselines).toHaveLength(2)
+    expect(glyphs.map(({ commandsBlob }) => commandsBlob)).toEqual(glyphs.map(() => undefined))
+    expect(blobs).toEqual([])
+  })
+
+  test('is empty for a text that cannot be laid out', () => {
+    expect(write()).toMatchObject({ glyphs: [], baselines: [], layoutSize: { x: 20, y: 32 } })
+  })
+
+  test('is empty with a warning when laying out fails', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
-      const data = expectDefined(buildNodeDerivedTextData(textNode(), writer), 'derived text')
-
-      expect(data.glyphs).toEqual([])
+      const { glyphs } = write({}, () => {
+        throw new Error('No layout')
+      })
+      expect(glyphs).toEqual([])
       expect(warn).toHaveBeenCalledTimes(1)
     } finally {
       warn.mockRestore()
     }
   })
 
-  test('keeps saved glyphs on the lines they were placed on', () => {
-    const blob = new Uint8Array([0])
-    const node = textNode({
-      derivedTextGlyphs: [
-        { commandsBlob: blob, x: 0, y: 12, fontSize: 16, firstCharacter: 0 },
-        { commandsBlob: blob, x: 8, y: 12, fontSize: 16, firstCharacter: 1 },
-        { commandsBlob: blob, x: 2, y: 28, fontSize: 16, firstCharacter: 3 }
-      ]
-    })
-    const data = expectDefined(buildNodeDerivedTextData(node, context(null)), 'derived text')
-
-    expect(data.baselines?.map((line) => [line.firstCharacter, line.endCharacter])).toEqual([
-      [0, 3],
-      [3, 4]
+  test('is what the file had when the letters were read from it', () => {
+    const places = [
+      [0, 0, 12],
+      [1, 8, 12],
+      [3, 2, 28]
+    ]
+    const derivedTextGlyphs = places.map(([firstCharacter, x, y]) => ({
+      firstCharacter,
+      x,
+      y,
+      fontSize: 16,
+      commandsBlob: Uint8Array.of(0)
+    }))
+    const { baselines, glyphs, logicalIndexToCharacterOffsetMap } = write({ derivedTextGlyphs })
+    expect(baselines).toMatchObject([
+      { firstCharacter: 0, endCharacter: 3 },
+      { firstCharacter: 3, endCharacter: 4, position: { x: 2, y: 28 } }
     ])
-    expect(data.baselines?.[1].position).toEqual({ x: 2, y: 28 })
-    expect(data.logicalIndexToCharacterOffsetMap).toEqual([0, 8, 0, 0])
-    expect(data.glyphs?.map((glyph) => glyph.advance)).toEqual([0.5, 0, 0])
+    expect(logicalIndexToCharacterOffsetMap).toEqual([0, 8, 0, 0])
+    expect(glyphs.map(({ advance }) => advance)).toEqual([0.5, 0, 0])
   })
 
-  test('names font styles as Figma does', () => {
-    const data = buildNodeDerivedTextData(
-      textNode({ fontFamily: 'Inter', fontWeight: 600 }),
-      context(null)
-    )
+  test('names a font style as Figma does', () => {
+    const { fontMetaData } = write({ fontFamily: 'Inter', fontWeight: 600 })
+    expect(fontMetaData?.map(({ key }) => key.style)).toEqual(['Semi Bold'])
+  })
 
-    expect(data?.fontMetaData?.[0].key.style).toBe('Semi Bold')
+  test('is in the record of the layer, with its outlines in the file', () => {
+    const { graph, node } = textLayer({ text: 'A' })
+    const blobs: Uint8Array[] = []
+    const shaped: ShapedText = {
+      glyphs: [{ commands: SQUARE, x: 0, y: 15, fontSize: 16, firstCharacter: 0, advance: 10 }],
+      baselines: [{ ...line(0, 1, 0, 10), position: { x: 0, y: 15 } }],
+      logicalIndexToCharacterOffsetMap: [0]
+    }
+    const page = { sessionID: 1, localID: 1 }
+    const [{ derivedTextData }] = sceneNodeToKiwi(node, page, 0, { value: 2 }, graph, blobs, {
+      fontDigestMap: new Map([['Inter|Regular', Uint8Array.of(1, 2, 3)]]),
+      glyphBlobMap: new Map(),
+      runtime: { shapeText: () => shaped }
+    })
+    expect(derivedTextData?.glyphs).toHaveLength(1)
+    expect(derivedTextData?.baselines).toMatchObject([{ position: { y: 15 } }])
+    expect(blobs).toHaveLength(1)
   })
 })
 
-type DerivedTextData = NonNullable<NodeChange['derivedTextData']>
+describe('the letters read from a file', () => {
+  const outlines = [Uint8Array.of(0)]
+  const read = (data: Saved, text: string) => convertFigmaDerivedTextGlyphs(data, outlines, text)
 
-function earlierKalkaData(characters: string, lineHeight: number): DerivedTextData {
-  return {
-    baselines: [
-      {
-        firstCharacter: 0,
-        endCharacter: characters.length - 1,
-        position: { x: 0, y: lineHeight },
-        width: 230,
-        lineHeight,
-        lineAscent: lineHeight - 2.6
-      }
-    ],
-    glyphs: Array.from(characters, (_, index) => ({
-      commandsBlob: 0,
-      position: { x: index * 7, y: lineHeight },
-      fontSize: 13,
-      firstCharacter: index,
-      advance: 7,
-      rotation: 0
-    })),
-    logicalIndexToCharacterOffsetMap: Array.from(
-      { length: characters.length + 1 },
-      (_, index) => index * 7
-    )
-  }
-}
-
-describe('derived text reader', () => {
-  const blobs = [new Uint8Array([0])]
-
-  test("keeps a glyph's own advance through reading and saving", () => {
-    const characters = 'Table item'
-    const data = earlierKalkaData(characters, 16)
-    // One offset per character, as Figma writes, so the reader keeps the glyphs.
-    data.logicalIndexToCharacterOffsetMap = data.logicalIndexToCharacterOffsetMap?.slice(0, -1)
-    for (const glyph of data.glyphs ?? []) glyph.advance = 0.5
-
-    const glyphs = convertFigmaDerivedTextGlyphs(data, blobs, characters)
-    expect(glyphs.at(-1)?.advance).toBe(6.5)
-    const saved = expectDefined(
-      buildNodeDerivedTextData(
-        textNode({ text: characters, derivedTextGlyphs: glyphs }),
-        context(null)
-      ),
-      'derived text'
-    )
-    expect(saved.glyphs?.at(-1)?.advance).toBe(0.5)
-  })
-
-  test('drops one-line glyphs an earlier Kalka wrote without shaping (#914)', () => {
-    const characters = 'A sentence long enough that it has to wrap onto a second line.'
-
-    expect(
-      convertFigmaDerivedTextGlyphs(earlierKalkaData(characters, 16), blobs, characters)
-    ).toEqual([])
-  })
-
-  test('keeps Figma glyphs, whose offset map has one entry per character', () => {
-    const characters = 'Table item'
-    const data = earlierKalkaData(characters, 16)
-    data.logicalIndexToCharacterOffsetMap = data.logicalIndexToCharacterOffsetMap?.slice(0, -1)
-
-    expect(convertFigmaDerivedTextGlyphs(data, blobs, characters)).toHaveLength(characters.length)
-  })
-
-  test('keeps Figma glyphs an earlier Kalka carried over', () => {
-    const characters = 'Table item'
-    const data = earlierKalkaData(characters, 20)
-    for (const glyph of data.glyphs ?? []) glyph.position.y = 15.09
-
-    expect(convertFigmaDerivedTextGlyphs(data, blobs, characters)).toHaveLength(characters.length)
-  })
-
-  test('drops glyphs when any of them has no outline', () => {
-    const characters = 'Hi'
-    const data: DerivedTextData = {
-      glyphs: [
+  /** All the letters on one line, 7 apart. Figma saves an offset for each, and no more. */
+  function onOneLine(text: string, { y = 16, lineHeight = 16, extraOffsets = 0 } = {}): Saved {
+    const xs = Array.from({ length: text.length + extraOffsets }, (_, index) => index * 7)
+    return {
+      baselines: [
         {
-          commandsBlob: 0,
-          position: { x: 0, y: 12 },
-          fontSize: 16,
           firstCharacter: 0,
-          advance: 0.5
-        },
-        { position: { x: 8, y: 12 }, fontSize: 16, firstCharacter: 1, advance: 0.5 }
+          endCharacter: text.length - 1,
+          position: { x: 0, y: lineHeight },
+          width: 230,
+          lineHeight,
+          lineAscent: lineHeight - 2.6
+        }
       ],
-      logicalIndexToCharacterOffsetMap: [0, 8]
+      glyphs: xs.slice(0, text.length).map((x, firstCharacter) => ({
+        commandsBlob: 0,
+        position: { x, y },
+        fontSize: 13,
+        firstCharacter,
+        advance: 0.5,
+        rotation: 0
+      })),
+      logicalIndexToCharacterOffsetMap: xs
     }
+  }
 
-    expect(convertFigmaDerivedTextGlyphs(data, blobs, characters)).toEqual([])
+  test('are those of Figma, and go back to a file as wide as they were', () => {
+    const text = 'Table item'
+    const letters = read(onOneLine(text), text)
+    expect(letters).toHaveLength(text.length)
+    expect(letters.at(-1)?.advance).toBe(6.5)
+    const { glyphs } = write({ text, derivedTextGlyphs: letters })
+    expect(glyphs.at(-1)?.advance).toBe(0.5)
+  })
+
+  // Kalka once wrote texts without laying them out: on one line, with an offset for their end, and
+  // letters right at the foot of the line.
+  test('are none if Kalka had put them all on a line without looking', () => {
+    const text = 'A sentence long enough that it has to wrap onto a second line.'
+    expect(read(onOneLine(text, { extraOffsets: 1 }), text)).toEqual([])
+  })
+
+  test('are kept if Kalka only wrote again those of Figma', () => {
+    const text = 'Table item'
+    const rewritten = onOneLine(text, { y: 15.09, lineHeight: 20, extraOffsets: 1 })
+    expect(read(rewritten, text)).toHaveLength(text.length)
+  })
+
+  test('are none if one of them has no outline', () => {
+    const data = onOneLine('Hi')
+    delete data.glyphs?.[1].commandsBlob
+    expect(read(data, 'Hi')).toEqual([])
   })
 })

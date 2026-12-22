@@ -1,58 +1,40 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { getNodeOrThrow } from '#core-tests/helpers/assert'
+import { drawn } from '#core-tests/helpers/drawn'
 
-import { renderJSX } from '@kalka/core/design-jsx'
-import { computeAllLayouts } from '@kalka/core/layout'
 import { sceneNodeToJSX } from '@kalka/design-jsx'
-import { layoutSizing, SceneGraph } from '@kalka/scene-graph'
+import { layoutSizing } from '@kalka/scene-graph'
 
-const makeSceneGraph = () => new SceneGraph()
+import { computeAllLayouts } from '#core/layout'
 
-const PARENTS = {
-  row: 'flex="row" w={300} h={200}',
-  column: 'flex="col" w={300} h={200}',
-  grid: 'grid columns="1fr 1fr" rows="1fr" w={300} h={200}'
-}
+/** The width that a layer fills in a parent of 300 × 200. */
+const PARENTS = [
+  ['a row', 'flex="row"', 300],
+  ['a column', 'flex="col"', 300],
+  ['a grid', 'grid columns="1fr 1fr" rows="1fr"', 150]
+] as const
 
-async function renderChild(parent: string, size: string) {
-  const graph = makeSceneGraph()
-  const [frame] = await renderJSX(
-    graph,
-    `<Frame name="Parent" ${parent}><Rectangle name="Child" ${size} bg="#000" /></Frame>`
-  )
+/** Draws a frame, and tells how its only layer is sized and what size that gives. */
+async function measured(jsx: string) {
+  const { graph, layer, children } = await drawn(jsx)
   computeAllLayouts(graph)
-  const [childId] = getNodeOrThrow(graph, frame.id).childIds
-  return { graph, frameId: frame.id, child: getNodeOrThrow(graph, childId) }
+  const [{ id }] = children
+  const child = graph.getNode(id)
+  if (!child) throw new Error('The frame is empty')
+  const sizing = (['HORIZONTAL', 'VERTICAL'] as const).map((axis) =>
+    layoutSizing(graph, child, axis)
+  )
+  return { jsx: sceneNodeToJSX(layer.id, graph), size: [child.width, child.height], sizing }
 }
 
-function sizing(graph: SceneGraph, id: string) {
-  const node = getNodeOrThrow(graph, id)
-  return [layoutSizing(graph, node, 'HORIZONTAL'), layoutSizing(graph, node, 'VERTICAL')]
-}
-
-describe('fill sizing round-trip', () => {
-  for (const [parentName, parent] of Object.entries(PARENTS)) {
-    for (const [size, expected] of [
-      ['w="fill" h={40}', ['FILL', 'FIXED']],
-      ['w={40} h="fill"', ['FIXED', 'FILL']],
-      ['w="fill" h="fill"', ['FILL', 'FILL']]
-    ] as const) {
-      it(`${size} in a ${parentName} fills only that axis and exports it`, async () => {
-        const { graph, frameId, child } = await renderChild(parent, size)
-        expect(sizing(graph, child.id)).toEqual([...expected])
-        expect(child.width).toBe(expected[0] === 'FILL' ? (parentName === 'grid' ? 150 : 300) : 40)
-        expect(child.height).toBe(expected[1] === 'FILL' ? 200 : 40)
-
-        const exported = sceneNodeToJSX(frameId, graph)
-        const again = makeSceneGraph()
-        const [frame] = await renderJSX(again, exported)
-        computeAllLayouts(again)
-        const [copyId] = getNodeOrThrow(again, frame.id).childIds
-        expect(sizing(again, copyId)).toEqual([...expected])
-        const copy = getNodeOrThrow(again, copyId)
-        expect([copy.width, copy.height]).toEqual([child.width, child.height])
-      })
-    }
-  }
+describe.each(PARENTS)('a layer in %s', (_, parent, filled) => {
+  test.each([
+    ['its width', 'w="fill" h={40}', ['FILL', 'FIXED'], [filled, 40]],
+    ['its height', 'w={40} h="fill"', ['FIXED', 'FILL'], [40, 200]],
+    ['both', 'w="fill" h="fill"', ['FILL', 'FILL'], [filled, 200]]
+  ])('fills %s, and is written so', async (_axis, attributes, sizing, size) => {
+    const first = await measured(`<Frame ${parent} w={300} h={200}><Rect ${attributes} /></Frame>`)
+    expect(first).toMatchObject({ sizing, size })
+    expect(await measured(first.jsx)).toMatchObject({ sizing, size })
+  })
 })

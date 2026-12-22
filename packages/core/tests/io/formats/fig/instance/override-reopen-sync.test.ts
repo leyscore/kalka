@@ -1,10 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
+import { bufferOf, draw } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
+
+import { FigmaAPI } from '@kalka/core'
 import { createEditor } from '@kalka/core/editor'
-import { FigmaAPI } from '@kalka/core/figma-api'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import type { SceneGraph } from '@kalka/scene-graph'
 
 import { deserializeSceneGraph, serializeSceneGraph } from '#core/kiwi/fig/parse/transfer'
 import {
@@ -14,103 +16,62 @@ import {
 } from '#core/kiwi/fig/population/delta'
 import { populateFigPage } from '#core/kiwi/fig/session/document-state'
 
-function instanceNamed(graph: SceneGraph, name: string): SceneNode {
-  const instance = [...graph.getAllNodes()].find(
-    (node) => node.type === 'INSTANCE' && node.name === name
-  )
-  if (!instance) throw new Error(`Missing instance ${name}`)
-  return instance
-}
+import { named } from '../roundtrip/reopen'
 
-function labelText(graph: SceneGraph, instanceName: string): string | undefined {
-  return graph.getChildren(instanceNamed(graph, instanceName).id)[0]?.text
-}
+/** A component and two instances of it on a page of their own or not, one with its own text. */
+const drawItems = (onOtherPage: boolean) =>
+  draw((graph, page) => {
+    const item = add(graph, 'COMPONENT', 'Item')
+    add(graph, 'TEXT', 'Label', { text: 'Default' }, item)
+    const target = onOtherPage ? graph.addPage('Screens') : page
+    const [own] = ['Own', 'Following'].map((name) =>
+      graph.createInstance(item.id, target.id, { name })
+    )
+    const [label] = graph.getChildren(own?.id ?? '')
+    new FigmaAPI(graph).wrapNode(label.id).characters = 'Own text'
+  })
 
-function componentLabel(graph: SceneGraph): SceneNode {
-  const component = [...graph.getAllNodes()].find((node) => node.type === 'COMPONENT')
-  const label = component ? graph.getChildren(component.id)[0] : undefined
-  if (!label) throw new Error('Missing component label')
-  return label
-}
+const open = (file: Uint8Array) => parseFigFile(bufferOf(file), { populate: 'first-page' })
 
-async function savedDocument(instancesOnSecondPage = false): Promise<Uint8Array> {
-  await initCodec()
-  const graph = new SceneGraph()
-  const api = new FigmaAPI(graph)
-  const component = api.createComponent()
-  component.name = 'Item'
-  const label = api.createText()
-  label.characters = 'Default'
-  component.appendChild(label)
-  const edited = component.createInstance()
-  edited.name = 'Edited'
-  const inherited = component.createInstance()
-  inherited.name = 'Inherited'
-  edited.children[0].characters = 'Override'
-  if (instancesOnSecondPage) {
-    const page = api.createPage()
-    page.name = 'Screens'
-    page.appendChild(edited)
-    page.appendChild(inherited)
-  }
-  return exportFigFile(graph)
-}
+const texts = (graph: SceneGraph) =>
+  ['Own', 'Following'].map((name) => graph.getChildren(named(graph, name).id)[0].text)
 
-function reopen(bytes: Uint8Array): Promise<SceneGraph> {
-  return parseFigFile(bytes.slice().buffer, { populate: 'first-page' })
-}
-
-async function flushComponentSync(): Promise<void> {
+/** Edits the component while an editor is open, which passes it on to the instances. */
+async function editComponent(graph: SceneGraph) {
+  const [label] = graph.getChildren(named(graph, 'Item').id)
+  graph.updateNode(label.id, { text: 'Changed' })
+  // The editor does so once the edits of this turn are all made.
   await Promise.resolve()
 }
 
-describe('reopened instance overrides in a live editor', () => {
-  test('keep overridden text when the editor syncs the main component and on the next reopen', async () => {
-    const graph = await reopen(await savedDocument())
-    expect(labelText(graph, 'Edited')).toBe('Override')
+test('text of its own stays in an instance when its component changes, and after saving', async () => {
+  const graph = await open(await drawItems(false))
+  const editor = createEditor({ graph })
+  try {
+    expect(texts(graph)).toEqual(['Own text', 'Default'])
+    await editComponent(graph)
+    expect(texts(graph)).toEqual(['Own text', 'Changed'])
+  } finally {
+    editor.dispose()
+  }
+  expect(texts(await open(await exportFigFile(graph)))).toEqual(['Own text', 'Changed'])
+})
 
-    const editor = createEditor({ graph })
-    try {
-      graph.updateNode(componentLabel(graph).id, { text: 'Component edit' })
-      await flushComponentSync()
-
-      expect(labelText(graph, 'Edited')).toBe('Override')
-      expect(labelText(graph, 'Inherited')).toBe('Component edit')
-    } finally {
-      editor.dispose()
-    }
-
-    const restored = await reopen(await exportFigFile(graph))
-    expect(labelText(restored, 'Edited')).toBe('Override')
-    expect(labelText(restored, 'Inherited')).toBe('Component edit')
-  })
-
-  test('keep overridden text on a page populated lazily by the session worker', async () => {
-    // Mirror the app: the worker keeps its own graph, the editor works on a
-    // transferred copy, and later pages arrive as population deltas.
-    const workerGraph = await reopen(await savedDocument(true))
-    const graph = deserializeSceneGraph(structuredClone(serializeSceneGraph(workerGraph)))
-    const page = graph.getPages().find((candidate) => candidate.name === 'Screens')
-    if (!page) throw new Error('Missing second page')
-
-    const editor = createEditor({ graph })
-    try {
-      const journal = installFigMutationJournal(workerGraph)
-      try {
-        expect(populateFigPage(workerGraph, page.id)).toBe(true)
-        applyFigPopulationDelta(graph, buildFigPopulationDelta(workerGraph, journal, [page.id]))
-      } finally {
-        journal.stop()
-      }
-      expect(labelText(graph, 'Edited')).toBe('Override')
-
-      graph.updateNode(componentLabel(graph).id, { text: 'Component edit' })
-      await flushComponentSync()
-
-      expect(labelText(graph, 'Edited')).toBe('Override')
-      expect(labelText(graph, 'Inherited')).toBe('Component edit')
-    } finally {
-      editor.dispose()
-    }
-  })
+test('it stays as well in an instance on a page that was read later, by the worker', async () => {
+  // The worker has a document of its own. The app has a copy, and is sent what each page adds.
+  const inWorker = await open(await drawItems(true))
+  const graph = deserializeSceneGraph(structuredClone(serializeSceneGraph(inWorker)))
+  const pageId = graph.getPages()[1].id
+  const editor = createEditor({ graph })
+  const journal = installFigMutationJournal(inWorker)
+  try {
+    expect(populateFigPage(inWorker, pageId)).toBe(true)
+    applyFigPopulationDelta(graph, buildFigPopulationDelta(inWorker, journal, [pageId]))
+    expect(texts(graph)).toEqual(['Own text', 'Default'])
+    await editComponent(graph)
+    expect(texts(graph)).toEqual(['Own text', 'Changed'])
+  } finally {
+    journal.stop()
+    editor.dispose()
+  }
 })

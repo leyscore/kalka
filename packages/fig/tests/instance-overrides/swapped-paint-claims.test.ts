@@ -1,104 +1,104 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { expectPathError } from '#fig-tests/helpers/errors'
 import { guid } from '#fig-tests/helpers/guid'
-import { interpretInstance } from '#fig/instance-overrides/interpret'
+import {
+  assign,
+  define,
+  inside,
+  shownBy,
+  tiedTo,
+  type Property
+} from '#fig-tests/helpers/occurrences'
+import {
+  BLUE,
+  idOf,
+  instanceOf,
+  layer,
+  override,
+  RED,
+  solidPaint
+} from '#fig-tests/helpers/records'
+import type { Layer } from '#fig-tests/helpers/records'
 
-import type { NodeChange } from '@kalka/kiwi/fig/codec'
+// A button clears the colour of its icon, and saves the size it has there. A property of the button
+// can show another icon, which that colour and that size are not for.
+const redShape = layer('VECTOR', { name: 'Red', fillPaints: [solidPaint(RED)] })
+const blueShape = layer('VECTOR', { name: 'Blue', fillPaints: [solidPaint(BLUE)] })
+const red = layer('SYMBOL', {}, [redShape])
+const blue = layer('SYMBOL', {}, [blueShape])
+const nowhere = layer('VECTOR', { name: 'Nowhere' })
 
-test('binding swap ignores known removed-child paint claims without discarding unswapped source claims', () => {
-  const changes = [
-    { guid: guid(1), type: 'SYMBOL' },
-    {
-      guid: guid(2),
-      type: 'VECTOR',
-      parentIndex: { guid: guid(1), position: '!' },
-      fillPaints: [{ type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }]
-    },
-    { guid: guid(3), type: 'SYMBOL' },
-    {
-      guid: guid(4),
-      type: 'VECTOR',
-      parentIndex: { guid: guid(3), position: '!' },
-      fillPaints: [{ type: 'SOLID', color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }]
-    },
-    {
-      guid: guid(5),
-      type: 'SYMBOL',
-      componentPropDefs: [
-        { id: guid(90), name: 'Icon', type: 'INSTANCE_SWAP', initialValue: { guidValue: guid(1) } }
-      ]
-    },
-    {
-      guid: guid(6),
-      type: 'INSTANCE',
-      parentIndex: { guid: guid(5), position: '!' },
-      componentPropRefs: [{ defID: guid(90), componentPropNodeField: 'OVERRIDDEN_SYMBOL_ID' }],
-      derivedSymbolData: [{ guidPath: { guids: [guid(2)] }, size: { x: 16, y: 16 } }],
-      symbolData: {
-        symbolID: guid(1),
-        symbolOverrides: [{ guidPath: { guids: [guid(2)] }, fillPaints: [] }]
-      }
-    },
-    { guid: guid(7), type: 'INSTANCE', symbolData: { symbolID: guid(5) } },
-    {
-      guid: guid(8),
-      type: 'INSTANCE',
-      derivedSymbolData: [{ guidPath: { guids: [guid(6), guid(2)] }, size: { x: 24, y: 24 } }],
-      symbolData: { symbolID: guid(5) },
-      componentPropAssignments: [{ defID: guid(90), value: { guidValue: guid(3) } }]
+interface Drawing {
+  /** The layer whose colour the button clears. */
+  cleared?: Layer
+  /** The layer whose size the button saves. */
+  measured?: Layer
+  /** The layer whose size the instance with another icon saves. */
+  measuredOutside?: Layer
+  icon?: Layer
+}
+
+function draw({
+  cleared = redShape,
+  measured = redShape,
+  measuredOutside = redShape,
+  icon = red
+}: Drawing = {}) {
+  const swap: Property = {
+    id: guid(90, 3),
+    type: 'INSTANCE_SWAP',
+    initialValue: { guidValue: icon.record.guid }
+  }
+  const sized = (path: Layer[], side: number) => ({
+    derivedSymbolData: [override(path, { size: { x: side, y: side } })]
+  })
+  const shape = instanceOf(icon, { ...tiedTo(swap), ...sized([measured], 16) }, [
+    override([cleared], { fillPaints: [] })
+  ])
+  const button = layer('SYMBOL', define(swap), [shape])
+  const plain = instanceOf(button)
+  const swapped = instanceOf(button, {
+    ...assign([swap, { guidValue: blue.record.guid }]),
+    ...sized([shape, measuredOutside], 24)
+  })
+  const read = (instance: Layer, derivedBounds: boolean) =>
+    inside(shownBy(instance, [icon, blue, button, plain, swapped], { derivedBounds }), shape)
+  return { plain, swapped, read }
+}
+
+describe('the colour and the size saved for the icon of a button', () => {
+  test('are those of this icon', () => {
+    const { plain, read } = draw()
+    expect(inside(read(plain, false), redShape).properties.fillPaints).toEqual([])
+    expect(inside(read(plain, true), redShape).derivedSize).toEqual({ x: 16, y: 16 })
+  })
+
+  test('are not those of an icon swapped in', () => {
+    const { swapped, read } = draw()
+    const shown = read(swapped, true)
+    expect(shown.mainComponentId).toBe(idOf(blue))
+    const shape = inside(shown, blueShape)
+    expect(shape.properties.fillPaints).toMatchObject([{ color: BLUE }])
+    expect(shape.derivedSize).toBeUndefined()
+  })
+
+  // Only what was for the icon before is left out in silence.
+  test.each<[string, Drawing, boolean]>([
+    ['a colour', { cleared: nowhere }, false],
+    ['a size', { measured: nowhere }, true],
+    ['a size saved further out', { measuredOutside: nowhere }, true]
+  ])(
+    'are an error in the instance with another icon if %s was for neither',
+    (_what, drawing, derived) => {
+      const { swapped, read } = draw(drawing)
+      expectPathError(() => read(swapped, derived), 'missing-target')
     }
-  ] as NodeChange[]
-  expect(interpretInstance(changes, '1:7').children[0].children[0].properties.fillPaints).toEqual(
-    []
   )
-  const original = changes.find((node) => node.guid?.localID === 6)
-  if (!original?.symbolData) throw new Error('Missing source instance')
-  const malformed = structuredClone(changes)
-  const malformedSource = malformed.find((node) => node.guid?.localID === 6)
-  if (!malformedSource?.symbolData) throw new Error('Missing malformed source')
-  malformedSource.symbolData = {
-    ...malformedSource.symbolData,
-    symbolOverrides: [{ guidPath: { guids: [guid(999)] }, fillPaints: [] }]
-  } as NodeChange['symbolData']
-  expectPathError(() => interpretInstance(malformed, '1:8'), 'missing-target')
-  const swapped = interpretInstance(changes, '1:8', { derivedBounds: true }).children[0]
-  expect(swapped.children[0].derivedSize).toBeUndefined()
-  expect(
-    interpretInstance(changes, '1:7', { derivedBounds: true }).children[0].children[0].derivedSize
-  ).toEqual({ x: 16, y: 16 })
-  malformedSource.symbolData = structuredClone(original.symbolData)
-  malformedSource.derivedSymbolData = [
-    { guidPath: { guids: [guid(999)] }, size: { x: 16, y: 16 } }
-  ] as NodeChange['derivedSymbolData']
-  expectPathError(
-    () => interpretInstance(malformed, '1:8', { derivedBounds: true }),
-    'missing-target'
-  )
-  const ambiguousSource = structuredClone(changes)
-  ambiguousSource.push({
-    guid: guid(9),
-    type: 'VECTOR',
-    overrideKey: guid(2),
-    parentIndex: { guid: guid(1), position: '"' }
-  } as NodeChange)
-  expect(() => interpretInstance(ambiguousSource, '1:8', { derivedBounds: true })).toThrow(
-    'found 0'
-  )
-  expect(swapped.mainComponentId).toBe('1:3')
-  const malformedOuter = structuredClone(changes)
-  const outer = malformedOuter.find((node) => node.guid?.localID === 8)
-  if (!outer) throw new Error('Missing outer instance')
-  outer.derivedSymbolData = [
-    { guidPath: { guids: [guid(6), guid(999)] }, size: { x: 24, y: 24 } }
-  ] as NodeChange['derivedSymbolData']
-  expectPathError(
-    () => interpretInstance(malformedOuter, '1:8', { derivedBounds: true }),
-    'missing-target'
-  )
-  expect(swapped.children[0].sourceId).toBe('1:4')
-  expect(swapped.children[0].properties.fillPaints?.[0]?.color?.b).toBe(1)
-  expect(interpretInstance(changes, '1:7').children[0].children[0].properties.fillPaints).toEqual(
-    []
-  )
+
+  test('are an error too if they were for one of two layers', () => {
+    const twin = layer('VECTOR', { overrideKey: redShape.record.guid })
+    const { swapped, read } = draw({ icon: layer('SYMBOL', {}, [redShape, twin]) })
+    expect(() => read(swapped, true)).toThrow('found 0')
+  })
 })
