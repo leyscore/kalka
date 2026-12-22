@@ -93,6 +93,20 @@ describe('acp-permission', () => {
     expect(permissionQueue.value).toHaveLength(0)
   })
 
+  test('a question goes away with the reply it was asked in', async () => {
+    const reply = new AbortController()
+    const asked = requestPermissionFromUser(makeRequest(), reply.signal)
+    const other = requestPermissionFromUser(makeRequest())
+    reply.abort()
+    expect(await asked).toEqual({ outcome: { outcome: 'cancelled' } })
+    expect(permissionQueue.value).toHaveLength(1)
+    respondToPermission('allow')
+    expect(selectedOptionId(await other)).toBe('allow')
+    expect(await requestPermissionFromUser(makeRequest(), reply.signal)).toEqual({
+      outcome: { outcome: 'cancelled' }
+    })
+  })
+
   test('respondToPermission is no-op when queue is empty', () => {
     expect(permissionQueue.value).toHaveLength(0)
     respondToPermission('anything')

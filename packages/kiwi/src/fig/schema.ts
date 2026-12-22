@@ -1,7 +1,8 @@
 import { parseSchema, validateSchema } from '../schema-runtime'
-import schemaText from './schema/fig.kiwi?raw'
+import source from './schema/fig.kiwi?raw'
 
-const schema = parseSchema(schemaText)
-validateSchema(schema)
+/** The schema Kalka writes its own files and pastes in, checked once as it loads. */
+const figmaSchema = parseSchema(source)
+validateSchema(figmaSchema)
 
-export default schema
+export default figmaSchema

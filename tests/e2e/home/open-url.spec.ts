@@ -36,11 +36,11 @@ test('a link that cannot be read says why, and editing it clears the error', asy
   const field = dialog.getByRole('textbox')
   await field.fill('https://files.example.test/blocked.fig')
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
-  await expect(dialog.getByText(/does not let other sites read its files/)).toBeVisible()
+  await expect(dialog.getByText(/could not reach this link/)).toBeVisible()
   await expect(dialog.getByText('Failed to fetch')).toHaveCount(0)
 
   await field.fill('https://files.example.test/missing.fig')
-  await expect(dialog.getByText(/does not let other sites read its files/)).toHaveCount(0)
+  await expect(dialog.getByText(/could not reach this link/)).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(
     dialog.getByText('The link answered 404: there is no file to open there.')

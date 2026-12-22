@@ -1,38 +1,38 @@
-import type { BehaviourKind, InteractionState } from '@kalka/scene-graph'
+import type { BehaviourKind, BehaviourNumberSettings, InteractionState } from '@kalka/scene-graph'
 
 import type { VariantDefinitionControl } from '#vue/controls/variants'
 
-/** A boolean value of the behaviour: the variant or boolean property that holds it. */
-export interface BehaviourBooleanControl {
-  id: string
-  type: 'boolean'
-  required: boolean
-  /** The bound property, if any. */
+/** The component property that plays a role in the behaviour, and those that could. */
+interface PropertyBinding {
+  /** Null until one is chosen. */
   propertyId: string | null
-  /** For a variant property: the values meaning on and off. */
+  options: VariantDefinitionControl[]
+}
+
+/** A role by its id in the behaviour's contract. */
+interface Role {
+  id: string
+  /** Whether the behaviour does not work without it. */
+  required: boolean
+}
+
+/** What is on or off, such as a checkbox being checked: a boolean or variant property. */
+export interface BehaviourBooleanControl extends Role, PropertyBinding {
+  type: 'boolean'
+  /** The variant values that mean on and off. */
   on?: string
   off?: string
-  options: VariantDefinitionControl[]
 }
 
-/** A number value of the behaviour, which keeps its own range since Figma has no number property. */
-export interface BehaviourNumberControl {
+/** What a text shows, such as the choice of a select: a text property. */
+export interface BehaviourTextControl extends Role, PropertyBinding {
+  type: 'text'
+}
+
+/** A number such as a slider's. Figma has no number property, so the behaviour keeps the range. */
+export interface BehaviourNumberControl extends BehaviourNumberSettings {
   id: string
   type: 'number'
-  min: number
-  max: number
-  step: number
-  default: number
-}
-
-/** A text value of the behaviour: the text property that shows it. */
-export interface BehaviourTextControl {
-  id: string
-  type: 'text'
-  required: boolean
-  /** The bound text property, if any. */
-  propertyId: string | null
-  options: VariantDefinitionControl[]
 }
 
 export type BehaviourValueControl =
@@ -40,23 +40,13 @@ export type BehaviourValueControl =
   | BehaviourTextControl
   | BehaviourNumberControl
 
-/** One part of the selected component's behaviour: the slot property that is that part. */
-export interface BehaviourPartControl {
-  id: string
-  required: boolean
-  /** The bound slot property, if any. */
-  propertyId: string | null
-  /** The component's slot properties. */
-  options: VariantDefinitionControl[]
-}
+/** A piece of the component, such as the list a select opens: a slot. */
+export interface BehaviourPartControl extends Role, PropertyBinding {}
 
-/** The variant property that draws interaction states, and the value of each state. */
-export interface BehaviourStatesControl {
-  /** The bound variant property, if any. */
-  propertyId: string | null
+/** How the component looks when hovered, pressed and so on: a variant property. */
+export interface BehaviourStatesControl extends PropertyBinding {
+  /** The variant value of each state that has one. */
   values: Partial<Record<InteractionState, string>>
-  /** The component's variant properties. */
-  options: VariantDefinitionControl[]
 }
 
 export interface BehaviourControl {
@@ -64,6 +54,6 @@ export interface BehaviourControl {
   values: BehaviourValueControl[]
   parts: BehaviourPartControl[]
   states: BehaviourStatesControl
-  /** Ids of required values and parts that are still unbound, in contract order. */
+  /** The required roles that nothing plays yet, by id, in the contract's order. */
   missing: string[]
 }

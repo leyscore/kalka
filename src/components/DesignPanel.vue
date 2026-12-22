@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { getNodeEditCapability } from '@kalka/core/editor'
+import { libraryAssetForComponent } from '@kalka/core/library'
 import { readIcon } from '@kalka/scene-graph'
 import { useI18n, useSceneComputed, useSelectionState } from '@kalka/vue'
 
@@ -81,8 +82,7 @@ const selectedIcon = computed(() => (node.value ? sceneNodeIcon(node.value) : un
 function openSelectedInstanceReview() {
   const instance = node.value
   if (instance?.type !== 'INSTANCE' || !instance.componentId) return
-  const component = store.graph.getNode(instance.componentId)
-  const identity = component?.librarySource?.identity
+  const identity = libraryAssetForComponent(store.graph, instance.componentId)
   if (!identity) return
   openLibraryReview({
     libraryId: identity.libraryId,

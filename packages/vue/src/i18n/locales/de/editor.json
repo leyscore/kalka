@@ -29,6 +29,7 @@
   "resizePanel": "Zum Ändern der Größe ziehen",
   "resetLayout": "Anordnung zurücksetzen",
   "islandsHint": "{shortcut} holt die volle Oberfläche zurück",
+  "leaveFullCanvas": "Vollbild-Canvas verlassen ({shortcut})",
   "properties": "Eigenschaften",
   "keepPropertiesOpen": "Eigenschaften geöffnet lassen"
 }
