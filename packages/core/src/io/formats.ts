@@ -3,15 +3,12 @@ import { figmaLosses } from '@kalka/fig'
 import { parsePenFile } from '@kalka/pen'
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import type { LayersOfPage } from '#core/document-refs'
+
 import { defineFormat, nothingToExport } from './define'
 import { exportFigFile, parseFigFile } from './formats/fig'
 import type { PPTXExportOptions } from './formats/pptx'
-import {
-  headlessRenderNodes,
-  renderNodesToImage,
-  type LayersOfPage,
-  type RasterExportFormat
-} from './formats/raster'
+import { headlessRenderNodes, renderNodesToImage, type RasterExportFormat } from './formats/raster'
 import { renderNodesToSVG } from './formats/svg'
 import { extractExportGraph, findPageId } from './subgraph'
 import type {
@@ -172,10 +169,9 @@ export const pptxFormat = defineFormat<'pptx', PPTXExportOptions>({
   category: 'print',
   file: ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'],
   async export(request, options, context) {
-    const { graph, nodeIds } = slidesOf(request)
     const { renderNodesToPPTX } = await import('./formats/pptx')
     const drawnWith = { ...options, context: options.context ?? context }
-    return renderNodesToPPTX(graph, nodeIds, drawnWith)
+    return renderNodesToPPTX(slidesOf(request), drawnWith)
   }
 })
 

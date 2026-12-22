@@ -38,7 +38,7 @@ export function createLintFixBridge(ctx: EditorContext, commands: FixCommands) {
   }
 
   return {
-    /** Applies lint fixes that still hold as one undo step; returns how many applied. */
+    /** Makes the fixes whose layers still need them, undone together, and counts them. */
     applyLintFixes: (requests: readonly LintFixRequest[]): number =>
       ctx.undo.runBatch('Fix design issues', () =>
         applyFixes({ ...fixer, graph: ctx.graph }, requests)

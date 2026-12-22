@@ -27,8 +27,8 @@ export function hugs(node: SceneNode, axis: Axis): boolean {
 }
 
 /**
- * Whether a layer fills an axis, which a fixed CSS size would prevent: across a flex parent by
- * stretching, along it by growing from a zero basis, or either axis of a grid cell.
+ * Whether the layout decides the layer's size on an axis, so that a width or height in CSS would
+ * get in its way: it is stretched, it grows, or it fills a grid cell.
  */
 function stretches(node: SceneNode, parent: SceneNode | undefined, axis: Axis): boolean {
   const sizing = new LayerSizing(node, parent).on(axis === 'width' ? 'HORIZONTAL' : 'VERTICAL')
@@ -88,9 +88,9 @@ const CONTENT_SIZING_FIELDS = [
 ] as const
 
 /**
- * A layer's size: fixed on the axes the design fixes, and left to the content where the layer
- * hugs it (an auto layout frame set to Hug, or auto-sizing text), so the page grows with it.
- * Reading it back waits for the layout (see `readContentSizing`), which comes later in the table.
+ * The width and height of a layer. An axis that hugs its content gets none, so that the page can
+ * grow with the words in it. The way back is in `readContentSizing`, further down the table, since
+ * it has to know the layout first.
  */
 export const size: PropertyFamily = {
   name: 'size',

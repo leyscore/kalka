@@ -6,7 +6,7 @@ import { BLUE, effect, INK, line, RED, solid } from '#core-tests/helpers/canvas/
 import { TransformMatrix, type Mat3, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import { BUILTIN_IO_FORMATS } from '#core/io'
-import { hasUnsupportedTransform, nodeBox } from '#core/io/formats/pptx/geometry'
+import { PlacedLayer, SlideArea } from '#core/io/formats/pptx/placement'
 
 import { exportDeck, inches, openDeck, slideFrame, WIDE } from './deck'
 
@@ -97,7 +97,7 @@ describe('the background of a slide', () => {
 
     const { slides, drawn } = await deckOf(graph, root)
 
-    expect(drawn).toEqual([{ ids: [root.id], paintOnly: true }])
+    expect(drawn).toEqual([{ nodeId: root.id, paintOnly: true }])
     expect(slides[0]).toContain('Agenda')
   })
 })
@@ -201,7 +201,7 @@ describe('what PowerPoint cannot draw is a picture', () => {
 
     const { slides, drawn, pictures, stats } = await deckOf(graph, root)
 
-    expect(drawn).toEqual([{ ids: [odd.id] }])
+    expect(drawn).toEqual([{ nodeId: odd.id }])
     expect(pictures).toBe(1)
     expect(slides[0]).toContain('0000FF')
     expect(stats).toMatchObject({ editable: 1, fallback: 1, fallbackReasons: { [reason]: 1 } })
@@ -216,7 +216,7 @@ describe('what PowerPoint cannot draw is a picture', () => {
 
     const { drawn, pictures, stats } = await deckOf(graph, root)
 
-    expect(drawn).toEqual([{ ids: [icon.id] }])
+    expect(drawn).toEqual([{ nodeId: icon.id }])
     expect(pictures).toBe(1)
     expect(stats.fallbackReasons).toEqual({ 'vector graphics': 1 })
   })
@@ -233,7 +233,7 @@ describe('what PowerPoint cannot draw is a picture', () => {
 
     const { slides, drawn, stats } = await deckOf(graph, root)
 
-    expect(drawn).toEqual([{ ids: [cutter.id] }])
+    expect(drawn).toEqual([{ nodeId: cutter.id }])
     expect(slides[0]).not.toContain('FF0000')
     expect(stats.fallbackReasons).toEqual({ 'clipped content': 1 })
   })
@@ -245,7 +245,7 @@ describe('what PowerPoint cannot draw is a picture', () => {
 
     const { slides, drawn, stats } = await deckOf(graph, root)
 
-    expect(drawn).toEqual([{ ids: [root.id] }])
+    expect(drawn).toEqual([{ nodeId: root.id }])
     expect(slides[0]).not.toContain('FF0000')
     expect(stats.fallbackReasons).toEqual({ 'contains mask': 1 })
   })
@@ -254,17 +254,11 @@ describe('what PowerPoint cannot draw is a picture', () => {
 test('a layer is measured as its slide scales it, unless it is skewed', () => {
   const { graph, root } = slideFrame()
   const layer = square(graph, root, { x: 0, y: 0, height: 50 })
-  const slide = {
-    graph,
-    pxPerInch: 100,
-    offsetX: 0,
-    offsetY: 0,
-    toSlideSpace: TransformMatrix.scaled(2, 3)
-  }
+  const area = new SlideArea({ width: 200, height: 100 }, { width: 2, height: 1 })
+  const placed = (matrix: Mat3) => new PlacedLayer(layer, area, matrix)
 
-  const { w, h } = nodeBox(slide, layer)
-  expect([w, h]).toEqual([2, 1.5])
-  expect(hasUnsupportedTransform(slide, layer)).toBeFalse()
-  const leaning: Mat3 = [1, 0.3, 0, 0, 1, 0, 0, 0, 1]
-  expect(hasUnsupportedTransform({ ...slide, toSlideSpace: leaning }, layer)).toBeTrue()
+  const larger = placed(TransformMatrix.scaled(2, 3))
+  expect(larger.box()).toMatchObject({ w: 2, h: 1.5 })
+  expect(larger.isDistorted).toBeFalse()
+  expect(placed([1, 0.3, 0, 0, 1, 0, 0, 0, 1]).isDistorted).toBeTrue()
 })

@@ -4,7 +4,7 @@ import type { Color, Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { EditorState } from '#core/editor/types'
 import type { TextEditor } from '#core/text/editor'
 
-/** The rulers' colors, from the interface theme. */
+/** What the rulers are painted with; it follows the interface theme. */
 export type RulerTheme = Record<'background' | 'tick' | 'text' | 'label', Color>
 
 /** Distances to what is under the pointer: none, to whole layers, or into what they hold. */

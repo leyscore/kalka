@@ -28,7 +28,10 @@ const copyFields = (node: SceneNode, like: NodeFields): NodeFields =>
 /** Editor events that end a preview: its layers are no longer the ones being edited. */
 const INTERRUPTIONS = ['selection:changed', 'page:changed', 'graph:replaced'] as const
 
-/** One owned numeric/property edit, including every node changed by its layout. */
+/**
+ * An edit shown before it is kept, such as a number being dragged. It remembers all the layers that
+ * moved with it.
+ */
 export function createNodePreviewActions(
   ctx: EditorContext,
   updateNode: (id: string, changes: NodeFields) => void
@@ -120,7 +123,8 @@ export function createNodePreviewActions(
       if (closed) return
       close()
       for (const [id, { before }] of touched) graph.updateNodePreview(id, structuredClone(before))
-      // Reconcile retained/tiled resources once; cancellation publishes no committed node edits.
+      // Cancelled or not, the canvas draws the final values anew; only a commit tells listeners of
+      // an edit.
       if (touched.size > 0) ctx.requestRender()
     }
 

@@ -71,7 +71,7 @@ class JSXPrinter {
       tag,
       this.#attributes(node),
       children.map((child) => this.print(child, depth + 1)),
-      // Words alone stay on the element's line.
+      // An element with nothing but text fits on one line.
       children.length === 1 && children[0].type === 'text' ? 'inline' : depth
     )
   }
@@ -87,13 +87,12 @@ function printDocument(document: DesignDocument, options: JSXNameOptions): Print
   return { code, layerIds: printer.layerIds }
 }
 
-/** Print a design document as Tailwind JSX, one top-level element per block. */
 export const designDocumentToTailwindJSX = (
   document: DesignDocument,
   options: JSXNameOptions = {}
 ): string => printDocument(document, options).code
 
-/** Tailwind JSX for scene nodes, separated by blank lines, with the layers its elements draw. */
+/** The JSX of these layers, and which of them each element draws. */
 export function sceneNodesToTailwindJSXWithLayers(
   graph: SceneGraph,
   nodeIds: string[],
@@ -107,7 +106,7 @@ export function sceneNodesToTailwindJSXWithLayers(
   }
 }
 
-/** Tailwind JSX for scene nodes, separated by blank lines. */
+/** The JSX of these layers, for who has no use for the link back to them. */
 export const sceneNodesToTailwindJSX = (
   ...printing: Parameters<typeof sceneNodesToTailwindJSXWithLayers>
 ): string => sceneNodesToTailwindJSXWithLayers(...printing).code

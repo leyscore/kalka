@@ -7,7 +7,7 @@ import {
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 import { deriveVariantProperties } from '@kalka/scene-graph/variant-properties'
 
-/** Space around the variants of a set made on the canvas. */
+/** How far a set's edge is from its variants. */
 export const VARIANT_SET_PADDING = 20
 
 /** The dashed purple line Figma draws around a set. */
@@ -35,7 +35,7 @@ export type VariantSetStyle = keyof typeof LOOKS
 const setName = (variants: readonly SceneNode[]): string =>
   variants.at(0)?.name.split('/', 1)[0].trim() || 'Component Set'
 
-/** Name, place and look of a set made around `components` in `parentId`, as Figma makes it. */
+/** The fields of a set that goes around `components`, in `parentId`'s coordinates. */
 export function variantSetProps(
   graph: SceneGraph,
   components: readonly SceneNode[],

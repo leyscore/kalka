@@ -6,6 +6,10 @@ import { clipped, column, row } from '../vocabulary'
 export const pageStates = tv({
   slots: {
     list: [column, 'gap-0.5'],
+    play: [
+      row,
+      'h-7 w-fit cursor-pointer gap-1.5 rounded-md border-0 bg-transparent p-0 text-xs text-surface outline-none hover:text-accent focus-visible:ring-1 focus-visible:ring-panel-focus'
+    ],
     head: 'group flex h-7 min-w-0 items-center gap-1',
     toggle: [
       row,

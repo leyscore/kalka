@@ -4,7 +4,7 @@ import type { FigmaNodeProxy } from '@kalka/core/figma-api'
 
 import { type Look, Script, write } from '../helpers/script'
 
-// Expected values were observed by running the same scripts in live Figma on 2026-10-06.
+// Values read in Figma on 6 October 2026.
 
 /** How a layer sizes itself, across then down, and what its parent does with it. */
 const sizing = (layer: FigmaNodeProxy) =>
@@ -86,7 +86,7 @@ describe('sizing in auto layout', () => {
       ['Horizontal', 'HUG', 'HUG HUG 0 INHERIT WIDTH_AND_HEIGHT'],
       ['Horizontal', 'FILL', 'FILL HUG 1 INHERIT HEIGHT'],
       ['Vertical', 'FILL', 'FILL FILL 1 STRETCH NONE'],
-      // Text cannot hug its width while its height fills, so the width becomes fixed.
+      // A text that fills the height gives up fitting its width.
       ['Horizontal', 'HUG', 'FIXED FILL 0 STRETCH NONE']
     ]
     for (const [side, value, result] of steps) {

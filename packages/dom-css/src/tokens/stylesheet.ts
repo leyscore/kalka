@@ -49,7 +49,7 @@ class TokenReader {
   readonly #validate: TokenValidator
   readonly #names: ReadonlyMap<string, string>
   readonly #variables: Variable[]
-  /** Every included token in its collection's default mode. */
+  /** What the variables are worth before any mode is chosen. */
   readonly defaults: Declarations = new Map()
 
   constructor(

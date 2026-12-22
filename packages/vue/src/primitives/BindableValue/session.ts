@@ -1,5 +1,6 @@
 import { prepareBindingEdits } from '#vue/controls/binding-provider/prepare-edits'
 import type {
+  BindingBatch,
   BindingProvider,
   BindingState,
   BindingTarget,
@@ -20,6 +21,8 @@ interface EditSessionSource<V> {
 interface EditSession<V> {
   edits: BindingValueEdit<V>[]
   restore(): void
+  /** The step to undo the edit is grouped into, which can also take it back whole. */
+  batch?: BindingBatch
 }
 
 /**
@@ -34,11 +37,6 @@ export function createEditSession<V>({
   policy,
   label
 }: EditSessionSource<V>) {
-  /** The provider groups an edit into one step to undo, and can take it back whole. */
-  const batches =
-    provider.beginBatch !== undefined &&
-    provider.commitBatch !== undefined &&
-    provider.rollbackBatch !== undefined
   let session: EditSession<V> | undefined
 
   /** The bindings to put back if detaching them is cancelled. */
@@ -51,8 +49,18 @@ export function createEditSession<V>({
     return bindings
   }
 
-  function beginBatch() {
-    if (batches) provider.beginBatch?.(label())
+  /** What an edit changes and detaches, and how to put that back; nothing if it cannot be done. */
+  function plan(from: BindingState): { edit: EditSession<V>; detach: BindingTarget[] } | undefined {
+    if (from === 'unbound') return { edit: { edits: [], restore: () => undefined }, detach: [] }
+    if (policy() === 'edit-variable') {
+      const edits = prepareBindingEdits(provider, targets())
+      if (!edits) return undefined
+      const restore = () => edits.forEach((edit) => edit.restore())
+      return { edit: { edits, restore }, detach: [] }
+    }
+    const bindings = captureBindings()
+    const restore = () => bindings.forEach((id, target) => provider.bind(target, id))
+    return { edit: { edits: [], restore }, detach: targets() }
   }
 
   /** Starts an edit, or carries on with the one under way. Returns whether the value may change. */
@@ -62,34 +70,11 @@ export function createEditSession<V>({
     if (from === 'unresolved') return false
     if (from === 'bound' && policy() === 'readonly-when-bound') return false
 
-    if (from === 'unbound') {
-      session = { edits: [], restore: () => undefined }
-      beginBatch()
-      return true
-    }
-
-    if (policy() === 'edit-variable') {
-      const edits = prepareBindingEdits(provider, targets())
-      if (!edits) return false
-      session = {
-        edits,
-        restore: () => {
-          for (const edit of edits) edit.restore()
-        }
-      }
-      beginBatch()
-      return true
-    }
-
-    const bindings = captureBindings()
-    session = {
-      edits: [],
-      restore: () => {
-        for (const [target, variableId] of bindings) provider.bind(target, variableId)
-      }
-    }
-    beginBatch()
-    for (const target of targets()) provider.unbind(target)
+    const planned = plan(from)
+    if (!planned) return false
+    session = planned.edit
+    session.batch = provider.startBatch?.(label())
+    for (const target of planned.detach) provider.unbind(target)
     return true
   }
 
@@ -102,13 +87,13 @@ export function createEditSession<V>({
 
   function commit() {
     if (!session) return
-    if (batches) provider.commitBatch?.()
+    session.batch?.keep()
     session = undefined
   }
 
   function cancel() {
     if (!session) return
-    if (batches) provider.rollbackBatch?.()
+    if (session.batch) session.batch.drop()
     else session.restore()
     session = undefined
   }

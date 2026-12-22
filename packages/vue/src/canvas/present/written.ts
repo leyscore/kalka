@@ -71,7 +71,7 @@ function drawPage(
   rem: number
 ): HTMLElement | null {
   const doc = mount.ownerDocument
-  const written = writtenPage(graph, screen, doc, rem)
+  const written = writtenPage(graph, screen, doc, { in: 'presenter', rem })
   if (!written) return null
   const { page, root } = written
   for (const element of page.querySelectorAll(`[${LAYER_ID_ATTR}]`)) {

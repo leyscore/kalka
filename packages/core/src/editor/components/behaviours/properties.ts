@@ -82,8 +82,8 @@ export function createPropertyCompletions(ctx: EditorContext, setBehaviour: SetB
   }
 
   /**
-   * Makes a new frame the slot for a part named `name`: in the main component, or in each
-   * variant of a set, all under one slot id so the part is the same slot in every state.
+   * Adds a frame for the part `name` and makes it a slot. Every variant gets one, and they share an
+   * id, so content placed there stays when the state changes.
    */
   function addBehaviourPart(ownerId: string, partId: string, name: string): string | null {
     const make = (variants: SceneNode[], propertyId: string) => {

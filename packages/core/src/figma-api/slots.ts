@@ -116,8 +116,7 @@ function instanceSlot({ scene, id }: LayerHandle) {
 
 /** What Figma's `SlotNode` adds. */
 export const slotProperties = {
-  // Figma measures limits only where an instance shows the slot; a main component's slot
-  // reports none.
+  // The limits are for the people who fill the slot, so the component itself breaks none.
   limitViolations: {
     get(layer): SlotLimitViolation[] {
       const slot = instanceSlot(layer)
@@ -134,8 +133,8 @@ export const slotProperties = {
 
 export const slotMethods = {
   /**
-   * `ComponentNode.createSlot`: Figma appends a 100×100 frame named Slot, Slot 2, … and a SLOT
-   * property of that name.
+   * Adds an empty slot of 100 by 100 to a component. The frame and its property share a name: Slot,
+   * then Slot 2 and so on.
    */
   createSlot(layer): FigmaNodeProxy {
     const { scene, node: component } = layer

@@ -1,3 +1,4 @@
+use super::outrank::Room;
 use super::states::NewState;
 use super::{NodeKind, Refusal, Source};
 
@@ -137,16 +138,22 @@ fn a_state_wins_over_what_the_element_is_at_rest() {
 fn an_element_painted_anew_keeps_its_states() {
     let mut source = Source::new(PAGE);
     let link = id_of(&source, "a", 0);
-    source.outrank(link, "background-color", 1440.0).unwrap();
-    source.outrank(link, "width", 1440.0).unwrap();
-    source.outrank(link, "padding", 1440.0).unwrap();
+    source
+        .outrank(link, "background-color", &wide(&[]))
+        .unwrap();
+    source.outrank(link, "width", &wide(&[])).unwrap();
+    source.outrank(link, "padding", &wide(&[])).unwrap();
     let text = PAGE
         .replace("#333", "#333 !important")
         .replace("100%", "100% !important");
     assert_eq!(source.text(), text);
     // In a narrow window the page shows that width, which the one given then replaces.
     let mut source = Source::new(PAGE);
-    source.outrank(link, "width", 390.0).unwrap();
+    let narrow = Room {
+        width: 390.0,
+        boxes: &[],
+    };
+    source.outrank(link, "width", &narrow).unwrap();
     assert_eq!(source.text(), PAGE);
 }
 
@@ -244,4 +251,100 @@ fn a_rule_with_others_in_it_only_loses_what_it_says() {
         source.text(),
         "<style>a:hover { b { left: 0 } }</style><a><b>x</b></a>"
     );
+}
+
+fn wide(boxes: &[(u32, f64)]) -> Room<'_> {
+    Room {
+        width: 1440.0,
+        boxes,
+    }
+}
+
+/// A page once the first `tag` in it was given a property, as an edit gives it.
+fn given(css: &str, body: &str, tag: &str, (name, value): (&str, &str)) -> String {
+    let mut source = Source::new(format!("<style>{css}</style>{body}"));
+    let id = id_of(&source, tag, 0);
+    source.set_style(id, name, Some(value)).unwrap();
+    source.outrank(id, name, &wide(&[])).unwrap();
+    source.text().to_string()
+}
+
+#[test]
+fn an_edit_wins_over_what_a_rule_insists_on() {
+    let text = given("a{top:0!important}", "<a>x</a>", "a", ("top", "1px"));
+    assert!(
+        text.contains("<a style=\"top: 1px !important;\">"),
+        "{text}"
+    );
+    let text = given("a{inset:0 !important}", "<a>x</a>", "a", ("top", "1px"));
+    assert!(text.contains("top: 1px !important"), "{text}");
+    for css in [
+        "a:hover{top:0!important}",
+        "a{left:0!important}",
+        "@media print{a{top:0!important}}",
+    ] {
+        let text = given(css, "<a>x</a>", "a", ("top", "1px"));
+        assert!(text.contains("style=\"top: 1px;\""), "{text}");
+    }
+}
+
+#[test]
+fn a_rule_of_a_container_gives_way_where_it_applies() {
+    let css = "div{container:card/inline-size}@container card (width > 300px){a{top:0}}";
+    for (inside, is_marked) in [(400.0, false), (200.0, true)] {
+        let mut source = Source::new(format!("<style>{css}</style><div><p><a>x</a></p></div>"));
+        let (card, link) = (id_of(&source, "div", 0), id_of(&source, "a", 0));
+        source
+            .outrank(link, "top", &wide(&[(card, inside)]))
+            .unwrap();
+        assert_eq!(source.text().contains("top:0 !important"), is_marked);
+    }
+}
+
+#[test]
+fn an_element_in_a_line_of_text_becomes_a_box() {
+    for (css, is_boxed) in [
+        ("", true),
+        ("a{display:inline!important}", true),
+        ("a{display:block}", false),
+        ("a{position:absolute}", false),
+        ("p{display:flex}", false),
+    ] {
+        let mut source = Source::new(format!("<style>{css}</style><p><a>x</a></p>"));
+        source
+            .resize(id_of(&source, "a", 0), &[], &wide(&[]))
+            .unwrap();
+        assert_eq!(source.text().contains("inline-block"), is_boxed, "{css}");
+    }
+}
+
+#[test]
+fn the_words_of_an_element_leave_its_shadow_root_alone() {
+    let shadow = "<template shadowrootmode=\"open\"><p>In</p><slot></slot></template>";
+    let mut source = Source::new(format!("<div>{shadow}Light</div>"));
+    let host = id_of(&source, "div", 0);
+    source.retype(host, "Light", "Dark").unwrap();
+    assert_eq!(source.text(), format!("<div>{shadow}Dark</div>"));
+    source.set_content(host, "<b>x</b>").unwrap();
+    assert_eq!(source.text(), format!("<div>{shadow}<b>x</b></div>"));
+}
+
+#[test]
+fn a_side_left_alone_stays_as_long() {
+    let resized = |css: &str, body: &str, tag: &str| {
+        let mut source = Source::new(format!("<style>{css}</style>{body}"));
+        let id = id_of(&source, tag, 0);
+        for (name, value) in [("width", "90px"), ("box-sizing", "border-box")] {
+            source.set_style(id, name, Some(value)).unwrap();
+        }
+        let sides = [("width", 90.0), ("height", 60.5)];
+        source.resize(id, &sides, &wide(&[])).unwrap();
+        source.text().contains("height: 60.5px")
+    };
+    assert!(resized("p{height:50px;padding:5px}", "<p>x</p>", "p"));
+    assert!(resized("", "<iframe height=50></iframe>", "iframe"));
+    assert!(!resized("p{height:50%}", "<p>x</p>", "p"));
+    assert!(!resized("p{padding:5px}", "<p>x</p>", "p"));
+    let css = "p{height:50px;box-sizing:border-box}";
+    assert!(!resized(css, "<p>x</p>", "p"));
 }

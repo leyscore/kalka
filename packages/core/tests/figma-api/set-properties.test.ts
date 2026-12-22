@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { FigmaAPI } from '@kalka/core/figma-api'
 import { SceneGraph } from '@kalka/scene-graph'
 
-// Recorded with the same script in Figma desktop 126.
+// Values read in Figma desktop 126.
 
 function setup() {
   const figma = new FigmaAPI(new SceneGraph())

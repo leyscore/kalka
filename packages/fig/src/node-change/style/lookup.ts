@@ -45,20 +45,21 @@ export function assetIdsByKey(records: Iterable<NodeChange>): Map<string, string
   return ids
 }
 
-/**
- * The style a record names, by its ID in the file or else by its library key. A version the file
- * does not hold gives the one it does.
- */
+type AssetRef = NonNullable<StyleReference['assetRef']>
+
+/** The ID here of an asset of a library, in the version asked for or else in the one there is. */
+function assetId({ key, version }: AssetRef, ids: ReadonlyMap<string, string>): string | undefined {
+  return (version ? ids.get(atVersion(key, version)) : undefined) ?? ids.get(key)
+}
+
+/** The style a record refers to, which can be one of the file or of a library. */
 export function referencedStyle(
   styles: StyleChangeMap,
   reference: StyleReference | undefined,
   assetRefs?: ReadonlyMap<string, string>
 ): Partial<StyleSource> | undefined {
-  if (reference?.guid) return styles.get(guidToString(reference.guid))
-  if (!reference?.assetRef || !assetRefs) return undefined
-  const { key, version } = reference.assetRef
-  const exact = version ? assetRefs.get(atVersion(key, version)) : undefined
-  const id = exact ?? assetRefs.get(key)
+  const { guid, assetRef } = reference ?? {}
+  const id = guid ? guidToString(guid) : assetRef && assetRefs && assetId(assetRef, assetRefs)
   return id ? styles.get(id) : undefined
 }
 

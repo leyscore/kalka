@@ -16,17 +16,17 @@ import {
   setDesignIssuesOnCanvas,
   turnOnDesignCheckRules
 } from '@/app/settings/preferences/apply'
-import { appPreferences, DESIGN_CHECK_PRESETS } from '@/app/settings/preferences/store'
+import { appPreferences } from '@/app/settings/preferences/store'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import ButtonMenu from '@/components/ui/menu/ButtonMenu.vue'
 import { menuItem } from '@/components/ui/menu/menu'
+import { namedChoices } from '@/components/ui/select/choices'
 
 import MenuTick from './MenuTick.vue'
-import { usePresetLabels } from './usePresetLabels'
+import { PRESET_NAMES } from './presets'
 
 /** Which rules the design check applies, and whether the canvas marks what they find. */
 const messages = useDesignCheckMessages()
-const presets = usePresetLabels()
 // Room on the left for the tick, on every item so their texts line up.
 const item = menuItem({ class: 'relative pl-7', justify: 'start' })
 
@@ -45,14 +45,14 @@ const turnedOff = computed(() => chosen.value.disabledRules.length)
       <DropdownMenuLabel :class="menu.label">{{ messages.rules }}</DropdownMenuLabel>
       <DropdownMenuRadioGroup :model-value="chosen.preset">
         <DropdownMenuRadioItem
-          v-for="preset in DESIGN_CHECK_PRESETS"
-          :key="preset"
-          :value="preset"
+          v-for="{ value, label } in namedChoices(messages, PRESET_NAMES)"
+          :key="value"
           :class="item"
-          @select="setDesignCheckPreset(preset)"
+          v-bind="{ value }"
+          @select="setDesignCheckPreset(value)"
         >
           <MenuTick />
-          {{ presets[preset] }}
+          {{ label }}
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
 

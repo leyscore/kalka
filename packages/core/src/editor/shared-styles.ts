@@ -53,7 +53,9 @@ const EDIT_LABELS: Record<SharedStyleType, string> = {
  * the layer list, that layers point at by its style id. Every action is one undo step.
  */
 export function createSharedStyleActions(ctx: EditorContext, nodes: NodeActions) {
-  /** A new style definition, which redo makes again with the same ids so layers stay attached. */
+  /**
+   * Creates a style. Its ids stay the same through undo and redo, and so do the layers that use it.
+   */
   function addStyleNode(type: NodeType, props: Partial<SceneNode>): SceneNode {
     const definition = ctx.graph.createNode(type, stylesPageId(ctx.graph), {
       ...props,

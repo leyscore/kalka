@@ -1,4 +1,4 @@
-// SceneGraph → HTML and JSX without the CSS runtimes, so browsers can bundle it.
+// Everything here also runs in a browser: what needs a CSS runtime is exported elsewhere.
 export {
   sceneGraphToDesignDocument,
   layerProjection,
@@ -13,6 +13,7 @@ export { canTakeHTMLTag, defaultTagForNode, imageSourceURL, tagForNode } from '.
 export { exportHTMLBundle } from './bundle'
 export { imageDataURL } from './data-url'
 export { escapeAttribute } from './markup-text'
+export { EMBED_TAGS, embedSheet, heldTag, isLoadingAttribute } from '../runtime/embeds'
 export { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from '../runtime/sanitize'
 export {
   replaceDataImages,

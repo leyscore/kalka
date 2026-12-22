@@ -5,14 +5,15 @@ import { computeLayout } from '#core/layout'
 import { createLayoutRunner } from './mutations'
 
 /**
- * Binding evaluation is derived work, not an additional history entry. The scope names what
- * changed, so only the layers that change can reach are resolved and laid out again.
+ * Applies the variables that changed to the layers bound to them, then runs layout there. This
+ * follows from an edit that undo already has, so it records nothing.
  */
 export function reconcileVariableLayouts(graph: SceneGraph, scope: BindingScope): string[] {
   const { runLayoutForNode } = createLayoutRunner(() => graph)
   const changed = reconcileVariableBindings(graph, scope)
   for (const id of changed) {
-    // A deliberate binding change also invalidates a placed instance's saved Hug size.
+    // `runLayoutForNode` would trust the size a file saved for an instance, so it is computed
+    // first.
     computeLayout(graph, id)
     runLayoutForNode(id)
   }
