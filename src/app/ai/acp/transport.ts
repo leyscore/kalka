@@ -3,10 +3,11 @@ import type {
   ContentBlock,
   PromptResponse,
   RequestPermissionRequest,
-  SessionNotification
+  SessionNotification,
+  SessionUpdate
 } from '@agentclientprotocol/sdk'
 import type { ChatTransport, UIMessage, UIMessageChunk } from 'ai'
-import { compact } from 'es-toolkit'
+import { compact, noop } from 'es-toolkit'
 import { isValid } from 'js-base64'
 
 import type { ACPAgentDef } from '@kalka/core/constants'
@@ -27,6 +28,8 @@ import {
 } from './connection'
 import { agentLaunch } from './launch'
 import { createUpdateMapper } from './map-update'
+import { clearReplyHTML, createReplyHTMLReader, type ReplyHTMLPreview } from './reply-html'
+import REPLY_HTML_GUIDE from './reply-html.md?raw'
 
 /** How much of an earlier conversation a new agent session is given, from its end. */
 const TRANSCRIPT_MAX_CHARS = 16_000
@@ -61,10 +64,33 @@ export function promptStream(
   session: ACPPromptSession,
   prompt: string | ContentBlock[],
   abortSignal: AbortSignal | undefined,
-  describeFailure: (error: unknown) => string
+  describeFailure: (error: unknown) => string,
+  /** Draws the HTML blocks of the reply on the canvas as they stream (`./reply-html`). */
+  replyHTML?: ReplyHTMLPreview
 ): ReadableStream<UIMessageChunk> {
   const { connection, sessionId } = session
   const mapper = createUpdateMapper(String(Date.now()))
+  const reader = replyHTML ? createReplyHTMLReader(replyHTML) : null
+
+  /** The update as the chat shows it: a reply's HTML blocks go to the canvas instead. */
+  function shown(update: SessionUpdate): SessionUpdate | null {
+    if (!reader || update.sessionUpdate !== 'agent_message_chunk') return update
+    if (update.content.type !== 'text') return update
+    const text = reader.read(update.content.text)
+    return text ? { ...update, content: { ...update.content, text } } : null
+  }
+
+  /** Text the reader still held when the reply ended. A block no call wrote leaves the canvas. */
+  function heldBack(): UIMessageChunk[] {
+    if (!reader) return []
+    const text = reader.close()
+    clearReplyHTML()
+    if (!text) return []
+    return mapper.map({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text }
+    })
+  }
 
   function start(controller: ReadableStreamDefaultController<UIMessageChunk>): void {
     let ended = false
@@ -75,7 +101,12 @@ export function promptStream(
 
     function end(finish: Omit<Extract<UIMessageChunk, { type: 'finish' }>, 'type'>): void {
       if (ended) return
-      write([...mapper.close(), { type: 'finish-step' }, { type: 'finish', ...finish }])
+      write([
+        ...heldBack(),
+        ...mapper.close(),
+        { type: 'finish-step' },
+        { type: 'finish', ...finish }
+      ])
       ended = true
       session.onUpdate = null
       session.reply?.abort()
@@ -108,7 +139,10 @@ export function promptStream(
       end({ finishReason: 'stop' })
       return
     }
-    session.onUpdate = ({ update }) => write(mapper.map(update))
+    session.onUpdate = (params) => {
+      const update = shown(params.update)
+      if (update) write(mapper.map(update))
+    }
     abortSignal?.addEventListener('abort', () => {
       if (ended) return
       void connection.cancel({ sessionId })
@@ -182,20 +216,29 @@ export interface ACPChatTransportOptions {
    * text, so this is how the JSON-RPC code reaches classification and diagnostics.
    */
   onError?: (error: unknown) => void
+  /**
+   * Draws the HTML the agent writes in its reply as it streams. With it, the agent is told to
+   * write its HTML there and name it in write_html, which is how its pages grow on the canvas.
+   */
+  replyHTML?: ReplyHTMLPreview
 }
 
-/** Runs a chat through a coding agent: one process and one session, started by its first message. */
+/** Runs a chat through a coding agent: one process and one session, started before or by its first message. */
 export class ACPChatTransport implements ChatTransport<UIMessage> {
   private readonly agentDef: ACPAgentDef
   private readonly cwd: string
   private readonly onError?: (error: unknown) => void
+  private readonly replyHTML?: ReplyHTMLPreview
   private session: ACPSession | null = null
+  /** A session started before the first message, which takes it over. */
+  private warming: Promise<ACPSession> | null = null
   private destroying = false
 
-  constructor({ agentDef, cwd = '.', onError }: ACPChatTransportOptions) {
+  constructor({ agentDef, cwd = '.', onError, replyHTML }: ACPChatTransportOptions) {
     this.agentDef = agentDef
     this.cwd = cwd
     this.onError = onError
+    this.replyHTML = replyHTML
   }
 
   async sendMessages({
@@ -204,12 +247,14 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   }: Parameters<ChatTransport<UIMessage>['sendMessages']>[0]): Promise<
     ReadableStream<UIMessageChunk>
   > {
-    this.session ??= await this.startSession()
+    this.session ??= await this.takeSession()
     const { session } = this
     const request = messages.findLast(({ role }) => role === 'user')
     const text = request ? messageText(request) : ''
     // A new session hears the conversation so far, so a reopened one continues where it was.
-    const briefing = session.briefed ? [] : [SYSTEM_PROMPT, earlierConversation(messages)]
+    const briefing = session.briefed
+      ? []
+      : [SYSTEM_PROMPT, this.replyHTML && REPLY_HTML_GUIDE, earlierConversation(messages)]
     const prompt: ContentBlock[] = [
       { type: 'text', text: session.briefed ? text : compact([...briefing, text]).join('\n\n') },
       // An agent that reads images gets them as they are; one that does not still gets the text.
@@ -219,13 +264,30 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
     session.briefed ||= !abortSignal?.aborted
     session.reply = new AbortController()
     return stampRunTimes(
-      promptStream(session, prompt, abortSignal, (error) => {
-        // The next message starts another agent.
-        if (error instanceof AgentExitedError && this.session === session) this.session = null
-        this.onError?.(error)
-        return formatConnectionError(error, this.agentDef)
-      })
+      promptStream(
+        session,
+        prompt,
+        abortSignal,
+        (error) => {
+          // The next message starts another agent.
+          if (error instanceof AgentExitedError && this.session === session) this.session = null
+          this.onError?.(error)
+          return formatConnectionError(error, this.agentDef)
+        },
+        this.replyHTML
+      )
     )
+  }
+
+  /**
+   * Starts the agent and its session now, while the person writes: starting Claude Code and
+   * connecting its servers takes about half a minute before the model sees a prompt.
+   */
+  warm(): void {
+    if (this.session || this.warming || this.destroying) return
+    this.warming = this.startSession()
+    // The first message tries again, and its error reaches the chat.
+    this.warming.catch(noop)
   }
 
   async reconnectToStream(): Promise<null> {
@@ -235,8 +297,17 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
   async destroy(): Promise<void> {
     this.destroying = true
     if (this.session) this.session.stopping = true
-    await this.session?.child.kill()
+    const warmed = await this.warming?.catch(() => null)
+    await (this.session ?? warmed)?.child.kill()
     this.session = null
+    this.warming = null
+  }
+
+  /** The session started ahead, or a new one when there is none or it failed to start. */
+  private async takeSession(): Promise<ACPSession> {
+    const warmed = await this.warming?.catch(() => null)
+    this.warming = null
+    return warmed ?? this.startSession()
   }
 
   private async startSession(): Promise<ACPSession> {
@@ -260,6 +331,7 @@ export class ACPChatTransport implements ChatTransport<UIMessage> {
       // The next message starts another one.
       onUnexpectedClose: () => {
         this.session = null
+        this.warming = null
       }
     })
     const { sessionId } = await startStep(agentDef, child, () =>

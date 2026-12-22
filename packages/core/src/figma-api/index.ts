@@ -239,7 +239,7 @@ export class FigmaAPI implements NodeProxyHost {
     const parentId = nodeIdOf(parent)
     this._readyToWrap(nodes, parentId, 'group')
     const members = nodes.map((node) => rawNodeOf(this.graph, node))
-    const { id } = wrapNodes(this.graph, 'GROUP', members, parentId, index)
+    const { id } = wrapNodes(this.graph, 'GROUP', members, { parentId, index })
     return this.wrapNode(id) as FigmaGroupNode
   }
 
