@@ -1,21 +1,19 @@
 <script setup lang="ts">
-import {
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuPortal,
-  ContextMenuRoot,
-  ContextMenuTrigger
-} from 'reka-ui'
 import { computed, useTemplateRef, watch } from 'vue'
+import IconDuplicate from '~icons/hugeicons/copy-01'
+import IconDelete from '~icons/hugeicons/delete-02'
+import IconRename from '~icons/hugeicons/pencil'
 
 import { useI18n, type useFlatReorderDrag, type useInlineRename } from '@kalka/vue'
 
 import type { DesignIssueCounts } from '@/app/editor/design-check/issue'
 import type { PagePresenceEntry } from '@/app/presence/registry'
 import PageIssueBadge from '@/components/design-check/PageIssueBadge.vue'
+import MenuRows from '@/components/menu-rows/MenuRows.vue'
+import type { MenuAction } from '@/components/menu-rows/rows'
 import PagePresenceHover from '@/components/presence/PagePresenceHover.vue'
 import PresenceMarkers from '@/components/presence/PresenceMarkers.vue'
-import { useMenuUI } from '@/components/ui/menu/menu'
+import PointerMenu from '@/components/ui/menu/PointerMenu.vue'
 import { pageRow } from '@/theme/layers/pages'
 
 /** A page of the document. The graph changes its pages in place, so the row is told their name. */
@@ -37,7 +35,6 @@ const emit = defineEmits<{ open: []; duplicate: []; remove: [] }>()
 
 const { pages: messages } = useI18n()
 const classes = pageRow()
-const menu = useMenuUI({ content: 'min-w-36', item: 'justify-start gap-2' })
 
 const row = useTemplateRef<HTMLElement>('row')
 watch(row, (element) => reorder.setupItem(element, () => ({ id })), { flush: 'post' })
@@ -52,11 +49,31 @@ const drop = computed(() => {
 const field = useTemplateRef<HTMLInputElement>('field')
 watch(field, (input) => input && void edit.focusInput(input), { flush: 'post' })
 const rename = () => edit.start(id, name)
+
+const actions = computed((): MenuAction[] => {
+  const { rename: renameLabel, duplicate, delete: deleteLabel } = messages.value
+  return [
+    { id: 'pages-context-rename', label: renameLabel, icon: IconRename, run: rename },
+    {
+      id: 'pages-context-duplicate',
+      label: duplicate,
+      icon: IconDuplicate,
+      run: () => emit('duplicate')
+    },
+    {
+      id: 'pages-context-delete',
+      label: deleteLabel,
+      icon: IconDelete,
+      disabled: !removable,
+      run: () => emit('remove')
+    }
+  ]
+})
 </script>
 
 <template>
-  <ContextMenuRoot :modal="false">
-    <ContextMenuTrigger as-child>
+  <PointerMenu :modal="false" :ui="{ content: 'min-w-36' }">
+    <template #area>
       <div
         ref="row"
         data-test-id="pages-row"
@@ -108,31 +125,7 @@ const rename = () => edit.start(id, name)
           </button>
         </PagePresenceHover>
       </div>
-    </ContextMenuTrigger>
-    <ContextMenuPortal>
-      <ContextMenuContent :class="menu.content" :side-offset="2" align="start">
-        <ContextMenuItem data-test-id="pages-context-rename" :class="menu.item" @select="rename">
-          <icon-hugeicons-pencil :class="menu.icon" />
-          <span>{{ messages.rename }}</span>
-        </ContextMenuItem>
-        <ContextMenuItem
-          data-test-id="pages-context-duplicate"
-          :class="menu.item"
-          @select="emit('duplicate')"
-        >
-          <icon-hugeicons-copy-01 :class="menu.icon" />
-          <span>{{ messages.duplicate }}</span>
-        </ContextMenuItem>
-        <ContextMenuItem
-          data-test-id="pages-context-delete"
-          :class="menu.item"
-          :disabled="!removable"
-          @select="emit('remove')"
-        >
-          <icon-hugeicons-delete-02 :class="menu.icon" />
-          <span>{{ messages.delete }}</span>
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenuPortal>
-  </ContextMenuRoot>
+    </template>
+    <MenuRows :groups="[{ actions }]" />
+  </PointerMenu>
 </template>

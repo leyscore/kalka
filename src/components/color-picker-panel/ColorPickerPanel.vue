@@ -10,6 +10,7 @@ import type { OkHCLControls } from '@kalka/vue'
 import { canPickScreenColor, pickScreenColor } from '@/app/editor/color/eyedropper'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { namedChoices } from '@/components/ui/select/choices'
 import { colorPickerPanel } from '@/theme/color-picker'
 
 import OkhclSliders from './OkhclSliders.vue'
@@ -39,12 +40,13 @@ const { format, hex, rekaColor, okhcl: okhclColor, okhclSliderPreview, okhclSlid
 
 const formats = computed(
   () =>
-    okhcl?.fieldOptions ?? [
-      { value: 'hex', label: panels.value.colorFormatHex },
-      { value: 'rgb', label: panels.value.colorFormatRgb },
-      { value: 'hsl', label: panels.value.colorFormatHsl },
-      { value: 'hsb', label: panels.value.colorFormatHsb }
-    ]
+    okhcl?.fieldOptions ??
+    namedChoices(panels.value, {
+      hex: 'colorFormatHex',
+      rgb: 'colorFormatRgb',
+      hsl: 'colorFormatHsl',
+      hsb: 'colorFormatHsb'
+    })
 )
 /** The channels of the chosen format; none for OkHCL, which has sliders of its own. */
 const channels = computed(() =>

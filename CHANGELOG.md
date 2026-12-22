@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - `@kalka/vue` no longer exports `buildLayerTreeModel` and `indexLayerNodes`; `visibleLayerRows(items, open)` lists the rows of the open layers from the tree itself, and `layerSelectionForTarget(target, mode, { rows, selected, anchor })` takes the state of the selection as one object.
+- A `BindingProvider` of `@kalka/vue` groups the changes of an edit with one optional `startBatch(label)`, whose batch is kept or dropped, in place of `runBatch`, `beginBatch`, `commitBatch` and `rollbackBatch`.
 
 ### Added
 
