@@ -1,146 +1,97 @@
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import type { DragState } from '#vue/shared/input/types'
+import type { DragPen } from '#vue/shared/input/types'
 
-type PenDragState = Extract<DragState, { type: 'pen-drag' }>
 type PenState = NonNullable<Editor['state']['penState']>
-type PenModifierMode = PenDragState['modifierMode']
 
-export function createPenDrag(startX: number, startY: number): DragState {
-  return {
-    type: 'pen-drag',
-    startX,
-    startY,
-    modifierMode: 'default',
-    frozenOppositeTangent: null,
-    spaceDown: false,
-    spaceStartX: 0,
-    spaceStartY: 0,
-    knotStartX: startX,
-    knotStartY: startY
-  } as DragState
+/** Document units the pointer travels before a press pulls handles out of the point. */
+const PULL_START = 2
+
+/** A press of the Pen tool: the point is down, and dragging pulls its handles out. */
+export function createPenDrag(startX: number, startY: number): DragPen {
+  return { type: 'pen-drag', startX, startY, pulls: 'mirrored', keptHandle: null, carried: null }
 }
 
-function getPenAnchor(penState: PenState): Vector {
-  const isClosing = !!penState.pendingClose && penState.vertices.length > 2
-  const anchorIndex = isClosing ? 0 : penState.vertices.length - 1
-  return penState.vertices[anchorIndex]
+/** The point being drawn: the last one, or the first while the press closes the path on it. */
+function drawnPoint({ vertices, pendingClose }: PenState): Vector {
+  return vertices[pendingClose && vertices.length > 2 ? 0 : vertices.length - 1]
 }
 
-function handleSpaceDrag(
-  d: PenDragState,
-  cx: number,
-  cy: number,
-  isSpace: boolean,
-  anchor: Vector,
-  editor: Editor
-): boolean {
-  if (!isSpace) return false
-  if (!d.spaceDown) {
-    d.spaceDown = true
-    d.spaceStartX = cx
-    d.spaceStartY = cy
-    d.knotStartX = anchor.x
-    d.knotStartY = anchor.y
-  }
-
-  const dx = cx - d.spaceStartX
-  const dy = cy - d.spaceStartY
-  editor.penSetKnotPosition(d.knotStartX + dx, d.knotStartY + dy)
-  return true
+/** The first point's handle inside the path, which closing the path on it leaves alone. */
+function closingHandle({ pendingClose, segments: [first] }: PenState): Vector | null {
+  if (!pendingClose) return null
+  if (first.start === 0) return first.tangentStart
+  return first.end === 0 ? first.tangentEnd : null
 }
 
-function applySpaceDragOffset(d: PenDragState, anchor: Vector) {
-  if (!d.spaceDown) return
-  d.spaceDown = false
-  d.startX += anchor.x - d.knotStartX
-  d.startY += anchor.y - d.knotStartY
+function heldPull({ altKey, ctrlKey, metaKey }: MouseEvent): DragPen['pulls'] {
+  if (metaKey || ctrlKey) return 'aligned'
+  return altKey ? 'alone' : 'mirrored'
 }
 
-function getClosingOpposite(penState: PenState): Vector | null {
-  const firstSeg = penState.segments[0]
-  if (!penState.pendingClose) return null
-  if (firstSeg.start === 0) return firstSeg.tangentStart
-  if (firstSeg.end === 0) return firstSeg.tangentEnd
-  return null
+/** Moves the point under the pointer while Space is held, instead of its handles. */
+function carryPoint(d: DragPen, cx: number, cy: number, { x, y }: Vector, editor: Editor) {
+  d.carried ??= { pointer: { x: cx, y: cy }, point: { x, y } }
+  const { pointer, point } = d.carried
+  editor.penSetKnotPosition(point.x + cx - pointer.x, point.y + cy - pointer.y)
 }
 
-function getModifierMode(event: MouseEvent): PenModifierMode {
-  if (event.metaKey || event.ctrlKey) return 'continuous'
-  if (event.altKey) return 'independent'
-  return 'default'
+/** Lets the point go where Space left it; its handles are pulled from there on. */
+function dropPoint(d: DragPen, at: Vector) {
+  if (!d.carried) return
+  d.startX += at.x - d.carried.point.x
+  d.startY += at.y - d.carried.point.y
+  d.carried = null
 }
 
-function freezeOppositeTangent(penState: PenState, closingOpposite: Vector | null): Vector {
-  const lastSeg = penState.segments[penState.segments.length - 1]
-  if (closingOpposite) return { ...closingOpposite }
-  return { ...lastSeg.tangentEnd }
-}
-
-function updateModifierMode(d: PenDragState, mode: PenModifierMode, penState: PenState) {
-  if (mode === d.modifierMode) return
-  if (mode === 'default') {
-    d.frozenOppositeTangent = null
-  } else if (!d.frozenOppositeTangent) {
-    d.frozenOppositeTangent = freezeOppositeTangent(penState, getClosingOpposite(penState))
-  }
-  d.modifierMode = mode
-}
-
-function applyPenDragTangent(
-  editor: Editor,
-  penState: PenState,
-  d: PenDragState,
-  tx: number,
-  ty: number,
-  mode: PenModifierMode,
-  closingOpposite: Vector | null
-) {
-  if (mode === 'continuous') {
-    editor.penSetDragTangent(tx, ty, {
-      keepOpposite: true,
-      constrainToOpposite: true,
-      oppositeTangent: d.frozenOppositeTangent
-    })
+/** The handle opposite the pulled one, kept as it is from when the key went down. */
+function keepOpposite(d: DragPen, pulls: DragPen['pulls'], pen: PenState) {
+  if (pulls === d.pulls) return
+  d.pulls = pulls
+  if (pulls === 'mirrored') {
+    d.keptHandle = null
     return
   }
-
-  if (mode === 'independent') {
-    editor.penSetDragTangent(tx, ty, {
-      keepOpposite: true,
-      oppositeTangent: d.frozenOppositeTangent
-    })
-    return
-  }
-
-  const options = penState.pendingClose
-    ? { keepOpposite: true, oppositeTangent: closingOpposite }
-    : undefined
-  editor.penSetDragTangent(tx, ty, options)
+  const kept = closingHandle(pen) ?? pen.segments.at(-1)?.tangentEnd
+  d.keptHandle ??= kept ? { x: kept.x, y: kept.y } : null
 }
 
 export function handlePenDragMove(
-  d: PenDragState,
+  d: DragPen,
   cx: number,
   cy: number,
-  isSpace: boolean,
+  spaceHeld: boolean,
   event: MouseEvent,
   editor: Editor
-): void {
-  const penState = editor.state.penState
-  if (!penState) return
+) {
+  const pen = editor.state.penState
+  if (!pen) return
+  const point = drawnPoint(pen)
+  if (spaceHeld) {
+    carryPoint(d, cx, cy, point, editor)
+    return
+  }
+  dropPoint(d, point)
 
-  const anchor = getPenAnchor(penState)
-  if (handleSpaceDrag(d, cx, cy, isSpace, anchor, editor)) return
+  const pulled = { x: cx - d.startX, y: cy - d.startY }
+  if (Math.hypot(pulled.x, pulled.y) <= PULL_START) return
+  keepOpposite(d, heldPull(event), pen)
+  if (d.pulls !== 'mirrored') {
+    editor.penSetDragTangent(pulled.x, pulled.y, {
+      keepOpposite: true,
+      constrainToOpposite: d.pulls === 'aligned',
+      oppositeTangent: d.keptHandle
+    })
+  } else if (pen.pendingClose) {
+    const oppositeTangent = closingHandle(pen)
+    editor.penSetDragTangent(pulled.x, pulled.y, { keepOpposite: true, oppositeTangent })
+  } else {
+    editor.penSetDragTangent(pulled.x, pulled.y)
+  }
+}
 
-  applySpaceDragOffset(d, anchor)
-
-  const tx = cx - d.startX
-  const ty = cy - d.startY
-  if (Math.hypot(tx, ty) <= 2) return
-
-  const mode = getModifierMode(event)
-  updateModifierMode(d, mode, penState)
-  applyPenDragTangent(editor, penState, d, tx, ty, mode, getClosingOpposite(penState))
+/** Ends the press; on the first point, it closes the path. */
+export function releasePenDrag(editor: Editor) {
+  if (editor.state.penState?.pendingClose) editor.penCommit(true)
 }
