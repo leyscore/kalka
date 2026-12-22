@@ -32,11 +32,11 @@ export interface StoryPlan {
 }
 
 export interface StoryScope {
-  /** Limit the export to one page. Defaults to every page. */
+  /** The only page to export, when it is not all of them. */
   pageId?: string
   /**
-   * The document's name, which titles its stories, such as `Pricing/Plan picker`, with each
-   * page's name between when it has several. Without it, stories are titled by page.
+   * What the titles in the sidebar start with, as in `Pricing/Plan picker`. A document with several
+   * pages of components adds the page after it, and without a name the page comes first.
    */
   document?: string
   /**
@@ -46,7 +46,7 @@ export interface StoryScope {
   plan?: (target: StoryTarget) => StoryPlan
 }
 
-/** A story file to write. */
+/** The stories of one component or component set, before they are written. */
 export interface StoryEntry {
   page: SceneNode
   group: StoryGroup

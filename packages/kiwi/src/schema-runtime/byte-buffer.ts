@@ -53,7 +53,7 @@ export class ByteBuffer {
     this.length = data.length
   }
 
-  /** The bytes this buffer reads, as a view rather than a copy. */
+  /** Shared with the buffer: to keep them, copy them. */
   get bytes() {
     return this.data
   }

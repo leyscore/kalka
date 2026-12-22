@@ -3,6 +3,7 @@ import type { CSSComputeOptions, DesignDocument, DesignElement, DesignNode } fro
 
 import { WRITTEN_ELEMENT_ATTR } from '@kalka/scene-graph'
 
+import { designEmbedSheet } from '../embeds'
 import { readElementBoxes } from './boxes'
 import { closedContent, openEach } from './closed'
 import { addListMarkers } from './markers'
@@ -148,7 +149,7 @@ export async function measureDocument(
   const { viewportWidth: width, windowWidth, container } = options
   const scene = {
     html: serializeHTML(measured),
-    cssText,
+    cssText: designEmbedSheet(elements) + cssText,
     width: width ?? windowWidth,
     container,
     fragment: width === undefined

@@ -1,14 +1,18 @@
 import { pick } from 'es-toolkit'
 
 import {
+  keepsWrittenHTML,
   readingWritten,
+  writtenArtboard,
   type CharacterStyleOverride,
+  type SceneGraph,
   type SceneNode,
   type TextHyperlink,
   type TextListType,
   type UndoEntry
 } from '@kalka/scene-graph'
 
+import { wordsPlace } from '#core/editor/history/written/typed'
 import { drawingAround } from '#core/editor/page-elements/drawings'
 import { emptyFieldText } from '#core/editor/page-elements/fields'
 import { weightToStyle } from '#core/text/fonts'
@@ -44,6 +48,17 @@ const canType = ({ textPathData, fontFamily, fontWeight, italic }: SceneNode) =>
   hasGlyphOutlines({ family: fontFamily, style: weightToStyle(fontWeight, italic) })
 
 /**
+ * Whether a layer shows words that the code of its page doesn't say, such as the bullet of a list:
+ * the page would go on drawing them as they are.
+ */
+const isDrawnByPage = (graph: SceneGraph, layer: SceneNode) =>
+  keepsWrittenHTML() &&
+  layer.text !== '' &&
+  layer.writtenElement === null &&
+  writtenArtboard(graph, layer) !== null &&
+  wordsPlace(graph, layer) === null
+
+/**
  * Typing in a text layer, in an editor of the page's own when one is installed and otherwise in
  * the canvas's. One edit, from its start to its end, is one undo step.
  */
@@ -67,7 +82,7 @@ export function createTextActions(ctx: EditorContext, { deleteNodes }: TextActio
   function startTextEditing(id: string) {
     if (ctx.state.editingTextId) commitTextEdit()
     const layer = ctx.graph.getNode(id)
-    if (!layer || !canType(layer)) return
+    if (!layer || !canType(layer) || isDrawnByPage(ctx.graph, layer)) return
     session = startSession(layer)
     creation = layer.text === '' ? ctx.undo.peekUndo() : undefined
     ctx.state.editingTextId = id

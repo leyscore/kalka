@@ -42,7 +42,7 @@ interface AccessOptions {
   authToken?: string | null
   /** The origins whose pages may call the server. None by default. */
   corsOrigin?: string | readonly string[] | null
-  /** What clients can reach: the whole document (default) or only the user's selection. */
+  /** `document`, the default, or `selection` to share nothing but what the user has selected. */
   scope?: MCPToolScope
   /**
    * What agents on this computer are told about: every tool (default), or the ones a design needs

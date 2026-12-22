@@ -8,7 +8,7 @@ import { styleToCSS } from './sharing'
 export interface SerializeHTMLOptions {
   /** Where an element's own style goes: its `style` attribute, or utilities in its `class`. */
   style?: 'inline' | 'tailwind'
-  /** Custom properties declared in `@theme`; a `var()` naming one becomes its utility. */
+  /** The theme's tokens, which a utility can use by name instead of through `var()`. */
   themeVariables?: readonly string[]
   /** One element per line, indented by depth, where whitespace leaves the rendering alone. */
   pretty?: boolean

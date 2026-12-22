@@ -5,7 +5,10 @@ export interface AuthoringExample {
   jsx: string
 }
 
-/** Shared verbatim by runtime prompts and the installable skill; exercised in engine tests. */
+/**
+ * Designs that agents learn the format from, in their prompts and in the skill they install. The
+ * tests draw each of them.
+ */
 export const AUTHORING_EXAMPLES: readonly AuthoringExample[] = [
   {
     title: 'Content-sized review note',

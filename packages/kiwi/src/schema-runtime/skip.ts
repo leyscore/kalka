@@ -55,7 +55,7 @@ export class SchemaSkipper {
     return fields
   }
 
-  /** Past one value of a type: a native type, an enum, a struct or a message. */
+  /** Moves past a value, whatever its type is made of. */
   skipValue(type: string, source: ByteBuffer) {
     this.pastType(type)(source)
   }

@@ -4,7 +4,8 @@ import type { Fill, SceneNode } from '@kalka/scene-graph'
 
 import { at, box, component, frame, group, section, type Sketch, stage } from '../helpers/stage'
 
-// Each case was seen in Figma desktop 126, with real pointer input.
+// What is expected here is what Figma's desktop app, version 126, does with these layers under a
+// real pointer.
 
 const WHITE: Fill[] = [
   { type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }

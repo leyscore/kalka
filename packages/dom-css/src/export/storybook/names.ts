@@ -1,9 +1,8 @@
 export { claimName, identifierName } from '#dom-css/names'
 
 /**
- * Storybook's `sanitize` from `src/csf/csf-utils.ts`, which turns titles into story ids.
- * It is only exported from `storybook/internal/csf`, so it is copied here; a test keeps
- * the copy equal to the installed Storybook.
+ * The id Storybook gives a story of this title. This has to match its own `sanitize`, which only
+ * its internal entry point exports; a test compares the two.
  */
 export function storyId(title: string): string {
   return title

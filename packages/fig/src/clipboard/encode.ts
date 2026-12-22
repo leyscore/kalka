@@ -9,7 +9,10 @@ import { buildFigKiwi } from '../node-change'
 /** What a clipboard payload is for: layers to paste, or Copy properties' look for Paste properties. */
 export type FigmaClipboardAssetType = 'UNKNOWN' | 'STYLE_PROPERTIES'
 
-/** Encode prepared node changes; runtime shaping and font loading belong to the caller. */
+/**
+ * The HTML that Figma pastes as layers. The records come as they should be pasted: nothing here
+ * measures text or looks for fonts.
+ */
 export function encodeFigmaClipboard(
   nodeChanges: NodeChange[],
   blobs: Uint8Array[],

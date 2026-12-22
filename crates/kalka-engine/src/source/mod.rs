@@ -12,6 +12,7 @@ mod elements;
 mod lexer;
 mod media;
 mod moved;
+mod outrank;
 mod read;
 mod replace;
 mod request;

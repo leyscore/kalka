@@ -13,7 +13,7 @@ import type {
   SceneNode
 } from '../types'
 
-/** A layer of an instance that one of the component's properties sets. */
+/** Where a component's property acts in one of its instances. */
 export interface ComponentPropertyTarget {
   node: SceneNode
   /** What the property sets on it. */

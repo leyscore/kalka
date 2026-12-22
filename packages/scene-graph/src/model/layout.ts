@@ -4,9 +4,12 @@ export type LayoutMode = 'NONE' | 'HORIZONTAL' | 'VERTICAL' | 'GRID'
 /** The way a row runs; `AUTO` is the way of the language around it. */
 export type LayoutDirection = 'AUTO' | 'LTR' | 'RTL'
 export type LayoutWrap = 'NO_WRAP' | 'WRAP'
-/** A node's sizing along one axis; fill is stored on the child, see `LayerSizing`. */
+/**
+ * How `LayerSizing` describes an axis. No layer stores `FILL`: it follows from how the layer grows
+ * and stretches in its parent.
+ */
 export type LayoutSizing = AxisSizingMode | 'FILL'
-/** Whether an auto-layout frame keeps its size or hugs its children along one of its axes. */
+/** What a frame with auto layout does on an axis: stay as it is, or fit what is in it. */
 export type AxisSizingMode = 'FIXED' | 'HUG'
 
 /** Where something can sit along an axis. */
