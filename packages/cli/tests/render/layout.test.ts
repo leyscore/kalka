@@ -1,146 +1,116 @@
-import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
-import { CLI_ENTRY, workspaceRoot } from '#cli-tests/helpers/paths'
+import { expectDefined } from '#cli-tests/helpers/assert'
+import { canRender } from '#cli-tests/helpers/render-host'
+import { openTerminal } from '#cli-tests/helpers/terminal'
 
-import { writeKalkaFolder } from '@kalka/core/io/formats/kalka'
 import { computeAllLayouts, installLayoutEngine } from '@kalka/core/layout'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { writeFolderFiles } from '#cli/kalka-folder'
 import { RenderHost } from '#cli/render/host/session'
 import { hostLayoutEngine } from '#cli/render/layout'
 
-const HOST = join(workspaceRoot(), 'electron', 'dist', 'render-host.js')
-// The render host is built with the desktop app, and Linux needs a display (xvfb on CI).
-const canRender = existsSync(HOST) && (process.platform !== 'linux' || !!process.env.DISPLAY)
+setDefaultTimeout(60_000)
 
-/**
- * A row only a browser lays out as the canvas does: a child sized by the CSS its layer keeps as
- * written, half its parent, and a wrapping row of fixed tiles.
- */
-function document() {
-  const graph = new SceneGraph()
-  const page = graph.getPages()[0]
-  const row = graph.createNode('FRAME', page.id, {
-    name: 'Row',
+const kalka = openTerminal()
+
+/** A row whose child is half as wide in the CSS that it keeps, but was saved 100 px wide. */
+function drawRow(graph: SceneGraph, page: string): string {
+  const row = graph.createNode('FRAME', page, {
     width: 400,
     height: 100,
     layoutMode: 'HORIZONTAL',
     primaryAxisSizing: 'FIXED',
     counterAxisSizing: 'FIXED'
   })
-  const half = graph.createNode('FRAME', row.id, {
-    name: 'Half',
-    width: 100,
-    height: 40,
-    style: { width: '50%' }
-  })
-  const tiles = graph.createNode('FRAME', page.id, {
-    name: 'Tiles',
-    y: 200,
-    width: 250,
-    height: 10,
-    layoutMode: 'HORIZONTAL',
-    layoutWrap: 'WRAP',
-    primaryAxisSizing: 'FIXED',
-    counterAxisSizing: 'HUG',
-    itemSpacing: 10,
-    counterAxisSpacing: 10
-  })
-  for (let index = 0; index < 3; index++) {
-    graph.createNode('FRAME', tiles.id, { name: `Tile ${index}`, width: 100, height: 50 })
-  }
-  return { graph, half, tiles }
+  const half = { name: 'Half', width: 100, height: 40, style: { width: '50%' } }
+  return graph.createNode('FRAME', row.id, half).id
 }
 
-/** The width `kalka eval` reads for the half-width layer, laid out as the CLI lays it out. */
-async function evalHalfWidth(env: Record<string, string> = {}): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'kalka-layout-'))
-  try {
-    const folder = join(dir, 'Row')
-    await writeFolderFiles(folder, await writeKalkaFolder(document().graph))
-    const code = "return figma.root.findOne((node) => node.name === 'Half').width"
-    const proc = Bun.spawn([process.execPath, CLI_ENTRY, 'eval', folder, '--code', code], {
-      env: { ...process.env, ...env },
-      stdout: 'pipe',
-      stderr: 'pipe'
-    })
-    const output = await new Response(proc.stdout).text()
-    expect(await proc.exited).toBe(0)
-    return output.trim()
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
+function row() {
+  const graph = new SceneGraph()
+  const page = graph.getPages()[0].id
+  const half = drawRow(graph, page)
+  return { graph, page, half, width: () => graph.getNode(half)?.width }
 }
 
-describe('layout without the render host', () => {
-  test('keeps the size the layer stores', () => {
-    const { graph, half } = document()
+/** The width that a command reads for that child. */
+async function widthInCommand(env: Record<string, string>): Promise<unknown> {
+  const folder = await kalka.document('row', drawRow)
+  const read = "return figma.root.findOne(({ name }) => name === 'Half').width"
+  return kalka.with(env).json(['eval', folder, '--code', read])
+}
+
+describe('without Chromium, a layer keeps the size it was saved with', () => {
+  test('here', () => {
+    const { graph, width } = row()
     computeAllLayouts(graph)
-    expect(graph.getNode(half.id)?.width).toBe(100)
+    expect(width()).toBe(100)
   })
 
-  test('is what the CLI does when told to', async () => {
-    expect(await evalHalfWidth({ KALKA_LAYOUT: 'stored' })).toBe('100')
-  }, 60_000)
+  test('in a command that is told so', async () => {
+    expect(await widthInCommand({ KALKA_LAYOUT: 'stored' })).toBe(100)
+  })
 })
 
-describe.skipIf(!canRender)('the CLI lays out with Chromium', () => {
-  const host = RenderHost.start()
-  afterAll(() => host?.close())
+describe.skipIf(!canRender)('Chromium lays out for the CLI', () => {
+  const shared = RenderHost.start()
+  afterAll(() => shared?.close())
 
-  function withBrowser(run: () => void) {
-    if (!host) throw new Error('No render host')
-    const uninstall = installLayoutEngine(hostLayoutEngine(host))
+  function inBrowser(work: () => void, host = shared) {
+    const uninstall = installLayoutEngine(hostLayoutEngine(expectDefined(host, 'render host')))
     try {
-      run()
+      work()
     } finally {
       uninstall()
     }
   }
 
-  test('CSS kept as written sizes the layer, as on the canvas', () => {
-    const { graph, half, tiles } = document()
-    withBrowser(() => computeAllLayouts(graph))
-    expect(graph.getNode(half.id)?.width).toBe(200)
-    // Two rows of 50 and the 10 between them.
-    expect(graph.getNode(tiles.id)?.height).toBe(110)
-    expect(graph.getChildren(tiles.id).map((tile) => [tile.x, tile.y])).toEqual([
+  test('a layer by its CSS, and again when that changes', () => {
+    const { graph, half, width } = row()
+    inBrowser(() => {
+      computeAllLayouts(graph)
+      expect(width()).toBe(200)
+      graph.updateNode(half, { style: { width: '25%' } })
+      computeAllLayouts(graph, half)
+    })
+    expect(width()).toBe(100)
+  })
+
+  test('a row that wraps', () => {
+    const { graph, page } = row()
+    const tiles = graph.createNode('FRAME', page, {
+      y: 200,
+      width: 250,
+      height: 10,
+      layoutMode: 'HORIZONTAL',
+      layoutWrap: 'WRAP',
+      primaryAxisSizing: 'FIXED',
+      counterAxisSizing: 'HUG',
+      itemSpacing: 10,
+      counterAxisSpacing: 10
+    })
+    for (const name of ['A', 'B', 'C'])
+      graph.createNode('FRAME', tiles.id, { name, width: 100, height: 50 })
+    inBrowser(() => computeAllLayouts(graph))
+    expect(graph.getChildren(tiles.id).map(({ x, y }) => [x, y])).toEqual([
       [0, 0],
       [110, 0],
       [0, 60]
     ])
-  }, 60_000)
+    // Two rows of 50 and the 10 between them.
+    expect(graph.getNode(tiles.id)?.height).toBe(110)
+  })
 
-  test('an edit lays its artboard out again', () => {
-    const { graph, half } = document()
-    withBrowser(() => {
-      computeAllLayouts(graph)
-      graph.updateNode(half.id, { style: { width: '25%' } })
-      computeAllLayouts(graph, half.id)
-    })
-    expect(graph.getNode(half.id)?.width).toBe(100)
-  }, 60_000)
+  test('in a command, which starts it', async () => {
+    expect(await widthInCommand({})).toBe(200)
+  })
 
-  test('in a command, which starts the host itself', async () => {
-    expect(await evalHalfWidth()).toBe('200')
-  }, 60_000)
-
-  test('keeps the stored geometry once the host is gone', () => {
+  test('nothing once it is gone', () => {
     const own = RenderHost.start()
-    if (!own) throw new Error('No render host')
-    own.close()
-    const { graph, half } = document()
-    const uninstall = installLayoutEngine(hostLayoutEngine(own))
-    try {
-      computeAllLayouts(graph)
-    } finally {
-      uninstall()
-    }
-    expect(graph.getNode(half.id)?.width).toBe(100)
+    own?.close()
+    const { graph, width } = row()
+    inBrowser(() => computeAllLayouts(graph), own)
+    expect(width()).toBe(100)
   })
 })
