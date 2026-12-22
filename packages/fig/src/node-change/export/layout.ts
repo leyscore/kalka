@@ -126,6 +126,9 @@ function newLayout({ node }: LayerDraft): StackField[] {
   if (node.layoutPositioning === 'ABSOLUTE') fields.push('layoutPositioning')
   if (node.layoutGrow > 0) fields.push('layoutGrow')
   if (node.layoutAlignSelf !== 'AUTO') fields.push('layoutAlignSelf')
+  // What is placed freely in a frame starts inside its border too.
+  if (node.strokesIncludedInLayout && !fields.includes('strokesIncludedInLayout'))
+    fields.push('strokesIncludedInLayout')
   return fields
 }
 

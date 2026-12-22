@@ -95,6 +95,14 @@ test('a model already on the computer comes before Kalka’s download: macOS’s
   )
 })
 
+test('where the desktop app runs the first model itself, that one is downloaded, before any account', async () => {
+  const mac = async () => ({ ...(await nothingHere()), firstModel: 'whisper-base' as const })
+  expect(await chooseDictationEngine('fr-FR', null, openai, true, mac)).toEqual({
+    kind: 'local',
+    model: 'whisper-base'
+  })
+})
+
 test('the browser’s on-device model still comes before the computer’s', async () => {
   const macOS = () =>
     Promise.resolve({

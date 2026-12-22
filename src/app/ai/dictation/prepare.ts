@@ -1,4 +1,5 @@
 import { chooseDictationEngine, type DictationEngine } from './engine'
+import { downloadLocalSpeech } from './local/native'
 import { whisperLanguage } from './local/protocol'
 import { localSpeech } from './local/state'
 import { providerTranscriber, type Transcriber } from './recorder'
@@ -64,6 +65,17 @@ export async function prepareDictation(
         transcribe: (audio) => transcribeOnComputer('installed', audio, lang)
       }
     case 'local': {
+      if (chosen.model) {
+        onPreparing(engine)
+        await downloadLocalSpeech(chosen.model, lang).catch(() => {
+          throw new DictationModelError('The local model failed')
+        })
+        return {
+          engine,
+          kind: 'recorded',
+          transcribe: (audio) => transcribeOnComputer('installed', audio, lang)
+        }
+      }
       // The model's runtime loads only for dictation, not with the chat.
       const model = await import('./local/model')
       if (localSpeech.status !== 'ready') {

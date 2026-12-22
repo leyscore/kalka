@@ -1,151 +1,95 @@
-import { test, expect } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import type { SceneNode } from '@kalka/scene-graph'
 
-const NODE_COUNT = 5000
+import { LayersPanel } from '#tests/helpers/editor/layers-panel'
+import { box } from '#tests/helpers/editor/layout'
+import { openEditor, useEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
-test('large layer trees stay virtualized and scrollable', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test&no-rulers')
-  await canvas.waitForInit()
+const COUNT = 5000
+/** How long the list may take to show a document that size, in milliseconds. */
+const SOON = 5000
 
-  const replaceStartedAt = await page.evaluate((count: number) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-
-    const activeGraph = store.graph
-    const Graph = activeGraph.constructor as new () => typeof activeGraph
-    const graph = new Graph()
-    const pageId = graph.getPages()[0]?.id
-    if (!pageId) throw new Error('Page not initialized')
-    for (let i = 0; i < count; i++) {
-      graph.createNode('RECTANGLE', pageId, {
-        name: `Layer ${String(i + 1).padStart(4, '0')}`,
-        x: (i % 40) * 24,
-        y: Math.floor(i / 40) * 24,
-        width: 16,
-        height: 16,
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 0.2, g: 0.5, b: 0.9, a: 1 },
-            visible: true,
-            opacity: 1
-          }
-        ]
-      })
-    }
-    const startedAt = performance.now()
-    store.replaceGraph(graph)
-    return startedAt
-  }, NODE_COUNT)
-
-  // The layers panel is under test, not the canvas: 5,000 artboard documents need not load.
+/** Edits a layer without waiting for the canvas, which takes long to paint them all. */
+async function edit(page: Page, id: string, change: Partial<SceneNode>): Promise<void> {
+  const store = await editorStore(page)
+  await store.evaluate((open, [layer, fields]) => open.updateNodeWithUndo(layer, fields, 'Edit'), [
+    id,
+    change
+  ] as const)
+  await store.dispose()
   await page.evaluate(() => new Promise(requestAnimationFrame))
+}
 
-  const scroller = page.getByTestId('layers-scroll')
-  const rows = page.getByTestId('layers-item')
+/** Opens a page of small squares in place of the document, and says when, by the page's clock. */
+async function openSquares(page: Page): Promise<number> {
+  const store = await editorStore(page)
+  const squares = Array.from({ length: COUNT }, (_, index): Partial<SceneNode> => ({
+    name: `Square ${index + 1}`,
+    x: (index % 40) * 24,
+    y: Math.floor(index / 40) * 24,
+    width: 16,
+    height: 16
+  }))
+  const opened = await store.evaluate((open, wanted) => {
+    const Graph = open.graph.constructor as new () => typeof open.graph
+    const graph = new Graph()
+    const [sheet] = graph.getPages()
+    for (const square of wanted) graph.createNode('RECTANGLE', sheet.id, square)
+    const now = performance.now()
+    open.replaceGraph(graph)
+    return now
+  }, squares)
+  await store.dispose()
+  return opened
+}
 
-  // The list runs front to back, as in Figma: the layer added last is at the top.
-  await expect(rows.first()).toContainText('Layer 5000')
-  await expect.poll(() => rows.count()).toBeLessThan(250)
-  await expect
-    .poll(() => page.evaluate((startedAt) => performance.now() - startedAt, replaceStartedAt))
-    .toBeLessThan(5000)
+test('a page of 5,000 layers lists only the rows near the view, and keeps its place', async ({
+  page
+}) => {
+  const editor = await openEditor(page, '/?test&no-rulers')
+  const panel = new LayersPanel(editor)
+  const opened = await openSquares(page)
 
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const firstId = pageNode?.childIds[0]
-    if (!firstId) throw new Error('First layer not found')
-    store.select([firstId])
-  })
+  await expect(panel.rows.first()).toHaveText(`Square ${COUNT}`)
+  expect(await page.evaluate((since) => performance.now() - since, opened)).toBeLessThan(SOON)
+  expect(await panel.rows.count()).toBeLessThan(250)
 
-  const bottomRow = rows.filter({ hasText: 'Layer 0001' }).first()
-  await expect(bottomRow).toBeVisible()
-  const scrollBefore = await scroller.evaluate((el) => el.scrollTop)
+  const ids = (await editor.layers()).map(({ id }) => id)
+  const [bottom, top] = [ids[0], ids[COUNT - 1]]
+  const list = page.getByTestId('layers-scroll')
+  const place = () => list.evaluate(({ scrollTop }) => scrollTop)
 
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
+  // Selecting a layer brings its row in view; an edit of one far away must not move the list.
+  await editor.select(bottom)
+  await expect(panel.named('Square 1')).toBeInViewport()
+  const before = await place()
+  expect(before).toBeGreaterThan(0)
+  await edit(page, top, { x: 32 })
+  await expect(panel.named('Square 1')).toBeInViewport()
+  expect(await place()).toBe(before)
 
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const lastId = pageNode?.childIds.at(-1)
-    if (!lastId) throw new Error('Last layer not found')
-    store.updateNodeWithUndo(lastId, { x: 32 }, 'Move last layer')
-  })
-
-  await expect(bottomRow).toBeVisible()
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => resolve())
-      })
-  )
-  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(scrollBefore)
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const firstId = pageNode?.childIds[0]
-    if (!firstId) throw new Error('First layer not found')
-    store.renameNode(firstId, 'First layer renamed')
-  })
-
-  const renamedRow = rows.filter({ hasText: 'First layer renamed' }).first()
-  await expect(renamedRow).toBeVisible()
-  await renamedRow.dblclick()
-  const renameInput = page.getByTestId('layers-item-input')
-  await expect(renameInput).toBeFocused()
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const lastId = store.graph.getNode(store.state.currentPageId)?.childIds.at(-1)
-    if (!lastId) throw new Error('Last layer not found')
-    store.updateNodeWithUndo(lastId, { y: 48 }, 'Move last layer again')
-  })
-
-  await expect(renameInput).toBeFocused()
+  // Nor may it take the keyboard from a name being typed.
+  await edit(page, bottom, { name: 'Last one' })
+  await panel.startRenaming('Last one')
+  await edit(page, top, { y: 48 })
+  await expect(panel.nameField).toBeFocused()
 })
 
-test('layer tree supports range and additive selection', async ({ page }) => {
-  const canvas = new CanvasHelper(page)
-  await page.goto('/?test&no-rulers')
-  await canvas.waitForInit()
+test.describe('choosing rows', () => {
+  const editor = useEditor()
 
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const activeGraph = store.graph
-    const Graph = activeGraph.constructor as new () => typeof activeGraph
-    const graph = new Graph()
-    const pageId = graph.getPages()[0]?.id
-    if (!pageId) throw new Error('Page not initialized')
-    for (let index = 1; index <= 8; index++) {
-      graph.createNode('RECTANGLE', pageId, { name: `Layer ${index}` })
-    }
-    store.replaceGraph(graph)
+  test('Shift takes the rows between two, and the shortcut key adds one', async () => {
+    const names = Array.from({ length: 8 }, (_, index) => `Layer ${index + 1}`)
+    await editor.arrange(names.map((name) => box(name, 40, 40)))
+    const panel = new LayersPanel(editor)
+
+    await panel.named('Layer 2').click()
+    await panel.named('Layer 5').click({ modifiers: ['Shift'] })
+    await expect(panel.chosen).toHaveText(['Layer 5', 'Layer 4', 'Layer 3', 'Layer 2'])
+
+    await panel.named('Layer 7').click({ modifiers: ['ControlOrMeta'] })
+    await expect(panel.chosen).toHaveText(['Layer 7', 'Layer 5', 'Layer 4', 'Layer 3', 'Layer 2'])
   })
-
-  const rows = page.getByTestId('layers-item')
-  await rows.filter({ hasText: 'Layer 2' }).click()
-  await page.keyboard.down('Shift')
-  await rows.filter({ hasText: 'Layer 5' }).click()
-  await page.keyboard.up('Shift')
-
-  const selectedRows = page.getByTestId('layers-item').and(page.locator('[data-selected]'))
-  await expect(selectedRows).toHaveCount(4)
-  await expect(rows.filter({ hasText: 'Layer 2' })).toHaveAttribute('data-selected')
-  await expect(rows.filter({ hasText: 'Layer 5' })).toHaveAttribute('data-selected')
-
-  await page.keyboard.down('Meta')
-  await rows.filter({ hasText: 'Layer 7' }).click()
-  await page.keyboard.up('Meta')
-
-  await expect(selectedRows).toHaveCount(5)
-  await expect(rows.filter({ hasText: 'Layer 7' })).toHaveAttribute('data-selected')
 })
