@@ -5,7 +5,6 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 
 import { useAIMessages, useReviewMessages } from '@kalka/vue'
 
-import { inviteAgent } from '@/app/ai/chat/invite'
 import { useDesktopRunStatus } from '@/app/ai/chat/progress/desktop'
 import { useRunTimeLimit } from '@/app/ai/chat/progress/enforce'
 import { useRunProgress } from '@/app/ai/chat/progress/live'
@@ -27,6 +26,7 @@ import { flyToNextCreation } from '@/app/presence/fly-to-work'
 import { requestReview } from '@/app/review/use'
 import { openSettings } from '@/app/settings/open'
 import { toast } from '@/app/shell/ui'
+import AddAgent from '@/components/chat/AddAgent.vue'
 import AgentQuestions from '@/components/chat/AgentQuestions.vue'
 import AgentTabs from '@/components/chat/AgentTabs.vue'
 import ChatIdeas from '@/components/chat/ChatIdeas.vue'
@@ -50,6 +50,7 @@ import { useMessageInbox, type MessageComposer } from '@/components/chat/panel/u
 import { useOpenConversation } from '@/components/chat/panel/useOpenConversation'
 import PermissionCard from '@/components/chat/PermissionCard.vue'
 import ProjectKnowledgeLine from '@/components/project/ProjectKnowledgeLine.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatPanelTheme } from '@/theme/chat/panel'
 
@@ -151,15 +152,6 @@ function runAgent(agent: AutomaticAgent) {
   startAutomaticAgents(getActiveEditorStore(), [agent])
 }
 
-/** Another agent joins: the main chat's field waits for its first task. */
-function addAgent() {
-  agents.show(null)
-  inviteAgent(
-    getActiveEditorStore(),
-    tabs.value.map(({ label }) => label)
-  )
-}
-
 function stop() {
   if (teammate.value) void teammate.value.chat.stop()
   else submission.stop()
@@ -233,7 +225,16 @@ useRunTimeLimit(() => {
         @rename="conversation.rename"
         @save-trace="saveTrace"
         @show="followAgent"
-      />
+      >
+        <template #actions>
+          <!-- Once there are several, their list has this button, and so do the faces of the card. -->
+          <AddAgent v-if="isConfigured && !tabs.length && !card">
+            <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent">
+              <icon-hugeicons-user-add-01 class="size-4" />
+            </IconButton>
+          </AddAgent>
+        </template>
+      </ChatHeader>
       <p v-if="history.storageError.value" role="alert" :class="classes.failure">
         {{ t.chatStorageFailed }}
       </p>
@@ -242,7 +243,6 @@ useRunTimeLimit(() => {
         v-if="tabs.length && !card"
         :selected="teammate?.name ?? null"
         :tabs="tabs"
-        @add="addAgent"
         @close="agents.close"
         @select="agents.show"
       />

@@ -15,7 +15,7 @@ test.describe('a fresh install', () => {
     const welcome = page.getByTestId('welcome')
     await launch(page)
     await expect(welcome.getByRole('heading', { level: 2 })).toBeVisible()
-    await welcome.getByRole('button', { name: 'Skip setup' }).click()
+    await welcome.getByRole('button', { name: 'Skip' }).click()
 
     for (const visit of ['first', 'second']) {
       if (visit === 'second') await launch(page)

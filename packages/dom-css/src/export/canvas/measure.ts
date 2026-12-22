@@ -4,6 +4,8 @@ export interface MeasuredGeometry {
   y?: number
   width: number
   height: number
+  /** How wide the border drawn around its parent is there, when it has one: `left` is from inside it. */
+  border?: { left: number; top: number }
 }
 
 /**
@@ -115,6 +117,25 @@ export function measureLayerBoxes(
     }
     return new DOMRect(rect.left - left, rect.top - top, width, height)
   }
+  const BORDERED = ['border:', 'border-width', 'border-left', 'border-top']
+    .map((property) => `[style*="${property}"]`)
+    .join(', ')
+  const borders = new Map<Element, { left: number; top: number } | undefined>()
+  /** A border's width as drawn, which `clientLeft` rounds. */
+  const borderOf = (element: Element) => {
+    if (borders.has(element)) return borders.get(element)
+    const isBordered =
+      element.clientLeft !== 0 || element.clientTop !== 0 || element.matches(BORDERED)
+    const style = isBordered && element.ownerDocument.defaultView?.getComputedStyle(element)
+    const border = style
+      ? {
+          left: Number.parseFloat(style.borderLeftWidth) || 0,
+          top: Number.parseFloat(style.borderTopWidth) || 0
+        }
+      : undefined
+    borders.set(element, border)
+    return border
+  }
   for (const element of elements) {
     const id = element.getAttribute(layerAttr)
     const parent = element.parentElement?.closest(`[${layerAttr}]`)
@@ -123,7 +144,9 @@ export function measureLayerBoxes(
     const rect = rotated(element) ? untransformedBox(element, drawn) : drawn
     if (!rect) continue
     const box = rectOf(parent)
+    const border = borderOf(parent)
     measured.set(id, {
+      ...(border && { border }),
       x: rect.left - box.left,
       y: rect.top - box.top,
       ...sizeOf(id, element, rect)

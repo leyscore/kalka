@@ -65,6 +65,10 @@ const emit = defineEmits<{
   leave: []
   close: []
 }>()
+defineSlots<{
+  /** What the chat adds before the menu. */
+  actions?(): unknown
+}>()
 
 const t = useAIMessages()
 const classes = slotClasses(chatHeaderTheme())
@@ -134,6 +138,7 @@ function confirmDeletion() {
         :agents="agent.others"
         @show="emit('show', $event)"
       />
+      <slot name="actions" />
       <ConversationMenu
         :disabled="disabled"
         :keep-focus="task === 'rename'"

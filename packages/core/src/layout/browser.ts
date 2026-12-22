@@ -42,7 +42,8 @@ const ResultSchema = v.array(
       x: v.optional(v.number()),
       y: v.optional(v.number()),
       width: v.number(),
-      height: v.number()
+      height: v.number(),
+      border: v.optional(v.object({ left: v.number(), top: v.number() }))
     })
   ])
 )
