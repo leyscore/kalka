@@ -36,12 +36,12 @@ const {
   disabled = false,
   named = false,
   saved = false,
-  selectedId,
-  title
+  heading,
+  selectedId
 } = defineProps<{
   agent?: HeaderAgent | null
   /** The title of the conversation on screen; empty for a new one. */
-  title: string
+  heading: string
   selectedId?: string
   /** An agent the person added: its one conversation carries its name and lasts as long as it does. */
   named?: boolean
@@ -121,7 +121,7 @@ function confirmDeletion() {
           data-slot="open-conversations"
           @click="emit('list')"
         >
-          <span :class="classes.title">{{ title || agent?.name || t.newChat }}</span>
+          <span :class="classes.title">{{ heading || agent?.name || t.newChat }}</span>
           <icon-hugeicons-chevron-down :class="classes.openIcon" aria-hidden="true" />
         </button>
         <span v-if="agent" :class="classes.status" role="status">
@@ -166,7 +166,7 @@ function confirmDeletion() {
     <ConversationTitleForm
       v-if="task === 'rename'"
       :key="renames"
-      :current="title"
+      :current="heading"
       :disabled="disabled"
       @save="rename"
       @cancel="task = null"
@@ -175,7 +175,7 @@ function confirmDeletion() {
       v-model:open="deleting"
       tone="danger"
       :heading="t.deleteChatConfirmation"
-      :description="t.deleteChatDescription({ title })"
+      :description="t.deleteChatDescription({ title: heading })"
       :confirm-label="t.deleteChat"
       :cancel-label="t.cancelChatAction"
       :confirm-disabled="disabled"
