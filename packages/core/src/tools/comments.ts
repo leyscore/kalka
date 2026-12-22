@@ -22,7 +22,8 @@ import {
 } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { defineTool } from './schema'
+import { flag, oneOf } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
 
 /**
  * Comments for agents: people pin threads on layers and points of a page, and ask an agent with
@@ -103,10 +104,10 @@ export const getComments = defineTool({
   name: 'get_comments',
   description:
     'Read the comment threads people pinned on layers and points of the design: who said what, on which layer, and whether a thread asks you (asks_agent). Annotations (notes for developers, with the layer properties they pin) and measurements kept on the canvas are threads too; read them before you build a layer in code. Threads waiting for an agent are yours once you read them: act on each, then answer with reply_to_comment, or ask your question there if you need a decision. Resolved threads are left out unless include_resolved.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
-    include_resolved: v.optional(v.pipe(v.boolean(), v.description('Also list resolved threads')))
+    include_resolved: v.optional(flag('Also list resolved threads'))
   }),
   execute: (figma, { include_resolved }) => {
     const graph = figma.graph
@@ -130,7 +131,7 @@ export const replyToComment = defineTool({
   name: 'reply_to_comment',
   description:
     'Answer in a comment thread: say what you changed for a request, or ask the question you need answered before you act. The person sees it on the pin.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     thread_id: threadId,
@@ -148,7 +149,7 @@ export const resolveComment = defineTool({
   name: 'resolve_comment',
   description:
     'Mark a comment thread resolved once what it asked is done, or reopen it with resolved false.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     thread_id: threadId,
@@ -166,7 +167,7 @@ export const getFrameReviews = defineTool({
   name: 'get_frame_reviews',
   description:
     'Which top-level frames and sections people marked ready for development (status ready), which changed since and need review again (status review), and which are built (status completed). Frames not listed are drafts. Read it before you build a design in code: build what is ready.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({}),
   execute: (figma) => ({
@@ -184,7 +185,7 @@ export const setFrameReview = defineTool({
   name: 'set_frame_review',
   description:
     'Mark a top-level frame or a section ready for development, completed once built (status completed), or a draft again with ready false. Only when the person asks you to: approving a design is theirs to decide.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     id: v.pipe(
@@ -193,9 +194,7 @@ export const setFrameReview = defineTool({
       v.description('A section, or a frame at the top of a page or of a section')
     ),
     ready: v.optional(v.boolean(), true),
-    status: v.optional(
-      v.pipe(v.picklist(['ready', 'completed']), v.description('Defaults to ready'))
-    )
+    status: v.optional(oneOf(['ready', 'completed'], 'Defaults to ready'))
   }),
   execute: (figma, { id, ready, status }) => {
     if (!canHaveDevStatus(figma.graph, id))
@@ -217,14 +216,14 @@ export const addReviewNote = defineTool({
   name: 'add_review_note',
   description:
     'While reviewing a design you were asked to review: pin one problem on the layer it is about, numbered on the canvas. Say what is wrong and who it hurts in one or two sentences, and give one concrete fix with values ("raise the heading from 24 to 40 px"). Worst problems first; three to eight notes, not a list of nits. Changes nothing in the design.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     review_id: reviewId,
     layer_id: v.pipe(v.string(), v.minLength(1), v.description('The layer the problem is on')),
-    severity: v.pipe(
-      v.picklist(REVIEW_SEVERITIES),
-      v.description('blocking: the task fails; important: worth fixing; minor: polish')
+    severity: oneOf(
+      REVIEW_SEVERITIES,
+      'blocking: the task fails; important: worth fixing; minor: polish'
     ),
     problem: v.pipe(v.string(), v.minLength(1), v.maxLength(600), v.description('What is wrong')),
     fix: v.pipe(v.string(), v.minLength(1), v.maxLength(600), v.description('The concrete fix'))
@@ -245,7 +244,7 @@ export const addReviewNote = defineTool({
 export const finishReview = defineTool({
   name: 'finish_review',
   description: `End a review you were asked to do, once its notes are pinned: a score out of ${REVIEW_MAX_SCORE}, honest (most real designs land between 5 and 8), and the verdict in two or three sentences: what works and must be kept, then the main pattern behind the problems.`,
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
     review_id: reviewId,

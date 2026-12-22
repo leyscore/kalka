@@ -10,28 +10,26 @@ import * as v from 'valibot'
 
 import { MCP_AGENT_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
 
+import { errorMessage } from '#mcp/json'
 import { createServerIdentity } from '#mcp/server/identity'
 import { createPendingRequests } from '#mcp/server/pending-requests'
 import { MCP_AGENT_KINDS, type MCPAgentKind, type MCPAgentSession } from '#mcp/tool/metadata'
 import type { MCPToolSettled } from '#mcp/tool/registration'
 
-export type MCPTransport = {
-  handleRequest: (request: Request) => Promise<Response>
-  close: () => Promise<void>
-}
-
-type MCPSession = {
-  transport: MCPTransport
+type Session = {
+  id: string
   server: McpServer
+  transport: WebStandardStreamableHTTPServerTransport
   requests: ReturnType<typeof createPendingRequests>
-  lastSeen: number
-  /** Requests still being answered: a session in use is neither expired nor evicted. */
-  activeRequests: number
-  /** Whether its first request was a successful initialize; until then it is no agent. */
+  /** When a request last began or ended. */
+  usedAt: number
+  /** Requests still being answered. A session with some neither expires nor gives way. */
+  busy: number
+  /** Whether the client has introduced itself. Until then the session is no agent. */
   initialized: boolean
 }
 
-type MCPSessionManagerOptions = {
+interface MCPSessionsOptions {
   serverVersion: string
   /** `streams` says whether the session can carry requests from the server during a call. */
   registerTools: (
@@ -96,276 +94,204 @@ export async function newSession(request: Request): Promise<NewSession> {
   }
 }
 
-const MAX_MCP_SESSIONS = 10
-const MCP_SESSION_TTL_MS = 15 * 60_000
+const MAX_SESSIONS = 10
+const EXPIRES_AFTER_MS = 15 * 60_000
 /**
- * At the session limit, a session idle this long gives its place to a new one: a client that
- * crashed without closing its session would otherwise lock every other client out until the TTL.
+ * When every place is taken, a session idle this long gives way to a new one. Clients that crash
+ * do not close their session, and would otherwise keep everyone out until it expires.
  */
-const MCP_SESSION_EVICT_IDLE_MS = 60_000
-const SESSION_CLOSE_TIMEOUT_MS = 5_000
+const GIVES_WAY_AFTER_MS = 60_000
+const CLOSE_TIMEOUT_MS = 5_000
 
-function describeError(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
+function warn(what: string, error: unknown) {
+  process.stderr.write(`  MCP session: ${what} warning (${errorMessage(error)})\n`)
 }
 
-async function closeSession(session: Pick<MCPSession, 'transport' | 'server'>): Promise<void> {
-  try {
-    await withTimeout(() => session.transport.close(), SESSION_CLOSE_TIMEOUT_MS)
-  } catch (e) {
-    // Best-effort: the transport may already be closed or in a bad state
-    process.stderr.write(`  MCP session: transport close warning (${describeError(e)})\n`)
-  }
-  try {
-    await withTimeout(() => session.server.close(), SESSION_CLOSE_TIMEOUT_MS)
-  } catch (e) {
-    // Best-effort
-    process.stderr.write(`  MCP session: server close warning (${describeError(e)})\n`)
-  }
+async function closeResources({
+  transport,
+  server
+}: Pick<Session, 'transport' | 'server'>): Promise<void> {
+  await withTimeout(() => transport.close(), CLOSE_TIMEOUT_MS).catch((error) =>
+    warn('transport close', error)
+  )
+  await withTimeout(() => server.close(), CLOSE_TIMEOUT_MS).catch((error) =>
+    warn('server close', error)
+  )
 }
 
 /**
- * The SDK assigns the session ID before it validates the InitializeRequest, so a 200 carrying the
- * session header can still be a JSON-RPC error.
+ * Whether the answer to a session's first request opened it. The SDK names the session before it
+ * looks at the request, so a 200 with the session header may still hold a JSON-RPC error.
  */
-async function isInitializeResult(response: Response, id: string): Promise<boolean> {
+async function hasInitialized(response: Response, id: string): Promise<boolean> {
   if (!response.ok || response.headers.get('mcp-session-id') !== id) return false
-  // A streamed answer is an event stream, not JSON; the SDK sends it only once initialized.
+  // The SDK answers with an event stream only once the session is open.
   if (response.headers.get('content-type')?.includes('text/event-stream')) return true
-  const message: unknown = await response
+  const answer: unknown = await response
     .clone()
     .json()
     .catch(() => undefined)
-  return isJSONRPCResultResponse(message)
+  return isJSONRPCResultResponse(answer)
 }
 
-export function createMCPSessionManager({
+/** Answers the requests of one session. */
+export type SessionHandler = (request: Request) => Promise<Response>
+export type SessionRefusal = 'closed' | 'too_many'
+
+export type MCPSessions = ReturnType<typeof createMCPSessions>
+
+/** The HTTP clients connected to the server, each with an MCP server of its own. */
+export function createMCPSessions({
   serverVersion,
   registerTools,
   onSessionClosed
-}: MCPSessionManagerOptions) {
-  const sessions = new Map<string, MCPSession>()
-  const closing = new Map<string, Promise<void>>()
+}: MCPSessionsOptions) {
+  const sessions = new Map<string, Session>()
+  /** Work under way for sessions not in the map yet, or no longer. It counts against the limit. */
+  const opening = new Set<Promise<unknown>>()
+  const ending = new Map<string, Promise<void>>()
+  let closed = false
 
-  function scheduleClose(session: MCPSession, id: string): Promise<void> {
+  /** Ends a session; when it is ending already, waits for that. */
+  function end(id: string): Promise<void> {
+    const session = sessions.get(id)
+    if (!session) return ending.get(id) ?? Promise.resolve()
+    sessions.delete(id)
     try {
       if (session.initialized) onSessionClosed?.(id)
-    } catch (e) {
-      // The app's notification must not prevent resource cleanup.
-      process.stderr.write(`  MCP session: close notification warning (${describeError(e)})\n`)
+    } catch (error) {
+      warn('close notification', error)
     }
-    const task = closeSession(session).finally(() => closing.delete(id))
-    closing.set(id, task)
+    const task = closeResources(session).finally(() => ending.delete(id))
+    ending.set(id, task)
     return task
   }
 
-  function notifyToolsChanged() {
-    for (const session of sessions.values()) {
-      try {
-        session.server.sendToolListChanged()
-      } catch {
-        continue
-      }
-    }
+  /** Sessions nobody has used since `time`, the longest idle first. */
+  function idleSince(time: number): Session[] {
+    return [...sessions.values()]
+      .filter(({ busy, usedAt }) => busy === 0 && usedAt <= time)
+      .sort((a, b) => a.usedAt - b.usedAt)
   }
 
-  function cleanupExpired() {
+  /** Whether one more session fits, once the expired ones, or else an idle one, are gone. */
+  function makeRoom(): boolean {
     const now = Date.now()
-    for (const [id, session] of sessions) {
-      if (session.activeRequests === 0 && now - session.lastSeen > MCP_SESSION_TTL_MS) {
-        sessions.delete(id)
-        void scheduleClose(session, id)
-      }
-    }
+    for (const { id } of idleSince(now - EXPIRES_AFTER_MS)) void end(id)
+    if (sessions.size + opening.size + ending.size < MAX_SESSIONS) return true
+    const idlest = idleSince(now - GIVES_WAY_AFTER_MS).at(0)
+    if (idlest) void end(idlest.id)
+    return idlest !== undefined
   }
 
-  /** Closes the session idle the longest, when it has been idle long enough to give way. */
-  function evictIdlest(): boolean {
-    let idlest: [string, MCPSession] | undefined
-    for (const entry of sessions) {
-      if (entry[1].activeRequests > 0) continue
-      if (!idlest || entry[1].lastSeen < idlest[1].lastSeen) idlest = entry
-    }
-    if (!idlest || Date.now() - idlest[1].lastSeen < MCP_SESSION_EVICT_IDLE_MS) return false
-    sessions.delete(idlest[0])
-    void scheduleClose(idlest[1], idlest[0])
-    return true
-  }
-
-  const creating = new Map<string, Promise<MCPTransport>>()
-  let closed = false
-
-  async function createSession(
-    id: string,
-    kind: MCPAgentKind,
-    streams: boolean,
-    remote = false
-  ): Promise<MCPTransport> {
-    if (closed) throw new Error('Session manager is closed')
-    const inFlight = creating.get(id)
-    if (inFlight) return inFlight
-
-    const promise = (async () => {
-      const server = new McpServer(...createServerIdentity(serverVersion))
-
-      // A plain JSON answer cannot carry the server's own requests, such as a form for the user,
-      // so a client that can answer them gets each tool call's answer as an event stream.
-      const transport = new WebStandardStreamableHTTPServerTransport({
-        sessionIdGenerator: () => id,
-        enableJsonResponse: !streams
-      })
-      const requests = createPendingRequests(transport)
-      // Connect the SDK before exposing its transport; the client's InitializeRequest is
-      // processed later by handleRequest, so connect() alone does not make a valid session.
-      try {
-        await registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
-        await server.connect(transport)
-      } catch (e) {
-        await closeSession({ transport, server })
-        throw e
-      }
-      // `closed` is mutated by clear() which can run concurrently — TypeScript's
-      // control-flow analysis can't track this cross-closure mutation.
-      // oxlint-disable-next-line no-unnecessary-condition
-      if (closed) {
-        // Manager was closed while we were connecting — clean up immediately.
-        await closeSession({ transport, server })
-        throw new Error('Session manager closed during session creation')
-      }
-      const session: MCPSession = {
-        server,
-        requests,
-        lastSeen: Date.now(),
-        activeRequests: 0,
-        initialized: false,
-        transport: {
-          close: () => transport.close(),
-          handleRequest: (request) => handleSessionRequest(id, session, request)
-        }
-      }
-      // Only a full close ends the session; keep the SDK's own protocol cleanup.
-      const onclose = transport.onclose
-      transport.onclose = () => {
-        requests.close()
-        try {
-          onclose?.()
-        } finally {
-          void deleteSession(id)
-        }
-      }
-      sessions.set(id, session)
-      return session.transport
-    })()
-
-    creating.set(id, promise)
-    try {
-      return await promise
-    } finally {
-      creating.delete(id)
-    }
-  }
-
-  async function handleSessionRequest(
-    id: string,
-    session: MCPSession,
-    request: Request
-  ): Promise<Response> {
-    session.activeRequests++
-    session.lastSeen = Date.now()
+  async function answer(session: Session, request: Request): Promise<Response> {
+    session.busy += 1
+    session.usedAt = Date.now()
     try {
       const response = await session.requests.handle(request)
-      if (!session.initialized) {
-        // A session whose first request does not initialize it would hold a slot forever.
-        session.initialized = await isInitializeResult(response, id)
-        if (!session.initialized) await deleteSession(id)
-      }
+      session.initialized ||= await hasInitialized(response, session.id)
       return response
-    } catch (error) {
-      if (!session.initialized) await deleteSession(id)
-      throw error
     } finally {
-      session.activeRequests--
-      session.lastSeen = Date.now()
+      session.busy -= 1
+      session.usedAt = Date.now()
+      // A session its first request did not open would hold a place for nothing.
+      if (!session.initialized) await end(session.id)
     }
   }
 
-  function resolveTransport(
-    sessionId: string | undefined,
-    session: NewSession = { kind: 'mcp', streams: false }
-  ): Promise<MCPTransport | { error: 'too_many' | 'closed' }> {
-    if (closed) return Promise.resolve({ error: 'closed' })
-    cleanupExpired()
-    const existing = sessionId ? sessions.get(sessionId) : undefined
-    if (existing) return Promise.resolve(existing.transport)
-    // Reuse an in-flight creation for the same sessionId before enforcing the cap.
-    if (sessionId) {
-      const inFlight = creating.get(sessionId)
-      if (inFlight) {
-        // Wrap with the same catch as createSession so clear() during
-        // in-flight creation returns { error: 'closed' } instead of throwing.
-        return inFlight.catch((e) => {
-          if (closed) return { error: 'closed' as const }
-          throw e
-        })
+  const handlerOf =
+    (session: Session): SessionHandler =>
+    (request) =>
+      answer(session, request)
+
+  async function create(id: string, { kind, streams, remote = false }: NewSession) {
+    const server = new McpServer(...createServerIdentity(serverVersion))
+    // Plain JSON has no room for the server's own requests, such as a form for the user, so a
+    // client that can answer those gets its results as event streams.
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => id,
+      enableJsonResponse: !streams
+    })
+    const requests = createPendingRequests(transport)
+    try {
+      await registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
+      await server.connect(transport)
+      // `closeAll` may have run in the meantime, and it only ends the sessions it can see.
+      if (closed) throw new Error('Session manager closed during session creation')
+    } catch (error) {
+      await closeResources({ transport, server })
+      throw error
+    }
+
+    const session: Session = {
+      id,
+      server,
+      transport,
+      requests,
+      usedAt: Date.now(),
+      busy: 0,
+      initialized: false
+    }
+    // The client may end the session too; the SDK's own handler has its cleanup to do first.
+    const sdkCleanup = transport.onclose
+    transport.onclose = () => {
+      requests.close()
+      try {
+        sdkCleanup?.()
+      } finally {
+        void end(id)
       }
     }
-    if (sessions.size + creating.size + closing.size >= MAX_MCP_SESSIONS && !evictIdlest()) {
-      return Promise.resolve({ error: 'too_many' })
+    sessions.set(id, session)
+    return handlerOf(session)
+  }
+
+  return {
+    /** Opens a session for a client's first request, or says why it cannot. */
+    async open(
+      client: NewSession,
+      id: string = randomUUID()
+    ): Promise<SessionHandler | SessionRefusal> {
+      if (closed) return 'closed'
+      if (!makeRoom()) return 'too_many'
+      const creation = create(id, client)
+      opening.add(creation)
+      try {
+        return await creation
+      } catch (error) {
+        // oxlint-disable-next-line no-unnecessary-condition -- `closeAll` sets it meanwhile.
+        if (closed) return 'closed'
+        throw error
+      } finally {
+        opening.delete(creation)
+      }
+    },
+
+    find(id: string): SessionHandler | null {
+      const session = sessions.get(id)
+      return session ? handlerOf(session) : null
+    },
+
+    end,
+
+    isClosed: () => closed,
+
+    notifyToolsChanged() {
+      for (const { server } of sessions.values()) {
+        try {
+          server.sendToolListChanged()
+        } catch (error) {
+          warn('tool list notification', error)
+        }
+      }
+    },
+
+    /** Ends every session, those still opening included, and refuses new ones. */
+    async closeAll(): Promise<void> {
+      closed = true
+      const ends = [...sessions.keys()].map((id) => end(id))
+      await Promise.allSettled(opening)
+      await Promise.allSettled([...ends, ...ending.values()])
     }
-    return createSession(
-      sessionId ?? randomUUID(),
-      session.kind,
-      session.streams,
-      session.remote
-    ).catch((e) => {
-      // If the manager was closed during session creation, return the structured
-      // error instead of letting the throw escape as a route-level 500.
-      if (closed) return { error: 'closed' as const }
-      throw e
-    })
   }
-
-  /**
-   * Look up an existing session's transport without creating a new session.
-   * Used for DELETE requests where creating a session just to delete it
-   * would waste a session slot.
-   */
-  function getExistingTransport(
-    sessionId: string | undefined
-  ): MCPTransport | { error: 'not_found' | 'closed' } {
-    if (closed) return { error: 'closed' }
-    if (!sessionId) return { error: 'not_found' }
-    const existing = sessions.get(sessionId)
-    if (existing) return existing.transport
-    return { error: 'not_found' }
-  }
-
-  function deleteSession(sessionId: string | undefined): Promise<void> {
-    if (closed || !sessionId) return Promise.resolve()
-    const session = sessions.get(sessionId)
-    if (!session) return closing.get(sessionId) ?? Promise.resolve()
-    sessions.delete(sessionId)
-    return scheduleClose(session, sessionId)
-  }
-
-  async function clear() {
-    closed = true
-    // Collect sessions before awaiting in-flight creations so new sessions
-    // can't be added during shutdown.
-    const all = [...sessions]
-    sessions.clear()
-    // Wait for in-flight session creations to finish (they will check
-    // `closed` and clean up without storing the session).
-    const inFlight = [...creating.values()]
-    await Promise.allSettled(inFlight)
-    creating.clear()
-    // Await both previously-scheduled closes (from cleanupExpired/deleteSession)
-    // and closes for sessions still alive at clear() time.
-    await Promise.allSettled([
-      ...closing.values(),
-      ...all.map(([id, session]) => scheduleClose(session, id))
-    ])
-  }
-
-  return { clear, deleteSession, getExistingTransport, notifyToolsChanged, resolveTransport }
 }

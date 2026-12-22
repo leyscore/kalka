@@ -1,11 +1,5 @@
-export { bindVariable } from './variables/bindings'
-export { unbindVariable } from './variables/unbind'
-export {
-  createCollection,
-  deleteCollection,
-  getCollection,
-  listCollections
-} from './variables/collections'
-export { getVariableDefs } from './variables/defs'
-export { findVariables, getVariable, listVariables } from './variables/read'
-export { createVariable, deleteVariable, setVariable } from './variables/values'
+export * from './variables/bindings'
+export * from './variables/collections'
+export * from './variables/defs'
+export * from './variables/read'
+export * from './variables/values'

@@ -1,11 +1,11 @@
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
 
-import { createMCPSessionManager } from '../src/server/sessions'
+import { createMCPSessions, type SessionHandler } from '../src/server/sessions'
 
 afterEach(() => setSystemTime())
 
 function manager(closed: string[]) {
-  return createMCPSessionManager({
+  return createMCPSessions({
     serverVersion: '0.0.0',
     registerTools: () => undefined,
     onSessionClosed: (id) => closed.push(id)
@@ -40,11 +40,18 @@ const initialize = post({
 
 type Sessions = ReturnType<typeof manager>
 
+const CLIENT = { kind: 'mcp', streams: false } as const
+
+async function opened(sessions: Sessions, id: string): Promise<SessionHandler> {
+  const session = await sessions.open(CLIENT, id)
+  if (typeof session === 'string') throw new Error(session)
+  return session
+}
+
 /** Opens a session as a client does, with an initialize request. */
 async function open(sessions: Sessions, id: string): Promise<void> {
-  const transport = await sessions.resolveTransport(id)
-  if ('error' in transport) throw new Error(transport.error)
-  expect((await transport.handleRequest(initialize.clone())).ok).toBe(true)
+  const answer = await opened(sessions, id)
+  expect((await answer(initialize.clone())).ok).toBe(true)
 }
 
 test('at the limit, a session idle for a minute gives its place to a new client', async () => {
@@ -53,40 +60,36 @@ test('at the limit, a session idle for a minute gives its place to a new client'
   const start = new Date('2026-10-15T12:00:00Z')
   setSystemTime(start)
   for (let index = 0; index < 10; index++) await open(sessions, `client-${index}`)
-  expect(await sessions.resolveTransport('newcomer')).toEqual({ error: 'too_many' })
+  expect(await sessions.open(CLIENT)).toBe('too_many')
 
   setSystemTime(new Date(start.getTime() + 2 * 60_000))
   for (let index = 1; index < 10; index++) {
-    const transport = sessions.getExistingTransport(`client-${index}`)
-    if ('error' in transport) throw new Error(transport.error)
-    await transport.handleRequest(
-      post({ jsonrpc: '2.0', id: 2, method: 'ping' }, `client-${index}`)
-    )
+    const answer = sessions.find(`client-${index}`)
+    if (!answer) throw new Error(`client-${index} lost its session`)
+    await answer(post({ jsonrpc: '2.0', id: 2, method: 'ping' }, `client-${index}`))
   }
-  expect('error' in (await sessions.resolveTransport('newcomer'))).toBe(false)
+  expect(await sessions.open(CLIENT)).toBeFunction()
   expect(closed).toEqual(['client-0'])
-  await sessions.clear()
+  await sessions.closeAll()
 })
 
 test('a session whose first request does not initialize it is closed without an agent', async () => {
   const closed: string[] = []
   const sessions = manager(closed)
-  const transport = await sessions.resolveTransport('broken')
-  if ('error' in transport) throw new Error(transport.error)
-  await transport.handleRequest(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))
-  expect(sessions.getExistingTransport('broken')).toEqual({ error: 'not_found' })
+  const answer = await opened(sessions, 'broken')
+  await answer(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))
+  expect(sessions.find('broken')).toBeNull()
   expect(closed).toEqual([])
-  await sessions.clear()
+  await sessions.closeAll()
 })
 
 test('failed initializations do not use up the session limit', async () => {
   const sessions = manager([])
   for (let index = 0; index < 12; index++) {
-    const transport = await sessions.resolveTransport(`bad-${index}`)
-    if ('error' in transport) throw new Error(transport.error)
-    await transport.handleRequest(post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }))
+    const answer = await opened(sessions, `bad-${index}`)
+    await answer(post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }))
   }
   await open(sessions, 'good')
-  expect('error' in sessions.getExistingTransport('good')).toBe(false)
-  await sessions.clear()
+  expect(sessions.find('good')).toBeFunction()
+  await sessions.closeAll()
 })

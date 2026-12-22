@@ -1,127 +1,91 @@
-import { orderBy, sortBy } from 'es-toolkit/array'
-import { meanBy } from 'es-toolkit/math'
+import { groupBy, orderBy } from 'es-toolkit/array'
+import { meanBy, sumBy } from 'es-toolkit/math'
 import * as v from 'valibot'
 
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import type { SceneNode } from '@kalka/scene-graph'
+import type { Size } from '@kalka/scene-graph/primitives'
 
-interface SizedItem {
-  width: number
-  height: number
-  childCount: number
+import type { FigmaAPI } from '#core/figma-api'
+import { number } from '#core/tools/input'
+import { pageLayers } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
+
+import { tally } from './tally'
+
+type Sized = Size & { childCount: number }
+
+/** How much a layer counts toward a cluster, by how far it is from the first one, closest first. */
+const LIKENESS = [
+  { size: 4, children: 0, worth: 1 },
+  { size: 10, children: 1, worth: 0.8 },
+  { size: 20, children: 2, worth: 0.6 },
+  { size: Infinity, children: Infinity, worth: 0.4 }
+]
+
+/** How sure it is that layers are copies of one design, from 0 to 100. */
+export function calcClusterConfidence([first, ...others]: Sized[]): number {
+  if (others.length === 0) return 100
+  const alike = sumBy(others, (other) => {
+    const size = Math.abs(other.width - first.width) + Math.abs(other.height - first.height)
+    const children = Math.abs(other.childCount - first.childCount)
+    const level = LIKENESS.find((limit) => size <= limit.size && children <= limit.children)
+    return level?.worth ?? 0
+  })
+  return Math.round((alike / others.length) * 100)
 }
 
-export function calcClusterConfidence(nodes: SizedItem[]): number {
-  if (nodes.length < 2) return 100
-  const base = nodes[0]
-  let score = 0
-  for (const node of nodes.slice(1)) {
-    const sizeDiff = Math.abs(node.width - base.width) + Math.abs(node.height - base.height)
-    const childDiff = Math.abs(node.childCount - base.childCount)
-    if (sizeDiff <= 4 && childDiff === 0) score++
-    else if (sizeDiff <= 10 && childDiff <= 1) score += 0.8
-    else if (sizeDiff <= 20 && childDiff <= 2) score += 0.6
-    else score += 0.4
+const toTen = (length: number): number => Math.round(length / 10) * 10
+
+/** Layers built the same way read the same: their type, rounded size, and kinds of children. */
+function signatureOf({ graph }: FigmaAPI, layer: SceneNode): string {
+  const children = tally(graph.getChildren(layer.id).map((child) => child.type))
+    .map(([type, count]) => `${type}:${count}`)
+    .sort()
+  return `${layer.type}:${toTen(layer.width)}x${toTen(layer.height)}|${children.join(',')}`
+}
+
+function describeCluster(signature: string, layers: SceneNode[]) {
+  const spread = (axis: keyof Size) => {
+    const lengths = layers.map((layer) => layer[axis])
+    return Math.round(Math.max(...lengths) - Math.min(...lengths))
   }
-  return Math.round((score / (nodes.length - 1)) * 100)
+  return {
+    signature,
+    count: layers.length,
+    avgWidth: Math.round(meanBy(layers, (layer) => layer.width)),
+    avgHeight: Math.round(meanBy(layers, (layer) => layer.height)),
+    widthRange: spread('width'),
+    heightRange: spread('height'),
+    confidence: calcClusterConfidence(
+      layers.map(({ width, height, childIds }) => ({ width, height, childCount: childIds.length }))
+    ),
+    examples: layers.slice(0, 3).map(({ id, name }) => ({ id, name }))
+  }
 }
 
 export const analyzeClusters = defineTool({
   name: 'analyze_clusters',
   description:
     'Find repeated design patterns (potential components). Groups nodes by structural signature — type, size, and child structure.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   exposure: { webmcp: false },
   input: v.strictObject({
-    min_count: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Min instances to form a cluster (default: 2)')))
-    ),
-    min_size: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Min node size in px (default: 30)')))
-    ),
-    limit: v.optional(
-      toolNumber(v.pipe(v.number(), v.description('Max clusters to return (default: 20)')))
-    )
+    min_count: v.optional(number('Min instances to form a cluster (default: 2)')),
+    min_size: v.optional(number('Min node size in px (default: 30)')),
+    limit: v.optional(number('Max clusters to return (default: 20)'))
   }),
-  execute: (figma, args) => {
-    const minCount = args.min_count ?? 2
-    const minSize = args.min_size ?? 30
-    const limit = args.limit ?? 20
-    const page = figma.currentPage
-
-    const signatureMap = new Map<
-      string,
-      {
-        id: string
-        name: string
-        type: string
-        width: number
-        height: number
-        childCount: number
-      }[]
-    >()
-    let totalNodes = 0
-
-    page.findAll((node) => {
-      totalNodes++
-      const raw = figma.graph.getNode(node.id)
-      if (!raw) return false
-      if (raw.width < minSize || raw.height < minSize) return false
-      if (raw.type === 'CANVAS' || raw.type === 'INSTANCE') return false
-
-      const childTypes = new Map<string, number>()
-      for (const childId of raw.childIds) {
-        const child = figma.graph.getNode(childId)
-        if (child) childTypes.set(child.type, (childTypes.get(child.type) ?? 0) + 1)
-      }
-
-      const width = Math.round(raw.width / 10) * 10
-      const height = Math.round(raw.height / 10) * 10
-      const childSignature = sortBy([...childTypes.entries()], [([type]) => type])
-        .map(([type, count]) => `${type}:${count}`)
-        .join(',')
-      const signature = `${raw.type}:${width}x${height}|${childSignature}`
-
-      const list = signatureMap.get(signature) ?? []
-      list.push({
-        id: raw.id,
-        name: raw.name,
-        type: raw.type,
-        width: raw.width,
-        height: raw.height,
-        childCount: raw.childIds.length
-      })
-      signatureMap.set(signature, list)
-      return false
-    })
-
-    const clusters = orderBy(
-      [...signatureMap.entries()]
-        .filter(([, nodes]) => nodes.length >= minCount)
-        .map(([signature, nodes]) => {
-          const avgWidth = meanBy(nodes, (node) => node.width)
-          const avgHeight = meanBy(nodes, (node) => node.height)
-          const widths = nodes.map((node) => node.width)
-          const heights = nodes.map((node) => node.height)
-          const widthRange = Math.max(...widths) - Math.min(...widths)
-          const heightRange = Math.max(...heights) - Math.min(...heights)
-          const confidence = calcClusterConfidence(nodes)
-
-          return {
-            signature,
-            count: nodes.length,
-            avgWidth: Math.round(avgWidth),
-            avgHeight: Math.round(avgHeight),
-            widthRange: Math.round(widthRange),
-            heightRange: Math.round(heightRange),
-            confidence,
-            examples: nodes.slice(0, 3).map((node) => ({ id: node.id, name: node.name }))
-          }
-        }),
-      ['count'],
-      ['desc']
-    ).slice(0, limit)
-
-    return { totalNodes, clusters }
+  execute(figma, { min_count: least = 2, min_size: smallest = 30, limit = 20 }) {
+    const layers = pageLayers(figma)
+    const candidates = layers.filter(
+      ({ type, width, height }) =>
+        type !== 'INSTANCE' && type !== 'CANVAS' && !(width < smallest || height < smallest)
+    )
+    const clusters = Object.entries(groupBy(candidates, (layer) => signatureOf(figma, layer)))
+      .filter(([, alike]) => alike.length >= least)
+      .map(([signature, alike]) => describeCluster(signature, alike))
+    return {
+      totalNodes: layers.length,
+      clusters: orderBy(clusters, ['count'], ['desc']).slice(0, limit)
+    }
   }
 })

@@ -63,6 +63,8 @@
   "missingFontTitle": "1 個のフォントがこのドキュメントに保存されていません",
   "missingFontsTitle": "{count} 個のフォントがこのドキュメントに保存されていません",
   "missingFontsDescription": "追加すると、オフラインでもチームでも、デザインが意図どおりに表示されます。",
+  "showMissingFonts": "フォントを表示",
+  "hideMissingFonts": "フォントを隠す",
   "addMissingFont": "フォントを追加",
   "addMissingFonts": "フォントを追加",
   "addingFonts": "フォントを追加中…",
