@@ -9,6 +9,8 @@ import { computeImageHash } from '@kalka/scene-graph/images'
 
 import { createDocumentExportActions, type ExportOptions } from '@/app/document/export/create'
 
+import { imagePaint } from '#tests/helpers/editor/paint'
+
 /** A 1 × 1 PNG. */
 const PIXEL = toUint8Array(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -29,16 +31,7 @@ async function exportPhoto(options?: ExportOptions): Promise<Download[]> {
     name: 'Team photo',
     width: 40,
     height: 40,
-    fills: [
-      {
-        type: 'IMAGE',
-        imageHash: HASH,
-        imageScaleMode: 'FILL',
-        color: { r: 0, g: 0, b: 0, a: 1 },
-        opacity: 1,
-        visible: true
-      }
-    ]
+    fills: [imagePaint(HASH, 'FILL')]
   })
   const downloads: Download[] = []
   const actions = createDocumentExportActions(editor, {

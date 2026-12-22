@@ -5,7 +5,7 @@ import type { HarnessAgentResumeSessionState, HarnessAgentSession } from '@ai-sd
 import { createJustBashSandbox } from '@ai-sdk/sandbox-just-bash'
 import type { TextStreamPart, ToolSet } from 'ai'
 
-import type { JSONValue } from '../protocol'
+import type { HarnessProviderCapability, JSONValue } from '../protocol'
 import type {
   BackendEvent,
   BackendSession,
@@ -85,16 +85,19 @@ function openSession(agent: HarnessAgent, session: HarnessAgentSession): Backend
   }
 }
 
+/** What an app may ask of Pi. Its sessions live in memory, so they end with the process. */
+export const PI_CAPABILITIES: HarnessProviderCapability = {
+  adapter: 'pi',
+  sessionResume: 'live-process',
+  turnContinuation: true,
+  structuredOutput: false,
+  sandboxes: ['just-bash']
+}
+
 /** Pi, with its tools acting on a file system and a shell kept in this process's memory. */
 export class PiHarnessBackend implements HarnessBackend {
   readonly id = 'pi'
-  readonly capabilities = {
-    adapter: 'pi',
-    sandboxes: ['just-bash'],
-    structuredOutput: false,
-    sessionResume: 'live-process',
-    turnContinuation: true
-  } as const
+  readonly capabilities = PI_CAPABILITIES
 
   readonly #defaults: PiHarnessBackendOptions
 
