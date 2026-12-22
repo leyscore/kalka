@@ -83,7 +83,6 @@ test("an agent's change can be put back from its list, and undo takes that back"
 
   await page.getByTestId('left-panel-comments-tab').click()
   const panel = page.locator('[data-slot="comments-panel"]')
-  await panel.getByRole('tab').nth(3).click()
   const change = panel.locator('[data-slot="agent-change"]')
   await expect(change).toHaveCount(1)
 

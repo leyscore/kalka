@@ -31,7 +31,7 @@ const activity = computed(() => {
   const { agentThinking, agentEditing, agentIdle } = messages.value
   const doing = { thinking: agentThinking, editing: agentEditing, idle: agentIdle }[agent.status]
   // A page's name is the document's own words, so it is set apart from the translated ones.
-  return agent.page ? `${doing} · ${agent.page}` : doing
+  return agent.page ? `${doing}, ${agent.page}` : doing
 })
 
 function startNaming(): void {

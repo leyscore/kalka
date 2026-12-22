@@ -37,8 +37,15 @@ const STROKE_FIELDS = {
   dashPattern: 'dashPattern'
 } as const satisfies Partial<Record<keyof Stroke, RawOverrideField>>
 
-/** Writes the fields of a layer's record that say how it looks and lays out its content. */
-export type StyleWriter = (session: ExportSession, layer: SceneNode) => KiwiNodeChange
+type FieldWriter = (session: ExportSession, layer: SceneNode) => KiwiNodeChange
+
+/** Writes the parts of a layer's own record that an instance may change. */
+export interface OwnFieldWriters {
+  /** How it looks, lays out its content and scrolls. */
+  style: FieldWriter
+  reactions: FieldWriter
+  pluginData: FieldWriter
+}
 
 /** A layer of an instance, itself included, that has values of its own. */
 interface ClaimedLayer {
@@ -49,13 +56,14 @@ interface ClaimedLayer {
   path: GUID[]
   /** The layer's own record in its component's units, as claims are; written when first asked for. */
   style: () => KiwiNodeChange
+  ownFields: OwnFieldWriters
 }
 
 function claimedLayer(
   session: ExportSession,
   owner: SceneNode,
   id: string,
-  writeStyle: StyleWriter
+  ownFields: OwnFieldWriters
 ): ClaimedLayer | undefined {
   const layer = session.graph.getNode(id)
   const path =
@@ -70,10 +78,10 @@ function claimedLayer(
       componentScale === 1
         ? node
         : { ...node, ...scaleNodeChanges(node, 1 / componentScale, false) }
-    record = writeStyle(session, unscaled)
+    record = ownFields.style(session, unscaled)
     return record
   }
-  return { session, owner, node, path, style }
+  return { session, owner, node, path, style, ownFields }
 }
 
 /** A field as the layer's own record has it, or what Figma takes its absence for. */
@@ -115,7 +123,7 @@ function rawClaim(
   field: keyof SceneNode,
   saved: unknown
 ): SymbolOverride {
-  const { session, node, owner, style } = layer
+  const { session, node, owner, style, ownFields } = layer
   const value = node[field]
   switch (kind) {
     case 'scalar':
@@ -142,6 +150,10 @@ function rawClaim(
       return typeof value === 'number' ? { [raw]: value / owner.componentScale } : {}
     case 'layout-mode':
       return layoutClaim(layer, raw, value)
+    case 'reactions':
+      return ownFields.reactions(session, node)
+    case 'plugin-data':
+      return ownFields.pluginData(session, node)
     default:
       return styleField(layer, raw)
   }
@@ -180,13 +192,13 @@ function claimOf(layer: ClaimedLayer, field: string, saved: unknown): SymbolOver
 export function instanceClaims(
   session: ExportSession,
   owner: SceneNode,
-  writeStyle: StyleWriter,
+  ownFields: OwnFieldWriters,
   writeLayer: LayerWriter
 ): SymbolOverride[] {
   const claims: SymbolOverride[] = []
   const layers = new Map<string, ClaimedLayer | undefined>()
   const layerOf = (id: string) => {
-    if (!layers.has(id)) layers.set(id, claimedLayer(session, owner, id, writeStyle))
+    if (!layers.has(id)) layers.set(id, claimedLayer(session, owner, id, ownFields))
     return layers.get(id)
   }
   const claim = (id: string, values: SymbolOverride): void => {

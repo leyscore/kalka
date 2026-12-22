@@ -28,7 +28,7 @@ import {
   type MaterializedComponentOccurrence
 } from '../instance-overrides/source-children'
 import { convertNodeChange } from '../node-change'
-import { applyGridAnchors } from '../node-change/grid'
+import { applyGridAnchors, gridCell } from '../node-change/grid'
 import { importHandoffRecords } from '../node-change/handoff'
 import { annotationCategoriesOf } from '../node-change/handoff-categories'
 import { embeddedImages } from '../node-change/images'
@@ -741,6 +741,19 @@ function materializePass(
    * sizes over the sizes Figma derived for instances earlier pages already placed.
    */
   const resync = new Set<string>()
+  /** Instances and components in the cells of a grid drawn on the page, which plain layers are not. */
+  const placeInstancesInGrids = (occurrence: InstanceOccurrence): void => {
+    const grid = graph.getNode(sources.get(occurrence.sourceId) ?? '')
+    for (const child of occurrence.children) {
+      const isComponent = child.properties.type === 'SYMBOL'
+      if (child.mainComponentId === null && !isComponent) placeInstancesInGrids(child)
+      else if (grid?.layoutMode === 'GRID') {
+        const id = sources.get(child.sourceId)
+        const gridPosition = gridCell(occurrence.properties, child.properties)
+        if (id && createdIds.has(id) && gridPosition) graph.updateNode(id, { gridPosition })
+      }
+    }
+  }
   const populateInstances = (occurrence: InstanceOccurrence): void => {
     if (occurrence.properties.type === 'SYMBOL') return
     const parentId = sources.get(occurrence.sourceId)
@@ -795,6 +808,7 @@ function materializePass(
     applyDocumentPaintBindings(graph, materialized)
     applyDocumentValueBindings(graph, materialized)
     applyGridAnchors(graph, materialized)
+    for (const page of pages) placeInstancesInGrids(page)
   })
   if (state.handoffCategories) importHandoffRecords(graph, pages, sources, state.handoffCategories)
   importLegacyFlowStarts(graph, pages, sources)

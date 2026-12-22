@@ -45,6 +45,13 @@
   "questionStepShort": "{current} / {total}",
   "referencesLook": "選んだものは名前だけでなく、実際に見ます。",
   "referencesPicked": "{count} 件を選択",
+  "screensFound": "{count} 件見つかりました",
+  "screensOnCanvas": "キャンバスに表示中",
+  "screensInChat": "チャットで見る",
+  "screensLarge": "大きく見る",
+  "screensUse": "参考にする",
+  "screensOthers": "ほかを探す",
+  "screensOthersAnswer": "この中にはありません。ほかを探してください。",
   "questionOwnAnswer": "または自分の回答を入力",
   "questionBack": "戻る",
   "questionNext": "次へ",
@@ -141,6 +148,8 @@
   "deleteModelDescription": "このモデルと役割の割り当てを削除しますか？",
   "manageModelsAndRoles": "モデルとロールを管理…",
   "modelRoleDesign": "デザインエージェント",
+  "modelRoleTeam": "追加したエージェント",
+  "modelRoleTeamDescription": "メインと並んで作業するエージェント",
   "modelRoleReview": "レビュー",
   "modelRoleFast": "高速タスク",
   "modelRoleVision": "ビジョン",
@@ -460,5 +469,7 @@
   "connectionServer": "自分のサーバー",
   "connectionModels": "{count} 個のモデル",
   "searchProviders": "プロバイダーを検索",
-  "otherServer": "別のサーバー"
+  "otherServer": "別のサーバー",
+  "selectionAsk": "「{name}」の何を変えますか？",
+  "selectionActions": "この画面の操作"
 }

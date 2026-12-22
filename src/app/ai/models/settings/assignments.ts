@@ -17,6 +17,7 @@ const NOBODY = '__none__'
 function canTake(role: AIModelRole, model: AIModelProfile): boolean {
   if (role === 'design') return isDesignModelProfile(model)
   if (isAgentModelProfile(model)) return false
+  if (role === 'team') return model.capabilities.includes('tools')
   return role !== 'vision' || model.capabilities.includes('vision')
 }
 
@@ -44,7 +45,9 @@ export function useModelRoleAssignments(
         .filter((model) => canTake(role, model))
         .map(({ id, name }) => ({ value: id as string, label: name }))
       if (role === 'design') return options
-      options.unshift({ value: NOBODY, label: noModel })
+      // An added agent without a model of its own would take the Design model anyway.
+      if (role !== 'team' || !followsDesign(role))
+        options.unshift({ value: NOBODY, label: noModel })
       if (followsDesign(role)) options.unshift({ value: SAME_AS_DESIGN, label: modelRoleUseDesign })
       return options
     },

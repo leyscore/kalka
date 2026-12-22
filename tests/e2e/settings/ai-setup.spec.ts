@@ -94,9 +94,9 @@ test('signing in with OpenRouter takes no key to paste, and picks a model for ea
   await press(setup, 'Use recommended setup')
   await expect(fast).toHaveText(recommended)
 
-  // A choice reads "<model> · <provider>". Which models those are is up to the catalog.
+  // A choice reads "<model>, <provider>". Which models those are is up to the catalog.
   const chosen = [await design.innerText(), recommended].map((choice) =>
-    choice.split(' · ')[0].trim()
+    choice.split(', ')[0].trim()
   )
   await finish(setup)
   const connection = page

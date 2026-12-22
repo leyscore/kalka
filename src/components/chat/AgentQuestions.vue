@@ -6,8 +6,10 @@ import { computed, ref, watch } from 'vue'
 import type { AgentAnswer, AgentAnswerImage, AgentQuestionImage } from '@kalka/core/figma-api'
 import { useI18n } from '@kalka/vue'
 
+import { pictureBoardHost } from '@/app/ai/questions/board'
 import { pictureAnswer, readAnswerPicture, readPickedPicture } from '@/app/ai/questions/picture'
 import { answerQuestions, currentQuestions, skipQuestions } from '@/app/ai/questions/queue'
+import FoundScreens from '@/components/chat/FoundScreens.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import { chatQuestionsTheme } from '@/theme/chat/questions'
@@ -22,6 +24,8 @@ const ownPictures = ref<(AgentAnswerImage | null)[]>([])
 const brokenImages = ref<string[]>([])
 const pictureFailed = ref(false)
 const sending = ref(false)
+/** The person put the pictures back in the chat, off the canvas. */
+const inChat = ref(false)
 const ui = chatQuestionsTheme()
 
 // A new set of questions starts from its first one, with nothing picked.
@@ -35,6 +39,7 @@ watch(
     ownPictures.value = pending?.questions.map(() => null) ?? []
     brokenImages.value = []
     pictureFailed.value = false
+    inChat.value = false
   },
   { immediate: true }
 )
@@ -83,6 +88,10 @@ function pick(option: string): void {
 
 const images = computed(
   () => question.value?.images?.filter((image) => !brokenImages.value.includes(image.url)) ?? []
+)
+/** The pictures lie in large over the canvas, and the chat only counts them. */
+const onCanvas = computed(
+  () => pictureBoardHost.value !== null && !inChat.value && images.value.length > 0
 )
 const ownPicture = computed(() => ownPictures.value[step.value] ?? null)
 
@@ -156,6 +165,17 @@ async function answerOfQuestion(index: number): Promise<AgentAnswer> {
   return answer
 }
 
+function markBroken(image: AgentQuestionImage): void {
+  brokenImages.value = [...brokenImages.value, image.url]
+}
+
+/** None of these: the agent is asked to look again. */
+async function askForOthers(): Promise<void> {
+  pickedImages.value = pickedImages.value.map((value, index) => (index === step.value ? [] : value))
+  ownAnswer.value = ai.value.screensOthersAnswer
+  await next()
+}
+
 async function next(): Promise<void> {
   if (!isLast.value) {
     step.value += 1
@@ -216,7 +236,14 @@ async function next(): Promise<void> {
     </div>
     <template v-if="question.images?.length">
       <p :class="ui.hint()">{{ ai.referencesLook }}</p>
-      <div :class="ui.tiles()" role="group" data-test-id="agent-question-images">
+      <div v-if="onCanvas" :class="ui.onCanvas()">
+        <icon-hugeicons-image-02 :class="ui.onCanvasIcon()" aria-hidden="true" />
+        <span>{{ ai.screensOnCanvas }}</span>
+        <AppButton size="xs" variant="ghost" :class="ui.toChat()" @click="inChat = true">
+          {{ ai.screensInChat }}
+        </AppButton>
+      </div>
+      <div v-else :class="ui.tiles()" role="group" data-test-id="agent-question-images">
         <button
           v-for="image in images"
           :key="image.url"
@@ -234,7 +261,7 @@ async function next(): Promise<void> {
             loading="lazy"
             referrerpolicy="no-referrer"
             :class="ui.tileImage()"
-            @error="brokenImages = [...brokenImages, image.url]"
+            @error="markBroken(image)"
           />
           <span v-if="isImagePicked(image)" :class="ui.tileBadge()">
             <icon-hugeicons-tick-02 :class="ui.tileBadgeIcon()" aria-hidden="true" />
@@ -258,7 +285,16 @@ async function next(): Promise<void> {
           </AppButton>
         </template>
         <AppButton
-          v-else
+          v-if="inChat && pictureBoardHost"
+          size="xs"
+          variant="outline"
+          color="neutral"
+          @click="inChat = false"
+        >
+          {{ ai.screensLarge }}
+        </AppButton>
+        <AppButton
+          v-if="!ownPicture"
           size="xs"
           variant="outline"
           color="neutral"
@@ -308,5 +344,19 @@ async function next(): Promise<void> {
         </AppButton>
       </div>
     </footer>
+    <Teleport v-if="onCanvas" :to="pictureBoardHost">
+      <FoundScreens
+        :question="question.question"
+        :agent="currentQuestions?.agent ?? null"
+        :images="images"
+        :picked="pickedImages[step] ?? []"
+        :sending="sending"
+        @pick="pickImage"
+        @broken="markBroken"
+        @use="next"
+        @others="askForOthers"
+        @close="inChat = true"
+      />
+    </Teleport>
   </section>
 </template>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { useAIMessages } from '@kalka/vue'
 
-import { MAX_AGENTS } from '@/app/ai/chat/team'
+import { maxAgents } from '@/app/ai/chat/team'
 import AgentCreature from '@/components/chat/AgentCreature.vue'
 import type { AgentTab } from '@/components/chat/panel/useAgentTeam'
 import IconButton from '@/components/ui/button/IconButton.vue'
@@ -35,9 +35,9 @@ const states = computed<Record<AgentTab['state'], string>>(() => ({
       <span
         :class="classes.count"
         data-slot="agents-working"
-        :aria-label="t.agentsWorkingOf({ count: working, max: MAX_AGENTS })"
+        :aria-label="t.agentsWorkingOf({ count: working, max: maxAgents() })"
         role="status"
-        >{{ working }}/{{ MAX_AGENTS }}</span
+        >{{ working }}/{{ maxAgents() }}</span
       >
       <IconButton size="sm" :label="t.addAgent" data-test-id="chat-add-agent" @click="emit('add')">
         <icon-hugeicons-plus :class="classes.icon" />
