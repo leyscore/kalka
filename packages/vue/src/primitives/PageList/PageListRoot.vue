@@ -6,12 +6,10 @@ import { usePageList } from '#vue/primitives/PageList/usePageList'
 
 const { dividerPattern } = defineProps<{ dividerPattern?: RegExp }>()
 const emit = defineEmits<{
-  add: []
-  switch: [pageId: string]
-  rename: [pageId: string, name: string]
-  delete: [pageId: string]
-  duplicate: [pageId: string]
-  move: [pageId: string, index: number]
+  (event: 'add'): void
+  (event: 'switch' | 'duplicate' | 'delete', pageId: string): void
+  (event: 'rename', pageId: string, name: string): void
+  (event: 'move', pageId: string, index: number): void
 }>()
 
 const list = usePageList()

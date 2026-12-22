@@ -15,17 +15,21 @@ const LAYER_ROOT_CSS = `:host{all:initial;display:block}*,*::before,*::after{box
 export function useShadowContainer(host: Readonly<Ref<HTMLElement | null>>, css = '') {
   const container = shallowRef<HTMLElement | null>(null)
   onMounted(() => {
-    if (!host.value) return
-    const shadow = host.value.attachShadow({ mode: 'open' })
-    // A constructed sheet adopts only into its own window's documents, and the host may sit in
-    // another window, such as a presentation opened in a window of its own.
-    const view = host.value.ownerDocument.defaultView ?? window
-    const sheet = new view.CSSStyleSheet()
-    sheet.replaceSync(LAYER_ROOT_CSS + css)
-    shadow.adoptedStyleSheets = [sheet]
-    const mount = document.createElement('div')
-    shadow.append(mount)
-    container.value = mount
+    container.value = host.value && openShadow(host.value, LAYER_ROOT_CSS + css)
   })
+  return container
+}
+
+/** Gives an element a shadow root with these styles, and the container it holds. */
+function openShadow(host: HTMLElement, css: string): HTMLElement {
+  // A constructed sheet adopts only into its own window's documents, and the host may sit in
+  // another window, such as a presentation opened in a window of its own.
+  const { CSSStyleSheet } = host.ownerDocument.defaultView ?? window
+  const styles = new CSSStyleSheet()
+  styles.replaceSync(css)
+  const container = document.createElement('div')
+  const root = host.attachShadow({ mode: 'open' })
+  root.adoptedStyleSheets = [styles]
+  root.append(container)
   return container
 }

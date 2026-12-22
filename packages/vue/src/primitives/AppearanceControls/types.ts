@@ -9,8 +9,8 @@ type AppearanceControls = ReturnType<typeof useAppearance>
 
 /** `update…` shows a value while it changes; `commit…` records the change for undo. */
 export interface AppearanceControlsActions {
-  updateProp(key: string, value: number): void
-  commitProp(key: string, value: number, previous: number): void
+  updateProp(field: string, value: number): void
+  commitProp(field: string, value: number, before: number): void
   toggleVisibility(): void
 
   setBlendMode(mode: BlendMode): void

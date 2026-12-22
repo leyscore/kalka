@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="K extends PropertyListKey">
-import { Primitive, type PrimitiveProps } from 'reka-ui'
+import { Primitive } from 'reka-ui'
 import { computed, type VNode } from 'vue'
 
 import { presenceAttrs } from '#vue/internal/part-attrs'
@@ -7,33 +7,16 @@ import { usePropertyListPart } from '#vue/primitives/PropertyList/context'
 
 import type {
   PropertyListItemActions,
-  PropertyListItemFor,
+  PropertyListItemEvents,
   PropertyListItemSlotProps,
   PropertyListKey,
-  PropertyListPatchFor
+  PropertyListPartProps
 } from './types'
 
-const {
-  propKey,
-  index,
-  dragging = false,
-  disabled = false,
-  as = 'div',
-  asChild = false
-} = defineProps<{
-  propKey: K
-  index: number
-  dragging?: boolean
-  disabled?: boolean
-  as?: PrimitiveProps['as']
-  asChild?: boolean
-}>()
-const emit = defineEmits<{
-  update: [index: number, item: PropertyListItemFor<K>]
-  patch: [index: number, changes: PropertyListPatchFor<K>]
-  remove: [index: number]
-  toggleVisibility: [index: number]
-}>()
+const { propKey, index, dragging, disabled, as = 'div', asChild } = defineProps<
+  PropertyListPartProps<K> & { index: number; dragging?: boolean }
+>()
+const emit = defineEmits<PropertyListItemEvents<K>>()
 defineSlots<{ default(row: PropertyListItemSlotProps<K>): VNode[] }>()
 defineOptions({ inheritAttrs: false })
 

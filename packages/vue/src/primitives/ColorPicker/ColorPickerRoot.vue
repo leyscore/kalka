@@ -7,16 +7,16 @@ import type { Color } from '@kalka/scene-graph/primitives'
 
 import { useRetainedPopup } from '#vue/lifecycle/retention/popup'
 
-export interface ColorPickerUI {
-  content?: string
-  swatch?: string
-}
+/** Classes for the panel, and for the button that opens it unless the owner brings its own. */
+export type ColorPickerUI = Partial<Record<'content' | 'swatch', string>>
 
-const {
-  color,
-  label = 'Edit color',
-  ui
-} = defineProps<{ color: Color; label?: string; ui?: ColorPickerUI }>()
+interface ColorPickerProps {
+  color: Color
+  ui?: ColorPickerUI
+  /** Accessible name of the button. */
+  label?: string
+}
+const { color, ui, label = 'Edit color' } = defineProps<ColorPickerProps>()
 const emit = defineEmits<{
   update: [color: Color]
   openChange: [open: boolean]
@@ -46,13 +46,13 @@ function cancelOnEscape(event: KeyboardEvent) {
     </PopoverTrigger>
     <PopoverPortal v-if="portalActive">
       <PopoverContent
-        data-picker-content
         side="left"
         :side-offset="4"
         :class="ui?.content"
+        data-picker-content
         @escape-key-down="cancelOnEscape"
       >
-        <slot :color="color" />
+        <slot :color />
       </PopoverContent>
     </PopoverPortal>
   </PopoverRoot>
