@@ -24,11 +24,14 @@ import { useSuggestions } from './input/useSuggestions'
 const {
   catalog,
   disabled = false,
+  label,
   placeholder,
   status
 } = defineProps<{
   status: ChatStatus
   disabled?: boolean
+  /** What the field is for, read aloud; asking for a change by default. */
+  label?: string
   /** What the empty field says, when it asks for something other than a change. */
   placeholder?: string
   /** The skills offered after a slash and the documents offered after an at sign. */
@@ -148,7 +151,7 @@ defineExpose({
             data-test-id="chat-input"
             rows="2"
             :class="classes.text"
-            :aria-label="t.describeChange"
+            :aria-label="label ?? t.describeChange"
             :aria-controls="offer ? 'chat-suggestions' : undefined"
             :aria-activedescendant="offer ? `chat-suggestion-${highlighted}` : undefined"
             :disabled="busy"
