@@ -30,7 +30,7 @@ export const brief = {
   failedNoSpeech: 'Nothing was heard. Try again a little closer to the microphone.',
   failedModel: 'The speech model could not be loaded. Try again.',
   failedUnavailable:
-    'Nothing here can turn speech into text yet. Use the desktop app, or connect OpenAI in Settings › AI & agents.',
+    'Nothing here can turn speech into text yet. Use the desktop app, or connect OpenAI in Settings › Models.',
   failed: 'The recording stopped. Try again.',
   automations: 'Automations',
   automationsHint:
