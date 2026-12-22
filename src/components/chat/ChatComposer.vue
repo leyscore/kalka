@@ -107,6 +107,12 @@ defineExpose({
   focus: () => element.value?.focus(),
   /** What is typed and not sent. */
   draft: () => text.value,
+  /** Adds `words` after what is typed, with the caret behind them. */
+  insert(words: string) {
+    const typed = text.value.trimEnd()
+    const message = typed ? `${typed} ${words}` : words
+    writeField(field, message, message.length)
+  },
   /** Puts an unsent message back unless something was typed since; returns whether it did. */
   restoreDraft(message: string): boolean {
     if (text.value.trim()) return false

@@ -41,6 +41,10 @@ export const CODE_SOURCES = ['design-jsx', 'tailwind-jsx', 'html-css'] as const
 export const WORKFLOW_FOCUSES = ['design', 'balanced', 'ai'] as const
 export type WorkflowFocus = (typeof WORKFLOW_FOCUSES)[number]
 
+/** The design-reference libraries Kalka offers to connect. */
+export const REFERENCE_LIBRARIES = ['inspo', 'mobbin', 'refero'] as const
+export type ReferenceLibraryKey = (typeof REFERENCE_LIBRARIES)[number]
+
 /** Whether a first-run step (the welcome, the AI setup, the editor tour) is still to show. */
 export const ONBOARDING_STEP_STATES = ['pending', 'done'] as const
 

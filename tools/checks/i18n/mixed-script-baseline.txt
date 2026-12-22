@@ -43,6 +43,7 @@ ja:ai.aiSetupWelcomeDescription
 ja:ai.aiSetupWelcomeTitle
 ja:ai.apiKey
 ja:ai.apiType
+ja:ai.attachSiteWrong
 ja:ai.baseURL
 ja:ai.baseURLPlaceholder
 ja:ai.changePreviewHint
@@ -431,6 +432,7 @@ zh-cn:ai.aiSetupWelcomeDescription
 zh-cn:ai.aiSetupWelcomeTitle
 zh-cn:ai.apiKey
 zh-cn:ai.apiType
+zh-cn:ai.attachSiteWrong
 zh-cn:ai.baseURL
 zh-cn:ai.baseURLPlaceholder
 zh-cn:ai.changePreviewHint
