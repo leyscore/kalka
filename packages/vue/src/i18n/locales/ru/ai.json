@@ -372,6 +372,7 @@
   "reconnect": "Переподключиться",
   "reconnecting": "Переподключение…",
   "chatAgentSignInExpired": "{agent} просит войти снова. Переподключитесь, чтобы продолжить.",
+  "chatAgentExited": "{agent} неожиданно завершил работу. Всё, что уже написано, сохранено. Повторите попытку, чтобы запустить его снова.",
   "chatOpenRouterSignInExpired": "Вход в OpenRouter больше не действует. Переподключитесь, чтобы войти снова.",
   "chatReconnectedHeading": "Подключение восстановлено",
   "chatReconnectedDescription": "Отправить последнее сообщение ещё раз?",

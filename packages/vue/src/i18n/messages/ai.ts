@@ -296,6 +296,9 @@ export const aiMessageDefaults = {
   reconnect: 'Reconnect',
   reconnecting: 'Reconnecting…',
   chatAgentSignInExpired: params('{agent} needs you to sign in again. Reconnect to continue.'),
+  chatAgentExited: params(
+    '{agent} stopped unexpectedly. What it wrote is kept. Try again to start it over.'
+  ),
   chatOpenRouterSignInExpired:
     'Your OpenRouter sign-in no longer works. Reconnect to sign in again.',
   chatReconnectedHeading: 'Reconnected',
