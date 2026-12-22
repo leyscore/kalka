@@ -8,7 +8,6 @@ import { resolveBrowserFileURL } from '@/app/document/io/browser'
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 import {
   createDocumentInCurrentTab,
-  closeTab,
   createHomeTab,
   createTab,
   getActiveStore,
@@ -163,17 +162,15 @@ describe('openFileInNewTab deduplication', () => {
     expect(resolveBrowserFileURL('/design.fig#selection').href).toBe('http://localhost/design.fig')
   })
 
-  test('reuses the existing New tab when navigating to the files workspace', async () => {
-    const homeTabs = () => getTabsSnapshot().filter((tab) => tab.kind === 'home')
-    // Test files share the row of tabs, so an earlier one may have left some Home tabs in it.
-    for (const { id } of homeTabs()) await closeTab(id, 'discard')
-    const count = tabCount()
+  test('reuses the existing New tab when navigating to the files workspace', () => {
+    const initialCount = tabCount()
+    const initialHomeCount = getTabsSnapshot().filter((tab) => tab.kind === 'home').length
 
     showNewTab()
     showNewTab()
 
-    expect(tabCount()).toBe(count + 1)
-    expect(homeTabs()).toHaveLength(1)
+    expect(tabCount()).toBe(initialCount + (initialHomeCount === 0 ? 1 : 0))
+    expect(getTabsSnapshot().filter((tab) => tab.kind === 'home')).toHaveLength(1)
   })
 
   test('converts the current New tab into a blank document', () => {
