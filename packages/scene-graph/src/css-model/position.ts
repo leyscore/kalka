@@ -1,6 +1,6 @@
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
-import { sizeInsideBorder } from './stroke'
+import { borderInset, sizeInsideBorder } from './stroke'
 import {
   type CSSDeclarations,
   firstCSSNumber,
@@ -80,7 +80,7 @@ function centred(offset: number): string {
 
 function writePinned(style: CSSDeclarations, node: SceneNode, parent: SceneNode): void {
   for (const axis of AXES) {
-    const start = node[axis.position]
+    const start = node[axis.position] - borderInset(parent, axis.start)
     const frame = sizeInsideBorder(parent, axis.size)
     const end = frame - start - node[axis.size]
     const constraint = hugsAxis(parent, axis.size) ? 'MIN' : node[axis.constraint]
@@ -103,8 +103,10 @@ function readPinnedAxis(
   style: CSSDeclarations,
   node: SceneNode,
   axis: Axis,
-  frame: number | undefined
+  parent: SceneNode | undefined
 ): void {
+  const frame = parent && sizeInsideBorder(parent, axis.size)
+  const corner = parent ? borderInset(parent, axis.start) : 0
   const startValue = pickStyle(style, axis.start)?.trim() ?? ''
   const start = firstCSSNumber(style, axis.start)
   const end = firstCSSNumber(style, axis.end)
@@ -112,24 +114,24 @@ function readPinnedAxis(
   const share = PERCENT.exec(startValue)
   if (start !== null && end !== null) {
     node[axis.constraint] = 'STRETCH'
-    node[axis.position] = start
+    node[axis.position] = corner + start
     if (frame !== undefined && !(axis.size in style))
       node[axis.size] = Math.max(0, frame - start - end)
   } else if (start !== null) {
     node[axis.constraint] = 'MIN'
-    node[axis.position] = start
+    node[axis.position] = corner + start
   } else if (end !== null) {
     node[axis.constraint] = 'MAX'
-    if (frame !== undefined) node[axis.position] = frame - end - node[axis.size]
+    if (frame !== undefined) node[axis.position] = corner + frame - end - node[axis.size]
   } else if (centre) {
     node[axis.constraint] = 'CENTER'
     const offset = Number(centre[2]) * (centre[1] === '-' ? -1 : 1)
-    if (frame !== undefined) node[axis.position] = frame / 2 + offset
+    if (frame !== undefined) node[axis.position] = corner + frame / 2 + offset
   } else if (share) {
     node[axis.constraint] = 'SCALE'
     const sizeShare = PERCENT.exec(pickStyle(style, axis.size)?.trim() ?? '')
     if (frame !== undefined) {
-      node[axis.position] = (Number(share[1]) / 100) * frame
+      node[axis.position] = corner + (Number(share[1]) / 100) * frame
       if (sizeShare) node[axis.size] = (Number(sizeShare[1]) / 100) * frame
     }
   }
@@ -172,7 +174,8 @@ export const position: PropertyFamily = {
       (parent !== undefined && !topLevel && parent.layoutMode === 'NONE')
     if (placed) {
       style.position = 'absolute'
-      for (const axis of AXES) style[axis.start] = px(node[axis.position])
+      for (const axis of AXES)
+        style[axis.start] = px(node[axis.position] - (parent ? borderInset(parent, axis.start) : 0))
     } else if (node.layoutMode === 'NONE' && node.type !== 'TEXT' && node.childIds.length > 0) {
       style.position = 'relative'
     }
@@ -182,15 +185,15 @@ export const position: PropertyFamily = {
     const freelyPlaced = projected !== undefined && !laysOutChildren(projected.parent)
     if ((placement === 'absolute' || placement === 'fixed') && !freelyPlaced) {
       node.layoutPositioning = 'ABSOLUTE'
-      const parent = projected?.parent
-      for (const axis of AXES)
-        readPinnedAxis(style, node, axis, parent && sizeInsideBorder(parent, axis.size))
+      for (const axis of AXES) readPinnedAxis(style, node, axis, projected?.parent)
       return
     }
 
+    const parent = projected?.parent
     for (const axis of AXES) {
       const start = firstCSSNumber(style, axis.start)
-      if (start !== null) node[axis.position] = start
+      if (start !== null)
+        node[axis.position] = start + (parent ? borderInset(parent, axis.start) : 0)
     }
   }
 }
