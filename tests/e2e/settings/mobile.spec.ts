@@ -1,29 +1,20 @@
-import { expect, test } from '@playwright/test'
-
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { expect, test } from '#tests/helpers/editor/settings'
 
 for (const theme of ['light', 'dark']) {
-  test(`mobile settings navigation and storage actions in ${theme}`, async ({ page }) => {
+  test(`Settings on a phone, in the ${theme} theme`, async ({ page, settings }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto('/?test')
-    await new CanvasHelper(page).waitForInit()
-    await page.evaluate(async (value) => {
+    await page.evaluate(async (wanted) => {
       const path = '/src/app/shell/theme.ts'
-      const themeModule = await import(path)
-      themeModule.useAppTheme().setTheme(value)
+      const { useAppTheme } = await import(path)
+      useAppTheme().setTheme(wanted)
     }, theme)
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
-    const dialog = page.getByTestId('app-settings')
-    await expect(dialog).toBeVisible()
-    // On a phone the sections wait in the sidebar, behind the menu button.
-    const menu = dialog.getByTestId('shell-menu')
-    await menu.click()
-    await page.getByRole('tab', { name: 'Models', exact: true }).click()
+
+    await settings.open('Models')
     await expect(page.getByTestId('settings-ai-panel')).toBeVisible()
-    await expect(dialog).toHaveScreenshot(`mobile-settings-models-${theme}.png`)
-    await menu.click()
-    await page.getByRole('tab', { name: 'Shared storage', exact: true }).click()
+    await expect(settings.window).toHaveScreenshot(`mobile-settings-models-${theme}.png`)
+
+    await settings.turnTo('Shared storage')
     await expect(page.getByTestId('settings-storage-panel')).toBeVisible()
-    await expect(dialog).toHaveScreenshot(`mobile-settings-storage-${theme}.png`)
+    await expect(settings.window).toHaveScreenshot(`mobile-settings-storage-${theme}.png`)
   })
 }

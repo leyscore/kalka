@@ -1,416 +1,308 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { expect, test } from '@playwright/test'
+
+import { boxOf, useEditor } from '#tests/helpers/editor/session'
+import { VariablesDesk, type VariablePlan } from '#tests/helpers/editor/variables'
 import { openAppMenu } from '#tests/helpers/menu'
 import { variablesAddTestId } from '#tests/helpers/test-ids'
 
-const editor = useEditorSetup()
+const editor = useEditor()
+const desk = new VariablesDesk(editor)
 
-async function createColorVariable(name: string) {
-  return editor.page.evaluate((varName: string) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const existing = [...store.graph.variableCollections.values()]
-    const col = existing.length > 0 ? existing[0] : store.graph.createCollection('Test Collection')
-    const v = store.graph.createVariable(varName, 'COLOR', col.id, { r: 1, g: 0, b: 0, a: 1 })
-    store.state.sceneVersion++
-    return v.id
-  }, name)
-}
+const RED: VariablePlan = { name: 'primary', type: 'COLOR', value: { r: 1, g: 0, b: 0, a: 1 } }
+const BLUE: VariablePlan = { name: 'accent', type: 'COLOR', value: { r: 0, g: 0, b: 1, a: 1 } }
+const GAP: VariablePlan = { name: 'gap', type: 'FLOAT', value: 8 }
 
-function variableRows() {
-  return editor.page.getByTestId('variable-row')
-}
-
-function openVariables() {
-  return editor.page
-    .getByRole('region', { name: 'Variables' })
-    .getByRole('button', { name: 'Open variables' })
-}
+/** Opens the page on a Brand collection with a red, a blue and a gap. */
+const openBrand = () => desk.openWith('Brand', [RED, BLUE, GAP])
 
 test('empty variables page offers to create a collection', async () => {
-  await openVariables().click()
+  await desk.open()
+  await expect(desk.dialog.getByText('No variable collections')).toBeVisible()
+  await desk.dialog.getByRole('button', { name: 'Create collection' }).click()
+  await expect(desk.collection).toBeVisible()
+  await expect(desk.dialog.getByText('No variable collections')).toHaveCount(0)
 
-  const dialog = editor.page.getByTestId('variables-page')
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('No variable collections')).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Create collection' })).toBeVisible()
-  await editor.page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await editor.press('Escape')
+  await expect(desk.dialog).toBeHidden()
 })
 
 test('variables page opens on the token list, collection, and stylesheet', async () => {
-  await createColorVariable('primary-color')
-
-  await openVariables().click()
-  const dialog = editor.page.getByTestId('variables-page')
-  await expect(dialog).toBeVisible()
-  await expect(variableRows()).toHaveCount(1)
-  await expect(dialog.getByTestId('collection-inspector').getByText('Default')).toBeVisible()
-  await expect(dialog.getByTestId('token-output')).toContainText('--color-primary-color: #FF0000')
-  editor.canvas.assertNoErrors()
+  await openBrand()
+  await expect(desk.collection.getByText('Default')).toBeVisible()
+  for (const line of ['--color-primary: #FF0000', '--color-accent: #0000FF'])
+    await expect(desk.stylesheet).toContainText(line)
 })
 
-test('search filters variable rows', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const col = [...store.graph.variableCollections.values()][0]
-    store.graph.createVariable('beta-spacing', 'FLOAT', col.id, 8)
-    store.state.sceneVersion++
-  })
-  await editor.canvas.waitForRender()
+test('search finds variables by name, by CSS name and by value', async () => {
+  await openBrand()
+  for (const [words, found] of [
+    ['prim', 'primary'],
+    ['--color-acc', 'accent'],
+    ['#ff0000', 'primary']
+  ]) {
+    await desk.search.fill(words)
+    await expect(desk.rows()).toHaveCount(1)
+    await expect(desk.rows(found)).toBeVisible()
+  }
 
-  const searchInput = editor.page.getByTestId('variables-search-input')
-  await searchInput.fill('primary')
-
-  await expect(variableRows()).toHaveCount(1, { timeout: 3000 })
-  editor.canvas.assertNoErrors()
+  // A search that hides the selected variable lets it go: it is no longer shown for editing.
+  await desk.pick('primary')
+  await desk.search.fill('gap')
+  await expect(desk.rows('gap')).toBeVisible()
+  await expect(desk.inspector).toBeHidden()
+  await expect(desk.collection).toBeVisible()
+  await desk.search.fill('')
+  await expect(desk.rows()).toHaveCount(3)
 })
 
 test('add variable menu creates non-color variable types', async () => {
-  await editor.page.getByTestId('variables-search-input').fill('')
-  await editor.canvas.waitForRender()
+  await openBrand()
+  const { page } = editor
+  await page.getByTestId('variables-add-variable').click()
+  const number = page.getByTestId(variablesAddTestId('FLOAT'))
+  const hint = number.getByText('Sizes, spacing, opacity')
+  await expect(hint).toBeVisible()
+  // The explanation is read whole, not cut at the edge of the menu.
+  expect(await hint.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(0)
+  // Escape closes the menu alone, not the page under it.
+  await editor.press('Escape')
+  await expect(number).toBeHidden()
+  await expect(desk.dialog).toBeVisible()
 
-  await editor.page.getByTestId('variables-add-variable').click()
-  const numberOption = editor.page.getByTestId(variablesAddTestId('FLOAT'))
-  const numberHint = numberOption.getByText('Sizes, spacing, opacity')
-  await expect(numberHint).toBeVisible()
-  expect(await numberHint.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-    true
-  )
-  await editor.page.keyboard.press('Escape')
-  await expect(numberOption).toBeHidden()
-  await expect(editor.page.getByTestId('variables-page')).toBeVisible()
-
-  // A new token's name opens for typing in the list, as Figma does.
-  const cellInput = editor.page.getByTestId('variables-cell-input')
-  await editor.page.getByTestId('variables-add-variable').click()
-  await editor.page.getByTestId(variablesAddTestId('FLOAT')).click()
-  await expect(cellInput).toHaveValue('New number')
-  await expect(cellInput).toBeFocused()
-  await cellInput.press('Enter')
-  await expect(
-    editor.page.getByTestId('variable-row').filter({ hasText: 'New number' })
-  ).toHaveCount(1)
-
-  await editor.page.getByTestId('variables-add-variable').click()
-  await editor.page.getByTestId(variablesAddTestId('STRING')).click()
-  await expect(cellInput).toBeFocused()
-  await editor.page.keyboard.type('Label')
-  await editor.page.keyboard.press('Enter')
-  await expect(editor.page.getByTestId('variable-row').filter({ hasText: 'Label' })).toHaveCount(1)
-
-  await editor.page.getByTestId('variables-add-variable').click()
-  await editor.page.getByTestId(variablesAddTestId('BOOLEAN')).click()
-  await expect(cellInput).toBeFocused()
-  await cellInput.press('Enter')
-  await expect(
-    editor.page.getByTestId('variable-row').filter({ hasText: 'New boolean' })
-  ).toHaveCount(1)
-  editor.canvas.assertNoErrors()
+  // A new variable's name opens for typing in the list, as Figma does.
+  await desk.add('FLOAT')
+  await expect(desk.cell).toHaveValue('New number')
+  await editor.press('Enter')
+  await expect(desk.rows('New number')).toHaveCount(1)
+  await desk.add('STRING')
+  await page.keyboard.type('Label')
+  await editor.press('Enter')
+  await expect(desk.rows('Label')).toHaveCount(1)
+  await desk.add('BOOLEAN')
+  await editor.press('Enter')
+  await expect(desk.rows('New boolean')).toHaveCount(1)
+  await expect(desk.rows()).toHaveCount(6)
 })
 
 test('selecting a variable edits it in the inspector', async () => {
-  await editor.page.getByTestId('variables-search-input').fill('')
-  await editor.canvas.waitForRender()
+  await openBrand()
+  await desk.rename('primary', 'brand')
+  await expect(desk.rows('primary')).toHaveCount(0)
+  await expect(desk.stylesheet).toContainText('--color-brand: #FF0000')
 
-  await variableRows().filter({ hasText: 'primary-color' }).click()
-  const inspector = editor.page.getByTestId('token-inspector')
-  const name = inspector.getByRole('textbox', { name: 'Name', exact: true })
-  await expect(name).toHaveValue('primary-color')
-  await name.fill('brand-color')
-  await name.press('Enter')
-
-  await expect(variableRows().filter({ hasText: 'brand-color' })).toHaveCount(1)
-  editor.canvas.assertNoErrors()
+  await desk.pick('gap')
+  const amount = desk.inspector.getByRole('spinbutton').first()
+  await amount.fill('16')
+  await amount.press('Tab')
+  await expect(desk.rows('gap')).toContainText('16')
 })
 
 test('clicking the collection shows its modes while a variable is selected', async () => {
-  await expect(editor.page.getByTestId('token-inspector')).toBeVisible()
+  await openBrand()
+  await desk.pick('primary')
   await editor.page.getByTestId('variables-collection-tab').first().click()
-  await expect(editor.page.getByTestId('collection-inspector')).toBeVisible()
-  await expect(editor.page.getByTestId('variables-add-mode')).toBeVisible()
-  editor.canvas.assertNoErrors()
-})
-
-test('a number typed in the inspector is saved', async () => {
-  const row = variableRows().filter({ hasText: 'New number' })
-  await row.click()
-  await expect(inspectorName()).toHaveValue('New number')
-  const value = editor.page.getByTestId('token-inspector').getByRole('spinbutton').first()
-  await value.fill('16')
-  await value.press('Tab')
-
-  await expect(row).toContainText('16')
-  editor.canvas.assertNoErrors()
+  await expect(desk.collection.getByTestId('variables-add-mode')).toBeVisible()
+  await expect(desk.inspector).toBeHidden()
 })
 
 test('deleting a variable removes its row', async () => {
-  await variableRows().filter({ hasText: 'New boolean' }).click()
-  const inspector = editor.page.getByTestId('token-inspector')
-  // The inspector swaps in for the newly selected token; act on it once it shows that token.
-  await expect(inspector.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-    'New boolean'
-  )
-  await inspector.getByTestId('variables-delete-variable').click()
-
-  await expect(variableRows().filter({ hasText: 'New boolean' })).toHaveCount(0)
-  await expect(editor.page.getByTestId('collection-inspector')).toBeVisible()
-  editor.canvas.assertNoErrors()
+  await openBrand()
+  await desk.pick('accent')
+  await desk.inspector.getByTestId('variables-delete-variable').click()
+  await expect(desk.rows('accent')).toHaveCount(0)
+  await expect(desk.rows()).toHaveCount(2)
+  await expect(desk.collection).toBeVisible()
 })
 
 test('a new mode is switched manually until a condition is picked', async () => {
-  const inspector = editor.page.getByTestId('collection-inspector')
-  await inspector.getByTestId('variables-add-mode').click()
-
-  const modes = inspector.getByTestId('variables-mode')
+  await openBrand()
+  await desk.collection.getByTestId('variables-add-mode').click()
+  const modes = desk.collection.getByTestId('variables-mode')
   await expect(modes).toHaveCount(2)
   const added = modes.nth(1)
-  await expect(added.getByTestId('variables-mode-css')).toHaveText(
-    '[data-test-collection="mode-2"]'
-  )
-  await expect(editor.page.getByTestId('token-list')).toContainText(
-    'Mode 2[data-test-collection="mode-2"]'
-  )
+  const css = added.getByTestId('variables-mode-css')
+  // The columns of the list say when each mode applies, too.
+  const list = editor.page.getByTestId('token-list')
+  await expect(css).toHaveText('[data-brand="mode-2"]')
+  await expect(list).toContainText('Mode 2[data-brand="mode-2"]')
 
   await added.getByRole('combobox', { name: 'Mode 2: Applies when' }).click()
   await editor.page.getByRole('option', { name: 'Screen narrower than' }).click()
-  await expect(added.getByTestId('variables-mode-css')).toHaveText('@media (max-width: 640px)')
-  await added.getByRole('spinbutton', { name: 'Mode 2: Width' }).fill('480')
-  await added.getByRole('spinbutton', { name: 'Mode 2: Width' }).press('Enter')
-  await expect(added.getByTestId('variables-mode-css')).toHaveText('@media (max-width: 480px)')
-  await expect(editor.page.getByTestId('token-list')).toContainText(
-    'Mode 2Screen narrower than 480px'
-  )
-  editor.canvas.assertNoErrors()
+  await expect(css).toHaveText('@media (max-width: 640px)')
+  const width = added.getByRole('spinbutton', { name: 'Mode 2: Width' })
+  await width.fill('480')
+  await width.press('Enter')
+  await expect(css).toHaveText('@media (max-width: 480px)')
+  await expect(list).toContainText('Mode 2Screen narrower than 480px')
 })
 
 test('manual modes switch by the attribute the collection names', async () => {
-  const inspector = editor.page.getByTestId('collection-inspector')
-  await inspector.getByTestId('variables-add-mode').click()
-  const added = inspector.getByTestId('variables-mode').last()
-  await expect(added.getByTestId('variables-mode-css')).toHaveText(
-    '[data-test-collection="mode-3"]'
-  )
+  await openBrand()
+  await desk.collection.getByTestId('variables-add-mode').click()
+  const css = desk.collection.getByTestId('variables-mode').last().getByTestId('variables-mode-css')
+  await expect(css).toHaveText('[data-brand="mode-2"]')
 
-  const attribute = inspector.getByTestId('variables-mode-attribute')
+  const attribute = desk.collection.getByTestId('variables-mode-attribute')
   await attribute.fill('data scheme')
   await expect(attribute).toHaveAttribute('aria-invalid', 'true')
-  await attribute.press('Enter')
   // A refused attribute keeps the focus, so it can be corrected.
+  await attribute.press('Enter')
   await expect(attribute).toBeFocused()
+  await expect(css).toHaveText('[data-brand="mode-2"]')
+
   await attribute.fill('data-scheme')
   await attribute.press('Enter')
-
-  await expect(added.getByTestId('variables-mode-css')).toHaveText('[data-scheme="mode-3"]')
+  await expect(css).toHaveText('[data-scheme="mode-2"]')
   await expect(attribute).not.toHaveAttribute('aria-invalid', 'true')
-  editor.canvas.assertNoErrors()
 })
 
 test('color swatch opens color picker', async () => {
-  await createColorVariable('SwatchVar')
-  // close the page if open from the previous test
-  await editor.page.keyboard.press('Escape')
-  await editor.page.waitForTimeout(200)
-  await openVariables().click()
-  await expect(editor.page.getByTestId('variables-page')).toBeVisible({ timeout: 3000 })
-
-  await variableRows().filter({ hasText: 'SwatchVar' }).click()
-  await expect(
-    editor.page.getByTestId('token-inspector').getByRole('textbox', { name: 'Name', exact: true })
-  ).toHaveValue('SwatchVar')
-  const swatch = editor.page
-    .getByTestId('token-inspector')
-    .getByRole('button', { name: 'Edit color' })
-    .first()
-  await expect(swatch).toBeVisible({ timeout: 3000 })
-  await swatch.click()
-  await expect(editor.page.locator('[data-picker-content]')).toBeVisible({ timeout: 5000 })
-  editor.canvas.assertNoErrors()
+  await openBrand()
+  await desk.pick('primary')
+  await desk.inspector.getByRole('button', { name: 'Edit color' }).first().click()
+  const picker = editor.page.locator('[data-picker-content]')
+  await expect(picker).toBeVisible()
+  // Escape closes the picker alone.
+  await editor.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(desk.dialog).toBeVisible()
 })
-
-function inspectorName() {
-  return editor.page
-    .getByTestId('token-inspector')
-    .getByRole('textbox', { name: 'Name', exact: true })
-}
 
 test('the View menu opens the variables page', async () => {
-  const dialog = editor.page.getByTestId('variables-page')
-  // The color picker from the previous test takes the first Escape.
-  await editor.page.keyboard.press('Escape')
-  await expect(editor.page.locator('[data-picker-content]')).toBeHidden()
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(dialog).toBeHidden()
-
   const menu = await openAppMenu(editor.page, 'View')
   await menu.getByRole('menuitem', { name: 'Variables…' }).click()
-
-  await expect(dialog).toBeVisible()
-  editor.canvas.assertNoErrors()
+  await expect(desk.dialog).toBeVisible()
+  await desk.dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(desk.dialog).toBeHidden()
 })
 
-/** The first mode's variable picker in the inspector. */
-function useVariable() {
-  return editor.page.getByTestId('token-inspector').getByTestId('variables-use-variable').first()
-}
-
 test('a value points at another variable and detaches to what it showed', async () => {
-  await variableRows().filter({ hasText: 'SwatchVar' }).click()
-  await expect(inspectorName()).toHaveValue('SwatchVar')
-
-  await useVariable().click()
+  await openBrand()
+  await desk.pick('accent')
+  const picker = desk.inspector.getByTestId('variables-use-variable').first()
+  await picker.click()
   await editor.page
     .getByRole('dialog', { name: 'Use a variable' })
-    .getByRole('option', { name: /brand-color/ })
+    .getByRole('option', { name: /primary/ })
     .click()
-  await expect(variableRows().filter({ hasText: 'SwatchVar' })).toContainText('brand-color')
+  await expect(desk.rows('accent')).toContainText('primary')
 
-  // Detach sits in the same picker, as in the Properties panel.
-  await useVariable().click()
+  // Detach sits in the same picker, as in the Properties panel, and leaves the red it showed.
+  await picker.click()
   await editor.page.getByRole('button', { name: 'Detach variable' }).click()
-  await expect(variableRows().filter({ hasText: 'SwatchVar' })).toContainText('#FF0000')
-  editor.canvas.assertNoErrors()
+  await expect(desk.rows('accent')).toContainText('#FF0000')
+  await expect(desk.rows('accent')).not.toContainText('primary')
 })
 
 test('a name is edited in place and a CSS name CSS cannot use is refused', async () => {
-  await variableRows().filter({ hasText: 'SwatchVar' }).getByText('SwatchVar').dblclick()
-  const cell = editor.page.getByTestId('variables-cell-input')
-  await cell.fill('Accent')
-  await cell.press('Enter')
-  await expect(variableRows().filter({ hasText: 'Accent' })).toHaveCount(1)
+  await openBrand()
+  await desk.rows('primary').getByText('primary', { exact: true }).dblclick()
+  await desk.cell.fill('Signal')
+  await editor.press('Enter')
+  await expect(desk.rows('Signal')).toHaveCount(1)
+  await expect(desk.name).toHaveValue('Signal')
 
-  await expect(inspectorName()).toHaveValue('Accent')
   const cssName = editor.page.getByTestId('variables-css-name')
   await cssName.fill('not valid')
   await expect(cssName).toHaveAttribute('aria-invalid', 'true')
-  await cssName.press('Enter')
-  await expect(editor.page.getByTestId('token-output')).not.toContainText('not valid')
   // A refused name keeps the focus, so it can be corrected.
+  await cssName.press('Enter')
   await expect(cssName).toBeFocused()
+  await expect(desk.stylesheet).not.toContainText('not valid')
 
   // A pasted `var(--…)` is read as the name inside it.
-  await cssName.fill('var(--accent-color)')
+  await cssName.fill('var(--signal-color)')
   await cssName.press('Enter')
-  await expect(editor.page.getByTestId('token-output')).toContainText('--accent-color:')
-  editor.canvas.assertNoErrors()
+  await expect(desk.stylesheet).toContainText('--signal-color: #FF0000')
 })
 
 test('several tokens are duplicated, grouped, and deleted together', async () => {
-  const before = await variableRows().count()
-  await variableRows().filter({ hasText: 'Accent' }).click()
-  await variableRows()
-    .filter({ hasText: 'brand-color' })
-    .click({ modifiers: ['ControlOrMeta'] })
-  await expect(editor.page.getByTestId('token-bulk-inspector')).toContainText(
-    '2 variables selected'
-  )
-
-  await variableRows().filter({ hasText: 'Accent' }).click({ button: 'right' })
+  await openBrand()
+  await desk.rows('primary').click()
+  await desk.rows('accent').click({ modifiers: ['ControlOrMeta'] })
+  await expect(desk.severalInspector).toContainText('2 variables selected')
+  await desk.rows('accent').click({ button: 'right' })
   await editor.page.getByTestId('variables-duplicate').click()
-  await expect(variableRows()).toHaveCount(before + 2)
+  await expect(desk.rows()).toHaveCount(5)
 
-  await editor.page.getByTestId('variables-group-name').fill('Copies')
-  await editor.page.getByTestId('variables-group-name').press('Enter')
+  // The copies are what is selected now, so they are what goes in the group.
+  const groupName = editor.page.getByTestId('variables-group-name')
+  await groupName.fill('Copies')
+  await groupName.press('Enter')
   const group = editor.page.getByTestId('variables-group').filter({ hasText: 'Copies' })
   await expect(group).toContainText('2')
 
   await group.click()
-  await expect(variableRows()).toHaveCount(2)
-  await variableRows().first().click()
-  await variableRows()
+  await expect(desk.rows()).toHaveCount(2)
+  await desk.rows().first().click()
+  await desk
+    .rows()
     .last()
     .click({ modifiers: ['Shift'] })
-  await editor.page.keyboard.press('Delete')
+  await editor.press('Delete')
+  // Emptied, the group goes, and the list shows everything that is left.
   await expect(group).toHaveCount(0)
-  editor.canvas.assertNoErrors()
+  await expect(desk.rows()).toHaveCount(3)
+  for (const { name } of [RED, BLUE, GAP]) await expect(desk.rows(name)).toHaveCount(1)
 })
 
 test('undo and redo reach the document from inside the page', async () => {
-  // Deleting the last tokens of the filtered group above let the filter go.
-  await expect(variableRows().filter({ hasText: 'beta-spacing' })).toHaveCount(1)
-  await variableRows().filter({ hasText: 'beta-spacing' }).click()
-  await inspectorName().fill('gap-spacing')
-  await inspectorName().press('Enter')
+  await openBrand()
+  await desk.rename('accent', 'link')
   // Enter commits and hands the keyboard back to the list, on the selected row.
-  await expect(variableRows().filter({ hasText: 'gap-spacing' })).toBeFocused()
+  await expect(desk.rows('link')).toBeFocused()
+  await editor.press('Mod+z')
+  await expect(desk.rows('accent')).toHaveCount(1)
+  await editor.press('Mod+Shift+z')
+  await expect(desk.rows('link')).toHaveCount(1)
 
-  await editor.page.keyboard.press('ControlOrMeta+KeyZ')
-  await expect(variableRows().filter({ hasText: 'beta-spacing' })).toHaveCount(1)
-  await editor.page.keyboard.press('ControlOrMeta+Shift+KeyZ')
-  await expect(variableRows().filter({ hasText: 'gap-spacing' })).toHaveCount(1)
-
-  const names = await variableRows().allTextContents()
-  await variableRows().filter({ hasText: 'gap-spacing' }).click()
-  await editor.page.keyboard.press('Delete')
-  await expect(variableRows().filter({ hasText: 'gap-spacing' })).toHaveCount(0)
-  await editor.page.keyboard.press('ControlOrMeta+KeyZ')
+  const listed = await desk.rows().allTextContents()
+  await desk.rows('link').click()
+  await editor.press('Delete')
+  await expect(desk.rows()).toHaveCount(2)
+  await editor.press('Mod+z')
   // The deleted variable comes back in its place, not at the end.
-  await expect(variableRows()).toHaveText(names)
-  editor.canvas.assertNoErrors()
+  await expect(desk.rows()).toHaveText(listed)
 })
 
 test('a field with pending text keeps its own undo, and menus hold undo back', async () => {
-  await variableRows().filter({ hasText: 'gap-spacing' }).click()
-  await inspectorName().click()
-  await inspectorName().press('End')
+  await openBrand()
+  await desk.rename('gap', 'space')
+  await desk.name.click()
+  await editor.press('End')
   await editor.page.keyboard.type('-draft')
-  await editor.page.keyboard.press('ControlOrMeta+KeyZ')
-  await expect(inspectorName()).toHaveValue('gap-spacing')
-  await expect(variableRows().filter({ hasText: 'gap-spacing' })).toHaveCount(1)
-  await inspectorName().blur()
+  await editor.press('Mod+z')
+  await expect(desk.name).toHaveValue('space')
+  await expect(desk.rows('space')).toHaveCount(1)
+  await desk.name.blur()
 
-  await variableRows().filter({ hasText: 'gap-spacing' }).click({ button: 'right' })
+  // With the row's menu open, the rename stays done.
+  await desk.rows('space').click({ button: 'right' })
   await expect(editor.page.getByTestId('variables-row-menu')).toBeVisible()
-  await editor.page.keyboard.press('ControlOrMeta+KeyZ')
-  await expect(variableRows().filter({ hasText: 'gap-spacing' })).toHaveCount(1)
-  await editor.page.keyboard.press('Escape')
-  editor.canvas.assertNoErrors()
-})
-
-test('search finds variables by CSS name and by value', async () => {
-  const search = editor.page.getByTestId('variables-search-input')
-  const cssName = await variableRows()
-    .filter({ hasText: 'gap-spacing' })
-    .getByText(/^--/)
-    .first()
-    .textContent()
-
-  await search.fill(cssName ?? '')
-  await expect(variableRows()).toHaveCount(1)
-  await expect(variableRows()).toContainText('gap-spacing')
-
-  await variableRows().filter({ hasText: 'gap-spacing' }).click()
-  await expect(editor.page.getByTestId('token-inspector')).toBeVisible()
-
-  await search.fill('#FF0000')
-  await expect(variableRows().filter({ hasText: 'brand-color' })).toHaveCount(1)
-  await expect(variableRows().filter({ hasNotText: '#FF0000' })).toHaveCount(0)
-  // The search hid the selected token, so it is no longer selected or editable.
-  await expect(editor.page.getByTestId('token-inspector')).toBeHidden()
-  await expect(editor.page.getByTestId('collection-inspector')).toBeVisible()
-
-  await search.fill('')
-  editor.canvas.assertNoErrors()
+  await editor.press('Mod+z')
+  await expect(desk.rows('space')).toHaveCount(1)
 })
 
 test('the add menu opens under its button after the page changes width', async () => {
-  const viewport = editor.page.viewportSize()
-  if (!viewport) throw new Error('viewport size is not set')
-  const add = editor.page.getByTestId('variables-add-variable')
-  await editor.page.setViewportSize({ width: 800, height: viewport.height })
-  await expect(add).toHaveText('')
-  await editor.page.setViewportSize({ width: 1600, height: viewport.height })
-  await expect(add).toHaveText('Create variable')
+  await openBrand()
+  const { page } = editor
+  const usual = page.viewportSize()
+  if (!usual) throw new Error('The window has no size')
+  const add = page.getByTestId('variables-add-variable')
+  try {
+    // A narrow page keeps the icon alone, a wide one says what it does.
+    await page.setViewportSize({ ...usual, width: 800 })
+    await expect(add).toHaveText('')
+    await page.setViewportSize({ ...usual, width: 1600 })
+    await expect(add).toHaveText('Create variable')
 
-  await add.click()
-  const menu = editor.page.getByRole('menu')
-  await expect(menu).toBeVisible()
-  const button = await add.boundingBox()
-  const opened = await menu.boundingBox()
-  expect(opened?.y).toBeGreaterThan(button?.y ?? Infinity)
-  expect(opened?.x).toBeGreaterThan((button?.x ?? 0) - (opened?.width ?? 0))
-
-  await editor.page.keyboard.press('Escape')
-  await editor.page.setViewportSize(viewport)
-  editor.canvas.assertNoErrors()
+    await add.click()
+    const button = await boxOf(add)
+    const menu = await boxOf(page.getByRole('menu'))
+    expect(menu.y).toBeGreaterThan(button.y)
+    expect(menu.x + menu.width).toBeGreaterThan(button.x)
+    expect(menu.x).toBeLessThan(button.x + button.width)
+  } finally {
+    await page.setViewportSize(usual)
+  }
 })

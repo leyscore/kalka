@@ -3,8 +3,8 @@ import * as v from 'valibot'
 
 import { parseJSXAttributes, sceneNodeAttributes } from '@kalka/design-jsx'
 
-import { toolNumber, nodeIdInput, nodeComparisonInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { flag, nodeComparisonInput, number, text } from '#core/tools/input'
+import { RUN, defineTool } from '#core/tools/schema'
 
 import { applyEdits } from './apply'
 import { checkEdits, messageOf } from './check'
@@ -16,21 +16,16 @@ const DEFAULT_DEPTH = 10
 
 const notFound = (id: string) => ({ error: `Node "${id}" not found` })
 
-const depthInput = v.pipe(
-  v.number(),
-  v.integer(),
-  v.minValue(0),
-  v.description(`Max tree depth (default: ${DEFAULT_DEPTH})`)
-)
-
 export const diffCreate = defineTool({
   name: 'diff_create',
   description:
-    'Patch that turns one node tree into another, as JSX attribute changes per node plus moved, added, and removed children. Children are matched by name. Apply it to the first tree with diff_apply.',
-  execution: { kind: 'sync', mutation: 'none' },
+    'Write the patch that would make one layer, and all inside it, the same as another: JSX attributes to change, and children to move, add or remove. Children with the same name are taken for the same one. diff_apply carries the patch out on the first layer.',
+  execution: RUN.read,
   input: v.strictObject({
     ...nodeComparisonInput.entries,
-    depth: v.optional(toolNumber(depthInput))
+    depth: v.optional(
+      number(`Levels of children to compare (default: ${DEFAULT_DEPTH})`, { integer: true, min: 0 })
+    )
   }),
   execute: ({ graph }, { from, to, depth = DEFAULT_DEPTH }) => {
     const missing = [from, to].find((id) => !graph.hasNode(id))
@@ -46,15 +41,12 @@ export const diffCreate = defineTool({
 export const diffShow = defineTool({
   name: 'diff_show',
   description:
-    'Preview setting JSX attributes on a node, without changing it. Returns the patch, which diff_apply applies.',
-  execution: { kind: 'sync', mutation: 'none' },
+    'Try JSX attributes on a layer without touching it: the answer is the patch that would set them, ready for diff_apply.',
+  execution: RUN.read,
   input: v.strictObject({
-    id: nodeIdInput,
-    attributes: v.pipe(
-      v.string(),
-      v.description(
-        'JSX attributes to set, named as the JSX export writes them. Example: w={200} bg="#FF0000" opacity={0.5}'
-      )
+    id: text('The layer to try them on, by ID'),
+    attributes: text(
+      'Attributes under the names get_jsx uses, such as opacity={0.5} w={200} bg="#FF0000"'
     )
   }),
   execute: ({ graph }, { id, attributes }) => {
@@ -86,21 +78,12 @@ export const diffShow = defineTool({
 export const diffApply = defineTool({
   name: 'diff_apply',
   description:
-    "Apply a patch from diff_create, diff_show, or diff_changes. Each node must still have the patch's old values unless force is set, and nothing changes unless every hunk applies. Use dryRun to check first.",
-  execution: { kind: 'async', mutation: 'document' },
+    'Carry out a patch written by diff_create, diff_show or diff_changes, whole or not at all: one hunk that does not fit, for instance because a layer no longer has the old values, leaves the document as it was. dryRun tells in advance.',
+  execution: RUN.editAsync,
   input: v.strictObject({
-    patch: v.pipe(
-      v.string(),
-      v.description('Patch text from diff_create, diff_show, or diff_changes')
-    ),
-    dryRun: v.optional(
-      v.pipe(v.boolean(), v.description('Check and report changes without applying')),
-      false
-    ),
-    force: v.optional(
-      v.pipe(v.boolean(), v.description('Apply even when current values differ from the patch')),
-      false
-    )
+    patch: text('The patch, as diff_create, diff_show or diff_changes wrote it'),
+    dryRun: v.optional(flag('Only report what the patch would do'), false),
+    force: v.optional(flag('Overwrite values that changed since the patch was written'), false)
   }),
   execute: async (figma, { patch, dryRun, force }) => {
     let edits: TreeEdit[]

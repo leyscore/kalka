@@ -7,13 +7,12 @@ import { detectRole } from './roles'
 import type { DescribeIssue } from './subject'
 import { describeLayout, describeVisual, summarize } from './summaries'
 
-interface ChildDescription {
+interface ChildDescription extends Pick<SceneNode, 'id' | 'name'> {
+  /** What it seems to be for: a button, a card, a heading. */
   role: string
-  name: string
   summary: string
-  id: string
-  issues?: DescribeIssue[]
   children?: ChildDescription[]
+  issues?: DescribeIssue[]
 }
 
 const DEEPEST = 5

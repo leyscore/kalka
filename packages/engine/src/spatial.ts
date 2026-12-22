@@ -1,4 +1,4 @@
-import { engineExports, takeResult, type EngineExports } from './runtime'
+import { engineExports, lend, takeResult, type EngineExports } from './runtime'
 
 /** Numbers in one record of a batch: `slot, minX, minY, maxX, maxY`. */
 export const SPATIAL_RECORD = 5
@@ -54,18 +54,8 @@ export class SpatialIndex {
     operation: 'engine_spatial_load' | 'engine_spatial_update',
     batch: Float64Array
   ): void {
-    const { engine } = this
-    const length = batch.byteLength
-    const ptr = engine.engine_alloc(length)
-    let status: number
-    try {
-      new Uint8Array(engine.memory.buffer, ptr, length).set(
-        new Uint8Array(batch.buffer, batch.byteOffset, length)
-      )
-      status = engine[operation](this.handle, ptr, length)
-    } finally {
-      engine.engine_free(ptr, length)
-    }
-    takeResult(engine, status)
+    const { engine, handle } = this
+    const bytes = new Uint8Array(batch.buffer, batch.byteOffset, batch.byteLength)
+    lend(engine, bytes, (ptr, length) => engine[operation](handle, ptr, length))
   }
 }

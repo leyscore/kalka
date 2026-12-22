@@ -7,10 +7,10 @@ import { defineTool, RUN } from '#core/tools/schema'
 
 export const reparentNode = layerTool({
   name: 'reparent_node',
-  description: 'Move a node into a different parent.',
+  description: 'Put a layer inside another one, above what is there already.',
   changes: 'document',
-  id: 'Node ID to move',
-  input: { parent_id: text('New parent node ID') },
+  id: 'ID of the layer to move',
+  input: { parent_id: text('ID of the layer to put it in') },
   run(layer, { id, parent_id }, figma) {
     const parent = figma.getNodeById(parent_id)
     if (!parent) return notFound(parent_id, 'Parent')
@@ -21,9 +21,9 @@ export const reparentNode = layerTool({
 
 export const groupNodes = defineTool({
   name: 'group_nodes',
-  description: 'Group selected nodes.',
+  description: 'Put layers together in a new group.',
   execution: RUN.edit,
-  input: v.strictObject({ ids: textList('Node IDs to group', 2) }),
+  input: v.strictObject({ ids: textList('IDs of the layers, two or more', 2) }),
   execute(figma, { ids }) {
     const layers = layersNamed(figma, ids)
     if (!layers) return { error: 'Need at least 2 nodes to group' }
@@ -33,9 +33,9 @@ export const groupNodes = defineTool({
 
 export const ungroupNode = layerTool({
   name: 'ungroup_node',
-  description: 'Ungroup a group node.',
+  description: 'Take a group apart; its layers stay where they are.',
   changes: 'document',
-  id: 'Group node ID',
+  id: 'ID of the group',
   run(group, { id }, figma) {
     figma.ungroup(group)
     return { ungrouped: id }
@@ -44,17 +44,17 @@ export const ungroupNode = layerTool({
 
 export const flattenNodes = defineTool({
   name: 'flatten_nodes',
-  description: 'Flatten nodes into a single vector.',
+  description: 'Merge layers into one vector layer, drawn as they look now.',
   execution: RUN.edit,
-  input: v.strictObject({ ids: textList('Node IDs to flatten') }),
+  input: v.strictObject({ ids: textList('IDs of the layers to merge') }),
   execute: (figma, { ids }) => nodeSummary(figma.flattenNode(ids))
 })
 
 export const nodeToComponent = defineTool({
   name: 'node_to_component',
-  description: 'Convert one or more frames/groups into components.',
+  description: 'Make frames or groups main components, each in its place.',
   execution: RUN.edit,
-  input: v.strictObject({ ids: textList('Node IDs to convert') }),
+  input: v.strictObject({ ids: textList('IDs of the frames or groups') }),
   execute: (figma, { ids }) => ({
     converted: existingLayers(figma, ids).map((layer) => {
       const originalId = layer.id

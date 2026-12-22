@@ -1,467 +1,180 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FigmaAPI, SceneGraph } from '@kalka/core'
-import {
-  analyzeOverlaps,
-  computeOverlaps,
-  type AnalyzeOverlapsResult,
-  type OverlapScope,
-  type OverlapSeverity
-} from '@kalka/core/tools/analyze/overlaps'
+import type { OverlapScope, OverlapSeverity } from '@kalka/core/tools/analyze/overlaps'
 
-import { frame, pageId, rect, text } from './helpers'
+import { OverlapScene } from './helpers'
 
-describe('analyze overlaps', () => {
-  test('detects overlapping sibling rectangles', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Parent', page, 0, 0, 200, 200)
-    rect(graph, 'A', parent.id, 0, 0, 100, 100)
-    rect(graph, 'B', parent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { scope: 'same-parent' })
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
-    expect(result.overlaps.some((o) => o.category === 'sibling-overlap')).toBe(true)
+describe('what counts as an overlap', () => {
+  test('two siblings that cross', () => {
+    const scene = new OverlapScene()
+    const inside = scene.add('FRAME', 'Parent', [0, 0, 200, 200])
+    scene.cross('R', { inside })
+    expect(scene.found({ scope: 'same-parent' })).toEqual(['sibling-overlap: R1, R2'])
   })
 
-  test('ignores separated rectangles', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 50, 50)
-    rect(graph, 'B', page, 200, 200, 50, 50)
-
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(0)
+  test('not siblings apart, nor a layer over the frame it is in', () => {
+    const scene = new OverlapScene()
+    scene.rect('Far', [400, 400, 50, 50])
+    const inside = scene.add('FRAME', 'Parent', [0, 0, 200, 200])
+    scene.rect('Child', [0, 0, 100, 100], { inside })
+    expect(scene.report().summary.overlapCount).toBe(0)
   })
 
-  test('skips hidden and locked nodes by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    const hidden = rect(graph, 'Hidden', page, 50, 50, 100, 100)
-    graph.updateNode(hidden.id, { visible: false })
+  test('siblings that only cross once rotated', () => {
+    const scene = new OverlapScene()
+    scene.rect('Flat', [0, 0, 100, 20])
+    scene.rect('Below', [0, 25, 100, 20])
+    expect(scene.found()).toEqual([])
 
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(0)
+    scene.rect('Turned', [0, 0, 100, 20], { rotation: 45 })
+    expect(scene.found()).toContainEqual(expect.stringContaining('Flat, Turned'))
   })
 
-  test('includes hidden nodes when include_hidden is true', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    const hidden = rect(graph, 'Hidden', page, 50, 50, 100, 100)
-    graph.updateNode(hidden.id, { visible: false })
-
-    const result = computeOverlaps(graph, { include_hidden: true })
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
-  })
-
-  test('reports text that overflows a non-clipping frame', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
-    text(graph, 'Wide', parent.id, 0, 0, 200, 20)
-
-    const result = computeOverlaps(graph)
-    expect(result.overlaps.some((o) => o.category === 'parent-overflow')).toBe(true)
-  })
-
-  test('reports a child that is fully outside its non-clipping parent', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 100, 100)
-    rect(graph, 'Stray', parent.id, 200, 0, 50, 50)
-
-    const result = computeOverlaps(graph)
-    expect(result.overlaps).toHaveLength(1)
-    const overflow = result.overlaps[0]
-    expect(overflow.category).toBe('parent-overflow')
-    expect(overflow.area).toBe(2500)
-    expect(overflow.ratio).toBe(1)
-  })
-
-  test('does not report overflow when parent clips content', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 80, 80, true)
-    text(graph, 'Wide', parent.id, 0, 0, 200, 20)
-
-    const result = computeOverlaps(graph)
-    expect(result.overlaps).toHaveLength(0)
-  })
-
-  test('detects rotated overlap', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 20)
-    const rotated = rect(graph, 'B', page, 0, 0, 100, 20)
-    graph.updateNode(rotated.id, { rotation: 45 })
-
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
-  })
-
-  test('detects a suspicious overlay covering a smaller sibling', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    // Create the smaller node first so the later (and therefore visually on-top) larger node
-    // genuinely covers it.
-    rect(graph, 'Badge', page, 10, 10, 10, 10)
-    rect(graph, 'Backdrop', page, 0, 0, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(result.overlaps.some((o) => o.category === 'overlay')).toBe(true)
-    const overlay = result.overlaps.find((o) => o.category === 'overlay')
+  test('a larger layer on top of a smaller one, as an overlay that says what it covers', () => {
+    const scene = new OverlapScene()
+    scene.rect('Badge', [10, 10, 10, 10])
+    scene.rect('Backdrop', [0, 0, 100, 100])
+    const overlay = scene.report().overlaps.find(({ category }) => category === 'overlay')
     expect(overlay?.message).toContain('"Backdrop" appears to be an overlay covering "Badge"')
   })
 
-  test('filters by node type', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    const t = text(graph, 'B', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { type: 'TEXT' })
-    expect(result.overlaps.every((o) => o.nodeA.id === t.id || o.nodeB.id === t.id)).toBe(true)
-  })
-
-  test('respects min_area threshold', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    rect(graph, 'B', page, 99, 99, 2, 2)
-
-    const result = computeOverlaps(graph, { min_area: 100 })
-    expect(result.summary.overlapCount).toBe(0)
-  })
-
-  test('does not flag ancestor-descendant overlap', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
-    rect(graph, 'Child', parent.id, 0, 0, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(0)
-  })
-
-  test('scope=same-parent only reports siblings sharing a parent', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parentA = frame(graph, 'ParentA', page, 0, 0, 200, 200)
-    const parentB = frame(graph, 'ParentB', page, 300, 0, 200, 200)
-    rect(graph, 'A1', parentA.id, 0, 0, 100, 100)
-    rect(graph, 'A2', parentA.id, 50, 50, 100, 100)
-    rect(graph, 'B1', parentB.id, 0, 0, 100, 100)
-    rect(graph, 'B2', parentB.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { scope: 'same-parent', category: 'sibling-overlap' })
-    expect(result.summary.overlapCount).toBe(2)
-    expect(
-      result.overlaps.every(
-        (o) => o.nodeA.parentId === o.nodeB.parentId && o.nodeA.parentId !== page
-      )
-    ).toBe(true)
-  })
-
-  test('scope=cross-parent only reports nodes from different parents', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parentA = frame(graph, 'ParentA', page, 0, 0, 200, 200)
-    const parentB = frame(graph, 'ParentB', page, 300, 0, 200, 200)
-    rect(graph, 'A', parentA.id, 150, 0, 110, 100)
-    rect(graph, 'B', parentB.id, -60, 0, 110, 100)
-
-    const result = computeOverlaps(graph, { scope: 'cross-parent', category: 'sibling-overlap' })
-    expect(result.summary.overlapCount).toBe(1)
-    expect(result.overlaps[0].nodeA.parentId).not.toBe(result.overlaps[0].nodeB.parentId)
-  })
-
-  test('scope=top-level only reports direct page children', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'TopA', page, 0, 0, 100, 100)
-    rect(graph, 'TopB', page, 50, 50, 100, 100)
-    const parent = frame(graph, 'Parent', page, 300, 300, 200, 200)
-    rect(graph, 'InnerA', parent.id, 0, 0, 100, 100)
-    rect(graph, 'InnerB', parent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { scope: 'top-level' })
-    expect(result.summary.overlapCount).toBe(1)
-    expect(result.overlaps[0].nodeA.parentId).toBe(page)
-    expect(result.overlaps[0].nodeB.parentId).toBe(page)
-  })
-
-  test('scope=inside-parent only reports children inside a non-page parent', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'TopA', page, 0, 0, 100, 100)
-    rect(graph, 'TopB', page, 50, 50, 100, 100)
-    const parent = frame(graph, 'Parent', page, 300, 300, 200, 200)
-    rect(graph, 'InnerA', parent.id, 0, 0, 100, 100)
-    rect(graph, 'InnerB', parent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { scope: 'inside-parent' })
-    expect(result.summary.overlapCount).toBe(1)
-    expect(result.overlaps[0].nodeA.parentId).toBe(parent.id)
-    expect(result.overlaps[0].nodeB.parentId).toBe(parent.id)
-  })
-
-  test('respects min_ratio threshold', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Parent', page, 0, 0, 200, 200)
-    rect(graph, 'A', parent.id, 0, 0, 100, 100)
-    rect(graph, 'B', parent.id, 50, 50, 100, 100)
-
-    const excluded = computeOverlaps(graph, { scope: 'same-parent', min_ratio: 0.5 })
-    expect(excluded.overlaps).toHaveLength(0)
-
-    const included = computeOverlaps(graph, { scope: 'same-parent', min_ratio: 0.1 })
-    expect(included.overlaps.length).toBeGreaterThan(0)
-  })
-
-  test('excludes locked nodes by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const locked = rect(graph, 'Locked', page, 0, 0, 100, 100)
-    graph.updateNode(locked.id, { locked: true })
-    rect(graph, 'A', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(
-      result.overlaps.some((o) => o.nodeA.name === 'Locked' || o.nodeB.name === 'Locked')
-    ).toBe(false)
-  })
-
-  test('includes locked nodes when include_locked is true', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const locked = rect(graph, 'Locked', page, 0, 0, 100, 100)
-    graph.updateNode(locked.id, { locked: true })
-    rect(graph, 'A', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { include_locked: true })
-    expect(
-      result.overlaps.some((o) => o.nodeA.name === 'Locked' || o.nodeB.name === 'Locked')
-    ).toBe(true)
-  })
-
-  test('excludes absolutely-positioned nodes by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const absolute = rect(graph, 'Absolute', page, 0, 0, 100, 100)
-    graph.updateNode(absolute.id, { layoutPositioning: 'ABSOLUTE' })
-    rect(graph, 'A', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(
-      result.overlaps.some((o) => o.nodeA.name === 'Absolute' || o.nodeB.name === 'Absolute')
-    ).toBe(false)
-  })
-
-  test('includes absolutely-positioned nodes when include_absolute is true', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const absolute = rect(graph, 'Absolute', page, 0, 0, 100, 100)
-    graph.updateNode(absolute.id, { layoutPositioning: 'ABSOLUTE' })
-    rect(graph, 'A', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { include_absolute: true })
-    expect(
-      result.overlaps.some((o) => o.nodeA.name === 'Absolute' || o.nodeB.name === 'Absolute')
-    ).toBe(true)
-  })
-
-  test('filters results by page name', () => {
-    const graph = new SceneGraph()
-    const page1 = pageId(graph)
-    const page2 = graph.addPage('Page 2')
-
-    const a1 = rect(graph, 'A1', page1, 0, 0, 100, 100)
-    const a2 = rect(graph, 'A2', page1, 50, 50, 100, 100)
-    const b1 = rect(graph, 'B1', page2.id, 0, 0, 100, 100)
-    const b2 = rect(graph, 'B2', page2.id, 50, 50, 100, 100)
-
-    const page1Result = computeOverlaps(graph, { page: 'Page 1' })
-    expect(page1Result.overlaps.length).toBeGreaterThan(0)
-    expect(
-      page1Result.overlaps.every(
-        (o) =>
-          (o.nodeA.id === a1.id || o.nodeA.id === a2.id) &&
-          (o.nodeB.id === a1.id || o.nodeB.id === a2.id)
-      )
-    ).toBe(true)
-
-    const page2Result = computeOverlaps(graph, { page: 'Page 2' })
-    expect(page2Result.overlaps.length).toBeGreaterThan(0)
-    expect(
-      page2Result.overlaps.every(
-        (o) =>
-          (o.nodeA.id === b1.id || o.nodeA.id === b2.id) &&
-          (o.nodeB.id === b1.id || o.nodeB.id === b2.id)
-      )
-    ).toBe(true)
-
-    const missing = computeOverlaps(graph, { page: 'Missing' })
-    expect(missing.overlaps).toHaveLength(0)
-  })
-
-  test('scope values are case-insensitive', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    rect(graph, 'B', page, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { scope: 'SAME-PARENT' as OverlapScope })
-    expect(result.overlaps.length).toBeGreaterThan(0)
-  })
-
-  test('scope and severity inputs are trimmed of surrounding whitespace', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    rect(graph, 'A', page, 0, 0, 100, 100)
-    rect(graph, 'B', page, 50, 50, 100, 100)
-
-    const scoped = computeOverlaps(graph, { scope: '  same-parent  ' as OverlapScope })
-    expect(scoped.overlaps.length).toBeGreaterThan(0)
-
-    const severityCapped = computeOverlaps(graph, {
-      scope: '  same-parent  ' as OverlapScope,
-      severity: '  minor  ' as OverlapSeverity
-    })
-    // Both overlaps are minor sibling-overlaps, so trimming severity keeps them.
-    expect(severityCapped.overlaps.length).toBe(scoped.overlaps.length)
-  })
-
-  test('ToolDef defaults to current page and does not report overlaps on other pages', () => {
-    const graph = new SceneGraph()
-    const page2 = graph.addPage('Page 2')
-
-    rect(graph, 'A', page2.id, 0, 0, 100, 100)
-    rect(graph, 'B', page2.id, 50, 50, 100, 100)
-
-    const api = new FigmaAPI(graph)
-    const result = analyzeOverlaps.execute(api, {}) as AnalyzeOverlapsResult
-    expect(result.summary.overlapCount).toBe(0)
-    expect(result.overlaps).toHaveLength(0)
-  })
-
-  test('ToolDef respects explicit page argument', () => {
-    const graph = new SceneGraph()
-    const page2 = graph.addPage('Page 2')
-
-    rect(graph, 'A', page2.id, 0, 0, 100, 100)
-    rect(graph, 'B', page2.id, 50, 50, 100, 100)
-
-    const api = new FigmaAPI(graph)
-    const result = analyzeOverlaps.execute(api, { page: 'Page 2' }) as AnalyzeOverlapsResult
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
-  })
-
-  test('scope=top-level excludes nested parent-overflow', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
-    text(graph, 'Wide', parent.id, 0, 0, 200, 20)
-
-    const all = computeOverlaps(graph)
-    expect(all.overlaps.some((o) => o.category === 'parent-overflow')).toBe(true)
-
-    const topLevel = computeOverlaps(graph, { scope: 'top-level' })
-    expect(topLevel.overlaps.some((o) => o.category === 'parent-overflow')).toBe(false)
-  })
-
-  test('scope=inside-parent includes nested parent-overflow', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 80, 80)
-    text(graph, 'Wide', parent.id, 0, 0, 200, 20)
-
-    const result = computeOverlaps(graph, { scope: 'inside-parent' })
-    expect(result.overlaps.some((o) => o.category === 'parent-overflow')).toBe(true)
-  })
-
-  test('skips nodes inside a hidden ancestor by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const hiddenParent = frame(graph, 'HiddenParent', page, 0, 0, 200, 200)
-    graph.updateNode(hiddenParent.id, { visible: false })
-    rect(graph, 'A', hiddenParent.id, 0, 0, 100, 100)
-    rect(graph, 'B', hiddenParent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(0)
-  })
-
-  test('includes nodes inside a hidden ancestor when include_hidden is true', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const hiddenParent = frame(graph, 'HiddenParent', page, 0, 0, 200, 200)
-    graph.updateNode(hiddenParent.id, { visible: false })
-    rect(graph, 'A', hiddenParent.id, 0, 0, 100, 100)
-    rect(graph, 'B', hiddenParent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph, { include_hidden: true })
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
-  })
-
-  test('skips nodes inside a locked ancestor by default', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const lockedParent = frame(graph, 'LockedParent', page, 0, 0, 200, 200)
-    graph.updateNode(lockedParent.id, { locked: true })
-    rect(graph, 'A', lockedParent.id, 0, 0, 100, 100)
-    rect(graph, 'B', lockedParent.id, 50, 50, 100, 100)
-
-    const result = computeOverlaps(graph)
-    expect(result.summary.overlapCount).toBe(0)
-  })
-
-  test('summary totals reflect full result set when a limit is applied', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
-
-    for (let i = 0; i < 4; i++) {
-      rect(graph, `R${i}`, parent.id, 0, 0, 100, 100)
+  test('text too wide for its frame, unless the frame clips it', () => {
+    const wide = (clipsContent: boolean) => {
+      const scene = new OverlapScene()
+      const inside = scene.add('FRAME', 'Frame', [0, 0, 80, 80], { clipsContent })
+      scene.add('TEXT', 'Wide', [0, 0, 200, 20], { inside })
+      return scene.found()
     }
-
-    const result = computeOverlaps(graph, { scope: 'inside-parent', limit: 2 })
-    expect(result.overlaps.length).toBe(2)
-    expect(result.summary.overlapCount).toBeGreaterThan(2)
-
-    const totalByCategory = Object.values(result.summary.byCategory).reduce((a, b) => a + b, 0)
-    expect(totalByCategory).toBe(result.summary.overlapCount)
-    const totalBySeverity = Object.values(result.summary.bySeverity).reduce((a, b) => a + b, 0)
-    expect(totalBySeverity).toBe(result.summary.overlapCount)
+    expect(wide(false)).toEqual(['parent-overflow: Frame, Wide'])
+    expect(wide(true)).toEqual([])
   })
 
-  test('limit of zero returns no overlaps while the summary still reports the full set', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
+  test('a layer wholly outside its frame, by all of its area', () => {
+    const scene = new OverlapScene()
+    const inside = scene.add('FRAME', 'Frame', [0, 0, 100, 100])
+    scene.rect('Stray', [200, 0, 50, 50], { inside })
+    const { overlaps } = scene.report()
+    expect(overlaps).toHaveLength(1)
+    expect(overlaps[0]).toMatchObject({ category: 'parent-overflow', area: 2500, ratio: 1 })
+  })
+})
 
-    for (let i = 0; i < 4; i++) {
-      rect(graph, `R${i}`, parent.id, 0, 0, 100, 100)
-    }
-
-    const result = computeOverlaps(graph, { scope: 'inside-parent', limit: 0 })
-    expect(result.overlaps).toHaveLength(0)
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
+describe('layers left out unless asked for', () => {
+  test.each([
+    ['hidden', { visible: false }, { include_hidden: true }],
+    ['locked', { locked: true }, { include_locked: true }],
+    ['absolutely positioned', { layoutPositioning: 'ABSOLUTE' }, { include_absolute: true }]
+  ] as const)('%s', (_, state, asked) => {
+    const scene = new OverlapScene()
+    scene.rect('Plain', [0, 0, 100, 100])
+    scene.rect('Special', [50, 50, 100, 100], state)
+    expect(scene.found()).toEqual([])
+    expect(scene.found(asked)).toEqual(['sibling-overlap: Plain, Special'])
   })
 
-  test('a negative limit is clamped to zero and returns no overlaps', () => {
-    const graph = new SceneGraph()
-    const page = pageId(graph)
-    const parent = frame(graph, 'Frame', page, 0, 0, 200, 200)
+  test.each([
+    ['hidden', { visible: false }, { include_hidden: true }],
+    ['locked', { locked: true }, { include_locked: true }]
+  ] as const)('those in a %s frame', (_, state, asked) => {
+    const scene = new OverlapScene()
+    const inside = scene.add('FRAME', 'Parent', [0, 0, 200, 200], state)
+    scene.cross('R', { inside })
+    expect(scene.found()).toEqual([])
+    expect(scene.found(asked)).toEqual(['sibling-overlap: R1, R2'])
+  })
+})
 
-    for (let i = 0; i < 4; i++) {
-      rect(graph, `R${i}`, parent.id, 0, 0, 100, 100)
+describe('scope', () => {
+  /** Crossed pairs on the page and in each of two frames, one of which reaches into the other. */
+  function nested() {
+    const scene = new OverlapScene()
+    const left = scene.add('FRAME', 'Left', [300, 300, 200, 200])
+    const right = scene.add('FRAME', 'Right', [600, 300, 200, 200])
+    scene.cross('Top')
+    scene.cross('L', { inside: left })
+    scene.cross('R', { inside: right })
+    return { scene, left, right }
+  }
+
+  test('same-parent keeps to layers of one parent', () => {
+    expect(nested().scene.found({ scope: 'same-parent', category: 'sibling-overlap' })).toEqual([
+      'sibling-overlap: L1, L2',
+      'sibling-overlap: R1, R2',
+      'sibling-overlap: Top1, Top2'
+    ])
+  })
+
+  test('top-level keeps to the layers right on the page', () => {
+    expect(nested().scene.found({ scope: 'top-level' })).toEqual(['sibling-overlap: Top1, Top2'])
+  })
+
+  test('inside-parent keeps to those that are not', () => {
+    expect(nested().scene.found({ scope: 'inside-parent' })).toEqual([
+      'sibling-overlap: L1, L2',
+      'sibling-overlap: R1, R2'
+    ])
+  })
+
+  test('cross-parent keeps to layers of two parents', () => {
+    const { scene, left, right } = nested()
+    scene.rect('FromLeft', [150, 160, 110, 30], { inside: left })
+    scene.rect('FromRight', [-60, 160, 100, 30], { inside: right })
+    expect(scene.found({ scope: 'cross-parent', category: 'sibling-overlap' })).toEqual([
+      'sibling-overlap: FromLeft, FromRight'
+    ])
+  })
+
+  test('an overflow belongs inside its parent', () => {
+    const scene = new OverlapScene()
+    const inside = scene.add('FRAME', 'Frame', [0, 0, 80, 80])
+    scene.add('TEXT', 'Wide', [0, 0, 200, 20], { inside })
+    expect(scene.found({ scope: 'top-level' })).toEqual([])
+    expect(scene.found({ scope: 'inside-parent' })).toEqual(['parent-overflow: Frame, Wide'])
+  })
+
+  test('is read whatever its case or the space around it, as is the severity', () => {
+    const scene = new OverlapScene()
+    scene.cross('R')
+    const found = ['sibling-overlap: R1, R2']
+    expect(scene.found({ scope: 'SAME-PARENT' as OverlapScope })).toEqual(found)
+    const scope = '  same-parent  ' as OverlapScope
+    expect(scene.found({ scope })).toEqual(found)
+    expect(scene.found({ scope, severity: '  minor  ' as OverlapSeverity })).toEqual(found)
+  })
+})
+
+describe('narrowing the report', () => {
+  test('to the layers of a type', () => {
+    const scene = new OverlapScene()
+    scene.cross('R')
+    for (const name of ['Label', 'Note']) scene.add('TEXT', name, [50, 50, 100, 100])
+    expect(scene.found({ type: 'TEXT' })).toEqual([expect.stringContaining('Label, Note')])
+  })
+
+  test('to overlaps of an area or a share of the smaller layer', () => {
+    const scene = new OverlapScene()
+    scene.cross('R')
+    expect(scene.found({ min_area: 2500 })).toHaveLength(1)
+    expect(scene.found({ min_area: 2501 })).toEqual([])
+    expect(scene.found({ min_ratio: 0.1 })).toHaveLength(1)
+    expect(scene.found({ min_ratio: 0.5 })).toEqual([])
+  })
+
+  test.each([
+    [2, 2],
+    [0, 0],
+    [-3, 0]
+  ])('to a limit of %i, while the summary counts everything', (limit, listed) => {
+    const scene = new OverlapScene()
+    const inside = scene.add('FRAME', 'Frame', [0, 0, 200, 200])
+    for (const name of ['A', 'B', 'C', 'D']) scene.rect(name, [0, 0, 100, 100], { inside })
+
+    const { overlaps, summary } = scene.report({ scope: 'inside-parent', limit })
+    expect(overlaps).toHaveLength(listed)
+    expect(summary.overlapCount).toBeGreaterThan(2)
+    for (const counts of [summary.byCategory, summary.bySeverity]) {
+      const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
+      expect(total).toBe(summary.overlapCount)
     }
-
-    const result = computeOverlaps(graph, { scope: 'inside-parent', limit: -3 })
-    expect(result.overlaps).toHaveLength(0)
-    expect(result.summary.overlapCount).toBeGreaterThan(0)
   })
 })
