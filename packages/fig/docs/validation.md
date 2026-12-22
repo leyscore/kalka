@@ -19,13 +19,13 @@ Figma-authored archive
 
 ## Distinct contracts
 
-| Check | Proves | Does not prove |
-| --- | --- | --- |
-| Encoded-field assertions | Requested records were emitted | Figma interprets them correctly |
-| Kalka round trip | Reader and writer agree on tested behavior | Independent format correctness |
-| Figma property comparison | Tested effective properties match | Actual pixels or untested metadata |
-| Direct render comparison | New-reader graph renders similarly | Export/reopen fidelity |
-| Figma reopen and interaction | External interpretation and tested editing work | All documents/features work |
+| Check                        | Proves                                          | Does not prove                     |
+| ---------------------------- | ----------------------------------------------- | ---------------------------------- |
+| Encoded-field assertions     | Requested records were emitted                  | Figma interprets them correctly    |
+| Kalka round trip             | Reader and writer agree on tested behavior      | Independent format correctness     |
+| Figma property comparison    | Tested effective properties match               | Actual pixels or untested metadata |
+| Direct render comparison     | New-reader graph renders similarly              | Export/reopen fidelity             |
+| Figma reopen and interaction | External interpretation and tested editing work | All documents/features work        |
 
 **Required invariant:** Figma is the compatibility oracle. Round-trip stability through our own
 reader proves only that we are self-consistent.

@@ -1,6 +1,10 @@
+import { omit } from 'es-toolkit'
+
 import {
   createInstanceOverrideState,
+  defineMissingSlot,
   recordNestedSwap,
+  slotPropertyId,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -56,6 +60,18 @@ function relinkLayers(graph: SceneGraph, instance: SceneNode, component: SceneNo
   return { mapped, orphans }
 }
 
+/** The slot properties of the frames a component has itself. */
+function defineSlots(graph: SceneGraph, component: SceneNode): string[] {
+  const visit = (parent: SceneNode): string[] =>
+    graph.getChildren(parent.id).flatMap((layer) => {
+      const id = slotPropertyId(layer)
+      if (id) defineMissingSlot(graph, component.id, layer)
+      const isOwn = layer.type !== 'INSTANCE' && layer.type !== 'COMPONENT'
+      return [...(id ? [id] : []), ...(isOwn ? visit(layer) : [])]
+    })
+  return visit(component)
+}
+
 /**
  * Figma's Restore main component: an instance whose main component was deleted makes it again
  * from what it shows, beside its top-level layer, and it and the other instances of the deleted
@@ -102,6 +118,11 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
   }
   // Every instance follows the component by now, so the layers that show an orphan change with it.
   for (const id of orphans) graph.detachInstance(id)
+  // What the instance had in its slots is the component's now, and the instance follows it.
+  const slots = defineSlots(graph, component)
+  graph.updateNode(instance.id, {
+    componentPropertyAssignments: omit(instance.componentPropertyAssignments, slots)
+  })
   for (const other of others) graph.syncInstance(other.id)
   return component.id
 }
