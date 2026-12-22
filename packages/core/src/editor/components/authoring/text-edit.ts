@@ -13,7 +13,7 @@ import {
 import type { EditorContext } from '#core/editor/types'
 
 import { componentAuthoringContext, componentPropertySources, instanceOfProperty } from './context'
-import { shownTextChanges } from './fields'
+import { shownTextChanges } from './show'
 
 /**
  * Text typed into a layer a text property drives becomes the property's value, as in Figma:

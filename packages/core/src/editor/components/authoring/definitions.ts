@@ -9,7 +9,8 @@ import { reorderPropertyDefinitions } from '#core/editor/components/variants/def
 import type { EditorContext } from '#core/editor/types'
 
 import { componentPropertySources, definesProperties, isPropertyNameTaken } from './context'
-import { canShowValue, isAuthoredType, isPropertyValue, showValue } from './fields'
+import { canShowValue, isAuthoredType, isPropertyValue } from './fields'
+import { showValue } from './show'
 
 /** The component or set, once it is known to be editable: this throws if it is not. */
 function editableOwner(ctx: EditorContext, ownerId: string): SceneNode | undefined {
