@@ -250,6 +250,7 @@
   "clientLinkPublishing": "Wysyłanie prototypu…",
   "handoffEntry": "Przygotuj dla programistów",
   "handoffEntryDescription": "Strona przekazania z ekranami, komponentami, stanami i interakcjami oraz wyeksportowanymi plikami.",
+  "handoffPrepare": "Przygotuj",
   "handoffTitle": "Przygotuj dla programistów",
   "handoffDescription": "Wszystko, czego programista potrzebuje do tej strony, w jednym miejscu, czytelne bez Kalki.",
   "handoffScreens": "Ekrany",

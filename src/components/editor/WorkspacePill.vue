@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useI18n, usePrototypeMessages } from '@kalka/vue'
+import { useCollaborationMessages, useI18n, usePrototypeMessages } from '@kalka/vue'
 
 import { resolvedAppTheme } from '@/app/shell/theme'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import AppButton from '@/components/ui/button/AppButton.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
+import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 import { workspacePill } from '@/theme/workspace-pill'
 
 interface Choice {
   value: string
   label: string
+  /** What is shown when the label says more, such as why it is not available. */
+  text?: string
   disabled?: boolean
 }
 
@@ -22,6 +25,7 @@ interface Choice {
  * flows, it picks the flow to play, as Figma's flow list in presentation view.
  */
 const {
+  mode,
   flows = [],
   flowId = null,
   personas = [],
@@ -46,19 +50,16 @@ const emit = defineEmits<{
   leave: []
   flow: [startId: string]
   window: []
+  share: []
   persona: [persona: string]
 }>()
 
 const { editor } = useI18n()
 const prototype = usePrototypeMessages()
+const collaboration = useCollaborationMessages()
 
-/** Seen as anyone, the persona field says what it is for; then it names who was picked. */
-const personaLabel = computed(() => {
-  if (persona === 'default') return prototype.value.viewAs
-  return personas.find(({ value }) => value === persona)?.label
-})
-
-const styles = workspacePill()
+const shortNames = computed(() => new Map(personas.map(({ value, text }) => [value, text])))
+const styles = computed(() => workspacePill({ mode }))
 </script>
 
 <template>
@@ -88,18 +89,27 @@ const styles = workspacePill()
         :model-value="flowId ?? ''"
         @update:model-value="(startId) => startId && emit('flow', startId)"
       />
-      <AppSelect
-        v-if="personas.length > 0"
-        data-property="preview-persona"
-        :label="prototype.viewAs"
-        :display-label="personaLabel"
-        :options="personas"
-        :model-value="persona"
-        @update:model-value="(picked) => picked && emit('persona', picked)"
-      />
+      <template v-if="personas.length > 0">
+        <span :class="styles.lead()">{{ prototype.viewAs }}</span>
+        <SegmentedControl
+          data-property="preview-persona"
+          :label="prototype.viewAs"
+          :options="personas"
+          :model-value="persona"
+          @change="emit('persona', $event)"
+        >
+          <template #option="{ option }">
+            <span>{{ shortNames.get(option.value) ?? option.label }}</span>
+          </template>
+        </SegmentedControl>
+      </template>
       <AppButton data-property="preview-reset" size="xs" variant="soft" @click="emit('reset')">
         <icon-hugeicons-rotate-ccw class="size-3" />
         {{ editor.resetPreview }}
+      </AppButton>
+      <AppButton data-property="preview-share" size="xs" variant="soft" @click="emit('share')">
+        <icon-hugeicons-share-01 class="size-3" />
+        {{ collaboration.share }}
       </AppButton>
       <IconButton
         data-property="preview-window"
