@@ -32,6 +32,7 @@ import { useBooleanOperationsCanvasKit } from '@/app/editor/canvas/booleans'
 import { useCanvasCollaborationAwareness } from '@/app/editor/canvas/collaboration-awareness'
 import { createCanvasContextSelection } from '@/app/editor/canvas/context-selection'
 import { useCanvasOverlayObstacles } from '@/app/editor/canvas/obstacles'
+import { showsOtherScreen } from '@/app/editor/page-states/preview'
 import { useLibraryService } from '@/app/libraries'
 import { workingMarks } from '@/app/presence/activity'
 import { attachCanvasScene, scenePreviews } from '@/app/presence/canvas-scene'
@@ -42,6 +43,7 @@ import { artboardThumbnails } from '@/app/storage/thumbnails'
 import AutoLayoutValueEditor from '@/components/canvas/AutoLayoutValueEditor.vue'
 import CanvasMenu from '@/components/canvas/CanvasMenu.vue'
 import CanvasLabelEditor from '@/components/canvas/labels/CanvasLabelEditor.vue'
+import StatePreview from '@/components/canvas/StatePreview.vue'
 import AnnotationLayer from '@/components/comments/AnnotationLayer.vue'
 import CommentLayer from '@/components/comments/CommentLayer.vue'
 import FrameReviewBadges from '@/components/comments/FrameReviewBadges.vue'
@@ -112,7 +114,8 @@ const overlay = useSVGOverlay(overlayRef, store, {
   getOverlayObstacles: useCanvasOverlayObstacles(canvasRef),
   getCanvasColor: canvasBackgroundColor,
   // Layers agents are still building, with their names.
-  getAgentWork: (pageId) => workingMarks(store, pageId)
+  getAgentWork: (pageId) => workingMarks(store, pageId),
+  showSelection: () => !showsOtherScreen(store)
 })
 
 /** Ready once the page shows and the overlay's labels have their font. */
@@ -224,6 +227,7 @@ const cursor = computed(() =>
           :data-pane-id="paneId"
           :style="{ background }"
         />
+        <StatePreview v-if="!view.play" :view="view" :background="background" />
         <div
           ref="overlayHost"
           data-test-id="svg-overlay"

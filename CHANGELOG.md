@@ -4,6 +4,7 @@
 
 ### Added
 
+- A layer of a page written as HTML shows its hover, focus and pressed looks, its changes on a tablet or a phone, and what is drawn before and after its content in a “States and screens” section of the Design panel. Opening one shows the page that way on the canvas, and adding, changing or removing a property edits the page's own CSS. A layer painted anew keeps its hover.
 - Pages an agent writes are drawn from their own HTML and CSS, kept as it was written: hovers, media queries, pseudo-elements and flowing layouts work as in a browser, layers edit that code, and it is what you export.
 - Add an agent beside the others from the chat or the full-screen canvas: say what it should do and choose its model, its rights and its Internet access. The list of agents says what each was asked, and a screen an agent finished is outlined in its color.
 - Choose the model and the thinking level of Claude Code, Codex or Gemini CLI from the chat: one menu lists the models your agent offers, with a search, beside how hard the model thinks. Each conversation keeps its own choice, a new one starts on the latest, and Settings › Models shows it for the Design agent.
@@ -18,6 +19,10 @@
 
 ### Changed
 
+- The pointer over the canvas is Kalka's own arrow, the same on Mac, Windows and Linux, and the move tool wears it in the toolbar.
+- The toolbar goes from ten tools to seven, in the same places as in Figma, beside Ask AI: move, frame, shapes, pen, text, comment and More tools. The hand is in the move menu; inserting an icon, comparing two frames and recording a brief are under More tools. The pen wears a nib. Every shortcut stays the same.
+- Agents use fewer tokens. The write that completes a screen returns its picture, its problems and its layers, so an agent no longer spends a step on looking. A coding agent connected to Kalka from your computer gets a short list of tools and searches for the others; set `KALKA_MCP_TOOL_LIST=full` to list them all.
+- The skills and helper agents of Claude Code and Codex stay out of Kalka's chat, where they weighed on every reply. Settings › Agent brings them back; files, Git and the terminal work as before.
 - Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The welcome is a conversation with Pebble: one question at a time with room around it, your last answer above, and an answer picked goes on by itself. It ends on your first design, written, said, or started from an idea or a site's link. Beside it, an agent builds the site of a furniture workshop, with real photographs, that your answers change.
 - The editor sits in one rounded sheet, with a wider layers panel, the chosen layer in full blue and a magnifier beside Layers. The bar under a screen has a microphone. Settings › Models shows which coding agents are ready, and Settings › MCP shows each app with its logo.
@@ -54,6 +59,7 @@
 
 ### Fixed
 
+- A list or popover taller than the window scrolls instead of being cut at the edge, so its last entries can be reached on a small or scaled screen.
 - Agents size a design's columns right the first time: their HTML counts padding and borders inside a width and leaves out the browser's margins on headings, so they no longer resize what they just drew.
 - When `batch_update` refuses a sizing, it names the layer and changes nothing.
 - An agent you added that cannot answer says why under its conversation, such as an account out of credit, with a button to try again. The list shows it as stopped instead of ready, and an OpenAI account with nothing left is no longer reported as a rate limit.

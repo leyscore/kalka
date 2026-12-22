@@ -27,7 +27,7 @@ pub(super) struct Splice {
 }
 
 impl Splice {
-    fn insert(at: usize, with: String) -> Self {
+    pub fn insert(at: usize, with: String) -> Self {
         Self {
             range: at..at,
             with,
@@ -50,13 +50,13 @@ pub(super) fn escape_value(value: &str, quote: char) -> String {
 }
 
 /// The blank text just before `at`, back to the end of what precedes it.
-fn blank_before(text: &str, at: usize) -> &str {
+pub(super) fn blank_before(text: &str, at: usize) -> &str {
     let before = &text[..at];
     &before[before.trim_end_matches([' ', '\t', '\n', '\r']).len()..]
 }
 
 /// The line break and indent before `at`, or nothing when it does not start its line.
-fn line_start(text: &str, at: usize) -> &str {
+pub(super) fn line_start(text: &str, at: usize) -> &str {
     let blank = blank_before(text, at);
     blank.rfind('\n').map_or("", |line| {
         let line = if blank[..line].ends_with('\r') {
@@ -392,7 +392,7 @@ pub(super) fn spliced(text: &str, splice: &Splice) -> String {
     out
 }
 
-fn declarations(text: &str) -> Vec<Declaration> {
+pub(super) fn declarations(text: &str) -> Vec<Declaration> {
     css::block(text)
         .into_iter()
         .filter_map(|item| match item {
@@ -403,12 +403,12 @@ fn declarations(text: &str) -> Vec<Declaration> {
 }
 
 /// Whether two names are the same property; only custom ones mind capitals.
-fn same_property(a: &str, b: &str) -> bool {
+pub(super) fn same_property(a: &str, b: &str) -> bool {
     a == b || (!a.starts_with("--") && a.eq_ignore_ascii_case(b))
 }
 
 /// Whether `later` can undo what `earlier` sets: `padding` after `padding-left`.
-fn covers(later: &str, earlier: &str) -> bool {
+pub(super) fn covers(later: &str, earlier: &str) -> bool {
     later.eq_ignore_ascii_case("all")
         || earlier
             .to_ascii_lowercase()
@@ -447,6 +447,13 @@ fn declaration_splice(block: &str, property: &str, value: Option<&str>) -> Optio
         }
     }
     let Some(last) = all.last() else {
+        // The spaces that an emptied block keeps stay on both sides of what comes in it.
+        if block.trim().is_empty() {
+            return Some(Splice {
+                range: 0..block.len(),
+                with: format!("{block}{property}: {value};{block}"),
+            });
+        }
         return Some(Splice::insert(0, format!("{property}: {value};")));
     };
     let blank = blank_before(block, last.range.start);

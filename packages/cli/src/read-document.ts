@@ -1,5 +1,5 @@
 import { executeRPCCommand } from '@kalka/core/rpc'
-import { ALL_TOOLS } from '@kalka/core/tools'
+import { ALL_TOOLS, finishesScreen, showFinishedScreen } from '@kalka/core/tools'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { rpc } from '#cli/app/client'
@@ -50,5 +50,7 @@ export async function runTool<Result = unknown>(
   const graph = await openDocument(file)
   await measureTextHeadlessly()
   const figma = await createHeadlessFigma(graph)
-  return { result: (await tool.execute(figma, args)) as Result, graph }
+  const result = await tool.execute(figma, args)
+  const screen = finishesScreen(tool, args, result) ? await showFinishedScreen(figma, result) : null
+  return { result: (screen?.result ?? result) as Result, graph }
 }

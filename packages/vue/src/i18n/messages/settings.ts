@@ -116,6 +116,9 @@ export const settings = {
   agentRightsDescription: 'What it may do. The same choices are under the chat field.',
   drawingTools: 'Drawing tools',
   drawingToolsDescription: 'Allow or turn off each tool, family by family.',
+  agentOwnSkills: 'Skills and helper agents from this computer',
+  agentOwnSkillsDescription:
+    'Those of Claude Code and Codex. They use more tokens in every reply. Applies to new chats.',
   choose: 'Choose',
   agentAtWork: 'While it works',
   agentAtWorkDescription: 'Its limits, and what the chat shows you.',

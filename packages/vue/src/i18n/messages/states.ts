@@ -1,0 +1,48 @@
+import { count, params } from '@nanostores/i18n'
+
+/** What a page's code says of a layer under the pointer, on another screen or around its content. */
+export const states = {
+  title: 'States and screens',
+  add: 'Add a state or a screen',
+  states: 'States',
+  around: 'Around the content',
+  screens: 'Screens',
+  hover: 'Hover',
+  focus: 'Keyboard focus',
+  pressed: 'Pressed',
+  before: 'Before the content',
+  after: 'After the content',
+  tablet: 'Tablet',
+  phone: 'Phone',
+  upTo: params('Up to {width} px'),
+  from: params('From {width} px'),
+  between: params('{min} to {max} px'),
+  onLayer: params('{state} on {layer}'),
+  choose: 'Choose what changes.',
+  addProperty: 'Add a property',
+  otherProperty: 'Other CSS property',
+  remove: params('Remove {name}'),
+  preview: params('Preview: {state}'),
+  refused: 'The page’s code doesn’t take this value.',
+  shared: count({
+    one: 'Also changes {count} other layer',
+    many: 'Also changes {count} other layers'
+  }),
+  background: 'Background',
+  textColor: 'Text color',
+  opacity: 'Opacity',
+  transform: 'Move or scale',
+  borderColor: 'Border color',
+  shadow: 'Shadow',
+  width: 'Width',
+  height: 'Height',
+  padding: 'Padding',
+  gap: 'Gap',
+  textSize: 'Text size',
+  corners: 'Corner radius',
+  display: 'Display',
+  direction: 'Direction',
+  content: 'Content',
+  outline: 'Outline',
+  decoration: 'Text decoration'
+} as const

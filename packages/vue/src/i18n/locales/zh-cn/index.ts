@@ -31,6 +31,7 @@ import rendering from './rendering.json'
 import review from './review.json'
 import settings from './settings.json'
 import shortcuts from './shortcuts.json'
+import states from './states.json'
 import storage from './storage.json'
 import tools from './tools.json'
 import updates from './updates.json'
@@ -71,6 +72,7 @@ export default {
   rename,
   settings,
   shortcuts,
+  states,
   storage,
   tools,
   updates,
