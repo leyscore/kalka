@@ -1,4 +1,9 @@
-import { symbolOverridesOf, type SymbolOverride } from '#fig/instance-overrides/types'
+import {
+  derivedSymbolDataOf,
+  symbolOverridesOf,
+  type DerivedSymbolOverride,
+  type SymbolOverride
+} from '#fig/instance-overrides/types'
 import { prototypeVariableReferences } from '#fig/node-change/prototype-variables'
 import { variableConsumptionEntries } from '#fig/node-change/variable/bindings'
 import { visitVariableReferences } from '#fig/node-change/variable/expression'
@@ -10,96 +15,83 @@ import { normalizeComponentPropertyRecords } from '../property-records'
 import { createResourceResolver } from '../resource-reference'
 import { STYLE_REFERENCE_FIELDS } from '../style-dependencies'
 
+type Reference = NodeChange['variableSetID']
+
+/** A variable, mode set or style that a record names by a key the file knows nothing of. */
 export interface BindingReferenceDiagnostic {
   sourceId: string
+  /** The layer it is for, when an instance names it for a layer in it. */
+  path: readonly GUID[]
   field: string
   key: string
-  path: readonly GUID[]
-}
-
-function visitChildren(
-  node: NodeChange,
-  path: readonly GUID[],
-  visit: (node: NodeChange, path: readonly GUID[]) => void
-): void {
-  for (const override of symbolOverridesOf(node)) {
-    visit(override as NodeChange, [...path, ...(override.guidPath?.guids ?? [])])
-  }
-  for (const derived of (node.derivedSymbolData as SymbolOverride[] | undefined) ?? []) {
-    visit(derived as NodeChange, [...path, ...(derived.guidPath?.guids ?? [])])
-  }
 }
 
 type Report = (diagnostic: BindingReferenceDiagnostic) => void
 
-/** Resolves a record's binding references in place, reporting the ones that name nothing. */
-function createRecordNormalizer(resolve: ReturnType<typeof createResourceResolver>) {
-  return (record: NodeChange, sourceId: string, report?: Report): void => {
-    const normalize = (
-      reference: NodeChange['variableSetID'],
-      field: string,
-      path: readonly GUID[]
-    ): void => {
-      if (!reference?.assetRef || reference.guid) return
-      const id = resolve(reference)
-      if (!id) {
-        report?.({ sourceId, field, key: reference.assetRef.key, path: structuredClone(path) })
-        return
-      }
-      reference.guid = stringToGuid(id)
-    }
-    const visit = (node: NodeChange, path: readonly GUID[]): void => {
-      normalizeComponentPropertyRecords(node)
-      for (const entry of variableConsumptionEntries(node)) {
-        visitVariableReferences(entry.variableData, (reference) =>
-          normalize(reference, entry.variableField ?? 'unknown', path)
-        )
-      }
-      for (const [field, paints] of [
-        ['fillPaints', node.fillPaints],
-        ['strokePaints', node.strokePaints]
-      ] as const) {
-        for (const paint of paints ?? []) normalize(paint.colorVar?.value?.alias, field, path)
-      }
-      const modeMap = node.variableModeBySetMap as
-        | {
-            entries?: Array<{ variableSetID?: NodeChange['variableSetID']; variableModeID?: GUID }>
-          }
-        | undefined
-      for (const entry of modeMap?.entries ?? []) {
-        normalize(entry.variableSetID, 'variableModeBySetMap', path)
-      }
-      for (const reference of prototypeVariableReferences(node.prototypeInteractions)) {
-        normalize(reference, 'prototypeInteractions', path)
-      }
-      for (const field of STYLE_REFERENCE_FIELDS) {
-        normalize(node[field] as NodeChange['variableSetID'], field, path)
-      }
-      visitChildren(node, path, visit)
-    }
-    visit(record, [])
+/** What a record names, by the field that does, apart from what its overrides name. */
+function* namedIn(record: NodeChange): Generator<[field: string, reference: Reference]> {
+  for (const { variableField = 'unknown', variableData } of variableConsumptionEntries(record)) {
+    const references: Reference[] = []
+    visitVariableReferences(variableData, (reference) => references.push(reference))
+    for (const reference of references) yield [variableField, reference]
   }
+  for (const field of ['fillPaints', 'strokePaints'] as const)
+    for (const { colorVar } of record[field] ?? []) yield [field, colorVar?.value?.alias]
+  const modes = record.variableModeBySetMap as
+    | { entries?: Array<{ variableSetID?: Reference }> }
+    | undefined
+  for (const { variableSetID } of modes?.entries ?? [])
+    yield ['variableModeBySetMap', variableSetID]
+  for (const reference of prototypeVariableReferences(record.prototypeInteractions))
+    yield ['prototypeInteractions', reference]
+  for (const field of STYLE_REFERENCE_FIELDS) yield [field, record[field]]
+}
+
+/** A record, then what it says of the layers in it, each with the path to its layer. */
+function* partsOf(
+  record: NodeChange,
+  path: readonly GUID[] = []
+): Generator<[NodeChange, readonly GUID[]]> {
+  yield [record, path]
+  const parts: readonly (SymbolOverride | DerivedSymbolOverride)[] = [
+    ...symbolOverridesOf(record),
+    ...derivedSymbolDataOf(record)
+  ]
+  for (const part of parts)
+    yield* partsOf(part as NodeChange, [...path, ...(part.guidPath?.guids ?? [])])
 }
 
 /**
- * Resolves the binding references of one whole record in place, as the document pass resolves
- * every record: against the given records' variables, reporting what names nothing when asked.
+ * Makes a record name by GUID the variables and styles it names by their keys in a library, in
+ * place, and brings its component properties to one form.
  */
-export function createBindingNormalizer(resources: readonly NodeChange[]) {
-  const normalizeRecord = createRecordNormalizer(createResourceResolver(resources))
-  return (record: NodeChange, report?: Report): void =>
-    normalizeRecord(record, record.guid ? guidToString(record.guid) : 'unknown', report)
+export function createBindingNormalizer(
+  resources: readonly NodeChange[]
+): (record: NodeChange, report?: Report) => void {
+  const resolve = createResourceResolver(resources)
+  return (record, report) => {
+    const sourceId = record.guid ? guidToString(record.guid) : 'unknown'
+    for (const [part, path] of partsOf(record)) {
+      normalizeComponentPropertyRecords(part)
+      for (const [field, reference] of namedIn(part)) {
+        if (!reference?.assetRef || reference.guid) continue
+        const id = resolve(reference)
+        if (id) reference.guid = stringToGuid(id)
+        else report?.({ sourceId, field, key: reference.assetRef.key, path: [...path] })
+      }
+    }
+  }
 }
 
-/** Normalize supported binding references without mutating archive records or effective values. */
+/** Copies of records that name all they can by GUID. */
 export function resolveDocumentBindingReferences(
-  changes: readonly NodeChange[],
+  records: readonly NodeChange[],
   report: Report
 ): NodeChange[] {
-  const normalize = createBindingNormalizer(changes)
-  return changes.map((source) => {
-    const node = structuredClone(source)
-    normalize(node, report)
-    return node
+  const normalize = createBindingNormalizer(records)
+  return records.map((record) => {
+    const copy = structuredClone(record)
+    normalize(copy, report)
+    return copy
   })
 }

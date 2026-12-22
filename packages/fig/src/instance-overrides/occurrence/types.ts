@@ -4,47 +4,56 @@ import type { Vector } from '@kalka/scene-graph'
 import type { BoundPropertyClaim } from '../bindings/properties'
 import type { ComponentPropAssignment } from '../types'
 
-/** An explicit claim keeps the complete path relative to its owning occurrence. */
+/** Values an instance set on a layer in it, or on itself. */
 export interface InstancePropertyClaim {
-  /** Source record declaring the claim; preserved when inherited by another occurrence. */
-  declaredBy: string
   path: readonly GUID[]
   properties: Record<string, unknown>
+  /** The record that says so, which stays the same where another instance shows the first. */
+  declaredBy: string
 }
 
-/** One occurrence, not a shared source node or a SceneGraph editing clone. */
+/** A layer as it shows in one place. A record used in several instances is one in each. */
 export interface InstanceOccurrence {
   readonly sourceId: string
   readonly overrideKey: GUID | undefined
-  mainComponentId: string | null
-  mainComponentOverrideKey?: GUID
-  sourceComponentOverrideKey?: GUID
-  sourceComponentId?: GUID
+  /** The record with everything the instances around it change. */
   properties: NodeChange
   children: InstanceOccurrence[]
-  /** Explicit property records declared by this occurrence's source. */
+
+  /** The component an instance shows; null for any other layer. */
+  mainComponentId: string | null
+  mainComponentOverrideKey?: GUID
+  /** The component it was saved with, which overrides may name after a swap. */
+  sourceComponentId?: GUID
+  sourceComponentOverrideKey?: GUID
+
   propertyClaims: InstancePropertyClaim[]
   bindingClaims: BoundPropertyClaim[]
-  derivedSize?: Vector
-  /** Cumulative scale for unresolved layout-distance variable values. */
-  layoutScale?: number
-  /** Per-field declaration-space multipliers, composed as owners expand. */
-  variableBindingScales?: Record<string, number>
-  /** Whether this expansion supplies a name rather than only inheriting it. */
+
+  /** Whether the layer was named, and does not only show its component's name. */
   hasOwnName: boolean
+  /** The name an instance of it takes. */
+  defaultInstanceName?: string
+
+  /** The size Figma saved for it in the instance it is in. */
+  derivedSize?: Vector
+  /** The scales of the instances it is in, multiplied, for lengths that variables give. */
+  layoutScale?: number
+  /** What the variable bound to each field is multiplied by. */
+  variableBindingScales?: Record<string, number>
+
   /**
-   * Set on a slot frame whose instance assigned it content: the source id of the content
-   * frame its children were expanded from. Those children belong to the instance, not to
-   * the component, so they have no counterpart in the component's expansion.
+   * The frame a slot's layers come from, when an instance filled it. The component has no layers
+   * that match them.
    */
   slotContentId?: string
-  defaultInstanceName?: string
 }
 
 export interface InstancePathDiagnostic {
+  /** The record that names a layer by a path. */
   ownerId: string
-  mainComponentId?: string | null
   path: readonly GUID[]
+  mainComponentId?: string | null
   reason: 'missing-target' | 'ambiguous-target'
 }
 
@@ -52,40 +61,40 @@ export interface InstanceAssignmentDiagnostic extends InstancePathDiagnostic {
   assignments: readonly ComponentPropAssignment[]
 }
 
-/** An instance whose main component the archive no longer contains. */
 export interface MissingComponentDiagnostic {
-  ownerId: string
   componentId: string
+  /** The instance that shows it. */
+  ownerId: string
 }
 
-/** A slot assignment naming a content frame the archive no longer contains. */
 export interface MissingSlotContentDiagnostic {
-  /** The slot frame being expanded, as the source record that declares it. */
-  slotId: string
   slotContentId: string
+  /** The frame it was to fill, by its record in the component. */
+  slotId: string
 }
 
-export interface InterpretInstanceOptions {
-  /** Apply explicitly saved effective bounds, geometry and typography; no inferred scaling or layout. */
-  derivedBounds?: boolean
-  /** Unresolved property overrides are skipped only when a diagnostic receiver is supplied. */
-  onUnresolvedProperty?: (diagnostic: InstancePathDiagnostic) => void
-  /** Explicit partial evaluation: report and skip missing assignment targets. Swaps remain fatal. */
-  onUnresolvedAssignment?: (diagnostic: InstanceAssignmentDiagnostic) => void
-  /**
-   * Keep an instance of a deleted component as a childless instance that retains its
-   * saved reference, the way Figma does, instead of rejecting the document.
-   */
-  onMissingComponent?: (diagnostic: MissingComponentDiagnostic) => void
-  /** Keep the component's own slot content where the assigned content frame is gone. */
-  onMissingSlotContent?: (diagnostic: MissingSlotContentDiagnostic) => void
-  /** Called as a read advances, so a caller can tell a slow read from a stuck one. */
-  onProgress?: () => void
-  /** Told of an instance left out because its component would contain itself. */
-  onCyclicComponent?: (diagnostic: CyclicComponentDiagnostic) => void
-}
-
-/** An instance a read left out: expanding it would repeat its own component without end. */
 export interface CyclicComponentDiagnostic {
   instanceId: string
+}
+
+/**
+ * How to read instances of a file that is not whole. Files keep overrides of layers deleted
+ * since, so a caller that gives a function for a kind of trouble gets told, and the read goes on
+ * without; otherwise the trouble is an error.
+ */
+export interface InterpretInstanceOptions {
+  /** Whether to take the sizes, outlines and text layouts Figma saved. Nothing is laid out here. */
+  derivedBounds?: boolean
+  /** Told of values for a layer that is not there. */
+  onUnresolvedProperty?: (diagnostic: InstancePathDiagnostic) => void
+  /** Told of a swap or property values for an instance that is not there. */
+  onUnresolvedAssignment?: (diagnostic: InstanceAssignmentDiagnostic) => void
+  /** Told of an instance of a deleted component, which keeps its reference and shows nothing. */
+  onMissingComponent?: (diagnostic: MissingComponentDiagnostic) => void
+  /** Told of a slot filled with a frame that is gone, which shows its component's content. */
+  onMissingSlotContent?: (diagnostic: MissingSlotContentDiagnostic) => void
+  /** Told of an instance left out, as showing it would show its own component without end. */
+  onCyclicComponent?: (diagnostic: CyclicComponentDiagnostic) => void
+  /** Called for each layer read, to tell a long read from one that hangs. */
+  onProgress?: () => void
 }
