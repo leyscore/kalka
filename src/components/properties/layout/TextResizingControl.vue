@@ -1,61 +1,38 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import IconFixed from '~icons/hugeicons/lock'
+import IconAutoWidth from '~icons/hugeicons/move-horizontal'
+import IconAutoHeight from '~icons/hugeicons/text-wrap'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { TextAutoResize } from '@kalka/scene-graph'
 import { useI18n, useLayoutControlsContext } from '@kalka/vue'
 
-import Tip from '@/components/ui/overlay/Tip.vue'
+import IconSegments, { type IconSegment } from '@/components/properties/fields/IconSegments.vue'
 import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
 
-type TextResizeMode = 'AUTO_WIDTH' | 'AUTO_HEIGHT' | 'FIXED'
+/** How a text layer's box follows its text. Truncated text follows it in height, up to a limit. */
+type Resizing = Exclude<TextAutoResize, 'TRUNCATE'>
 
 const ctx = useLayoutControlsContext()
 const { panels } = useI18n()
 
-function modeFor(node: SceneNode | null): TextResizeMode {
-  if (node?.textAutoResize === 'WIDTH_AND_HEIGHT') return 'AUTO_WIDTH'
-  if (node?.textAutoResize === 'HEIGHT' || node?.textAutoResize === 'TRUNCATE') return 'AUTO_HEIGHT'
-  return 'FIXED'
-}
-
-const mode = computed<TextResizeMode>(() => modeFor(ctx.node))
-
-const options = computed(() => [
-  { value: 'AUTO_WIDTH' as const, label: panels.value.resizeAutoWidth },
-  { value: 'AUTO_HEIGHT' as const, label: panels.value.resizeAutoHeight },
-  { value: 'FIXED' as const, label: panels.value.resizeFixed }
+const resizing = computed<Resizing>(() => {
+  const { textAutoResize } = ctx.node
+  return textAutoResize === 'TRUNCATE' ? 'HEIGHT' : textAutoResize
+})
+const choices = computed<IconSegment<Resizing>[]>(() => [
+  { value: 'WIDTH_AND_HEIGHT', label: panels.value.resizeAutoWidth, icon: IconAutoWidth },
+  { value: 'HEIGHT', label: panels.value.resizeAutoHeight, icon: IconAutoHeight },
+  { value: 'NONE', label: panels.value.resizeFixed, icon: IconFixed }
 ])
 
-function setMode(value: TextResizeMode) {
-  const node = ctx.node
-  if (!node) return
-  const byMode: Record<TextResizeMode, SceneNode['textAutoResize']> = {
-    AUTO_WIDTH: 'WIDTH_AND_HEIGHT',
-    AUTO_HEIGHT: 'HEIGHT',
-    FIXED: 'NONE'
-  }
-  ctx.editor.updateNodeWithUndo(node.id, { textAutoResize: byMode[value] }, 'Set text resizing')
+function choose(textAutoResize: Resizing) {
+  ctx.editor.updateNodeWithUndo(ctx.node.id, { textAutoResize }, 'Set text resizing')
 }
 </script>
 
 <template>
   <PanelFieldGroup :label="panels.resizing" class="mb-3">
-    <SegmentedControl
-      :model-value="mode"
-      :options="options"
-      :label="panels.resizing"
-      @change="setMode($event as TextResizeMode)"
-    >
-      <template #option="{ option }">
-        <Tip :label="option.label">
-          <span class="flex items-center justify-center">
-            <icon-hugeicons-move-horizontal v-if="option.value === 'AUTO_WIDTH'" class="size-3.5" />
-            <icon-hugeicons-text-wrap v-else-if="option.value === 'AUTO_HEIGHT'" class="size-3.5" />
-            <icon-hugeicons-lock v-else class="size-3.5" />
-          </span>
-        </Tip>
-      </template>
-    </SegmentedControl>
+    <IconSegments :value="resizing" :segments="choices" :label="panels.resizing" @choose="choose" />
   </PanelFieldGroup>
 </template>

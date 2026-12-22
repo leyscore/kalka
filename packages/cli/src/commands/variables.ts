@@ -1,71 +1,28 @@
-import { defineCommand } from 'citty'
-
 import type { VariablesResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, entity, fmtList, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { bold, entity, list, summary } from '#cli/format'
 
-/** Document, filters, and output shared by the commands that read variables. */
-export const variableCommandArgs = {
-  file: {
-    type: 'positional',
-    description: 'Document file path (omit to connect to running app)',
-    required: false
-  },
+/** Which variables a command reads. */
+export const variableFilters = {
   collection: { type: 'string', description: 'Filter by collection name' },
-  type: { type: 'string', description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN' },
-  ...appTargetOptions,
-  json: { type: 'boolean', description: 'Output as JSON' }
+  type: { type: 'string', description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN' }
 } as const
 
-export default defineCommand({
-  meta: { description: 'List design variables and collections' },
-  args: variableCommandArgs,
-  async run({ args }) {
-    const data = await loadRPCData<VariablesResult>(
-      args.file,
-      'variables',
-      {
-        collection: args.collection,
-        type: args.type
-      },
-      args
-    )
-
-    if (data.totalVariables === 0) {
-      console.log('No variables found.')
-      return
-    }
-
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
-    }
-
-    console.log('')
-
-    for (const coll of data.collections) {
-      console.log(bold(entity(coll.name, coll.modes.join(', '))))
-      console.log('')
-      console.log(
-        fmtList(
-          coll.variables.map((v) => ({
-            header: v.name,
-            details: { value: v.value, type: v.type.toLowerCase() }
-          })),
-          { compact: true }
-        )
-      )
-      console.log('')
-    }
-
-    console.log(
-      fmtSummary({
-        variables: data.totalVariables,
-        collections: data.totalCollections
-      })
-    )
-    console.log('')
+export default documentCommand({
+  description: 'List design variables and collections',
+  options: variableFilters,
+  rpc: 'variables',
+  request: ({ collection, type }) => ({ collection, type }),
+  report: ({ collections, totalVariables, totalCollections }: VariablesResult) => {
+    if (totalVariables === 0) return 'No variables found.'
+    const blocks = collections.flatMap(({ name, modes, variables }) => {
+      const rows = variables.map((variable) => ({
+        header: variable.name,
+        details: { value: variable.value, type: variable.type.toLowerCase() }
+      }))
+      return [bold(entity(name, modes.join(', '))), list(rows, { compact: true })]
+    })
+    return [...blocks, summary({ variables: totalVariables, collections: totalCollections })]
   }
 })

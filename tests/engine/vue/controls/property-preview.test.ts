@@ -4,7 +4,7 @@ import { computed, effectScope } from 'vue'
 
 import { createEditor } from '@kalka/core/editor'
 
-import { createLayoutActions } from '#vue/controls/layout/helpers'
+import { useLayoutEdits } from '#vue/controls/layout/edits'
 import { usePropScrub } from '#vue/controls/prop-scrub/use'
 
 describe('property previews', () => {
@@ -46,10 +46,10 @@ describe('property previews', () => {
       editor.graph.createNode('RECTANGLE', frame.id, { width: 100, height: 20 })
       editor.runLayoutForNode(frame.id)
       const original = frame.width
-      const actions = createLayoutActions({
+      const actions = useLayoutEdits(
         editor,
-        node: computed(() => frame)
-      })
+        computed(() => frame)
+      )
       actions.updateAxisSize('width', 200)
       expect(frame.primaryAxisSizing).toBe('FIXED')
       expect(editor.undo.canUndo).toBe(false)

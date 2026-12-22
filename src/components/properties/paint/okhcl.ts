@@ -1,40 +1,25 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import type { useOkHCL } from '@kalka/vue'
+import type { OkHCLControls, useOkHCL } from '@kalka/vue'
 
-type OkhclControls = ReturnType<typeof useOkHCL>
-type ColorFieldFormat = Parameters<OkhclControls['setFillFieldFormat']>[2]
-type OkhclValue = Parameters<OkhclControls['updateFillOkHCL']>[2]
-
-export function createFillOkhclAdapter(
-  okhcl: OkhclControls,
-  activeNode: SceneNode | null | undefined,
+/** The OkHCL side of the color picker, for one paint of the layer in front. */
+export function paintOkHCL(
+  controls: ReturnType<typeof useOkHCL>,
+  node: SceneNode | null,
+  list: 'fills' | 'strokes',
   index: number
-) {
-  if (!activeNode) return null
+): OkHCLControls | null {
+  if (!node) return null
+  const fill = list === 'fills'
+  const read = fill ? controls.getFillOkHCLColor : controls.getStrokeOkHCLColor
+  const preview = fill ? controls.getFillPreviewInfo : controls.getStrokePreviewInfo
+  const write = fill ? controls.updateFillOkHCL : controls.updateStrokeOkHCL
+  const setFormat = fill ? controls.setFillFieldFormat : controls.setStrokeFieldFormat
   return {
-    fieldFormat: okhcl.getFieldFormat(activeNode, index, 'fill'),
-    fieldOptions: okhcl.fieldOptions,
-    okhcl: okhcl.getFillOkHCLColor(activeNode, index),
-    ...okhcl.getFillPreviewInfo(activeNode, index),
-    setFieldFormat: (format: ColorFieldFormat) =>
-      okhcl.setFillFieldFormat(activeNode, index, format),
-    updateOkHCL: (value: OkhclValue) => okhcl.updateFillOkHCL(activeNode, index, value)
-  }
-}
-
-export function createStrokeOkhclAdapter(
-  okhcl: OkhclControls,
-  activeNode: SceneNode | null | undefined,
-  index: number
-) {
-  if (!activeNode) return null
-  return {
-    fieldFormat: okhcl.getFieldFormat(activeNode, index, 'stroke'),
-    fieldOptions: okhcl.fieldOptions,
-    okhcl: okhcl.getStrokeOkHCLColor(activeNode, index),
-    ...okhcl.getStrokePreviewInfo(activeNode, index),
-    setFieldFormat: (format: ColorFieldFormat) =>
-      okhcl.setStrokeFieldFormat(activeNode, index, format),
-    updateOkHCL: (value: OkhclValue) => okhcl.updateStrokeOkHCL(activeNode, index, value)
+    ...preview(node, index),
+    okhcl: read(node, index),
+    fieldFormat: controls.getFieldFormat(node, index, fill ? 'fill' : 'stroke'),
+    fieldOptions: controls.fieldOptions,
+    setFieldFormat: (format) => setFormat(node, index, format),
+    updateOkHCL: (patch) => write(node, index, patch)
   }
 }

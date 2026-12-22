@@ -15,10 +15,9 @@ import Matrix from '@kalka/scene-graph/matrix'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type MeasureText, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
 const STROKE = css(MEASUREMENT_COLOR, 1)
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 
 /** The distance label: an orange pill centred on (x, y) holding the rounded value in white. */
 function pill(measureText: MeasureText, text: string, x: number, y: number): OverlayShape[] {
