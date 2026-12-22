@@ -41,7 +41,7 @@ test('an agent added starts its task in a conversation of its own', async ({
   await expect.poll(() => asked.join('\n')).toContain('Draw the legal notice page')
 
   // The main chat keeps its rights: what was chosen is this agent's own.
-  await expect(page.getByTestId('chat-web-trigger')).toHaveAccessibleName('Internet access: Ask')
+  await expect(page.getByTestId('chat-options-trigger')).toHaveAttribute('data-restricted', 'false')
 })
 
 test('a document full of agents says so instead of adding one', async ({
