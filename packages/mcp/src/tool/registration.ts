@@ -91,6 +91,19 @@ interface Workplace {
  */
 const LOCAL_ONLY_TOOLS: ReadonlySet<string> = new Set(['use_figma'])
 
+/**
+ * The tools every new design calls. Clients with a tool search keep a server's tools out of the
+ * model's sight until it searches for them; Claude Code lists these from the start, which saves
+ * the turns that would only look them up.
+ */
+const FIRST_TOOLS: ReadonlySet<string> = new Set([
+  'get_design_guide',
+  'write_html',
+  'get_screenshot',
+  'batch_update',
+  'finish_working_on_nodes'
+])
+
 export function registerTools(
   mcpServer: McpServer,
   options: RegisterToolsOptions
@@ -130,7 +143,10 @@ export function registerTools(
         annotations: toolAnnotations(descriptor, {
           writesFiles: root !== null && writesFiles(descriptor.name)
         }),
-        _meta: { 'kalka/capabilities': descriptor.capabilities }
+        _meta: {
+          'kalka/capabilities': descriptor.capabilities,
+          ...(FIRST_TOOLS.has(descriptor.name) && { 'anthropic/alwaysLoad': true })
+        }
       },
       async (args, context) => {
         try {

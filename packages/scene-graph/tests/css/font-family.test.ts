@@ -16,6 +16,13 @@ describe('fontFamilyFromCSS', () => {
     expect(fontFamilyFromCSS('system-ui, sans-serif')).toBe('system-ui')
   })
 
+  test("reads Apple's face as system-ui when the stack falls back to it", () => {
+    expect(fontFamilyFromCSS('"SF Pro Text", -apple-system, sans-serif')).toBe('system-ui')
+    expect(fontFamilyFromCSS("'SF Pro Display', 'Helvetica Neue', system-ui")).toBe('system-ui')
+    expect(fontFamilyFromCSS('"SF Pro Text"')).toBe('SF Pro Text')
+    expect(fontFamilyFromCSS('Inter, -apple-system, sans-serif')).toBe('Inter')
+  })
+
   test('names nothing for an empty list', () => {
     expect(fontFamilyFromCSS('  ')).toBeUndefined()
   })
