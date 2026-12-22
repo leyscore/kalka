@@ -2,27 +2,39 @@ import { useLocalStorage } from '@vueuse/core'
 import { attempt } from 'es-toolkit'
 import { computed, toRaw } from 'vue'
 
+import { onlyLookedBefore } from './earlier-access'
 import { parseAppPreferences, type AppPreferences } from './schema'
 
 export * from './choices'
 export * from './schema'
 
+const PREFERENCES_KEY = 'kalka:preferences:v1'
+
 type Group = Exclude<keyof AppPreferences, 'version'>
 type Editing = Omit<AppPreferences['editing'], 'snapping'>
+
+const readJSON = (text: string): unknown => attempt((): unknown => JSON.parse(text))[1]
+
+/** What is stored under a key, as it is. */
+const storedAt = (key: string): unknown =>
+  useLocalStorage<unknown>(key, null, {
+    serializer: { read: readJSON, write: JSON.stringify },
+    writeDefaults: false
+  }).value
+
+// Looked at first: the preferences of whoever has none are stored as soon as they are read.
+const onlyLooks = onlyLookedBefore(storedAt(PREFERENCES_KEY), storedAt('kalka:ai-model-settings'))
 
 /**
  * The person's preferences, on this device. Reading goes through the schema each time, as another
  * window, or another version of Kalka, may have written something else.
  */
 export const appPreferences = useLocalStorage<AppPreferences>(
-  'kalka:preferences:v1',
+  PREFERENCES_KEY,
   parseAppPreferences({}),
   {
     serializer: {
-      read(text) {
-        const [, stored] = attempt((): unknown => JSON.parse(text))
-        return parseAppPreferences(stored)
-      },
+      read: (text) => parseAppPreferences(readJSON(text)),
       write: (preferences) => JSON.stringify(preferences)
     }
   }
@@ -37,6 +49,8 @@ export function editPreferences(edit: (draft: AppPreferences) => void): void {
   edit(draft)
   appPreferences.value = draft
 }
+
+if (onlyLooks) editPreferences(({ chat }) => (chat.access = 'read'))
 
 function setter<Of extends Group, Name extends keyof AppPreferences[Of]>(group: Of, name: Name) {
   return (value: AppPreferences[Of][Name]): void => {
