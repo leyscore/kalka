@@ -26,6 +26,8 @@
 - A centered label in a pill or a button stays centered when an agent writes it with a line height, a chevron keeps its two sides when its border width is set apart, and shapes painted in the text color keep that color in later sections
 - The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
 - Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
+- An agent that copies, groups or makes a component of a layer inside an instance no longer leaves a document that cannot be saved as `.fig`.
+- A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
 - A file opened on the first launch loads behind the welcome, instead of its loading screen covering part of it.
 - A padded frame whose HTML asks for `box-sizing: content-box` keeps its size. It grew by its padding each time the canvas drew it.
 - A `.fig` file saved with a component inside an instance's slot opens again, and such a component no longer stops the file from being saved.
