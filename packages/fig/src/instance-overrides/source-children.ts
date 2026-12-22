@@ -1,7 +1,7 @@
 import { setInstanceOverride, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
 
 import type { MaterializedInstance } from './materialize-instance'
-import { occurrences } from './occurrence/path'
+import { leadsNowhere, occurrences } from './occurrence/path'
 import type { InstanceOccurrence } from './occurrence/types'
 
 export interface MaterializedComponentOccurrence {
@@ -9,6 +9,11 @@ export interface MaterializedComponentOccurrence {
   materialized: MaterializedInstance
 }
 
+/**
+ * Leaves out of an instance not yet built the layers deleted from its component since the file
+ * was opened, with what it changes on them, and puts the others in the order the component has
+ * them in now.
+ */
 export function reconcileOccurrenceStructure(
   target: InstanceOccurrence,
   graph: SceneGraph,
@@ -20,7 +25,10 @@ export function reconcileOccurrenceStructure(
   }
   const component = components.get(target.mainComponentId)
   if (!component) throw new Error(`Missing component occurrence ${target.mainComponentId}`)
-  const nodes = component.materialized.nodes
+  const { nodes, root: main } = component.materialized
+  // One moved elsewhere in the component keeps its place, with what the instance changes on it,
+  // until the sync that follows moves it.
+  const isMoved = ({ id }: SceneNode): boolean => graph.isDescendant(id, main.id)
   // Walk the component's own layers, frames inside it included, beside the instance's.
   const reconcileLayers = (current: InstanceOccurrence, source: InstanceOccurrence): void => {
     const layer = nodes.get(source)
@@ -31,7 +39,8 @@ export function reconcileOccurrenceStructure(
     const liveIndex = (child: InstanceOccurrence): number | undefined => {
       const counterpart = sourceChildren.get(child.sourceId)
       const node = counterpart && nodes.get(counterpart)
-      return node && liveOrder.get(node.id)
+      if (!node || !graph.getNode(node.id)) return undefined
+      return liveOrder.get(node.id) ?? (isMoved(node) ? liveOrder.size : undefined)
     }
     current.children = current.children
       .filter((child) => liveIndex(child) !== undefined)
@@ -45,6 +54,7 @@ export function reconcileOccurrenceStructure(
     }
   }
   reconcileLayers(target, component.occurrence)
+  target.propertyClaims = target.propertyClaims.filter(({ path }) => !leadsNowhere(target, path))
 }
 
 /**
