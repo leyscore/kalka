@@ -17,8 +17,11 @@ export type CanvasEdits = ReadonlyMap<string, Partial<SceneNode>>
  * and all of them are one undo step.
  */
 export interface CodeEdit {
-  /** Draws the code, or throws and leaves the canvas as it was. */
-  preview: (code: string) => Promise<CodeLayer[]>
+  /**
+   * Draws the code, or throws and leaves the canvas as it was. `onSettle` is called once it is
+   * about to change the edited layers, which it then does within the same task.
+   */
+  preview: (code: string, onSettle: () => void) => Promise<CodeLayer[]>
   /** Makes canvas edits again that a preview, written before them, drew over. */
   reapply: (edits: CanvasEdits) => void
   /** Undoes everything this edit did to the page, in a single step. */
@@ -88,7 +91,7 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
   }
 
   /** Renders the roots as new layers, then moves what they are into the edited ones. */
-  async function render(roots: TreeNode[]): Promise<CodeLayer[]> {
+  async function render(roots: TreeNode[], onSettle: () => void): Promise<CodeLayer[]> {
     const rendered: string[] = []
     const drawn: CodeLayer[] = []
     for (const [index, root] of roots.entries()) {
@@ -104,6 +107,7 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
       })
       rendered.push(id)
     }
+    onSettle()
     const reconciled = reconcileRenderedLayers(store.graph, { existing: rootIds, rendered })
     if (firstIndex >= 0)
       for (const [index, id] of reconciled.rootIds.entries())
@@ -116,19 +120,20 @@ export function startCodeEdit(store: EditorStore): CodeEdit {
   }
 
   return {
-    async preview(code) {
+    async preview(code, onSettle) {
       const program = await evaluateDesignJSX(code)
       if (!program.ok) throw new Error(program.error)
       const roots = convertDesignJSXRoots(program.roots, program.lineOffsets)
       const before = current()
       try {
-        const drawn = await render(roots)
+        const drawn = await render(roots, onSettle)
         computeAllLayouts(store.graph, store.state.currentPageId)
         if (before.selection.join(',') !== rootIds.join(',')) store.select(rootIds)
         store.requestRender()
         record(before)
         return drawn
       } catch (error) {
+        onSettle()
         show(before)
         throw error
       }

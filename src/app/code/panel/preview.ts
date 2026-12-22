@@ -39,13 +39,22 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
   let queue = Promise.resolve()
 
   /**
-   * While new code waits for its preview, the links between code and layers are out of date. Canvas
-   * edits from that time are collected here and applied again after the preview.
+   * While new code waits for its preview, or is being drawn, the links between code and layers are
+   * out of date. Canvas edits from that time are collected here and applied again after the
+   * preview, which would otherwise draw over them.
    */
   let waiting = false
   let missed = new Map<string, Partial<SceneNode>>()
+  /** The preview puts what it drew in the edited layers, which is no edit of theirs. */
+  let settling = false
+  /** Layers a preview draws in, before they become the edited ones. */
+  const drawnApart = new Set<string>()
+  useEditorEvent('node:created', ({ id }) => {
+    if (running) drawnApart.add(id)
+  })
   useEditorEvent('node:updated', (id, changes) => {
-    if (waiting && !running) missed.set(id, { ...missed.get(id), ...structuredClone(changes) })
+    if (settling || drawnApart.has(id) || !(waiting || running)) return
+    missed.set(id, { ...missed.get(id), ...structuredClone(changes) })
   })
 
   function takeMissed(): CanvasEdits {
@@ -67,14 +76,20 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
 
   async function draw(version: number) {
     if (version !== latest || !code().trim()) return
-    const edits = takeMissed()
+    let edits = takeMissed()
     status.value = 'updating'
     error.value = ''
     running = true
     try {
       edit ??= startCodeEdit(store)
       editing.value = true
-      const layers = await edit.preview(code())
+      const layers = await edit.preview(code(), () => {
+        settling = true
+      })
+      // Edits made meanwhile were drawn over like those from before.
+      giveBack(edits)
+      edits = missed
+      missed = new Map()
       if (version === latest) {
         onDrawn(layers)
         status.value = 'updated'
@@ -89,6 +104,8 @@ export function useCodePreview({ code, onDrawn, onEnd }: CodePreviewOptions) {
       }
     } finally {
       running = false
+      settling = false
+      drawnApart.clear()
       onEnd()
     }
     if (edits.size === 0) return
