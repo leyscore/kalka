@@ -56,7 +56,7 @@ function startMarquee(
   inside: Pick<DragMarquee, 'containerId' | 'selectOnClick'>
 ) {
   editor.clearSelection()
-  setDrag({ type: 'marquee', startX: cx, startY: cy, ...inside })
+  setDrag({ type: 'marquee', start: { x: cx, y: cy }, ...inside })
 }
 
 function startMarqueeHere(press: CanvasPress, context: PressContext) {

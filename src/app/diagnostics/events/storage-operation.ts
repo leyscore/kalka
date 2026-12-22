@@ -1,15 +1,8 @@
-import type { OutboxJobType } from '@/app/storage/sync/types'
+import type { SyncJob } from '@/app/storage/sync/job'
 
 export type StorageDiagnosticOperation = 'upload' | 'download' | 'delete' | 'list'
 
-export function storageOperationForJob(type: OutboxJobType): StorageDiagnosticOperation {
-  switch (type) {
-    case 'putCanvas':
-    case 'putThumb':
-      return 'upload'
-    case 'deleteCanvas':
-      return 'delete'
-    default:
-      throw new Error('Unsupported outbox job type')
-  }
+/** What a job left for the workspace is counted as; sending a picture is an upload too. */
+export function storageOperationForJob(type: SyncJob['type']): StorageDiagnosticOperation {
+  return type === 'deleteCanvas' ? 'delete' : 'upload'
 }

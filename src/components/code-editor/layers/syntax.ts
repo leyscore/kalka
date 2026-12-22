@@ -24,18 +24,18 @@ export function openingTagOf(element: SyntaxNode): SyntaxNode | null {
   return element.getChild('JSXOpenTag') ?? element.getChild('JSXSelfClosingTag')
 }
 
-/** The kinds of name a tag can have: `Frame`, `div`, `Button.Root`, `svg:path`. */
-const TAG_NAMES = new Set([
-  'JSXIdentifier',
-  'JSXBuiltin',
-  'JSXMemberExpression',
-  'JSXNamespacedName'
-])
-
+/** A tag's name, whichever kind it is: `Frame`, `div`, `Button.Root` or `svg:path`. */
 export function tagNameOf(tag: SyntaxNode | null): SyntaxNode | null {
-  let part = tag?.firstChild ?? null
-  while (part && !TAG_NAMES.has(part.name)) part = part.nextSibling
-  return part
+  if (!tag) return null
+  const kinds = ['JSXIdentifier', 'JSXBuiltin', 'JSXMemberExpression', 'JSXNamespacedName']
+  return kinds.map((kind) => tag.getChild(kind)).find((name) => name !== null) ?? null
+}
+
+/** The opening tag whose name is at a range, whatever the code after it has become. */
+export function tagAt(state: EditorState, name: TextRange): SyntaxNode | null {
+  let node: SyntaxNode | null = documentTree(state).resolveInner(name.from, 1)
+  while (node && node.name !== 'JSXOpenTag' && node.name !== 'JSXSelfClosingTag') node = node.parent
+  return node
 }
 
 export function attributeName(state: EditorState, attribute: SyntaxNode): string {

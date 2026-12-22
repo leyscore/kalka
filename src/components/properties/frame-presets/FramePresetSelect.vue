@@ -12,44 +12,39 @@ import {
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppGroupedSelect from '@/components/ui/select/AppGroupedSelect.vue'
 
-const store = useEditorStore()
-const { selectedNode } = useSelectionState()
+/** The screen size a frame matches, and the menu that gives it another one. */
 const { panels } = useI18n()
+const { selectedNode: frame } = useSelectionState()
+const store = useEditorStore()
 
-const selectedPreset = computed(() => {
-  const node = selectedNode.value
-  return node ? findFrameResizePreset(node.width, node.height, node.name) : undefined
+const matched = computed(() => {
+  if (!frame.value) return undefined
+  const { height, name, width } = frame.value
+  return findFrameResizePreset(width, height, name)
 })
-const selectedPresetId = computed({
-  get: () => selectedPreset.value?.id ?? 'custom',
-  set: (id: string) => {
-    const node = selectedNode.value
-    const preset = FRAME_RESIZE_PRESETS.find((candidate) => candidate.id === id)
-    if (node?.type === 'FRAME' && preset) store.resizeFrameToPreset(node.id, preset)
-  }
-})
-const groups = computed(() =>
-  FRAME_RESIZE_PRESET_CATEGORIES.map((category) => ({
-    label: panels.value[category.labelKey],
-    items: category.presets.map((preset) => ({ value: preset.id, label: preset.name }))
+const menu = computed(() =>
+  FRAME_RESIZE_PRESET_CATEGORIES.map(({ labelKey, presets }) => ({
+    label: panels.value[labelKey],
+    items: presets.map(({ id, name }) => ({ value: id, label: name }))
   }))
 )
-const displayValue = computed(() => selectedPreset.value?.name ?? panels.value.framePresetCustom)
-const selectUI = {
-  content: 'max-h-80',
-  viewport: 'max-h-80'
+
+function resize(presetId: string) {
+  const size = FRAME_RESIZE_PRESETS.find(({ id }) => id === presetId)
+  if (size && frame.value?.type === 'FRAME') store.resizeFrameToPreset(frame.value.id, size)
 }
 </script>
 
 <template>
   <PanelSection :label="panels.frame">
     <AppGroupedSelect
-      v-model="selectedPresetId"
       data-property="frame-preset"
       :aria-label="panels.framePreset"
-      :groups="groups"
-      :display-value="displayValue"
-      :ui="selectUI"
+      :display-value="matched?.name ?? panels.framePresetCustom"
+      :groups="menu"
+      :model-value="matched?.id ?? 'custom'"
+      :ui="{ content: 'max-h-80', viewport: 'max-h-80' }"
+      @update:model-value="resize"
     />
   </PanelSection>
 </template>

@@ -1,15 +1,17 @@
 import type { ToolDescriptor } from '@kalka/mcp/tools'
 
-/** The presentation contract shared by local AI and discovered MCP tools. */
-export type ToolAccessEntry = Pick<ToolDescriptor, 'name' | 'description' | 'effect'>
-
+/** Whose tools a list of switches is for: the chat's, or those of MCP clients. */
 export type ToolAccessTarget = 'ai' | 'mcp'
 
-/** One catalog group as presented to the settings UI, including its translated label. */
-export type ToolAccessGroup = {
-  effect: ToolAccessEntry['effect']
+/** What a switch shows of a tool, whether it comes from the app or from a running server. */
+export type ToolAccessEntry = Pick<ToolDescriptor, 'name' | 'description' | 'effect'>
+
+/** Tools with the same effect, under one switch of their own. */
+export interface ToolAccessGroup extends Pick<ToolAccessEntry, 'effect'> {
+  /** The effect's translated name. */
   label: string
-  enabled: boolean
-  state: 'mixed' | 'idle'
   tools: ToolAccessEntry[]
+  enabled: boolean
+  /** Mixed when only some of the tools are on. */
+  state: 'idle' | 'mixed'
 }

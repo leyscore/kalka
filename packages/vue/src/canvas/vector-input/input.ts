@@ -38,11 +38,11 @@ export function toggleNodeEditVertexAt(editor: Editor, cx: number, cy: number): 
 }
 
 /** Joins the end of a path dropped on another end. */
-function joinEnds({ origPositions }: DragEditNode, editor: Editor) {
+function joinEnds({ points }: DragEditNode, editor: Editor) {
   const state = getNodeEditState(editor)
-  if (!state || origPositions.size !== 1) return
+  if (!state || points.size !== 1) return
   const { vertices, segments } = state
-  const [dragged] = origPositions.keys()
+  const [dragged] = points.keys()
   if (!isEndpoint(dragged, segments)) return
   const { x, y } = vertices[dragged]
   const reach = vertexReach(editor)
@@ -60,7 +60,7 @@ export function releaseNodeEdit(d: DragBendHandle | DragEditHandle | DragEditNod
   const methods = nodeEditMethods(editor)
   editor.setSnapGuides([])
   if (d.type === 'edit-node') joinEnds(d, editor)
-  else if (d.type === 'bend-handle' && d.lockedMode === null)
+  else if (d.type === 'bend-handle' && d.alone === null)
     methods.nodeEditZeroVertexHandles?.(d.vertexIndex)
   methods.commitNodeEditChanges?.()
 }

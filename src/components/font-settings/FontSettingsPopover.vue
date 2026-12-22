@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, reactive } from 'vue'
 
 import { useI18n, useRetainedPopup } from '@kalka/vue'
 
@@ -22,33 +22,31 @@ const strong = { ...quiet, color: 'primary', variant: 'solid' } as const
 const { fonts, common } = useI18n()
 const { content } = usePopoverUI({ content: 'isolate z-[51] w-80 p-3' })
 const { open, portalActive } = useRetainedPopup()
-const {
-  accessState,
-  accessStateLabel,
-  busyAction,
-  cacheCount,
-  cacheSize,
-  cacheUpdatedLabel,
-  canRequestLocalFonts,
-  clearCache,
-  downloadFallbacks,
-  fontProviderSettings,
-  onlineFontsEnabled,
-  refreshSummary,
-  requestAccess,
-  setFontProviderEnabled,
-  setOnlineFontsEnabled,
-  status
-} = useFontSettings()
+const settings = reactive(useFontSettings())
+const busy = computed(() => settings.busyAction !== null)
 
-const busy = computed(() => busyAction.value !== null)
+/** The state of things, one line each. */
+const facts = computed(() => {
+  const { downloadedCache, localFonts, onlineFonts } = fonts.value
+  const { disabled, enabled, lastUpdated } = common.value
+  const lines: [string, string][] = [
+    [localFonts, settings.accessStateLabel],
+    [onlineFonts, settings.onlineFontsEnabled ? enabled : disabled]
+  ]
+  if (keepsFonts)
+    lines.push(
+      [downloadedCache, `${settings.cacheCount} fonts · ${settings.cacheSize}`],
+      [lastUpdated, settings.cacheUpdatedLabel]
+    )
+  return lines
+})
 
 function onOpenChange(next: boolean) {
   open.value = next
-  if (next) void refreshSummary()
+  if (next) void settings.refreshSummary()
 }
 
-onMounted(() => void refreshSummary())
+onMounted(() => void settings.refreshSummary())
 </script>
 
 <template>
@@ -94,24 +92,10 @@ onMounted(() => void refreshSummary())
             class="grid gap-1.5 text-[11px] *:flex *:justify-between *:gap-3 *:text-muted [&_dd]:text-surface"
             :class="card"
           >
-            <div>
-              <dt>{{ fonts.localFonts }}</dt>
-              <dd>{{ accessStateLabel }}</dd>
+            <div v-for="[label, value] in facts" :key="label">
+              <dt>{{ label }}</dt>
+              <dd>{{ value }}</dd>
             </div>
-            <div>
-              <dt>{{ fonts.onlineFonts }}</dt>
-              <dd>{{ onlineFontsEnabled ? common.enabled : common.disabled }}</dd>
-            </div>
-            <template v-if="keepsFonts">
-              <div>
-                <dt>{{ fonts.downloadedCache }}</dt>
-                <dd>{{ cacheCount }} fonts · {{ cacheSize }}</dd>
-              </div>
-              <div>
-                <dt>{{ common.lastUpdated }}</dt>
-                <dd>{{ cacheUpdatedLabel }}</dd>
-              </div>
-            </template>
           </dl>
 
           <div class="space-y-1.5">
@@ -119,7 +103,7 @@ onMounted(() => void refreshSummary())
               :class="card"
               :label="fonts.systemFontAccess"
               :description="
-                accessState === 'granted'
+                settings.accessState === 'granted'
                   ? fonts.systemFontsAvailable
                   : fonts.allowBrowserFontAccess
               "
@@ -127,10 +111,10 @@ onMounted(() => void refreshSummary())
               <AppButton
                 v-bind="quiet"
                 data-test-id="font-settings-request-access"
-                :disabled="busy || !canRequestLocalFonts"
-                @click="requestAccess"
+                :disabled="busy || !settings.canRequestLocalFonts"
+                @click="settings.requestAccess"
               >
-                {{ busyAction === 'access' ? common.requesting : common.allow }}
+                {{ settings.busyAction === 'access' ? common.requesting : common.allow }}
               </AppButton>
             </SettingLine>
 
@@ -143,15 +127,15 @@ onMounted(() => void refreshSummary())
                   v-bind="quiet"
                   data-test-id="font-settings-toggle-online-fonts"
                   :disabled="busy"
-                  @click="setOnlineFontsEnabled(!onlineFontsEnabled)"
+                  @click="settings.setOnlineFontsEnabled(!settings.onlineFontsEnabled)"
                 >
-                  {{ onlineFontsEnabled ? common.disable : common.enable }}
+                  {{ settings.onlineFontsEnabled ? common.disable : common.enable }}
                 </AppButton>
               </SettingLine>
               <FontProviders
-                :enabled="fontProviderSettings"
-                :disabled="busy || !onlineFontsEnabled"
-                @toggle="setFontProviderEnabled"
+                :enabled="settings.fontProviderSettings"
+                :disabled="busy || !settings.onlineFontsEnabled"
+                @toggle="settings.setFontProviderEnabled"
               />
             </div>
 
@@ -165,9 +149,9 @@ onMounted(() => void refreshSummary())
                 v-bind="strong"
                 data-test-id="font-settings-download-fallbacks"
                 :disabled="busy"
-                @click="downloadFallbacks"
+                @click="settings.downloadFallbacks"
               >
-                {{ busyAction === 'download' ? common.downloading : common.download }}
+                {{ settings.busyAction === 'download' ? common.downloading : common.download }}
               </AppButton>
             </SettingLine>
           </div>
@@ -177,25 +161,25 @@ onMounted(() => void refreshSummary())
               v-bind="quiet"
               data-test-id="font-settings-refresh-cache"
               :disabled="busy"
-              @click="refreshSummary"
+              @click="settings.refreshSummary"
             >
               {{ common.refresh }}
             </AppButton>
             <AppButton
               v-bind="quiet"
               data-test-id="font-settings-clear-cache"
-              :disabled="busy || cacheCount === 0"
-              @click="clearCache"
+              :disabled="busy || settings.cacheCount === 0"
+              @click="settings.clearCache"
             >
               {{ fonts.clearCache }}
             </AppButton>
           </div>
 
           <p
-            v-if="status"
+            v-if="settings.status"
             class="rounded bg-input px-2 py-1.5 text-[10px] leading-relaxed text-muted"
           >
-            {{ status }}
+            {{ settings.status }}
           </p>
         </div>
       </PopoverContent>

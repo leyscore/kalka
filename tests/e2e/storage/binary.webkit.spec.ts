@@ -4,55 +4,55 @@ import { expect, test } from '#tests/e2e/fixtures'
 // store Blobs; Chromium refuses a single value over 127 MiB unless it is a Blob. Recovery
 // snapshots and local documents must store in both.
 
+const SHELF = '/src/app/storage/documents/shelf.ts'
+const DOCUMENTS = '/src/app/storage/documents/index.ts'
+
 test('keeps recovery snapshots and local documents in IndexedDB', async ({ page }) => {
   await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const recoveryPath = '/src/app/document/recovery/idb.ts'
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbRecoveryStore } = await import(recoveryPath)
-    const { createIdbLocalCanvasStore } = await import(localPath)
-    const bytes = new Uint8Array([1, 2, 3, 4])
+  const stored = await page.evaluate(
+    async ([shelfPath, documentsPath]) => {
+      const recoveryPath = '/src/app/document/recovery/idb.ts'
+      const { createIdbRecoveryStore } = await import(recoveryPath)
+      const { createDatabaseShelf } = await import(shelfPath)
+      const { LocalDocuments } = await import(documentsPath)
+      const id = 'binary-probe'
+      const bytes = new Uint8Array([1, 2, 3, 4])
+      const numbers = (kept: Uint8Array | null | undefined) => (kept ? [...kept] : null)
 
-    const recovery = createIdbRecoveryStore()
-    await recovery.write({ id: 'binary-probe', documentName: 'Probe', figBytes: bytes })
-    const snapshot = await recovery.read('binary-probe')
-    await recovery.remove('binary-probe')
+      const recovery = createIdbRecoveryStore()
+      await recovery.write({ id, documentName: 'Probe', figBytes: bytes })
+      const snapshot = await recovery.read(id)
+      await recovery.remove(id)
 
-    const local = createIdbLocalCanvasStore()
-    await local.writeCanvas({
-      id: 'binary-probe',
-      providerId: 'local',
-      name: 'Probe',
-      figBytes: bytes,
-      thumbBytes: bytes
-    })
-    await local.writeThumb('binary-probe', new Uint8Array([5, 6]))
-    const fig = await local.readFig('binary-probe')
-    const thumb = await local.readThumb('binary-probe')
-    await local.remove('binary-probe')
-
-    return {
-      snapshot: snapshot ? [...snapshot.figBytes] : null,
-      fig: fig ? [...fig] : null,
-      thumb: thumb ? [...thumb] : null
-    }
-  })
-  expect(stored).toEqual({ snapshot: [1, 2, 3, 4], fig: [1, 2, 3, 4], thumb: [5, 6] })
+      const documents = new LocalDocuments(createDatabaseShelf())
+      await documents.keep({ id, providerId: 'local', name: 'Probe', file: bytes, picture: bytes })
+      await documents.keepPicture(id, new Uint8Array([5, 6]))
+      const file = numbers(await documents.file(id))
+      const picture = numbers(await documents.picture(id))
+      await documents.remove([id])
+      return { snapshot: numbers(snapshot?.figBytes), file, picture }
+    },
+    [SHELF, DOCUMENTS] as const
+  )
+  expect(stored).toEqual({ snapshot: [1, 2, 3, 4], file: [1, 2, 3, 4], picture: [5, 6] })
 })
 
 test('keeps a local document over 127 MiB in IndexedDB', async ({ page }) => {
   await page.goto('/?test')
-  const stored = await page.evaluate(async () => {
-    const localPath = '/src/app/storage/local-store/idb.ts'
-    const { createIdbLocalCanvasStore } = await import(localPath)
-    const figBytes = new Uint8Array(140 * 1024 * 1024)
-    figBytes[figBytes.length - 1] = 7
+  const stored = await page.evaluate(
+    async ([shelfPath, documentsPath]) => {
+      const { createDatabaseShelf } = await import(shelfPath)
+      const { LocalDocuments } = await import(documentsPath)
+      const large = new Uint8Array(140 * 1024 * 1024)
+      large[large.length - 1] = 7
 
-    const local = createIdbLocalCanvasStore()
-    await local.writeCanvas({ id: 'large-probe', providerId: 'local', name: 'Large', figBytes })
-    const fig: Uint8Array | null = await local.readFig('large-probe')
-    await local.remove('large-probe')
-    return fig ? { length: fig.length, last: fig[fig.length - 1] } : null
-  })
+      const documents = new LocalDocuments(createDatabaseShelf())
+      await documents.keep({ id: 'large-probe', providerId: 'local', name: 'Large', file: large })
+      const file: Uint8Array | null = await documents.file('large-probe')
+      await documents.remove(['large-probe'])
+      return file && { length: file.length, last: file.at(-1) }
+    },
+    [SHELF, DOCUMENTS] as const
+  )
   expect(stored).toEqual({ length: 140 * 1024 * 1024, last: 7 })
 })

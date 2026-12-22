@@ -123,19 +123,23 @@ describe('constraint resize geometry', () => {
     const drag: DragResize = {
       type: 'resize',
       handle: 'se',
-      startX: 100,
-      startY: 100,
-      origRect: { x: root.x, y: root.y, width: root.width, height: root.height },
+      start: { x: 100, y: 100 },
       nodeId: root.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: [],
-      origDerivedTextGlyphs: null,
-      origStrokes: [],
-      origTextPathData: null,
-      origTextPathBox: null,
-      origStyle: {},
-      origChildren: new Map([
+      before: {
+        x: root.x,
+        y: root.y,
+        width: root.width,
+        height: root.height,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: [],
+        derivedTextGlyphs: null,
+        strokes: [],
+        textPathData: null,
+        textPathBox: null,
+        style: {}
+      },
+      inside: new Map([
         [nested.id, original(nested)],
         [grandchild.id, original(grandchild)]
       ])
@@ -173,19 +177,23 @@ describe('constraint resize geometry', () => {
     const drag: DragResize = {
       type: 'resize',
       handle: 'e',
-      startX: 100,
-      startY: 50,
-      origRect: { x: root.x, y: root.y, width: root.width, height: root.height },
+      start: { x: 100, y: 50 },
       nodeId: root.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: [],
-      origDerivedTextGlyphs: null,
-      origStrokes: [],
-      origTextPathData: null,
-      origTextPathBox: null,
-      origStyle: {},
-      origChildren: collectResizeDescendants(graph, root.id)
+      before: {
+        x: root.x,
+        y: root.y,
+        width: root.width,
+        height: root.height,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: [],
+        derivedTextGlyphs: null,
+        strokes: [],
+        textPathData: null,
+        textPathBox: null,
+        style: {}
+      },
+      inside: collectResizeDescendants(graph, root.id)
     }
 
     applyResize(drag, 200, 50, false, editor)

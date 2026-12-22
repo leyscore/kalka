@@ -9,8 +9,8 @@ type PenState = NonNullable<Editor['state']['penState']>
 const PULL_START = 2
 
 /** A press of the Pen tool: the point is down, and dragging pulls its handles out. */
-export function createPenDrag(startX: number, startY: number): DragPen {
-  return { type: 'pen-drag', startX, startY, pulls: 'mirrored', keptHandle: null, carried: null }
+export function createPenDrag(x: number, y: number): DragPen {
+  return { type: 'pen-drag', start: { x, y }, pulls: 'mirrored', keptHandle: null, carried: null }
 }
 
 /** The point being drawn: the last one, or the first while the press closes the path on it. */
@@ -40,8 +40,8 @@ function carryPoint(d: DragPen, cx: number, cy: number, { x, y }: Vector, editor
 /** Lets the point go where Space left it; its handles are pulled from there on. */
 function dropPoint(d: DragPen, at: Vector) {
   if (!d.carried) return
-  d.startX += at.x - d.carried.point.x
-  d.startY += at.y - d.carried.point.y
+  const { point } = d.carried
+  d.start = { x: d.start.x + at.x - point.x, y: d.start.y + at.y - point.y }
   d.carried = null
 }
 
@@ -74,7 +74,7 @@ export function handlePenDragMove(
   }
   dropPoint(d, point)
 
-  const pulled = { x: cx - d.startX, y: cy - d.startY }
+  const pulled = { x: cx - d.start.x, y: cy - d.start.y }
   if (Math.hypot(pulled.x, pulled.y) <= PULL_START) return
   keepOpposite(d, heldPull(event), pen)
   if (d.pulls !== 'mirrored') {

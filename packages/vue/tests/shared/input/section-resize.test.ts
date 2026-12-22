@@ -20,19 +20,23 @@ describe('section resize', () => {
       const drag: DragResize = {
         type: 'resize',
         handle: 'se',
-        startX: 100,
-        startY: 100,
-        origRect: { x: 0, y: 0, width: 100, height: 100 },
+        start: { x: 100, y: 100 },
         nodeId: section.id,
-        origVectorNetwork: null,
-        origFillGeometry: [],
-        origStrokeGeometry: [],
-        origDerivedTextGlyphs: null,
-        origStrokes: [],
-        origTextPathData: null,
-        origTextPathBox: null,
-        origStyle: {},
-        origChildren: null
+        before: {
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          vectorNetwork: null,
+          fillGeometry: [],
+          strokeGeometry: [],
+          derivedTextGlyphs: null,
+          strokes: [],
+          textPathData: null,
+          textPathBox: null,
+          style: {}
+        },
+        inside: null
       }
 
       applyResize(drag, 250, 250, false, editor)
