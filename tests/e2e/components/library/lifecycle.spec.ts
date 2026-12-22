@@ -126,6 +126,48 @@ test('preserves source publication identity across FIG save and reopen', async (
   expect(secondRevision).not.toBe(firstRevision)
 })
 
+test('publishing again knows the library, and another document starts without one', async ({
+  page
+}) => {
+  const canvas = new CanvasHelper(page)
+  await page.goto('/?test')
+  await canvas.waitForInit()
+  const addComponent = () =>
+    page.evaluate(() => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('Kalka store not initialized')
+      store.graph.createNode('COMPONENT', store.state.currentPageId, { name: 'Badge' })
+    })
+  const publish = page.getByRole('dialog').filter({ hasText: 'Publish library' })
+  const libraryId = publish.getByLabel('Library ID')
+  const startPublishing = async () => {
+    await openAssets(page)
+    await openLibraries(page)
+    await page.getByRole('button', { name: 'Publish library' }).click()
+  }
+
+  await addComponent()
+  await startPublishing()
+  await libraryId.fill('badges')
+  await publish.getByLabel('Library name').fill('Badges')
+  await publish.getByRole('button', { name: 'Publish library' }).click()
+  await expect(libraryId).toBeHidden()
+  await page.keyboard.press('Escape')
+  await startPublishing()
+  await expect(libraryId).toHaveValue('badges')
+  await expect(libraryId).toBeDisabled()
+  await expect(publish.getByText('No asset changes')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+
+  await page.getByTestId('tabbar-new').click()
+  await canvas.waitForInit()
+  await addComponent()
+  await startPublishing()
+  await expect(libraryId).toBeEnabled()
+  await expect(libraryId).toHaveValue('')
+})
+
 test('publishes, consumes, saves, and reopens a multidimensional library instance offline', async ({
   page
 }) => {
