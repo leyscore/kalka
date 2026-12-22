@@ -1,267 +1,33 @@
-import {
-  embedClipboardImages,
-  encodeFigmaClipboard,
-  type FigmaClipboardAssetType
-} from '@kalka/fig/clipboard'
-import { randomInt } from '@kalka/scene-graph/random'
-export {
-  parseFigmaClipboard,
-  figmaNodesBounds,
-  type FigmaClipboardAssetType
-} from '@kalka/fig/clipboard'
-import { placeSlotContent, type FigNodeChangeExportRuntime } from '@kalka/fig/node-change'
-import { initCodec } from '@kalka/kiwi/fig/codec'
-import type { GUID, NodeChange as KiwiNodeChange } from '@kalka/kiwi/fig/codec'
-import {
-  derivedAssetKey,
-  derivedAssetVersion,
-  ownsSlotContent,
-  type SceneGraph,
-  type SceneNode
-} from '@kalka/scene-graph'
-import { fractionalPosition } from '@kalka/scene-graph/order-keys'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
+import type { SceneGraph } from '@kalka/scene-graph'
 
-import {
-  collectComponentPropertyIds,
-  firstUnclaimedLocalId,
-  layerSourceGuids
-} from '#core/io/formats/fig/export-setup'
-import {
-  appendVariableNodeChanges,
-  assignSharedStyleGuids,
-  assignVariableGuids
-} from '#core/io/formats/fig/variable-export'
-
-import { withFigExportRuntime } from './canvas/text/shape'
 import { prepareClipboardImport } from './clipboard/fig-import'
-import {
-  sceneNodeToKiwi,
-  makeDocumentNodeChange,
-  makeCanvasNodeChange,
-  buildFontDigestMap
-} from './kiwi/fig/node-change/serialize'
-import { cloneSceneGraphForFigExport } from './kiwi/fig/parse/transfer'
 
-export async function prefetchFigmaSchema(): Promise<void> {
-  await initCodec()
-}
-
-export function importClipboardNodes(
-  nodeChanges: KiwiNodeChange[],
-  graph: SceneGraph,
-  targetParentId: string,
-  offsetX = 0,
-  offsetY = 0,
-  blobs: Uint8Array[] = []
-): string[] {
-  const operation = prepareClipboardImport(
-    nodeChanges,
-    graph,
-    targetParentId,
-    blobs,
-    offsetX,
-    offsetY
-  )
-  operation.commit()
-  return operation.plan.rootIds
-}
-
-/**
- * The document as the clipboard writes it. Figma names the variables and collections a paste
- * uses by key, and keeps a binding to one it knows only by key as a remote variable, as it does
- * for its own clipboard; variables made in Kalka have no key, so they take one derived from
- * their ID here, for this copy only. Figma keeps the first value it pasted for a key and version,
- * so the version follows their content and an edited variable pastes with its new value.
- */
-function clipboardGraph(graph: SceneGraph): SceneGraph {
-  const unkeyed =
-    [...graph.variables.values()].some((variable) => !variable.key) ||
-    [...graph.variableCollections.values()].some((collection) => !collection.key)
-  if (!unkeyed) return graph
-  const copy = cloneSceneGraphForFigExport(graph)
-  copy.variableCollections = new Map(
-    [...graph.variableCollections].map(([id, collection]) => [
-      id,
-      collection.key
-        ? collection
-        : {
-            ...collection,
-            key: derivedAssetKey(`collection:${id}`),
-            version: derivedAssetVersion(JSON.stringify(collection))
-          }
-    ])
-  )
-  copy.variables = new Map(
-    [...graph.variables].map(([id, variable]) => [
-      id,
-      variable.key
-        ? variable
-        : {
-            ...variable,
-            key: derivedAssetKey(`variable:${id}`),
-            version: derivedAssetVersion(JSON.stringify(variable))
-          }
-    ])
-  )
-  return copy
-}
-
-export function buildFigmaClipboardHTML(
-  nodes: SceneNode[],
-  graph: SceneGraph,
-  assetType: FigmaClipboardAssetType = 'UNKNOWN'
-): Promise<string | null> {
-  const written = clipboardGraph(graph)
-  return withFigExportRuntime(written, undefined, (runtime) =>
-    writeFigmaClipboardHTML(nodes, written, runtime, assetType)
-  )
-}
-
-async function writeFigmaClipboardHTML(
-  nodes: SceneNode[],
-  graph: SceneGraph,
-  runtime: FigNodeChangeExportRuntime,
-  assetType: FigmaClipboardAssetType
-): Promise<string | null> {
-  const fontDigestMap = await buildFontDigestMap(graph)
-
-  const docGuid = { sessionID: 0, localID: 0 }
-  const canvasGuid = { sessionID: 0, localID: 1 }
-  // Above every GUID the graph claims, as the document exporter starts, so no record collides.
-  const localIdCounter = {
-    value: Math.max(100, firstUnclaimedLocalId(graph, collectComponentPropertyIds(graph)))
-  }
-
-  const nodeChanges: KiwiNodeChange[] = [
-    makeDocumentNodeChange(docGuid, graph.documentColorSpace),
-    makeCanvasNodeChange(canvasGuid, docGuid, '!', 'Page 1')
-  ]
-
-  const exportedTextNodes: SceneNode[] = []
-  const collectTextNodes = (node: SceneNode) => {
-    if (node.type === 'TEXT') exportedTextNodes.push(node)
-    for (const childId of node.childIds) {
-      const child = graph.getNode(childId)
-      if (child) collectTextNodes(child)
-    }
-  }
-
-  const nodeIdToGuid = new Map<string, GUID>()
-  const assignedGuidValues = new Set<string>()
-  const blobs: Uint8Array[] = []
-  const variableIds = new Map<string, GUID>()
-  const modeIds = new Map<string, GUID>()
-  assignVariableGuids(
-    graph,
-    localIdCounter,
-    variableIds,
-    modeIds,
-    assignedGuidValues,
-    layerSourceGuids(graph)
-  )
-  assignSharedStyleGuids(
-    graph.nodesSetting('sharedStyleType'),
-    localIdCounter,
-    nodeIdToGuid,
-    assignedGuidValues
-  )
-  const slotContentRecords: KiwiNodeChange[] = []
-  for (let i = 0; i < nodes.length; i++) {
-    collectTextNodes(nodes[i])
-    nodeChanges.push(
-      ...sceneNodeToKiwi(nodes[i], canvasGuid, i, localIdCounter, graph, blobs, {
-        nodeIdToGuid,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        runtime
-      })
-    )
-  }
-
-  const dependencies = new Map<string, SceneNode>()
-  const selected = new Set<string>()
-  const mark = (node: SceneNode): void => {
-    selected.add(node.id)
-    for (const child of graph.getChildren(node.id)) mark(child)
-  }
-  for (const node of nodes) mark(node)
-  const visitDependencies = (node: SceneNode): void => {
-    if (
-      node.type === 'INSTANCE' &&
-      node.componentId &&
-      !selected.has(node.componentId) &&
-      !dependencies.has(node.componentId)
-    ) {
-      const component = graph.getNode(node.componentId)
-      if (!component) throw new Error(`Missing clipboard component ${node.componentId}`)
-      dependencies.set(component.id, component)
-      visitDependencies(component)
-    }
-    for (const child of graph.getChildren(node.id)) visitDependencies(child)
-  }
-  for (const node of nodes) visitDependencies(node)
-  for (const node of graph.nodesSetting('sharedStyleType'))
-    if (!selected.has(node.id)) dependencies.set(node.id, node)
-  const dependencyCanvas = { sessionID: 0, localID: 2 }
-  const hasSlotContent = [...selected].some((id) => {
-    const node = graph.getNode(id)
-    return !!node && ownsSlotContent(graph, node)
-  })
-  if (dependencies.size || graph.variableCollections.size || hasSlotContent)
-    nodeChanges.push({
-      ...makeCanvasNodeChange(dependencyCanvas, docGuid, '"', 'Clipboard dependencies'),
-      internalOnly: true
-    })
-  for (const component of dependencies.values()) {
-    collectTextNodes(component)
-    nodeChanges.push(
-      ...sceneNodeToKiwi(component, dependencyCanvas, 0, localIdCounter, graph, blobs, {
-        nodeIdToGuid,
-        fontDigestMap,
-        varIdToGuid: variableIds,
-        assignedGuidValues,
-        modeIdToGuid: modeIds,
-        slotContentRecords,
-        runtime
-      })
-    )
-  }
-  appendVariableNodeChanges(graph, nodeChanges, dependencyCanvas, variableIds, modeIds)
-  // Slot content is collected while instances serialize; it follows the canvas's other records.
-  const written = nodeChanges.filter(
-    (change) =>
-      change.parentIndex?.guid.sessionID === dependencyCanvas.sessionID &&
-      change.parentIndex.guid.localID === dependencyCanvas.localID
-  ).length
-  placeSlotContent(slotContentRecords, dependencyCanvas, written, fractionalPosition)
-  nodeChanges.push(...slotContentRecords)
-  // Pair each text record with the node it was written from; instance content and slot
-  // content are not emitted in traversal order.
-  const textById = new Map(exportedTextNodes.map((node) => [node.id, node]))
-  const sourceByGuid = new Map<string, SceneNode>()
-  for (const [id, guid] of nodeIdToGuid) {
-    const node = textById.get(id)
-    if (node) sourceByGuid.set(`${guid.sessionID}:${guid.localID}`, node)
-  }
-  for (const change of nodeChanges) {
-    if (change.type !== 'TEXT' || !change.guid) continue
-    const source = sourceByGuid.get(`${change.guid.sessionID}:${change.guid.localID}`)
-    if (!source) continue
-    change.lineHeight = {
-      value: source.lineHeight ?? 100,
-      units: source.lineHeight ? 'PIXELS' : 'PERCENT'
-    }
-  }
-  embedClipboardImages(nodeChanges, blobs, graph.images)
-  return encodeFigmaClipboard(nodeChanges, blobs, randomInt(), assetType)
-}
-
+/** Copying for Figma has to be quick, so its schema loads ahead of the first copy. */
+export { initCodec as prefetchFigmaSchema } from '@kalka/kiwi/fig/codec'
+export {
+  figmaNodesBounds,
+  parseFigmaClipboard,
+  type FigmaClipboardAssetType
+} from '@kalka/fig/clipboard'
+export { buildFigmaClipboardHTML } from './clipboard/figma'
 export {
   buildKalkaClipboardHTML,
   parseKalkaClipboard,
   type KalkaClipboardData,
   type TextPictureBuilder
 } from './clipboard/kalka'
+
+/** Adds layers read from Figma's clipboard to a document; returns the IDs of the outermost. */
+export function importClipboardNodes(
+  records: NodeChange[],
+  graph: SceneGraph,
+  parentId: string,
+  offsetX = 0,
+  offsetY = 0,
+  blobs: Uint8Array[] = []
+): string[] {
+  const { plan, commit } = prepareClipboardImport(records, graph, parentId, blobs, offsetX, offsetY)
+  commit()
+  return plan.rootIds
+}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { findFigThumbnailPageId } from '#core/io/formats/fig/thumbnail-page'
+import { findFigThumbnailPageId } from '#core/io/formats/fig/thumbnail'
 
 describe('FIG thumbnail page selection', () => {
   test('prefers an exact Cover page case-insensitively', () => {

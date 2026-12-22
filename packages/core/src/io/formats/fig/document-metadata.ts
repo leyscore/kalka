@@ -6,6 +6,7 @@ import {
   KALKA_PLUGIN_DATA,
   withoutPluginData,
   withPluginData,
+  type PluginDataField,
   type SceneGraph
 } from '@kalka/scene-graph'
 
@@ -21,56 +22,34 @@ const {
 } = KALKA_PLUGIN_DATA
 
 /**
- * The document record's plugin data: its CSS classes, comments, frame reviews, project memory and
- * annotation categories, the libraries it
- * has enabled, Inter 4 when its text uses it rather than Figma's Inter 3.19, and the root's id,
- * which a reopen restores since Figma saves the record itself as `0:0`. The annotation categories
- * also go on the record in Figma's own field, so Figma shows them.
+ * Keeps on the document's record what Figma has no field for: its CSS classes, comments, frame
+ * reviews and project memory, the libraries it enables, the Inter its text uses when that is not
+ * Figma's 3.19, and the root's ID, since Figma saves the record itself as `0:0`. Annotation
+ * categories go in Figma's own field too, so that Figma shows them.
  */
 export function applyDocumentPluginData(
   documentNodeChange: KiwiNodeChange,
   graph: SceneGraph
 ): void {
   const root = graph.getNode(graph.rootId)
-  const classes = root?.cssClasses ?? []
-  const threads = root?.comments ?? []
-  const reviews = root?.frameReviews ?? []
-  let rootPluginData = withPluginData(
-    root?.pluginData ?? [],
-    cssClasses,
-    classes.length > 0 ? classes : undefined
-  )
-  rootPluginData = withPluginData(
-    rootPluginData,
-    comments,
-    threads.length > 0 ? threads : undefined
-  )
-  rootPluginData = withPluginData(
-    rootPluginData,
-    frameReviews,
-    reviews.length > 0 ? reviews : undefined
-  )
-  rootPluginData = withPluginData(rootPluginData, projectMemory, root?.projectMemory ?? undefined)
-  const categories = root?.annotationCategories ?? []
-  rootPluginData = withPluginData(
-    rootPluginData,
-    annotationCategories,
-    categories.length > 0 ? categories : undefined
-  )
-  rootPluginData = withPluginData(
-    rootPluginData,
-    interVersion,
-    graph.interVersion === FIGMA_INTER_VERSION ? undefined : graph.interVersion
-  )
-  const bindings = [...graph.enabledLibraries.values()]
-  // With no libraries enabled, the entry the document was opened with is kept as it was.
-  const opened = rootPluginData.find((entry) => isPluginDataEntry(entry, enabledLibraries))
-  const withLibraries =
-    bindings.length > 0
-      ? withPluginData(rootPluginData, enabledLibraries, bindings)
-      : [...withoutPluginData(rootPluginData, [enabledLibraries]), ...(opened ? [opened] : [])]
-  documentNodeChange.pluginData = mergePluginData(
-    withPluginData(withLibraries, documentId, graph.rootId)
-  )
+  let entries = root?.pluginData ?? []
+  /** Sets an entry, or removes it when there is nothing to keep. */
+  const keep = <T>(field: PluginDataField<T>, value: T | null | undefined) => {
+    const empty = value === null || (Array.isArray(value) && value.length === 0)
+    entries = withPluginData(entries, field, empty ? undefined : value)
+  }
+  keep(cssClasses, root?.cssClasses)
+  keep(comments, root?.comments)
+  keep(frameReviews, root?.frameReviews)
+  keep(projectMemory, root?.projectMemory)
+  keep(annotationCategories, root?.annotationCategories)
+  keep(interVersion, graph.interVersion === FIGMA_INTER_VERSION ? null : graph.interVersion)
+  // A document with no library enabled keeps the entry it was opened with, whatever it says.
+  const opened = entries.filter((entry) => isPluginDataEntry(entry, enabledLibraries)).slice(0, 1)
+  const libraries = [...graph.enabledLibraries.values()]
+  if (libraries.length > 0) keep(enabledLibraries, libraries)
+  else entries = [...withoutPluginData(entries, [enabledLibraries]), ...opened]
+  keep(documentId, graph.rootId)
+  documentNodeChange.pluginData = mergePluginData(entries)
   exportAnnotationCategories(documentNodeChange, graph)
 }
