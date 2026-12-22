@@ -89,9 +89,11 @@ describe('image attachment analysis', () => {
 
     expect(findings).toBe('Use a tighter grid and stronger heading contrast.')
     const request = requests[0] as {
+      maxOutputTokens?: number
       providerOptions?: unknown
       messages: Array<{ content: Array<{ type: string; data?: Uint8Array }> }>
     }
+    expect(request.maxOutputTokens).toBe(1200)
     expect(request.providerOptions).toEqual({ openrouter: { reasoning: { effort: 'low' } } })
     expect(request.messages[0]?.content.map((part) => part.type)).toEqual([
       'text',

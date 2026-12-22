@@ -12,7 +12,6 @@ tests/engine/app/ai/model-roles.test.ts
 tests/engine/app/ai/model-settings.test.ts
 tests/engine/app/ai/model.test.ts
 tests/engine/app/ai/profile-selection.test.ts
-tests/engine/app/ai/vision.test.ts
 tests/engine/app/automation/child-ready.test.ts
 tests/engine/app/automation/mcp-runtime.test.ts
 tests/engine/app/automation/mcp-vite-plugin.test.ts
@@ -168,15 +167,9 @@ tests/engine/figma/api/tree/operations.test.ts
 tests/engine/figma/api/variable-binding-extended.test.ts
 tests/engine/figma/api/variables.test.ts
 tests/engine/figma/api/vector/paths.test.ts
-tests/engine/geometry/angles.test.ts
 tests/engine/geometry/arrow-caps.test.ts
-tests/engine/geometry/bounds.test.ts
-tests/engine/geometry/clip-polygon.test.ts
 tests/engine/geometry/matrix.test.ts
-tests/engine/geometry/rotation.test.ts
 tests/engine/geometry/scene.test.ts
-tests/engine/geometry/text-visual-bounds.test.ts
-tests/engine/geometry/visual-bounds.test.ts
 tests/engine/hit-test/basic.test.ts
 tests/engine/hit-test/scope.test.ts
 tests/engine/icons/api.test.ts
@@ -260,11 +253,6 @@ tests/engine/io/fig/thumbnail-range.test.ts
 tests/engine/io/pptx/export/fidelity.test.ts
 tests/engine/io/pptx/export/render.test.ts
 tests/engine/io/subgraph.test.ts
-tests/engine/io/svg/export/builder.test.ts
-tests/engine/io/svg/export/paths.test.ts
-tests/engine/io/svg/export/render.test.ts
-tests/engine/io/svg/import.test.ts
-tests/engine/io/svg/path-parse.test.ts
 tests/engine/kiwi/instance-overrides/sync-clones.test.ts
 tests/engine/kiwi/schema-runtime.test.ts
 tests/engine/kiwi/serialize-fixes/auto-layout/transforms.test.ts

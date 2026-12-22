@@ -172,7 +172,7 @@ export class SkiaRenderer extends LayerMarks {
     this.pictures.clear()
   }
 
-  /** Drops `nodeId`'s cached drawing; `changedKeys`, when known, lets text keep its glyph coverage. */
+  /** Draws a layer anew. Told which fields changed, a text only moved is not shaped again. */
   invalidateNodePicture(nodeId: string, changedKeys?: readonly (keyof SceneNode)[]): void {
     const keepShaping = changedKeys !== undefined && !changesShaping(changedKeys)
     this.textPreparationCache.deleteNode(nodeId, { keepShaping })
