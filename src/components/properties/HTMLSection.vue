@@ -119,7 +119,7 @@ function resetToClasses(): void {
       </PanelFieldGroup>
       <div
         v-if="ownValues > 0"
-        class="flex flex-col gap-1.5 text-[11px] text-muted"
+        class="flex flex-col gap-1.5 text-2xs text-muted"
         data-test-id="html-class-overrides"
       >
         <span>{{ panels.htmlOwnValues(ownValues) }}</span>

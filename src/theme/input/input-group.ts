@@ -6,10 +6,8 @@ import { fills, row } from '../vocabulary'
 export default parts(
   {
     root: {
-      base: [
-        'min-w-0 rounded-xl border border-hairline bg-panel-field transition-[border-color,box-shadow] duration-150',
-        'focus-within:border-accent/50 focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_14%,transparent)]'
-      ],
+      // Clicked, the caret says the text is being typed in; reached with Tab, the box shows it too.
+      base: 'min-w-0 rounded-xl border border-hairline bg-panel-field tab-within:border-panel-focus',
       on: { disabled: { true: 'opacity-60' } }
     },
     toolbar: {

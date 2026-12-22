@@ -147,7 +147,7 @@ const card = accountCard()
     <div v-if="signedIn && serverAccount" class="border-t border-hairline">
       <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
         <div class="min-w-0">
-          <p class="truncate text-[13px] text-surface" data-test-id="server-signed-in">
+          <p class="truncate text-sm text-surface" data-test-id="server-signed-in">
             {{
               messages.serverSignedInAs({
                 server: serverAccount.serverName,
@@ -155,7 +155,7 @@ const card = accountCard()
               })
             }}
           </p>
-          <p class="truncate text-[11px] text-muted">
+          <p class="truncate text-2xs text-muted">
             {{ serverAccount.url }} &mdash; {{ roleLabel }}
           </p>
         </div>
@@ -188,7 +188,7 @@ const card = accountCard()
           {{ messages.serverSeeFiles }}
         </AppButton>
       </div>
-      <p class="px-5 pb-3 text-[11px] text-muted">{{ messages.serverOpenPageDescription }}</p>
+      <p class="px-5 pb-3 text-2xs text-muted">{{ messages.serverOpenPageDescription }}</p>
     </div>
 
     <div v-else class="border-t border-hairline">
@@ -237,9 +237,9 @@ const card = accountCard()
 
         <template v-else>
           <div class="flex items-center justify-between gap-2">
-            <p class="truncate text-[13px] text-surface">
+            <p class="truncate text-sm text-surface">
               {{ server.info.name }}
-              <span class="text-[11px] text-muted">{{ server.url }}</span>
+              <span class="text-2xs text-muted">{{ server.url }}</span>
             </p>
             <AppButton variant="ghost" size="sm" @click="server = null">
               {{ messages.serverChangeServer }}

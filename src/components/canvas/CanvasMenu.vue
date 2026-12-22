@@ -12,7 +12,7 @@ import { useMenuUI } from '@/components/ui/menu/menu'
 const store = useEditorStore()
 const messages = useMenuMessages()
 const entries = useCanvasMenu()
-const ui = useMenuUI({ content: 'min-w-56 max-w-80' })
+const ui = useMenuUI({ content: 'min-w-56 max-w-96' })
 
 /** A selected guide is all the menu acts on. */
 const guide = computed(() => store.state.guides.selected)

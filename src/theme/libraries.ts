@@ -7,7 +7,7 @@ export const libraryRow = tv({
     icon: 'size-4 text-component',
     text: 'min-w-0 flex-1',
     name: 'truncate text-xs text-surface',
-    detail: 'text-[10px] text-muted'
+    detail: 'text-3xs text-muted'
   }
 })
 
@@ -22,14 +22,14 @@ export const libraryChanges = tv({
     row: 'flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0',
     icon: 'flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-canvas text-muted',
     name: 'min-w-0 flex-1 truncate text-xs',
-    kind: 'text-[10px] text-muted'
+    kind: 'text-3xs text-muted'
   }
 })
 
 /** The two versions of an instance, next to each other or one over the other. */
 export const libraryReview = tv({
   slots: {
-    title: 'border-b border-border px-4 py-3 text-center text-sm font-medium text-surface',
+    title: 'border-b border-border px-4 py-3 text-center text-md font-medium text-surface',
     warning: 'border-b border-warning-border bg-warning-bg px-4 py-2 text-xs text-warning-text',
     stage: 'relative grid min-h-0 flex-1 bg-canvas',
     version: 'flex min-h-0 flex-col p-4',
@@ -42,7 +42,7 @@ export const libraryReview = tv({
     range: 'absolute h-full bg-accent',
     thumb:
       'block size-3.5 rounded-full border border-accent bg-panel shadow outline-none focus-visible:ring-2 focus-visible:ring-panel-focus',
-    percent: 'w-8 text-right text-[10px] text-muted',
+    percent: 'w-8 text-right text-3xs text-muted',
     empty: 'flex min-h-0 flex-1 items-center justify-center text-xs text-muted',
     instances: 'flex items-center gap-2 text-xs text-muted'
   },

@@ -19,6 +19,8 @@ interface MenuPaletteDisplay {
 export interface MenuActionNode extends EditorCommandMenuItem {
   separator?: false
   testId?: TestId
+  /** Drawn before the label, where a menu shows icons. */
+  icon?: Component
   sub?: MenuEntry[]
   /** The item's id in the app menu, for items that are no editor command. */
   menuId?: string

@@ -44,7 +44,7 @@ function place(primary: LayoutAlign, counter: LayoutCounterAlign) {
 <template>
   <div class="mt-2">
     <div class="mb-1 flex items-center justify-between">
-      <label class="text-[11px] text-muted">{{ panels.direction }}</label>
+      <label class="text-2xs text-muted">{{ panels.direction }}</label>
       <FlexSettingsPopover />
     </div>
     <AppSelect

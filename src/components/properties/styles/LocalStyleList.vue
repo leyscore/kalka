@@ -64,9 +64,9 @@ function dropPlacement(nodeId: string) {
 
 <template>
   <div :data-local-styles="type">
-    <div class="mt-1 mb-1 text-[11px] font-medium text-surface">{{ label }}</div>
+    <div class="mt-1 mb-1 text-2xs font-medium text-surface">{{ label }}</div>
     <div v-for="group in groups" :key="group.folder" role="group" :aria-label="group.folder">
-      <div v-if="group.folder" class="pt-1.5 pb-0.5 text-[11px] text-muted">
+      <div v-if="group.folder" class="pt-1.5 pb-0.5 text-2xs text-muted">
         {{ group.folder }}
       </div>
       <div

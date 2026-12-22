@@ -29,7 +29,7 @@ const { input, problem, submit } = useStartDialog(open, (html) =>
   >
     <AppTextarea
       v-model="input"
-      class="font-mono text-[11px]"
+      class="font-mono text-2xs"
       :rows="12"
       :placeholder="EXAMPLE"
       :aria-label="welcome.pasteHTML"

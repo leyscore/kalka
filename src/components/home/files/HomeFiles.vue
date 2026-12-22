@@ -124,7 +124,7 @@ const ACTION = 'size-10 sm:size-8'
         <HomeSearchField
           v-model="query"
           :takes-focus="place === 'files' || aiHidden"
-          class="min-w-0 flex-1 sm:w-[220px] sm:flex-none"
+          class="min-w-0 flex-1 sm:w-[252px] sm:flex-none"
         />
       </div>
     </div>

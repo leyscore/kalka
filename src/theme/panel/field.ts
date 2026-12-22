@@ -2,14 +2,14 @@
 export const panelFieldBase = [
   'h-7 min-w-0 rounded-md border border-transparent bg-panel-field text-surface outline-none',
   'transition-[background-color,border-color] duration-150 hover:bg-panel-field-hover',
-  'focus:border-panel-focus focus:bg-panel-field-hover focus-visible:border-panel-focus',
-  'focus-within:border-panel-focus focus-within:bg-panel-field-hover',
+  'tab-focus:border-panel-focus focus:bg-panel-field-hover',
+  'tab-within:border-panel-focus focus-within:bg-panel-field-hover',
   'disabled:cursor-not-allowed disabled:text-muted disabled:opacity-60'
 ].join(' ')
 
 /** What a field's value is, beyond a plain one. */
 export const panelFieldState = {
-  invalid: 'border-error focus:border-error focus-visible:border-error',
+  invalid: 'border-error tab-focus:border-error tab-within:border-error',
   bound: 'text-component',
   mixed: 'text-muted placeholder:text-muted',
   idle: ''

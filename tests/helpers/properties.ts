@@ -12,3 +12,9 @@ export const propertyField = (page: Page, property: string): Locator =>
 /** The rows of a property that is a list, such as fills. */
 export const propertyItems = (page: Page, property: string): Locator =>
   page.locator(`${labelled(property)}[data-index]`)
+
+/** Shows a section that waits in the menu beside the layer's name until the layer uses it. */
+export async function openLayerSection(page: Page, id: string): Promise<void> {
+  await page.getByTestId('layer-more').click()
+  await page.getByTestId(`open-section-${id}`).click()
+}
