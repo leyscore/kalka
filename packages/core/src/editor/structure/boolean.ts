@@ -9,140 +9,75 @@ import {
 import { copyFills } from '@kalka/scene-graph/copy'
 
 import { canMakeBooleanSourceNode, groupFitOptions } from '#core/canvas/boolean'
+import type { TreePlace } from '#core/editor/history/place'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
-import { newLayerDefaults } from '#core/editor/shapes/defaults'
 import type { EditorContext } from '#core/editor/types'
 
-import { canvasWrapIndex, inStackOrder, wrapNodes } from './container-wrap'
-import { selectedNodesInSharedParent } from './selection'
+import { inStackOrder, recordWrap, spotOfTopmost, wrapNodes } from './container-wrap'
+import { replaceableSiblings } from './selection'
 
-export type BooleanOperation = 'UNION' | 'SUBTRACT' | 'INTERSECT' | 'EXCLUDE'
+/** The operations, with the name Figma gives a layer made with each. */
+const OPERATION_NAMES = {
+  UNION: 'Union',
+  SUBTRACT: 'Subtract',
+  INTERSECT: 'Intersect',
+  EXCLUDE: 'Exclude'
+} as const
+
+export type BooleanOperation = keyof typeof OPERATION_NAMES
 
 /**
- * Wraps sibling layers in a boolean operation named after it, as Figma names one from the canvas
- * and from the plugin API. Shared by the editor command and the plugin API; `props` gives the look.
- * Returns the refit of the boolean and the groups around it too, so undo can reverse it.
+ * Combines sibling layers in a boolean operation painted with `look`, for the editor and the
+ * plugin API. Figma sizes a boolean to its result, and the groups around it follow: `fit` is
+ * what that changed, for undo.
  */
-export function createBooleanOperation(
+export function combineLayers(
   graph: SceneGraph,
-  nodes: readonly SceneNode[],
-  parentId: string,
   operation: BooleanOperation,
-  index: number | undefined,
-  props: Partial<SceneNode> = {},
-  fitOptions: GroupFitOptions = {}
+  layers: readonly SceneNode[],
+  spot: TreePlace,
+  look: Partial<SceneNode>,
+  fitOptions: GroupFitOptions
 ): { node: SceneNode; fit: GroupFit | null } {
-  const node = wrapNodes(graph, 'BOOLEAN_OPERATION', nodes, parentId, index, {
-    name: operationLabel(operation),
+  const node = wrapNodes(graph, 'BOOLEAN_OPERATION', layers, spot, {
+    name: OPERATION_NAMES[operation],
     booleanOperation: operation,
-    ...props
+    ...look
   })
-  // Figma sizes a boolean to its result, and the groups around it follow.
-  const fit = fitEnclosingGroups(graph, [node.id], fitOptions)
-  return { node, fit }
+  return { node, fit: fitEnclosingGroups(graph, [node.id], fitOptions) }
 }
 
-/**
- * Paints of a new boolean operation, listed bottom to top. From the canvas Figma fills it like its
- * topmost operand, or like the base for Subtract, without strokes; from the plugin API it gets the
- * default shape grey.
- */
-export function booleanOperationPaints(
-  operation: BooleanOperation,
-  nodes: readonly SceneNode[],
-  style: 'canvas' | 'script'
-): Partial<SceneNode> {
-  if (style === 'script') return { fills: newLayerDefaults('RECTANGLE').fills, strokes: [] }
-  const source = operation === 'SUBTRACT' ? nodes.at(0) : nodes.at(-1)
-  return { fills: copyFills(source?.fills ?? []), strokes: [] }
-}
-
+/** The canvas's boolean commands; returns the new layer, or null when these cannot be combined. */
 export function booleanOperationSelected(
   ctx: EditorContext,
-  selectedNodes: SceneNode[],
+  selection: SceneNode[],
   operation: BooleanOperation
-) {
-  const selection = selectedNodesInSharedParent(ctx, selectedNodes)
-  if (!selection || selection.topLevel.length < 2) return null
-  const { parentId, parent } = selection
-  if (selection.topLevel.some((node) => !canMakeBooleanSourceNode(node, ctx.graph))) return null
+): string | null {
+  const found = replaceableSiblings(ctx, selection)
+  if (!found || found.siblings.length < 2) return null
+  const { parent, siblings } = found
+  if (!siblings.every((layer) => canMakeBooleanSourceNode(layer, ctx.graph))) return null
 
-  const operands = inStackOrder(ctx.graph, selection.topLevel, parentId)
-  const prevSelection = new Set(ctx.state.selectedIds)
-  const childSnapshots = operands.map((node) => ({
-    id: node.id,
-    subtree: snapshotSubtree(ctx.graph, node.id)
-  }))
-  const origPositions = operands.map((node) => ({
-    id: node.id,
-    x: node.x,
-    y: node.y,
-    index: parent.childIds.indexOf(node.id)
-  }))
-  const index = canvasWrapIndex(parent, operands)
-  const { node: booleanNode, fit: createdFit } = createBooleanOperation(
-    ctx.graph,
-    operands,
-    parentId,
-    operation,
-    index,
-    booleanOperationPaints(operation, operands, 'canvas'),
-    groupFitOptions(ctx.getRenderer(), ctx.graph)
-  )
-  const booleanId = booleanNode.id
-  let fit = createdFit
-  ctx.setSelectedIds(new Set([booleanId]))
+  const operands = inStackOrder(ctx.graph, siblings, parent.id)
+  const spot = spotOfTopmost(parent, operands)
+  // Figma fills the result like the topmost layer, or like the base when it subtracts from it.
+  const painted = operation === 'SUBTRACT' ? operands[0] : operands[operands.length - 1]
+  const look = { fills: copyFills(painted.fills), strokes: [] }
+  const copies = snapshotSubtree(ctx.graph, ...operands.map(({ id }) => id))
+  let fit: GroupFit | null = null
 
-  ctx.undo.push({
-    label: operationLabel(operation),
-    forward: () => {
-      const nodes = origPositions.flatMap((pos) => ctx.graph.getNode(pos.id) ?? [])
-      fit = createBooleanOperation(
-        ctx.graph,
-        nodes,
-        parentId,
-        operation,
-        index,
-        { ...booleanNode, childIds: [], id: booleanId },
-        groupFitOptions(ctx.getRenderer(), ctx.graph)
-      ).fit
-      ctx.setSelectedIds(new Set([booleanId]))
-    },
-    inverse: () => {
-      // The groups around the boolean go back first, so the operands' places mean what they did.
-      if (fit) undoGroupFit(ctx.graph, fit)
-      for (const { id, subtree } of childSnapshots) {
-        const root = subtree.get(id)
-        if (!root) continue
-        if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, root, parentId, subtree)
-        else ctx.graph.reparentNode(id, parentId)
-      }
-      ctx.graph.deleteNode(booleanId)
-      // Back to their own places in the stack, lowest first so each index is still free.
-      for (const pos of origPositions) {
-        ctx.graph.insertChildAt(pos.id, parentId, pos.index)
-        ctx.graph.updateNode(pos.id, { x: pos.x, y: pos.y })
-      }
-      ctx.setSelectedIds(prevSelection)
-    }
-  })
-
-  return booleanId
-}
-
-function operationLabel(operation: BooleanOperation) {
-  switch (operation) {
-    case 'UNION':
-      return 'Union'
-    case 'SUBTRACT':
-      return 'Subtract'
-    case 'INTERSECT':
-      return 'Intersect'
-    case 'EXCLUDE':
-      return 'Exclude'
-    default: {
-      const exhaustive: never = operation
-      return exhaustive
-    }
+  const combine = (removed?: Partial<SceneNode>) => {
+    const present = operands.flatMap(({ id }) => ctx.graph.getNode(id) ?? [])
+    const options = groupFitOptions(ctx.getRenderer(), ctx.graph)
+    const made = combineLayers(ctx.graph, operation, present, spot, removed ?? look, options)
+    fit = made.fit
+    return made.node
   }
+  return recordWrap(ctx, OPERATION_NAMES[operation], operands, combine, () => {
+    // The groups around the boolean go back first, so the operands' places mean what they did.
+    if (fit) undoGroupFit(ctx.graph, fit)
+    // An operand deleted since then, such as by someone else in the file, comes back too.
+    for (const { id } of operands)
+      if (!ctx.graph.getNode(id)) restoreSubtree(ctx.graph, copies, id, parent.id)
+  })
 }

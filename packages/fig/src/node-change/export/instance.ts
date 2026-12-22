@@ -12,6 +12,7 @@ import { instanceClaims, mergeOverrides, type StyleWriter } from './claims'
 import type { LayerDraft } from './draft'
 import { restore } from './saved'
 import { writtenBox } from './shape'
+import type { LayerWriter } from './slots'
 
 /** The component an instance shows: an instance of an instance shows the component of that one. */
 function shownComponent(graph: SceneGraph, componentId: string): string {
@@ -29,7 +30,8 @@ function shownComponent(graph: SceneGraph, componentId: string): string {
 /** What an instance shows, and all it changes of it. Its layers have no records of their own. */
 export function writeInstance(
   { session, node, record }: LayerDraft,
-  writeStyle: StyleWriter
+  writeStyle: StyleWriter,
+  writeLayer: LayerWriter
 ): void {
   if (node.type !== 'INSTANCE' || !node.componentId) return
   const { graph } = session
@@ -40,7 +42,7 @@ export function writeInstance(
       throw new Error('Invalid instance uniform scale')
     const symbolData: SymbolData = { symbolID }
     const overrides = restore(session, source.fig.symbolOverrides) as SymbolOverride[]
-    mergeOverrides(overrides, instanceClaims(session, node, writeStyle))
+    mergeOverrides(overrides, instanceClaims(session, node, writeStyle, writeLayer))
     if (overrides.length > 0) symbolData.symbolOverrides = overrides
     if (componentScale !== 1 || source.fig.uniformScaleFactor !== null)
       symbolData.uniformScaleFactor = componentScale

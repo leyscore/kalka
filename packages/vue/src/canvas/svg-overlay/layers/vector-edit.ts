@@ -1,17 +1,19 @@
-import {
-  PARENT_OUTLINE_ALPHA,
-  PEN_CLOSE_RADIUS_BOOST,
-  PEN_HANDLE_RADIUS,
-  PEN_PATH_STROKE_WIDTH,
-  PEN_VERTEX_RADIUS,
-  SELECTION_COLOR
-} from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { vectorHandleId, vectorHandleParts } from '@kalka/core/vector'
 import type { Color, Vector } from '@kalka/scene-graph/primitives'
 
 import { dot, line, screenPoint } from '#vue/canvas/svg-overlay/draw'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { CONTEXT_ALPHA } from '#vue/canvas/svg-overlay/look'
 import { css, WHITE, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+
+export const VERTEX_RADIUS = 3
+/** Half the size of a curve's handle. */
+const HANDLE_REACH = 2.5
+/** The first vertex grows by this when the next click closes the path. */
+export const CLOSING_GROWTH = 2
+/** Width of the path the pen has drawn so far. */
+export const DRAWN_WIDTH = 2
 
 type NodeEditState = NonNullable<OverlayContext['overlays']['nodeEditState']>
 type PenState = NonNullable<OverlayContext['overlays']['penState']>
@@ -164,7 +166,7 @@ const HANDLE_LOOKS: Record<'idle' | 'hovered' | 'selected', HandleLook> = {
 }
 
 function tangentHandle(from: Vector, to: Vector, look: HandleLook): OverlayShape[] {
-  const reach = PEN_HANDLE_RADIUS
+  const reach = HANDLE_REACH
   const points = [to.x, to.y - reach, to.x + reach, to.y, to.x, to.y + reach, to.x - reach, to.y]
   return [
     line(from, to, { stroke: look.arm, strokeWidth: 1 }),
@@ -205,7 +207,7 @@ export function nodeEditLayer(context: OverlayContext): OverlayShape[] {
     { type: 'path', d: outline, stroke: PATH_GRAY, strokeWidth: 1 },
     ...tangentHandles(state, toScreen),
     ...state.vertices.map(({ x, y }, index) =>
-      dot(toScreen(x, y), PEN_VERTEX_RADIUS, {
+      dot(toScreen(x, y), VERTEX_RADIUS, {
         fill: state.selectedVertexIndices.has(index) ? BLUE : WHITE,
         stroke: BLUE,
         strokeWidth: 1
@@ -246,13 +248,13 @@ function rubberBand(state: PenState, last: Vector, toScreen: ToScreen): string {
 
 function penHandles(state: PenState, last: Vector, toScreen: ToScreen): OverlayShape[] {
   const { segments, vertices, dragTangent } = state
-  const paint = { stroke: css(SELECTION_COLOR, PARENT_OUTLINE_ALPHA), strokeWidth: 1 }
+  const paint = { stroke: css(SELECTION_COLOR, CONTEXT_ALPHA), strokeWidth: 1 }
   const arm = (anchor: Vector, tangent: Vector): [OverlayShape, OverlayShape] => {
     const tip = add(anchor, tangent)
     const end = toScreen(tip.x, tip.y)
     return [
       line(toScreen(anchor.x, anchor.y), end, paint),
-      dot(end, PEN_HANDLE_RADIUS, { fill: WHITE, ...paint })
+      dot(end, HANDLE_REACH, { fill: WHITE, ...paint })
     ]
   }
   const shapes = segments.flatMap(({ start, end, tangentStart, tangentEnd }) => [
@@ -282,7 +284,7 @@ export function penLayer(context: OverlayContext): OverlayShape[] {
   const toScreen = toScreenOf(context)
   const drawn = drawnSegments(state, toScreen)
   const paths: OverlayShape[] = [
-    { type: 'path', d: drawn, stroke: BLACK, strokeWidth: PEN_PATH_STROKE_WIDTH },
+    { type: 'path', d: drawn, stroke: BLACK, strokeWidth: DRAWN_WIDTH },
     { type: 'path', d: drawn, stroke: PATH_GRAY, strokeWidth: 1 },
     { type: 'path', d: rubberBand(state, last, toScreen), stroke: PATH_GRAY, strokeWidth: 1 }
   ]
@@ -291,8 +293,8 @@ export function penLayer(context: OverlayContext): OverlayShape[] {
     ...paths.filter((shape) => shape.type === 'path' && shape.d !== ''),
     ...penHandles(state, last, toScreen),
     ...state.vertices.map(({ x, y }, index) => {
-      const boost = index === 0 && state.closingToFirst ? PEN_CLOSE_RADIUS_BOOST : 0
-      return dot(toScreen(x, y), PEN_VERTEX_RADIUS + boost, paint)
+      const boost = index === 0 && state.closingToFirst ? CLOSING_GROWTH : 0
+      return dot(toScreen(x, y), VERTEX_RADIUS + boost, paint)
     })
   ]
 }

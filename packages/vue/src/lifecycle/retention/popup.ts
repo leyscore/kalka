@@ -1,26 +1,21 @@
-import { watchImmediate } from '@vueuse/core'
-import { computed, getCurrentInstance, onDeactivated, ref } from 'vue'
-import type { Ref } from 'vue'
+import { computed, getCurrentInstance, onDeactivated, ref, watch, type Ref } from 'vue'
 
 import { useRetainedActivity } from './context'
 
-/** Close transient state and remove portals before their owning panel is suspended. */
+/**
+ * A popup of a panel that can be put away: it closes, and gives up what it was doing, before its
+ * panel rests, so nothing of it stays on screen. `portalActive` says when it may be drawn.
+ */
 export function useRetainedPopup(open: Ref<boolean> = ref(false), cancel?: () => void) {
-  const activity = useRetainedActivity()
-  const portalActive = computed(() => activity?.value ?? true)
+  const isShown = useRetainedActivity()
+  const portalActive = computed(() => isShown === undefined || isShown.value)
 
-  function close() {
+  const close = () => {
     if (open.value) cancel?.()
     open.value = false
   }
-
-  watchImmediate(
-    portalActive,
-    (active) => {
-      if (!active) close()
-    },
-    { flush: 'sync' }
-  )
+  // At once rather than with the next render, which may come after the panel is gone.
+  watch(portalActive, (isActive) => isActive || close(), { immediate: true, flush: 'sync' })
   if (getCurrentInstance()) onDeactivated(close)
 
   return { open, portalActive }

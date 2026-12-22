@@ -118,7 +118,7 @@ export function writeLayer(
     writeGlyphs(draft)
   }
   writeComponentFields(draft, writeLayer)
-  writeInstance(draft, writeStyle)
+  writeInstance(draft, writeStyle, writeLayer)
   writeInteractions(draft)
   keepPluginData(node, KALKA_PLUGIN_DATA.shader, node.shader)
   keepPluginData(node, KALKA_PLUGIN_DATA.strokeBrush, node.strokeBrush)

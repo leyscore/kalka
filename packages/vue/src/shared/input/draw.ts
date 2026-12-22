@@ -1,4 +1,3 @@
-import { DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_WIDTH } from '@kalka/core/constants'
 import type { Editor, Tool } from '@kalka/core/editor'
 import type { NodeType, SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
@@ -10,6 +9,9 @@ import { findDrawParent } from '#vue/shared/input/drop-target'
 import { snapMovingEdges } from '#vue/shared/input/resize/snap'
 import { optionalEditorState } from '#vue/shared/input/snap'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
+
+/** Size a text has until its first letter, when a click made it. */
+const CLICKED_TEXT = { width: 200, height: 24 }
 
 type SetDrag = (d: DragState) => void
 
@@ -85,8 +87,8 @@ function settledSize(node: SceneNode, clicked: boolean): Partial<SceneNode> | nu
     const { width, height } = node
     return clicked
       ? {
-          width: DEFAULT_TEXT_WIDTH,
-          height: DEFAULT_TEXT_HEIGHT,
+          width: CLICKED_TEXT.width,
+          height: CLICKED_TEXT.height,
           textAutoResize: 'WIDTH_AND_HEIGHT'
         }
       : { width, height, textAutoResize: 'NONE' }

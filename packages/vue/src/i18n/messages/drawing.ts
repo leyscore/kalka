@@ -1,7 +1,5 @@
-import { i18n } from '#vue/i18n/create'
-
 /** Labels of Figma Draw's stroke settings (width profiles and brushes) and drawing commands. */
-export const drawingMessageDefaults = {
+export const drawing = {
   widthProfile: 'Width profile',
   widthUniform: 'Uniform',
   widthWedge: 'Wedge',
@@ -43,5 +41,3 @@ export const drawingMessageDefaults = {
   scaleAnchorBottomCenter: 'Bottom center',
   scaleAnchorBottomRight: 'Bottom right'
 } as const
-
-export const drawingMessages = i18n('drawing', drawingMessageDefaults)

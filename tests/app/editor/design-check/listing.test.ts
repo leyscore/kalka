@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import { lintListing, safeFixes, type LintListingFacts } from '@/app/editor/design-check/listing'
 
 const CHECKED: LintListingFacts = {
