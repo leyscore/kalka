@@ -1,7 +1,14 @@
 import { pick } from 'es-toolkit/object'
 import { isEqual } from 'es-toolkit/predicate'
 
-import type { LayoutMode, SceneGraph, SceneNode } from '@kalka/scene-graph'
+import {
+  cloneInstanceOverrideState,
+  findInstanceAncestor,
+  recordInstanceOverride,
+  type LayoutMode,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 import { getAxisAlignedBoundsInParent } from '@kalka/scene-graph/coordinate'
 
 import { computeLayout } from '#core/layout'
@@ -19,7 +26,11 @@ export function createLayoutModeActions(ctx: EditorContext) {
     const places = node.layoutMode === 'NONE' ? layerPlaces(ctx.graph, id) : null
     const updates = layoutModeUpdates(ctx, node, id, mode)
 
+    const owner = findInstanceAncestor(ctx.graph, id)
+    const previousOverrides = owner && cloneInstanceOverrideState(owner.instanceOverrides)
+
     ctx.graph.updateNode(id, updates)
+    recordInstanceOverride(ctx.graph, id, Object.keys(updates))
     if (mode !== 'NONE') computeLayout(ctx.graph, id)
     ctx.runLayoutForNode(id)
 
@@ -32,11 +43,16 @@ export function createLayoutModeActions(ctx: EditorContext) {
       label: mode === 'NONE' ? 'Remove auto layout' : 'Add auto layout',
       forward: () => {
         ctx.graph.updateNode(id, finalState)
+        recordInstanceOverride(ctx.graph, id, Object.keys(updates))
         if (mode !== 'NONE') computeLayout(ctx.graph, id)
         ctx.runLayoutForNode(id)
       },
       inverse: () => {
         ctx.graph.updateNode(id, previous)
+        if (owner && previousOverrides)
+          ctx.graph.updateNode(owner.id, {
+            instanceOverrides: cloneInstanceOverrideState(previousOverrides)
+          })
         for (const [layerId, place] of moved) ctx.graph.updateNode(layerId, place)
         ctx.runLayoutForNode(id)
       }
