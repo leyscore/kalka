@@ -47,7 +47,16 @@ pub fn write_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 /// A varint at `at`, and where it ends.
-pub fn read_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
+#[inline]
+pub fn read_varint(bytes: &[u8], at: usize) -> Option<(u64, usize)> {
+    // Most are a key or a short length, of one byte.
+    match *bytes.get(at)? {
+        byte if byte & 0x80 == 0 => Some((u64::from(byte), at + 1)),
+        _ => read_long_varint(bytes, at),
+    }
+}
+
+fn read_long_varint(bytes: &[u8], mut at: usize) -> Option<(u64, usize)> {
     let mut value = 0u64;
     let mut shift = 0;
     loop {
@@ -80,6 +89,23 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
         return None;
     }
     let tag = *bytes.get(at)?;
+    if tag != ARRAY && tag != OBJECT {
+        return skip_scalar(bytes, at);
+    }
+    let (count, mut at) = read_varint(bytes, at + 1)?;
+    for _ in 0..count {
+        if tag == OBJECT {
+            at = read_varint(bytes, at)?.1;
+        }
+        at = skip_at(bytes, at, depth + 1)?;
+    }
+    Some(at)
+}
+
+/// `skip` for a value that holds no other; `None` for an array or an object.
+#[inline]
+pub fn skip_scalar(bytes: &[u8], at: usize) -> Option<usize> {
+    let tag = *bytes.get(at)?;
     let at = at + 1;
     match tag {
         NULL | FALSE | TRUE | UNDEFINED => Some(at),
@@ -91,21 +117,6 @@ fn skip_at(bytes: &[u8], at: usize, depth: usize) -> Option<usize> {
                 std::str::from_utf8(&bytes[at..at + len]).ok()?;
             }
             Some(at + len)
-        }
-        ARRAY => {
-            let (count, mut at) = read_varint(bytes, at)?;
-            for _ in 0..count {
-                at = skip_at(bytes, at, depth + 1)?;
-            }
-            Some(at)
-        }
-        OBJECT => {
-            let (count, mut at) = read_varint(bytes, at)?;
-            for _ in 0..count {
-                at = read_varint(bytes, at)?.1;
-                at = skip_at(bytes, at, depth + 1)?;
-            }
-            Some(at)
         }
         _ => None,
     }
