@@ -1,4 +1,3 @@
-import { syntaxTree } from '@codemirror/language'
 import { linter, type Diagnostic } from '@codemirror/lint'
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { groupBy, uniqBy } from 'es-toolkit/array'
@@ -9,7 +8,7 @@ import type { LayerIssue } from '@/app/code/layers/issues'
 
 import { layerLinkConfig, linkedElements, relinks, type LinkedElement } from './links'
 import { staleCode } from './stale'
-import { attributeName, type TextRange } from './syntax'
+import { attributeName, tagAt } from './syntax'
 
 export const setLayerIssues = StateEffect.define<readonly LayerIssue[]>()
 
@@ -25,27 +24,15 @@ const layerIssues = StateField.define<ReadonlyMap<string, LayerIssue[]>>({
   }
 })
 
-/** The attribute on the element's own tag that sets the first of `props` it has. */
-function attributeRange(
-  state: EditorState,
-  element: LinkedElement,
-  props: readonly string[]
-): TextRange | null {
-  // A property written under an alias, such as `width` for `w`, is the same property.
-  const names = props.flatMap((name) => designJSXPropertyNames(name))
-  let best: (TextRange & { rank: number }) | null = null
-  syntaxTree(state).iterate({
-    from: element.from,
-    to: element.openTo,
-    enter({ name, from, to, node }) {
-      if (name === 'JSXElement') return from <= element.from
-      if (name !== 'JSXAttribute') return undefined
-      const rank = names.indexOf(attributeName(state, node))
-      if (rank !== -1 && (!best || rank < best.rank)) best = { from, to, rank }
-      return false
-    }
-  })
-  return best
+/** The attribute that causes an issue: the first of `props` on the element's own tag. */
+function causeOf(state: EditorState, element: LinkedElement, props: readonly string[]) {
+  const attributes = tagAt(state, element.name)?.getChildren('JSXAttribute') ?? []
+  const byName = new Map(attributes.map((node) => [attributeName(state, node), node]))
+  // `width` for `w` is the same property under another name.
+  const written = props
+    .flatMap((prop) => designJSXPropertyNames(prop))
+    .find((name) => byName.has(name))
+  return written === undefined ? undefined : byName.get(written)
 }
 
 function issueDiagnostics(state: EditorState): Diagnostic[] {
@@ -55,7 +42,7 @@ function issueDiagnostics(state: EditorState): Diagnostic[] {
     element.layerIds
       .flatMap((layerId) => issues.get(layerId) ?? [])
       .map(({ severity, message, props }): Diagnostic => {
-        const { from, to } = attributeRange(state, element, props) ?? element.name
+        const { from, to } = causeOf(state, element, props) ?? element.name
         return { from, to, severity, message }
       })
   )
