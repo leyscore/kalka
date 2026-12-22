@@ -35,6 +35,15 @@ describe('nudging with the arrow keys', () => {
     expect(places()[0]).toEqual([111, 209])
   })
 
+  test('undoes the run right after it, before its pause ends', () => {
+    const { editor, press, places } = two()
+    press([10, 0], [10, 0])
+    editor.undoAction()
+    expect(places()[0]).toEqual([100, 200])
+    editor.redoAction()
+    expect(places()[0]).toEqual([120, 200])
+  })
+
   test('starts another run after a pause', () => {
     jest.useFakeTimers()
     const { editor, press, places } = two()
