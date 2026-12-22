@@ -1,4 +1,5 @@
 import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { outline } from '#tests/helpers/panel'
 
 // Figma's Shape builder (Shift+M): dragging across regions of overlapping shapes merges them.
 
@@ -46,41 +47,37 @@ test('merges the regions dragged across into one shape', async () => {
 test('a stroke cuts the shapes it crosses, and a drag shows the merged shape first', async () => {
   const { canvas, page } = editor
   await canvas.drawRect(100, 100, 100, 100)
-  const grey = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
-    const [rect] = store.graph.getChildren(pageId)
-    // An unfilled path across the square, top to bottom.
-    const path = store.graph.createNode('VECTOR', pageId, {
-      name: 'Cut',
-      x: 140,
-      y: 80,
-      width: 20,
-      height: 140,
-      fills: [],
-      strokes: [
-        {
-          type: 'SOLID',
-          color: { r: 1, g: 0, b: 0, a: 1 },
-          opacity: 1,
-          visible: true,
-          weight: 4,
-          align: 'CENTER'
+  const grey = await page.evaluate(
+    (stroke) => {
+      const store = window.kalka?.getStore?.()
+      if (!store) throw new Error('Kalka store not initialized')
+      const pageId = store.state.currentPageId
+      const [rect] = store.graph.getChildren(pageId)
+      // An unfilled path across the square, top to bottom.
+      const path = store.graph.createNode('VECTOR', pageId, {
+        name: 'Cut',
+        x: 140,
+        y: 80,
+        width: 20,
+        height: 140,
+        fills: [],
+        strokes: [stroke],
+        vectorNetwork: {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 20, y: 140 }
+          ],
+          segments: [
+            { start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }
+          ],
+          regions: []
         }
-      ],
-      vectorNetwork: {
-        vertices: [
-          { x: 0, y: 0 },
-          { x: 20, y: 140 }
-        ],
-        segments: [{ start: 0, end: 1, tangentStart: { x: 0, y: 0 }, tangentEnd: { x: 0, y: 0 } }],
-        regions: []
-      }
-    })
-    store.select([rect.id, path.id])
-    return rect.fills[0].color.r
-  })
+      })
+      store.select([rect.id, path.id])
+      return rect.fills[0].color.r
+    },
+    outline({ color: { r: 1, g: 0, b: 0, a: 1 }, weight: 4 })
+  )
   await page.keyboard.press('Shift+M')
   // The square's two halves, the stroke inside it, and the stroke's two ends outside it.
   await expect

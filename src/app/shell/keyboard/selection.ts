@@ -28,16 +28,8 @@ export function deleteSelection(
   }
 }
 
-/** Enter: finishes the path being drawn or edited, or goes into the selected layer. */
-export function openSelection(store: EditorStore): void {
-  if (store.state.nodeEditState) {
-    store.exitNodeEditMode(true)
-    return
-  }
-  if (store.state.penState) {
-    store.penCommit(false)
-    return
-  }
+/** Goes into the selected layer: its path, its text or its children. */
+function enterLayer(store: EditorStore): void {
   const layer = store.selectedNode.value
   if (layer?.type === 'VECTOR') {
     // Figma opens a selected vector's path, as a double-click does.
@@ -52,6 +44,14 @@ export function openSelection(store: EditorStore): void {
   } else {
     store.selectChildren()
   }
+}
+
+/** Enter: finishes the path being drawn or edited, or goes into the selected layer. */
+export function openSelection(store: EditorStore): void {
+  const { nodeEditState, penState } = store.state
+  if (nodeEditState) store.exitNodeEditMode(true)
+  else if (penState) store.penCommit(false)
+  else enterLayer(store)
 }
 
 export function selectParent(store: EditorStore): void {

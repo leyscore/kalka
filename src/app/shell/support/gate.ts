@@ -6,14 +6,12 @@ import { bootFailureNotice, unsupportedNotice, type SupportNotice } from './guid
 import { renderSupportNotice } from './render'
 
 async function readDesktopFacts(): Promise<DesktopFacts> {
-  const { platform, version } = await import('@tauri-apps/plugin-os')
-  const { invoke } = await import('@tauri-apps/api/core')
-  const webviewVersion = await invoke<string | null>('webview_version').catch(() => null)
-  return {
-    platform: platform(),
-    osVersion: version(),
-    webviewVersion: webviewVersion ?? undefined
-  }
+  const [os, core] = await Promise.all([
+    import('@tauri-apps/plugin-os'),
+    import('@tauri-apps/api/core')
+  ])
+  const engine = await core.invoke<string | null>('webview_version').catch(() => null)
+  return { platform: os.platform(), osVersion: os.version(), webviewVersion: engine ?? undefined }
 }
 
 /** The notice still helps without what only the desktop app knows: the user agent stands in. */

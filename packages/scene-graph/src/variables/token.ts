@@ -1,14 +1,16 @@
 import type { TokenUnit } from '../types'
 
-/** `rem` tokens are stored in canvas pixels and shown against this root font size. */
+/** The pixels in a `rem`, at the size that browsers give the root of a page by default. */
 export const ROOT_FONT_SIZE_PX = 16
 
-/** The stored number for a value typed in a unit: `1.5` in `rem` is 24 canvas pixels. */
-export function tokenNumberFromUnit(value: number, unit: TokenUnit): number {
-  return unit === 'rem' ? value * ROOT_FONT_SIZE_PX : value
+const PIXELS_PER_UNIT: Partial<Record<TokenUnit, number>> = { rem: ROOT_FONT_SIZE_PX }
+
+/** A number typed in a unit as tokens store it, in pixels for a length. */
+export function tokenNumberFromUnit(typed: number, unit: TokenUnit): number {
+  return typed * (PIXELS_PER_UNIT[unit] ?? 1)
 }
 
-/** A stored number as it reads in its unit: 24 canvas pixels in `rem` is `1.5`. */
-export function tokenNumberInUnit(value: number, unit: TokenUnit): number {
-  return unit === 'rem' ? value / ROOT_FONT_SIZE_PX : value
+/** A stored number as it is shown in a unit. */
+export function tokenNumberInUnit(stored: number, unit: TokenUnit): number {
+  return stored / (PIXELS_PER_UNIT[unit] ?? 1)
 }

@@ -6,12 +6,11 @@ import { isEditing } from '@/app/shell/keyboard/focus'
 import { createLayoutKeybindingsHandler } from '@/app/shell/keyboard/layout'
 
 /**
- * A keydown listener for a dialog that edits the document, such as the variables dialog: undo
- * and redo run on the editor's history, as on the canvas. Only keys pressed inside the dialog
- * reach it, so a menu or picker it opens, which portals elsewhere, holds them back, and a text
- * field keeps its own undo.
+ * Gives a dialog that edits the document, such as Variables, the editor's undo and redo: the
+ * result is its keydown listener. A field being typed in undoes its own text instead, and the
+ * menus a dialog opens stand outside it, so their keys never get here.
  */
-export function useDocumentShortcuts(): (event: KeyboardEvent) => void {
+export function useDocumentShortcuts() {
   const { runCommand } = useEditorCommands()
   const history: KeyBindingMap = {}
   for (const id of ['edit.undo', 'edit.redo'] as const) {
