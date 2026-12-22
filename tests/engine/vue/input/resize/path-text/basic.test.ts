@@ -119,19 +119,23 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
     const drag: DragResize = {
       type: 'resize',
       handle: 'se',
-      startX: 200,
-      startY: 200,
-      origRect: { x: 0, y: 0, width: 200, height: 200 },
+      start: { x: 200, y: 200 },
       nodeId: group.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: [],
-      origDerivedTextGlyphs: null,
-      origStrokes: [],
-      origTextPathData: null,
-      origTextPathBox: null,
-      origStyle: {},
-      origChildren: new Map([[text.id, origChild]])
+      before: {
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 200,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: [],
+        derivedTextGlyphs: null,
+        strokes: [],
+        textPathData: null,
+        textPathBox: null,
+        style: {}
+      },
+      inside: new Map([[text.id, origChild]])
     }
 
     // Scale group to half size
@@ -208,19 +212,23 @@ describe('resize scales path-text stroke geometry and glyphs', () => {
     const drag: DragResize = reactive({
       type: 'resize',
       handle: 'se',
-      startX: 200,
-      startY: 200,
-      origRect: { x: 0, y: 0, width: 200, height: 200 },
+      start: { x: 200, y: 200 },
       nodeId: group.id,
-      origVectorNetwork: null,
-      origFillGeometry: [],
-      origStrokeGeometry: [],
-      origDerivedTextGlyphs: null,
-      origStrokes: [],
-      origTextPathData: null,
-      origTextPathBox: null,
-      origStyle: {},
-      origChildren: new Map([[text.id, origChild]])
+      before: {
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 200,
+        vectorNetwork: null,
+        fillGeometry: [],
+        strokeGeometry: [],
+        derivedTextGlyphs: null,
+        strokes: [],
+        textPathData: null,
+        textPathBox: null,
+        style: {}
+      },
+      inside: new Map([[text.id, origChild]])
     }) as DragResize
 
     applyResize(drag, 100, 100, false, editor)

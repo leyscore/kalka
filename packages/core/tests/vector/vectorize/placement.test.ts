@@ -5,6 +5,7 @@ import { expectDefined } from '#core-tests/helpers/assert'
 import { FigmaAPI } from '@kalka/core'
 import { exportFigFile, parseFigFile } from '@kalka/core/io'
 import { importSVG } from '@kalka/core/tools'
+import { resolveVectorFramePlacement } from '@kalka/core/vector'
 import { SceneGraph } from '@kalka/scene-graph'
 
 async function importVectors(svg: string) {
@@ -42,5 +43,24 @@ describe('SVG vector placement', () => {
 
     expect(filled.regions.flatMap((region) => region.loops)).toHaveLength(2)
     expect(stroked.regions.flatMap((region) => region.loops)).toHaveLength(1)
+  })
+})
+
+describe('the frame that replaces an image', () => {
+  const image = { x: 10, y: 20, width: 200, height: 100, rotation: 0 }
+  const untouched = { x: 10, y: 20, width: 200, height: 100, offsetX: 0, offsetY: 0 }
+
+  test('is as tight as what was drawn from it', () => {
+    const content = { x: 25, y: 10, width: 150, height: 80 }
+    const expected = { x: 35, y: 30, width: 150, height: 80, offsetX: 25, offsetY: 10 }
+    expect(resolveVectorFramePlacement(image, content)).toEqual(expected)
+  })
+
+  test.each([
+    ['is turned', { rotation: 30 }, { x: 25, y: 10, width: 150, height: 80 }],
+    ['is filled but for less than half a pixel', {}, { x: 0, y: 0, width: 199.6, height: 100 }],
+    ['gave nothing', {}, { x: 5, y: 5, width: 0, height: 80 }]
+  ])('stays where the image was when it %s', (_, change, content) => {
+    expect(resolveVectorFramePlacement({ ...image, ...change }, content)).toEqual(untouched)
   })
 })

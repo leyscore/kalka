@@ -5,6 +5,7 @@ import capabilities from '../../capabilities/shell.json'
 import { emit, registerAll, type CallContext } from '../ipc'
 import { loginShellPath } from './login-env'
 import { BUNDLED_MCP_HTTP, bundledMCPCommand, bundledMCPScript } from './mcp/bundled'
+import { serverVariables } from './mcp/home'
 import { announceMCPTarget } from './windows'
 
 type ArgRule = string | { validator: string }
@@ -51,9 +52,14 @@ async function resolveProgram(
   const script = MCP_SERVER_NAMES.has(name) ? await bundledMCPScript(BUNDLED_MCP_HTTP) : null
   if (script) {
     const bundled = bundledMCPCommand(script)
-    return { cmd: bundled.command, args: bundled.args, env: bundled.env }
+    return {
+      cmd: bundled.command,
+      args: bundled.args,
+      env: { ...bundled.env, ...serverVariables() }
+    }
   }
-  return { ...resolveAllowed(name, args), env: {} }
+  const env = MCP_SERVER_NAMES.has(name) ? serverVariables() : {}
+  return { ...resolveAllowed(name, args), env }
 }
 
 export async function inheritedEnv(extra: Record<string, string> = {}): Promise<NodeJS.ProcessEnv> {

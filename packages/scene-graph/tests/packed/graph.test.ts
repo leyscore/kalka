@@ -88,6 +88,7 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
     none: graph.nodesOfType(),
     named: graph.nodesNamed('Rect').map((node) => node.id),
     hidden: graph.nodesSetting('visible').map((node) => node.id),
+    holding: graph.nodeIdsHolding('htmlClasses', 'card'),
     either: graph.nodesSetting('visible', 'htmlClasses').map((node) => node.id)
   })
   const expected = {
@@ -96,6 +97,7 @@ test('finding nodes by type or by field gives the same nodes, packed or not', as
     none: [],
     named: [hidden, plain],
     hidden: [hidden],
+    holding: [component],
     either: [hidden, component]
   }
   expect(find()).toEqual(expected)

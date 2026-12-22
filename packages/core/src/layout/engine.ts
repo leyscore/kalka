@@ -1,8 +1,13 @@
 import type { MeasuredGeometry } from '@kalka/dom-css/export'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-/** Below this, a measured value is the value the layer already has. */
-const EPSILON = 0.01
+/**
+ * Below this, a measured value is the value the layer already has. A browser places boxes on
+ * 1/64 of a pixel, rounding down: were that step written back, the next layout would round down
+ * again, and a turned layer would slide a little on every frame drawn. Twice the step leaves
+ * room for the precision a box loses far from its artboard's corner.
+ */
+const EPSILON = 1 / 32
 
 /**
  * Lays out layers in a browser, which renders them as DOM: it lays out a layer's subtree and
