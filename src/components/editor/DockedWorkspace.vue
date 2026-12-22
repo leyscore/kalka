@@ -2,7 +2,7 @@
 import { useElementSize } from '@vueuse/core'
 import { SplitterGroup, SplitterPanel, SplitterResizeHandle } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
@@ -38,6 +38,9 @@ const store = useEditorStore()
 const { editor } = useI18n()
 
 const [leftSize, canvasSize, rightSize] = loadEditorLayout()
+/** The side panels' widths as they stand, in percent; the theme rounds them to whole pixels. */
+const leftWidth = ref(leftSize)
+const rightWidth = ref(rightSize)
 /** Widths are kept for the three columns together, so a layout missing a panel is not stored. */
 function keepWidths(sizes: number[]) {
   if (sizes.length === 3) saveEditorLayout(sizes)
@@ -55,9 +58,9 @@ type Column = { resize: (size: number) => void }
 const left = useTemplateRef<Column>('left')
 const right = useTemplateRef<Column>('right')
 // Both side panels go back to their first widths, and the canvas takes the rest.
-onPanelWidthsReset(([leftWidth, , rightWidth]) => {
-  left.value?.resize(leftWidth)
-  right.value?.resize(rightWidth)
+onPanelWidthsReset(([first, , last]) => {
+  left.value?.resize(first)
+  right.value?.resize(last)
 })
 
 const styles = dockedWorkspace()
@@ -91,6 +94,8 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
               :default-size="leftSize"
               v-bind="leftLimits"
               :class="styles.panel()"
+              :style="{ '--panel-size': leftWidth }"
+              @resize="leftWidth = $event"
             >
               <LayersPanel />
             </SplitterPanel>
@@ -120,6 +125,8 @@ const splitter = tv(splitterTheme)({ direction: 'horizontal', gutter: true })
               :default-size="rightSize"
               v-bind="rightLimits"
               :class="styles.panel({ class: 'flex-col' })"
+              :style="{ '--panel-size': rightWidth }"
+              @resize="rightWidth = $event"
             >
               <PropertiesPanel />
             </SplitterPanel>
