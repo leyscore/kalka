@@ -1,93 +1,47 @@
-import { defineCommand } from 'citty'
-
 import type { AnalyzeSpacingResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, kv, fmtHistogram, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { histogram, kv, summary } from '#cli/format'
+import { heading } from '#cli/output'
 
-export default defineCommand({
-  meta: { description: 'Analyze spacing values (gap, padding)' },
-  args: {
-    file: {
-      type: 'positional',
-      description: '.fig file path (omit to connect to running app)',
-      required: false
-    },
-    grid: { type: 'string', description: 'Base grid size to check against', default: '8' },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
-  async run({ args }) {
-    const data = await loadRPCData<AnalyzeSpacingResult>(
-      args.file,
-      'analyze_spacing',
-      undefined,
-      args
-    )
-    const gridSize = Number(args.grid)
+const options = {
+  grid: { type: 'string', description: 'Base grid size to check against', default: '8' }
+} as const
 
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
+const VALUES_SHOWN = 15
+
+type SpacingValues = AnalyzeSpacingResult['gaps']
+
+export default documentCommand({
+  description: 'Analyze spacing values (gap, padding)',
+  options,
+  rpc: 'analyze_spacing',
+  report: ({ gaps, paddings }: AnalyzeSpacingResult, args) => {
+    const grid = Number(args.grid)
+    const isOff = ({ value }: SpacingValues[number]) => value % grid !== 0
+    const chart = (title: string, values: SpacingValues) => {
+      if (values.length === 0) return []
+      const bars = values.slice(0, VALUES_SHOWN).map((entry) => ({
+        label: `${String(entry.value).padStart(4)}px`,
+        value: entry.count,
+        suffix: isOff(entry) ? '⚠' : undefined
+      }))
+      return [heading(title), histogram(bars)]
+    }
+    const offGrid = (name: string, values: SpacingValues) => {
+      const off = values.filter(isOff).map(({ value }) => `${value}px`)
+      return off.length > 0 ? [kv(name, off.join(', '))] : []
     }
 
-    console.log('')
-
-    if (data.gaps.length > 0) {
-      console.log(bold('  Gap values'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          data.gaps.slice(0, 15).map((g) => ({
-            label: `${String(g.value).padStart(4)}px`,
-            value: g.count,
-            suffix: g.value % gridSize !== 0 ? '⚠' : undefined
-          }))
-        )
-      )
-      console.log('')
-    }
-
-    if (data.paddings.length > 0) {
-      console.log(bold('  Padding values'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          data.paddings.slice(0, 15).map((p) => ({
-            label: `${String(p.value).padStart(4)}px`,
-            value: p.count,
-            suffix: p.value % gridSize !== 0 ? '⚠' : undefined
-          }))
-        )
-      )
-      console.log('')
-    }
-
-    if (data.gaps.length === 0 && data.paddings.length === 0) {
-      console.log('No auto-layout nodes with spacing found.')
-      console.log('')
-      return
-    }
-
-    console.log(
-      fmtSummary({ 'gap values': data.gaps.length, 'padding values': data.paddings.length })
-    )
-
-    const offGridGaps = data.gaps.filter((g) => g.value % gridSize !== 0)
-    const offGridPaddings = data.paddings.filter((p) => p.value % gridSize !== 0)
-
-    if (offGridGaps.length > 0 || offGridPaddings.length > 0) {
-      console.log('')
-      console.log(bold(`  ⚠ Off-grid values (not ÷${gridSize}px)`))
-      if (offGridGaps.length > 0) {
-        console.log(kv('Gaps', offGridGaps.map((g) => `${g.value}px`).join(', ')))
-      }
-      if (offGridPaddings.length > 0) {
-        console.log(kv('Paddings', offGridPaddings.map((p) => `${p.value}px`).join(', ')))
-      }
-    }
-
-    console.log('')
+    if (gaps.length + paddings.length === 0) return ['No auto-layout nodes with spacing found.']
+    const warnings = [...offGrid('Gaps', gaps), ...offGrid('Paddings', paddings)]
+    return [
+      ...chart('Gap values', gaps),
+      ...chart('Padding values', paddings),
+      summary({ 'gap values': gaps.length, 'padding values': paddings.length }),
+      warnings.length > 0
+        ? [heading(`⚠ Off-grid values (not ÷${grid}px)`), ...warnings].join('\n')
+        : undefined
+    ]
   }
 })

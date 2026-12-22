@@ -12,62 +12,44 @@ import { useSelectedNodeState } from '#vue/editor/selection-state/nodes'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
 /**
- * Returns reactive selection-derived state for the current editor.
- *
- * Use this composable to drive UI from the current selection without manually
- * reading graph state in every component.
+ * What the current editor has selected, for components to render from without reading the graph:
+ * the layers, how many there are and of what kind.
  */
 export function useSelectionState() {
   const editor = useEditor()
-
-  const selectedIds = useSceneComputed(() => editor.state.selectedIds)
-
-  const hasSelection = computed(() => selectedIds.value.size > 0)
-
   const { node: selectedNode, nodes: selectedNodes } = useSelectedNodeState(editor)
-
+  const selectedIds = useSceneComputed(() => editor.state.selectedIds)
   const selectedCount = computed(() => selectedIds.value.size)
-
   const selectedNodeType = computed(() => selectedNode.value?.type ?? null)
-
-  const isInstance = computed(() => selectedNodeType.value === 'INSTANCE')
-  /** Whether the selection holds an icon, which can be detached into plain artwork. */
-  const isIcon = useSceneComputed(() => editor.getSelectedNodes().some((node) => readIcon(node)))
-  const isComponent = computed(() => selectedNodeType.value === 'COMPONENT')
-  const isGroup = computed(() => selectedNodeType.value === 'GROUP')
-
-  const canCreateComponentSet = useSceneComputed(() => {
-    if (selectedIds.value.size < 2) return false
-    for (const id of selectedIds.value) {
-      if (editor.graph.getNode(id)?.type !== 'COMPONENT') return false
-    }
-    return true
-  })
-
-  // A frame of a main component becomes a slot; other sibling layers there are wrapped in one.
-  const canCreateSlot = useSceneComputed(() => {
-    const nodes = editor.getSelectedNodes()
-    const first = nodes.at(0)
-    if (!first || nodes.some((node) => node.parentId !== first.parentId || slotPropertyId(node)))
-      return false
-    if (nodes.length === 1 && canBecomeSlot(editor.graph, first)) return true
-    return !!slotOwner(editor.graph, first)
-  })
 
   return {
     editor,
     selectedIds,
-    hasSelection,
+    selectedCount,
+    hasSelection: computed(() => selectedCount.value > 0),
     selectedNode,
     /** Copies of the selected layers, updated field by field as the layers change. */
     selectedNodes,
-    selectedCount,
     selectedNodeType,
-    isInstance,
-    isIcon,
-    isComponent,
-    isGroup,
-    canCreateComponentSet,
-    canCreateSlot
+    isInstance: computed(() => selectedNodeType.value === 'INSTANCE'),
+    isComponent: computed(() => selectedNodeType.value === 'COMPONENT'),
+    isGroup: computed(() => selectedNodeType.value === 'GROUP'),
+    /** Whether the selection holds an icon, which can be detached into plain artwork. */
+    isIcon: useSceneComputed(() => editor.getSelectedNodes().some((layer) => readIcon(layer))),
+    canCreateComponentSet: useSceneComputed(() => {
+      const ids = [...selectedIds.value]
+      return ids.length > 1 && ids.every((id) => editor.graph.getNode(id)?.type === 'COMPONENT')
+    }),
+    // A frame of a main component becomes a slot; other sibling layers there are wrapped in one.
+    canCreateSlot: useSceneComputed(() => {
+      const layers = editor.getSelectedNodes()
+      const first = layers.at(0)
+      const fits = layers.every(
+        (layer) => layer.parentId === first?.parentId && !slotPropertyId(layer)
+      )
+      if (!first || !fits) return false
+      const isFrameReady = layers.length === 1 && canBecomeSlot(editor.graph, first)
+      return isFrameReady || slotOwner(editor.graph, first) !== undefined
+    })
   }
 }

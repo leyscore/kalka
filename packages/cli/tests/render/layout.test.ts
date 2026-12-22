@@ -1,18 +1,18 @@
+import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterAll, describe, expect, test } from 'bun:test'
+import { CLI_ENTRY, workspaceRoot } from '#cli-tests/helpers/paths'
 
 import { writeKalkaFolder } from '@kalka/core/io/formats/kalka'
 import { computeAllLayouts, installLayoutEngine } from '@kalka/core/layout'
 import { SceneGraph } from '@kalka/scene-graph'
 
-import { writeFolderFiles } from '#cli/headless'
+import { writeFolderFiles } from '#cli/kalka-folder'
 import { RenderHost } from '#cli/render/host/session'
 import { hostLayoutEngine } from '#cli/render/layout'
-import { CLI_ENTRY, workspaceRoot } from '#cli-tests/helpers/paths'
 
 const HOST = join(workspaceRoot(), 'electron', 'dist', 'render-host.js')
 // The render host is built with the desktop app, and Linux needs a display (xvfb on CI).

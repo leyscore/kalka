@@ -55,8 +55,7 @@ export {
   COMPONENT_LABEL_GAP,
   COMPONENT_LABEL_ICON_SIZE,
   COMPONENT_LABEL_ICON_GAP,
-  RULER_TARGET_PIXEL_SPACING,
-  RULER_MAJOR_TOLERANCE
+  RULER_TARGET_PIXEL_SPACING
 } from '@kalka/core/constants'
 
 import type { Color } from '@kalka/scene-graph/primitives'

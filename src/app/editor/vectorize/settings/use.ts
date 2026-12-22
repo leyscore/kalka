@@ -9,80 +9,58 @@ import {
   type VectorizeProviderID
 } from '@/app/editor/vectorize'
 import type { CredentialStatus } from '@/app/settings/credentials/types'
+import { failureText } from '@/app/settings/failure'
+import { useLatest } from '@/app/settings/latest'
 
-const vectorizeServices = { status: vectorizeCredentialStatus, set: setVectorizeCredential }
+const appServices = { status: vectorizeCredentialStatus, set: setVectorizeCredential }
 
+/** The key of the provider that vectorizes images. Each has its own; picking one looks for it. */
 export function useVectorizeSettings(
   keyDraft: Ref<string>,
-  selectedProvider: Readonly<Ref<VectorizeProviderID>> = vectorizeProviderID,
-  services = vectorizeServices
+  selected: Readonly<Ref<VectorizeProviderID>> = vectorizeProviderID,
+  services = appServices
 ) {
+  const request = useLatest()
   const keyStatus = ref<CredentialStatus>('missing')
   const error = ref('')
-
-  let version = 0
-  let disposed = false
-
   tryOnScopeDispose(() => {
-    disposed = true
-    version++
     keyDraft.value = ''
   })
 
-  const provider = computed(() =>
-    VECTORIZE_PROVIDER_DEFINITIONS.find((definition) => definition.id === selectedProvider.value)
-  )
-  const providerOptions = VECTORIZE_PROVIDER_DEFINITIONS.map((definition) => ({
-    value: definition.id,
-    label: definition.name
-  }))
-
-  async function refreshStatus(): Promise<void> {
-    const request = ++version
-    const id = selectedProvider.value
-
+  async function readStatus(): Promise<void> {
+    const wanted = request.begin()
     try {
-      const status = await services.status(id)
-      if (!isDisposed() && version === request) keyStatus.value = status
+      const status = await services.status(selected.value)
+      if (wanted()) keyStatus.value = status
     } catch (cause) {
-      if (!isDisposed() && version === request)
-        error.value = cause instanceof Error ? cause.message : String(cause)
+      if (wanted()) error.value = failureText(cause)
     }
   }
 
-  function isDisposed() {
-    return disposed
-  }
-
-  async function updateCredential(clear: boolean): Promise<boolean> {
-    const value = keyDraft.value
-    if (isDisposed()) return false
-    if (!clear && !value.trim()) return true
-
-    const request = ++version
-    const id = selectedProvider.value
+  /** Writes the key, or takes it away when empty; false when it failed or came too late. */
+  async function write(typed: string, stored: string): Promise<boolean> {
+    if (request.isGone()) return false
+    const wanted = request.begin()
     error.value = ''
-
     try {
-      await services.set(id, clear ? '' : value)
-      if (isDisposed() || version !== request) return false
-      if (keyDraft.value === value) keyDraft.value = ''
-      await refreshStatus()
-      return !isDisposed()
+      await services.set(selected.value, stored)
+      if (!wanted()) return false
+      if (keyDraft.value === typed) keyDraft.value = ''
+      await readStatus()
+      return !request.isGone()
     } catch (cause) {
-      if (!isDisposed() && version === request)
-        error.value = cause instanceof Error ? cause.message : String(cause)
+      if (wanted()) error.value = failureText(cause)
       return false
     }
   }
 
   watch(
-    selectedProvider,
+    selected,
     () => {
       keyDraft.value = ''
       keyStatus.value = 'missing'
       error.value = ''
-      void refreshStatus()
+      void readStatus()
     },
     { immediate: true, flush: 'sync' }
   )
@@ -90,9 +68,17 @@ export function useVectorizeSettings(
   return {
     keyStatus,
     error,
-    provider,
-    providerOptions,
-    saveCredential: () => updateCredential(false),
-    clearCredential: () => updateCredential(true)
+    provider: computed(() =>
+      VECTORIZE_PROVIDER_DEFINITIONS.find(({ id }) => id === selected.value)
+    ),
+    providerOptions: VECTORIZE_PROVIDER_DEFINITIONS.map(({ id, name }) => ({
+      value: id,
+      label: name
+    })),
+    async saveCredential(): Promise<boolean> {
+      const typed = keyDraft.value
+      return typed.trim() ? write(typed, typed) : !request.isGone()
+    },
+    clearCredential: () => write(keyDraft.value, '')
   }
 }

@@ -45,6 +45,8 @@ export function css(color: Color, alpha = color.a): string {
   return colorToCSS({ ...color, a: alpha })
 }
 
+export const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
+
 /** A row-major 3×3 matrix as an SVG transform. */
 export function svgMatrix(m: Mat3): string {
   return `matrix(${m[0]} ${m[3]} ${m[1]} ${m[4]} ${m[2]} ${m[5]})`

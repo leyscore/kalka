@@ -1,8 +1,9 @@
 import { HANDLE_HIT_RADIUS } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
-import { createSceneGeometry, selectionHandleRect } from '@kalka/core/geometry'
+import { selectionHandleRect } from '@kalka/core/geometry'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { liveGeometry } from '#vue/shared/input/geometry'
 import type { DragScale, HandlePosition } from '#vue/shared/input/types'
 
 const OPPOSITE: Record<HandlePosition, HandlePosition> = {
@@ -21,7 +22,7 @@ const OPPOSITE: Record<HandlePosition, HandlePosition> = {
  * about the opposite handle. Null when the press misses every handle.
  */
 export function tryStartScale(cx: number, cy: number, editor: Editor): DragScale | null {
-  const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
+  const geometry = liveGeometry(editor)
   const radius = HANDLE_HIT_RADIUS / editor.state.zoom
   for (const id of editor.state.selectedIds) {
     const node = editor.graph.getNode(id)
