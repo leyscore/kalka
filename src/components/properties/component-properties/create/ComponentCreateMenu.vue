@@ -1,31 +1,19 @@
 <script setup lang="ts">
 import { DropdownMenuTrigger } from 'reka-ui'
-import { computed } from 'vue'
 
-import { editorCommandMetadata, formatShortcut, useEditorCommands, useI18n } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
-import ActionMenu, { type MenuAction } from '@/components/properties/panel/ActionMenu.vue'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import { useCommandActions } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
 /** Makes components of the selection; several layers can become one, one each, or a set. */
-const { getCommand, runCommand } = useEditorCommands()
 const { commands } = useI18n()
-
-const WAYS = ['createComponent', 'createMultipleComponents', 'createComponentSet'] as const
-
-const actions = computed(() =>
-  WAYS.map((way): MenuAction => {
-    const command = `selection.${way}` as const
-    const { enabled, label } = getCommand(command)
-    return {
-      id: `component-create-${way}`,
-      label,
-      shortcut: formatShortcut(editorCommandMetadata(command).shortcut),
-      disabled: !enabled.value,
-      run: () => runCommand(command)
-    }
-  })
-)
+const actions = useCommandActions({
+  'component-create-createComponent': 'selection.createComponent',
+  'component-create-createMultipleComponents': 'selection.createMultipleComponents',
+  'component-create-createComponentSet': 'selection.createComponentSet'
+})
 </script>
 
 <template>

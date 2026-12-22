@@ -1,3 +1,4 @@
+import { agentsMessageDefaults, agentsMessages } from '#vue/i18n/messages/agents'
 import { aiMessageDefaults, aiMessages } from '#vue/i18n/messages/ai'
 import { automationMessageDefaults, automationMessages } from '#vue/i18n/messages/automation'
 import { briefMessageDefaults, briefMessages } from '#vue/i18n/messages/brief'
@@ -42,6 +43,7 @@ import { versionsMessageDefaults, versionsMessages } from '#vue/i18n/messages/ve
 import { welcomeMessageDefaults, welcomeMessages } from '#vue/i18n/messages/welcome'
 
 export {
+  agentsMessages,
   aiMessages,
   automationMessages,
   briefMessages,
@@ -81,6 +83,7 @@ export {
 }
 
 export const messageDefaults = {
+  agents: agentsMessageDefaults,
   ai: aiMessageDefaults,
   automation: automationMessageDefaults,
   brief: briefMessageDefaults,

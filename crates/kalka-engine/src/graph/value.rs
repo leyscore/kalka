@@ -116,6 +116,51 @@ pub fn is_value(bytes: &[u8]) -> bool {
     skip(bytes, 0) == Some(bytes.len())
 }
 
+/// How many bytes `write_varint` writes for a number.
+pub fn varint_length(value: u64) -> usize {
+    (64 - (value | 1).leading_zeros() as usize).div_ceil(7)
+}
+
+/// Whether two values hold the same, whatever order an object's entries come in.
+pub fn same(left: &[u8], right: &[u8]) -> bool {
+    left == right || same_parts(left, right).unwrap_or(false)
+}
+
+fn same_parts(left: &[u8], right: &[u8]) -> Option<bool> {
+    let tag = *left.first()?;
+    if tag != *right.first()? || (tag != ARRAY && tag != OBJECT) {
+        return Some(false);
+    }
+    let left = parts(left, tag)?;
+    let right = parts(right, tag)?;
+    if left.len() != right.len() {
+        return Some(false);
+    }
+    Some(left.iter().enumerate().all(|(index, (key, value))| {
+        let other = match tag {
+            ARRAY => right.get(index),
+            _ => right.iter().find(|(other, _)| other == key),
+        };
+        other.is_some_and(|(_, other)| same(value, other))
+    }))
+}
+
+/// An array's items, each with key 0, or an object's entries.
+fn parts(bytes: &[u8], tag: u8) -> Option<Vec<(u64, &[u8])>> {
+    let (count, mut at) = read_varint(bytes, 1)?;
+    let mut parts = Vec::new();
+    for _ in 0..count {
+        let mut key = 0;
+        if tag == OBJECT {
+            (key, at) = read_varint(bytes, at)?;
+        }
+        let end = skip(bytes, at)?;
+        parts.push((key, &bytes[at..end]));
+        at = end;
+    }
+    Some(parts)
+}
+
 /// A number value: the compact form when the number is a whole i32 and not -0.
 pub fn write_number(out: &mut Vec<u8>, number: f64) {
     if number.fract() == 0.0
@@ -180,6 +225,16 @@ pub fn write_blob(out: &mut Vec<u8>, index: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_values_may_order_their_entries_differently() {
+        let one = [OBJECT, 2, 1, TRUE, 2, ARRAY, 1, INT, 4];
+        let other = [OBJECT, 2, 2, ARRAY, 1, INT, 4, 1, TRUE];
+        assert!(same(&one, &other));
+        assert!(!same(&one, &[OBJECT, 2, 2, ARRAY, 1, INT, 6, 1, TRUE]));
+        assert!(!same(&one, &[OBJECT, 1, 1, TRUE]));
+        assert!(!same(&[ARRAY, 2, TRUE, FALSE], &[ARRAY, 2, FALSE, TRUE]));
+    }
 
     #[test]
     fn numbers_round_trip_in_their_shortest_form() {

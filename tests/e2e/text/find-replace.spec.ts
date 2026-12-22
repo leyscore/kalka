@@ -1,44 +1,31 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 
-test('⌘F finds text on every page and replaces it in one undo step', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
-  await canvas.clearCanvas()
+const editor = useEditor('/')
 
-  const ids = await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const graph = store.graph
-    const card = graph.createNode('FRAME', store.state.currentPageId, {
+test('⌘F finds text on every page and replaces it in one undo step', async () => {
+  const { page } = editor
+  const bold = { start: 0, length: 7, style: { fontWeight: 700 } }
+  const { Title } = await editor.arrange([
+    {
+      type: 'FRAME',
       name: 'Card',
-      width: 400,
-      height: 200
-    })
-    const title = graph.createNode('TEXT', card.id, {
-      name: 'Title',
-      text: 'Sign up today',
-      width: 300,
-      height: 30,
-      styleRuns: [{ start: 0, length: 7, style: { fontWeight: 700 } }]
-    })
-    const other = graph.addPage('Second')
-    const footer = graph.createNode('TEXT', other.id, {
-      name: 'Footer',
-      text: 'Sign up below',
-      width: 300,
-      height: 30
-    })
-    store.requestRender()
-    return { title: title.id, footer: footer.id }
+      ...place(0, 0, 400, 200),
+      holds: [textLayer('Sign up today', { name: 'Title', styleRuns: [bold] })]
+    }
+  ])
+  const footer = await page.evaluate(() => {
+    const graph = window.kalka?.getStore?.()?.graph
+    const second = graph?.addPage('Second')
+    if (!graph || !second) throw new Error('No open document')
+    return graph.createNode('TEXT', second.id, { name: 'Footer', text: 'Sign up below' }).id
   })
-  await canvas.waitForRender()
 
-  await canvas.click(600, 500)
-  await page.keyboard.press('ControlOrMeta+KeyF')
+  await editor.click(600, 500)
+  await editor.press('Mod+f')
   const panel = page.getByTestId('find-panel')
   const search = panel.getByRole('searchbox')
   await expect(search).toBeFocused()
@@ -50,9 +37,7 @@ test('⌘F finds text on every page and replaces it in one undo step', async ({ 
   // Enter goes to the result: the layer is selected.
   await search.press('Enter')
   await expect(results.first()).toHaveAttribute('aria-current', 'true')
-  await expect
-    .poll(() => page.evaluate(() => [...(window.kalka?.getStore?.().state.selectedIds ?? [])]))
-    .toEqual([ids.title])
+  await expect.poll(() => editor.selection()).toEqual([Title])
 
   await panel.getByTestId('find-filters-toggle').click()
   await panel
@@ -69,26 +54,15 @@ test('⌘F finds text on every page and replaces it in one undo step', async ({ 
   await panel.getByTestId('find-replace-all').click()
   await expect(results).toHaveCount(0)
 
-  const texts = () =>
-    page.evaluate(
-      (nodeIds) => {
-        const store = window.kalka?.getStore?.()
-        return nodeIds.map((id) => {
-          const node = store?.graph.getNode(id)
-          return { text: node?.text, runs: node?.styleRuns }
-        })
-      },
-      [ids.title, ids.footer]
-    )
-  expect(await texts()).toEqual([
-    { text: 'Start today', runs: [{ start: 0, length: 5, style: { fontWeight: 700 } }] },
-    { text: 'Start below', runs: [] }
+  const written = () => Promise.all([Title, footer].map((id) => editor.layer(id)))
+  expect(await written()).toMatchObject([
+    { text: 'Start today', styleRuns: [{ ...bold, length: 5 }] },
+    { text: 'Start below', styleRuns: [] }
   ])
 
-  await canvas.click(600, 500)
-  await page.keyboard.press('ControlOrMeta+KeyZ')
+  await editor.click(600, 500)
+  await editor.press('Mod+z')
   await expect
-    .poll(async () => (await texts()).map((node) => node.text))
+    .poll(async () => (await written()).map(({ text }) => text))
     .toEqual(['Sign up today', 'Sign up below'])
-  canvas.assertNoErrors()
 })
