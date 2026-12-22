@@ -24,24 +24,31 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 export const settingsOpen = ref(false)
 export const settingsSection = ref<SettingsSection>('appearance')
 
-type SettingsNavigationRequest = (action: () => void) => void
-let requestNavigation: SettingsNavigationRequest | null = null
+/** Runs `go`, which takes the person off the page on show, now or once they agree to it. */
+type LeaveGuard = (go: () => void) => void
+const leaveFreely: LeaveGuard = (go) => go()
+let leavePage = leaveFreely
 
-export function registerSettingsNavigation(request: SettingsNavigationRequest) {
-  requestNavigation = request
+/** Lets the page on show hold back whoever leaves it, until the returned function is called. */
+export function guardSettingsPage(guard: LeaveGuard): () => void {
+  leavePage = guard
   return () => {
-    if (requestNavigation === request) requestNavigation = null
+    // The next page may have put its own guard there already.
+    if (leavePage === guard) leavePage = leaveFreely
   }
 }
 
 export function openSettings(section?: SettingsSection): void {
-  if (settingsOpen.value && (!section || section === settingsSection.value)) return
-  const open = () => {
-    if (section) settingsSection.value = section
+  const target = section ?? settingsSection.value
+  if (!settingsOpen.value) {
+    settingsSection.value = target
     settingsOpen.value = true
+  } else if (target !== settingsSection.value) {
+    leavePage(() => {
+      settingsSection.value = target
+      settingsOpen.value = true
+    })
   }
-  if (settingsOpen.value && requestNavigation) requestNavigation(open)
-  else open()
 }
 
 export function isSettingsSection(value: string): value is SettingsSection {
@@ -51,9 +58,7 @@ export function isSettingsSection(value: string): value is SettingsSection {
 /** Closes Settings, asking first when a section holds unsaved edits. */
 export function closeSettings(): void {
   if (!settingsOpen.value) return
-  const close = () => {
+  leavePage(() => {
     settingsOpen.value = false
-  }
-  if (requestNavigation) requestNavigation(close)
-  else close()
+  })
 }

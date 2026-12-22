@@ -6,7 +6,7 @@ import raw from 'unplugin-raw/rolldown'
 export default defineConfig({
   entry: ['src/**/*.ts', '!src/**/*.d.ts'],
   unbundle: true,
-  // Prompts and the authoring reference import Markdown as text.
+  // Some modules import a .md file for its text, such as a prompt or the guide to design JSX.
   plugins: [raw()],
   deps: { onlyBundle: false },
   platform: 'neutral',

@@ -1,6 +1,6 @@
 # Design JSX
 
-Kalka's design JSX: the elements (`Frame`, `Text`, …) and the trees they build, paint and effect helpers, design variables, the prop schema and authoring reference, component transforms, the string renderer, and `sceneNodeToJSX`/`selectionToJSX` export.
+Designs written as JSX, and layers written back as JSX. Here are the elements such as `Frame` and `Text` with the trees they make, the helpers for paints, effects and variables, the list of props with the guide generated from it, the transforms of components, the renderer that gives text, and the export with `sceneNodeToJSX` and `selectionToJSX`.
 
 Rules:
 

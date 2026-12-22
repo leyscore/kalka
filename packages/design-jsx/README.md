@@ -1,8 +1,8 @@
 # @kalka/design-jsx
 
-Kalka design JSX: build editable scene trees with `<Frame>`, `<Text>`, and the other elements, style them with paint and effect helpers and design variables, and export scene nodes back to JSX.
+Write a design as JSX and get layers a person can edit. The elements are `<Frame>`, `<Text>` and the like; helpers make paints, effects and design variables. Layers can be turned back into JSX too.
 
-Set the JSX import source in `tsconfig.json` (`"jsx": "react-jsx"`, `"jsxImportSource": "@kalka/design-jsx"`) or per file:
+TypeScript has to know where the elements come from. Say it for the whole project, with `"jsx": "react-jsx"` and `"jsxImportSource": "@kalka/design-jsx"` in `tsconfig.json`, or at the top of one file:
 
 ```tsx
 /** @jsxImportSource @kalka/design-jsx */
@@ -40,4 +40,4 @@ A component that works as a control has the names of Reka UI's parts, in text as
 </Switch.Root>
 ```
 
-This package depends only on `@kalka/scene-graph` and `@kalka/emit`. Rendering needs icons, SVG conversion, and layout, which `@kalka/core/design-jsx` provides; other engines can supply their own through `createDesignJSXRenderer(services)`.
+`@kalka/scene-graph` and `@kalka/emit` are all it needs. Icons, SVG and layout are left to whoever draws: `@kalka/core/design-jsx` has them ready, and another engine passes its own to `createDesignJSXRenderer(services)`.
