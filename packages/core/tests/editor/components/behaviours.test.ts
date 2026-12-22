@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
 import { at, box, component, doAndUndo, stage, words } from '#core-tests/helpers/stage'
+import { groupBy } from 'es-toolkit'
 
 import {
   emptyBehaviour,
   missingBindings,
   readBehaviour,
   type BehaviourKind,
+  type ComponentPropertyReference,
   type SceneNode
 } from '@kalka/scene-graph'
 
@@ -40,7 +42,10 @@ function control(kind: BehaviourKind, ...more: ReturnType<typeof words>[]) {
   }
 }
 
-const linkedTo = (propertyId: string, field: string) => [{ propertyId, field }]
+const linkedTo = (
+  propertyId: string,
+  field: ComponentPropertyReference['field']
+): ComponentPropertyReference[] => [{ propertyId, field }]
 
 test('a behaviour is added, edited and removed, each a step', () => {
   const { editor, id, behaviour } = control('switch')
@@ -114,7 +119,7 @@ describe('a part the control has no slot for', () => {
     const property = on.editor.addBehaviourPart(on.owner().id, 'thumb', 'Thumb') ?? ''
     expect(on.behaviour()?.parts).toEqual({ thumb: property })
     expect(on.variants().map((variant) => slotOf(variant, 'Thumb', on))).toEqual(
-      Array(5).fill(linkedTo(property, 'SLOT_CONTENT'))
+      Array.from({ length: 5 }, () => linkedTo(property, 'SLOT_CONTENT'))
     )
   })
 })
@@ -171,12 +176,12 @@ describe('a control that has to look different as it is used', () => {
       'State',
       'Interaction'
     ])
-    const rows = Map.groupBy(variants(), ({ y }) => y)
-    expect([...rows.values()].map((row) => values(row, 'State'))).toEqual([
-      Array(5).fill('Off'),
-      Array(5).fill('On')
+    const rows = groupBy(variants(), ({ y }) => y)
+    expect(Object.values(rows).map((row) => values(row, 'State'))).toEqual([
+      Array.from({ length: 5 }, () => 'Off'),
+      Array.from({ length: 5 }, () => 'On')
     ])
-    const [upper, lower] = rows.keys()
+    const [upper, lower] = Object.keys(rows).map(Number)
     expect(lower).toBeGreaterThanOrEqual(upper + 120)
     expect(owner().height).toBe(lower + 120 + upper)
   })

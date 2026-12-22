@@ -3,6 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { expectDefined } from '#core-tests/helpers/assert'
 import { component, doAndUndo, frame, stage, words } from '#core-tests/helpers/stage'
 
+import type { ComponentPropertyDefinition } from '@kalka/scene-graph'
+
 import type { ExposableComponentField } from '#core/editor/components/authoring/fields'
 
 /** A button with a label, a hint, a badge and an icon, two instances of it, and more icons. */
@@ -55,7 +57,8 @@ async function button() {
 }
 
 describe('exposing a field of a layer', () => {
-  const fields: [ExposableComponentField, of: string, type: string, shown: string][] = [
+  type PropertyType = ComponentPropertyDefinition['type']
+  const fields: [ExposableComponentField, of: string, PropertyType, shown: string][] = [
     ['TEXT', 'Label', 'TEXT', 'Send'],
     ['VISIBLE', 'Badge', 'BOOLEAN', 'true'],
     ['INSTANCE_SWAP', 'Icon', 'INSTANCE_SWAP', 'Star']
@@ -107,7 +110,7 @@ describe('exposing a field of a layer', () => {
     const label = property('Label', 'TEXT')
     editor.undo.clear()
     expect(['', '  ', 'Label', ' Label '].map((name) => expose('Badge', 'VISIBLE', name))).toEqual(
-      Array(4).fill(null)
+      Array.from({ length: 4 }, () => null)
     )
     expect(editor.renameComponentProperty(id('Button'), label, ' ')).toBe(false)
     expect(editor.bindComponentProperty(id('Badge'), 'TEXT', label)).toBe(false)
@@ -132,7 +135,7 @@ describe('linking a second layer to a property', () => {
     const label = property('Label', 'TEXT')
     editor.bindComponentProperty(id('Hint'), 'TEXT', label)
     await settled()
-    expect(said('Button', 'First')).toEqual(Array(2).fill(['Send', 'Send']))
+    expect(said('Button', 'First')).toEqual(Array.from({ length: 2 }, () => ['Send', 'Send']))
     const look = () => said('First', 'Second')
     expect(doAndUndo(editor, look, () => set('First', label, 'Buy'))).toEqual([
       ['Buy', 'Buy'],
@@ -202,7 +205,7 @@ describe('a property', () => {
     editor.undoAction()
     await settled()
     expect(defined()).toEqual([['Label', 'Send']])
-    expect(said('Button', 'First')).toEqual(Array(2).fill(['Send', 'Send']))
+    expect(said('Button', 'First')).toEqual(Array.from({ length: 2 }, () => ['Send', 'Send']))
   })
 
   test('moves among the others, to a place there is', async () => {
@@ -246,14 +249,14 @@ describe('the variants of a set', () => {
     const family = graph.createNode('COMPONENT_SET', page, { name: 'Buttons' }).id
     const quiet = graph.createNode('COMPONENT', family, { name: 'Quiet' }).id
     const quietLabel = graph.createNode('TEXT', quiet, { name: 'Quiet label', text: 'Psst' }).id
-    const join = () => graph.reparentNode(id('Button'), family)
-    return { ...on, family, quiet, quietLabel, join }
+    const combine = () => graph.reparentNode(id('Button'), family)
+    return { ...on, family, quiet, quietLabel, combine }
   }
 
   test('share a property, whose value stays when the instance becomes another', async () => {
     const on = await buttons()
     const { editor, graph, family, quiet, quietLabel, layer, id, settled } = on
-    on.join()
+    on.combine()
     const label = on.property('Label', 'TEXT')
     expect(graph.getNode(family)?.componentPropertyDefinitions.map((each) => each.id)).toEqual([
       label
@@ -270,9 +273,9 @@ describe('the variants of a set', () => {
   })
 
   test('do not have a name twice, whether it is theirs or shared', async () => {
-    const { editor, family, quietLabel, id, property, join } = await buttons()
+    const { editor, family, quietLabel, id, property, combine } = await buttons()
     const own = property('Label', 'TEXT', 'Own')
-    join()
+    combine()
     expect(editor.exposeComponentProperty(quietLabel, 'TEXT', 'Own')).toBeNull()
     const shared = editor.exposeComponentProperty(quietLabel, 'TEXT', 'Shared') ?? ''
     expect(editor.renameComponentProperty(family, shared, 'Own')).toBe(false)

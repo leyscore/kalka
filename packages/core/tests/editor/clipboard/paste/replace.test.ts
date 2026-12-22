@@ -1,7 +1,16 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
-import { at, box, component, frame, oval, stage, type Drawing } from '#core-tests/helpers/stage'
+import {
+  at,
+  box,
+  component,
+  frame,
+  oval,
+  stage,
+  type Drawing,
+  type Stack
+} from '#core-tests/helpers/stage'
 
 import { buildFigmaClipboardHTML, buildKalkaClipboardHTML } from '@kalka/core/clipboard'
 import { initCodec } from '@kalka/kiwi/fig/codec'
@@ -39,18 +48,20 @@ function shelf(old: Partial<SceneNode> = {}) {
 describe('a paste over the selected layers', () => {
   test('takes the place of one, among the layers around it, in one step', async () => {
     const { editor, select, stack, selected, result, id, pasteOver } = shelf()
-    const crate = ['Crate', ['In the crate']]
-    const before = [['Shelf', ['Left', 'Old', 'Right']], crate]
-    const after = [['Shelf', ['Left', 'New', 'Right']], crate]
+    const crate: Stack[number] = ['Crate', ['In the crate']]
+    const before: Stack = [['Shelf', ['Left', 'Old', 'Right']], crate]
+    const after: Stack = [['Shelf', ['Left', 'New', 'Right']], crate]
     select('Old')
     await pasteOver(copiedInKalka(NEW))
     expect(stack()).toEqual(after)
     const pasted = result().id
     editor.undoAction()
-    expect([stack(), selected()]).toEqual([before, ['Old']])
+    expect(stack()).toEqual(before)
+    expect(selected()).toEqual(['Old'])
     expect(result().id).toBe(id('Old'))
     editor.redoAction()
-    expect([stack(), selected()]).toEqual([after, ['New']])
+    expect(stack()).toEqual(after)
+    expect(selected()).toEqual(['New'])
     expect(result().id).toBe(pasted)
   })
 
