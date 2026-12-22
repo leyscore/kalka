@@ -1,40 +1,44 @@
 <script setup lang="ts">
 import { ToolbarButton } from 'reka-ui'
 import { tv } from 'tailwind-variants'
-import { computed } from 'vue'
 import type { Component } from 'vue'
 
 import type { ToolbarUI } from '@/components/Toolbar/types'
-import toolbarTheme from '@/theme/toolbar'
+import { useSlotClasses } from '@/components/ui/styles'
+import theme from '@/theme/toolbar'
 
-interface ToolButtonProps {
+/** One icon button of the toolbar; its slot holds a badge over the icon, such as unread comments. */
+const {
+  active = false,
+  mobile = false,
+  ui
+} = defineProps<{
   icon: Component
   label: string
+  /** The tool or mode is on: announced as pressed and drawn highlighted. */
   active?: boolean
   mobile?: boolean
   ui?: ToolbarUI
-}
-
-const { icon, label, active = false, mobile = false, ui } = defineProps<ToolButtonProps>()
-const toolbar = tv(toolbarTheme)
-const styles = computed(() => toolbar({ active, mobile }))
-
-const emit = defineEmits<{
-  click: []
 }>()
+const emit = defineEmits<{ click: [] }>()
+
+const toolbar = tv(theme)
+const classes = useSlotClasses(
+  () => toolbar({ active, mobile }),
+  () => ui
+)
 </script>
 
 <template>
   <ToolbarButton
+    :aria-label="label"
     :aria-pressed="active"
     :data-active="active || undefined"
     :data-mobile="mobile || undefined"
-    :aria-label="label"
-    :class="styles.button({ class: ui?.button })"
+    :class="classes.button"
     @click="emit('click')"
   >
-    <component :is="icon" :class="styles.icon({ class: ui?.icon })" />
-    <!-- A badge over the icon, such as unread comments. -->
+    <component :is="icon" :class="classes.icon" />
     <slot />
   </ToolbarButton>
 </template>
