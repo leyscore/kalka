@@ -36,8 +36,7 @@ async function convert(html: string, { css, classes, pageName }: Stylesheet) {
   return {
     document: await htmlToDesignDocument(html, {
       cssText,
-      runtime: createHeadlessCSSRuntime(),
-      pageName
+      runtime: createHeadlessCSSRuntime()
     }),
     graph: await drawPage(cssText ? `${html}<style>\n${cssText}\n</style>` : html, pageName)
   }

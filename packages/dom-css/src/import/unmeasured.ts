@@ -43,7 +43,7 @@ function flowOf(element: DesignElement, display: string): SceneNode['layoutMode'
 
 /** The size of an inline SVG, as a browser finds it. */
 function drawingSize({ attrs }: DesignElement, style: DesignStyleDeclaration) {
-  const [, , boxWidth = 0, boxHeight = 0] = (attrs.viewbox ?? attrs.viewBox ?? '')
+  const [, , boxWidth = 0, boxHeight = 0] = ('viewBox' in attrs ? attrs.viewBox : '')
     .split(/[\s,]+/)
     .map(Number)
   const given = (axis: 'width' | 'height') => {
