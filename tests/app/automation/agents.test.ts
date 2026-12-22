@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { SceneGraph, type Vector } from '@kalka/scene-graph'
 
 import {
   MCP_AGENT_GONE_MS,
@@ -12,205 +12,163 @@ import {
   readAgentSession,
   restAgents,
   touchedNodeIds,
+  type AgentActivity,
   type AgentSession
 } from '@/app/automation/agents'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { layerActivity, WORKING_RELEASE_MS } from '@/app/presence/activity'
 import { presenceOf } from '@/app/presence/registry'
 
-import { expectDefined } from '#tests/helpers/assert'
-
-const claude: AgentSession = { session: 'session-1', kind: 'mcp', client: 'claude-code' }
-const pi: AgentSession = { session: 'session-pi', kind: 'harness', client: 'pi' }
+const CLAUDE: AgentSession = { session: 'session-1', kind: 'mcp', client: 'claude-code' }
+const PI: AgentSession = { session: 'session-pi', kind: 'harness', client: 'pi' }
 
 let store: EditorStore
+let page: string
 
 beforeEach(() => {
   jest.useFakeTimers()
   store = createEditorStore(new SceneGraph())
+  page = store.graph.getPages()[0].id
 })
 
 afterEach(() => {
-  endAgentSession(claude.session)
-  endAgentSession(pi.session)
+  for (const { session } of [CLAUDE, PI]) endAgentSession(session)
   store.preparationController.dispose()
   jest.useRealTimers()
 })
 
-function pageId() {
-  return expectDefined(store.graph.getPages()[0], 'page').id
+const draw = (look: Partial<Vector> = {}, parent = page) =>
+  store.graph.createNode('FRAME', parent, { width: 100, height: 80, ...look }).id
+
+const agents = (of = store) => presenceOf(of).agents.value
+const agentOf = ({ kind }: AgentSession) => agents().find((agent) => agent.kind === kind)
+
+/** Starts a tool call, and returns how it ends. */
+function call(session: AgentSession) {
+  const reply = agentStarted(store, session, page)
+  return (nodeIds: string[], edited: boolean, activity?: Partial<AgentActivity>) => {
+    const done = activity && { read: [], written: [], worked: [], ...activity }
+    agentFinished(store, session, { pageId: page, nodeIds, edited, reply, activity: done })
+  }
 }
 
-function agents() {
-  return presenceOf(store).agents.value
+/** A call that wrote a layer, which its agent goes on building. */
+function build(session: AgentSession): string {
+  const layer = draw()
+  call(session)([layer], true, { written: [layer], worked: [layer] })
+  return layer
 }
 
-describe('MCP sessions as agents', () => {
-  test('a session shows as one agent, named by its client, while its tools run', () => {
-    agentStarted(store, claude, pageId())
-    agentStarted(store, claude, pageId())
-    expect(agents()).toHaveLength(1)
-    expect(agents()[0]).toMatchObject({ kind: 'mcp', model: 'claude-code', status: 'thinking' })
+describe('the session of an MCP client', () => {
+  test('is one agent with the name of the client', () => {
+    call(CLAUDE)
+    call(CLAUDE)
+    expect(agents()).toMatchObject([{ kind: 'mcp', model: 'claude-code', status: 'thinking' }])
   })
 
-  test('the agent points at what a call reads and what it edits', () => {
-    const card = store.graph.createNode('FRAME', pageId(), { x: 40, y: 60, width: 100, height: 80 })
-    const reply = agentStarted(store, claude, pageId())
-    agentFinished(store, claude, {
-      pageId: pageId(),
-      nodeIds: touchedNodeIds(store, { id: card.id }, { name: 'Card' }),
-      edited: false,
-      reply
-    })
-    expect(agents()[0]).toMatchObject({
-      status: 'thinking',
-      cursor: { x: 40, y: 60, pageId: pageId() },
-      selection: [card.id]
-    })
-
-    const made = store.graph.createNode('RECTANGLE', pageId(), { x: 200, y: 10 })
-    agentFinished(store, claude, {
-      pageId: pageId(),
-      nodeIds: touchedNodeIds(store, {}, { results: [{ id: made.id }] }),
-      edited: true,
-      reply
-    })
-    expect(agents()[0]).toMatchObject({ status: 'editing', selection: [made.id] })
+  test('points at the layers that it reads and edits', () => {
+    const card = draw({ x: 40, y: 60 })
+    call(CLAUDE)([card], false)
+    const cursor = { x: 40, y: 60, pageId: page }
+    expect(agents()).toMatchObject([{ status: 'thinking', cursor, selection: [card] }])
+    const made = draw()
+    call(CLAUDE)([made], true)
+    expect(agents()).toMatchObject([{ status: 'editing', selection: [made] }])
   })
 
-  test('the agent works on the page of the layers it touched', () => {
-    const other = store.graph.addPage('Other')
-    const node = store.graph.createNode('RECTANGLE', other.id, {})
-    const reply = agentStarted(store, claude, pageId())
-    agentFinished(store, claude, { pageId: pageId(), nodeIds: [node.id], edited: true, reply })
-    expect(agents()[0]).toMatchObject({ pageId: other.id, cursor: { pageId: other.id } })
+  test('goes to the page of those layers', () => {
+    const pageId = store.graph.addPage('Other').id
+    call(CLAUDE)([draw({}, pageId)], true)
+    expect(agents()).toMatchObject([{ pageId, cursor: { pageId } }])
   })
 
-  test('pages and the document are not layers a call works on', () => {
-    const node = store.graph.createNode('RECTANGLE', pageId(), {})
-    expect(
-      touchedNodeIds(store, { ids: [pageId(), store.graph.rootId, node.id, 'missing'] }, null)
-    ).toEqual([node.id])
-  })
-
-  test('a quiet session rests, and one that never says goodbye leaves', () => {
-    agentStarted(store, claude, pageId())
+  test('rests when it goes quiet, and leaves if it never says goodbye', () => {
+    call(CLAUDE)
     jest.advanceTimersByTime(MCP_AGENT_IDLE_MS)
-    expect(agents()[0]).toMatchObject({ status: 'idle', cursor: undefined })
+    expect(agents()).toMatchObject([{ status: 'idle', cursor: undefined }])
     jest.advanceTimersByTime(MCP_AGENT_GONE_MS)
     expect(agents()).toEqual([])
   })
 
-  test('a session that ends takes its agents out of every document', () => {
+  test('leaves every document when it ends', () => {
     const second = createEditorStore(new SceneGraph())
-    try {
-      agentStarted(store, claude, pageId())
-      agentStarted(second, claude, expectDefined(second.graph.getPages()[0], 'page').id)
-      endAgentSession(claude.session)
-      expect(agents()).toEqual([])
-      expect(presenceOf(second).agents.value).toEqual([])
-    } finally {
-      second.preparationController.dispose()
-    }
-  })
-
-  test('ACP and harness chats show as their own kinds, and a forwarded session is validated', () => {
-    expect(readAgentSession({ session: 'a', kind: 'acp' })).toMatchObject({ kind: 'acp' })
-    expect(readAgentSession({ session: 'a', kind: 'harness', client: 'pi' })).toMatchObject({
-      kind: 'harness',
-      client: 'pi'
-    })
-    expect(readAgentSession({ session: '', kind: 'mcp' })).toBeNull()
-    expect(readAgentSession({ session: 'a', kind: 'chat' })).toBeNull()
-    expect(readAgentSession(undefined)).toBeNull()
+    call(CLAUDE)
+    agentStarted(second, CLAUDE, second.graph.getPages()[0].id)
+    expect([agents(), agents(second)].map(({ length }) => length)).toEqual([1, 1])
+    endAgentSession(CLAUDE.session)
+    expect([agents(), agents(second)]).toEqual([[], []])
+    second.preparationController.dispose()
   })
 })
 
-describe("the app's own ACP and Pi chats", () => {
-  const status = (session: AgentSession) =>
-    agents().find((agent) => agent.kind === session.kind)?.status
+test('a call works on the layers that it names or returns, not on pages', () => {
+  const [card, made] = [draw(), draw()]
+  const touched = (args: unknown, result: unknown = null) => touchedNodeIds(store, args, result)
+  expect(touched({ id: card }, { name: 'Card' })).toEqual([card])
+  expect(touched({}, { results: [{ id: made }] })).toEqual([made])
+  expect(touched({ ids: [page, store.graph.rootId, card, 'missing'] })).toEqual([card])
+})
 
-  test("when a chat's reply ends, its agent rests at once and outside clients keep working", () => {
-    agentStarted(store, pi, pageId())
-    agentStarted(store, claude, pageId())
+test('a session is read only when it is complete, of a known kind', () => {
+  const acp = { session: 'a', kind: 'acp' }
+  for (const session of [acp, PI]) expect(readAgentSession(session)).toMatchObject(session)
+  for (const session of [{ ...acp, session: '' }, { ...acp, kind: 'chat' }, undefined])
+    expect(readAgentSession(session)).toBeNull()
+})
 
+describe('the agent of a chat in the app', () => {
+  test('rests as soon as the reply ends, alone', () => {
+    call(PI)
+    call(CLAUDE)
     restAgents('harness')
-
-    expect(status(pi)).toBe('idle')
-    expect(status(claude)).toBe('thinking')
+    expect([PI, CLAUDE].map((session) => agentOf(session)?.status)).toEqual(['idle', 'thinking'])
   })
 
-  test('a call that was running when the reply ended does not bring the agent back', () => {
-    const card = store.graph.createNode('FRAME', pageId(), {})
-    const late = agentStarted(store, pi, pageId())
+  test('ignores the calls that a reply left running', () => {
+    const card = draw()
+    const late = call(PI)
     restAgents('harness')
+    late([card], true)
+    expect(agentOf(PI)?.status).toBe('idle')
 
-    agentFinished(store, pi, { pageId: pageId(), nodeIds: [card.id], edited: true, reply: late })
-    expect(status(pi)).toBe('idle')
-
-    // The chat's next reply calls a tool, and the earlier call landing then leaves it be.
-    const next = agentStarted(store, pi, pageId())
-    agentFinished(store, pi, { pageId: pageId(), nodeIds: [card.id], edited: true, reply: late })
-    expect(status(pi)).toBe('thinking')
-    agentFinished(store, pi, { pageId: pageId(), nodeIds: [card.id], edited: true, reply: next })
-    expect(status(pi)).toBe('editing')
+    const next = call(PI)
+    late([card], true)
+    expect(agentOf(PI)?.status).toBe('thinking')
+    next([card], true)
+    expect(agentOf(PI)?.status).toBe('editing')
   })
 })
 
-describe('what a session builds', () => {
-  const workingOf = (session: AgentSession) =>
-    agents().find((agent) => agent.kind === session.kind)?.working
-
-  function wroteCard(session: AgentSession) {
-    const card = store.graph.createNode('FRAME', pageId(), { width: 100, height: 80 })
-    const reply = agentStarted(store, session, pageId())
-    agentFinished(store, session, {
-      pageId: pageId(),
-      nodeIds: [card.id],
-      edited: true,
-      reply,
-      activity: { read: [], written: [card.id], worked: [card.id] }
-    })
-    return card
-  }
-
-  test('a call that wrote layers marks them until the agent finishes them', () => {
-    const card = wroteCard(claude)
-    expect(workingOf(claude)).toEqual([card.id])
-    expect(layerActivity(store, card.id)?.write?.kind).toBe('mcp')
-    expect(finishSessionWork(store, claude, null)).toEqual([card.id])
-    expect(workingOf(claude)).toBeUndefined()
+describe('the layers that an agent builds', () => {
+  test('are marked until it is done with them', () => {
+    const card = build(CLAUDE)
+    expect(agentOf(CLAUDE)?.working).toEqual([card])
+    expect(layerActivity(store, card)?.write?.kind).toBe('mcp')
+    expect(finishSessionWork(store, CLAUDE, null)).toEqual([card])
+    expect(agentOf(CLAUDE)?.working).toBeUndefined()
   })
 
-  test('a call that read layers records the read and marks nothing', () => {
-    const card = store.graph.createNode('FRAME', pageId(), {})
-    const reply = agentStarted(store, claude, pageId())
-    agentFinished(store, claude, {
-      pageId: pageId(),
-      nodeIds: [card.id],
-      edited: false,
-      reply,
-      activity: { read: [card.id], written: [], worked: [] }
-    })
-    expect(layerActivity(store, card.id)?.read?.kind).toBe('mcp')
-    expect(workingOf(claude)).toBeUndefined()
+  test('are not those it only reads', () => {
+    const card = draw()
+    call(CLAUDE)([card], false, { read: [card] })
+    expect(layerActivity(store, card)?.read?.kind).toBe('mcp')
+    expect(agentOf(CLAUDE)?.working).toBeUndefined()
   })
 
-  test("the marks go when the app's chat reply ends or the session ends", () => {
-    wroteCard(pi)
-    wroteCard(claude)
+  test('are let go when the reply of its chat ends, or its session', () => {
+    build(PI)
+    build(CLAUDE)
     restAgents('harness')
-    expect(workingOf(pi)).toBeUndefined()
-    expect(workingOf(claude)).toHaveLength(1)
-    endAgentSession(claude.session)
-    expect(agents().some((agent) => agent.kind === 'mcp')).toBe(false)
+    expect([PI, CLAUDE].map((session) => agentOf(session)?.working?.length)).toEqual([undefined, 1])
+    endAgentSession(CLAUDE.session)
+    expect(agentOf(CLAUDE)).toBeUndefined()
   })
 
-  test('the marks outlast the agent resting, until it stays quiet long enough', () => {
-    const card = wroteCard(claude)
+  test('stay marked while it rests, but not for ever', () => {
+    const card = build(CLAUDE)
     jest.advanceTimersByTime(MCP_AGENT_IDLE_MS)
-    expect(workingOf(claude)).toEqual([card.id])
+    expect(agentOf(CLAUDE)?.working).toEqual([card])
     jest.advanceTimersByTime(WORKING_RELEASE_MS - MCP_AGENT_IDLE_MS)
-    expect(workingOf(claude)).toBeUndefined()
+    expect(agentOf(CLAUDE)?.working).toBeUndefined()
   })
 })

@@ -1,69 +1,58 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { expectDefined } from '#core-tests/helpers/assert'
+
 import { fontManager } from '#core/text/fonts'
 
-import { FigmaAPI } from '@kalka/core/figma-api'
-import { SceneGraph } from '@kalka/scene-graph'
+import { Script } from './helpers/script'
 
 // Recorded with the same script in live Figma on 2026-10-07, Inter Regular. Line metrics round
 // differently by up to a pixel.
 
 beforeAll(async () => {
-  fontManager.markLoaded(
-    'Inter',
-    'Regular',
-    expectDefined(await fontManager.fetchBundledFont('/Inter-Regular.ttf'), 'bundled Inter font')
-  )
+  const inter = await fontManager.fetchBundledFont('/Inter-Regular.ttf')
+  fontManager.markLoaded('Inter', 'Regular', expectDefined(inter, 'bundled Inter font'))
 })
 
+/** A text layer, with its size and whether it fits its content. */
 function text() {
-  const figma = new FigmaAPI(new SceneGraph())
-  return figma.createText() as ReturnType<FigmaAPI['createText']> & TextNode
+  const layer = new Script().draw('TEXT')
+  const size = () => [layer.width, layer.height]
+  const mode = () => Reflect.get(layer, 'textAutoResize')
+  return { layer, size, mode }
 }
 
-function size(node: { width: number; height: number }) {
-  return [node.width, node.height]
-}
-
-describe('plugin text sizing', () => {
+describe('the size of text from a script', () => {
   // Figma gives empty text the height of a line; the browser lays an empty block out at none.
-  test.failing('new text is empty, 12px, and one line tall', () => {
-    const node = text()
-    expect(node.textAutoResize).toBe('WIDTH_AND_HEIGHT')
-    expect(node.fontSize).toBe(12)
-    expect(size(node)).toEqual([0, 15])
+  test.failing('is one line high and has no width when new', () => {
+    const { layer, size, mode } = text()
+    expect([mode(), layer.fontSize]).toEqual(['WIDTH_AND_HEIGHT', 12])
+    expect(size()).toEqual([0, 15])
   })
 
-  test('new text sizes itself to its content', () => {
-    const node = text()
+  test.each([
+    ['Hello', 12, [29, 15]],
+    ['Hello world, a longer line of text', 12, [180, 15]],
+    ['Hello', 24, [58, 29]]
+  ])('fits %j at %d px', (characters, fontSize, [width, height]) => {
+    const { layer } = text()
+    layer.characters = 'What it said before'
+    layer.characters = characters
+    layer.fontSize = fontSize
     // The browser keeps fractions of a pixel that Figma rounds.
-    const near = (width: number, height: number) => {
-      expect(node.width).toBeCloseTo(width, 0)
-      expect(node.height).toBeCloseTo(height, 0)
-    }
-    node.characters = 'Hello'
-    near(29, 15)
-    node.characters = 'Hello world, a longer line of text'
-    near(180, 15)
-    node.characters = 'Hello'
-    node.fontSize = 24
-    near(58, 29)
+    expect(layer.width).toBeCloseTo(width, 0)
+    expect(layer.height).toBeCloseTo(height, 0)
   })
 
-  test('resizing text fixes its size', () => {
-    const node = text()
-    // Read through a call, so the assignment below does not narrow what TypeScript expects.
-    const mode = (): string => node.textAutoResize
-    node.characters = 'Hello'
-    node.resize(200, 50)
-    expect(mode()).toBe('NONE')
-    expect(size(node)).toEqual([200, 50])
+  test('is fixed by a resize, whatever it said', () => {
+    const { layer, size, mode } = text()
+    layer.characters = 'Hello'
+    layer.resize(200, 50)
+    expect([mode(), ...size()]).toEqual(['NONE', 200, 50])
 
-    node.textAutoResize = 'HEIGHT'
-    node.resize(100, 10)
-    expect(mode()).toBe('NONE')
-    node.characters = 'Hello there, this wraps across lines'
-    expect(size(node)).toEqual([100, 10])
+    Reflect.set(layer, 'textAutoResize', 'HEIGHT')
+    layer.resize(100, 10)
+    layer.characters = 'Hello there, this wraps across lines'
+    expect([mode(), ...size()]).toEqual(['NONE', 100, 10])
   })
 })
