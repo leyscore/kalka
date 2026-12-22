@@ -17,11 +17,17 @@ afterEach(async () => {
   globalThis.fetch = realFetch
 })
 
-const LINUX = { platform: 'Linux x86_64', home: '/home/me', separator: '/' }
-const WINDOWS = { platform: 'Win32', home: 'C:\\Users\\me', separator: '\\' }
+interface System {
+  platform: Navigator['platform']
+  home: string
+  separator: string
+}
+
+const LINUX: System = { platform: 'Linux x86_64', home: '/home/me', separator: '/' }
+const WINDOWS: System = { platform: 'Win32', home: 'C:\\Users\\me', separator: '\\' }
 
 /** A computer with these files and no others. */
-async function computer({ platform, home, separator }: typeof LINUX, files: Map<string, string>) {
+async function computer({ platform, home, separator }: System, files: Map<string, string>) {
   browser = pretendNavigator({ platform })
   await fakeDesktop({
     'plugin:path|resolve_directory': home,
@@ -63,7 +69,7 @@ test('a server that runs is joined, until another takes its place', async () => 
 })
 
 describe('a server that names another place for its file', () => {
-  const found = async (on: typeof LINUX, discoveryPath: string, usual?: string) => {
+  const found = async (on: System, discoveryPath: string, usual?: string) => {
     const files = new Map([[discoveryPath, signedBy('named')]])
     if (usual) files.set(usual, signedBy('usual'))
     await computer(on, files)
