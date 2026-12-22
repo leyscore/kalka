@@ -1,72 +1,95 @@
 import { isEqual } from 'es-toolkit'
 
 import { instanceExposureIssue } from '@kalka/scene-graph'
+import type { ComponentPropertyDefinition, SceneNode } from '@kalka/scene-graph'
 
 import { assertNodeEditable } from '#core/editor/capabilities'
 import { editLayer } from '#core/editor/components/layer-fields'
 import type { EditorContext } from '#core/editor/types'
 
 import { componentAuthoringContext, ownLayers } from './context'
-import { createComponentProperty } from './definitions'
 import { canShowValue, LAYER_FIELDS, type ExposableComponentField } from './fields'
+import { EditedProperties } from './properties'
 import { showValue } from './show'
 
-/** The layer's place in its component, if a property can drive this field of it. */
-function editableField(ctx: EditorContext, nodeId: string, field: ExposableComponentField) {
-  const context = componentAuthoringContext(ctx.graph, nodeId)
-  if (!context?.fields.includes(field)) return null
-  assertNodeEditable(ctx.graph, nodeId)
-  assertNodeEditable(ctx.graph, context.owner.id)
-  return context
-}
+/** What of a layer in a main component a property can drive, such as the words of a text. */
+export class LinkableField {
+  readonly #ctx: EditorContext
+  readonly #layer: SceneNode
+  readonly #owners: readonly SceneNode[]
+  readonly #name: ExposableComponentField
 
-/** Links a field of a layer to a property, which it shows from then on; null takes the link off. */
-export function bindComponentProperty(
-  ctx: EditorContext,
-  nodeId: string,
-  field: ExposableComponentField,
-  propertyId: string | null
-): boolean {
-  const context = editableField(ctx, nodeId, field)
-  if (!context) return false
-  const { node, owners } = context
-  const links = node.componentPropertyReferences.filter((link) => link.field !== field)
-  if (!propertyId) {
-    if (links.length < node.componentPropertyReferences.length)
-      editLayer(ctx, 'Detach component property', nodeId, { componentPropertyReferences: links })
+  private constructor(
+    ctx: EditorContext,
+    { node, owners }: { node: SceneNode; owners: readonly SceneNode[] },
+    name: ExposableComponentField
+  ) {
+    this.#ctx = ctx
+    this.#layer = node
+    this.#owners = owners
+    this.#name = name
+  }
+
+  /** Null when no property can drive it; throws when the layer or its component is locked. */
+  static open(ctx: EditorContext, layerId: string, name: ExposableComponentField) {
+    const place = componentAuthoringContext(ctx.graph, layerId)
+    if (!place?.fields.includes(name)) return null
+    for (const { id } of [place.node, place.owner]) assertNodeEditable(ctx.graph, id)
+    return new LinkableField(ctx, place, name)
+  }
+
+  /** Has the field show a property from now on. */
+  link(propertyId: string): boolean {
+    const property = this.#owners
+      .flatMap((owner) => owner.componentPropertyDefinitions)
+      .find(({ id }) => id === propertyId)
+    if (!property || !this.#canShow(property)) return false
+    const links = [...this.#otherLinks(), { propertyId, field: this.#name }]
+    if (isEqual(links, this.#layer.componentPropertyReferences)) return true
+    const label = 'Link component property'
+    this.#ctx.undo.runBatch(label, () => {
+      this.#writeLinks(label, links)
+      // A linked layer shows the property's default, as every instance without a value does.
+      showValue(this.#ctx, this.#layer, this.#name, property.defaultValue)
+    })
     return true
   }
-  const property = owners
-    .flatMap((owner) => owner.componentPropertyDefinitions)
-    .find(({ id }) => id === propertyId)
-  if (property?.type !== LAYER_FIELDS[field].type) return false
-  if (!canShowValue(ctx.graph, node, field, property.defaultValue)) return false
-  const linked = [...links, { propertyId, field }]
-  if (isEqual(linked, node.componentPropertyReferences)) return true
-  const label = 'Link component property'
-  ctx.undo.runBatch(label, () => {
-    editLayer(ctx, label, nodeId, { componentPropertyReferences: linked })
-    // A linked layer shows the property's default, as every instance without a value does.
-    showValue(ctx, node, field, property.defaultValue)
-  })
-  return true
-}
 
-/** Creates a property from a layer field, defaulting to what the layer shows, and links it. */
-export function exposeComponentProperty(
-  ctx: EditorContext,
-  nodeId: string,
-  field: ExposableComponentField,
-  name: string
-): string | null {
-  const context = editableField(ctx, nodeId, field)
-  if (!context) return null
-  const { type, read } = LAYER_FIELDS[field]
-  return ctx.undo.runBatch('Create component property', () => {
-    const id = createComponentProperty(ctx, context.owner.id, name, type, read(context.node))
-    if (id) bindComponentProperty(ctx, nodeId, field, id)
-    return id
-  })
+  /** Leaves the field to the layer itself. */
+  unlink(): void {
+    const others = this.#otherLinks()
+    if (others.length < this.#layer.componentPropertyReferences.length)
+      this.#writeLinks('Detach component property', others)
+  }
+
+  /** Links the field to a new property whose default is what the layer shows, and gives its id. */
+  expose(name: string): string | null {
+    const { type, read } = LAYER_FIELDS[this.#name]
+    return this.#ctx.undo.runBatch('Create component property', () => {
+      const [shared] = this.#owners
+      const properties = EditedProperties.open(this.#ctx, shared.id)
+      const id = properties?.add({ name, type, defaultValue: read(this.#layer) }) ?? null
+      // Read again, now that its component has the property.
+      if (id) LinkableField.open(this.#ctx, this.#layer.id, this.#name)?.link(id)
+      return id
+    })
+  }
+
+  #canShow({ type, defaultValue }: ComponentPropertyDefinition): boolean {
+    const isRightType = type === LAYER_FIELDS[this.#name].type
+    return isRightType && canShowValue(this.#ctx.graph, this.#layer, this.#name, defaultValue)
+  }
+
+  #otherLinks() {
+    return this.#layer.componentPropertyReferences.filter(({ field }) => field !== this.#name)
+  }
+
+  #writeLinks(
+    label: string,
+    componentPropertyReferences: SceneNode['componentPropertyReferences']
+  ) {
+    editLayer(this.#ctx, label, this.#layer.id, { componentPropertyReferences })
+  }
 }
 
 /** The layers a property is linked to, and by which field. */

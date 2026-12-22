@@ -2,6 +2,8 @@ import { pick } from 'es-toolkit'
 
 import { SceneGraph, type SceneNode, variableValueReferences } from '@kalka/scene-graph'
 
+import type { LayersOfPage } from '#core/document-refs'
+
 import type { ExportTarget } from './types'
 
 export interface ExtractOptions {
@@ -179,11 +181,9 @@ function copyTables(source: SceneGraph, copy: SceneGraph): void {
   }
 }
 
-/** Clone `pageId` with only the subtrees of `nodeIds` (none keeps an empty page) and their dependencies. */
+/** A document with the page and nothing on it but the layers named and what those use. */
 export function extractPageContext(
-  source: SceneGraph,
-  pageId: string,
-  nodeIds: string[],
+  { graph: source, pageId, nodeIds }: LayersOfPage,
   options: ExtractOptions = {}
 ): SceneGraph {
   const taken = new Taken(source)

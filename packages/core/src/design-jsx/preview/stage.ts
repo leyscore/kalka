@@ -55,7 +55,7 @@ function changedPageChild(
 
 /** The page with only the child that changes, and everything JSX may refer to by name. */
 function copyContext(source: SceneGraph, pageId: string, childId: string | undefined): SceneGraph {
-  const copy = extractPageContext(source, pageId, childId ? [childId] : [])
+  const copy = extractPageContext({ graph: source, pageId, nodeIds: childId ? [childId] : [] })
   // The copy has what its layers use; the new ones may use the rest.
   copy.images = new Map(source.images)
   copy.variables = structuredClone(source.variables)

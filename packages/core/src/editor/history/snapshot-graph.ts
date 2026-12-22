@@ -9,9 +9,9 @@ import { applyDocumentChange, type DocumentChange } from './document-change'
 import { pageOfSnapshot, type PageSnapshot } from './snapshot'
 
 /** A graph of its own with one page and `layerIds`, and the document's pictures and variables. */
-function standalone(source: SceneGraph, pageId: string, layerIds: string[] = []): SceneGraph {
+function standalone(source: SceneGraph, pageId: string, nodeIds: string[] = []): SceneGraph {
   const { images, variables, variableCollections } = source
-  return Object.assign(extractPageContext(source, pageId, layerIds), {
+  return Object.assign(extractPageContext({ graph: source, pageId, nodeIds }), {
     images: new Map(images),
     ...structuredClone({ variables, variableCollections })
   })

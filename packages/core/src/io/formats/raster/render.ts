@@ -3,7 +3,7 @@ import { computeDescendantVisualBounds, type VisualBounds } from '@kalka/scene-g
 import type { Size } from '@kalka/scene-graph/primitives'
 
 import type { SkiaRenderer } from '#core/canvas'
-import type { PageRef } from '#core/document-refs'
+import type { LayersOfPage, PageRef } from '#core/document-refs'
 import { getPageColor } from '#core/figma-api/page-backgrounds'
 import { extractExportGraph, findPageId } from '#core/io/subgraph'
 
@@ -15,11 +15,6 @@ import {
   type ScaledArea
 } from './draw'
 import { prepareSelectionRenderGraph } from './selection'
-
-/** Some layers of a page. */
-export interface LayersOfPage extends PageRef {
-  nodeIds: string[]
-}
 
 /** A page, or only some of its layers, such as the one set as the file's thumbnail. */
 export interface ThumbnailSubject extends PageRef {
