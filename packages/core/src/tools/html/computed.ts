@@ -7,43 +7,13 @@ import { RUN, defineTool } from '#core/tools/schema'
 
 /** What an agent usually needs to check a layout: the box, flex, type and paint. */
 const DEFAULT_PROPERTIES = [
-  'display',
-  'position',
-  'width',
-  'height',
-  'min-width',
-  'max-width',
-  'min-height',
-  'max-height',
-  'padding',
-  'margin',
-  'gap',
-  'flex-direction',
-  'flex-wrap',
-  'justify-content',
-  'align-items',
-  'align-self',
-  'flex-grow',
-  'flex-shrink',
-  'flex-basis',
-  'grid-template-columns',
-  'grid-template-rows',
-  'overflow',
-  'font-family',
-  'font-size',
-  'font-weight',
-  'line-height',
-  'letter-spacing',
-  'text-align',
-  'color',
-  'background-color',
-  'background-image',
-  'border',
-  'border-radius',
-  'box-shadow',
-  'opacity',
-  'transform'
-] as const
+  'display position overflow opacity transform',
+  'width height min-width min-height max-width max-height padding margin gap',
+  'flex-direction flex-wrap flex-grow flex-shrink flex-basis',
+  'justify-content align-items align-self grid-template-columns grid-template-rows',
+  'font-family font-size font-weight line-height letter-spacing text-align color',
+  'background-color background-image border border-radius box-shadow'
+].flatMap((group) => group.split(' '))
 const MAX_PROPERTIES = 200
 
 export const getComputedStyles = defineTool({

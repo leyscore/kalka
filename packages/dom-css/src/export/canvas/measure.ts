@@ -29,7 +29,9 @@ export function measureLayerBoxes(
     _element,
     rect
   ) => ({ width: rect.width, height: rect.height }),
-  scopes?: readonly Element[]
+  scopes?: readonly Element[],
+  /** Whether places are taken from a parent's own corner, as the canvas adds them up, rather than from inside its border. */
+  fromCorner = false
 ): Map<string, MeasuredGeometry> {
   const measured = new Map<string, MeasuredGeometry>()
   const rects = new Map<Element, DOMRect>()
@@ -103,8 +105,8 @@ export function measureLayerBoxes(
     if (!rect) continue
     const box = rectOf(parent)
     measured.set(id, {
-      x: rect.left - box.left - parent.clientLeft,
-      y: rect.top - box.top - parent.clientTop,
+      x: rect.left - box.left - (fromCorner ? 0 : parent.clientLeft),
+      y: rect.top - box.top - (fromCorner ? 0 : parent.clientTop),
       ...sizeOf(id, element, rect)
     })
   }

@@ -20,10 +20,12 @@ function realMainComponent(graph: SceneGraph, node: SceneNode): SceneNode | unde
 
 /**
  * Links each layer of the instance to its copy in the restored component, and the copies of
- * nested instances to the components they show. Returns old component layer id → new one.
+ * nested instances to the components they show. Returns old component layer id → new one, and the
+ * copies whose own component is gone too, which can only be frames.
  */
 function relinkLayers(graph: SceneGraph, instance: SceneNode, component: SceneNode) {
   const mapped = new Map<string, string>()
+  const orphans = new Set<string>()
   const visit = (instanceLayer: SceneNode, componentLayer: SceneNode) => {
     instanceLayer.childIds.forEach((childId, index) => {
       const child = graph.getNode(childId)
@@ -39,11 +41,14 @@ function relinkLayers(graph: SceneGraph, instance: SceneNode, component: SceneNo
       }
       const main = realMainComponent(graph, child)
       if (main) graph.swapInstanceComponent(copy.id, main.id, { keepName: true })
-      else graph.detachInstance(copy.id)
+      else {
+        orphans.add(copy.id)
+        visit(child, copy)
+      }
     })
   }
   visit(instance, component)
-  return mapped
+  return { mapped, orphans }
 }
 
 /**
@@ -72,7 +77,7 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
   if (!component) return null
 
   const others = graph.getInstances(deletedId).filter((node) => node.id !== instance.id)
-  const mapped = relinkLayers(graph, instance, component)
+  const { mapped, orphans } = relinkLayers(graph, instance, component)
   graph.updateNode(instance.id, {
     componentId: component.id,
     instanceOverrides: createInstanceOverrideState()
@@ -82,12 +87,14 @@ export function restoreMainComponent(graph: SceneGraph, instanceId: string): str
       for (const child of graph.getChildren(node.id)) {
         const target = child.componentId ? mapped.get(child.componentId) : undefined
         if (target) graph.updateNode(child.id, { componentId: target })
-        if (child.type !== 'INSTANCE') visit(child)
+        if (child.type !== 'INSTANCE' || (target && orphans.has(target))) visit(child)
       }
     }
     visit(other)
     graph.updateNode(other.id, { componentId: component.id })
-    graph.syncInstance(other.id)
   }
+  // Every instance follows the component by now, so the layers that show an orphan change with it.
+  for (const id of orphans) graph.detachInstance(id)
+  for (const other of others) graph.syncInstance(other.id)
   return component.id
 }
