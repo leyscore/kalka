@@ -1,7 +1,8 @@
 import * as v from 'valibot'
 
 import { nodeIdInput } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { failureOf, notFound } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
 /**
  * Prototyping for agents: a layer's interactions read and set in the Plugin API's `reactions`
@@ -37,11 +38,11 @@ export const getInteractions = defineTool({
   description:
     "Read a layer's prototype interactions (triggers and actions) in the Figma Plugin API " +
     'reactions shape, and the flow that starts at it when it is a frame.',
-  execution: { kind: 'sync', mutation: 'none' },
+  execution: RUN.read,
   input: v.strictObject({ id: nodeIdInput }),
   execute: (figma, { id }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return notFound(id)
     const flow = figma.currentPage.flowStartingPoints?.find((start) => start.nodeId === id)
     return { id, reactions: node.reactions, ...(flow ? { flow: flow.name } : {}) }
   }
@@ -53,18 +54,18 @@ export const setInteractions = defineTool({
     "Replace a layer's prototype interactions: what a click, hover, key or delay does when the " +
     'page is presented (navigate, overlays, scroll to, change to a variant, back, links, set ' +
     'variables and modes, conditionals). Read them first with get_interactions to edit one.',
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input: v.strictObject({
     id: nodeIdInput,
     reactions: v.pipe(v.array(v.record(v.string(), v.unknown())), v.description(REACTIONS_HELP))
   }),
   execute: (figma, { id, reactions }) => {
     const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
+    if (!node) return notFound(id)
     try {
       node.reactions = reactions
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) }
+      return failureOf(error)
     }
     return { id, reactions: node.reactions }
   }
@@ -75,7 +76,7 @@ export const setPrototypeFlows = defineTool({
   description:
     "Set the current page's prototype flows, in order: each starts at a top-level frame and is " +
     'what Present plays first. An empty list removes them.',
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input: v.strictObject({
     flows: v.pipe(
       v.array(v.strictObject({ node_id: nodeIdInput, name: v.pipe(v.string(), v.minLength(1)) })),
@@ -89,7 +90,7 @@ export const setPrototypeFlows = defineTool({
         name: flow.name
       }))
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) }
+      return failureOf(error)
     }
     return { flows: figma.currentPage.flowStartingPoints }
   }

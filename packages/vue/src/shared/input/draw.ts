@@ -1,5 +1,5 @@
 import { DEFAULT_TEXT_HEIGHT, DEFAULT_TEXT_WIDTH } from '@kalka/core/constants'
-import type { Editor } from '@kalka/core/editor'
+import type { Editor, Tool } from '@kalka/core/editor'
 import type { NodeType, SceneNode } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -9,93 +9,45 @@ import { autoLayoutInsertIndex } from '#vue/shared/input/auto-layout'
 import { findDrawParent } from '#vue/shared/input/drop-target'
 import { snapMovingEdges } from '#vue/shared/input/resize/snap'
 import { optionalEditorState } from '#vue/shared/input/snap'
-import { TOOL_TO_NODE } from '#vue/shared/input/types'
 import type { DragDraw, DragState } from '#vue/shared/input/types'
+
+type SetDrag = (d: DragState) => void
+
+/** The tools that draw the layer they are named after; the arrow tool draws a line. */
+const SHAPE_TOOLS: readonly (Tool & NodeType)[] = [
+  'FRAME',
+  'SECTION',
+  'RECTANGLE',
+  'ELLIPSE',
+  'POLYGON',
+  'STAR',
+  'LINE'
+]
+
+function drawnType(tool: Tool): NodeType | undefined {
+  return tool === 'ARROW' ? 'LINE' : SHAPE_TOOLS.find((shape) => shape === tool)
+}
+
+/** The size a click makes, without drawing. */
+const CLICKED_SIDE = 100
+/** Drawn smaller than this on both sides is a click. */
+const MIN_DRAWN_SIDE = 2
+/** Shift turns a line by these steps. */
+const LINE_ANGLE_STEP = 45
 
 /** Maps canvas points into the axes of the parent a layer is drawn in. */
 function parentSpace(editor: Editor, parentId: string): DragDraw['toLocal'] {
   const parent = editor.graph.getNode(parentId)
-  if (!parent || parent.type === 'CANVAS') return (x, y) => ({ x, y })
-  const toLocal = Matrix.invert(getWorldMatrix(parent, editor.graph)) ?? Matrix.identity()
-  return (x, y) => {
-    const [lx, ly] = Matrix.mapPoints(toLocal, [x, y])
-    return { x: lx, y: ly }
-  }
+  const toLocal =
+    parent && parent.type !== 'CANVAS' && Matrix.invert(getWorldMatrix(parent, editor.graph))
+  return (x, y) => (toLocal ? Matrix.mapPoint(toLocal, { x, y }) : { x, y })
 }
 
-function startDraw(
-  type: NodeType,
-  label: string,
-  cx: number,
-  cy: number,
-  editor: Editor,
-  setDrag: (d: DragState) => void,
-  create: (x: number, y: number, parentId: string) => string = (x, y, parentId) =>
-    editor.createShape(type, x, y, 0, 0, parentId)
-) {
-  editor.undo.beginBatch(label)
-  const parentId = findDrawParent(cx, cy, type, editor)
-  const toLocal = parentSpace(editor, parentId)
-  // Figma rounds both corners of a drawn layer to whole pixels.
-  const snap = editor.state.snappingPreferences.pixelGrid ? Math.round : (value: number) => value
-  const local = toLocal(cx, cy)
-  const start = { x: snap(local.x), y: snap(local.y) }
-  const nodeId = create(start.x, start.y, parentId)
-  // The corner where drawing starts lands on nearby edges too.
-  if (type !== 'TEXT') {
-    const landed = snapMovingEdges(
-      nodeId,
-      'nw',
-      { x: start.x, y: start.y, width: 0, height: 0 },
-      editor,
-      false
-    )
-    start.x = landed.x
-    start.y = landed.y
-  }
-  if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
-  editor.select([nodeId])
-  setDrag(
-    createDraw(editor, nodeId, start.x, start.y, toLocal, type === 'LINE', snap, { x: cx, y: cy })
-  )
-}
-
-export function startTextDraw(
-  cx: number,
-  cy: number,
-  editor: Editor,
-  setDrag: (d: DragState) => void
-) {
-  startDraw('TEXT', 'Create text', cx, cy, editor, setDrag)
-}
-
-export function startShapeDraw(
-  cx: number,
-  cy: number,
-  editor: Editor,
-  setDrag: (d: DragState) => void
-) {
-  const tool = editor.state.activeTool
-  const nodeType = TOOL_TO_NODE[tool]
-  if (!nodeType) return
-
-  if (tool === 'ARROW') {
-    startDraw(nodeType, 'Create arrow', cx, cy, editor, setDrag, (x, y, parentId) =>
-      editor.createArrow(x, y, 0, 0, parentId)
-    )
-    return
-  }
-  startDraw(nodeType, 'Create shape', cx, cy, editor, setDrag)
-}
-
-const LINE_ANGLE_STEP = 45
-
-/** A line from the start point to the cursor: its length, no height, and the angle as rotation. */
-function lineGeometry(d: DragDraw, dx: number, dy: number, shiftKey: boolean): Partial<SceneNode> {
-  let angle = (Math.atan2(dy, dx) * 180) / Math.PI
-  // Shift snaps the angle to steps of 45°.
-  if (shiftKey) angle = Math.round(angle / LINE_ANGLE_STEP) * LINE_ANGLE_STEP
-  return { x: d.startX, y: d.startY, width: Math.hypot(dx, dy), height: 0, rotation: angle }
+/** A line from the start to the pointer: its length, no height, and the angle as rotation. */
+function lineChanges(d: DragDraw, dx: number, dy: number, shiftKey: boolean): Partial<SceneNode> {
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI
+  const rotation = shiftKey ? Math.round(angle / LINE_ANGLE_STEP) * LINE_ANGLE_STEP : angle
+  return { x: d.startX, y: d.startY, width: Math.hypot(dx, dy), height: 0, rotation }
 }
 
 export function handleDrawMove(
@@ -105,47 +57,48 @@ export function handleDrawMove(
   shiftKey: boolean,
   disableSnapping = false
 ) {
-  const point = d.toLocal(cx, cy)
-  let w = d.snap(point.x) - d.startX
-  let h = d.snap(point.y) - d.startY
+  const pointer = d.toLocal(cx, cy)
+  const dx = d.snap(pointer.x) - d.startX
+  const dy = d.snap(pointer.y) - d.startY
   if (d.line) {
-    d.update(lineGeometry(d, w, h, shiftKey))
+    d.update(lineChanges(d, dx, dy, shiftKey))
     return
   }
-
-  if (shiftKey) {
-    const size = Math.max(Math.abs(w), Math.abs(h))
-    w = Math.sign(w) * size
-    h = Math.sign(h) * size
-  }
-
+  // Shift draws a square, as long as the longer side; a side not drawn at all stays flat.
+  const side = Math.max(Math.abs(dx), Math.abs(dy))
+  const width = shiftKey ? Math.abs(Math.sign(dx)) * side : Math.abs(dx)
+  const height = shiftKey ? Math.abs(Math.sign(dy)) * side : Math.abs(dy)
   const rect = {
-    x: w < 0 ? d.startX + w : d.startX,
-    y: h < 0 ? d.startY + h : d.startY,
-    width: Math.abs(w),
-    height: Math.abs(h)
+    x: dx < 0 ? d.startX - width : d.startX,
+    y: dy < 0 ? d.startY - height : d.startY,
+    width,
+    height
   }
   // The corner under the pointer lands on nearby edges, as in Figma; a square keeps its sides.
-  const handle = `${h < 0 ? 'n' : 's'}${w < 0 ? 'w' : 'e'}` as const
-  d.update(shiftKey ? rect : d.snapEdges(rect, handle, disableSnapping))
+  const corner = `${dy < 0 ? 'n' : 's'}${dx < 0 ? 'w' : 'e'}` as const
+  d.update(shiftKey ? rect : d.snapEdges(rect, corner, disableSnapping))
 }
 
-/** Gives a layer made by a click its default size; returns whether it was only clicked. */
-function settleDrawnSize(preview: ReturnType<Editor['beginNodePreview']>, node: SceneNode) {
-  const clicked = node.width < 2 && node.height < 2
+/** The size a click gives a layer, or what drawing a text fixes; null keeps what was drawn. */
+function settledSize(node: SceneNode, clicked: boolean): Partial<SceneNode> | null {
   if (node.type === 'TEXT') {
-    preview.update(node.id, {
-      width: clicked ? DEFAULT_TEXT_WIDTH : node.width,
-      height: clicked ? DEFAULT_TEXT_HEIGHT : node.height,
-      textAutoResize: clicked ? 'WIDTH_AND_HEIGHT' : 'NONE'
-    })
-  } else if (node.type === 'LINE' && node.width < 2) {
-    preview.update(node.id, { width: 100, height: 0, rotation: 0 })
-    return true
-  } else if (clicked) {
-    preview.update(node.id, { width: 100, height: 100 })
+    const { width, height } = node
+    return clicked
+      ? {
+          width: DEFAULT_TEXT_WIDTH,
+          height: DEFAULT_TEXT_HEIGHT,
+          textAutoResize: 'WIDTH_AND_HEIGHT'
+        }
+      : { width, height, textAutoResize: 'NONE' }
   }
-  return clicked
+  if (!clicked) return null
+  if (node.type === 'LINE') return { width: CLICKED_SIDE, height: 0, rotation: 0 }
+  return { width: CLICKED_SIDE, height: CLICKED_SIDE }
+}
+
+/** Whether a layer was only clicked into place; a line has no height to go by. */
+function wasClicked({ type, width, height }: SceneNode): boolean {
+  return width < MIN_DRAWN_SIDE && (type === 'LINE' || height < MIN_DRAWN_SIDE)
 }
 
 /**
@@ -155,8 +108,7 @@ function settleDrawnSize(preview: ReturnType<Editor['beginNodePreview']>, node: 
 function placeInFlow(editor: Editor, node: SceneNode, at: Vector) {
   const parent = editor.graph.getNode(node.parentId ?? '')
   if (!parent || parent.layoutMode === 'NONE') return
-  const flows = parent.layoutMode === 'HORIZONTAL' || parent.layoutMode === 'VERTICAL'
-  if (flows && node.layoutPositioning !== 'ABSOLUTE') {
+  if (parent.layoutMode !== 'GRID' && node.layoutPositioning !== 'ABSOLUTE') {
     const index = autoLayoutInsertIndex(parent, at.x, at.y, editor, new Set([node.id]))
     if (parent.childIds.indexOf(node.id) !== index) {
       editor.reorderChildWithUndo(node.id, parent.id, index)
@@ -166,57 +118,68 @@ function placeInFlow(editor: Editor, node: SceneNode, at: Vector) {
   editor.runLayoutForNode(parent.id)
 }
 
-function createDraw(
-  editor: Editor,
-  nodeId: string,
-  startX: number,
-  startY: number,
-  toLocal: DragDraw['toLocal'],
-  line: boolean,
-  snap: DragDraw['snap'],
-  canvasStart: Vector
-): DragDraw {
-  const graph = editor.graph
-  const preview = editor.beginNodePreview('Draw dimensions')
-  let finished = false
+interface Drawing extends Pick<DragDraw, 'nodeId' | 'startX' | 'startY' | 'toLocal' | 'snap'> {
+  line: boolean
+  /** The press on the canvas. */
+  pressedAt: Vector
+}
 
-  const clearGuides = () => optionalEditorState(editor)?.snapGuides.splice(0)
+/**
+ * The drag that sizes a new layer. The layer is already in the document, in an open undo step
+ * that the release closes and a cancel takes back.
+ */
+function drawDrag(editor: Editor, drawing: Drawing): DragDraw {
+  const { graph } = editor
+  const { nodeId, startX, startY, pressedAt, ...drawn } = drawing
+  const preview = editor.beginNodePreview('Draw dimensions')
+  let open = true
+
+  function close() {
+    open = false
+    const state = optionalEditorState(editor)
+    if (state) state.snapGuides = []
+  }
 
   function cancel() {
-    if (finished) return
-    finished = true
-    clearGuides()
+    if (!open) return
+    close()
     preview.cancel()
     // Never replay an old document's creation undo against a replacement graph.
     if (editor.graph === graph) editor.undo.rollbackBatch()
   }
 
+  /** Records the drawn layer, with the layers it takes in. */
+  function record(node: SceneNode | undefined) {
+    const clicked = node ? wasClicked(node) : false
+    const size = node && settledSize(node, clicked)
+    if (size) preview.update(nodeId, size)
+    preview.commit()
+    if (node) placeInFlow(editor, node, pressedAt)
+    // A frame made by a click, not drawn over anything, takes nothing in.
+    if (node?.type === 'SECTION' || (node?.type === 'FRAME' && !clicked))
+      editor.adoptCoveredLayers(nodeId)
+    editor.undo.commitBatch()
+  }
+
   function commit() {
-    if (finished) return
+    if (!open) return
     if (preview.closed || editor.graph !== graph) {
       cancel()
       return
     }
-    finished = true
-    clearGuides()
+    close()
     const node = graph.getNode(nodeId)
     try {
-      const clicked = node ? settleDrawnSize(preview, node) : false
-      preview.commit()
-      if (node) placeInFlow(editor, node, canvasStart)
-      // A frame made by a click, not drawn over anything, takes nothing in.
-      if (node?.type === 'SECTION' || (node?.type === 'FRAME' && !clicked)) {
-        editor.adoptCoveredLayers(node.id)
-      }
-      editor.undo.commitBatch()
+      record(node)
     } catch (error) {
       preview.cancel()
       editor.undo.rollbackBatch()
       throw error
     }
     // Figma's Keep tool selected after use leaves the tool on, except for text, which is edited.
-    if (!editor.state.keepToolSelected || node?.type === 'TEXT') editor.setTool('SELECT')
-    if (node?.type === 'TEXT') editor.startTextEditing(node.id)
+    const isText = node?.type === 'TEXT'
+    if (isText || !editor.state.keepToolSelected) editor.setTool('SELECT')
+    if (isText) editor.startTextEditing(nodeId)
   }
 
   // Creation itself is already an edit: avoid rebuilding the backing on the first held frame.
@@ -227,19 +190,67 @@ function createDraw(
     throw error
   }
 
-  return {
+  const drag: DragDraw = {
     type: 'draw',
+    ...drawn,
+    nodeId,
     startX,
     startY,
-    toLocal,
-    line,
-    snap,
-    snapEdges: (rect, handle, disable) => snapMovingEdges(nodeId, handle, rect, editor, disable),
-    nodeId,
-    update: (changes) => {
-      if (!finished) preview.update(nodeId, changes)
+    snapEdges: (rect, handle, disable) =>
+      snapMovingEdges(drag, nodeId, handle, rect, editor, disable),
+    update(changes) {
+      if (open) preview.update(nodeId, changes)
     },
     commit,
     cancel
   }
+  return drag
+}
+
+/** Adds a layer of no size under the press, selects it, and starts the drag that sizes it. */
+function startDraw(
+  type: NodeType,
+  label: string,
+  pressedAt: Vector,
+  editor: Editor,
+  setDrag: SetDrag,
+  create: (at: Vector, parentId: string) => string
+) {
+  editor.undo.beginBatch(label)
+  const parentId = findDrawParent(pressedAt.x, pressedAt.y, type, editor)
+  const toLocal = parentSpace(editor, parentId)
+  // Figma rounds both corners of a drawn layer to whole pixels.
+  const snap = editor.state.snappingPreferences.pixelGrid ? Math.round : (value: number) => value
+  const local = toLocal(pressedAt.x, pressedAt.y)
+  const pressed = { x: snap(local.x), y: snap(local.y) }
+  const nodeId = create(pressed, parentId)
+  // The corner where drawing starts lands on nearby edges too.
+  const start =
+    type === 'TEXT'
+      ? pressed
+      : snapMovingEdges({}, nodeId, 'nw', { ...pressed, width: 0, height: 0 }, editor, false)
+  if (type === 'TEXT') editor.graph.updateNode(nodeId, { text: '' })
+  editor.select([nodeId])
+  const line = type === 'LINE'
+  const { x: startX, y: startY } = start
+  setDrag(drawDrag(editor, { nodeId, startX, startY, toLocal, snap, line, pressedAt }))
+}
+
+export function startTextDraw(cx: number, cy: number, editor: Editor, setDrag: SetDrag) {
+  startDraw('TEXT', 'Create text', { x: cx, y: cy }, editor, setDrag, ({ x, y }, parentId) =>
+    editor.createShape('TEXT', x, y, 0, 0, parentId)
+  )
+}
+
+export function startShapeDraw(cx: number, cy: number, editor: Editor, setDrag: SetDrag) {
+  const tool = editor.state.activeTool
+  const type = drawnType(tool)
+  if (!type) return
+  const isArrow = tool === 'ARROW'
+  const label = isArrow ? 'Create arrow' : 'Create shape'
+  startDraw(type, label, { x: cx, y: cy }, editor, setDrag, ({ x, y }, parentId) =>
+    isArrow
+      ? editor.createArrow(x, y, 0, 0, parentId)
+      : editor.createShape(type, x, y, 0, 0, parentId)
+  )
 }

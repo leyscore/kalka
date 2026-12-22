@@ -9,9 +9,12 @@ import { testPath } from '#tests/helpers/paths'
 
 const FAMILY = 'Kalka Fixture Sans'
 
-async function openEditor(page: Page) {
+async function openEditor(page: Page, families: readonly string[] = [FAMILY]) {
   const data = await readFile(testPath('fixtures/fonts/InterVariable-Latin.ttf'))
-  await mockFontsource(page, [{ family: FAMILY, subset: 'latin', data }])
+  await mockFontsource(
+    page,
+    families.map((family) => ({ family, subset: 'latin', data }))
+  )
   await page.goto('/?test&no-rulers')
   await new CanvasHelper(page).waitForInit()
 }
@@ -44,6 +47,31 @@ test('a pasted design offers to keep the free fonts it names, and adds them in o
 
   await expect(prompt).toBeHidden()
   await expect.poll(() => documentFonts(page)).toEqual([FAMILY])
+})
+
+test('a design with dozens of missing fonts keeps its prompt on screen and closable', async ({
+  page
+}) => {
+  const families = Array.from({ length: 83 }, (_, index) => `Kalka Fixture ${index + 1}`)
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await openEditor(page, families)
+  const texts = families.map((family) => `<p style="font-family:'${family}'">Shop</p>`).join('')
+  await pasteHTML(page, `<section style="padding:24px">${texts}</section>`)
+
+  const prompt = page.getByRole('region', { name: '83 fonts aren’t saved with this document' })
+  await expect(prompt).toBeVisible()
+  await prompt.getByRole('button', { name: 'Show fonts' }).click()
+  await prompt.getByText('Kalka Fixture 83', { exact: true }).scrollIntoViewIfNeeded()
+  await expect(prompt.getByText('Kalka Fixture 83', { exact: true })).toBeInViewport()
+
+  await expect(prompt.getByRole('button', { name: 'Add fonts' })).toBeInViewport({ ratio: 1 })
+  await prompt.getByRole('button', { name: 'Not now' }).click()
+  await expect(prompt).toBeHidden()
+
+  // The full-screen canvas mounts the notices anew: put away, the prompt stays away.
+  await page.keyboard.press('ControlOrMeta+Shift+Backslash')
+  await expect(page.getByTestId('editor-islands')).toBeVisible()
+  await expect(page.getByTestId('font-status-banner').or(prompt)).toBeHidden()
 })
 
 test('a font the free catalogue lacks can be replaced from the font issues', async ({ page }) => {

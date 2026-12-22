@@ -1,84 +1,47 @@
 import { useEventListener } from '@vueuse/core'
-import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import { onScopeDispose, ref, type Ref } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import type { CommentMeasurement, SceneNode } from '@kalka/scene-graph'
 
 import { createAutoLayoutValueEdit } from '#vue/canvas/auto-layout/value-edit'
-import { createGuideInput, selectedTopLevelGuideFrameId } from '#vue/canvas/guides/input'
+import { createCanvasHover } from '#vue/canvas/gestures/hover'
+import { pressTool } from '#vue/canvas/gestures/press'
+import { createGestureSession } from '#vue/canvas/gestures/session'
+import { createGestures } from '#vue/canvas/gestures/table'
+import { createGuideInput } from '#vue/canvas/guides/input'
 import { createCanvasLabelEdit } from '#vue/canvas/labels/edit'
-import { createMeasurementModifiers } from '#vue/canvas/measurement/modifiers'
 import { createMeasurementPin } from '#vue/canvas/measurement/pin'
-import { handlePenDragMove, updatePenHover } from '#vue/canvas/pen/input'
-import { createCanvasPointer } from '#vue/canvas/pointer/use'
+import { useWebKitPinch } from '#vue/canvas/navigation/pinch'
+import { useTouchNavigation } from '#vue/canvas/navigation/touch'
+import { useWheelNavigation } from '#vue/canvas/navigation/wheel'
 import { createPrototypeLinkPan, startPrototypeDrag } from '#vue/canvas/prototype-link'
-import { bindShapeBuilder, updateShapeBuilderHover } from '#vue/canvas/shape-builder/input'
+import { bindShapeBuilder } from '#vue/canvas/shape-builder/input'
 import { createTextEditInput } from '#vue/canvas/text-edit/input'
-import { textOnPathCursor } from '#vue/canvas/text-on-path/input'
-import { endToolDrag, handleToolPointerUp, moveToolDrag } from '#vue/canvas/tools/drags'
-import { handleToolMouseDown } from '#vue/canvas/tools/input'
-import { createCanvasTransformInput } from '#vue/canvas/transform/input'
-import { finishMarquee } from '#vue/canvas/transform/marquee'
-import { bindVariableWidth, updateVariableWidthHover } from '#vue/canvas/variable-width/input'
+import { bindVariableWidth } from '#vue/canvas/variable-width/input'
+import { toggleNodeEditVertexAt } from '#vue/canvas/vector-input/input'
 import {
-  handleBendHandleMove,
-  toggleNodeEditVertexAt,
-  updateNodeEditHover
-} from '#vue/canvas/vector-input/input'
-import { resolveAutoLayoutHover } from '#vue/shared/input/auto-layout-hover'
-import { createClickCounter } from '#vue/shared/input/click-count'
-import {
-  cancelCornerRadius,
-  commitCornerRadius,
-  handleCornerRadiusMove
-} from '#vue/shared/input/corner-radius'
-import { handleDrawMove } from '#vue/shared/input/draw'
-import {
-  cancelEditorHandle,
-  commitEditorHandle,
-  isEditorHandleDrag,
-  moveEditorHandle
-} from '#vue/shared/input/handle-drags'
-import { handleMoveMove, handleMoveUp } from '#vue/shared/input/move'
-import { setupPanZoom } from '#vue/shared/input/pan-zoom'
-import { applyResize, commitResizePreview } from '#vue/shared/input/resize'
-import { updateHoverCursor } from '#vue/shared/input/select'
-import { useSpaceHeld } from '#vue/shared/input/space-key'
-import {
-  autoLayoutValueCursor,
-  cancelAutoLayoutValueDrag,
-  commitAutoLayoutValueDrag,
-  handleAutoLayoutValueMove
-} from '#vue/shared/input/spacing-drag'
-import type { DragState } from '#vue/shared/input/types'
-import { handleNodeEditMove } from '#vue/shared/input/vector'
+  canvasToLocalPoint,
+  getPointerCoords,
+  hitTestInEditorScope,
+  isInsideEditorContainerBounds
+} from '#vue/shared/input/geometry'
+import { createClickSeries } from '#vue/shared/input/press'
+import type { CanvasPress, HitTestFns } from '#vue/shared/input/select'
 
-/** Drags Escape cancels, putting the canvas back as it was before the press. */
-const CANCELLABLE_DRAGS = new Set<DragState['type']>([
-  'draw',
-  'rotate',
-  'pencil',
-  'prototype-overlay',
-  'scale',
-  'shape-builder',
-  'smart-gap',
-  'smart-reorder',
-  'width'
-])
+type LayerAt = (cx: number, cy: number) => SceneNode | null
 
 /**
- * Wires pointer and mouse interaction to an Kalka canvas.
- *
- * This composable coordinates selection, dragging, resizing, rotation,
- * panning, drawing tools, scoped hit testing, and text-edit interaction.
- * It is primarily intended for editor shell components that own the canvas.
+ * Turns the pointer and the keys held into what an Kalka canvas does: selecting, moving, resizing
+ * and rotating layers, drawing, editing text and paths, guides, and panning and zooming. It is
+ * meant for the editor shell that owns the canvas; `drag` is the drag going on, if any.
  */
 export function useCanvasInput(
   canvasRef: Ref<HTMLCanvasElement | null>,
   editor: Editor,
-  hitTestSectionTitle: (cx: number, cy: number) => SceneNode | null,
-  hitTestComponentLabel: (cx: number, cy: number) => SceneNode | null,
-  hitTestFrameTitle: (cx: number, cy: number) => SceneNode | null,
+  hitTestSectionTitle: LayerAt,
+  hitTestComponentLabel: LayerAt,
+  hitTestFrameTitle: LayerAt,
   onCursorMove?: (cx: number, cy: number) => void,
   onActivate?: () => void,
   isEnabled: () => boolean = () => true,
@@ -87,501 +50,259 @@ export function useCanvasInput(
   /** Whether this canvas draws its rulers now, so its edges start guides only when it does. */
   rulersShown?: () => boolean
 ) {
-  const drag = ref<DragState | null>(null)
-  // Canvas chrome that explains layout, such as auto layout child outlines, steps aside while
-  // layers move, resize, or rotate.
-  watch(
-    () => drag.value?.type,
-    (type) => editor.setTransforming(type === 'move' || type === 'resize' || type === 'rotate')
-  )
-  const canvasLabelEdit = createCanvasLabelEdit(editor)
   const cursorOverride = ref<string | null>(null)
-  /** Whether the primary button is held on a preview control, such as a slider thumb. */
-  const valueEdit = createAutoLayoutValueEdit(editor)
-  const selectedIdsBeforeClickSequence = ref<ReadonlySet<string>>(new Set())
-  const lastPointer = ref<{ cx: number; cy: number } | null>(null)
-  const pointerInside = ref(false)
-  const spaceHeld = useSpaceHeld()
-  const { recordClick, getClickCount } = createClickCounter()
-
-  const { getCoords, canvasToLocal, hitTestInScope, hitFns } = createCanvasPointer(
-    canvasRef,
-    editor,
+  const spaceHeld = ref(false)
+  const hitFns: HitTestFns = {
+    hitTestInScope: (cx, cy, deep) => hitTestInEditorScope(cx, cy, deep, editor),
+    isInsideContainerBounds: (cx, cy, id) => isInsideEditorContainerBounds(cx, cy, id, editor),
     hitTestSectionTitle,
     hitTestComponentLabel,
     hitTestFrameTitle
-  )
-
-  const linkPan = createPrototypeLinkPan(editor, canvasRef)
-  const measurementPin = onPinMeasurement
-    ? createMeasurementPin(editor, getCoords, onPinMeasurement)
-    : null
-
-  const { hoverDeep, refreshMeasurement, updateModifier, resetMeasurementModifiers } =
-    createMeasurementModifiers({
-      editor,
-      hitFns,
-      isEnabled,
-      isDragging: () => drag.value !== null,
-      pointerInside,
-      lastPointer,
-      cursorOverride
-    })
-
-  function setDrag(d: DragState) {
-    editor.setMeasurementMode('off')
-    drag.value = d
   }
 
-  const guideInput = createGuideInput({
+  function pressAt(event: MouseEvent): CanvasPress {
+    return { event, ...getPointerCoords(event, canvasRef.value, editor) }
+  }
+
+  const session = createGestureSession(editor, () => gestures)
+  const { drag, start: setDrag } = session
+  const guides = createGuideInput({
     canvasRef,
     editor,
-    canvasToLocal,
+    canvasToLocal: (cx, cy, scopeId) => canvasToLocalPoint(cx, cy, scopeId, editor),
     setDrag,
     setCursor: (cursor) => {
       cursorOverride.value = cursor
     },
     rulersShown
   })
-
-  const { handleTextEditClick, onDblClick: onTextDblClick } = createTextEditInput({
+  const linkPan = createPrototypeLinkPan(editor, canvasRef)
+  const gestures = createGestures({ editor, guides, linkPan, spaceHeld })
+  const hover = createCanvasHover({
     editor,
-    getCoords,
-    hitTestInScope,
-    hitTestSectionTitle,
-    hitTestComponentLabel,
-    hitTestFrameTitle,
-    getClickCount,
-    wasSelectedBeforeClickSequence: (id) => selectedIdsBeforeClickSequence.value.has(id),
-    onEditCanvasLabel: canvasLabelEdit.start,
-    setDrag
+    hitFns,
+    cursor: cursorOverride,
+    guideCursor: guides.updateHover,
+    isEnabled,
+    isDragging: () => drag.value !== null
   })
 
-  const {
-    tryStartRotation,
-    handlePanMove,
-    handleRotateMove,
-    handleTextSelectMove,
-    handleMarqueeMove
-  } = createCanvasTransformInput(editor, setDrag)
+  const labelEdit = createCanvasLabelEdit(editor)
+  const valueEdit = createAutoLayoutValueEdit(editor)
+  const measurementPin = onPinMeasurement
+    ? createMeasurementPin(editor, pressAt, onPinMeasurement)
+    : null
+  const clicks = createClickSeries()
+  /** What was selected before the first of the clicks that follow each other. */
+  let selectedBefore: ReadonlySet<string> = new Set()
+  const { pressEditedText, openAt } = createTextEditInput({
+    editor,
+    hitFns,
+    setDrag,
+    renameLabel: labelEdit.start,
+    clickCount: clicks.count,
+    wasSelectedBefore: (id) => selectedBefore.has(id)
+  })
 
-  function onDblClick(e: MouseEvent) {
-    // Double-clicks edit text, values and vectors, which neither a preview nor a viewer does.
-    if (editor.state.play || editor.state.viewOnly) return
-    const { cx, cy } = getCoords(e)
-    if (valueEdit.start(cx, cy)) {
-      e.preventDefault()
-      e.stopPropagation()
-      return
-    }
-    if (toggleNodeEditVertexAt(editor, cx, cy)) return
-    onTextDblClick(e)
-  }
-
-  function onMouseDown(e: MouseEvent) {
-    onActivate?.()
-    if (!isEnabled()) return
-    // Preview: controls live in islands above the canvas; the canvas itself only pans.
-    if (editor.state.play && e.button === 0 && editor.state.activeTool !== 'HAND') {
-      e.preventDefault()
-      return
-    }
-    if (measurementPin?.press(e)) {
-      e.preventDefault()
-      return
-    }
-    // A right-click only opens the menu, which picks what it acts on: tools take the left button.
-    if (e.button === 2) {
-      if (!editor.state.editingTextId) canvasRef.value?.focus()
-      return
-    }
-    startPress(e)
-  }
-
-  function startPress(e: MouseEvent) {
-    editor.setMeasurementMode('off')
-    const openValueEdit = valueEdit.edit.value
-    if (openValueEdit) valueEdit.commit(openValueEdit.value)
+  function focusCanvas() {
     if (!editor.state.editingTextId) canvasRef.value?.focus()
+  }
+
+  /** Picks up what is drawn over the layers whichever tool is on: links, overlays and guides. */
+  function pressOverlay({ sx, sy, cx, cy, event }: CanvasPress): boolean {
+    return (
+      startPrototypeDrag(editor, { sx, sy, cx, cy }, setDrag) ||
+      guides.tryStartExisting(sx, sy, event.altKey) ||
+      guides.tryStartFromRuler(sx, sy, cx, cy)
+    )
+  }
+
+  function startPress(event: MouseEvent) {
+    editor.setMeasurementMode('off')
+    if (valueEdit.edit.value) valueEdit.commit(valueEdit.edit.value.value)
+    focusCanvas()
     editor.setHoveredNode(null)
-    const { sx, sy, cx, cy } = getCoords(e)
-    if (e.button === 0 && startPrototypeDrag(editor, { sx, sy, cx, cy }, setDrag)) {
-      e.preventDefault()
-      return
-    }
-    if (e.button === 0 && guideInput.tryStartExisting(sx, sy, e.altKey)) {
-      e.preventDefault()
-      return
-    }
-    if (e.button === 0 && guideInput.tryStartFromRuler(sx, sy, cx, cy)) {
-      e.preventDefault()
+    const press = pressAt(event)
+    if (event.button === 0 && pressOverlay(press)) {
+      event.preventDefault()
       return
     }
     editor.setSelectedGuide(null)
-
-    const selectedIdsBeforeMouseDown = new Set(editor.state.selectedIds)
-    const clickCount = recordClick(sx, sy)
-    if (clickCount === 1) selectedIdsBeforeClickSequence.value = selectedIdsBeforeMouseDown
-    handleToolMouseDown({
-      event: e,
-      cx,
-      cy,
-      sx,
-      sy,
-      editor,
-      hitFns,
-      cursorOverride,
-      setDrag,
-      tryStartRotation,
-      handleTextEditClick
-    })
+    const selected = new Set(editor.state.selectedIds)
+    if (clicks.add(press.sx, press.sy) === 1) selectedBefore = selected
+    pressTool(press, { editor, hitFns, setDrag, pressEditedText, cursor: cursorOverride })
   }
 
-  // Dispatching the full drag union is intentionally centralized here.
-  // eslint-disable-next-line complexity
-  function onMouseMove(e: MouseEvent) {
+  function onPress(event: MouseEvent) {
+    onActivate?.()
     if (!isEnabled()) return
-    pointerInside.value = true
-    const coords = getCoords(e)
-    lastPointer.value = { cx: coords.cx, cy: coords.cy }
-    if (onCursorMove) {
-      onCursorMove(coords.cx, coords.cy)
-    }
+    const { play, activeTool } = editor.state
+    // Preview: controls live in islands above the canvas; the canvas itself only pans.
+    const isPreviewed = play && event.button === 0 && activeTool !== 'HAND'
+    if (isPreviewed || measurementPin?.press(event)) event.preventDefault()
+    // A right-click only opens the menu, which picks what it acts on: tools take the left button.
+    else if (event.button === 2) focusCanvas()
+    else startPress(event)
+  }
 
+  function onMove(event: MouseEvent) {
+    if (!isEnabled()) return
+    const at = pressAt(event)
+    hover.track(at)
+    onCursorMove?.(at.cx, at.cy)
     if (editor.state.play && !drag.value) return
+    const held = measurementPin?.move(event)
+    if (held) startPress(held)
+    // The press may have panned or selected; the drag goes by where the pointer is now.
+    if (drag.value) session.move(held ? pressAt(event) : at)
+    else hover.show(at)
+  }
 
-    const press = measurementPin?.move(e)
-    if (press) startPress(press)
-
-    if (!drag.value) {
-      const { cx, cy } = coords
-      updatePenHover(cx, cy, editor)
-      updateShapeBuilderHover(cx, cy, e.altKey, editor)
-      if (editor.state.activeTool === 'VARIABLE_WIDTH') updateVariableWidthHover(cx, cy, editor)
-      cursorOverride.value = textOnPathCursor(cx, cy, editor, hitFns, cursorOverride.value)
-    }
-
-    if (!drag.value) {
-      const { cx, cy } = coords
-      updateNodeEditHover(editor, cx, cy)
-    }
-
-    if (!drag.value && editor.state.activeTool === 'SELECT') {
-      const { sx, sy, cx, cy } = coords
-      const guideCursor = guideInput.updateHover(sx, sy)
-      const layoutHover =
-        editor.state.measurementMode === 'off' ? resolveAutoLayoutHover(cx, cy, editor) : null
-      cursorOverride.value =
-        guideCursor ??
-        updateHoverCursor(
-          cx,
-          cy,
-          editor,
-          hitFns,
-          editor.state.measurementMode === 'deep' || hoverDeep(e)
-        ) ??
-        autoLayoutValueCursor(layoutHover, editor)
-      editor.setAutoLayoutHover(layoutHover)
-    }
-
-    if (!drag.value) return
-    const d = drag.value
-
-    if (d.type === 'pan') {
-      handlePanMove(d, e)
-      return
-    }
-
-    const { sx, sy, cx, cy } = getCoords(e)
-
-    if (d.type === 'prototype-link') {
-      linkPan.move(d, sx, sy, cx, cy)
-      return
-    }
-
-    if (d.type === 'guide') {
-      const frameId = e.altKey && !d.guideId ? selectedTopLevelGuideFrameId(editor) : null
-      guideInput.handleMove(
-        d,
-        sx,
-        sy,
-        cx,
-        cy,
-        frameId ? { frameId, deep: e.metaKey || e.ctrlKey } : undefined
-      )
-      return
-    }
-
-    if (d.type === 'rotate') {
-      handleRotateMove(d, cx, cy, e.shiftKey)
-      return
-    }
-    if (d.type === 'move') {
-      handleMoveMove(d, cx, cy, sx, sy, editor, { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey })
-      return
-    }
-    if (d.type === 'text-select') {
-      handleTextSelectMove(cx, cy)
-      return
-    }
-    if (d.type === 'resize') {
-      applyResize(d, cx, cy, e.shiftKey, editor, e.ctrlKey)
-      return
-    }
-
-    if (moveToolDrag(d, cx, cy, editor)) return
-
-    if (d.type === 'pen-drag') {
-      handlePenDragMove(d, cx, cy, spaceHeld.value, e, editor)
-      return
-    }
-
-    if (d.type === 'edit-node' || d.type === 'edit-handle') {
-      handleNodeEditMove(d, cx, cy, editor, e.altKey, e.metaKey || e.ctrlKey, e.shiftKey, e.ctrlKey)
-      return
-    }
-
-    if (d.type === 'bend-handle') {
-      handleBendHandleMove(d, cx, cy, e, editor)
-      return
-    }
-
-    if (d.type === 'draw') {
-      handleDrawMove(d, cx, cy, e.shiftKey, e.ctrlKey)
-      return
-    }
-
-    if (d.type === 'corner-radius') {
-      handleCornerRadiusMove(d, cx, cy, editor)
-      return
-    }
-
-    if (isEditorHandleDrag(d)) {
-      moveEditorHandle(d, cx, cy, editor)
-      return
-    }
-
-    if (d.type === 'auto-layout-value') {
-      handleAutoLayoutValueMove(d, cx, cy, editor)
-      return
-    }
-
-    handleMarqueeMove(d, cx, cy)
+  function endDrag() {
+    if (!session.release()) return
+    cursorOverride.value = null
+    hover.refresh()
   }
 
   /** A release pins a held Alt-press's measurement, or ends the drag. */
   function onRelease() {
-    if (!measurementPin?.release()) onMouseUp()
+    if (!measurementPin?.release()) endDrag()
   }
 
-  function onMouseUp() {
-    if (!drag.value) return
-    const d = drag.value
-
-    if (handleToolPointerUp(drag, editor)) return
-
-    if (d.type === 'guide') {
-      guideInput.finish(d)
-    } else if (d.type === 'move') handleMoveUp(d, editor)
-    else if (d.type === 'text-select') {
-      drag.value = null
-      return
-    } else if (d.type === 'resize') commitResizePreview(d, editor)
-    else if (d.type === 'pen-drag') {
-      const penState = editor.state.penState as
-        | (typeof editor.state.penState & {
-            pendingClose?: boolean
-          })
-        | null
-      if (penState?.pendingClose) {
-        editor.penCommit(true)
-      }
-      drag.value = null
-      return
-    } else if (d.type === 'rotate') {
-      const preview = editor.state.rotationPreview
-      if (preview?.nodeId === d.nodeId && preview.angle !== d.origRotation) {
-        editor.updateNode(d.nodeId, { rotation: preview.angle })
-        editor.commitRotation(d.nodeId, d.origRotation)
-      }
-      if (editor.state.rotationPreview === preview) editor.setRotationPreview(null)
-    } else if (d.type === 'draw') d.commit()
-    else if (d.type === 'corner-radius') commitCornerRadius(d, editor)
-    else if (isEditorHandleDrag(d)) commitEditorHandle(d, editor)
-    else if (d.type === 'auto-layout-value') commitAutoLayoutValueDrag(d, editor)
-    else if (d.type === 'marquee') finishMarquee(editor, d)
-
-    drag.value = null
+  function cancel() {
+    measurementPin?.cancel()
+    session.cancel()
     cursorOverride.value = null
-    refreshMeasurement()
-  }
-
-  function clearTransientInteractionFeedback() {
     editor.setSnapGuides([])
     editor.setLayoutInsertIndicator(null)
     editor.setDropTarget(null)
-    guideInput.clearHoverAndPreview()
+    guides.clearHoverAndPreview()
   }
 
-  function cancelPointerInteraction() {
-    measurementPin?.cancel()
-    if (drag.value?.type === 'rotate') {
-      const rotation = drag.value
-      drag.value = null
-      if (editor.state.rotationPreview?.nodeId === rotation.nodeId) editor.setRotationPreview(null)
-    }
-    if (drag.value?.type === 'draw') {
-      const drawing = drag.value
-      drag.value = null
-      drawing.cancel()
-    }
-    endToolDrag(drag, editor, false)
-    if (drag.value?.type === 'corner-radius') cancelCornerRadius(drag.value, editor)
-    if (isEditorHandleDrag(drag.value)) cancelEditorHandle(drag.value, editor)
-    if (drag.value?.type === 'auto-layout-value') cancelAutoLayoutValueDrag(drag.value, editor)
-    if (
-      drag.value?.type === 'edit-node' ||
-      drag.value?.type === 'edit-handle' ||
-      drag.value?.type === 'bend-handle'
-    ) {
-      const methods = editor as Editor & {
-        nodeEditCancelDrag?: () => void
-      }
-      methods.nodeEditCancelDrag?.()
-    }
-    drag.value = null
-    cursorOverride.value = null
-    clearTransientInteractionFeedback()
-  }
-
-  function onPointerDown(e: PointerEvent) {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
-    canvasRef.value?.setPointerCapture(e.pointerId)
-  }
-
-  function onPointerUp(e: PointerEvent) {
-    if (e.pointerType !== 'mouse') return
-    onRelease()
-    if (canvasRef.value?.hasPointerCapture(e.pointerId)) {
-      canvasRef.value.releasePointerCapture(e.pointerId)
-    }
-  }
-
-  function onPointerCancel(e: PointerEvent) {
-    if (e.pointerType !== 'mouse') return
-    cancelPointerInteraction()
-    if (canvasRef.value?.hasPointerCapture(e.pointerId)) {
-      canvasRef.value.releasePointerCapture(e.pointerId)
-    }
-  }
-
-  useEventListener(canvasRef, 'pointerdown', onPointerDown)
-  useEventListener(canvasRef, 'pointerup', onPointerUp)
-  useEventListener(canvasRef, 'pointercancel', onPointerCancel)
-  useEventListener(canvasRef, 'dblclick', onDblClick)
-  useEventListener(canvasRef, 'mousedown', onMouseDown)
-  useEventListener(canvasRef, 'mousemove', onMouseMove)
-  useEventListener(canvasRef, 'mouseup', onRelease)
-  useEventListener(window, 'keydown', (event) => {
-    if (!guideInput.deleteSelected(event)) updateModifier(event.code, true)
-  })
-  useEventListener(window, 'keyup', (event) => updateModifier(event.code, false))
-  useEventListener(
-    window,
-    'keydown',
-    (event) => {
-      if (event.code !== 'Escape' || event.isComposing || !isEnabled()) return
-      const type = drag.value?.type
-      if (!type || !CANCELLABLE_DRAGS.has(type)) return
+  function onDoubleClick(event: MouseEvent) {
+    // Double-clicks edit text, values and vectors, which neither a preview nor a viewer does.
+    if (editor.state.play || editor.state.viewOnly) return
+    const { cx, cy } = pressAt(event)
+    if (valueEdit.start(cx, cy)) {
       event.preventDefault()
-      event.stopImmediatePropagation()
-      cancelPointerInteraction()
-    },
-    { capture: true }
-  )
-  // Space during a move keeps layers in their parents, as in Figma, instead of switching to the hand.
-  function holdParentsDuringMove(event: KeyboardEvent, held: boolean) {
-    if (event.code !== 'Space' || drag.value?.type !== 'move' || !isEnabled()) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    drag.value.keepParents = held
-    if (held) editor.setDropTarget(null)
-  }
-  useEventListener(window, 'keydown', (event) => holdParentsDuringMove(event, true), {
-    capture: true
-  })
-  useEventListener(window, 'keyup', (event) => holdParentsDuringMove(event, false), {
-    capture: true
-  })
-  useEventListener(window, 'blur', () => {
-    resetMeasurementModifiers()
-    cancelPointerInteraction()
-  })
-  useEventListener(canvasRef, 'mouseleave', () => {
-    pointerInside.value = false
-    if (!isEnabled()) return
-    editor.setMeasurementMode('off')
-    if (!drag.value) {
-      editor.setHoveredNode(null)
-      editor.setHoveredGuide(null)
-      editor.setCornerRadiusHandle(null)
-      editor.setSmartSelectionHandle(null)
-      const gradient = editor.state.gradientEdit
-      if (gradient?.handle != null) editor.setGradientEdit({ ...gradient, handle: null })
-      const blur = editor.state.blurEdit
-      if (blur?.handle != null) editor.setBlurEdit({ ...blur, handle: null })
+      event.stopPropagation()
+    } else if (!toggleNodeEditVertexAt(editor, cx, cy)) {
+      openAt(cx, cy)
     }
-  })
-  useEventListener(
-    window,
-    'mouseup',
-    () => {
-      if (drag.value) onMouseUp()
-    },
-    { capture: true }
-  )
+  }
 
-  const stopRotationListener = editor.onEditorEvent('rotation:preview-changed', (preview) => {
-    if (drag.value?.type === 'rotate' && preview?.nodeId !== drag.value.nodeId)
-      cancelPointerInteraction()
+  /** The mouse stays the canvas's from its press to its release, also outside the canvas. */
+  function onMousePointer(
+    name: 'pointerdown' | 'pointerup' | 'pointercancel',
+    handle: (canvas: HTMLCanvasElement, event: PointerEvent) => void
+  ) {
+    useEventListener(canvasRef, name, (event) => {
+      if (event.pointerType === 'mouse' && canvasRef.value) handle(canvasRef.value, event)
+    })
+  }
+  function letGoOf(canvas: HTMLCanvasElement, { pointerId }: PointerEvent) {
+    if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId)
+  }
+  onMousePointer('pointerdown', (canvas, event) => {
+    if (event.button === 0) canvas.setPointerCapture(event.pointerId)
   })
+  onMousePointer('pointerup', (canvas, event) => {
+    onRelease()
+    letGoOf(canvas, event)
+  })
+  onMousePointer('pointercancel', (canvas, event) => {
+    cancel()
+    letGoOf(canvas, event)
+  })
+  useEventListener(canvasRef, 'dblclick', onDoubleClick)
+  useEventListener(canvasRef, 'mousedown', onPress)
+  useEventListener(canvasRef, 'mousemove', onMove)
+  useEventListener(canvasRef, 'mouseup', onRelease)
+  useEventListener(window, 'mouseup', endDrag, { capture: true })
+  useEventListener(canvasRef, 'mouseleave', hover.leave)
+
+  /** The keys a drag takes for itself, before any shortcut sees them. */
+  function dragTakesKey(event: KeyboardEvent, isDown: boolean): boolean {
+    if (!drag.value || !isEnabled()) return false
+    if (event.code === 'Escape' && isDown && !event.isComposing && session.escapes()) {
+      cancel()
+      return true
+    }
+    // Space during a move keeps layers in their parents, as in Figma, instead of taking the hand.
+    if (event.code !== 'Space' || drag.value.type !== 'move') return false
+    drag.value.keepParents = isDown
+    if (isDown) editor.setDropTarget(null)
+    return true
+  }
+  for (const name of ['keydown', 'keyup'] as const) {
+    const isDown = name === 'keydown'
+    useEventListener(
+      window,
+      name,
+      (event) => {
+        if (!dragTakesKey(event, isDown)) return
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      },
+      { capture: true }
+    )
+    useEventListener(window, name, (event) => {
+      if (event.code === 'Space') spaceHeld.value = isDown
+      if (!isDown || !guides.deleteSelected(event)) hover.setKey(event.code, isDown)
+    })
+  }
+  useEventListener(window, 'blur', () => {
+    hover.reset()
+    cancel()
+  })
+
+  /** Cancels a drag whose layer or tool goes away under it. */
+  function cancelIf(...types: Array<NonNullable<typeof session.type.value>>) {
+    if (session.type.value && types.includes(session.type.value)) cancel()
+  }
+  const stopListening = [
+    editor.onEditorEvent('rotation:preview-changed', (preview) => {
+      if (drag.value?.type === 'rotate' && preview?.nodeId !== drag.value.nodeId) cancel()
+    }),
+    editor.onEditorEvent('tool:changed', () => {
+      if (!isEnabled()) return
+      editor.setMeasurementMode('off')
+      cancel()
+    }),
+    editor.onEditorEvent('selection:changed', () => cancelIf('draw', 'rotate')),
+    editor.onEditorEvent('page:changed', () => cancelIf('draw', 'rotate')),
+    editor.onEditorEvent('graph:replaced', () => cancelIf('draw', 'rotate'))
+  ]
   bindShapeBuilder(editor)
   bindVariableWidth(editor)
-  const stopToolListener = editor.onEditorEvent('tool:changed', () => {
-    if (!isEnabled()) return
-    editor.setMeasurementMode('off')
-    cancelPointerInteraction()
+  useWheelNavigation(canvasRef, editor)
+  useWebKitPinch(canvasRef, editor)
+  useTouchNavigation(canvasRef, editor, session, {
+    press: onPress,
+    move: onMove,
+    release: endDrag
   })
-  const stopPlayListeners = (['selection:changed', 'page:changed', 'graph:replaced'] as const).map(
-    (event) =>
-      editor.onEditorEvent(event, () => {
-        if (drag.value?.type === 'draw' || drag.value?.type === 'rotate') cancelPointerInteraction()
-      })
-  )
   onScopeDispose(() => {
-    stopRotationListener()
-    stopToolListener()
-    for (const stop of stopPlayListeners) stop()
-    cancelPointerInteraction()
+    for (const stop of stopListening) stop()
+    cancel()
   })
 
-  setupPanZoom(canvasRef, editor, drag, onMouseDown, onMouseMove, onMouseUp)
   return {
     drag,
     cursorOverride,
-    canvasLabelEdit: canvasLabelEdit.edit,
-    updateCanvasLabelEdit: canvasLabelEdit.update,
-    commitCanvasLabelEdit: canvasLabelEdit.commit,
-    cancelCanvasLabelEdit: canvasLabelEdit.cancel,
+    canvasLabelEdit: labelEdit.edit,
+    updateCanvasLabelEdit: labelEdit.update,
+    commitCanvasLabelEdit: labelEdit.commit,
+    cancelCanvasLabelEdit: labelEdit.cancel,
     autoLayoutValueEdit: valueEdit.edit,
     updateAutoLayoutValueEdit: valueEdit.update,
     commitAutoLayoutValueEdit: valueEdit.commit,
     cancelAutoLayoutValueEdit: valueEdit.cancel,
     cleanupInteractions() {
       valueEdit.cancel()
-      cancelPointerInteraction()
-      pointerInside.value = false
-      resetMeasurementModifiers()
+      cancel()
+      hover.forgetPointer()
+      hover.reset()
     }
   }
 }

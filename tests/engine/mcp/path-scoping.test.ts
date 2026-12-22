@@ -4,7 +4,7 @@ import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-import { resolveSafePath } from '#mcp/tool/output'
+import { resolveSafePath } from '#mcp/tool/safe-path'
 
 const isUnix = process.platform !== 'win32'
 const TEST_ID = randomUUID().slice(0, 8)

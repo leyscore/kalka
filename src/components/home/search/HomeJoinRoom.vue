@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
-import { ref } from 'vue'
+import { shallowRef, useId, watch } from 'vue'
 
 import { useCollaborationMessages } from '@kalka/vue'
 
@@ -11,66 +11,64 @@ import { usePopoverUI } from '@/components/ui/overlay/popover'
 import { homeAction } from '@/theme/home/start'
 
 /** "Join room…" on Home: paste a room link or ID to open someone's shared file in a new tab. */
-
 const messages = useCollaborationMessages()
-const joinRoomFromInput = useJoinRoom()
-const cls = usePopoverUI({ content: 'z-50 flex w-80 flex-col gap-2 p-3' })
-const open = ref(false)
-const input = ref('')
-const invalid = ref(false)
-const ERROR_ID = 'home-join-room-error'
+const openRoom = useJoinRoom()
+const { content } = usePopoverUI({ content: 'z-50 flex w-80 flex-col gap-2 p-3' })
+const problemId = useId()
 
-function join() {
-  if (!joinRoomFromInput(input.value)) {
-    invalid.value = true
-    return
-  }
-  input.value = ''
-  invalid.value = false
-  open.value = false
+const shown = shallowRef(false)
+const link = shallowRef('')
+/** The link was tried and leads to no room; typing another one takes that back. */
+const refused = shallowRef(false)
+watch(link, () => {
+  refused.value = false
+})
+
+function join(): void {
+  refused.value = !openRoom(link.value)
+  if (refused.value) return
+  link.value = ''
+  shown.value = false
 }
 </script>
 
 <template>
-  <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child>
-      <button type="button" :class="homeAction" data-test-id="home-join-room">
-        <icon-hugeicons-user-group class="size-4" />{{ messages.joinRoomEllipsis }}
-      </button>
+  <PopoverRoot v-model:open="shown">
+    <PopoverTrigger data-test-id="home-join-room" :class="homeAction">
+      <icon-hugeicons-user-group class="size-4" />{{ messages.joinRoomEllipsis }}
     </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
-        :class="cls.content"
-        :side-offset="8"
-        align="end"
         data-test-id="home-join-room-popover"
+        align="end"
+        :side-offset="8"
+        :class="content"
       >
         <p class="text-xs text-muted">{{ messages.joinRoomDescription }}</p>
         <div class="flex items-center gap-1.5">
           <AppInput
-            v-model="input"
-            autofocus
-            data-test-id="home-join-room-input"
+            v-model="link"
             class="min-w-0 flex-1"
+            data-test-id="home-join-room-input"
+            autofocus
+            :state="refused ? 'invalid' : 'idle'"
             :placeholder="messages.pasteRoomLinkOrId"
             :aria-label="messages.pasteRoomLinkOrId"
-            :state="invalid ? 'invalid' : 'idle'"
-            :aria-invalid="invalid"
-            :aria-describedby="invalid ? ERROR_ID : undefined"
-            @update:model-value="invalid = false"
+            :aria-invalid="refused"
+            :aria-describedby="refused ? problemId : undefined"
             @enter="join"
           />
           <AppButton
-            color="primary"
-            variant="solid"
             data-test-id="home-join-room-submit"
-            :disabled="!input.trim()"
+            variant="solid"
+            color="primary"
+            :disabled="link.trim() === ''"
             @click="join"
           >
             {{ messages.join }}
           </AppButton>
         </div>
-        <p v-if="invalid" :id="ERROR_ID" class="text-xs text-error" role="alert">
+        <p v-if="refused" :id="problemId" role="alert" class="text-xs text-error">
           {{ messages.invalidRoomLink }}
         </p>
       </PopoverContent>

@@ -1,4 +1,4 @@
-import { onScopeDispose, toRaw } from 'vue'
+import { onScopeDispose } from 'vue'
 
 import type { Editor, WidthHandle } from '@kalka/core/editor'
 import {
@@ -274,8 +274,7 @@ export function moveVariableWidthDrag(drag: DragWidth, cx: number, cy: number, e
 
 /** Keeps the drag as one undo step, or puts the profile back; the point stays picked. */
 export function finishVariableWidthDrag(drag: DragWidth, editor: Editor, commit: boolean) {
-  // Drag state is reactive; its profile must reach the graph as plain data.
-  const original = toRaw(drag.original).map((point) => ({ ...toRaw(point) }))
+  const original = drag.original.map((point) => ({ ...point }))
   if (commit) {
     editor.commitNodeUpdate(drag.nodeId, { strokeWidthProfile: original }, 'Change stroke width')
   } else {

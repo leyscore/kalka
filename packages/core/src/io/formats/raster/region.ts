@@ -8,16 +8,16 @@ import { SkiaRenderer } from '#core/canvas'
 import { drawRegionToImage } from './render'
 
 export interface RegionRenderOptions {
-  /** Background behind the page content; the live canvas's page colour by default. */
+  /** What shows behind the page's layers, unless the live canvas's page colour. */
   pageColor?: Color
 }
 
 /**
- * Renders everything on a page inside `bounds`, over the page colour, as a PNG. Two states of
- * one region rendered with the same bounds and scale align pixel for pixel.
+ * A PNG of everything a page draws inside `bounds`, over the page colour. Two states of one
+ * region drawn with the same bounds and scale line up pixel for pixel.
  *
- * Each call uses a renderer of its own. Renderer caches are keyed by node ID, so drawing a past
- * state of live nodes with the editor's renderer would leave that geometry on the live canvas.
+ * Each call makes its own renderer. A renderer remembers what it drew by layer id, so drawing a
+ * past state of live layers with the editor's would leave that geometry on the live canvas.
  */
 export async function renderRegionToImage(
   ck: CanvasKit,
@@ -25,15 +25,16 @@ export async function renderRegionToImage(
   pageId: string,
   bounds: VisualBounds,
   scale: number,
-  options: RegionRenderOptions = {}
+  { pageColor }: RegionRenderOptions = {}
 ): Promise<Uint8Array | null> {
   const surface = ck.MakeSurface(1, 1)
   if (!surface) return null
   const renderer = new SkiaRenderer(ck, surface)
   try {
-    if (options.pageColor) renderer.pageColor = options.pageColor
+    if (pageColor) renderer.pageColor = pageColor
     await renderer.loadFonts()
-    await renderer.prepareForExport(graph, pageId, graph.getNode(pageId)?.childIds ?? [])
+    const shown = graph.getNode(pageId)?.childIds ?? []
+    await renderer.prepareForExport(graph, pageId, shown)
     return drawRegionToImage(ck, renderer, graph, pageId, bounds, scale)
   } finally {
     renderer.destroy()

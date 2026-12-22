@@ -5,6 +5,9 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { isEqual } from 'es-toolkit'
 
+import { authTokenFromEnv } from '#mcp/auth'
+import { answerFlags, orQuit, quit } from '#mcp/command-line'
+import { errorMessage } from '#mcp/json'
 import { resolveMCPRoot } from '#mcp/root'
 import { MCP_VERSION, registerTools, type ToolRegistration } from '#mcp/server'
 import { createServerIdentity } from '#mcp/server/identity'
@@ -12,105 +15,68 @@ import { createStdioRPCBridge } from '#mcp/stdio/bridge'
 import { stdioToolPolicy } from '#mcp/stdio/policy'
 import { readDiscoveryFile } from '#mcp/transport/discovery'
 
-if (process.argv.includes('--version')) {
-  process.stdout.write(`${MCP_VERSION}\n`)
-  process.exit(0)
-}
+answerFlags(`kalka-mcp
 
-if (process.argv.includes('--help') || process.argv.includes('-h')) {
-  process.stdout.write(
-    `kalka-mcp\n\n` +
-      `Start the Kalka MCP stdio bridge.\n\n` +
-      `Connects to the MCP server via Unix domain socket on macOS/Linux ` +
-      `(with TCP fallback) or via TCP on Windows.\n` +
-      `The MCP server is started by the Kalka\n` +
-      `desktop app; this bridge only forwards stdio JSON-RPC to it. While Kalka is\n` +
-      `closed, the bridge still lists its tools and answers each call with a message\n` +
-      `asking the user to open Kalka; calls go through as soon as the app is running.\n\n` +
-      `Options:\n` +
-      `  --help, -h    Show this help message\n` +
-      `  --version     Print the version\n\n` +
-      `Environment variables:\n` +
-      `  KALKA_MCP_SOCKET        Override socket path (auto-discovered from discovery file when unset)\n` +
-      `  KALKA_MCP_AUTH_TOKEN    Bearer token for RPC auth\n` +
-      `  KALKA_MCP_ROOT          Allowed directory for file-scoped tools\n` +
-      `                               (default: home directory on Windows, cwd elsewhere)\n` +
-      `  KALKA_MCP_EVAL          Set to 1 to enable eval\n` +
-      `  KALKA_MCP_DISABLED_TOOLS Comma-separated tool names to omit; defaults to the app setting\n` +
-      `  KALKA_MCP_SCOPE         "selection" to read only the selected layers; defaults to the app setting\n`
-  )
-  process.exit(0)
-}
+Start the Kalka MCP stdio bridge.
 
-let toolPolicy = stdioToolPolicy(await readDiscoveryFile())
-const mcpRoot = resolveMCPRoot(process.env.KALKA_MCP_ROOT)
-// Auth token: undefined → auto-discover from discovery file, empty string →
-// disable auth, whitespace-only → reject (same fail-fast as index.ts to catch
-// misconfiguration), otherwise → use the trimmed value.
-const rawAuthToken = process.env.KALKA_MCP_AUTH_TOKEN
-if (rawAuthToken !== undefined && rawAuthToken !== '' && rawAuthToken.trim() === '') {
-  process.stderr.write(
-    'Error: KALKA_MCP_AUTH_TOKEN is whitespace-only. Set a real token, or use an empty string to disable auth.\n'
-  )
-  process.exit(1)
-}
-function resolveAuthToken(raw: string | undefined): string | null | undefined {
-  if (raw === undefined) return undefined
-  if (raw === '') return null
-  return raw.trim()
-}
-const authToken = resolveAuthToken(rawAuthToken)
+Connects to the MCP server via Unix domain socket on macOS/Linux (with TCP fallback)
+or via TCP on Windows. The MCP server is started by the Kalka desktop app; this bridge
+only forwards stdio JSON-RPC to it. While Kalka is closed, the bridge still lists its
+tools and answers each call with a message asking the user to open Kalka; calls go
+through as soon as the app is running.
 
-// KALKA_MCP_SOCKET is intentionally NOT forwarded as an explicit socketPath.
-// The bridge reads the socket path from the discovery file (whose `socketPath`
-// field records the override) via auto-discovery. Treating the env var as an
-// explicit pin would prevent the bridge from following discovery updates after
-// a server restart.
+Options:
+  --help, -h                 Show this help message
+  --version                  Print the version
+
+Environment variables:
+  KALKA_MCP_SOCKET           Override socket path (auto-discovered from discovery file when unset)
+  KALKA_MCP_AUTH_TOKEN       Bearer token for RPC auth
+  KALKA_MCP_ROOT             Allowed directory for file-scoped tools
+                             (default: home directory on Windows, cwd elsewhere)
+  KALKA_MCP_EVAL             Set to 1 to enable eval
+  KALKA_MCP_DISABLED_TOOLS   Comma-separated tool names to omit; defaults to the app setting
+  KALKA_MCP_SCOPE            "selection" to read only the selected layers; defaults to the app
+                             setting
+`)
+
+// Standard output belongs to the protocol, so everything else is said on standard error.
+const say = (message: string) => process.stderr.write(`${message}\n`)
+const announceServer = (what: string) => () =>
+  say(`${what} to Kalka MCP server; document availability is checked per tool call`)
+
+process.on('uncaughtException', (error) => quit(`Fatal: ${errorMessage(error)}`))
+process.on('unhandledRejection', (reason) =>
+  quit(`Fatal: unhandled rejection — ${errorMessage(reason)}`)
+)
+
+const discovery = await readDiscoveryFile()
+let policy = orQuit(() => stdioToolPolicy(discovery))
 let tools: ToolRegistration | null = null
-const bridge = createStdioRPCBridge({
-  authToken,
-  // Started while Kalka was closed, the bridge lists the tools it ships with; when the app comes up,
-  // the list follows the app's settings and the client hears that it changed.
-  onDiscovery: (info) => {
-    const next = stdioToolPolicy(info)
-    if (isEqual(next, toolPolicy)) return
-    toolPolicy = next
-    tools?.applyPolicy(next)
-  },
-  onReady: () => {
-    process.stderr.write(
-      'Connected to Kalka MCP server; document availability is checked per tool call\n'
-    )
-  },
-  onReconnect: () => {
-    process.stderr.write(
-      'Reconnected to Kalka MCP server; document availability is checked per tool call\n'
-    )
+
+const { sendRPC } = createStdioRPCBridge({
+  // KALKA_MCP_SOCKET is not passed on: the server writes the socket it took to the discovery file,
+  // and the bridge must be free to follow a server that comes back elsewhere.
+  authToken: orQuit(() => authTokenFromEnv()),
+  onReady: announceServer('Connected'),
+  onReconnect: announceServer('Reconnected'),
+  // Started while Kalka was closed, the bridge lists every tool; the user's settings come with the app.
+  onDiscovery(info) {
+    const current = stdioToolPolicy(info)
+    if (isEqual(current, policy)) return
+    policy = current
+    tools?.applyPolicy(policy)
   }
 })
 
-const mcpServer = new McpServer(...createServerIdentity(MCP_VERSION))
-// One client per process: its tool calls show as one agent in the app.
-tools = registerTools(mcpServer, {
-  policy: toolPolicy,
-  mcpRoot,
-  sendRPC: bridge.sendRPC,
+const server = new McpServer(...createServerIdentity(MCP_VERSION))
+tools = registerTools(server, {
+  policy,
+  mcpRoot: resolveMCPRoot(process.env.KALKA_MCP_ROOT),
+  sendRPC,
+  // The process has one client, which the app shows as one agent.
   agentSession: { id: randomUUID(), kind: 'mcp' }
 })
-
-const transport = new StdioServerTransport()
-mcpServer.connect(transport).catch((err) => {
-  process.stderr.write(`Fatal: MCP connect failed — ${err instanceof Error ? err.message : err}\n`)
-  process.exit(1)
-})
-
-process.on('uncaughtException', (err) => {
-  process.stderr.write(`Fatal: ${err instanceof Error ? err.message : err}\n`)
-  process.exit(1)
-})
-
-process.on('unhandledRejection', (reason: unknown) => {
-  const message = reason instanceof Error ? reason.message : String(reason)
-  process.stderr.write(`Fatal: unhandled rejection — ${message}\n`)
-  process.exit(1)
-})
+server
+  .connect(new StdioServerTransport())
+  .catch((error) => quit(`Fatal: MCP connect failed — ${errorMessage(error)}`))

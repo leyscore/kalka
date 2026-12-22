@@ -1,19 +1,11 @@
-export { constrainToAspectRatio } from '#vue/shared/input/resize/rect'
-export { tryStartResize } from '#vue/shared/input/resize/start'
-import { omit } from 'es-toolkit/object'
 import { toRaw } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 import { computeAllLayouts } from '@kalka/core/layout'
 import { calibratePathTextLayout, reflowPathTextGlyphs } from '@kalka/core/text'
-import {
-  cloneInstanceOverrideState,
-  cloneVectorNetwork,
-  findInstanceAncestor,
-  recordInstanceOverride
-} from '@kalka/scene-graph'
-import type { InstanceOverrideState, SceneNode } from '@kalka/scene-graph'
-import { copyDerivedGlyphs, copyGeometryPaths, copyStrokes } from '@kalka/scene-graph/copy'
+import type { SceneNode } from '@kalka/scene-graph'
+import { copyStrokes } from '@kalka/scene-graph/copy'
+import type { Rect } from '@kalka/scene-graph/primitives'
 import {
   computeConstrainedResizeChanges,
   scaledGeometryChanges,
@@ -21,332 +13,109 @@ import {
 } from '@kalka/scene-graph/resize'
 
 import { calculateResizeRect } from '#vue/shared/input/resize/rect'
-import { applyResizeSnap } from '#vue/shared/input/resize/snap'
-import { optionalEditorState } from '#vue/shared/input/snap'
+import { snapMovingEdges } from '#vue/shared/input/resize/snap'
 import type { DragResize } from '#vue/shared/input/types'
 
+export { commitResizePreview } from '#vue/shared/input/resize/commit'
+export { constrainToAspectRatio } from '#vue/shared/input/resize/rect'
+export { tryStartResize } from '#vue/shared/input/resize/start'
+
+type Size = Pick<Rect, 'width' | 'height'>
+
 /**
- * Resize path-text glyphs without baking anisotropic scale into fontSize.
- * commandsBlob stays in font units; paint multiplies by fontSize then scaleX/Y.
- * Accumulating scaleX/Y (not fontSize *= avg) keeps non-uniform stretch correct
- * under rotation — see drawDerivedText transform order.
+ * Text on a path resized as Figma does it: the letters keep their size and take new places along
+ * the stretched path. The outlines baked for the old places cannot follow, so they are emptied for
+ * the renderer to draw again from the letters. Null for a layer that has no path to lay text on.
  */
-/**
- * Figma resize semantics for imported text-on-path: constant font size,
- * glyphs re-placed along the scaled path (see core/text/path). Used
- * instead of geometric glyph/silhouette scaling whenever the node still has
- * its layout path. Baked node-level silhouettes cannot follow re-placed
- * glyphs, so strokeGeometry is cleared — the renderer rebuilds silhouettes
- * per glyph — and stroke weight stays constant like the font size.
- */
-function reflowedPathTextChanges(
-  orig: Pick<ResizeSnapshot, 'textPathData' | 'textPathBox' | 'derivedTextGlyphs' | 'strokes'>,
-  sx: number,
-  sy: number
+function pathTextChanges(
+  before: Pick<ResizeSnapshot, 'textPathData' | 'textPathBox' | 'derivedTextGlyphs' | 'strokes'>,
+  from: Size,
+  to: Size
 ): Partial<SceneNode> | null {
-  if (!orig.textPathData || !orig.textPathBox || !orig.derivedTextGlyphs?.length) return null
-  const data = orig.textPathData
-  const layout = calibratePathTextLayout(orig.derivedTextGlyphs, data, orig.textPathBox)
+  const { textPathData, textPathBox, derivedTextGlyphs } = before
+  if (!textPathData || !textPathBox || !derivedTextGlyphs?.length) return null
+  if (from.width <= 0 || from.height <= 0) return null
+  const layout = calibratePathTextLayout(derivedTextGlyphs, textPathData, textPathBox)
   if (!layout) return null
-  const box = {
-    x: orig.textPathBox.x * sx,
-    y: orig.textPathBox.y * sy,
-    width: orig.textPathBox.width * sx,
-    height: orig.textPathBox.height * sy
+  const [scaleX, scaleY] = [to.width / from.width, to.height / from.height]
+  const stretched = {
+    x: textPathBox.x * scaleX,
+    y: textPathBox.y * scaleY,
+    width: textPathBox.width * scaleX,
+    height: textPathBox.height * scaleY
   }
-  const glyphs = reflowPathTextGlyphs(orig.derivedTextGlyphs, data, layout, box)
-  if (!glyphs) return null
-  return {
-    derivedTextGlyphs: glyphs,
-    textPathBox: box,
-    strokeGeometry: [],
-    strokes: copyStrokes(orig.strokes)
-  }
-}
-
-function resizeChanges(
-  d: DragResize,
-  cx: number,
-  cy: number,
-  constrain: boolean,
-  editor: Editor,
-  disableSnapping: boolean
-) {
-  const { origRect } = d
-  const calculatedRect = calculateResizeRect(
-    d.handle,
-    origRect,
-    cx - d.startX,
-    cy - d.startY,
-    constrain
-  )
-  const newRect = constrain
-    ? calculatedRect
-    : applyResizeSnap(d, calculatedRect, editor, disableSnapping)
-
-  const changes: Partial<SceneNode> = {
-    ...newRect,
-    ...scaledGeometryChanges(
-      {
-        vectorNetwork: d.origVectorNetwork,
-        fillGeometry: d.origFillGeometry,
-        strokeGeometry: d.origStrokeGeometry,
-        derivedTextGlyphs: d.origDerivedTextGlyphs,
-        strokes: d.origStrokes,
-        textPathData: d.origTextPathData,
-        textPathBox: d.origTextPathBox
-      },
-      origRect.width,
-      origRect.height,
-      newRect.width,
-      newRect.height
-    )
-  }
-  return { changes, newRect }
-}
-
-/**
- * Re-apply the root resize to descendants through the constraint engine, then
- * layer path-text reflow on top: constrained children get their own before/after
- * box, and path text must re-place glyphs along its path rather than scale as a
- * blob (see reflowedPathTextChanges).
- */
-function applyConstrainedChildren(
-  d: DragResize,
-  newRect: Pick<SceneNode, 'width' | 'height'>,
-  editor: Editor
-) {
-  if (!d.origChildren || d.origRect.width <= 0 || d.origRect.height <= 0) return
-  const changes = computeConstrainedResizeChanges(
-    editor.graph,
-    d.nodeId,
-    d.origRect,
-    newRect,
-    d.origChildren
-  )
-  for (const [childId, childChanges] of changes) {
-    const orig = d.origChildren.get(childId)
-    if (orig && orig.width > 0 && orig.height > 0) {
-      const width = childChanges.width ?? orig.width
-      const height = childChanges.height ?? orig.height
-      const reflow = reflowedPathTextChanges(orig, width / orig.width, height / orig.height)
-      if (reflow) Object.assign(childChanges, reflow)
+  const placed = reflowPathTextGlyphs(derivedTextGlyphs, textPathData, layout, stretched)
+  return (
+    placed && {
+      derivedTextGlyphs: placed,
+      textPathBox: stretched,
+      strokeGeometry: [],
+      strokes: copyStrokes(before.strokes)
     }
-    editor.graph.updateNodePreview(childId, childChanges)
-    editor.renderer?.invalidateVectorPath(childId)
+  )
+}
+
+/** The resized layer's own changes: its box, and what is drawn inside it stretched to fit. */
+function layerChanges(d: DragResize, rect: Rect): Partial<SceneNode> {
+  const before = {
+    vectorNetwork: d.origVectorNetwork,
+    fillGeometry: d.origFillGeometry,
+    strokeGeometry: d.origStrokeGeometry,
+    derivedTextGlyphs: d.origDerivedTextGlyphs,
+    strokes: d.origStrokes,
+    textPathData: d.origTextPathData,
+    textPathBox: d.origTextPathBox
+  }
+  const { width, height } = d.origRect
+  return {
+    ...rect,
+    ...scaledGeometryChanges(before, width, height, rect.width, rect.height),
+    ...pathTextChanges(before, d.origRect, rect)
   }
 }
 
+/** Places the layers inside by their constraints, from where they were at the press. */
+function placeDescendants(d: DragResize, rect: Rect, editor: Editor) {
+  const { origChildren, origRect, nodeId } = d
+  if (!origChildren || origRect.width <= 0 || origRect.height <= 0) return
+  const placed = computeConstrainedResizeChanges(editor.graph, nodeId, origRect, rect, origChildren)
+  for (const [id, changes] of placed) {
+    const before = origChildren.get(id)
+    const { width = before?.width ?? 0, height = before?.height ?? 0 } = changes
+    const reflowed = before && pathTextChanges(before, before, { width, height })
+    editor.graph.updateNodePreview(id, { ...changes, ...reflowed })
+    editor.renderer?.invalidateVectorPath(id)
+  }
+}
+
+/** Shows the layer resized to a pointer position; nothing is recorded until the release. */
 export function applyResize(
-  dragState: DragResize,
+  drag: DragResize,
   cx: number,
   cy: number,
   constrain: boolean,
   editor: Editor,
   disableSnapping = false
 ) {
-  // Drag state lives in Vue-reactive input state; nested arrays read through
-  // it are reactive proxies. Writing those into the graph poisons it for
-  // structuredClone consumers (export subgraph clone, undo snapshots) with
-  // DataCloneError. Unwrap once — also keeps the drag hot path off proxies.
-  const d = toRaw(dragState)
-  const { changes, newRect } = resizeChanges(d, cx, cy, constrain, editor, disableSnapping)
-  d.appliedRect = { ...newRect }
-  if (d.origRect.width > 0 && d.origRect.height > 0) {
-    const reflow = reflowedPathTextChanges(
-      {
-        textPathData: d.origTextPathData,
-        textPathBox: d.origTextPathBox,
-        derivedTextGlyphs: d.origDerivedTextGlyphs,
-        strokes: d.origStrokes
-      },
-      newRect.width / d.origRect.width,
-      newRect.height / d.origRect.height
-    )
-    if (reflow) Object.assign(changes, reflow)
-  }
-  editor.graph.updateNodePreview(d.nodeId, changes)
-  if (changes.fillGeometry || changes.strokeGeometry || changes.vectorNetwork) {
-    editor.renderer?.invalidateVectorPath(d.nodeId)
-  }
+  // A drag kept in a Vue ref would put its proxies in the document, which cannot be copied.
+  const d = toRaw(drag)
+  const { nodeId, handle } = d
+  const dragged = calculateResizeRect(handle, d.origRect, cx - d.startX, cy - d.startY, constrain)
+  const rect = constrain
+    ? dragged
+    : snapMovingEdges(d, nodeId, handle, dragged, editor, disableSnapping)
+  d.appliedRect = { ...rect }
 
-  // Two passes around the layout run: the first sizes children so the browser can
-  // resolve HUG/FILL, the second re-applies against the settled boxes.
-  applyConstrainedChildren(d, newRect, editor)
-  editor.graph.runPreviewUpdates(() => computeAllLayouts(editor.graph, d.nodeId))
-  applyConstrainedChildren(d, newRect, editor)
-  editor.graph.runPreviewUpdates(() => computeAllLayouts(editor.graph, d.nodeId))
+  const changes = layerChanges(d, rect)
+  editor.graph.updateNodePreview(nodeId, changes)
+  if (changes.fillGeometry || changes.strokeGeometry || changes.vectorNetwork)
+    editor.renderer?.invalidateVectorPath(nodeId)
+
+  // The first pass sizes the layers inside, so that the browser can lay out the ones that hug or
+  // fill; the second places the others in the boxes that gives.
+  for (let pass = 0; pass < 2; pass++) {
+    placeDescendants(d, rect, editor)
+    editor.graph.runPreviewUpdates(() => computeAllLayouts(editor.graph, nodeId))
+  }
   editor.requestRepaint()
-}
-
-/**
- * Deep-copy geometry read back from a previewed node — preview values can
- * be reactivity-wrapped, and storing proxies breaks structuredClone snapshots
- * (delete/undo would throw DataCloneError).
- */
-function snapshotResizeFinal(node: SceneNode): Partial<SceneNode> {
-  const final: Partial<SceneNode> = {
-    x: node.x,
-    y: node.y,
-    width: node.width,
-    height: node.height
-  }
-  if (node.vectorNetwork) final.vectorNetwork = cloneVectorNetwork(node.vectorNetwork)
-  if (node.fillGeometry.length > 0) final.fillGeometry = copyGeometryPaths(node.fillGeometry)
-  // Path-text reflow legitimately EMPTIES strokeGeometry (textPathBox marks
-  // those nodes) — commit it so the pre-resize silhouettes don't resurrect.
-  // Everything else keeps the length guard: a spurious strokeGeometry key on
-  // plain nodes would clear their raw Figma payload on commit.
-  if (node.strokeGeometry.length > 0 || node.textPathBox) {
-    final.strokeGeometry = copyGeometryPaths(node.strokeGeometry)
-  }
-  if (node.derivedTextGlyphs?.length) {
-    final.derivedTextGlyphs = copyDerivedGlyphs(node.derivedTextGlyphs)
-  }
-  if (node.textPathBox) final.textPathBox = { ...node.textPathBox }
-  if (node.textPathData) final.textPathData = structuredClone(node.textPathData)
-  if (node.strokes.length > 0) final.strokes = copyStrokes(node.strokes)
-  return final
-}
-
-/**
- * Resize commits run inside preserveSourceMetadataDuring so the raw Figma
- * payload (vectorData, textPathStart, effects, ...) survives — but the
- * geometry-derived raw fields are now stale and export PREFERS them over
- * node values (rawSize would resurrect the pre-resize dimensions in the
- * exported file). Invalidate exactly those.
- */
-function clearResizedRawGeometry(editor: Editor, nodeId: string): void {
-  const node = editor.graph.getNode(nodeId)
-  if (!node) return
-  // vectorData is dual-use: for VECTOR nodes it gates nodeForGeometryExport —
-  // leaving it makes export pair stale raw vectorData with styleID-less
-  // explicit paths (multi-color icons turn gray). For TEXT it is the
-  // TEXT_PATH layout path and must survive or reflow dies.
-  const stale = ['fillGeometry', 'strokeGeometry', 'strokeWeight']
-  if (node.type !== 'TEXT') stale.push('vectorData')
-  const fig = node.source.fig
-  editor.graph.setNodeFieldsRaw(nodeId, {
-    source: {
-      ...node.source,
-      fig: {
-        ...fig,
-        rawSize: null,
-        rawTransform: null,
-        rawNodeFields: omit(fig.rawNodeFields, stale)
-      }
-    }
-  })
-}
-
-const RECT_FIELDS = ['x', 'y', 'width', 'height'] as const
-
-export function commitResizePreview(dragState: DragResize, editor: Editor) {
-  // See applyResize — reactive drag state must not leak into graph writes.
-  const d = toRaw(dragState)
-  if (editor.graph.getNode(d.nodeId)?.type !== 'SECTION') {
-    commitResizeGeometry(d, editor)
-    return
-  }
-  // A section resized over layers takes in the ones it now covers, in the same undo step.
-  editor.undo.runBatch('Resize', () => {
-    commitResizeGeometry(d, editor)
-    editor.adoptCoveredLayers(d.nodeId)
-  })
-}
-
-/**
- * Runs a resize that moves layers by their constraints while recording only the box fields the
- * resize changed on the resized layer as an instance override: in Figma a layer inside an instance that its constraints
- * place keeps following the component, so a later component edit still reaches it.
- */
-function keepingOnlyOwnOverrides(
-  editor: Editor,
-  nodeId: string,
-  ownFields: readonly string[],
-  placedIds: readonly string[],
-  commit: () => void
-) {
-  const owners = new Map<string, InstanceOverrideState>()
-  for (const id of [nodeId, ...placedIds]) {
-    const owner = findInstanceAncestor(editor.graph, id)
-    if (owner && !owners.has(owner.id))
-      owners.set(owner.id, cloneInstanceOverrideState(owner.instanceOverrides))
-  }
-  commit()
-  for (const [id, state] of owners) editor.graph.updateNode(id, { instanceOverrides: state })
-  if (owners.size > 0) recordInstanceOverride(editor.graph, nodeId, ownFields)
-}
-
-function commitResizeGeometry(d: DragResize, editor: Editor) {
-  optionalEditorState(editor)?.snapGuides.splice(0)
-  const node = editor.graph.getNode(d.nodeId)
-  if (!node) return
-  const finalChanges = snapshotResizeFinal(node)
-
-  if (d.origChildren) {
-    const finalChildren = new Map<string, Partial<SceneNode>>()
-    for (const [childId] of d.origChildren) {
-      const child = editor.graph.getNode(childId)
-      if (!child) continue
-      finalChildren.set(childId, snapshotResizeFinal(child))
-    }
-    editor.graph.updateNodePreview(d.nodeId, { ...d.origRect, style: { ...d.origStyle } })
-    for (const [childId, orig] of d.origChildren) {
-      editor.graph.updateNodePreview(childId, {
-        x: orig.x,
-        y: orig.y,
-        width: orig.width,
-        height: orig.height,
-        vectorNetwork: orig.vectorNetwork,
-        fillGeometry: orig.fillGeometry,
-        strokeGeometry: orig.strokeGeometry,
-        derivedTextGlyphs: orig.derivedTextGlyphs,
-        strokes: orig.strokes,
-        textPathData: orig.textPathData,
-        textPathBox: orig.textPathBox,
-        style: { ...orig.style }
-      })
-    }
-    // Resize is geometric — the raw Figma import payload (vectorData,
-    // textPathStart, effects, ...) must survive or path-text reflow works
-    // exactly once and export fidelity degrades.
-    keepingOnlyOwnOverrides(
-      editor,
-      d.nodeId,
-      RECT_FIELDS.filter((key) => finalChanges[key] !== d.origRect[key]),
-      [...finalChildren.keys()],
-      () => {
-        editor.graph.preserveSourceMetadataDuring(() => {
-          editor.updateNode(d.nodeId, finalChanges)
-          for (const [childId, final] of finalChildren) {
-            editor.updateNode(childId, final)
-          }
-        })
-      }
-    )
-    clearResizedRawGeometry(editor, d.nodeId)
-    for (const [childId] of finalChildren) clearResizedRawGeometry(editor, childId)
-    editor.commitGroupResize(d.nodeId, { ...d.origRect, style: { ...d.origStyle } }, d.origChildren)
-    editor.requestRepaint()
-  } else {
-    editor.graph.updateNodePreview(d.nodeId, { ...d.origRect, style: { ...d.origStyle } })
-    // See the group branch — raw import payload survives geometric commits.
-    editor.graph.preserveSourceMetadataDuring(() => {
-      editor.updateNode(d.nodeId, finalChanges)
-    })
-    clearResizedRawGeometry(editor, d.nodeId)
-    const original: Parameters<typeof editor.commitResize>[1] = {
-      ...d.origRect,
-      style: { ...d.origStyle }
-    }
-    if (d.origVectorNetwork || node.vectorNetwork) original.vectorNetwork = d.origVectorNetwork
-    if (d.origFillGeometry.length > 0) original.fillGeometry = d.origFillGeometry
-    if (d.origStrokeGeometry.length > 0) original.strokeGeometry = d.origStrokeGeometry
-    if (d.origDerivedTextGlyphs?.length) original.derivedTextGlyphs = d.origDerivedTextGlyphs
-    if (d.origStrokes.length > 0) original.strokes = d.origStrokes
-    if (d.origTextPathData) original.textPathData = d.origTextPathData
-    if (d.origTextPathBox) original.textPathBox = d.origTextPathBox
-    editor.commitResize(d.nodeId, original)
-  }
 }

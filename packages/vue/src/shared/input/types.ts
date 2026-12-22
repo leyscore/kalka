@@ -1,10 +1,9 @@
-import type { Editor, MoveOriginal, ScaleSession, SmartGrid, Tool } from '@kalka/core/editor'
+import type { Editor, MoveOriginal, ScaleSession, SmartGrid } from '@kalka/core/editor'
 import type {
   CSSDeclarations,
   DerivedTextGlyph,
   Effect,
   GeometryPath,
-  NodeType,
   PrototypeReaction,
   SceneNode,
   Stroke,
@@ -237,21 +236,20 @@ export interface DragPencil {
 
 export interface DragPen {
   type: 'pen-drag'
+  /** Where the point was put down, which its handles are pulled from. */
   startX: number
   startY: number
-  modifierMode: 'default' | 'continuous' | 'independent'
-  frozenOppositeTangent: Vector | null
-  spaceDown: boolean
-  spaceStartX: number
-  spaceStartY: number
-  knotStartX: number
-  knotStartY: number
+  /** The keys held: both handles mirrored, kept in line, or one moved alone. */
+  pulls: 'mirrored' | 'aligned' | 'alone'
+  /** The handle on the other side as it was when a key first kept it. */
+  keptHandle: Vector | null
+  /** While Space moves the point itself: the pointer and the point when it went down. */
+  carried: { pointer: Vector; point: Vector } | null
 }
 
+/** Text being selected from where the caret was put down. */
 export interface DragTextSelect {
   type: 'text-select'
-  startX: number
-  startY: number
 }
 
 export interface DragEditNode {
@@ -278,24 +276,25 @@ export interface DragBendHandle {
   startY: number
   lockedMode: 'symmetric' | 'independent' | null
   dragSamples: Vector[]
-  targetSegmentIndex: number | null
-  targetTangentField: 'tangentStart' | 'tangentEnd' | null
+  /** The handle the drag pulls, once its first moves showed which. */
+  target: { segmentIndex: number; tangentField: 'tangentStart' | 'tangentEnd' } | null
 }
 
+/** A ruler guide being placed: a new one off a ruler, or one already on the canvas. */
 export interface DragGuide {
   type: 'guide'
   axis: 'x' | 'y'
+  /** The page or frame it lands in, and where, in the owner's own axes. */
   ownerId: string
   position: number
-  startScreenX: number
-  startScreenY: number
-  currentScreenX: number
-  currentScreenY: number
-  dragStarted: boolean
-  duplicate?: boolean
-  guideId?: string
-  originalOwnerId?: string
-  originalPosition?: number
+  /** The pointer on the canvas element: at the press, and now. */
+  pressed: Vector
+  pointer: Vector
+  /** The pointer went far enough to be a drag. */
+  moved: boolean
+  /** The guide that was pressed, where it was then; a copy of it is dragged with Alt. */
+  source: { ownerId: string; guideId: string } | null
+  duplicate: boolean
 }
 
 /** A prototype connection dragged out of the selected layer's handle. */
@@ -345,15 +344,3 @@ export type DragState =
   | DragSmartReorder
   | DragPrototypeLink
   | DragPrototypeOverlay
-
-export const TOOL_TO_NODE: Partial<Record<Tool, NodeType>> = {
-  FRAME: 'FRAME',
-  SECTION: 'SECTION',
-  RECTANGLE: 'RECTANGLE',
-  ELLIPSE: 'ELLIPSE',
-  LINE: 'LINE',
-  ARROW: 'LINE',
-  POLYGON: 'POLYGON',
-  STAR: 'STAR',
-  TEXT: 'TEXT'
-}

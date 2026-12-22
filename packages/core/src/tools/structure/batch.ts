@@ -1,111 +1,97 @@
 import * as v from 'valibot'
 
-import type { FigmaNodeProxy } from '#core/figma-api'
-import { toolNumber } from '#core/tools/input'
-import { defineTool, nodeNotFound } from '#core/tools/schema'
+import type { FigmaAPI, FigmaNodeProxy } from '#core/figma-api'
+import { text, toolNumber } from '#core/tools/input'
+import { setLayerProperties } from '#core/tools/layer-tool'
+import { notFound, type ToolFailure } from '#core/tools/layers'
+import {
+  CROSS_AXIS_ALIGNMENTS,
+  DIRECTIONS,
+  LAYOUT_CHILD_PROPERTIES,
+  LAYOUT_PROPERTIES,
+  MAIN_AXIS_ALIGNMENTS,
+  SIZINGS,
+  TEXT_RESIZE_MODES
+} from '#core/tools/modify/layout-properties'
+import { defineTool, RUN } from '#core/tools/schema'
 
-const nonNegative = () => toolNumber(v.pipe(v.number(), v.minValue(0)))
+const distance = v.optional(toolNumber(v.pipe(v.number(), v.minValue(0))))
 
 /** Every prop an operation may set; anything else rejects the whole batch. */
-const batchPropsSchema = v.strictObject({
-  spacing: v.optional(nonNegative()),
-  padding: v.optional(nonNegative()),
-  padding_horizontal: v.optional(nonNegative()),
-  padding_vertical: v.optional(nonNegative()),
-  align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'SPACE_BETWEEN'])),
-  counter_align: v.optional(v.picklist(['MIN', 'CENTER', 'MAX', 'STRETCH'])),
-  sizing_horizontal: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
-  sizing_vertical: v.optional(v.picklist(['FIXED', 'HUG', 'FILL'])),
-  grow: v.optional(nonNegative()),
+const LayerChanges = v.strictObject({
+  spacing: distance,
+  padding: distance,
+  padding_horizontal: distance,
+  padding_vertical: distance,
+  align: v.optional(v.picklist(MAIN_AXIS_ALIGNMENTS)),
+  counter_align: v.optional(v.picklist(CROSS_AXIS_ALIGNMENTS)),
+  sizing_horizontal: v.optional(v.picklist(SIZINGS)),
+  sizing_vertical: v.optional(v.picklist(SIZINGS)),
+  grow: distance,
   name: v.optional(v.string()),
   visible: v.optional(v.boolean()),
-  corner_radius: v.optional(nonNegative()),
+  corner_radius: distance,
   opacity: v.optional(toolNumber(v.pipe(v.number(), v.minValue(0), v.maxValue(1)))),
-  auto_resize: v.optional(v.picklist(['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT', 'TRUNCATE'])),
-  direction: v.optional(v.picklist(['HORIZONTAL', 'VERTICAL']))
+  auto_resize: v.optional(v.picklist(TEXT_RESIZE_MODES)),
+  direction: v.optional(v.picklist(DIRECTIONS))
 })
-type BatchProps = v.InferOutput<typeof batchPropsSchema>
 
-const batchOpsSchema = v.pipe(
+const Operations = v.pipe(
   v.string(),
   v.parseJson(),
-  v.array(v.strictObject({ id: v.string(), props: batchPropsSchema }))
+  v.array(v.strictObject({ id: v.string(), props: LayerChanges }))
 )
-type BatchOp = v.InferOutput<typeof batchOpsSchema>[number]
 
-/** The operations a call names, or every problem with them. */
-function parseOperations(operations: string): BatchOp[] | { error: string } {
-  const result = v.safeParse(batchOpsSchema, operations)
-  if (result.success) return result.output
-  return { error: `Invalid operations:\n${v.summarize(result.issues)}` }
+interface Edit {
+  layer: FigmaNodeProxy
+  changes: v.InferOutput<typeof LayerChanges>
 }
 
-function applyBatchProps(node: FigmaNodeProxy, props: BatchProps): void {
-  if (props.spacing !== undefined) node.itemSpacing = props.spacing
-  if (props.padding !== undefined) {
-    node.paddingTop = props.padding
-    node.paddingRight = props.padding
-    node.paddingBottom = props.padding
-    node.paddingLeft = props.padding
+/** The edits a call asks for, or why the batch cannot run: found before anything is written. */
+function readEdits(figma: FigmaAPI, operations: string): Edit[] | ToolFailure {
+  const parsed = v.safeParse(Operations, operations)
+  if (!parsed.success) return { error: `Invalid operations:\n${v.summarize(parsed.issues)}` }
+  const edits: Edit[] = []
+  for (const { id, props } of parsed.output) {
+    const layer = figma.getNodeById(id)
+    if (!layer) return notFound(id)
+    edits.push({ layer, changes: props })
   }
-  if (props.padding_horizontal !== undefined) {
-    node.paddingLeft = props.padding_horizontal
-    node.paddingRight = props.padding_horizontal
-  }
-  if (props.padding_vertical !== undefined) {
-    node.paddingTop = props.padding_vertical
-    node.paddingBottom = props.padding_vertical
-  }
-  if (props.align !== undefined) node.primaryAxisAlignItems = props.align
-  if (props.counter_align !== undefined) node.counterAxisAlignItems = props.counter_align
-  if (props.sizing_horizontal !== undefined) node.layoutSizingHorizontal = props.sizing_horizontal
-  if (props.sizing_vertical !== undefined) node.layoutSizingVertical = props.sizing_vertical
-  if (props.grow !== undefined) node.layoutGrow = props.grow
-  if (props.name !== undefined) node.name = props.name
-  if (props.visible !== undefined) node.visible = props.visible
-  if (props.corner_radius !== undefined) node.cornerRadius = props.corner_radius
-  if (props.opacity !== undefined) node.opacity = props.opacity
-  if (props.auto_resize !== undefined) node.textAutoResize = props.auto_resize
-  if (props.direction !== undefined) node.layoutMode = props.direction
+  return edits
 }
 
 export const batchUpdate = defineTool({
   name: 'batch_update',
-
   description:
     'Execute multiple modifications in one call, all or nothing: if any operation names a missing node or an invalid prop, nothing changes. ' +
-    `Each operation is {id, props} where props can include: ${Object.keys(batchPropsSchema.entries).join(', ')}. ` +
+    `Each operation is {id, props} where props can include: ${Object.keys(LayerChanges.entries).join(', ')}. ` +
     'Runs all updates with one layout recompute.',
-  execution: { kind: 'sync', mutation: 'properties' },
+  execution: RUN.properties,
   input: v.strictObject({
-    operations: v.pipe(
-      v.string(),
-      v.description(
-        'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}}]'
-      )
+    operations: text(
+      'JSON array: [{"id":"0:5","props":{"spacing":8}},{"id":"0:6","props":{"sizing_horizontal":"FILL","grow":1}}]'
     )
   }),
-  execute: (figma, { operations }) => {
-    const ops = parseOperations(operations)
-    if (!Array.isArray(ops)) return ops
-
-    // Find every layer before writing, so a missing one leaves the document untouched.
-    const targets: Array<{ node: FigmaNodeProxy; props: BatchProps }> = []
-    for (const op of ops) {
-      const node = figma.getNodeById(op.id)
-      if (!node) return nodeNotFound(op.id)
-      targets.push({ node, props: op.props })
-    }
+  execute(figma, { operations }) {
+    const edits = readEdits(figma, operations)
+    if ('error' in edits) return edits
 
     const results: Array<{ id: string; updated: string[] }> = []
-    for (const { node, props } of targets) {
-      applyBatchProps(node, props)
-      const updated = Object.keys(props)
-      if (updated.length > 0) results.push({ id: node.id, updated })
+    for (const { layer, changes } of edits) {
+      setLayerProperties(layer, changes, {
+        ...LAYOUT_PROPERTIES,
+        ...LAYOUT_CHILD_PROPERTIES,
+        name: 'name',
+        visible: 'visible',
+        corner_radius: 'cornerRadius',
+        opacity: 'opacity',
+        auto_resize: 'textAutoResize',
+        direction: 'layoutMode'
+      })
+      // The caller gets back the names it used, not the properties behind them.
+      const updated = Object.keys(changes)
+      if (updated.length > 0) results.push({ id: layer.id, updated })
     }
-
-    const out: Record<string, unknown> = { updated: results.length }
-    if (results.length > 0) out.results = results
-    return out
+    return { updated: results.length, ...(results.length > 0 && { results }) }
   }
 })

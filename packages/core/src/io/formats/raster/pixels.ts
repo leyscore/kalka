@@ -1,51 +1,45 @@
-import type { CanvasKit } from 'canvaskit-wasm'
+import type { CanvasKit, Image } from 'canvaskit-wasm'
 
-/** Unpremultiplied sRGB RGBA pixels, row-major with no padding. */
-export interface RGBAImage {
-  width: number
-  height: number
+import type { Size } from '@kalka/scene-graph/primitives'
+
+import { pixelInfo, rowBytes } from './surface'
+
+/** Straight-alpha sRGB pixels, four bytes each, row after row with no padding. */
+export interface RGBAImage extends Size {
   data: Uint8Array
 }
 
-/** Decode and encode raster images for pixel-level tools; backed by CanvasKit in app and CLI. */
+/** Reads and writes image files for tools that work on pixels; CanvasKit's in app and CLI. */
 export interface RasterCodec {
   decode(bytes: Uint8Array): RGBAImage | null
   encodePNG(image: RGBAImage): Uint8Array | null
 }
 
-export function createCanvasKitRasterCodec(ck: CanvasKit): RasterCodec {
-  const info = (width: number, height: number) => ({
-    alphaType: ck.AlphaType.Unpremul,
-    colorType: ck.ColorType.RGBA_8888,
-    colorSpace: ck.ColorSpace.SRGB,
-    width,
-    height
-  })
+/** What `use` makes of an image, which is freed after; null without an image. */
+function consume<T>(image: Image | null, use: (image: Image) => T): T | null {
+  if (!image) return null
+  try {
+    return use(image)
+  } finally {
+    image.delete()
+  }
+}
 
+export function createCanvasKitRasterCodec(ck: CanvasKit): RasterCodec {
   return {
-    decode(bytes) {
-      const image = ck.MakeImageFromEncoded(bytes)
-      if (!image) return null
-      try {
-        const width = image.width()
-        const height = image.height()
-        const pixels = image.readPixels(0, 0, info(width, height))
-        // RGBA_8888 always reads back as bytes.
-        if (!(pixels instanceof Uint8Array)) return null
-        return { width, height, data: pixels }
-      } finally {
-        image.delete()
-      }
-    },
-    encodePNG({ width, height, data }) {
-      const image = ck.MakeImage(info(width, height), data, width * 4)
-      if (!image) return null
-      try {
-        const encoded = image.encodeToBytes(ck.ImageFormat.PNG, 100)
-        return encoded ? new Uint8Array(encoded) : null
-      } finally {
-        image.delete()
-      }
+    decode: (bytes) =>
+      consume(ck.MakeImageFromEncoded(bytes), (image) => {
+        const size = { width: image.width(), height: image.height() }
+        const data = image.readPixels(0, 0, pixelInfo(ck, size, 'straight'))
+        // Eight-bit pixels always read back as bytes.
+        return data instanceof Uint8Array ? { ...size, data } : null
+      }),
+    encodePNG: ({ data, ...size }) => {
+      const image = ck.MakeImage(pixelInfo(ck, size, 'straight'), data, rowBytes(size.width))
+      return consume(image, (made) => {
+        const encoded = made.encodeToBytes(ck.ImageFormat.PNG, 100)
+        return encoded && new Uint8Array(encoded)
+      })
     }
   }
 }

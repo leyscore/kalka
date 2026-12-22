@@ -1,11 +1,9 @@
+import { compact } from 'es-toolkit/array'
+
 /**
- * Origins allowed to call the local server from a view.
- *
- * The desktop app's webview always calls the server from its own origin, so a
- * manually started server must allow it without extra configuration. Browsers
- * set `Origin` themselves, and only the desktop webview (Tauri or Electron) serves these origins, so
- * allowing them does not expose the server to arbitrary websites. Requests still
- * need the bearer token whenever authentication is enabled.
+ * The origins of the desktop app's own pages, in Tauri and in Electron. Browsers set `Origin`
+ * themselves and no website can be served from these, so a server started by hand lets them in
+ * without setup. Their requests still need the token when the server has one.
  */
 export const DESKTOP_APP_ORIGINS = [
   'tauri://localhost',
@@ -14,17 +12,13 @@ export const DESKTOP_APP_ORIGINS = [
   'kalka-app://app'
 ] as const
 
-/** Parse a comma-separated override. Returns null when nothing usable is set. */
+/** The origins of a comma-separated list, or `null` when it names none. */
 export function parseCORSOrigins(raw: string | undefined | null): string[] | null {
-  if (raw == null) return null
-  const origins = raw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0)
+  const origins = compact((raw ?? '').split(',').map((origin) => origin.trim()))
   return origins.length > 0 ? origins : null
 }
 
-/** Explicit configuration wins; otherwise the desktop app origin is allowed. */
+/** The origins the user lists, or else those of the desktop app. */
 export function resolveCORSOrigins(raw: string | undefined): readonly string[] {
   return parseCORSOrigins(raw) ?? DESKTOP_APP_ORIGINS
 }

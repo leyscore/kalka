@@ -83,7 +83,6 @@ export {
   EXTENDED_TOOLS,
   defineTool,
   toolsToAI,
-  buildDebugLog,
   requireNode,
   NodeNotFoundError,
   calcClusterConfidence
@@ -93,7 +92,6 @@ export type {
   ToolExecution,
   ToolCapability,
   ToolLogEntry,
-  ToolDebugLog,
   AIAdapterOptions,
   StepBudget
 } from './tools'
@@ -174,23 +172,8 @@ export {
   type DocumentFontStatus,
   type FontFaceStatus
 } from './text/font/status'
-export {
-  fontFaceFromFigmaFontName,
-  fontFaceRenderFamily,
-  normalizeFontStyleName,
-  parseFontStyle,
-  type FontFaceRef,
-  type ParsedFontStyle
-} from './text/face'
-export {
-  ARABIC_LOCAL_FALLBACK_FAMILIES,
-  ARABIC_REMOTE_FALLBACK_FAMILIES,
-  cjkLocalFallbackFamilies,
-  fontFallbackEntry,
-  fontFallbackManifest,
-  type FontFallbackManifestEntry,
-  type FontFallbackScript
-} from './text/fallbacks'
+export { normalizeFontStyleName, parseFontStyle, type ParsedFontStyle } from './text/font/style'
+export { fontFallbackEntry, type FontFallbackScript } from './text/fallbacks'
 export {
   parseColor,
   normalizeColor,
@@ -248,19 +231,8 @@ export {
 } from './vector/bezier'
 export { computeSelectionBounds, computeSnap, type SnapGuide } from '@kalka/scene-graph/snap'
 export { UndoManager, type UndoEntry, type UndoManagerOptions } from '@kalka/scene-graph/undo'
-export { TextEditor, type TextCaret, type TextEditorState } from './text/editor'
-export {
-  getStyleAt,
-  applyStyleToRange,
-  removeStyleFromRange,
-  selectionHasStyle,
-  toggleBoldInRange,
-  toggleItalicInRange,
-  toggleDecorationInRange,
-  adjustRunsForInsert,
-  adjustRunsForDelete,
-  replaceRangeInRuns
-} from './text/style-runs'
+export { TextEditor, type TextEditorState } from './text/editor'
+export { applyStyleToRange, replaceRangeInRuns } from './text/style-runs'
 export {
   renderNodesToImage,
   renderThumbnail,
@@ -319,7 +291,6 @@ export {
   type TextPictureBuilder,
   type KalkaClipboardData
 } from './clipboard'
-export { probeGlyphOutlineCommands, type GlyphOutlineProbe } from './text/opentype'
 
 export { readPenFile, parsePenFile } from '@kalka/pen'
 
