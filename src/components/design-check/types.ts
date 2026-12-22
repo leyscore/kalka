@@ -2,8 +2,9 @@ import type { Component } from 'vue'
 
 import type { LintFixRequest } from '@kalka/core/lint'
 
-import type { IssueAction, IssueSwatch } from '@/app/editor/design-check/format'
-import type { DesignIssue, DesignIssueSeverity } from '@/app/editor/design-check/issues'
+import type { IssueAction } from '@/app/editor/design-check/fix'
+import type { DesignIssue, DesignIssueSeverity } from '@/app/editor/design-check/issue'
+import type { IssueSwatch } from '@/app/editor/design-check/rules'
 
 export interface IssueRowView {
   issue: DesignIssue

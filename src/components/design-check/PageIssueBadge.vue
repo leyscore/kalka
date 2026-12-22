@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 import { useDesignCheckMessages } from '@kalka/vue'
 
-import type { DesignIssueCounts } from '@/app/editor/design-check/issues'
+import type { DesignIssueCounts } from '@/app/editor/design-check/issue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { pageIssueBadge } from '@/theme/design-check'
 

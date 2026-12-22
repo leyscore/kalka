@@ -1,10 +1,10 @@
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import {
   isSystemIssue,
   issueDetail,
-  ruleTitle,
+  ruleText,
   type DesignCheckMessages
-} from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/rules'
 
 import type { CodeSource } from '../source'
 
@@ -60,7 +60,7 @@ export function codeLayerIssues(
   return issues.flatMap((issue) => {
     const { nodeId, severity, ruleId } = issue
     if (severity === 'info') return []
-    const title = ruleTitle(ruleId, messages, isSystemIssue(issue))
+    const { title } = ruleText(ruleId, messages, isSystemIssue(issue))
     const detail = issueDetail(issue, messages)
     const message = detail ? `${title} · ${detail}` : title
     return { nodeId, severity, message, props: propsOf(issue) }

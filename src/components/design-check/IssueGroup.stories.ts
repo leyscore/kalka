@@ -6,8 +6,8 @@ import IconType from '~icons/hugeicons/type'
 
 import type { LintFix } from '@kalka/core/lint'
 
-import type { IssueAction } from '@/app/editor/design-check/format'
-import type { DesignIssue } from '@/app/editor/design-check/issues'
+import type { IssueAction } from '@/app/editor/design-check/fix'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 
 import IssueGroup from './IssueGroup.vue'
 import type { IssueGroupView, IssueRowView } from './types'

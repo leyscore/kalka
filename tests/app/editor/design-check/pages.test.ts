@@ -1,116 +1,117 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { SceneGraph } from '@kalka/scene-graph'
 
-import type { DesignIssue } from '@/app/editor/design-check/issues'
-import { createPageChecks, pageOf } from '@/app/editor/design-check/pages'
+import { createPageChecks, pageOf, type PageChecksOptions } from '@/app/editor/design-check/pages'
 
-/** Lets every scheduled zero-delay check run. */
-async function settle() {
-  for (let i = 0; i < 10; i++) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0)
-    })
-  }
-}
+import { finding, issuesOf } from '#tests/helpers/design-issues'
 
-function issue(nodeId: string, pageId: string, severity: DesignIssue['severity']): DesignIssue {
-  return {
-    id: `rule:${nodeId}:0`,
-    ruleId: 'rule',
-    nodeId,
-    pageId,
-    severity,
-    message: 'rule',
-    nodeName: nodeId,
-    nodePath: [nodeId]
-  }
-}
+let stop: () => void = () => undefined
+afterEach(() => stop())
 
-/** `pendingNames`: pages a large file has not loaded yet, by name. */
-function setup(pendingNames: string[] = []) {
+/** A document of four pages, on the first, whose checks need no wait and are written down. */
+function document(overrides: Partial<PageChecksOptions> = {}) {
   const graph = new SceneGraph()
-  const first = graph.getPages()[0]
-  const second = graph.addPage('Second')
-  const third = graph.addPage('Third')
+  const [home] = graph.getPages()
+  const [about, prices, contact] = ['About', 'Prices', 'Contact'].map((name) => graph.addPage(name))
   const checked: string[] = []
   const checks = createPageChecks({
     graph: () => graph,
-    currentPageId: () => first.id,
-    isPending: (pageId) => pendingNames.includes(graph.getNode(pageId)?.name ?? ''),
+    currentPageId: () => home.id,
+    isPending: () => false,
     isBusy: () => false,
-    check: (pageId) => {
+    check(pageId) {
       checked.push(pageId)
-      return [issue(`layer-on-${pageId}`, pageId, 'error')]
+      return issuesOf(finding('color-contrast', `label of ${pageId}`, 'error'))
     },
-    delays: { idle: 0, step: 0 }
+    pauses: { idle: 0, step: 0 },
+    ...overrides
   })
-  return { graph, first, second, third, checked, checks }
+  stop = checks.stop
+  /** The pages checked since the last call, once there is nothing left to check. */
+  async function checkedPages() {
+    await Bun.sleep(15)
+    return checked.splice(0)
+  }
+  return { graph, checks, checkedPages, home, about, prices, contact }
 }
 
-describe('background page checks', () => {
-  test('check every other loaded page once, and take the current page from the live check', async () => {
-    const { first, second, third, checked, checks } = setup()
+test('the page on screen is reported, and each of the others checked once', async () => {
+  const { checks, checkedPages, home, about, prices, contact } = document()
+  checks.restart()
+  expect(checks.queued.value).toHaveLength(4)
+  checks.report(home.id, issuesOf(finding('no-groups', 'group', 'info')))
 
-    checks.start()
-    checks.report(first.id, [issue('live', first.id, 'warning')])
-    await settle()
-
-    expect(checked.toSorted()).toEqual([second.id, third.id].toSorted())
-    expect(checks.counts.value.get(first.id)).toEqual({ error: 0, warning: 1, info: 0 })
-    expect(checks.counts.value.get(second.id)).toEqual({ error: 1, warning: 0, info: 0 })
-    expect(checks.queued.value).toEqual([])
-    checks.stop()
-  })
-
-  test('check again only the page an edit touched', async () => {
-    const { graph, second, third, checked, checks } = setup()
-    checks.start()
-    await settle()
-    checked.length = 0
-
-    const layer = graph.createNode('FRAME', third.id, { name: 'Card' })
-    checks.invalidate(pageOf(graph, layer.id))
-    await settle()
-
-    expect(checked).toEqual([third.id])
-    expect(checked).not.toContain(second.id)
-    checks.stop()
-  })
-
-  test('leave pages a large file has not loaded unchecked', async () => {
-    const { first, second, third, checked, checks } = setup(['Third'])
-
-    checks.start()
-    checks.report(first.id, [])
-    await settle()
-
-    expect(checked).toEqual([second.id])
-    expect(checks.notLoaded.value).toEqual([third.id])
-    expect(checks.queued.value).toEqual([])
-    checks.stop()
-  })
+  expect(await checkedPages()).toEqual([about.id, prices.id, contact.id])
+  expect(checks.counts.value.get(home.id)).toEqual({ error: 0, warning: 0, info: 1 })
+  expect(checks.counts.value.get(prices.id)).toEqual({ error: 1, warning: 0, info: 0 })
+  expect(checks.queued.value).toEqual([])
 })
 
-describe('pageOf', () => {
-  test('finds the page of a nested layer, and a page is its own page', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const frame = graph.createNode('FRAME', page.id)
-    const child = graph.createNode('RECTANGLE', frame.id)
+test('an edit has its own page checked again, and keeps its last result until then', async () => {
+  const { graph, checks, checkedPages, prices } = document()
+  checks.restart()
+  await checkedPages()
 
-    expect(pageOf(graph, child.id)).toBe(page.id)
-    expect(pageOf(graph, page.id)).toBe(page.id)
-    expect(pageOf(graph, null)).toBeNull()
+  checks.invalidate(pageOf(graph, graph.createNode('FRAME', prices.id).id))
+  expect(checks.results.value.has(prices.id)).toBe(true)
+  expect(await checkedPages()).toEqual([prices.id])
+})
+
+test('a page that a large file has yet to load is left alone, and said to be', async () => {
+  const pending = new Set<string>()
+  const { checks, checkedPages, home, about, prices, contact } = document({
+    isPending: (pageId) => pending.has(pageId)
   })
+  pending.add(prices.id)
+  checks.restart()
+  checks.report(home.id, [])
+  expect(await checkedPages()).toEqual([about.id, contact.id])
+  expect(checks.notLoaded.value).toEqual([prices.id])
+  expect(checks.queued.value).toEqual([])
+})
 
-  test('returns no page for layers whose parents form a cycle', () => {
-    const graph = new SceneGraph()
-    const page = graph.getPages()[0]
-    const first = graph.createNode('FRAME', page.id)
-    const second = graph.createNode('FRAME', first.id)
-    graph.updateNode(first.id, { parentId: second.id })
+test('checks wait for the end of a gesture', async () => {
+  let isBusy = true
+  const { checks, checkedPages } = document({ isBusy: () => isBusy })
+  checks.restart()
+  expect(await checkedPages()).toEqual([])
+  isBusy = false
+  expect(await checkedPages()).toHaveLength(3)
+})
 
-    expect(pageOf(graph, second.id)).toBeNull()
-  })
+test('a deleted page takes its result along', async () => {
+  const { graph, checks, checkedPages, about, contact } = document()
+  checks.restart()
+  await checkedPages()
+  graph.deleteNode(about.id)
+  checks.invalidate(about.id)
+  checks.invalidate(contact.id)
+  expect(await checkedPages()).toEqual([contact.id])
+  expect(checks.results.value.has(about.id)).toBe(false)
+})
+
+test('nothing is checked or kept once it stops', async () => {
+  const { checks, checkedPages, about } = document()
+  checks.restart()
+  checks.stop()
+  checks.invalidate(about.id)
+  expect(await checkedPages()).toEqual([])
+  expect(checks.results.value.size).toBe(0)
+})
+
+test('a layer is on the page that holds it, however deep, and a page on itself', () => {
+  const graph = new SceneGraph()
+  const [page] = graph.getPages()
+  const outer = graph.createNode('FRAME', page.id).id
+  const inner = graph.createNode('FRAME', outer).id
+  expect([inner, page.id, null, 'gone'].map((id) => pageOf(graph, id))).toEqual([
+    page.id,
+    page.id,
+    null,
+    null
+  ])
+  // Bad data can hold a layer inside itself.
+  graph.updateNode(outer, { parentId: inner })
+  expect(pageOf(graph, inner)).toBeNull()
 })

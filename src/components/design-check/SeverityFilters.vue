@@ -8,7 +8,7 @@ import {
   DESIGN_ISSUE_SEVERITIES,
   type DesignIssueCounts,
   type DesignIssueSeverity
-} from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/issue'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'

@@ -13,22 +13,16 @@ import type { SceneGraph } from '@kalka/scene-graph'
 import { useDesignCheckMessages, useEditorEvent } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import {
-  issueDetail,
-  issueAction,
-  issueSwatch,
-  isSystemIssue,
-  ruleHelp,
-  ruleTitle
-} from '@/app/editor/design-check/format'
+import { issueAction } from '@/app/editor/design-check/fix'
 import {
   countIssues,
   DESIGN_ISSUE_SEVERITIES,
-  groupIssuesByRule,
-  issuesWithin,
+  issuesByRule,
+  issuesInside,
   type DesignIssue,
   type DesignIssueSeverity
-} from '@/app/editor/design-check/issues'
+} from '@/app/editor/design-check/issue'
+import { issueDetail, issueSwatch, isSystemIssue, ruleText } from '@/app/editor/design-check/rules'
 import { IconFrame, sceneNodeIcon } from '@/app/editor/icons'
 import { appPreferences } from '@/app/settings/preferences/store'
 
@@ -108,7 +102,7 @@ export function useDesignCheckPanel(options: {
     const issues = snapshot.value?.issues ?? []
     if (scope.value === 'page') return issues
     if (scope.value === 'document') return documentIssues.value
-    return issuesWithin(issues, store.graph, selectedIds.value)
+    return issuesInside(selectedIds.value, issues, store.graph)
   })
   const counts = computed(() => countIssues(scopedIssues.value))
   const filtersActive = computed(
@@ -191,7 +185,7 @@ export function useDesignCheckPanel(options: {
     const listed = scopedIssues.value.filter((issue) =>
       visibleSeverities.value.includes(issue.severity)
     )
-    const next = groupIssuesByRule(listed).map((group) => {
+    const next = issuesByRule(listed).map((group) => {
       const groupRows = group.issues.map(rowView)
       const fixes = groupRows.flatMap(({ issue, missing }) =>
         issue.fix && !missing ? [{ nodeId: issue.nodeId, fix: issue.fix }] : []
@@ -200,8 +194,7 @@ export function useDesignCheckPanel(options: {
       const view: IssueGroupView = {
         ruleId: group.ruleId,
         severity: group.severity,
-        title: ruleTitle(group.ruleId, messages.value, system),
-        help: ruleHelp(group.ruleId, messages.value, system),
+        ...ruleText(group.ruleId, messages.value, system),
         rows: groupRows,
         fixes,
         bindsOnly: fixes.every(({ fix }) => fix.kind === 'bind-variable')

@@ -13,8 +13,8 @@ import type { PlacedIssueMarker } from '@kalka/core/canvas'
 import { useDesignCheckMessages } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
-import { isSystemIssue, issueDetail, ruleTitle } from '@/app/editor/design-check/format'
-import { compareIssueSeverity, type DesignIssue } from '@/app/editor/design-check/issues'
+import { isProblem, mildness, type DesignIssue } from '@/app/editor/design-check/issue'
+import { isSystemIssue, issueDetail, ruleText } from '@/app/editor/design-check/rules'
 import { sceneNodeIcon } from '@/app/editor/icons'
 import SeverityIcon from '@/components/ui/feedback/SeverityIcon.vue'
 import { issueTooltip } from '@/theme/design-check'
@@ -52,8 +52,8 @@ const issues = computed<DesignIssue[]>(() => {
   return (
     all
       // Suggestions do not earn a marker, so the tooltip lists what the marker counts.
-      .filter((issue) => nodeIds.has(issue.nodeId) && issue.severity !== 'info')
-      .toSorted(compareIssueSeverity)
+      .filter((issue) => nodeIds.has(issue.nodeId) && isProblem(issue))
+      .toSorted((a, b) => mildness(a) - mildness(b))
   )
 })
 
@@ -72,7 +72,7 @@ const items = computed(() =>
     return {
       id: issue.id,
       severity: issue.severity,
-      title: ruleTitle(issue.ruleId, messages.value, isSystemIssue(issue)),
+      title: ruleText(issue.ruleId, messages.value, isSystemIssue(issue)).title,
       detail: compact([layer, detail]).join(' · ')
     }
   })

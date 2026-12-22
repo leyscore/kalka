@@ -18,7 +18,7 @@ import {
 
 import { useComments } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
-import { countIssues } from '@/app/editor/design-check/issues'
+import { countIssues } from '@/app/editor/design-check/issue'
 import { aiHidden } from '@/app/settings/preferences/store'
 import { useLeftPanel, type RailPanel } from '@/app/shell/left-panel/use'
 import { leftIslandOpen } from '@/app/shell/workspace/islands'
