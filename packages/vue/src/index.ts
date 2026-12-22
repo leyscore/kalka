@@ -171,7 +171,7 @@ export {
   type StrokeBrushChoice,
   type StrokeBrushSetting
 } from '#vue/controls/stroke/draw'
-export { isStrokeCapValue } from '#vue/controls/stroke/helpers'
+export { isStrokeCapValue } from '#vue/controls/stroke/geometry'
 export { isEndPointCap } from '#vue/controls/stroke/end-caps'
 export type { EndPointCap, EndPointSide } from '#vue/controls/stroke/end-caps'
 export {

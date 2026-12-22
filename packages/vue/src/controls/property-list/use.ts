@@ -1,3 +1,4 @@
+import { range } from 'es-toolkit/math'
 import { computed } from 'vue'
 
 import { listBindingsAfterEdit, type Fill, type SceneNode } from '@kalka/scene-graph'
@@ -8,194 +9,120 @@ import { useEditor } from '#vue/editor/context'
 import type {
   PropertyListActions,
   PropertyListItemFor,
-  PropertyListKey,
-  PropertyListPatchFor
+  PropertyListKey
 } from '#vue/primitives/PropertyList/types.ts'
 
-function moveItem<T>(items: readonly T[], fromIndex: number, toIndex: number): readonly T[] {
-  if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= items.length) return items
-  const next = [...items]
-  const moved = next.splice(fromIndex, 1)[0]
-  if (moved === undefined) return items
-  next.splice(Math.max(0, Math.min(toIndex, next.length)), 0, moved)
-  return next
+/** Where each item of an edited list was, or null for a new one. */
+type Sources = readonly (number | null)[]
+
+/** The indexes of a list of `length` items once the one at `from` is dropped at `to`. */
+function movedOrder(length: number, from: number, to: number): number[] {
+  const order = range(length)
+  if (!(from in order)) return order
+  return order.toSpliced(from, 1).toSpliced(Math.max(0, to), 0, from)
 }
 
+/**
+ * The fills, strokes or effects of the selected layers, and undoable edits of them. Edits that
+ * follow each other on one item, such as a drag, join in one undo step.
+ */
 export function useEditorPropertyList<K extends PropertyListKey>(propKey: K) {
+  type Item = PropertyListItemFor<K>
+
   const editor = useEditor()
-  const { isArrayMixed, nodes: selectedNodes, activeNode } = useNodeProps()
+  const { activeNode, isArrayMixed, isMulti, nodes, targetNodes } = useNodeProps()
   const batch = useUndoBatch(editor.undo, editor.beginInteractiveEdit)
-  const selectedNodeIds = computed(() => selectedNodes.value.map((node) => node.id))
-  const isMulti = computed(() => selectedNodes.value.length > 1)
-  const active = computed(() => selectedNodes.value.length > 0)
+
+  const listOf = (node: SceneNode) => node[propKey] as Item[]
   const isMixed = computed(() => isArrayMixed(propKey))
-  const items = computed<PropertyListItemFor<K>[]>(() => {
-    if (isMixed.value) return []
-    return (activeNode.value?.[propKey] ?? []) as PropertyListItemFor<K>[]
-  })
+  const items = computed<Item[]>(() =>
+    isMixed.value || !activeNode.value ? [] : listOf(activeNode.value)
+  )
 
-  function targetNodes(): SceneNode[] {
-    if (isMulti.value) return selectedNodes.value
-    return activeNode.value ? [activeNode.value] : []
-  }
-
-  function propArray(node: SceneNode): PropertyListItemFor<K>[] {
-    return node[propKey] as PropertyListItemFor<K>[]
-  }
-
-  /**
-   * `sources` gives the position each item had, or null for a new one, when the edit adds, removes,
-   * or moves items, so their bindings follow them in the same undo step.
-   */
-  function updateArray(
-    node: SceneNode,
-    value: PropertyListItemFor<K>[],
-    label: string,
-    sources?: readonly (number | null)[]
-  ) {
+  /** Puts another list on a layer, whose items stay where they were. */
+  function replace(node: SceneNode, list: Item[], label: string) {
     // Characters selected in the text being edited take a fill change, not the whole layer.
-    if (
+    const styled =
       propKey === 'fills' &&
-      !sources &&
-      editor.styleTextSelection(node.id, { fills: structuredClone(value) as Fill[] })
-    )
-      return
-    const changes: Partial<SceneNode> = { [propKey]: value }
-    if (sources)
-      changes.boundVariables = listBindingsAfterEdit(node.boundVariables, propKey, sources)
-    editor.updateNodeWithUndo(node.id, changes, label)
+      editor.styleTextSelection(node.id, { fills: structuredClone(list) as Fill[] })
+    if (!styled) editor.updateNodeWithUndo(node.id, { [propKey]: list }, label)
   }
 
-  /** The positions of a list of `length` items, as `sources` for an edit that keeps them. */
-  function positions(length: number): number[] {
-    return Array.from({ length }, (_, index) => index)
+  /** Adds, removes or moves items; the variables bound to them follow in the same undo step. */
+  function rearrange(node: SceneNode, sources: Sources, label: string, added?: Item) {
+    const current = listOf(node)
+    const list = sources.flatMap((source) => {
+      if (source !== null) return [current[source]]
+      return added ? [structuredClone(added)] : []
+    })
+    const boundVariables = listBindingsAfterEdit(node.boundVariables, propKey, sources)
+    editor.updateNodeWithUndo(node.id, { [propKey]: list, boundVariables }, label)
   }
 
-  function add(item: PropertyListItemFor<K>) {
+  /** An edit on its own: one undo step, whatever the number of layers. */
+  function step(label: string, edit: (node: SceneNode) => void) {
     batch.flush()
-    const nodes = targetNodes()
-    const label = isMulti.value ? `Set ${propKey}` : `Add ${propKey}`
-    const apply = () => {
-      for (const node of nodes) {
-        const nextItem = structuredClone(item)
-        const current = propArray(node)
-        updateArray(
-          node,
-          isMulti.value ? [nextItem] : [...current, nextItem],
-          label,
-          isMulti.value ? [null] : [...positions(current.length), null]
-        )
-      }
-    }
-    if (nodes.length > 1) editor.undo.runBatch(label, apply)
-    else apply()
+    const targets = targetNodes()
+    if (targets.length > 1) editor.undo.runBatch(label, () => targets.forEach(edit))
+    else targets.forEach(edit)
   }
 
-  function remove(index: number) {
-    batch.flush()
-    const nodes = targetNodes()
-    const label = `Remove ${propKey}`
-    const apply = () => {
-      for (const node of nodes) {
-        const current = propArray(node)
-        const kept = positions(current.length).filter((itemIndex) => itemIndex !== index)
-        updateArray(
-          node,
-          kept.map((itemIndex) => current[itemIndex]),
-          label,
-          kept
-        )
-      }
+  /** An edit that joins the ones just before it when they changed the same item the same way. */
+  function stream(kind: 'update' | 'patch', index: number, next: (item: Item) => Item) {
+    const targets = targetNodes()
+    if (targets.length === 0) return
+    const label = `Change ${propKey}`
+    const ids = targets.map(({ id }) => id).join(',')
+    batch.ensure(`${kind}:${propKey}:${index}:${ids}`, label)
+    for (const node of targets) {
+      const list = listOf(node)
+      if (index in list) replace(node, list.with(index, next(list[index])), label)
     }
-    if (nodes.length > 1) editor.undo.runBatch(label, apply)
-    else apply()
-  }
-
-  function update(index: number, item: PropertyListItemFor<K>) {
-    const nodes = targetNodes()
-    if (nodes.length === 0) return
-    batch.ensure(
-      `update:${propKey}:${index}:${nodes.map((node) => node.id).join(',')}`,
-      `Change ${propKey}`
-    )
-    for (const node of nodes) {
-      const next = [...propArray(node)]
-      next[index] = structuredClone(item)
-      updateArray(node, next, `Change ${propKey}`)
-    }
-  }
-
-  function patch(index: number, changes: PropertyListPatchFor<K>) {
-    const nodes = targetNodes()
-    if (nodes.length === 0) return
-    batch.ensure(
-      `patch:${propKey}:${index}:${nodes.map((node) => node.id).join(',')}`,
-      `Change ${propKey}`
-    )
-    for (const node of nodes) {
-      const current = propArray(node)[index]
-      if (!current) continue
-      const next = [...propArray(node)]
-      next[index] = { ...current, ...structuredClone(changes) }
-      updateArray(node, next, `Change ${propKey}`)
-    }
-  }
-
-  function toggleVisibility(index: number) {
-    batch.flush()
-    const nodes = targetNodes()
-    if (nodes.length === 0) return
-    const apply = () => {
-      for (const node of nodes) {
-        const liveNode = editor.getNode(node.id)
-        if (!liveNode) continue
-        const current = propArray(liveNode)[index]
-        if (!current) continue
-        const next = [...propArray(liveNode)]
-        next[index] = { ...current, visible: !current.visible }
-        updateArray(liveNode, next, `Toggle ${propKey} visibility`)
-      }
-    }
-    if (nodes.length > 1) editor.undo.runBatch(`Toggle ${propKey} visibility`, apply)
-    else apply()
-  }
-
-  function reorder(fromIndex: number, toIndex: number) {
-    batch.flush()
-    const nodes = targetNodes()
-    if (nodes.length === 0 || fromIndex === toIndex) return
-    const apply = () => {
-      for (const node of nodes) {
-        const current = propArray(node)
-        const order = moveItem(positions(current.length), fromIndex, toIndex)
-        updateArray(
-          node,
-          order.map((itemIndex) => current[itemIndex]),
-          `Reorder ${propKey}`,
-          order
-        )
-      }
-    }
-    if (nodes.length > 1) editor.undo.runBatch(`Reorder ${propKey}`, apply)
-    else apply()
   }
 
   const actions: PropertyListActions<K> = {
-    add,
-    remove,
-    update,
-    patch,
-    toggleVisibility,
-    reorder
+    add(item) {
+      // Layers with lists of their own all get the new item alone, so they match again.
+      const label = isMulti.value ? `Set ${propKey}` : `Add ${propKey}`
+      step(label, (node) => {
+        const kept = isMulti.value ? [] : range(listOf(node).length)
+        rearrange(node, [...kept, null], label, item)
+      })
+    },
+    remove(index) {
+      const label = `Remove ${propKey}`
+      step(label, (node) => {
+        const kept = range(listOf(node).length).filter((at) => at !== index)
+        rearrange(node, kept, label)
+      })
+    },
+    reorder(from, to) {
+      if (from === to) return batch.flush()
+      const label = `Reorder ${propKey}`
+      step(label, (node) => rearrange(node, movedOrder(listOf(node).length, from, to), label))
+    },
+    update: (index, item) => stream('update', index, () => structuredClone(item)),
+    patch: (index, changes) =>
+      stream('patch', index, (item) => ({ ...item, ...structuredClone(changes) })),
+    toggleVisibility(index) {
+      const label = `Toggle ${propKey} visibility`
+      step(label, ({ id }) => {
+        // The layer itself: its copy may not have the last edit yet.
+        const live = editor.getNode(id)
+        const item = live && listOf(live).at(index)
+        if (item)
+          replace(live, listOf(live).with(index, { ...item, visible: !item.visible }), label)
+      })
+    }
   }
 
   return {
     items,
     isMixed,
     isMulti,
-    active,
+    active: computed(() => nodes.value.length > 0),
     activeNode,
-    selectedNodeIds,
+    selectedNodeIds: computed(() => nodes.value.map(({ id }) => id)),
     flush: batch.flush,
     actions
   }
