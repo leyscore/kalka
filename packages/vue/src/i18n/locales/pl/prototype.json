@@ -174,7 +174,7 @@
   "dataCapped": "Używanych jest tylko pierwszych {max} wierszy.",
   "dataFill": "Wypełnij",
   "filledWithData": "Wypełniono warstwy danymi: {count}",
-  "viewAs": "Zobacz jako…",
+  "viewAs": "Zobacz jako",
   "personaDefault": "Jak zaprojektowano",
   "personaNew": "Nowy użytkownik",
   "personaLoaded": "Aktywny użytkownik",

@@ -1,118 +1,95 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { expectDefined } from '#tests/helpers/assert'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test')
+import { DesignPanel } from '#tests/helpers/editor/design-panel'
+import { place } from '#tests/helpers/editor/layout'
+import { useEditor, type Point } from '#tests/helpers/editor/session'
+
+const editor = useEditor()
+const panel = new DesignPanel(editor)
+
+const CARD = place(100, 100, 320, 120)
 
 test.beforeEach(async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Editor unavailable')
-    const id = store.createShape('FRAME', 100, 100, 320, 120)
-    store.select([id])
-  })
-  await expect(
-    editor.page.getByRole('spinbutton', { name: 'X Axis', exact: true })
-  ).toHaveAttribute('aria-valuenow', '100')
+  const { Card } = await editor.arrange([{ type: 'FRAME', name: 'Card', ...CARD }])
+  await editor.select(Card)
+  await panel.expectNumbers({ 'X Axis': 100, 'Y Axis': 100, Width: 320, Height: 120 })
 })
+// A test that fails with the button held would hand it to the next one.
+test.afterEach(() => editor.page.mouse.up())
 
-test('position fields follow movement before the pointer is released', async () => {
-  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
-  await editor.page.mouse.move(box.x + 250, box.y + 160)
-  await editor.page.mouse.down()
-  try {
-    await editor.page.mouse.move(box.x + 330, box.y + 195, { steps: 4 })
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'X Axis', exact: true })
-    ).toHaveAttribute('aria-valuenow', '180')
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'Y Axis', exact: true })
-    ).toHaveAttribute('aria-valuenow', '135')
-    const selected = await editor.page.evaluate(() => {
-      const node = window.kalka?.getStore?.().selectedNode.value
-      return node ? { x: node.x, y: node.y } : null
-    })
-    expect(selected).toEqual({ x: 180, y: 135 })
-    const reads = await editor.page.evaluateHandle(() => {
-      const graph = window.kalka?.getStore?.().graph
-      if (!graph) throw new Error('Editor unavailable')
-      const original = graph.getAllNodes
-      let count = 0
-      graph.getAllNodes = () => {
-        count++
-        return original.call(graph)
-      }
-      return {
-        count: () => count,
-        restore: () => {
-          graph.getAllNodes = original
-        }
-      }
-    })
-    try {
-      await editor.page.mouse.move(box.x + 350, box.y + 205)
-      await expect(
-        editor.page.getByRole('spinbutton', { name: 'X Axis', exact: true })
-      ).toHaveAttribute('aria-valuenow', '200')
-      await expect(
-        editor.page.getByRole('spinbutton', { name: 'Y Axis', exact: true })
-      ).toHaveAttribute('aria-valuenow', '145')
-      expect(await reads.evaluate((probe) => probe.count())).toBe(0)
-    } finally {
-      try {
-        await reads.evaluate((probe) => probe.restore())
-      } finally {
-        await reads.dispose()
-      }
-    }
-  } finally {
-    await editor.page.mouse.up()
-  }
-})
-
-for (const field of [
-  { name: 'X Axis', property: 'x', initial: 100 },
-  { name: 'Width', property: 'width', initial: 320 }
-] as const) {
-  test(`${field.name} scrubbing stays a live preview until release`, async () => {
-    const input = editor.page.getByRole('spinbutton', { name: field.name, exact: true })
-    const box = expectDefined(await input.boundingBox(), 'field bounds')
-    const version = await editor.page.evaluate(() => window.kalka?.getStore?.().state.sceneVersion)
-    await editor.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await editor.page.mouse.down()
-    try {
-      await editor.page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2, { steps: 4 })
-      await expect(input).toHaveAttribute('aria-valuenow', String(field.initial + 20))
-      expect(await editor.page.evaluate(() => window.kalka?.getStore?.().state.sceneVersion)).toBe(
-        version
-      )
-    } finally {
-      await editor.page.mouse.up()
-    }
-    await editor.page.evaluate(() => window.kalka?.getStore?.().undoAction())
-    await expect(input).toHaveAttribute('aria-valuenow', String(field.initial))
-  })
+async function moveTo({ x, y }: Point) {
+  const at = await editor.spot(x, y)
+  await editor.page.mouse.move(at.x, at.y, { steps: 4 })
 }
 
-test('size fields follow resizing before the pointer is released', async () => {
-  const box = expectDefined(await editor.canvas.canvas.boundingBox(), 'canvas bounds')
-  await editor.page.mouse.move(box.x + 420, box.y + 220)
-  await editor.page.mouse.down()
+/** Counts the walks over the whole document while something happens. */
+async function documentWalks(during: () => Promise<void>): Promise<number> {
+  const probe = await editor.page.evaluateHandle(() => {
+    const graph = window.kalka?.getStore?.().graph
+    if (!graph) throw new Error('No open document')
+    const walk = graph.getAllNodes.bind(graph)
+    const seen = { walks: 0 }
+    graph.getAllNodes = () => {
+      seen.walks += 1
+      return walk()
+    }
+    // The method is the prototype's: without this one, the graph has its own again.
+    return { seen, stop: () => Reflect.deleteProperty(graph, 'getAllNodes') }
+  })
   try {
-    await editor.page.mouse.move(box.x + 480, box.y + 260, { steps: 4 })
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'Width', exact: true })
-    ).toHaveAttribute('aria-valuenow', '380')
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'Height', exact: true })
-    ).toHaveAttribute('aria-valuenow', '160')
-    await editor.page.mouse.move(box.x + 500, box.y + 270)
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'Width', exact: true })
-    ).toHaveAttribute('aria-valuenow', '400')
-    await expect(
-      editor.page.getByRole('spinbutton', { name: 'Height', exact: true })
-    ).toHaveAttribute('aria-valuenow', '170')
+    await during()
+    return await probe.evaluate(({ seen }) => seen.walks)
   } finally {
-    await editor.page.mouse.up()
+    await probe.evaluate(({ stop }) => stop())
+    await probe.dispose()
+  }
+}
+
+test('X and Y follow a layer being dragged, without reading the whole document', async () => {
+  await moveTo({ x: 250, y: 160 })
+  await editor.page.mouse.down()
+  await moveTo({ x: 330, y: 195 })
+  await panel.expectNumbers({ 'X Axis': 180, 'Y Axis': 135 })
+  expect(await editor.selected()).toMatchObject({ x: 180, y: 135 })
+
+  // The recovery copy reads every layer: it is made now, rather than while the walks are counted.
+  await editor.page.evaluate(() => window.kalka?.getStore?.().persistRecoveryNow())
+  const walks = await documentWalks(async () => {
+    await moveTo({ x: 350, y: 205 })
+    await panel.expectNumbers({ 'X Axis': 200, 'Y Axis': 145 })
+  })
+  expect(walks).toBe(0)
+})
+
+test('W and H follow a corner being dragged', async () => {
+  await moveTo({ x: 420, y: 220 })
+  await editor.page.mouse.down()
+  for (const [x, y] of [
+    [480, 260],
+    [500, 270]
+  ]) {
+    await moveTo({ x, y })
+    await panel.expectNumbers({ Width: x - CARD.x, Height: y - CARD.y })
   }
 })
+
+for (const [name, start] of [
+  ['X Axis', CARD.x],
+  ['Width', CARD.width]
+] as const) {
+  test(`scrubbing ${name} only previews until the button is let go`, async () => {
+    const version = () =>
+      editor.page.evaluate(() => window.kalka?.getStore?.().state.sceneVersion ?? null)
+    const before = await version()
+    await panel.holdScrub(name, 20)
+    await panel.expectNumbers({ [name]: start + 20 })
+    expect(await version()).toBe(before)
+
+    await editor.page.mouse.up()
+    await expect.poll(version).not.toBe(before)
+    await panel.expectNumbers({ [name]: start + 20 })
+    // The field keeps the keyboard after a scrub, so the history is walked from the Edit command.
+    await editor.page.evaluate(() => window.kalka?.getStore?.().undoAction())
+    await panel.expectNumbers({ [name]: start })
+  })
+}

@@ -174,7 +174,7 @@
   "dataCapped": "Nur die ersten {max} Zeilen werden verwendet.",
   "dataFill": "Füllen",
   "filledWithData": "{count} Ebenen mit deinen Daten gefüllt",
-  "viewAs": "Ansehen als…",
+  "viewAs": "Ansehen als",
   "personaDefault": "Wie gestaltet",
   "personaNew": "Neuer Nutzer",
   "personaLoaded": "Viel genutztes Konto",

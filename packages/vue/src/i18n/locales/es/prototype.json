@@ -174,7 +174,7 @@
   "dataCapped": "Solo se usan las primeras {max} filas.",
   "dataFill": "Rellenar",
   "filledWithData": "{count} capas rellenadas con tus datos",
-  "viewAs": "Ver como…",
+  "viewAs": "Ver como",
   "personaDefault": "Tal como se diseñó",
   "personaNew": "Usuario nuevo",
   "personaLoaded": "Usuario con mucha actividad",
