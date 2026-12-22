@@ -3,6 +3,7 @@ import type { ChatTransport, UIMessage } from 'ai'
 import { ref, type Ref } from 'vue'
 
 import { ACP_AGENTS, type AIProviderID } from '@kalka/core/constants'
+import { documentSummary } from '@kalka/core/tools'
 
 import { AgentSetupError, assertAgentReady } from '@/app/ai/agents/readiness'
 import { createAIModelRuntime, resolveModelConnectionAPIKey } from '@/app/ai/models'
@@ -21,13 +22,17 @@ import type { EditorStore } from '@/app/editor/active-store'
 
 import { endedUnfinished, settleReply } from './ended'
 import { classifyAIChatError, type AIChatFailure } from './failure'
-import SYSTEM_PROMPT from './system-prompt'
+import { CONNECTED_AGENT_PROMPT } from './system-prompt'
 import { createToolLoopTransport, directModelOptions } from './tool-loop'
 import { createRunRecorder } from './trace/recorder'
 import { createTraceStore } from './trace/store'
 
 type Transport = ChatTransport<UIMessage>
 type ReportError = (error: unknown) => void
+
+/** What the document on screen holds: its page and the selection, as the agent would read it. */
+const openDocument = ({ graph, state }: EditorStore) =>
+  documentSummary(graph, state.currentPageId, [...state.selectedIds])
 
 /** A coding agent on this computer, reached over the Agent Client Protocol. */
 export async function createACPTransport(
@@ -46,7 +51,8 @@ export async function createACPTransport(
     agentDef,
     cwd: await homeDir(),
     onError,
-    replyHTML: store && createRunPreview(store).html
+    replyHTML: store && createRunPreview(store).html,
+    documentState: store && (() => JSON.stringify(openDocument(store)))
   })
 }
 
@@ -84,7 +90,7 @@ async function createPiTransport(sessionId: string) {
     sandbox: 'just-bash' as const,
     model,
     settings: { ...(thinkingLevel !== 'default' && { thinkingLevel }), permissionMode },
-    instructions: SYSTEM_PROMPT,
+    instructions: CONNECTED_AGENT_PROMPT,
     mcpServers: await buildPiMCPServers()
   }
   return new HarnessChatTransport(sessionId, configuration, environment)
