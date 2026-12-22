@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core'
 
 const scenario = process.argv[2]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const sh = (c) => { try { return execSync(c, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() } catch (e) { return `(${e.status}) ${e.stdout ?? ''}${e.stderr ?? ''}`.trim() } }
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).trim() } catch (e) { return `(${e.status}) ${e.stdout ?? ''}${e.stderr ?? ''}`.trim() } }
 const say = (...a) => console.log(`[${scenario}]`, ...a)
 
 sh('pkill -x Kalka'); await sleep(1000)
@@ -23,12 +23,12 @@ if (scenario.startsWith('other-volume')) {
   say(sh('hdiutil create -size 1500m -fs APFS -volname KalkaTest test.dmg && hdiutil attach test.dmg'))
   parent = '/Volumes/KalkaTest/app'; mkdirSync(parent)
 }
-execFileSync('ditto', ['-x', '-k', 'kalka.zip', parent])
+say('copying'); execFileSync('ditto', ['-x', '-k', 'kalka.zip', parent])
 const app = join(parent, 'Kalka.app')
 const version = () => existsSync(join(app, 'Contents/Info.plist')) ? sh(`defaults read "${app}/Contents/Info.plist" CFBundleShortVersionString`) : 'NO APP'
 say('macOS', sh('sw_vers -productVersion'), 'volume of app', statSync(app).dev, 'volume of temp', statSync(tmpdir()).dev, 'startup /', statSync('/').dev, 'before', version())
 
-const child = spawn(join(app, 'Contents/MacOS/Kalka'), [`--user-data-dir=${mkdtempSync(join(tmpdir(), 'kalka-'))}`, '--remote-debugging-port=0'], { stdio: ['ignore', 'ignore', 'pipe'] })
+say('starting'); const child = spawn(join(app, 'Contents/MacOS/Kalka'), [`--user-data-dir=${mkdtempSync(join(tmpdir(), 'kalka-'))}`, '--remote-debugging-port=0'], { stdio: ['ignore', 'ignore', 'pipe'] })
 const endpoint = await new Promise((resolve, reject) => {
   let out = ''
   setTimeout(() => reject(new Error('no port ' + out)), 60000).unref()

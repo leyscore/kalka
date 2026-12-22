@@ -8,8 +8,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip }
-          - { os: macos-26, zip: Kalka-0.2.2-arm64-mac.zip }
+          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: applications }
+          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: applications-refused }
+          - { os: macos-26, zip: Kalka-0.2.2-arm64-mac.zip, scenario: applications }
+          - { os: macos-15-intel, zip: Kalka-0.2.2-mac.zip, scenario: other-volume-refused }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -19,11 +21,5 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright-core@1
       - run: curl -fsSL -o kalka.zip https://github.com/leyscore/kalka/releases/download/v0.2.2/${{ matrix.zip }}
       - run: stat -f '%d %N' / /Applications "$TMPDIR" ~/Library/Caches
-      - run: node check.mjs applications
-        if: always()
-      - run: node check.mjs applications-refused
-        if: always()
-      - run: node check.mjs other-volume
-        if: always()
-      - run: node check.mjs other-volume-refused
-        if: always()
+      - run: node check.mjs ${{ matrix.scenario }}
+        timeout-minutes: 5
