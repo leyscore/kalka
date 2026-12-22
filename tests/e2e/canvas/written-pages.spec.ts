@@ -623,33 +623,51 @@ test('texts without an element of their own have the place the browser gives the
        <div class="tick">Frost</div>
        <div style="display: grid; place-items: center; width: 60px; height: 60px">Ok</div>
        <p style="margin: 0; width: 90px; line-height: 40px; text-align: center">Today</p>
+       <a style="display: flex; align-items: center; gap: 14px; height: 44px; padding: 0 14px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 4v16"/></svg>Library</a>
      </main>`
   )
-  const gaps = await page.evaluate(() => {
-    const graph = window.kalka?.getStore?.().graph
-    const doc = document.querySelector<HTMLIFrameElement>(
-      'iframe[data-kalka-artboard]'
-    )?.contentDocument
-    if (!graph || !doc) return null
-    const texts = [...graph.getAllNodes()].filter((node) => node.type === 'TEXT')
-    const gapOf = (words: string): number => {
-      const layer = texts.find((node) => node.text === words)
-      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-      let drawn = walker.nextNode()
-      while (drawn && drawn.textContent?.trim() !== words) drawn = walker.nextNode()
-      if (!layer || !drawn) return Infinity
-      const range = doc.createRange()
-      range.selectNodeContents(drawn)
-      const box = range.getBoundingClientRect()
-      const place = graph.getAbsolutePosition(layer.id)
-      // A paragraph is as wide as its column, with its words where it aligns them.
-      return Math.max(
-        Math.abs(place.x + layer.width / 2 - (box.x + box.width / 2)),
-        Math.abs(place.y + layer.height / 2 - (box.y + box.height / 2))
-      )
-    }
-    return ['Frost', 'Ok', 'Today'].map((words) => gapOf(words))
+  const gaps = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.().graph
+      const doc = document.querySelector<HTMLIFrameElement>(
+        'iframe[data-kalka-artboard]'
+      )?.contentDocument
+      if (!graph || !doc) return null
+      const texts = [...graph.getAllNodes()].filter((node) => node.type === 'TEXT')
+      const gapOf = (words: string): number => {
+        const layer = texts.find((node) => node.text === words)
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+        let drawn = walker.nextNode()
+        while (drawn && drawn.textContent?.trim() !== words) drawn = walker.nextNode()
+        if (!layer || !drawn) return Infinity
+        const range = doc.createRange()
+        range.selectNodeContents(drawn)
+        const box = range.getBoundingClientRect()
+        const place = graph.getAbsolutePosition(layer.id)
+        // A paragraph is as wide as its column, with its words where it aligns them.
+        return Math.max(
+          Math.abs(place.x + layer.width / 2 - (box.x + box.width / 2)),
+          Math.abs(place.y + layer.height / 2 - (box.y + box.height / 2))
+        )
+      }
+      return ['Frost', 'Ok', 'Today', 'Library'].map((words) => gapOf(words))
+    })
+  const largest = async () => Math.max(...((await gaps()) ?? [Infinity]))
+  expect(await largest()).toBeLessThan(1)
+
+  // They follow what an edit moves around them.
+  await page.evaluate(() => {
+    const store = window.kalka?.getStore?.()
+    const icon = store && [...store.graph.getAllNodes()].find((node) => node.name === 'svg')
+    if (icon) store.updateNodeWithUndo(icon.id, { width: 48 }, 'Resize')
   })
-  expect(Math.max(...(gaps ?? [Infinity]))).toBeLessThan(1)
+  await canvas.waitForRender()
+  const left = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.().graph
+      return graph && [...graph.getAllNodes()].find((node) => node.text === 'Library')?.x
+    })
+  await expect.poll(left).toBe(76)
+  expect(await largest()).toBeLessThan(1)
   canvas.assertNoErrors()
 })
