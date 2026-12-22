@@ -1,92 +1,50 @@
-import { defineCommand } from 'citty'
+import { partition } from 'es-toolkit/array'
 
 import type { AnalyzeColorsResult } from '@kalka/core/rpc'
 
-import { appTargetOptions } from '#cli/app/target'
-import { bold, fmtHistogram, fmtList, fmtSummary } from '#cli/format'
-import { loadRPCData } from '#cli/rpc-data'
+import { documentCommand } from '#cli/document-command'
+import { histogram, list, summary } from '#cli/format'
+import { heading } from '#cli/output'
 
-export default defineCommand({
-  meta: { description: 'Analyze color palette usage' },
-  args: {
-    file: {
-      type: 'positional',
-      description: '.fig file path (omit to connect to running app)',
-      required: false
-    },
-    limit: { type: 'string', description: 'Max colors to show', default: '30' },
-    threshold: {
-      type: 'string',
-      description: 'Distance threshold for clustering similar colors (0–50)',
-      default: '15'
-    },
-    similar: { type: 'boolean', description: 'Show similar color clusters' },
-    ...appTargetOptions,
-    json: { type: 'boolean', description: 'Output as JSON' }
+const options = {
+  limit: { type: 'string', description: 'Max colors to show', default: '30' },
+  threshold: {
+    type: 'string',
+    description: 'Distance threshold for clustering similar colors (0–50)',
+    default: '15'
   },
-  async run({ args }) {
-    const data = await loadRPCData<AnalyzeColorsResult>(
-      args.file,
-      'analyze_colors',
-      {
-        threshold: Number(args.threshold),
-        similar: args.similar
-      },
-      args
-    )
-    const limit = Number(args.limit)
+  similar: { type: 'boolean', description: 'Show similar color clusters' }
+} as const
 
-    if (args.json) {
-      console.log(JSON.stringify(data, null, 2))
-      return
-    }
+const CLUSTERS_SHOWN = 10
 
-    if (data.colors.length === 0) {
-      console.log('No colors found.')
-      return
-    }
-
-    const sorted = data.colors.slice(0, limit)
-
-    console.log('')
-    console.log(bold('  Colors by usage'))
-    console.log('')
-    console.log(
-      fmtHistogram(
-        sorted.map((c) => ({
-          label: c.hex,
-          value: c.count,
-          tag: c.variableName ? `$${c.variableName}` : undefined
-        }))
-      )
-    )
-
-    const hardcoded = data.colors.filter((c) => !c.variableName)
-    const fromVars = data.colors.filter((c) => c.variableName)
-
-    console.log('')
-    console.log(
-      fmtSummary({
-        'unique colors': data.colors.length,
-        'from variables': fromVars.length,
+export default documentCommand({
+  description: 'Analyze color palette usage',
+  options,
+  rpc: 'analyze_colors',
+  request: ({ threshold, similar }) => ({ threshold: Number(threshold), similar }),
+  report: ({ colors, clusters }: AnalyzeColorsResult, { limit, similar }) => {
+    if (colors.length === 0) return 'No colors found.'
+    const [fromVariables, hardcoded] = partition(colors, (color) => Boolean(color.variableName))
+    const bars = colors.slice(0, Number(limit)).map(({ hex, count, variableName }) => ({
+      label: hex,
+      value: count,
+      tag: variableName ? `$${variableName}` : undefined
+    }))
+    const blocks = [
+      heading('Colors by usage'),
+      histogram(bars),
+      summary({
+        'unique colors': colors.length,
+        'from variables': fromVariables.length,
         hardcoded: hardcoded.length
       })
-    )
-
-    if (args.similar && data.clusters.length > 0) {
-      console.log('')
-      console.log(bold('  Similar colors (consider merging)'))
-      console.log('')
-      console.log(
-        fmtList(
-          data.clusters.slice(0, 10).map((cluster) => ({
-            header: cluster.colors.map((c) => c.hex).join(', '),
-            details: { suggest: cluster.suggestedHex, total: `${cluster.totalCount}×` }
-          }))
-        )
-      )
-    }
-
-    console.log('')
+    ]
+    if (!similar || clusters.length === 0) return blocks
+    const rows = clusters.slice(0, CLUSTERS_SHOWN).map((cluster) => ({
+      header: cluster.colors.map(({ hex }) => hex).join(', '),
+      details: { suggest: cluster.suggestedHex, total: `${cluster.totalCount}×` }
+    }))
+    return [...blocks, heading('Similar colors (consider merging)'), list(rows)]
   }
 })

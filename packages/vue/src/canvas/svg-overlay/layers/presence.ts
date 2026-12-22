@@ -3,7 +3,7 @@ import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
-import { css, type MeasureText, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
+import { css, type MeasureText, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
 /** The pointer of kalka.design's hero: a plain arrow, its tip on the point it shows. */
 const ARROW = [0, 0, 15, 7.5, 8.4, 9.2, 5.3, 15.5]
@@ -24,8 +24,6 @@ const LABEL_SPARKLE_RADIUS = 4
 const LABEL_SPARKLE_GAP = 4
 const SELECTION_ALPHA = 0.6
 const SELECTION_STROKE_WIDTH = 1.5
-
-const WHITE = css({ r: 1, g: 1, b: 1, a: 1 })
 
 function selectionOutlines(context: OverlayContext, cursor: PresenceCursor): OverlayShape[] {
   const { graph, view } = context

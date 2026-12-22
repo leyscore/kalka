@@ -1,11 +1,9 @@
-import { markRaw } from 'vue'
-
 import type { Editor } from '@kalka/core/editor'
-import { createSceneGeometry } from '@kalka/core/geometry'
 import type { Effect, SceneNode } from '@kalka/scene-graph'
 import { copyEffects } from '@kalka/scene-graph/copy'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import { liveGeometry } from '#vue/shared/input/geometry'
 import type { DragBlurHandle } from '#vue/shared/input/types'
 
 /** Screen pixels around a blur end that pick it up. */
@@ -54,7 +52,7 @@ export function hitBlurHandle(
 ): { node: SceneNode; handle: 'start' | 'end' } | null {
   const active = activeBlur(editor)
   if (!active) return null
-  const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
+  const geometry = liveGeometry(editor)
   const reach = HANDLE_HIT_RADIUS / editor.state.zoom
   const ends = blurEnds(active.node, active.effect)
   for (const handle of ['start', 'end'] as const) {
@@ -85,8 +83,7 @@ export function tryStartBlurHandle(editor: Editor, cx: number, cy: number): Drag
     nodeId: hit.node.id,
     index: edit.index,
     handle: hit.handle,
-    // The drag lives in a ref; kept raw, the effects written back stay plain data.
-    original: markRaw(copyEffects(hit.node.effects))
+    original: copyEffects(hit.node.effects)
   }
 }
 
@@ -94,7 +91,7 @@ export function tryStartBlurHandle(editor: Editor, cx: number, cy: number): Drag
 export function handleBlurHandleMove(d: DragBlurHandle, cx: number, cy: number, editor: Editor) {
   const node = editor.graph.getNode(d.nodeId)
   if (!node || node.width <= 0 || node.height <= 0) return
-  const point = createSceneGeometry(editor.graph, editor.state.rotationPreview).toLocal(node, {
+  const point = liveGeometry(editor).toLocal(node, {
     x: cx,
     y: cy
   })

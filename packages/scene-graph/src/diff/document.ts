@@ -1,6 +1,9 @@
+import { intersection } from 'es-toolkit/array'
+
 import type { SceneGraph } from '../'
-import { diffLayers, type LayerChange, type LayerPropertyGroup } from './layers'
-import { applyLayerChanges } from './merge'
+import type { LayerPropertyGroup } from './groups'
+import { diffLayers, type LayerChange } from './layers'
+import { applyLayerChanges, changedOnBothSides } from './merge'
 import { applyVariableChanges, diffVariables, type VariableChange } from './variables'
 
 /**
@@ -37,23 +40,15 @@ export function documentMerge(
   incoming: SceneGraph
 ): DocumentMerge {
   const changes = diffDocument(base ?? target, incoming)
-  const conflicts = new Set<string>()
-  const conflictGroups = new Map<string, Set<LayerPropertyGroup>>()
-  if (!base) return { changes, conflicts, conflictGroups }
-  const own = diffDocument(base, target)
-  const ownLayers = new Map(own.layers.map((change) => [change.id, change]))
-  for (const change of changes.layers) {
-    const theirs = ownLayers.get(change.id)
-    if (!theirs) continue
-    conflicts.add(change.id)
-    conflictGroups.set(
-      change.id,
-      new Set(change.groups.filter((group) => theirs.groups.includes(group)))
-    )
+  const own: DocumentChanges = base ? diffDocument(base, target) : { layers: [], variables: [] }
+  const ownLayers = new Map(own.layers.map((change) => [change.id, change.groups]))
+  const conflictGroups: DocumentMerge['conflictGroups'] = new Map()
+  for (const { id, groups } of changes.layers) {
+    const ownGroups = ownLayers.get(id)
+    if (ownGroups) conflictGroups.set(id, new Set(intersection(groups, ownGroups)))
   }
-  const ownVariables = new Set(own.variables.map((change) => change.id))
-  for (const change of changes.variables) if (ownVariables.has(change.id)) conflicts.add(change.id)
-  return { changes, conflicts, conflictGroups }
+  const variables = changedOnBothSides(changes.variables, own.variables)
+  return { changes, conflicts: new Set([...conflictGroups.keys(), ...variables]), conflictGroups }
 }
 
 /**
@@ -63,10 +58,8 @@ export function documentMerge(
 export function applyDocumentChanges(
   target: SceneGraph,
   from: SceneGraph,
-  changes: DocumentChanges
+  { layers, variables }: DocumentChanges
 ): string[] {
-  return [
-    ...applyVariableChanges(target, from, changes.variables),
-    ...applyLayerChanges(target, from, changes.layers)
-  ]
+  const unplacedVariables = applyVariableChanges(target, from, variables)
+  return unplacedVariables.concat(applyLayerChanges(target, from, layers))
 }

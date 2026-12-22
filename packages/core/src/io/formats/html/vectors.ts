@@ -9,81 +9,82 @@ import {
 import { colorToHex } from '@kalka/scene-graph/color'
 
 import { iconColor } from '#core/icons/render'
-import type { BooleanPathResolver } from '#core/io/formats/svg/defs'
+import type { BooleanPathResolver } from '#core/io/formats/svg/drawing'
 import { renderNodeSVGElement } from '#core/io/formats/svg/export'
 import type { SVGNode } from '#core/io/formats/svg/node'
 
 import { pathTextElement } from './path-text'
 
-function designNode(node: SVGNode | string): DesignNode {
-  if (typeof node === 'string') return { type: 'text', text: node }
+/** The SVG export's element as the HTML export writes one, every attribute as text. */
+function asDesignElement({ tag, attrs, children }: SVGNode): DesignElement {
+  const written: Record<string, string> = {}
+  for (const [name, value] of Object.entries(attrs)) written[name] = String(value)
   return {
     type: 'element',
-    tagName: node.tag,
-    attrs: Object.fromEntries(
-      Object.entries(node.attrs).map(([name, value]) => [name, String(value)])
-    ),
-    children: node.children.map(designNode)
+    tagName: tag,
+    attrs: written,
+    children: children.map((child): DesignNode =>
+      typeof child === 'string' ? { type: 'text', text: child } : asDesignElement(child)
+    )
   }
 }
 
 /**
- * A layer id as an id-safe string, one to one: letters, digits, and `-` stay, and anything
- * else, `_` included, becomes `_<code point>_`, so `a:b` and `a-b` never meet.
+ * What every def id of a layer's drawing starts with. Letters, digits, and `-` of the layer id
+ * stay, and anything else, `_` included, becomes `_<code point>_`, so no two layers share one:
+ * `a:b` and `a-b` never meet.
  */
-function idPart(id: string): string {
-  return id.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)?.toString(16) ?? ''}_`)
+function defIdPrefix(layerId: string): string {
+  let prefix = ''
+  for (const char of layerId) {
+    prefix += /[A-Za-z0-9-]/.test(char) ? char : `_${char.codePointAt(0)?.toString(16) ?? ''}_`
+  }
+  return `${prefix}-`
+}
+
+/** How a drawing sits in its layer's box. */
+function drawingStyle({ width, height }: SceneNode): Record<string, string> {
+  // Inline, a drawing shorter than a line of text, such as a horizontal line, would drop to the
+  // text's baseline. Strokes and shadows reach past the box, where an SVG clips them.
+  const style: Record<string, string> = { display: 'block', overflow: 'visible' }
+  // An SVG with no width or height draws nothing, so a line's drawing is a pixel thick. The
+  // margin gives that pixel back to the layout.
+  if (width < 1) style['margin-right'] = '-1px'
+  if (height < 1) style['margin-bottom'] = '-1px'
+  return style
+}
+
+/** Marks an icon's drawing with its color, and with its name while its paths are the named ones. */
+function markIcon(graph: SceneGraph, node: SceneNode, name: string, drawing: DesignElement): void {
+  const color = iconColor(graph, node)
+  if (color) drawing.inlineStyle = { ...drawing.inlineStyle, color: colorToHex(color) }
+  if (!isIconModified(graph, node)) drawing.attrs = { ...drawing.attrs, 'data-icon': name }
 }
 
 /**
- * Vector layers and icons in HTML exports as inline SVG from the SVG export, so paths,
- * gradients, and shadows draw as they do there. An icon is one SVG whose tinted paths take
- * `currentColor`, so a page recolors it with CSS `color`, named by `data-icon` unless its paths
- * were edited. Def ids start with the layer's id, so several SVGs on one page never pick up each
- * other's gradients or filters. A boolean operation draws the outline `booleanPath` computes
- * for it, or else the geometry its file saved.
+ * Draws vector layers and icons in HTML exports as inline SVG, through the SVG export, so paths,
+ * gradients, and shadows look the same in both. An icon's tinted paths take `currentColor`, so a
+ * page recolors it with CSS `color`. A boolean operation draws the outline `booleanPath` computes
+ * for it, or else the geometry its file saved. Text on a path is drawn as text.
  */
-export function createVectorElement(
-  options: { booleanPath?: BooleanPathResolver } = {}
-): VectorElementRenderer {
-  return (graph, node) => drawVectorElement(graph, node, options.booleanPath)
+export function createVectorElement({
+  booleanPath
+}: { booleanPath?: BooleanPathResolver } = {}): VectorElementRenderer {
+  return (graph, node) => {
+    if (node.type === 'TEXT') return pathTextElement(node)
+    const icon = readIcon(node)
+    const svg = renderNodeSVGElement(graph, node, {
+      idPrefix: defIdPrefix(node.id),
+      colorSpace: graph.documentColorSpace,
+      tint: icon ? readIconTint : undefined,
+      booleanPath
+    })
+    if (!svg) return null
+
+    const drawing = { ...asDesignElement(svg), inlineStyle: drawingStyle(node) }
+    if (icon) markIcon(graph, node, icon.name, drawing)
+    return drawing
+  }
 }
 
 export const vectorElement: VectorElementRenderer = createVectorElement()
-
-function drawVectorElement(
-  graph: SceneGraph,
-  node: SceneNode,
-  booleanPath: BooleanPathResolver | undefined
-): DesignElement | null {
-  if (node.type === 'TEXT') return pathTextElement(node)
-  const idPrefix = `${idPart(node.id)}-`
-  const icon = readIcon(node)
-  const drawn = renderNodeSVGElement(graph, node, {
-    idPrefix,
-    colorSpace: graph.documentColorSpace,
-    tint: icon ? readIconTint : undefined,
-    booleanPath
-  })
-  const element = drawn && designNode(drawn)
-  if (element?.type !== 'element') return null
-  // Strokes and shadows can reach past the layer's box, which an inline SVG would clip. As a
-  // block it sits at the top of its box: inline, a drawing shorter than a line of text would
-  // drop to the text's baseline, as a horizontal line does.
-  const inlineStyle: Record<string, string> = { display: 'block', overflow: 'visible' }
-  // An SVG of no height or width draws nothing, so a line's drawing is a pixel tall; a negative
-  // margin gives the pixel back, so the line takes no room in a layout.
-  if (node.width < 1) inlineStyle['margin-right'] = '-1px'
-  if (node.height < 1) inlineStyle['margin-bottom'] = '-1px'
-  const color = icon ? iconColor(graph, node) : null
-  if (color) inlineStyle.color = colorToHex(color)
-  return {
-    ...element,
-    // An icon whose paths were edited no longer draws the named icon, so it goes unnamed.
-    attrs:
-      icon && !isIconModified(graph, node)
-        ? { ...element.attrs, 'data-icon': icon.name }
-        : element.attrs,
-    inlineStyle
-  } satisfies DesignElement
-}

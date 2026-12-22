@@ -1,22 +1,19 @@
-import { textFallbackScriptsWithoutCoverage, textNeededFallbackScripts } from '#core/text/coverage'
-import type { FontFallbackScript } from '#core/text/fallbacks'
-import type { GraphFontRequirements } from '#core/text/requirements'
+import { uniq } from 'es-toolkit/array'
 
-export interface MissingGraphFontScriptsOptions {
-  treatUnknownCoverageAsMissing?: boolean
-}
+import { textFallbackScriptsWithoutCoverage, textNeededFallbackScripts } from './coverage'
+import type { FontFallbackScript } from './fallbacks'
+import type { GraphFontRequirements } from './requirements'
 
+/**
+ * The scripts to load fallbacks for. `treatUnknownCoverageAsMissing` takes them all, for a host
+ * that cannot tell which characters a font has.
+ */
 export function missingGraphFontScripts(
-  requirements: GraphFontRequirements,
-  options: MissingGraphFontScriptsOptions = {}
+  { nodes }: GraphFontRequirements,
+  { treatUnknownCoverageAsMissing = false } = {}
 ): FontFallbackScript[] {
-  const scripts = new Set<FontFallbackScript>()
-  for (const node of requirements.nodes) {
-    if (node.type !== 'TEXT') continue
-    const neededScripts = options.treatUnknownCoverageAsMissing
-      ? textFallbackScriptsWithoutCoverage(node)
-      : textNeededFallbackScripts(node)
-    for (const script of neededScripts) scripts.add(script)
-  }
-  return Array.from(scripts)
+  const scriptsOf = treatUnknownCoverageAsMissing
+    ? textFallbackScriptsWithoutCoverage
+    : textNeededFallbackScripts
+  return uniq(nodes.flatMap(scriptsOf))
 }

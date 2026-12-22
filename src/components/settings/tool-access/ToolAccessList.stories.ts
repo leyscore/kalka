@@ -1,51 +1,60 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { expect, userEvent, within } from 'storybook/test'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 import type { ToolAccessEntry, ToolAccessGroup } from '@/app/automation/tool-access/types'
 
 import ToolAccessList from './ToolAccessList.vue'
 
-const entries: ToolAccessEntry[] = Array.from({ length: 60 }, (_, index) => ({
-  name: `inspect_component_${index + 1}`,
-  description:
-    'Inspect a component and its properties in the active document. Narrow the selection to inspect fewer layers.',
-  effect: 'read'
-}))
-const writeEntries: ToolAccessEntry[] = Array.from({ length: 20 }, (_, index) => ({
-  name: `edit_component_${index + 1}`,
-  description: 'Change a property on one or more components.',
-  effect: 'write'
-}))
+type Effect = ToolAccessEntry['effect']
+interface Args {
+  /** Tools turned off from the start. */
+  off: string[]
+  unfolded: boolean
+}
 
+function tools(count: number, effect: Effect, name: string, description: string) {
+  return Array.from({ length: count }, (_, index): ToolAccessEntry => {
+    return { effect, description, name: `${name}_${index + 1}` }
+  })
+}
+const CATALOG = {
+  read: tools(
+    60,
+    'read',
+    'inspect_component',
+    'Inspect a component and its properties in the active document. Narrow the selection to inspect fewer layers.'
+  ),
+  write: tools(20, 'write', 'edit_component', 'Change a property on one or more components.')
+}
+
+/** Which tools agents may use. A group's switch is half on while some of its tools are off. */
 const meta = {
   title: 'App/Settings/Tool Access/List',
-  args: {
-    disabledTools: [] as string[],
-    initiallyCollapsed: false,
-    labels: ['Read-only', 'Changes']
-  },
+  args: { off: [], unfolded: true },
   render: (args) => ({
     components: { ToolAccessList },
     setup: () => {
-      const disabled = ref([...args.disabledTools])
-      const expanded = ref({ read: !args.initiallyCollapsed, write: false })
-      const all = [...entries, ...writeEntries]
-      const groups = computed<ToolAccessGroup[]>(() =>
-        (['read', 'write'] as const).map((effect) => {
-          const tools = all.filter((tool) => tool.effect === effect)
-          const enabled = tools.filter((tool) => !disabled.value.includes(tool.name)).length
-          return {
-            effect,
-            label: effect === 'read' ? args.labels[0] : args.labels[1],
-            enabled: enabled > 0,
-            state: enabled > 0 && enabled < tools.length ? 'mixed' : 'idle',
-            tools
-          }
-        })
-      )
-      const isEnabled = (tool: ToolAccessEntry) => !disabled.value.includes(tool.name)
-      return { args, disabled, expanded, groups, isEnabled }
+      const off = reactive(new Set(args.off))
+      const isEnabled = ({ name }: ToolAccessEntry) => !off.has(name)
+      function setTool(name: string, enabled: boolean) {
+        if (enabled) off.delete(name)
+        else off.add(name)
+      }
+      function groupOf(effect: Effect, label: string): ToolAccessGroup {
+        const members = CATALOG[effect]
+        const on = members.filter(isEnabled).length
+        const mixed = on > 0 && on < members.length
+        return { effect, label, tools: members, enabled: on > 0, state: mixed ? 'mixed' : 'idle' }
+      }
+      return {
+        isEnabled,
+        setTool,
+        setGroup: (effect: Effect, enabled: boolean) =>
+          CATALOG[effect].forEach(({ name }) => setTool(name, enabled)),
+        groups: computed(() => [groupOf('read', 'Read-only'), groupOf('write', 'Changes')]),
+        expanded: ref({ read: args.unfolded, write: false })
+      }
     },
     template: `
       <div class="max-w-lg bg-panel p-3 text-surface">
@@ -53,26 +62,26 @@ const meta = {
           :groups="groups"
           :expanded="expanded"
           :is-enabled="isEnabled"
-          @update:expanded="(effect, open) => (expanded = { ...expanded, [effect]: open })"
-          @set-group="(effect, enabled) => (disabled = enabled
-            ? disabled.filter((name) => !groups.find((g) => g.effect === effect).tools.some((t) => t.name === name))
-            : [...disabled, ...groups.find((g) => g.effect === effect).tools.map((t) => t.name)])"
-          @set-tool="(name, enabled) => (disabled = enabled ? disabled.filter((n) => n !== name) : [...disabled, name])"
+          @update:expanded="(effect, open) => (expanded[effect] = open)"
+          @set-group="setGroup"
+          @set-tool="setTool"
         />
       </div>`
   })
-} satisfies Meta<{ disabledTools: string[]; initiallyCollapsed: boolean; labels: [string, string] }>
+} satisfies Meta<Args>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const LongCatalog: Story = {}
-export const MixedAccess: Story = { args: { disabledTools: ['inspect_component_1'] } }
-export const CollapsedGroup: Story = { args: { initiallyCollapsed: true } }
+export const CollapsedGroup: Story = { args: { unfolded: false } }
+export const MixedAccess: Story = { args: { off: ['inspect_component_1'] } }
 export const ToggleAccess: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('switch', { name: 'inspect_component_1' }))
+    const first = canvas.getByRole('switch', { name: 'inspect_component_1' })
+    await userEvent.click(first)
+    await expect(first).not.toBeChecked()
     await userEvent.click(canvas.getByRole('button', { name: 'Changes' }))
     await expect(canvas.getByRole('switch', { name: 'edit_component_1' })).toBeVisible()
   }

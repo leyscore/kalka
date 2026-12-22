@@ -1,9 +1,7 @@
-import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import { defineCommand } from 'citty'
 
-import { BUILTIN_IO_FORMATS, IORegistry } from '@kalka/core/io'
 import { computeAllLayouts } from '@kalka/core/layout'
 import {
   allRules,
@@ -15,23 +13,34 @@ import {
   type LintMessage
 } from '@kalka/core/lint'
 
-import { bold, dim, fail, fmtList, ok, printError } from '#cli/format'
-import { loadDocument, populateWholeDocument } from '#cli/headless'
-import { useBrowserLayout } from '#cli/render/layout'
+import { jsonOption } from '#cli/args'
+import { bold, dim, fail, list, ok } from '#cli/format'
+import { openDocument } from '#cli/headless'
+import { print, printJSON, stop } from '#cli/output'
+import { saveAs } from '#cli/save-document'
 
-function formatSeverity(severity: LintMessage['severity']) {
-  if (severity === 'error') return fail('error')
-  if (severity === 'warning') return fail('warn')
-  return ok('info')
+const SEVERITY_LABELS = {
+  error: fail('error'),
+  warning: fail('warn'),
+  info: ok('info')
+} satisfies Record<LintMessage['severity'], string>
+
+function printRules(): void {
+  const rules = Object.entries(allRules).map(([id, { meta }]) => ({
+    header: bold(id),
+    details: { category: meta.category, description: meta.description }
+  }))
+  print([bold('Available rules'), list(rules), bold(`Presets: ${Object.keys(presets).join(', ')}`)])
 }
 
-function formatMessage(message: LintMessage) {
+function issueRow(issue: LintMessage) {
+  const place = dim(issue.nodePath.join(' / '))
   return {
-    header: `${formatSeverity(message.severity)} ${bold(message.ruleId)} ${dim(message.nodePath.join(' / '))}`,
+    header: `${SEVERITY_LABELS[issue.severity]} ${bold(issue.ruleId)} ${place}`,
     details: {
-      message: message.message,
-      node: `${message.nodeName} (${message.nodeId})`,
-      suggest: message.suggest
+      message: issue.message,
+      node: `${issue.nodeName} (${issue.nodeId})`,
+      suggest: issue.suggest
     }
   }
 }
@@ -63,67 +72,38 @@ export default defineCommand({
       alias: 'o',
       description: 'Where --fix writes the fixed document (.fig)'
     },
-    json: { type: 'boolean', default: false, description: 'Output as JSON' },
+    ...jsonOption,
     'list-rules': { type: 'boolean', default: false, description: 'List rules and exit' }
   },
   async run({ args }) {
-    if (args['list-rules']) {
-      console.log('')
-      console.log(bold('Available rules'))
-      console.log('')
-      console.log(
-        fmtList(
-          Object.entries(allRules).map(([id, rule]) => ({
-            header: bold(id),
-            details: { category: rule.meta.category, description: rule.meta.description }
-          }))
-        )
-      )
-      console.log('')
-      console.log(bold(`Presets: ${Object.keys(presets).join(', ')}`))
-      console.log('')
-      return
-    }
-
+    if (args['list-rules']) return printRules()
     if (args.fix && !args.output) {
-      printError('--fix needs --output: the fixed document is written as a new .fig file.')
-      process.exit(1)
+      stop('--fix needs --output: the fixed document is written as a new .fig file.')
     }
 
-    useBrowserLayout()
-    const graph = await loadDocument(args.file)
-    // Lazily imported pages hold layers too; lint the whole document, not only what was read.
-    await populateWholeDocument(graph)
-    const rules = args.rule ? (Array.isArray(args.rule) ? args.rule : [args.rule]) : undefined
-    const linter = createLinter({ preset: args.preset, rules })
-    let result = linter.lintGraph(graph)
-
-    if (args.fix && args.output) {
-      const applied = applyLintFixes(graphFixTarget(graph), safeFixes(result.messages))
+    const graph = await openDocument(args.file)
+    // A repeated option comes as a list.
+    const linter = createLinter({
+      preset: args.preset,
+      rules: args.rule ? [args.rule].flat() : undefined
+    })
+    let report = linter.lintGraph(graph)
+    if (args.fix) {
+      const fixed = applyLintFixes(graphFixTarget(graph), safeFixes(report.messages))
       computeAllLayouts(graph)
       const output = resolve(args.output)
-      const written = await new IORegistry(BUILTIN_IO_FORMATS).writeDocument('fig', graph)
-      await writeFile(output, written.data as Uint8Array)
-      if (!args.json) console.log(ok(`Applied ${applied} fixes → ${output}`))
-      result = linter.lintGraph(graph)
+      await saveAs(graph, 'fig', output)
+      if (!args.json) print(ok(`Applied ${fixed} fixes → ${output}`))
+      report = linter.lintGraph(graph)
     }
 
-    if (args.json) {
-      console.log(JSON.stringify(result, null, 2))
-    } else if (result.messages.length === 0) {
-      console.log(ok('No lint issues found.'))
-    } else {
-      console.log('')
-      console.log(
-        bold(
-          `Lint issues: ${result.errorCount} errors, ${result.warningCount} warnings, ${result.infoCount} info`
-        )
-      )
-      console.log('')
-      console.log(fmtList(result.messages.map(formatMessage)))
-      console.log('')
+    const { messages, errorCount, warningCount, infoCount } = report
+    if (args.json) printJSON(report)
+    else if (messages.length === 0) print(ok('No lint issues found.'))
+    else {
+      const counts = `${errorCount} errors, ${warningCount} warnings, ${infoCount} info`
+      print([bold(`Lint issues: ${counts}`), list(messages.map(issueRow))])
     }
-
-    if (result.errorCount > 0) process.exit(1)
+    if (errorCount > 0) process.exit(1)
   }
 })
