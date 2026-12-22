@@ -4,6 +4,8 @@ import { AI_PROVIDERS } from '@kalka/core/constants'
 
 import { testProviderConnection } from '@/app/ai/chat/connection-test'
 import { resolveLanguageModelID } from '@/app/ai/chat/model'
+import { reasoningCallSettings } from '@/app/ai/chat/reasoning'
+import type { ThinkingLevel } from '@/app/ai/models/types'
 import { compatibleBaseURL } from '@/app/ai/providers/compatible'
 import { kalkaCloudAI } from '@/app/ai/providers/kalka/availability'
 import { modelProviderAdapter } from '@/app/ai/providers/registry'
@@ -35,7 +37,7 @@ const OWN_SERVER = using('openai-compatible', '', {
 })
 
 /** What is sent to the provider to say hello. */
-async function requestOf(config: ModelConfig) {
+async function requestOf(config: ModelConfig, level: ThinkingLevel = 'default') {
   let sent: { url: string; init: RequestInit } | undefined
   const model = modelProviderAdapter(config.providerID).create(config, {
     fetch: fetchStub(async (input, init = {}) => {
@@ -45,7 +47,9 @@ async function requestOf(config: ModelConfig) {
   })
   if (typeof model === 'string') throw new Error('This model is only a name')
   const prompt = [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'Hello' }] }]
-  await Promise.resolve(model.doGenerate({ prompt, maxOutputTokens: 16_384 })).catch(() => null)
+  const { reasoning } = reasoningCallSettings(config.providerID, level)
+  const call = { prompt, maxOutputTokens: 16_384, reasoning }
+  await Promise.resolve(model.doGenerate(call)).catch(() => null)
   if (!sent) throw new Error('Nothing was sent')
   const { url, init } = sent
   const body: unknown = JSON.parse(String(init.body))
@@ -63,6 +67,14 @@ test('a model of OpenRouter is the one in the list, or the one typed', () => {
   expect(asked('')).toBe(listed)
   expect(asked('  meta-llama/llama-3.3  ')).toBe('meta-llama/llama-3.3')
 })
+
+test.each(['claude-opus-5-6', 'claude-sonnet-5-6'])(
+  '%s, which always thinks, thinks as little as it can when thinking is off',
+  async (modelID) => {
+    const { body } = await requestOf(using('anthropic', modelID), 'off')
+    expect(body).toMatchObject({ thinking: { type: 'adaptive' }, output_config: { effort: 'low' } })
+  }
+)
 
 test('every provider of models can be asked, and agents are not such', () => {
   for (const { id } of AI_PROVIDERS)
