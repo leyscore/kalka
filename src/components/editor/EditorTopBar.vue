@@ -86,7 +86,7 @@ const { toggleAgent } = useLeftPanel()
         :class="styles.action({ class: 'relative' })"
         @click="toggleAgent"
       >
-        <icon-hugeicons-sparkle class="size-4" />
+        <icon-hugeicons-sparkles class="size-4" />
         <span
           aria-hidden="true"
           :data-connected="isConfigured || undefined"

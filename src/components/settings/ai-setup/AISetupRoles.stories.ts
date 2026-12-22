@@ -35,12 +35,12 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Fast tasks get a cheaper model than design does. */
+/** Small tasks get a cheaper model than design does. */
 export const RecommendedOpenRouter: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const fast = canvas.getByRole('combobox', { name: 'Fast tasks' })
-    await expect(fast).not.toHaveTextContent('Same as Design')
+    const fast = canvas.getByRole('combobox', { name: 'Small tasks' })
+    await expect(fast).not.toHaveTextContent('Same as the agent')
     await expect(canvas.queryByRole('button', USE_RECOMMENDED)).toBeNull()
   }
 }

@@ -29,6 +29,22 @@ test('the palette opens on its search, narrows its commands and closes', async (
   await expect(palette()).toBeHidden()
 })
 
+test('the palette shrinks to its results and keeps its search in place', async () => {
+  await openPalette()
+  // It grows a little as it opens.
+  await palette().evaluate((dialog) =>
+    Promise.all(dialog.getAnimations().map(({ finished }) => finished))
+  )
+  const full = await palette().boundingBox()
+  await search().fill('pixel grid')
+  await expect(entry(/Snap to/)).toBeVisible()
+
+  const narrowed = await palette().boundingBox()
+  expect(narrowed?.y).toBe(full?.y)
+  expect(narrowed?.height).toBeLessThan((full?.height ?? 0) / 2)
+  await editor.press('Escape')
+})
+
 test('exports are named after what they export', async () => {
   await openPalette('export')
   for (const format of ['PNG', 'SVG'])

@@ -2,7 +2,7 @@
   "title": "Renommer",
   "layers": "Renommer {count} calques",
   "preview": "Aperçu",
-  "match": "Correspondance",
+  "match": "Texte à remplacer",
   "to": "Renommer en",
   "currentName": "Nom actuel",
   "layerName": "Nom du calque",

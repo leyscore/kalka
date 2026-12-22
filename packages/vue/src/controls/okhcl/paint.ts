@@ -55,7 +55,7 @@ export function createPaintOkHCL(
     },
     /** The format picked for the paint's fields, or the one it is stored in. */
     format: (node: SceneNode, index: number): ColorFieldFormat =>
-      formats.get(formatKey(node, index)) ?? (read(node, index) ? 'okhcl' : 'rgb'),
+      formats.get(formatKey(node, index)) ?? (read(node, index) ? 'okhcl' : 'hex'),
     setFormat: (node: SceneNode, index: number, format: ColorFieldFormat) => {
       formats.set(formatKey(node, index), format)
       if (format === 'okhcl') store(node, index, {}, `Update ${kind} color model`)

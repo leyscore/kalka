@@ -76,7 +76,9 @@ const stylesheet = computedAsync(async () => {
 <template>
   <section :class="classes.stylesheet" data-test-id="token-output">
     <div :class="classes.stylesheetBar">
-      <span v-if="layout === 'side'" :class="classes.heading">{{ messages.stylesheet }}</span>
+      <span v-if="layout === 'side'" :class="classes.stylesheetName">{{
+        messages.stylesheet
+      }}</span>
       <span class="flex-1" />
       <TokenActionsMenu
         width="w-60"
