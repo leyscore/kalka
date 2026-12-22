@@ -8,7 +8,8 @@ import type { EditorContext } from '#core/editor/types'
 
 import { componentAuthoringContext, ownLayers } from './context'
 import { createComponentProperty } from './definitions'
-import { canShowValue, LAYER_FIELDS, showValue, type ExposableComponentField } from './fields'
+import { canShowValue, LAYER_FIELDS, type ExposableComponentField } from './fields'
+import { showValue } from './show'
 
 /** The layer's place in its component, if a property can drive this field of it. */
 function editableField(ctx: EditorContext, nodeId: string, field: ExposableComponentField) {
