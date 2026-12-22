@@ -1,35 +1,22 @@
 import { expect, test } from 'bun:test'
 
-import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { createFigDocumentSession } from '@kalka/fig'
-import { SceneGraph } from '@kalka/scene-graph'
+import { draw, PagedFile } from '#core-tests/helpers/fig/file'
+import { add } from '#core-tests/helpers/sketch'
 
-test('outer component edits win over inner defaults for later-loaded nested instance roots', async () => {
-  await initCodec()
-  const source = new SceneGraph()
-  const first = source.getPages()[0]
-  const second = source.addPage('Second')
-  const inner = source.createNode('COMPONENT', first.id, { name: 'Inner', opacity: 1 })
-  const outer = source.createNode('COMPONENT', first.id, { name: 'Outer' })
-  source.createInstance(inner.id, outer.id)
-  source.createInstance(outer.id, second.id)
-  const bytes = await exportFigFile(source)
-  const session = createFigDocumentSession(bytes.buffer as ArrayBuffer)
-  session.loadPage(session.pages[0].id)
-  const graph = session.graph
-  const liveInner = [...graph.getAllNodes()].find(
-    (node) => node.type === 'COMPONENT' && node.name === 'Inner'
+test('an instance read later has what a component changes in another one inside it', async () => {
+  const file = new PagedFile(
+    await draw((graph) => {
+      const icon = add(graph, 'COMPONENT', 'Icon')
+      const button = add(graph, 'COMPONENT', 'Button')
+      graph.createInstance(icon.id, button.id)
+      graph.createInstance(button.id, graph.addPage('Screens').id)
+    })
   )
-  const liveOuter = [...graph.getAllNodes()].find(
-    (node) => node.type === 'COMPONENT' && node.name === 'Outer'
-  )
-  if (!liveInner || !liveOuter) throw new Error('Missing components')
-  graph.updateNode(liveInner.id, { opacity: 0.3 })
-  graph.updateNode(graph.getChildren(liveOuter.id)[0].id, { opacity: 0.6 })
-  session.loadPage(session.pages[1].id)
-  const pageId = session.graphPageId(session.pages[1].id)
-  if (!pageId) throw new Error('Missing second page')
-  const instance = graph.getChildren(pageId)[0]
-  expect(graph.getChildren(instance.id)[0].opacity).toBe(0.6)
+  const { graph } = file
+  const [icon, button] = file.load(0)
+  graph.updateNode(icon.id, { opacity: 0.3 })
+  graph.updateNode(graph.getChildren(button.id)[0].id, { opacity: 0.6 })
+
+  const [placed] = file.load(1)
+  expect(graph.getChildren(placed.id).map(({ opacity }) => opacity)).toEqual([0.6])
 })

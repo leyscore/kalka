@@ -1,72 +1,55 @@
 import { expect, test } from 'bun:test'
 
-import { expectDefined } from '#core-tests/helpers/assert'
+import { add, box } from '#core-tests/helpers/sketch'
 
-import { exportFigFile, initCodec, parseFigFile } from '@kalka/core'
 import { createEditor } from '@kalka/core/editor'
 import { emptyBehaviour, readBehaviour, SceneGraph } from '@kalka/scene-graph'
 
 import { settleFontDigestMap } from '#core/kiwi/fig/node-change/font/digests'
 import { fontManager } from '#core/text/fonts'
 
-// A save reads the document after its last wait, so the font digests it waits for must cover
-// a font an edit brought in while they loaded.
-test('font digests cover a font added while they load', async () => {
-  const inter = expectDefined(
-    await fontManager.fetchBundledFont('/Inter-Regular.ttf'),
-    'bundled Inter font'
-  )
-  fontManager.markLoaded('Inter', 'Regular', inter)
-  fontManager.markLoaded('Inter', 'Bold', inter)
+import { named, reopen } from '../roundtrip/reopen'
+
+// People go on editing while a file is saved. It has the document as it is once fonts are ready.
+test('a font first used while others load is among those of the file', async () => {
+  const font = await fontManager.fetchBundledFont('/Inter-Regular.ttf')
+  if (!font) throw new Error('Inter does not come with the app')
+  for (const style of ['Regular', 'Bold']) fontManager.markLoaded('Inter', style, font)
   const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  graph.createNode('TEXT', pageId, { text: 'Body', fontFamily: 'Inter', fontWeight: 400 })
+  const write = (text: string, fontWeight: number) =>
+    add(graph, 'TEXT', text, { text, fontFamily: 'Inter', fontWeight })
 
-  const settling = settleFontDigestMap(graph)
-  graph.createNode('TEXT', pageId, { text: 'Heading', fontFamily: 'Inter', fontWeight: 700 })
-
-  expect([...(await settling).keys()].toSorted()).toEqual(['Inter|Bold', 'Inter|Regular'])
+  write('Body', 400)
+  const digests = settleFontDigestMap(graph)
+  write('Heading', 700)
+  expect([...(await digests).keys()].toSorted()).toEqual(['Inter|Bold', 'Inter|Regular'])
 })
 
-// With nothing left to read from an archive, a save writes from the document itself, so
-// nothing it writes onto a record may reach the layers it was written from.
-test('saving a document leaves every layer as it was', async () => {
-  await initCodec()
+test('saving writes nothing on the layers of the document', async () => {
   const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const set = editor.graph.createNode('COMPONENT_SET', pageId, {
-    name: 'Toggle',
+  const { graph } = editor
+  const values = ['No', 'Yes']
+  const toggle = add(graph, 'COMPONENT_SET', 'Toggle', {
     componentPropertyDefinitions: [
-      { id: 'on', name: 'On', type: 'VARIANT', defaultValue: 'No', variantOptions: ['No', 'Yes'] }
+      { id: 'on', name: 'On', type: 'VARIANT', defaultValue: 'No', variantOptions: values }
     ]
   })
-  for (const on of ['No', 'Yes'])
-    editor.graph.createNode('COMPONENT', set.id, {
-      name: `On=${on}`,
-      componentPropertyValues: { On: on }
-    })
-  editor.setBehaviour(set.id, {
-    ...emptyBehaviour('switch'),
-    booleans: { checked: { propertyId: 'on', on: 'Yes', off: 'No' } }
-  })
-  editor.graph.createNode('RECTANGLE', pageId, {
-    name: 'Exported',
-    exportSettings: [{ format: 'png', scale: 2 }]
-  })
-  editor.graph.createNode('TEXT', pageId, {
-    name: 'On a path',
-    text: 'Curved',
-    textPathBox: { x: 0, y: 0, width: 40, height: 20 }
-  })
-  const before = structuredClone([...editor.graph.nodeEntries()])
+  for (const On of values)
+    add(graph, 'COMPONENT', `On=${On}`, { componentPropertyValues: { On } }, toggle)
+  const booleans = { checked: { propertyId: 'on', on: 'Yes', off: 'No' } }
+  editor.setBehaviour(toggle.id, { ...emptyBehaviour('switch'), booleans })
+  // The records of these have fields that Kalka works out when it saves.
+  add(graph, 'RECTANGLE', 'Exported', { exportSettings: [{ format: 'png', scale: 2 }] })
+  add(graph, 'TEXT', 'On a path', { text: 'Curved', textPathBox: { x: 0, y: 0, width: 40, height: 20 } })
+  const layers = () => structuredClone([...graph.nodeEntries()])
 
-  const bytes = await exportFigFile(editor.graph)
+  const before = layers()
+  const reopened = await reopen(graph)
+  expect(layers()).toEqual(before)
 
-  expect([...editor.graph.nodeEntries()]).toEqual(before)
-  // The record still carries what the export added: the behaviour follows its property's GUID.
-  const reopened = await parseFigFile(bytes.slice().buffer)
-  const owner = [...reopened.getAllNodes()].find((node) => node.name === 'Toggle')
-  const property = owner?.componentPropertyDefinitions[0]?.id
-  expect(property).not.toBe('on')
-  expect(owner && readBehaviour(owner)?.booleans.checked?.propertyId).toBe(property)
+  // The property has another id in the file, and the behaviour there goes by it.
+  const saved = named(reopened, 'Toggle')
+  const [{ id }] = saved.componentPropertyDefinitions
+  expect(id).not.toBe('on')
+  expect(readBehaviour(saved)?.booleans.checked.propertyId).toBe(id)
 })
