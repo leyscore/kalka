@@ -9,6 +9,7 @@ import {
   geometryBlobBounds,
   intersectVisualBounds,
   strokeOverflow,
+  strokeTipBounds,
   unionVisualBounds,
   type VisualBounds
 } from '@kalka/scene-graph/geometry'
@@ -72,7 +73,11 @@ function paintedBounds(node: SceneNode, scene: SceneGraph): VisualBounds | null 
   const past = strokeOverflow(node.strokes, node.strokeCap, node.vectorNetwork)
   const stroked = { x: -past, y: -past, width: width + past * 2, height: height + past * 2 }
   const outline = geometryBlobBounds([...node.fillGeometry, ...node.strokeGeometry])
-  const drawn = joined(onCanvas(toCanvas, stroked), outline && onCanvas(toCanvas, outline))
+  const tips = strokeTipBounds(node)
+  const drawn = [outline, tips].reduce(
+    (bounds, more) => joined(bounds, more && onCanvas(toCanvas, more)),
+    onCanvas(toCanvas, stroked)
+  )
   return node.effects.reduce((bounds, effect) => withEffect(bounds, effect, box), drawn)
 }
 

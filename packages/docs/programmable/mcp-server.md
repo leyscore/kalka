@@ -431,7 +431,7 @@ Changes apply live in the open app. Settings tools never expose credentials, mod
 |------|-------------|
 | `viewport_get` | Get current viewport position and zoom level |
 | `viewport_set` | Set viewport position and zoom |
-| `viewport_zoom_to_fit` | Zoom viewport to fit specified nodes |
+| `viewport_zoom_to_fit` | Zoom viewport out until the specified nodes fit |
 
 ### Variables
 

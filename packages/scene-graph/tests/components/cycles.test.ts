@@ -59,6 +59,13 @@ describe('moving layers', () => {
     expect(cycles('In icon', s.id('Button'))).toBe(false)
   })
 
+  test('makes one from an instance to another of its component, also once that is deleted', () => {
+    const s = nested()
+    const [outer, other] = [s.instance('Card'), s.instance('Card')]
+    s.graph.deleteNode(s.id('Card'))
+    expect(createsComponentCycle(s.graph, other.id, s.within(outer, 'Footer').id)).toBe(true)
+  })
+
   test('takes them to the nearest layer around that can hold them all', () => {
     const { graph, id } = stage(
       component('Button'),

@@ -1,15 +1,15 @@
 import type { Canvas, CanvasKit, Paint, Path } from 'canvaskit-wasm'
 
 import type { SceneNode } from '@kalka/scene-graph'
-import { polygonVertices } from '@kalka/scene-graph/geometry'
-
 import {
   cornerRadii,
   nodeHasRadius,
   nodeHasSmoothCorners,
-  smoothBoxPath,
+  polygonVertices,
   type CornerRadii
-} from './corners'
+} from '@kalka/scene-graph/geometry'
+
+import { smoothBoxPath } from './corners'
 import type { NodePaths } from './node-paths'
 
 /**

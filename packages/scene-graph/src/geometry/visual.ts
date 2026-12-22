@@ -5,6 +5,7 @@ import { computeBounds, Extent, intersectVisualBounds } from './extent'
 import { effectOverflow, strokeOverflow } from './overflow'
 import { geometryBlobBounds } from './path-blob'
 import { degToRad, rotatePoint, turnedLayerBox, turningPoint } from './rotation'
+import { strokeTipBounds, type TippedNode } from './stroke-tips'
 
 type PositionOf = (id: string) => Vector
 
@@ -21,7 +22,7 @@ interface PaintedBox {
 }
 
 /** What a layer's painted area is measured from; a scene node has all of it. */
-export interface VisualBoundsNode extends PaintedBox {
+export interface VisualBoundsNode extends PaintedBox, TippedNode {
   flipX?: boolean
   flipY?: boolean
   fillGeometry?: Array<{ commandsBlob: Uint8Array }>
@@ -124,6 +125,8 @@ export function nodeVisualBounds(
   extent.addEdges(painted.x, painted.y, painted.x + painted.width, painted.y + painted.height)
   const outlines = paintedOutlines(node)
   if (outlines) extent.addBounds(placedBounds(node, outlines, position))
+  const tips = strokeTipBounds(node)
+  if (tips) extent.addBounds(placedBounds(node, tips, position))
   const bounds = extent.toBounds()
   bounds.maxY += decorationDrop(node)
   return bounds
