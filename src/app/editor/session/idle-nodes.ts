@@ -28,8 +28,11 @@ export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => voi
   let cancel: () => void = () => undefined
   if (!packsLayers()) return cancel
   const wait = () => {
-    const timer = window.setTimeout(schedule, ROUND_MS)
-    cancel = () => window.clearTimeout(timer)
+    const timer = setTimeout(() => {
+      if (isWorthPacking(currentGraph())) schedule()
+      else wait()
+    }, ROUND_MS)
+    cancel = () => clearTimeout(timer)
   }
   const schedule = () => {
     cancel = whenIdle(() => {
@@ -41,7 +44,10 @@ export function startPackingIdleNodes(currentGraph: () => SceneGraph): () => voi
   return () => cancel()
 }
 
+const isWorthPacking = (graph: SceneGraph) =>
+  graph.packsIdleNodes || graph.nodeCount >= FEWEST_NODES
+
 function step(graph: SceneGraph): boolean {
-  if (!graph.packsIdleNodes && graph.nodeCount >= FEWEST_NODES) graph.enableNodePacking()
+  if (isWorthPacking(graph)) graph.enableNodePacking()
   return graph.packIdleNodes(STEP)
 }
