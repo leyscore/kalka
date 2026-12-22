@@ -2,7 +2,7 @@ import { createEditor, type Editor } from '@kalka/core/editor'
 import type { SceneGraph } from '@kalka/scene-graph'
 
 import { loadFont } from '@/app/editor/fonts'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 
 export interface ApplyImportedDocumentOptions {
   /**

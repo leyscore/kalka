@@ -8,7 +8,7 @@ import { claudeDesignToSceneGraph } from '@/app/document/io/claude-design/import
 import { assertLoaded, carryOutLoad, type LoadReport } from '@/app/document/io/load'
 import { placeInEditor, type OpeningEditor } from '@/app/document/io/open'
 import { nextFrame } from '@/app/document/io/viewport'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type { EditorPreparationHandle } from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 import { toast } from '@/app/shell/ui'
 

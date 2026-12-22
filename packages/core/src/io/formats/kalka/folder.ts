@@ -5,6 +5,7 @@ import {
   createDefaultNode,
   DEFAULT_INTER_VERSION,
   generateId,
+  moveStylesToInternalPage,
   projectFontFiles,
   readProjectFontFiles,
   SceneGraph,
@@ -295,5 +296,7 @@ export function readKalkaFolder(files: ReadonlyMap<string, Uint8Array>): SceneGr
     })
   }
   reconcileClasses(graph, classRules)
+  // Documents saved before styles had a page of their own kept them among a page's layers.
+  moveStylesToInternalPage(graph)
   return graph
 }
