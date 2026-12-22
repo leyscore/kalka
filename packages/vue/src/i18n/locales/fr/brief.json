@@ -6,7 +6,6 @@
   "recording": "Enregistrement",
   "recordingHint": "Cliquez sur un calque pour le montrer, puis parlez-en",
   "showing": "Montre {names}",
-  "showingPage": "Montre toute la page",
   "moments": {
     "one": "{count} moment",
     "many": "{count} moments"

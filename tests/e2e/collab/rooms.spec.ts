@@ -48,13 +48,12 @@ test('a share link opens the room in its own tab, waiting until someone with it 
     await expect(screen).toHaveAttribute('data-status', /^(connecting|looking)$/)
     await expect(screen).toHaveAttribute('data-status', 'waiting', { timeout: 15_000 })
     await expect(
-      guest.page.getByRole('heading', { name: 'Waiting for someone who has this file' })
+      guest.page.getByRole('heading', { name: 'Nobody who has this file is here yet' })
     ).toBeVisible()
     // A browser on a computer can hand the room to the desktop app, or point to its download.
-    await expect(guest.page.getByRole('link', { name: 'Open in desktop app' })).toHaveAttribute(
-      'href',
-      `kalka://join?room=${ROOM_ID}`
-    )
+    await expect(
+      guest.page.getByRole('link', { name: 'Continue in the desktop app' })
+    ).toHaveAttribute('href', `kalka://join?room=${ROOM_ID}`)
     await expect(guest.page.getByRole('link', { name: 'Download' })).toHaveAttribute(
       'href',
       'https://github.com/leyscore/kalka/releases/latest'

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { FLASH_COLOR } from '@kalka/core/constants'
+import { SELECTION_COLOR } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
@@ -11,7 +11,7 @@ import {
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css } from '#vue/canvas/svg-overlay/shapes'
 
-const BLUE = FLASH_COLOR
+const BLUE = SELECTION_COLOR
 
 function context(graph: SceneGraph, patch: Partial<OverlayContext> = {}): OverlayContext {
   return {
