@@ -121,8 +121,8 @@ export function resolvePlayState(
   // Every variant its instances can switch to comes along. The variables and images stay the
   // document's own, since a state never changes them.
   const options = { componentSets: true, shareTables: true }
-  const page = findPageId(source, rootId) ?? source.rootId
-  const graph = extractPageContext(source, page, [rootId], options)
+  const pageId = findPageId(source, rootId) ?? source.rootId
+  const graph = extractPageContext({ graph: source, pageId, nodeIds: [rootId] }, options)
   const outerFirst = sortBy([...states], [([path]) => path.split('/').length])
   for (const [path, state] of outerFirst) {
     const instance = findLayerByPath(graph, rootId, path)

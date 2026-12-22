@@ -1,7 +1,8 @@
+import type PptxGenJS from 'pptxgenjs'
+
 import type { Effect, SceneNode } from '@kalka/scene-graph'
 
-import { inch, nodeBox, nodeScale, pt, transformNodeVector, type SlideBox } from './geometry'
-import type { SlideContext } from './slide'
+import type { PlacedLayer } from './placement'
 import {
   CLEAR,
   cornerRadius,
@@ -15,75 +16,76 @@ import {
 /** The thinnest line PowerPoint shows, in points. */
 const HAIRLINE = 0.25
 
-/** The PowerPoint shape that draws a layer, with what only that shape takes. */
-function outline(ctx: SlideContext, node: SceneNode, box: SlideBox) {
-  const radius = cornerRadius(node)
-  if (node.type === 'ELLIPSE') return { name: 'ellipse', props: {} } as const
-  if (radius <= 0) return { name: 'rect', props: {} } as const
-  const scale = nodeScale(ctx, node)
+/** One of PowerPoint's shapes, as a slide takes it. */
+export interface ShapeElement {
+  name: PptxGenJS.SHAPE_NAME
+  props: PptxGenJS.ShapeProps
+}
+
+/** The PowerPoint shape with a layer's outline, over its box. */
+function outline(layer: PlacedLayer, type: SceneNode['type']): ShapeElement {
+  const box = layer.box()
+  const radius = cornerRadius(layer.node)
+  if (type === 'ELLIPSE') return { name: 'ellipse', props: box }
+  if (radius <= 0) return { name: 'rect', props: box }
+  const { x, y } = layer.scale
   const largest = Math.min(box.w, box.h) / 2
-  const rectRadius = Math.min(inch(ctx, radius * Math.min(scale.x, scale.y)), largest)
-  return { name: 'roundRect', props: { rectRadius } } as const
+  const rectRadius = Math.min(layer.area.inches(radius * Math.min(x, y)), largest)
+  return { name: 'roundRect', props: { ...box, rectRadius } }
 }
 
-/** Draws a shadow without blur as the layer's shape in the shadow's color, moved and grown. */
-function addHardShadow(
-  ctx: SlideContext,
-  node: SceneNode,
-  opacity: number,
-  { offset, spread, color }: Effect
-): void {
-  const box = nodeBox(ctx, node)
-  const moved = transformNodeVector(ctx, node, offset)
-  const scale = nodeScale(ctx, node)
-  const growX = inch(ctx, spread * scale.x)
-  const growY = inch(ctx, spread * scale.y)
+/** A shadow without blur: the layer's shape in the shadow's color, moved and grown. */
+function shadowShape(layer: PlacedLayer, opacity: number, shadow: Effect): ShapeElement {
+  const { area, node, scale } = layer
+  const { x, y, w, h } = layer.box()
+  const moved = layer.shift(shadow.offset)
+  const growX = area.inches(shadow.spread * scale.x)
+  const growY = area.inches(shadow.spread * scale.y)
   // A rounded ellipse is still an ellipse, but its shadow has always been a rounded box.
-  const rounded = cornerRadius(node) > 0 ? { ...node, type: 'RECTANGLE' as const } : node
-  const { name, props } = outline(ctx, rounded, box)
-  ctx.slide.addShape(name, {
-    ...box,
-    x: box.x + moved.x - growX,
-    y: box.y + moved.y - growY,
-    w: box.w + growX * 2,
-    h: box.h + growY * 2,
-    fill: solid(color, opacity),
-    line: { ...CLEAR, width: 0 },
-    ...props
-  })
+  const { name, props } = outline(layer, cornerRadius(node) > 0 ? 'RECTANGLE' : node.type)
+  return {
+    name,
+    props: {
+      ...props,
+      x: x + moved.x - growX,
+      y: y + moved.y - growY,
+      w: w + growX * 2,
+      h: h + growY * 2,
+      fill: solid(shadow.color, opacity),
+      line: { ...CLEAR, width: 0 }
+    }
+  }
 }
 
-/** Draws a layer's fill and stroke as a PowerPoint shape; nothing for a layer without either. */
-export function addShape(ctx: SlideContext, node: SceneNode, opacity: number): void {
+/**
+ * The shapes that draw a layer's fill and stroke, back to front; none for a layer without either.
+ */
+export function shapesOf(layer: PlacedLayer, opacity: number): ShapeElement[] {
+  const { area, node } = layer
   const fill = firstVisibleFill(node)
   const stroke = firstVisibleStroke(node)
   const paint = stroke ?? fill
-  if (!paint) return
+  if (!paint) return []
 
   const shadow = hardShadow(node)
-  if (shadow) addHardShadow(ctx, node, opacity, shadow)
-  const box = nodeBox(ctx, node)
-  const common = {
-    ...box,
+  const under = shadow ? [shadowShape(layer, opacity, shadow)] : []
+  const look: PptxGenJS.ShapeProps = {
     shadow: shadow ? undefined : mapShadow(node, opacity),
     fill: fill?.type === 'SOLID' ? solid(fill.color, opacity * fill.opacity) : { ...CLEAR }
   }
-  ctx.stats.editable += 1
-
   if (node.type === 'LINE') {
     // A line without a stroke is as thick as its box is tall.
-    const width = Math.max(pt(ctx, stroke?.weight ?? node.height), HAIRLINE)
+    const width = Math.max(area.points(stroke?.weight ?? node.height), HAIRLINE)
     const line = { ...solid(paint.color, opacity * paint.opacity), width }
-    ctx.slide.addShape('line', { ...common, line })
-    return
+    return [...under, { name: 'line', props: { ...layer.box(), ...look, line } }]
   }
-  const line = stroke
+  const line: PptxGenJS.ShapeLineProps = stroke
     ? {
         ...solid(stroke.color, opacity * stroke.opacity),
-        width: pt(ctx, stroke.weight),
-        dashType: stroke.dashPattern?.length ? ('dash' as const) : ('solid' as const)
+        width: area.points(stroke.weight),
+        dashType: stroke.dashPattern?.length ? 'dash' : 'solid'
       }
     : { ...CLEAR, width: 0 }
-  const { name, props } = outline(ctx, node, box)
-  ctx.slide.addShape(name, { ...common, line, ...props })
+  const { name, props } = outline(layer, node.type)
+  return [...under, { name, props: { ...props, ...look, line } }]
 }

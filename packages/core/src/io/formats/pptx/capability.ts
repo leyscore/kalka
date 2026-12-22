@@ -7,7 +7,7 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-import { hasUnsupportedTransform, type PPTXGeometryContext } from './geometry'
+import type { PlacedLayer } from './placement'
 import { hardShadow, hasUnevenCorners, isShadow, visibleFills } from './style'
 
 /**
@@ -112,9 +112,9 @@ function boxReason(node: SceneNode): string | null {
 }
 
 /** Why a layer has to be drawn as a picture. */
-export function layerReason(ctx: PPTXGeometryContext, node: SceneNode): string | null {
-  const { graph } = ctx
-  if (hasUnsupportedTransform(ctx, node)) return 'unsupported transform'
+export function layerReason(graph: SceneGraph, layer: PlacedLayer): string | null {
+  const { node } = layer
+  if (layer.isDistorted) return 'unsupported transform'
   const paint = paintReason(node)
   if (paint) return paint
   if (children(graph, node).some(({ isMask }) => isMask)) return 'contains mask'
