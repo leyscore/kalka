@@ -93,12 +93,12 @@ class GraphCheckpoint {
   }
 
   /** Copies of the layers as they were. */
-  get nodes(): ReadonlyMap<string, SceneNode> {
+  get nodes(): Map<string, SceneNode> {
     return this.savedNodes.copies
   }
 
   /** Copies of the variables as they were. */
-  get variables(): ReadonlyMap<string, Variable> {
+  get variables(): Map<string, Variable> {
     return this.savedVariables.copies
   }
 
