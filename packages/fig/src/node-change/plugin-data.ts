@@ -1,15 +1,13 @@
 import { omit } from 'es-toolkit/object'
 
-import type { NodeChange, PluginData, PluginRelaunchData } from '@kalka/kiwi/fig/codec'
+import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
   clampExportScale,
   effectBindingField,
-  hasPluginData,
   KALKA_PLUGIN_DATA,
   canonicalPluginId,
   KALKA_PLUGIN_ID,
-  withPluginData,
   type ExportFormatId,
   type ExportSetting,
   type PluginDataEntry,
@@ -19,7 +17,6 @@ import {
 } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-import { readEffectiveFigmaRawField } from '../source-metadata'
 import {
   effectVariableFields,
   resolveVariableConsumptionEntry,
@@ -56,34 +53,6 @@ export function readNodeChangePluginData<T>(
       (entry) => canonicalPluginId(entry.pluginID) === KALKA_PLUGIN_ID && entry.key === field.key
     )?.value
   )
-}
-
-export function applyExportSettingsPluginData(
-  node: Pick<SceneNode, 'exportSettings' | 'pluginData' | 'source'>
-): void {
-  if (node.exportSettings.length === 0) return
-  if (
-    !hasPluginData(node.pluginData, exportSettings) &&
-    Array.isArray(readEffectiveFigmaRawField(node, 'exportSettings'))
-  ) {
-    return
-  }
-  node.pluginData = withPluginData(node.pluginData, exportSettings, node.exportSettings)
-}
-
-/**
- * textPathBox is Kalka-only state (the node-local rect the TEXT_PATH
- * layout path maps onto, after import-time box expansion and resize scaling).
- * The Kiwi schema has no home for it, and reconstructing it from an expanded,
- * resized node is ambiguous — persist it as plugin data so save/reopen keeps
- * reflow anchored correctly.
- */
-export function applyTextPathBoxPluginData(node: {
-  textPathBox: Rect | null
-  pluginData: PluginDataEntry[]
-}): void {
-  if (!node.textPathBox) return
-  node.pluginData = withPluginData(node.pluginData, textPathBox, node.textPathBox)
 }
 
 export function extractTextPathBox(nc: NodeChange): Rect | null {
@@ -175,50 +144,14 @@ export function extractHTMLElement(
   }
 }
 
-export function applyHTMLElementPluginData(node: SceneNode): void {
-  node.pluginData = withPluginData(node.pluginData, htmlTag, node.htmlTag ?? undefined)
-  const classes = node.htmlClasses.length > 0 ? node.htmlClasses : undefined
-  node.pluginData = withPluginData(node.pluginData, htmlClasses, classes)
-  const kept = node.keptHTML.length > 0 ? node.keptHTML : undefined
-  node.pluginData = withPluginData(node.pluginData, keptHTML, kept)
-}
-
 /** The CSS a layer keeps beside its fields, which a Figma file holds only as plugin data. */
 export function extractStyle(nc: NodeChange): Pick<SceneNode, 'style'> {
   return { style: readNodeChangePluginData(nc, style) ?? {} }
 }
 
-export function applyStylePluginData(node: SceneNode): void {
-  const kept = Object.keys(node.style).length > 0 ? node.style : undefined
-  node.pluginData = withPluginData(node.pluginData, style, kept)
-}
-
-export function applyLibrarySourcePluginData(node: SceneNode): void {
-  node.pluginData = withPluginData(node.pluginData, librarySource, node.librarySource ?? undefined)
-}
-
 export function extractPluginRelaunchData(nc: NodeChange): PluginRelaunchDataEntry[] {
   return (nc.pluginRelaunchData ?? []).map((entry) => ({
     pluginId: canonicalPluginId(entry.pluginID),
-    command: entry.command,
-    message: entry.message,
-    isDeleted: entry.isDeleted
-  }))
-}
-
-export function mergePluginData(pluginData: PluginDataEntry[]): PluginData[] {
-  return pluginData.map((entry) => ({
-    pluginID: entry.pluginId,
-    key: entry.key,
-    value: entry.value
-  }))
-}
-
-export function serializePluginRelaunchData(
-  entries: PluginRelaunchDataEntry[]
-): PluginRelaunchData[] {
-  return entries.map((entry) => ({
-    pluginID: entry.pluginId,
     command: entry.command,
     message: entry.message,
     isDeleted: entry.isDeleted
