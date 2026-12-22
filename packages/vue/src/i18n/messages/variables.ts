@@ -135,7 +135,7 @@ export const variablesMessageDefaults = {
   importSkipTarget: 'Don’t import',
   importAddMissing: 'Add tokens that don’t exist yet',
   importStyles: params('Make text and effect styles ({count})'),
-  importSummary: params('{added} to add · {updated} to update · {skipped} skipped'),
+  importSummary: params('{added} to add, {updated} to update, {skipped} skipped'),
   importSkippedTitle: 'Skipped',
   importReasonUnsupportedType: 'its type has no variable or style',
   importReasonInvalidValue: 'its value can’t be read',

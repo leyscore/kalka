@@ -15,7 +15,7 @@ export const updatesMessageDefaults = {
   install: 'Install Update',
   installAndRestart: 'Install and Restart',
   retry: 'Try Again',
-  downloadProgress: params('{percent}% · {downloaded} of {total}'),
+  downloadProgress: params('{percent}%, {downloaded} of {total}'),
   downloadProgressUnknown: params('{downloaded} downloaded'),
   installing: 'Installing…',
   installed: params('Kalka {version} is installed'),

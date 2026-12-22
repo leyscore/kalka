@@ -543,10 +543,11 @@ async function insertSelectedAsset() {
             }}</DialogTitle>
             <p class="mt-0.5 text-[11px] text-muted">
               {{
-                selectedAsset.node.type === 'COMPONENT_SET' ? panels.componentSet : panels.component
-              }}
-              <span v-if="selectedAsset.variantCount > 0">
-                · {{ selectedAsset.variantCount }} variants</span
+                selectedAsset.node.type === 'COMPONENT_SET'
+                  ? panels.componentSet
+                  : panels.component
+              }}<template v-if="selectedAsset.variantCount > 0"
+                >, {{ selectedAsset.variantCount }} variants</template
               >
             </p>
           </div>

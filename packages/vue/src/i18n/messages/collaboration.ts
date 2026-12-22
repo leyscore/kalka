@@ -48,7 +48,7 @@ export const collaborationMessageDefaults = {
   copyLink: 'Copy link',
   linkCopied: 'Copied',
   leave: 'Leave',
-  statusLive: params('Live · {count} here'),
+  statusLive: params('Live, {count} here'),
   statusAlone: 'Only you here — changes sync when others join',
   leftRoomTitle: 'You left this room',
   leftRoomDescription: 'This is now a local copy. Save it to keep it.',

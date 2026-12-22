@@ -4,6 +4,7 @@
 
 ### Added
 
+- An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
 - Settings › Agent says how many agents work at the same time in a file, from two to six, and which model the ones you add use. Until you change it, three work at once, on the Design model.
 - The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
 - Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
@@ -12,6 +13,7 @@
 
 ### Changed
 
+- Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
 - The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
 - Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
 - Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.

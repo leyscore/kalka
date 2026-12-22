@@ -95,7 +95,7 @@ export const DownloadProgress: Story = {
   args: {
     message: 'Downloading the update',
     progress: { value: 10_100_000, max: 24_000_000 },
-    progressLabel: '42% · 9.6 MiB of 22.9 MiB'
+    progressLabel: '42%, 9.6 MiB of 22.9 MiB'
   }
 }
 
@@ -128,7 +128,7 @@ export const ProgressLifecycle: Story = {
         const percent = progressPercent(progress.value)
         return percent === null
           ? `${mebibytes(done.value)} downloaded`
-          : `${percent}% · ${mebibytes(done.value)} of ${mebibytes(total)}`
+          : `${percent}%, ${mebibytes(done.value)} of ${mebibytes(total)}`
       })
 
       return {

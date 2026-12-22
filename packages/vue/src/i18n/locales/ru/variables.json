@@ -125,7 +125,7 @@
   "importSkipTarget": "Не импортировать",
   "importAddMissing": "Добавить токены, которых ещё нет",
   "importStyles": "Создать стили текста и эффектов ({count})",
-  "importSummary": "добавить: {added} · обновить: {updated} · пропущено: {skipped}",
+  "importSummary": "добавить: {added}, обновить: {updated}, пропущено: {skipped}",
   "importSkippedTitle": "Пропущено",
   "importReasonUnsupportedType": "для его типа нет ни переменной, ни стиля",
   "importReasonInvalidValue": "его значение не читается",

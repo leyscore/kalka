@@ -412,7 +412,7 @@ export const aiMessageDefaults = {
   aiSetupAgentPromptHint: params(
     'Already using {agent} or another coding agent? Copy the setup prompt and paste it there; it installs what Kalka needs.'
   ),
-  aiSetupAgentNeedsAdapter: 'installed · Kalka adapter missing',
+  aiSetupAgentNeedsAdapter: 'installed, Kalka adapter missing',
   aiSetupAgentInstallAdapter: 'Install adapter',
   aiSetupAgentInstallMCP: 'Install MCP server',
   aiSetupAgentUpdateMCP: 'Update MCP server',
@@ -469,7 +469,7 @@ export const aiMessageDefaults = {
   aiSetupOpenRouterExpired: 'Sign-in took too long. Try again.',
   aiSetupOpenRouterFailed: 'Couldn’t sign in to OpenRouter. Try again or paste an API key.',
   aiSetupOpenRouterSignedInTitle: 'Signed in to OpenRouter',
-  aiSetupOpenRouterKeyLabel: params('· key “{label}”'),
+  aiSetupOpenRouterKeyLabel: params('key “{label}”'),
   aiSetupOpenRouterVerifying: 'Checking your OpenRouter key…',
   aiSetupOpenRouterNoCredits:
     'This OpenRouter account has no credits yet. Add credits on OpenRouter to use paid models such as the recommended one.',

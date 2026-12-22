@@ -34,10 +34,10 @@ describe('toast progress', () => {
     const handle = toast.startProgress('Downloading Kalka 0.15.1')
 
     handle.update({ message: 'Downloading Kalka 0.15.1' })
-    handle.update({ progressLabel: '42% · 9.6 MiB of 22.9 MiB' })
+    handle.update({ progressLabel: '42%, 9.6 MiB of 22.9 MiB' })
 
     expect(toast.toasts.value).toHaveLength(1)
-    expect(entryAt().progressLabel).toBe('42% · 9.6 MiB of 22.9 MiB')
+    expect(entryAt().progressLabel).toBe('42%, 9.6 MiB of 22.9 MiB')
   })
 
   test('does not merge a repeated message into a progress toast', () => {

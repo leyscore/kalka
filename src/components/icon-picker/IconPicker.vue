@@ -128,13 +128,13 @@ const summary = computed(() => {
       : panels.value.iconResultCount(count)
   }
   const info = search.set.value ? setsByPrefix.value.get(search.set.value) : undefined
-  if (info) return compact([info.name, info.license, formatNumber(info.total)]).join(' · ')
+  if (info) return compact([info.name, info.license, formatNumber(info.total)]).join(', ')
   return panels.value.iconSearchHint
 })
 /** The set and license of a highlighted icon. */
 function details(name: string) {
   const info = setsByPrefix.value.get(name.slice(0, name.indexOf(':')))
-  return compact([search.setName(name), info?.license]).join(' · ')
+  return compact([search.setName(name), info?.license]).join(', ')
 }
 
 const emptyLabel = computed(() => {

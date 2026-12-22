@@ -125,7 +125,7 @@
   "importSkipTarget": "Ne pas importer",
   "importAddMissing": "Ajouter les tokens qui n’existent pas encore",
   "importStyles": "Créer des styles de texte et d’effet ({count})",
-  "importSummary": "{added} à ajouter · {updated} à mettre à jour · {skipped} ignorés",
+  "importSummary": "{added} à ajouter, {updated} à mettre à jour, {skipped} ignorés",
   "importSkippedTitle": "Ignorés",
   "importReasonUnsupportedType": "son type n’a ni variable ni style",
   "importReasonInvalidValue": "sa valeur est illisible",

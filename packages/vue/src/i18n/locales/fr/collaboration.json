@@ -42,7 +42,7 @@
   "copyLink": "Copier le lien",
   "linkCopied": "Copié",
   "leave": "Quitter",
-  "statusLive": "En direct · {count} ici",
+  "statusLive": "En direct, {count} ici",
   "statusAlone": "Vous êtes seul ici — les modifications se synchronisent quand d’autres arrivent",
   "leftRoomTitle": "Vous avez quitté cette salle",
   "leftRoomDescription": "C’est maintenant une copie locale. Enregistrez-la pour la conserver.",

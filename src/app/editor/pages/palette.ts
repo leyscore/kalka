@@ -24,12 +24,12 @@ function pageItem(
   page: SceneNode,
   { note, ...extra }: Partial<CommandPaletteItem> & { note?: string } = {}
 ): CommandPaletteItem {
-  // Who works on the page follows the note, so "Recent · Fern, Ana".
+  // Who works on the page follows the note, so "Recent, Fern, Ana".
   const people = (presence.get(page.id) ?? []).map((entry) => entry.name).join(', ')
   return {
     id: `page:${page.id}`,
     label: page.name,
-    description: compact([note, people]).join(' · ') || undefined,
+    description: compact([note, people]).join(', ') || undefined,
     icon: IconFile,
     onSelect: () => void store.switchPage(page.id),
     ...extra

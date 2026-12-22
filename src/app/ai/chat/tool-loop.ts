@@ -18,7 +18,7 @@ import { ALL_TOOLS, toolChangesDocument } from '@kalka/core/tools'
 import type { DirectAIModelRuntime } from '@/app/ai/models'
 import type { ThinkingLevel } from '@/app/ai/models/types'
 import { createRunPreview } from '@/app/ai/preview/run'
-import { toolRefusal } from '@/app/ai/rights/tools'
+import { toolRefusal, type AgentRights } from '@/app/ai/rights/tools'
 import { createAITools, currentRun, endRun, LEAD_LANE, recordStep, startRun } from '@/app/ai/tools'
 import { enabledAIToolDefinitions } from '@/app/ai/tools/catalog'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
@@ -27,7 +27,7 @@ import { recordModelStepCompleted } from '@/app/diagnostics/events'
 import type { AIDiagnosticContext } from '@/app/diagnostics/events/ai'
 import type { EditorStore } from '@/app/editor/active-store'
 import { EXTERNAL_MCP_TOOL_PREFIX, externalMCPTools } from '@/app/integrations/mcp/client'
-import type { AgentAccess } from '@/app/settings/preferences/choices'
+import type { AgentAccess, WebAccess } from '@/app/settings/preferences/choices'
 import { countUsage } from '@/app/usage'
 
 import { resumableTransport } from './history/continuation'
@@ -71,6 +71,8 @@ interface ToolLoopTransportOptions {
   toolset?: AgentToolset
   /** What it may do without asking, for an agent with rights of its own; the chat's otherwise. */
   access?: AgentAccess
+  /** Whether it goes online, when that was chosen for it; as the chat does otherwise. */
+  web?: WebAccess
 }
 
 /** One message's answer, from its sending to its end. */
@@ -118,11 +120,11 @@ export function offeredInToolset(
 function offeredTools<T>(
   tools: Record<string, T>,
   toolset: AgentToolset | undefined,
-  access: AgentAccess
+  { access, web }: AgentRights
 ) {
   const enabled = new Set(enabledAIToolDefinitions(aiToolOverrides.value).map(({ name }) => name))
   // A tool set already says what its agent may touch.
-  const rights = { access: toolset ? 'ask' : access, web: webAccess.value } as const
+  const rights = { access: toolset ? 'ask' : access, web } as const
   const isOffered = (name: string) => {
     if (name.startsWith(EXTERNAL_MCP_TOOL_PREFIX)) {
       return !toolset && (access !== 'read' || externalMCPTools.onlyReads(name))
@@ -170,7 +172,8 @@ export function createToolLoopTransport({
   lane = LEAD_LANE,
   instructions = SYSTEM_PROMPT,
   toolset,
-  access
+  access,
+  web
 }: ToolLoopTransportOptions): ChatTransport<UIMessage> {
   const cache = cachesOnRequest(providerID, effectiveModelID)
   // The reply in progress; a transport sends one message at a time.
@@ -216,7 +219,10 @@ export function createToolLoopTransport({
     include: { requestMessages: recorder !== undefined },
     prepareCall(options) {
       preview.clear()
-      const offered = offeredTools(tools, toolset, access ?? agentAccess.value)
+      const offered = offeredTools(tools, toolset, {
+        access: access ?? agentAccess.value,
+        web: web ?? webAccess.value
+      })
       reply.recording?.offer(offered)
       return {
         ...options,

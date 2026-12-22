@@ -592,6 +592,7 @@ ja:welcome.sourceProducthunt
 ja:welcome.sourceX
 ja:welcome.sourceYoutube
 ja:welcome.voiceSize
+pl:agents.modelLabel
 pl:ai.completions
 pl:ai.modelAgentConnection
 pl:ai.modelConfiguration

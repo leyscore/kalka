@@ -157,10 +157,10 @@ test('guided setup signs in with OpenRouter without pasting a key', async ({ pag
   expect(keyChecks).toEqual(['Bearer sk-or-e2e-key'])
 
   await next.click()
-  // Role choices read "<model> · <provider>"; the catalog decides which models those are.
+  // Role choices read "<model>, <provider>"; the catalog decides which models those are.
   const design = setup.getByRole('combobox', { name: 'Design agent' })
   const fast = setup.getByRole('combobox', { name: 'Fast tasks' })
-  const designModel = (await design.textContent())?.split(' · ')[0]?.trim() ?? ''
+  const designModel = (await design.textContent())?.split(', ')[0]?.trim() ?? ''
   const recommendedFast = (await fast.textContent())?.trim() ?? ''
   expect(recommendedFast).not.toMatch(/Same as Design/)
   await fast.click()
@@ -168,7 +168,7 @@ test('guided setup signs in with OpenRouter without pasting a key', async ({ pag
   await expect(fast).toHaveText(/Same as Design/)
   await setup.getByRole('button', { name: 'Use recommended setup' }).click()
   await expect(fast).toHaveText(recommendedFast)
-  const fastModel = recommendedFast.split(' · ')[0]?.trim() ?? ''
+  const fastModel = recommendedFast.split(', ')[0]?.trim() ?? ''
   await setup.getByRole('button', { name: 'Finish setup' }).click()
   await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
   await setup.getByRole('button', { name: 'Done' }).click()

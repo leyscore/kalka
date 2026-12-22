@@ -111,7 +111,7 @@ export const panelDocumentMessages = {
   versionsPull: 'Get updates',
   versionsPush: 'Publish',
   versionsDetached: 'No branch',
-  versionsSync: params('{ahead} to publish · {behind} to get'),
+  versionsSync: params('{ahead} to publish, {behind} to get'),
   versionsIdentityHint:
     'Git signs each version with a name and an e-mail. They are kept in this folder.',
   versionsIdentityName: 'Your name',

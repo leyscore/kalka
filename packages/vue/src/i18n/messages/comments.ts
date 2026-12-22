@@ -40,7 +40,7 @@ export const commentsMessageDefaults = {
   taskDone: 'Done',
   markReady: 'Mark ready for dev',
   moveToDraft: 'Move to draft',
-  ready: params('Ready for dev · {name}'),
+  ready: params('Ready for dev: {name}'),
   needsReview: 'Changed since approval: needs review',
   agentChanges: 'What agents changed',
   changeLabel: params('{name} changed {page}'),
@@ -108,7 +108,7 @@ export const commentsMessageDefaults = {
   statusReady: 'Ready for dev',
   statusCompleted: 'Completed',
   statusChanged: 'Changed',
-  completedBadge: params('Completed · {name}'),
+  completedBadge: params('Completed: {name}'),
   statusNote: 'Note for developers',
   filterAll: 'All',
   noReady:

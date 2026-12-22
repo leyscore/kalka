@@ -73,7 +73,7 @@ function allow(ability: AIModelCapability, can: boolean): void {
       <div :class="ui.limit()">
         <p :class="ui.title()">{{ ai.outputLimit }}</p>
         <p :class="ui.words()">
-          {{ ai.outputLimitAutomatic }} · {{ outputTokens.toLocaleString() }} {{ common.tokens }}
+          {{ ai.outputLimitAutomatic }}, {{ outputTokens.toLocaleString() }} {{ common.tokens }}
         </p>
       </div>
     </div>

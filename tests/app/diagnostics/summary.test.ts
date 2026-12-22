@@ -59,8 +59,8 @@ describe('diagnostic event summaries', () => {
         name: 'model.step.completed',
         attributes: { model: 'claude', inputTokens: 120, outputTokens: 30 }
       },
-      'Model step · claude',
-      '120 in · 30 out tokens'
+      'Model step: claude',
+      '120 in, 30 out tokens'
     ],
     [
       {
@@ -88,7 +88,7 @@ describe('diagnostic event summaries', () => {
         attributes: { kind: 'page-switch', outcome: 'completed', durationBucket: '100ms-1s' }
       },
       'Switch page',
-      'Completed · 0.1–1 s'
+      'Completed, 0.1–1 s'
     ],
     [
       {
@@ -103,7 +103,7 @@ describe('diagnostic event summaries', () => {
         }
       },
       'Open document',
-      'Failed: decode-failed · > 30 s'
+      'Failed: decode-failed, > 30 s'
     ],
     // An event an older version recorded keeps its own name.
     [{ name: 'preparation.outcome', attributes: {} }, 'preparation.outcome', null]

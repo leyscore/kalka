@@ -32,6 +32,7 @@ import { BUILT_IN_AGENT_MENTION, currentPersonName } from '@/app/comments/servic
 import type { EditorStore } from '@/app/editor/active-store'
 import { layerActivity } from '@/app/presence/activity'
 import { recordDecision, removeDecision } from '@/app/project/decisions'
+import type { WebAccess } from '@/app/settings/preferences/choices'
 
 import REVIEWER_INSTRUCTIONS from './reviewer.md?raw'
 
@@ -120,11 +121,17 @@ export async function startReview(
   reviewer: string,
   {
     onError,
-    task
+    task,
+    modelId,
+    web
   }: {
     onError: (error: unknown) => void
     /** What the person asked this reviewer to look for, beside its usual job. */
     task?: string
+    /** The model picked for it, before the Review one. */
+    modelId?: string
+    /** Whether it goes online, when that was chosen for it. */
+    web?: WebAccess
   }
 ): Promise<StartReviewResult> {
   if (frames.length === 0) return { error: 'nothing' }
@@ -139,6 +146,8 @@ export async function startReview(
   const joined = await joinTeam(store, reviewer, {
     onError,
     role: 'review',
+    modelId,
+    web,
     instructions: REVIEWER_INSTRUCTIONS,
     toolset: REVIEWER_TOOLSET
   })

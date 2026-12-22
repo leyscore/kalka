@@ -73,7 +73,7 @@ const items = computed(() =>
       id: issue.id,
       severity: issue.severity,
       title: ruleTitle(issue.ruleId, messages.value, isSystemIssue(issue)),
-      detail: compact([layer, detail]).join(' · ')
+      detail: compact([layer, detail]).join(', ')
     }
   })
 )

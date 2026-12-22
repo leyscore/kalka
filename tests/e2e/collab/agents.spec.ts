@@ -50,7 +50,7 @@ test("a guest's agent shows on their avatar and can be followed until Escape", a
     await avatar.hover()
     const card = host.page.getByTestId('collab-peer-card')
     await expect(card.getByText(agent.name)).toBeVisible()
-    await expect(card.getByText('Editing · Checkout')).toBeVisible()
+    await expect(card.getByText('Editing, Checkout')).toBeVisible()
 
     await card.getByRole('button', { name: `Follow ${agent.name}` }).click()
     await expect
