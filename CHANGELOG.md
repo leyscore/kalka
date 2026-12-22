@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Variables are easier to read: collections and their groups on the left, values drawn as what they are (a color, a bar, a corner, letters) in cards, and settings only when something is selected. Click the top of a column to rename a mode or say when it applies; CSS names and the stylesheet wait behind **Show the code**. An empty document offers to find variables in your screens, import a file, or start from scratch.
 - The Design panel keeps to what a layer uses: a name, its position, layout, appearance, fill, stroke, effects, theme and export. Frame presets, tweaks, component behaviour and usage, shader, HTML and layout guides wait in the menu beside the name until the layer has some. Blend modes are a drop beside the opacity and in the paint picker, corner smoothing opens with the corners, and a field offers its variables under the pointer.
 - The right-click menu is shorter and has icons: what the AI can do, arranging and masking, and what is for developers each open from one line.
 - Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.

@@ -346,6 +346,8 @@ ja:variables.createFirstThemeDescription
 ja:variables.cssName
 ja:variables.expression
 ja:variables.expressionHint
+ja:variables.startFromFileHint
+ja:variables.startFromScreensHint
 ja:versions.mixPlaceholder
 ja:welcome.aboutIntro
 ja:welcome.aiIntro
@@ -742,6 +744,8 @@ zh-cn:variables.createFirstThemeDescription
 zh-cn:variables.cssName
 zh-cn:variables.expression
 zh-cn:variables.expressionHint
+zh-cn:variables.startFromFileHint
+zh-cn:variables.startFromScreensHint
 zh-cn:versions.mixPlaceholder
 zh-cn:welcome.aboutIntro
 zh-cn:welcome.aiIntro

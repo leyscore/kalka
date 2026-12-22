@@ -239,6 +239,7 @@ es:storage.providerBackblaze
 es:storage.providerR2
 es:variableTypes.color
 es:variables.autoMode
+es:variables.page
 es:variables.themeAuto
 es:variables.tweakColor
 es:variables.tweakOriginal
@@ -429,6 +430,7 @@ fr:variables.condition
 fr:variables.description
 fr:variables.mode
 fr:variables.modes
+fr:variables.page
 fr:variables.themeAuto
 fr:variables.tweakAccent
 fr:variables.tweakOriginal

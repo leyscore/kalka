@@ -30,12 +30,14 @@ import { useFieldClasses } from '@/components/variables/inspector/useFieldClasse
 import { useTokensPanel } from '@/components/variables/useTokensPanel'
 
 /** What a token is worth in one mode: a value of its type, or another variable of that type. */
-const { row, mode, alone, candidates } = defineProps<{
+const { row, mode, alone, candidates, code } = defineProps<{
   row: TokenRow
   mode: VariableCollectionMode
   /** The collection's only mode, which then needs no name. */
   alone: boolean
   candidates: AliasCandidate[]
+  /** Whether CSS can be written in place of a number; what is written always shows. */
+  code: boolean
 }>()
 
 const { variables: messages } = useI18n()
@@ -134,7 +136,7 @@ function writeExpression(text: string) {
       />
     </div>
     <DraftInput
-      v-if="isNumber && !drawn?.alias"
+      v-if="isNumber && !drawn?.alias && (code || drawn?.expression)"
       :key="token.id"
       code
       :stored="token.expressions?.[mode.modeId]?.css ?? ''"

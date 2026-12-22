@@ -73,7 +73,8 @@ test('a number follows its token to another unit', async () => {
 
 test('the CSS of a preset condition can be written by hand', async () => {
   await editor.page.getByTestId('variables-collection-tab').first().click()
-  const mode = editor.page.getByTestId('variables-mode').nth(1)
+  await editor.page.getByTestId('variables-mode-column').filter({ hasText: 'Compact' }).click()
+  const mode = editor.page.getByTestId('variables-mode')
   const condition = mode.getByTestId('variables-mode-condition')
   const pick = async (name: string) => {
     await condition.click()

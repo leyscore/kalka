@@ -1,3 +1,4 @@
+import { injectPopoverRootContext } from 'reka-ui'
 import { ref, watch, type Ref } from 'vue'
 
 import { useTokensPanel } from '@/components/variables/useTokensPanel'
@@ -12,6 +13,8 @@ export function useDraft<Typed extends string | number = string>(
   commit: (text: string) => string | undefined
 ) {
   const panel = useTokensPanel()
+  /** A popover closes when the keyboard goes elsewhere, and there may be more to set in it. */
+  const inPopover = injectPopoverRootContext(null) !== null
   const draft: Ref<string | Typed> = ref(stored())
   watch(stored, (text) => {
     draft.value = text
@@ -26,7 +29,7 @@ export function useDraft<Typed extends string | number = string>(
     /** For Enter: leaving the field saves it, and undo then reaches the document from the list. */
     leave({ target }: Event) {
       if (target instanceof HTMLElement) target.blur()
-      panel.focusList()
+      if (!inPopover) panel.focusList()
     }
   }
 }
