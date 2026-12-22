@@ -1,6 +1,7 @@
 import {
   computed,
   inject,
+  onScopeDispose,
   provide,
   proxyRefs,
   ref,
@@ -15,6 +16,7 @@ import { useCollabInjected, useCollabState } from '@/app/collab/context'
 import { useJoinRoom } from '@/app/collab/join'
 import type { ServerLinkRole } from '@/app/collab/server/api'
 import { serverDocumentLink, shareToServer } from '@/app/collab/server/documents'
+import { sharePanelOpen } from '@/app/collab/share-panel'
 import { useDocumentViewOnly } from '@/app/collab/view-only'
 import { useActiveEditorStoreRef } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
@@ -32,10 +34,11 @@ function createCollabPanel() {
   const openRoomFrom = useJoinRoom()
   const { copied, copyLink } = useLinkCopy()
 
-  const popoverOpen = ref(false)
+  const popoverOpen = sharePanelOpen
   const close = () => {
     popoverOpen.value = false
   }
+  onScopeDispose(close)
   const serverFile = useServerFile(popoverOpen)
 
   const nameDraft = ref('')

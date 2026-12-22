@@ -250,6 +250,7 @@
   "clientLinkPublishing": "正在发送原型…",
   "handoffEntry": "为开发准备",
   "handoffEntryDescription": "包含屏幕、组件、状态、交互和导出文件的交接页面。",
+  "handoffPrepare": "准备",
   "handoffTitle": "为开发准备",
   "handoffDescription": "把开发者需要的此页面信息集中在一处，无需 Kalka 即可阅读。",
   "handoffScreens": "屏幕",

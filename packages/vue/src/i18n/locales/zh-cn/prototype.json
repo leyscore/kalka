@@ -174,7 +174,7 @@
   "dataCapped": "只使用前 {max} 行。",
   "dataFill": "填充",
   "filledWithData": "已用你的数据填充 {count} 个图层",
-  "viewAs": "查看身份…",
+  "viewAs": "查看身份",
   "personaDefault": "按设计",
   "personaNew": "新用户",
   "personaLoaded": "重度用户",
