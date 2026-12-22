@@ -1,164 +1,102 @@
 import { isEqual } from 'es-toolkit'
 import { useFilter } from 'reka-ui'
 
-import type { Editor, NodePreview } from '@kalka/core/editor'
-import {
-  isNumericVariableBindingField,
-  parseEffectBindingField,
-  resolvedEffectBindings,
-  type SceneNode,
-  type Variable,
-  type VariableType
-} from '@kalka/scene-graph'
+import type { Editor } from '@kalka/core/editor'
+import type { VariableType } from '@kalka/scene-graph'
 
+import { createBindingPreview } from '#vue/controls/binding-provider/preview'
+import { resolveEffectiveBindingValue } from '#vue/controls/binding-provider/resolution'
 import type {
-  BindingValueEdit,
   BindingProvider,
   BindingState,
-  BindingTarget
+  BindingTarget,
+  BindingValueEdit
 } from '#vue/controls/binding-provider/types'
 import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 
-import { resolveEffectiveBindingValue } from './resolution'
-
+/** What sets the variables of one type apart: how to read, create and edit their values. */
 export interface KalkaBindingProviderOptions<V> {
   type: VariableType
-  resolve(editor: Editor, variableId: string, target?: BindingTarget): V | undefined
-  create?(editor: Editor, target: BindingTarget, value: V, name: string): void
-  prepareEdit?(
+  /** The variable's value, or nothing when it has none of this type. */
+  resolve: (editor: Editor, variableId: string, target?: BindingTarget) => V | undefined
+  create?: (editor: Editor, target: BindingTarget, value: V, name: string) => void
+  prepareEdit?: (
     editor: Editor,
     variableId: string,
     target: BindingTarget
-  ): BindingValueEdit<V> | undefined
+  ) => BindingValueEdit<V> | undefined
 }
 
+/** Binds values to the variables of the document open in an editor. */
 export function createKalkaBindingProvider<V>(
   editor: Editor,
-  options: KalkaBindingProviderOptions<V>,
+  { type, resolve, create, prepareEdit }: KalkaBindingProviderOptions<V>,
   revision?: BindingProvider<V>['revision']
 ): BindingProvider<V> {
   const { contains } = useFilter({ sensitivity: 'base' })
-  const variables = () => editor.getVariablesByType(options.type)
-  const interactiveEdits: Array<() => void> = []
+  const listVariables = () => editor.getVariablesByType(type)
+  const bindingId = ({ nodeId, path }: BindingTarget): string | undefined =>
+    editor.getNode(nodeId)?.boundVariables[path]
 
-  function finishBatch(commit: boolean) {
-    try {
-      if (commit) editor.undo.commitBatch()
-      else editor.undo.rollbackBatch()
-    } finally {
-      interactiveEdits.pop()?.()
-    }
-  }
-
-  function filterVariables(term: string): Variable[] {
-    if (!term) return variables()
-    return variables().filter((variable) => contains(variable.name, term))
-  }
-
-  function getBound(target: BindingTarget): Variable | undefined {
-    void revision?.value
-    const variableId = editor.getNode(target.nodeId)?.boundVariables[target.path]
-    return variableId ? editor.getVariable(variableId) : undefined
-  }
-
-  function getState(targets: BindingTarget[]): BindingState {
-    if (targets.length === 0) return 'unbound'
-    const variableIds = new Set(
-      targets.map(
-        (target) => editor.getNode(target.nodeId)?.boundVariables[target.path] ?? undefined
-      )
+  function state(targets: BindingTarget[]): BindingState {
+    const [id, ...otherIds] = new Set(targets.map(bindingId))
+    // Different variables are mixed whatever they hold, so an edit can detach them all.
+    if (otherIds.length > 0) return 'mixed'
+    if (id === undefined) return 'unbound'
+    // One variable can still have several values, when the layers are in different modes.
+    const values = targets.map((target) =>
+      resolveEffectiveBindingValue(editor, id, target) === undefined
+        ? undefined
+        : resolve(editor, id, target)
     )
-    // Identity takes precedence: an explicit mixed edit can detach the selection.
-    // edit-variable still requires every bound destination to prepare successfully.
-    if (variableIds.size > 1) return 'mixed'
-    const unresolved = targets.some((target) => {
-      const id = editor.getNode(target.nodeId)?.boundVariables[target.path]
-      return (
-        id !== undefined &&
-        (resolveEffectiveBindingValue(editor, id, target) === undefined ||
-          options.resolve(editor, id, target) === undefined)
-      )
-    })
-    if (unresolved) return 'unresolved'
-    if (variableIds.has(undefined)) return 'unbound'
-    const values = targets.map((target) => {
-      const id = editor.getNode(target.nodeId)?.boundVariables[target.path]
-      return id ? options.resolve(editor, id, target) : undefined
-    })
-    if (values.some((value) => value === undefined)) return 'unresolved'
+    if (values.includes(undefined)) return 'unresolved'
     return values.every((value) => isEqual(value, values[0])) ? 'bound' : 'mixed'
   }
 
-  let hovered: NodePreview | undefined
-
-  /** The node changes that binding `target` to a variable would show, as a preview. */
-  function boundChanges(target: BindingTarget, variableId: string): Partial<SceneNode> | undefined {
-    const node = editor.getNode(target.nodeId)
-    const value = options.resolve(editor, variableId, target)
-    if (!node || value === undefined) return undefined
-    const changes: Partial<SceneNode> = {
-      boundVariables: { ...node.boundVariables, [target.path]: variableId }
+  /** For each batch that is open, how to tell the editor that its edit ended. */
+  const openEdits: (() => void)[] = []
+  function closeBatch(close: () => void): void {
+    try {
+      close()
+    } finally {
+      openEdits.pop()?.()
     }
-    const paint = target.path.match(/^(fills|strokes)\/(\d+)\/color$/)
-    if (paint && typeof value === 'object' && value !== null && 'r' in value) {
-      const key = paint[1] === 'fills' ? 'fills' : 'strokes'
-      const index = Number(paint[2])
-      changes[key] = node[key].map((item, i) =>
-        i === index ? { ...item, color: structuredClone(value) } : item
-      ) as SceneNode['fills'] & SceneNode['strokes']
-    } else if (isNumericVariableBindingField(target.path) && typeof value === 'number') {
-      Object.assign(changes, { [target.path]: value })
-    } else if (parseEffectBindingField(target.path)) {
-      const { effects } = resolvedEffectBindings(editor.graph, { ...node, ...changes })
-      if (effects) changes.effects = effects
-    }
-    return changes
-  }
-
-  function preview(targets: BindingTarget[], variableId: string | null) {
-    if (variableId === null) {
-      hovered?.cancel()
-      hovered = undefined
-      return
-    }
-    const edits = targets.flatMap((target) => {
-      const changes = boundChanges(target, variableId)
-      return changes ? [{ id: target.nodeId, changes }] : []
-    })
-    if (!edits.length) return
-    if (!hovered || hovered.closed) hovered = editor.beginNodePreview('Preview variable')
-    for (const { id, changes } of edits) hovered.update(id, changes)
   }
 
   return {
     revision,
-    listVariables: variables,
-    collectionName: (variable) => editor.getCollection(variable.collectionId)?.name,
-    filterVariables,
-    getBindingId: (target) => editor.getNode(target.nodeId)?.boundVariables[target.path],
-    getBound,
-    getState,
-    resolve: (variableId, target) => options.resolve(editor, variableId, target),
-    bind: (target, variableId) => editor.bindVariable(target.nodeId, target.path, variableId),
-    preview,
-    unbind: (target) => editor.unbindVariable(target.nodeId, target.path),
-    create: options.create
-      ? (target, value, name) => options.create?.(editor, target, value, name)
-      : undefined,
-    prepareEdit: options.prepareEdit
-      ? (variableId, target) => options.prepareEdit?.(editor, variableId, target)
-      : undefined,
+    listVariables,
+    filterVariables: (term) =>
+      term ? listVariables().filter(({ name }) => contains(name, term)) : listVariables(),
+    collectionName: ({ collectionId }) => editor.getCollection(collectionId)?.name,
+
+    getState: state,
+    getBindingId: bindingId,
+    getBound: (target) => {
+      void revision?.value
+      const id = bindingId(target)
+      return id ? editor.getVariable(id) : undefined
+    },
+    resolve: (variableId, target) => resolve(editor, variableId, target),
+
+    bind: ({ nodeId, path }, variableId) => editor.bindVariable(nodeId, path, variableId),
+    unbind: ({ nodeId, path }) => editor.unbindVariable(nodeId, path),
+    preview: createBindingPreview(editor, (id, target) => resolve(editor, id, target)),
+    create: create && ((target, value, name) => create(editor, target, value, name)),
+    prepareEdit: prepareEdit && ((variableId, target) => prepareEdit(editor, variableId, target)),
+
     runBatch: (label, action) => editor.undo.runBatch(label, action),
     beginBatch: (label) => {
       editor.undo.beginBatch(label)
-      interactiveEdits.push(editor.beginInteractiveEdit())
+      openEdits.push(editor.beginInteractiveEdit())
     },
-    commitBatch: () => finishBatch(true),
-    rollbackBatch: () => finishBatch(false)
+    commitBatch: () => closeBatch(() => editor.undo.commitBatch()),
+    rollbackBatch: () => closeBatch(() => editor.undo.rollbackBatch())
   }
 }
 
+/** The same for the editor above in the tree, read again after every change to the document. */
 export function useKalkaBindingProvider<V>(
   options: KalkaBindingProviderOptions<V>
 ): BindingProvider<V> {
