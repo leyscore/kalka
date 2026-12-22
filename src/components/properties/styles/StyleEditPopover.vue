@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { PopoverAnchor, PopoverClose, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 
-import type { SceneNode } from '@kalka/scene-graph'
+import type { SceneNode, SharedStyleType } from '@kalka/scene-graph'
 import { useI18n, useRetainedPopup } from '@kalka/vue'
 
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -24,9 +24,17 @@ defineSlots<{ default(): unknown }>()
 const { common } = useI18n()
 const { open, portalActive } = useRetainedPopup()
 const typeLabels = useStyleTypeLabels()
-const title = computed(() => {
+/** Each type of style is edited by the controls of its own values. */
+const EDITORS: Record<SharedStyleType, Component> = {
+  TEXT: TextStyleEditor,
+  FILL: ColorStyleEditor,
+  EFFECT: EffectStyleEditor,
+  GRID: GridStyleEditor
+}
+const editing = computed(() => {
   const type = definition?.sharedStyleType
-  return type ? typeLabels.value(styleKindForType(type)).edit : ''
+  if (!type) return { title: '' }
+  return { title: typeLabels.value(styleKindForType(type)).edit, editor: EDITORS[type] }
 })
 const styles = usePopoverUI({
   content: 'flex max-h-[min(36rem,80vh)] w-64 max-w-[calc(100vw-1rem)] flex-col overflow-hidden',
@@ -45,12 +53,12 @@ const styles = usePopoverUI({
         side="left"
         align="start"
         :side-offset="8"
-        :aria-label="title"
+        :aria-label="editing.title"
         :class="styles.content"
         @focus-outside.prevent
       >
         <div :class="styles.header">
-          <h3 class="truncate text-xs font-semibold text-surface">{{ title }}</h3>
+          <h3 class="truncate text-xs font-semibold text-surface">{{ editing.title }}</h3>
           <PopoverClose as-child>
             <AppButton :aria-label="common.close" class="ml-auto">
               <icon-hugeicons-x class="size-3.5" />
@@ -58,19 +66,7 @@ const styles = usePopoverUI({
           </PopoverClose>
         </div>
         <div :class="styles.body">
-          <TextStyleEditor v-if="definition.sharedStyleType === 'TEXT'" :definition="definition" />
-          <ColorStyleEditor
-            v-else-if="definition.sharedStyleType === 'FILL'"
-            :definition="definition"
-          />
-          <EffectStyleEditor
-            v-else-if="definition.sharedStyleType === 'EFFECT'"
-            :definition="definition"
-          />
-          <GridStyleEditor
-            v-else-if="definition.sharedStyleType === 'GRID'"
-            :definition="definition"
-          />
+          <component :is="editing.editor" v-if="editing.editor" :definition="definition" />
         </div>
       </PopoverContent>
     </PopoverPortal>

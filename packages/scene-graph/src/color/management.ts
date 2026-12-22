@@ -1,9 +1,10 @@
-import { converter, formatCss, formatRgb, inGamut, parse, toGamut } from 'culori'
+import { converter, formatCss, formatRgb, inGamut, toGamut } from 'culori'
 
 import type { Color } from '../primitives'
 import type { DocumentColorSpace, Fill, SceneNode, Stroke } from '../types'
 import { normalizeColor } from './normalize'
 import { getFillOkHCL, getStrokeOkHCL, type OkHCLColor } from './okhcl'
+import { parseCSSColor } from './parse'
 
 export type RenderColorSpace = 'srgb' | 'display-p3'
 export type ColorIntentSpace = 'oklch' | 'srgb'
@@ -155,7 +156,7 @@ export function resolveOkHCLForPreview(
  * (`none`) component reads as zero. Null when `input` is not a color.
  */
 export function parseDisplayableColor(input: string): Color | null {
-  const parsed = parse(input)
+  const parsed = parseCSSColor(input)
   if (!parsed) return null
   // Mapping through OKLCH shifts colors already in sRGB by float noise, so only map the rest.
   const rgb = isDisplayableRGB(parsed) ? toRGB(parsed) : toDisplayableRGB(parsed)

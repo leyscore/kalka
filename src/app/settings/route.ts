@@ -5,7 +5,6 @@ import {
   closeSettings,
   isSettingsSection,
   settingsOpen,
-  settingsPageOf,
   settingsSection,
   type SettingsSection
 } from './open'
@@ -13,6 +12,8 @@ import {
 /** Read afresh: closing may be held back by a question about unsaved edits. */
 const isOpen = (): boolean => settingsOpen.value
 
+/** Also where an address of an older version leads, such as that of the former Preferences. */
+const FIRST_PAGE: SettingsSection = 'appearance'
 const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/
 
 export function settingsPath(section: SettingsSection): string {
@@ -23,8 +24,8 @@ export function settingsPath(section: SettingsSection): string {
 export function settingsSectionFromPath(path: string): SettingsSection | null {
   const match = SETTINGS_PATH.exec(path)
   if (!match) return null
-  const section = match[1] ?? 'general'
-  return isSettingsSection(section) ? settingsPageOf(section) : 'general'
+  const section = match[1] ?? FIRST_PAGE
+  return isSettingsSection(section) ? section : FIRST_PAGE
 }
 
 /**

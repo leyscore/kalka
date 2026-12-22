@@ -12,7 +12,6 @@ tests/engine/app/ai/model-roles.test.ts
 tests/engine/app/ai/model-settings.test.ts
 tests/engine/app/ai/model.test.ts
 tests/engine/app/ai/profile-selection.test.ts
-tests/engine/app/ai/vision.test.ts
 tests/engine/app/automation/child-ready.test.ts
 tests/engine/app/automation/mcp-runtime.test.ts
 tests/engine/app/automation/mcp-vite-plugin.test.ts
@@ -255,7 +254,6 @@ tests/engine/io/pptx/export/fidelity.test.ts
 tests/engine/io/pptx/export/render.test.ts
 tests/engine/io/subgraph.test.ts
 tests/engine/kiwi/instance-overrides/sync-clones.test.ts
-tests/engine/kiwi/schema-runtime.test.ts
 tests/engine/kiwi/serialize-fixes/auto-layout/transforms.test.ts
 tests/engine/kiwi/serialize-fixes/borders/take-space.test.ts
 tests/engine/kiwi/serialize-fixes/component-metadata.test.ts
@@ -311,10 +309,6 @@ tests/engine/mcp/tools.test.ts
 tests/engine/mcp/transport/paths.test.ts
 tests/engine/mcp/webmcp-settings.test.ts
 tests/engine/mcp/webmcp.test.ts
-tests/engine/pen/file.test.ts
-tests/engine/pen/layout.test.ts
-tests/engine/pen/var-padding.test.ts
-tests/engine/pen/variables.test.ts
 tests/engine/render/canvas/boolean.test.ts
 tests/engine/render/canvas/derived-text.test.ts
 tests/engine/render/canvas/diamond-gradient.test.ts

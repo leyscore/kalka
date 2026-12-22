@@ -1,54 +1,32 @@
 import { StorageSerializers, useLocalStorage } from '@vueuse/core'
 
-const STORAGE_PREFIX = 'kalka:'
-const MODEL_SETTINGS_KEY = `${STORAGE_PREFIX}ai-model-settings`
+/** Where the browser keeps the model settings, and where versions before them kept each field. */
 
-const modelSettings = useLocalStorage<unknown>(MODEL_SETTINGS_KEY, null, {
+const settings = useLocalStorage<unknown>('kalka:ai-model-settings', null, {
   serializer: StorageSerializers.object,
   writeDefaults: false
 })
 
-const legacyValues = {
-  'ai-provider': useLocalStorage<string | null>(`${STORAGE_PREFIX}ai-provider`, null, {
-    serializer: StorageSerializers.string,
-    writeDefaults: false
-  }),
-  'ai-model': useLocalStorage<string | null>(`${STORAGE_PREFIX}ai-model`, null, {
-    serializer: StorageSerializers.string,
-    writeDefaults: false
-  }),
-  'ai-custom-model': useLocalStorage<string | null>(`${STORAGE_PREFIX}ai-custom-model`, null, {
-    serializer: StorageSerializers.string,
-    writeDefaults: false
-  }),
-  'ai-base-url': useLocalStorage<string | null>(`${STORAGE_PREFIX}ai-base-url`, null, {
-    serializer: StorageSerializers.string,
-    writeDefaults: false
-  }),
-  'ai-api-type': useLocalStorage<string | null>(`${STORAGE_PREFIX}ai-api-type`, null, {
-    serializer: StorageSerializers.string,
-    writeDefaults: false
-  }),
-  'ai-max-output-tokens': useLocalStorage<string | null>(
-    `${STORAGE_PREFIX}ai-max-output-tokens`,
-    null,
-    {
-      serializer: StorageSerializers.string,
-      writeDefaults: false
-    }
-  )
-}
+export type LegacyAIModelStorageKey =
+  | 'ai-provider'
+  | 'ai-model'
+  | 'ai-custom-model'
+  | 'ai-base-url'
+  | 'ai-api-type'
+  | 'ai-max-output-tokens'
 
-export type LegacyAIModelStorageKey = keyof typeof legacyValues
-
+/** A field as an earlier version saved it; read once, when there are no settings yet. */
 export function readLegacyAIModelStorage(key: LegacyAIModelStorageKey): string | null {
-  return legacyValues[key].value
+  return useLocalStorage<string | null>(`kalka:${key}`, null, {
+    serializer: StorageSerializers.string,
+    writeDefaults: false
+  }).value
 }
 
 export function readAIModelSettingsStorage(): unknown {
-  return modelSettings.value
+  return settings.value
 }
 
 export function writeAIModelSettingsStorage(value: unknown): void {
-  modelSettings.value = value
+  settings.value = value
 }

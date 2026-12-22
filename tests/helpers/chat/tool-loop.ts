@@ -8,8 +8,8 @@ import type { Page } from '@playwright/test'
  */
 export async function injectToolLoopTransport(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const transportsPath = '/src/app/ai/chat/transports.ts'
-    const { createToolLoopTransport } = await import(transportsPath)
+    const toolLoopPath = '/src/app/ai/chat/tool-loop.ts'
+    const { createToolLoopTransport } = await import(toolLoopPath)
     const api = window.kalka
     const store = api?.getStore?.()
     if (!api?.setChatTransport || !store) throw new Error('Chat transport override not available')
