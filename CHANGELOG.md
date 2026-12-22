@@ -67,7 +67,7 @@
 - An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
 - A layer that follows a property of its component pastes into another window. Nothing was pasted.
 - What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
-- The canvas starts and ends on a whole pixel beside its panels, so its lines and text stay sharp on ordinary screens.
+- A shape starts on the point you press, whatever the width of the window. The canvas began between two pixels beside its panels, which could put the shape one pixel off.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - A `.fig` file saves again after you delete a component with a slot that only some instances filled. An instance pasted together with some layers of its component goes on following it, so the file opens again.
 - A copied component has properties of its own, as in Figma, so an instance of a component pasted into itself or next to a copy keeps what each slot holds in a `.fig` file.
