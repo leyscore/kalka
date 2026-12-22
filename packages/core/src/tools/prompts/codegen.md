@@ -58,52 +58,15 @@ list_variables         → all variables with values per mode
 list_collections       → collection structure and mode names
 ```
 
-Map design variables to code tokens. The approach depends on the target stack:
+When the project already has tokens, map the design's variables to them. Otherwise take the file from `design_to_tokens` rather than writing the values out by hand, and settle what its `issues` list:
 
-#### Tailwind projects
-
-Do NOT create CSS custom properties for font sizes, font weights, spacing, or border radius — Tailwind has its own system for these. Use Tailwind utility classes directly:
-
-- Font sizes → `text-[13px]`, `text-sm`, `text-base`, etc.
-- Font weights → `font-bold`, `font-medium`, `font-[600]`
-- Spacing → `gap-3`, `p-4`, `px-5`, `py-[14px]`, or arbitrary `gap-[12px]`
-- Border radius → `rounded-xl`, `rounded-[14px]`, `rounded-full`
-
-Only create CSS custom properties for **semantic colors** — these are the values that would change across themes. Name them to avoid conflicts with Tailwind's built-in variables (do NOT use names like `--font-bold`, `--text-sm`, `--radius-lg`):
-
-```css
-:root {
-  --movie-bg: #0f0f1a;
-  --movie-surface: #1a1a2e;
-  --movie-accent: #7c3aed;
-  --movie-text: #ffffff;
-  --movie-text-dim: #ffffff80;
-}
-```
-
-Reference in Tailwind classes: `bg-[var(--movie-bg)]`, `text-[var(--movie-text)]`
-
-#### CSS Modules / plain CSS projects
-
-Create CSS custom properties for all token categories (colors, spacing, typography, radius). Use a project-specific prefix to avoid collisions:
-
-```css
-:root {
-  --app-color-bg: #0f0f1a;
-  --app-space-sm: 4px;
-  --app-text-sm: 12px;
-  --app-radius-md: 8px;
-}
-```
+- **Tailwind v4**: `format: "tailwind"` writes the `@theme` and the variants for each mode. Its tokens become utilities, so use those. A value no variable holds stays an arbitrary utility, such as `text-[13px]`.
+- **Tailwind v3**: `format: "css"` with `type: "COLOR"` for the colors, read as `bg-[var(--color-bg)]`; utilities for everything else.
+- **CSS Modules, plain CSS**: `format: "css"`.
 
 #### No design variables in the file
 
 If the design has no Figma variables, extract implicit tokens from `analyze_colors` and `analyze_typography` output — identify the de facto palette and type scale. For Tailwind projects, only extract semantic colors as CSS custom properties; use Tailwind utilities for everything else.
-
-#### Multi-mode collections (light/dark)
-
-- Generate token values for each mode
-- Use CSS custom properties with class-based switching (`.dark { ... }`)
 
 ### Step 4 — Generate code
 
@@ -134,11 +97,9 @@ export_svg ids=[<icon_ids>]  → extract vector assets
 
 Figma designs rarely include hover/active/focus states unless the component has explicit variants for them. Always add sensible interactive feedback to clickable elements:
 
-- **Buttons (primary):** `hover:brightness-110 active:brightness-90 transition-all`
-- **Buttons (secondary/ghost):** `hover:bg-white/[0.12] active:bg-white/[0.06] transition-colors`
-- **Icon buttons:** `hover:bg-white/[0.15] active:scale-95 transition-all`
-- **Cards/list items (if clickable):** `hover:bg-white/[0.04] transition-colors`
-- **Links/text buttons:** `hover:underline` or `hover:opacity-80`
+- **Filled buttons:** a step lighter or darker on hover, the other way when pressed
+- **Quiet buttons, icon buttons, clickable rows and cards:** a faint tint of the text color over the surface, stronger when pressed. A white tint only shows on a dark ground
+- **Links:** an underline on hover
 - **All interactive elements:** add `cursor-pointer` and `select-none`
 - **Focus visible:** add `focus-visible:ring-2 focus-visible:ring-offset-2` with accent color for accessibility
 
@@ -146,20 +107,7 @@ If the design HAS explicit hover/active variants (COMPONENT_SET with state prope
 
 ### Step 5 — Verify
 
-After generating code, verify against the design:
-
-```
-describe id=<root>     → re-check structure matches
-get_jsx  id=<root>     → compare JSX structure with generated component tree
-```
-
-Check:
-
-- All text content from the design appears in the code
-- All colors reference tokens or use correct hex/opacity values
-- Spacing values match the design
-- Component hierarchy matches the design's node tree
-- No nodes were skipped or merged incorrectly
+When you can run the project, open the page at the width of the design and compare its picture with `get_screenshot` of the same frame: text, colors, spacing, sizes, missing parts. Fix what differs. When you cannot run it, say so.
 
 List any deviations with rationale.
 
@@ -174,7 +122,7 @@ The user specifies the target stack. Adapt code generation accordingly:
 **Svelte + Tailwind** — `<script lang="ts">`, `$props()`, Tailwind utility classes
 **HTML + CSS** — semantic HTML, BEM or utility classes, CSS custom properties
 
-If the user hasn't specified a stack, ask before generating code.
+If the user hasn't specified a stack, use the one of the project you are in. Ask only when there is none.
 
 ## Component file structure
 
@@ -184,7 +132,7 @@ components/
   Card.tsx
   Header.tsx
   ...
-tokens.css              (semantic color tokens only, for Tailwind projects)
+tokens.css              (what design_to_tokens wrote)
 pages/
   HomePage.tsx        (or routes, views — depends on framework)
 assets/
