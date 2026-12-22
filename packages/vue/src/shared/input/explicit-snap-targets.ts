@@ -7,68 +7,64 @@ import type { Vector } from '@kalka/scene-graph/primitives'
 
 import type { ExplicitSnapTarget } from '#vue/shared/input/snap'
 
-function pageGuideTargets(editor: Editor): ExplicitSnapTarget[] {
-  const page = editor.graph.getNode(editor.state.currentPageId)
-  if (!page) return []
-  return page.guides.map((guide) => ({
+/** A page's guides cross the whole canvas. */
+const PAGE_GUIDE_REACH = 1e6
+/** How far off its axis a line may lean before nothing snaps to it. */
+const STRAIGHT = 1e-6
+
+/** The guide between two points of a layout grid's line, unless a rotation tilts it. */
+function straightLine(a: Vector, b: Vector): ExplicitSnapTarget | null {
+  const vertical = Math.abs(b.x - a.x) <= STRAIGHT
+  if (!vertical && Math.abs(b.y - a.y) > STRAIGHT) return null
+  const [axis, across] = vertical ? (['x', 'y'] as const) : (['y', 'x'] as const)
+  return {
+    kind: 'layout-guide',
+    axis,
+    position: a[axis],
+    from: Math.min(a[across], b[across]),
+    to: Math.max(a[across], b[across])
+  }
+}
+
+function layoutGridLines(frame: SceneNode, editor: Editor): ExplicitSnapTarget[] {
+  if (frame.layoutGrids.length === 0) return []
+  const toCanvas = getWorldMatrix(frame, editor.graph)
+  const lines: ExplicitSnapTarget[] = []
+  for (const grid of frame.layoutGrids) {
+    for (const { axis, position } of layoutGuideLines(frame, grid)) {
+      const ends: [Vector, Vector] =
+        axis === 'x'
+          ? [
+              { x: position, y: 0 },
+              { x: position, y: frame.height }
+            ]
+          : [
+              { x: 0, y: position },
+              { x: frame.width, y: position }
+            ]
+      const line = straightLine(
+        Matrix.mapPoint(toCanvas, ends[0]),
+        Matrix.mapPoint(toCanvas, ends[1])
+      )
+      if (line) lines.push(line)
+    }
+  }
+  return lines
+}
+
+/** The lines a layer in `parentId` snaps to: the page's guides, and its frame's layout grids. */
+export function explicitSnapTargets(
+  parentId: string | null | undefined,
+  editor: Editor
+): ExplicitSnapTarget[] {
+  const guides = editor.graph.getNode(editor.state.currentPageId)?.guides ?? []
+  const lines = guides.map(({ axis, position }): ExplicitSnapTarget => ({
     kind: 'canvas-guide',
-    axis: guide.axis,
-    position: guide.position,
-    from: -1e6,
-    to: 1e6
+    axis,
+    position,
+    from: -PAGE_GUIDE_REACH,
+    to: PAGE_GUIDE_REACH
   }))
-}
-
-const AXIS_ALIGNMENT_EPSILON = 1e-6
-
-function axisAlignedTarget(start: Vector, end: Vector): ExplicitSnapTarget | null {
-  const dx = Math.abs(end.x - start.x)
-  const dy = Math.abs(end.y - start.y)
-  if (dx <= AXIS_ALIGNMENT_EPSILON) {
-    return {
-      kind: 'layout-guide',
-      axis: 'x',
-      position: start.x,
-      from: Math.min(start.y, end.y),
-      to: Math.max(start.y, end.y)
-    }
-  }
-  if (dy <= AXIS_ALIGNMENT_EPSILON) {
-    return {
-      kind: 'layout-guide',
-      axis: 'y',
-      position: start.y,
-      from: Math.min(start.x, end.x),
-      to: Math.max(start.x, end.x)
-    }
-  }
-  return null
-}
-
-function layoutGuideTargets(parent: SceneNode, editor: Editor): ExplicitSnapTarget[] {
-  const matrix = getWorldMatrix(parent, editor.graph)
-  return parent.layoutGrids.flatMap((grid) =>
-    layoutGuideLines(parent, grid).flatMap((line) => {
-      const start = Matrix.mapPoint(
-        matrix,
-        line.axis === 'x' ? { x: line.position, y: 0 } : { x: 0, y: line.position }
-      )
-      const end = Matrix.mapPoint(
-        matrix,
-        line.axis === 'x'
-          ? { x: line.position, y: parent.height }
-          : { x: parent.width, y: line.position }
-      )
-      const target = axisAlignedTarget(start, end)
-      return target ? [target] : []
-    })
-  )
-}
-
-export function explicitSnapTargets(parentId: string | null | undefined, editor: Editor) {
-  const parent = parentId ? editor.graph.getNode(parentId) : undefined
-  return [
-    ...pageGuideTargets(editor),
-    ...(parent && !editor.isTopLevel(parent.id) ? layoutGuideTargets(parent, editor) : [])
-  ]
+  const frame = parentId && !editor.isTopLevel(parentId) ? editor.graph.getNode(parentId) : null
+  return frame ? [...lines, ...layoutGridLines(frame, editor)] : lines
 }

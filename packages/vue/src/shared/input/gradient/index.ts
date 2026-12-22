@@ -1,12 +1,9 @@
-import { markRaw } from 'vue'
-
 import type { Editor } from '@kalka/core/editor'
-import { createSceneGeometry } from '@kalka/core/geometry'
 import type { Fill, SceneNode } from '@kalka/scene-graph'
 import { copyFills, copyStrokes } from '@kalka/scene-graph/copy'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import { getPointerCoords } from '#vue/shared/input/geometry'
+import { getPointerCoords, liveGeometry } from '#vue/shared/input/geometry'
 import {
   dragGradientHandle,
   editedGradient,
@@ -54,7 +51,7 @@ export function hitGradientHandle(
 ): { node: SceneNode; fill: Fill; edit: GradientEdit; handle: GradientHandle } | null {
   const active = activeGradient(editor)
   if (!active) return null
-  const geometry = createSceneGeometry(editor.graph, editor.state.rotationPreview)
+  const geometry = liveGeometry(editor)
   const reach = HANDLE_HIT_RADIUS / editor.state.zoom
   const hit = pickOrder(active.fill, active.node).find(({ at }) => {
     const world = geometry.toWorld(active.node, at)
@@ -104,11 +101,10 @@ export function tryStartGradientHandle(
     paint: edit.paint,
     index: edit.index,
     handle,
-    // The drag lives in a ref; kept raw, the paints written back stay plain data.
-    original: markRaw({
+    original: {
       fills: copyFills(node.fills),
       strokes: copyStrokes(node.strokes)
-    })
+    }
   }
 }
 
@@ -136,7 +132,7 @@ export function handleGradientHandleMove(
 ) {
   const node = editor.graph.getNode(d.nodeId)
   if (!node) return
-  const point = createSceneGeometry(editor.graph, editor.state.rotationPreview).toLocal(node, {
+  const point = liveGeometry(editor).toLocal(node, {
     x: cx,
     y: cy
   })

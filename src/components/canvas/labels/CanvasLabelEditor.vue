@@ -1,78 +1,69 @@
 <script setup lang="ts">
-import type { ReferenceElement } from 'reka-ui'
 import { PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui'
-import { computed } from 'vue'
+import { computed, toRef } from 'vue'
 
-import {
-  COMPONENT_LABEL_FONT_SIZE,
-  COMPONENT_LABEL_GAP,
-  LABEL_FONT_SIZE,
-  LABEL_OFFSET_Y
-} from '@kalka/core/constants'
 import { colorToCSS } from '@kalka/scene-graph/color'
-import type { CanvasLabelEdit } from '@kalka/vue'
+import { useCanvasVirtualReference, type CanvasLabelEdit } from '@kalka/vue'
 
-import type { CanvasLabelPresentation } from '@/components/canvas/labels/presentation'
+import { useEditorStore } from '@/app/editor/active-store'
+import { labelAnchor, labelFieldOffset } from '@/components/canvas/labels/anchor'
+import { canvasLabelPresentation } from '@/components/canvas/labels/presentation'
 import InlineLabelEditor from '@/components/ui/input/InlineLabelEditor.vue'
 
-const { edit, presentation, reference } = defineProps<{
+/** Renames a frame, component or section in a field laid over the name the canvas draws. */
+const { edit, canvas } = defineProps<{
   edit: CanvasLabelEdit | null
-  presentation: CanvasLabelPresentation
-  reference: ReferenceElement | null
+  canvas: HTMLElement | null
 }>()
+const emit = defineEmits<{ update: [value: string]; commit: []; cancel: [] }>()
 
-// Figma renames a frame or component name in a field the size of the name itself.
-const compact = computed(() => !!edit && edit.kind !== 'section-title')
-
-/** The name field's height in screen pixels, as Figma draws it. */
-const NAME_FIELD_HEIGHT = 18
-/** Inter's line box, ascent plus descent, as a share of its size, the box the canvas lays out. */
-const INTER_LINE_BOX = 1.21
-
-/**
- * How far above the layer the field ends, so its text sits exactly where the canvas drew the
- * name: the canvas puts the name's line box this far above the layer, and the field centers its
- * line box in its height.
- */
-const sideOffset = computed(() => {
-  if (!compact.value) return 6
-  const component = edit?.kind === 'component-label'
-  const fontSize = component ? COMPONENT_LABEL_FONT_SIZE : LABEL_FONT_SIZE
-  const lineTop = (component ? COMPONENT_LABEL_GAP : LABEL_OFFSET_Y) + fontSize
-  return lineTop - (NAME_FIELD_HEIGHT + fontSize * INTER_LINE_BOX) / 2
+const store = useEditorStore()
+const label = computed(() => {
+  const node = edit ? store.graph.getNode(edit.nodeId) : undefined
+  if (!edit || !node) return null
+  const { kind } = edit
+  return {
+    kind,
+    // Figma renames a frame or component in a field the size of the name itself.
+    isTitle: kind === 'section-title',
+    offset: labelFieldOffset(kind),
+    ...canvasLabelPresentation(store, node, kind)
+  }
 })
-
-const emit = defineEmits<{
-  update: [value: string]
-  commit: []
-  cancel: []
-}>()
+const reference = useCanvasVirtualReference(
+  toRef(() => canvas),
+  store,
+  computed(() => {
+    const node = edit ? store.graph.getNode(edit.nodeId) : undefined
+    return edit && node ? labelAnchor(store, node, edit.kind) : null
+  })
+)
 </script>
 
 <template>
   <PopoverRoot :open="!!edit">
     <PopoverPortal>
       <PopoverContent
-        v-if="edit && reference"
-        :reference="reference"
+        v-if="edit && label && reference"
         side="top"
         align="start"
-        :side-offset="sideOffset"
-        :align-offset="compact ? -2 : 0"
-        :collision-padding="8"
-        :data-label-kind="edit.kind"
-        :data-foreground="presentation.foreground"
-        :style="{ backgroundColor: colorToCSS(presentation.background) }"
         class="z-50 text-black ring-1 ring-accent data-[foreground=light]:text-white"
-        :class="compact ? 'h-[18px] rounded-[2px]' : 'h-6 rounded-md shadow-sm'"
+        :class="label.isTitle ? 'h-6 rounded-md shadow-sm' : 'h-[18px] rounded-[2px]'"
+        :style="{ backgroundColor: colorToCSS(label.background) }"
+        :data-label-kind="label.kind"
+        :data-foreground="label.foreground"
+        :reference="reference"
+        :side-offset="label.offset"
+        :align-offset="label.isTitle ? 0 : -2"
+        :collision-padding="8"
         @open-auto-focus.prevent
         @escape-key-down.prevent="emit('cancel')"
         @pointer-down-outside="emit('commit')"
       >
         <InlineLabelEditor
-          :model-value="edit.value"
           label="Layer name"
-          :variant="compact ? 'name' : 'section'"
+          :model-value="edit.value"
+          :variant="label.isTitle ? 'section' : 'name'"
           @update:model-value="emit('update', $event)"
           @commit="emit('commit')"
           @cancel="emit('cancel')"
