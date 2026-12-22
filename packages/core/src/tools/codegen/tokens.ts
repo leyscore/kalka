@@ -6,19 +6,23 @@ import type { DesignTokenFile } from '#core/io/formats/design-tokens'
 import { flag, oneOf, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
 
-export type TokenExportOptions = {
-  format: 'css' | 'tailwind'
-  /** Collection name, matched as a case-insensitive substring. */
-  collection?: string
+/** Variables to write: all of them, or those of one type, or of collections with this in the name. */
+interface TokenFilter {
   type?: VariableType
+  collection?: string
 }
 
-export type TokenExport = {
+export interface TokenExportOptions extends TokenFilter {
+  format: 'css' | 'tailwind'
+}
+
+export interface TokenExport {
   css: string
-  tokenCount: number
-  issues: string[]
-  /** W3C design token files, for the `dtcg` format. */
+  /** W3C design token files, for the `dtcg` format, which has no stylesheet. */
   files?: DesignTokenFile[]
+  /** Tokens and modes left out, and why. */
+  issues: string[]
+  tokenCount: number
 }
 
 /** The document's variables as a token stylesheet, shared by the tool, the CLI, and the app. */
@@ -54,58 +58,61 @@ export async function exportTokenFiles(graph: SceneGraph) {
 export const designToTokens = defineTool({
   name: 'design_to_tokens',
   description:
-    'Write the document variables as a stylesheet of CSS custom properties: defaults in :root, every other mode under its condition (a selector such as [data-theme="dark"] or an @media query), aliases as var() references. The tailwind format puts tokens with a Tailwind v4 namespace (--color-*, --spacing-*, --radius-*, --text-*, …) in @theme and adds a @custom-variant per mode. The dtcg format returns W3C design token files instead: one per collection mode, text and effect styles as typography and shadow tokens, and a resolver document; collection and type filters do not apply to it. Issues lists tokens or modes that could not be written.',
+    'Turn the variables of the document into code. css: custom properties, with the default mode in :root and each other mode under what switches it on, a selector like [data-theme="dark"] or an @media query; an alias becomes a var(). tailwind: the same for Tailwind v4, with tokens it knows (--color-*, --spacing-*, --radius-*, --text-*, …) in @theme and a @custom-variant for each mode. dtcg: W3C design token files, one for each mode of a collection, with text and effect styles as typography and shadow tokens and a resolver file; it always covers the whole document. What could not be written is listed in issues.',
   execution: RUN.readAsync,
   input: v.strictObject({
     format: v.optional(
       oneOf(
         ['css', 'tailwind', 'dtcg'],
-        'css: :root and mode scopes; tailwind: @theme, mode scopes and variants; dtcg: W3C design token files'
+        'What to write: a CSS stylesheet, a Tailwind v4 theme, or W3C design token files (default: css)'
       ),
       'css'
     ),
-    collection: v.optional(text('Filter by collection name (substring, case-insensitive)')),
-    type: v.optional(oneOf(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'], 'Filter by variable type'))
+    collection: v.optional(text('Only collections with this in their name, in any case')),
+    type: v.optional(oneOf(['COLOR', 'FLOAT', 'STRING', 'BOOLEAN'], 'Only variables of this type'))
   }),
   execute: async (figma, args) => {
-    if (args.format === 'dtcg') return exportTokenFiles(figma.graph)
-    const { css, tokenCount, issues } = await exportTokenStylesheet(figma.graph, {
-      ...args,
-      format: args.format
-    })
-    return { output: css, tokenCount, issues }
+    const { format, ...filter } = args
+    if (format === 'dtcg') return exportTokenFiles(figma.graph)
+    const { css: output, ...rest } = await exportTokenStylesheet(figma.graph, { format, ...filter })
+    return { output, ...rest }
   }
 })
+
+const tokenFile = v.object({ path: v.string(), text: v.string() })
+
+/** Said when files parse and hold no token, which would otherwise read as nothing to do. */
+const NO_TOKENS_NOTE =
+  'No token was found. Each token is an object with $value and $type, such as {"color":{"ink":{"$type":"color","$value":"#1b1a17"}}}.'
 
 export const importDesignTokens = defineTool({
   name: 'import_design_tokens',
   description:
-    'Import W3C design token (DTCG) files into the document as variables, and typography and shadow tokens as text and effect styles. Pass each file with its path: a file per mode grouped by folder, a .resolver.json with the files it refers to, or a Tokens Studio file with $themes. Collections and modes with the same names as existing ones are updated, variables are matched by name, and nothing is deleted. Returns what was added, updated, and skipped and why.',
+    'Bring design token files (W3C DTCG) into the document: tokens become variables, typography and shadow tokens become text and effect styles. Three layouts work: folders with one file per mode, a .resolver.json along with the files it names, or one Tokens Studio file with $themes. Whatever has the same name in the document is updated, the rest is added, and nothing is ever deleted. The answer counts both, and says what was skipped and why.',
   execution: RUN.editAsync,
   input: v.strictObject({
     files: v.pipe(
-      v.array(v.object({ path: v.string(), text: v.string() })),
+      v.array(tokenFile),
       v.minLength(1),
-      v.description('Token files, each with its path (folders name collections) and JSON text')
+      v.description('The files, with their paths: a folder name becomes a collection name')
     ),
-    add_missing: v.optional(flag('Add tokens that match no variable (default true)'), true),
-    styles: v.optional(flag('Make text and effect styles (default true)'), true)
+    add_missing: v.optional(
+      flag('Create the variables the document does not have yet (default: true)'),
+      true
+    ),
+    styles: v.optional(flag('Create text and effect styles too (default: true)'), true)
   }),
   execute: async (figma, args) => {
     const tokens = await import('#core/io/formats/design-tokens')
     const bundle = tokens.readDesignTokens(args.files)
-    const options = {
-      ...tokens.defaultTokenImportOptions(figma.graph, bundle),
-      addMissing: args.add_missing,
-      styles: args.styles
-    }
-    const plan = tokens.planTokenImport(figma.graph, bundle, options)
+    const defaults = tokens.defaultTokenImportOptions(figma.graph, bundle)
+    const wanted = { addMissing: args.add_missing, styles: args.styles }
+    const plan = tokens.planTokenImport(figma.graph, bundle, { ...defaults, ...wanted })
     tokens.importTokensIntoGraph(figma.graph, plan)
-    return {
-      ...plan.counts,
-      collections: plan.collections.map((collection) => collection.name),
-      skipped: plan.skipped,
-      issues: bundle.issues
-    }
+    const { counts, skipped } = plan
+    const { issues } = bundle
+    const collections = plan.collections.map(({ name }) => name)
+    const nothingRead = issues.length === 0 && counts.added + counts.updated + counts.skipped === 0
+    return { ...counts, ...(nothingRead && { note: NO_TOKENS_NOTE }), collections, skipped, issues }
   }
 })

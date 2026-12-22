@@ -1,54 +1,34 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
 import type { EditorContext } from '#core/editor/types'
 import { computeAllLayouts } from '#core/layout'
 
+import { restoreSubtree } from './subtree'
+
+/** A page and all its layers as they were, the page first. */
 export type PageSnapshot = Map<string, SceneNode>
 
-export function snapshotPage(graph: SceneGraph, pageId: string): PageSnapshot {
-  const snapshot: PageSnapshot = new Map()
-  const walk = (id: string) => {
-    const node = graph.getNode(id)
-    if (!node) return
-    snapshot.set(id, structuredClone(node))
-    for (const childId of node.childIds) walk(childId)
-  }
-  walk(pageId)
-  return snapshot
+/** The page in a snapshot, which comes first. */
+export function pageOfSnapshot(snapshot: PageSnapshot): SceneNode | undefined {
+  const [page] = snapshot.values()
+  return page
 }
 
-/** Restore the page the snapshot was taken of, whichever page is on screen. */
+/** Gives a page back the layers it had, whichever page is on screen. */
 export function restorePageFromSnapshot(ctx: EditorContext, snapshot: PageSnapshot): void {
-  // `snapshotPage` records the page first.
-  const pageSnap = snapshot.values().next().value
-  if (!pageSnap) return
-  const page = ctx.graph.getNode(pageSnap.id)
+  const { graph, state } = ctx
+  const past = pageOfSnapshot(snapshot)
+  const page = past && graph.getNode(past.id)
   if (!page) return
-
-  for (const childId of page.childIds.slice()) ctx.graph.deleteNode(childId)
-  restoreChildren(ctx.graph, snapshot, page.id, pageSnap.childIds)
-
-  ctx.graph.clearAbsPosCache()
-  computeAllLayouts(ctx.graph, page.id)
-  if (page.id === ctx.state.currentPageId) {
+  for (const id of Array.from(page.childIds)) graph.deleteNode(id)
+  // A layer moved to another page since then stays there; the one that comes back here is its own.
+  const moved = new Set(Array.from(snapshot.keys()).filter((id) => graph.hasNode(id)))
+  for (const id of past.childIds) restoreSubtree(graph, snapshot, id, page.id, moved)
+  graph.clearAbsPosCache()
+  computeAllLayouts(graph, page.id)
+  if (state.currentPageId === page.id) {
+    state.hoveredNodeId = null
     ctx.setSelectedIds(new Set())
-    ctx.state.hoveredNodeId = null
   }
   ctx.requestRender()
-}
-
-function restoreChildren(
-  graph: SceneGraph,
-  snapshot: PageSnapshot,
-  parentId: string,
-  childIds: string[]
-): void {
-  for (const childId of childIds) {
-    const snap = snapshot.get(childId)
-    if (!snap) continue
-    const { parentId: _snapParentId, childIds: snapChildIds, ...rest } = snap
-    graph.createNode(snap.type, parentId, { ...rest, childIds: [] })
-    graph.reorderChild(snap.id, parentId, childIds.indexOf(childId))
-    restoreChildren(graph, snapshot, snap.id, snapChildIds)
-  }
 }

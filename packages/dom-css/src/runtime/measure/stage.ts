@@ -1,5 +1,7 @@
 /** Somewhere out of sight, on a live page, to lay a design document out in. */
 
+import type { CSSComputeOptions } from '#dom-css/types'
+
 import { MEASURING_SHEET } from './rules'
 
 /** As wide as a desktop page, for content that does not say how wide its window is. */
@@ -15,6 +17,12 @@ const AT_REST_CSS = '*,*::before,*::after{animation:none!important;transition:no
  */
 const BLANK_PAGE_CSS =
   'body{margin:0}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
+
+/**
+ * Text that names no font is in Inter, as on the canvas, when HTML is written into a design. A
+ * page brought in at its own width keeps the browser's font, as it has where it comes from.
+ */
+const FRAGMENT_CSS = 'html{font-family:Inter,system-ui,sans-serif}'
 
 /**
  * A window that is hidden or covered draws no frame, so waiting for one could take forever while
@@ -94,11 +102,33 @@ function contentElement(page: Document, html: string): HTMLElement {
   return content
 }
 
-/** What to lay out: markup, its stylesheet, and how wide its window is. */
+/**
+ * Puts content in a box the size of the layer it is written into, for absolute roots to be placed
+ * in, and gives it the text styles of that layer. Without a layer, it stays on its own.
+ */
+function contained(
+  content: HTMLElement,
+  { container, width: windowWidth = DEFAULT_WIDTH }: Pick<Scene, 'container' | 'width'>
+): HTMLElement {
+  if (!container) return content
+  const { width, height, style } = container
+  for (const [property, value] of Object.entries(style)) content.style.setProperty(property, value)
+  // Roots in the flow have the room they have without a layer.
+  content.style.width = `${windowWidth}px`
+  const box = content.ownerDocument.createElement('div')
+  box.style.cssText = `position:relative;width:${width}px;height:${height}px`
+  box.append(content)
+  return box
+}
+
+/** What to lay out: markup, its stylesheet, how wide its window is, and the layer it goes into. */
 export interface Scene {
   html: string
   cssText: string
   width: number | undefined
+  /** HTML for a design, rather than a page brought in whole. */
+  fragment?: boolean
+  container: CSSComputeOptions['container']
 }
 
 /** Lays a scene out, hands its content over to be read, and clears it all away. */
@@ -109,11 +139,12 @@ export type Stage = <Result>(
 ) => Promise<Result>
 
 /** In a shadow root of the page itself: cheap, though its viewport is the page's. */
-export const inShadowRoot: Stage = async (page, { html, cssText, width }, read) => {
+export const inShadowRoot: Stage = async (page, { html, cssText, width, container }, read) => {
   const host = page.createElement('div')
   hideFromView(host, width)
   const content = contentElement(page, html)
-  host.attachShadow({ mode: 'open' }).append(styleElement(page, cssText), content)
+  const shadow = host.attachShadow({ mode: 'open' })
+  shadow.append(styleElement(page, cssText), contained(content, { container, width }))
   page.body.append(host)
   try {
     await nextFrame(page)
@@ -124,7 +155,8 @@ export const inShadowRoot: Stage = async (page, { html, cssText, width }, read) 
 }
 
 /** In a frame: a page of its own, with its own viewport, body and fonts. */
-export const inFrame: Stage = async (page, { html, cssText, width }, read) => {
+export const inFrame: Stage = async (page, scene, read) => {
+  const { html, cssText, width, container, fragment } = scene
   const frame = page.createElement('iframe')
   hideFromView(frame, width)
   page.body.append(frame)
@@ -133,7 +165,7 @@ export const inFrame: Stage = async (page, { html, cssText, width }, read) => {
     if (!inside) throw new TypeError('Browser CSS runtime could not create iframe document')
     inside.open()
     inside.write(
-      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}</style></head><body></body></html>`
+      `<!doctype html><html><head><style>${BLANK_PAGE_CSS}${fragment ? FRAGMENT_CSS : ''}</style></head><body></body></html>`
     )
     inside.close()
 
@@ -142,7 +174,7 @@ export const inFrame: Stage = async (page, { html, cssText, width }, read) => {
     inside.head.append(styleElement(inside, cssText), atRest)
     shareFonts(page, inside)
     const content = contentElement(inside, html)
-    inside.body.append(content)
+    inside.body.append(contained(content, { container, width }))
 
     // A fallback font sizes boxes and wraps lines as the page never does. Fonts only start to
     // load once some text needs them, so this has it laid out before waiting.

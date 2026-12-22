@@ -18,12 +18,7 @@ export interface LayersToNameArgs {
 }
 
 /** What a model needs to name one layer: its kind, shape, and the words it shows. */
-export interface LayerToName {
-  id: string
-  type: string
-  name: string
-  width: number
-  height: number
+export interface LayerToName extends Pick<SceneNode, 'id' | 'name' | 'type' | 'width' | 'height'> {
   /** The parent's name, unless that is a default name too. */
   parent?: string
   /** Auto layout direction. */

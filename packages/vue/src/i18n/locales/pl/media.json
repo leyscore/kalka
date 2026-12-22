@@ -2,12 +2,6 @@
   "vectorization": "Wektoryzacja obrazów",
   "vectorizationDescription": "Wysyła warstwy obrazów do Recraft lub fal.ai i zwraca edytowalne wektory. Mogą obowiązywać opłaty dostawcy.",
   "vectorizeProvider": "Usługa wektoryzacji",
-  "pexelsAPIKey": "Klucz API Pexels",
-  "unsplashAccessKey": "Klucz dostępu Unsplash",
-  "stockPhotoToolOptional": "Opcjonalne — dane dostępowe dla narzędzia stock_photo",
-  "pexelsAlternativeOptional": "Opcjonalne — alternatywa dla Pexels",
-  "getPexelsAPIKey": "Pobierz bezpłatny klucz API Pexels →",
-  "getUnsplashAccessKey": "Pobierz bezpłatny klucz dostępu Unsplash →",
   "agentReferences": "Zdjęcia w pytaniach agenta",
   "agentReferencesDescription": "Gdy Kalka AI pyta o wygląd projektu, pokazuje zdjęcia z usługi powyżej, aby wybrać na oko. Wymaga klucza Pexels lub Unsplash."
 }

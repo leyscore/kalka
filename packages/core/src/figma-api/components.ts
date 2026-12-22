@@ -107,7 +107,7 @@ export function combineComponentsAsVariants(
 
   // The plugin API wraps the variants exactly; see `variantSetProps`.
   const look = variantSetProps(scene, variants, parentId, 'script')
-  const set = wrapNodes(scene, 'COMPONENT_SET', variants, parentId, index, look)
+  const set = wrapNodes(scene, 'COMPONENT_SET', variants, { parentId, index }, look)
   applyVariantProperties(scene, variants, set.id)
   return set
 }
@@ -121,7 +121,7 @@ export function componentFromNode(scene: SceneGraph, node: SceneNode, parentId: 
   const place = scene.getNode(parentId)?.childIds.indexOf(node.id) ?? -1
   const index = place < 0 ? undefined : place
   if (!becomesComponent(node)) {
-    return wrapNodes(scene, 'COMPONENT', [node], parentId, index, componentWrapProps([node]))
+    return wrapNodes(scene, 'COMPONENT', [node], { parentId, index }, componentWrapProps([node]))
   }
   const look = { ...cloneNodeProps(node, null), type: 'COMPONENT' } as const
   const component = scene.createNode('COMPONENT', parentId, look)

@@ -10,7 +10,7 @@ const { panels } = useI18n()
 const store = useEditorStore()
 
 /** The device most designs are for, unfolded from the start. */
-const FIRST = 'phone'
+const [FIRST] = FRAME_PRESET_CATEGORIES
 const ROW = 'flex w-full items-center text-left text-[11px] text-surface hover:bg-hover'
 const fold = {
   root: 'border-b border-border',
@@ -29,18 +29,18 @@ const fold = {
       {{ panels.frame }}
     </h2>
     <AppCollapsible
-      v-for="{ id, labelKey, presets } in FRAME_PRESET_CATEGORIES"
-      :key="id"
-      :open="id === FIRST"
-      :label="panels[labelKey]"
+      v-for="category in FRAME_PRESET_CATEGORIES"
+      :key="category.labelKey"
+      :open="category === FIRST"
+      :label="panels[category.labelKey]"
       :ui="fold"
     >
       <ul class="pb-1.5">
-        <li v-for="preset in presets" :key="preset.id">
+        <li v-for="preset in category.presets" :key="preset.name">
           <button
             type="button"
             :class="[ROW, 'h-7 gap-2 px-7']"
-            :data-frame-preset="preset.id"
+            :data-frame-preset="preset.name"
             @click="store.createFrameFromPreset(preset)"
           >
             <span class="flex-1 truncate">{{ preset.name }}</span>

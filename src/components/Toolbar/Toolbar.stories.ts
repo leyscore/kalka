@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite'
 import { ToolbarRoot } from 'reka-ui'
 import { h, ref } from 'vue'
 
-import { toolIcons } from '@/app/editor/icons'
+import { toolIcons } from '@/app/editor/icons/tools'
 
 import ToolButton from './ToolButton.vue'
 
