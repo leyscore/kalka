@@ -1,23 +1,7 @@
-import { compressFigDataSync } from '@kalka/fig'
+import { writeFigArchive, type WriteFigArchiveInput } from '@kalka/fig'
 
-interface CompressMessage {
-  schemaDeflated: Uint8Array
-  kiwiData: Uint8Array
-  thumbnailPNG: Uint8Array
-  metaJSON: string
-  images: Array<{ name: string; data: Uint8Array }>
-  figKiwiVersion?: number
-}
-
-self.onmessage = (e: MessageEvent<CompressMessage>) => {
-  const { schemaDeflated, kiwiData, thumbnailPNG, metaJSON, images, figKiwiVersion } = e.data
-  const result = compressFigDataSync(
-    schemaDeflated,
-    kiwiData,
-    thumbnailPNG,
-    metaJSON,
-    images,
-    figKiwiVersion
-  )
-  self.postMessage(result, { transfer: [result.buffer] })
-}
+/** Packs the one `.fig` it is sent; `packFigArchive` starts it and stops it. */
+self.addEventListener('message', ({ data }: MessageEvent<WriteFigArchiveInput>) => {
+  const archive = writeFigArchive(data)
+  self.postMessage(archive, { transfer: [archive.buffer] })
+})

@@ -1,47 +1,40 @@
 import type { SceneGraph } from '../index'
 import { findInstanceAncestor } from '../instances'
-import type { SceneNode } from '../types'
+import { layersInside } from '../tree'
+import type { NodeType, SceneNode } from '../types'
 import { scaleVariableBindingUnits } from '../variables/units'
 import { scaleNodeChanges } from './node'
 
-const MIN_SCALE = 0.01
-const RESCALABLE_NODE_TYPES = new Set<SceneNode['type']>([
-  'BOOLEAN_OPERATION',
-  'COMPONENT',
-  'COMPONENT_SET',
-  'ELLIPSE',
-  'FRAME',
-  'GROUP',
-  'INSTANCE',
-  'LINE',
-  'POLYGON',
-  'RECTANGLE',
-  'STAR',
-  'TEXT',
-  'VECTOR'
+const LEAST_SCALE = 0.01
+
+/** What Figma's Scale tool doesn't take. */
+const FIXED_TYPES = new Set<NodeType>([
+  'CANVAS',
+  'SECTION',
+  'CONNECTOR',
+  'SHAPE_WITH_TEXT',
+  'ROUNDED_RECTANGLE'
 ])
 
-/** The root and every layer under it, in tree order. */
+export function canRescaleNode({ type }: SceneNode): boolean {
+  return !FIXED_TYPES.has(type)
+}
+
+/** A layer and all those inside it. */
 export function collectScaleTree(graph: SceneGraph, rootId: string): SceneNode[] {
   const root = graph.getNode(rootId)
-  if (!root) return []
-  const nodes: SceneNode[] = [root]
-  const collect = (node: SceneNode): void => {
-    for (const childId of node.childIds) {
-      const child = graph.getNode(childId)
-      if (!child) continue
-      nodes.push(child)
-      collect(child)
-    }
-  }
-  collect(root)
-  return nodes
+  return root ? [root, ...layersInside(graph, root)] : []
+}
+
+function assertScale(scale: number): void {
+  if (!Number.isFinite(scale)) throw new TypeError('Scale must be a finite number')
+  if (scale < LEAST_SCALE) throw new RangeError(`Scale must be at least ${LEAST_SCALE}`)
 }
 
 /**
- * Writes `originals`, the root's tree as it was, scaled by `scale` from the root's top-left. A
- * Scale tool drag calls it on every move with the copies taken at the press, so each step scales
- * from the start rather than compounding.
+ * Scales a layer, whose top-left corner stays in place, from what `collectScaleTree` gave before.
+ * While the Scale tool is dragged, each move so starts from copies of the layers as they were.
+ * Starting from the last move would add up what each rounds.
  */
 export function rescaleNodeTreeFrom(
   graph: SceneGraph,
@@ -49,30 +42,24 @@ export function rescaleNodeTreeFrom(
   rootId: string,
   scale: number
 ): void {
-  if (!Number.isFinite(scale)) throw new TypeError('Scale must be a finite number')
-  if (scale < MIN_SCALE) throw new RangeError(`Scale must be at least ${MIN_SCALE}`)
-  for (const node of originals) {
-    graph.updateNode(node.id, {
-      ...scaleNodeChanges(node, scale, node.id !== rootId),
-      ...scaleVariableBindingUnits(node, scale),
-      componentScale: findInstanceAncestor(graph, node.id)
-        ? node.componentScale * scale
-        : node.componentScale
+  assertScale(scale)
+  for (const original of originals) {
+    const { id, componentScale } = original
+    // An instance's layers note by how much they differ from the component's.
+    const isInInstance = findInstanceAncestor(graph, id) !== undefined
+    graph.updateNode(id, {
+      ...scaleNodeChanges(original, scale, id !== rootId),
+      ...scaleVariableBindingUnits(original, scale),
+      componentScale: isInInstance ? componentScale * scale : componentScale
     })
   }
 }
 
-/** Whether the Scale tool and `rescale()` take this layer. */
-export function canRescaleNode(node: SceneNode): boolean {
-  return RESCALABLE_NODE_TYPES.has(node.type)
-}
-
-/** Scale a node tree from the root node's top-left, matching Figma's Scale tool. */
+/** Scales a layer as it is now, like the plugin API's `rescale()`. */
 export function rescaleNodeTree(graph: SceneGraph, rootId: string, scale: number): void {
-  if (!Number.isFinite(scale)) throw new TypeError('Scale must be a finite number')
-  if (scale < MIN_SCALE) throw new RangeError(`Scale must be at least ${MIN_SCALE}`)
-  const root = graph.getNode(rootId)
-  if (!root || !RESCALABLE_NODE_TYPES.has(root.type))
+  assertScale(scale)
+  const layers = collectScaleTree(graph, rootId)
+  if (layers.length === 0 || !canRescaleNode(layers[0]))
     throw new Error('rescale() is not supported on this node')
-  rescaleNodeTreeFrom(graph, collectScaleTree(graph, rootId), rootId, scale)
+  rescaleNodeTreeFrom(graph, layers, rootId, scale)
 }

@@ -6,7 +6,7 @@ import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
 import { placesOf } from './places'
-import { replaceableSiblings } from './selection'
+import { editLayersIn, replaceableSiblings } from './selection'
 
 /** A command that draws layers as one vector: its name, which layers it takes, and the drawing. */
 interface VectorCommand {
@@ -45,36 +45,38 @@ function replaceWithVector(
   if (!drawing) return null
 
   const parentId = parent.id
-  const before = new Set(ctx.state.selectedIds)
-  const originals = placesOf(ctx.graph, siblings).map(({ id, index }) => ({
-    id,
-    index,
-    layers: snapshotSubtree(ctx.graph, id)
-  }))
-  const lowest = originals[0].index
+  return editLayersIn(ctx, parentId, label, () => {
+    const before = new Set(ctx.state.selectedIds)
+    const originals = placesOf(ctx.graph, siblings).map(({ id, index }) => ({
+      id,
+      index,
+      layers: snapshotSubtree(ctx.graph, id)
+    }))
+    const lowest = originals[0].index
 
-  const replace = (look: Partial<SceneNode>) => {
-    const vector = ctx.graph.createNode('VECTOR', parentId, look)
-    ctx.graph.insertChildAt(vector.id, parentId, lowest)
-    for (const { id } of originals) ctx.graph.deleteNode(id)
-    ctx.setSelectedIds(new Set([vector.id]))
-    return vector
-  }
-  const vector = structuredClone(replace({ ...drawing, name: label, strokes: [] }))
-
-  ctx.undo.push({
-    label,
-    forward: () => replace(vector),
-    inverse: () => {
-      ctx.graph.deleteNode(vector.id)
-      for (const { id, index, layers } of originals) {
-        if (restoreSubtree(ctx.graph, layers, id, parentId))
-          ctx.graph.insertChildAt(id, parentId, index)
-      }
-      ctx.setSelectedIds(new Set(before))
+    const replace = (look: Partial<SceneNode>) => {
+      const vector = ctx.graph.createNode('VECTOR', parentId, look)
+      ctx.graph.insertChildAt(vector.id, parentId, lowest)
+      for (const { id } of originals) ctx.graph.deleteNode(id)
+      ctx.setSelectedIds(new Set([vector.id]))
+      return vector
     }
+    const vector = structuredClone(replace({ ...drawing, name: label, strokes: [] }))
+
+    ctx.undo.push({
+      label,
+      forward: () => replace(vector),
+      inverse: () => {
+        ctx.graph.deleteNode(vector.id)
+        for (const { id, index, layers } of originals) {
+          if (restoreSubtree(ctx.graph, layers, id, parentId))
+            ctx.graph.insertChildAt(id, parentId, index)
+        }
+        ctx.setSelectedIds(new Set(before))
+      }
+    })
+    return vector.id
   })
-  return vector.id
 }
 
 export const flattenSelected = (ctx: EditorContext, layers: SceneNode[]) =>

@@ -2,14 +2,15 @@ import { isEqual, pick, sortBy } from 'es-toolkit'
 
 import {
   cloneInstanceOverrideState,
+  componentDefinition,
   createInstanceOverrideState,
+  defineMissingSlot,
   getInstanceOverride,
   INSTANCE_OVERRIDE_FIELDS,
   INTERNAL_PAGE_NAME,
   ownsSlotContent,
   recordInstanceOverride,
   setInstanceOverride,
-  slotPropertyId,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -102,7 +103,7 @@ function ownFields(node: Node): Partial<SceneNode> {
 
 /**
  * The instances of deleted components, by component; those inside another one come later. The
- * components others hold an instance of come last, since those make that instance again.
+ * components others hold, or hold an instance of, come last, since those make them again.
  */
 function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
   const orphans = graph.nodesOfType('INSTANCE').filter((node) => isOrphan(graph, node))
@@ -122,19 +123,9 @@ function orphansByComponent(graph: SceneGraph): Map<string, Node[]> {
     if (group) group.push(node)
     else groups.set(node.componentId, [node])
   }
-  const held = new Set(orphans.filter(isInside).map(({ componentId }) => componentId))
+  const inside = [...orphans, ...graph.nodesOfType('COMPONENT')].filter(isInside)
+  const held = new Set(inside.map(({ componentId }) => componentId))
   return new Map(sortBy([...groups], [([componentId]) => held.has(componentId)]))
-}
-
-/** Gives a component made again the slot property a layer of it holds the content of. */
-function defineSlot(graph: SceneGraph, component: Node, layer: Node): void {
-  const id = slotPropertyId(layer)
-  const definitions = component.componentPropertyDefinitions
-  if (!id || definitions.some((definition) => definition.id === id)) return
-  const slot = { id, name: layer.name, type: 'SLOT', defaultValue: '' } as const
-  graph.updateNode(component.id, {
-    componentPropertyDefinitions: [...definitions, { ...slot, preferredValues: [] }]
-  })
 }
 
 /**
@@ -180,10 +171,13 @@ function rebuildComponent(
   })
   const moved = new Map<string, string>()
 
-  /** `shown` is the component layer the copies of a nested instance's layers link to. */
-  const addLayers = (parent: Node, targetId: string, shown?: Node) => {
+  /**
+   * `shown` is the component layer the copies of a nested instance's layers link to; `from` is
+   * the instance the layers are in.
+   */
+  const addLayers = (parent: Node, targetId: string, shown?: Node, from = model) => {
     for (const child of graph.getChildren(parent.id)) {
-      const source = sourceIdOf(model, child)
+      const source = sourceIdOf(from, child)
       if (!source) continue
       const shownId = shown?.childIds.at(parent.childIds.indexOf(child.id))
       const main = child.componentId === source ? undefined : mainOf(child)
@@ -192,15 +186,25 @@ function rebuildComponent(
         ...ownFields(child),
         ...unchanged(source, child),
         // A layer moved out of the component before the deletion keeps its ID where it is now.
-        id: graph.hasNode(source) ? undefined : source,
+        ...(graph.hasNode(source) ? {} : { id: source }),
         componentId: nested?.id ?? shownId ?? null
       })
       if (layer.id !== source) moved.set(source, layer.id)
-      if (!shown) defineSlot(graph, component, layer)
-      // What the slot held in the component went with it; what it holds now is the instance's.
-      if (ownsSlotContent(graph, child)) continue
-      if (nested && nested === main) followMain(child, layer, main)
-      else addLayers(child, layer.id, nested ?? (shownId ? graph.getNode(shownId) : undefined))
+      if (!shown) defineMissingSlot(graph, component.id, layer)
+      if (ownsSlotContent(graph, child)) addSlotLayers(source, layer.id)
+      else if (nested && nested === main) followMain(child, layer, main)
+      else addLayers(child, layer.id, nested ?? graph.getNode(shownId ?? ''), from)
+    }
+  }
+
+  /** The layers a slot had in the component, which an instance that did not fill it shows. */
+  const addSlotLayers = (source: string, targetId: string) => {
+    for (const { instance, layers } of others) {
+      const slot = layers.get(source)
+      if (slot && !ownsSlotContent(graph, slot)) {
+        addLayers(slot, targetId, undefined, instance)
+        return
+      }
     }
   }
 
@@ -309,7 +313,8 @@ function showCopy(graph: SceneGraph, layer: Node, copied: Node): void {
 
 /**
  * Links an instance that stands alone to a component. One that came out of a deleted component,
- * where it was detached, still shows the instance in there.
+ * where it was detached, still shows the instance in there; one made from what an instance shows
+ * of a component inside a deleted one still shows that copy.
  */
 function followChain(graph: SceneGraph, instance: Node): void {
   const visit = (layer: Node) => {
@@ -317,9 +322,10 @@ function followChain(graph: SceneGraph, instance: Node): void {
     if (source?.componentId) graph.updateNode(layer.id, { componentId: source.componentId })
     for (const child of graph.getChildren(layer.id)) visit(child)
   }
+  const isCopy = ({ id }: Node) => componentDefinition(graph, id)?.id !== id
   const seen = new Set<string>()
   let main = graph.getNode(instance.componentId ?? '')
-  while (main?.type === 'INSTANCE' && !seen.has(main.id)) {
+  while (main && isCopy(main) && !seen.has(main.id)) {
     seen.add(main.id)
     visit(instance)
     main = graph.getNode(instance.componentId ?? '')
@@ -331,7 +337,7 @@ function unlink(graph: SceneGraph, component: Node): void {
   const visit = (node: Node) => {
     const instanceOverrides = createInstanceOverrideState()
     graph.updateNode(node.id, { componentId: null, instanceOverrides })
-    if (node.id !== component.id) defineSlot(graph, component, node)
+    if (node.id !== component.id) defineMissingSlot(graph, component.id, node)
     for (const child of graph.getChildren(node.id)) if (child.type !== 'INSTANCE') visit(child)
   }
   visit(component)
@@ -368,5 +374,7 @@ export function withDeletedComponents(graph: SceneGraph): SceneGraph {
     for (const [componentId, instances] of groups)
       if (!copy.hasNode(componentId)) rebuildComponent(copy, page.id, componentId, instances)
       else for (const instance of instances) followChain(copy, instance)
+  for (const instance of copy.nodesOfType('INSTANCE'))
+    if (copy.getNode(instance.componentId ?? '')?.type === 'COMPONENT') followChain(copy, instance)
   return copy
 }

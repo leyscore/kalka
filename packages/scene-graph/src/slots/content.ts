@@ -1,126 +1,91 @@
+import { omit } from 'es-toolkit/object'
+
 import type { SceneGraph } from '../index'
-import { getInstanceOverride, setInstanceOverride } from '../instance-overrides'
+import { setInstanceOverride, sourceLayerId } from '../instance-overrides'
+import { copyLayersInto } from '../instances/layer-copies'
 import { followMainComponent } from '../instances/standalone'
-import { cloneChildrenWithMapping } from '../instances/sync'
+import { closestAround, isInstance, layersInside } from '../tree'
 import type { SceneNode } from '../types'
 import { ownsSlotContent, slotPropertyId } from './frames'
 
 /**
- * Where layers may be added, moved, or removed under a parent:
- * - `free`: outside any instance, or inside a component definition;
- * - `slot`: inside a slot of an instance, whose content the instance owns or can claim;
- * - `locked`: anywhere else inside an instance, whose layers come from its component.
+ * Whether layers can be added to a parent, moved in it or removed from it. They can when it is
+ * `free`: in no instance, or part of a component. An instance has the layers of its component, so
+ * in one it is `locked`, except in a `slot`.
  */
 export type SlotScope =
   | { kind: 'free' }
   | { kind: 'slot'; frame: SceneNode; instance: SceneNode; propertyId: string }
   | { kind: 'locked'; instance: SceneNode }
 
-function parentOf(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  return node.parentId ? graph.getNode(node.parentId) : undefined
-}
-
-function nearestInstance(graph: SceneGraph, node: SceneNode): SceneNode | undefined {
-  let current = parentOf(graph, node)
-  while (current && current.type !== 'INSTANCE') current = parentOf(graph, current)
-  return current
-}
+type InstanceSlot = Extract<SlotScope, { kind: 'slot' }>
 
 export function slotScope(graph: SceneGraph, parentId: string): SlotScope {
-  let current = graph.getNode(parentId)
-  while (current) {
-    const propertyId = slotPropertyId(current)
-    if (propertyId) {
-      const instance = nearestInstance(graph, current)
-      return instance ? { kind: 'slot', frame: current, instance, propertyId } : { kind: 'free' }
-    }
-    if (current.type === 'INSTANCE') return { kind: 'locked', instance: current }
-    current = parentOf(graph, current)
-  }
-  return { kind: 'free' }
+  const holder = graph.closest(parentId, (node) => isInstance(node) || !!slotPropertyId(node))
+  if (!holder) return { kind: 'free' }
+  const propertyId = slotPropertyId(holder)
+  if (!propertyId) return { kind: 'locked', instance: holder }
+  // The frame of a slot in the component itself is a frame like any other.
+  const instance = closestAround(graph, holder, isInstance)
+  return instance ? { kind: 'slot', frame: holder, instance, propertyId } : { kind: 'free' }
 }
 
-/** Every layer below `node`; `enterInstances` also walks the layers of nested instances. */
-function descendants(graph: SceneGraph, node: SceneNode, enterInstances: boolean): SceneNode[] {
-  const result: SceneNode[] = []
-  const visit = (parent: SceneNode): void => {
-    for (const childId of parent.childIds) {
-      const child = graph.getNode(childId)
-      if (!child) continue
-      result.push(child)
-      if (enterInstances || child.type !== 'INSTANCE') visit(child)
-    }
+/** Hands an instance the changes that the one around it made to its layers. */
+function takeOverrides(graph: SceneGraph, from: SceneNode, to: SceneNode): void {
+  const { descendants } = from.instanceOverrides
+  for (const { id } of layersInside(graph, to)) {
+    // What the layer copies was noted for a swap, and is read from the instance around it.
+    for (const [field, value] of descendants.get(id) ?? [])
+      if (field !== 'sourceComponentId')
+        setInstanceOverride(to.instanceOverrides, to.id, id, field, value)
+    descendants.delete(id)
   }
-  visit(node)
-  return result
+  graph.updateNode(to.id, { instanceOverrides: to.instanceOverrides })
 }
 
 /**
- * Make the instance own its slot's content, as Figma does on the first edit: the layers
- * stay where they are, but stop following the component. Overrides the instance held for
- * them become their own values, or move to the nested instance they belong to.
+ * Gives an instance the layers in its slot, as Figma does when one is first edited. They stay as
+ * they are, but no longer follow the component. The instance needn't note their changes anymore:
+ * a layer has its own values, and an instance in the slot notes what is inside it.
  */
 export function claimSlotContent(
   graph: SceneGraph,
-  scope: Extract<SlotScope, { kind: 'slot' }>
+  { frame, instance, propertyId }: InstanceSlot
 ): void {
-  const { frame, instance, propertyId } = scope
   if (ownsSlotContent(graph, frame, propertyId)) return
-  const overrides = instance.instanceOverrides
-  for (const node of descendants(graph, frame, false)) {
-    overrides.descendants.delete(node.id)
-    if (node.type !== 'INSTANCE') {
-      graph.updateNode(node.id, { componentId: null })
-      continue
-    }
-    // A nested instance keeps the overrides its former owner applied inside it.
-    for (const inner of descendants(graph, node, true)) {
-      const fields = overrides.descendants.get(inner.id)
-      if (!fields) continue
-      for (const [field, value] of fields)
-        if (field !== 'sourceComponentId')
-          setInstanceOverride(node.instanceOverrides, node.id, inner.id, field, value)
-      overrides.descendants.delete(inner.id)
-    }
-    graph.updateNode(node.id, { instanceOverrides: node.instanceOverrides })
-    followMainComponent(graph, node)
+  const { instanceOverrides } = instance
+  for (const layer of layersInside(graph, frame, (inner) => !isInstance(inner))) {
+    instanceOverrides.descendants.delete(layer.id)
+    if (isInstance(layer)) {
+      takeOverrides(graph, instance, layer)
+      followMainComponent(graph, layer)
+    } else graph.updateNode(layer.id, { componentId: null })
   }
   graph.updateNode(instance.id, {
-    instanceOverrides: overrides,
+    instanceOverrides,
     componentPropertyAssignments: { ...instance.componentPropertyAssignments, [propertyId]: '' }
   })
 }
 
-/** The component layer an instance layer was cloned from. */
-function componentSource(instance: SceneNode, node: SceneNode): string | null {
-  const mapped = getInstanceOverride(
-    instance.instanceOverrides,
-    instance.id,
-    node.id,
-    'sourceComponentId'
-  )
-  return typeof mapped === 'string' ? mapped : node.componentId
+function deleteLayersIn(graph: SceneGraph, { childIds }: SceneNode): void {
+  for (const id of Array.from(childIds)) graph.deleteNode(id)
 }
 
-/** Return the slot to its component's content: the instance stops owning it. */
+/** Puts back in a slot what the component has there, and gives it up to the component. */
 export function resetSlotContent(
   graph: SceneGraph,
-  scope: Extract<SlotScope, { kind: 'slot' }>
+  { frame, instance, propertyId }: InstanceSlot
 ): void {
-  const { frame, instance, propertyId } = scope
-  for (const childId of Array.from(frame.childIds)) graph.deleteNode(childId)
-  const assignments = { ...instance.componentPropertyAssignments }
-  Reflect.deleteProperty(assignments, propertyId)
-  graph.updateNode(instance.id, { componentPropertyAssignments: assignments })
-  const source = componentSource(instance, frame)
-  if (source && graph.hasNode(source)) cloneChildrenWithMapping(graph, source, frame.id)
+  deleteLayersIn(graph, frame)
+  graph.updateNode(instance.id, {
+    componentPropertyAssignments: omit(instance.componentPropertyAssignments, [propertyId])
+  })
+  const sourceId = sourceLayerId(instance, frame)
+  if (sourceId && graph.hasNode(sourceId)) copyLayersInto(graph, sourceId, frame.id)
 }
 
-/** Remove everything from the slot; the instance keeps owning it, now empty. */
-export function clearSlotContent(
-  graph: SceneGraph,
-  scope: Extract<SlotScope, { kind: 'slot' }>
-): void {
-  claimSlotContent(graph, scope)
-  for (const childId of Array.from(scope.frame.childIds)) graph.deleteNode(childId)
+/** Empties a slot, which the instance then owns, or the component would fill it again. */
+export function clearSlotContent(graph: SceneGraph, slot: InstanceSlot): void {
+  claimSlotContent(graph, slot)
+  deleteLayersIn(graph, slot.frame)
 }

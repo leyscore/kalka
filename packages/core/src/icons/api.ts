@@ -5,85 +5,86 @@ import * as v from 'valibot'
 import { CollectionListJSON, CollectionsJSON } from './schema'
 import type { IconCollection, IconifyResponse, IconSearchResult } from './types'
 
-const ICONIFY_API = 'https://api.iconify.design'
-const FETCH_TIMEOUT_MS = 10_000
+const DEFAULT_SEARCH_LIMIT = 5
 
+type Query = Record<string, string | number | undefined>
+
+/** The Iconify API, or a server that answers like it at `baseURL`. */
 export function createIconifyAPIClient(
-  fetcher: typeof globalThis.fetch = globalThis.fetch,
-  baseURL = ICONIFY_API
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+  baseURL = 'https://api.iconify.design'
 ) {
-  const iconifyAPI = createFetch({ fetch: fetcher }).create({
-    baseURL,
-    retry: 0,
-    timeout: FETCH_TIMEOUT_MS
-  })
+  const server = createFetch({ fetch, defaults: { baseURL, retry: 0, timeout: 10_000 } })
 
-  /** A response body as text, so callers validate what the API sent rather than trust it. */
-  async function text(path: string, query?: Record<string, string>): Promise<string> {
-    const response = await iconifyAPI.raw<string, 'text'>(path, {
-      ignoreResponseError: true,
+  /** What the API sends for a path; `failure` says what went wrong, given the HTTP status. */
+  async function ask<T>(path: string, query: Query, failure: (status: number) => string) {
+    const answer = await server.raw<T>(path, { query, ignoreResponseError: true })
+    if (!answer.ok) throw new Error(failure(answer.status))
+    return answer._data
+  }
+
+  /** An answer as text, checked against its schema rather than trusted. */
+  async function askFor<Schema extends v.GenericSchema<string, unknown>>(
+    schema: Schema,
+    path: string,
+    query: Query,
+    what: string
+  ): Promise<v.InferOutput<Schema>> {
+    const answer = await server.raw<string, 'text'>(path, {
+      query,
       responseType: 'text',
-      query
+      ignoreResponseError: true
     })
-    if (!response.ok) throw new Error(`Iconify API error: ${response.status} for ${path}`)
-    return response._data ?? ''
+    if (!answer.ok) throw new Error(`Iconify API error: ${answer.status} for ${path}`)
+    const { success, output } = v.safeParse(schema, answer._data ?? '')
+    if (!success) throw new Error(`Iconify API returned an unexpected ${what}`)
+    return output
   }
 
   return {
-    async fetchCollection(prefix: string, iconNames: string[]): Promise<IconifyResponse> {
-      const response = await iconifyAPI.raw<IconifyResponse>(`/${prefix}.json`, {
-        ignoreResponseError: true,
-        query: { icons: iconNames.join(',') }
-      })
-      if (!response.ok) {
-        throw new Error(`Iconify API error: ${response.status} for prefix "${prefix}"`)
-      }
-      return response._data as IconifyResponse
-    },
-
-    /** Every icon set the API serves, retired ones left out. */
-    async collections(): Promise<IconCollection[]> {
-      const parsed = v.safeParse(CollectionsJSON, await text('/collections'))
-      if (!parsed.success) throw new Error('Iconify API returned an unexpected set list')
-      return Object.entries(parsed.output)
-        .filter(([, info]) => !info.hidden)
-        .map(([prefix, info]) => ({
-          prefix,
-          name: info.name,
-          total: info.total,
-          category: info.category ?? null,
-          license: info.license?.title ?? null,
-          multicolor: info.palette === true
-        }))
-    },
-
-    /** Every icon in the set `prefix`, as `prefix:name`, in the set's own order. */
-    async collectionIcons(prefix: string): Promise<string[]> {
-      const parsed = v.safeParse(CollectionListJSON, await text('/collection', { prefix }))
-      if (!parsed.success)
-        throw new Error(`Iconify API returned an unexpected list for "${prefix}"`)
-      const { uncategorized = [], categories = {} } = parsed.output
-      const names = uniq([...uncategorized, ...Object.values(categories).flat()])
-      return names.map((name) => `${prefix}:${name}`)
+    /** The named icons of one set; the answer leaves out those that the set lacks. */
+    async fetchCollection(prefix: string, names: string[]): Promise<IconifyResponse> {
+      const failure = (status: number) => `Iconify API error: ${status} for prefix "${prefix}"`
+      const icons = { icons: names.join(',') }
+      return (
+        (await ask<IconifyResponse>(`/${prefix}.json`, icons, failure)) ?? { prefix, icons: {} }
+      )
     },
 
     async search(
       query: string,
-      options?: { limit?: number; prefix?: string }
+      { limit, prefix }: { limit?: number; prefix?: string } = {}
     ): Promise<IconSearchResult> {
-      const response = await iconifyAPI.raw<IconSearchResult>('/search', {
-        ignoreResponseError: true,
-        query: { query, limit: options?.limit, prefix: options?.prefix }
-      })
-      if (!response.ok) throw new Error(`Iconify search error: ${response.status}`)
+      const failure = (status: number) => `Iconify search error: ${status}`
+      const found = await ask<IconSearchResult>('/search', { query, limit, prefix }, failure)
+      const { icons = [], total = 0, collections = {} } = found ?? {}
+      // The API sends 32 icons at least, however few it is asked for.
+      return { icons: icons.slice(0, limit ?? DEFAULT_SEARCH_LIMIT), total, collections }
+    },
 
-      const data = response._data
-      const limit = options?.limit ?? 5
-      return {
-        icons: data?.icons.slice(0, limit) ?? [],
-        total: data?.total ?? 0,
-        collections: data?.collections ?? {}
-      }
+    /** Every icon set the API serves, retired ones left out. */
+    async collections(): Promise<IconCollection[]> {
+      const sets = await askFor(CollectionsJSON, '/collections', {}, 'set list')
+      return Object.entries(sets).flatMap(([prefix, { hidden, palette, ...set }]) => {
+        if (hidden) return []
+        const { name, total, category = null, license } = set
+        const multicolor = palette === true
+        return { prefix, name, total, category, license: license?.title ?? null, multicolor }
+      })
+    },
+
+    /** Every icon in the set `prefix`, as `prefix:name`, in the set's own order. */
+    async collectionIcons(prefix: string): Promise<string[]> {
+      const set = await askFor(
+        CollectionListJSON,
+        '/collection',
+        { prefix },
+        `list for "${prefix}"`
+      )
+      const byCategory = Object.values(set.categories ?? {})
+      return uniq([set.uncategorized ?? [], ...byCategory].flat()).map(
+        (name) => `${prefix}:${name}`
+      )
     }
   }
 }

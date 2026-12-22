@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import {
-  DropdownMenuContent,
   DropdownMenuItemIndicator,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
   ToolbarButton
 } from 'reka-ui'
 import { tv } from 'tailwind-variants'
@@ -24,6 +20,7 @@ import { toolIcons } from '@/app/editor/icons/tools'
 import { useToolbarPopoverSide } from '@/components/Toolbar/edge'
 import { toolKey, useToolNames } from '@/components/Toolbar/tools'
 import AppShortcutText from '@/components/ui/menu/AppShortcutText.vue'
+import DropdownFrame from '@/components/ui/menu/DropdownFrame.vue'
 import { menuItem, useMenuUI } from '@/components/ui/menu/menu'
 import { useSlotClasses } from '@/components/ui/styles'
 import theme from '@/theme/toolbar'
@@ -52,8 +49,8 @@ const rowClass = menuItem({ justify: 'start' })
 <template>
   <div :class="classes.flyoutGroup">
     <slot />
-    <DropdownMenuRoot>
-      <DropdownMenuTrigger as-child>
+    <DropdownFrame align="start" :side="side" :panel-class="menuClasses.content">
+      <template #trigger>
         <ToolbarButton
           v-test-id="toolbarFlyoutTestId(tool.key, mobile)"
           :aria-label="messages.toolOptions({ tool: nameOf(tool.key) })"
@@ -62,42 +59,31 @@ const rowClass = menuItem({ justify: 'start' })
         >
           <icon-hugeicons-chevron-down :class="classes.flyoutTriggerIcon" />
         </ToolbarButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          align="start"
-          :side="side"
-          :side-offset="8"
-          :class="menuClasses.content"
+      </template>
+      <DropdownMenuRadioGroup :model-value="selected">
+        <DropdownMenuRadioItem
+          v-for="option in tool.flyout"
+          :key="option"
+          v-test-id="toolbarFlyoutItemTestId(option, mobile)"
+          :value="option"
+          :data-active="option === selected || undefined"
+          :class="rowClass"
+          @select="emit('select', option)"
         >
-          <DropdownMenuRadioGroup :model-value="selected">
-            <DropdownMenuRadioItem
-              v-for="option in tool.flyout"
-              :key="option"
-              v-test-id="toolbarFlyoutItemTestId(option, mobile)"
-              :value="option"
-              :data-active="option === selected || undefined"
-              :class="rowClass"
-              @select="emit('select', option)"
-            >
-              <span
-                aria-hidden="true"
-                data-slot="flyout-item-indicator"
-                :class="classes.flyoutItemIndicator"
-              >
-                <DropdownMenuItemIndicator>
-                  <icon-hugeicons-check class="size-3.5" />
-                </DropdownMenuItemIndicator>
-              </span>
-              <component :is="toolIcons[option]" :class="classes.flyoutItemIcon" />
-              <span :class="classes.flyoutItemLabel">{{ nameOf(option) }}</span>
-              <AppShortcutText v-if="!mobile && toolKey(option)">{{
-                toolKey(option)
-              }}</AppShortcutText>
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
-    </DropdownMenuRoot>
+          <span
+            aria-hidden="true"
+            data-slot="flyout-item-indicator"
+            :class="classes.flyoutItemIndicator"
+          >
+            <DropdownMenuItemIndicator>
+              <icon-hugeicons-check class="size-3.5" />
+            </DropdownMenuItemIndicator>
+          </span>
+          <component :is="toolIcons[option]" :class="classes.flyoutItemIcon" />
+          <span :class="classes.flyoutItemLabel">{{ nameOf(option) }}</span>
+          <AppShortcutText v-if="!mobile && toolKey(option)">{{ toolKey(option) }}</AppShortcutText>
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </DropdownFrame>
   </div>
 </template>

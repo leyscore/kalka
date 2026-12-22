@@ -3,96 +3,90 @@ import { uniq } from 'es-toolkit/array'
 import type { ComponentPropertyDefinition, SceneNode } from './types'
 import { buildVariantName, parseVariantName } from './variant-name'
 
+type NamedLayer = Pick<SceneNode, 'id' | 'name'>
+type PropertyValues = SceneNode['componentPropertyValues']
+
 export interface DerivedVariantProperties {
   definitions: ComponentPropertyDefinition[]
+  /** What each component becomes as a variant of the set. */
   variants: Map<string, Pick<SceneNode, 'componentPropertyValues' | 'name'>>
 }
 
-export function deriveSlashVariantProperties(
-  components: ReadonlyArray<Pick<SceneNode, 'id' | 'name'>>,
+/** Each property with the values its variants give it, in the order they first come up. */
+function defineProperties(
+  names: readonly string[],
+  values: readonly PropertyValues[],
   createPropertyId: () => string
-): DerivedVariantProperties | null {
-  const slashCounts = components.map((component) => (component.name.match(/\//g) ?? []).length)
-  const slashCount = slashCounts[0] ?? 0
-  if (slashCount === 0 || !slashCounts.every((count) => count === slashCount)) return null
+): ComponentPropertyDefinition[] {
+  return names.map((name) => {
+    const variantOptions = uniq(values.map((each) => each[name] ?? ''))
+    const [defaultValue = ''] = variantOptions
+    return { id: createPropertyId(), name, type: 'VARIANT', defaultValue, variantOptions }
+  })
+}
 
-  const definitions: ComponentPropertyDefinition[] = Array.from(
-    { length: slashCount },
-    (_, index) => ({
-      id: createPropertyId(),
-      name: index === 0 ? 'Variant' : `Property ${index + 1}`,
-      type: 'VARIANT',
-      defaultValue: ''
-    })
-  )
-  const options = new Map(definitions.map((definition) => [definition.name, new Set<string>()]))
-  const variants = new Map<string, Pick<SceneNode, 'componentPropertyValues' | 'name'>>()
-
-  for (const component of components) {
-    const parts = component.name.split('/').slice(1)
-    const componentPropertyValues: Record<string, string> = {}
-    for (const [index, definition] of definitions.entries()) {
-      const value = parts[index]?.trim() ?? ''
-      componentPropertyValues[definition.name] = value
-      options.get(definition.name)?.add(value)
-    }
-    variants.set(component.id, {
-      componentPropertyValues,
-      name: Object.values(componentPropertyValues).join(', ')
-    })
-  }
-
-  for (const definition of definitions) {
-    definition.variantOptions = [...(options.get(definition.name) ?? [])]
-    definition.defaultValue = definition.variantOptions[0] ?? ''
-  }
-
-  return { definitions, variants }
+function deriveProperties(
+  components: readonly NamedLayer[],
+  names: readonly string[],
+  values: readonly PropertyValues[],
+  nameVariant: (values: PropertyValues) => string,
+  createPropertyId: () => string
+): DerivedVariantProperties {
+  const variants: DerivedVariantProperties['variants'] = new Map()
+  components.forEach(({ id }, index) => {
+    const own = values[index]
+    const componentPropertyValues = Object.fromEntries(names.map((name) => [name, own[name] ?? '']))
+    const name = nameVariant(componentPropertyValues)
+    variants.set(id, { componentPropertyValues, name })
+  })
+  return { definitions: defineProperties(names, values, createPropertyId), variants }
 }
 
 /**
- * Variant properties from names written as `Property=Value` pairs, as Figma names variants:
- * `State=On, Size=Large` gives State and Size. Every component must name at least one pair;
- * a property a component leaves out takes an empty value.
+ * Properties from names such as `Button/Primary/Large`, where each level below the first is one.
+ * Null when a name has no level, or not as many as the others.
  */
-export function deriveNamedVariantProperties(
-  components: ReadonlyArray<Pick<SceneNode, 'id' | 'name'>>,
+export function deriveSlashVariantProperties(
+  components: readonly NamedLayer[],
   createPropertyId: () => string
 ): DerivedVariantProperties | null {
-  const parsed = components.map((component) => parseVariantName(component.name))
-  if (parsed.some((values) => Object.keys(values).length === 0)) return null
-  const names = uniq(parsed.flatMap((values) => Object.keys(values)))
-  const definitions: ComponentPropertyDefinition[] = names.map((name) => {
-    const options = uniq(parsed.map((values) => values[name] ?? ''))
-    return {
-      id: createPropertyId(),
-      name,
-      type: 'VARIANT',
-      defaultValue: options[0] ?? '',
-      variantOptions: options
-    }
-  })
-  const variants = new Map(
-    components.map((component, index) => {
-      const componentPropertyValues = Object.fromEntries(
-        names.map((name) => [name, parsed[index][name] ?? ''])
-      )
-      return [
-        component.id,
-        { componentPropertyValues, name: buildVariantName(componentPropertyValues) }
-      ]
-    })
+  const levels = components.map(({ name }) => name.split('/').slice(1))
+  const [first = []] = levels
+  if (first.length === 0 || levels.some(({ length }) => length !== first.length)) return null
+  // Figma calls the first one Variant and only numbers the others.
+  const names = first.map((_, index) => (index === 0 ? 'Variant' : `Property ${index + 1}`))
+  const values = levels.map((level) =>
+    Object.fromEntries(names.map((name, index) => [name, level[index].trim()]))
   )
-  return { definitions, variants }
+  const nameVariant = (own: PropertyValues) => Object.values(own).join(', ')
+  return deriveProperties(components, names, values, nameVariant, createPropertyId)
 }
 
-/** Variant properties from component names: slash paths first, else `Property=Value` pairs. */
-export function deriveVariantProperties(
-  components: ReadonlyArray<Pick<SceneNode, 'id' | 'name'>>,
+/**
+ * Properties from names such as `State=On, Size=Large`, which Figma gives to variants. Null when a
+ * component names none; one that names only some gets empty values for the rest.
+ */
+export function deriveNamedVariantProperties(
+  components: readonly NamedLayer[],
   createPropertyId: () => string
 ): DerivedVariantProperties | null {
-  return (
-    deriveSlashVariantProperties(components, createPropertyId) ??
-    deriveNamedVariantProperties(components, createPropertyId)
+  const values = components.map(({ name }) => parseVariantName(name))
+  const named = values.map((own) => Object.keys(own))
+  if (named.some(({ length }) => length === 0)) return null
+  return deriveProperties(
+    components,
+    uniq(named.flat()),
+    values,
+    buildVariantName,
+    createPropertyId
   )
+}
+
+/** Properties for a set made from these components, however their names tell them apart. */
+export function deriveVariantProperties(
+  components: readonly NamedLayer[],
+  createPropertyId: () => string
+): DerivedVariantProperties | null {
+  const fromPaths = deriveSlashVariantProperties(components, createPropertyId)
+  return fromPaths ?? deriveNamedVariantProperties(components, createPropertyId)
 }

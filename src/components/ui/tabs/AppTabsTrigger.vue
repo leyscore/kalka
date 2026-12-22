@@ -1,26 +1,20 @@
 <script setup lang="ts">
 import { TabsTrigger } from 'reka-ui'
-import type { HTMLAttributes } from 'vue'
 
-import { useSlotClasses } from '@/components/ui/styles'
-import { tabs } from '@/theme/tabs/tabs'
+import { useTabsPart, type TabsPart } from './part'
 
 const {
   class: className,
   disabled,
   ui,
   value
-} = defineProps<{
-  value: string
-  disabled?: boolean
-  class?: HTMLAttributes['class']
-  ui?: { trigger?: string; icon?: string; label?: string; trailing?: string }
-}>()
-const classes = useSlotClasses(
-  tabs,
-  () => ui,
-  () => ({ slot: 'trigger', class: className })
-)
+} = defineProps<
+  TabsPart<'trigger' | 'icon' | 'label' | 'trailing'> & {
+    value: string
+    disabled?: boolean
+  }
+>()
+const classes = useTabsPart('trigger', () => ({ ui, class: className }))
 </script>
 
 <template>

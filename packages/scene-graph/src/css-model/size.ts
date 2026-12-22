@@ -13,17 +13,16 @@ import {
 
 type Axis = 'width' | 'height'
 
-/** Whether a layer sizes itself to its content along an axis, so CSS should too. */
+/** Whether a layer is as large as its content along an axis, which CSS then leaves unsaid. */
 export function hugs(node: SceneNode, axis: Axis): boolean {
-  if (node.type === 'TEXT')
-    return (
-      node.textAutoResize === 'WIDTH_AND_HEIGHT' ||
-      (axis === 'height' && node.textAutoResize === 'HEIGHT')
-    )
+  if (node.type === 'TEXT') {
+    const grows = node.textAutoResize
+    return grows === 'WIDTH_AND_HEIGHT' || (grows === 'HEIGHT' && axis === 'height')
+  }
   if (node.layoutMode === 'NONE') return false
   // A grid sizes like a row: its columns along the primary axis (`layoutSizing`).
-  const primary = (node.layoutMode !== 'VERTICAL') === (axis === 'width')
-  return (primary ? node.primaryAxisSizing : node.counterAxisSizing) === 'HUG'
+  const mainAxis = node.layoutMode === 'VERTICAL' ? 'height' : 'width'
+  return node[axis === mainAxis ? 'primaryAxisSizing' : 'counterAxisSizing'] === 'HUG'
 }
 
 /**
@@ -45,15 +44,13 @@ function fillsAxis(node: SceneNode, parent: SceneNode | undefined, axis: Axis) {
   return along ? node.layoutGrow > 0 : node.layoutAlignSelf === 'STRETCH'
 }
 
-function aspectRatioFromCSS(value: string | undefined): number | null {
-  if (!value || value === 'auto') return null
-  const parts = value
+/** Width over height, from `16 / 9` or `1.5`. Null for `auto`, and for what has no such ratio. */
+function aspectRatioFromCSS(value = ''): number | null {
+  const [width, height = 1, ...more] = value
     .split('/')
-    .map((part) => Number.parseFloat(part.trim()))
+    .map((side) => Number.parseFloat(side))
     .filter(Number.isFinite)
-  if (parts.length === 1 && parts[0] > 0) return parts[0]
-  if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) return parts[0] / parts[1]
-  return null
+  return width > 0 && height > 0 && more.length === 0 ? width / height : null
 }
 
 /**
@@ -114,11 +111,12 @@ export const size: PropertyFamily = {
   read(style, node) {
     const width = firstCSSNumber(style, 'width')
     const height = firstCSSNumber(style, 'height')
-    const aspectRatio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
+    const ratio = aspectRatioFromCSS(pickStyle(style, 'aspect-ratio'))
+    // A side that isn't set follows from the other one.
     if (width !== null) node.width = width
+    else if (height !== null && ratio !== null) node.width = height * ratio
     if (height !== null) node.height = height
-    if (height === null && width !== null && aspectRatio !== null) node.height = width / aspectRatio
-    if (width === null && height !== null && aspectRatio !== null) node.width = height * aspectRatio
+    else if (width !== null && ratio !== null) node.height = width / ratio
   }
 }
 
