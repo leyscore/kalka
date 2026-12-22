@@ -4,7 +4,7 @@ import { watch, type WatchHandle } from 'vue'
 import { holdLiveRecovery } from '@/app/document/recovery/live'
 import { getRecoveryStore } from '@/app/document/recovery/store'
 import type { RecoveryStore } from '@/app/document/recovery/types'
-import { createCanvasId } from '@/app/storage/id'
+import { randomUUID } from '@/app/runtime/uuid'
 
 interface DocumentRecoveryOptions {
   state: { documentName: string }
@@ -61,7 +61,7 @@ export function createDocumentRecovery({
   sourcePath = () => null,
   isEnabled = () => true,
   store = getRecoveryStore(),
-  recoveryId = createCanvasId()
+  recoveryId = randomUUID()
 }: DocumentRecoveryOptions): DocumentRecoveryController {
   let id = recoveryId
   // Another window or tab never offers this document's snapshot while it is open here.

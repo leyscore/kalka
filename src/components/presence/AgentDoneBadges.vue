@@ -9,6 +9,7 @@ import { useI18n } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { focusNodes } from '@/app/editor/selection/focus'
 import { finishedWork } from '@/app/presence/finished'
+import AgentCreature from '@/components/chat/AgentCreature.vue'
 import { agentDoneTheme } from '@/theme/presence/done'
 
 /**
@@ -72,7 +73,7 @@ const badges = computed<Badge[]>((previous) => {
       :style="{ left: `${badge.right}px`, top: `${badge.top}px`, '--agent': badge.color }"
       @click="focusNodes(store, [badge.id])"
     >
-      <icon-hugeicons-checkmark-circle-02 :class="ui.icon()" aria-hidden="true" />
+      <AgentCreature :seed="badge.agent" :class="ui.icon()" />
       <span>{{ ai.inboxFinished({ agent: badge.agent }) }}</span>
     </button>
   </div>
