@@ -7,7 +7,7 @@ const LIST = 'app-collaboration-presence-list'
 test('the room lists everyone, with what each agent is at', async ({ page }) => {
   const root = await openStory(page, `${LIST}--room`)
   const everyone = root.getByRole('list').first()
-  for (const words of ['Dana (you)', 'Editing · Checkout', 'Thinking · Cover']) {
+  for (const words of ['Dana (you)', 'Editing, Checkout', 'Thinking, Cover']) {
     await expect(everyone.getByText(words)).toBeVisible()
   }
   await expect(everyone.getByText('Idle', { exact: true })).toBeVisible()

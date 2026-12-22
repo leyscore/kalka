@@ -11,6 +11,7 @@ export const SETTINGS_SECTIONS = [
   'mcp',
   'tools',
   'skills',
+  'dictation',
   'usage',
   'storage',
   'media',

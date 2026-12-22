@@ -32,7 +32,7 @@ async function openToast(page: Page, story: string) {
 
 test('a download of a known size shows how far it is', async ({ page }) => {
   const { toast, bar, expectShare } = await openToast(page, 'download-progress')
-  await expectShare(42, '42% · 9.6 MiB of 22.9 MiB')
+  await expectShare(42, '42%, 9.6 MiB of 22.9 MiB')
   await expect(bar).toHaveAttribute('aria-valuemin', '0')
   await expect(bar).toHaveAttribute('aria-valuemax', '100')
   await expect(toast.locator('[data-slot="progress-fill"]')).toHaveAttribute('style', /width: 42%/)
@@ -51,7 +51,7 @@ test('a toast stays as long as its work lasts, then leaves by itself', async ({ 
   )
   await expectShare(0)
   await press('Advance download')
-  await expectShare(13, '13% · 2.9 MiB of 22.9 MiB')
+  await expectShare(13, '13%, 2.9 MiB of 22.9 MiB')
   await page.clock.fastForward(TOAST_LIFE_MS)
   await expect(toast).toBeVisible()
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import {
-  availableSuggestedMCPConnections,
+  isReferenceLibrary,
   SUGGESTED_MCP_CONNECTIONS,
   suggestedMCPConnectionDraft
 } from '@/app/integrations/mcp/suggested'
@@ -9,15 +9,16 @@ import {
 import { expectDefined } from '#tests/helpers/assert'
 import { httpConnection } from '#tests/helpers/mcp/connections'
 
-test('a library is suggested until a connection uses its server, whatever its name', () => {
-  const [first, ...others] = SUGGESTED_MCP_CONNECTIONS
+test('a connection is a library by the server it uses, whatever its name', () => {
+  const [first] = SUGGESTED_MCP_CONNECTIONS
   const mine = httpConnection({
     name: 'Mine',
     enabled: false,
     transport: { type: 'streamable-http', url: `${first.url.toUpperCase()}/` }
   })
-  expect(availableSuggestedMCPConnections([])).toEqual([first, ...others])
-  expect(availableSuggestedMCPConnections([mine])).toEqual(others)
+  expect(isReferenceLibrary(mine)).toBe(true)
+  const other = httpConnection({ name: first.name })
+  expect(isReferenceLibrary(other)).toBe(false)
 })
 
 test('a suggestion fills in a new connection that is on', () => {

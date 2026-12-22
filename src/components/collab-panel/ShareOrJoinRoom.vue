@@ -27,10 +27,6 @@ const joinField = computed(() => {
 </script>
 
 <template>
-  <div class="mb-3">
-    <RoomName input-id="collab-name-input" @enter="panel.share" />
-  </div>
-
   <template v-if="panel.serverName">
     <AppButton
       class="w-full"
@@ -66,6 +62,10 @@ const joinField = computed(() => {
   <p class="mt-1 text-[11px] text-muted">{{ panel.messages.shareThisFileDescription }}</p>
   <SharePermission class="mt-1 mb-3" />
 
+  <div class="mb-3">
+    <RoomName input-id="collab-name-input" @enter="panel.share" />
+  </div>
+
   <p
     class="mb-2 flex items-center gap-2 text-[11px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border"
   >
@@ -82,8 +82,7 @@ const joinField = computed(() => {
       @enter="panel.join"
     />
     <AppButton
-      variant="solid"
-      color="primary"
+      variant="soft"
       :disabled="panel.joinInput.trim() === ''"
       data-test-id="collab-join-room-button"
       @click="panel.join"

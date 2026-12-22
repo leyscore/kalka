@@ -14,7 +14,7 @@ test('an avatar has the number of its agents, and names them when pointed at', a
   await expect(ana).toContainText('2')
   await ana.hover()
   await expect(button('Follow Orbit')).toBeVisible()
-  await expect(page.getByText('Thinking · Cover')).toBeVisible()
+  await expect(page.getByText('Thinking, Cover')).toBeVisible()
 })
 
 test('the people who do not fit are behind a number', async ({ page }) => {

@@ -158,5 +158,14 @@
   "sourceFriend": "友人や同僚",
   "sourceAi": "AI アシスタント",
   "sourceOther": "その他",
-  "sourceIntro": "新しい情報をどこで伝えるかの参考にします。"
+  "sourceIntro": "新しい情報をどこで伝えるかの参考にします。",
+  "useKey": "API キーを使う",
+  "ideasTitle": "アイデアはどこで探す？",
+  "ideasIntro": "デザインの前に、エージェントが実際の画面を見て、あなたに見せます。探す場所を選んでください。",
+  "ideasHint": "何も選ばなければウェブで探します。設定の MCP、またはチャット欄の下で変更できます。",
+  "readyWithBoth": "{agent} があなたとデザインし、{library} でアイデアを探します。",
+  "readyWithAgent": "{agent} があなたとデザインします。",
+  "readyWithLibrary": "エージェントは {library} でアイデアを探します。",
+  "sceneIdea": "予約枠を選ぶ画面",
+  "sceneFound": "近い画面が 4 つ見つかりました。どれが好みですか？"
 }

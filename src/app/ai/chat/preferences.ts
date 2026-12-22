@@ -19,6 +19,10 @@ function chatPreference<Key extends keyof ChatPreferences>(
   })
 }
 
+export const agentAccess = chatPreference('access')
+export const webAccess = chatPreference('web')
+export const agentsAtOnce = chatPreference('agentsAtOnce')
+export const firstLibrary = chatPreference('firstLibrary')
 export const maxAgentSteps = chatPreference('maxAgentSteps', resolveAgentStepLimit)
 export const reasoningDisplay = chatPreference('reasoningDisplay')
 export const changePreviewSize = chatPreference('changePreviewSize')

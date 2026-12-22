@@ -1,9 +1,10 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
 import { IS_BROWSER } from '@kalka/core/constants'
 
 import type { AIChatFailure } from '@/app/ai/chat/failure'
 import { createConversationHistory } from '@/app/ai/chat/history/controller'
+import { agentAccess, webAccess } from '@/app/ai/chat/preferences'
 import {
   credentialsReady,
   isACPProvider,
@@ -76,6 +77,11 @@ const history = createConversationHistory({
 })
 
 registerAIChatEffects(markTransportDirty)
+
+// A coding agent learns its rights as its session starts, so the next message starts another.
+watch([agentAccess, webAccess], () => {
+  if (isACPProvider.value || isHarnessProvider.value) markTransportDirty()
+})
 
 if (IS_BROWSER) {
   exposeChatTransportOverride((factory) => {

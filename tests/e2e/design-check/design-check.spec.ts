@@ -200,7 +200,7 @@ test('the other pages are checked too, in the page list and for the whole docume
 
   await lint.open()
   await expect(lint.issue(cartCaption).row).toHaveCount(0)
-  await lint.panel.getByRole('button', { name: 'Document' }).click()
+  await lint.panel.getByRole('tab', { name: 'Document' }).click()
   await expect(lint.issue(cartCaption).row).toContainText('On Checkout')
   await lint.issue(cartCaption).row.click()
   await expect

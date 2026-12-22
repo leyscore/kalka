@@ -97,7 +97,7 @@ function stateOf(thread: CommentThread): string {
 }
 
 function initial(thread: CommentThread): string {
-  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '·'
+  return thread.messages[0]?.author.name.trim().charAt(0).toUpperCase() || '?'
 }
 
 // Dragging a pin pins its thread where it is dropped; a click without moving opens it.
