@@ -16,7 +16,8 @@ import { openSettings } from '@/app/settings/open'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
 import ChatProfileSelect from '@/components/chat/ChatProfileSelect.vue'
 import ChatThinkingSelect from '@/components/chat/ChatThinkingSelect.vue'
-import IconButton from '@/components/ui/button/IconButton.vue'
+import ChatRights from '@/components/chat/rights/ChatRights.vue'
+import AttachMenu from '@/components/references/AttachMenu.vue'
 import AppDropOverlay from '@/components/ui/feedback/AppDropOverlay.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { chatComposerTheme } from '@/theme/chat/composer'
@@ -54,6 +55,7 @@ const emit = defineEmits<{
 interface ComposerField {
   focus: () => void
   draft: () => string
+  insert: (words: string) => void
   restoreDraft: (text: string) => boolean
 }
 
@@ -134,7 +136,7 @@ const hint = computed(() => {
     :placeholder="hint"
     :status="status"
     @paste="drafts.paste"
-    @settings="openSettings('agent')"
+    @settings="openSettings('dictation')"
     @stop="emit('stop')"
     @submit="submit"
     @suggest="instructions.refresh"
@@ -155,14 +157,18 @@ const hint = computed(() => {
       <ImageDraftList :images="images" @remove="drafts.remove" />
     </template>
     <template #leading>
-      <IconButton size="sm" :label="t.attachImages" :disabled="busy || full" @click="drafts.choose">
-        <icon-hugeicons-image-plus :class="classes.attachIcon" />
-      </IconButton>
+      <AttachMenu
+        :disabled="busy"
+        :full="full"
+        @image="drafts.choose"
+        @site="composer?.insert($event)"
+      />
     </template>
     <template #model>
       <div :class="classes.model">
         <ChatProfileSelect v-bind="agent" />
         <div v-if="!setsOwnEffort" :class="classes.effort"><ChatThinkingSelect /></div>
+        <ChatRights />
       </div>
     </template>
     <template #overlay>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { OnboardingPlan } from '@/app/ai/models/settings/onboarding/plan'
-import { AI_MODEL_ROLES } from '@/app/ai/models/types'
+import { SETUP_MODEL_ROLES } from '@/app/ai/models/types'
 import SettingsGroup from '@/components/settings/layout/SettingsGroup.vue'
 import SettingsRow from '@/components/settings/layout/SettingsRow.vue'
 import { useModelRoleLabels } from '@/components/settings/models/role-labels'
@@ -16,7 +16,7 @@ const choiceWords = useChoiceWords()
 <template>
   <SettingsGroup>
     <SettingsRow
-      v-for="role in AI_MODEL_ROLES"
+      v-for="role in SETUP_MODEL_ROLES"
       :key="role"
       :data-model-role="role"
       :label="words(role).label"

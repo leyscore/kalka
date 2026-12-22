@@ -174,7 +174,7 @@
   "dataCapped": "Używanych jest tylko pierwszych {max} wierszy.",
   "dataFill": "Wypełnij",
   "filledWithData": "Wypełniono warstwy danymi: {count}",
-  "viewAs": "Zobacz jako…",
+  "viewAs": "Zobacz jako",
   "personaDefault": "Jak zaprojektowano",
   "personaNew": "Nowy użytkownik",
   "personaLoaded": "Aktywny użytkownik",
@@ -232,5 +232,6 @@
   "flowMapNoLinks": "Żaden ekran nie prowadzi jeszcze do innego. Połącz ekrany, by narysować mapę.",
   "flowMapPresent": "Prezentuj stąd",
   "flowMapShow": "Pokaż na płótnie",
-  "flowMapOverlay": "Otwiera się nad ekranem"
+  "flowMapOverlay": "Otwiera się nad ekranem",
+  "examples": "Przykłady"
 }

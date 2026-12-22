@@ -41,8 +41,11 @@ type StyleKey = keyof CharacterStyleOverride
 const EDITING_KEYS = new Set(['Enter', 'Backspace'])
 
 /** Specific enough to outrank a site's `*:focus-visible` or `:focus` ring, important or not. */
-const FOCUS_RING_CSS =
-  '.ProseMirror.ProseMirror-focused:focus, .ProseMirror.ProseMirror-focused:focus-visible { outline: none !important; }'
+const EDITED_TEXT_CSS = [
+  '.ProseMirror.ProseMirror-focused:focus, .ProseMirror.ProseMirror-focused:focus-visible { outline: none !important; }',
+  // The element of a page drawn from its code collapses spaces, which would hide those typed.
+  ':where(.ProseMirror) { white-space: pre-wrap; }'
+].join('\n')
 
 /** What held keys type into an empty text: characters, line breaks and deletions. */
 function typedText(keys: readonly string[]): string {
@@ -129,7 +132,7 @@ export class DomTextEditor implements ExternalTextEditor {
   private openFrame = 0
   private stopWatchingParagraphs: (() => void) | null = null
   /** The artboard stylesheet that keeps the page's focus ring off the text being typed. */
-  private focusRingSheet: HTMLStyleElement | null = null
+  private editedTextSheet: HTMLStyleElement | null = null
   /**
    * Keys pressed between the start of the edit and the editor's focus, which reach the app's
    * window instead: a new layer's artboard may still be loading. Null once the editor has focus.
@@ -291,9 +294,9 @@ export class DomTextEditor implements ExternalTextEditor {
     // (`:focus-visible { outline: … }`) would frame the text while it is typed. The layer's inline
     // style belongs to the projection, which rewrites it, so the rule goes in a sheet of its own.
     const artboard = this.view.dom.ownerDocument
-    this.focusRingSheet = artboard.createElement('style')
-    this.focusRingSheet.textContent = FOCUS_RING_CSS
-    artboard.head.append(this.focusRingSheet)
+    this.editedTextSheet = artboard.createElement('style')
+    this.editedTextSheet.textContent = EDITED_TEXT_CSS
+    artboard.head.append(this.editedTextSheet)
     // Keys reach the artboard's own window; app shortcuts listen on the editor's.
     this.view.dom.addEventListener('keydown', this.forwardShortcut)
     // Spacing set in the panel while typing redraws the paragraphs.
@@ -337,8 +340,8 @@ export class DomTextEditor implements ExternalTextEditor {
     const id = this.nodeId
     const frame = this.view?.dom.ownerDocument.defaultView?.frameElement
     this.view?.dom.removeEventListener('keydown', this.forwardShortcut)
-    this.focusRingSheet?.remove()
-    this.focusRingSheet = null
+    this.editedTextSheet?.remove()
+    this.editedTextSheet = null
     this.stopWatchingParagraphs?.()
     this.stopWatchingParagraphs = null
     this.view?.destroy()

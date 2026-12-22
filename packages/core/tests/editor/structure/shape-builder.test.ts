@@ -1,81 +1,64 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { SkiaRenderer } from '@kalka/core/canvas'
-import { createEditor } from '@kalka/core/editor'
-import { initCanvasKit } from '@kalka/core/io'
+import { closeAfterTest, drawnStage } from '#core-tests/helpers/canvas/editor'
+import { at, box } from '#core-tests/helpers/stage'
 
-const cleanups: (() => void)[] = []
-
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup()
-})
-
-async function twoOverlappingSquares() {
-  const ck = await initCanvasKit()
-  const surface = ck.MakeSurface(200, 200)
-  if (!surface) throw new Error('Could not create CanvasKit surface')
-  const renderer = new SkiaRenderer(ck, surface)
-  const editor = createEditor()
-  editor.setCanvasKit(ck, renderer)
-  cleanups.push(() => {
-    editor.dispose()
-    renderer.destroy()
-  })
-  const pageId = editor.state.currentPageId
-  const left = editor.graph.createNode('RECTANGLE', pageId, { x: 0, y: 0, width: 100, height: 100 })
-  const right = editor.graph.createNode('RECTANGLE', pageId, {
-    x: 50,
-    y: 0,
-    width: 100,
-    height: 100
-  })
-  editor.select([left.id, right.id])
-  const session = editor.beginShapeBuilder()
-  if (!session) throw new Error('No shape builder')
-  cleanups.push(() => session.dispose())
-  return { editor, session, left, right }
+/** The regions of two squares of 100, the second 50 to the right of the first. */
+async function squares() {
+  const { editor, page, select } = await drawnStage(
+    box('Left', at(0, 0, 100, 100)),
+    box('Right', at(50, 0, 100, 100))
+  )
+  select('Left', 'Right')
+  const builder = editor.beginShapeBuilder()
+  if (!builder) throw new Error('two shapes gave no builder')
+  closeAfterTest(() => builder.dispose())
+  const region = (x: number) => builder.faceAt(x, 50) ?? -1
+  return {
+    editor,
+    builder,
+    regions: { left: region(25), both: region(75), right: region(125) },
+    /** What is on the page, as `[type, left, right]` from left to right. */
+    layers: () =>
+      editor.graph
+        .getChildren(page)
+        .map(({ type, x, width }) => [type, x, x + width] as const)
+        .toSorted((a, b) => a[1] - b[1])
+  }
 }
+const UNTOUCHED = [
+  ['RECTANGLE', 0, 100],
+  ['RECTANGLE', 50, 150]
+]
 
-function pageLayers(editor: ReturnType<typeof createEditor>) {
-  return editor.graph
-    .getChildren(editor.state.currentPageId)
-    .map((node) => ({ type: node.type, x: node.x, width: node.width }))
-}
-
-describe('the Shape builder', () => {
-  test('cuts two overlapping squares into three regions', async () => {
-    const { session } = await twoOverlappingSquares()
-    expect(session.outlines()).toHaveLength(3)
-    const shared = session.faceAt(75, 50)
-    expect(shared).not.toBeNull()
-    expect(session.faceAt(25, 50)).not.toBe(shared)
-    expect(session.faceAt(300, 300)).toBeNull()
+describe('the shape builder', () => {
+  test('cuts shapes into the regions they make together', async () => {
+    const { builder, regions } = await squares()
+    expect(builder.outlines()).toHaveLength(3)
+    expect(new Set(Object.values(regions))).toEqual(new Set([0, 1, 2]))
+    expect(builder.faceAt(300, 300)).toBeNull()
   })
 
-  test('merging the overlap and one side makes one shape and trims the other', async () => {
-    const { editor, session } = await twoOverlappingSquares()
-    const overlap = session.faceAt(75, 50)
-    const leftOnly = session.faceAt(25, 50)
-    expect(session.apply([leftOnly ?? -1, overlap ?? -1], 'merge')).toBe(true)
-
-    const layers = pageLayers(editor)
-    expect(layers).toHaveLength(2)
-    // The right square loses the overlap; the merged shape is the whole left square.
-    expect(layers.map((layer) => [layer.x, layer.width]).sort()).toEqual([
-      [0, 100],
-      [100, 50]
+  test('merges regions into one shape, and cuts them out of the others', async () => {
+    const { editor, builder, regions, layers } = await squares()
+    expect(builder.apply([regions.left, regions.both], 'merge')).toBe(true)
+    expect(layers()).toEqual([
+      ['VECTOR', 0, 100],
+      ['VECTOR', 100, 150]
     ])
-    expect(layers.every((layer) => layer.type === 'VECTOR')).toBe(true)
-    expect(session.outlines()).toHaveLength(2)
-
-    editor.undo.undo()
-    expect(pageLayers(editor).map((layer) => layer.type)).toEqual(['RECTANGLE', 'RECTANGLE'])
+    expect(builder.outlines()).toHaveLength(2)
+    editor.undoAction()
+    expect(layers()).toEqual(UNTOUCHED as never)
   })
 
-  test('removing the overlap leaves the two sides', async () => {
-    const { editor, session } = await twoOverlappingSquares()
-    expect(session.apply([session.faceAt(75, 50) ?? -1], 'remove')).toBe(true)
-    const widths = pageLayers(editor).map((layer) => layer.width)
-    expect(widths.sort()).toEqual([50, 50])
+  test('removes a region from every shape', async () => {
+    const { editor, builder, regions, layers } = await squares()
+    expect(builder.apply([regions.both], 'remove')).toBe(true)
+    expect(layers().map(([, left, right]) => [left, right])).toEqual([
+      [0, 50],
+      [100, 150]
+    ])
+    editor.undoAction()
+    expect(layers()).toEqual(UNTOUCHED as never)
   })
 })

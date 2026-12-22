@@ -287,6 +287,7 @@ export const collaboration = {
   handoffEntry: 'Prepare for developers',
   handoffEntryDescription:
     'A Handoff page with the screens, components, states and interactions, and the exported files.',
+  handoffPrepare: 'Prepare',
   handoffTitle: 'Prepare for developers',
   handoffDescription:
     'Everything a developer needs for this page, in one place they can read without Kalka.',

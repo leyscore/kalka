@@ -158,5 +158,14 @@
   "sourceFriend": "Freunde oder Kollegen",
   "sourceAi": "Ein KI-Assistent",
   "sourceOther": "Anderes",
-  "sourceIntro": "So wissen wir, wo wir Neuigkeiten teilen sollten."
+  "sourceIntro": "So wissen wir, wo wir Neuigkeiten teilen sollten.",
+  "useKey": "API-Schlüssel verwenden",
+  "ideasTitle": "Wo findet sie Ideen?",
+  "ideasIntro": "Vor dem Gestalten sieht sich dein Agent echte Screens an und zeigt sie dir. Wähle, wo er sucht.",
+  "ideasHint": "Ohne Bibliothek sucht er im Web. Ändern kannst du das unter Einstellungen, MCP, oder unter dem Eingabefeld.",
+  "readyWithBoth": "{agent} gestaltet mit dir und sucht Ideen in {library}.",
+  "readyWithAgent": "{agent} gestaltet mit dir.",
+  "readyWithLibrary": "Dein Agent sucht Ideen in {library}.",
+  "sceneIdea": "Ein Screen, um einen Termin zu buchen",
+  "sceneFound": "Ich habe vier ähnliche Screens gefunden. Welcher spricht dich an?"
 }

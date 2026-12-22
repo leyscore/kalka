@@ -15,6 +15,8 @@ export interface ModelsDevModel {
   release_date?: unknown
   modalities?: { output?: unknown }
   limit?: { output?: unknown }
+  /** US dollars for a million tokens. */
+  cost?: unknown
 }
 
 export type ModelsDevCatalog = Record<string, { models?: Record<string, ModelsDevModel> }>

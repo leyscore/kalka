@@ -77,12 +77,14 @@ function writeStroke(style: CSSDeclarations, node: SceneNode, css: FieldCSS): vo
   }
 }
 
+/** The border's color or style, from a side that draws a line where one does. */
 function firstSideValue(style: CSSDeclarations, part: 'color' | 'style') {
+  const drawn = SIDES.filter((side) => (firstCSSNumber(style, `border-${side}-width`) ?? 0) > 0)
   return (
     pickStyle(style, `border-${part}`) ??
-    SIDES.map((side) => pickStyle(style, `border-${side}-${part}`)).find(
-      (value) => value !== undefined
-    )
+    [...drawn, ...SIDES]
+      .map((side) => pickStyle(style, `border-${side}-${part}`))
+      .find((value) => value !== undefined)
   )
 }
 
@@ -138,6 +140,19 @@ function readStroke(style: CSSDeclarations, node: SceneNode): void {
   node.strokeAlign = outline.stroke.align
   node.strokesIncludedInLayout = false
   if (outline.dashed) node.dashPattern = [outline.stroke.weight * 3, outline.stroke.weight * 2]
+}
+
+/** How far a layer's border holds its content in on a side: not at all when it takes no room. */
+export function borderInset(node: SceneNode, side: (typeof SIDES)[number]): number {
+  if (!node.strokesIncludedInLayout || node.strokes.length === 0) return 0
+  return node.independentStrokeWeights ? node[SIDE_WEIGHTS[side]] : node.strokeWeight
+}
+
+/** A layer's size inside its border, which CSS places and sizes what is in it from. */
+export function sizeInsideBorder(node: SceneNode, size: 'width' | 'height'): number {
+  return size === 'width'
+    ? node.width - borderInset(node, 'left') - borderInset(node, 'right')
+    : node.height - borderInset(node, 'top') - borderInset(node, 'bottom')
 }
 
 /** Strokes are borders when they take room in the layout, outlines when they do not. */

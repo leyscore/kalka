@@ -8,11 +8,12 @@ import {
   type SceneGraphToDesignOptions,
   type WebFontFaceResolver
 } from '@kalka/dom-css/export'
-import type { SceneGraph } from '@kalka/scene-graph'
+import { keepsWrittenHTML, type SceneGraph } from '@kalka/scene-graph'
 
 import type { ExportAsset, HTMLExportOptions } from '#core/io/types'
 import { fontManager } from '#core/text/fonts'
 import { exportWebFontFaceAssets } from '#core/text/web-font/assets'
+import { resolveHTMLImageReferences } from '#core/tools/html/images'
 
 import { loadedFontFaceAssets, withProjectFonts } from './fonts'
 import { vectorElement } from './vectors'
@@ -34,6 +35,21 @@ function unplaced(projected: DesignDocument): DesignDocument {
     root.inlineStyle = { ...omit(style, PLACEMENT), position: 'relative' }
   }
   return projected
+}
+
+/**
+ * The code the one exported layer was written as, when that is the page to give: Tailwind or
+ * layer ids are asked of what Kalka writes itself.
+ */
+function writtenCode(
+  graph: SceneGraph,
+  nodeIds: readonly string[],
+  { html, style, sourceIds }: HTMLExportOptions
+): string | undefined {
+  if (html !== 'standalone' || style === 'tailwind' || sourceIds || !keepsWrittenHTML())
+    return undefined
+  const written = nodeIds.length === 1 ? graph.getNode(nodeIds[0])?.written : undefined
+  return written ? resolveHTMLImageReferences(graph, written.html) : undefined
 }
 
 /** What every layer of a page is written with. */
@@ -120,9 +136,10 @@ export async function renderNodesToHTML(
     hairlineScale
   }
   const drawn = pageDocument(graph, nodeIds, projection)
+  const written = writtenCode(graph, nodeIds, options)
   // A page's breakpoints become media rules, which only a stylesheet can hold.
   const page =
-    html === 'standalone' && style !== 'tailwind'
+    written === undefined && html === 'standalone' && style !== 'tailwind'
       ? withResponsiveStyles(
           graph,
           drawn,
@@ -142,7 +159,8 @@ export async function renderNodesToHTML(
     // A browser tab shows the file's name, or the layer's when the page is not saved as one.
     title: name || graph.getNode(nodeIds[0] ?? '')?.name.trim() || '',
     // Tools that map elements back to layers read every declaration on its element.
-    shareStyles: !sourceIds
+    shareStyles: !sourceIds,
+    written
   })
   const entry = files.find(({ path }) => path === entrypoint)
   if (typeof entry?.content !== 'string') throw new Error('HTML export produced no page')

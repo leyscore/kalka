@@ -332,6 +332,17 @@ export function setCommentResolved(
   }))
 }
 
+/** Asks an agent about an open thread that asks none yet: it waits for the agent to take it. */
+export function askCommentAgent(
+  graph: SceneGraph,
+  id: string,
+  name: string
+): CommentThread | undefined {
+  return updateThread(graph, id, (thread) =>
+    thread.agent || thread.resolved ? thread : { ...thread, agent: { name, state: 'waiting' } }
+  )
+}
+
 /** Where the agent a thread asks stands on it. */
 export function setCommentAgentState(
   graph: SceneGraph,

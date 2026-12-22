@@ -51,7 +51,7 @@ const texts = useVariablePickerTexts((messages) =>
 
 /** What the variable's pill says on hover: its name and, once resolved, its value. */
 function boundTooltip(variable: string, value: unknown) {
-  return typeof value === 'number' ? `${variable} · ${value}${field.suffix ?? ''}` : variable
+  return typeof value === 'number' ? `${variable}: ${value}${field.suffix ?? ''}` : variable
 }
 </script>
 
