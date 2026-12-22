@@ -4,23 +4,45 @@
 
 ### Added
 
+- Select a screen and a bar under it offers what comes next: say what should change, make 3 versions, write its empty, loading, error or long text state, make its phone version, fill it with examples, have it reviewed or comment on it.
+- Screens an agent finds for you, in Mobbin for instance, show in large over the canvas: touch those that speak to you, then let the agent take inspiration from them or look for others.
+- An automatic agent can have its own model and its own Internet access. One that has a model reached with your key works on its own even when the chat uses Claude Code or Codex.
+- Settings › Agent says how many agents work at the same time in a file, from two to six, and which model the ones you add use. Until you change it, three work at once, on the Design model.
+- The welcome asks where your agent finds its ideas: Inspo, free and without an account, is switched on, and Mobbin or Refero connect with yours. It wears the new colors, and an API key can be used from its AI step.
 - Automatic agents: hand over what comes back, such as reading over, translating or making other sizes. Give an agent a name, which gives it its face, say when it works (when a frame is marked ready, on request or every morning), what it does, and whether it may draw or only look. Make one from Home or from the bottom of the conversations, where a play button starts it on the open document; each works beside the main chat in its own conversation.
+- The Attach button of the chat and of Home adds an image or a website, and shows where the agent looks for references: Inspo, Mobbin or Refero, connected in a click and switched on or off. Settings › MCP starts with them, with the one to look in first, and Home reminds you of them until you choose.
+- Under the chat field, choose what the agent does without asking (look only, ask first, auto or full access) and whether it goes online. The same two choices are in Settings › Agent, which also covers Pi, whose own permission setting is gone.
 
 ### Changed
 
+- Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
+- The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
+- Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
+- Settings › Dictation is a page of its own: pick what turns your voice into text, keep it on this computer or send it to OpenAI, ElevenLabs or Groq with your key, download a better model, and try a sentence.
+- Settings › Usage shows what the AI cost and used: today, over 7 or 30 days, with a bar per day, then model by model and conversation by conversation, for one file or all of them. The cost comes from the agent when it gives one, or from each model's public price; it says so when neither is known.
+- When an agent asks before doing something, the question sits in its conversation instead of covering the design, and says what it wants: the command, the site or the file. Tools of the MCP servers you connected ask too, unless their server says they only read.
+- The gear under the chat field is gone: the agent's settings, with the time limit, open from the menu of what it does without asking.
 - Large documents open about twice as fast and take far less memory: the layers no one is editing stay in a compact form until they are looked at. Turn it off with Compact large documents in Settings.
+- The rest of a large page opened from a `.fig` file comes in sooner on a computer with several cores, which now read its layers side by side.
 - Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
 - `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
 - Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
 - The chat's conversations open as a list over the panel, each with a face, its title and when it last changed, instead of a small menu. Several agents at work show one under the other, each with its creature, what it is doing and whether it waits on you.
 - Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
 - Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
-- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, a small bar under a selected screen asks the agent, makes 3 versions or comments, rulers stay out of the way, and one button at the top leaves it.
+- The full-screen canvas keeps only what you use: each agent is a small face at the bottom left whose conversation opens above it, Ask AI takes the place of the tools while you write, properties come with a selection, rulers stay out of the way, and one button at the top leaves it.
 - Home opens on one question, in the middle of the page: the request to the agent is now the chat's own field, with images, the model, up to three versions and the microphone. Paste a link there and choose to copy the page, get its design system or take inspiration from it. The sizes sit in a tidy grid, recent files show their name and how long ago you opened them under the picture, and the sidebar and the page are one panel, as in Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
 
+- A Kalka folder that git or another app changes while it is open is read again, or, with unsaved edits, kept until you save over it or reload: the next autosave replaced those changes without a word.
+- An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
+- A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.
+- An instance that holds another one, or whose component was deleted, copies and pastes into another window and Figma.
+- An instance in a slot whose content was edited keeps following its main component. It stayed as it was until the file was opened again.
+- A layer that follows a property of its component pastes into another window. Nothing was pasted.
+- What an instance puts in a slot is kept in a `.fig` file when the slot is in a component drawn inside the instance's component, and a slot can no longer be made in an instance's copy of such a component, which stopped the file from saving.
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Publishing a library from a second document no longer starts with the ID of the first.
@@ -45,6 +67,7 @@
 - Deleting a page, or everything on it, no longer deletes the shared styles made there from the rest of the document.
 - A turned line is measured where it is drawn, so exports no longer leave blank space around it and other layers snap to it.
 - A frame set left to right inside a right-to-left one is laid out left to right.
+- An instance pasted into another file keeps what its component properties were set to, such as its text, for components made in Kalka.
 - Importing HTML without a browser, as the CLI and the MCP server do, reads a `gap` written for rows and columns at once.
 - Saving a page with thousands of layers directly on it takes under a second instead of eight.
 - A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
@@ -63,6 +86,7 @@
 - Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
+- Redoing a group made from separate layers of an auto layout keeps its layers in place, instead of shifting them beside the group.
 - Undoing Flatten or Outline stroke puts every layer back in its place in the stack, also when other layers sat between them.
 - Taking a page back to before an agent's change leaves alone the layers moved to another page since, instead of listing them on both.
 - Undo takes back a link, an underline style or a font feature given to part of a text, also when nothing else in the text changed.

@@ -54,7 +54,7 @@ const PROPS_BY_SOURCE = {
 function describeIssue(issue: DesignIssue, messages: DesignCheckMessages): string {
   const { title } = ruleText(issue.ruleId, messages, isSystemIssue(issue))
   const detail = issueDetail(issue, messages)
-  return detail ? `${title} · ${detail}` : title
+  return detail ? `${title}, ${detail}` : title
 }
 
 /**

@@ -6,8 +6,10 @@ import { useDesignCheckMessages } from '@kalka/vue'
 import { useEditorStore } from '@/app/editor/active-store'
 import { LINT_SCOPES } from '@/app/editor/design-check/listing'
 import { turnOffDesignCheckRule } from '@/app/settings/preferences/apply'
-import SegmentedControl from '@/components/ui/select/SegmentedControl.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
+import PanelTabs from '@/components/ui/tabs/PanelTabs.vue'
 import { designCheck as theme } from '@/theme/design-check'
+import { panelPage } from '@/theme/panel/page'
 
 import DesignCheckRulesMenu from './DesignCheckRulesMenu.vue'
 import IssueGroup from './IssueGroup.vue'
@@ -25,6 +27,7 @@ const { active } = defineProps<{ active: boolean }>()
 const { designCheck } = useEditorStore()
 const messages = useDesignCheckMessages()
 const styles = theme()
+const shared = panelPage()
 
 const hidden = () => !active
 const layer = useLayerWatch(hidden)
@@ -58,24 +61,30 @@ const scopes = computed(() => {
   return LINT_SCOPES.map((value) => ({ value, label: labels[value] }))
 })
 
-function chooseScope(value: string) {
-  scope.value = LINT_SCOPES.find((candidate) => candidate === value) ?? scope.value
-}
+/** The safe fixes of every issue listed, which one press applies together. */
+const fixes = computed(() => rules.value.flatMap((rule) => rule.fixes))
 </script>
 
 <template>
   <section data-test-id="design-check-panel" :aria-label="messages.tab" :class="styles.root()">
-    <div :class="styles.toolbar()">
-      <SegmentedControl
-        :model-value="scope"
-        :label="messages.scope"
-        :options="scopes"
-        @update:model-value="chooseScope"
-      />
-      <div :class="styles.toolbarRow()">
-        <SeverityFilters v-model="severities" :counts="counts" />
-        <DesignCheckRulesMenu />
+    <header :class="shared.header()">
+      <h3 :class="shared.title()">{{ messages.tab }}</h3>
+      <div :class="shared.actions()">
+        <AppButton
+          v-if="fixes.length > 1"
+          size="xs"
+          variant="soft"
+          data-test-id="design-check-fix-all"
+          @click="host.fix(fixes)"
+        >
+          {{ messages.fixAll({ count: fixes.length }) }}
+        </AppButton>
       </div>
+    </header>
+    <PanelTabs v-model="scope" :label="messages.scope" :tabs="scopes" />
+    <div :class="styles.toolbar()">
+      <SeverityFilters v-model="severities" :counts="counts" />
+      <DesignCheckRulesMenu />
     </div>
 
     <p v-if="note" data-test-id="design-check-document-note" :class="styles.status()">{{ note }}</p>

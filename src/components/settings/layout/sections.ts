@@ -6,6 +6,7 @@ import IconUpdates from '~icons/hugeicons/download-01'
 import IconImage from '~icons/hugeicons/image-01'
 import IconKeyboard from '~icons/hugeicons/keyboard'
 import IconSkills from '~icons/hugeicons/magic-wand-01'
+import IconDictation from '~icons/hugeicons/mic-01'
 import IconAppearance from '~icons/hugeicons/paint-board'
 import IconPlug from '~icons/hugeicons/plug'
 import IconEditing from '~icons/hugeicons/ruler'
@@ -43,6 +44,7 @@ export function useSettingsSections() {
         { value: 'agent', label: messages.value.navAgent, icon: IconAgent },
         { value: 'mcp', label: messages.value.mcp, icon: IconPlug },
         { value: 'skills', label: messages.value.skills, icon: IconSkills },
+        { value: 'dictation', label: messages.value.navDictation, icon: IconDictation },
         { value: 'usage', label: messages.value.usage, icon: IconUsage }
       ]
     },
@@ -75,6 +77,7 @@ export function useSettingsSections() {
     mcp: messages.value.mcpDescription,
     tools: messages.value.chooseToolsDescription,
     skills: messages.value.skillsDescription,
+    dictation: messages.value.dictationDescription,
     usage: messages.value.usageDescription,
     storage: messages.value.storageDescription,
     media: messages.value.mediaDescription,

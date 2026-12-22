@@ -25,9 +25,9 @@ import { ACP_AGENTS } from '@kalka/core/constants'
 import { useI18n } from '@kalka/vue'
 
 import { agentDiscovery } from '@/app/ai/agents/discovery'
-import type { SpeechModelID } from '@/app/ai/dictation/system'
 import { aiModelSettings } from '@/app/ai/models/store'
 import { useCollabIdentity } from '@/app/collab/identity'
+import { useWelcomeIdeas } from '@/app/onboarding/ideas'
 import { useWelcomeVoice } from '@/app/onboarding/voice'
 import {
   closeWelcome,
@@ -53,6 +53,8 @@ import {
   type OnboardingTeamSize
 } from '@/app/settings/preferences/store'
 import { animationsEnabled } from '@/app/shell/motion'
+import { SPEECH_MODEL_NAMES, useSpeechModelWords } from '@/components/dictation/models'
+import LibraryList from '@/components/references/LibraryList.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { welcomeScreen } from '@/theme/onboarding'
 
@@ -178,7 +180,7 @@ const agents = computed(() => {
       else state = 'missing'
     }
     const status = {
-      connected: w.agentConnected,
+      connected: w.agentReady,
       looking: w.agentLooking,
       ready: w.agentReady,
       setup: w.agentSetup,
@@ -203,6 +205,10 @@ const sceneAgent = computed(() => {
   return agent ? { name: agent.label, logo: agent.logo } : { name: DEFAULT_CALLSIGN, logo: null }
 })
 
+// ---- References
+
+const ideas = useWelcomeIdeas()
+
 // ---- Voice
 
 const language = computed(() => locale.value)
@@ -210,34 +216,13 @@ const voiceStep = useWelcomeVoice(language)
 const { voice, chosen } = voiceStep
 const download = voiceStep.progress
 
-const MODEL_NAMES: Record<SpeechModelID, string> = {
-  parakeet: 'Parakeet',
-  'whisper-turbo': 'Whisper Turbo',
-  'whisper-small': 'Whisper Small',
-  'whisper-base': 'Whisper Base'
-}
-/** About how much each model downloads, in megabytes, as the catalog states it. */
-const MODEL_SIZES: Record<SpeechModelID, number> = {
-  parakeet: 356,
-  'whisper-turbo': 574,
-  'whisper-small': 190,
-  'whisper-base': 60
-}
+const modelWords = useSpeechModelWords()
 const models = computed(() => {
   const current = voice.value
   if (current.kind !== 'choose') return []
-  const w = welcome.value
-  const hints: Record<SpeechModelID, string> = {
-    parakeet: w.modelParakeet,
-    'whisper-turbo': w.modelWhisperTurbo,
-    'whisper-small': w.modelWhisperSmall,
-    'whisper-base': w.modelWhisperBase
-  }
   return current.models.map((id, index) => ({
     id,
-    name: MODEL_NAMES[id],
-    hint: hints[id],
-    size: w.voiceSize({ size: MODEL_SIZES[id] }),
+    ...modelWords.value(id),
     recommended: index === 0
   }))
 })
@@ -275,6 +260,12 @@ function next(): void {
   else finish()
 }
 
+/** Goes on with the libraries that stand switched on; signing in or a failure never holds it. */
+function keepIdeasAndNext(): void {
+  void ideas.keep()
+  next()
+}
+
 async function downloadAndNext(): Promise<void> {
   await voiceStep.download()
   next()
@@ -285,6 +276,15 @@ function back(): void {
   const step = previousWelcomeStep(welcomeStep.value)
   if (step) welcomeStep.value = step
 }
+
+/** Continue, which keeps what the step shows; the MCP screen returns to the AI step's order. */
+function proceed(): void {
+  if (welcomeStep.value === 'claude') welcomeStep.value = nextWelcomeStep('ai') ?? 'ready'
+  else if (welcomeStep.value === 'ideas') keepIdeasAndNext()
+  else next()
+}
+/** The steps that connect something, which can wait. */
+const canWait = computed(() => ['ai', 'ideas', 'voice'].includes(welcomeStep.value))
 
 function finish(): void {
   keepAnswers()
@@ -460,7 +460,7 @@ watch(
             </div>
             <div :class="ui.group()" role="group" aria-labelledby="welcome-team">
               <span id="welcome-team" :class="ui.label()">{{ welcome.teamSizeLabel }}</span>
-              <div :class="ui.chips()">
+              <div :class="ui.chips()" data-columns="3">
                 <button
                   v-for="size in teamSizes"
                   :key="size.id"
@@ -524,8 +524,8 @@ watch(
                   <span :class="ui.optionTitle()">{{ agent.label }}</span>
                   <span :class="ui.optionHint()">{{ agent.status }}</span>
                 </span>
-                <span v-if="agent.state === 'connected'" :class="ui.check()">
-                  <icon-hugeicons-tick-02 class="size-3" />
+                <span v-if="agent.state === 'connected'" :class="ui.works()">
+                  <span :class="ui.worksDot()" />{{ welcome.agentConnected }}
                 </span>
                 <button
                   v-else-if="agent.state === 'ready' || agent.state === 'setup'"
@@ -538,9 +538,35 @@ watch(
                 </button>
               </li>
             </ul>
-            <button type="button" :class="ui.link()" data-test-id="welcome-mcp" @click="showMCP">
-              {{ welcome.connectMCP }}
-            </button>
+            <div :class="ui.links()">
+              <button
+                type="button"
+                :class="ui.link()"
+                data-test-id="welcome-key"
+                @click="connectAgentFromWelcome"
+              >
+                {{ welcome.useKey }}
+              </button>
+              <button type="button" :class="ui.link()" data-test-id="welcome-mcp" @click="showMCP">
+                {{ welcome.connectMCP }}
+              </button>
+            </div>
+          </template>
+
+          <template v-else-if="welcomeStep === 'ideas'">
+            <div :class="ui.heading()">
+              <DialogTitle tabindex="-1" :class="ui.title()">{{ welcome.ideasTitle }}</DialogTitle>
+              <DialogDescription :class="ui.intro()">{{ welcome.ideasIntro }}</DialogDescription>
+            </div>
+            <div :class="ui.rows()" data-test-id="welcome-libraries">
+              <LibraryList
+                :libraries="ideas.libraries.value"
+                place="welcome"
+                @connect="ideas.connect"
+                @turn="ideas.turn"
+              />
+            </div>
+            <p :class="ui.hint()">{{ welcome.ideasHint }}</p>
           </template>
 
           <template v-else-if="welcomeStep === 'claude'">
@@ -646,12 +672,12 @@ watch(
                 data-test-id="welcome-download"
                 @click="downloadAndNext"
               >
-                {{ welcome.voiceDownload({ model: MODEL_NAMES[chosen ?? 'parakeet'] }) }}
+                {{ welcome.voiceDownload({ model: SPEECH_MODEL_NAMES[chosen ?? 'parakeet'] }) }}
               </button>
             </template>
             <template v-else>
               <button
-                v-if="welcomeStep === 'ai' || welcomeStep === 'voice'"
+                v-if="canWait"
                 type="button"
                 :class="ui.later()"
                 data-test-id="welcome-later"
@@ -662,13 +688,9 @@ watch(
               <button
                 type="button"
                 :class="ui.primary()"
-                :data-alone="welcomeStep !== 'ai' && welcomeStep !== 'voice'"
+                :data-alone="!canWait"
                 data-test-id="welcome-next"
-                @click="
-                  welcomeStep === 'claude'
-                    ? (welcomeStep = nextWelcomeStep('ai') ?? 'ready')
-                    : next()
-                "
+                @click="proceed"
               >
                 {{ welcome.continue }}
               </button>
@@ -682,6 +704,8 @@ watch(
         ref="readyScreen"
         :name="name.trim()"
         :downloading
+        :agent="connectedAgents[0]?.label ?? null"
+        :library="ideas.names.value[0] ?? null"
         @opening="leaving = true"
         @start="finish"
       />

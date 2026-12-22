@@ -22,6 +22,11 @@ import { openReaderSession } from '#core/kiwi/fig/session/reader'
 
 export interface ParseFigFileOptions {
   populate?: 'all' | 'first-page' | 'first-layers' | 'none'
+  /**
+   * How many more workers may convert layers while a large page loads, for a graph that packs its
+   * nodes. Each takes as much memory as the file holds uncompressed.
+   */
+  conversionWorkers?: number
   onPages?: (pages: readonly FigPageManifestEntry[]) => void
   signal?: AbortSignal
 }
@@ -119,7 +124,7 @@ export function parseFigFileViaWorker(
     const request: FigSessionOpenRequest = {
       type: 'open',
       buffer: workerBuffer,
-      options: { populate: options.populate },
+      options: { populate: options.populate, conversionWorkers: options.conversionWorkers },
       port: channel.port2
     }
     worker.postMessage(request, [workerBuffer, channel.port2])

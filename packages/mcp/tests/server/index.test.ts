@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 
 import * as v from 'valibot'
 
-import { MCP_AGENT_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER } from '@kalka/core/constants'
 
 import { startServer } from '../../src/server'
 import { createToolDescriptors, getMCPToolDefinitions } from '../../src/tool/manifest'
@@ -334,5 +334,18 @@ describe('sessions the app shows as agents', () => {
     // The notice may reach the app after the client has its answer.
     await expectSoon(() => commands(app).includes('agent_session_closed'), 'the closing notice')
     expect(app.requests.at(-1)?.args).toEqual({ session })
+  })
+
+  test('that only look are offered no tool that changes something', async () => {
+    await using server = await runServer()
+    await server.app()
+    const headers = { [MCP_AGENT_HEADER]: 'acp', [MCP_READ_ONLY_HEADER]: '1' }
+    const client = await server.client({ headers })
+    const { tools } = await client.sdk.listTools()
+    const names = tools.map(({ name }) => name)
+    expect(names).toContain('get_page_tree')
+    for (const changing of ['render', 'write_html', 'save_file', 'undo', 'update_settings'])
+      expect(names).not.toContain(changing)
+    expect(tools.every(({ annotations }) => annotations?.readOnlyHint)).toBe(true)
   })
 })

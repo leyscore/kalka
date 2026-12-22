@@ -34,7 +34,13 @@ function freshInstall(): AIModelSettings {
         capabilities: ['tools']
       }
     ],
-    assignments: { design: 'model-default', review: 'design', fast: 'design', vision: null }
+    assignments: {
+      design: 'model-default',
+      team: 'design',
+      review: 'design',
+      fast: 'design',
+      vision: null
+    }
   }
 }
 
@@ -62,7 +68,13 @@ function configured(): AIModelSettings {
         capabilities: ['tools', 'vision']
       }
     ],
-    assignments: { design: 'model-opus', review: 'model-opus', fast: null, vision: 'design' }
+    assignments: {
+      design: 'model-opus',
+      team: 'design',
+      review: 'model-opus',
+      fast: null,
+      vision: 'design'
+    }
   }
 }
 
@@ -107,6 +119,7 @@ describe('applyOnboardingPlan', () => {
     expect(settings.connections.map((connection) => connection.id)).toEqual(['connection-id-1'])
     expect(settings.assignments).toEqual({
       design: 'model-id-2',
+      team: 'design',
       review: 'design',
       fast: 'model-id-3',
       vision: 'design'
@@ -145,7 +158,13 @@ describe('applyOnboardingPlan', () => {
       thinkingLevel: 'low',
       capabilities: ['tools', 'vision']
     })
-    before.assignments = { design: 'model-sonnet', review: 'model-opus', fast: null, vision: null }
+    before.assignments = {
+      design: 'model-sonnet',
+      team: 'design',
+      review: 'model-opus',
+      fast: null,
+      vision: null
+    }
     const { settings, connectionIds } = apply(before, {
       goals: ['design'],
       access: ['anthropic'],

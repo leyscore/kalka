@@ -3,12 +3,14 @@ import { ToggleGroupItem, ToggleGroupRoot } from 'reka-ui'
 import { computed, ref, watch } from 'vue'
 
 import { randomHex } from '@kalka/scene-graph/random'
-import { useAgentsMessages } from '@kalka/vue'
+import { useAgentsMessages, useAIMessages } from '@kalka/vue'
 
+import { aiModelSettings, resolveTeamModel } from '@/app/ai/models/store'
 import { skipThisMorning } from '@/app/automatic-agents/day'
 import {
   AGENT_ACCESS,
   AGENT_MOMENTS,
+  AGENT_WEB,
   agentNameOf,
   agentsFor,
   automaticAgentCard,
@@ -26,6 +28,7 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppDialog from '@/components/ui/dialog/AppDialog.vue'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import AppTextarea from '@/components/ui/input/AppTextarea.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { slotClasses } from '@/components/ui/styles'
 import { automaticAgentCardTheme } from '@/theme/chat/conversations'
 
@@ -36,6 +39,7 @@ import { useExampleAgents } from './examples'
  * does and whether it may draw. One for the window, opened with `openAutomaticAgentCard`.
  */
 const t = useAgentsMessages()
+const ai = useAIMessages()
 const classes = slotClasses(automaticAgentCardTheme())
 
 const agent = computed(() => automaticAgentCard.value?.agent ?? null)
@@ -50,6 +54,10 @@ const name = ref('')
 const when = ref<AgentMoment>('ready')
 const access = ref<AgentAccess>('look')
 const task = ref('')
+/** Nothing of its own: the model and the Internet access set for the others. */
+const SHARED = 'shared'
+const model = ref(SHARED)
+const web = ref(SHARED)
 watch(
   automaticAgentCard,
   (card) => {
@@ -58,6 +66,9 @@ watch(
     when.value = card.agent?.when ?? 'ready'
     access.value = card.agent?.access ?? 'look'
     task.value = card.agent?.task ?? ''
+    const own = card.agent?.modelId
+    model.value = own !== undefined && resolveTeamModel(own) ? own : SHARED
+    web.value = card.agent?.web ?? SHARED
   },
   { immediate: true }
 )
@@ -79,6 +90,17 @@ const rights = computed<Record<AgentAccess, { label: string; hint: string }>>(()
   look: { label: t.value.accessLook, hint: t.value.lookHint },
   draw: { label: t.value.accessDraw, hint: t.value.drawHint }
 }))
+const models = computed(() => [
+  { value: SHARED, label: t.value.modelAsSettings },
+  ...aiModelSettings.value.models
+    .filter(({ id }) => resolveTeamModel(id) !== null)
+    .map(({ id, name: label }) => ({ value: id as string, label }))
+])
+const webChoices = computed(() => [
+  { value: SHARED, label: t.value.webAsChat },
+  { value: 'off', label: ai.value.webOff },
+  { value: 'on', label: ai.value.webOn }
+])
 // Pressing the choice already made would clear it; it stays instead.
 function setWhen(value: unknown) {
   when.value = AGENT_MOMENTS.find((moment) => moment === value) ?? when.value
@@ -103,6 +125,8 @@ function save() {
     name: finalName.value,
     when: when.value,
     access: access.value,
+    modelId: model.value === SHARED ? undefined : model.value,
+    web: AGENT_WEB.find((choice) => choice === web.value),
     task: task.value.trim()
   })
   open.value = false
@@ -214,6 +238,17 @@ function remove() {
           </ToggleGroupItem>
         </ToggleGroupRoot>
         <span :class="classes.hint">{{ rights[access].hint }}</span>
+      </div>
+
+      <div :class="classes.pair">
+        <div :class="classes.field">
+          <span :class="classes.label">{{ t.modelLabel }}</span>
+          <AppSelect v-model="model" class="w-full" :label="t.modelLabel" :options="models" />
+        </div>
+        <div :class="classes.field">
+          <span :class="classes.label">{{ ai.webHeading }}</span>
+          <AppSelect v-model="web" class="w-full" :label="ai.webHeading" :options="webChoices" />
+        </div>
       </div>
     </form>
 

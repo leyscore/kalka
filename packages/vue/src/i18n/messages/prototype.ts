@@ -167,6 +167,7 @@ export const prototype = {
   flowMapPresent: 'Present from here',
   flowMapShow: 'Show on canvas',
   flowMapOverlay: 'Opens over the screen',
+  examples: 'Examples',
   fillWithExamples: 'Fill with examples',
   fillRealistic: 'Realistic examples',
   fillHard: 'Hard cases',

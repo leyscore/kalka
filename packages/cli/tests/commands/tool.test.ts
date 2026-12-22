@@ -1,83 +1,52 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 
-import { CLI_ENTRY, FIXTURES } from '#cli-tests/helpers/paths'
-import * as v from 'valibot'
+import { openTerminal } from '#cli-tests/helpers/terminal'
 
 setDefaultTimeout(60_000)
 
-const FIXTURE = join(FIXTURES, 'gold-preview.fig')
+const kalka = openTerminal()
 
-function parseJSON<T>(text: string, schema: v.GenericSchema<unknown, T>): T {
-  return v.parse(v.pipe(v.string(), v.parseJson(), schema), text)
-}
-
-async function cli(args: string[]) {
-  const proc = Bun.spawn([process.execPath, CLI_ENTRY, ...args], { stdout: 'pipe', stderr: 'pipe' })
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text()
-  ])
-  return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode: await proc.exited }
-}
-
-describe('tool CLI', () => {
-  test('lists and describes tools with their effect and argument schema', async () => {
-    const listed = await cli(['tool', 'list', '--json'])
-    expect(listed.exitCode).toBe(0)
-    const tools = parseJSON(
-      listed.stdout,
-      v.array(v.looseObject({ name: v.string(), effect: v.string() }))
-    )
-    expect(tools).toContainEqual(expect.objectContaining({ name: 'set_fill', effect: 'write' }))
-    expect(tools).toContainEqual(expect.objectContaining({ name: 'list_pages', effect: 'read' }))
-
-    const described = await cli(['tool', 'describe', 'create_page', '--json'])
-    expect(described.exitCode).toBe(0)
-    const info = parseJSON(
-      described.stdout,
-      v.looseObject({ schema: v.looseObject({ properties: v.record(v.string(), v.unknown()) }) })
-    )
-    expect(info.schema.properties).toHaveProperty('name')
+describe('kalka tool', () => {
+  test('lists the tools with what they do to a document', async () => {
+    const tools = await kalka.json(['tool', 'list'])
+    for (const [name, effect] of Object.entries({ set_fill: 'write', list_pages: 'read' }))
+      expect(tools).toContainEqual(expect.objectContaining({ name, effect }))
   })
 
-  test('calls a write tool headlessly and saves the result with --output', async () => {
-    const outPath = join(await mkdtemp(join(tmpdir(), 'kalka-tool-')), 'out.fig')
-    const created = await cli([
-      'tool',
-      'call',
-      'create_page',
-      FIXTURE,
-      '--args',
-      '{"name":"From CLI"}',
-      '--output',
-      outPath,
-      '--json'
-    ])
-    expect(created.exitCode).toBe(0)
-    expect(JSON.parse(created.stdout)).toMatchObject({ name: 'From CLI' })
-
-    const pages = await cli(['tool', 'call', 'list_pages', outPath, '--json'])
-    const result = parseJSON(
-      pages.stdout,
-      v.looseObject({ pages: v.array(v.looseObject({ name: v.string() })) })
-    )
-    expect(result.pages.map((page) => page.name)).toContain('From CLI')
+  test('describes the arguments of one', async () => {
+    expect(await kalka.json(['tool', 'describe', 'create_page'])).toMatchObject({
+      schema: { properties: { name: expect.anything() } }
+    })
   })
 
-  test('rejects unknown tools and non-object arguments', async () => {
-    const unknown = await cli(['tool', 'call', 'not_a_tool', FIXTURE])
-    expect(unknown.exitCode).toBe(1)
-    expect(unknown.stderr + unknown.stdout).toContain('Unknown tool "not_a_tool"')
+  test('changes a file with one, and saves it elsewhere', async () => {
+    const file = await kalka.document('in.fig')
+    const page = { name: 'From CLI' }
+    const create = ['tool', 'call', 'create_page', file, '--args', JSON.stringify(page)]
+    const { stdout, exitCode } = await kalka.run([...create, '--output', 'out.fig', '--json'])
+    expect(exitCode).toBe(0)
+    expect(JSON.parse(stdout)).toMatchObject(page)
+    const list = (name: string) => kalka.json(['tool', 'call', 'list_pages', name])
+    expect(await list('out.fig')).toMatchObject({
+      pages: expect.arrayContaining([expect.objectContaining(page)])
+    })
+    expect(JSON.stringify(await list(file))).not.toContain('From CLI')
+  })
 
-    const appWrite = await cli(['tool', 'call', 'create_page', '--output', 'out.fig'])
-    expect(appWrite.exitCode).toBe(1)
-    expect(appWrite.stderr).toContain('--write and --output need a document file')
-
-    const badArgs = await cli(['tool', 'call', 'list_pages', FIXTURE, '--args', '[1]'])
-    expect(badArgs.exitCode).toBe(1)
-    expect(badArgs.stderr + badArgs.stdout).toContain('Tool arguments must be a JSON object')
+  test.each([
+    ['an unknown tool', ['not_a_tool', 'in.fig'], 'Unknown tool "not_a_tool"'],
+    [
+      'a file to write without one to read',
+      ['create_page', '--output', 'out.fig'],
+      '--write and --output need a document file'
+    ],
+    [
+      'arguments that are not an object',
+      ['list_pages', 'in.fig', '--args', '[1]'],
+      'Tool arguments must be a JSON object'
+    ]
+  ])('refuses %s', async (_what, args, message) => {
+    await kalka.document('in.fig')
+    expect(await kalka.refusal(['tool', 'call', ...args])).toContain(message)
   })
 })

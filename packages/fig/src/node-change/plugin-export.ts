@@ -16,7 +16,11 @@ import { readEffectiveFigmaRawField } from '../source-metadata'
 type HoldsPluginData = Pick<SceneNode, 'pluginData'>
 
 /** Writes a value into a layer's plugin data, or takes it out when the layer has none. */
-function keep<T>(node: HoldsPluginData, field: PluginDataField<T>, value: T | null | undefined) {
+export function keepPluginData<T>(
+  node: HoldsPluginData,
+  field: PluginDataField<T>,
+  value: T | null | undefined
+): void {
   node.pluginData = withPluginData(node.pluginData, field, value ?? undefined)
 }
 
@@ -28,7 +32,7 @@ export function applyExportSettingsPluginData(
   if (exportSettings.length === 0) return
   const field = KALKA_PLUGIN_DATA.exportSettings
   const inFigmaField = Array.isArray(readEffectiveFigmaRawField(node, 'exportSettings'))
-  if (hasPluginData(pluginData, field) || !inFigmaField) keep(node, field, exportSettings)
+  if (hasPluginData(pluginData, field) || !inFigmaField) keepPluginData(node, field, exportSettings)
 }
 
 /**
@@ -38,22 +42,22 @@ export function applyExportSettingsPluginData(
 export function applyTextPathBoxPluginData(
   node: Pick<SceneNode, 'textPathBox' | 'pluginData'>
 ): void {
-  if (node.textPathBox) keep(node, KALKA_PLUGIN_DATA.textPathBox, node.textPathBox)
+  if (node.textPathBox) keepPluginData(node, KALKA_PLUGIN_DATA.textPathBox, node.textPathBox)
 }
 
 export function applyHTMLElementPluginData(node: SceneNode): void {
   const { htmlTag, htmlClasses, keptHTML } = node
-  keep(node, KALKA_PLUGIN_DATA.htmlTag, htmlTag)
-  keep(node, KALKA_PLUGIN_DATA.htmlClasses, htmlClasses.length > 0 ? htmlClasses : null)
-  keep(node, KALKA_PLUGIN_DATA.keptHTML, keptHTML.length > 0 ? keptHTML : null)
+  keepPluginData(node, KALKA_PLUGIN_DATA.htmlTag, htmlTag)
+  keepPluginData(node, KALKA_PLUGIN_DATA.htmlClasses, htmlClasses.length > 0 ? htmlClasses : null)
+  keepPluginData(node, KALKA_PLUGIN_DATA.keptHTML, keptHTML.length > 0 ? keptHTML : null)
 }
 
 export function applyStylePluginData(node: SceneNode): void {
-  keep(node, KALKA_PLUGIN_DATA.style, isEmptyObject(node.style) ? null : node.style)
+  keepPluginData(node, KALKA_PLUGIN_DATA.style, isEmptyObject(node.style) ? null : node.style)
 }
 
 export function applyLibrarySourcePluginData(node: SceneNode): void {
-  keep(node, KALKA_PLUGIN_DATA.librarySource, node.librarySource)
+  keepPluginData(node, KALKA_PLUGIN_DATA.librarySource, node.librarySource)
 }
 
 /** Plugin data as a record holds it. */
