@@ -15,8 +15,8 @@ import type { UndoEntry } from '@kalka/scene-graph/undo'
 
 import type { EditorContext } from '#core/editor/types'
 
-import { writeStructure, type StructureChanges } from './written-structure'
-import { writeWords } from './written-words'
+import { writeStructure, type StructureChanges } from './structure'
+import { writeWords } from './words'
 
 /** The element to style for `id`: itself, or one put around it when it is a text. */
 function styleable(source: HTMLSource, id: number): number {
