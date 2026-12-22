@@ -15,6 +15,7 @@ const {
   menuLabel,
   titleBar = false,
   underBar = false,
+  joined = false,
   collapsed = false
 } = defineProps<{
   /** The sidebar's name for assistive technology. */
@@ -27,6 +28,8 @@ const {
   titleBar?: boolean
   /** The tab bar sits above this frame, as on Home. */
   underBar?: boolean
+  /** The sidebar and the page as one panel, under a bar that `bar` fills. */
+  joined?: boolean
   /** The wide sidebar shows icons only. */
   collapsed?: boolean
 }>()
@@ -34,9 +37,10 @@ defineSlots<{
   sidebar: () => unknown
   default: () => unknown
   phoneTitle?: () => unknown
+  bar?: () => unknown
 }>()
 
-const ui = computed(() => shellFrame({ titleBar, underBar, collapsed }))
+const ui = computed(() => shellFrame({ titleBar, underBar, joined, collapsed }))
 const drawerOpen = ref(false)
 
 function closeOnPlace(event: MouseEvent): void {
@@ -50,7 +54,8 @@ function closeOnPlace(event: MouseEvent): void {
 
 <template>
   <div :class="ui.root()" data-test-id="shell-frame">
-    <div v-if="titleBar" :class="ui.titleBar()" />
+    <div v-if="$slots.bar" :class="ui.bar()"><slot name="bar" /></div>
+    <div v-if="titleBar" :class="ui.titleBar()" :data-with-bar="$slots.bar ? '' : undefined" />
     <div :class="ui.frame()">
       <aside :class="ui.aside()" :aria-label="label">
         <slot name="sidebar" />

@@ -44,7 +44,7 @@ const FRESH_INSTALL: AIModelSettings = {
 }
 
 /**
- * Setup as someone new to Kalka goes through it. It writes to the settings that Settings › AI
+ * Setup as someone new to Kalka goes through it. It writes to the settings that Settings › Models
  * shows, so each story begins with those of a fresh install, and puts back the ones it found.
  */
 const meta = {

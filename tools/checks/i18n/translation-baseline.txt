@@ -123,6 +123,10 @@ de:prototype.variable
 de:prototype.video
 de:review.score
 de:settings.mcp
+de:settings.navAgent
+de:settings.navUpdates
+de:settings.skillName
+de:settings.skills
 de:shortcuts.categoryText
 de:shortcuts.categoryZoom
 de:storage.bucket
@@ -223,6 +227,7 @@ es:prototype.vertical
 es:review.score
 es:settings.general
 es:settings.mcp
+es:settings.skills
 es:shortcuts.categoryZoom
 es:storage.bucket
 es:storage.providerAmazonS3
@@ -396,8 +401,11 @@ fr:review.important
 fr:review.score
 fr:settings.animations
 fr:settings.diagnostics
+fr:settings.groupApplication
 fr:settings.mcp
+fr:settings.navAgent
 fr:settings.notifications
+fr:settings.usage
 fr:shortcuts.categoryZoom
 fr:storage.bucket
 fr:storage.providerAmazonS3
@@ -559,7 +567,6 @@ ja:prototype.url
 ja:review.score
 ja:settings.groupAI
 ja:settings.mcp
-ja:settings.navKalkaAI
 ja:shortcuts.categoryAI
 ja:storage.providerAmazonS3
 ja:storage.providerBackblaze
@@ -636,6 +643,7 @@ pl:review.score
 pl:settings.groupAI
 pl:settings.mcp
 pl:settings.media
+pl:settings.navAgent
 pl:shortcuts.categoryAI
 pl:storage.providerAmazonS3
 pl:storage.providerBackblaze
@@ -716,7 +724,6 @@ zh-cn:prototype.url
 zh-cn:review.score
 zh-cn:settings.groupAI
 zh-cn:settings.mcp
-zh-cn:settings.navKalkaAI
 zh-cn:shortcuts.categoryAI
 zh-cn:storage.providerAmazonS3
 zh-cn:storage.providerBackblaze

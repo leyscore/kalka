@@ -1,6 +1,6 @@
 import { tv } from 'tailwind-variants'
 
-/** The person's models in Settings › Kalka AI, and what shows before one can answer. */
+/** The person's models in Settings › Models, and what shows before one can answer. */
 export const modelList = tv({
   slots: {
     root: 'flex flex-col gap-1.5',
