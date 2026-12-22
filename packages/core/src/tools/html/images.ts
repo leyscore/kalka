@@ -1,8 +1,13 @@
 import { fromUint8Array } from 'js-base64'
 
-import { replaceHTMLDataImages, rewriteHTMLImageSources } from '@kalka/dom-css/export'
+import { mediaURL, replaceHTMLDataImages, rewriteHTMLImageSources } from '@kalka/dom-css/export'
 import type { SceneGraph } from '@kalka/scene-graph'
-import { computeImageHash, imageDimensions, imageExtension } from '@kalka/scene-graph/images'
+import {
+  computeImageHash,
+  imageDimensions,
+  imageExtension,
+  videoType
+} from '@kalka/scene-graph/images'
 
 /**
  * How HTML for agents names a document image instead of embedding its bytes:
@@ -13,7 +18,7 @@ export const IMAGE_REFERENCE_SCHEME = 'kalka-image:'
 const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
 const REFERENCE_HASH = /^[0-9A-Za-z_-]+$/
 
-const MIME_TYPES: Readonly<Record<string, string>> = {
+const MIME_TYPES: Readonly<Partial<Record<string, string>>> = {
   png: 'image/png',
   jpg: 'image/jpeg',
   gif: 'image/gif',
@@ -56,7 +61,8 @@ export function referenceHTMLImages(
       const size = imageDimensions(bytes)
       images.set(src, {
         src,
-        mimeType: MIME_TYPES[imageExtension(bytes)] ?? 'application/octet-stream',
+        mimeType:
+          MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'application/octet-stream',
         ...size,
         byteLength: bytes.length
       })
@@ -68,15 +74,21 @@ export function referenceHTMLImages(
 
 /**
  * `html` with each `kalka-image:<hash>` reference to an image the document holds embedded again,
- * so HTML read with `get_html` can be written back with its images.
+ * so HTML read with `get_html` can be written back with its images. HTML to be `shown` here only
+ * points to its clips.
  */
-export function resolveHTMLImageReferences(graph: SceneGraph, html: string): string {
+export function resolveHTMLImageReferences(
+  graph: SceneGraph,
+  html: string,
+  { shown = false } = {}
+): string {
   if (!html.includes(IMAGE_REFERENCE_SCHEME)) return html
   return rewriteHTMLImageSources(html, (text) =>
     text.replace(IMAGE_REFERENCE, (reference, hash: string) => {
       const bytes = graph.images.get(hash)
       if (!bytes) return reference
-      const mimeType = MIME_TYPES[imageExtension(bytes)] ?? 'image/png'
+      if (shown && videoType(bytes)) return mediaURL(bytes)
+      const mimeType = MIME_TYPES[imageExtension(bytes)] ?? videoType(bytes) ?? 'image/png'
       return `data:${mimeType};base64,${fromUint8Array(bytes)}`
     })
   )

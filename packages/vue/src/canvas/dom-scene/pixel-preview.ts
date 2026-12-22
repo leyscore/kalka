@@ -2,6 +2,7 @@ import type { PixelPreview as PixelPreviewScale } from '@kalka/core/canvas'
 import type { EditorState } from '@kalka/core/editor'
 import type { SceneGraph } from '@kalka/scene-graph'
 
+import { readClipFrames } from './clips'
 import { artboardFrameBox, placeBox } from './frame'
 import type { DomSceneProjector } from './projector'
 import { EmbeddedFonts, rasterizeSnapshot, snapshotImage, type SnapshotSource } from './snapshot'
@@ -77,6 +78,8 @@ export class PixelPreview {
     if (!node) return
     this.drawing = true
     try {
+      const clips = readClipFrames(this.graph, [node])
+      if (clips) await clips
       const image = snapshotImage(this.source(id), scale, this.fonts, doc)
       const bitmap = image ? await rasterizeSnapshot(image) : null
       if (!bitmap || !this.container) {

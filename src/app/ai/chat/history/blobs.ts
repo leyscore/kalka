@@ -19,7 +19,10 @@ function mapEntries(value: unknown, change: (entry: unknown) => unknown): unknow
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, change(entry)]))
 }
 
-/** `value` with every Blob in it, at any depth of arrays and plain objects, as its bytes. */
+/**
+ * Copies `value` with each Blob replaced by its bytes and media type. Bytes can be stored in every
+ * browser, Blobs cannot.
+ */
 export async function toStorableBlobs(value: unknown): Promise<unknown> {
   // The Blobs are found first and read together, so nothing waits on the text around them.
   const reads: Promise<void>[] = []
@@ -37,7 +40,10 @@ export async function toStorableBlobs(value: unknown): Promise<unknown> {
   return storable
 }
 
-/** The inverse of `toStorableBlobs`; Blobs stored before it existed are kept as they are. */
+/**
+ * Turns stored bytes into Blobs again. Conversations from before this format hold real Blobs, which
+ * pass through.
+ */
 export function fromStorableBlobs(value: unknown): unknown {
   return v.is(StoredBlob, value)
     ? new Blob([value.bytes], { type: value.type })

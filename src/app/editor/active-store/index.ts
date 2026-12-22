@@ -36,9 +36,9 @@ function whicheverIsInFront(own: Partial<EditorStore> = {}): EditorStore {
 const TAB_STORE: InjectionKey<EditorStore> = Symbol('kalka-tab-store')
 
 /**
- * Binds a tab's components to that tab's own store, for `useEditorStore` and the SDK's
- * `useEditor`. Without it they would follow the active tab, so a closing tab's canvas would
- * hand its renderers to the next document and never take them back.
+ * Fixes the store that components below a tab get from `useEditorStore` and `useEditor`. The
+ * default is the active tab's store, which changes while a closing tab is still mounted: its canvas
+ * would then release its renderers into the wrong document.
  */
 export function provideTabEditorStore(store: EditorStore): void {
   provide(TAB_STORE, store)

@@ -112,7 +112,7 @@ function pressLayer(hit: SceneNode, press: CanvasPress, context: PressContext) {
   if (selectionIsLocked(editor)) return
 
   const drag = createSelectionMoveDrag(cx, cy, sx, sy, editor, event.altKey)
-  // A click without dragging still selects a layer inside a selected frame; groups need a double-click.
+  // Whether this press selects something deeper is only known on release, if no drag began.
   if (keepsSelection && !isSelected(hit.id) && (isOver || clickSelectsInside(hit, editor)))
     drag.selectOnClick = hit.id
   setDrag(drag)

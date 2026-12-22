@@ -6,11 +6,10 @@ import { createLatestRunner } from '@/app/runtime/latest'
 const QUIET_MS = 3000
 
 export interface AutosaveOptions {
-  /** The document's content revision; rendering and layout do not advance it. */
+  /** A counter that grows with each edit, but not when layout or fonts move things. */
   revision: () => number
   /** Whether autosave is on and the document has edits its own place lacks. */
   isDue: () => boolean
-  /** Saves the document as it is now. */
   save: () => Promise<void>
   /** Told when autosave starts failing, once until a save works again. */
   onFailure?: (error: unknown) => void

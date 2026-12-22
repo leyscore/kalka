@@ -7,12 +7,11 @@ import Island from '#vue/canvas/islands/Island.vue'
 import { useEditor } from '#vue/editor/context'
 
 /**
- * The live islands of a previewing canvas pane, laid over the canvas at its pan and zoom. The
- * canvas leaves these layers to the islands; wheel gestures over them still pan and zoom it.
+ * Holds one island per live control of the page a pane previews, and follows the pane's view. A
+ * wheel event that lands on an island is sent on to the canvas, so the view keeps moving under it.
  */
 const { view, canvas } = defineProps<{
   view: Pick<EditorState, 'panX' | 'panY' | 'zoom' | 'currentPageId' | 'play'>
-  /** The canvas that wheel gestures over the islands are passed on to. */
   canvas: HTMLElement | null
 }>()
 

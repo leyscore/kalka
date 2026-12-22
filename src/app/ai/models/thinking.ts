@@ -18,7 +18,7 @@ export function thinkingLevelNames(messages: AIMessages): Record<ThinkingLevel, 
   }
 }
 
-/** ACP agents choose their own reasoning; API models and Pi accept a level. */
+/** False for coding agents, which manage reasoning by themselves. */
 export function supportsThinkingLevel(providerID: string): boolean {
   return !isACPProviderID(providerID)
 }

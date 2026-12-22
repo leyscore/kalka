@@ -137,7 +137,7 @@ export function useCanvasInput(
     onActivate?.()
     if (!isEnabled()) return
     const { play, activeTool } = editor.state
-    // Preview: controls live in islands above the canvas; the canvas itself only pans.
+    // While previewing, a left press on the empty canvas does nothing: only islands react.
     const isPreviewed = play && event.button === 0 && activeTool !== 'HAND'
     if (isPreviewed || measurementPin?.press(event)) event.preventDefault()
     // A right-click only opens the menu, which picks what it acts on: tools take the left button.
@@ -228,7 +228,8 @@ export function useCanvasInput(
       cancel()
       return true
     }
-    // Space during a move keeps layers in their parents, as in Figma, instead of taking the hand.
+    // Pressed during a move, Space holds the layers in their current parent; the hand tool stays
+    // off.
     if (event.code !== 'Space' || drag.value.type !== 'move') return false
     drag.value.keepParents = isDown
     if (isDown) editor.setDropTarget(null)

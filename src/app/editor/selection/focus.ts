@@ -15,7 +15,7 @@ export interface FocusStore extends Pick<
   pageSwitchCount: () => number
 }
 
-/** `superseded` when the user switched pages while other pages were being searched. */
+/** `superseded` means the person changed page during the search, so nothing was selected. */
 export type FocusByNameResult = 'found' | 'missing' | 'superseded'
 
 /**
@@ -71,9 +71,9 @@ export async function focusNodesOnTheirPage(store: FocusStore, ids: readonly str
 }
 
 /**
- * Focuses every layer with this exact name on the current page, or else on the first other page
- * that has one. Other pages load without being shown, so a miss leaves the view where it was,
- * and a page the user goes to meanwhile wins over the search.
+ * Selects and shows all layers called `name`. The current page is searched first, then the others
+ * in order, up to the first with a match. The view moves only once something is found, and never if
+ * the person has changed page in the meantime.
  */
 export async function focusNodesByName(
   store: FocusStore,

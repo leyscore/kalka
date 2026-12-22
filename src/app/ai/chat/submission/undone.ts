@@ -57,7 +57,10 @@ export function useUndoRecords({ chat: open, flush, getEditor }: UndoRecordOptio
       if (undo) updateMessage(chat, reply, (message) => withUndo(message, undo))
     },
 
-    /** `text` with a note about the undone edits `history` has not reported, and those reports. */
+    /**
+     * Adds to `text` which edits the person undid or redid since the model last heard about it, and
+     * returns the reports used, for `reported` to mark.
+     */
     note(text: string, history: readonly UIMessage[]) {
       const reports = undoToReport(history)
       const undone = reports.flatMap(({ calls }) => calls.undone)

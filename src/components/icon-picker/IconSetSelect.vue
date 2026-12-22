@@ -14,7 +14,7 @@ const set = defineModel<string | null>({ required: true })
 
 const panels = usePanelMessages()
 
-/** Stands for every set: Reka reserves the empty string, and no prefix has `*`. */
+/** The select cannot use an empty string as a value, and no icon set is called `*`. */
 const EVERY_SET = '*'
 const value = computed({
   get: () => set.value ?? EVERY_SET,

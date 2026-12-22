@@ -4,7 +4,7 @@ import { designModelProfile } from '@/app/ai/models'
 import type { AIModelProfileId, ThinkingLevel } from '@/app/ai/models/types'
 
 interface ComposerChoice {
-  /** The Design profile it was made for; switching profiles drops it. */
+  /** The choice holds for this profile only. */
   profileId: AIModelProfileId | null
   level: ThinkingLevel
 }

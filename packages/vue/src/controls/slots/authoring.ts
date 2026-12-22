@@ -6,7 +6,7 @@ import { useEditor } from '#vue/editor/context'
 import { useSceneComputed } from '#vue/internal/scene-computed/use'
 import { singleSelection } from '#vue/internal/single-selection'
 
-/** A slot as its main component defines it. */
+/** What the panel edits about a slot inside a main component. */
 export interface SlotDefinitionControl {
   id: string
   name: string

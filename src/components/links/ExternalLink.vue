@@ -10,7 +10,7 @@ import linkTheme from '@/theme/link'
 const { href, ui } = defineProps<{ href: string; ui?: ThemeUI<typeof linkTheme> }>()
 const classes = useSlotClasses(tv(linkTheme), () => ui)
 
-/** Desktop WebViews cannot open external pages themselves, so route them to the system browser. */
+/** In the desktop app the link would open inside the window, so the system browser gets it. */
 function navigate(event: MouseEvent) {
   if (!IS_TAURI) return
   event.preventDefault()

@@ -27,8 +27,8 @@ async function explain(notice: (env: SupportEnvironment) => SupportNotice): Prom
 }
 
 /**
- * Checks the engine against the support baseline before the app bundle loads. Returns `true`
- * when the app may boot; otherwise the page now tells how to update, and the caller must stop.
+ * Runs before the app is downloaded. On false, the page already shows how to update and nothing
+ * else may start.
  */
 export async function runSupportGate(): Promise<boolean> {
   const missing = missingSupportSentinels()
@@ -36,7 +36,7 @@ export async function runSupportGate(): Promise<boolean> {
   return missing.length === 0
 }
 
-/** Replaces a blank window with an explanation after the app failed to load. */
+/** Without this, an app that fails to load would leave an empty window. */
 export async function reportBootFailure(error: unknown): Promise<void> {
   console.error('[support] boot failed', error)
   await explain((env) => bootFailureNotice(env, error))

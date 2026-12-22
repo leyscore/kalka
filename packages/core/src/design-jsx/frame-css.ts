@@ -1,6 +1,8 @@
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { hugs, sizeInsideBorder } from '@kalka/scene-graph/css-model'
 
+import { styleSheets } from '#core/tools/html/page-css'
+
 import { inheritedTextStyle, type RenderPlacement } from './placement'
 
 /**
@@ -31,11 +33,14 @@ function lineage(graph: SceneGraph, layerId: string): SceneNode[] {
 
 /**
  * The stylesheets of the page a layer is in, in the order its HTML was written: as in a browser,
- * a section's rules reach the sections written after it.
+ * a section's rules reach the sections written after it. A page that has its code says them itself.
  */
 export function frameSheet(graph: SceneGraph, parentId: string): string {
+  const around = lineage(graph, parentId)
+  const written = around.find((layer) => layer.written)?.written
+  if (written) return styleSheets(written.html)
   const known = sheets.get(graph)
-  const root = lineage(graph, parentId).at(0)
+  const root = around.at(0)
   if (!known || !root) return ''
   return [...known]
     .flatMap(([layerId, css]) => (lineage(graph, layerId).at(0)?.id === root.id ? css : []))

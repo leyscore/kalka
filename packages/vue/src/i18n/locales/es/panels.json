@@ -898,5 +898,9 @@
   "tableColumnRight": "Mover columna a la derecha",
   "tableColumnDelete": "Eliminar columna",
   "tableColumnWidth": "Ancho de columna",
-  "tableColumnAlignment": "Alineación de columna"
+  "tableColumnAlignment": "Alineación de columna",
+  "pageDialog": "Ventana de diálogo",
+  "pageDetails": "Contenido plegable",
+  "pageStartsOpen": "Abierto al cargar la página",
+  "pageShowContent": "Mostrar contenido"
 }

@@ -898,5 +898,9 @@
   "tableColumnRight": "Déplacer la colonne à droite",
   "tableColumnDelete": "Supprimer la colonne",
   "tableColumnWidth": "Largeur de la colonne",
-  "tableColumnAlignment": "Alignement de la colonne"
+  "tableColumnAlignment": "Alignement de la colonne",
+  "pageDialog": "Fenêtre de dialogue",
+  "pageDetails": "Contenu repliable",
+  "pageStartsOpen": "Ouvert au chargement de la page",
+  "pageShowContent": "Afficher le contenu"
 }

@@ -15,11 +15,11 @@ const { message, presentation } = defineProps<{
   /** The reply is still being written. */
   streaming?: boolean
   presentation?: MessagePresentation
-  /** The last reply, when the chat is idle. */
+  /** Set on the newest reply only, once it is finished. */
   canRegenerate?: boolean
-  /** The last message, a request that got no reply, when the chat is idle. */
+  /** Set on a request at the end of the chat that nothing answered. */
   canRetry?: boolean
-  /** The last user message without attachments, when the chat is idle. */
+  /** Set on the newest request, unless it has attachments, which editing would lose. */
   canEdit?: boolean
   /** The message failed on an expired sign-in: Reconnect replaces Retry. */
   reconnect?: boolean

@@ -26,6 +26,7 @@ const FACE_KEYS = ['data', 'family', 'weight', 'style', 'unicodeRange'] as const
 export class BrowserFaces {
   readonly #faces: BrowserFontFace[] = []
   readonly #listeners = new Set<FaceListener>()
+  #loading: Promise<unknown> = Promise.resolve()
 
   /** The faces of a page of a document using `interVersion`, by the families it names. */
   on(interVersion: InterVersion): BrowserFontFace[] {
@@ -44,7 +45,12 @@ export class BrowserFaces {
       this.#faces.push(face)
       for (const listener of this.#listeners) listener(face)
     }
-    void addToPage(face)
+    this.#loading = Promise.all([this.#loading, addToPage(face)])
+  }
+
+  /** Resolves once the page can draw with every face given so far. */
+  async ready(): Promise<void> {
+    await this.#loading
   }
 }
 

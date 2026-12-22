@@ -25,6 +25,10 @@
   "playing": "正在播放动画",
   "playBrief": "播放",
   "stopBrief": "停止",
+  "files": "其他网站的文件",
+  "filesFrom": "此页面使用来自 {sites} 的文件。这些文件尚未加载，否则该网站会知道谁打开了文档。加载后，文件会保留在文档中。",
+  "filesLoad": "加载到文档",
+  "filesLoading": "正在加载…",
   "refused": "页面代码不接受此值。",
   "shared": {
     "many": "同时更改另外 {count} 个图层"

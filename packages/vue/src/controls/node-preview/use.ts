@@ -7,7 +7,7 @@ import type { SceneNode } from '@kalka/scene-graph'
 /** The same change for every layer, or one worked out for each. */
 export type PreviewChanges = Partial<SceneNode> | ((id: string) => Partial<SceneNode>)
 
-/** Keeps an edit's original targets until its terminal event, even after selection changes. */
+/** Remembers which layers an edit began on, so finishing it never touches a newer selection. */
 export function useNodePreview(editor: Editor) {
   let current: { preview: NodePreview; ids: string[] } | undefined
 
