@@ -4,21 +4,18 @@ import { useInlineRename } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
 
-const DOCUMENT_NAME_ID = 'document-name'
-
+/** Renaming the open document where its name is shown. */
 export function useDocumentNameRename(store: EditorStore) {
-  const rename = useInlineRename<'document-name'>((_id, name) => {
+  // One name is edited, so the id it is edited under only says that it is.
+  const key = 'document-name'
+  const rename = useInlineRename<typeof key>((_key, name) => {
     store.state.documentName = name
   })
-  const editingName = computed(() => rename.editingId.value === DOCUMENT_NAME_ID)
 
-  function startRename() {
-    rename.start(DOCUMENT_NAME_ID, store.state.documentName)
+  return {
+    rename,
+    editingName: computed(() => rename.editingId.value === key),
+    startRename: () => rename.start(key, store.state.documentName),
+    commitRename: (event: Event) => rename.commit(key, event)
   }
-
-  function commitRename(e: Event) {
-    rename.commit(DOCUMENT_NAME_ID, e)
-  }
-
-  return { rename, editingName, startRename, commitRename }
 }

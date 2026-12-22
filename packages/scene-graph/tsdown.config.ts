@@ -24,7 +24,7 @@ export default defineConfig({
     constants: './src/constants.ts',
     coordinate: './src/coordinate.ts',
     matrix: './src/matrix.ts',
-    geometry: './src/geometry.ts',
+    geometry: './src/geometry/index.ts',
     gradient: './src/gradient.ts',
     guides: './src/guides.ts',
     'layout-guides': './src/layout-guides.ts',
