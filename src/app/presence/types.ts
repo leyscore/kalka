@@ -11,5 +11,5 @@ export type AgentPresence = InferOutput<typeof agentSchema>
 /** What runs the agent. */
 export type AgentKind = AgentPresence['kind']
 
-/** Who to keep in view: a person in the room, or any agent, ours or theirs. */
+/** People are known by their connection, agents by an id of their own. */
 export type FollowTarget = { kind: 'person'; clientId: number } | { kind: 'agent'; agentId: string }

@@ -128,14 +128,15 @@ function writeInstances(
   if (!artboard.written) return
   let given: ReadonlyMap<string, number | null> = new Map()
   const written = editWritten(artboard.written, (source) => {
-    given = writeStructure(graph, source, artboard, {
+    const changes = {
       gone: new Set(made.flatMap(({ element }) => element ?? [])),
       arrived: new Set(
         made.flatMap(({ id }) => [id, ...graph.flattenTree(id).map(({ node }) => node.id)])
       ),
       moved: new Map(),
       placed: new Map(made.map(({ id, style }) => [id, { 'flex-shrink': '0', ...cssOf(style) }]))
-    })
+    }
+    given = writeStructure(graph, source, artboard, changes, new Map())
   })
   for (const [id, writtenElement] of given) graph.updateNode(id, { writtenElement })
   graph.updateNode(artboard.id, { written })

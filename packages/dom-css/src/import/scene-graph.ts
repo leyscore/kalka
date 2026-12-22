@@ -4,9 +4,10 @@ import { colorToFillFromCSS, pickStyle } from '@kalka/scene-graph/css-model'
 import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../types'
 import { authoredOverrides } from './authored'
 import { readElementStyle } from './image'
-import { LayerBuilder } from './layer-builder'
+import { LayerBuilder, type DrawingReader } from './layer-builder'
 
 export type { ImageSourceResolver } from './image'
+export type { DrawingReader } from './layer-builder'
 
 /** A place in an existing document for the artboard of an imported page. */
 export interface ArtboardTarget {
@@ -33,6 +34,11 @@ export interface ToSceneGraphOptions {
    * `width: 50%`, `padding: 1rem` or `transition`. It does unless this is false.
    */
   keepAuthoredCSS?: boolean
+  /**
+   * Adds the layers of what an inline SVG draws to its own, given the SVG as a file, for a page
+   * whose elements carry their ids. One it adds nothing to has a picture of the drawing instead.
+   */
+  addDrawing?: DrawingReader
 }
 
 /**
@@ -133,7 +139,7 @@ export function designDocumentToSceneGraph(
 ): SceneGraph {
   const graph = options.into?.graph ?? new SceneGraph()
   const page = targetPage(graph, options)
-  const builder = new LayerBuilder(graph)
+  const builder = new LayerBuilder(graph, options.addDrawing)
   const { children, viewport } = document
 
   const added = layersAdded(graph, () => {

@@ -5,8 +5,8 @@ import { randomHex } from '@kalka/scene-graph/random'
 import { createDeferred } from '@/app/runtime/deferred'
 import { isEditorWindowLabel, QUIT_CANCELLED_EVENT } from '@/app/shell/editor-windows'
 
-// The Software Update window owns no documents, so it asks each editor window
-// to run the same unsaved-changes approval as Quit before the app restarts.
+// Unsaved documents are in the editor windows. The updater window asks them over these events, and
+// they show the same dialog as when quitting.
 export const RESTART_REQUEST_EVENT = 'updater:restart-request'
 export const RESTART_REPLY_EVENT = 'updater:restart-reply'
 
@@ -20,8 +20,8 @@ async function askEditor(label: string): Promise<boolean> {
   const editor = await WebviewWindow.getByLabel(label)
   if (!editor) return true
 
-  // No timeout: the answer waits for the person to read the unsaved-documents prompt. An editor
-  // closed meanwhile ran its own prompt and holds no documents, so it agrees.
+  // People may take minutes to decide, so there is no time limit. A window that closes has already
+  // asked about its documents, which counts as a yes.
   const id = randomHex(8)
   const answer = createDeferred<boolean>()
   const listeners = [

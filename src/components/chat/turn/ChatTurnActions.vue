@@ -36,7 +36,7 @@ const {
   reverted?: boolean
   /** How the reply ended before it was finished. */
   ended?: EarlyEnd | null
-  /** The reply failed before any content, so asking again is a retry. */
+  /** Labels the button Retry instead of Regenerate. */
   empty?: boolean
   canRegenerate?: boolean
   /** The last reply made something a second agent can review. */

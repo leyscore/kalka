@@ -82,7 +82,9 @@ export function useCanvasIssueMarkers(
 
   return {
     hoveredMarker,
-    /** The hovered marker unless a click dismissed its details. */
+    /**
+     * What the details popover is about; a click on the marker closes it until another is hovered.
+     */
     detailMarker: computed(() => {
       const marker = hoveredMarker.value
       return marker?.key === dismissedKey.value ? null : marker

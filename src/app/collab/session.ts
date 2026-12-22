@@ -42,7 +42,7 @@ interface RoomInTab {
   readonly joined: boolean
 }
 
-/** One room, live in one tab: its document, the people in it, and how to reach them. */
+/** Connects one tab to one room for as long as the tab stays in it. */
 export interface RoomSession extends RoomInTab {
   readonly status: ComputedRef<RoomStatus>
   /** Everyone else who is there. */
@@ -57,7 +57,7 @@ export interface RoomSession extends RoomInTab {
   readonly serverRole: Readonly<Ref<ServerRole | null>>
   updateCursor(x: number, y: number, pageId: string): void
   updateSelection(ids: string[]): void
-  /** Writes the tab's whole document into the room, with its root as the room's. */
+  /** Fills an empty room with everything this tab holds, including its root layer's id. */
   shareDocument(): void
   /** Leaves the room for good. */
   dispose(): void

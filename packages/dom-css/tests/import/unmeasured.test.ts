@@ -33,3 +33,16 @@ test('a page as wide as the window it is read in', async () => {
   const { first } = await layer('<main><h1>A</h1><p>B</p></main>', 1200)
   expect(first).toMatchObject({ width: 1200, counterAxisSizing: 'FIXED' })
 })
+
+test('an SVG is a drawing of its own size', async () => {
+  const { children } = await layer('<div><svg width="40" viewBox="0 0 20 10"><rect /></svg></div>')
+  expect(children[0]).toMatchObject({ width: 40, height: 20, childIds: [] })
+  expect(children[0]?.fills[0]?.type).toBe('IMAGE')
+})
+
+test('what a page starts with closed is hidden', async () => {
+  const { children } = await layer(
+    '<div><details><summary>Q</summary><p>A</p></details><dialog><p>D</p></dialog></div>'
+  )
+  expect(children.map(({ visible }) => visible)).toEqual([true, false])
+})

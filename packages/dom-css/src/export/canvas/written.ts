@@ -28,7 +28,7 @@ export const CLIP_CSS = 'video:not([controls])::-webkit-media-controls{display:n
 
 /** Turns and scales move the boxes layout gave, which are what a layer's place and size are. */
 export const UNTRANSFORMED_CSS =
-  '*{transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
+  ':not(svg *){transform:none!important;rotate:none!important;scale:none!important;translate:none!important}'
 
 /**
  * Gives an element drawn alone the room of a window. Its frame is as wide as the element was, so
@@ -256,7 +256,13 @@ export function createWrittenPages(
       )
       const elementOf = (layer: string) =>
         doc.querySelector(`[${layerAttr}="${CSS.escape(layer)}"]`)
-      return [...boxes, ...measureTexts(written.texts, elementOf)]
+      // What a closed dialog or answer holds is not drawn, so its box says nothing.
+      const isLeftOut = (element: Element | null) =>
+        element !== null &&
+        !element.checkVisibility() &&
+        doc.defaultView?.getComputedStyle(element).display !== 'contents'
+      const drawn = [...boxes].filter(([layer]) => !isLeftOut(elementOf(layer)))
+      return [...drawn, ...measureTexts(written.texts, elementOf)]
     }
   }
 }

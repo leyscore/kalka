@@ -25,7 +25,7 @@ const label = computed(() => {
   return {
     kind,
     anchor: labelAnchor(store, node, kind),
-    // Figma renames a frame or component in a field the size of the name itself.
+    // Only section titles sit in a pill; other names are edited in a bare field.
     isTitle: kind === 'section-title',
     offset: labelFieldOffset(kind),
     ...canvasLabelPresentation(store, node, kind)

@@ -910,5 +910,9 @@
   "tableColumnRight": "Сдвинуть столбец вправо",
   "tableColumnDelete": "Удалить столбец",
   "tableColumnWidth": "Ширина столбца",
-  "tableColumnAlignment": "Выравнивание столбца"
+  "tableColumnAlignment": "Выравнивание столбца",
+  "pageDialog": "Диалоговое окно",
+  "pageDetails": "Сворачиваемый блок",
+  "pageStartsOpen": "Открыто при загрузке страницы",
+  "pageShowContent": "Показать содержимое"
 }

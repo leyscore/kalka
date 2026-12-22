@@ -6,15 +6,17 @@ function release(version: string): string | undefined {
 }
 
 /**
- * Whether an installed Kalka companion (MCP server, Harness) is from another release than this
- * app. One that reports no version predates `--version`, which the desktop app asks every
- * installed companion, so it is outdated too.
+ * A companion has to come from the same release as the app. The desktop app reads its version with
+ * `--version`; companions too old to have that option give nothing, which counts as outdated.
  */
 export function isOutdatedCompanion(version: string | null = null, app = APP_VERSION): boolean {
   return version ? release(version) !== release(app) : true
 }
 
-/** The command that replaces a global package with the package manager that installed it. */
+/**
+ * Updates a package with Bun when its path shows that Bun installed it, and with npm otherwise.
+ * Using the other one would leave two copies.
+ */
 export function globalInstallCommand(target: string, executablePath?: string | null): string {
   const installedByBun = /[\\/]\.bun[\\/]/.test(executablePath ?? '')
   return `${installedByBun ? 'bun add' : 'npm i'} -g ${target}`

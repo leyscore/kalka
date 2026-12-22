@@ -34,6 +34,9 @@ const PAGE_STYLE_ATTR = 'data-kalka-page'
 const IMAGE_REFERENCE = /kalka-image:([0-9A-Za-z_-]+)/g
 const IMAGE_ATTRIBUTES = ['src', 'srcset', 'poster', 'href', 'xlink:href', 'style']
 
+/** SVG elements whose content is only drawn where another refers to it. */
+const UNDRAWN = 'defs, symbol, clipPath, mask, pattern, marker'
+
 /** Changes the text of each style sheet in the page. */
 export function rewriteSheets(page: ParentNode, change: (css: string) => string): void {
   const sheets: Iterable<Node> = page.querySelectorAll('style')
@@ -73,6 +76,36 @@ function fillImages(page: Document, graph: SceneGraph): void {
     if (bytes) image.setAttribute('src', imageDataURL(bytes))
     else image.removeAttribute('src')
   }
+}
+
+/** Gives each element the id of its layer, and returns the one of `artboard`, if it has its own. */
+function tieLayers(page: Document, graph: SceneGraph, artboard: SceneNode): Element | null {
+  const layers = layersByElement(graph, artboard)
+  let root: Element | null = null
+  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
+    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
+    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
+    // What a `<use>` draws is only shown by it: its own element has no place on the page.
+    if (!layer || element.closest(UNDRAWN)) continue
+    element.setAttribute(LAYER_ID_ATTR, layer)
+    if (layer === artboard.id) root = element
+  }
+  return root
+}
+
+/** The `<svg>` whose layer is `root`, read from `markup` as `writtenPage` reads a page. */
+export function writtenDrawing(
+  owner: Document,
+  graph: SceneGraph,
+  root: SceneNode,
+  markup: string
+): Element | null {
+  const Parser = owner.defaultView?.DOMParser
+  if (!Parser) return null
+  const page = new Parser().parseFromString(markup, 'text/html')
+  inertPage(page)
+  resolveImages(page, graph)
+  return tieLayers(page, graph, root)
 }
 
 export interface WrittenPage {
@@ -115,15 +148,7 @@ export function writtenPage(
   const roots = openShadowRoots(page, isAtRest(showing) ? STILL_CSS : '')
   for (const root of [page, ...roots]) resolveImages(root, graph)
 
-  const layers = layersByElement(graph, artboard)
-  let root: Element | null = null
-  for (const element of page.querySelectorAll(`[${WRITTEN_ELEMENT_ATTR}]`)) {
-    const layer = layers.get(element.getAttribute(WRITTEN_ELEMENT_ATTR) ?? '')
-    element.removeAttribute(WRITTEN_ELEMENT_ATTR)
-    if (!layer) continue
-    element.setAttribute(LAYER_ID_ATTR, layer)
-    if (layer === artboard.id) root = element
-  }
+  let root = tieLayers(page, graph, artboard)
   if (artboard.writtenElement === null) {
     root = page.body
     root.setAttribute(LAYER_ID_ATTR, artboard.id)

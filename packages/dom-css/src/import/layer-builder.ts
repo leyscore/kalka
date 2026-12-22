@@ -1,6 +1,7 @@
 import {
   parseShaderLayer,
   textLayerName,
+  WRITTEN_ELEMENT_ATTR,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -77,15 +78,20 @@ const isHidden = (style: DesignStyleDeclaration) => pickStyle(style, 'visibility
 /** What to call an element's layer. */
 const layerName = ({ attrs, tagName }: DesignElement) => attrs.id || attrs.class || tagName
 
+/** Adds the layers of what SVG markup draws to the layer of the `<svg>`, at that layer's size. */
+export type DrawingReader = (graph: SceneGraph, layerId: string, markup: string) => void
+
 /**
  * Adds a design document's nodes to a graph as layers. Fields are written without events: nothing
  * else knows these layers yet, and there is one undo step for the whole import.
  */
 export class LayerBuilder {
   readonly #graph: SceneGraph
+  readonly #addDrawing: DrawingReader | undefined
 
-  constructor(graph: SceneGraph) {
+  constructor(graph: SceneGraph, addDrawing?: DrawingReader) {
     this.#graph = graph
+    this.#addDrawing = addDrawing
   }
 
   /**
@@ -101,12 +107,14 @@ export class LayerBuilder {
     if (isNotRendered(node)) return null
     if (node.type === 'text') {
       if (node.text.trim() === '') return null
-      return this.#inFlow(this.#looseText(parentId, node, around, placement), node, placement)
+      const words = this.#looseText(parentId, node, around, placement)
+      if (node.isClosed) this.#graph.setNodeFieldsRaw(words.id, { visible: false })
+      return this.#inFlow(words, node, placement)
     }
     const style = mergedStyle(node)
     const layer = this.#element(parentId, { element: node, style, placement })
     this.#inFlow(layer, node, placement)
-    if (isHidden(style) || isForScreenReaders(node))
+    if (node.isClosed || isHidden(style) || isForScreenReaders(node))
       this.#graph.setNodeFieldsRaw(layer.id, { visible: false })
     return layer
   }
@@ -300,13 +308,21 @@ export class LayerBuilder {
     return layer
   }
 
-  /** An inline SVG, as one picture of it: its shapes are not boxes. */
+  /**
+   * An inline SVG: a frame with a layer for each of its shapes in a page that knows its elements,
+   * and one picture of it anywhere else, or when none of it can be a layer.
+   */
   #drawing(parentId: string, pending: Pending, markup: string): Readonly<SceneNode> {
+    const graph = this.#graph
+    const { element } = pending
     const layer = this.#frame(parentId, pending)
-    this.#graph.setNodeFieldsRaw(layer.id, {
-      name: authoredLayerName(pending.element) ?? (pending.element.attrs['aria-label'] || 'svg'),
-      fills: [svgImageFill(this.#graph, markup)]
+    graph.setNodeFieldsRaw(layer.id, {
+      name: authoredLayerName(element) ?? (element.attrs['aria-label'] || 'svg'),
+      layoutMode: 'NONE'
     })
+    if (WRITTEN_ELEMENT_ATTR in element.attrs) this.#addDrawing?.(graph, layer.id, markup)
+    if (graph.getChildren(layer.id).length === 0)
+      graph.setNodeFieldsRaw(layer.id, { fills: [svgImageFill(graph, markup)] })
     return layer
   }
 

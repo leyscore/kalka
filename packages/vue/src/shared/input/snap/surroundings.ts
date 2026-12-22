@@ -1,5 +1,5 @@
 import type { Editor } from '@kalka/core/editor'
-import type { SceneNode } from '@kalka/scene-graph'
+import { isShownOnCanvas, type SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 
 import { explicitSnapTargets } from '#vue/shared/input/explicit-snap-targets'
@@ -25,7 +25,8 @@ export function siblingTargets(
 ): SnapTarget[] {
   const targets: SnapTarget[] = []
   for (const sibling of editor.graph.getChildren(parentId)) {
-    if (sibling.visible && !moving.has(sibling.id)) targets.push(snapTarget(sibling, editor))
+    if (isShownOnCanvas(editor.graph, sibling) && !moving.has(sibling.id))
+      targets.push(snapTarget(sibling, editor))
   }
   return targets
 }

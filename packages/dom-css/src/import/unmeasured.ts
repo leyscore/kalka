@@ -41,6 +41,23 @@ function flowOf(element: DesignElement, display: string): SceneNode['layoutMode'
   return content.every(isInline) ? 'HORIZONTAL' : 'VERTICAL'
 }
 
+/** The size of an inline SVG, as a browser finds it. */
+function drawingSize({ attrs }: DesignElement, style: DesignStyleDeclaration) {
+  const [, , boxWidth = 0, boxHeight = 0] = (attrs.viewbox ?? attrs.viewBox ?? '')
+    .split(/[\s,]+/)
+    .map(Number)
+  const given = (axis: 'width' | 'height') => {
+    const size = isSized(style, axis) ? pickStyle(style, axis) : attrs[axis]
+    return size && !size.endsWith('%') ? Number.parseFloat(size) || undefined : undefined
+  }
+  const [width, height] = [given('width'), given('height')]
+  const ratio = boxWidth > 0 && boxHeight > 0 ? boxWidth / boxHeight : 2
+  return {
+    width: width ?? (height === undefined ? 300 : height * ratio),
+    height: height ?? (width ?? 300) / ratio
+  }
+}
+
 /**
  * Has a frame that states no size follow its content, or its parent's width as a block does, and
  * stack its blocks: at the size every new frame has, what is in it would lie on top of the rest.
@@ -50,6 +67,10 @@ export function sizeUnmeasured(
   { element, style }: { element: DesignElement; style: DesignStyleDeclaration },
   parent: SceneNode | undefined
 ): void {
+  if (element.tagName === 'svg') {
+    Object.assign(frame, drawingSize(element, style))
+    return
+  }
   // A page kept as its code is laid out from that code, not from its layers.
   if (frame.writtenElement !== null) return
   const display = displayOf(element, style)

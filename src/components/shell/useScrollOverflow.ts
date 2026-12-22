@@ -10,7 +10,7 @@ import { animationsEnabled } from '@/app/shell/motion'
  */
 export function useScrollOverflow(row: Readonly<ShallowRef<HTMLElement | null>>) {
   const scroll = useScroll(row)
-  /** Whether the row is wider than its box, from sizes alone, so scrolling never changes it. */
+  /** Compares widths only, so it stays true at both ends of the scroll. */
   const overflowing = ref(false)
   const overflowEnd = computed(() => !scroll.arrivedState.right)
 
@@ -24,7 +24,10 @@ export function useScrollOverflow(row: Readonly<ShallowRef<HTMLElement | null>>)
   useResizeObserver([row, content], measure)
   useMutationObserver(content, measure, { childList: true })
 
-  /** Scrolls a page toward the hidden end, or back to the start once the end is reached. */
+  /**
+   * One button does both: it moves on by the visible width, and at the end it goes back to the
+   * start.
+   */
   function scrollTowardHidden() {
     const element = row.value
     element?.scrollBy({

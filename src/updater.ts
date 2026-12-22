@@ -6,8 +6,7 @@ import { recordRuntimeError } from '@/app/diagnostics'
 
 import UpdaterView from './views/UpdaterView.vue'
 
-// Entry for the desktop Software Update window (`updater.html`). It never
-// boots the editor; the main window has already passed the support gate.
+// Starts the updater window only. No support check here, since the editor window did one.
 const app = createApp(UpdaterView)
 app.config.errorHandler = (error, _instance, info) => {
   recordRuntimeError(error, 'vue', info)

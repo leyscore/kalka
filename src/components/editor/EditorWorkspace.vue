@@ -38,7 +38,7 @@ useAutoCheckpoints(store)
 useMorningAgents(store)
 
 const { isMobile } = useViewportKind()
-/** Until a room's document arrives there is nothing to edit, so its screen comes alone. */
+/** The room's own screen replaces the whole editor while its document is loading. */
 const { pending: roomPending } = useRoomActions()
 /** One canvas previewing takes the whole window; in split view the panels stay. */
 const playingAlone = computed(() => store.state.play !== null && store.visiblePaneCount.value <= 1)

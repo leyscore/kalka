@@ -9,6 +9,7 @@ import {
 import { HTML_PAGE_WIDTH } from '#core/design-jsx/placement'
 import { loadNewFaces } from '#core/text/prepare'
 import { codePlace, writeCode } from '#core/tools/html/code'
+import { addDrawing } from '#core/tools/html/drawing'
 import { readCode, type CodeReading } from '#core/tools/html/reading'
 import { withRemoteFiles } from '#core/tools/html/remote'
 import { copySubtree } from '#core/tools/html/subtree'
@@ -41,7 +42,8 @@ async function readPage(
   })
   const read = await htmlToSceneGraph(`<style>${WRITTEN_PAGE_CSS}</style>${markup}`, {
     artboardName: name,
-    compute: { viewportWidth: width, offline: true }
+    compute: { viewportWidth: width, offline: true },
+    addDrawing
   })
   const root = read.getPages().flatMap((page) => read.getChildren(page.id))[0]
   nameTexts(read, [root], code)

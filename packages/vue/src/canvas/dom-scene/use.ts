@@ -83,7 +83,7 @@ export function useDomScene(
     // The world moves to the view; artboards take their tiers from it.
     tiers?.follow(view())
     live.sync(projector)
-    if (projector.needsFlush) projector.flush()
+    projector.draw()
     // Whatever changed the DOM this frame is read back before the next one draws.
     if (reflowed.size > 0) {
       engine?.refresh(reflowed)
