@@ -7,6 +7,9 @@
 ### Fixed
 
 - On a page with a tablet or phone version, a layer added to a component comes once in its instances, instead of twice with a `.fig` file that no longer saves. What you put in a slot there saves too, and swapping an instance on the phone leaves the wide page's as it is.
+- An instance inside another, such as a button in a card, keeps the color, visibility and other edits you gave it when the card's component changes, and a layer you lock or rename in an instance stays so.
+- Detaching an instance keeps the ones inside it linked to their components, and undoing it links it to its component again.
+- An agent can no longer group, ungroup, flatten or move out layers that an instance takes from its component, which left a document that could not be saved as `.fig`. A copy of one goes on the page and follows its component, and so do instances in a slot with content of its own.
 - A document with a text an agent set to cut what does not fit (`TRUNCATE`) can be saved as `.fig`, instead of the whole save failing.
 - On macOS, a copy of Kalka kept outside the startup disk, such as on an external drive, offers the new version as a download instead of replacing itself: when macOS refused to write the new version there, the old one was already gone.
 - What an agent creates directly in a slot of an instance, with `create_instance`, `write_html`, `render`, `import_svg` or `insert_icon`, is kept in a `.fig` file: it was gone after reopening, or stopped the file from being saved. The rest of an instance refuses new layers, with a message that says where they can go.

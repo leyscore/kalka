@@ -59,6 +59,7 @@ import {
   type FigmaFontName,
   type NodeProxyHost
 } from './proxy'
+import { prepareSlotWrap } from './slots'
 import { FigmaStylesAPI } from './styles'
 import type { ExportImageOptions } from './types'
 import { FigmaVariablesAPI } from './variables'
@@ -249,6 +250,14 @@ export class FigmaAPI implements NodeProxyHost {
 
   // --- Grouping ---
 
+  private _readyToWrap(
+    layers: ReadonlyArray<BaseNode | FigmaNodeProxy>,
+    into: string,
+    by: string
+  ): void {
+    prepareSlotWrap(this.graph, { layers: layers.map((layer) => nodeIdOf(layer)), into, by })
+  }
+
   group(
     nodes: ReadonlyArray<FigmaNodeProxy>,
     parent: FigmaNodeProxy,
@@ -261,6 +270,7 @@ export class FigmaAPI implements NodeProxyHost {
     index?: number
   ): FigmaGroupNode {
     const parentId = nodeIdOf(parent)
+    this._readyToWrap(nodes, parentId, 'group')
     const members = nodes.map((node) => rawNodeOf(this.graph, node))
     const groupNode = wrapNodes(this.graph, 'GROUP', members, parentId, index)
     return this.wrapNode(groupNode.id) as FigmaGroupNode
@@ -269,14 +279,20 @@ export class FigmaAPI implements NodeProxyHost {
   ungroup(node: FigmaNodeProxy): FigmaNodeProxy[]
   ungroup(node: SceneNode & ChildrenMixin): Array<SceneNode>
   ungroup(node: (SceneNode & ChildrenMixin) | FigmaNodeProxy): Array<SceneNode> | FigmaNodeProxy[] {
-    const children = ungroupNode(this.graph, nodeIdOf(node)) ?? []
+    const { id, parentId, childIds } = rawNodeOf(this.graph, node)
+    // A text or a shape holds nothing to release, and was only deleted.
+    if (!this.graph.isContainer(id)) throw new Error('in ungroup: Expected a layer with children')
+    prepareSlotWrap(this.graph, { layers: childIds, into: parentId ?? id, by: 'ungroup' })
+    const children = ungroupNode(this.graph, id) ?? []
     return children.map((id) => this.wrapNode(id))
   }
 
   createComponentFromNode(node: FigmaNodeProxy): FigmaNodeProxy {
     const raw = this.graph.getNode(node[INTERNAL_ID])
     if (!raw) throw new Error('Node not found')
-    return this.wrapNode(componentFromNode(this.graph, raw, raw.parentId ?? this._currentPageId).id)
+    const parentId = raw.parentId ?? this._currentPageId
+    this._readyToWrap([node], parentId, 'createComponentFromNode')
+    return this.wrapNode(componentFromNode(this.graph, raw, parentId).id)
   }
 
   combineAsVariants(
@@ -411,6 +427,7 @@ export class FigmaAPI implements NodeProxyHost {
     parent: (BaseNode & ChildrenMixin) | FigmaNodeProxy,
     index?: number
   ): FigmaBooleanOperationNode {
+    this._readyToWrap(nodes, nodeIdOf(parent), operation.toLowerCase())
     const fit = this.groupFitOptions
     const id = booleanOperationOf(this.graph, operation, nodes, nodeIdOf(parent), index, fit)
     return this.wrapNode(id) as FigmaBooleanOperationNode
@@ -480,6 +497,7 @@ export class FigmaAPI implements NodeProxyHost {
     index?: number
   ): FigmaVectorNode {
     const parentId = nodeIdOf(parent ?? this.currentPage)
+    this._readyToWrap(nodes, parentId, 'flatten')
     const id = flattenOf(this.graph, this._renderer, nodes, parentId, index)
     return this.wrapNode(id) as FigmaVectorNode
   }

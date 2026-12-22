@@ -1,6 +1,7 @@
-import { createsComponentCycle, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, findInstanceAncestor, type SceneNode } from '@kalka/scene-graph'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
+import { recordOverrideSteps } from '#core/editor/components/override-steps'
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
 import { fitEnclosingGroupsWithUndo } from '#core/editor/structure/group-bounds'
 
@@ -113,8 +114,13 @@ export function createStructureActions(ctx: EditorContext) {
     const targetPage = ctx.graph.getNode(pageId)
     if (targetPage?.type !== 'CANVAS') return
     const prevSelection = new Set(ctx.state.selectedIds)
+    // Layers in the locked part of an instance stay where they are.
+    const movable = [...ctx.state.selectedIds].filter((id) => {
+      const parentId = ctx.graph.getNode(id)?.parentId
+      return parentId && prepareSlotEdits(ctx, [parentId])
+    })
     // Lowest in their parent's stack first, so undo puts each back while those below are there.
-    const moved = [...ctx.state.selectedIds]
+    const moved = movable
       .flatMap((id) => {
         const node = ctx.graph.getNode(id)
         const parent = node?.parentId ? ctx.graph.getNode(node.parentId) : undefined
@@ -157,32 +163,36 @@ export function createStructureActions(ctx: EditorContext) {
   function renameSelected(options: RenameSelectionOptions) {
     const nodes = selectedNodes()
     if (nodes.length === 0) return
-    const before = new Map(nodes.map((node) => [node.id, node.name]))
     const preview = previewRenamedNodes(nodes, options)
     if (preview.error) return
-    const applyNames = (names: ReadonlyMap<string, string>) => {
-      for (const [id, nextName] of names) ctx.graph.updateNode(id, { name: nextName })
-    }
-
-    applyNames(preview.names)
-    ctx.undo.push({
-      label: 'Rename selection',
-      forward: () => applyNames(preview.names),
-      inverse: () => applyNames(before)
+    ctx.undo.runBatch('Rename selection', () => {
+      for (const [id, name] of preview.names) setNodeName(id, name)
     })
   }
 
   function renameNode(id: string, name: string) {
     const node = ctx.graph.getNode(id)
-    if (!node) return
+    if (node) setNodeName(id, name.trim() || defaultNodeName(node.type))
+  }
+
+  function setNodeName(id: string, name: string) {
+    const node = ctx.graph.getNode(id)
+    if (!node || node.name === name) return
     const previous = node.name
-    const next = name.trim() || defaultNodeName(node.type)
-    if (next === previous) return
-    ctx.graph.updateNode(id, { name: next })
+    // The component gives an instance its layers' names, but not its own.
+    const inside = node.parentId && findInstanceAncestor(ctx.graph, node.parentId)
+    const override = inside ? recordOverrideSteps(ctx.graph, id, 'name') : null
+    ctx.graph.updateNode(id, { name })
     ctx.undo.push({
       label: 'Rename',
-      forward: () => ctx.graph.updateNode(id, { name: next }),
-      inverse: () => ctx.graph.updateNode(id, { name: previous })
+      forward: () => {
+        override?.forward()
+        ctx.graph.updateNode(id, { name })
+      },
+      inverse: () => {
+        override?.inverse()
+        ctx.graph.updateNode(id, { name: previous })
+      }
     })
   }
 
@@ -211,7 +221,7 @@ export function createStructureActions(ctx: EditorContext) {
     ...createScaleActions(ctx),
     ...createShapeBuilderActions(ctx),
     ...createTextOnPathActions(ctx),
-    moveToPage,
+    moveToPage: (pageId: string) => ctx.undo.runBatch('Move to page', () => moveToPage(pageId)),
     previewRenameSelected,
     renameSelected,
     renameNode

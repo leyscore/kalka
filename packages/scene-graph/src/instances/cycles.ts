@@ -8,7 +8,9 @@ function enclosingComponents(graph: SceneGraph, parentId: string): Set<string> {
     if (node.type === 'COMPONENT') ancestors.add(node.id)
     if (node.type === 'INSTANCE') {
       const main = instanceMainComponent(graph, node)
-      if (main) ancestors.add(main.id)
+      // A deleted component is still what its instances show, and comes back with them.
+      const id = main?.id ?? node.componentId
+      if (id) ancestors.add(id)
     }
     return false
   })
