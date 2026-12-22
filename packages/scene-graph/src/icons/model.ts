@@ -4,7 +4,7 @@ import type { SceneNode } from '../types'
 import type { Icon, IconPaint } from './schema'
 
 /** The icon a frame draws, or null when it is not an icon or its data is unreadable. */
-export function readIcon(node: SceneNode): Icon | null {
+export function readIcon(node: Pick<SceneNode, 'pluginData'>): Icon | null {
   return readPluginData(node.pluginData, KALKA_PLUGIN_DATA.icon) ?? null
 }
 

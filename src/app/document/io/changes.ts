@@ -63,6 +63,7 @@ export function createDocumentChanges(editor: Editor) {
   }
   const unsubscribers = [
     editor.onEditorEvent('node:created', contentChanged),
+    editor.onEditorEvent('nodes:loaded', contentChanged),
     editor.onEditorEvent('node:updated', updated),
     editor.onEditorEvent('node:deleted', contentChanged),
     editor.onEditorEvent('node:reparented', contentChanged),

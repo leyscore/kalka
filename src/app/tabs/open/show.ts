@@ -9,6 +9,7 @@ import {
 } from '@/app/document/io/imported-document'
 import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
 import type { EditorStore } from '@/app/editor/session'
+import { packLoadedNodes } from '@/app/editor/session/idle-nodes'
 import { errorFacts } from '@/app/runtime/error'
 
 import { closeTab } from '../close'
@@ -66,6 +67,7 @@ export async function showDocument(
   await store.fitCurrentPageToViewport()
   if (!options.partial) return
   // A large first page shows its first artboards; the rest come in while the person works.
+  packLoadedNodes(store.graph)
   store.streamPageLayers(pageId).catch((error: unknown) => {
     console.warn('[Document] Could not load the rest of the page', error)
   })

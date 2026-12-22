@@ -43,6 +43,10 @@ export function bindSceneEvents(
       redrawAfter((node) => p.structureChanged(node.parentId), redraw)
     ),
     editor.onEditorEvent(
+      'nodes:loaded',
+      redrawAfter((_ids, parentIds) => p.structureChanged(...parentIds), redraw)
+    ),
+    editor.onEditorEvent(
       'node:deleted',
       redrawAfter((_id, parentId) => p.structureChanged(parentId), redraw)
     ),

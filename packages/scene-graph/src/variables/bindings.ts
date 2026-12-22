@@ -261,9 +261,9 @@ function subtreeNodes(graph: SceneGraph, roots: Iterable<string>): SceneNode[] {
  */
 export function layersUsingVariables(graph: SceneGraph, ids: Iterable<string>): SceneNode[] {
   const variables = variablesResolvingThrough(graph, ids)
-  return [...graph.getAllNodes()].filter((node) =>
-    Object.values(node.boundVariables).some((id) => variables.has(id))
-  )
+  return graph
+    .nodesSetting('boundVariables')
+    .filter((node) => Object.values(node.boundVariables).some((id) => variables.has(id)))
 }
 
 function scopedNodes(graph: SceneGraph, scope: BindingScope | undefined): Iterable<SceneNode> {
