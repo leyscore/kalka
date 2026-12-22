@@ -2,21 +2,17 @@ import type { LanguageModel } from 'ai'
 
 import type { AIProviderID } from '@kalka/core/constants'
 
+import type { AIModelConnection, AIModelProfile } from '@/app/ai/models/types'
 import type { FetchFunction } from '@/app/http/types'
 
-export type ModelConfig = {
-  providerID: AIProviderID
-  apiKey: string
-  modelID: string
-  customModelID: string
-  customBaseURL: string
-  customAPIType: 'completions' | 'responses'
-}
+/** A model to call: where it is, which one, and the key that opens it. */
+export type ModelConfig = Pick<AIModelConnection, 'customBaseURL' | 'customAPIType'> &
+  Pick<AIModelProfile, 'modelID' | 'customModelID'> & {
+    providerID: AIProviderID
+    apiKey: string
+  }
 
-export type ModelProviderRuntime = {
-  fetch?: FetchFunction
-}
-
+/** How one provider's models are created with its SDK. */
 export interface ModelProviderAdapter {
-  create(config: ModelConfig, runtime: ModelProviderRuntime): LanguageModel
+  create(config: ModelConfig, runtime: { fetch?: FetchFunction }): LanguageModel
 }
