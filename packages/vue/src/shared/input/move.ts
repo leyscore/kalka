@@ -1,4 +1,3 @@
-import { AUTO_LAYOUT_BREAK_THRESHOLD } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
@@ -14,18 +13,18 @@ import { startsDrag } from '#vue/shared/input/press'
 import { applyMoveSnap } from '#vue/shared/input/snap/move'
 import type { DragMove } from '#vue/shared/input/types'
 
+const MAIN_AXIS_REACH = 8
+
 export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 
 /** How far across its flow a layer is dragged before it leaves its auto layout frame. */
 const CROSS_AXIS_REACH = 96
 
-/** Keys held during a move. Figma maps Control to both, Shift to an axis lock. */
-export interface MoveModifiers {
-  /** Turns off snapping and drops into auto layout as an absolute-positioned layer. */
-  ctrlKey?: boolean
-  /** Locks the move to the axis it has travelled furthest along. */
-  shiftKey?: boolean
-}
+/**
+ * Keys held during a move, as in Figma. Control turns off snapping and drops into auto layout as
+ * an absolute-positioned layer; Shift locks the move to the axis it has travelled furthest along.
+ */
+export type MoveModifiers = Partial<Pick<MouseEvent, 'ctrlKey' | 'shiftKey'>>
 
 function lockToAxis({ x, y }: Vector): Vector {
   return Math.abs(x) >= Math.abs(y) ? { x, y: 0 } : { x: 0, y }
@@ -37,8 +36,8 @@ function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): b
   if (!frame) return false
   const { x, y } = editor.graph.getAbsolutePosition(frameId)
   const isRow = frame.layoutMode === 'HORIZONTAL'
-  const reachX = isRow ? AUTO_LAYOUT_BREAK_THRESHOLD : CROSS_AXIS_REACH
-  const reachY = isRow ? CROSS_AXIS_REACH : AUTO_LAYOUT_BREAK_THRESHOLD
+  const reachX = isRow ? MAIN_AXIS_REACH : CROSS_AXIS_REACH
+  const reachY = isRow ? CROSS_AXIS_REACH : MAIN_AXIS_REACH
   return (
     cx >= x - reachX &&
     cx <= x + frame.width + reachX &&

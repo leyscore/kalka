@@ -9,6 +9,7 @@ import { groupCopyRemovals } from './instances/copies'
 import { canCreateInstance } from './instances/cycles'
 import { INSTANCE_OVERRIDE_FIELDS, INSTANCE_SYNC_PROPS } from './instances/fields'
 import { copyLayersInto, layerAtScale } from './instances/layer-copies'
+import { componentDefinition } from './instances/main-component'
 import { instanceDetachment } from './instances/standalone'
 import { InstanceSync } from './instances/sync'
 import { copiedFields } from './instances/synced-fields'
@@ -61,16 +62,16 @@ export function createInstance(
   parentId: string,
   overrides: Partial<SceneNode> = {}
 ): SceneNode | null {
-  const component = findOfType(graph, componentId, 'COMPONENT')
-  if (!component || !canCreateInstance(graph, componentId, parentId)) return null
+  const component = componentDefinition(graph, componentId)
+  if (!component || !canCreateInstance(graph, component.id, parentId)) return null
   const instance = graph.createNode('INSTANCE', parentId, {
     name: component.name,
     ...copyInstanceComponentProps(component),
     ...overrides,
     // It was checked that this one can be in the parent, and `overrides` could name another.
-    componentId
+    componentId: component.id
   })
-  copyLayersInto(graph, componentId, instance.id)
+  copyLayersInto(graph, component.id, instance.id)
   return instance
 }
 
@@ -89,7 +90,11 @@ export function populateInstanceChildren(
  * Notes a swap in the instance around, for its syncs to leave it. The `componentId` of a nested
  * instance said which layer it copies, so that is noted too, now that it says something else.
  */
-function noteSwap(graph: SceneGraph, instance: SceneNode, componentId: string): void {
+export function recordNestedSwap(
+  graph: SceneGraph,
+  instance: SceneNode,
+  componentId: string
+): void {
   const outer = closestAround(graph, instance, isInstance)
   if (!outer) return
   const { instanceOverrides } = outer
@@ -114,12 +119,13 @@ export interface SwapInstanceOptions {
 export function swapInstanceComponent(
   graph: SceneGraph,
   instanceId: string,
-  componentId: string,
+  targetId: string,
   { keepName = false }: SwapInstanceOptions = {}
 ): void {
   const instance = findOfType(graph, instanceId, 'INSTANCE')
-  const component = findOfType(graph, componentId, 'COMPONENT')
+  const component = componentDefinition(graph, targetId)
   if (!instance || !component) return
+  const componentId = component.id
   if (instance.parentId && !canCreateInstance(graph, componentId, instance.parentId)) return
 
   const formerName = getMainComponent(graph, instanceId)?.name ?? instance.name
@@ -130,7 +136,7 @@ export function swapInstanceComponent(
   updates.componentId = componentId
   if (instance.name === formerName && !keepName) updates.name = component.name
 
-  noteSwap(graph, instance, componentId)
+  recordNestedSwap(graph, instance, componentId)
   const formerLayers = Array.from(instance.childIds)
   const slotContent = detachOwnedSlotContent(graph, instance)
   for (const id of formerLayers) graph.deleteNode(id)

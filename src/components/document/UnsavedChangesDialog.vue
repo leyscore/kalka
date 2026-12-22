@@ -20,62 +20,83 @@ import {
 const { prompt } = defineProps<{ prompt: ClosePrompt | null }>()
 const emit = defineEmits<{ answer: [choice: CloseChoice | DocumentsCloseChoice] }>()
 
+type Answer = CloseChoice | DocumentsCloseChoice
+
 const files = useStore(filesMessages)
 const common = useStore(commonMessages)
-const primaryButton = useTemplateRef('primaryButton')
+const confirm = useTemplateRef('confirm')
 
-// The dialog mounts on open, so focusing the primary action when the target appears keeps
-// Return on Save (or Save All) while Escape still cancels.
-useFocus(primaryButton, { initialValue: true, preventScroll: true })
+// Return saves: the main answer takes the keyboard as soon as it is drawn.
+useFocus(confirm, { initialValue: true, preventScroll: true })
 
 // The dialog keeps showing the question it asked while it fades out after an answer, so its
 // title does not lose the document's name and its buttons do not change under the pointer.
-const shown = shallowRef<ClosePrompt | null>(null)
+const asked = shallowRef<ClosePrompt | null>(null)
 watch(
   () => prompt,
   (next) => {
-    if (next) shown.value = next
+    if (next) asked.value = next
   },
   { immediate: true }
 )
 
-const heading = computed(() => {
-  const asked = shown.value
-  if (asked?.kind === 'documents') {
-    return files.value.saveAllBeforeClosing({ count: asked.documentNames.length })
-  }
-  return files.value.saveBeforeClosing({ name: asked?.documentName ?? '' })
-})
-
-function updateOpen(open: boolean) {
-  if (!open) emit('answer', 'cancel')
+interface Question {
+  heading: string
+  description: string
+  /** The unsaved documents, listed when there are several. */
+  documents: string[]
+  /** The answer that loses the changes, set apart from the others. */
+  discard: { choice: Answer; label: string }
+  /** The answers between that one and the main one. */
+  others: { choice: Answer; label: string }[]
+  save: { choice: Answer; label: string }
 }
+
+const question = computed((): Question => {
+  const { value: text } = files
+  const cancel = { choice: 'cancel', label: common.value.cancel } as const
+  if (asked.value?.kind === 'documents') {
+    const documents = asked.value.documentNames
+    return {
+      heading: text.saveAllBeforeClosing({ count: documents.length }),
+      description: text.saveAllBeforeClosingDescription,
+      documents,
+      discard: { choice: 'discard-all', label: text.discardAll },
+      others: [cancel, { choice: 'review', label: text.reviewChanges }],
+      save: { choice: 'save-all', label: text.saveAll }
+    }
+  }
+  return {
+    heading: text.saveBeforeClosing({ name: asked.value?.documentName ?? '' }),
+    description: text.saveBeforeClosingDescription,
+    documents: [],
+    discard: { choice: 'discard', label: text.discard },
+    others: [cancel],
+    save: { choice: 'save', label: common.value.save }
+  }
+})
 </script>
 
 <template>
   <AppAlertDialogRoot
-    :open="prompt !== null"
-    :size="shown?.kind === 'documents' ? 'md' : 'sm'"
     data-test-id="unsaved-changes-dialog"
-    @update:open="updateOpen"
+    :open="prompt !== null"
+    :size="asked?.kind === 'documents' ? 'md' : 'sm'"
+    @update:open="(open) => open || emit('answer', 'cancel')"
   >
     <AppDialogHeader
-      :heading="heading"
-      :description="
-        shown?.kind === 'documents'
-          ? files.saveAllBeforeClosingDescription
-          : files.saveBeforeClosingDescription
-      "
-      :show-close="false"
       :ui="documentCloseUI"
+      :show-close="false"
+      :heading="question.heading"
+      :description="question.description"
     />
     <ul
-      v-if="shown?.kind === 'documents'"
+      v-if="asked?.kind === 'documents'"
       :aria-label="files.unsavedDocuments"
       :class="documentCloseListStyles.list()"
     >
       <li
-        v-for="(name, index) in shown.documentNames"
+        v-for="(name, index) in question.documents"
         :key="index"
         :class="documentCloseListStyles.item()"
       >
@@ -83,68 +104,35 @@ function updateOpen(open: boolean) {
         <span class="truncate">{{ name }}</span>
       </li>
     </ul>
-    <AppDialogFooter v-if="shown?.kind === 'documents'" :ui="documentCloseUI">
+    <!-- Another kind of question draws its buttons afresh, so the main one takes focus again. -->
+    <AppDialogFooter :key="asked?.kind" :ui="documentCloseUI">
       <AppButton
-        color="error"
-        variant="outline"
         class="mr-auto"
-        :ui="documentCloseButtonUI"
-        @click="emit('answer', 'discard-all')"
-      >
-        {{ files.discardAll }}
-      </AppButton>
-      <AppButton
-        color="neutral"
         variant="outline"
-        :ui="documentCloseButtonUI"
-        @click="emit('answer', 'cancel')"
-      >
-        {{ common.cancel }}
-      </AppButton>
-      <AppButton
-        color="neutral"
-        variant="outline"
-        :ui="documentCloseButtonUI"
-        @click="emit('answer', 'review')"
-      >
-        {{ files.reviewChanges }}
-      </AppButton>
-      <AppButton
-        ref="primaryButton"
-        color="primary"
-        variant="solid"
-        :ui="documentCloseButtonUI"
-        @click="emit('answer', 'save-all')"
-      >
-        {{ files.saveAll }}
-      </AppButton>
-    </AppDialogFooter>
-    <AppDialogFooter v-else :ui="documentCloseUI">
-      <AppButton
         color="error"
-        variant="outline"
-        class="mr-auto"
         :ui="documentCloseButtonUI"
-        @click="emit('answer', 'discard')"
+        @click="emit('answer', question.discard.choice)"
       >
-        {{ files.discard }}
+        {{ question.discard.label }}
       </AppButton>
       <AppButton
+        v-for="other in question.others"
+        :key="other.choice"
+        variant="outline"
         color="neutral"
-        variant="outline"
         :ui="documentCloseButtonUI"
-        @click="emit('answer', 'cancel')"
+        @click="emit('answer', other.choice)"
       >
-        {{ common.cancel }}
+        {{ other.label }}
       </AppButton>
       <AppButton
-        ref="primaryButton"
-        color="primary"
+        ref="confirm"
         variant="solid"
+        color="primary"
         :ui="documentCloseButtonUI"
-        @click="emit('answer', 'save')"
+        @click="emit('answer', question.save.choice)"
       >
-        {{ common.save }}
+        {{ question.save.label }}
       </AppButton>
     </AppDialogFooter>
   </AppAlertDialogRoot>

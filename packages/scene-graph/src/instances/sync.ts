@@ -12,6 +12,7 @@ import {
   removeLeftoverCopies,
   restoreRemovedCopy,
   unplacedCopy,
+  wasEmptied,
   type CopyRemovals,
   type InstanceSyncContext
 } from './copies'
@@ -172,7 +173,8 @@ export class InstanceSync {
   private goesInto(layer: SceneNode, copy: SceneNode): boolean {
     // Without layers in the component, those of the copy have to go. An instance may only have
     // none because its own component isn't loaded yet.
-    const isEmptied = copy.childIds.length > 0 && !isInstance(layer)
+    const isEmptied =
+      copy.childIds.length > 0 && (!isInstance(layer) || wasEmptied(this.graph, layer))
     if (layer.childIds.length === 0 && !isEmptied) return false
     const { id, instanceOverrides } = this.instance
     if (hasInstanceOverride(instanceOverrides, id, copy.id, 'componentId')) return false

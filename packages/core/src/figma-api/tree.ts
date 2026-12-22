@@ -1,8 +1,8 @@
-import { createsComponentCycle, slotPropertyId, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, type SceneNode } from '@kalka/scene-graph'
 
 import type { LayerHandle } from './layer'
 import type { FigmaNodeProxy } from './proxy'
-import { prepareSlotMove, prepareSlotRemoval } from './slots'
+import { prepareSlotCopy, prepareSlotMove, prepareSlotRemoval } from './slots'
 import { containerTransform, setContainerTransform } from './transform'
 
 /** Every node below a layer, each before those it holds, found as the caller asks for them. */
@@ -48,17 +48,15 @@ export function moveInto(
   parent.refitGroups(parent.id)
 }
 
-/** A copy of a layer and all it holds, next to it. */
+/**
+ * A copy of a layer and all it holds, next to it, or on the current page when it is one an
+ * instance takes from its component.
+ */
 export function duplicate(layer: LayerHandle): SceneNode {
   layer.requireEditable()
   const { scene, id, node, host } = layer
-  const copy = scene.cloneTree(id, node.parentId ?? host.currentPageId)
+  const copy = scene.cloneTree(id, prepareSlotCopy(scene, node, host.currentPageId))
   if (!copy) throw new Error(`Failed to clone node ${id}`)
-  // A slot's copy is a plain frame: the slot binding belongs to the original alone.
-  if (slotPropertyId(copy)) {
-    const kept = copy.componentPropertyReferences.filter(({ field }) => field !== 'SLOT_CONTENT')
-    scene.updateNode(copy.id, { componentPropertyReferences: kept })
-  }
   return copy
 }
 

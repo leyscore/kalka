@@ -9,15 +9,10 @@ export type {
 } from '@kalka/core/editor'
 export { createEditor, EDITOR_TOOLS, TOOL_SHORTCUTS } from '@kalka/core/editor'
 
-/**
- * Public editor-context API for the Vue SDK.
- *
- * These are the primary entry points for making an editor available to a Vue
- * subtree and reading it back inside composables and headless primitives.
- */
+/** Gives an editor to the components below, and gets it back in them. */
 export { provideEditor, useEditor, EDITOR_KEY } from '#vue/editor/context'
 
-/** Canvas and input integration composables. */
+/** The canvas: its engine, the layers drawn as DOM, and what the pointer does on them. */
 export {
   createOffscreenCanvasKit,
   loadCanvasKit,
@@ -61,7 +56,7 @@ export {
 export type { CanvasDropOptions } from '#vue/canvas/drop/use'
 export { isVideoFile, placeCanvasFiles, readVideoFile, videoFrame } from '#vue/canvas/drop/video'
 
-/** Low-level selection, graph, and derived-state helpers. */
+/** What is selected and what the document holds, kept up to date, and panels that rest. */
 export { useNodeProps, MIXED } from '#vue/controls/node-props/use'
 export type { MixedValue } from '#vue/controls/node-props/use'
 export { useSceneComputed } from '#vue/internal/scene-computed/use'
@@ -79,7 +74,7 @@ export type { SelectedNodeState } from '#vue/editor/selection-state/nodes'
 export { useEditorEvent } from '#vue/editor/events/use'
 export { useSelectionCapabilities } from '#vue/editor/selection-capabilities/use'
 
-/** Command palette primitives and search state. */
+/** The command palette, and the search in it. */
 export { CommandPaletteRoot, useCommandPalette } from '#vue/primitives/CommandPalette'
 export type {
   CommandPaletteGroup,
@@ -99,7 +94,7 @@ export type { EditorCommand, EditorCommandId } from '#vue/editor/commands/use'
 export { useMenuModel } from '#vue/editor/menu-model/use'
 export type { MenuActionNode, MenuEntry, MenuSeparatorNode } from '#vue/editor/menu-model/use'
 
-/** Miscellaneous editor-shell helpers. */
+/** What a window around the canvas needs: menus, renaming, dragging in lists, fonts. */
 export { useViewportKind } from '#vue/editor/viewport-kind/use'
 export { useLayerDrag } from '#vue/primitives/LayerTree/useLayerDrag'
 export { useFlatReorderDrag } from '#vue/shared/drag/useFlatReorderDrag'
@@ -131,7 +126,7 @@ export {
 export { vTestId } from '#vue/testing/v-test-id'
 export type { TestId } from '#vue/testing/test-id'
 
-/** Property-panel composables. */
+/** The property panels, one composable for each. */
 export { usePosition } from '#vue/controls/position/use'
 export { useLayout } from '#vue/controls/layout/use'
 export type { LayoutAxis, SizeLimitProp } from '#vue/controls/layout/sizing'
@@ -198,7 +193,7 @@ export type {
 } from '#vue/controls/color-model'
 export { useOkHCL } from '#vue/controls/okhcl/use'
 
-/** Variables, page navigation, and picker helpers. */
+/** Variables, pages and pickers. */
 export { useVariables } from '#vue/variables/use'
 export { usePageList } from '#vue/primitives/PageList/usePageList'
 export {
@@ -213,7 +208,7 @@ export { pressesGradientHandle } from '#vue/shared/input/gradient'
 export { createWheelSteps } from '#vue/shared/input/wheel'
 export { useFontPicker } from '#vue/primitives/FontPicker/useFontPicker'
 
-/** Headless structural primitives and their local contexts. */
+/** Components without looks, and what the parts of each share. */
 export { PlayIslands, PrototypePresenter } from '#vue/canvas'
 export type { PresentTargets } from '#vue/canvas'
 export { ColorInputRoot, ColorPickerRoot } from '#vue/primitives/ColorPicker'
@@ -470,8 +465,8 @@ export { TypographyControlsRoot } from '#vue/primitives/TypographyControls'
 export { ToolbarRoot, ToolbarItem, useToolbar } from '#vue/primitives/Toolbar'
 export type { ToolbarContext } from '#vue/primitives/Toolbar'
 
-/** DOM event helpers for cast-free template bindings. */
+/** Reads a field from its events, without casts in templates. */
 export { blurTarget, inputNumberValue, inputValue, selectTarget } from '#vue/shared/dom-events'
 
-/** Internationalization. */
+/** The words of the interface, in each language. */
 export * from '#vue/i18n'

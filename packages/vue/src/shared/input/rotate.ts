@@ -1,13 +1,11 @@
-import { ROTATION_SNAP_DEGREES } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
-import {
-  hitTestCornerRotationByMatrix,
-  hitTestTopRotationHandleByMatrix,
-  liveGeometry
-} from '#vue/shared/input/geometry'
+import { isOnRotationHandle, liveGeometry, rotatingCornerAt } from '#vue/shared/input/geometry'
 import type { DragRotate } from '#vue/shared/input/types'
+
+/** Degrees between the angles Shift allows. */
+const SHIFT_STEP = 15
 
 function angleFrom(center: Vector, cx: number, cy: number): number {
   return (Math.atan2(cy - center.y, cx - center.x) * 180) / Math.PI
@@ -20,16 +18,15 @@ function shortestTurn(degrees: number): number {
 
 /** Picks up the one selected layer by its rotation handle, or from just outside a corner. */
 export function tryStartRotation(editor: Editor, cx: number, cy: number): DragRotate | null {
-  const { selectedIds, zoom, rotationPreview } = editor.state
+  const { selectedIds, zoom } = editor.state
   const [nodeId, other] = selectedIds
   const node = nodeId && !other ? editor.graph.getNode(nodeId) : undefined
   if (!node || node.locked) return null
-  const pressed =
-    hitTestTopRotationHandleByMatrix(cx, cy, node, editor.graph, zoom, rotationPreview) ||
-    hitTestCornerRotationByMatrix(cx, cy, node, editor.graph, zoom, rotationPreview) !== null
-  if (!pressed) return null
-
+  const at = { x: cx, y: cy }
   const geometry = liveGeometry(editor)
+  if (!isOnRotationHandle(at, node, geometry, zoom) && !rotatingCornerAt(at, node, geometry, zoom))
+    return null
+
   const center = geometry.rotationOrigin(node)
   const { rotation } = geometry.node(node)
   editor.setRotationPreview({ nodeId, angle: rotation })
@@ -53,7 +50,7 @@ export function handleRotateMove(
 ) {
   const turned = shortestTurn(angleFrom(d.center, cx, cy) - d.pointerAngle)
   const angle = d.rotation + turned * d.direction
-  const step = ROTATION_SNAP_DEGREES
+  const step = SHIFT_STEP
   const landed = shiftKey ? Math.round(angle / step) * step : angle
   editor.setRotationPreview({ nodeId: d.nodeId, angle: shortestTurn(landed) })
 }

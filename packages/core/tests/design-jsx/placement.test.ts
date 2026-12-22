@@ -175,7 +175,7 @@ describe('shared render/preview placement', () => {
     const before = structuredClone([...setup.graph.nodeEntries()])
     await expect(
       getTool('render').execute(setup.figma, { jsx: '<Rect/>', replace_id: 'missing' })
-    ).rejects.toThrow('replacement target')
+    ).rejects.toThrow('No layer has the id "missing"')
     expect([...setup.graph.nodeEntries()]).toEqual(before)
   })
 })

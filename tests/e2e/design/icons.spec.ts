@@ -202,7 +202,7 @@ test('an edited icon says so, asks before a swap discards the edit, and resets o
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(propertyField(page, 'icon-name')).toContainText('square')
 
-  await section.getByRole('button', { name: 'Reset to the original icon' }).click()
+  await section.getByRole('button', { name: 'Go back to the original icon' }).click()
   await expect(propertyField(page, 'icon-modified')).toBeHidden()
   expect((await getSelectedNode(page))?.childIds).toHaveLength(1)
 

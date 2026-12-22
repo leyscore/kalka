@@ -3,6 +3,8 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { OkHCLColor, RenderColorSpace } from '@kalka/scene-graph/color'
 import type { Color } from '@kalka/scene-graph/primitives'
 
+import type { Option } from '#vue/shared/options'
+
 export type RGBChannel = 'r' | 'g' | 'b'
 export type HSLChannel = 'h' | 's' | 'l'
 export type HSBChannel = 'h' | 's' | 'b'
@@ -12,10 +14,7 @@ export type BuiltInColorFormat = 'hex' | 'rgb' | 'hsl' | 'hsb' | 'okhcl'
 /** How a picker writes a color: a built-in format, or one of the app's own. */
 export type ColorFieldFormat = BuiltInColorFormat | (string & {})
 
-export interface ColorFieldOption {
-  value: ColorFieldFormat
-  label: string
-}
+export type ColorFieldOption = Option<ColorFieldFormat>
 
 /** The OkHCL side of a paint: the values it was picked with, kept beside the color shown. */
 export interface OkHCLControls {

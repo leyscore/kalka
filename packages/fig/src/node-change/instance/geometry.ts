@@ -1,6 +1,7 @@
 import type { DerivedSymbolOverride } from '#fig/instance-overrides/types'
 
 import type { GUID } from '@kalka/kiwi/fig/codec'
+import { guidToString } from '@kalka/kiwi/fig/guid'
 import {
   getInstanceOverride,
   ownsSlotContent,
@@ -8,116 +9,129 @@ import {
   type SceneNode
 } from '@kalka/scene-graph'
 
-type ResolveGuid = (id: string) => GUID | undefined
+type FindGuid = (id: string) => GUID | undefined
 
-export function instanceExportAddress(
+/** The layer that one in an instance stands for, which the instance may have changed. */
+export function sourceOf(
+  graph: SceneGraph,
+  instance: SceneNode,
+  layer: SceneNode
+): SceneNode | undefined {
+  const { instanceOverrides, id } = instance
+  const changed = getInstanceOverride(instanceOverrides, id, layer.id, 'sourceComponentId')
+  const source = typeof changed === 'string' ? changed : layer.componentId
+  return source ? graph.getNode(source) : undefined
+}
+
+/**
+ * The instance a layer is a copy in, whose layers have no records of their own. Main components
+ * and the content of slots have some wherever they are.
+ */
+function instanceCopying(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
+  let part = layer
+  while (part.type !== 'COMPONENT' && part.parentId) {
+    const parent = graph.getNode(part.parentId)
+    if (!parent || parent.type === 'INSTANCE') return parent
+    if (ownsSlotContent(graph, parent)) return undefined
+    part = parent
+  }
+  return undefined
+}
+
+/**
+ * The GUID that finds a layer among those of an instance's component. A layer
+ * that stands for one of another instance, as those of a component made of instances do, is
+ * followed until there is a record to name.
+ */
+function guidInInstance(
+  graph: SceneGraph,
+  instance: SceneNode,
+  layer: SceneNode,
+  findGuid: FindGuid
+): GUID | undefined {
+  const followed = new Set<SceneNode>()
+  let source = sourceOf(graph, instance, layer)
+  while (source && !followed.has(source)) {
+    const holder = instanceCopying(graph, source)
+    if (!holder) return findGuid(source.id)
+    followed.add(source)
+    source = sourceOf(graph, holder, source)
+  }
+  return undefined
+}
+
+/**
+ * How overrides find a layer from the instance that owns them: by its component for the instance
+ * itself, else through every instance around the layer. Undefined for a layer elsewhere.
+ */
+export function pathInInstance(
   graph: SceneGraph,
   owner: SceneNode,
-  target: SceneNode,
-  resolveGuid: ResolveGuid
+  layer: SceneNode,
+  findGuid: FindGuid
 ): GUID[] | undefined {
-  if (target.id === owner.id && owner.componentId) {
-    const guid = resolveGuid(owner.componentId)
-    return guid ? [guid] : undefined
+  if (layer.id === owner.id && owner.componentId) {
+    const guid = findGuid(owner.componentId)
+    return guid && [guid]
   }
-  const boundaries: SceneNode[] = []
-  let parent = target.parentId ? graph.getNode(target.parentId) : undefined
-  while (parent && parent.id !== owner.id) {
-    if (parent.type === 'INSTANCE') boundaries.unshift(parent)
-    parent = parent.parentId ? graph.getNode(parent.parentId) : undefined
+  const steps = [layer]
+  let around = layer.parentId
+  while (around !== owner.id) {
+    const parent = around ? graph.getNode(around) : undefined
+    if (!parent) return undefined
+    if (parent.type === 'INSTANCE') steps.unshift(parent)
+    around = parent.parentId
   }
-  if (!parent) return undefined
   const path: GUID[] = []
-  let scope = owner
-  for (const node of [...boundaries, target]) {
-    const sourceId = definitionSource(graph, sourceOf(scope, node))
-    if (!sourceId) return undefined
-    const guid = resolveGuid(sourceId)
+  let instance = owner
+  for (const step of steps) {
+    const guid = guidInInstance(graph, instance, step, findGuid)
     if (!guid) return undefined
     path.push(guid)
-    scope = node
+    instance = step
   }
   return path
 }
 
-function sourceOf(scope: SceneNode, node: SceneNode): string | null {
-  const mapped = getInstanceOverride(
-    scope.instanceOverrides,
-    scope.id,
-    node.id,
-    'sourceComponentId'
-  )
-  return typeof mapped === 'string' ? mapped : node.componentId
-}
-
 /**
- * The instance a layer is a copy inside of, whose layers have no records of their own. A main
- * component and a slot's own content are written as records even when an instance holds them.
+ * Where an instance's layers are and how big, which Figma draws it from until something changes.
+ * It goes over what the file had derived for the same layers, and claims nothing: a layer still
+ * follows its component. The content of the instance's own slots is written as layers instead.
  */
-function copyOwner(graph: SceneGraph, layer: SceneNode): SceneNode | undefined {
-  let current: SceneNode | undefined = layer
-  while (current && current.type !== 'COMPONENT') {
-    const parent: SceneNode | undefined = graph.getNode(current.parentId ?? '')
-    if (parent?.type === 'INSTANCE') return parent
-    if (parent && ownsSlotContent(graph, parent)) return undefined
-    current = parent
-  }
-  return undefined
-}
-
-/**
- * Only definition-level nodes are written as records, so a path segment must name one.
- * A source that itself sits inside an instance (a nested instance's child as seen from the
- * enclosing component) resolves through its own correspondence until it leaves every instance.
- */
-function definitionSource(graph: SceneGraph, id: string | null): string | undefined {
-  const seen = new Set<string>()
-  let current = id ? graph.getNode(id) : undefined
-  while (current) {
-    const owner = copyOwner(graph, current)
-    if (!owner) return current.id
-    if (seen.has(current.id)) return undefined
-    seen.add(current.id)
-    const next = sourceOf(owner, current)
-    current = next ? graph.getNode(next) : undefined
-  }
-  return undefined
-}
-
-/** Derived geometry is a snapshot, not an authored size or position claim. */
 export function snapshotInstanceGeometry(
   graph: SceneGraph,
   owner: SceneNode,
-  resolveGuid: ResolveGuid,
+  findGuid: FindGuid,
   retained: DerivedSymbolOverride[],
   geometry: (node: SceneNode) => Pick<DerivedSymbolOverride, 'size' | 'transform'>
 ): DerivedSymbolOverride[] {
-  const key = (path: GUID[]) => path.map((guid) => `${guid.sessionID}:${guid.localID}`).join('/')
-  const entries = new Map<string, DerivedSymbolOverride>()
-  const unaddressed: DerivedSymbolOverride[] = []
-  for (const entry of retained) {
-    if (!entry.guidPath?.guids?.length) {
-      unaddressed.push(entry)
-      continue
-    }
-    const id = key(entry.guidPath.guids)
-    entries.set(id, { ...entries.get(id), ...entry })
+  const elsewhere: DerivedSymbolOverride[] = []
+  const derived = new Map<string, DerivedSymbolOverride>()
+  const put = (path: string, values: DerivedSymbolOverride) =>
+    derived.set(path, { ...derived.get(path), ...values })
+  for (const saved of retained) {
+    const path = saved.guidPath?.guids?.map(guidToString).join('/')
+    if (path) put(path, saved)
+    else elsewhere.push(saved)
   }
-  const visited = new Set<string>()
-  const visit = (node: SceneNode): void => {
-    for (const child of graph.getChildren(node.id)) {
-      const path = instanceExportAddress(graph, owner, child, resolveGuid)
-      if (!path)
-        throw new Error(`Missing instance geometry address for ${child.id} under ${owner.id}`)
-      const id = key(path)
-      if (visited.has(id))
-        throw new Error(`Ambiguous instance geometry address ${id} under ${owner.id}`)
-      visited.add(id)
-      entries.set(id, { ...entries.get(id), guidPath: { guids: path }, ...geometry(child) })
-      // Slot content the instance owns is written as its own records, not as derived data.
-      if (!ownsSlotContent(graph, child)) visit(child)
+
+  const written = new Set<string>()
+  const visit = (parent: SceneNode, instance: SceneNode, around: GUID[]): void => {
+    for (const layer of graph.getChildren(parent.id)) {
+      const guid = guidInInstance(graph, instance, layer, findGuid)
+      if (!guid)
+        throw new Error(`Missing instance geometry address for ${layer.id} under ${owner.id}`)
+      const guids = [...around, guid]
+      const path = guids.map(guidToString).join('/')
+      if (written.has(path))
+        throw new Error(`Ambiguous instance geometry address ${path} under ${owner.id}`)
+      written.add(path)
+      put(path, { guidPath: { guids }, ...geometry(layer) })
+      if (ownsSlotContent(graph, layer)) continue
+      if (layer.type === 'INSTANCE') visit(layer, layer, guids)
+      else visit(layer, instance, around)
     }
   }
-  visit(owner)
-  return [...unaddressed, ...entries.values()]
+  visit(owner, owner, [])
+  return [...elsewhere, ...derived.values()]
 }

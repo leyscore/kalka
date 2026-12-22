@@ -105,7 +105,9 @@ async function clipboardRecords(
     nodeIdToGuid: ids.layers,
     assignedGuidValues: ids.taken,
     varIdToGuid: ids.variables,
-    modeIdToGuid: ids.modes
+    modeIdToGuid: ids.modes,
+    // An instance can be written apart from the component whose properties it sets.
+    propertyIdToGuid: new Map<string, GUID>()
   }
   const write = (node: SceneNode, canvas: GUID, index: number) =>
     sceneNodeToKiwi(node, canvas, index, ids.nextLocalId, graph, blobs, options)

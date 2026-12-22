@@ -1,9 +1,9 @@
 import type { Ref } from 'vue'
 
 import { computeGuideRedline, hitTestGuides } from '@kalka/core/canvas'
-import { RULER_SIZE } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 
+import { RULER_THICKNESS } from '#vue/canvas/svg-overlay/look'
 import { startsDrag } from '#vue/shared/input/press'
 import type { DragGuide, DragState } from '#vue/shared/input/types'
 
@@ -30,8 +30,8 @@ export function selectedTopLevelGuideFrameId({ graph, state }: Editor): string |
 
 /** The guides a press on a ruler starts, by its axis; the corner where rulers meet has none. */
 function rulerAxis(sx: number, sy: number): Axis | null {
-  const isOnLeft = sx < RULER_SIZE
-  const isOnTop = sy < RULER_SIZE
+  const isOnLeft = sx < RULER_THICKNESS
+  const isOnTop = sy < RULER_THICKNESS
   if (isOnLeft === isOnTop) return null
   return isOnTop ? 'y' : 'x'
 }
@@ -162,7 +162,7 @@ export function createGuideInput(options: GuideInputOptions) {
   function finish(drag: DragGuide) {
     const { moved, pointer, source, duplicate } = drag
     if (moved) {
-      if (Math.min(pointer.x, pointer.y) < RULER_SIZE) discard(drag)
+      if (Math.min(pointer.x, pointer.y) < RULER_THICKNESS) discard(drag)
       else if (source && !duplicate) relocate(drag, source)
       else place(drag)
     }
@@ -173,10 +173,10 @@ export function createGuideInput(options: GuideInputOptions) {
   function deleteSelected(event: KeyboardEvent): boolean {
     if (event.code !== 'Delete' && event.code !== 'Backspace') return false
     const { guides, editingTextId } = editor.state
-    if (!guides.selected || editingTextId) return false
-    if (!editor.removeGuide(guides.selected.ownerId, guides.selected.guideId)) return false
-    editor.setSelectedGuide(null)
+    const selected = editingTextId ? null : guides.selected
+    if (!selected || !editor.removeGuide(selected.ownerId, selected.guideId)) return false
     event.preventDefault()
+    editor.setSelectedGuide(null)
     return true
   }
 

@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
 import { hitTestIssueMarkers, type RenderOverlays } from '@kalka/core/canvas'
-import { ISSUE_ERROR_COLOR, ISSUE_WARNING_COLOR } from '@kalka/core/constants'
 import { SceneGraph } from '@kalka/scene-graph'
 
 import {
   issueHighlightLayer,
   issueLayer,
-  issueMarkersLayout
+  issueMarkersLayout,
+  issueSeverityColor
 } from '#vue/canvas/svg-overlay/layers/issues'
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
 import { css, type OverlayShape } from '#vue/canvas/svg-overlay/shapes'
@@ -54,7 +54,7 @@ describe('issue overlay', () => {
 
     const shapes = issueLayer(ctx, markers, null)
     const body = shapes.find(
-      (shape) => shape.type === 'rect' && shape.fill === css(ISSUE_ERROR_COLOR)
+      (shape) => shape.type === 'rect' && shape.fill === css(issueSeverityColor('error'))
     )
     expect(body?.type === 'rect' && [body.x, body.y, body.width]).toEqual([
       marker.rect.x,
@@ -75,7 +75,7 @@ describe('issue overlay', () => {
     }
     const ctx = context(graph, { designIssues })
     const markers = issueMarkersLayout(ctx, { pageId, ...VIEWPORT })
-    const halo = css(ISSUE_WARNING_COLOR, 0.28)
+    const halo = css(issueSeverityColor('warning'), 0.28)
     const has = (shapes: OverlayShape[]) =>
       shapes.some((shape) => shape.type === 'rect' && shape.fill === halo)
     expect(has(issueLayer(ctx, markers, null))).toBe(false)

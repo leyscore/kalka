@@ -1,85 +1,58 @@
-import { localeFrom } from '@nanostores/i18n'
-import { atom, onStart } from 'nanostores'
+import { mapValues } from 'es-toolkit/object'
+import { atom, computed } from 'nanostores'
 
-export const AVAILABLE_LOCALES = ['en', 'de', 'es', 'fr', 'it', 'ja', 'pl', 'ru', 'zh-CN'] as const
-export type Locale = (typeof AVAILABLE_LOCALES)[number]
+import { LANGUAGES, type Locale } from '#vue/i18n/languages'
+
+export type { Locale } from '#vue/i18n/languages'
 export type TranslatedLocale = Exclude<Locale, 'en'>
 
-export const TRANSLATED_LOCALES = [
-  'de',
-  'es',
-  'fr',
-  'it',
-  'ja',
-  'pl',
-  'ru',
-  'zh-CN'
-] as const satisfies ReadonlyArray<TranslatedLocale>
+const CHOICE_KEY = 'kalka-locale'
 
-export const LOCALE_DIR_NAMES = {
-  de: 'de',
-  es: 'es',
-  fr: 'fr',
-  it: 'it',
-  ja: 'ja',
-  pl: 'pl',
-  ru: 'ru',
-  'zh-CN': 'zh-cn'
-} as const satisfies Record<TranslatedLocale, string>
+export const AVAILABLE_LOCALES = Object.keys(LANGUAGES) as readonly Locale[]
+export const TRANSLATED_LOCALES = AVAILABLE_LOCALES.filter((code) => code !== 'en')
+export const LOCALE_LABELS: Record<Locale, string> = mapValues(LANGUAGES, ({ label }) => label)
+/** The folder each language's translations are in. */
+export const LOCALE_DIR_NAMES = Object.fromEntries(
+  TRANSLATED_LOCALES.map((code) => [code, code.toLowerCase()])
+) as Record<TranslatedLocale, string>
 
-export const LOCALE_LABELS: Record<Locale, string> = {
-  en: 'English',
-  de: 'Deutsch',
-  es: 'Español',
-  fr: 'Français',
-  it: 'Italiano',
-  ja: '日本語',
-  pl: 'Polski',
-  ru: 'Русский',
-  'zh-CN': '中文（简体）'
-}
-
-const LOCALE_STORAGE_KEY = 'kalka-locale'
-
-export const localeSetting = atom<Locale | undefined>(undefined)
-
+/** The first language of a reader's list that the interface has, for any region but its own. */
 export function resolveBrowserLocale(languages: readonly string[]): Locale {
-  const localesByCode = new Map(AVAILABLE_LOCALES.map((code) => [code.toLowerCase(), code]))
   for (const language of languages) {
-    const normalized = language.toLowerCase()
-    const exact = localesByCode.get(normalized)
-    if (exact) return exact
-
-    const base = normalized.split('-')[0]
-    const baseLocale = localesByCode.get(base)
-    if (baseLocale) return baseLocale
+    const wanted = language.toLowerCase()
+    const [family] = wanted.split('-')
+    const offered = (code: string) => AVAILABLE_LOCALES.find((it) => it.toLowerCase() === code)
+    const found = offered(wanted) ?? offered(family)
+    if (found) return found
   }
   return 'en'
 }
 
-const browserLocale = atom<Locale>('en')
-onStart(browserLocale, () => {
-  if (typeof navigator === 'undefined') return
-  const browserLanguages = Array.isArray(navigator.languages) ? navigator.languages : []
-  const languages = browserLanguages.length > 0 ? browserLanguages : [navigator.language || 'en']
-  browserLocale.set(resolveBrowserLocale(languages))
-})
-
-export const locale = localeFrom(localeSetting, browserLocale)
-
-function getLocalStorage(): Storage | null {
-  if (typeof localStorage === 'undefined') return null
-  if (typeof localStorage.getItem !== 'function') return null
-  if (typeof localStorage.setItem !== 'function') return null
-  return localStorage
+function browserLocale(): Locale {
+  if (typeof navigator === 'undefined') return 'en'
+  // Some embedded browsers name one language and no list.
+  const { languages, language } = navigator as Partial<Navigator>
+  return resolveBrowserLocale(languages?.length ? languages : [language ?? ''])
 }
+
+/** Where the choice is kept: nowhere outside a browser, whose `localStorage` can be a stub. */
+function choices(): Storage | undefined {
+  const storage = Reflect.get(globalThis, 'localStorage') as Partial<Storage> | undefined
+  return storage?.getItem && storage.setItem ? (storage as Storage) : undefined
+}
+
+function savedChoice(): Locale | undefined {
+  const saved = choices()?.getItem(CHOICE_KEY)
+  return AVAILABLE_LOCALES.find((code) => code === saved)
+}
+
+/** The language the reader chose, when they did. */
+export const localeSetting = atom(savedChoice())
+
+/** The language in use: the one chosen, or else the browser's. */
+export const locale = computed(localeSetting, (chosen): Locale => chosen ?? browserLocale())
 
 export function setLocale(code: Locale) {
   localeSetting.set(code)
-  getLocalStorage()?.setItem(LOCALE_STORAGE_KEY, code)
-}
-
-const saved = getLocalStorage()?.getItem(LOCALE_STORAGE_KEY) as Locale | null | undefined
-if (saved && AVAILABLE_LOCALES.includes(saved)) {
-  localeSetting.set(saved)
+  choices()?.setItem(CHOICE_KEY, code)
 }

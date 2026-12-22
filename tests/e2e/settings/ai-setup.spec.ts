@@ -1,181 +1,116 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { serveModel, serveOpenRouter } from '#tests/helpers/editor/model-servers'
+import { expect, test as base } from '#tests/helpers/editor/settings'
 
-const SERVER_URL = 'http://ai-setup.test/v1'
-const CORS_HEADERS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-headers': '*',
-  'access-control-allow-methods': 'POST, OPTIONS'
-}
+/** The guided setup, opened from the models in Settings. */
+const test = base.extend<{ setup: Locator }>({
+  setup: async ({ page, settings }, use) => {
+    const setup = page.getByTestId('ai-setup-dialog')
+    await settings.open('Models')
+    await page.getByTestId('settings-run-ai-setup').click()
+    await expect(setup.getByRole('heading', { name: 'What do you want AI for?' })).toBeVisible()
+    await use(setup)
+  }
+})
 
-async function openGuidedSetup(page: Page) {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await page.getByTestId('app-settings-trigger').click()
-  await page.getByTestId('settings-section-ai').click()
-  await page.getByTestId('settings-run-ai-setup').click()
-  const setup = page.getByTestId('ai-setup-dialog')
-  await expect(setup.getByRole('heading', { name: 'What should AI help with?' })).toBeVisible()
-  return setup
-}
-
-/** Answers the connection test like an OpenAI-compatible server would. */
-async function serveCompatibleModel(page: Page) {
-  await page.route(`${SERVER_URL}/**`, async (route) => {
-    if (route.request().method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: CORS_HEADERS })
-      return
-    }
-    await route.fulfill({
-      headers: CORS_HEADERS,
-      json: {
-        id: 'chatcmpl-ai-setup',
-        object: 'chat.completion',
-        created: 0,
-        model: 'qwen3-coder:30b',
-        choices: [
-          { index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }
-        ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
-      }
-    })
-  })
-}
-
-test('guided setup opens from AI settings and hands off to advanced settings', async ({ page }) => {
-  const setup = await openGuidedSetup(page)
-  await setup.getByRole('button', { name: 'Advanced settings' }).click()
+test('the guided setup can be left for the full settings', async ({ page, setup }) => {
+  await press(setup, 'Advanced settings')
   await expect(setup).toHaveCount(0)
   await expect(page.getByTestId('settings-add-model')).toBeVisible()
 })
 
-test('guided setup connects a local server and saves it as the design model', async ({ page }) => {
-  await serveCompatibleModel(page)
-  const setup = await openGuidedSetup(page)
+test('a model on a server of one’s own becomes the design model', async ({
+  page,
+  settings,
+  setup
+}) => {
+  const address = 'http://ai-setup.test/v1'
+  const model = 'qwen3-coder:30b'
   const next = setup.getByRole('button', { name: 'Continue' })
+  await serveModel(page, address, model)
   await next.click()
-  await setup.getByRole('checkbox', { name: 'Local model or company server' }).click()
+  await setup
+    .getByRole('checkbox', { name: 'A model on your computer or your company’s server' })
+    .click()
   await next.click()
 
-  // The server covers the design goal, so setup skips the pay-as-you-go question.
+  // The server is enough to design with, so nothing is asked about paying as you go.
   await expect(setup.getByRole('heading', { name: 'Connect your AI' })).toBeVisible()
-  await expect(next).toBeDisabled()
-  await setup.getByRole('textbox', { name: 'Base URL' }).fill(SERVER_URL)
-  await setup.getByRole('textbox', { name: 'Model ID' }).fill('qwen3-coder:30b')
-  // The runtime needs a stored key even for servers that ignore it.
+  await setup.getByRole('textbox', { name: 'Base URL' }).fill(address)
+  await setup.getByRole('textbox', { name: 'Model ID' }).fill(model)
+  // A key is always sent, even to a server that does not look at it.
   await setup.getByLabel('API Key').fill('local-server-key')
-  await setup.getByRole('button', { name: 'Test connection' }).click()
+  await expect(next).toBeDisabled()
+  await press(setup, 'Test connection')
   await expect(next).toBeEnabled()
   await next.click()
+  await finish(setup)
 
-  await setup.getByRole('button', { name: 'Finish setup' }).click()
-  await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
-  await setup.getByRole('button', { name: 'Done' }).click()
-
-  const models = page.getByTestId('settings-model-list')
-  const model = models.locator('[data-model-id]', { hasText: 'qwen3-coder:30b' })
-  await expect(model).toBeVisible()
-  // The saved key shows without reopening Settings.
-  await expect(model.getByText('Connected', { exact: true })).toBeVisible()
-  await expect(models.getByText('Design model', { exact: true })).toHaveCount(0)
+  // It shows as ready without opening Settings again.
+  await expect(settings.model(model)).toBeVisible()
+  await expect(settings.model(model).getByText('Connected', { exact: true })).toBeVisible()
+  await expect(
+    page.getByTestId('settings-model-list').getByText('Design model', { exact: true })
+  ).toHaveCount(0)
 })
 
-/** Stands in for OpenRouter: sign-in redirects back with a code, which exchanges for a key. */
-async function serveOpenRouter(context: BrowserContext) {
-  const exchanges: unknown[] = []
-  const keyChecks: (string | undefined)[] = []
-  await context.route('https://openrouter.ai/auth?**', async (route) => {
-    await route.fulfill({
-      contentType: 'text/html',
-      body: `<script>
-        const params = new URLSearchParams(location.search)
-        const callback = new URL(params.get('callback_url'))
-        callback.searchParams.set('code', 'e2e-code')
-        callback.searchParams.set('state', params.get('state'))
-        location.replace(callback.href)
-      </script>`
-    })
-  })
-  await context.route('https://openrouter.ai/api/v1/**', async (route) => {
-    const request = route.request()
-    if (request.method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: CORS_HEADERS })
-      return
-    }
-    if (request.url().endsWith('/auth/keys')) {
-      exchanges.push(request.postDataJSON())
-      await route.fulfill({ headers: CORS_HEADERS, json: { key: 'sk-or-e2e-key' } })
-      return
-    }
-    if (request.url().endsWith('/api/v1/key')) {
-      keyChecks.push(request.headers().authorization)
-      await route.fulfill({
-        headers: CORS_HEADERS,
-        json: { data: { label: 'Kalka', is_free_tier: false } }
-      })
-      return
-    }
-    await route.fulfill({
-      headers: CORS_HEADERS,
-      json: {
-        id: 'gen-ai-setup',
-        object: 'chat.completion',
-        created: 0,
-        model: 'anthropic/claude-sonnet-5',
-        choices: [
-          { index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }
-        ],
-        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
-      }
-    })
-  })
-  return { exchanges, keyChecks }
-}
-
-test('guided setup signs in with OpenRouter without pasting a key', async ({ page, context }) => {
-  const { exchanges, keyChecks } = await serveOpenRouter(context)
-  const setup = await openGuidedSetup(page)
+test('signing in with OpenRouter takes no key to paste, and picks a model for each task', async ({
+  context,
+  page,
+  settings,
+  setup
+}) => {
+  const openRouter = await serveOpenRouter(context, { code: 'e2e-code', key: 'sk-or-e2e-key' })
   const next = setup.getByRole('button', { name: 'Continue' })
   await next.click()
   await next.click()
-  await setup.getByRole('button', { name: 'Add OpenRouter (pay as you go)' }).click()
-
+  await press(setup, 'Add OpenRouter, billed by use')
   await expect(next).toBeDisabled()
-  const popup = page.waitForEvent('popup')
-  await setup.getByRole('button', { name: 'Sign in with OpenRouter' }).click()
-  await (await popup).waitForEvent('close')
-  // Setup checks the key with OpenRouter itself instead of asking for a connection test.
+
+  const signIn = page.waitForEvent('popup')
+  await press(setup, 'Sign in to OpenRouter')
+  await (await signIn).waitForEvent('close')
   await expect(
-    setup.getByRole('status').filter({ hasText: 'Signed in to OpenRouter' })
+    setup.getByRole('status').filter({ hasText: 'You are signed in to OpenRouter' })
   ).toBeVisible()
   await expect(setup.getByLabel('API Key')).toHaveCount(0)
+  // The setup asked OpenRouter about the key itself: there is no connection left to test.
   await expect(next).toBeEnabled()
-  expect(exchanges).toEqual([
-    { code: 'e2e-code', code_verifier: expect.any(String), code_challenge_method: 'S256' }
-  ])
-  expect(keyChecks).toEqual(['Bearer sk-or-e2e-key'])
-
+  expect(openRouter).toEqual({
+    trades: [
+      { code: 'e2e-code', code_verifier: expect.any(String), code_challenge_method: 'S256' }
+    ],
+    checks: ['Bearer sk-or-e2e-key']
+  })
   await next.click()
-  // Role choices read "<model> · <provider>"; the catalog decides which models those are.
+
   const design = setup.getByRole('combobox', { name: 'Design agent' })
   const fast = setup.getByRole('combobox', { name: 'Fast tasks' })
-  const designModel = (await design.textContent())?.split(' · ')[0]?.trim() ?? ''
-  const recommendedFast = (await fast.textContent())?.trim() ?? ''
-  expect(recommendedFast).not.toMatch(/Same as Design/)
-  await fast.click()
-  await page.getByRole('option', { name: 'Same as Design' }).click()
-  await expect(fast).toHaveText(/Same as Design/)
-  await setup.getByRole('button', { name: 'Use recommended setup' }).click()
-  await expect(fast).toHaveText(recommendedFast)
-  const fastModel = recommendedFast.split(' · ')[0]?.trim() ?? ''
-  await setup.getByRole('button', { name: 'Finish setup' }).click()
-  await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
-  await setup.getByRole('button', { name: 'Done' }).click()
+  const recommended = (await fast.innerText()).trim()
+  expect(recommended).not.toContain('Same as Design')
+  await settings.pick(fast, 'Same as Design')
+  await expect(fast).toContainText('Same as Design')
+  await press(setup, 'Use recommended setup')
+  await expect(fast).toHaveText(recommended)
 
-  const models = page.getByTestId('settings-model-list')
-  for (const name of [designModel, fastModel]) {
-    const model = models.locator('[data-model-id]', { hasText: name })
-    await expect(model.getByText('Connected', { exact: true })).toBeVisible()
+  // A choice reads "<model> · <provider>". Which models those are is up to the catalog.
+  const chosen = [await design.innerText(), recommended].map((choice) =>
+    choice.split(' · ')[0].trim()
+  )
+  await finish(setup)
+  for (const name of chosen) {
+    await expect(settings.model(name).getByText('Connected', { exact: true })).toBeVisible()
   }
 })
+
+function press(setup: Locator, name: string): Promise<void> {
+  return setup.getByRole('button', { name }).click()
+}
+
+/** Ends the setup from its last question. */
+async function finish(setup: Locator): Promise<void> {
+  await press(setup, 'Finish setup')
+  await expect(setup.getByRole('heading', { name: 'AI is ready' })).toBeVisible()
+  await press(setup, 'Done')
+}

@@ -1,12 +1,4 @@
 import { computeMeasurementSegments, type MeasurementSegment } from '@kalka/core/canvas'
-import {
-  MEASUREMENT_COLOR,
-  MEASUREMENT_PILL_HEIGHT,
-  MEASUREMENT_PILL_PADDING_X,
-  MEASUREMENT_PILL_RADIUS,
-  MEASUREMENT_TEXT_BASELINE,
-  SIZE_FONT_SIZE
-} from '@kalka/core/constants'
 import { viewportMatrix, type ViewportTransform } from '@kalka/core/geometry'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds, getWorldMatrix } from '@kalka/scene-graph/coordinate'
@@ -15,31 +7,35 @@ import Matrix from '@kalka/scene-graph/matrix'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import type { OverlayContext } from '#vue/canvas/svg-overlay/layers/selection'
+import { DISTANCE_RED, READOUT } from '#vue/canvas/svg-overlay/look'
 import { css, type MeasureText, type OverlayShape, WHITE } from '#vue/canvas/svg-overlay/shapes'
 
-const STROKE = css(MEASUREMENT_COLOR, 1)
+/** The pill of a distance. Its text's baseline is measured from the middle. */
+const PILL = { height: 18, radius: 3, padding: 5, baseline: 4 }
+
+const STROKE = css(DISTANCE_RED, 1)
 
 /** The distance label: an orange pill centred on (x, y) holding the rounded value in white. */
 function pill(measureText: MeasureText, text: string, x: number, y: number): OverlayShape[] {
-  const width = measureText(text, SIZE_FONT_SIZE) + MEASUREMENT_PILL_PADDING_X * 2
+  const width = measureText(text, READOUT.fontSize) + PILL.padding * 2
   const left = x - width / 2
   return [
     {
       type: 'rect',
       x: left,
-      y: y - MEASUREMENT_PILL_HEIGHT / 2,
+      y: y - PILL.height / 2,
       width,
-      height: MEASUREMENT_PILL_HEIGHT,
-      rx: MEASUREMENT_PILL_RADIUS,
+      height: PILL.height,
+      rx: PILL.radius,
       fill: STROKE
     },
     {
       type: 'text',
-      x: left + MEASUREMENT_PILL_PADDING_X,
-      y: y + MEASUREMENT_TEXT_BASELINE,
+      x: left + PILL.padding,
+      y: y + PILL.baseline,
       text,
       fill: WHITE,
-      fontSize: SIZE_FONT_SIZE
+      fontSize: READOUT.fontSize
     }
   ]
 }
@@ -74,13 +70,11 @@ export function measurementSegmentShapes(
 }
 
 function selectedBounds(graph: SceneGraph, selectedIds: ReadonlySet<string>): Rect | null {
-  const nodes: SceneNode[] = []
-  for (const id of selectedIds) {
+  const boxes = [...selectedIds].flatMap((id) => {
     const node = graph.getNode(id)
-    if (node) nodes.push(node)
-  }
-  if (nodes.length === 0) return null
-  return computeBounds(nodes.map((node) => getAxisAlignedWorldBounds(node, graph)))
+    return node ? [getAxisAlignedWorldBounds(node, graph)] : []
+  })
+  return boxes.length > 0 ? computeBounds(boxes) : null
 }
 
 /** The hovered layer's outline, as a quad on screen. */

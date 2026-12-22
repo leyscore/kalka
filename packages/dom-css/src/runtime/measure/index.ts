@@ -48,7 +48,11 @@ function* renderedElements(
 function readStyles(
   element: DesignElement,
   rendered: Element,
-  { view, rules, options }: { view: Window; rules: CSSStyleRule[]; options: CSSComputeOptions }
+  {
+    view,
+    rules,
+    options
+  }: { view: Window & typeof globalThis; rules: CSSStyleRule[]; options: CSSComputeOptions }
 ): void {
   const computed = view.getComputedStyle(rendered)
   const style = readComputedStyle(computed, options)
@@ -59,6 +63,10 @@ function readStyles(
   element.computedStyle = style
   if (rules.length === 0) return
   const declared = ruleDeclarations(rendered, rules, computed)
+  // The element's own style wins, and says it by shorthands: an inline `border-radius` must not
+  // leave the four corners of a rule beside it.
+  if ('style' in rendered && rendered.style instanceof view.CSSStyleDeclaration)
+    for (const property of Array.from(rendered.style)) Reflect.deleteProperty(declared, property)
   if (Object.keys(declared).length > 0)
     element.inlineStyle = { ...declared, ...element.inlineStyle }
 }
@@ -105,8 +113,14 @@ export async function measureDocument(
 ): Promise<DesignDocument> {
   const measured = structuredClone(document)
   const elements = markElements(measured)
-  const { viewportWidth: width } = options
-  const scene = { html: serializeHTML(measured), cssText, width: width ?? options.windowWidth }
+  const { viewportWidth: width, windowWidth, container } = options
+  const scene = {
+    html: serializeHTML(measured),
+    cssText,
+    width: width ?? windowWidth,
+    container,
+    fragment: width === undefined
+  }
   return stage(page, scene, (content) => {
     readPage(elements, content, options)
     if (width !== undefined) {

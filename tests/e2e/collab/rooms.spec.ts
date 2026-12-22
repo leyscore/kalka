@@ -1,254 +1,153 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, ROOM_ID, SECOND_ROOM_ID, test } from '#tests/helpers/editor/room'
+import { boxOf } from '#tests/helpers/editor/session'
 
-import {
-  collaborationErrors,
-  connect,
-  createPeer,
-  roomStatus,
-  ROOM_ID,
-  SECOND_ROOM_ID,
-  share,
-  shareLinkPath,
-  startRelay,
-  type Peer
-} from '#tests/helpers/collab/room'
+test.describe.configure({ timeout: 90_000 })
 
-/** Adds a named rectangle to the active tab's first page and returns its ID. */
-function addRectangle(page: Page, name: string) {
-  return page.evaluate((layerName) => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.graph.getPages()[0]?.id
-    if (!pageId) throw new Error('No page')
-    return store.graph.createNode('RECTANGLE', pageId, { name: layerName, width: 80, height: 60 })
-      .id
-  }, name)
-}
+/** The address of a tab in the shared room. */
+const IN_ROOM = new RegExp(`/share/${ROOM_ID}\\?`)
+const IN_ANY_ROOM = /\/share\//
 
-function layerName(page: Page, id: string) {
-  return page.evaluate((nodeId) => window.kalka?.getStore?.().graph.getNode(nodeId)?.name, id)
-}
-
-async function closeAll(peers: (Peer | null)[], relay: { close: () => Promise<void> }) {
-  for (const peer of peers) await peer?.context.close()
-  await relay.close()
-}
-
-test('a share link opens the room in its own tab, waiting until someone with it is online', async ({
-  browser
+test('a share link waits on its own screen until someone who has the file is there', async ({
+  company
 }) => {
-  test.setTimeout(90_000)
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    guest = await createPeer(browser, 'Guest', relay.url, { path: shareLinkPath() })
-    const screen = guest.page.getByTestId('room-screen')
-    // It connects and looks for people before it says nobody who has the file is here.
-    await expect(screen).toHaveAttribute('data-status', /^(connecting|looking)$/)
-    await expect(screen).toHaveAttribute('data-status', 'waiting', { timeout: 15_000 })
-    await expect(
-      guest.page.getByRole('heading', { name: 'Waiting for someone who has this file' })
-    ).toBeVisible()
-    // A browser on a computer can hand the room to the desktop app, or point to its download.
-    await expect(guest.page.getByRole('link', { name: 'Open in desktop app' })).toHaveAttribute(
-      'href',
-      `kalka://join?room=${ROOM_ID}`
-    )
-    await expect(guest.page.getByRole('link', { name: 'Download' })).toHaveAttribute(
-      'href',
-      'https://github.com/leyscore/kalka/releases/latest'
-    )
-
-    host = await createPeer(browser, 'Host', relay.url)
-    const nodeId = await addRectangle(host.page, 'Shared card')
-    await share(host)
-
-    await expect(screen).toHaveCount(0)
-    await expect.poll(() => roomStatus(guest as Peer)).toBe('live')
-    await expect.poll(() => layerName((guest as Peer).page, nodeId)).toBe('Shared card')
-    await expect(guest.page).toHaveURL(new RegExp(`/share/${ROOM_ID}\\?`))
-    expect(collaborationErrors(guest)).toEqual([])
-  } finally {
-    await closeAll([guest, host], relay)
+  const guest = await company.arrives('Guest', { byLink: true })
+  const screen = guest.page.getByTestId('room-screen')
+  // It looks for people before it says there is nobody.
+  await expect(screen).toHaveAttribute('data-status', /^(connecting|looking)$/)
+  await expect(screen).toHaveAttribute('data-status', 'waiting', { timeout: 15_000 })
+  await expect(
+    guest.page.getByRole('heading', { name: 'Nobody who has this file is here yet' })
+  ).toBeVisible()
+  // Meanwhile a computer's browser can hand the room over to the desktop app.
+  for (const [name, address] of [
+    ['Continue in the desktop app', `kalka://join?room=${ROOM_ID}`],
+    ['Download', 'https://github.com/leyscore/kalka/releases/latest']
+  ]) {
+    await expect(guest.page.getByRole('link', { name })).toHaveAttribute('href', address)
   }
+
+  const host = await company.arrives('Host')
+  const card = await host.add('Shared card')
+  await host.shareDocument()
+
+  await expect(screen).toHaveCount(0)
+  await guest.expectLayer(card, 'Shared card')
+  expect(await guest.status()).toBe('live')
+  await expect(guest.page).toHaveURL(IN_ROOM)
 })
 
-test('joining from a document opens a new tab and leaves that document alone', async ({
-  browser
-}) => {
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    const hostNode = await addRectangle(host.page, 'Room card')
-    await share(host)
+test.describe('someone at work on a document who joins a room', () => {
+  test('gets a second tab, and their own document stays theirs', async ({ company }) => {
+    const host = await company.arrives('Host')
+    const theirs = await host.add('Room card')
+    await host.shareDocument()
+    const guest = await company.arrives('Guest')
+    const own = await guest.add('My own work')
 
-    guest = await createPeer(browser, 'Guest', relay.url)
-    const ownNode = await addRectangle(guest.page, 'My own work')
-    await guest.page.getByTestId('collab-share-button').click()
-    await guest.page.getByTestId('collab-join-input').fill(`https://example.test/share/${ROOM_ID}/`)
-    await guest.page.getByTestId('collab-join-room-button').click()
+    await guest.pasteLink(`https://example.test/share/${ROOM_ID}/`)
+    await guest.expectLayer(theirs, 'Room card')
+    expect(await guest.nameOf(own)).toBeUndefined()
+    await expect(guest.tabs).toHaveCount(2)
 
-    await expect.poll(() => layerName((guest as Peer).page, hostNode)).toBe('Room card')
-    expect(await layerName(guest.page, ownNode)).toBeUndefined()
-    await expect(guest.page.getByTestId('tabbar-tab')).toHaveCount(2)
+    await guest.tabs.first().click()
+    await guest.expectLayer(own, 'My own work')
+    expect(await guest.status()).toBeNull()
+    await expect(guest.page).not.toHaveURL(IN_ANY_ROOM)
+    // The room goes on in the other tab, and nothing of this one reached it.
+    await host.expectOthers(1)
+    expect(await host.nameOf(own)).toBeUndefined()
+  })
 
-    await guest.page.getByTestId('tabbar-tab').first().click()
-    await expect.poll(() => layerName((guest as Peer).page, ownNode)).toBe('My own work')
-    expect(await roomStatus(guest)).toBeNull()
-    await expect(guest.page).not.toHaveURL(/\/share\//)
-    await expect
-      .poll(() => host?.page.evaluate(() => window.kalka?.test?.collab?.peerCount()))
-      .toBe(1)
-    expect(await layerName(host.page, ownNode)).toBeUndefined()
-  } finally {
-    await closeAll([guest, host], relay)
-  }
-})
-
-test('back and forward switch between the tabs the addresses name', async ({ browser }) => {
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    const hostNode = await addRectangle(host.page, 'Room card')
-    await share(host)
-
-    guest = await createPeer(browser, 'Guest', relay.url)
-    const ownNode = await addRectangle(guest.page, 'My own work')
-    await guest.page.getByTestId('collab-share-button').click()
-    await guest.page.getByTestId('collab-join-input').fill(ROOM_ID)
-    await guest.page.getByTestId('collab-join-room-button').click()
-    await expect(guest.page).toHaveURL(new RegExp(`/share/${ROOM_ID}`))
-    await expect.poll(() => layerName((guest as Peer).page, hostNode)).toBe('Room card')
+  test('goes between the two with Back and Forward', async ({ company }) => {
+    const host = await company.arrives('Host')
+    const theirs = await host.add('Room card')
+    await host.shareDocument()
+    const guest = await company.arrives('Guest')
+    const own = await guest.add('My own work')
+    await guest.pasteLink(ROOM_ID)
+    await expect(guest.page).toHaveURL(IN_ROOM)
+    await guest.expectLayer(theirs, 'Room card')
 
     await guest.page.goBack()
-    await expect(guest.page).not.toHaveURL(/\/share\//)
-    await expect.poll(() => layerName((guest as Peer).page, ownNode)).toBe('My own work')
+    await expect(guest.page).not.toHaveURL(IN_ANY_ROOM)
+    await guest.expectLayer(own, 'My own work')
 
     await guest.page.goForward()
-    await expect(guest.page).toHaveURL(new RegExp(`/share/${ROOM_ID}`))
-    await expect.poll(() => layerName((guest as Peer).page, hostNode)).toBe('Room card')
-    await expect(guest.page.getByTestId('tabbar-tab')).toHaveCount(2)
-  } finally {
-    await closeAll([guest, host], relay)
-  }
-})
+    await expect(guest.page).toHaveURL(IN_ROOM)
+    await guest.expectLayer(theirs, 'Room card')
+    await expect(guest.tabs).toHaveCount(2)
+  })
 
-test('a pasted link that is not a room says so and joins nothing', async ({ browser }) => {
-  const relay = await startRelay()
-  let guest: Peer | null = null
-  try {
-    guest = await createPeer(browser, 'Guest', relay.url)
-    await guest.page.getByTestId('collab-share-button').click()
-    await guest.page.getByTestId('collab-join-input').fill('https://example.test/share/nope')
-    await guest.page.getByTestId('collab-join-room-button').click()
+  test('is told when the link leads to no room', async ({ company }) => {
+    const guest = await company.arrives('Guest')
+    await guest.pasteLink('https://example.test/share/nope')
     await expect(guest.page.getByTestId('collab-join-error')).toBeVisible()
-    await expect(guest.page.getByTestId('tabbar-tab')).toHaveCount(1)
-    expect(await roomStatus(guest)).toBeNull()
-  } finally {
-    await closeAll([guest], relay)
-  }
+    await expect(guest.tabs).toHaveCount(1)
+    expect(await guest.status()).toBeNull()
+  })
 })
 
-test('reloading a room tab rejoins it, and leaving keeps an unsaved copy', async ({ browser }) => {
-  test.setTimeout(90_000)
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    const nodeId = await addRectangle(host.page, 'Kept card')
-    await share(host)
-
-    guest = await createPeer(browser, 'Guest', relay.url, { path: shareLinkPath() })
-    await expect.poll(() => layerName((guest as Peer).page, nodeId)).toBe('Kept card')
-
-    await guest.page.reload()
-    await expect.poll(() => roomStatus(guest as Peer)).toBe('live')
-    await expect.poll(() => layerName((guest as Peer).page, nodeId)).toBe('Kept card')
-
-    await guest.page.getByTestId('collab-share-button').click()
-    await guest.page.getByTestId('collab-leave').click()
-    await expect(guest.page.getByTestId('left-room-notice')).toBeVisible()
-    expect(await roomStatus(guest)).toBeNull()
-    expect(await layerName(guest.page, nodeId)).toBe('Kept card')
-    expect(await guest.page.evaluate(() => window.kalka?.getStore?.().hasUnsavedChanges())).toBe(
-      true
-    )
-    await expect(guest.page).not.toHaveURL(/\/share\//)
-    await expect
-      .poll(() => host?.page.evaluate(() => window.kalka?.test?.collab?.peerCount()))
-      .toBe(0)
-  } finally {
-    await closeAll([guest, host], relay)
-  }
-})
-
-test('two room tabs stay live at once, each syncing with its own room', async ({ browser }) => {
-  const relay = await startRelay()
-  let hostA: Peer | null = null
-  let hostB: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    hostA = await createPeer(browser, 'Host A', relay.url)
-    await share(hostA, ROOM_ID)
-    hostB = await createPeer(browser, 'Host B', relay.url)
-    await share(hostB, SECOND_ROOM_ID)
-
-    guest = await createPeer(browser, 'Guest', relay.url)
-    await connect(guest, ROOM_ID)
-    await expect.poll(() => roomStatus(guest as Peer)).toBe('live')
-    const inRoomA = await addRectangle(guest.page, 'For A')
-    await connect(guest, SECOND_ROOM_ID)
-    await expect.poll(() => roomStatus(guest as Peer)).toBe('live')
-    await expect(guest.page).toHaveURL(new RegExp(`/share/${SECOND_ROOM_ID}\\?`))
-
-    await expect.poll(() => layerName((hostA as Peer).page, inRoomA)).toBe('For A')
-    expect(await layerName(hostB.page, inRoomA)).toBeUndefined()
-    for (const host of [hostA, hostB]) {
-      await expect
-        .poll(() => host.page.evaluate(() => window.kalka?.test?.collab?.peerCount()))
-        .toBe(1)
-    }
-  } finally {
-    await closeAll([guest, hostA, hostB], relay)
-  }
-})
-
-test("a guest's page list shows which page the sharer is on, and who is there on hover", async ({
-  browser
+test('a room comes back after a reload, and leaving it keeps a copy to save', async ({
+  company
 }) => {
-  test.setTimeout(90_000)
-  const relay = await startRelay()
-  let host: Peer | null = null
-  let guest: Peer | null = null
-  try {
-    host = await createPeer(browser, 'Host', relay.url)
-    await addRectangle(host.page, 'Card')
-    await share(host)
-    guest = await createPeer(browser, 'Guest', relay.url, { path: shareLinkPath() })
-    await expect(guest.page.getByTestId('room-screen')).toHaveCount(0, { timeout: 15_000 })
+  const host = await company.arrives('Host')
+  const card = await host.add('Kept card')
+  await host.shareDocument()
+  const guest = await company.arrives('Guest', { byLink: true })
+  await guest.expectLayer(card, 'Kept card')
 
-    // A real pointer over the canvas, as people move it, not the test hook.
-    const box = await host.canvas.canvas.boundingBox()
-    if (!box) throw new Error('Canvas has no bounding box')
-    await host.page.mouse.move(box.x + 120, box.y + 80)
-    await host.page.mouse.move(box.x + 160, box.y + 100, { steps: 4 })
+  await guest.reload()
+  await expect.poll(() => guest.status()).toBe('live')
+  await guest.expectLayer(card, 'Kept card')
 
-    const marker = guest.page.getByTestId('pages-item').getByTestId('presence-markers')
-    await expect(marker).toHaveAttribute('aria-label', 'Host')
+  await guest.page.getByTestId('collab-share-button').click()
+  await guest.page.getByTestId('collab-leave').click()
+  await expect(guest.page.getByTestId('left-room-notice')).toBeVisible()
+  await expect(guest.page).not.toHaveURL(IN_ANY_ROOM)
+  await host.expectOthers(0)
+  expect(await guest.status()).toBeNull()
+  expect(await guest.nameOf(card)).toBe('Kept card')
+  expect(await guest.page.evaluate(() => window.kalka?.getStore?.()?.hasUnsavedChanges())).toBe(
+    true
+  )
+})
 
-    // Hovering the page shows who is there and lets the guest follow them.
-    await guest.page.getByTestId('pages-item').hover()
-    const card = guest.page.getByTestId('page-presence-card')
-    await expect(card).toBeVisible()
-    await expect(card.getByRole('button', { name: 'Follow Host' })).toBeVisible()
-    expect(collaborationErrors(guest)).toEqual([])
-  } finally {
-    await closeAll([guest, host], relay)
+test('someone in two rooms at once keeps up with both', async ({ company }) => {
+  const rooms = [ROOM_ID, SECOND_ROOM_ID]
+  const hosts = [await company.arrives('Host A'), await company.arrives('Host B')]
+  for (const [index, host] of hosts.entries()) await host.shareDocument(rooms[index])
+  const guest = await company.arrives('Guest')
+  const enter = async (room: string) => {
+    await guest.enter(room)
+    await expect(guest.page).toHaveURL(new RegExp(`/share/${room}\\?`))
+    await expect.poll(() => guest.status()).toBe('live')
   }
+
+  await enter(ROOM_ID)
+  const forA = await guest.add('For A')
+  await enter(SECOND_ROOM_ID)
+
+  await hosts[0].expectLayer(forA, 'For A')
+  expect(await hosts[1].nameOf(forA)).toBeUndefined()
+  for (const host of hosts) await host.expectOthers(1)
+})
+
+test('the list of pages shows who is on each, and lets one follow them', async ({ company }) => {
+  const host = await company.arrives('Host')
+  await host.add('Card')
+  await host.shareDocument()
+  const guest = await company.arrives('Guest', { byLink: true })
+  const row = guest.page.getByTestId('pages-item')
+  await expect(guest.page.getByTestId('room-screen')).toHaveCount(0, { timeout: 15_000 })
+
+  // The host's pointer goes over their canvas.
+  const { x, y } = await boxOf(host.editor.canvas.canvas)
+  await host.page.mouse.move(x + 120, y + 80)
+  await host.page.mouse.move(x + 160, y + 100, { steps: 4 })
+
+  await expect(row.getByTestId('presence-markers')).toHaveAccessibleName('Host')
+  await row.hover()
+  await expect(
+    guest.page.getByTestId('page-presence-card').getByRole('button', { name: 'Follow Host' })
+  ).toBeVisible()
 })

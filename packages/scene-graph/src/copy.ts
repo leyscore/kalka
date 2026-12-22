@@ -255,6 +255,7 @@ const COPY_DEEP: readonly FieldCopier[] = [
   // HTML
   copying('htmlClasses', (names) => Array.from(names)),
   copying('keptHTML', copyItems),
+  copying('written', copyOptional),
   copying('cssClasses', copyRare),
   // Around the design
   copying('pluginData', copyItems),

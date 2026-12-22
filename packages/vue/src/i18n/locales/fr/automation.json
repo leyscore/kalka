@@ -1,5 +1,4 @@
 {
-  "toolAccessDescription": "Configurez séparément les outils de conception pour l’IA intégrée et le serveur MCP local.",
   "toolAccessTarget": "Configurer l’accès aux outils pour",
   "builtInAI": "IA intégrée",
   "localMCP": "MCP local",
@@ -63,7 +62,6 @@
   "rootDirectoryDescription": "Les outils de fichiers sont limités à ce dossier. Redémarrez le serveur MCP pour appliquer les modifications.",
   "tools": "Outils disponibles",
   "toolsEnabled": "{enabled} sur {total} activés",
-  "enableAllTools": "Tout activer",
   "searchTools": "Rechercher des outils",
   "readOnlyTools": "Outils en lecture seule",
   "sideEffectTools": "Outils avec effets secondaires",

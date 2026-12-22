@@ -20,6 +20,40 @@ export function slotOwner(graph: SceneGraph, node: SceneNode): SceneNode | undef
   return holder?.type === 'COMPONENT' ? holder : undefined
 }
 
+/**
+ * Makes plain frames of the slots in a copied tree: a slot belongs to the frame it was made of.
+ * It stays with a copied component, which brings the property along, and with a frame cut and
+ * pasted back, which no other layer of the component has taken over.
+ */
+export function releaseCopiedSlots(graph: SceneGraph, copyId: string): void {
+  const visit = (node: SceneNode) => {
+    if (node.type === 'COMPONENT' || node.type === 'INSTANCE') return
+    const propertyId = slotPropertyId(node)
+    if (propertyId && !isOnlySlot(graph, node, propertyId)) {
+      const kept = node.componentPropertyReferences.filter(({ field }) => field !== 'SLOT_CONTENT')
+      graph.updateNode(node.id, { componentPropertyReferences: kept })
+    }
+    for (const child of graph.getChildren(node.id)) visit(child)
+  }
+  const copy = graph.getNode(copyId)
+  if (copy) visit(copy)
+}
+
+/** Whether a layer is the one its component has for a slot. */
+function isOnlySlot(graph: SceneGraph, node: SceneNode, propertyId: string): boolean {
+  const owner = slotOwner(graph, node)
+  if (!owner?.componentPropertyDefinitions.some(({ id }) => id === propertyId)) return false
+  const hasOther = (parent: SceneNode): boolean =>
+    graph
+      .getChildren(parent.id)
+      .some(
+        (child) =>
+          (child.id !== node.id && slotPropertyId(child) === propertyId) ||
+          (child.type !== 'INSTANCE' && child.type !== 'COMPONENT' && hasOther(child))
+      )
+  return !hasOther(owner)
+}
+
 export function canCreateSlot(graph: SceneGraph, node: SceneNode): boolean {
   if (node.type !== 'FRAME' || slotPropertyId(node)) return false
   return slotOwner(graph, node) !== undefined
