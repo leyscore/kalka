@@ -1,479 +1,197 @@
-import { request } from 'node:http'
-import type { ClientRequest, RequestOptions } from 'node:http'
-
 import { APP_NOT_RUNNING_MESSAGE } from '#mcp/app-status'
+import { isJSONObject, type RPCJSONObject } from '#mcp/json'
 import { rpcTimeoutMs } from '#mcp/rpc-timeout'
-import { type DiscoveryInfo, readDiscoveryFile } from '#mcp/transport/discovery'
+import {
+  askServer,
+  type ServerAddress,
+  type ServerAnswer,
+  type ServerRoute
+} from '#mcp/stdio/request'
+import { readDiscoveryFile, type DiscoveryInfo } from '#mcp/transport/discovery'
 import { getSocketPath, platformHasUnixSockets } from '#mcp/transport/paths'
 
-type StdioRPCBridgeOptions = {
-  /** Override socket path (if known). Auto-discovered if omitted. */
+/** What a call may take beyond the app's own time: 10 s for an app to attach, and 5 s of margin. */
+const CALL_MARGIN_MS = 15_000
+/** Silence is noticed this long before the call runs out, to say that the server is gone. */
+const SILENCE_MARGIN_MS = 5_000
+/** A live server answers at once; waiting longer only delays telling the agent Kalka is closed. */
+const HEALTH_TIMEOUT_MS = 5_000
+
+const UNAUTHORIZED = 401
+const UNAUTHORIZED_MESSAGE = 'Unauthorized: check KALKA_MCP_AUTH_TOKEN'
+
+interface StdioRPCBridgeOptions {
+  /** Stay with this socket, whatever the discovery file says. */
   socketPath?: string | null
-  /** Auth token for /rpc Bearer header. */
+  /** The token to use, `null` for none. Left out, it comes from the discovery file. */
   authToken?: string | null
   reconnectDelayMs?: number
   onReady?: () => void
   onReconnect?: () => void
-  /** Called with each discovery file the bridge reads, so the tool list can follow the app's settings. */
+  /** Called with each discovery file read, so the tool list can follow the app's settings. */
   onDiscovery?: (info: DiscoveryInfo) => void
 }
 
-// The server's own timeout for the call plus its 10s app wait and a 5s margin: 35s for most calls.
-const RPC_MARGIN = 15_000
-const DEFAULT_TIMEOUT = 35_000
-// A health probe answers at once from a live server; waiting longer only delays telling the agent
-// that Kalka is closed.
-const HEALTH_TIMEOUT = 5_000
+type ServerHealth = 'app' | 'no_app' | 'refused' | 'unreachable'
 
-type TransportMode = 'socket' | 'tcp'
+async function probe(route: ServerRoute): Promise<ServerHealth> {
+  try {
+    const { status, data } = await askServer(route, {
+      method: 'GET',
+      path: '/health?tools=0',
+      silenceMs: HEALTH_TIMEOUT_MS
+    })
+    if (status === UNAUTHORIZED) return 'refused'
+    if (status !== 200 || !isJSONObject(data)) return 'unreachable'
+    if (data.status === 'ok') return 'app'
+    return data.status === 'no_app' ? 'no_app' : 'unreachable'
+  } catch {
+    return 'unreachable'
+  }
+}
+
+/** The result in the server's answer, or the error it reports. */
+function resultOf({ status, data }: ServerAnswer): unknown {
+  if (status < 400) return data
+  const reported = isJSONObject(data) && typeof data.error === 'string' ? data.error : undefined
+  throw new Error(reported ?? `RPC failed with status ${status}`)
+}
 
 /**
- * Creates an RPC bridge that connects to the MCP server via HTTP
- * over a Unix domain socket.
- *
- * This replaces the previous WebSocket-based bridge with a simpler
- * HTTP approach that natively supports Unix domain sockets.
+ * Carries calls from a stdio client to the running server, over its socket or its TCP port. It keeps
+ * looking for a server while there is none, and finds a restarted one by the discovery file, which
+ * then names a new token and maybe another address.
  */
 export function createStdioRPCBridge({
-  socketPath: socketPathOverride,
-  authToken,
+  socketPath: pinnedSocket,
+  authToken: givenToken,
   reconnectDelayMs = 2000,
   onReady,
   onReconnect,
   onDiscovery
 }: StdioRPCBridgeOptions) {
-  let resolvedSocketPath: string | null = socketPathOverride ?? null
-  let resolvedHttpPort: number | null = null
-  let transportMode: TransportMode | null = null
-  let ready = false
-  let wasConnected = false
-  let reconnectTimer: ReturnType<typeof setTimeout> | undefined
-  let connectPromise: Promise<void> | null = null
+  /** The way to a server that answered, until a call finds it gone. */
+  let route: ServerRoute | null = null
+  let connecting: Promise<void> | null = null
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let discoveredToken: string | null = null
+  /** The server turned down the token. */
+  let refused = false
+  /** The announced socket did not answer, so its port is worth a try. */
+  let avoidSocket = false
+  let connectedBefore = false
   let closed = false
-  let authFailure = false
-  let socketFailed = false
 
-  // Socket path resolution has two tiers:
-  //   Explicit: socketPathOverride parameter — authoritative pin, never
-  //             overwritten by discovery during reconnect.
-  //   Hint:     KALKA_MCP_SOCKET env var — resolved through
-  //             getSocketPath() and readDiscoveryFile(); NOT treated as
-  //             explicit, so the bridge can pick up a changed path from the
-  //             discovery file after a server restart.
-  const hasExplicitSocketPath = socketPathOverride !== undefined && socketPathOverride !== null
-  // Track whether authToken was explicitly provided by the caller.
-  // When false, the token is auto-discovered from the discovery file and
-  // can be refreshed transparently on 401 without surfacing the error.
-  const hasExplicitAuth = authToken !== undefined
-  let resolvedAuthToken: string | null = authToken ?? null
-
-  async function resolveAuthToken(): Promise<string | null> {
-    if (hasExplicitAuth) return resolvedAuthToken
-    if (resolvedAuthToken) return resolvedAuthToken
+  async function discover(): Promise<DiscoveryInfo | null> {
     const info = await readDiscoveryFile()
-    if (info?.authToken) {
-      resolvedAuthToken = info.authToken
-    }
-    return resolvedAuthToken
-  }
-
-  async function readDiscovery(): Promise<DiscoveryInfo | null> {
-    const info = await readDiscoveryFile()
-    if (info) onDiscovery?.(info)
+    if (!info) return null
+    discoveredToken = info.authToken ?? discoveredToken
+    onDiscovery?.(info)
     return info
   }
 
-  async function resolveTransport(): Promise<void> {
-    // Already resolved
-    if (transportMode) return
+  const token = () => (givenToken === undefined ? discoveredToken : givenToken)
 
-    // Try reading the discovery file
-    const info = await readDiscovery()
-
-    // When the auth token was not explicitly provided, pick it up from the
-    // discovery file whenever we re-read transport info. This ensures the
-    // bridge picks up a new server-generated token after a restart without
-    // waiting for a 401 response.
-    if (!hasExplicitAuth && info?.authToken) {
-      resolvedAuthToken = info.authToken
-    }
-
-    // When no Unix socket is available, prefer TCP via httpPort
-    if (!platformHasUnixSockets()) {
-      if (info?.httpPort) {
-        resolvedHttpPort = info.httpPort
-        transportMode = 'tcp'
-        return
-      }
-      throw new Error('No MCP server discovery info found')
-    }
-
-    // Unix: prefer socket path from discovery file, fall back to default.
-    // If no socket is available (TCP-only server), use TCP via httpPort.
-    // The socketPath option (when provided directly by the caller) takes
-    // precedence and is never overwritten by discovery.
-    if (hasExplicitSocketPath && resolvedSocketPath) {
-      // Caller explicitly provided a socket path — keep it, never overwrite
-    } else if (info?.socketPath) {
-      resolvedSocketPath = info.socketPath
-    } else if (info?.httpPort) {
-      // Server is TCP-only (no socket listener) — use TCP
-      resolvedHttpPort = info.httpPort
-      transportMode = 'tcp'
-      return
-    } else {
-      resolvedSocketPath = await getSocketPath()
-    }
-
-    // Also capture httpPort as fallback
-    if (info?.httpPort) {
-      resolvedHttpPort = info.httpPort
-    }
-
-    // If the socket previously failed and TCP is available, use TCP
-    // instead of retrying the same stale socket indefinitely.
-    if (!hasExplicitSocketPath && socketFailed && resolvedHttpPort) {
-      transportMode = 'tcp'
-      return
-    }
-
-    transportMode = 'socket'
+  async function findAddress(): Promise<ServerAddress | null> {
+    const info = await discover()
+    const byPort = info?.httpPort ? { port: info.httpPort } : null
+    if (!platformHasUnixSockets()) return byPort
+    if (pinnedSocket) return { socketPath: pinnedSocket }
+    if (byPort && (avoidSocket || !info?.socketPath)) return byPort
+    return { socketPath: info?.socketPath ?? (await getSocketPath()) }
   }
 
-  /**
-   * Makes an HTTP request to the MCP server via socket or TCP.
-   */
-  function httpRequest(
-    method: string,
-    path: string,
-    body?: Record<string, unknown>,
-    timeoutMs = DEFAULT_TIMEOUT - 5_000
-  ): Promise<{ status: number; data: unknown; req: ClientRequest }> {
-    return new Promise((resolve, reject) => {
-      const bodyJSON = body ? JSON.stringify(body) : undefined
-      const headers: Record<string, string> = {}
-      if (bodyJSON) headers['Content-Type'] = 'application/json'
-      if (resolvedAuthToken) headers.Authorization = `Bearer ${resolvedAuthToken}`
-
-      let reqOpts: RequestOptions | null = null
-      if (transportMode === 'socket' && resolvedSocketPath) {
-        reqOpts = { socketPath: resolvedSocketPath, path, method, headers }
-      } else if (transportMode === 'tcp' && resolvedHttpPort) {
-        reqOpts = { hostname: '127.0.0.1', port: resolvedHttpPort, path, method, headers }
-      }
-
-      if (!reqOpts) {
-        reject(new Error(APP_NOT_RUNNING_MESSAGE))
-        return
-      }
-
-      const req = request(reqOpts, (res) => {
-        const chunks: Buffer[] = []
-        res.on('data', (chunk: Buffer) => chunks.push(chunk))
-        res.on('end', () => {
-          const raw = Buffer.concat(chunks).toString('utf-8')
-          let data: unknown
-          try {
-            data = JSON.parse(raw)
-          } catch {
-            data = raw
-          }
-          resolve({ status: res.statusCode ?? 200, data, req })
-        })
-        res.on('error', reject)
-      })
-
-      req.on('error', reject)
-      // Socket-level idle timeout to prevent indefinite hangs on
-      // unresponsive connections. Set 5s shorter than the outer call timeout
-      // so this fires deterministically first, producing a clear "server
-      // unreachable" signal rather than racing with the outer timer.
-      // If the outer sendRPC timer already rejected, the error handler
-      // is a no-op (settled guard in attempt()).
-      req.setTimeout(timeoutMs, () => {
-        req.destroy(new Error('Socket timeout'))
-      })
-      if (bodyJSON) req.write(bodyJSON)
-      req.end()
-    })
-  }
-
-  /**
-   * Checks if the server is healthy and the browser is connected.
-   */
-  async function checkHealth(): Promise<{
-    reachable: boolean
-    appConnected: boolean
-    authFailed: boolean
-  }> {
-    try {
-      const { status, data } = await httpRequest('GET', '/health', undefined, HEALTH_TIMEOUT)
-      if (status === 401) return { reachable: true, appConnected: false, authFailed: true }
-      if (status !== 200) return { reachable: false, appConnected: false, authFailed: false }
-      const health = data as { status?: string }
-      return {
-        reachable: health.status === 'ok' || health.status === 'no_app',
-        appConnected: health.status === 'ok',
-        authFailed: false
-      }
-    } catch {
-      if (!hasExplicitSocketPath && transportMode === 'socket') socketFailed = true
-      return { reachable: false, appConnected: false, authFailed: false }
-    }
-  }
-
-  /**
-   * Attempts to connect to the server. Retries with a fixed delay.
-   */
   async function connect(): Promise<void> {
+    const address = await findAddress().catch(() => null)
+    const found = address && { address, token: token() }
+    const health = found && !closed ? await probe(found) : 'unreachable'
+    connecting = null
     if (closed) return
+
+    refused = health === 'refused'
+    if (!found || health === 'refused' || health === 'unreachable') {
+      lose(found)
+      return
+    }
+    route = found
+    avoidSocket = false
+    if (!connectedBefore) onReady?.()
+    else if (health === 'app') onReconnect?.()
+    connectedBefore = true
+  }
+
+  /** Forgets a way that led nowhere and plans to look for another. */
+  function lose(lost: ServerRoute | null) {
+    // A call that fails late must not undo the connection made since.
+    if (route && route !== lost) return
+    route = null
+    if (refused) discoveredToken = null
+    else if (lost && 'socketPath' in lost.address) avoidSocket = true
+    if (closed) return
+    clearTimeout(retry)
+    retry = setTimeout(() => void startConnecting(), reconnectDelayMs).unref()
+  }
+
+  function startConnecting(): Promise<void> {
+    clearTimeout(retry)
+    connecting ??= connect()
+    return connecting
+  }
+
+  /** Between two tries, a call tries at once: the user may just have opened Kalka. */
+  async function openRoute(): Promise<ServerRoute> {
+    if (!route && !closed) await startConnecting()
+    if (route) return route
+    throw new Error(refused ? UNAUTHORIZED_MESSAGE : APP_NOT_RUNNING_MESSAGE)
+  }
+
+  /**
+   * Runs a command in the app. A call that times out may still have run: closing the connection
+   * takes nothing back.
+   */
+  async function sendRPC(body: RPCJSONObject): Promise<unknown> {
+    let way = await openRoute()
+    const timeout = rpcTimeoutMs(body) + CALL_MARGIN_MS
+    const overdue = AbortSignal.timeout(timeout)
+    const ask = () =>
+      askServer(way, {
+        method: 'POST',
+        path: '/rpc',
+        body,
+        silenceMs: timeout - SILENCE_MARGIN_MS,
+        signal: overdue
+      })
+
+    let answer: ServerAnswer
     try {
-      await resolveTransport()
-      if (!resolvedAuthToken) await resolveAuthToken()
+      answer = await ask()
+      // A server that has restarted has made up a new token, and written it down for us.
+      if (answer.status === UNAUTHORIZED && givenToken === undefined && (await discover())) {
+        const renewed = { ...way, token: token() }
+        if (route === way) route = renewed
+        way = renewed
+        answer = await ask()
+      }
     } catch {
-      connectPromise = null
-      scheduleReconnect()
-      return
+      if (overdue.aborted) throw new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`)
+      lose(way)
+      throw new Error(APP_NOT_RUNNING_MESSAGE)
     }
-
-    // close() may have been called while we were resolving transport.
-    // oxlint-disable-next-line no-unnecessary-condition
-    if (closed) return
-
-    const { reachable, appConnected, authFailed } = await checkHealth()
-    // oxlint-disable-next-line no-unnecessary-condition
-    if (closed) return
-    if (authFailed) {
-      // Auth token is wrong — surface as an auth error rather than a generic
-      // disconnect so the caller can prompt for a new token or re-read discovery.
-      authFailure = true
-      ready = false
-      connectPromise = null
-      // When using an auto-discovered token, clear it and transportMode so
-      // the next reconnect re-reads the discovery file for a fresh token
-      // instead of reusing the stale one (which would cause another 401 loop).
-      if (!hasExplicitAuth) {
-        resolvedAuthToken = null
-        transportMode = null
-      }
-      scheduleReconnect()
-      return
+    if (answer.status === UNAUTHORIZED) {
+      refused = true
+      lose(way)
+      throw new Error(UNAUTHORIZED_MESSAGE)
     }
-    authFailure = false
-    if (appConnected) {
-      ready = true
-      socketFailed = false
-      connectPromise = null
-      if (wasConnected) {
-        onReconnect?.()
-      } else {
-        wasConnected = true
-        onReady?.()
-      }
-      return
-    }
-
-    if (reachable) {
-      // Server is up — we can send RPC requests and let the server
-      // wait for the desktop app to connect.
-      ready = true
-      socketFailed = false
-      connectPromise = null
-      if (!wasConnected) {
-        wasConnected = true
-        onReady?.()
-      }
-      return
-    }
-
-    transportMode = null
-    if (!hasExplicitSocketPath) resolvedSocketPath = null
-    resolvedHttpPort = null
-    connectPromise = null
-    scheduleReconnect()
+    return resultOf(answer)
   }
 
-  function scheduleReconnect() {
-    if (closed) return
-    clearTimeout(reconnectTimer)
-    reconnectTimer = setTimeout(() => {
-      connectPromise = connect()
-    }, reconnectDelayMs)
-    reconnectTimer.unref()
-  }
-
-  /**
-   * Sends an RPC request to the MCP server.
-   *
-   * Routes through the /rpc HTTP endpoint, which proxies
-   * the call to the connected browser.
-   *
-   * When using an auto-discovered auth token (hasExplicitAuth === false),
-   * a 401 response triggers a transparent retry: the cached token is cleared,
-   * the discovery file is re-read for a fresh token, and the request is
-   * retried once. Only if the retry also fails is the error surfaced to the
-   * caller. This makes server restarts with a new auto-generated token
-   * seamless to the AI agent.
-   */
-  function sendRPC(body: Record<string, unknown>): Promise<unknown> {
-    // If not ready, await the in-flight connect() promise first — the
-    // bridge may still be resolving transport. Only reject after that
-    // completes and we're still not ready.
-    const awaitReady = async (): Promise<void> => {
-      // Between reconnect attempts, try at once: a call made just after the user opens Kalka goes
-      // through instead of failing until the next scheduled attempt.
-      if (!ready && !connectPromise && !closed) {
-        clearTimeout(reconnectTimer)
-        connectPromise = connect()
-      }
-      if (!ready && connectPromise) await connectPromise
-      if (authFailure) throw new Error('Unauthorized: check KALKA_MCP_AUTH_TOKEN')
-      if (!ready) throw new Error(APP_NOT_RUNNING_MESSAGE)
-    }
-
-    return awaitReady().then(
-      () =>
-        new Promise((resolve, reject) => {
-          let settled = false
-          const timeout = rpcTimeoutMs(body) + RPC_MARGIN
-          const timer = setTimeout(() => {
-            if (settled) return
-            settled = true
-            reject(new Error(`RPC timeout (${Math.round(timeout / 1000)}s)`))
-          }, timeout)
-
-          /**
-           * Performs one HTTP request attempt. `allowAuthRetry` controls whether
-           * a 401 with an auto-discovered token triggers a re-read and retry.
-           * It is set to `false` for the second attempt to prevent infinite loops.
-           */
-          function attempt(allowAuthRetry: boolean) {
-            httpRequest('POST', '/rpc', body, timeout - 5_000)
-              .then(({ status, data, req }) => {
-                // If the overall RPC timeout fired while the request was in-flight,
-                // the server may have already executed the tool. Destroying the
-                // request only closes the TCP socket — it does not roll back any
-                // server-side mutation. Callers must not assume that a timeout
-                // means the operation was not executed.
-                if (settled) {
-                  req.destroy()
-                  return undefined
-                }
-
-                if (status === 401) {
-                  if (allowAuthRetry && !hasExplicitAuth) {
-                    // Auto-discovered token may have rotated — re-read the
-                    // discovery file for a fresh token and retry transparently.
-                    // IMPORTANT: Do NOT clear the timer here — the retry must
-                    // still be protected by the overall call timeout.
-                    resolvedAuthToken = null
-                    // A new token means a restarted server, which may share other tools.
-                    void readDiscovery()
-                      .then((info) => {
-                        if (settled) return undefined
-                        if (info?.authToken) {
-                          resolvedAuthToken = info.authToken
-                          // Keep existing transport mode (socket path / port
-                          // doesn't change on server restart — only the token
-                          // does). Retry exactly once with the new token.
-                          attempt(false)
-                          return undefined
-                        }
-                        clearTimeout(timer)
-                        authFailure = true
-                        transportMode = null
-                        if (!hasExplicitSocketPath) resolvedSocketPath = null
-                        resolvedHttpPort = null
-                        ready = false
-                        settled = true
-                        scheduleReconnect()
-                        reject(new Error('Unauthorized'))
-                        return undefined
-                      })
-                      .catch(() => {
-                        if (settled) return
-                        clearTimeout(timer)
-                        // Discovery read failed — stale transport state must be
-                        // discarded so the bridge re-resolves on reconnect.
-                        transportMode = null
-                        if (!hasExplicitSocketPath) resolvedSocketPath = null
-                        resolvedHttpPort = null
-                        ready = false
-                        settled = true
-                        scheduleReconnect()
-                        reject(new Error(APP_NOT_RUNNING_MESSAGE))
-                      })
-                    return undefined
-                  }
-
-                  // Explicit token was rejected (config error), or auto-retry
-                  // already failed — surface the error immediately.
-                  clearTimeout(timer)
-                  authFailure = true
-                  if (!hasExplicitAuth) {
-                    resolvedAuthToken = null
-                  }
-                  transportMode = null
-                  // Clear auto-discovered transport params so resolveTransport()
-                  // picks up fresh values from the discovery file on reconnect.
-                  if (!hasExplicitSocketPath) resolvedSocketPath = null
-                  resolvedHttpPort = null
-                  ready = false
-                  settled = true
-                  scheduleReconnect()
-                  reject(new Error('Unauthorized: check KALKA_MCP_AUTH_TOKEN'))
-                  return undefined
-                }
-
-                clearTimeout(timer)
-
-                if (status >= 400) {
-                  const errData = data as { error?: string }
-                  settled = true
-                  reject(new Error(errData.error ?? `RPC failed with status ${status}`))
-                  return undefined
-                }
-                settled = true
-                resolve(data)
-                return undefined
-              })
-              .catch(() => {
-                if (settled) return
-                clearTimeout(timer)
-                if (!hasExplicitSocketPath && transportMode === 'socket') {
-                  socketFailed = true
-                }
-                transportMode = null
-                // Clear auto-discovered transport params so resolveTransport()
-                // picks up fresh values from the discovery file on reconnect.
-                if (!hasExplicitSocketPath) resolvedSocketPath = null
-                resolvedHttpPort = null
-                ready = false
-                settled = true
-                scheduleReconnect()
-                reject(new Error(APP_NOT_RUNNING_MESSAGE))
-              })
-          }
-
-          attempt(true)
-        })
-    )
-  }
-
-  /**
-   * Stops the reconnect timer and marks the bridge as not ready.
-   * Call this to cleanly shut down the bridge and prevent timer leaks.
-   */
+  /** Stops looking for a server; later calls fail as if Kalka were closed. */
   function close(): void {
     closed = true
-    clearTimeout(reconnectTimer)
-    reconnectTimer = undefined
-    ready = false
-    connectPromise = null
+    route = null
+    clearTimeout(retry)
   }
 
-  // Start connection
-  connectPromise = connect()
-
+  void startConnecting()
   return { sendRPC, close }
 }

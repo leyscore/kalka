@@ -1,81 +1,62 @@
 import type { SceneNode } from '@kalka/scene-graph'
 
-import { looksLikeButton } from './shared'
+import { looksLikeButton } from './subject'
 
-const NAME_ROLE_PATTERNS: { pattern: RegExp; role: string }[] = [
-  { pattern: /^icon$/i, role: 'icon' },
-  { pattern: /^icon[-_]/i, role: 'icon' },
-  { pattern: /^button$/i, role: 'button' },
-  { pattern: /^btn[-_\s]/i, role: 'button' },
-  { pattern: /[-_\s]btn$/i, role: 'button' },
-  { pattern: /^cta$/i, role: 'button' },
-  { pattern: /^icon[-_]?button$/i, role: 'button' },
-  { pattern: /^link$/i, role: 'link' },
-  { pattern: /^text[-_]?link$/i, role: 'link' },
-  { pattern: /^input$/i, role: 'textbox' },
-  { pattern: /^text[-_]?field$/i, role: 'textbox' },
-  { pattern: /^search$/i, role: 'searchbox' },
-  { pattern: /^checkbox$/i, role: 'checkbox' },
-  { pattern: /^toggle$/i, role: 'switch' },
-  { pattern: /^switch$/i, role: 'switch' },
-  { pattern: /^radio$/i, role: 'radio' },
-  { pattern: /^select$/i, role: 'combobox' },
-  { pattern: /^dropdown$/i, role: 'combobox' },
-  { pattern: /^slider$/i, role: 'slider' },
-  { pattern: /^tab$/i, role: 'tab' },
-  { pattern: /^tabs$/i, role: 'tablist' },
-  { pattern: /^nav(bar|igation)?$/i, role: 'navigation' },
-  { pattern: /^header$/i, role: 'banner' },
-  { pattern: /^footer$/i, role: 'contentinfo' },
-  { pattern: /^sidebar$/i, role: 'complementary' },
-  { pattern: /^modal$/i, role: 'dialog' },
-  { pattern: /^dialog$/i, role: 'dialog' },
-  { pattern: /^tooltip$/i, role: 'tooltip' },
-  { pattern: /^card$/i, role: 'article' },
-  { pattern: /^avatar$/i, role: 'img' },
-  { pattern: /^badge$/i, role: 'status' },
-  { pattern: /^toast$/i, role: 'alert' },
-  { pattern: /^alert$/i, role: 'alert' },
-  { pattern: /^list$/i, role: 'list' },
-  { pattern: /^menu$/i, role: 'menu' },
-  { pattern: /^breadcrumb/i, role: 'navigation' },
-  { pattern: /^progress$/i, role: 'progressbar' },
-  { pattern: /^spinner$/i, role: 'progressbar' },
-  { pattern: /^divider$/i, role: 'separator' },
-  { pattern: /^separator$/i, role: 'separator' }
+/** What layers are commonly called, by the ARIA role it tells. */
+const ROLE_OF_NAME: ReadonlyArray<readonly [role: string, name: RegExp]> = [
+  ['icon', /^icon([-_].*)?$/i],
+  ['button', /^(button|iconbutton|cta|btn[-_\s].*|.*[-_\s]btn)$/i],
+  ['link', /^(text[-_]?)?link$/i],
+  ['textbox', /^(input|text[-_]?field)$/i],
+  ['searchbox', /^search$/i],
+  ['checkbox', /^checkbox$/i],
+  ['switch', /^(toggle|switch)$/i],
+  ['radio', /^radio$/i],
+  ['combobox', /^(select|dropdown)$/i],
+  ['slider', /^slider$/i],
+  ['tab', /^tab$/i],
+  ['tablist', /^tabs$/i],
+  ['navigation', /^(nav(bar|igation)?$|breadcrumb)/i],
+  ['banner', /^header$/i],
+  ['contentinfo', /^footer$/i],
+  ['complementary', /^sidebar$/i],
+  ['dialog', /^(modal|dialog)$/i],
+  ['tooltip', /^tooltip$/i],
+  ['article', /^card$/i],
+  ['img', /^avatar$/i],
+  ['status', /^badge$/i],
+  ['alert', /^(toast|alert)$/i],
+  ['list', /^list$/i],
+  ['menu', /^menu$/i],
+  ['progressbar', /^(progress|spinner)$/i],
+  ['separator', /^(divider|separator)$/i]
 ]
 
-function detectRoleFromName(name: string): string | null {
-  const base = (name.split(/[/,=]/)[0] ?? name).trim()
-  for (const { pattern, role } of NAME_ROLE_PATTERNS) {
-    if (pattern.test(base) || pattern.test(name)) return role
-  }
-  return null
+/** The smallest font size of each heading level. */
+const HEADING_SIZES = [32, 24, 20, 18]
+
+function roleFromName(name: string): string | undefined {
+  // `Button/Primary` and `Button, State=Hover` are both buttons.
+  const base = name.split(/[/,=]/, 1)[0].trim()
+  return ROLE_OF_NAME.find(([, pattern]) => pattern.test(base) || pattern.test(name))?.[0]
 }
 
-function headingLevel(fontSize: number): number | null {
-  if (fontSize >= 32) return 1
-  if (fontSize >= 24) return 2
-  if (fontSize >= 20) return 3
-  if (fontSize >= 18) return 4
-  return null
+function textRole({ fontSize }: SceneNode): string {
+  const level = HEADING_SIZES.findIndex((smallest) => fontSize >= smallest) + 1
+  return level > 0 ? `heading(${level})` : 'StaticText'
 }
 
-function looksLikeSeparator(node: SceneNode): boolean {
-  if (node.width <= 2 && node.height > 10) return true
-  if (node.height <= 2 && node.width > 10) return true
-  const ratio = Math.max(node.width, node.height) / Math.max(1, Math.min(node.width, node.height))
-  return ratio > 10 && Math.min(node.width, node.height) <= 4
+function looksLikeSeparator({ width, height }: SceneNode): boolean {
+  const thickness = Math.min(width, height)
+  const length = Math.max(width, height)
+  return (thickness <= 2 && length > 10) || (thickness <= 4 && length > 10 * Math.max(1, thickness))
 }
 
-export function detectRole(node: SceneNode): string {
-  const nameDetected = detectRoleFromName(node.name)
-  if (nameDetected) return nameDetected
-  if (node.type === 'TEXT') {
-    const level = headingLevel(node.fontSize)
-    return level ? `heading(${level})` : 'StaticText'
-  }
-  if (looksLikeSeparator(node)) return 'separator'
-  if (looksLikeButton(node)) return 'button'
-  return 'generic'
+/** The ARIA role a layer plays, by its name first, then by what it looks like. */
+export function detectRole(layer: SceneNode): string {
+  const named = roleFromName(layer.name)
+  if (named) return named
+  if (layer.type === 'TEXT') return textRole(layer)
+  if (looksLikeSeparator(layer)) return 'separator'
+  return looksLikeButton(layer) ? 'button' : 'generic'
 }

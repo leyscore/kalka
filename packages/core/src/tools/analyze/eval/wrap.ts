@@ -1,45 +1,37 @@
-import { type Node, parse } from 'acorn'
+import { parse, type Program } from 'acorn'
 
 import type { FigmaAPI } from '#core/figma-api'
 import { KalkaAPI } from '#core/kalka-api'
 
-/**
- * Wrap eval code so the last bare expression is returned (REPL-style).
- *
- * Uses acorn to parse the code as a proper JS AST:
- * - Already starts with `return` -> used verbatim (inside async function body)
- * - Last statement is an ExpressionStatement -> replace it with `return (expr)`
- * - Otherwise -> wrap in async IIFE so side-effects still execute
- */
-export function wrapEvalCode(code: string): string {
-  const trimmed = code.trim()
-  if (trimmed.startsWith('return')) return trimmed
-
-  let body: Node[]
+function parsed(script: string): Program | null {
   try {
-    body = parse(trimmed, {
-      ecmaVersion: 'latest',
+    return parse(script, {
       sourceType: 'module',
-      allowAwaitOutsideFunction: true,
-      allowReturnOutsideFunction: true
-    }).body
+      ecmaVersion: 'latest',
+      allowReturnOutsideFunction: true,
+      allowAwaitOutsideFunction: true
+    })
   } catch {
-    return `return (async () => { ${trimmed} })()`
+    return null
   }
-
-  if (body.length === 0) return trimmed
-
-  const last = body[body.length - 1]
-  if (last.type === 'ExpressionStatement') {
-    const before = trimmed.slice(0, last.start)
-    const expr = trimmed.slice(last.start, last.end).replace(/;$/, '')
-    return `${before}return (${expr})`
-  }
-
-  return `return (async () => { ${trimmed} })()`
 }
 
-type AsyncFunctionConstructor = new (...args: string[]) => (...args: unknown[]) => Promise<unknown>
+/**
+ * The body of the async function a script runs as. A script need not say `return`: when it ends in
+ * an expression, the value of that expression is its result, the way a console would show it. A
+ * script that starts with `return` is left as it is, and one that ends in any other statement, or
+ * does not parse, runs in a function of its own, where running it reports what is wrong.
+ */
+export function wrapEvalCode(code: string): string {
+  const script = code.trim()
+  if (script.startsWith('return')) return script
+  const program = parsed(script)
+  const last = program?.body.at(-1)
+  if (program && !last) return script
+  if (last?.type !== 'ExpressionStatement') return `return (async () => { ${script} })()`
+  const value = script.slice(last.start, last.end).replace(/;$/, '')
+  return `${script.slice(0, last.start)}return (${value})`
+}
 
 /** What a script's `console` writes to, when the runner keeps its output. */
 export type ScriptConsole = Pick<Console, 'log' | 'info' | 'warn' | 'error' | 'debug'>
@@ -49,21 +41,24 @@ export interface ScriptOptions {
   console?: ScriptConsole
 }
 
+type Script = (...globals: unknown[]) => Promise<unknown>
+
+/** `Function` for async functions, which JavaScript has but gives no name. */
+const AsyncFunction: new (...parametersThenBody: string[]) => Script = Reflect.get(
+  Object.getPrototypeOf(async () => undefined),
+  'constructor'
+)
+
 /**
- * Compile a script for a document: it sees the `figma` global, the Figma Plugin API, and the
+ * Compiles a script for a document. It sees the `figma` global, the Figma Plugin API, and the
  * `kalka` global, what Kalka adds to it, both over the same document.
  */
 export function compileScript(
   code: string,
-  options: ScriptOptions = {}
+  { console: output }: ScriptOptions = {}
 ): (figma: FigmaAPI) => Promise<unknown> {
-  const AsyncFunction = Object.getPrototypeOf(async () => undefined)
-    .constructor as AsyncFunctionConstructor
-  const scriptConsole = options.console
-  if (!scriptConsole) {
-    const run = new AsyncFunction('figma', 'kalka', wrapEvalCode(code))
-    return (figma) => run(figma, new KalkaAPI(figma))
-  }
-  const run = new AsyncFunction('figma', 'kalka', 'console', wrapEvalCode(code))
-  return (figma) => run(figma, new KalkaAPI(figma), scriptConsole)
+  // Named as a parameter only when replaced, so a script otherwise reaches the real console.
+  const replaced = output ? ['console'] : []
+  const run = new AsyncFunction('figma', 'kalka', ...replaced, wrapEvalCode(code))
+  return (figma) => run(figma, new KalkaAPI(figma), output)
 }

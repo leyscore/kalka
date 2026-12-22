@@ -1,35 +1,31 @@
 import * as v from 'valibot'
 
-import { defineTool } from '#core/tools/schema'
+import { text } from '#core/tools/input'
+import { nodeSummary, notFound } from '#core/tools/layers'
+import { defineTool, RUN } from '#core/tools/schema'
 
 export const nodeReplaceWith = defineTool({
   name: 'node_replace_with',
-
   description: 'Replace a node with JSX content.',
-  execution: { kind: 'async', mutation: 'document' },
+  execution: RUN.editAsync,
   input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Node ID to replace')),
-    jsx: v.pipe(v.string(), v.description('JSX string for the replacement'))
+    id: text('Node ID to replace'),
+    jsx: text('JSX string for the replacement')
   }),
-  execute: async (figma, args) => {
-    const node = figma.getNodeById(args.id)
-    if (!node) return { error: `Node "${args.id}" not found` }
-    const parentId = node.parent?.id ?? figma.currentPageId
-    const x = node.x
-    const y = node.y
-    node.remove()
+  async execute(figma, { id, jsx }) {
+    const replaced = figma.getNodeById(id)
+    if (!replaced) return notFound(id)
+    const { x, y, parent } = replaced
+    const place = { x, y, parentId: parent?.id ?? figma.currentPageId }
+    replaced.remove()
+
     const { designJSXRenderer } = await import('#core/design-jsx')
-    const { renderJSX } = designJSXRenderer(figma.icons)
-    const results = await renderJSX(figma.graph, args.jsx, { parentId, x, y })
-    const result = results[0]
+    const layers = await designJSXRenderer(figma.icons).renderJSX(figma.graph, jsx, place)
+    const [first, ...others] = layers
     return {
-      id: result.id,
-      name: result.name,
-      type: result.type,
-      ...(result.warnings ? { warnings: result.warnings } : {}),
-      children: results
-        .slice(1)
-        .map((child) => ({ id: child.id, name: child.name, type: child.type }))
+      ...nodeSummary(first),
+      ...(first.warnings && { warnings: first.warnings }),
+      children: others.map(nodeSummary)
     }
   }
 })
