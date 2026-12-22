@@ -4,6 +4,7 @@ import { watch } from 'vue'
 
 import {
   HTML_PAGE_WIDTH,
+  inheritedTextStyle,
   resolveRenderPlacement,
   stageJSXPreview,
   type StagedJSXPreview
@@ -236,6 +237,7 @@ export function createCanvasPreview(
           parent?.width ||
           HTML_PAGE_WIDTH,
         fragment,
+        inherited: inheritedTextStyle(graph, placement.parentId),
         onLastElement(rect: Rect) {
           if (!isCurrent(target)) return
           onFocus?.({

@@ -33,6 +33,15 @@ const NOT_HELD: Record<CSSClassKind, string> = {
   text: 'a text class holds type and color: set the rest on the layers'
 }
 
+/** A corner radius written as a percentage. */
+const PERCENT_RADIUS = /^border(?:-\w+-\w+)?-radius:.*%/
+
+/** A paint that takes the color of the text around each layer, which a class cannot know. */
+const CURRENT_COLOR = /\bcurrentcolor\b/i
+
+const BORDER_PROPERTY = /^border(?!.*radius)/
+const BORDER_FIELDS = ['strokes', 'strokeWeight', 'strokeAlign', 'dashPattern'] as const
+
 /** A length relative to the font size in pixels, or null when it is not one. */
 function resolvedAgainstFont(property: string, value: string, fontSize: number): string | null {
   const match = RELATIVE_TO_FONT.exec(value.trim())
@@ -96,6 +105,14 @@ export interface ClassFromCSS {
   ignored: Record<string, string>
 }
 
+/** Why a class of `kind` cannot hold a declaration, whatever the layers; null when it may. */
+function whyNotHeld(kind: CSSClassKind, property: string, value: string): string | null {
+  if (!CLASS_PROPERTIES[kind].test(property)) return NOT_HELD[kind]
+  if (CURRENT_COLOR.test(value) && property !== 'color')
+    return "currentColor is each layer's own text color: set it on each layer"
+  return null
+}
+
 /** A class of `kind` holding what `declarations` set, read by the CSS engine. */
 export async function cssClassFromDeclarations(
   name: string,
@@ -107,8 +124,17 @@ export async function cssClassFromDeclarations(
   const kept: Record<string, string> = {}
   const fontSize = pixelFontSize(declarations)
   for (const [property, value] of Object.entries(declarations)) {
-    if (!CLASS_PROPERTIES[kind].test(property)) {
-      ignored[property] = NOT_HELD[kind]
+    const notHeld = whyNotHeld(kind, property, value)
+    if (notHeld) {
+      ignored[property] = notHeld
+      continue
+    }
+    if (PERCENT_RADIUS.test(`${property}:${value}`)) {
+      // A percentage is of each layer's own box, which a class does not have.
+      const shares = value.trim().split(/[\s/]+/)
+      if (shares.every((share) => share.endsWith('%') && Number.parseFloat(share) >= 50))
+        kept[property] = '9999px'
+      else ignored[property] = "a share of each layer's size: set it in px, or on each layer"
       continue
     }
     if (property === 'line-height' || property === 'letter-spacing') {
@@ -144,6 +170,13 @@ export async function cssClassFromDeclarations(
   )
   const layer = findLayer(imported, kind)
   const read = layer ? classStyleFromNode(layer) : {}
+  if (layer?.independentStrokeWeights) {
+    // A class holds one border for the four sides, which would close a chevron or box a row.
+    for (const field of BORDER_FIELDS) Reflect.deleteProperty(read, field)
+    for (const property of Object.keys(kept))
+      if (BORDER_PROPERTY.test(property))
+        ignored[property] = 'a border on some sides only: set it on each layer'
+  }
   const style = Object.fromEntries(Object.entries(read).filter(([field]) => owned.includes(field)))
   return { cssClass: { name, kind, style }, ignored }
 }

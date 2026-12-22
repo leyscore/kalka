@@ -21,7 +21,7 @@ export function resultTooLargeMessage(kind: string, bytes: number, hint: string)
 }
 
 export function ok(data: unknown, toolName?: string): MCPResult {
-  const text = JSON.stringify(data, null, 2)
+  const text = JSON.stringify(data)
   const bytes = Buffer.byteLength(text, 'utf8')
   if (bytes > MAX_RESULT_BYTES) {
     return fail(

@@ -250,6 +250,22 @@ function applySandboxHostStyle(element: HTMLElement, width = DEFAULT_VIEWPORT_WI
   ].join(';')
 }
 
+/**
+ * What the content is appended to: itself, or a box the size of the layer it goes into, which
+ * absolute roots are placed in and text styles come from.
+ */
+function contained(content: HTMLElement, container: CSSComputeOptions['container']): HTMLElement {
+  if (!container) return content
+  const box = content.ownerDocument.createElement('div')
+  box.style.cssText = `position:relative;width:${container.width}px;height:${container.height}px`
+  for (const [property, value] of Object.entries(container.style))
+    content.style.setProperty(property, value)
+  // In-flow roots keep the room they have without a container.
+  content.style.width = `${DEFAULT_VIEWPORT_WIDTH}px`
+  box.append(content)
+  return box
+}
+
 async function computeStylesInShadowRoot(
   browserDocument: Document,
   designDocument: DesignDocument,
@@ -267,7 +283,7 @@ async function computeStylesInShadowRoot(
   const content = browserDocument.createElement('div')
   const { marked, elements } = markedForMeasure(designDocument)
   content.innerHTML = serializeHTML(marked)
-  shadow.append(content)
+  shadow.append(contained(content, options.container))
   browserDocument.body.append(host)
 
   try {
@@ -312,7 +328,7 @@ async function computeStylesInIframe(
     const content = iframeDocument.createElement('div')
     const { marked, elements } = markedForMeasure(designDocument)
     content.innerHTML = serializeHTML(marked)
-    iframeDocument.body.append(content)
+    iframeDocument.body.append(contained(content, options.container))
 
     // Text measured in a fallback font would size boxes and wrap lines as the page never does.
     // Laying the content out first is what starts its fonts loading.
@@ -494,6 +510,10 @@ function readElementStyle(
     designElement.computedStyle.display = 'none'
   if (rules.length === 0) return
   const declared = ruleDeclarations(domElement, rules, computed)
+  // The element's own style wins, and names what it sets by its shorthands: an inline
+  // `border-radius` must not leave a rule's four corners beside it.
+  if ('style' in domElement && domElement.style instanceof view.CSSStyleDeclaration)
+    for (const property of Array.from(domElement.style)) Reflect.deleteProperty(declared, property)
   if (Object.keys(declared).length > 0)
     designElement.inlineStyle = { ...declared, ...designElement.inlineStyle }
 }

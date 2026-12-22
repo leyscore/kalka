@@ -37,15 +37,7 @@ import {
   runAgentMutation,
   executeWithDocumentUndo
 } from '@/app/automation/execution/editor'
-import {
-  noteAgentLook,
-  noteAgentPlan,
-  noteAgentStatus,
-  noteAgentWrites,
-  reviewReminder,
-  planReminder,
-  statusReminder
-} from '@/app/automation/review'
+import { noteAgentLook, noteAgentWrites, reviewReminder } from '@/app/automation/review'
 import { noteAgentEdit } from '@/app/document/versions/bursts'
 import { useLibraryService } from '@/app/libraries'
 import { workedLayers, writtenLayers } from '@/app/presence/activity'
@@ -119,8 +111,6 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
     if (session) {
       const graph = target.store.graph
       noteAgentLook(graph, session.session, toolName, toolArgs, target.pageId)
-      noteAgentStatus(session.session, toolName, toolArgs)
-      noteAgentPlan(session.session, toolName, toolArgs)
       // People's requests reach the agent in its next result: MCP gives a server no way to call it.
       if (toolName !== 'get_comments' && isPlainObject(result)) {
         const asked = claimWaitingComments(graph)
@@ -138,13 +128,7 @@ export function createAutomationToolHandler(makeFigma: FigmaFactory) {
         const written = [...(response.activity?.written ?? []), ...extractNodeIds(response.result)]
         noteAgentWrites(graph, session.session, written)
         const review = reviewReminder(graph, session.session)
-        const status = statusReminder(session.session)
-        const notes: Record<string, string> = {}
-        if (review) notes.review = review
-        if (status) notes.status_note = status
-        const plan = planReminder(graph, session.session, written)
-        if (plan) notes.plan_note = plan
-        result = { ...result, ...notes }
+        if (review) result = { ...result, review }
       }
       const nodeIds = touchedNodeIds(target.store, toolArgs, response.result)
       agentFinished(target.store, session, {

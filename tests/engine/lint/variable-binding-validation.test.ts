@@ -100,7 +100,9 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
       tag: 'div',
       styleRunCount: 0,
       boundVariables: { 'fills/0/color': 'v1' },
-      fills: [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5 } }],
+      fills: [
+        { type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }
+      ],
       strokes: [],
       effects: []
     }
@@ -154,7 +156,9 @@ describe('no-hardcoded-colors lint checks indexed bindings', () => {
       tag: 'div',
       styleRunCount: 0,
       boundVariables: { fills: 'v1' }, // top-level — renderer-ignored
-      fills: [{ type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5 } }],
+      fills: [
+        { type: 'SOLID', visible: true, opacity: 1, color: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }
+      ],
       strokes: [],
       effects: []
     }

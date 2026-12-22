@@ -103,23 +103,24 @@ export const batchUpdate = defineTool({
       targets.push({ node, props: op.props })
     }
 
-    const results: Array<{ id: string; updated: string[] }> = []
+    // The caller knows what it asked for: the layers it reached are enough, however many they are.
+    const results: Array<{ id: string }> = []
     const styledPages = new Set<string>()
     for (const { node, props } of targets) {
       const { styles, ...rest } = props
       applyBatchProps(node, rest)
-      const updated = Object.keys(rest)
+      let changed = Object.keys(rest).length > 0
       if (styles) {
         const graphNode = figma.graph.getNode(node.id)
         const changes = graphNode ? declarationChanges(figma.graph, graphNode, styles) : {}
         if (Object.keys(changes).length > 0) {
+          changed = true
           figma.graph.updateNode(node.id, changes)
           const pageId = findPageId(figma.graph, node.id)
           if (pageId) styledPages.add(pageId)
         }
-        updated.push(...Object.keys(changes))
       }
-      if (updated.length > 0) results.push({ id: node.id, updated })
+      if (changed) results.push({ id: node.id })
     }
     for (const pageId of styledPages) computeAllLayouts(figma.graph, pageId)
 

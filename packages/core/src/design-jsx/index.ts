@@ -8,6 +8,7 @@ export {
 export {
   finishRenderPlacement,
   HTML_PAGE_WIDTH,
+  inheritedTextStyle,
   resolveRenderPlacement,
   type RenderPlacement,
   type RenderPlacementInput
