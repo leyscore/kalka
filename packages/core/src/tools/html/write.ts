@@ -25,6 +25,7 @@ import {
   type RenderPlacement
 } from '#core/design-jsx/placement'
 import { declarationChanges } from '#core/editor/css-writes'
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { computeAllLayouts } from '#core/layout'
 import { loadNewFaces } from '#core/text/prepare'
 import {
@@ -313,6 +314,7 @@ export const writeHTML = defineTool({
     }
     nameTexts(imported, roots, code)
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
+    prepareSlotInsert(graph, placement.parentId)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
       if (code) graph.updateNode(created.id, { written: code })

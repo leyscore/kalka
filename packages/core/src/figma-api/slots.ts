@@ -59,6 +59,13 @@ function claimChildren(scene: SceneGraph, parentId: string, refusal: string | nu
   if (scope.kind === 'slot') claimSlotContent(scene, scope)
 }
 
+/** Readies writing new layers into `parentId`, which a `.fig` file could not hold otherwise. */
+export function prepareSlotInsert(scene: SceneGraph, parentId: string): void {
+  const reason = 'it is part of an instance, whose layers come from its component'
+  const advice = 'Add them to a slot of the instance, or to the component'
+  claimChildren(scene, parentId, `Can't add layers to "${parentId}": ${reason}. ${advice}`)
+}
+
 /** Readies moving a layer into another the way Figma's `appendChild` and `insertChild` do. */
 export function prepareSlotMove(
   scene: SceneGraph,

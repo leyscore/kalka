@@ -1,7 +1,10 @@
 import { uniq } from 'es-toolkit/array'
 import * as v from 'valibot'
 
+import { createsComponentCycle } from '@kalka/scene-graph'
+
 import type { FigmaComponentNode, FigmaNodeProxy } from '#core/figma-api'
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { insertIndexInput, number, text, textList } from '#core/tools/input'
 import { layerTool, setLayerProperties } from '#core/tools/layer-tool'
 import { layersNamed, nodeSummary, notFound, reporting } from '#core/tools/layers'
@@ -35,6 +38,11 @@ export const createInstance = defineTool({
     if (!main) return notFound(component_id, 'Component')
     if (parentId && !graph.hasNode(parentId)) return notFound(parentId, 'Parent')
 
+    if (parentId) {
+      if (createsComponentCycle(graph, main.id, parentId))
+        return { error: `"${parentId}" is in the component itself, or in an instance of it` }
+      prepareSlotInsert(graph, parentId)
+    }
     const instance = main.createInstance()
     if (parentId) {
       graph.reparentNode(instance.id, parentId)
