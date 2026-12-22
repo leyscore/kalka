@@ -2,13 +2,17 @@ import type { Editor } from '@kalka/core/editor'
 import type { SceneNode } from '@kalka/scene-graph'
 import type { Vector } from '@kalka/scene-graph/primitives'
 
+import {
+  CORNER_POSITIONS,
+  CORNER_RADIUS,
+  cornerRadiiOf,
+  eachCorner,
+  uniformRadii,
+  type CornerPosition,
+  type CornerRadii
+} from '#vue/shared/corners'
 import { liveGeometry } from '#vue/shared/input/geometry'
-import type {
-  CornerKey,
-  CornerPosition,
-  CornerRadii,
-  DragCornerRadius
-} from '#vue/shared/input/types'
+import type { DragCornerRadius } from '#vue/shared/input/types'
 
 /** Layers whose corners round, which show radius handles when selected, as in Figma. */
 const ROUNDED_TYPES: ReadonlySet<SceneNode['type']> = new Set([
@@ -27,15 +31,6 @@ const HANDLE_HIT_RADIUS = 6
 /** The handle's dot, in screen pixels. */
 export const CORNER_HANDLE_RADIUS = 3.5
 
-export const RADIUS_CORNERS: readonly CornerPosition[] = ['nw', 'ne', 'se', 'sw']
-
-const CORNER_KEYS: Record<CornerPosition, CornerKey> = {
-  nw: 'topLeftRadius',
-  ne: 'topRightRadius',
-  se: 'bottomRightRadius',
-  sw: 'bottomLeftRadius'
-}
-
 /** The direction from each corner into the layer. */
 const INWARD: Record<CornerPosition, Vector> = {
   nw: { x: 1, y: 1 },
@@ -53,7 +48,7 @@ export interface CornerRadiusHandle {
 }
 
 export function cornerRadius(node: CornerRadii, corner: CornerPosition): number {
-  return node.independentCorners ? node[CORNER_KEYS[corner]] : node.cornerRadius
+  return node.independentCorners ? node[CORNER_RADIUS[corner]] : node.cornerRadius
 }
 
 /** The largest radius a corner draws: half the shorter side. */
@@ -86,7 +81,7 @@ function cornerPoint(node: Pick<SceneNode, 'width' | 'height'>, corner: CornerPo
 
 /** The four handles of a layer, in its own coordinates. */
 export function cornerRadiusHandles(node: SceneNode, zoom: number): CornerRadiusHandle[] {
-  return RADIUS_CORNERS.map((corner) => {
+  return CORNER_POSITIONS.map((corner) => {
     const depth = handleDepth(node, corner, zoom)
     const origin = cornerPoint(node, corner)
     return {
@@ -179,14 +174,7 @@ export function tryStartCornerRadius(
     single: altKey,
     startDepth: handleDepth(node, corner, editor.state.zoom),
     startRadius: Math.min(cornerRadius(node, corner), maxCornerRadius(node)),
-    original: {
-      cornerRadius: node.cornerRadius,
-      independentCorners: node.independentCorners,
-      topLeftRadius: node.topLeftRadius,
-      topRightRadius: node.topRightRadius,
-      bottomRightRadius: node.bottomRightRadius,
-      bottomLeftRadius: node.bottomLeftRadius
-    }
+    original: cornerRadiiOf(node)
   }
 }
 
@@ -209,25 +197,11 @@ export function cornerRadiusChanges(
   radius: number,
   single: boolean
 ): CornerRadii {
-  if (!single) {
-    return {
-      cornerRadius: radius,
-      independentCorners: false,
-      topLeftRadius: radius,
-      topRightRadius: radius,
-      bottomRightRadius: radius,
-      bottomLeftRadius: radius
-    }
-  }
-  const each = (key: CornerPosition) => cornerRadius(original, key)
+  if (!single) return uniformRadii(radius)
   return {
     cornerRadius: original.cornerRadius,
     independentCorners: true,
-    topLeftRadius: each('nw'),
-    topRightRadius: each('ne'),
-    bottomRightRadius: each('se'),
-    bottomLeftRadius: each('sw'),
-    [CORNER_KEYS[corner]]: radius
+    ...eachCorner((each) => (each === corner ? radius : cornerRadius(original, each)))
   }
 }
 

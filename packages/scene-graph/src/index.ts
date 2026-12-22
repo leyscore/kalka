@@ -73,7 +73,8 @@ export {
   INSTANCE_SYNC_FIELDS,
   INSTANCE_SYNC_PROPS,
   INSTANCE_SYNC_TEXT_PROPS,
-  recordInstanceOverride
+  recordInstanceOverride,
+  recordNestedSwap
 } from './instances'
 export {
   clearInstanceOverrides,
@@ -129,6 +130,7 @@ import { fontRelativeChanges } from './paragraphs'
 import { updateNodePreview, type NodePreviewObserver } from './preview'
 import { randomIndex } from './random'
 import { styleDetachmentChanges } from './shared-styles'
+import { releaseCopiedSlots } from './slots/authoring'
 import { markSourceFieldsEdited } from './source-metadata'
 import { GLYPH_AFFECTING_KEYS, invalidateTextCaches, TEXT_PICTURE_KEYS } from './text-picture'
 import { remapCopiedReferences } from './transfer/copied'
@@ -319,6 +321,14 @@ export class SceneGraph {
   nodesOfType(...types: NodeType[]): Array<Readonly<SceneNode>> {
     if (this.nodes instanceof PackedNodeMap) return this.nodes.ofType(types)
     return [...this.nodes.values()].filter((node) => types.includes(node.type))
+  }
+  /** The ids among `ids`, in that order, of nodes of one of `types`; makes no object of any. */
+  idsOfType(ids: readonly string[], ...types: NodeType[]): string[] {
+    if (this.nodes instanceof PackedNodeMap) return this.nodes.idsOfType(types, ids)
+    return ids.filter((id) => {
+      const node = this.nodes.get(id)
+      return !!node && types.includes(node.type)
+    })
   }
   /**
    * The nodes, in insertion order, where at least one of `fields` differs from what a new node
@@ -1208,6 +1218,7 @@ export class SceneGraph {
     // Copies point at one another, as a paste's do: an instance at a component cloned with it,
     // as Figma's clone does, and its override records at its copies' new ids.
     remapCopiedReferences(this, ids)
+    if (clone) releaseCopiedSlots(this, clone.id)
     return clone
   }
 
