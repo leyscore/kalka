@@ -45,6 +45,12 @@
 
 ### Fixed
 
+- A reply the connection cut in the middle says Cut off under it, also once the conversation is reopened, and the message names the connection instead of the provider settings.
+- A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
+- The choice between Ollama, LM Studio and another server fits in the agent's panel.
+- Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
+- What is in a frame with a border is selected, measured and snapped to where it is drawn, no longer off by the width of the border, and a card with one thicker side, such as an accent on its left, keeps it.
+- With pages drawn from their own HTML: resizing a page or painting a card keeps its other colors, grouped layers stay in their place, and a layer its page lays out stays on its element when the arrow keys push it.
 - Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - Dictation uses the speech model built into macOS 26 again: the app was packaged without the tool that reaches it, and fell back to another model without a word.
 - An icon swapped in an instance follows its component again once the swap is undone, and redo swaps it again.
@@ -184,6 +190,7 @@
 - In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
 - Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
 - A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
+- A screen is marked as finished once the agent is really done. The mark came up after 20 seconds of silence, while an agent such as Codex was still writing the rest.
 
 ### Performance
 

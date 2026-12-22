@@ -44,6 +44,8 @@ interface PeerAgentSeen {
 interface Activity {
   /** In the order layers were last touched, oldest first. */
   layers: Map<string, LayerActivity>
+  /** Writes `takeWrittenLayers` handed out. */
+  taken: WeakSet<AgentTouch>
   releaseTimers: Map<string, ReturnType<typeof setTimeout>>
   /** What each peer's agent was last seen working on and pointing at. */
   peerAgents: Map<string, PeerAgentSeen>
@@ -58,6 +60,7 @@ function activityOf(store: EditorStore): Activity {
   if (!activity) {
     activity = {
       layers: new Map(),
+      taken: new WeakSet(),
       releaseTimers: new Map(),
       peerAgents: new Map(),
       marks: null
@@ -105,13 +108,17 @@ export function agentHasWritten(store: EditorStore, agentId: string): boolean {
   return false
 }
 
-/** The layers `agentId` wrote at or after `since` that are still remembered, in the order last touched. */
-export function layersWrittenSince(store: EditorStore, agentId: string, since: number): string[] {
-  const ids: string[] = []
-  for (const [nodeId, entry] of activityOf(store).layers) {
-    if (entry.write?.agentId === agentId && entry.write.at >= since) ids.push(nodeId)
-  }
-  return ids
+/**
+ * The layers `agentId` wrote since the last time this was asked and that are still remembered, in
+ * the order last touched. Each write is handed out once, whatever the clock says.
+ */
+export function takeWrittenLayers(store: EditorStore, agentId: string): string[] {
+  const { layers, taken } = activityOf(store)
+  const written = [...layers].flatMap(([nodeId, { write }]) =>
+    write?.agentId === agentId && !taken.has(write) ? [{ nodeId, write }] : []
+  )
+  for (const { write } of written) taken.add(write)
+  return written.map(({ nodeId }) => nodeId)
 }
 
 /**

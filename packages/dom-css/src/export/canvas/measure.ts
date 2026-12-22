@@ -1,4 +1,4 @@
-/** A layer's geometry as the browser laid it out, relative to its parent's padding box. */
+/** A layer's geometry as the browser laid it out, relative to its parent's corner. */
 export interface MeasuredGeometry {
   x?: number
   y?: number
@@ -29,9 +29,7 @@ export function measureLayerBoxes(
     _element,
     rect
   ) => ({ width: rect.width, height: rect.height }),
-  scopes?: readonly Element[],
-  /** Whether places are taken from a parent's own corner, as the canvas adds them up, rather than from inside its border. */
-  fromCorner = false
+  scopes?: readonly Element[]
 ): Map<string, MeasuredGeometry> {
   const measured = new Map<string, MeasuredGeometry>()
   const rects = new Map<Element, DOMRect>()
@@ -126,8 +124,8 @@ export function measureLayerBoxes(
     if (!rect) continue
     const box = rectOf(parent)
     measured.set(id, {
-      x: rect.left - box.left - (fromCorner ? 0 : parent.clientLeft),
-      y: rect.top - box.top - (fromCorner ? 0 : parent.clientTop),
+      x: rect.left - box.left,
+      y: rect.top - box.top,
       ...sizeOf(id, element, rect)
     })
   }
