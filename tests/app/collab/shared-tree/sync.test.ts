@@ -1,274 +1,124 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 
-import type * as Y from 'yjs'
+import { captureGraphCheckpoint, type SceneGraph } from '@kalka/scene-graph'
 
-import { captureGraphCheckpoint } from '@kalka/scene-graph'
+import { openSharedDocument, readPage } from '@/app/collab/shared-tree/fields'
 
-import { readPage } from '@/app/collab/shared-tree/fields'
-
-import { expectDefined, getNodeOrThrow } from '#tests/helpers/assert'
-import {
-  expectSameLayerTree,
-  settleGraphSync,
-  type SyncedStores,
-  withSyncedStores
-} from '#tests/helpers/collab/synced-stores'
+import { getNodeOrThrow } from '#tests/helpers/assert'
+import { closePairs, openPair, outlineOf } from '#tests/helpers/collab/pair'
+import { createSyncedStores, settleGraphSync } from '#tests/helpers/collab/synced-stores'
 import { connectYDocs } from '#tests/helpers/yjs'
 
-/** Seeds layers on the host page, syncs them, and runs a live edit on connected peers. */
-async function withLiveEdit(
-  seed: (stores: SyncedStores, pageId: string) => void,
-  edit: (stores: SyncedStores, pageId: string) => void,
-  check: (stores: SyncedStores, pageId: string) => void
-) {
-  await withSyncedStores(
-    async (stores) => {
-      const pageId = expectDefined(stores.hostStore.graph.getPages()[0], 'first page').id
-      seed(stores, pageId)
-      stores.hostSync.syncAllNodesToYjs()
-      await settleGraphSync()
-      edit(stores, pageId)
-      await settleGraphSync()
-      check(stores, pageId)
-    },
-    { bindGraphEvents: true }
-  )
-}
+const cleanUp: (() => void)[] = []
+afterEach(() => {
+  closePairs()
+  for (const undo of cleanUp.splice(0)) undo()
+})
 
-describe('collab layer tree', () => {
-  test('moving a layer updates both parents on the other peer', async () => {
-    await withLiveEdit(
-      ({ hostStore }, pageId) => {
-        hostStore.graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-      },
-      ({ hostStore }) => {
-        hostStore.graph.reparentNode('rect:1', 'frame:1')
-      },
-      (stores, pageId) => {
-        const peer = stores.peerStore.graph
-        expect(getNodeOrThrow(peer, pageId).childIds).not.toContain('rect:1')
-        expect(getNodeOrThrow(peer, 'frame:1').childIds).toEqual(['rect:1'])
-        expectSameLayerTree(stores, [pageId])
-      }
-    )
+describe('what one draws', () => {
+  test('is where the other sees it, whoever draws', async () => {
+    const { host, guest, page, layers } = await openPair('a b c')
+    host.graph.reparentNode('b', 'a')
+    expect(await layers()).toBe('a(b) c')
+    host.graph.reorderChild('c', page, 0)
+    expect(await layers()).toBe('c a(b)')
+    for (const id of ['z', 'x', 'y']) guest.graph.createNode('FRAME', page, { id })
+    expect(await layers()).toBe('c a(b) z x y')
   })
 
-  test('reordering layers within a parent syncs their order', async () => {
-    await withLiveEdit(
-      ({ hostStore }, pageId) => {
-        for (const id of ['rect:1', 'rect:2', 'rect:3']) {
-          hostStore.graph.createNode('RECTANGLE', pageId, { id })
-        }
-      },
-      ({ hostStore }, pageId) => {
-        hostStore.graph.reorderChild('rect:3', pageId, 0)
-      },
-      (stores, pageId) => {
-        expect(getNodeOrThrow(stores.peerStore.graph, pageId).childIds).toEqual([
-          'rect:3',
-          'rect:1',
-          'rect:2'
-        ])
-        expectSameLayerTree(stores, [pageId])
-      }
-    )
+  test('is undone and done again for both', async () => {
+    const { host, layers } = await openPair('a b c')
+    host.reorderChildWithUndo('b', 'a', 0)
+    expect(await layers()).toBe('a(b) c')
+    host.undoAction()
+    expect(await layers()).toBe('a b c')
+    host.redoAction()
+    expect(await layers()).toBe('a(b) c')
   })
 
-  test('layers created on the peer keep their order on the host', async () => {
-    await withLiveEdit(
-      () => undefined,
-      ({ peerStore }, pageId) => {
-        for (const id of ['rect:3', 'rect:1', 'rect:2']) {
-          peerStore.graph.createNode('RECTANGLE', pageId, { id })
-        }
-      },
-      (stores, pageId) => {
-        expect(getNodeOrThrow(stores.hostStore.graph, pageId).childIds).toEqual([
-          'rect:3',
-          'rect:1',
-          'rect:2'
-        ])
-        expectSameLayerTree(stores, [pageId])
-      }
-    )
+  // Going back to a checkpoint puts parents and children in place without moving any layer.
+  test('goes back for both when the document returns to a checkpoint', async () => {
+    const { host, page, layers } = await openPair('a b c')
+    const checkpoint = captureGraphCheckpoint(host.graph)
+    host.graph.reparentNode('b', 'a')
+    host.graph.reorderChild('c', page, 0)
+    expect(await layers()).toBe('c a(b)')
+    checkpoint.restore()
+    expect(await layers()).toBe('a b c')
   })
 
-  test('undo and redo of a move reach the other peer', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { hostStore, peerStore } = stores
-        const pageId = expectDefined(hostStore.graph.getPages()[0], 'first page').id
-        hostStore.graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:2' })
-        stores.hostSync.syncAllNodesToYjs()
-        await settleGraphSync()
-
-        hostStore.reorderChildWithUndo('rect:1', 'frame:1', 0)
-        await settleGraphSync()
-        hostStore.undoAction()
-        await settleGraphSync()
-        expect(getNodeOrThrow(peerStore.graph, 'rect:1').parentId).toBe(pageId)
-        expect(getNodeOrThrow(peerStore.graph, pageId).childIds).toEqual([
-          'frame:1',
-          'rect:1',
-          'rect:2'
-        ])
-
-        hostStore.redoAction()
-        await settleGraphSync()
-        expect(getNodeOrThrow(peerStore.graph, 'rect:1').parentId).toBe('frame:1')
-        expectSameLayerTree(stores, [pageId])
-      },
-      { bindGraphEvents: true }
-    )
+  test('goes out as one message, however many layers it moves', async () => {
+    const { host, hostDoc, layers } = await openPair('a b c d')
+    let messages = 0
+    hostDoc.on('update', () => messages++)
+    host.reparentNodes(['b', 'c', 'd'], 'a')
+    expect(await layers()).toBe('a(b c d)')
+    expect(messages).toBe(1)
   })
 
-  test('a checkpoint rollback moves restored layers back on the other peer', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { hostStore, peerStore } = stores
-        const pageId = expectDefined(hostStore.graph.getPages()[0], 'first page').id
-        hostStore.graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:2' })
-        stores.hostSync.syncAllNodesToYjs()
-        await settleGraphSync()
+  test('says which page a frame and the layers in it went to', async () => {
+    const { host, guestDoc, layers } = await openPair('a(b(c)) d')
+    const [first] = host.graph.getPages()
+    host.graph.reparentNode('a', first.id)
+    expect(await layers()).toBe('d')
+    const { nodes } = openSharedDocument(guestDoc)
+    const pages = ['a', 'b', 'c'].map((id) => readPage(nodes.get(id) ?? expect.unreachable()))
+    expect(pages).toEqual([first.id, first.id, first.id])
+  })
+})
 
-        const checkpoint = captureGraphCheckpoint(hostStore.graph)
-        hostStore.graph.reparentNode('rect:1', 'frame:1')
-        hostStore.graph.reorderChild('rect:2', pageId, 0)
-        await settleGraphSync()
-        expect(getNodeOrThrow(peerStore.graph, 'rect:1').parentId).toBe('frame:1')
+describe('coming into a room and leaving it', () => {
+  function twoStores(options: Parameters<typeof createSyncedStores>[0] = {}) {
+    const stores = createSyncedStores({ bindGraphEvents: true, ...options })
+    cleanUp.push(stores.cleanup)
+    return stores
+  }
+  const draw = (graph: SceneGraph) =>
+    void graph.createNode('FRAME', graph.getPages()[0].id, { id: 'drawn' })
+  const pagesOf = (graph: SceneGraph) => [graph.rootId, ...graph.getPages().map(({ id }) => id)]
 
-        // The restore assigns parentId and childIds directly and reports them as updates.
-        checkpoint.restore()
-        await settleGraphSync()
-        expect(getNodeOrThrow(peerStore.graph, 'rect:1').parentId).toBe(pageId)
-        expect(getNodeOrThrow(peerStore.graph, pageId).childIds).toEqual([
-          'frame:1',
-          'rect:1',
-          'rect:2'
-        ])
-        expectSameLayerTree(stores, [pageId])
-      },
-      { bindGraphEvents: true }
-    )
+  test('nothing is sent before someone shares', async () => {
+    const { hostStore, hostDoc, peerStore } = twoStores()
+    draw(hostStore.graph)
+    await settleGraphSync()
+    expect(hostDoc.getMap('nodes').size).toBe(0)
+    expect(peerStore.graph.hasNode('drawn')).toBe(false)
   })
 
-  test('an edit that moves several layers sends one update', async () => {
-    await withSyncedStores(
-      async (stores) => {
-        const { hostStore, peerStore, hostDoc } = stores
-        const pageId = expectDefined(hostStore.graph.getPages()[0], 'first page').id
-        hostStore.graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        for (const id of ['rect:1', 'rect:2', 'rect:3']) {
-          hostStore.graph.createNode('RECTANGLE', pageId, { id })
-        }
-        stores.hostSync.syncAllNodesToYjs()
-        await settleGraphSync()
-
-        let updates = 0
-        const count = () => updates++
-        hostDoc.on('update', count)
-        try {
-          hostStore.reparentNodes(['rect:1', 'rect:2', 'rect:3'], 'frame:1')
-          await settleGraphSync()
-        } finally {
-          hostDoc.off('update', count)
-        }
-        expect(updates).toBe(1)
-        expect(getNodeOrThrow(peerStore.graph, 'frame:1').childIds).toEqual([
-          'rect:1',
-          'rect:2',
-          'rect:3'
-        ])
-      },
-      { bindGraphEvents: true }
-    )
+  test('someone who drew before the document came gets it as it is', async () => {
+    const stores = twoStores({ connectImmediately: false })
+    const { hostStore: host, peerStore: guest } = stores
+    const pages = pagesOf(host.graph)
+    draw(guest.graph)
+    await settleGraphSync()
+    stores.hostSync.syncAllNodesToYjs()
+    cleanUp.unshift(connectYDocs(stores.hostDoc, stores.peerDoc))
+    await settleGraphSync()
+    expect([host, guest].map(({ graph }) => pagesOf(graph))).toEqual([pages, pages])
+    expect(host.graph.hasNode('drawn')).toBe(false)
   })
 
-  test("a joiner's edit to its own earlier document leaves the room's pages alone", async () => {
-    await withSyncedStores(
-      async ({ hostStore, peerStore, hostSync }) => {
-        const peerOwnPage = expectDefined(peerStore.graph.getPages()[0], 'peer page').id
-        const hostRoot = hostStore.graph.rootId
-        const hostPages = hostStore.graph.getPages().map((page) => page.id)
-        hostSync.syncAllNodesToYjs()
-        await settleGraphSync()
-        expect(peerStore.graph.rootId).toBe(hostRoot)
-
-        // An undo of an edit made before joining can still reach the joiner's own page.
-        peerStore.graph.createNode('RECTANGLE', peerOwnPage, { id: 'rect:1' })
-        await settleGraphSync()
-        for (const graph of [hostStore.graph, peerStore.graph]) {
-          expect(graph.rootId).toBe(hostRoot)
-          expect(graph.getPages().map((page) => page.id)).toEqual(hostPages)
-        }
-        expect(hostStore.graph.getNode('rect:1')).toBeUndefined()
-      },
-      { bindGraphEvents: true }
-    )
+  test('someone who undoes what they did before coming adds nothing to it', async () => {
+    const { hostStore: host, peerStore: guest, hostSync } = twoStores()
+    const [own] = guest.graph.getPages()
+    const pages = pagesOf(host.graph)
+    hostSync.syncAllNodesToYjs()
+    await settleGraphSync()
+    guest.graph.createNode('FRAME', own.id, { id: 'drawn' })
+    await settleGraphSync()
+    expect([host, guest].map(({ graph }) => pagesOf(graph))).toEqual([pages, pages])
+    expect(host.graph.hasNode('drawn')).toBe(false)
   })
 
-  test('edits in a room nobody has shared stay local', async () => {
-    await withSyncedStores(
-      async ({ hostStore, peerStore, hostDoc }) => {
-        const pageId = expectDefined(hostStore.graph.getPages()[0], 'first page').id
-        hostStore.graph.createNode('RECTANGLE', pageId, { id: 'rect:1' })
-        await settleGraphSync()
-        expect(hostDoc.getMap('nodes').size).toBe(0)
-        expect(peerStore.graph.getNode('rect:1')).toBeUndefined()
-      },
-      { bindGraphEvents: true }
-    )
-  })
-
-  test("a joiner who edits before the room reaches them keeps the sharer's root", async () => {
-    await withSyncedStores(
-      async ({ hostStore, peerStore, hostSync, hostDoc, peerDoc }) => {
-        const hostRoot = hostStore.graph.rootId
-        const hostPages = hostStore.graph.getPages().map((page) => page.id)
-        const peerOwnPage = expectDefined(peerStore.graph.getPages()[0], 'peer page').id
-        // The joiner edits first; with nobody's root known yet, the edit stays on their device.
-        peerStore.graph.createNode('RECTANGLE', peerOwnPage, { id: 'rect:1' })
-        await settleGraphSync()
-        hostSync.syncAllNodesToYjs()
-
-        const disconnect = connectYDocs(hostDoc, peerDoc)
-        try {
-          await settleGraphSync()
-          for (const graph of [hostStore.graph, peerStore.graph]) {
-            expect(graph.rootId).toBe(hostRoot)
-            expect(graph.getPages().map((page) => page.id)).toEqual(hostPages)
-          }
-        } finally {
-          disconnect()
-        }
-      },
-      { bindGraphEvents: true, connectImmediately: false }
-    )
-  })
-
-  test('moving a frame to another page records that page for the layers inside it', async () => {
-    await withLiveEdit(
-      ({ hostStore }, pageId) => {
-        hostStore.graph.addPage('Second')
-        hostStore.graph.createNode('FRAME', pageId, { id: 'frame:1' })
-        hostStore.graph.createNode('RECTANGLE', 'frame:1', { id: 'rect:1' })
-      },
-      ({ hostStore }) => {
-        const secondPageId = expectDefined(hostStore.graph.getPages()[1], 'second page').id
-        hostStore.graph.reparentNode('frame:1', secondPageId)
-      },
-      ({ hostStore, peerDoc }) => {
-        const secondPageId = expectDefined(hostStore.graph.getPages()[1], 'second page').id
-        const ynodes = peerDoc.getMap<Y.Map<unknown>>('nodes')
-        for (const id of ['frame:1', 'rect:1']) {
-          expect(readPage(expectDefined(ynodes.get(id), id))).toBe(secondPageId)
-        }
-      }
-    )
+  test('the last thing drawn is sent, though its author leaves at once', async () => {
+    const { hostStore, hostSync, peerStore } = twoStores({ bindGraphEvents: false })
+    hostSync.syncAllNodesToYjs()
+    const leave = hostSync.followEdits(hostSync.send)
+    draw(hostStore.graph)
+    leave()
+    await settleGraphSync()
+    const [page] = hostStore.graph.getPages()
+    expect(getNodeOrThrow(peerStore.graph, 'drawn').parentId).toBe(page.id)
+    expect(outlineOf(peerStore.graph, page.id)).toBe('drawn')
   })
 })

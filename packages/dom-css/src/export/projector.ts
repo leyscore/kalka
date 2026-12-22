@@ -11,7 +11,7 @@ import { layerStyle, withoutBoxPaint } from './layer-style'
 import { maskStyle } from './masks'
 import { croppedImageStyle, patternBackground, tiledImageStyle } from './patterns'
 import type { SceneGraphToDesignOptions } from './projection'
-import { asAutoLayoutSizes, asSavedSizes, flowMargins } from './sizing'
+import { asAutoLayoutSizes, asSavedSizes, flowPlacement } from './sizing'
 import {
   imageSourceURL,
   INTERACTIVE_TAGS,
@@ -105,7 +105,7 @@ export class LayerProjector {
 
     const masked = masks && (layer.isMask || this.#traitsIn(parent).masks)
     const placed = {
-      ...flowMargins(graph, layer),
+      ...flowPlacement(graph, layer),
       ...(masked ? maskStyle(graph, layer, vectorElement) : {}),
       ...hairlineStyle(layer, element.inlineStyle, hairlineScale)
     }

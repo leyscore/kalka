@@ -1,100 +1,37 @@
-import { createRequire } from 'node:module'
+import { relative } from 'node:path'
 
 import { defineConfig } from 'tsdown'
 import raw from 'unplugin-raw/rolldown'
 import vue from 'unplugin-vue/rolldown'
 
-const require = createRequire(import.meta.url)
+const SOURCES = new URL('./src', import.meta.url).pathname
 
-function atlaskitSubpathResolver() {
-  const aliases = new Map([
-    [
-      '@atlaskit/pragmatic-drag-and-drop-hitbox/tree-item',
-      '@atlaskit/pragmatic-drag-and-drop-hitbox/dist/esm/tree-item.js'
-    ],
-    [
-      '@atlaskit/pragmatic-drag-and-drop/combine',
-      '@atlaskit/pragmatic-drag-and-drop/dist/esm/entry-point/combine.js'
-    ],
-    [
-      '@atlaskit/pragmatic-drag-and-drop/element/adapter',
-      '@atlaskit/pragmatic-drag-and-drop/dist/esm/adapter/element-adapter.js'
-    ]
-  ])
-
-  return {
-    name: 'atlaskit-subpath-resolver',
-    resolveId(id) {
-      const target = aliases.get(id)
-      return target ? require.resolve(target) : null
-    }
-  }
+/** One output file per module: at its place in `src`, or under its own name from a dependency. */
+function outputName(id: string) {
+  const [file] = id.split('?')
+  const inSources = relative(SOURCES, file)
+  return inSources.startsWith('..')
+    ? file.slice(file.lastIndexOf('/') + 1)
+    : inSources.replace(/\.(vue|ts)$/, '')
 }
 
+// What package.json lists as a dependency stays an import, except the drag and drop library:
+// its subpaths are folders, which Node cannot import from an ES module.
 export default defineConfig({
-  entry: {
-    index: './src/index.ts'
-  },
+  entry: { index: 'src/index.ts' },
   platform: 'browser',
-  format: ['esm'],
-  dts: {
-    vue: true,
-    sourcemap: true
-  },
+  plugins: [raw(), vue()],
+  deps: { alwaysBundle: [/^@atlaskit\//], onlyBundle: false },
+  treeshake: { moduleSideEffects: false },
+  dts: { vue: true, sourcemap: true },
   sourcemap: true,
   hash: false,
-  clean: true,
-  outDir: './dist',
-  treeshake: {
-    moduleSideEffects: false
-  },
-  deps: {
-    alwaysBundle: [
-      '@atlaskit/pragmatic-drag-and-drop',
-      /^@atlaskit\/pragmatic-drag-and-drop\//,
-      '@atlaskit/pragmatic-drag-and-drop-hitbox',
-      /^@atlaskit\/pragmatic-drag-and-drop-hitbox\//
-    ],
-    neverBundle: [
-      'vue',
-      /^vue\//,
-      '@kalka/core',
-      /^@kalka\/core\//,
-      '@kalka/scene-graph',
-      /^@kalka\/scene-graph\//,
-      'canvaskit-wasm',
-      'opentype.js',
-      '@vueuse/core',
-      '@nanostores/vue',
-      '@nanostores/i18n',
-      'nanostores',
-      'reka-ui'
-    ],
-    onlyBundle: false
-  },
-  plugins: [atlaskitSubpathResolver(), raw(), vue()],
   inputOptions: {
     preserveEntrySignatures: 'allow-extension',
-    checks: {
-      pluginTimings: false
-    }
+    checks: { pluginTimings: false }
   },
   outputOptions: {
     minifyInternalExports: false,
-    codeSplitting: {
-      groups: [
-        {
-          test: /(?<!\.d\.c?ts)$/,
-          name: (id) => {
-            const cleanId = id.split('?')[0]
-            const parts = cleanId.split(/[\\/]/g)
-            const srcIndex = parts.lastIndexOf('src')
-            const file =
-              srcIndex >= 0 ? parts.slice(srcIndex + 1).join('/') : (parts.at(-1) ?? 'index')
-            return file.replace(/\.(vue|ts)$/, '')
-          }
-        }
-      ]
-    }
+    codeSplitting: { groups: [{ test: /(?<!\.d\.c?ts)$/, name: outputName }] }
   }
 })

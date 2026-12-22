@@ -1,77 +1,69 @@
 import { describe, expect, test } from 'bun:test'
 
-import { deriveRoomStatus, type RoomStatusInput } from '@/app/collab/room/status'
+import { deriveRoomStatus, type RoomStatus, type RoomStatusInput } from '@/app/collab/room/status'
 
-const DISCOVERY_MS = 12_000
-const UNREACHABLE_MS = 20_000
+const discoveryMs = 12_000
+const unreachableMs = 20_000
 
-const base: RoomStatusInput = {
+/** A tab just opened on a room, on a device that has no copy of it. */
+const OPENED: RoomStatusInput = {
+  discoveryMs,
+  unreachableMs,
   hasDocument: false,
   savedCopyLoaded: true,
   openFor: 0,
   connectedFor: null,
-  discoveryMs: DISCOVERY_MS,
-  unreachableMs: UNREACHABLE_MS,
   peerCount: 0,
   peersWithFile: 0
 }
+const server = { loaded: false, settling: false, gone: false, signInNeeded: false }
+const loaded = { ...server, loaded: true }
+const withSharer = { peerCount: 1, peersWithFile: 1 }
 
-describe('room tab status', () => {
-  test('connects while the saved copy loads and until the signaling service answers', () => {
-    expect(deriveRoomStatus({ ...base, savedCopyLoaded: false, connectedFor: 30_000 })).toBe(
+type Row = [when: string, room: Partial<RoomStatusInput>, status: RoomStatus]
+
+describe('a live room', () => {
+  test.each<Row>([
+    [
+      'its copy is still being read',
+      { savedCopyLoaded: false, connectedFor: 30_000 },
       'connecting'
-    )
-    expect(deriveRoomStatus({ ...base, openFor: UNREACHABLE_MS - 1 })).toBe('connecting')
-  })
-
-  test('says the room cannot be reached when the signaling service never answers', () => {
-    expect(deriveRoomStatus({ ...base, openFor: UNREACHABLE_MS })).toBe('unreachable')
-  })
-
-  test('looks for people until everyone already in the room has had time to meet this peer', () => {
-    expect(deriveRoomStatus({ ...base, openFor: 30_000, connectedFor: 0 })).toBe('looking')
-    expect(deriveRoomStatus({ ...base, connectedFor: DISCOVERY_MS - 1 })).toBe('looking')
-  })
-
-  test('waits once nobody who has the file showed up, even with other guests here', () => {
-    expect(deriveRoomStatus({ ...base, connectedFor: DISCOVERY_MS })).toBe('waiting')
-    expect(deriveRoomStatus({ ...base, connectedFor: DISCOVERY_MS, peerCount: 2 })).toBe('waiting')
-  })
-
-  test('receives the file as soon as someone who has it is here, however long it takes', () => {
-    const withSharer = { ...base, peerCount: 1, peersWithFile: 1 }
-    expect(deriveRoomStatus({ ...withSharer, connectedFor: 0 })).toBe('receiving')
-    expect(deriveRoomStatus({ ...withSharer, connectedFor: DISCOVERY_MS * 3 })).toBe('receiving')
-  })
-
-  test('shows the file live with others, and alone from the saved copy', () => {
-    expect(deriveRoomStatus({ ...base, hasDocument: true, peerCount: 2 })).toBe('live')
-    expect(deriveRoomStatus({ ...base, hasDocument: true })).toBe('alone')
+    ],
+    ['nothing answers yet', { openFor: unreachableMs - 1 }, 'connecting'],
+    ['nothing answered in time', { openFor: unreachableMs }, 'unreachable'],
+    ['it is late but was just reached', { openFor: 30_000, connectedFor: 0 }, 'looking'],
+    ['some may still be on their way', { connectedFor: discoveryMs - 1 }, 'looking'],
+    ['nobody came', { connectedFor: discoveryMs }, 'waiting'],
+    ['only people without the file came', { connectedFor: discoveryMs, peerCount: 2 }, 'waiting'],
+    ['someone has the file', { ...withSharer, connectedFor: 0 }, 'receiving'],
+    ['the file is long to come', { ...withSharer, connectedFor: 90_000 }, 'receiving'],
+    ['the file is open with others', { hasDocument: true, peerCount: 2 }, 'live'],
+    ['the file is open from this device', { hasDocument: true }, 'alone']
+  ])('when %s', (_, room, status) => {
+    expect(deriveRoomStatus({ ...OPENED, ...room })).toBe(status)
   })
 })
 
-describe('server room status', () => {
-  const server = { loaded: false, settling: false, gone: false, signInNeeded: false }
-
-  test('opens from the server without waiting for anyone, however long the load takes', () => {
-    const connected = { ...base, connectedFor: DISCOVERY_MS * 3, server }
-    expect(deriveRoomStatus(connected)).toBe('connecting')
-    expect(deriveRoomStatus({ ...base, openFor: UNREACHABLE_MS, server })).toBe('unreachable')
-  })
-
-  test('is empty once loaded with nothing, unless a version is being applied', () => {
-    const loaded = { ...base, connectedFor: 0, server: { ...server, loaded: true } }
-    expect(deriveRoomStatus(loaded)).toBe('empty')
-    expect(deriveRoomStatus({ ...loaded, server: { ...loaded.server, settling: true } })).toBe(
+describe('a document kept on a server', () => {
+  test.each<Row>([
+    // The server has it, so there is nobody to look for, however long it takes.
+    ['it is on its way', { server, connectedFor: 90_000 }, 'connecting'],
+    ['the server does not answer', { server, openFor: unreachableMs }, 'unreachable'],
+    ['it has nothing in it', { server: loaded, connectedFor: 0 }, 'empty'],
+    ['only someone here has it', { server: loaded, ...withSharer }, 'receiving'],
+    [
+      'a version is being put in',
+      { server: { ...loaded, settling: true }, connectedFor: 0 },
       'connecting'
-    )
-  })
-
-  test('says the file is missing once the server says so, even after it was open', () => {
-    const gone = { ...server, gone: true }
-    expect(deriveRoomStatus({ ...base, server: gone })).toBe('missing')
-    expect(deriveRoomStatus({ ...base, hasDocument: true, peerCount: 1, server: gone })).toBe(
+    ],
+    ['the person has to sign in', { server: { ...server, signInNeeded: true } }, 'signed-out'],
+    ['it is gone', { server: { ...server, gone: true } }, 'missing'],
+    [
+      'it is deleted while open',
+      { server: { ...server, gone: true }, hasDocument: true, peerCount: 1 },
       'missing'
-    )
+    ]
+  ])('when %s', (_, room, status) => {
+    expect(deriveRoomStatus({ ...OPENED, ...room })).toBe(status)
   })
 })
