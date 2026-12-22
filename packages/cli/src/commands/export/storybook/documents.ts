@@ -20,10 +20,9 @@ export async function findDocuments(patterns: readonly string[]): Promise<string
 
 async function matching(pattern: string): Promise<string[]> {
   if (typeof glob !== 'function') throw new Error('Glob patterns need Node.js 22 or later.')
-  const matches: string[] = []
-  for await (const match of glob(pattern)) matches.push(match)
-  if (matches.length === 0) throw new Error(`No documents match ${pattern}.`)
-  return matches.sort()
+  const matches = await Array.fromAsync(glob(pattern))
+  if (matches.length > 0) return matches.sort()
+  throw new Error(`No documents match ${pattern}.`)
 }
 
 /** How long a file has to stay as it is before it counts as saved. */

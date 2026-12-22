@@ -3,6 +3,8 @@ import { fromUint8Array } from 'js-base64'
 import pixelmatch from 'pixelmatch'
 import * as v from 'valibot'
 
+import type { Rect } from '@kalka/scene-graph/primitives'
+
 import type { FigmaAPI } from '#core/figma-api'
 import { computeContentBounds, type RGBAImage } from '#core/io/formats/raster'
 import { findPageId } from '#core/io/subgraph'
@@ -66,6 +68,22 @@ const thresholdInput = v.pipe(
   v.description('Per-pixel color tolerance from 0 to 1; smaller is stricter (default: 0.1)')
 )
 
+/** A pixel comparison of two layers; its image shows the changes over the first. */
+export interface VisualDiff {
+  mimeType: 'image/png'
+  base64: string
+  byteLength: number
+  width: number
+  height: number
+  scale: number
+  changedPixels: number
+  totalPixels: number
+  changedRatio: number
+  /** The changed region in the first layer's coordinates, or `null` without changes. */
+  changedBounds: Rect | null
+  sizeChanged: boolean
+}
+
 export const diffVisual = defineTool({
   name: 'diff_visual',
   description:
@@ -118,7 +136,7 @@ export const diffVisual = defineTool({
     const totalPixels = width * height
     const box = changedBox(painted, width)
     const origin = graph.getAbsolutePosition(from)
-    return {
+    const comparison: VisualDiff = {
       mimeType: 'image/png',
       base64: fromUint8Array(png),
       byteLength: png.length,
@@ -136,5 +154,6 @@ export const diffVisual = defineTool({
       },
       sizeChanged: before.width !== after.width || before.height !== after.height
     }
+    return comparison
   }
 })
