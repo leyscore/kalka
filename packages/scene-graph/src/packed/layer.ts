@@ -39,6 +39,12 @@ function defaultsOf(type: NodeType): TypeDefaults {
   return known
 }
 
+/** The fields a layer of `type` leaves out of a store where it has the same. */
+export function usualFields(type: NodeType): Record<string, GraphValue> {
+  // `layerFields` packs these very values where a layer of another type sets them.
+  return Object.fromEntries(defaultsOf(type).compared) as Record<string, GraphValue>
+}
+
 /** The fields a layer can be found by: all but those packed layers keep in a way of their own. */
 export type SearchField = Exclude<
   keyof SceneNode,
@@ -49,6 +55,13 @@ export type SearchField = Exclude<
 export function setsField(node: SceneNode, fields: readonly SearchField[]): boolean {
   const { values } = defaultsOf(node.type)
   return fields.some((field) => field in node && !equal(node[field], values[field]))
+}
+
+/** Whether `text` is `value` or one of the values in it, at any depth. */
+export function holdsText(value: unknown, text: string): boolean {
+  if (value === text) return true
+  if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return false
+  return Object.values(value).some((item) => holdsText(item, text))
 }
 
 /** Whether two field values are equal, for the small plain values defaults are made of. */

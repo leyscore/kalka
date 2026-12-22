@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
 
-import { fitPageTop } from '@/app/document/io/browser'
+import { fitPageTop } from '@/app/document/io/viewport'
 
 /** A 1440-wide page in a 1200 × 800 view. */
 function pageOf(height: number) {

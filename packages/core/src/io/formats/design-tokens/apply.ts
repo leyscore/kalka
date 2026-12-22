@@ -3,6 +3,7 @@ import { isEmptyObject, isEqual } from 'es-toolkit/predicate'
 
 import {
   findInstanceAncestor,
+  stylesPageId,
   type SceneGraph,
   type SceneNode,
   type TokenExpression,
@@ -282,10 +283,7 @@ export function styleNodeType({ kind }: PlannedStyle): 'TEXT' | 'RECTANGLE' {
 class GraphImportTarget implements TokenImportTarget {
   readonly changed = new Set<string>()
 
-  constructor(
-    readonly graph: SceneGraph,
-    private readonly pageId: string
-  ) {}
+  constructor(readonly graph: SceneGraph) {}
 
   addCollection(name: string) {
     return this.graph.createCollection(name)
@@ -336,7 +334,7 @@ class GraphImportTarget implements TokenImportTarget {
 
   addStyle(style: PlannedStyle, fields: Partial<SceneNode>) {
     const props = styleNodeProps(style, fields)
-    const node = this.graph.createNode(styleNodeType(style), this.pageId, props)
+    const node = this.graph.createNode(styleNodeType(style), stylesPageId(this.graph), props)
     const source = { ...node.source, id: `style:${randomHex(12)}` }
     this.graph.setNodeFieldsRaw(node.id, { source })
     return node
@@ -355,12 +353,8 @@ class GraphImportTarget implements TokenImportTarget {
  * Imports into a graph no editor has open, as scripts, tools, and the CLI do. Layers that follow
  * a variable whose value changed are laid out again.
  */
-export function importTokensIntoGraph(
-  graph: SceneGraph,
-  pageId: string,
-  plan: TokenImportPlan
-): TokenImportResult {
-  const target = new GraphImportTarget(graph, pageId)
+export function importTokensIntoGraph(graph: SceneGraph, plan: TokenImportPlan): TokenImportResult {
+  const target = new GraphImportTarget(graph)
   const result = applyTokenImport(target, plan)
   const { changed: variables } = target
   if (variables.size > 0) reconcileVariableLayouts(graph, { variables })

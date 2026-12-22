@@ -92,7 +92,7 @@ export class EditorSession {
     })
   }
 
-  /** Puts layers on the current page and returns their ids by name. */
+  /** Puts layers on the current page, laid out, and returns their ids by name. */
   async arrange(plans: LayerPlan[]): Promise<Record<string, string>> {
     const ids = await this.page.evaluate((all) => {
       const store = window.kalka?.getStore?.()
@@ -102,6 +102,7 @@ export class EditorSession {
         const { id } = store.graph.createNode(type, parentId, fields)
         byName[fields.name] = id
         for (const child of holds) place(id, child)
+        if (fields.layoutMode && fields.layoutMode !== 'NONE') store.runLayoutForNode(id)
       }
       for (const plan of all) place(store.state.currentPageId, plan)
       store.requestRender()
@@ -109,6 +110,15 @@ export class EditorSession {
     }, plans)
     await this.canvas.waitForRender()
     return ids
+  }
+
+  /** Changes fields of a layer, as an edit made earlier would have. */
+  async change(id: string, fields: Partial<SceneNode>): Promise<void> {
+    await this.page.evaluate(
+      ([layer, next]) => window.kalka?.getStore?.()?.graph.updateNode(layer, next),
+      [id, fields] as const
+    )
+    await this.canvas.waitForRender()
   }
 
   /** Selects layers by id, as clicking their rows would. */
@@ -205,6 +215,12 @@ export class EditorSession {
     await this.canvas.waitForRender()
   }
 
+  /** Double-clicks a point of the current page. */
+  async doubleClick(x: number, y: number): Promise<void> {
+    const at = await this.spot(x, y)
+    await this.page.mouse.dblclick(at.x, at.y)
+  }
+
   /** Draws a shape with its tool key, `r` for a rectangle, and returns the new layer. */
   async draw(toolKey: string, x: number, y: number, width: number, height: number) {
     await this.press(toolKey)
@@ -216,6 +232,14 @@ export class EditorSession {
   expectNoCrash(): void {
     expect(this.crashes).toEqual([])
   }
+}
+
+/** Opens the editor in a page of a test's own, for a story that needs a fresh browser. */
+export async function openEditor(page: Page, url = '/?test'): Promise<EditorSession> {
+  const session = new EditorSession(page)
+  await page.goto(url)
+  await session.canvas.waitForInit()
+  return session
 }
 
 /** The box of an element that must be on screen. */

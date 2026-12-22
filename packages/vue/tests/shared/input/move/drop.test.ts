@@ -1,164 +1,156 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 
-import type { Editor } from '@kalka/core/editor'
+import { setStage, strikeStages, type Sketch } from '#vue-tests/shared/input/stage'
 
-import { createMoveHarness, type MoveHarness } from './harness'
+// Where Figma desktop 126 drops layers, as seen by dragging them there with a mouse.
 
-// Each case replays a drag observed in Figma desktop 126 with real pointer input.
+afterEach(strikeStages)
 
-let h: MoveHarness
-let editor: Editor
+const square = (x: number, y = 0, side = 200): Sketch[1] => [x, y, side, side]
+const box = (x: number, y = 0, props = {}): Sketch => ['RECTANGLE', square(x, y, 40), props]
 
-afterEach(() => editor.dispose())
-
-function setup() {
-  h = createMoveHarness()
-  editor = h.editor
-  return h.page
-}
-
-const node: MoveHarness['node'] = (...args) => h.node(...args)
-const drag: MoveHarness['drag'] = (...args) => h.drag(...args)
-const parentOf: MoveHarness['parentOf'] = (id) => h.parentOf(id)
-
-describe('dropping moved layers', () => {
-  test('nests a layer when the cursor is inside a frame, however little of it is', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 200 })
-    const box = node('RECTANGLE', page, { x: 400, width: 100, height: 100 })
-    drag([box.id], [405, 5], [190, 100])
-    expect(parentOf(box.id)).toBe(frame.id)
+describe('the cursor decides which frame takes a layer', () => {
+  test('a frame takes it with most of the layer still outside', () => {
+    const stage = setStage({ frame: ['FRAME', square(0)], box: ['RECTANGLE', square(400, 0, 100)] })
+    stage.drag('box', [405, 5], [190, 100])
+    expect(stage.outline()).toBe('frame(box)')
   })
 
-  test('takes a layer out of its frame as soon as the cursor leaves it', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 200 })
-    const child = node('RECTANGLE', frame.id, { x: 160, y: 80 })
-    drag([child.id], [198, 100], [212, 100])
-    expect(parentOf(child.id)).toBe(page)
-    expect(editor.graph.getAbsolutePosition(child.id)).toEqual({ x: 174, y: 80 })
+  test('a frame lets it go once the cursor is out, and undo puts it back', () => {
+    const stage = setStage({ frame: ['FRAME', square(0), {}, { box: box(160, 80) }] })
+    stage.drag('box', [198, 100], [212, 100])
+    expect(stage.outline()).toBe('frame box')
+    expect(stage.spot('box')).toEqual([174, 80])
 
-    editor.undoAction()
-    expect(parentOf(child.id)).toBe(frame.id)
+    stage.editor.undoAction()
+    expect(stage.outline()).toBe('frame(box)')
   })
 
-  test('keeps a layer in its group unless it lands on another frame', () => {
-    const page = setup()
-    const group = node('GROUP', page, { width: 200, height: 200 })
-    const child = node('RECTANGLE', group.id)
-    drag([child.id], [20, 20], [400, 100])
-    expect(parentOf(child.id)).toBe(group.id)
-
-    const frame = node('FRAME', page, { x: 600, width: 200, height: 200 })
-    drag([child.id], [400, 100], [700, 100])
-    expect(parentOf(child.id)).toBe(frame.id)
-  })
-
-  test('never drops into groups or locked frames', () => {
-    const page = setup()
-    node('GROUP', page, { width: 200, height: 200 })
-    node('FRAME', page, { x: 300, width: 200, height: 200, locked: true })
-    const box = node('RECTANGLE', page, { x: 600 })
-    drag([box.id], [620, 20], [100, 100])
-    expect(parentOf(box.id)).toBe(page)
-    drag([box.id], [100, 100], [400, 100])
-    expect(parentOf(box.id)).toBe(page)
-  })
-
-  test('leaves locked layers of a mixed selection in place', () => {
-    const page = setup()
-    const free = node('RECTANGLE', page)
-    const locked = node('RECTANGLE', page, { x: 100, locked: true })
-    drag([free.id, locked.id], [20, 20], [20, 120])
-    expect(editor.graph.getNode(free.id)?.y).toBe(100)
-    expect(editor.graph.getNode(locked.id)?.y).toBe(0)
-  })
-
-  test('keeps parents while Space is held', () => {
-    const page = setup()
-    const frame = node('FRAME', page, { width: 200, height: 200 })
-    const other = node('FRAME', page, { x: 300, width: 200, height: 200 })
-    const child = node('RECTANGLE', frame.id, { x: 80, y: 80 })
-    const keepParents = (move: { keepParents?: boolean }) => {
-      move.keepParents = true
-    }
-    drag([child.id], [100, 100], [400, 100], {}, keepParents)
-    expect(parentOf(child.id)).toBe(frame.id)
-    expect(editor.graph.getAbsolutePosition(child.id).x).toBe(380)
-    expect(editor.graph.getChildren(other.id)).toHaveLength(0)
-  })
-
-  test('Shift locks the move to its longer axis', () => {
-    const page = setup()
-    const box = node('RECTANGLE', page, { x: 400, y: 50 })
-    drag([box.id], [420, 70], [520, 160], { shiftKey: true })
-    expect(editor.graph.getNode(box.id)).toMatchObject({ x: 500, y: 50 })
-    drag([box.id], [520, 70], [550, 170], { shiftKey: true })
-    expect(editor.graph.getNode(box.id)).toMatchObject({ x: 500, y: 150 })
-  })
-
-  test('Control drops into auto layout as an absolute-positioned layer', () => {
-    const page = setup()
-    const row = node('FRAME', page, { width: 300, height: 100, layoutMode: 'HORIZONTAL' })
-    const box = node('RECTANGLE', page, { x: 400, y: 50 })
-    drag([box.id], [420, 70], [75, 50], { ctrlKey: true })
-    expect(parentOf(box.id)).toBe(row.id)
-    expect(editor.graph.getNode(box.id)).toMatchObject({
-      layoutPositioning: 'ABSOLUTE',
-      x: 55,
-      y: 30
+  test('undo puts layers back between the ones they were taken from', () => {
+    const stage = setStage({
+      frame: ['FRAME', square(0), {}, { a: box(0), b: box(50), c: box(100), d: box(150) }],
+      other: ['FRAME', square(600)]
     })
+    stage.drag(['c', 'a'], [20, 20], [700, 100])
+    const moved = stage.outline()
+    expect(moved).toStartWith('frame(b d) other(')
 
-    editor.undoAction()
-    expect(parentOf(box.id)).toBe(page)
-    expect(editor.graph.getNode(box.id)?.layoutPositioning).toBe('AUTO')
+    stage.editor.undoAction()
+    expect(stage.outline()).toBe('frame(a b c d) other')
+    stage.editor.redoAction()
+    expect(stage.outline()).toBe(moved)
   })
 
-  test('Control puts a layer from elsewhere at the cursor among auto layout children', () => {
-    const page = setup()
-    const row = node('FRAME', page, { width: 300, height: 100, layoutMode: 'HORIZONTAL' })
-    const a = node('RECTANGLE', row.id, { name: 'a', x: 10, y: 10, width: 60, height: 60 })
-    const b = node('RECTANGLE', row.id, { name: 'b', x: 80, y: 10, width: 60, height: 60 })
-    const box = node('RECTANGLE', page, { x: 400, y: 50 })
-    const order = () => editor.graph.getChildren(row.id).map((child) => child.id)
-
-    drag([box.id], [420, 70], [75, 50], { ctrlKey: true })
-    expect(order()).toEqual([a.id, box.id, b.id])
-
-    editor.undoAction()
-    expect(order()).toEqual([a.id, b.id])
-    expect(parentOf(box.id)).toBe(page)
-
-    editor.redoAction()
-    expect(order()).toEqual([a.id, box.id, b.id])
-    expect(editor.graph.getNode(box.id)).toMatchObject({ x: 55, y: 30 })
-  })
-
-  test('Control puts a layer already in the auto layout frame on top', () => {
-    const page = setup()
-    const row = node('FRAME', page, { width: 300, height: 100, layoutMode: 'HORIZONTAL' })
-    const a = node('RECTANGLE', row.id, { x: 10, y: 10, width: 60, height: 60 })
-    const b = node('RECTANGLE', row.id, { x: 80, y: 10, width: 60, height: 60 })
-    drag([a.id], [40, 40], [60, 60], { ctrlKey: true })
-    expect(editor.graph.getChildren(row.id).map((child) => child.id)).toEqual([b.id, a.id])
-    expect(editor.graph.getNode(a.id)).toMatchObject({
-      layoutPositioning: 'ABSOLUTE',
-      x: 30,
-      y: 30
+  test('a group keeps its layers over the page, but not over a frame', () => {
+    const stage = setStage({
+      group: ['GROUP', square(0), {}, { box: box(0), other: box(160, 160) }],
+      frame: ['FRAME', square(600)]
     })
+    stage.drag('box', [20, 20], [400, 100])
+    expect(stage.outline()).toBe('group(box other) frame')
+    stage.drag('box', [400, 100], [700, 100])
+    expect(stage.outline()).toBe('group(other) frame(box)')
   })
 
-  test('a moved section adopts the layers it fully covers', () => {
-    const page = setup()
-    const section = node('SECTION', page, { x: 400, width: 200, height: 200 })
-    const covered = node('RECTANGLE', page, { x: 50, y: 50 })
-    const partial = node('RECTANGLE', page, { x: 180, y: 50, width: 60 })
-    drag([section.id], [500, 100], [100, 100])
-    expect(parentOf(covered.id)).toBe(section.id)
-    expect(parentOf(partial.id)).toBe(page)
+  test.each<[string, Sketch]>([
+    ['a group', ['GROUP', square(0)]],
+    ['a locked frame', ['FRAME', square(0), { locked: true }]]
+  ])('%s takes nothing', (_, target) => {
+    const stage = setStage({ target, box: box(600) })
+    stage.drag('box', [620, 20], [100, 100])
+    expect(stage.outline()).toBe('target box')
+    expect(stage.spot('box')).toEqual([80, 80])
+  })
 
-    editor.undoAction()
-    expect(parentOf(covered.id)).toBe(page)
-    expect(editor.graph.getNode(section.id)?.x).toBe(400)
+  test('a section takes the layers it is moved over, when it covers them whole', () => {
+    const stage = setStage({
+      section: ['SECTION', square(400)],
+      covered: box(50, 50),
+      sticksOut: ['RECTANGLE', [180, 50, 60, 40]]
+    })
+    stage.drag('section', [500, 100], [100, 100])
+    expect(stage.outline()).toBe('section(covered) sticksOut')
+
+    stage.editor.undoAction()
+    expect(stage.outline()).toBe('section covered sticksOut')
+    expect(stage.spot('section')).toEqual([400, 0])
+  })
+})
+
+test('locked layers of a selection stay where they are', () => {
+  const stage = setStage({ free: box(0), stuck: box(100, 0, { locked: true }) })
+  stage.drag(['free', 'stuck'], [20, 20], [20, 120])
+  expect([stage.spot('free'), stage.spot('stuck')]).toEqual([
+    [0, 100],
+    [100, 0]
+  ])
+})
+
+describe('keys held during a move', () => {
+  test('Space: the layer stays in its frame, wherever it goes', () => {
+    const stage = setStage({
+      home: ['FRAME', square(0), {}, { box: box(80, 80) }],
+      other: ['FRAME', square(300)]
+    })
+    stage.drag('box', [100, 100], [400, 100], {
+      pressed(move) {
+        move.keepParents = true
+      }
+    })
+    expect(stage.outline()).toBe('home(box) other')
+    expect(stage.spot('box')).toEqual([380, 80])
+  })
+
+  test('Shift: the layer follows the axis it went furthest on', () => {
+    const stage = setStage({ box: box(400, 50) })
+    stage.drag('box', [420, 70], [520, 160], { shiftKey: true })
+    expect(stage.spot('box')).toEqual([500, 50])
+    stage.drag('box', [520, 70], [550, 170], { shiftKey: true })
+    expect(stage.spot('box')).toEqual([500, 150])
+  })
+})
+
+describe('Control drops into auto layout, out of the flow', () => {
+  const row = (holds: Record<string, Sketch> = {}): Sketch => [
+    'FRAME',
+    [0, 0, 300, 100],
+    { layoutMode: 'HORIZONTAL' },
+    holds
+  ]
+  const children = (): Record<string, Sketch> => ({
+    a: ['RECTANGLE', [10, 10, 60, 60]],
+    b: ['RECTANGLE', [80, 10, 60, 60]]
+  })
+  const control = { ctrlKey: true }
+
+  test('the layer stays where it is shown, and undo puts it back in the flow', () => {
+    const stage = setStage({ row: row(), box: box(400, 50) })
+    stage.drag('box', [420, 70], [75, 50], control)
+    expect(stage.outline()).toBe('row(box)')
+    expect(stage.layer('box')).toMatchObject({ layoutPositioning: 'ABSOLUTE', x: 55, y: 30 })
+
+    stage.editor.undoAction()
+    expect(stage.outline()).toBe('row box')
+    expect(stage.layer('box').layoutPositioning).toBe('AUTO')
+  })
+
+  test('a layer from elsewhere goes between the children around the cursor', () => {
+    const stage = setStage({ row: row(children()), box: box(400, 50) })
+    stage.drag('box', [420, 70], [75, 50], control)
+    expect(stage.outline()).toBe('row(a box b)')
+
+    stage.editor.undoAction()
+    expect(stage.outline()).toBe('row(a b) box')
+
+    stage.editor.redoAction()
+    expect(stage.outline()).toBe('row(a box b)')
+    expect(stage.spot('box')).toEqual([55, 30])
+  })
+
+  test('a layer of the frame goes in front of the others', () => {
+    const stage = setStage({ row: row(children()) })
+    stage.drag('a', [40, 40], [60, 60], control)
+    expect(stage.outline()).toBe('row(b a)')
+    expect(stage.layer('a')).toMatchObject({ layoutPositioning: 'ABSOLUTE', x: 30, y: 30 })
   })
 })

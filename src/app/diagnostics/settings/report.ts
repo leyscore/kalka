@@ -1,5 +1,5 @@
 import { diagnosticsEnvironment } from '../environment'
-import { diagnostics } from '../recorder'
+import { diagnostics } from '../journal'
 import { saveDiagnosticsReport } from '../save'
 
 type ReportOutcome = 'cleared' | 'copied' | 'copyFailed' | 'saveFailed'

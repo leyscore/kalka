@@ -10,6 +10,7 @@ import { SceneGraph } from '@kalka/scene-graph'
 import {
   finishInterruptedFolderSave,
   canHoldKalkaFolder,
+  isKalkaFolderPath,
   readKalkaFolderAsFile,
   readKalkaFolderBeforeSave,
   writeKalkaFolderFiles
@@ -96,6 +97,38 @@ describe('Kalka folders on desktop', () => {
     expect(text(files, '/work/doc/pages/home.html')).toBe('new page')
     expect(files.has('/work/doc/pages/gone.html')).toBe(false)
     expect([...files.keys()].some((path) => path.includes('.kalka-save'))).toBe(false)
+  })
+
+  test('opening the folder during a save waits for the save to end', async () => {
+    const files = await memoryFileSystem({ '/work/doc/project.json': 'old project' })
+    const graph = new SceneGraph()
+    graph.createNode('FRAME', graph.getPages()[0].id, { name: 'Artboard', width: 320, height: 200 })
+    const open = async () => {
+      await finishInterruptedFolderSave('/work/doc')
+      return readKalkaFolderAsFile('/work/doc')
+    }
+    let opening: Promise<File> | undefined
+    const set = files.set.bind(files)
+    files.set = (path, value) => {
+      // The folder opens as soon as the save writes its first file.
+      if (path.includes('/.kalka-save/')) opening ??= open()
+      return set(path, value)
+    }
+    await writeKalkaFolderFiles('/work/doc', await writeKalkaFolder(graph))
+    const opened = await opening
+    if (!opened) throw new Error('Not opened')
+
+    const saved = readKalkaArchive(new Uint8Array(await opened.arrayBuffer()))
+    expect([...saved.getAllNodes()].map((node) => node.name)).toContain('Artboard')
+    expect([...files.keys()].some((path) => path.includes('.kalka-save'))).toBe(false)
+  })
+
+  test('a folder whose name ends in .kalka is a folder once read', async () => {
+    await memoryFileSystem()
+    await writeKalkaFolderFiles('/work/made.kalka', await writeKalkaFolder(new SceneGraph()))
+    await readKalkaFolderAsFile('/work/made.kalka')
+    expect(isKalkaFolderPath('/work/made.kalka')).toBe(true)
+    expect(isKalkaFolderPath('/work/file.kalka')).toBe(false)
   })
 
   test('saving writes every file before it replaces any', async () => {

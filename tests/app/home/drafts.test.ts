@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { createMemoryRecoveryStore } from '@/app/document/recovery/memory'
-import { getRecoveryStore, resetRecoveryStoreForTests } from '@/app/document/recovery/store'
-import type { RecoveryStore } from '@/app/document/recovery/types'
+import { createMemoryShelf } from '@/app/document/recovery/shelves/memory'
+import {
+  createRecoveryStore,
+  getRecoveryStore,
+  resetRecoveryStoreForTests,
+  type RecoveryStore
+} from '@/app/document/recovery/store'
 import { createEditorStore } from '@/app/editor/session'
 import { deleteDraft, listDrafts, restoreDeletedDraft } from '@/app/home/drafts'
 import { closeTab, createTab, getTabsSnapshot } from '@/app/tabs'
@@ -20,7 +24,7 @@ let previousStore: RecoveryStore | null = null
 beforeEach(async () => {
   await forgetDocuments()
   previousStore = getRecoveryStore()
-  resetRecoveryStoreForTests(createMemoryRecoveryStore())
+  resetRecoveryStoreForTests(createRecoveryStore(createMemoryShelf()))
 })
 afterEach(async () => {
   await forgetDocuments()

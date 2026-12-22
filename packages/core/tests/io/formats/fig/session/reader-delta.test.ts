@@ -58,7 +58,7 @@ test('new-reader page loads transfer through the worker delta contract', async (
     session.loadPage(session.pages[0].id)
     const delta = buildFigPopulationDelta(session.graph, journal, [pageId])
     applyFigPopulationDelta(receiver, structuredClone(delta))
-    const packed = buildFigPopulationDelta(session.graph, journal, [pageId], true)
+    const packed = buildFigPopulationDelta(session.graph, journal, [pageId], [])
     expect(packed.created).toEqual([])
     applyFigPopulationDelta(packing, structuredClone(packed))
     expect([...packing.getAllNodes()]).toEqual([...receiver.getAllNodes()])
