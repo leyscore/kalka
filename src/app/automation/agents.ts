@@ -212,6 +212,8 @@ interface FinishedCall {
   edited: boolean
   edit?: AgentEdit
   activity?: AgentActivity
+  /** It completed the screen, so the agent is done with all it built. */
+  done?: boolean
 }
 
 /**
@@ -236,6 +238,11 @@ export function agentFinished(store: EditorStore, session: AgentSession, call: F
   keepWorking(store, handle)
   // An edit loads on the canvas, after the agent's edits still loading.
   if (call.edit) showAgentEdit(store, call.edit, { agent: handle })
+  // The layers it just wrote were marked above; a finished screen lets go of them all.
+  if (call.done) {
+    finishWorking(store, handle, null)
+    agent.letGo()
+  }
   agent.stay()
 }
 

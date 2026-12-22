@@ -18,7 +18,7 @@ const MAX_ISSUES = 12
  * The layers of `rootIds` as an indented outline, so a fix can name the layer it sees without
  * reading the tree. When there are too many, the deepest are left out.
  */
-function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
+export function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
   const layers = rootIds.flatMap((id) => {
     const root = graph.getNode(id)
     return root ? [{ node: root, depth: 0 }, ...graph.flattenTree(id, 1)] : []
@@ -33,7 +33,7 @@ function layerOutline(graph: SceneGraph, rootIds: readonly string[]) {
 }
 
 /** The errors and warnings the lint finds in `rootIds`, each with the layer to fix. */
-function lintFindings(figma: FigmaAPI, rootIds: string[]) {
+export function lintFindings(figma: FigmaAPI, rootIds: string[]) {
   const { messages } = createLinter({ preset: 'recommended' }).lintGraph(figma.graph, rootIds)
   const serious = [
     ...messages.filter((message) => message.severity === 'error'),

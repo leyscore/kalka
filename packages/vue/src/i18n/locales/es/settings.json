@@ -103,6 +103,8 @@
   "agentRightsDescription": "Lo que puede hacer. Las mismas opciones están bajo el campo del chat.",
   "drawingTools": "Herramientas de dibujo",
   "drawingToolsDescription": "Permite o desactiva cada herramienta, por familia.",
+  "agentOwnSkills": "Skills y agentes auxiliares de este ordenador",
+  "agentOwnSkillsDescription": "Los de Claude Code y Codex. Gastan más tokens en cada respuesta. Se aplica a los chats nuevos.",
   "choose": "Elegir",
   "agentAtWork": "Mientras trabaja",
   "agentAtWorkDescription": "Sus límites y lo que te muestra el chat.",

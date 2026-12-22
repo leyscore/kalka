@@ -49,7 +49,10 @@ export const createAutomationToolHandler =
     const call: ToolCall = { target, name, args, session, drawn: streamed !== null }
     // The drawing gives way to the layers once they are written, or to nothing if that failed.
     const run = () => runTool(makeFigma, call).finally(() => streamed?.done())
-    if (!session) return (await run()).result
+    if (!session) {
+      const { screen, result } = await run()
+      return screen?.result ?? result
+    }
 
     const { store, pageId } = target
     const reply = agentStarted(store, session, pageId)
@@ -57,7 +60,14 @@ export const createAutomationToolHandler =
     const result = withNotes(call, session, outcome)
     const nodeIds = touchedNodeIds(store, args, outcome.result)
     const activity = outcome.activity ?? { read: nodeIds, written: [], worked: [] }
-    agentFinished(store, session, { ...outcome, reply, pageId, nodeIds, activity })
+    agentFinished(store, session, {
+      ...outcome,
+      reply,
+      pageId,
+      nodeIds,
+      activity,
+      done: outcome.screen !== undefined
+    })
     return result
   }
 
@@ -70,15 +80,18 @@ function withNotes({ target, name, args }: ToolCall, agent: AgentSession, outcom
   const { session } = agent
   noteAgentLook(graph, session, name, args, target.pageId)
 
-  const { result } = outcome
+  const { screen } = outcome
+  const result = screen?.result ?? outcome.result
   if (!isPlainObject(result)) return result
   const threads = name === 'get_comments' ? [] : claimWaitingComments(graph)
   const comments = threads.length > 0 && { comments_for_you: { note: COMMENTS_NOTE, threads } }
   const def = ALL_TOOLS.find((tool) => tool.name === name)
   if (!def || !toolChangesDocument(def)) return { ...result, ...comments }
 
-  const written = [...(outcome.activity?.written ?? []), ...resultNodeIds(result)]
+  const written = [...(outcome.activity?.written ?? []), ...resultNodeIds(outcome.result)]
   noteAgentWrites(graph, session, written)
+  if (screen?.pictured)
+    noteAgentLook(graph, session, 'get_screenshot', { id: screen.id }, target.pageId)
   const review = reviewReminder(graph, session)
   return { ...result, ...comments, ...(review && { review }) }
 }

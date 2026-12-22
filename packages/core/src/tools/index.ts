@@ -63,7 +63,13 @@ export {
 } from './analyze/overlaps/params'
 export { setPexelsAPIKey, setUnsplashAccessKey } from './stock-photo'
 export { importSVG } from './create'
-export { editCSSClass, setHTMLElement } from './html'
+export {
+  editCSSClass,
+  finishesScreen,
+  setHTMLElement,
+  showFinishedScreen,
+  type FinishedScreen
+} from './html'
 export {
   ASK_USER_MAX_SENT_PICTURES,
   askUser,
