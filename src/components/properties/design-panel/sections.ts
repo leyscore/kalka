@@ -41,6 +41,8 @@ export interface SectionTarget {
 }
 
 export interface ShownSection {
+  /** Its name in the list of sections. */
+  section: string
   /** A section keeps its state while its key does. */
   key: string
   is: Component
@@ -85,13 +87,13 @@ const SECTIONS: Record<string, [section: Component, shown: Rule]> = {
   layout: [LayoutSection, alone],
   // How it looks.
   appearance: [AppearanceSection, always],
-  theme: [ThemeSection, (target) => alone(target) && editable(target)],
   mask: [MaskSection, alone],
   typography: [TypographySection, whenLayerIs('text')],
   texts: [MultiTextSection, several],
   fill: [FillSection, always],
   stroke: [StrokeSection, always],
   effects: [EffectsSection, always],
+  theme: [ThemeSection, (target) => alone(target) && editable(target)],
   shader: [ShaderSection, alone],
   iconSet: [IconSetSection, editable],
   html: [HTMLSection, alone],
@@ -105,12 +107,22 @@ export function shownSections(target: SectionTarget): ShownSection[] {
     .filter(([, [, shown]]) => shown(target))
     .map(([key, [is]]): ShownSection => {
       if (layer && is === ComponentUsageSection) {
-        return { key, is, props: { componentId: layer.traits.usageId } }
+        return {
+          section: key,
+          key,
+          is,
+          props: { componentId: layer.traits.usageId }
+        }
       }
       // Tweaks belong to one screen: another one starts over.
       if (layer && is === TweaksSection) {
-        return { key: `${key}:${layer.id}`, is, props: { artboardId: layer.id } }
+        return {
+          section: key,
+          key: `${key}:${layer.id}`,
+          is,
+          props: { artboardId: layer.id }
+        }
       }
-      return { key, is }
+      return { section: key, key, is }
     })
 }

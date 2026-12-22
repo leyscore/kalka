@@ -10,7 +10,7 @@ const emit = defineEmits<{ add: [] }>()
 <template>
   <div>
     <div class="mb-1 flex h-6 items-center justify-between">
-      <span class="text-[11px] font-medium text-surface">{{ label }}</span>
+      <span class="text-2xs font-medium text-surface">{{ label }}</span>
       <IconButton v-bind="$attrs" :label="addLabel" @click="emit('add')">
         <icon-hugeicons-plus class="size-3.5" />
       </IconButton>

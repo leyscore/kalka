@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
 import { captureGraphCheckpoint } from '#scene-graph/checkpoint'
+
+import { SceneGraph } from '@kalka/scene-graph'
 
 function packAll(graph: SceneGraph): void {
   for (let round = 0; round < 4; round++) while (graph.packIdleNodes(1000));

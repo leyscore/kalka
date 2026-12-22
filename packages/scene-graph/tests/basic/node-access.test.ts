@@ -1,86 +1,67 @@
 import { describe, expect, test } from 'bun:test'
 
-import { SceneGraph } from '@kalka/scene-graph'
+import { box, stage } from '../helpers/stage'
 
-import { rect } from './helpers'
+const twoBoxes = () => stage(box('A'), box('B'))
 
-function graphWithTwoRects() {
-  const graph = new SceneGraph()
-  const a = rect(graph, 'A')
-  const b = rect(graph, 'B')
-  return { graph, a, b }
-}
+test('the layers of a document are counted and listed in the order they were made', () => {
+  const { graph, page, id } = twoBoxes()
+  const [a, b] = [id('A'), id('B')]
+  const all = [graph.rootId, page, a, b]
+  expect([...graph.nodeIds()]).toEqual(all)
+  expect([...graph.nodeEntries()].map(([key, node]) => [key, node.id])).toEqual(
+    all.map((each) => [each, each])
+  )
+  expect(graph.nodeCount).toBe(4)
 
-describe('node access', () => {
-  test('hasNode and nodeCount follow creation and deletion', () => {
-    const { graph, a, b } = graphWithTwoRects()
-    // Document root, Page 1, A, B
-    expect(graph.nodeCount).toBe(4)
-    expect(graph.hasNode(a)).toBe(true)
-    graph.deleteNode(b)
-    expect(graph.hasNode(b)).toBe(false)
-    expect(graph.nodeCount).toBe(3)
-  })
+  graph.deleteNode(b)
+  expect([a, b].map((each) => graph.hasNode(each))).toEqual([true, false])
+  expect(graph.nodeCount).toBe(3)
+})
 
-  test('nodeIds and nodeEntries list nodes in insertion order', () => {
-    const { graph, a, b } = graphWithTwoRects()
-    const ids = [...graph.nodeIds()]
-    expect(ids.slice(-2)).toEqual([a, b])
-    expect([...graph.nodeEntries()].map(([id, node]) => [id, node.id])).toEqual(
-      ids.map((id) => [id, id])
-    )
-  })
-
-  test('forEachNode visits every node and stops when the callback returns false', () => {
-    const { graph, a } = graphWithTwoRects()
+test('a visit goes through them all, unless it is ended', () => {
+  const { graph, page, id } = twoBoxes()
+  const visit = (last?: string) => {
     const visited: string[] = []
-    graph.forEachNode((node, id) => {
-      expect(node.id).toBe(id)
-      visited.push(id)
+    graph.forEachNode((node, key) => {
+      expect(node.id).toBe(key)
+      visited.push(key)
+      return key !== last
     })
-    expect(visited).toEqual([...graph.nodeIds()])
+    return visited
+  }
+  expect(visit()).toEqual([...graph.nodeIds()])
+  expect(visit(id('A'))).toEqual([graph.rootId, page, id('A')])
+})
 
-    const untilA: string[] = []
-    graph.forEachNode((_, id) => {
-      untilA.push(id)
-      return id !== a
-    })
-    expect(untilA.at(-1)).toBe(a)
-    expect(untilA).toHaveLength(visited.indexOf(a) + 1)
-  })
-
-  test('copyNodeMap shares node objects but not the map', () => {
-    const { graph, a, b } = graphWithTwoRects()
-    const copy = graph.copyNodeMap()
-    expect(copy.get(a)).toBe(graph.getNode(a))
-    graph.deleteNode(b)
-    expect(copy.has(b)).toBe(true)
-  })
-
-  test('raw writes store and drop nodes without events', () => {
-    const { graph, a } = graphWithTwoRects()
-    const node = graph.getNode(a)
-    if (!node) throw new Error('missing node')
-    const events: string[] = []
-    graph.onNodeEvents({
-      created: (created) => events.push(created.id),
-      deleted: (id) => events.push(id)
-    })
-
-    expect(graph.deleteNodeRaw(a)).toBe(true)
-    expect(graph.hasNode(a)).toBe(false)
-    expect(graph.deleteNodeRaw(a)).toBe(false)
-    graph.setNodeRaw(node)
-    expect(graph.getNode(a)).toBe(node)
-    expect(events).toEqual([])
-  })
-
-  test('replaceNodes swaps the whole node set', () => {
-    const { graph, a } = graphWithTwoRects()
+describe('the layers as a whole', () => {
+  test('are copied as the same objects, and can be put back', () => {
+    const { graph, layer } = twoBoxes()
+    const a = layer('A')
     const saved = graph.copyNodeMap()
-    graph.deleteNode(a)
+    expect(saved.get(a.id)).toBe(a)
+
+    graph.deleteNode(a.id)
+    expect(saved.has(a.id)).toBe(true)
     graph.replaceNodes(saved)
-    expect(graph.hasNode(a)).toBe(true)
+    expect(graph.hasNode(a.id)).toBe(true)
     expect(graph.nodeCount).toBe(saved.size)
+  })
+
+  test('can lose one and get it back without anyone being told', () => {
+    const { graph, layer } = twoBoxes()
+    const a = layer('A')
+    const told: string[] = []
+    graph.onNodeEvents({
+      created: ({ id }) => told.push(id),
+      deleted: (id) => told.push(id)
+    })
+
+    expect(graph.deleteNodeRaw(a.id)).toBe(true)
+    expect(graph.hasNode(a.id)).toBe(false)
+    expect(graph.deleteNodeRaw(a.id)).toBe(false)
+    graph.setNodeRaw(a)
+    expect(graph.getNode(a.id)).toBe(a)
+    expect(told).toEqual([])
   })
 })

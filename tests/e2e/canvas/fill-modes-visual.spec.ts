@@ -1,198 +1,89 @@
 import { readFile } from 'node:fs/promises'
 
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear('/?test&no-chrome&no-rulers')
+import { box } from '#tests/helpers/editor/layout'
+import { gradientPaint, imagePaint, solidPaint, strokeWith } from '#tests/helpers/editor/paint'
+import {
+  expectPicture,
+  SHAPES_ONLY,
+  storeImage,
+  storePatchwork
+} from '#tests/helpers/editor/picture'
+import { useEditor } from '#tests/helpers/editor/session'
 
-async function expectCanvas(name: string) {
-  editor.canvas.assertNoErrors()
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot(`${name}.png`)
-}
+const editor = useEditor('/?test&no-chrome&no-rulers')
 
-test('FIT avatar preserves the full clipboard fixture image', async () => {
-  const bytes = await readFile('tests/fixtures/vectorize/pilot_avatar.png')
-  await editor.page.evaluate(
-    (data) => {
-      const store = window.kalka?.getStore?.()
-      if (!store) throw new Error('Kalka store not initialized')
-      const hash = store.storeImage(new Uint8Array(data))
-      store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-        name: 'Bitmap background',
-        x: 80,
-        y: 80,
-        width: 320,
-        height: 222,
-        cornerRadius: 16,
-        fills: [
-          {
-            type: 'SOLID',
-            color: { r: 241 / 255, g: 245 / 255, b: 249 / 255, a: 1 },
-            visible: true,
-            opacity: 1
-          }
-        ]
-      })
-      store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-        name: 'Pilot avatar · image fill FIT',
-        x: 138,
-        y: 90,
-        width: 204,
-        height: 202,
-        fills: [
-          {
-            type: 'IMAGE',
-            imageHash: hash,
-            imageScaleMode: 'FIT',
-            color: { r: 0, g: 0, b: 0, a: 1 },
-            visible: true,
-            opacity: 1
-          }
-        ]
-      })
-      store.clearSelection()
-      store.requestRender()
-    },
-    [...bytes]
+const GRADIENTS = [
+  'GRADIENT_LINEAR',
+  'GRADIENT_RADIAL',
+  'GRADIENT_ANGULAR',
+  'GRADIENT_DIAMOND'
+] as const
+const IMAGE_FITS = ['FILL', 'FIT', 'TILE', 'CROP'] as const
+
+/** The left edge of the four samples of a row. */
+const column = (index: number) => 84 + index * 116
+
+test('a picture made to fit is shown whole, over the background around it', async () => {
+  const portrait = await storeImage(
+    editor,
+    new Uint8Array(await readFile('tests/fixtures/vectorize/pilot_avatar.png'))
   )
-  await editor.canvas.waitForRender()
-  await expectCanvas('fit-avatar-clipboard-fixture')
+  await editor.arrange([
+    {
+      ...box('Background', 320, 222, 80, 80),
+      cornerRadius: 16,
+      fills: [solidPaint(241 / 255, 245 / 255, 249 / 255)]
+    },
+    { ...box('Portrait', 204, 202, 138, 90), fills: [imagePaint(portrait, 'FIT')] }
+  ])
+  await expectPicture(editor, 'fit-avatar-clipboard-fixture', SHAPES_ONLY)
 })
 
-test('gradients and image fill modes', async () => {
-  await editor.page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageId = store.state.currentPageId
+test('each kind of gradient, and each way for an image to fill a layer', async () => {
+  // Four quarters of a different color, so that a flip or a shift shows.
+  const quarters = await storePatchwork(
+    editor,
+    [48, 32],
+    [
+      ['#ef4444', 0, 0, 24, 16],
+      ['#3b82f6', 24, 0, 24, 16],
+      ['#14b8a6', 0, 16, 24, 16],
+      ['#facc15', 24, 16, 24, 16]
+    ],
+    '#111827'
+  )
+  const edge = { ...strokeWith(solidPaint(1, 1, 1), 2, { align: 'INSIDE' }) }
+  edge.color = { r: 1, g: 1, b: 1, a: 0.9 }
 
-    const imageCanvas = document.createElement('canvas')
-    imageCanvas.width = 48
-    imageCanvas.height = 32
-    const ctx = imageCanvas.getContext('2d')
-    if (!ctx) throw new Error('Cannot create image fixture canvas')
-    ctx.fillStyle = '#ef4444'
-    ctx.fillRect(0, 0, 24, 16)
-    ctx.fillStyle = '#3b82f6'
-    ctx.fillRect(24, 0, 24, 16)
-    ctx.fillStyle = '#14b8a6'
-    ctx.fillRect(0, 16, 24, 16)
-    ctx.fillStyle = '#facc15'
-    ctx.fillRect(24, 16, 24, 16)
-    ctx.strokeStyle = '#111827'
-    ctx.lineWidth = 3
-    ctx.strokeRect(1.5, 1.5, 45, 29)
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      imageCanvas.toBlob((result) => {
-        if (result) {
-          resolve(result)
-          return
-        }
-        reject(new Error('Failed to encode image fixture'))
-      }, 'image/png')
-    })
-    const imageHash = store.storeImage(new Uint8Array(await blob.arrayBuffer()))
-
-    store.graph.createNode('FRAME', pageId, {
-      name: 'Gradient and Image Backdrop',
-      x: 56,
-      y: 52,
-      width: 700,
-      height: 250,
+  await editor.arrange([
+    {
+      ...box('Gradient and Image Backdrop', 700, 250, 56, 52),
+      type: 'FRAME',
       cornerRadius: 22,
-      fills: [
-        { type: 'SOLID', color: { r: 0.95, g: 0.95, b: 0.97, a: 1 }, visible: true, opacity: 1 }
-      ]
-    })
-
-    const gradientStops = [
-      { color: { r: 0.23, g: 0.51, b: 0.96, a: 1 }, position: 0 },
-      { color: { r: 0.58, g: 0.27, b: 0.95, a: 1 }, position: 0.55 },
-      { color: { r: 0.08, g: 0.73, b: 0.73, a: 1 }, position: 1 }
-    ]
-    const gradientTypes = [
-      'GRADIENT_LINEAR',
-      'GRADIENT_RADIAL',
-      'GRADIENT_ANGULAR',
-      'GRADIENT_DIAMOND'
-    ] as const
-    for (const [index, type] of gradientTypes.entries()) {
-      store.graph.createNode('RECTANGLE', pageId, {
-        name: `${type} visual`,
-        x: 84 + index * 116,
-        y: 84,
-        width: 92,
-        height: 72,
-        cornerRadius: 16,
-        fills: [
-          {
-            type,
-            color: { r: 0, g: 0, b: 0, a: 1 },
-            visible: true,
-            opacity: 1,
-            gradientStops,
-            gradientTransform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }
-          }
-        ]
-      })
-    }
-
-    store.graph.createNode('RECTANGLE', pageId, {
-      name: 'FIT image with transparent margins',
-      x: 568,
-      y: 84,
-      width: 140,
-      height: 172,
+      fills: [solidPaint(0.95, 0.95, 0.97)]
+    },
+    ...GRADIENTS.map((kind, index) => ({
+      ...box(kind, 92, 72, column(index), 84),
+      cornerRadius: 16,
+      fills: [gradientPaint(kind, [0.23, 0.51, 0.96], [0.58, 0.27, 0.95, 0.55], [0.08, 0.73, 0.73])]
+    })),
+    { ...box('Tall, to fit', 140, 172, 568, 84), fills: [imagePaint(quarters, 'FIT')] },
+    ...IMAGE_FITS.map((fit, index) => ({
+      ...box(fit, 92, 72, column(index), 184),
+      cornerRadius: 14,
       fills: [
         {
-          type: 'IMAGE',
-          color: { r: 0, g: 0, b: 0, a: 1 },
-          visible: true,
-          opacity: 1,
-          imageHash,
-          imageScaleMode: 'FIT'
+          ...imagePaint(quarters, fit),
+          // The middle half of the image, both ways.
+          ...(fit === 'CROP' && {
+            imageTransform: { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0.25 }
+          })
         }
-      ]
-    })
-
-    const scaleModes = ['FILL', 'FIT', 'TILE', 'CROP'] as const
-    for (const [index, imageScaleMode] of scaleModes.entries()) {
-      store.graph.createNode('RECTANGLE', pageId, {
-        name: `${imageScaleMode} image visual`,
-        x: 84 + index * 116,
-        y: 184,
-        width: 92,
-        height: 72,
-        cornerRadius: 14,
-        fills: [
-          {
-            type: 'IMAGE',
-            color: { r: 0, g: 0, b: 0, a: 1 },
-            visible: true,
-            opacity: 1,
-            imageHash,
-            imageScaleMode,
-            imageTransform:
-              imageScaleMode === 'CROP'
-                ? { m00: 0.5, m01: 0, m02: 0.25, m10: 0, m11: 0.5, m12: 0.25 }
-                : undefined
-          }
-        ],
-        strokes: [
-          {
-            type: 'SOLID',
-            color: { r: 1, g: 1, b: 1, a: 0.9 },
-            weight: 2,
-            visible: true,
-            opacity: 1,
-            align: 'INSIDE'
-          }
-        ]
-      })
-    }
-
-    store.clearSelection()
-    store.requestRender()
-  })
-  await editor.canvas.waitForRender()
-  await expectCanvas('gradients-and-image-fill-modes')
+      ],
+      strokes: [edge]
+    }))
+  ])
+  await expectPicture(editor, 'gradients-and-image-fill-modes', SHAPES_ONLY)
 })

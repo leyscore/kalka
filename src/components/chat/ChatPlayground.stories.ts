@@ -6,9 +6,8 @@ import AppButton from '@/components/ui/button/AppButton.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import ChatComposer from './ChatComposer.vue'
-import ChatHistory from './ChatHistory.vue'
-import ChatThinkingSelect from './ChatThinkingSelect.vue'
 import ChatTranscript from './ChatTranscript.vue'
+import ChatHeader from './header/ChatHeader.vue'
 import { usePlayground } from './stories/usePlayground'
 
 interface Args {
@@ -18,7 +17,7 @@ interface Args {
 }
 
 const ABOUT =
-  'The real transcript and composer, composed with isolated story fixtures. Controls above the panel are test controls, not the proposed history UI. No credentials, model calls, document edits, or persistence.'
+  'The real transcript and composer, composed with isolated story fixtures. Controls above the panel are test controls, not the chat’s own list. No credentials, model calls, document edits, or persistence.'
 
 const STORY_CONTROLS = `
   <fieldset class="max-w-[420px] space-y-2 rounded border border-border p-3 text-xs">
@@ -39,9 +38,10 @@ const CHAT = `
     class="flex h-[620px] w-[420px] max-w-full flex-col overflow-hidden rounded-xl border border-border bg-panel data-[narrow=true]:w-[300px]"
     :data-narrow="args.narrow"
   >
-    <ChatHistory
-      :conversations="history" :saved="saved" :selected-id="openId"
-      @create="create" @delete="remove" @rename="rename" @select="openId = $event"
+    <ChatHeader
+      :heading="open?.title ?? ''" :saved="saved" :selected-id="openId"
+      @create="create" @delete="remove" @rename="rename"
+      @list="tell('Choose a conversation in the story controls.')"
       @save-trace="tell('Saving the trace is mocked in this story.')"
     />
     <ChatTranscript
@@ -61,7 +61,6 @@ const CHAT = `
             v-model="profile" :options="profiles" label="Mock model profile"
             :ui="{ trigger: 'min-w-0 shrink' }"
           />
-          <ChatThinkingSelect />
         </div>
       </template>
     </ChatComposer>
@@ -76,8 +75,7 @@ const meta = {
       AppButton,
       AppSelect,
       ChatComposer,
-      ChatHistory,
-      ChatThinkingSelect,
+      ChatHeader,
       ChatTranscript,
       TooltipProvider
     },

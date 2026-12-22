@@ -147,17 +147,20 @@ test('one blend mode goes to every selected layer, as a single step of the histo
 
 test('Mask turns a layer into a mask with a type of its own, and back', async () => {
   await drawCard()
-  const toggle = editor.page.getByTestId('selection-toggle-mask')
+  const toggleMask = async () => {
+    await editor.page.getByTestId('layer-more').click()
+    await editor.page.getByTestId('selection-toggle-mask').click()
+  }
   const mask = panel.section('Mask')
   await expect(mask).toHaveCount(0)
 
-  await toggle.click()
+  await toggleMask()
   await expect(mask).toBeVisible()
   expect((await editor.selected()).isMask).toBe(true)
   await panel.choose(mask.getByRole('combobox', { name: 'Mask type' }), 'Luminance')
   await expect.poll(async () => (await editor.selected()).maskType).toBe('LUMINANCE')
 
-  await toggle.click()
+  await toggleMask()
   await expect(mask).toHaveCount(0)
   expect((await editor.selected()).isMask).toBe(false)
 })

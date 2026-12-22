@@ -1,67 +1,57 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 
-import { readFixtureArrayBuffer } from '#core-tests/helpers/fig/fixtures'
+import { bufferOf } from '#core-tests/helpers/fig/file'
+import { openGold, openWhole } from '#core-tests/helpers/fig/gold'
 
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile } from '@kalka/core/io'
-import { initCodec } from '@kalka/core/kiwi'
-import { materializeDocument, parseFigBuffer } from '@kalka/fig'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-function tagsInInput(graph: SceneGraph, rootId: string): SceneNode {
-  const found: SceneNode[] = []
-  const visit = (id: string) => {
-    for (const node of graph.getChildren(id)) {
-      if (node.name === 'Tags' && node.boundVariables.paddingLeft) found.push(node)
-      visit(node.id)
-    }
-  }
-  visit(rootId)
-  expect(found).toHaveLength(1)
-  return found[0]
+import { named } from '../roundtrip/reopen'
+
+// The file has 550 KB, and the browser lays it out again after each edit.
+setDefaultTimeout(20_000)
+
+/** The input of the file is an instance made a little smaller than its component. */
+const SCALE = 0.8908441662788391
+
+/** The row of tags in an input, whose padding is a variable. */
+function tagsIn(graph: SceneGraph, parentId: string): SceneNode[] {
+  return graph.getChildren(parentId).flatMap((layer) => {
+    const isBound = layer.name === 'Tags' && layer.boundVariables.paddingLeft
+    return [...(isBound ? [layer] : []), ...tagsIn(graph, layer.id)]
+  })
 }
 
-// A full .fig round trip of a 550 KB file, laid out in the render host after every edit:
-// about 2 s on a laptop, more than the default 5 s on CI runners, like the archive tests.
-test('Gold imported binding units survive token edits and undo/redo', async () => {
-  const parsed = parseFigBuffer(readFixtureArrayBuffer('gold-preview.fig'))
-  const { graph, sources } = materializeDocument(parsed.nodeChanges, parsed.blobs, {
-    derivedBounds: true
-  })
-  const inputId = sources.get('1:3503')
-  if (!inputId) throw new Error('Missing input')
-  const tags = tagsInInput(graph, inputId)
+test('padding set by a variable follows it at the scale of the instance, and once saved', async () => {
+  const { graph, input } = openGold()
+  const [tags, ...others] = tagsIn(graph, input.id)
+  expect(others).toEqual([])
   const variableId = tags.boundVariables.paddingLeft
-  const variable = graph.variables.get(variableId)
-  if (!variable) throw new Error('Missing padding binding')
-  const mode = graph.getNodeVariableModeId(tags.id, variable.collectionId)
-  const editor = createEditor({ graph })
+  const mode = graph.getNodeVariableModeId(
+    tags.id,
+    graph.variables.get(variableId)?.collectionId ?? ''
+  )
+  const expectPaddingOf = ({ paddingLeft, variableBindingScales }: SceneNode, value: number) => {
+    expect(paddingLeft).toBeCloseTo(value * SCALE, 6)
+    expect(variableBindingScales.paddingLeft).toBeCloseTo(SCALE, 6)
+  }
   expect(graph.resolveVariable(variableId, mode)).toBe(8)
-  expect(tags.paddingLeft).toBeCloseTo(7.126753330230713, 6)
-  expect(tags.variableBindingScales.paddingLeft).toBeCloseTo(0.8908441662788391, 6)
+  expectPaddingOf(tags, 8)
+
+  const editor = createEditor({ graph })
   editor.updateVariableValue(variableId, mode, 16)
-  expect(tags.paddingLeft).toBeCloseTo(14.253506660461426, 6)
-  // The browser places the child in sixty-fourths of a pixel.
-  expect(graph.getChildren(tags.id)[0].x).toBeCloseTo(tags.paddingLeft, 1)
+  expectPaddingOf(tags, 16)
+  // Where the browser puts the first tag, in 64ths of a pixel.
+  expect(graph.getChildren(tags.id)[0].x).toBeCloseTo(16 * SCALE, 1)
   editor.undo.undo()
-  expect(tags.paddingLeft).toBeCloseTo(7.126753330230713, 6)
+  expectPaddingOf(tags, 8)
   editor.undo.redo()
-  expect(tags.paddingLeft).toBeCloseTo(14.253506660461426, 6)
-  editor.updateNodeWithUndo(inputId, { name: 'Live variable scale round-trip target' })
-  await initCodec()
-  const bytes = await exportFigFile(graph)
-  const reopened = parseFigBuffer(bytes.slice().buffer as ArrayBuffer)
-  const restored = materializeDocument(reopened.nodeChanges, reopened.blobs, {
-    derivedBounds: true
-  })
-  const roots = [...restored.graph.getAllNodes()].filter(
-    (node) => node.name === 'Live variable scale round-trip target'
-  )
-  expect(roots).toHaveLength(1)
-  const reopenedTags = tagsInInput(restored.graph, roots[0].id)
-  expect(reopenedTags.paddingLeft).toBeCloseTo(14.253506660461426, 6)
-  expect(reopenedTags.variableBindingScales.paddingLeft).toBeCloseTo(
-    tags.variableBindingScales.paddingLeft ?? 1,
-    6
-  )
-}, 20000)
+  expectPaddingOf(tags, 16)
+
+  editor.updateNodeWithUndo(input.id, { name: 'Edited input' })
+  const { graph: reopened } = openWhole(bufferOf(await exportFigFile(graph)))
+  const saved = tagsIn(reopened, named(reopened, 'Edited input').id)
+  expect(saved).toHaveLength(1)
+  expectPaddingOf(saved[0], 16)
+})

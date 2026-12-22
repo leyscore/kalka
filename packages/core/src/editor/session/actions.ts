@@ -68,7 +68,7 @@ export function createEditorActions(ctx: EditorContext) {
     ...createSampleDataActions(ctx, nodes),
     ...createTextActions(ctx, { deleteNodes: clipboard.deleteNodes }),
     ...createViewportActions(ctx),
-    ...createUndoBridge(createUndoActions(ctx), selection),
+    ...createUndoBridge(createUndoActions(ctx), selection, nodes),
     ...createColorSpaceActions(ctx),
     ...createThumbnailActions(ctx),
     ...createClipboardBridge(clipboard, selection),

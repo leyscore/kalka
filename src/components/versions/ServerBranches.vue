@@ -145,7 +145,7 @@ function merge(force: boolean) {
       </AppButton>
     </template>
     <template v-else-if="document">
-      <p class="text-[11px] leading-relaxed text-muted">{{ panels.versionsServerBranchesHint }}</p>
+      <p class="text-2xs leading-relaxed text-muted">{{ panels.versionsServerBranchesHint }}</p>
       <ul v-if="branches.length" class="flex flex-col">
         <li
           v-for="branch in branches"

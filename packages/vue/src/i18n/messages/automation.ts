@@ -40,9 +40,8 @@ export const automation = {
   mcpFailureCopy: 'Copy details',
   mcpFailureCopied: 'Diagnostic details copied.',
   localServer: 'Local server',
-  clientsTitle: 'Connect an agent',
-  clientsDescription:
-    'Add Kalka to the MCP clients on this computer. Any agent that speaks MCP can then read and edit your designs, next to its other servers such as your docs, tickets or data.',
+  clientsTitle: 'Kalka in your agents',
+  clientsDescription: 'They open your Kalka files and draw in them.',
   clientConnect: 'Connect',
   clientReconnect: 'Reconnect',
   clientConnectedStatus: 'Connected',
@@ -109,9 +108,8 @@ export const automation = {
   oauthHint:
     "Kalka opens the server's sign-in page in your browser. Tokens are kept in your system's credential store.",
   oauthSaveFirst: 'Save the connection, then sign in.',
-  connections: 'MCP connections',
-  connectionsDescription:
-    'Give the built-in AI and your agents trusted remote tools and services, such as your docs, tickets or data, so designs start from real content.',
+  connections: 'Other services for your agent',
+  connectionsDescription: 'Documents, data, tickets: any MCP server you trust.',
   addConnection: 'Add connection',
   addServerConnection: 'Add MCP connection',
   editConnection: 'Edit MCP connection',
@@ -129,7 +127,7 @@ export const automation = {
   bearerTokenRequired: 'This connection needs a bearer token before it can be turned on.',
   deleteConnection: 'Delete connection',
   deleteConnectionDescription: 'Delete this MCP connection along with its bearer token?',
-  noConnections: 'You have no external MCP connection yet.',
+  noConnections: 'No service added yet.',
   suggestedConnections: 'Design references',
   suggestedConnectionsDescription:
     'Before it draws, the agent looks for real screens there and shows them to you.',

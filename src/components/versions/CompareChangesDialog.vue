@@ -144,7 +144,7 @@ async function apply() {
           {{ panels.compareNone }}
         </p>
         <section v-for="page in sections" :key="page.id" class="flex flex-col gap-0.5">
-          <h4 class="px-1 text-[11px] font-semibold text-muted">
+          <h4 class="px-1 text-2xs font-semibold text-muted">
             {{ page.name }}
             <span v-if="page.page">{{ summary(page.page) }}</span>
           </h4>
@@ -168,10 +168,10 @@ async function apply() {
             <span :class="dot" :data-kind="change.kind" aria-hidden="true" />
             <span class="min-w-0 flex-1">
               <span class="block truncate text-surface">{{ change.name }}</span>
-              <span class="block truncate text-[11px] text-muted">{{ summary(change) }}</span>
+              <span class="block truncate text-2xs text-muted">{{ summary(change) }}</span>
               <span
                 v-if="comparison.merge?.conflicts.has(change.id)"
-                class="block text-[11px] text-warning"
+                class="block text-2xs text-warning"
                 data-slot="compare-conflict"
               >
                 {{ panels.compareConflict({ name: comparison.merge.otherSide }) }}
@@ -180,7 +180,7 @@ async function apply() {
           </button>
         </section>
         <section v-if="comparison.variables.length" class="flex flex-col gap-0.5">
-          <h4 class="px-1 text-[11px] font-semibold text-muted">{{ panels.compareVariables }}</h4>
+          <h4 class="px-1 text-2xs font-semibold text-muted">{{ panels.compareVariables }}</h4>
           <button
             v-for="change in comparison.variables"
             :key="change.id"
@@ -206,12 +206,12 @@ async function apply() {
                   {{ change.collection }}
                 </span>
               </span>
-              <span class="block truncate text-[11px] text-muted">
+              <span class="block truncate text-2xs text-muted">
                 {{ variableSummary(change) }}
               </span>
               <span
                 v-if="comparison.merge?.conflicts.has(change.id)"
-                class="block text-[11px] text-warning"
+                class="block text-2xs text-warning"
                 data-slot="compare-conflict"
               >
                 {{ panels.compareConflict({ name: comparison.merge.otherSide }) }}
@@ -256,7 +256,7 @@ async function apply() {
           class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
           data-slot="compare-groups"
         >
-          <legend class="pb-1 text-[11px] text-muted">{{ panels.compareProperties }}</legend>
+          <legend class="pb-1 text-2xs text-muted">{{ panels.compareProperties }}</legend>
           <label
             v-for="group in selected.groups"
             :key="group"
@@ -289,7 +289,7 @@ async function apply() {
           data-slot="compare-side"
         >
           <figure v-for="side in ['before', 'after'] as const" :key="side" class="min-w-0">
-            <figcaption class="pb-1 text-[11px] text-muted">
+            <figcaption class="pb-1 text-2xs text-muted">
               {{ side === 'before' ? comparison.beforeLabel : comparison.afterLabel }}
             </figcaption>
             <img

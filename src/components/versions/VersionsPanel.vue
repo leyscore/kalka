@@ -136,7 +136,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
       </header>
       <p
         v-if="status.upstream && (status.ahead || status.behind)"
-        class="px-4 pb-2 font-mono text-[11px] text-muted"
+        class="px-4 pb-2 font-mono text-2xs text-muted"
       >
         {{ panels.versionsSync({ ahead: status.ahead, behind: status.behind }) }}
       </p>
@@ -153,7 +153,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
             class="flex h-7 items-center gap-2 rounded-md px-2 text-xs"
           >
             <span
-              class="w-3 shrink-0 font-mono text-[11px] font-semibold data-[kind=added]:text-success data-[kind=conflict]:text-error data-[kind=deleted]:text-error data-[kind=modified]:text-primary"
+              class="w-3 shrink-0 font-mono text-2xs font-semibold data-[kind=added]:text-success data-[kind=conflict]:text-error data-[kind=deleted]:text-error data-[kind=modified]:text-primary"
               :data-kind="changeKind(change.status).kind"
               >{{ changeKind(change.status).letter }}</span
             >
@@ -161,7 +161,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
           </li>
         </ul>
         <p v-else class="px-4 text-xs text-muted">{{ panels.versionsNoChanges }}</p>
-        <p v-if="unsaved" class="px-4 pt-2 text-[11px] leading-relaxed text-muted">
+        <p v-if="unsaved" class="px-4 pt-2 text-2xs leading-relaxed text-muted">
           {{ panels.versionsUnsavedChanges }}
         </p>
 
@@ -171,7 +171,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
           data-test-id="versions-identity"
           @submit.prevent="versions.saveIdentity(identityName, identityEmail)"
         >
-          <p class="text-[11px] leading-relaxed text-muted">{{ panels.versionsIdentityHint }}</p>
+          <p class="text-2xs leading-relaxed text-muted">{{ panels.versionsIdentityHint }}</p>
           <AppInput
             v-model="identityName"
             tone="panel"
@@ -230,7 +230,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
           @submit.prevent="connect"
         >
           <h3 class="text-xs font-semibold text-surface">{{ panels.versionsRemote }}</h3>
-          <p class="text-[11px] leading-relaxed text-muted">{{ panels.versionsRemoteHint }}</p>
+          <p class="text-2xs leading-relaxed text-muted">{{ panels.versionsRemoteHint }}</p>
           <AppInput
             v-model="remoteURL"
             tone="panel"
@@ -251,7 +251,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
         </form>
         <p
           v-else
-          class="truncate px-4 pb-3 font-mono text-[11px] text-muted"
+          class="truncate px-4 pb-3 font-mono text-2xs text-muted"
           data-test-id="versions-remote"
         >
           {{ remote }}
@@ -269,7 +269,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
             data-slot="version-burst"
             :data-agents="burst.agents.length > 0 || undefined"
           >
-            <p class="flex items-center gap-1 px-4 pt-1 pb-1 text-[11px] text-muted">
+            <p class="flex items-center gap-1 px-4 pt-1 pb-1 text-2xs text-muted">
               <span class="truncate font-medium text-surface">{{ burst.author }}</span>
               <template v-if="burst.agents.length">
                 <icon-hugeicons-ai-magic class="size-3 shrink-0" />

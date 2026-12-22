@@ -1,5 +1,5 @@
 import type { SceneNode } from '@kalka/scene-graph'
-import { borderInset, mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
+import { mergedStyle, pickStyle } from '@kalka/scene-graph/css-model'
 
 import type { DesignElement, DesignNode, DesignStyleDeclaration, LayoutBox } from '../types'
 import { isOneLine, roomyWidth } from './text-box'
@@ -55,10 +55,23 @@ export function placementOf(
 ): Placement | undefined {
   if (!parentBox) return undefined
   const byMeasure = parent.layoutMode === 'NONE' || (child.type === 'element' && isOutOfFlow(child))
-  // A border that takes room is drawn as one, and CSS places a child from inside it.
-  const x = parentBox.x + borderInset(parent, 'left')
-  const y = parentBox.y + borderInset(parent, 'top')
-  return { parentBox: { ...parentBox, x, y }, byMeasure }
+  return { parentBox, byMeasure }
+}
+
+/**
+ * Gives a layer its auto layout places the place the browser laid it out at, which it has until
+ * that layout runs. A page kept as its code runs none: the canvas reads its places once it shows
+ * it, which may be long after something else asks for them.
+ */
+export function placeInFlow(node: SceneNode, box: LayoutBox, { parentBox }: Placement): void {
+  node.x = box.x - parentBox.x
+  node.y = box.y - parentBox.y
+  if (node.type !== 'TEXT') return
+  // Its box may be its words' alone, which the layer's lines go around.
+  node.y += (box.height - node.height) / 2
+  const spare = node.width - box.width
+  if (node.textAlignHorizontal === 'CENTER') node.x -= spare / 2
+  if (node.textAlignHorizontal === 'RIGHT') node.x -= spare
 }
 
 /** Puts a layer at the box the browser measured, at that size. */

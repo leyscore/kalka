@@ -16,6 +16,7 @@ export const panelAssetMessages = {
   listView: 'List view',
   viewDetails: 'View details',
   assetLibraryBadge: 'Library',
+  assetMadeFrom: 'Made from',
   manageLibraries: 'Manage libraries',
   manageLibrariesDescription: 'The libraries this file can use, and the updates they have for it.',
   reviewLibraryUpdates: 'Review library updates',

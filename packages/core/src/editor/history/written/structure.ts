@@ -1,9 +1,17 @@
-import { isEqual } from 'es-toolkit'
+import { isEqual, pick } from 'es-toolkit'
 
 import { serializeNode, sceneNodeToDesignDocument } from '@kalka/dom-css/export'
 import type { HTMLNode, HTMLSource } from '@kalka/engine'
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
-import { styleEdits } from '@kalka/scene-graph/css-model'
+import { laidOutByPage, layerCSS, px, styleEdits } from '@kalka/scene-graph/css-model'
+
+import { inlineStyleOf, styleable } from './element'
+
+/** A layer before an edit, and the one it was in. */
+export interface LayerBefore {
+  layer: SceneNode
+  parent: SceneNode | undefined
+}
 
 /** What happened to the layers of an artboard since its code was last written. */
 export interface StructureChanges {
@@ -11,12 +19,21 @@ export interface StructureChanges {
   gone: Set<number>
   /** Layers that came in: new ones, copies, and those of other artboards. */
   arrived: Set<string>
-  /** Layers that were there and took another place. */
-  moved: Set<string>
+  /** Layers that were there and took another place, as they were in the one they left. */
+  moved: Map<string, LayerBefore>
 }
 
 /** Elements the browser gives no margin of its own. */
 const BARE_TAGS = new Set(['div', 'span', 'section', 'header', 'footer', 'main', 'nav', 'article'])
+
+const PLACE = ['position', 'left', 'top', 'right', 'bottom', 'width', 'height']
+
+/** Says whole where and how large a layer is drawn, whatever its page's rules would give it. */
+const placeOf = (css: Readonly<Record<string, string>>): Record<string, string> => ({
+  ...pick(css, PLACE),
+  margin: '0',
+  'box-sizing': 'border-box'
+})
 
 /** What a new element has to say so that the browser and the page draw it as the layer is. */
 function neutral(tag: string, style: Readonly<Record<string, string>>): Record<string, string> {
@@ -95,7 +112,7 @@ class StructureWriter {
     this.index(this.artboard)
     const { arrived, moved } = this.changes
     const parents = new Set<string>()
-    for (const id of [...arrived, ...moved]) {
+    for (const id of [...arrived, ...moved.keys()]) {
       const parentId = this.graph.getNode(id)?.parentId
       if (parentId && !arrived.has(parentId) && this.holds(parentId)) parents.add(parentId)
     }
@@ -140,15 +157,104 @@ class StructureWriter {
 
   /** Puts the layers that came or moved into `parent` in its element, among those there. */
   private writeChildren(parent: SceneNode, element: number): void {
+    this.keepPlaces(parent, element)
     let before: number | null = null
+    let pins = false
     for (const child of this.graph.getChildren(parent.id).toReversed()) {
       let own = this.elementOf(child)
-      if (this.changes.arrived.has(child.id)) own = this.writeArrival(child, element, before)
-      else if (own !== null && this.changes.moved.has(child.id))
-        this.source.edit({ op: 'move', id: own, parent: element, before })
+      const was = this.changes.moved.get(child.id)
+      const isNew = this.changes.arrived.has(child.id)
+      if (isNew) own = this.writeArrival(child, element, before)
+      else if (own !== null && was) own = this.writeMove(child, own, parent, element, before, was)
+      if (isNew || was) pins ||= layerCSS(child, parent).position === 'absolute'
       // A text beside elements has none of its own.
       if (own !== null) before = own
     }
+    if (pins) this.holdPlaces(parent, element)
+  }
+
+  /**
+   * Makes an element the one that layers in it are placed from. One that was there may say
+   * nothing of it, where one written here does (`insert`).
+   */
+  private holdPlaces(layer: SceneNode, element: number): void {
+    if (this.changes.arrived.has(layer.id) || layer.writtenElement === null) return
+    if (layer.layoutPositioning === 'ABSOLUTE' || layer.style.position) return
+    // A layer among free ones counts as placed, while its page may well lay it out.
+    if (/(?:^|;)\s*position\s*:/i.test(inlineStyleOf(this.source, element))) return
+    this.source.edit({ op: 'style', id: element, name: 'position', value: 'relative' })
+  }
+
+  /** Moves an element, and styles it for how its new parent places and sizes what is in it. */
+  private writeMove(
+    layer: SceneNode,
+    own: number,
+    parent: SceneNode,
+    into: number,
+    before: number | null,
+    was: LayerBefore
+  ): number {
+    this.source.edit({ op: 'move', id: own, parent: into, before })
+    const to = layerCSS(layer, parent)
+    // The code may lay out the parent it leaves in ways its layer cannot tell, so where and how
+    // large the element was drawn is said whole.
+    const placed = to.position === 'absolute' && was.parent?.id !== parent.id
+    const styles = Object.entries({
+      ...styleEdits(was.layer, layer, parent, was.parent),
+      ...(placed && placeOf(to))
+    })
+    return styles.length === 0 ? own : this.style(layer, own, styles)
+  }
+
+  /** Styles the element of a layer, and returns it: one put around it when it is a text. */
+  private style(
+    layer: SceneNode,
+    own: number,
+    styles: ReadonlyArray<readonly [string, string]>
+  ): number {
+    const element = styleable(this.source, own)
+    if (element !== own) this.given.set(layer.id, element)
+    for (const [name, value] of styles) this.source.edit({ op: 'style', id: element, name, value })
+    return element
+  }
+
+  /** Whether the page lays out the element a layer had in `parent`. */
+  private isLaidOut(layer: SceneNode, parent: SceneNode, element: number): boolean {
+    return laidOutByPage(layer, parent, inlineStyleOf(this.source, element))
+  }
+
+  /**
+   * Layers its page lays out keep their places when some of them are put in a group, which takes
+   * those out of the page's layout: the others would fill the room they leave.
+   */
+  private keepPlaces(parent: SceneNode, element: number): void {
+    const children = this.graph.getChildren(parent.id)
+    const grouped = children
+      .filter((child) => this.changes.arrived.has(child.id))
+      .flatMap((group) => this.graph.getChildren(group.id))
+      .some((layer) => {
+        const was = this.changes.moved.get(layer.id)
+        const own = this.elementOf(layer)
+        return (
+          was?.parent?.id === parent.id &&
+          own !== null &&
+          this.isLaidOut(was.layer, was.parent, own)
+        )
+      })
+    if (!grouped) return
+    for (const child of children) {
+      const own = this.elementOf(child)
+      if (own === null || !this.isLaidOut(child, parent, own)) continue
+      this.style(child, own, Object.entries(placeOf(layerCSS(child, parent))))
+    }
+    // With nothing left to lay out, only its own size keeps the room it takes.
+    const size = {
+      ...(element !== this.outline().body && { width: px(parent.width) }),
+      height: px(parent.height),
+      'box-sizing': 'border-box'
+    }
+    for (const [name, value] of Object.entries(size))
+      this.source.edit({ op: 'style', id: element, name, value })
   }
 
   private writeArrival(layer: SceneNode, element: number, before: number | null): number | null {
@@ -195,7 +301,8 @@ class StructureWriter {
     this.given.set(layer.id, element)
     if (element !== null) {
       const parent = layer.parentId ? graph.getNode(layer.parentId) : undefined
-      for (const [name, value] of Object.entries(styleEdits(original, layer, parent)))
+      const oldParent = original.parentId ? graph.getNode(original.parentId) : undefined
+      for (const [name, value] of Object.entries(styleEdits(original, layer, parent, oldParent)))
         this.source.edit({ op: 'style', id: element, name, value })
     }
     for (const [at, id] of layer.childIds.entries()) {

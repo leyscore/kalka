@@ -21,7 +21,7 @@ function onChange(provider: WebFontProviderId, { target }: Event) {
     <label
       v-for="provider in WEB_FONT_PROVIDER_IDS"
       :key="provider"
-      class="flex items-center justify-between gap-2 text-[10px] text-muted"
+      class="flex items-center justify-between gap-2 text-3xs text-muted"
     >
       <span>{{ WEB_FONT_PROVIDER_LABELS[provider] }}</span>
       <input

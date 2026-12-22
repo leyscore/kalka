@@ -25,7 +25,7 @@ const placeholderTheme = parts(
     },
     description: {
       base: 'mt-1 text-xs leading-relaxed text-muted',
-      on: { size: { compact: 'text-[11px]' } }
+      on: { size: { compact: 'text-2xs' } }
     },
     action: {
       base: [centered, 'mt-4 w-full gap-2'],

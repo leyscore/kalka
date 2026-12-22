@@ -7,13 +7,13 @@ import { MIXED, useAppearance, useI18n } from '@kalka/vue'
 import { useBlendModeOptions } from '@/components/properties/blend-mode/use'
 import LayerNumberField from '@/components/properties/fields/LayerNumberField.vue'
 import IconButton from '@/components/ui/button/IconButton.vue'
-import PanelFieldGroup from '@/components/ui/panel/PanelFieldGroup.vue'
 import PanelGrid from '@/components/ui/panel/PanelGrid.vue'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 
 import CornerFields from './appearance/CornerFields.vue'
 import PolygonFields from './appearance/PolygonFields.vue'
+import RadiusField from './appearance/RadiusField.vue'
 import PropertyBindButton from './component-properties/PropertyBindButton.vue'
 import PropertyBoundField from './component-properties/PropertyBoundField.vue'
 import VariableModeMenu from './variable-mode/VariableModeMenu.vue'
@@ -41,6 +41,10 @@ const modeOptions = computed(() => [
 ])
 const mode = computed(() => (blendModeValue.value === MIXED ? 'MIXED' : blendModeValue.value))
 
+/** The button lights up once the layer blends in a way of its own. */
+const blends = computed(() => mode.value !== 'PASS_THROUGH' && mode.value !== 'NORMAL')
+const cornersOpen = computed(() => appearance.showIndependentCorners.value)
+
 function chooseMode(chosen: BlendMode | 'MIXED') {
   if (chosen !== 'MIXED') appearance.setBlendMode(chosen)
 }
@@ -55,6 +59,19 @@ function previewMode(hovered: BlendMode | 'MIXED' | null) {
     <template #actions>
       <VariableModeMenu />
       <PropertyBindButton field="VISIBLE" />
+      <AppSelect
+        :label="panels.blendMode"
+        :options="modeOptions"
+        :model-value="mode"
+        :preview="previewMode"
+        @update:model-value="chooseMode"
+      >
+        <template #trigger>
+          <IconButton :label="panels.blendMode" :active="blends" data-property="blend-mode">
+            <icon-hugeicons-droplet class="size-3.5" />
+          </IconButton>
+        </template>
+      </AppSelect>
       <IconButton
         :label="panels.toggleVisibility"
         :active="visibilityState === 'hidden'"
@@ -71,33 +88,30 @@ function previewMode(hovered: BlendMode | 'MIXED' | null) {
     <VariableModeRows />
 
     <PanelGrid :columns="2">
-      <PanelFieldGroup :label="panels.blendMode">
-        <AppSelect
-          class="w-full"
-          :label="panels.blendMode"
-          :options="modeOptions"
-          :model-value="mode"
-          :preview="previewMode"
-          @update:model-value="chooseMode"
-        />
-      </PanelFieldGroup>
-      <PanelFieldGroup :label="panels.opacity">
-        <LayerNumberField
-          path="opacity"
-          suffix="%"
-          :node-id="isMulti ? undefined : node?.id"
-          :label="panels.opacity"
-          :model-value="opacityPercent"
-          :min="0"
-          :max="100"
-          @update:model-value="appearance.updateProp('opacity', $event / 100)"
-          @commit="
-            (percent, before) => appearance.commitProp('opacity', percent / 100, before / 100)
-          "
+      <LayerNumberField
+        path="opacity"
+        suffix="%"
+        :node-id="isMulti ? undefined : node?.id"
+        :label="panels.opacity"
+        :model-value="opacityPercent"
+        :min="0"
+        :max="100"
+        @update:model-value="appearance.updateProp('opacity', $event / 100)"
+        @commit="(percent, before) => appearance.commitProp('opacity', percent / 100, before / 100)"
+      >
+        <template #icon><icon-hugeicons-blend class="size-3" /></template>
+      </LayerNumberField>
+      <RadiusField v-if="hasCornerRadius && !cornersOpen" :appearance="appearance" />
+      <template v-if="hasCornerRadius" #actions>
+        <IconButton
+          size="xs"
+          :active="cornersOpen"
+          :label="panels.independentCornerRadii"
+          @click="appearance.toggleIndependentCorners"
         >
-          <template #icon><icon-hugeicons-blend class="size-3" /></template>
-        </LayerNumberField>
-      </PanelFieldGroup>
+          <icon-hugeicons-square-round-corner class="size-3" />
+        </IconButton>
+      </template>
     </PanelGrid>
 
     <CornerFields v-if="hasCornerRadius" :appearance="appearance" />

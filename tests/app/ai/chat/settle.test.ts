@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
 import { reactive, toRaw } from 'vue'
 
-import { wasStopped } from '@/app/ai/chat/metadata'
+import { earlyEndOf } from '@/app/ai/chat/metadata'
 import { settleMessage } from '@/app/ai/chat/settle'
 
 function reply(parts: UIMessage['parts'], metadata?: unknown): UIMessage {
@@ -23,7 +23,7 @@ test('a stopped reply no longer reads as running, and says which calls changed t
       call('landed', 'input-available'),
       call('waiting', 'input-streaming')
     ]),
-    { stopped: true, changed: (toolCallId) => toolCallId === 'landed' }
+    { end: 'stopped', changed: (toolCallId) => toolCallId === 'landed' }
   )
 
   expect(settled.parts).toMatchObject([
@@ -40,22 +40,23 @@ test('a stopped reply no longer reads as running, and says which calls changed t
       errorText: expect.stringContaining('did not change the document')
     }
   ])
-  expect(wasStopped(settled)).toBe(true)
+  expect(earlyEndOf(settled)).toBe('stopped')
 })
 
-test('a failed reply settles its parts without being marked stopped, keeping its metadata', () => {
+test('a reply that failed is marked cut off rather than stopped, keeping its metadata', () => {
   const settled = settleMessage(
     reply([{ type: 'reasoning', text: 'Planning', state: 'streaming' }], { reverted: true }),
-    { stopped: false }
+    { end: 'cut-off' }
   )
   expect(settled.parts).toMatchObject([{ state: 'done' }])
-  expect(settled.metadata).toEqual({ reverted: true })
-  expect(wasStopped(settled)).toBe(false)
+  expect(settled.metadata).toEqual({ reverted: true, cutOff: true })
+  expect(earlyEndOf(settled)).toBe('cut-off')
 })
 
 test('a reopened reply saved mid-call does not claim what the call did', () => {
-  const [part] = settleMessage(reply([call('saved', 'input-available')]), { stopped: false }).parts
-  expect(part).toMatchObject({
+  const settled = settleMessage(reply([call('saved', 'input-available')]))
+  expect(earlyEndOf(settled)).toBe('cut-off')
+  expect(settled.parts[0]).toMatchObject({
     state: 'output-error',
     errorText: expect.stringContaining('reported back')
   })
@@ -72,7 +73,21 @@ test('a finished reply is left as it is', () => {
       output: { id: '0:1' }
     }
   ])
-  expect(settleMessage(finished, { stopped: false })).toBe(finished)
+  expect(settleMessage(finished)).toBe(finished)
+})
+
+test('a reopened reply still says how it ended', () => {
+  for (const metadata of [{ stopped: true }, { cutOff: true }]) {
+    const saved = reply([{ type: 'text', text: 'Half', state: 'done' }], metadata)
+    expect(settleMessage(saved)).toBe(saved)
+  }
+  const saved = reply([call('saved', 'input-available')], { stopped: true })
+  expect(earlyEndOf(settleMessage(saved))).toBe('stopped')
+})
+
+test('a reply that failed before it wrote anything was not cut off', () => {
+  const empty = reply([{ type: 'step-start' }])
+  expect(settleMessage(empty, { end: 'cut-off' })).toBe(empty)
 })
 
 test("a reply settled from the chat's reactive state can still be saved", () => {
@@ -86,7 +101,7 @@ test("a reply settled from the chat's reactive state can still be saved", () => 
   })
   const [message] = chat.messages
   if (!message) throw new Error('No message')
-  const settled = settleMessage(message, { stopped: true, changed: () => false })
+  const settled = settleMessage(message, { end: 'stopped', changed: () => false })
   // Conversations are saved with `structuredClone`, which cannot copy Vue's proxies.
   expect(() => structuredClone(toRaw(settled))).not.toThrow()
 })

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+
 import * as v from 'valibot'
 
 import {
@@ -59,7 +60,12 @@ describe('design reviews', () => {
     const first = addReviewFinding(
       graph,
       round,
-      { nodeId: hero.id, severity: 'blocking', problem: ' Two equal buttons. ', fix: 'Keep one filled.' },
+      {
+        nodeId: hero.id,
+        severity: 'blocking',
+        problem: ' Two equal buttons. ',
+        fix: 'Keep one filled.'
+      },
       reviewer
     )
     const second = addReviewFinding(

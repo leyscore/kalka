@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
+import { drawFromLayers } from '#tests/helpers/written-html'
 
 /** Writes HTML as an agent does, then reads each named layer as its artboard draws it. */
 async function writePage(page: Page, calls: Array<{ html: string; replace_id?: string }>) {
@@ -45,6 +46,7 @@ async function writePage(page: Page, calls: Array<{ html: string; replace_id?: s
 test('a page keeps its variables, its cascade and what it draws before and after elements', async ({
   page
 }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<style>
@@ -98,6 +100,22 @@ test('a section is sized, placed and styled by the frame it goes into', async ({
   expect(layers.Root?.height).toBeCloseTo(80 + 90 + (layers.Plan?.height ?? 0), 0)
 })
 
+test('a section takes the text color its page sets with a variable', async ({ page }) => {
+  const layers = await writePage(page, [
+    {
+      html: `<style>:root { --ink: #f1ece4 }</style>
+      <main data-kalka-name="Root" style="width: 640px; color: var(--ink); background: #171719">
+        <div data-kalka-name="Text" style="height: 20px"></div>
+      </main>`
+    },
+    {
+      html: '<section data-kalka-name="Text"><h1>Solar Drift</h1></section>',
+      replace_id: 'Text'
+    }
+  ])
+  expect(layers['Solar Drift']?.color).toBe('rgb(241, 236, 228)')
+})
+
 test('sections without a size push each other down, and one pinned to the bottom grows up', async ({
   page
 }) => {
@@ -124,6 +142,7 @@ test('sections without a size push each other down, and one pinned to the bottom
 test('boxes keep the size the page gave them inside padding, borders and transforms', async ({
   page
 }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<div data-kalka-name="Root" style="width: 400px; height: 400px; font: 16px/20px Inter">
@@ -160,6 +179,7 @@ test('text is measured in its own font the first time that font is written', asy
 })
 
 test('lists, checkboxes and table rows keep what the browser draws for them', async ({ page }) => {
+  await drawFromLayers(page)
   const layers = await writePage(page, [
     {
       html: `<style>

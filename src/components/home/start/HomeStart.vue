@@ -55,7 +55,7 @@ const presets = computed(() => {
 
 <template>
   <div class="flex w-full flex-col items-center gap-2.5">
-    <span id="home-sizes" class="text-[13px] text-muted">{{ welcome.orStartWithSize }}</span>
+    <span id="home-sizes" class="text-sm text-muted">{{ welcome.orStartWithSize }}</span>
     <div aria-labelledby="home-sizes" role="group" :class="homeSizes">
       <button
         v-for="preset in presets"
@@ -95,6 +95,15 @@ const presets = computed(() => {
     <button type="button" :class="homeAction" data-test-id="home-open-file" @click="openFileDialog">
       <icon-hugeicons-file-import class="size-4" />{{ menu.open }}
     </button>
+    <button
+      v-if="canOpenFolder"
+      type="button"
+      :class="homeAction"
+      data-test-id="home-open-folder"
+      @click="openFolderDialog"
+    >
+      <icon-hugeicons-folder-open class="size-4" />{{ menu.openFolder }}
+    </button>
     <!-- Open takes a .fig too; someone coming from Figma looks for the word Import. -->
     <button
       type="button"
@@ -105,13 +114,12 @@ const presets = computed(() => {
       <icon-hugeicons-figma class="size-4" />{{ welcome.importFigma }}
     </button>
     <button
-      v-if="canOpenFolder"
       type="button"
       :class="homeAction"
-      data-test-id="home-open-folder"
-      @click="openFolderDialog"
+      data-test-id="home-import-claude-design"
+      @click="importClaudeDesignDialog"
     >
-      <icon-hugeicons-folder-open class="size-4" />{{ menu.openFolder }}
+      <icon-hugeicons-sparkles class="size-4" />{{ menu.importClaudeDesign }}
     </button>
     <button
       type="button"
@@ -120,14 +128,6 @@ const presets = computed(() => {
       @click="pasteOpen = true"
     >
       <icon-hugeicons-code-xml class="size-4" />{{ welcome.pasteHTML }}
-    </button>
-    <button
-      type="button"
-      :class="homeAction"
-      data-test-id="home-import-claude-design"
-      @click="importClaudeDesignDialog"
-    >
-      <icon-hugeicons-file-import class="size-4" />{{ menu.importClaudeDesign }}
     </button>
     <button type="button" :class="homeAction" data-test-id="home-open-url" @click="urlOpen = true">
       <icon-hugeicons-link-01 class="size-4" />{{ welcome.openURL }}

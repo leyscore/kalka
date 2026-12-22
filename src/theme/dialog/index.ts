@@ -11,7 +11,7 @@ export default {
       'flex shrink-0 items-start justify-between gap-3 border-b border-hairline px-5 pt-4 pb-3.5',
     heading: 'min-w-0',
     title:
-      'font-display text-[15px] font-semibold tracking-[-0.01em] text-surface data-[visually-hidden=true]:sr-only',
+      'font-display text-base font-semibold tracking-[-0.01em] text-surface data-[visually-hidden=true]:sr-only',
     description: 'mt-0.5 text-xs text-muted',
     close:
       'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted transition-colors hover:bg-panel-field hover:text-surface focus-visible:ring-1 focus-visible:ring-panel-focus focus-visible:outline-none',

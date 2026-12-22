@@ -1,28 +1,26 @@
-import { expect, test, useEditorSetup } from '#tests/e2e/fixtures'
+import { test } from '@playwright/test'
 
-const editor = useEditorSetup('/?test&no-chrome&no-rulers')
+import { openInWindow } from '#tests/helpers/editor/documents'
+import { expectPicture } from '#tests/helpers/editor/picture'
+import { openEditor } from '#tests/helpers/editor/session'
+import { editorStore } from '#tests/helpers/editor/store'
 
-test('renders imported text on a path with its selection overlay', async () => {
+test('text around a circle is drawn along it, and outlined once selected', async ({ page }) => {
+  // The file is large.
   test.setTimeout(90_000)
-  await editor.page.evaluate(() => window.kalka?.openFile?.('/tests/fixtures/circle-text.fig'))
-  await editor.canvas.waitForRender()
+  const editor = await openEditor(page, '/?test&no-chrome&no-rulers')
+  await openInWindow(page, 'circle-text.fig')
 
-  const selected = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = [...store.graph.getAllNodes()].find(
-      (candidate) => candidate.name === 'ArnoCoenen.art'
-    )
-    if (!node) return false
-    store.select([node.id])
-    store.zoomToSelection()
-    store.requestRender()
-    return true
+  const store = await editorStore(page)
+  await store.evaluate((open) => {
+    const circle = [...open.graph.getAllNodes()].find(({ name }) => name === 'ArnoCoenen.art')
+    if (!circle) throw new Error('The file has no text around a circle')
+    open.select([circle.id])
+    open.zoomToSelection()
+    open.requestRender()
   })
-  expect(selected).toBe(true)
+  await editor.waitForStillView()
   await editor.canvas.waitForRender()
-  editor.canvas.assertNoErrors()
-
-  const buffer = await editor.canvas.screenshotCanvasRegion()
-  expect(buffer).toMatchSnapshot('text-path-rendering-and-selection.png')
+  await expectPicture(editor, 'text-path-rendering-and-selection')
+  editor.expectNoCrash()
 })

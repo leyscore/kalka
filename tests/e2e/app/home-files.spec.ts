@@ -1,4 +1,5 @@
 import { expect, test } from '#tests/e2e/fixtures'
+import { browserHolding, PREFERENCES } from '#tests/helpers/editor/browser-state'
 
 const local = ['Landing', 'Roadmap'].map((name, index) => ({
   id: `local:/designs/${name}.fig`,
@@ -22,27 +23,13 @@ const opened = [
 ]
 
 test.use({
-  storageState: async ({ baseURL }, use) => {
-    if (!baseURL) throw new Error('Browser test baseURL is required')
-    await use({
-      cookies: [],
-      origins: [
-        {
-          origin: new URL(baseURL).origin,
-          localStorage: [
-            {
-              name: 'kalka:preferences:v1',
-              value: JSON.stringify({
-                version: 1,
-                onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
-              })
-            },
-            { name: 'kalka:recent-documents', value: JSON.stringify(opened) }
-          ]
-        }
-      ]
-    })
-  }
+  storageState: browserHolding({
+    [PREFERENCES]: {
+      version: 1,
+      onboarding: { aiSetup: 'done', welcome: 'done', tour: 'done' }
+    },
+    'kalka:recent-documents': opened
+  })
 })
 
 test('Home shows the recent files from every place, the last one first', async ({ page }) => {

@@ -9,7 +9,7 @@ const PanelWidths = v.strictTuple([v.number(), v.number(), v.number()])
 type PanelWidths = Readonly<v.InferOutput<typeof PanelWidths>>
 const StoredPanelWidths = v.pipe(v.string(), v.parseJson(), PanelWidths)
 
-export const DEFAULT_EDITOR_LAYOUT: PanelWidths = [17, 64, 19]
+export const DEFAULT_EDITOR_LAYOUT: PanelWidths = [22, 57, 21]
 
 export function loadEditorLayout(): number[] {
   if (!IS_BROWSER) return [...DEFAULT_EDITOR_LAYOUT]
@@ -42,7 +42,7 @@ export function resetPanelWidths(): void {
  * panels scale with the window, but on a laptop a percent floor leaves too little room for their
  * labels, so each side panel also keeps this width.
  */
-export const SIDE_PANEL_MIN_WIDTH = { layers: 216, properties: 240 } as const
+export const SIDE_PANEL_MIN_WIDTH = { layers: 264, properties: 264 } as const
 
 const SIDE_PANEL_MIN_SIZE = 10
 const SIDE_PANEL_MAX_SIZE = 30
