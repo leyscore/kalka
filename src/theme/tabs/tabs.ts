@@ -10,6 +10,6 @@ export const tabs = tv({
     label: 'min-w-0',
     trailing: 'ml-auto shrink-0',
     content:
-      'min-h-0 min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50'
+      'min-h-0 min-w-0 flex-1 outline-none tab-focus:ring-2 tab-focus:ring-accent/50 tab-focus:ring-inset'
   }
 })

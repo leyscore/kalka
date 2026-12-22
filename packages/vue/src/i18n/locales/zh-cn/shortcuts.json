@@ -1,10 +1,22 @@
 {
   "title": "键盘快捷键",
-  "description": "已使用过的快捷键会高亮显示。",
+  "description": "已用过的快捷键带有对勾。",
   "filter": "筛选快捷键",
   "noMatches": "没有与此搜索匹配的快捷键。",
   "used": "已使用",
   "help": "帮助",
+  "keyboard": "键盘",
+  "space": "空格",
+  "pressKey": "按下或点击某个键，查看它的作用。",
+  "showing": {
+    "many": "{count} 个快捷键"
+  },
+  "clearKeys": "全部显示",
+  "or": "或",
+  "families": "快捷键分类",
+  "tabAll": "全部",
+  "tabTextShapes": "文本和形状",
+  "tabFileAI": "文件和 AI",
   "categoryTools": "工具",
   "categoryView": "视图",
   "categoryZoom": "缩放",
