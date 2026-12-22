@@ -16,7 +16,7 @@ export function withFolder<T>(folder: string, work: () => Promise<T>): Promise<T
   const result = before.then(() => inAnyWindow(folder, work))
   const settled = result
     .catch(() => undefined)
-    .then(() => {
+    .finally(() => {
       if (lastWork.get(folder) === settled) lastWork.delete(folder)
     })
   lastWork.set(folder, settled)
