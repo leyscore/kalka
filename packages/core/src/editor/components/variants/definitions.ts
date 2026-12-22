@@ -1,307 +1,135 @@
-import { omit } from 'es-toolkit/object'
+import { isEqual, omit, xor } from 'es-toolkit'
 
-import type { ComponentPropertyDefinition, ComponentPropertyType } from '@kalka/scene-graph'
 import { createComponentPropertyId } from '@kalka/scene-graph'
+import type {
+  ComponentPropertyDefinition,
+  ComponentPropertyType,
+  SceneNode
+} from '@kalka/scene-graph'
 
-import { assertNodeEditable } from '#core/editor/capabilities'
 import type { EditorContext } from '#core/editor/types'
 
 import {
-  assertComponentSetEditable,
-  captureVariantSnapshot,
-  recordSnapshotChange,
+  changeDefinition,
+  editableSet,
+  editVariantSet,
   refreshVariantOptions,
   setVariantValues,
-  updateVariantName
-} from './history'
-import {
-  findExactVariant,
-  getComponentSet,
-  getComponentSetVariants,
-  getVariantDefinitions,
-  getVariantOptions,
-  variantValues,
-  type VariantMutationResult
-} from './model'
+  variantName
+} from './edit'
+import { getComponentSetVariants } from './model'
 
+/** Whether two lists hold the same ids, once each, in any order. */
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && xor(a, b).length === 0
+
+const isNameTaken = ({ componentPropertyDefinitions }: SceneNode, name: string, except?: string) =>
+  componentPropertyDefinitions.some((other) => other.id !== except && other.name === name)
+
+/** Gives every variant of a set the values `change` makes of its own. */
+function changeVariantValues(
+  ctx: EditorContext,
+  setId: string,
+  change: (values: Record<string, string>) => Record<string, string>
+) {
+  for (const { id, componentPropertyValues } of getComponentSetVariants(ctx.graph, setId))
+    setVariantValues(ctx, setId, id, change(componentPropertyValues))
+}
+
+/** The order of a set's properties, which its variants' names follow. */
 export function reorderPropertyDefinitions(
   ctx: EditorContext,
-  componentSetId: string,
+  setId: string,
   propertyIds: string[]
 ): boolean {
-  assertComponentSetEditable(ctx, componentSetId)
-  const componentSet = getComponentSet(ctx.graph, componentSetId)
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!componentSet || !before) return false
-  const definitionsById = new Map(
-    componentSet.componentPropertyDefinitions.map((definition) => [definition.id, definition])
-  )
-  if (
-    propertyIds.length !== definitionsById.size ||
-    new Set(propertyIds).size !== definitionsById.size ||
-    propertyIds.some((id) => !definitionsById.has(id))
-  ) {
-    return false
-  }
-  if (propertyIds.every((id, index) => componentSet.componentPropertyDefinitions[index]?.id === id))
-    return true
-
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: propertyIds.flatMap((id) => {
-      const definition = definitionsById.get(id)
-      return definition ? [definition] : []
+  const set = editableSet(ctx, setId)
+  const definitions = set?.componentPropertyDefinitions ?? []
+  const current = definitions.map(({ id }) => id)
+  if (!set || !sameIds(propertyIds, current)) return false
+  if (isEqual(propertyIds, current)) return true
+  editVariantSet(ctx, setId, 'Reorder properties', () => {
+    ctx.graph.updateNode(setId, {
+      componentPropertyDefinitions: definitions.toSorted(
+        (a, b) => propertyIds.indexOf(a.id) - propertyIds.indexOf(b.id)
+      )
     })
+    for (const { id, componentPropertyValues } of getComponentSetVariants(ctx.graph, setId)) {
+      const name = variantName(ctx, setId, componentPropertyValues)
+      if (name !== undefined) ctx.graph.updateNode(id, { name })
+    }
   })
-  for (const variant of getComponentSetVariants(ctx.graph, componentSetId))
-    updateVariantName(ctx, componentSetId, variant)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Reorder properties', before, after)
   return true
 }
 
-export function reorderVariantValues(
-  ctx: EditorContext,
-  componentSetId: string,
-  propertyId: string,
-  values: string[]
-): boolean {
-  assertComponentSetEditable(ctx, componentSetId)
-  const componentSet = getComponentSet(ctx.graph, componentSetId)
-  const definition = getVariantDefinitions(ctx.graph, componentSetId).find(
-    (item) => item.id === propertyId
-  )
-  const currentValues = getVariantOptions(ctx.graph, componentSetId, propertyId)
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!componentSet || !definition || !before) return false
-  if (
-    values.length !== currentValues.length ||
-    new Set(values).size !== currentValues.length ||
-    values.some((value) => !currentValues.includes(value))
-  ) {
-    return false
-  }
-  if (values.every((value, index) => currentValues[index] === value)) return true
-
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: componentSet.componentPropertyDefinitions.map((item) =>
-      item.id === propertyId
-        ? {
-            ...item,
-            variantOptions: [...values],
-            defaultValue: values[0] ?? ''
-          }
-        : item
-    )
-  })
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Reorder variant values', before, after)
-  return true
-}
-
+/** Adds a property to a set; a variant property gives every variant its default value. */
 export function addPropertyDefinition(
   ctx: EditorContext,
-  componentSetId: string,
+  setId: string,
   name: string,
   type: ComponentPropertyType = 'VARIANT',
   defaultValue = ''
 ): string | undefined {
-  assertComponentSetEditable(ctx, componentSetId)
-  const node = getComponentSet(ctx.graph, componentSetId)
-  const normalizedName = name.trim()
-  if (!node || !normalizedName) return undefined
-  if (node.componentPropertyDefinitions.some((definition) => definition.name === normalizedName)) {
-    return undefined
-  }
-
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!before) return undefined
-  const id = createComponentPropertyId()
+  const set = editableSet(ctx, setId)
+  const label = name.trim()
+  if (!set || !label || isNameTaken(set, label)) return undefined
   const definition: ComponentPropertyDefinition = {
-    id,
-    name: normalizedName,
+    id: createComponentPropertyId(),
+    name: label,
     type,
     defaultValue,
     variantOptions: type === 'VARIANT' ? [defaultValue] : undefined
   }
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: [...node.componentPropertyDefinitions, definition]
+  editVariantSet(ctx, setId, 'Add property', () => {
+    ctx.graph.updateNode(setId, {
+      componentPropertyDefinitions: [...set.componentPropertyDefinitions, definition]
+    })
+    if (type !== 'VARIANT') return
+    changeVariantValues(ctx, setId, (values) => ({ ...values, [label]: defaultValue }))
+    refreshVariantOptions(ctx, setId)
   })
-  if (type === 'VARIANT') {
-    for (const variant of getComponentSetVariants(ctx.graph, componentSetId)) {
-      setVariantValues(ctx, componentSetId, variant.id, {
-        ...variant.componentPropertyValues,
-        [normalizedName]: defaultValue
-      })
-    }
-    refreshVariantOptions(ctx, componentSetId)
-  }
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Add property', before, after)
-  return id
+  return definition.id
 }
 
 export function removePropertyDefinition(
   ctx: EditorContext,
-  componentSetId: string,
+  setId: string,
   propertyId: string
 ): boolean {
-  assertComponentSetEditable(ctx, componentSetId)
-  const node = getComponentSet(ctx.graph, componentSetId)
-  const definition = node?.componentPropertyDefinitions.find((item) => item.id === propertyId)
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!node || !definition || !before) return false
-
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: node.componentPropertyDefinitions.filter(
-      (item) => item.id !== propertyId
-    )
-  })
-  if (definition.type === 'VARIANT') {
-    for (const variant of getComponentSetVariants(ctx.graph, componentSetId)) {
-      setVariantValues(
-        ctx,
-        componentSetId,
-        variant.id,
-        omit(variant.componentPropertyValues, [definition.name])
+  const set = editableSet(ctx, setId)
+  const removed = set?.componentPropertyDefinitions.find(({ id }) => id === propertyId)
+  if (!set || !removed) return false
+  editVariantSet(ctx, setId, 'Remove property', () => {
+    ctx.graph.updateNode(setId, {
+      componentPropertyDefinitions: set.componentPropertyDefinitions.filter(
+        (definition) => definition !== removed
       )
-    }
-    refreshVariantOptions(ctx, componentSetId)
-  }
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Remove property', before, after)
+    })
+    if (removed.type !== 'VARIANT') return
+    changeVariantValues(ctx, setId, (values) => omit(values, [removed.name]))
+    refreshVariantOptions(ctx, setId)
+  })
   return true
 }
 
 export function renamePropertyDefinition(
   ctx: EditorContext,
-  componentSetId: string,
+  setId: string,
   propertyId: string,
   newName: string
 ): boolean {
-  assertComponentSetEditable(ctx, componentSetId)
-  const node = getComponentSet(ctx.graph, componentSetId)
-  const normalizedName = newName.trim()
-  const definition = node?.componentPropertyDefinitions.find((item) => item.id === propertyId)
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!node || !definition || !before || !normalizedName) return false
-  if (
-    node.componentPropertyDefinitions.some(
-      (item) => item.id !== propertyId && item.name === normalizedName
-    )
-  ) {
-    return false
-  }
-  if (definition.name === normalizedName) return true
-
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: node.componentPropertyDefinitions.map((item) =>
-      item.id === propertyId ? { ...item, name: normalizedName } : item
-    )
+  const set = editableSet(ctx, setId)
+  const renamed = set?.componentPropertyDefinitions.find(({ id }) => id === propertyId)
+  const name = newName.trim()
+  if (!set || !renamed || !name || isNameTaken(set, name, propertyId)) return false
+  const { name: previous, type } = renamed
+  if (previous === name) return true
+  editVariantSet(ctx, setId, 'Rename property', () => {
+    changeDefinition(ctx, set, propertyId, () => ({ name }))
+    if (type !== 'VARIANT') return
+    changeVariantValues(ctx, setId, (values) => ({
+      ...omit(values, [previous]),
+      [name]: values[previous] ?? ''
+    }))
   })
-  if (definition.type === 'VARIANT') {
-    for (const variant of getComponentSetVariants(ctx.graph, componentSetId)) {
-      const value = variant.componentPropertyValues[definition.name] ?? ''
-      setVariantValues(ctx, componentSetId, variant.id, {
-        ...omit(variant.componentPropertyValues, [definition.name]),
-        [normalizedName]: value
-      })
-    }
-  }
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Rename property', before, after)
   return true
-}
-
-export function renameVariantValue(
-  ctx: EditorContext,
-  componentSetId: string,
-  propertyId: string,
-  previousValue: string,
-  newValue: string
-): boolean {
-  assertComponentSetEditable(ctx, componentSetId)
-  const definition = getVariantDefinitions(ctx.graph, componentSetId).find(
-    (item) => item.id === propertyId
-  )
-  const normalizedValue = newValue.trim()
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  const componentSet = getComponentSet(ctx.graph, componentSetId)
-  if (
-    !definition ||
-    !componentSet ||
-    !before ||
-    !normalizedValue ||
-    previousValue === normalizedValue
-  )
-    return false
-  const options = getVariantOptions(ctx.graph, componentSetId, propertyId)
-  if (!options.includes(previousValue) || options.includes(normalizedValue)) return false
-
-  ctx.graph.updateNode(componentSetId, {
-    componentPropertyDefinitions: componentSet.componentPropertyDefinitions.map((item) =>
-      item.id === propertyId
-        ? {
-            ...item,
-            defaultValue: item.defaultValue === previousValue ? normalizedValue : item.defaultValue,
-            variantOptions: options.map((option) =>
-              option === previousValue ? normalizedValue : option
-            )
-          }
-        : item
-    )
-  })
-  for (const variant of getComponentSetVariants(ctx.graph, componentSetId)) {
-    if (variant.componentPropertyValues[definition.name] !== previousValue) continue
-    setVariantValues(ctx, componentSetId, variant.id, {
-      ...variant.componentPropertyValues,
-      [definition.name]: normalizedValue
-    })
-  }
-  refreshVariantOptions(ctx, componentSetId)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, 'Rename variant value', before, after)
-  return true
-}
-
-export function setVariantPropertyValue(
-  ctx: EditorContext,
-  variantId: string,
-  propertyId: string,
-  value: string
-): VariantMutationResult {
-  assertNodeEditable(ctx.graph, variantId)
-  const variant = ctx.graph.getNode(variantId)
-  const componentSetId = variant?.parentId
-  if (variant?.type !== 'COMPONENT' || !componentSetId) return { kind: 'invalid' }
-  const definition = getVariantDefinitions(ctx.graph, componentSetId).find(
-    (item) => item.id === propertyId
-  )
-  const normalizedValue = value.trim()
-  const before = captureVariantSnapshot(ctx, componentSetId)
-  if (!definition || !before || !normalizedValue) return { kind: 'invalid' }
-  if (variant.componentPropertyValues[definition.name] === normalizedValue) {
-    return { kind: 'unchanged' }
-  }
-
-  const requested = {
-    ...variantValues(ctx.graph, componentSetId, variant),
-    [definition.name]: normalizedValue
-  }
-  const conflicting = findExactVariant(ctx.graph, componentSetId, requested)
-  if (conflicting && conflicting.id !== variantId) {
-    return { kind: 'conflict', componentIds: [variantId, conflicting.id] }
-  }
-
-  const released: Record<string, string> =
-    definition.name in variant.componentPropertyValues
-      ? { [definition.name]: variant.componentPropertyValues[definition.name] }
-      : {}
-  setVariantValues(ctx, componentSetId, variantId, {
-    ...variant.componentPropertyValues,
-    [definition.name]: normalizedValue
-  })
-  refreshVariantOptions(ctx, componentSetId, released)
-  const after = captureVariantSnapshot(ctx, componentSetId)
-  if (after) recordSnapshotChange(ctx, componentSetId, `Change ${definition.name}`, before, after)
-  return { kind: 'changed' }
 }
