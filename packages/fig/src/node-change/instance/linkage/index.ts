@@ -82,6 +82,7 @@ function linkSubtree(
 
 export function linkImportedInstanceChildren(graph: SceneGraph, instanceIds?: Set<string>): void {
   graph.preserveSourceMetadataDuring(() => {
+    // oxlint-disable-next-line kalka/no-searching-every-node -- Also reaches the instances this loop creates.
     for (const node of graph.getAllNodes()) {
       if (node.type !== 'INSTANCE' || !node.componentId) continue
       // When scoped to a set of instance ids (e.g. freshly pasted nodes), only link

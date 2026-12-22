@@ -5,7 +5,7 @@ import type { ACPAgentDef } from '@kalka/core/constants'
 
 import { errorSummary } from '@/app/runtime/error'
 
-import { openACPConnection, type ACPConnection } from './transport'
+import { openACPConnection, type ACPConnection } from './connection'
 
 /** How a coding agent's sign-in can be renewed. */
 export type ACPTerminalSignIn = { command: string; prompt?: string }

@@ -129,6 +129,7 @@ export function holdAgentCreations(store: EditorStore): CreationHold {
   if (!agentAnimationsEnabled.value) return { stop: () => undefined, release: () => undefined }
   const created = new Set<string>()
   const held: string[] = []
+  // oxlint-disable-next-line kalka/no-created-without-loaded -- An agent's call creates its layers one by one; those a page loads meanwhile are not its own.
   const stopListening = store.onEditorEvent('node:created', (node) => {
     created.add(node.id)
     if (held.length >= MAX_HELD_LAYERS || (node.parentId && created.has(node.parentId))) return
