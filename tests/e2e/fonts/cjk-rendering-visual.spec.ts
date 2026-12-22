@@ -1,245 +1,130 @@
-import { Buffer } from 'node:buffer'
+import { expect, test } from '@playwright/test'
 
-import type { Page } from '@playwright/test'
+import { FontDesk, type FontFamily } from '#tests/helpers/editor/fonts'
+import { solidPaint } from '#tests/helpers/editor/paint'
+import type { LayerPlan } from '#tests/helpers/editor/session'
 
-import type { FontManager } from '#core/text/fonts'
+const CHINESE: FontFamily = 'Noto Sans CJK SC'
+const ARABIC: FontFamily = 'Noto Naskh Arabic'
+const INK = solidPaint(0.04, 0.06, 0.12)
+const LABEL_INK = solidPaint(0.25, 0.32, 0.45)
 
-import { expect, test } from '#tests/e2e/fixtures'
-import { CanvasHelper } from '#tests/helpers/canvas'
-import { mockFontsource } from '#tests/helpers/fonts/fontsource'
-import { trackFontModuleResources } from '#tests/helpers/fonts/runtime'
+/** One greeting per line: what the script is called, the words, their language and their font. */
+const GREETINGS: [string, string, string, FontFamily][] = [
+  ['Simplified Chinese', '你好世界', 'zh-Hans', CHINESE],
+  ['Traditional Chinese', '繁體中文', 'zh-Hant', CHINESE],
+  ['Japanese', '日本語かなカナ', 'ja', CHINESE],
+  ['Korean', '안녕하세요', 'ko', CHINESE],
+  ['Arabic', 'مرحبا بالعالم', 'ar', ARABIC],
+  ['Mixed scripts', 'Kalka · 你好 · مرحبا', 'en', CHINESE]
+]
 
-async function openEditor(page: Page): Promise<CanvasHelper> {
-  await trackFontModuleResources(page)
-  // These tests install fixture fonts explicitly; remote arrivals must not race those fixtures.
-  await mockFontsource(page, [])
-  await page.goto('/?test&no-chrome&no-rulers')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const pageNode = store.graph.getNode(store.state.currentPageId)
-    const childIds = pageNode?.childIds.slice() ?? []
-    for (const id of childIds) store.graph.deleteNode(id)
-    store.clearSelection()
-    store.renderer?.invalidateAllPictures()
-    store.requestRender()
-  })
-  await canvas.waitForRender()
-  return canvas
+/** A greeting beside the name of its script. Arabic words among others take the Arabic font. */
+function greetingLine(
+  [script, text, textLanguage, fontFamily]: (typeof GREETINGS)[number],
+  line: number
+): [LayerPlan, LayerPlan] {
+  const y = 70 + line * 62
+  const arabic = textLanguage === 'en' ? text.indexOf('مرحبا') : -1
+  const label: LayerPlan = {
+    type: 'TEXT',
+    name: `${script} label`,
+    text: script,
+    fontFamily: 'Inter',
+    fontWeight: 600,
+    fontSize: 16,
+    fills: [LABEL_INK],
+    x: 88,
+    y: y + 4,
+    width: 220,
+    height: 28
+  }
+  const words: LayerPlan = {
+    type: 'TEXT',
+    name: script,
+    text,
+    textLanguage,
+    fontFamily,
+    fontSize: 30,
+    textAutoResize: 'NONE',
+    fills: [INK],
+    styleRuns:
+      arabic < 0
+        ? []
+        : [
+            {
+              start: arabic,
+              length: text.length - arabic,
+              style: { fontFamily: ARABIC, textLanguage: 'ar' }
+            }
+          ],
+    x: 330,
+    y,
+    width: 430,
+    height: 44
+  }
+  return [label, words]
 }
 
-test('international text is correct on its first visible paint', async ({ page }) => {
-  await openEditor(page)
+test('greetings in six scripts are held back until their fonts are in, then drawn right', async ({
+  page
+}) => {
+  const fonts = await FontDesk.open(page)
+  const ids = await fonts.editor.arrange(GREETINGS.flatMap(greetingLine))
+  const greetings = GREETINGS.map(([script]) => ids[script])
+  const heldBack = () =>
+    fonts.manager.evaluate(
+      (manager, all) => all.filter((id) => manager.isNodeBlocked(id)),
+      greetings
+    )
+  await fonts.manager.evaluate(
+    (manager, all) => manager.blockNodesUntilFontsResolve(all),
+    greetings
+  )
+  expect(await heldBack()).toEqual(greetings)
 
-  const result = await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const pageId = store.state.currentPageId
-    const samples = [
-      {
-        label: 'Simplified Chinese',
-        text: '你好世界',
-        language: 'zh-Hans',
-        family: 'Noto Sans CJK SC'
-      },
-      {
-        label: 'Traditional Chinese',
-        text: '繁體中文',
-        language: 'zh-Hant',
-        family: 'Noto Sans CJK SC'
-      },
-      { label: 'Japanese', text: '日本語かなカナ', language: 'ja', family: 'Noto Sans CJK SC' },
-      { label: 'Korean', text: '안녕하세요', language: 'ko', family: 'Noto Sans CJK SC' },
-      { label: 'Arabic', text: 'مرحبا بالعالم', language: 'ar', family: 'Noto Naskh Arabic' },
-      {
-        label: 'Mixed scripts',
-        text: 'Kalka · 你好 · مرحبا',
-        language: 'en',
-        family: 'Noto Sans CJK SC'
-      }
-    ]
+  await fonts.bring(CHINESE)
+  await fonts.bring(ARABIC)
+  await fonts.manager.evaluate(
+    (manager, [chinese, arabic]) => {
+      manager.setCJKFallbackFamily(chinese)
+      manager.setArabicFallbackFamily(arabic)
+    },
+    [CHINESE, ARABIC]
+  )
+  await fonts.load(greetings)
+  await fonts.manager.evaluate((manager, all) => manager.unblockNodes(all), greetings)
+  // Written again, each is measured with the font it now has.
+  for (const [script, text] of GREETINGS) await fonts.editor.change(ids[script], { text })
 
-    const sampleIds = samples.map((sample, index) => {
-      const y = 70 + index * 62
-      store.graph.createNode('TEXT', pageId, {
-        name: `${sample.label} label`,
-        x: 88,
-        y: y + 4,
-        width: 220,
-        height: 28,
-        text: sample.label,
-        fontFamily: 'Inter',
-        fontSize: 16,
-        fontWeight: 600,
-        fills: [
-          { type: 'SOLID', color: { r: 0.25, g: 0.32, b: 0.45, a: 1 }, visible: true, opacity: 1 }
-        ]
-      })
-      return store.graph.createNode('TEXT', pageId, {
-        name: `${sample.label} sample`,
-        x: 330,
-        y,
-        width: 430,
-        height: 44,
-        text: sample.text,
-        textLanguage: sample.language,
-        fontFamily: sample.family,
-        fontSize: 30,
-        textAutoResize: 'NONE',
-        styleRuns:
-          sample.label === 'Mixed scripts'
-            ? [
-                {
-                  start: sample.text.indexOf('مرحبا'),
-                  length: 'مرحبا'.length,
-                  style: { fontFamily: 'Noto Naskh Arabic', textLanguage: 'ar' }
-                }
-              ]
-            : [],
-        fills: [
-          { type: 'SOLID', color: { r: 0.04, g: 0.06, b: 0.12, a: 1 }, visible: true, opacity: 1 }
-        ]
-      }).id
-    })
-
-    fontManager.blockNodesUntilFontsResolve(sampleIds)
-    const blockedBeforeFonts = sampleIds.every((id) => fontManager.isNodeBlocked(id))
-    const [cjk, arabic] = await Promise.all([
-      fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
-        response.arrayBuffer()
-      ),
-      fetch('/tests/fixtures/fonts/NotoNaskhArabic-Regular.ttf').then((response) =>
-        response.arrayBuffer()
-      )
-    ])
-    fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk)
-    fontManager.markLoaded('Noto Naskh Arabic', 'Regular', arabic)
-    fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
-    fontManager.setArabicFallbackFamily('Noto Naskh Arabic')
-
-    await store.loadFontsForNodes(sampleIds)
-    fontManager.unblockNodes(sampleIds)
-    for (const id of sampleIds) {
-      const node = store.graph.getNode(id)
-      if (node?.type === 'TEXT') store.graph.updateNode(id, { text: node.text })
-    }
-    store.clearSelection()
-    store.renderer.invalidateAllPictures()
-    store.requestRender()
-    const pageNode = store.graph.getNode(pageId)
-    const image = await store.renderExportImage(pageNode?.childIds ?? [], 2, 'PNG')
-    if (!image) throw new Error('First-paint export failed')
-    return {
-      blockedBeforeFonts,
-      image: Array.from(image),
-      readiness: sampleIds.map((id) => {
-        const node = store.graph.getNode(id)
-        return {
-          name: node?.name,
-          state: node ? store.renderer?.nodeFontReadiness(node) : 'missing'
-        }
-      }),
-      unblockedAfterFonts: sampleIds.every((id) => !fontManager.isNodeBlocked(id))
-    }
-  })
-
-  const { image, ...state } = result
-  expect(state).toEqual({
-    blockedBeforeFonts: true,
-    readiness: [
-      { name: 'Simplified Chinese sample', state: 'ready' },
-      { name: 'Traditional Chinese sample', state: 'ready' },
-      { name: 'Japanese sample', state: 'ready' },
-      { name: 'Korean sample', state: 'ready' },
-      { name: 'Arabic sample', state: 'ready' },
-      { name: 'Mixed scripts sample', state: 'ready' }
-    ],
-    unblockedAfterFonts: true
-  })
-  expect(Buffer.from(image)).toMatchSnapshot('international-text-first-paint.png')
+  expect(await heldBack()).toEqual([])
+  for (const id of greetings) expect(await fonts.readiness(id)).toBe('ready')
+  const everything = (await fonts.editor.layers()).map(({ id }) => id)
+  expect(await fonts.picture(everything)).toMatchSnapshot('international-text-first-paint.png')
 })
 
-test('substituted fonts still request fallbacks for CJK text', async ({ page }) => {
-  await openEditor(page)
-
-  const result = await page.evaluate(async () => {
-    const store = window.kalka?.getStore?.()
-    // CanvasKit loads on demand behind the DOM canvas.
-    await store?.loadCanvasKit()
-    if (!store?.renderer) throw new Error('Kalka renderer not initialized')
-    const fontModuleURL = performance
-      .getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .find((url) => url.includes('/packages/core/src/text/fonts.ts'))
-    if (!fontModuleURL) throw new Error('Active font manager module not found')
-    const { fontManager } = (await import(/* @vite-ignore */ fontModuleURL)) as {
-      fontManager: FontManager
-    }
-    const cjk = await fetch('/tests/fixtures/fonts/NotoSansCJK-Test.otf').then((response) =>
-      response.arrayBuffer()
-    )
-    // Supply the fixture only when the renderer requests a CJK fallback for the substituted text.
-    const requestedScripts: string[] = []
-    fontManager.ensureFallbackPack = async (scripts = ['cjk', 'arabic']) => {
-      requestedScripts.push(...scripts)
-      fontManager.markLoaded('Noto Sans CJK SC', 'Regular', cjk, 'fallback')
-      fontManager.setCJKFallbackFamily('Noto Sans CJK SC')
-      return { cjk: ['Noto Sans CJK SC'] }
-    }
-
-    const node = store.graph.createNode('TEXT', store.state.currentPageId, {
-      name: 'Substituted CJK text',
-      x: 40,
-      y: 40,
-      width: 520,
-      height: 48,
+test('Chinese letters are found for text whose own font is missing', async ({ page }) => {
+  const fonts = await FontDesk.open(page)
+  const { Buttons: text } = await fonts.editor.arrange([
+    {
+      type: 'TEXT',
+      name: 'Buttons',
       text: 'Buttons 你好世界',
       textLanguage: 'zh-Hans',
       fontFamily: 'Unavailable Visual Test Face',
       fontSize: 32,
       textAutoResize: 'NONE',
-      fills: [
-        { type: 'SOLID', color: { r: 0.04, g: 0.06, b: 0.12, a: 1 }, visible: true, opacity: 1 }
-      ]
-    })
-
-    const deadline = performance.now() + 10_000
-    while (performance.now() < deadline) {
-      store.renderer.invalidateAllPictures()
-      store.requestRender()
-      if (
-        store.renderer.nodeFontReadiness(node) === 'substituted' &&
-        fontManager.getCJKFallbackFamilies().includes('Noto Sans CJK SC')
-      ) {
-        break
-      }
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 50)
-      })
+      fills: [INK],
+      x: 40,
+      y: 40,
+      width: 520,
+      height: 48
     }
+  ])
 
-    const image = await store.renderExportImage([node.id], 2, 'PNG')
-    if (!image) throw new Error('Export failed')
-    return {
-      image: Array.from(image),
-      readiness: store.renderer.nodeFontReadiness(node),
-      requestedCJK: requestedScripts.some((script) => script.startsWith('cjk'))
-    }
-  })
-
-  const { image, ...state } = result
-  expect(state).toEqual({ readiness: 'substituted', requestedCJK: true })
-  expect(Buffer.from(image)).toMatchSnapshot('substituted-font-cjk-fallback.png')
+  // Its own font never comes: another one stands in, and the letters that one lacks are asked for.
+  await expect.poll(() => fonts.readiness(text), { timeout: 10_000 }).toBe('substituted')
+  expect(await fonts.fallbacks.evaluate(({ asked }) => asked)).toContain('cjk-sc')
+  await fonts.editor.canvas.waitForRender()
+  expect(await fonts.picture([text])).toMatchSnapshot('substituted-font-cjk-fallback.png')
 })
