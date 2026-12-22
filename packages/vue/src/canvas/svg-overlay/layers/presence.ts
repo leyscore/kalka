@@ -8,20 +8,23 @@ import { css, type MeasureText, type OverlayShape, WHITE } from '#vue/canvas/svg
 /** The pointer of kalka.design's hero: a plain arrow, its tip on the point it shows. */
 const ARROW = [0, 0, 15, 7.5, 8.4, 9.2, 5.3, 15.5]
 const ARROW_SCALE = 0.95
-const LABEL_PADDING_X = 7
-const LABEL_PADDING_Y = 4
-const LABEL_FONT_SIZE = 11
-const LABEL_OFFSET_X = 17
-const LABEL_OFFSET_Y = 26
-const LABEL_RADIUS = 7
-/** Baseline below the pill's vertical center for 11px Inter. */
-const LABEL_TEXT_BASELINE = 4
-/** Longer names end with an ellipsis. */
-const LABEL_MAX_WIDTH = 160
+/**
+ * The name tag: its pill from the pointer's tip, and the text in it. `drop` puts
+ * the baseline of 11px Inter below the pill's middle; a name past `maxText` is cut.
+ */
+const TAG = {
+  left: 10,
+  top: 13,
+  height: 19,
+  padding: 7,
+  radius: 7,
+  fontSize: 11,
+  drop: 4,
+  maxText: 160
+}
+/** The sparkle that marks an agent's name, and the room after it. */
+const SPARKLE = { radius: 4, gap: 4 }
 const ELLIPSIS = '…'
-/** The sparkle that marks an agent's name. */
-const LABEL_SPARKLE_RADIUS = 4
-const LABEL_SPARKLE_GAP = 4
 const SELECTION_ALPHA = 0.6
 const SELECTION_STROKE_WIDTH = 1.5
 
@@ -139,44 +142,38 @@ function label(
   cursor: PresenceCursor
 ): OverlayShape[] {
   if (!cursor.name) return []
-  const color = css(cursor.color, 1)
-  const agent = cursor.kind === 'agent'
-  const badge = agent ? LABEL_SPARKLE_RADIUS * 2 + LABEL_SPARKLE_GAP : 0
-  const pillX = x + LABEL_OFFSET_X - LABEL_PADDING_X
-  const pillY = y + LABEL_OFFSET_Y - LABEL_FONT_SIZE - LABEL_PADDING_Y + 2
-  const pillHeight = LABEL_FONT_SIZE + LABEL_PADDING_Y * 2
-  const fitted = fitLabel(context.measureText, cursor.name, LABEL_FONT_SIZE, LABEL_MAX_WIDTH)
-  const shapes: OverlayShape[] = [
+  const name = fitLabel(context.measureText, cursor.name, TAG.fontSize, TAG.maxText)
+  const left = x + TAG.left
+  const top = y + TAG.top
+  const middle = top + TAG.height / 2
+  const start = left + TAG.padding
+  const isAgent = cursor.kind === 'agent'
+  const badge = isAgent ? SPARKLE.radius * 2 + SPARKLE.gap : 0
+  const sparkle: OverlayShape = {
+    type: 'polygon',
+    points: sparklePoints(start + SPARKLE.radius, middle, SPARKLE.radius),
+    fill: WHITE
+  }
+  return [
     {
       type: 'rect',
-      x: pillX,
-      y: pillY,
-      width: badge + fitted.width + LABEL_PADDING_X * 2,
-      height: pillHeight,
-      rx: LABEL_RADIUS,
-      fill: color
+      x: left,
+      y: top,
+      width: badge + name.width + TAG.padding * 2,
+      height: TAG.height,
+      rx: TAG.radius,
+      fill: css(cursor.color, 1)
+    },
+    ...(isAgent ? [sparkle] : []),
+    {
+      type: 'text',
+      x: start + badge,
+      y: middle + TAG.drop,
+      text: name.text,
+      fill: WHITE,
+      fontSize: TAG.fontSize
     }
   ]
-  if (agent) {
-    shapes.push({
-      type: 'polygon',
-      points: sparklePoints(
-        pillX + LABEL_PADDING_X + LABEL_SPARKLE_RADIUS,
-        pillY + pillHeight / 2,
-        LABEL_SPARKLE_RADIUS
-      ),
-      fill: WHITE
-    })
-  }
-  shapes.push({
-    type: 'text',
-    x: pillX + LABEL_PADDING_X + badge,
-    y: pillY + pillHeight / 2 + LABEL_TEXT_BASELINE,
-    text: fitted.text,
-    fill: WHITE,
-    fontSize: LABEL_FONT_SIZE
-  })
-  return shapes
 }
 
 /** Cursors of people and agents in screen space, with outlines of what they selected. */
