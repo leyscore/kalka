@@ -13,6 +13,7 @@ import {
 } from '@kalka/dom-css'
 
 import { list, ok } from '#cli/format'
+import { flag, input, option } from '#cli/options'
 import { print, printJSON, stop } from '#cli/output'
 import { saveAs } from '#cli/save-document'
 
@@ -48,52 +49,15 @@ async function convert(html: string, { css, classes, pageName }: Stylesheet) {
 export default defineCommand({
   meta: { description: 'Import HTML/CSS/Tailwind into an Kalka document' },
   args: {
-    file: {
-      type: 'positional',
-      description: 'Input HTML file path',
-      required: true
-    },
-    output: {
-      type: 'string',
-      alias: 'o',
-      description: 'Output file path (default: <name>.<format>)',
-      required: false
-    },
-    format: {
-      type: 'string',
-      alias: 'f',
-      description: 'Output format: fig or json (default: fig)',
-      default: 'fig'
-    },
-    css: {
-      type: 'string',
-      description: 'CSS file to apply before conversion',
-      required: false
-    },
-    cssText: {
-      type: 'string',
-      description: 'Inline CSS text to apply before conversion',
-      required: false
-    },
-    tailwind: {
-      type: 'string',
-      description: 'Tailwind utility candidates to compile and apply',
-      required: false
-    },
-    tailwindFile: {
-      type: 'string',
-      description: 'File containing Tailwind utility candidates',
-      required: false
-    },
-    pageName: {
-      type: 'string',
-      description: 'Scene graph page name (default: DOM/CSS)',
-      default: 'DOM/CSS'
-    },
-    json: {
-      type: 'boolean',
-      description: 'Print a machine-readable summary to stdout'
-    }
+    file: input('Input HTML file path'),
+    output: option('Output file path (default: <name>.<format>)', { alias: 'o' }),
+    format: option('Output format: fig or json (default: fig)', { alias: 'f', default: 'fig' }),
+    css: option('CSS file to apply before conversion'),
+    cssText: option('Inline CSS text to apply before conversion'),
+    tailwind: option('Tailwind utility candidates to compile and apply'),
+    tailwindFile: option('File containing Tailwind utility candidates'),
+    pageName: option('Scene graph page name (default: DOM/CSS)', { default: 'DOM/CSS' }),
+    json: flag('Print a machine-readable summary to stdout')
   },
   async run({ args }) {
     const { file, pageName } = args

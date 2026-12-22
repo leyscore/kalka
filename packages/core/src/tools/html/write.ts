@@ -53,6 +53,27 @@ import { keptCode } from '#core/tools/html/written'
 import { insertIndexInput, number, text } from '#core/tools/input'
 import { RUN, defineTool } from '#core/tools/schema'
 
+/** How many children of each written layer the result lists. */
+const MAX_LISTED_CHILDREN = 24
+
+interface ListedLayer {
+  id: string
+  name: string
+  type: string
+  children?: { id: string; name: string }[]
+}
+
+/** The layers written, with a skeleton's placeholders, so later calls can fill each of them. */
+function listed(graph: SceneGraph, layers: readonly ListedLayer[]): ListedLayer[] {
+  return layers.map(({ id, name, type }) => {
+    const children = graph
+      .getChildren(id)
+      .slice(0, MAX_LISTED_CHILDREN)
+      .map((child) => ({ id: child.id, name: child.name }))
+    return children.length > 0 ? { id, name, type, children } : { id, name, type }
+  })
+}
+
 /** CSS the width of the window decides: `@media` rules and viewport units. */
 const WINDOW_CSS = /@media\b|\d(?:[sld]?v(?:w|i|min|max))\b/
 
@@ -192,7 +213,7 @@ async function inPageCode(
   const ignored = await registerClasses(graph, read.html, layers, read.variables)
   computeAllLayouts(graph, placement.pageId)
   return {
-    layers: layers.map(({ id, name, type }) => ({ id, name, type })),
+    layers: listed(graph, layers),
     ...(!isEmptyObject(ignored) && { class_css_not_kept: ignored })
   }
 }
@@ -200,7 +221,7 @@ async function inPageCode(
 export const writeHTML = defineTool({
   name: 'write_html',
   description:
-    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Write as much as you can per call, a whole page or screen with its <style> when you can: every call is a round trip the user waits for, and the canvas shows the layers as they land.',
+    'Write HTML and CSS into the design as editable layers: elements become frames and text, flex layouts become auto layout, inline styles and <style> rules are kept, and a rule for one class (.btn { ... }) becomes a document class its layers share. Scripts and event handlers are dropped; a kalka-image:<hash> source from get_html is the document image it names. <kalka-instance component="Button"></kalka-instance>, with a component name or id, places an instance of it, so sections are composed from the design system components. Use parent_id to write into a frame and replace_id to replace a placeholder. Build a new page or screen so the person sees it grow: first its frame with the shared classes in <style> and one empty, named placeholder per section at about its height (the result lists the frame\'s children with their ids), then one call per section with replace_id set to its placeholder, top to bottom. An app screen gets one placeholder per region (sidebar, main view, queue, player bar). Only a small component, a dialog, a card or a single section is one call.',
   requiresCanvasKit: false,
   execution: RUN.editAsync,
   input: v.strictObject({
@@ -307,12 +328,12 @@ export const writeHTML = defineTool({
       { ...inherited, ...page.variables }
     )
     const reply: {
-      layers: { id: string; name: string; type: string }[]
+      layers: ListedLayer[]
       class_css_not_kept?: Record<string, Record<string, string>>
       note?: string
       missing_components?: string[]
       style_recorded?: DesignStyle
-    } = { layers: results.map(({ id, name, type }) => ({ id, name, type })) }
+    } = { layers: listed(graph, results) }
     const style = styleComment(written.html)
     if (style) {
       recordDesignStyle(graph, placement.pageId, style)

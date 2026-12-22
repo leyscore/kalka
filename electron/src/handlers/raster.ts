@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { BrowserWindow, nativeImage, session } from 'electron'
+import { BrowserWindow, session } from 'electron'
 
 /** Past this many pixels on a side, Chromium cannot capture a page in one piece. */
 const MAX_EDGE = 16_384
@@ -109,25 +109,6 @@ export async function loadSettled(
   await window.webContents.executeJavaScript(SETTLE)
 }
 
-/**
- * The window's page as a PNG, `width` by `height`. `capturePage` copies the last frame the window
- * happened to finish, which on a large page or a busy computer can be from before its scale or its
- * text; the DevTools protocol draws the page as it is now and waits for that frame.
- */
-async function capturePNG(window: BrowserWindow, width: number, height: number): Promise<Buffer> {
-  const { debugger: devtools } = window.webContents
-  devtools.attach()
-  // Clear behind the page: the page's own rules say what it is drawn on.
-  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', {
-    color: { r: 0, g: 0, b: 0, a: 0 }
-  })
-  const { data } = await devtools.sendCommand('Page.captureScreenshot', {
-    format: 'png',
-    clip: { x: 0, y: 0, width, height, scale: 1 }
-  })
-  return Buffer.from(data, 'base64')
-}
-
 /** Runs `use` on a page given as one HTML string, written to a folder of its own meanwhile. */
 export async function withPageFile<Result>(
   html: string,
@@ -141,6 +122,25 @@ export async function withPageFile<Result>(
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+/**
+ * The page as an image. `capturePage` copies whatever frame was drawn last, which on a busy machine
+ * is still the one from before the styles, at the page's own size. The DevTools screenshot draws a
+ * new frame and waits for it.
+ */
+async function capture(
+  contents: Electron.WebContents,
+  { format, quality = DEFAULT_JPEG_QUALITY }: Pick<RenderPageRequest, 'format' | 'quality'>
+): Promise<Uint8Array> {
+  const devtools = contents.debugger
+  devtools.attach()
+  await devtools.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: TRANSPARENT })
+  const { data }: { data: string } = await devtools.sendCommand(
+    'Page.captureScreenshot',
+    format === 'JPG' ? { format: 'jpeg', quality } : { format: 'png' }
+  )
+  return new Uint8Array(Buffer.from(data, 'base64'))
 }
 
 /**
@@ -172,17 +172,7 @@ export async function renderPage(request: RenderPageRequest): Promise<Uint8Array
       })
       return new Uint8Array(pdf)
     }
-    const png = await capturePNG(window, width, height)
-    let image = nativeImage.createFromBuffer(png)
-    const size = image.getSize()
-    const exact = size.width === width && size.height === height
-    if (exact && request.format === 'PNG') return new Uint8Array(png)
-    if (!exact) image = image.resize({ width, height })
-    const bytes =
-      request.format === 'JPG'
-        ? image.toJPEG(request.quality ?? DEFAULT_JPEG_QUALITY)
-        : image.toPNG()
-    return new Uint8Array(bytes)
+    return await capture(window.webContents, request)
   } finally {
     window.destroy()
   }

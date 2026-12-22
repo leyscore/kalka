@@ -58,7 +58,8 @@ const ALIASES: Record<string, string> = {
   '#fig/': 'packages/fig/src/',
   '#fig-tests/': 'packages/fig/tests/',
   '#mcp/': 'packages/mcp/src/',
-  '#vue/': 'packages/vue/src/'
+  '#vue/': 'packages/vue/src/',
+  '#vue-tests/': 'packages/vue/tests/'
 }
 
 /** Static imports and re-exports that start a line, and dynamic imports wherever they are. */

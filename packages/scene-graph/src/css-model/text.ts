@@ -1,6 +1,6 @@
 import valueParser from 'postcss-value-parser'
 
-import { parseCSSNumber } from '../css'
+import { fontFamilyFromCSS, parseCSSNumber } from '../css'
 import { pixelsFromPercent, spacingPercent } from '../paragraphs'
 import type { SceneNode } from '../types'
 import { pickStyle } from './from-css'
@@ -47,7 +47,8 @@ export const font: PropertyFamily = {
     'letter-spacing'
   ],
   write(style, node, { css }) {
-    style['font-family'] = node.fontFamily
+    // A system stack's engine alias reads as system-ui, which Chromium draws.
+    style['font-family'] = fontFamilyFromCSS(node.fontFamily) ?? node.fontFamily
     style['font-size'] = css('fontSize', px(node.fontSize))
     style['font-weight'] = String(node.fontWeight)
     if (node.italic) style['font-style'] = 'italic'
@@ -69,8 +70,7 @@ export const font: PropertyFamily = {
   },
   read(style, node) {
     const fontFamily = pickStyle(style, 'font-family')
-    if (fontFamily)
-      node.fontFamily = fontFamily.split(',')[0]?.replaceAll('"', '').trim() || node.fontFamily
+    if (fontFamily) node.fontFamily = fontFamilyFromCSS(fontFamily) ?? node.fontFamily
     for (const [property, field] of [
       ['font-size', 'fontSize'],
       ['font-weight', 'fontWeight']

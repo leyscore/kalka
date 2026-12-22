@@ -149,6 +149,8 @@ export function createCanvasPreview(
       loadDraftFonts(fragment)
       const parent =
         placement.parentId === draftPage ? undefined : graph.getNode(placement.parentId)
+      // A section written over its placeholder takes the placeholder's width.
+      const replaced = placement.replaceId ? graph.getNode(placement.replaceId) : undefined
       const origin = parent ? graph.getAbsolutePosition(parent.id) : { x: 0, y: 0 }
       const preview = {
         key: `${previewer}:${callId}`,
@@ -161,7 +163,7 @@ export function createCanvasPreview(
         html: {
           x: origin.x + (placement.x ?? 0),
           y: origin.y + (placement.y ?? 0),
-          width: parent?.width || HTML_PAGE_WIDTH,
+          width: replaced?.width || parent?.width || HTML_PAGE_WIDTH,
           fragment,
           onLastElement(rect: Rect) {
             if (isCurrent(target)) onFocus?.({ cursor: trailingCorner(rect), outline: [rect] })

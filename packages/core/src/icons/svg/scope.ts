@@ -10,6 +10,12 @@ export interface Traversal {
   nextKey: number
   /** `<text>` elements in drawing order; each records how many paths precede it. */
   texts: SVGTextInfo[]
+  /** The elements being drawn, from the root in: a `<use>` of one of them would never end. */
+  open: Set<Element>
+  /** How many copies were drawn inside other copies, which a short file can make endless. */
+  nestedCopies: number
+  /** Whether this draws the shapes of a `<clipPath>`, which nothing clips in turn. */
+  isClip: boolean
 }
 
 /** What an element inherits from the elements around it. */
@@ -18,7 +24,6 @@ export interface Scope {
   transform: string | null
   clipPaths: SVGClipPathRegion[]
   elements: SVGElementLayer[]
-  useStack: ReadonlySet<Element>
   /** Drawn through `<use>` or inside a `<clipPath>`, so ids name the source, not this copy. */
   referenced: boolean
 }

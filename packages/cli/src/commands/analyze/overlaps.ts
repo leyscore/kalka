@@ -7,44 +7,27 @@ import {
 
 import { documentCommand } from '#cli/document-command'
 import { kv, list, summary } from '#cli/format'
+import { flag, option } from '#cli/options'
 import { heading, stop } from '#cli/output'
 
 const options = {
-  scope: {
-    type: 'string',
-    description: 'Which pairs to inspect: all, same-parent, cross-parent, top-level, inside-parent',
-    default: 'all'
-  },
-  category: {
-    type: 'string',
-    description: 'Comma-separated categories: sibling-overlap, parent-overflow, overlay'
-  },
-  severity: {
-    type: 'string',
-    description: 'Minimum severity to include: critical, major, minor, info',
+  scope: option(
+    'Which pairs to inspect: all, same-parent, cross-parent, top-level, inside-parent',
+    { default: 'all' }
+  ),
+  category: option('Comma-separated categories: sibling-overlap, parent-overflow, overlay'),
+  severity: option('Minimum severity to include: critical, major, minor, info', {
     default: 'info'
-  },
-  'min-area': { type: 'string', description: 'Minimum overlap area in square pixels' },
-  'min-ratio': {
-    type: 'string',
-    description: 'Minimum overlap ratio relative to the smaller node, 0.0–1.0'
-  },
-  'include-hidden': { type: 'boolean', description: 'Include hidden nodes in the analysis' },
-  'include-locked': { type: 'boolean', description: 'Include locked nodes in the analysis' },
-  'include-absolute': {
-    type: 'boolean',
-    description: 'Include absolutely-positioned nodes in the analysis'
-  },
-  page: { type: 'string', description: 'Limit analysis to nodes on the named page' },
-  'page-id': {
-    type: 'string',
-    description: 'Limit analysis to nodes on the page with this stable ID'
-  },
-  type: {
-    type: 'string',
-    description: 'Comma-separated node types to analyze, e.g. FRAME,TEXT'
-  },
-  limit: { type: 'string', description: 'Maximum overlap findings to show', default: '100' }
+  }),
+  'min-area': option('Minimum overlap area in square pixels'),
+  'min-ratio': option('Minimum overlap ratio relative to the smaller node, 0.0–1.0'),
+  'include-hidden': flag('Include hidden nodes in the analysis'),
+  'include-locked': flag('Include locked nodes in the analysis'),
+  'include-absolute': flag('Include absolutely-positioned nodes in the analysis'),
+  page: option('Limit analysis to nodes on the named page'),
+  'page-id': option('Limit analysis to nodes on the page with this stable ID'),
+  type: option('Comma-separated node types to analyze, e.g. FRAME,TEXT'),
+  limit: option('Maximum overlap findings to show', { default: '100' })
 } as const
 
 /** One of `values`, in any case. */
@@ -84,17 +67,12 @@ type Overlap = AnalyzeOverlapsResult['overlaps'][number]
 
 const layerLabel = ({ type, name, id }: Overlap['nodeA']) => `${type} "${name}" (${id})`
 
-function overlapRow(overlap: Overlap) {
+function overlapRow({ severity, category, message, suggestion, nodeA, nodeB, ...size }: Overlap) {
+  const [a, b] = [nodeA, nodeB].map(layerLabel)
+  const [area, ratio] = [`${size.area}px`, `${(size.ratio * 100).toFixed(1)}%`]
   return {
-    header: `[${overlap.severity}] ${overlap.category}`,
-    details: {
-      message: overlap.message,
-      area: `${overlap.area}px`,
-      ratio: `${(overlap.ratio * 100).toFixed(1)}%`,
-      a: layerLabel(overlap.nodeA),
-      b: layerLabel(overlap.nodeB),
-      suggestion: overlap.suggestion
-    }
+    header: `[${severity}] ${category}`,
+    details: { message, area, ratio, a, b, suggestion }
   }
 }
 
