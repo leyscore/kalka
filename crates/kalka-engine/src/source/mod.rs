@@ -5,10 +5,13 @@
 //! a browser builds it, and each edit reads the text again: an element keeps its id through an
 //! edit that does not remove it.
 
+mod content;
 pub mod css;
 mod edit;
 mod lexer;
+mod moved;
 mod read;
+mod replace;
 mod request;
 mod shown;
 #[cfg(test)]
@@ -16,8 +19,10 @@ mod tests;
 
 use std::ops::Range;
 
+pub use content::LetterStyle;
 pub use edit::Refusal;
 pub use lexer::Attribute;
+pub use shown::Window;
 
 /// An element, a run of text or a comment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +74,34 @@ impl Source {
             nodes,
             next_id,
         }
+    }
+
+    /// Gives the nodes the ids they had when this text was last held, in document order. False
+    /// when they are not as many as the nodes, so they are those of another text.
+    pub fn restore_ids(&mut self, ids: &[u32]) -> bool {
+        if ids.len() != self.nodes.len() {
+            return false;
+        }
+        for (node, &id) in self.nodes.iter_mut().zip(ids) {
+            node.id = id;
+        }
+        self.next_id = ids.iter().max().map_or(0, |last| last + 1);
+        true
+    }
+
+    /// The id of each node in document order, the id of its parent (its own for the document)
+    /// and what it is: 1 for an element, 2 for the `<body>`, 3 for text that shows, 0 for the rest.
+    pub fn outline(&self) -> impl Iterator<Item = [u32; 3]> + '_ {
+        self.nodes.iter().map(|node| {
+            let kind = match &node.kind {
+                NodeKind::Element { name, .. } if name == "body" => 2,
+                NodeKind::Element { .. } => 1,
+                NodeKind::Text(text) if !text.trim_ascii().is_empty() => 3,
+                _ => 0,
+            };
+            let parent = node.parent.map_or(node.id, |parent| self.nodes[parent].id);
+            [node.id, parent, kind]
+        })
     }
 
     pub fn text(&self) -> &str {

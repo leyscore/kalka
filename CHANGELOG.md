@@ -15,6 +15,7 @@
 
 ### Changed
 
+- Share is laid out in clear steps: the link to copy, how others will see you (with **Change** beside it), a room to join, the public link and the handoff to developers. In a preview, the bar is under the screen, **View as** shows its choices side by side, and **Share** is one click away.
 - Labels across the app read as plain words, with a comma or a colon where a middle dot stood.
 - The editor's panels are easier to read: Comments goes from seven tabs to three, with who wrote, Reply, Ask Pebble and Resolve on each comment and what agents changed right below; versions restore in one press; Lint names each fix in words and can apply them all; Project keeps each part in its own card. The open panel's icon is grey, so color stays with your design.
 - Settings › Models is sorted by provider: each connection shows whether it works and opens on its models, the model of every task is in sight, and any other provider is one search and one key away. Adding one no longer changes the model that designs.
@@ -40,6 +41,13 @@
 - A model on your own server, such as Ollama, starts without a key on a computer that has no keyring. Start did nothing there.
 - The choice between Ollama, LM Studio and another server fits in the agent's panel.
 - Stop, New chat and opening another conversation work at once while a connected agent, such as Claude Code, is still starting. They waited for it, up to half a minute.
+- HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
+- The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
+- A section an agent writes into a page follows the page's own stylesheet and takes the width it has there. The page grows with its sections, sections written without a height no longer land on one another, and one pinned to the bottom stays there.
+- The bullets and numbers of a list, a checkbox or radio button, and the background and lines of table rows show on the canvas when an agent writes them or a page is imported.
+- Two pages of a document that use the same class name for different things no longer mix their styles when an agent writes the second.
+- A page an agent writes without saying where goes beside the ones already there, instead of on top of them.
+- A skewed layer keeps its width instead of growing each time the page is laid out, a rotated layer no longer pushes its neighbors away, and a layer pinned to the right or bottom of a frame with a border sits where it should.
 - A Kalka folder that git or another app changes while it is open is read again, or, with unsaved edits, kept until you save over it or reload: the next autosave replaced those changes without a word.
 - An instance copied before its component changed pastes as the component is now. It showed the old one until the file was opened again.
 - A `.fig` file saves again after you delete a component that holds an instance of a component with another inside it. After you delete a component and detach one of its instances, the other instances keep every layer.

@@ -1,7 +1,7 @@
 import { SceneGraph, type SceneNode } from '@kalka/scene-graph'
 import { colorToFillFromCSS, pickStyle } from '@kalka/scene-graph/css-model'
 
-import type { DesignDocument, DesignStyleDeclaration } from '../types'
+import type { DesignDocument, DesignNode, DesignStyleDeclaration } from '../types'
 import { authoredOverrides } from './authored'
 import { readElementStyle } from './image'
 import { LayerBuilder } from './layer-builder'
@@ -93,6 +93,14 @@ function growToContent(graph: SceneGraph, pageId: string): void {
   })
 }
 
+/** Adds a root of HTML with no window of its own. */
+function addRoot(graph: SceneGraph, builder: LayerBuilder, pageId: string, node: DesignNode): void {
+  const layer = builder.add(pageId, node)
+  if (layer?.layoutPositioning !== 'ABSOLUTE' || node.type !== 'element' || !node.layoutBox) return
+  // Pinned to any of its frame's edges, it goes where that put it.
+  graph.setNodeFieldsRaw(layer.id, { x: node.layoutBox.x, y: node.layoutBox.y })
+}
+
 /** Collects the ids of the layers that `add` creates. */
 function layersAdded(graph: SceneGraph, add: () => void): Set<string> {
   const ids = new Set<string>()
@@ -120,7 +128,7 @@ export function designDocumentToSceneGraph(
 
   const added = layersAdded(graph, () => {
     if (!viewport) {
-      for (const node of children) builder.add(page.id, node)
+      for (const node of children) addRoot(graph, builder, page.id, node)
       return
     }
     const { width, height, bodyStyle } = viewport
