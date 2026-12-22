@@ -1,26 +1,30 @@
 import { tv } from 'tailwind-variants'
 
+import { accentRing, fills, row } from '../vocabulary'
+
 /**
- * Shared content treatment for every collapsible, including the call sites that
- * keep their own header shape and drive Reka directly.
+ * Folds content open and shut by its measured height. Anything built on Reka's collapsible can
+ * wear it, whatever its header looks like.
  */
-export const collapsibleContentMotion =
-  'overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up duration-150 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none'
+export const collapsibleContentMotion = [
+  'overflow-hidden duration-150',
+  'data-[state=open]:animate-collapsible-down motion-reduce:data-[state=open]:animate-none',
+  'data-[state=closed]:animate-collapsible-up motion-reduce:data-[state=closed]:animate-none'
+].join(' ')
 
 export const collapsibleTheme = {
   slots: {
-    root: '',
-    header: 'flex items-center gap-3',
-    trigger:
-      'group flex min-w-0 flex-1 items-center gap-2 text-left text-xs text-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
+    // Only the wrapper is animated: padding or a border on it would snap at the end, so those go
+    // on what the owner puts inside.
+    content: collapsibleContentMotion,
+    trigger: [row, fills, 'group gap-2 text-left text-xs text-surface', accentRing],
     icon: 'size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none',
     label: 'min-w-0',
+    header: [row, 'gap-3'],
     actions: 'shrink-0',
-    // Padding and borders belong to the slot inside this wrapper so they cannot
-    // snap while the measured height animates.
-    content: collapsibleContentMotion
+    root: ''
   }
-} as const
+}
 
 export const collapsible = tv(collapsibleTheme)
 

@@ -1,19 +1,26 @@
 # Writing HTML in this chat
 
-Kalka draws the HTML you write in your reply while you write it, which it cannot do with a tool
-call's input. So for every write_html of more than a few lines, the page frame and each section,
-write the HTML in your reply in a `kalka-html` block, then call write_html with html set to
-`@reply:<name>` and nothing else:
+Here the person sees HTML being drawn only when it is in the text of your message, not in a tool
+call. So write a new screen, page or section in your message, inside a `kalka-html` block, and
+only then call write_html to keep it. Your whole message for a new screen looks like this:
 
-```kalka-html name=hero replace_id=12:34
-<section class="hero">…</section>
+Drawing the dashboard now.
+
+```kalka-html name=dashboard
+<!-- style: own direction | reason: … | palette: … -->
+<style>…</style>
+<div data-kalka-name="Dashboard" class="screen">…</div>
 ```
 
-- The block's first line takes its name and write_html's placement: `parent_id`, `replace_id`,
-  `insert_index`, `x`, `y`. A frame placed on the page takes none.
-- The call writes the block where its first line placed it and returns the layers as usual. Never
-  repeat the HTML in the call.
-- Keep the block's opening and closing lines on their own lines, and write nothing else inside
-  it. The person does not see the block in the chat, only on the canvas, so say in a few words
-  what you write before it.
-- Write the next section's block right after the previous call returns.
+followed in the same message by the call `write_html({ "html": "@reply:dashboard" })`.
+
+- One block holds the whole screen or page, from the frame to the last region, in reading order:
+  it is drawn word by word, so here it needs none of the brief's placeholders and no call per
+  section.
+- The block comes first and is never repeated in the call. `@reply:<name>` without a block written
+  before it in your text fails.
+- To write into or over something that exists, the first line of the block takes write_html's
+  placement: `name=hero replace_id=12:34`, or `parent_id`, `insert_index`, `x`, `y`.
+- The opening and closing lines stand alone, with only HTML between. The chat does not show the
+  block, so say in a few words what you draw before it.
+- An edit of a few lines goes straight in the call, without a block.

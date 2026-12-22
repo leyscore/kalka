@@ -6,8 +6,10 @@ import { applyImportedDocument } from '@/app/document/io/imported-document'
 import { carryOutLoad, type LoadOutcome } from '@/app/document/io/load'
 import type { SingleFileFormat } from '@/app/document/io/place'
 import { nextFrame } from '@/app/document/io/viewport'
-import type { EditorPreparationController } from '@/app/editor/preparation/controller'
-import type { EditorPreparationHandle } from '@/app/editor/preparation/types'
+import type {
+  EditorPreparationController,
+  EditorPreparationHandle
+} from '@/app/editor/preparation/controller'
 import { notificationMessages } from '@/app/i18n/notifications'
 
 /** What opening a document into this editor needs of it. */

@@ -1,4 +1,4 @@
-import type { Fill, SceneNode } from '@kalka/scene-graph'
+import type { Fill } from '@kalka/scene-graph'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -9,7 +9,7 @@ import { captureDocumentChange, pushDocumentChange } from '#core/editor/history/
 import type { EditorContext } from '#core/editor/types'
 import { computeImageHash } from '#core/figma-api'
 
-import { selectedNodesInSharedParent } from './selection'
+import { replaceableSiblings, selectedLayers } from './selection'
 
 /**
  * Figma's Rasterize selection, once the selection has been drawn: the selected layers give way
@@ -22,20 +22,19 @@ export function replaceSelectionWithImage(
   bytes: Uint8Array,
   bounds: VisualBounds
 ): string | null {
-  const nodes = [...ctx.state.selectedIds]
-    .map((id) => ctx.graph.getNode(id))
-    .filter((node): node is SceneNode => node !== undefined)
+  const nodes = selectedLayers(ctx)
   if (nodes.some((node) => !getNodeEditCapability(ctx.graph, node.id).editable)) return null
-  const shared = selectedNodesInSharedParent(ctx, nodes)
+  const shared = replaceableSiblings(ctx, nodes)
   const width = bounds.maxX - bounds.minX
   const height = bounds.maxY - bounds.minY
   if (!shared || width <= 0 || height <= 0) return null
-  const { topLevel, parentId, parent } = shared
+  const { siblings, parent } = shared
+  const parentId = parent.id
 
   const pageId = ctx.state.currentPageId
   const before = new Set(ctx.state.selectedIds)
   const finish = captureDocumentChange(ctx.graph, pageId)
-  const index = Math.min(...topLevel.map((node) => parent.childIds.indexOf(node.id)))
+  const index = Math.min(...siblings.map((node) => parent.childIds.indexOf(node.id)))
   const inverse = parent.type === 'CANVAS' ? null : Matrix.invert(getWorldMatrix(parent, ctx.graph))
   const origin = inverse
     ? Matrix.mapPoint(inverse, { x: bounds.minX, y: bounds.minY })
@@ -59,7 +58,7 @@ export function replaceSelectionWithImage(
     fills: [fill]
   })
   ctx.graph.insertChildAt(image.id, parentId, Math.max(0, index))
-  for (const node of topLevel) ctx.graph.deleteNode(node.id)
+  for (const node of siblings) ctx.graph.deleteNode(node.id)
   const change = finish()
   const after = new Set([image.id])
   ctx.setSelectedIds(new Set(after))
