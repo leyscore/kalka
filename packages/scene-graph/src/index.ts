@@ -38,6 +38,7 @@ export * from './components/properties'
 export * from './components/variants'
 export * from './slots/frames'
 export { instanceMainComponent } from './instances/main-component'
+export { instanceDetachment, linkToMainComponents } from './instances/standalone'
 export { canCreateInstance, createsComponentCycle, cycleSafeParent } from './instances/cycles'
 export {
   exposableInstances,
