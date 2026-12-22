@@ -19,10 +19,8 @@ import { useEditor } from '#vue/editor/context'
 type PlacementField = 'x' | 'y' | 'rotation'
 
 /**
- * Returns position-related state and actions for the current selection.
- *
- * This composable is designed for property panels that edit x/y, size,
- * rotation, alignment, flipping, and multi-node transforms.
+ * Where the selected layers are, how large and how turned, with MIXED where they differ, and what
+ * moves, sizes, turns, flips and aligns them together.
  */
 export function usePosition() {
   const editor = useEditor()

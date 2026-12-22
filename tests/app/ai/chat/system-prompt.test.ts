@@ -13,6 +13,10 @@ test('every agent of the chat gets the brief MCP agents read, once, without the 
     expect(SYSTEM_PROMPT).not.toContain(guide)
 })
 
+test('an agent of the app gets the design JSX reference, once', () => {
+  expect(SYSTEM_PROMPT.split(JSX_REFERENCE)).toHaveLength(2)
+})
+
 test('a connected agent reads a short prompt, since each turn reads it again', () => {
   expect(CONNECTED_AGENT_PROMPT).not.toContain(JSX_REFERENCE)
   expect(CONNECTED_AGENT_PROMPT.length).toBeLessThan(15_000)

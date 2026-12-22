@@ -26,6 +26,7 @@ describe('a layer is written where it is', () => {
     const [, record] = inFrame(frame, { x: 75, y: 120, ...child })
 
     expect(record.transform).toMatchObject({ m02: 75, m12: 120 })
+    expect(record.stackPositioning).toBe(child.layoutPositioning)
   })
 })
 
