@@ -2,6 +2,7 @@ import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
 import { canMakeBooleanSourceNode, hasVisibleStrokeSourceNode } from '#core/canvas/boolean'
 import { flattenNodesToVectorProps, outlineStrokeNodesToVectorProps } from '#core/canvas/flatten'
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import { restoreSubtree, snapshotSubtree } from '#core/editor/history/subtree'
 import type { EditorContext } from '#core/editor/types'
 
@@ -45,36 +46,39 @@ function replaceWithVector(
   if (!drawing) return null
 
   const parentId = parent.id
-  const before = new Set(ctx.state.selectedIds)
-  const originals = placesOf(ctx.graph, siblings).map(({ id, index }) => ({
-    id,
-    index,
-    layers: snapshotSubtree(ctx.graph, id)
-  }))
-  const lowest = originals[0].index
+  return ctx.undo.runBatch(label, () => {
+    prepareSlotEdits(ctx, [parentId])
+    const before = new Set(ctx.state.selectedIds)
+    const originals = placesOf(ctx.graph, siblings).map(({ id, index }) => ({
+      id,
+      index,
+      layers: snapshotSubtree(ctx.graph, id)
+    }))
+    const lowest = originals[0].index
 
-  const replace = (look: Partial<SceneNode>) => {
-    const vector = ctx.graph.createNode('VECTOR', parentId, look)
-    ctx.graph.insertChildAt(vector.id, parentId, lowest)
-    for (const { id } of originals) ctx.graph.deleteNode(id)
-    ctx.setSelectedIds(new Set([vector.id]))
-    return vector
-  }
-  const vector = structuredClone(replace({ ...drawing, name: label, strokes: [] }))
-
-  ctx.undo.push({
-    label,
-    forward: () => replace(vector),
-    inverse: () => {
-      ctx.graph.deleteNode(vector.id)
-      for (const { id, index, layers } of originals) {
-        if (restoreSubtree(ctx.graph, layers, id, parentId))
-          ctx.graph.insertChildAt(id, parentId, index)
-      }
-      ctx.setSelectedIds(new Set(before))
+    const replace = (look: Partial<SceneNode>) => {
+      const vector = ctx.graph.createNode('VECTOR', parentId, look)
+      ctx.graph.insertChildAt(vector.id, parentId, lowest)
+      for (const { id } of originals) ctx.graph.deleteNode(id)
+      ctx.setSelectedIds(new Set([vector.id]))
+      return vector
     }
+    const vector = structuredClone(replace({ ...drawing, name: label, strokes: [] }))
+
+    ctx.undo.push({
+      label,
+      forward: () => replace(vector),
+      inverse: () => {
+        ctx.graph.deleteNode(vector.id)
+        for (const { id, index, layers } of originals) {
+          if (restoreSubtree(ctx.graph, layers, id, parentId))
+            ctx.graph.insertChildAt(id, parentId, index)
+        }
+        ctx.setSelectedIds(new Set(before))
+      }
+    })
+    return vector.id
   })
-  return vector.id
 }
 
 export const flattenSelected = (ctx: EditorContext, layers: SceneNode[]) =>

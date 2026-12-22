@@ -3,12 +3,15 @@ import { pick } from 'es-toolkit/object'
 import {
   fitEnclosingGroups,
   redoGroupFit,
+  slotPropertyId,
+  slotScope,
   undoGroupFit,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
 
 import { groupFitOptions } from '#core/canvas/boolean'
+import { prepareSlotEdits } from '#core/editor/components/slots'
 import type { EditorContext } from '#core/editor/types'
 
 /** The types Figma's layer type menu switches between. */
@@ -48,13 +51,17 @@ const NON_SECTION_FIELDS = [
 /**
  * The types a layer can switch to from Figma's layer type menu (Figma desktop 126): a section
  * sits on the page or in a section, a group needs layers, a section never becomes a group, and
- * one holding a section never becomes a frame.
+ * one holding a section never becomes a frame. A slot stays a frame, and the locked part of an
+ * instance has the types of its component.
  */
 export function layerTypeOptions(graph: SceneGraph, node: SceneNode): Record<LayerType, boolean> {
   const parent = node.parentId ? graph.getNode(node.parentId) : undefined
   const topLevel = parent?.type === 'CANVAS' || parent?.type === 'SECTION'
   // A frame cannot hold a section, so a section holding one stays a section.
   const holdsSection = node.childIds.some((id) => graph.getNode(id)?.type === 'SECTION')
+  const isFixed = parent !== undefined && slotScope(graph, parent.id).kind === 'locked'
+  if (isFixed) return { FRAME: false, GROUP: false, SECTION: false }
+  if (slotPropertyId(node)) return { FRAME: !holdsSection, GROUP: false, SECTION: false }
   return {
     FRAME: !holdsSection,
     GROUP: node.type !== 'SECTION' && node.childIds.length > 0,
@@ -97,7 +104,7 @@ export function createLayerTypeActions(ctx: EditorContext) {
    */
   function convertFrameToGroup(nodeId: string) {
     const frame = ctx.graph.getNode(nodeId)
-    if (frame?.type !== 'FRAME' || frame.childIds.length === 0) return
+    if (frame?.type !== 'FRAME' || !layerTypeOptions(ctx.graph, frame).GROUP) return
     const before = structuredClone(pick(frame, FRAME_ONLY_FIELDS))
     const after: Partial<SceneNode> = {
       type: 'GROUP',
@@ -163,9 +170,15 @@ export function createLayerTypeActions(ctx: EditorContext) {
 
   /** Switches a layer to another type in place, as Figma's layer type menu does. */
   function convertLayerType(nodeId: string, type: LayerType) {
-    if (type === 'GROUP') convertFrameToGroup(nodeId)
-    else if (type === 'SECTION') convertToSection(nodeId)
-    else convertToFrame(nodeId)
+    const node = ctx.graph.getNode(nodeId)
+    const parentId = node?.parentId
+    if (!parentId || node.type === type || !layerTypeOptions(ctx.graph, node)[type]) return
+    ctx.undo.runBatch(`Convert to ${type.toLowerCase()}`, () => {
+      prepareSlotEdits(ctx, [parentId])
+      if (type === 'GROUP') convertFrameToGroup(nodeId)
+      else if (type === 'SECTION') convertToSection(nodeId)
+      else convertToFrame(nodeId)
+    })
   }
 
   return { convertLayerType }

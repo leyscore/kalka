@@ -47,6 +47,7 @@
 - The copy of a slot is a plain frame instead of a second frame for the same slot, Remove frame and Ungroup leave the layers an instance takes from its component, an edit to a component inside another one reaches the instances of both, and Restore main component keeps the instances that hold the component in a saved `.fig` file.
 - Layers placed in a cell of a grid keep their cell in a `.fig` file when the grid is in a component or an instance, and so does an instance placed in a grid.
 - What an instance changes inside its component is kept in a `.fig` file for every setting: smallest and largest sizes, layout direction, grid columns and rows, scrolling, prototype links, HTML tag and classes, paragraph spacing and underline details went back to the component's, at any scale.
+- A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Publishing a library from a second document no longer starts with the ID of the first.
 - Pages and HTML brought in with a recent Chrome keep what they align to the bottom or the right.
