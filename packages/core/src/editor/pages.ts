@@ -1,4 +1,3 @@
-import type { SceneNode } from '@kalka/scene-graph'
 import type { Color } from '@kalka/scene-graph/primitives'
 
 import {
@@ -9,7 +8,7 @@ import {
 } from '#core/figma-api/page-backgrounds'
 import type { ViewportTransform } from '#core/geometry'
 
-import { restoreSubtree, snapshotSubtree } from './history/subtree'
+import { restoreSubtree, snapshotSubtree, type LayerCopies } from './history/subtree'
 import { createPageLoading, type PreparedPage, type PreparePageOptions } from './pages/loading'
 import type { EditorContext } from './types'
 
@@ -75,11 +74,10 @@ export function createPageActions(ctx: EditorContext) {
   }
 
   /** Puts a page back from its snapshot at its place among the pages. */
-  function restorePage(pageId: string, index: number, subtree: Map<string, SceneNode>) {
-    const page = subtree.get(pageId)
-    if (!page) return
-    restoreSubtree(ctx.graph, page, ctx.graph.rootId, subtree)
-    ctx.graph.reorderChild(pageId, ctx.graph.rootId, childIndex(pageId, index))
+  function restorePage(pageId: string, index: number, layers: LayerCopies) {
+    const { graph } = ctx
+    if (restoreSubtree(graph, layers, pageId, graph.rootId))
+      graph.reorderChild(pageId, graph.rootId, childIndex(pageId, index))
   }
 
   /** Removes a page, showing the one that takes its place when it was shown. */
@@ -97,11 +95,11 @@ export function createPageActions(ctx: EditorContext) {
   function showNewPage(label: string, pageId: string, index: number): string {
     const { graph } = ctx
     const cameFrom = ctx.state.currentPageId
-    const subtree = snapshotSubtree(graph, pageId)
+    const layers = snapshotSubtree(graph, pageId)
     ctx.undo.push({
       label,
       forward: () => {
-        restorePage(pageId, index, subtree)
+        restorePage(pageId, index, layers)
         void switchPage(pageId)
       },
       inverse: () => {
@@ -142,14 +140,14 @@ export function createPageActions(ctx: EditorContext) {
   function deletePage(pageId: string) {
     const index = pageIndex(pageId)
     if (index === -1 || ctx.graph.getPages().length === 1) return
-    const subtree = snapshotSubtree(ctx.graph, pageId)
+    const layers = snapshotSubtree(ctx.graph, pageId)
     const wasShown = ctx.state.currentPageId === pageId
     removePage(pageId)
     ctx.undo.push({
       label: 'Delete page',
       forward: () => removePage(pageId),
       inverse: () => {
-        restorePage(pageId, index, subtree)
+        restorePage(pageId, index, layers)
         if (wasShown) void switchPage(pageId)
       }
     })

@@ -9,7 +9,7 @@ import type { Editor } from '#core/editor/create'
 import type { FigmaAPI } from '#core/figma-api'
 import { isAtomicTool, type ToolDef } from '#core/tools/schema'
 
-import { diffFields, OUTSIDE_HISTORY_FIELDS, type FieldChanges } from './diff'
+import { diffFields, OUTSIDE_HISTORY_FIELDS, type FieldChanges, type Side } from './diff'
 import { liveNodes } from './lookup'
 
 /** The largest document, in layers and variables, worth copying whole for each tool. */
@@ -25,9 +25,11 @@ interface ToolOptions {
   label?: string
 }
 
+type Changed<T> = FieldChanges<T> & { id: string }
+
 interface ToolChanges {
-  nodes: FieldChanges<SceneNode>[]
-  variables: FieldChanges<Variable>[]
+  nodes: Changed<SceneNode>[]
+  variables: Changed<Variable>[]
 }
 
 type Records<T> = Pick<ReadonlyMap<string, T>, 'get' | 'size'>
@@ -38,7 +40,8 @@ function changesBetween<T extends object>(before: Map<string, T>, now: Records<T
   return [...before].flatMap(([id, previous]) => {
     const current = now.get(id)
     if (!current) throw new Error('Atomic tools must not remove nodes or variables')
-    return diffFields(id, previous, current, OUTSIDE_HISTORY_FIELDS) ?? []
+    const changes = diffFields(previous, current, OUTSIDE_HISTORY_FIELDS)
+    return changes ? [{ id, ...changes }] : []
   })
 }
 
@@ -80,16 +83,16 @@ function layOutPages(
 }
 
 /** Puts every field a tool changed back as it was on one side of the change. */
-function writeSide(graph: SceneGraph, { nodes, variables }: ToolChanges, side: 'before' | 'after') {
-  for (const { id, absent, [side]: fields } of variables) {
+function writeSide(graph: SceneGraph, { nodes, variables }: ToolChanges, side: Side) {
+  for (const { id, [side]: state } of variables) {
     const variable = graph.variables.get(id)
     if (!variable) continue
-    Object.assign(variable, structuredClone(fields))
-    for (const field of absent[side]) Reflect.deleteProperty(variable, field)
+    Object.assign(variable, structuredClone(state.values))
+    for (const field of state.missing) Reflect.deleteProperty(variable, field)
   }
   graph.preserveSourceMetadataDuring(() => {
-    for (const { id, absent, [side]: fields } of nodes)
-      graph.restoreNodeProperties(id, structuredClone(fields), absent[side])
+    for (const { id, [side]: state } of nodes)
+      graph.restoreNodeProperties(id, structuredClone(state.values), state.missing)
   })
 }
 
@@ -113,7 +116,7 @@ export function executeAtomicTool(
     variables: changesBetween(checkpoint.variables, graph.variables),
     nodes: changesBetween(checkpoint.nodes, liveNodes(graph))
   })
-  const replay = (changes: ToolChanges, side: 'before' | 'after') => {
+  const replay = (changes: ToolChanges, side: Side) => {
     if (editor.graph !== graph) throw new Error('The target document has been replaced')
     writeSide(graph, changes, side)
     layOutPages(editor, { graph, currentPageId }, changes)
@@ -143,4 +146,4 @@ export function executeAtomicTool(
 
 /** Whether more changed on a layer than the note of what was edited since its file. */
 const changesContent = ({ after }: FieldChanges<SceneNode>) =>
-  Object.keys(after).some((field) => field !== 'source')
+  [...Object.keys(after.values), ...after.missing].some((field) => field !== 'source')

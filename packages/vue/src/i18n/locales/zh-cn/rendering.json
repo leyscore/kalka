@@ -4,5 +4,7 @@
   "documentPageColor": "页面自身的背景",
   "documentPageColorDescription": "在画板后方显示每个页面保存的背景色，而不是 Kalka 的画布颜色。",
   "instantPreviews": "即时预览",
-  "instantPreviewsDescription": "根据浏览器绘制的内容绘制缩小显示的画板，并在加载期间显示之前打开过的文档。仅限桌面应用。"
+  "instantPreviewsDescription": "根据浏览器绘制的内容绘制缩小显示的画板，并在加载期间显示之前打开过的文档。仅限桌面应用。",
+  "compactLayers": "压缩大型文档",
+  "compactLayersDescription": "以紧凑形式保存大型文档中无人编辑的图层：打开更快，占用内存更少。对之后打开的文档生效。"
 }
