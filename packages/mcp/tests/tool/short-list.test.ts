@@ -4,10 +4,10 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { McpServer } from '@modelcontextprotocol/server'
 import * as v from 'valibot'
 
-import { registerTools } from '#mcp/server'
-import { getMCPToolDefinitions } from '#mcp/tool/manifest'
-import type { MCPToolScope } from '#mcp/tool/scope'
-import { SHORT_LIST_TOOLS, parseToolList } from '#mcp/tool/short-list'
+import { registerTools } from '../../src/server'
+import { getMCPToolDefinitions } from '../../src/tool/manifest'
+import type { MCPToolScope } from '../../src/tool/scope'
+import { SHORT_LIST_TOOLS, parseToolList } from '../../src/tool/short-list'
 
 const Found = v.object({
   tools: v.array(v.object({ name: v.string(), input: v.looseObject({ type: v.string() }) })),

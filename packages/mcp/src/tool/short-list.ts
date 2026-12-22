@@ -20,7 +20,10 @@ export function parseToolList(value: string | undefined): MCPToolList {
   throw new Error('KALKA_MCP_TOOL_LIST must be "short" or "full"')
 }
 
-/** What drawing a screen or changing one takes, as the server's instructions describe it. */
+/**
+ * What drawing a screen or changing one takes, as the server's instructions describe it, and what
+ * agents called in most of 45 real sessions: the layers, variables and components they start from.
+ */
 export const SHORT_LIST_TOOLS: ReadonlySet<string> = new Set([
   'get_design_guide',
   'write_html',
@@ -29,9 +32,13 @@ export const SHORT_LIST_TOOLS: ReadonlySet<string> = new Set([
   'finish_working_on_nodes',
   'get_selection',
   'get_page_tree',
+  'find_nodes',
+  'list_variables',
+  'get_components',
   'get_html',
   'edit_html',
   'update_styles',
+  'delete_node',
   'ask_user',
   'list_documents'
 ])
@@ -40,7 +47,7 @@ export const SHORT_LIST_TOOLS: ReadonlySet<string> = new Set([
 export const FIND_TOOLS: ToolDescriptor = {
   name: 'find_tools',
   description:
-    'Find Kalka tools that are not in your list: variables, design tokens, components, prototypes, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.',
+    'Find Kalka tools that are not in your list: writing variables and components, design tokens, prototypes, vectors, icons, photos, comments, reviews, pages, files, exports, settings. Returns the best matches with their description and input schema; call one with run_tool.',
   effect: 'read',
   availability: 'default',
   capabilities: [],
@@ -60,7 +67,7 @@ export const RUN_TOOL: ToolDescriptor = {
 
 /** Said after the server's instructions when only the short list is offered. */
 export const SHORT_LIST_INSTRUCTIONS =
-  'The tools listed are the ones a design needs. Kalka has many more, for variables, components, prototypes, vectors, comments, pages, files and exports: find_tools returns the ones that match a few words, with their input, and run_tool runs one by name.'
+  'The tools listed are the ones a design needs. Kalka has many more, for writing variables and components, prototypes, vectors, comments, pages, files and exports: find_tools returns the ones that match a few words, with their input, and run_tool runs one by name.'
 
 export const findToolsInput = {
   query: v.pipe(
