@@ -1,6 +1,9 @@
 import * as v from 'valibot'
 
+import { createsComponentCycle } from '@kalka/scene-graph'
+
 import type { FigmaComponentNode, FigmaNodeProxy } from '#core/figma-api'
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { insertIndexInput, toolNumber } from '#core/tools/input'
 import { defineTool, nodeSummary, requireNodes } from '#core/tools/schema'
 
@@ -38,6 +41,11 @@ export const createInstance = defineTool({
     if (!component) return { error: `Component "${args.component_id}" not found` }
     if (args.parent_id && !figma.graph.getNode(args.parent_id))
       return { error: `Parent "${args.parent_id}" not found` }
+    if (args.parent_id) {
+      if (createsComponentCycle(figma.graph, component.id, args.parent_id))
+        return { error: `"${args.parent_id}" is in the component itself, or in an instance of it` }
+      prepareSlotInsert(figma.graph, args.parent_id)
+    }
     const instance = component.createInstance()
     if (args.parent_id) {
       figma.graph.reparentNode(instance.id, args.parent_id)

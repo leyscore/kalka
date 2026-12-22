@@ -2,6 +2,7 @@ import * as v from 'valibot'
 
 import { parseColor } from '@kalka/scene-graph/color'
 
+import { prepareSlotInsert } from '#core/figma-api/slots'
 import { placeIcon } from '#core/icons'
 import { toolNumber } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
@@ -81,6 +82,7 @@ export const insertIcon = defineTool({
       return { error: (e as Error).message }
     }
 
+    if (args.parent_id) prepareSlotInsert(figma.graph, args.parent_id)
     const inserted: { id: string; name: string; icon: string }[] = []
     const notFound: string[] = []
 
