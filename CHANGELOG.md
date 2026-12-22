@@ -17,8 +17,21 @@
 
 ### Fixed
 
+- Saving a page with thousands of layers directly on it takes under a second instead of eight.
+- A stroke's weight, alignment and dashes, and Clip content, changed inside an instance are kept in .fig files instead of going back to the component's.
 - Save works on a document opened from a link in the browser: it downloads a copy, where it did nothing before, and recovery keeps your edits until then.
 - Cancelling the browser's Save dialog no longer opens a second box that asks for a name.
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
+- A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
+- Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
+- A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
+- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
+- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- Detaching an instance keeps the instances inside it linked to their own components, and detaching one inside another detaches both, as in Figma, instead of showing it twice.
+- Move to page leaves the layers of an instance in place instead of taking them out of it.
+- Dragging a component into another one it uses, in the layers panel, leaves it where it is instead of breaking the updates of instances. Sections stay out of frames there too.
+- Undo pressed while a menu is open no longer takes back, without a word, what was typed in a field left earlier, such as a variable's new name.
 - Removing a fill or stroke, swapping them, hiding other layers or changing auto layout in an instance is kept when its component changes.
 - Duplicating turned frames again after moving the copies repeats the move every time, instead of only sometimes.
 - An instance inside another instance keeps the color, visibility and other edits you gave it when the outer component changes, and a layer you locked or renamed in an instance stays so.
@@ -28,8 +41,6 @@
 - Undoing the deletion of a variable or a collection links it again to every layer that used it, instead of bringing back the variable alone.
 - Instances follow the variables their component uses again after one of its variables is deleted, or after Create tweaks is undone.
 - A large document in S3 storage opens over a slow connection: its download is no longer cut off after 20 seconds.
-- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
-- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
 - Publishing a library no longer fails when a component uses a variant, or another component, that was never given a library key.
 - A component added to a file since its library was last published can be published too, instead of stopping the publication.
 - Publishing after duplicating a frame, a page or a component set gives the copied components their own library keys. They kept the originals', and a shared library with two components under one key could no longer be opened.
@@ -38,8 +49,8 @@
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
 - Recovery still keeps your draft when it cannot be written as a `.fig`: it keeps a `.kalka` copy instead of nothing.
-- A document saves again when a text or a name holds an invisible null character, when a layer's CSS holds a value such as `color: blur(3px)`, and when a page has a very long name or one Windows keeps for itself, such as "Con".
-- A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
+- An SVG whose clip or copies refer to themselves imports instead of failing or drawing shapes twice, and one that asks for a billion copies no longer freezes Kalka.
+- Importing an SVG keeps a gradient that takes its colors from another one, instead of turning it black, and no longer draws the hidden shapes of its patterns, markers and symbols, or the text of a clip.
 - Turned lines and shapes placed freely in an auto layout stay where they are: they slid by a fraction of a pixel each time the canvas drew them, several pixels after a few zooms.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
@@ -55,6 +66,7 @@
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Agents keep their MCP server when two Kalka apps are open and the one that started it is closed: the other starts its own within a few seconds, instead of showing Stopped until it is restarted.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+- Undoing a move out of a frame, or a section taking in the layers under it, puts each layer back at its place among the others, instead of in front of them all.
 - A document whose component was deleted saves as a `.fig` file again, and its instances keep their layers when the file is opened.
 - In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
 - Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
@@ -69,6 +81,7 @@
 - In a split view, the active canvas shows its own zoom in its header, instead of the one it had when it was split.
 - In the desktop app, pasting after copying layers brings the layers even when they also read as SVG code, and still works while another app keeps the clipboard busy.
 - Closing one canvas of a split view leaves the sizes of the others around it as you dragged them.
+- A text's line height stays as set in a `.fig` file: Auto no longer becomes a fixed height, and a line of two sizes no longer grows when the file is opened.
 
 ### Performance
 

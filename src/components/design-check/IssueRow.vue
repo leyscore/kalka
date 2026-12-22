@@ -1,96 +1,75 @@
 <script setup lang="ts">
+import { computed, type Component } from 'vue'
+import IconComponent from '~icons/hugeicons/component'
+import IconDelete from '~icons/hugeicons/delete-02'
+import IconFrame from '~icons/hugeicons/frame'
+import IconBind from '~icons/hugeicons/link'
+import IconFix from '~icons/hugeicons/wand-sparkles'
+
 import { useDesignCheckMessages } from '@kalka/vue'
 
+import type { IssueAction } from '@/app/editor/design-check/fix'
+import type { DesignIssue } from '@/app/editor/design-check/issue'
 import Tip from '@/components/ui/overlay/Tip.vue'
 import { designCheck } from '@/theme/design-check'
 
-import type { IssueRowView } from './types'
+import IssueSwatch from './IssueSwatch.vue'
+import type { IssueListHost } from './types'
 
-const { row } = defineProps<{ row: IssueRowView }>()
-const emit = defineEmits<{
-  open: []
-  hover: [hovered: boolean]
-  fix: []
-}>()
+const { issue, host } = defineProps<{ issue: DesignIssue; host: IssueListHost }>()
+
+const FIX_ICONS: Record<IssueAction['kind'], Component> = {
+  'bind-variable': IconBind,
+  'convert-to-frame': IconFrame,
+  'use-component': IconComponent,
+  delete: IconDelete,
+  set: IconFix
+}
 
 const messages = useDesignCheckMessages()
 const styles = designCheck()
+const line = computed(() => host.describe(issue))
+
+/** An attribute that is there or not, as the theme's `data-*` variants read them. */
+const flag = (on: boolean) => (on ? '' : undefined)
 </script>
 
 <template>
-  <!-- The row and its fix are sibling buttons: interactive controls must not nest. -->
+  <!-- A button cannot hold another, so the fix sits beside the row rather than in it. -->
   <li
     :class="styles.rowItem()"
-    @mouseenter="emit('hover', true)"
-    @mouseleave="emit('hover', false)"
-    @focusin="emit('hover', true)"
-    @focusout="emit('hover', false)"
+    @mouseenter="host.point(issue)"
+    @mouseleave="host.point(null)"
+    @focusin="host.point(issue)"
+    @focusout="host.point(null)"
   >
     <button
       type="button"
-      :data-issue-id="row.issue.id"
-      :data-node-id="row.issue.nodeId"
-      :data-selected="row.selected ? '' : undefined"
-      :data-missing="row.missing ? '' : undefined"
-      :aria-current="row.selected ? 'true' : undefined"
+      :data-issue-id="issue.id"
+      :data-node-id="issue.nodeId"
+      :data-selected="flag(line.selected)"
+      :data-missing="flag(line.missing)"
+      :aria-current="line.selected ? 'true' : undefined"
       :class="styles.row()"
-      @click="emit('open')"
+      @click="host.open(issue)"
     >
-      <component :is="row.layerIcon" :class="styles.rowIcon()" aria-hidden="true" />
-      <span :class="styles.rowName()">{{
-        row.missing ? messages.missingLayer : row.layerName
-      }}</span>
-      <span v-if="row.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
-      <span v-if="row.pageLabel" :class="styles.rowTag()" data-slot="page">{{
-        row.pageLabel
-      }}</span>
-      <span v-if="row.detail" :class="styles.rowDetail()">
-        <span
-          v-if="row.swatch?.kind === 'color'"
-          :class="styles.swatch()"
-          :style="{ backgroundColor: row.swatch.color }"
-          aria-hidden="true"
-        />
-        <span
-          v-else-if="row.swatch?.kind === 'contrast'"
-          :class="styles.contrastSwatch()"
-          :style="{ backgroundColor: row.swatch.background, color: row.swatch.foreground }"
-          data-contrast-sample
-          aria-hidden="true"
-        >
-          Aa
-        </span>
-        <span :class="styles.rowDetailText()">{{ row.detail }}</span>
+      <component :is="line.icon" aria-hidden="true" :class="styles.rowIcon()" />
+      <span :class="styles.rowName()">{{ line.missing ? messages.missingLayer : line.layer }}</span>
+      <span v-if="line.hidden" :class="styles.rowTag()">{{ messages.hiddenLayer }}</span>
+      <span v-if="line.page" data-slot="page" :class="styles.rowTag()">{{ line.page }}</span>
+      <span v-if="line.detail" :class="styles.rowDetail()">
+        <IssueSwatch v-if="line.swatch" :swatch="line.swatch" />
+        <span :class="styles.rowDetailText()">{{ line.detail }}</span>
       </span>
     </button>
-    <Tip v-if="row.action" as-child :label="row.action.label">
+    <Tip v-if="line.action" as-child :label="line.action.label">
       <button
         type="button"
-        :aria-label="row.action.label"
+        :aria-label="line.action.label"
         :class="styles.rowAction()"
-        @click="emit('fix')"
+        @click="host.fix([line.action.request])"
       >
-        <icon-hugeicons-link
-          v-if="row.action.kind === 'bind-variable'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-frame
-          v-else-if="row.action.kind === 'convert-to-frame'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-delete-02
-          v-else-if="row.action.kind === 'delete'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-component
-          v-else-if="row.action.kind === 'use-component'"
-          class="size-3"
-          aria-hidden="true"
-        />
-        <icon-hugeicons-wand-sparkles v-else class="size-3" aria-hidden="true" />
+        <component :is="FIX_ICONS[line.action.kind]" aria-hidden="true" class="size-3" />
       </button>
     </Tip>
   </li>

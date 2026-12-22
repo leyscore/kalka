@@ -1,58 +1,35 @@
 import { expect, test } from '@playwright/test'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+import { evenPadding, place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
+import { textLayer } from '#tests/helpers/editor/text'
 import { measureInteraction } from '#tests/helpers/performance/interaction'
 
-test('dragging a nested card uses repaint-only position previews', async ({ page }) => {
-  await page.goto('/')
-  const canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  canvas.errors.length = 0
-  await canvas.clearCanvas()
+const editor = useEditor('/')
 
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.zoom = 1
-    store.state.panX = 0
-    store.state.panY = 0
-
-    const pageId = store.state.currentPageId
-    const card = store.graph.createNode('FRAME', pageId, {
-      name: 'Perf Card',
-      x: 100,
-      y: 100,
-      width: 260,
-      height: 160,
+test('dragging a nested card uses repaint-only position previews', async () => {
+  const labels = Array.from({ length: 20 }, (_, row) =>
+    textLayer(`Label ${row}`, { x: 16, y: 16 + row * 20, width: 180, height: 18 })
+  )
+  const { Card } = await editor.arrange([
+    {
+      type: 'FRAME',
+      name: 'Card',
+      ...place(100, 100, 260, 160),
       layoutMode: 'VERTICAL',
       itemSpacing: 8,
-      paddingTop: 16,
-      paddingRight: 16,
-      paddingBottom: 16,
-      paddingLeft: 16,
-      fills: [{ type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 }, opacity: 1, visible: true }]
-    })
-    for (let i = 0; i < 20; i++) {
-      store.graph.createNode('TEXT', card.id, {
-        name: `Label ${i}`,
-        text: `Label ${i}`,
-        x: 16,
-        y: 16 + i * 20,
-        width: 180,
-        height: 18
-      })
+      ...evenPadding(16),
+      holds: labels
     }
-    store.select([card.id])
-    store.requestRender()
-  })
-  await canvas.waitForRender()
+  ])
+  await editor.select(Card)
 
-  // Press on the first label: the padding band of a selected auto layout frame drags its
-  // padding instead of moving the frame.
-  const counters = await measureInteraction(page, () => canvas.drag(200, 125, 300, 165, 20))
-
-  expect(counters?.storeUpdateCount).toBeLessThanOrEqual(1)
-  expect(counters?.graphUpdateCount).toBeLessThanOrEqual(25)
-  expect(counters?.repaintCount).toBeGreaterThan(0)
-  canvas.assertNoErrors()
+  // The press lands on the first label: the padding of a selected frame drags the padding.
+  const work = await measureInteraction(editor.page, () =>
+    editor.drag({ x: 200, y: 125 }, { x: 300, y: 165 }, 20)
+  )
+  expect(await editor.layer(Card)).toMatchObject({ x: 200, y: 140 })
+  expect(work.storeUpdateCount).toBeLessThanOrEqual(1)
+  expect(work.graphUpdateCount).toBeLessThanOrEqual(labels.length + 5)
+  expect(work.repaintCount).toBeGreaterThan(0)
 })
