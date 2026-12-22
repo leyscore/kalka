@@ -2,331 +2,193 @@ import type * as FontoxpathModule from 'fontoxpath'
 
 import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
 
-const NODE_TYPES = {
-  ELEMENT_NODE: 1,
-  ATTRIBUTE_NODE: 2,
-  TEXT_NODE: 3,
-  DOCUMENT_NODE: 9
+/** The layer properties `@*` lists; `@name` reads any other property as well. */
+const LISTED_ATTRIBUTES = `
+  id name width height x y rotation visible locked opacity blendMode cornerRadius strokeWeight
+  text fontFamily fontSize fontWeight lineHeight letterSpacing textDirection
+  layoutMode layoutDirection itemSpacing paddingTop paddingRight paddingBottom paddingLeft
+`
+  .trim()
+  .split(/\s+/)
+
+/** A property as an attribute has it, or null for one that the layer does not have or set. */
+function attributeText(layer: SceneNode, name: string): string | null {
+  const value: unknown = Reflect.get(layer, name)
+  if (value === null || typeof value === 'object') return value && JSON.stringify(value)
+  return value === undefined ? null : String(value)
 }
 
-const QUERYABLE_ATTRS = [
-  'id',
-  'name',
-  'width',
-  'height',
-  'x',
-  'y',
-  'visible',
-  'opacity',
-  'cornerRadius',
-  'fontSize',
-  'fontFamily',
-  'fontWeight',
-  'textDirection',
-  'layoutMode',
-  'layoutDirection',
-  'itemSpacing',
-  'paddingTop',
-  'paddingBottom',
-  'paddingLeft',
-  'paddingRight',
-  'strokeWeight',
-  'rotation',
-  'locked',
-  'blendMode',
-  'text',
-  'lineHeight',
-  'letterSpacing'
-]
+class LayerAttribute {
+  readonly nodeType = 2
+  readonly namespaceURI = null
+  readonly prefix = null
+  readonly nodeName: string
+  readonly localName: string
 
-interface XPathDocument {
-  nodeType: number
-  nodeName: string
-  documentElement: XPathNode | null
-  _children?: XPathNode[]
-}
-
-interface XPathAttr {
-  nodeType: number
-  nodeName: string
-  name: string
-  localName: string
-  namespaceURI: null
-  prefix: null
-  value: string
-  ownerElement: XPathNode
-}
-
-interface XPathNode {
-  nodeType: number
-  nodeName: string
-  localName: string
-  namespaceURI: null
-  prefix: null
-  _sceneNode: SceneNode
-  _attrs?: XPathAttr[]
-  _parent?: XPathNode | XPathDocument | null
-  _children?: XPathNode[]
-}
-
-function wrapNode(
-  _graph: SceneGraph,
-  node: SceneNode,
-  parent?: XPathNode | XPathDocument | null
-): XPathNode {
-  const wrapped: XPathNode = {
-    nodeType: NODE_TYPES.ELEMENT_NODE,
-    nodeName: node.type,
-    localName: node.type,
-    namespaceURI: null,
-    prefix: null,
-    _sceneNode: node,
-    _parent: parent
-  }
-  return wrapped
-}
-
-function createDocument(graph: SceneGraph, rootNode: SceneNode): XPathDocument {
-  const doc: XPathDocument = {
-    nodeType: NODE_TYPES.DOCUMENT_NODE,
-    nodeName: '#document',
-    documentElement: null
-  }
-  const root = wrapNode(graph, rootNode, doc)
-  doc.documentElement = root
-  doc._children = [root]
-  return doc
-}
-
-function getAttrs(wrapped: XPathNode): XPathAttr[] {
-  if (wrapped._attrs) return wrapped._attrs
-
-  const node = wrapped._sceneNode
-  const attrs: XPathAttr[] = []
-
-  for (const attrName of QUERYABLE_ATTRS) {
-    if (attrName in node) {
-      const value = Reflect.get(node, attrName)
-      if (value === undefined || value === null || typeof value === 'symbol') continue
-      const stringValue =
-        typeof value === 'object'
-          ? JSON.stringify(value)
-          : String(value as string | number | boolean)
-      attrs.push({
-        nodeType: NODE_TYPES.ATTRIBUTE_NODE,
-        nodeName: attrName,
-        name: attrName,
-        localName: attrName,
-        namespaceURI: null,
-        prefix: null,
-        value: stringValue,
-        ownerElement: wrapped
-      })
-    }
-  }
-
-  wrapped._attrs = attrs
-  return attrs
-}
-
-function getChildren(graph: SceneGraph, wrapped: XPathNode): XPathNode[] {
-  if (wrapped._children) return wrapped._children
-
-  const node = wrapped._sceneNode
-  wrapped._children = node.childIds
-    .map((id) => graph.getNode(id))
-    .filter((n): n is SceneNode => n !== undefined)
-    .map((child) => wrapNode(graph, child, wrapped))
-
-  return wrapped._children
-}
-
-function isDocument(node: unknown): node is XPathDocument {
-  return (node as XPathDocument).nodeType === NODE_TYPES.DOCUMENT_NODE
-}
-
-function siblingNode(
-  graph: SceneGraph,
-  node: XPathNode | XPathDocument,
-  offset: -1 | 1
-): XPathNode | null {
-  if (isDocument(node)) return null
-  const parent = node._parent
-  if (!parent || isDocument(parent)) return null
-  const siblings = getChildren(graph, parent)
-  const index = siblings.indexOf(node)
-  if (index === -1) return null
-  return siblings[index + offset] ?? null
-}
-
-function createDomFacade(graph: SceneGraph) {
-  return {
-    getAllAttributes(node: XPathNode | XPathDocument): XPathAttr[] {
-      if (isDocument(node)) return []
-      return getAttrs(node)
-    },
-
-    getAttribute(node: XPathNode | XPathDocument, attributeName: string): string | null {
-      if (isDocument(node)) return null
-      const sceneNode = node._sceneNode
-      if (attributeName in sceneNode) {
-        const value = Reflect.get(sceneNode, attributeName)
-        if (value === undefined || value === null || typeof value === 'symbol') return null
-        return typeof value === 'object'
-          ? JSON.stringify(value)
-          : String(value as string | number | boolean)
-      }
-      return null
-    },
-
-    getChildNodes(node: XPathNode | XPathDocument): XPathNode[] {
-      if (isDocument(node)) return node._children ?? []
-      return getChildren(graph, node)
-    },
-
-    getData(node: XPathAttr): string {
-      return node.value
-    },
-
-    getFirstChild(node: XPathNode | XPathDocument): XPathNode | null {
-      if (isDocument(node)) return node.documentElement
-      const children = getChildren(graph, node)
-      return children[0] ?? null
-    },
-
-    getLastChild(node: XPathNode | XPathDocument): XPathNode | null {
-      if (isDocument(node)) return node.documentElement
-      const children = getChildren(graph, node)
-      return children[children.length - 1] ?? null
-    },
-
-    getNextSibling(node: XPathNode | XPathDocument): XPathNode | null {
-      return siblingNode(graph, node, 1)
-    },
-
-    getParentNode(node: XPathNode | XPathDocument): XPathNode | XPathDocument | null {
-      if (isDocument(node)) return null
-      return node._parent ?? null
-    },
-
-    getPreviousSibling(node: XPathNode | XPathDocument): XPathNode | null {
-      return siblingNode(graph, node, -1)
-    }
+  constructor(
+    readonly ownerElement: LayerElement,
+    readonly name: string,
+    readonly value: string
+  ) {
+    this.nodeName = name
+    this.localName = name
   }
 }
 
-type Fontoxpath = typeof FontoxpathModule
+/** A layer as an XPath engine sees it: an element named after its type. Built as it is visited. */
+class LayerElement {
+  readonly nodeType = 1
+  readonly namespaceURI = null
+  readonly prefix = null
+  readonly nodeName: string
+  readonly localName: string
+  #children?: LayerElement[]
 
-// fontoxpath is CommonJS. Bundlers and Bun hand its exports out as named
-// exports, but Node's ESM loader exposes them only on `default`.
-async function loadFontoxpath(): Promise<Fontoxpath> {
-  const mod: Partial<Fontoxpath> & { default?: Fontoxpath } = await import('fontoxpath')
-  if (mod.evaluateXPathToNodes && mod.evaluateXPathToBoolean) return mod as Fontoxpath
-  if (mod.default) return mod.default
-  throw new Error('fontoxpath exports not found')
+  constructor(
+    readonly graph: SceneGraph,
+    readonly layer: SceneNode,
+    readonly parent: LayerElement | PageDocument | null = null
+  ) {
+    this.nodeName = layer.type
+    this.localName = layer.type
+  }
+
+  get children(): LayerElement[] {
+    this.#children ??= this.graph
+      .getChildren(this.layer.id)
+      .map((child) => new LayerElement(this.graph, child, this))
+    return this.#children
+  }
+
+  attributes(): LayerAttribute[] {
+    return LISTED_ATTRIBUTES.flatMap((name) => {
+      const text = attributeText(this.layer, name)
+      return text === null ? [] : new LayerAttribute(this, name, text)
+    })
+  }
+}
+
+/** One page as a document of its own, with the page as its root element. */
+class PageDocument {
+  readonly nodeType = 9
+  readonly nodeName = '#document'
+  readonly parent = null
+  readonly children: LayerElement[]
+
+  constructor(graph: SceneGraph, page: SceneNode) {
+    this.children = [new LayerElement(graph, page, this)]
+  }
+}
+
+type LayerDOMNode = LayerElement | PageDocument
+
+function sibling(node: LayerDOMNode, offset: 1 | -1): LayerElement | null {
+  if (!(node instanceof LayerElement) || !node.parent) return null
+  return node.parent.children[node.parent.children.indexOf(node) + offset] ?? null
+}
+
+/** How the engine walks layers, in place of the DOM it is made for. */
+const LAYER_DOM = {
+  getParentNode: (node: LayerDOMNode) => node.parent,
+  getChildNodes: (node: LayerDOMNode) => node.children,
+  getFirstChild: (node: LayerDOMNode) => node.children.at(0) ?? null,
+  getLastChild: (node: LayerDOMNode) => node.children.at(-1) ?? null,
+  getNextSibling: (node: LayerDOMNode) => sibling(node, 1),
+  getPreviousSibling: (node: LayerDOMNode) => sibling(node, -1),
+  getAllAttributes: (node: LayerDOMNode) => (node instanceof LayerElement ? node.attributes() : []),
+  getAttribute: (node: LayerDOMNode, name: string) =>
+    node instanceof LayerElement ? attributeText(node.layer, name) : null,
+  getData: (attribute: LayerAttribute) => attribute.value
+}
+
+type XPathEngine = Pick<typeof FontoxpathModule, 'evaluateXPathToNodes' | 'evaluateXPathToBoolean'>
+
+/** The engine, a CommonJS module: under Node, all that it exports is on `default`. */
+async function loadEngine(): Promise<XPathEngine> {
+  const module: XPathEngine & { default?: XPathEngine } = await import('fontoxpath')
+  return module.default ?? module
 }
 
 export interface XPathQueryOptions {
+  /** How many layers to return at most, 1,000 unless set. */
   limit?: number
+  /** The name of the only page to look in. */
   page?: string
 }
 
+/** The layers an XPath selects, page after page; the pages themselves are left out. */
 export async function queryByXPath(
   graph: SceneGraph,
   selector: string,
-  options: XPathQueryOptions = {}
+  { limit = 1000, page: pageName }: XPathQueryOptions = {}
 ): Promise<SceneNode[]> {
-  const { limit = 1000 } = options
-  const pages = graph.getPages()
-  const targetPages = options.page ? pages.filter((p) => p.name === options.page) : pages
+  const pages = graph.getPages().filter(({ name }) => !pageName || name === pageName)
+  if (pages.length === 0) return []
 
-  if (targetPages.length === 0) return []
-
-  const { evaluateXPathToNodes } = await loadFontoxpath()
-  const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
-  const results: SceneNode[] = []
-
-  for (const page of targetPages) {
-    const doc = createDocument(graph, page)
-    const nodes = evaluateXPathToNodes(selector, doc, domFacade)
-
-    for (const node of nodes) {
-      if (results.length >= limit) break
-      const sceneNode = (node as XPathNode)._sceneNode
-      if (sceneNode.type !== 'CANVAS') {
-        results.push(sceneNode)
-      }
+  const { evaluateXPathToNodes } = await loadEngine()
+  const found: SceneNode[] = []
+  for (const page of pages) {
+    if (found.length >= limit) break
+    const selected = evaluateXPathToNodes(
+      selector,
+      new PageDocument(graph, page),
+      LAYER_DOM as unknown as FontoxpathModule.IDomFacade
+    )
+    for (const node of selected) {
+      if (!(node instanceof LayerElement))
+        throw new Error('The XPath must select layers, not their attributes or the page document')
+      if (node.layer.type !== 'CANVAS') found.push(node.layer)
     }
-
-    if (results.length >= limit) break
   }
-
-  return results
+  return found.slice(0, limit)
 }
 
-/**
- * Build an XPath selector that uniquely identifies a node in its page.
- *
- * Strategy: walk from the node up to the page root, building path segments.
- * Each segment uses the node type as the element name. If the name is
- * unique among siblings of the same type, use `[@name='...']`.
- * Otherwise fall back to a positional predicate `[n]`.
- */
-export function nodeToXPath(graph: SceneGraph, nodeId: string): string | null {
-  const node = graph.getNode(nodeId)
-  if (!node) return null
-
-  const segments: string[] = []
-  let current = node
-
-  for (;;) {
-    if (current.type === 'CANVAS') break
-    const parentId: string | null = current.parentId
-    const parent: SceneNode | undefined = parentId ? graph.getNode(parentId) : undefined
-
-    segments.unshift(buildSegment(graph, current, parent))
-    if (!parent || parent.type === 'CANVAS') break
-    current = parent
-  }
-
-  return segments.length > 0 ? '//' + segments.join('/') : null
-}
-
-function buildSegment(graph: SceneGraph, node: SceneNode, parent: SceneNode | undefined): string {
-  const tag = node.type
-  const escaped = escapeXPathName(node.name)
-
-  if (!parent) return `${tag}[@name=${escaped}]`
-
-  const siblings = parent.childIds
-    .map((id) => graph.getNode(id))
-    .filter((n): n is SceneNode => n !== undefined && n.type === tag)
-
-  const sameNameCount = siblings.filter((s) => s.name === node.name).length
-  if (sameNameCount <= 1) return `${tag}[@name=${escaped}]`
-
-  const index = siblings.findIndex((s) => s.id === node.id) + 1
-  return `${tag}[${index}]`
-}
-
-function escapeXPathName(s: string): string {
-  if (!s.includes("'")) return `'${s}'`
-  if (!s.includes('"')) return `"${s}"`
-  const parts = s.split("'").map((p) => `'${p}'`)
-  return `concat(${parts.join(', "\'", ')})`
-}
-
+/** Whether a layer passes an XPath condition, such as `@width > 100`; one that is wrong fails. */
 export async function matchByXPath(
   graph: SceneGraph,
-  selector: string,
-  node: SceneNode
+  condition: string,
+  layer: SceneNode
 ): Promise<boolean> {
-  const { evaluateXPathToBoolean } = await loadFontoxpath()
-  const domFacade = createDomFacade(graph) as FontoxpathModule.IDomFacade
-  const wrapped = wrapNode(graph, node)
+  const { evaluateXPathToBoolean } = await loadEngine()
   try {
-    return evaluateXPathToBoolean(`self::*[${selector}]`, wrapped, domFacade)
+    return evaluateXPathToBoolean(
+      `self::*[${condition}]`,
+      new LayerElement(graph, layer),
+      LAYER_DOM as unknown as FontoxpathModule.IDomFacade
+    )
   } catch {
     return false
   }
+}
+
+/**
+ * An XPath that finds one layer again from its page: a step for each layer on the way down, by
+ * name, or by place where a sibling of the same type has the same name. Null for a page.
+ */
+export function nodeToXPath(graph: SceneGraph, nodeId: string): string | null {
+  const steps: string[] = []
+  for (
+    let layer = graph.getNode(nodeId);
+    layer && layer.type !== 'CANVAS';
+    layer = layer.parentId ? graph.getNode(layer.parentId) : undefined
+  )
+    steps.unshift(stepTo(graph, layer))
+  return steps.length > 0 ? `//${steps.join('/')}` : null
+}
+
+function stepTo(graph: SceneGraph, { id, type, name, parentId }: SceneNode): string {
+  const sameType = parentId
+    ? graph.getChildren(parentId).filter((child) => child.type === type)
+    : []
+  const namesakes = sameType.filter((child) => child.name === name)
+  return namesakes.length > 1
+    ? `${type}[${sameType.findIndex((child) => child.id === id) + 1}]`
+    : `${type}[@name=${quote(name)}]`
+}
+
+/** Text as an XPath literal. XPath has no escapes, so text with both quotes is put together. */
+function quote(text: string): string {
+  if (!text.includes("'")) return `'${text}'`
+  if (!text.includes('"')) return `"${text}"`
+  return `concat('${text.replaceAll("'", `', "'", '`)}')`
 }

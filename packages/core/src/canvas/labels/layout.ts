@@ -6,7 +6,6 @@ import {
   COMPONENT_LABEL_GAP,
   COMPONENT_LABEL_ICON_GAP,
   COMPONENT_LABEL_ICON_SIZE,
-  FRAME_LABEL_MIN_ZOOM,
   LABEL_FONT_SIZE,
   LABEL_OFFSET_Y,
   SECTION_TITLE_FONT_SIZE,
@@ -16,6 +15,12 @@ import {
 } from '#core/constants'
 
 import type { LabelViewport } from './cache'
+
+/**
+ * The zoom below which frames' names are not shown: that far out, names cut to a few letters
+ * would lie over the frames in the row above.
+ */
+const FRAME_LABEL_MIN_ZOOM = 0.1
 
 export type LabelKind = 'section' | 'component' | 'frame'
 

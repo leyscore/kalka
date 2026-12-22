@@ -1,13 +1,17 @@
+import { clamp } from 'es-toolkit'
+
 import type { SceneNode } from '@kalka/scene-graph'
 import { getAxisAlignedWorldBounds } from '@kalka/scene-graph/coordinate'
 import { computeBounds, computeAbsoluteBounds } from '@kalka/scene-graph/geometry'
 import type { Rect, Size } from '@kalka/scene-graph/primitives'
 
-import { ZOOM_DIVISOR, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN } from '#core/constants'
 import type { ViewportTransform } from '#core/geometry'
 import { emitNavigationTrace } from '#core/profiler'
 
 import type { EditorContext } from './types'
+
+/** How far the wheel turns to zoom by a factor of e; one event zooms by a quarter at most. */
+const WHEEL_PER_ZOOM_STEP = 50
 
 /** Space kept between revealed layers and the viewport edge. */
 const REVEAL_MARGIN = 48
@@ -144,10 +148,7 @@ export function createViewportActions(ctx: EditorContext) {
   }
 
   function applyZoom(delta: number, centerX: number, centerY: number) {
-    const factor = Math.min(
-      ZOOM_SCALE_MAX,
-      Math.max(ZOOM_SCALE_MIN, Math.exp(-delta / ZOOM_DIVISOR))
-    )
+    const factor = clamp(Math.exp(-delta / WHEEL_PER_ZOOM_STEP), 0.75, 1.25)
     setZoomAroundPoint(ctx.state.zoom * factor, centerX, centerY)
   }
 

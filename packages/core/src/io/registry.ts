@@ -1,80 +1,78 @@
 import type { SceneGraph } from '@kalka/scene-graph'
 
-import type { ExportRequest, IOContext, IOFormatAdapter, ReadDocumentInput } from './types'
+import type {
+  ExportRequest,
+  ExportTarget,
+  IOContext,
+  IOFormatAdapter,
+  IOFormatSupport,
+  ReadDocumentInput
+} from './types'
 
+const EXPORT_SUPPORT = {
+  document: 'exportDocument',
+  page: 'exportPage',
+  selection: 'exportSelection',
+  node: 'exportNode'
+} as const satisfies Record<ExportTarget['scope'], keyof IOFormatSupport>
+
+/** The file formats an app knows, in the order it lists them. */
 export class IORegistry {
-  constructor(private readonly adapters: readonly IOFormatAdapter[]) {}
+  readonly #formats: readonly IOFormatAdapter[]
 
-  listFormats(): readonly IOFormatAdapter[] {
-    return this.adapters
+  constructor(formats: readonly IOFormatAdapter[]) {
+    this.#formats = formats
   }
 
-  getFormat(id: string): IOFormatAdapter | null {
-    return this.adapters.find((adapter) => adapter.id === id) ?? null
+  listFormats(): readonly IOFormatAdapter[] {
+    return this.#formats
   }
 
   listReadableFormats(): IOFormatAdapter[] {
-    return this.adapters.filter((adapter) => adapter.support.readDocument)
+    return this.#supporting('readDocument')
   }
 
   listWritableFormats(): IOFormatAdapter[] {
-    return this.adapters.filter((adapter) => adapter.support.writeDocument)
+    return this.#supporting('writeDocument')
   }
 
-  listExportFormats(scope: ExportRequest['target']['scope']): IOFormatAdapter[] {
-    return this.adapters.filter((adapter) => {
-      switch (scope) {
-        case 'document':
-          return !!adapter.support.exportDocument
-        case 'page':
-          return !!adapter.support.exportPage
-        case 'selection':
-          return !!adapter.support.exportSelection
-        case 'node':
-          return !!adapter.support.exportNode
-        default:
-          return false
-      }
-    })
+  /** The formats that export this kind of target. */
+  listExportFormats(scope: ExportTarget['scope']): IOFormatAdapter[] {
+    return this.#supporting(EXPORT_SUPPORT[scope])
   }
 
+  #supporting(work: keyof IOFormatSupport): IOFormatAdapter[] {
+    return this.#formats.filter(({ support }) => support[work])
+  }
+
+  getFormat(id: string): IOFormatAdapter | null {
+    return this.#formats.find((format) => format.id === id) ?? null
+  }
+
+  /** The first format that reads a file with this name or MIME type. */
   findReader(fileName: string, mimeType?: string): IOFormatAdapter | null {
-    return (
-      this.adapters.find((adapter) => {
-        if (!adapter.support.readDocument) return false
-        if (adapter.matchesFile) return adapter.matchesFile(fileName, mimeType)
-        const lower = fileName.toLowerCase()
-        return adapter.extensions.some((ext) => lower.endsWith(`.${ext}`))
-      }) ?? null
-    )
+    const readable = this.listReadableFormats()
+    return readable.find((format) => format.matchesFile?.(fileName, mimeType)) ?? null
   }
 
   async readDocument(input: ReadDocumentInput, context?: IOContext) {
-    const reader = this.findReader(input.name ?? '', input.mimeType)
-    if (!reader?.readDocument) {
-      throw new Error(`Unsupported document format: ${input.name ?? 'unknown'}`)
-    }
-    return reader.readDocument(input, context)
+    const { name = '', mimeType } = input
+    const read = this.findReader(name, mimeType)?.readDocument
+    if (!read) throw new Error(`Unsupported document format: ${input.name ?? 'unknown'}`)
+    return read(input, context)
   }
 
-  async writeDocument(formatId: string, graph: SceneGraph, options?: unknown, context?: IOContext) {
-    const adapter = this.getFormat(formatId)
-    if (!adapter?.writeDocument) {
-      throw new Error(`Format does not support writeDocument: ${formatId}`)
-    }
-    return adapter.writeDocument(graph, options, context)
+  async writeDocument(id: string, graph: SceneGraph, options?: unknown, context?: IOContext) {
+    return this.#method(id, 'writeDocument')(graph, options, context)
   }
 
-  async exportContent(
-    formatId: string,
-    request: ExportRequest,
-    options?: unknown,
-    context?: IOContext
-  ) {
-    const adapter = this.getFormat(formatId)
-    if (!adapter?.exportContent) {
-      throw new Error(`Format does not support exportContent: ${formatId}`)
-    }
-    return adapter.exportContent(request, options, context)
+  async exportContent(id: string, request: ExportRequest, options?: unknown, context?: IOContext) {
+    return this.#method(id, 'exportContent')(request, options, context)
+  }
+
+  #method<Name extends 'writeDocument' | 'exportContent'>(id: string, name: Name) {
+    const method = this.getFormat(id)?.[name]
+    if (!method) throw new Error(`Format does not support ${name}: ${id}`)
+    return method
   }
 }
