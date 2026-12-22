@@ -9,6 +9,14 @@ export {
   turnedLayerBox,
   turningPoint
 } from './rotation'
+export type { CornerRadii } from './corners'
+export {
+  cornerRadii,
+  drawSmoothBox,
+  fitCorners,
+  nodeHasRadius,
+  nodeHasSmoothCorners
+} from './corners'
 export { polygonVertices } from './polygon'
 export { effectOverflow, strokeOverflow } from './overflow'
 export { strokeTipBounds } from './stroke-tips'

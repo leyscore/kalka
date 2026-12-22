@@ -294,6 +294,7 @@ class Converter {
     differs('mix-blend-mode', 'normal')
     differs('mask-image', 'none')
     differs('clip-path', 'none')
+    differs('border-shape', 'none')
     differs('writing-mode', 'horizontal-tb')
     differs('direction', 'ltr')
     differs('background-clip', 'border-box')
