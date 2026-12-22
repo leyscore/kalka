@@ -72,7 +72,7 @@ async function createPiTransport(sessionId: string) {
     instructions: SYSTEM_PROMPT,
     mcpServers: await buildPiMCPServers()
   }
-  return new HarnessChatTransport(sessionId, configuration, environment)
+  return new HarnessChatTransport({ sessionId, configuration, environment })
 }
 
 interface ChatSessionOptions {
