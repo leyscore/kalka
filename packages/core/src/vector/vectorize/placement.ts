@@ -2,7 +2,7 @@ import type { SceneGraph, SceneNode, VectorNetwork } from '@kalka/scene-graph'
 import type { Rect } from '@kalka/scene-graph/primitives'
 
 import { pathStrokeLineStyle } from '#core/icons/path-style'
-import { computeAccurateBounds } from '#core/vector/curve-math'
+import { computeAccurateBounds } from '#core/vector/segment'
 
 import type { SVGVectorizeResult, VectorizedPath } from './svg/to-vectors'
 
