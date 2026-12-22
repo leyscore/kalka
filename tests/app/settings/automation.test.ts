@@ -44,7 +44,7 @@ function setUpModels(models: [name: string, providerID: ProviderID][]) {
       thinkingLevel: 'default',
       capabilities: ['tools']
     })),
-    assignments: { design: 'model-0', review: null, fast: null, vision: null }
+    assignments: { design: 'model-0', team: 'design', review: null, fast: null, vision: null }
   })
 }
 

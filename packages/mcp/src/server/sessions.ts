@@ -8,7 +8,7 @@ import {
 import { withTimeout } from 'es-toolkit/promise'
 import * as v from 'valibot'
 
-import { MCP_AGENT_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
+import { MCP_AGENT_HEADER, MCP_READ_ONLY_HEADER, MCP_REMOTE_HEADER } from '@kalka/core/constants'
 
 import { errorMessage } from '#mcp/json'
 import { createServerIdentity } from '#mcp/server/identity'
@@ -61,6 +61,8 @@ export interface NewSession {
   streams: boolean
   /** The request came through a Kalka server's relay, from a remote agent. */
   remote?: boolean
+  /** The person lets this agent look and change nothing. */
+  readOnly?: boolean
 }
 
 /**
@@ -90,7 +92,8 @@ export async function newSession(request: Request): Promise<NewSession> {
   return {
     kind: MCP_AGENT_KINDS.find((kind) => kind === header) ?? 'mcp',
     streams: await answersServerRequests(request),
-    remote: request.headers.get(MCP_REMOTE_HEADER) === '1'
+    remote: request.headers.get(MCP_REMOTE_HEADER) === '1',
+    readOnly: request.headers.get(MCP_READ_ONLY_HEADER) === '1'
   }
 }
 
@@ -204,7 +207,10 @@ export function createMCPSessions({
     (request) =>
       answer(session, request)
 
-  async function create(id: string, { kind, streams, remote = false }: NewSession) {
+  async function create(
+    id: string,
+    { kind, streams, remote = false, readOnly = false }: NewSession
+  ) {
     const server = new McpServer(...createServerIdentity(serverVersion))
     // Plain JSON has no room for the server's own requests, such as a form for the user, so a
     // client that can answer those gets its results as event streams.
@@ -214,7 +220,12 @@ export function createMCPSessions({
     })
     const requests = createPendingRequests(transport)
     try {
-      await registerTools(server, { id, kind, remote }, streams, requests.releaseCancelled)
+      await registerTools(
+        server,
+        { id, kind, remote, readOnly },
+        streams,
+        requests.releaseCancelled
+      )
       await server.connect(transport)
       // `closeAll` may have run in the meantime, and it only ends the sessions it can see.
       if (closed) throw new Error('Session manager closed during session creation')

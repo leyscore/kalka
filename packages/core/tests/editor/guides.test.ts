@@ -1,58 +1,49 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { box, component, doAndUndo, frame, stage } from '#core-tests/helpers/stage'
 
-import { expectDefined } from '../helpers/assert'
+describe('guides', () => {
+  const drawn = () => {
+    const { editor, page, id } = stage([frame('Card'), component('Button'), box('Photo')])
+    const owners = { page, card: id('Card') }
+    const guides = () =>
+      Object.values(owners).map((owner) =>
+        editor.graph.getNode(owner)?.guides.map(({ axis, position }) => [axis, position])
+      )
+    const add = (position: number) => editor.addGuide(page, 'x', position) ?? 'no guide'
+    return { editor, id, guides, add, ...owners }
+  }
 
-function setup() {
-  const editor = createEditor()
-  const pageId = editor.state.currentPageId
-  const frame = editor.graph.createNode('FRAME', pageId, {
-    x: 100,
-    y: 100,
-    width: 300,
-    height: 200
-  })
-  return { editor, pageId, frameId: frame.id }
-}
-
-describe('guide editor actions', () => {
-  test('adds, moves, removes, and undoes a page guide', () => {
-    const { editor, pageId } = setup()
-    const id = expectDefined(editor.addGuide(pageId, 'x', 42), 'guide id')
-    expect(id).not.toBeNull()
-    expect(editor.graph.getNode(pageId)?.guides).toEqual([{ id, axis: 'x', position: 42 }])
-
-    expect(editor.moveGuide(pageId, id, 84)).toBe(true)
-    expect(editor.graph.getNode(pageId)?.guides[0]?.position).toBe(84)
-    editor.undoAction()
-    expect(editor.graph.getNode(pageId)?.guides[0]?.position).toBe(42)
-
-    expect(editor.removeGuide(pageId, id)).toBe(true)
-    expect(editor.graph.getNode(pageId)?.guides).toEqual([])
-    editor.undoAction()
-    expect(editor.graph.getNode(pageId)?.guides[0]?.position).toBe(42)
+  test('are added, moved, handed to a frame and removed, each a step to undo', () => {
+    const { editor, page, card, guides, add } = drawn()
+    let guide = ''
+    const step = (act: () => unknown) => doAndUndo(editor, guides, act)
+    expect(step(() => (guide = add(42)))).toEqual([[['x', 42]], []])
+    expect(step(() => editor.moveGuide(page, guide, 84))).toEqual([[['x', 84]], []])
+    expect(step(() => editor.transferGuide(page, card, guide, 20))).toEqual([[], [['x', 20]]])
+    expect(step(() => editor.removeGuide(card, guide))).toEqual([[], []])
   })
 
-  test('transfers a guide between page and frame in one undo step', () => {
-    const { editor, pageId, frameId } = setup()
-    const id = expectDefined(editor.addGuide(pageId, 'y', 120), 'guide id')
+  test('are kept on pages, frames and main components', () => {
+    const { editor, id } = drawn()
+    const added = ['Card', 'Button', 'Photo'].map((name) => editor.addGuide(id(name), 'y', 1))
+    expect(added.map((guide) => guide !== null)).toEqual([true, true, false])
+  })
+
+  test('are left alone by what would not move or find them', () => {
+    const { editor, page, card, id, guides, add } = drawn()
+    const guide = add(10)
     editor.undo.clear()
-
-    expect(editor.transferGuide(pageId, frameId, id, 20)).toBe(true)
-    expect(editor.graph.getNode(pageId)?.guides).toEqual([])
-    expect(editor.graph.getNode(frameId)?.guides).toEqual([{ id, axis: 'y', position: 20 }])
-
-    editor.undoAction()
-    expect(editor.graph.getNode(pageId)?.guides).toEqual([{ id, axis: 'y', position: 120 }])
-    expect(editor.graph.getNode(frameId)?.guides).toEqual([])
-  })
-
-  test('rejects unsupported owners and no-op movement', () => {
-    const { editor, pageId } = setup()
-    const rect = editor.graph.createNode('RECTANGLE', pageId)
-    expect(editor.addGuide(rect.id, 'x', 10)).toBeNull()
-    const id = expectDefined(editor.addGuide(pageId, 'x', 10), 'guide id')
-    expect(editor.moveGuide(pageId, id, 10)).toBe(false)
+    const refused = [
+      editor.moveGuide(page, guide, 10),
+      editor.moveGuide(page, guide, Number.NaN),
+      editor.moveGuide(card, guide, 20),
+      editor.removeGuide(card, guide),
+      editor.transferGuide(page, id('Photo'), guide, 5),
+      editor.transferGuide(card, page, guide, 5)
+    ]
+    expect(refused).toEqual(refused.map(() => false))
+    expect(guides()).toEqual([[['x', 10]], []])
+    expect(editor.undo.canUndo).toBe(false)
   })
 })

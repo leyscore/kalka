@@ -18,7 +18,9 @@ export const glidePills = {
   navActive: `rounded-lg bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
   /** The hover highlight in that navigation. */
   navHover: `rounded-lg bg-(--pill-hover-bg) ${glideMotion}`,
-  /** The open panel in the editor's rail and the open row of a panel's list: the selection color. */
+  /** The open panel in the editor's rail: grey, so color stays with the document. */
+  rail: `rounded-lg bg-(--pill-active-bg) shadow-(--pill-active-shadow) ${glideMotion}`,
+  /** The open row of a panel's list: the selection color. */
   selected: `rounded-lg bg-row-selected ${glideMotion}`,
   /** The hover highlight beside it. */
   selectedHover: `rounded-lg bg-hover ${glideMotion}`,

@@ -8,12 +8,9 @@ export const chatComposerTheme = tv({
     form: 'relative',
     text: 'block min-h-12 w-full resize-none overflow-y-auto bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-surface outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-60 in-data-[slot=home-prompt]:min-h-14 in-data-[slot=home-prompt]:px-3.5 in-data-[slot=home-prompt]:pt-3 in-data-[slot=home-prompt]:text-sm',
     toolIcon: 'size-3.5',
-    attachIcon: 'size-4',
-    // Who answers, then how hard: a narrow panel keeps the agent, and the effort comes back as it widens.
+    // Who answers, how hard, then its rights: a narrow panel drops the effort, which comes back as it widens.
     model: '@container flex min-w-0 items-center gap-1 pr-1',
-    effort: 'hidden min-w-0 @[7.5rem]:flex',
-    optionRow: 'relative pl-7',
-    optionMark: 'absolute left-2',
+    effort: 'hidden min-w-0 @[11rem]:flex',
     about:
       '@container flex min-w-0 items-center gap-1.5 rounded-t-xl border-b border-hairline p-1.5',
     aboutLabel: 'hidden shrink-0 pl-1 text-[11px] text-muted @[19rem]:inline',

@@ -1,66 +1,85 @@
 import { describe, expect, test } from 'bun:test'
 
-import { createEditor } from '@kalka/core/editor'
+import { at, frame, stage, type Drawing } from '#core-tests/helpers/stage'
 
-const VIEWPORT = { width: 800, height: 600 }
+const VIEW = { width: 800, height: 600 }
 
-/** The world point at the center of the viewport. */
-function center(editor: ReturnType<typeof createEditor>) {
-  const { panX, panY, zoom } = editor.state
-  return { x: (VIEWPORT.width / 2 - panX) / zoom, y: (VIEWPORT.height / 2 - panY) / zoom }
+/** An editor in an 800 by 600 window, with the point of the page at its middle. */
+function windowOn(...drawings: Drawing[]) {
+  const drawn = stage(drawings, { getViewportSize: () => VIEW })
+  const { state } = drawn.editor
+  const middle = () => ({
+    x: (VIEW.width / 2 - state.panX) / state.zoom,
+    y: (VIEW.height / 2 - state.panY) / state.zoom
+  })
+  return { ...drawn, state, middle }
 }
 
-describe('zoomToLevel', () => {
-  test.each([0.5, 1, 4])('keeps the centered point in place when zooming from 2 to %p', (level) => {
-    const editor = createEditor({ getViewportSize: () => VIEWPORT })
-    editor.state.zoom = 2
-    editor.state.panX = -300
-    editor.state.panY = 120
-    const before = center(editor)
-
+describe('zooming', () => {
+  test.each([0.5, 1, 4])('to %p keeps what is in the middle there', (level) => {
+    const { editor, state, middle } = windowOn()
+    Object.assign(state, { zoom: 2, panX: -300, panY: 120 })
+    const before = middle()
     editor.zoomToLevel(level)
+    expect([state.zoom, middle()]).toEqual([level, before])
+  })
 
-    expect(editor.state.zoom).toBe(level)
-    expect(center(editor)).toEqual(before)
+  test('on a point puts it in the middle, unless it is too far to be told apart', () => {
+    const { editor, state, middle } = windowOn()
+    for (const x of [300, 1e308]) {
+      editor.centerOn(x, 200, 2)
+      expect([state.zoom, middle()]).toEqual([2, { x: 300, y: 200 }])
+    }
+  })
+
+  test('on a small selection stops at 100%, unless told it may go past', () => {
+    const { editor, state, middle, select } = windowOn(frame('Small', at(100, 100, 180, 200)))
+    select('Small')
+    editor.zoomToSelection()
+    expect([state.zoom, middle()]).toEqual([1, { x: 190, y: 200 }])
+    editor.zoomToSelection(Number.POSITIVE_INFINITY)
+    expect(state.zoom).toBeGreaterThan(1)
+    expect(state.zoom * 200).toBeLessThanOrEqual(VIEW.height)
+    expect(middle().x).toBeCloseTo(190)
+    expect(middle().y).toBeCloseTo(200)
   })
 })
 
-describe('centerOn', () => {
-  test('puts the point at the center at the given zoom', () => {
-    const editor = createEditor({ getViewportSize: () => VIEWPORT })
-    editor.centerOn(300, 200, 2)
-    expect(editor.state.zoom).toBe(2)
-    expect(center(editor)).toEqual({ x: 300, y: 200 })
-  })
-
-  test('leaves the view alone for a point too far away to represent', () => {
-    const editor = createEditor({ getViewportSize: () => VIEWPORT })
-    const before = { ...center(editor), zoom: editor.state.zoom }
-    editor.centerOn(1e308, 0, 256)
-    expect({ ...center(editor), zoom: editor.state.zoom }).toEqual(before)
-  })
-})
-
-describe('zoomToSelection', () => {
-  function editorWithSmallFrame() {
-    const editor = createEditor({ getViewportSize: () => VIEWPORT })
-    const id = editor.createShape('FRAME', 100, 100, 180, 200)
-    editor.select([id])
-    return editor
+describe('revealing layers', () => {
+  const reveal = (box: ReturnType<typeof at>) => {
+    const { editor, id, state, middle } = windowOn(frame('Card', box))
+    const before = middle()
+    editor.revealNodes([id('Card')])
+    return { zoom: state.zoom, before, middle: middle() }
   }
 
-  test('keeps a small selection at 100% by default', () => {
-    const editor = editorWithSmallFrame()
-    editor.zoomToSelection()
-    expect(editor.state.zoom).toBe(1)
-    expect(center(editor)).toEqual({ x: 190, y: 200 })
+  test('already in view moves nothing', () => {
+    const { zoom, before, middle } = reveal(at(100, 100, 200, 100))
+    expect([zoom, middle]).toEqual([1, before])
   })
 
-  test('fills the view with a small selection when allowed past 100%', () => {
-    const editor = editorWithSmallFrame()
-    editor.zoomToSelection(Number.POSITIVE_INFINITY)
-    expect(editor.state.zoom).toBeGreaterThan(1)
-    expect(center(editor).x).toBeCloseTo(190)
-    expect(center(editor).y).toBeCloseTo(200)
+  test('out of view puts them in the middle at the same zoom', () => {
+    expect(reveal(at(2000, 1000, 200, 100))).toMatchObject({
+      zoom: 1,
+      middle: { x: 2100, y: 1050 }
+    })
   })
+
+  test('too large to fit zooms out until they do', () => {
+    const { zoom, middle } = reveal(at(0, 0, 3000, 100))
+    expect(zoom).toBeLessThan(1)
+    expect(3000 * zoom).toBeLessThanOrEqual(VIEW.width)
+    expect(middle.x).toBeCloseTo(1500)
+  })
+})
+
+test('each gesture that moves the view is numbered, from its start to its end', () => {
+  const { editor } = windowOn()
+  const told: string[] = []
+  editor.onEditorEvent('navigation:changed', ({ phase, generation }) => {
+    told.push(`${phase} ${generation}`)
+  })
+  const phases = ['zoom', 'zoom', 'settling', 'zoom', 'idle'] as const
+  phases.forEach((phase, i) => editor.setNavigationPhase(phase, 10 * i))
+  expect(told).toEqual(['zoom 1', 'zoom 1', 'settling 1', 'zoom 2', 'idle 2'])
 })

@@ -1,32 +1,27 @@
 import { expect, test } from '#tests/helpers/chat/fixture'
 
-test('composer enables submission only for non-empty input', async ({ configuredChat: chat }) => {
+test('there is nothing to send until something is written', async ({ configuredChat: chat }) => {
   await expect(chat.sendButton).toBeDisabled()
   await chat.input.fill('Make a red rectangle')
   await expect(chat.sendButton).toBeEnabled()
 })
 
-test('composer grows with multiline input', async ({ configuredChat: chat }) => {
-  await chat.input.fill('First line')
-  const initialHeight = (await chat.input.boundingBox())?.height ?? 0
-  await chat.input.fill(Array.from({ length: 8 }, (_, index) => `Line ${index + 1}`).join('\n'))
-  await expect
-    .poll(async () => (await chat.input.boundingBox())?.height ?? 0)
-    .toBeGreaterThan(initialHeight)
+test('the field grows with what is written', async ({ configuredChat: chat }) => {
+  const height = () => chat.input.evaluate((field) => field.clientHeight)
+  await chat.input.fill('One line')
+  const oneLine = await height()
+  await chat.input.fill('Line\n'.repeat(8))
+  await expect.poll(height).toBeGreaterThan(oneLine)
 })
 
-test('Shift+Enter inserts a line break without submitting', async ({ configuredChat: chat }) => {
+test('Enter sends, and Shift+Enter starts a new line', async ({ configuredChat: chat }) => {
   await chat.input.fill('First line')
   await chat.input.press('Shift+Enter')
-  await chat.input.type('Second line')
-
+  await chat.input.pressSequentially('Second line')
   await expect(chat.input).toHaveValue('First line\nSecond line')
-  await expect(chat.page.getByText('First line', { exact: true })).toBeHidden()
-})
+  await expect(chat.messages('user')).toHaveCount(0)
 
-test('Enter submits and clears input', async ({ configuredChat: chat }) => {
-  await chat.submit('Hello there')
-
-  await expect(chat.userMessage()).toHaveText('Hello there')
+  await chat.input.press('Enter')
+  await expect(chat.userMessage()).toHaveText(/^First line\s+Second line$/)
   await expect(chat.input).toHaveValue('')
 })

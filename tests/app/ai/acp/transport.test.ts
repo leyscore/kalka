@@ -10,7 +10,8 @@ import {
   earlierConversation,
   imageBlocks,
   promptStream,
-  type ACPPromptSession
+  type ACPPromptSession,
+  type ACPReplyUsage
 } from '@/app/ai/acp/transport'
 import { createDeferred } from '@/app/runtime/deferred'
 
@@ -58,6 +59,36 @@ describe('promptStream', () => {
     const chunks = await readAll(promptStream(session, 'test', undefined, String))
     expect(chunks.at(-1)).toEqual({ type: 'finish', finishReason: 'stop' })
     expect(session.onUpdate).toBeNull()
+  })
+
+  test('counts what each reply used, and only what it added to the cost of the session', async () => {
+    const counted: ACPReplyUsage[] = []
+    const session: ACPPromptSession = {
+      ...fakeSession(
+        Promise.resolve({
+          stopReason: 'end_turn',
+          usage: { totalTokens: 120, inputTokens: 20, outputTokens: 20, cachedReadTokens: 80 }
+        })
+      ),
+      onUsage: (used) => counted.push(used)
+    }
+    for (const amount of [0.5, 0.75]) {
+      const reading = readAll(promptStream(session, 'test', undefined, String))
+      session.onUpdate?.({
+        sessionId: 'session',
+        update: {
+          sessionUpdate: 'usage_update',
+          used: 100,
+          size: 200_000,
+          cost: { amount, currency: 'USD' }
+        }
+      })
+      await reading
+    }
+    expect(counted).toEqual([
+      { replies: 1, cost: 0.5, input: 100, output: 20, cacheRead: 80, cacheWrite: 0 },
+      { replies: 1, cost: 0.25, input: 100, output: 20, cacheRead: 80, cacheWrite: 0 }
+    ])
   })
 
   test('ends with the agent error when the prompt fails', async () => {

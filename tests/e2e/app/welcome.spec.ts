@@ -1,16 +1,20 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { CanvasHelper } from '#tests/helpers/canvas'
 
 // A fresh install, without `?test`, so the welcome shows as it does for a new person.
 test.use({ storageState: { cookies: [], origins: [] } })
 
+async function firstLaunch(page: Page) {
+  await page.goto('/')
+  await new CanvasHelper(page).waitForInit()
+  return page.getByTestId('welcome')
+}
+
 test('in the browser the welcome asks for a name, a role and a source, then ends ready', async ({
   page
 }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await expect(welcome).toBeVisible()
   await expect(page).toHaveURL(/\/welcome$/)
 
@@ -23,11 +27,23 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await welcome.getByTestId('welcome-sources').getByRole('button', { name: 'GitHub' }).click()
   await welcome.getByTestId('welcome-next').click()
   await expect(welcome.getByTestId('welcome-agents')).toBeVisible()
-  // The chat dictates on its own in the browser: there is no voice step after the agents.
   await welcome.getByTestId('welcome-later').click()
+
+  // The free library stands switched on, and Continue connects it.
+  const inspo = welcome.getByTestId('welcome-libraries').getByRole('switch', { name: 'Inspo' })
+  await expect(inspo).toHaveAttribute('aria-checked', 'true')
+  // The chat dictates on its own in the browser: there is no voice step after the references.
+  await welcome.getByTestId('welcome-next').click()
 
   // The last question fades out as the ready screen covers it.
   await expect(welcome.getByRole('heading', { name: 'All set, Ada' })).toBeVisible()
+  await expect(welcome.getByText('Your agent looks for ideas in Inspo.')).toBeVisible()
+  // The illustration under it is out of reach.
+  await expect(welcome.getByTestId('welcome-skip')).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-finish')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(welcome.getByTestId('welcome-finish')).toBeFocused()
   await welcome.getByTestId('welcome-finish').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
@@ -38,10 +54,22 @@ test('in the browser the welcome asks for a name, a role and a source, then ends
   await expect(welcome.getByTestId('welcome-name')).toHaveValue('Ada')
 })
 
+test('Tab goes round the controls of the welcome, past the illustration', async ({ page }) => {
+  const welcome = await firstLaunch(page)
+  await expect(welcome.getByTestId('welcome-name')).toBeFocused()
+  const stops = [
+    ['Tab', 'welcome-next'],
+    ['Tab', 'welcome-skip'],
+    ['Shift+Tab', 'welcome-next']
+  ]
+  for (const [key, control] of stops) {
+    await page.keyboard.press(key)
+    await expect(welcome.getByTestId(control)).toBeFocused()
+  }
+})
+
 test('leaving the welcome halfway leaves no work to recover', async ({ page }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await welcome.getByTestId('welcome-name').fill('Ada')
   await page.evaluate(async () => {
     const store = window.kalka?.getStore?.()
@@ -57,9 +85,7 @@ test('leaving the welcome halfway leaves no work to recover', async ({ page }) =
 })
 
 test('Back leaves the welcome like Skip', async ({ page }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await expect(welcome).toBeVisible()
   await page.goBack()
   await expect(welcome).toHaveCount(0)
@@ -69,9 +95,7 @@ test('Back leaves the welcome like Skip', async ({ page }) => {
 })
 
 test('Back keeps the name typed on the first step', async ({ page }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await welcome.getByTestId('welcome-name').fill('Grace')
   await page.goBack()
   await expect(welcome).toHaveCount(0)
@@ -101,18 +125,14 @@ test('an address that names nothing opens Home instead of a blank page', async (
 })
 
 test('Skip setup leaves the welcome', async ({ page }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await welcome.getByTestId('welcome-skip').click()
   await expect(welcome).toHaveCount(0)
   await expect(page).not.toHaveURL(/\/welcome/)
 })
 
 test('a file loading on the first launch stays behind the welcome', async ({ page }) => {
-  await page.goto('/')
-  await new CanvasHelper(page).waitForInit()
-  const welcome = page.getByTestId('welcome')
+  const welcome = await firstLaunch(page)
   await expect(welcome).toBeVisible()
   await page.evaluate(() => {
     const store = window.kalka?.getStore?.()

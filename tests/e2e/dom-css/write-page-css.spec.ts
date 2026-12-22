@@ -68,3 +68,33 @@ test('text that names no font is in the font of the canvas', async ({ page }) =>
   await expect.poll(family).toBe('Inter')
   canvas.assertNoErrors()
 })
+
+test('a page of one element keeps the background its body paints', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<style>:root{--paper:#f7f3ec}body{background:var(--paper)}</style><main><p>Bread</p></main>`
+  )
+  await expect.poll(() => drawn(page, 'body > main', 'background-color')).toBe('rgb(247, 243, 236)')
+  canvas.assertNoErrors()
+})
+
+test('a symbol is drawn in the paint of the element that uses it', async ({ page }) => {
+  const canvas = await write(
+    page,
+    `<div><svg width="0" height="0"><symbol id="dot" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></symbol></svg>
+     <svg class="icon" style="fill:#d9480f" width="20" height="20"><symbol id="own" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></symbol><use href="#own"/></svg><p>Bread</p></div>`
+  )
+  const drawing = () =>
+    page.evaluate(() => {
+      const graph = window.kalka?.getStore?.().graph
+      const icon =
+        graph && [...graph.getAllNodes()].find((node) => node.htmlClasses.includes('icon'))
+      const bytes = graph?.images.get(icon?.fills[0]?.imageHash ?? '')
+      return bytes ? new TextDecoder().decode(bytes) : ''
+    })
+  await expect.poll(drawing).toContain('<circle')
+  // The circle names no paint of its own, so it takes the icon's.
+  expect(/<circle[^>]*>/.exec(await drawing())?.[0]).not.toContain('fill:')
+  expect(await drawing()).toContain('fill:rgb(217, 72, 15)')
+  canvas.assertNoErrors()
+})

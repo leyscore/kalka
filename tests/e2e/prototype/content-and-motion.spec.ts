@@ -110,8 +110,8 @@ test('the preview shows the prototype as a new user, without changing the file',
 
   const presented = page.locator(`[data-present-frame="${screen}"]`)
   await expect(presented).toContainText('John Doe')
-  await page.locator('[data-property="preview-persona"]').click()
-  await page.getByRole('option', { name: 'New user' }).click()
+  const viewAs = page.locator('[data-property="preview-persona"]')
+  await viewAs.getByText('New user', { exact: true }).click()
   await expect(presented).not.toContainText('John Doe')
   expect(await nodeText(page, cards[0]?.author ?? '')).toBe('John Doe')
 })

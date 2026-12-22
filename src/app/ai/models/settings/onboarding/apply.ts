@@ -1,8 +1,10 @@
 import { AI_PROVIDERS } from '@kalka/core/constants'
 
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/app/ai/models/shape'
 import type {
   AIModelConnection,
   AIModelProfile,
+  AIModelProfileDraft,
   AIModelProfileId,
   AIModelSettings
 } from '@/app/ai/models/types'
@@ -17,28 +19,13 @@ import {
   type PlannedRole
 } from './plan'
 
-const OUTPUT_TOKENS = 16_384
 /** Kalka starts out with one model that leads nowhere, for its settings to have a design model. */
 const EMPTY_PROFILE: AIModelProfileId = 'model-default'
 
+type PerWay<T> = Partial<Record<OnboardingAccess, T>>
+
 /** What a server needs besides a key: where it is, and which of its models to use. */
-export interface OnboardingConnectionDetails {
-  customBaseURL: string
-  customModelID: string
-}
-
-export interface ApplyOnboardingInput {
-  settings: AIModelSettings
-  plan: OnboardingPlan
-  details: Partial<Record<OnboardingAccess, OnboardingConnectionDetails>>
-  createId: () => string
-}
-
-export interface ApplyOnboardingResult {
-  settings: AIModelSettings
-  /** The connection each way in ended up with, under which its key is to be stored. */
-  connectionIds: Partial<Record<OnboardingAccess, string>>
-}
+export type OnboardingServer = Pick<AIModelProfileDraft, 'customBaseURL' | 'customModelID'>
 
 function findOrAdd<T>(items: T[], matches: (item: T) => boolean, create: () => T): T {
   const found = items.find(matches)
@@ -84,7 +71,7 @@ function dropEmptyProfile(settings: AIModelSettings): void {
 /** Unsets the roles whose model cannot do them, which the settings would refuse to save. */
 function unsetImpossibleRoles(settings: AIModelSettings): void {
   const { assignments, models } = settings
-  for (const role of ['review', 'fast', 'vision'] as const) {
+  for (const role of ['team', 'review', 'fast', 'vision'] as const) {
     const assigned = assignments[role] === 'design' ? assignments.design : assignments[role]
     const profile = models.find(({ id }) => id === assigned)
     if (!profile) continue
@@ -101,18 +88,22 @@ function unsetImpossibleRoles(settings: AIModelSettings): void {
  * Writes a plan into a copy of the settings. Connections and models that already do what the plan
  * needs are used as they are, so applying it twice adds nothing, and the rest is left alone.
  */
-export function applyOnboardingPlan(input: ApplyOnboardingInput): ApplyOnboardingResult {
-  const { plan, details, createId } = input
-  const settings = structuredClone(input.settings)
-  const connectionIds: ApplyOnboardingResult['connectionIds'] = {}
+export function applyOnboardingPlan(
+  saved: AIModelSettings,
+  plan: OnboardingPlan,
+  servers: PerWay<OnboardingServer> = {}
+) {
+  const settings = structuredClone(saved)
+  /** The connection each way in ended up with, under which its key is to be stored. */
+  const connectionIds: PerWay<string> = {}
 
   function connect(providerID: OnboardingAccess): AIModelConnection {
-    const customBaseURL = details[providerID]?.customBaseURL.trim() ?? ''
+    const customBaseURL = servers[providerID]?.customBaseURL.trim() ?? ''
     const connection = findOrAdd<AIModelConnection>(
       settings.connections,
       (entry) => entry.providerID === providerID && entry.customBaseURL === customBaseURL,
       () => {
-        const id = `connection-${createId()}`
+        const id = `connection-${crypto.randomUUID()}`
         return {
           id,
           providerID,
@@ -132,7 +123,7 @@ export function applyOnboardingPlan(input: ApplyOnboardingInput): ApplyOnboardin
     if (!isOnboardingAccess(providerID)) return null
 
     const connectionId = connect(providerID).id
-    const customModelID = details[providerID]?.customModelID.trim() ?? ''
+    const customModelID = servers[providerID]?.customModelID.trim() ?? ''
     const catalog = AI_PROVIDERS.find(({ id }) => id === providerID)?.models
     return findOrAdd<AIModelProfile>(
       settings.models,
@@ -142,13 +133,14 @@ export function applyOnboardingPlan(input: ApplyOnboardingInput): ApplyOnboardin
         // One that was told it cannot see, say, is not the model the plan counts on.
         capabilities.every((capability) => profile.capabilities.includes(capability)),
       () => ({
-        id: `model-${createId()}`,
+        id: `model-${crypto.randomUUID()}`,
         name: customModelID || model.name,
         connectionId,
         modelID,
         customModelID,
         maxOutputTokens:
-          catalog?.find(({ id }) => id === modelID)?.recommendedMaxOutputTokens ?? OUTPUT_TOKENS,
+          catalog?.find(({ id }) => id === modelID)?.recommendedMaxOutputTokens ??
+          DEFAULT_MAX_OUTPUT_TOKENS,
         thinkingLevel: 'default',
         capabilities: [...capabilities]
       })
@@ -160,6 +152,7 @@ export function applyOnboardingPlan(input: ApplyOnboardingInput): ApplyOnboardin
   const design = plan.design && addModel(plan.design)
   settings.assignments = {
     design: design ?? settings.assignments.design,
+    team: settings.assignments.team ?? 'design',
     vision: assign(plan.vision),
     review: assign(plan.review),
     fast: assign(plan.fast)

@@ -67,6 +67,7 @@ function settingsFixture(): AIModelSettings {
     ],
     assignments: {
       design: 'model-design',
+      team: 'design',
       review: 'design',
       fast: 'model-fast',
       vision: 'design'
@@ -86,12 +87,10 @@ afterEach(() => {
 describe('AI model profiles and role assignments', () => {
   test('resolves inherited and independent assignments', () => {
     expect(resolveAIModelRole('review')).toMatchObject({
-      requestedRole: 'review',
       profile: { id: 'model-design' },
       connection: { id: 'connection-anthropic' }
     })
     expect(resolveAIModelRole('fast')).toMatchObject({
-      requestedRole: 'fast',
       profile: { id: 'model-fast' },
       connection: { id: 'connection-google' }
     })
@@ -155,8 +154,7 @@ describe('AI model profiles and role assignments', () => {
       providerID: 'harness:pi',
       modelID: '',
       customModelID: 'anthropic/claude-sonnet-4.6',
-      thinkingLevel: 'medium',
-      harnessPermissionMode: 'allow-edits'
+      thinkingLevel: 'medium'
     })
     const second = createModelProfileDraft()
     Object.assign(second, {
@@ -164,8 +162,7 @@ describe('AI model profiles and role assignments', () => {
       providerID: 'harness:pi',
       modelID: '',
       customModelID: 'custom/provider-model',
-      thinkingLevel: 'high',
-      harnessPermissionMode: 'allow-reads'
+      thinkingLevel: 'high'
     })
 
     const savedFirst = saveModelProfileDraft(first)
@@ -174,8 +171,6 @@ describe('AI model profiles and role assignments', () => {
     expect(savedSecond.customModelID).toBe('custom/provider-model')
     expect(savedFirst.thinkingLevel).toBe('medium')
     expect(savedSecond.thinkingLevel).toBe('high')
-    expect(savedFirst.harnessPermissionMode).toBe('allow-edits')
-    expect(savedSecond.harnessPermissionMode).toBe('allow-reads')
   })
 
   test('keeps ACP agents exclusive to the Design role', () => {
@@ -229,12 +224,19 @@ describe('AI model profiles and role assignments', () => {
       thinkingLevel: 'default',
       capabilities: ['tools']
     })
-    settings.assignments = { design: 'model-acp', review: null, fast: null, vision: null }
+    settings.assignments = {
+      design: 'model-acp',
+      team: null,
+      review: null,
+      fast: null,
+      vision: null
+    }
     replaceAIModelSettings(settings)
 
     setModelRoleAssignment('design', 'model-design')
     expect(aiModelSettings.value.assignments).toEqual({
       design: 'model-design',
+      team: 'design',
       review: 'design',
       fast: 'design',
       vision: 'design'
@@ -244,7 +246,13 @@ describe('AI model profiles and role assignments', () => {
 
   test('a role cleared while the design model could serve it stays cleared', () => {
     const settings = modelSettingsSnapshot()
-    settings.assignments = { design: 'model-fast', review: null, fast: null, vision: null }
+    settings.assignments = {
+      design: 'model-fast',
+      team: 'design',
+      review: null,
+      fast: null,
+      vision: null
+    }
     replaceAIModelSettings(settings)
 
     setModelRoleAssignment('design', 'model-design')

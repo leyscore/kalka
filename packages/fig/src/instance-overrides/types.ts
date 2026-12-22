@@ -1,112 +1,124 @@
 import type { GUID, NodeChange, VariableConsumptionEntry } from '@kalka/kiwi/fig/codec'
 import { isUnsetGuid, UNSET_GUID } from '@kalka/kiwi/fig/guid'
-import type { Matrix, Vector } from '@kalka/scene-graph/primitives'
 
-export interface VariableConsumptionMapFields {
-  variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
-  [key: string]: unknown
+/** Names a layer of an instance by the GUIDs that lead to it from the instance's component. */
+interface AddressedRecord {
+  guidPath?: { guids?: GUID[] }
 }
 
-export interface SymbolOverride extends VariableConsumptionMapFields {
-  guidPath?: { guids?: GUID[] }
-  overriddenSymbolID?: GUID
+interface Characters {
+  characters?: string
+}
+
+/** What a property can hold in either of the forms files keep it in. */
+interface PropertyValue {
+  boolValue?: boolean
+  textDataValue?: Characters
+  /** The frame that fills a slot; the all-ones GUID stands for the component's own content. */
+  slotContentIdValue?: { guid?: GUID }
+}
+
+export interface ComponentPropValue extends PropertyValue {
+  textValue?: string | Characters
+  guidValue?: GUID
+}
+
+/** The form Figma writes now, which variables can take the place of. */
+interface VariablePropValue extends PropertyValue {
+  textValue?: string
+  symbolIdValue?: { guid?: GUID }
+}
+
+export interface ComponentPropAssignment {
+  defID?: GUID
+  value?: ComponentPropValue
+  varValue?: { value?: VariablePropValue }
+}
+
+export interface ComponentPropDef {
+  id?: GUID
+  type?: number
+  name?: string
+  initialValue?: ComponentPropValue
+}
+
+/** A layer's field that follows a property of the component around it. */
+export interface ComponentPropRef {
+  componentPropNodeField: string
+  defID?: GUID
+}
+
+/** What an instance changes of one of its layers, as the part of a record it replaces. */
+export interface SymbolOverride extends AddressedRecord {
   componentPropAssignments?: ComponentPropAssignment[]
+  overriddenSymbolID?: GUID
+  variableConsumptionMap?: { entries?: VariableConsumptionEntry[] }
+  [field: string]: unknown
 }
 
 export interface SymbolData {
-  uniformScaleFactor?: number
   symbolID?: GUID
   symbolOverrides?: SymbolOverride[]
+  uniformScaleFactor?: number
 }
 
-/** The Kiwi codec types only `symbolID`; the remaining symbol fields are read through here. */
-export function symbolDataOf(record: NodeChange): SymbolData | undefined {
-  return record.symbolData as SymbolData | undefined
+/**
+ * What Figma worked out for a layer of an instance and saved with it. Files older than
+ * `derivedTextData` have the layout of a text in its `textData`.
+ */
+export type DerivedSymbolOverride = AddressedRecord &
+  Partial<
+    Pick<
+      NodeChange,
+      | 'size'
+      | 'transform'
+      | 'strokeWeight'
+      | 'fontSize'
+      | 'letterSpacing'
+      | 'lineHeight'
+      | 'textData'
+      | 'derivedTextData'
+      | 'fillGeometry'
+      | 'strokeGeometry'
+      | 'vectorData'
+    >
+  >
+
+// The codec's own type of a record says only which component an instance shows.
+
+export function symbolDataOf({ symbolData }: NodeChange): SymbolData | undefined {
+  return symbolData
 }
 
 export function symbolOverridesOf(record: NodeChange): readonly SymbolOverride[] {
   return symbolDataOf(record)?.symbolOverrides ?? []
 }
 
-/** The values an instance's record derives for its layers, by layer path. */
-export function derivedSymbolDataOf(record: NodeChange): readonly DerivedSymbolOverride[] {
-  return (record.derivedSymbolData as DerivedSymbolOverride[] | undefined) ?? []
-}
-
+/** How much larger an instance is than its component, all its lengths included. */
 export function uniformScaleOf(record: NodeChange): number {
   return symbolDataOf(record)?.uniformScaleFactor ?? 1
 }
 
-/** A record's saved override payloads are partial records; visit the record and all of them. */
-export function forEachOverrideRecord(
-  record: NodeChange,
-  visit: (record: NodeChange, override?: SymbolOverride) => void,
-  override?: SymbolOverride
-): void {
-  visit(record, override)
-  for (const nested of symbolOverridesOf(record))
-    forEachOverrideRecord(nested as NodeChange, visit, nested)
+export function derivedSymbolDataOf(record: NodeChange): readonly DerivedSymbolOverride[] {
+  return (record.derivedSymbolData as DerivedSymbolOverride[] | undefined) ?? []
 }
 
-export interface ComponentPropRef {
-  defID?: GUID
-  componentPropNodeField: string
+export function propertyAssignmentsOf(record: NodeChange): readonly ComponentPropAssignment[] {
+  return (record.componentPropAssignments as ComponentPropAssignment[] | undefined) ?? []
 }
 
-export type ComponentPropTextValue = string | { characters?: string }
-
-export type ComponentPropValue = {
-  boolValue?: boolean
-  textValue?: ComponentPropTextValue
-  textDataValue?: { characters?: string }
-  guidValue?: GUID
-  /** A slot's content frame; the all-ones GUID means the component's own content. */
-  slotContentIdValue?: { guid?: GUID }
+/** A record, then each partial record among its overrides, and theirs, in saved order. */
+export function* recordWithOverrides(record: NodeChange): Generator<NodeChange> {
+  yield record
+  for (const override of symbolOverridesOf(record))
+    yield* recordWithOverrides(override as NodeChange)
 }
 
-/** Figma's slot value for "the component's own content", the default of every slot property. */
+/** What every slot property holds until an instance fills it. */
 export const DEFAULT_SLOT_CONTENT: Readonly<GUID> = UNSET_GUID
 
-/** The content frame a slot value names, unless it names the component's own content. */
-export function assignedSlotContent(value: ComponentPropValue | undefined): GUID | undefined {
-  const guid = value?.slotContentIdValue?.guid
-  if (!guid) return undefined
-  return isUnsetGuid(guid) ? undefined : guid
-}
-
-export interface ComponentPropAssignment {
-  defID?: GUID
-  value?: ComponentPropValue
-  varValue?: {
-    value?: {
-      boolValue?: boolean
-      textValue?: string
-      textDataValue?: { characters?: string }
-      symbolIdValue?: { guid?: GUID }
-      slotContentIdValue?: { guid?: GUID }
-    }
-  }
-}
-
-export interface DerivedSymbolOverride {
-  guidPath?: { guids?: GUID[] }
-  size?: Vector
-  transform?: Matrix
-  fontSize?: number
-  lineHeight?: NodeChange['lineHeight']
-  letterSpacing?: NodeChange['letterSpacing']
-  strokeWeight?: number
-  derivedTextData?: NodeChange['derivedTextData']
-  /** Files written before `derivedTextData` existed keep the occurrence's text layout here. */
-  textData?: NodeChange['textData']
-  vectorData?: NodeChange['vectorData']
-  fillGeometry?: NodeChange['fillGeometry']
-  strokeGeometry?: NodeChange['strokeGeometry']
-}
-
-export interface ComponentPropDef {
-  id?: GUID
-  name?: string
-  initialValue?: ComponentPropValue
-  type?: number
+/** The frame a value fills a slot with; none for the component's own content. */
+export function assignedSlotContent(value: PropertyValue | undefined): GUID | undefined {
+  const content = value?.slotContentIdValue?.guid
+  return content && !isUnsetGuid(content) ? content : undefined
 }

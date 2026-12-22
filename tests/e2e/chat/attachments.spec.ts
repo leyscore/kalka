@@ -1,170 +1,168 @@
 import type { Page } from '@playwright/test'
+import { escapeRegExp } from 'es-toolkit'
 
+import { AgentCanvas } from '#tests/helpers/chat/agent-canvas'
 import { expect, test } from '#tests/helpers/chat/fixture'
 
 const PILOT = 'tests/fixtures/vectorize/pilot_avatar.png'
 const PYTHON = 'tests/fixtures/vectorize/python_logo.png'
 
-test('current selection toggles and remains visible in history', async ({
-  configuredChat: chat
+const pointButton = (page: Page) => page.getByRole('button', { name: 'Point on canvas' })
+const removeButtons = (page: Page) => page.getByRole('button', { name: /^Remove image/ })
+
+/** Selects a new rectangle on the canvas, and gives its ID. */
+async function selectLayer(page: Page, name: string): Promise<string> {
+  const canvas = new AgentCanvas(page)
+  const id = await canvas.add('RECTANGLE', { name })
+  await canvas.select(id)
+  return id
+}
+
+test('the selected layer can be pointed at, let go, and sent with the message', async ({
+  configuredChat: chat,
+  page
 }) => {
-  const nodeId = await chat.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Store not available')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      name: 'Pinned hero'
-    })
-    store.select([node.id])
-    return node.id
-  })
-  const toggle = chat.page.getByRole('button', { name: 'Point on canvas' })
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('data-state', 'on')
-  await expect(toggle).toBeEnabled()
-  await expect(chat.page.locator('[data-slot="chat-context-chip"] img')).toBeVisible()
-  await toggle.click()
-  await expect(chat.page.locator('[data-slot="chat-context-chip"]')).toHaveCount(0)
-  await toggle.click()
+  const layer = await selectLayer(page, 'Pinned hero')
+  const chip = page.locator('[data-slot="chat-context-chip"]')
+  const point = pointButton(page)
+  await point.click()
+  await expect(point).toHaveAttribute('data-state', 'on')
+  await expect(point).toBeEnabled()
+  await expect(chip.locator('img')).toBeVisible()
+  await point.click()
+  await expect(chip).toHaveCount(0)
+
+  await point.click()
   await chat.submit('Make it larger')
 
+  // The person sees a picture of the layer; its ID is for the model.
+  await expect(chat.sentAttachment('Pinned hero')).toBeVisible()
   await expect(chat.userMessage()).not.toContainText('[Referenced nodes')
-  await expect(
-    chat.userMessage().getByRole('button', { name: /View attachment Pinned hero/ })
-  ).toBeVisible()
-  await expect
-    .poll(() => chat.page.locator('html').getAttribute('data-last-chat-request'))
-    .toContain(nodeId)
+  const request = page.locator('html')
+  await expect(request).toHaveAttribute('data-last-chat-request', new RegExp(escapeRegExp(layer)))
 })
 
-test('image drafts can be attached and removed', async ({ configuredChat: chat }) => {
-  const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
-  await (await chooser).setFiles([PILOT, PYTHON])
+test('images wait in the field, where each can be taken off', async ({
+  configuredChat: chat,
+  page
+}) => {
+  await chat.attach(PILOT, PYTHON)
+  const pilot = page.getByText('pilot_avatar.png', { exact: true })
+  await expect(pilot).toBeVisible()
+  await expect(page.getByText('python_logo.png', { exact: true })).toBeVisible()
 
-  await expect(chat.page.getByText('pilot_avatar.png', { exact: true })).toBeVisible()
-  await expect(chat.page.getByText('python_logo.png', { exact: true })).toBeVisible()
-  await chat.page.getByRole('button', { name: 'Remove image pilot_avatar.png' }).click()
-  await expect(chat.page.getByText('pilot_avatar.png', { exact: true })).toBeHidden()
-  await chat.page.getByRole('button', { name: 'Remove image python_logo.png' }).click()
+  await page.getByRole('button', { name: 'Remove image pilot_avatar.png' }).click()
+  await expect(pilot).toBeHidden()
+  await page.getByRole('button', { name: 'Remove image python_logo.png' }).click()
+  await expect(removeButtons(page)).toHaveCount(0)
 })
 
-test('sent images and text appear immediately in history', async ({ configuredChat: chat }) => {
+test('a message shows with its images as soon as it is sent', async ({ configuredChat: chat }) => {
   await chat.input.fill('Use these images for the new layout')
-  const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
-  await (await chooser).setFiles([PILOT, PYTHON])
+  await chat.attach(PILOT, PYTHON)
   await chat.sendButton.click()
 
   await expect(chat.userMessage()).toContainText('Use these images for the new layout')
-  await expect(
-    chat.userMessage().getByRole('button', { name: 'View attachment pilot_avatar.png' })
-  ).toBeVisible()
-  await expect(
-    chat.userMessage().getByRole('button', { name: 'View attachment python_logo.png' })
-  ).toBeVisible()
+  await expect(chat.sentAttachment('pilot_avatar.png')).toBeVisible()
+  await expect(chat.sentAttachment('python_logo.png')).toBeVisible()
 })
 
-test('node context stays hidden when combined with an image', async ({ configuredChat: chat }) => {
-  await chat.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Store not available')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, { name: 'Card' })
-    store.select([node.id])
-  })
+test('a layer sent together with an image is not spelled out in the message either', async ({
+  configuredChat: chat,
+  page
+}) => {
+  await selectLayer(page, 'Card')
   await chat.input.fill('Use this reference')
-  await chat.page.getByRole('button', { name: 'Point on canvas' }).click()
-  const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
-  await (await chooser).setFiles(PILOT)
+  await pointButton(page).click()
+  await chat.attach(PILOT)
   await chat.sendButton.click()
 
   await expect(chat.userMessage()).toContainText('Use this reference')
   await expect(chat.userMessage()).not.toContainText('[Referenced nodes')
 })
 
-type DroppedFile = { name: string; type: string; content: 'svg' | 'png' | 'text' }
-
-/**
- * Drags files onto the chat transcript; `drop: false` stops at the drag, so what it shows over
- * the composer can be checked. Returns whether the page took the drag.
- */
-async function dragOntoChat(
-  page: Page,
-  files: DroppedFile[],
-  { drop = true }: { drop?: boolean } = {}
-) {
-  return page.getByTestId('chat-panel').evaluate(
-    async (panel, { files, drop }) => {
-      async function png(): Promise<Blob> {
-        const canvas = new OffscreenCanvas(8, 8)
-        const context = canvas.getContext('2d')
-        if (!context) throw new Error('Canvas context unavailable')
-        context.fillStyle = '#08f'
-        context.fillRect(0, 0, 8, 8)
-        return canvas.convertToBlob({ type: 'image/png' })
-      }
-      const svg =
-        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#f00"/></svg>'
-      const bodies = { svg: async () => svg, png, text: async () => 'notes' }
-      const transfer = new DataTransfer()
-      for (const file of files) {
-        const body = await bodies[file.content]()
-        transfer.items.add(new File([body], file.name, { type: file.type }))
-      }
-      const bounds = panel.getBoundingClientRect()
-      const options = {
-        bubbles: true,
-        cancelable: true,
-        clientX: bounds.left + bounds.width / 2,
-        clientY: bounds.top + 40,
-        dataTransfer: transfer
-      }
-      panel.dispatchEvent(new DragEvent('dragenter', options))
-      const accepted = !panel.dispatchEvent(new DragEvent('dragover', options))
-      if (drop) panel.dispatchEvent(new DragEvent('drop', options))
-      return accepted
+test.describe('dragging files over the chat', () => {
+  const FILES = {
+    'photo.png': { type: 'image/png', body: 'a drawing' },
+    'icon.svg': {
+      type: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#f00"/></svg>'
     },
-    { files, drop }
-  )
-}
+    'notes.txt': { type: 'text/plain', body: 'notes' }
+  }
 
-test('images dropped anywhere on the chat attach, with SVGs drawn as PNGs', async ({
-  configuredChat: chat
-}) => {
-  const files: DroppedFile[] = [
-    { name: 'photo.png', type: 'image/png', content: 'png' },
-    { name: 'icon.svg', type: 'image/svg+xml', content: 'svg' }
-  ]
-  expect(await dragOntoChat(chat.page, files, { drop: false })).toBe(true)
-  const overlay = chat.page.locator('[data-slot="drop-overlay"]')
-  await expect(overlay).toContainText('Drop your images here')
+  /**
+   * Takes files over the conversation, not over the field where they end up, and lets go of
+   * them with `drop`. Resolves to whether the page would take them.
+   */
+  function drag(page: Page, names: (keyof typeof FILES)[], drop: 'drop' | 'hold') {
+    const files = names.map((name) => ({ name, ...FILES[name] }))
+    return page.getByTestId('chat-panel').evaluate(
+      async (panel, dragged) => {
+        const dataTransfer = new DataTransfer()
+        for (const { name, type, body } of dragged.files) {
+          const square = new OffscreenCanvas(8, 8)
+          square.getContext('2d')?.fillRect(0, 0, 8, 8)
+          const content = type === 'image/png' ? await square.convertToBlob() : body
+          dataTransfer.items.add(new File([content], name, { type }))
+        }
+        const { left, top, width } = panel.getBoundingClientRect()
+        const event = (type: string) =>
+          new DragEvent(type, {
+            dataTransfer,
+            bubbles: true,
+            cancelable: true,
+            clientX: left + width / 2,
+            clientY: top + 40
+          })
+        panel.dispatchEvent(event('dragenter'))
+        const taken = !panel.dispatchEvent(event('dragover'))
+        if (dragged.drop) panel.dispatchEvent(event('drop'))
+        return taken
+      },
+      { files, drop: drop === 'drop' }
+    )
+  }
 
-  await dragOntoChat(chat.page, files)
-  await expect(overlay).toBeHidden()
-  await expect(chat.page.getByText('photo.png', { exact: true })).toBeVisible()
-  await expect(chat.page.getByText('icon.png', { exact: true })).toBeVisible()
-})
+  const offer = (page: Page) => page.locator('[data-slot="drop-overlay"]')
 
-test('a drag without images is left to the window', async ({ configuredChat: chat }) => {
-  // The window still takes it, to open documents, but the chat does not offer to attach it.
-  const notes: DroppedFile[] = [{ name: 'notes.txt', type: 'text/plain', content: 'text' }]
-  await dragOntoChat(chat.page, notes, { drop: false })
-  await expect(chat.page.locator('[data-slot="drop-overlay"]')).toBeHidden()
-})
+  test('offers to attach images, and draws an SVG as a PNG', async ({
+    configuredChat: chat,
+    page
+  }) => {
+    await expect(chat.input).toBeVisible()
+    expect(await drag(page, ['photo.png', 'icon.svg'], 'hold')).toBe(true)
+    await expect(offer(page)).toContainText('Drop your images here')
 
-test('a full message shows why more images cannot be dropped', async ({ configuredChat: chat }) => {
-  const chooser = chat.page.waitForEvent('filechooser')
-  await chat.page.getByRole('button', { name: 'Attach images' }).click()
-  await (await chooser).setFiles([PILOT, PYTHON, PILOT, PYTHON])
-  await expect(chat.page.getByRole('button', { name: /Remove image/ })).toHaveCount(4)
+    await drag(page, ['photo.png', 'icon.svg'], 'drop')
+    await expect(offer(page)).toBeHidden()
+    await expect(page.getByText('photo.png', { exact: true })).toBeVisible()
+    await expect(page.getByText('icon.png', { exact: true })).toBeVisible()
+  })
 
-  const photo: DroppedFile[] = [{ name: 'photo.png', type: 'image/png', content: 'png' }]
-  await dragOntoChat(chat.page, photo, { drop: false })
-  await expect(chat.page.locator('[data-slot="drop-overlay"]')).toContainText(
-    'A message holds up to 4 images'
-  )
-  await dragOntoChat(chat.page, photo)
-  await expect(chat.page.locator('[data-slot="drop-overlay"]')).toBeHidden()
-  await expect(chat.page.getByRole('button', { name: /Remove image/ })).toHaveCount(4)
-  await expect(chat.page.getByText('A message holds up to 4 images', { exact: true })).toBeVisible()
+  test('offers nothing for other files, which are the window’s to open', async ({
+    configuredChat: chat,
+    page
+  }) => {
+    await expect(chat.input).toBeVisible()
+    await drag(page, ['notes.txt'], 'hold')
+    await expect(offer(page)).toBeHidden()
+  })
+
+  test('says why an image cannot be added to a message that has four', async ({
+    configuredChat: chat,
+    page
+  }) => {
+    await chat.attach(PILOT, PYTHON, PILOT, PYTHON)
+    await expect(removeButtons(page)).toHaveCount(4)
+    const reason = 'A message holds up to 4 images'
+
+    await drag(page, ['photo.png'], 'hold')
+    await expect(offer(page)).toContainText(reason)
+
+    await drag(page, ['photo.png'], 'drop')
+    await expect(offer(page)).toBeHidden()
+    await expect(page.getByText(reason, { exact: true })).toBeVisible()
+    await expect(removeButtons(page)).toHaveCount(4)
+  })
 })

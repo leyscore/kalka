@@ -197,8 +197,10 @@ export function flowPlacement(graph: SceneGraph, node: SceneNode): DesignStyleDe
   if (!parent || !isStack(parent) || node.layoutPositioning === 'ABSOLUTE') return {}
   const margins: Margins = { top: 0, right: 0, bottom: 0, left: 0 }
   addOverflowingPadding(graph, node, parent, margins)
-  addTurnedBox(node, margins)
-  const style = sizeOnceTurned(node, parent)
+  // A page that sets a layer's margin lays it out as CSS does, where turning takes no space.
+  const takesSpaceTurned = !('margin' in node.style)
+  if (takesSpaceTurned) addTurnedBox(node, margins)
+  const style = takesSpaceTurned ? sizeOnceTurned(node, parent) : {}
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
     const value = round(margins[side])
     if (value !== 0) style[`margin-${side}`] = `${value}px`

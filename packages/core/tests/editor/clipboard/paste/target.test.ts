@@ -1,100 +1,35 @@
-import { describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
-import { createEditor, resolvePasteTarget as publicResolvePasteTarget } from '@kalka/core/editor'
-import { SceneGraph } from '@kalka/scene-graph'
+import { box, component, frame, group, section, stage } from '#core-tests/helpers/stage'
 
-import { resolvePasteTarget } from '#core/editor/clipboard/paste/target'
+import { resolvePasteTarget } from '@kalka/core/editor'
 
-function setup() {
-  const graph = new SceneGraph()
-  const pageId = graph.getPages()[0].id
-  const editor = createEditor({ graph, skipInitialGraphSetup: true })
-  return { graph, pageId, editor, state: editor.state }
-}
+const PAGE = 'the page'
+const cases: [string, selected: string[], entered: string | null, into: string][] = [
+  ['nothing', [], null, PAGE],
+  ['two layers', ['Loose', 'Frame'], null, PAGE],
+  ['a frame', ['Frame'], null, 'Frame'],
+  ['a group', ['Group'], null, 'Group'],
+  ['a section', ['Section'], null, 'Section'],
+  ['a component', ['Component'], null, 'Component'],
+  ['a shape in a frame', ['Inside'], null, 'Frame'],
+  ['a shape on the page', ['Loose'], null, PAGE],
+  ['nothing, inside a frame', [], 'Frame', 'Frame'],
+  ['another frame, inside a frame', ['Group'], 'Frame', 'Frame']
+]
 
-describe('resolvePasteTarget', () => {
-  test('returns current page when nothing is selected', () => {
-    const { graph, pageId, state } = setup()
-    state.selectedIds = new Set()
-    expect(resolvePasteTarget({ graph, state })).toBe(pageId)
-  })
-
-  test('returns current page when multiple nodes are selected', () => {
-    const { graph, pageId, state } = setup()
-    const a = graph.createNode('RECTANGLE', pageId, { name: 'A', width: 50, height: 50 })
-    const b = graph.createNode('RECTANGLE', pageId, { name: 'B', width: 50, height: 50 })
-    state.selectedIds = new Set([a.id, b.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(pageId)
-  })
-
-  test('returns selected frame when a single frame is selected', () => {
-    const { graph, pageId, state } = setup()
-    const frame = graph.createNode('FRAME', pageId, { name: 'Container', width: 200, height: 200 })
-    state.selectedIds = new Set([frame.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(frame.id)
-  })
-
-  test('returns selected group when a single group is selected', () => {
-    const { graph, pageId, state } = setup()
-    const group = graph.createNode('GROUP', pageId, { name: 'Group', width: 200, height: 200 })
-    state.selectedIds = new Set([group.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(group.id)
-  })
-
-  test('returns selected component when a single component is selected', () => {
-    const { graph, pageId, state } = setup()
-    const comp = graph.createNode('COMPONENT', pageId, { name: 'Comp', width: 100, height: 100 })
-    state.selectedIds = new Set([comp.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(comp.id)
-  })
-
-  test('returns selected section when a single section is selected', () => {
-    const { graph, pageId, state } = setup()
-    const section = graph.createNode('SECTION', pageId, {
-      name: 'Section',
-      width: 400,
-      height: 300
-    })
-    state.selectedIds = new Set([section.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(section.id)
-  })
-
-  test('returns parent frame when a non-container child is selected', () => {
-    const { graph, pageId, state } = setup()
-    const frame = graph.createNode('FRAME', pageId, { name: 'Parent', width: 200, height: 200 })
-    const rect = graph.createNode('RECTANGLE', frame.id, { name: 'Child', width: 50, height: 50 })
-    state.selectedIds = new Set([rect.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(frame.id)
-  })
-
-  test('returns page when a top-level rectangle is selected', () => {
-    const { graph, pageId, state } = setup()
-    const rect = graph.createNode('RECTANGLE', pageId, { name: 'TopRect', width: 50, height: 50 })
-    state.selectedIds = new Set([rect.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(pageId)
-  })
-
-  test('returns entered container when set', () => {
-    const { graph, pageId, state } = setup()
-    const frame = graph.createNode('FRAME', pageId, { name: 'Deep', width: 200, height: 200 })
-    state.enteredContainerId = frame.id
-    state.selectedIds = new Set()
-    expect(resolvePasteTarget({ graph, state })).toBe(frame.id)
-  })
-
-  test('entered container takes priority over selection', () => {
-    const { graph, pageId, state } = setup()
-    const frameA = graph.createNode('FRAME', pageId, { name: 'A', width: 200, height: 200 })
-    const frameB = graph.createNode('FRAME', pageId, { name: 'B', width: 200, height: 200 })
-    state.enteredContainerId = frameA.id
-    state.selectedIds = new Set([frameB.id])
-    expect(resolvePasteTarget({ graph, state })).toBe(frameA.id)
-  })
-
-  test('accepts the editor createEditor returns', () => {
-    const { graph, pageId, editor } = setup()
-    const frame = graph.createNode('FRAME', pageId, { name: 'Frame', width: 100, height: 100 })
-    editor.select([frame.id])
-    expect(publicResolvePasteTarget(editor)).toBe(frame.id)
-  })
-})
+test.each(cases)(
+  'with %s selected (%p, in %p), a paste goes into %s',
+  (_, chosen, entered, into) => {
+    const { editor, page, id, select } = stage([
+      frame('Frame', {}, box('Inside')),
+      group('Group'),
+      section('Section'),
+      component('Component'),
+      box('Loose')
+    ])
+    select(...chosen)
+    editor.state.enteredContainerId = entered && id(entered)
+    expect(resolvePasteTarget(editor)).toBe(into === PAGE ? page : id(into))
+  }
+)

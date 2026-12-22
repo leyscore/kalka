@@ -3,12 +3,8 @@ import { computed, ref } from 'vue'
 
 import { useI18n } from '@kalka/vue'
 
-import {
-  checkpointTime,
-  closePreview,
-  previewOf,
-  restorePreviewed
-} from '@/app/document/versions/checkpoints/use'
+import { checkpointTime } from '@/app/document/versions/checkpoints/time'
+import { closePreview, previewOf, restorePreviewed } from '@/app/document/versions/checkpoints/use'
 import type { EditorStore } from '@/app/editor/active-store'
 import { toast } from '@/app/shell/ui'
 import AppButton from '@/components/ui/button/AppButton.vue'
@@ -18,9 +14,9 @@ import AppButton from '@/components/ui/button/AppButton.vue'
  * and the way to restore it or go back, as Figma shows above a version from its history.
  */
 const { store } = defineProps<{ store: EditorStore }>()
-const { panels } = useI18n()
+const { locale, panels } = useI18n()
 const preview = computed(() => previewOf(store))
-const time = computed(() => (preview.value ? checkpointTime(preview.value) : ''))
+const time = computed(() => (preview.value ? checkpointTime(preview.value, locale.value) : ''))
 const restoring = ref(false)
 
 async function restore() {

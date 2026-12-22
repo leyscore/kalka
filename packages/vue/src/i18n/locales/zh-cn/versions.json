@@ -39,5 +39,12 @@
   "decisionTitle": "“{request}”的版本",
   "decisionOriginal": "{name}（之前的画面）",
   "decisionKeptAll": "保留所有版本，以便继续修改。",
-  "handedBack": "接下来：{names}"
+  "handedBack": "接下来：{names}",
+  "states": "状态",
+  "statesBeside": "在屏幕旁创建",
+  "statesAll": "全部四种",
+  "stateEmptyHint": "暂无内容",
+  "stateLoadingHint": "内容即将到来",
+  "stateErrorHint": "出了点问题",
+  "stateLongTextHint": "很长的名称和标题"
 }

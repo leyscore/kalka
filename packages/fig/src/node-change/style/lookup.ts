@@ -24,7 +24,7 @@ export type StyleSource = Pick<
   | TextStyleField
 >
 
-export type StyleChangeMap = ReadonlyMap<string, Partial<StyleSource>>
+export type StyleChangeMap = Pick<ReadonlyMap<string, Partial<StyleSource>>, 'get'>
 
 export function referencedStyle(
   changeMap: StyleChangeMap,

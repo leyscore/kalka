@@ -13,20 +13,18 @@ export async function openDesignFile(file: File, handle?: FileSystemFileHandle):
   await openFileInNewTab(file, handle)
 }
 
-/** Opens several documents one after the other; one that fails is reported and the rest go on. */
+/** Opens documents one after the other. The person is told of those that fail; the others open. */
 export async function openDesignFileBatch<T>(
-  items: Iterable<T>,
-  displayName: (item: T) => string,
-  openItem: (item: T) => Promise<void>
+  documents: Iterable<T>,
+  nameOf: (document: T) => string,
+  open: (document: T) => Promise<void>
 ): Promise<void> {
-  for (const item of items) {
-    try {
-      await openItem(item)
-    } catch (error) {
-      const name = displayName(item)
-      const reason = error instanceof Error ? error.message : String(error)
-      console.error(`Failed to open ${name}:`, error)
-      toast.error(notificationMessages.get().openFileFailed({ name, error: reason }))
-    }
+  for (const document of documents) {
+    await open(document).catch((failure: unknown) => {
+      const name = nameOf(document)
+      console.error(`Failed to open ${name}:`, failure)
+      const error = failure instanceof Error ? failure.message : String(failure)
+      toast.error(notificationMessages.get().openFileFailed({ name, error }))
+    })
   }
 }

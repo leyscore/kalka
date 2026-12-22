@@ -9,8 +9,8 @@ import {
   modelCredentialRevision,
   setModelConnectionAPIKey
 } from '@/app/ai/models'
-import { fetchOpenRouterKeyInfo } from '@/app/ai/providers/openrouter/key'
-import { OPENROUTER_KEY_LABEL, signInWithOpenRouter } from '@/app/ai/providers/openrouter/sign-in'
+import { openRouterAccount } from '@/app/ai/providers/openrouter/api'
+import { OpenRouterSignInError, signInWithOpenRouter } from '@/app/ai/providers/openrouter/sign-in'
 
 /**
  * How a sign-in that stopped working is renewed: a coding agent signs in again through ACP,
@@ -108,18 +108,20 @@ async function signInToAgent(agent: ACPAgentDef): Promise<ACPSignInOutcome> {
 }
 
 /** Signs in to OpenRouter again and saves the new key on the Design model's connection. */
-function openRouterSignIn(signal: AbortSignal): Promise<OpenRouterSignInOutcome> {
+async function openRouterSignIn(signal: AbortSignal): Promise<OpenRouterSignInOutcome> {
   const connectionId = designModelConnection.value?.id
-  const sign = signInWithOpenRouter({ signal, keyLabel: OPENROUTER_KEY_LABEL })
-  return sign.result.then(async (result) => {
-    if (!result.ok) return result.reason === 'cancelled' ? 'cancelled' : 'failed'
-    if (!connectionId) return 'failed'
-    // Checked with OpenRouter directly, which costs nothing, before it replaces the saved key.
-    const account = await fetchOpenRouterKeyInfo(result.key).catch(() => null)
-    if (!account || signal.aborted) return 'failed'
-    await setModelConnectionAPIKey(connectionId, result.key)
-    return 'signed-in'
-  })
+  let key: string
+  try {
+    key = await signInWithOpenRouter(signal).key
+  } catch (error) {
+    const cancelled = error instanceof OpenRouterSignInError && error.reason === 'cancelled'
+    return cancelled ? 'cancelled' : 'failed'
+  }
+  // Checked with OpenRouter directly, which costs nothing, before it replaces the saved key.
+  const account = connectionId && (await openRouterAccount(key).catch(() => null))
+  if (!connectionId || !account || signal.aborted) return 'failed'
+  await setModelConnectionAPIKey(connectionId, key)
+  return 'signed-in'
 }
 
 /** Reconnect for a chat whose provider or agent sign-in stopped working. */

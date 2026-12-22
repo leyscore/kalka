@@ -1,7 +1,9 @@
-import { DEFAULT_AI_PROVIDER, HARNESS_PROVIDER_ID } from '@kalka/core/constants'
+import { isMatch } from 'es-toolkit/compat'
+
+import { DEFAULT_AI_PROVIDER } from '@kalka/core/constants'
 
 import { isAgentProviderID, providerDefinition } from '@/app/ai/models/provider'
-import { DEFAULT_MAX_OUTPUT_TOKENS, outputTokensInRange } from '@/app/ai/models/saved'
+import { DEFAULT_MAX_OUTPUT_TOKENS, outputTokensInRange } from '@/app/ai/models/shape'
 import {
   aiModelSettings,
   isDesignModelProfile,
@@ -14,52 +16,55 @@ import type { AIModelConnection, AIModelProfile, AIModelProfileDraft } from '@/a
 
 /** Adding, changing and removing the models you set up. */
 
-function reaches(connection: AIModelConnection, draft: AIModelProfileDraft): boolean {
-  return (
-    connection.providerID === draft.providerID &&
-    connection.customBaseURL === draft.customBaseURL.trim() &&
-    connection.customAPIType === draft.customAPIType
-  )
+type Endpoint = Pick<AIModelConnection, 'providerID' | 'customBaseURL' | 'customAPIType'>
+
+const DEFAULT_ENDPOINT: Endpoint = {
+  providerID: DEFAULT_AI_PROVIDER,
+  customBaseURL: '',
+  customAPIType: 'completions'
+}
+
+/** Where a draft says its model is. Two connections to the same place are one. */
+function endpoint({ providerID, customBaseURL, customAPIType }: AIModelProfileDraft): Endpoint {
+  return { providerID, customAPIType, customBaseURL: customBaseURL.trim() }
 }
 
 /** The connection a draft can share, its own first, so a key is entered once per provider. */
 export function findModelConnectionForDraft(draft: AIModelProfileDraft): AIModelConnection | null {
-  const own = draft.sourceConnectionId ? modelConnection(draft.sourceConnectionId) : null
-  const candidates = own
-    ? [own, ...aiModelSettings.value.connections]
-    : aiModelSettings.value.connections
-  return candidates.find((connection) => reaches(connection, draft)) ?? null
+  const there = aiModelSettings.value.connections.filter((connection) =>
+    isMatch(connection, endpoint(draft))
+  )
+  return there.find(({ id }) => id === draft.sourceConnectionId) ?? there.at(0) ?? null
 }
 
 function addConnection(draft: AIModelProfileDraft): AIModelConnection {
   const id = `connection-${crypto.randomUUID()}`
-  const connection: AIModelConnection = {
-    id,
-    providerID: draft.providerID,
-    customBaseURL: draft.customBaseURL.trim(),
-    customAPIType: draft.customAPIType,
-    credentialProfileId: id
-  }
+  const connection = { ...endpoint(draft), id, credentialProfileId: id }
   aiModelSettings.value.connections.push(connection)
   return connection
 }
 
+/** What a new model starts with, wherever it runs. */
+const NEW_MODEL = {
+  profileId: null,
+  name: '',
+  customModelID: '',
+  capabilities: ['tools'],
+  thinkingLevel: 'default',
+  maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS
+} satisfies Partial<AIModelProfileDraft>
+
 /** A new model, at a provider already in use or else the default one. */
 function blankDraft(connection: AIModelConnection | undefined): AIModelProfileDraft {
-  const providerID = connection?.providerID ?? DEFAULT_AI_PROVIDER
+  const { providerID, customBaseURL, customAPIType } = connection ?? DEFAULT_ENDPOINT
   return {
-    profileId: null,
+    ...NEW_MODEL,
+    capabilities: [...NEW_MODEL.capabilities],
     sourceConnectionId: connection?.id ?? null,
-    name: '',
     providerID,
-    modelID: providerDefinition(providerID)?.defaultModel ?? '',
-    customModelID: '',
-    customBaseURL: connection?.customBaseURL ?? '',
-    customAPIType: connection?.customAPIType ?? 'completions',
-    maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS,
-    thinkingLevel: 'default',
-    harnessPermissionMode: 'allow-edits',
-    capabilities: ['tools']
+    customBaseURL,
+    customAPIType,
+    modelID: providerDefinition(providerID)?.defaultModel ?? ''
   }
 }
 
@@ -80,7 +85,6 @@ export function createModelProfileDraft(profileId?: string): AIModelProfileDraft
     ...blank,
     ...profile,
     profileId: id,
-    harnessPermissionMode: saved.harnessPermissionMode ?? blank.harnessPermissionMode,
     capabilities: [...saved.capabilities]
   }
 }
@@ -119,8 +123,6 @@ export function saveModelProfileDraft(draft: AIModelProfileDraft): AIModelProfil
     customModelID: draft.customModelID.trim(),
     maxOutputTokens: outputTokensInRange(draft.maxOutputTokens),
     thinkingLevel: draft.thinkingLevel,
-    harnessPermissionMode:
-      providerID === HARNESS_PROVIDER_ID ? draft.harnessPermissionMode : undefined,
     capabilities: [...new Set(draft.capabilities)]
   }
   const { models } = aiModelSettings.value

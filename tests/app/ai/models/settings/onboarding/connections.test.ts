@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import {
   modelSettingsSnapshot,
@@ -7,59 +7,32 @@ import {
 } from '@/app/ai/models'
 import { existingOnboardingConnection } from '@/app/ai/models/settings/onboarding/connections'
 
-let original: AIModelSettings
+import { connectionTo, modelSettings, savedModel } from '#tests/helpers/ai/model-settings'
 
+const PROXY = 'https://proxy.example/v1'
+
+let before: AIModelSettings
 beforeEach(() => {
-  original = modelSettingsSnapshot()
-  replaceAIModelSettings({
-    version: 1,
-    connections: [
-      {
-        id: 'connection-proxy',
-        providerID: 'openai-compatible',
-        customBaseURL: 'https://proxy.example/v1',
-        customAPIType: 'responses',
-        credentialProfileId: 'connection-proxy'
-      },
-      {
-        id: 'connection-openai',
-        providerID: 'openai',
-        customBaseURL: '',
-        customAPIType: 'completions',
-        credentialProfileId: 'connection-openai'
-      }
-    ],
-    models: [
-      {
-        id: 'model-proxy',
-        name: 'Proxy',
-        connectionId: 'connection-proxy',
-        modelID: '',
-        customModelID: 'team/design',
-        maxOutputTokens: 16_384,
-        thinkingLevel: 'default',
-        capabilities: ['tools']
-      }
-    ],
-    assignments: { design: 'model-proxy', review: null, fast: null, vision: null }
-  })
+  before = modelSettingsSnapshot()
+  const proxy = connectionTo('openai-compatible', { customBaseURL: PROXY })
+  const model = savedModel('team/design', 'openai-compatible')
+  replaceAIModelSettings(modelSettings([proxy, connectionTo('openai')], [model]))
+})
+afterEach(() => replaceAIModelSettings(before))
+
+test.each([
+  ['a server, before an address is typed', 'openai-compatible', undefined, true],
+  ['a server at its address', 'openai-compatible', ` ${PROXY} `, true],
+  ['another server', 'openai-compatible', 'http://localhost:11434/v1', false],
+  ['a vendor with an account', 'openai', undefined, true],
+  ['a vendor without one', 'anthropic', undefined, false]
+] as const)('setup finds the connection of %s', (_case, providerID, address, found) => {
+  const expected = found ? `connection-${providerID}` : undefined
+  expect(existingOnboardingConnection(providerID, address)?.id).toBe(expected)
 })
 
-afterEach(() => replaceAIModelSettings(original))
-
-describe('existingOnboardingConnection', () => {
-  test('matches a server only at the address being entered', () => {
-    expect(existingOnboardingConnection('openai-compatible')?.id).toBe('connection-proxy')
-    expect(
-      existingOnboardingConnection('openai-compatible', ' https://proxy.example/v1 ')?.id
-    ).toBe('connection-proxy')
-    expect(existingOnboardingConnection('openai-compatible', 'http://localhost:11434/v1')).toBe(
-      null
-    )
-  })
-
-  test('matches an API account only without a custom address', () => {
-    expect(existingOnboardingConnection('openai')?.id).toBe('connection-openai')
-    expect(existingOnboardingConnection('anthropic')).toBeNull()
-  })
+test('a vendor reached through a proxy is not taken for the vendor', () => {
+  const proxied = connectionTo('openai', { customBaseURL: PROXY })
+  replaceAIModelSettings(modelSettings([proxied], [savedModel('gpt', 'openai')]))
+  expect(existingOnboardingConnection('openai')).toBeNull()
 })

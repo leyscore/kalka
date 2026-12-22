@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { HARNESS_PROVIDER_ID, isAPIKeyOptional } from '@kalka/core/constants'
 
 import { isACPProviderID } from '@/app/ai/models/provider'
-import { modelConnection, resolveAIModelRole } from '@/app/ai/models/store'
+import { modelConnection, resolveAIModelRole, resolveTeamModel } from '@/app/ai/models/store'
 import type { AIModelConnection, AIModelRole, ResolvedAIModelRole } from '@/app/ai/models/types'
 import { appCredentialServices } from '@/app/settings/credentials/app'
 import {
@@ -80,7 +80,21 @@ export async function createAIModelRuntime(role: AIModelRole): Promise<AIModelRu
     throw new Error('Agents can only be assigned to the Design role')
   }
   if (agent) return agent
+  return directRuntime(role, resolved)
+}
 
+/** One model by itself, for an agent that was given its own; null when it is gone or cannot draw. */
+export async function createProfileRuntime(
+  profileId: string
+): Promise<DirectAIModelRuntime | null> {
+  const resolved = resolveTeamModel(profileId)
+  return resolved && directRuntime('team', resolved)
+}
+
+async function directRuntime(
+  role: AIModelRole,
+  resolved: ResolvedAIModelRole
+): Promise<DirectAIModelRuntime> {
   const { connection, profile } = resolved
   const { providerID, customBaseURL, customAPIType } = connection
   const apiKey = await resolveModelConnectionAPIKey(connection.id)

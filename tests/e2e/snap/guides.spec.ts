@@ -1,183 +1,117 @@
-import { test, expect, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
-import type { Vector } from '@kalka/scene-graph/primitives'
+import { box } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
 
-import { CanvasHelper } from '#tests/helpers/canvas'
+const editor = useEditor('/')
 
-let page: Page
-let canvas: CanvasHelper
-
-test.describe.configure({ mode: 'serial' })
-
-test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
-  await page.goto('/')
-  canvas = new CanvasHelper(page)
-  await canvas.waitForInit()
-  await canvas.clearCanvas()
-})
-
-test.afterAll(async () => {
-  await page.close()
-})
-
-async function createRects() {
-  await canvas.clearCanvas()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: false }
-    store.createShape('RECTANGLE', 100, 100, 80, 80)
-    const b = store.createShape('RECTANGLE', 300, 100, 80, 80)
-    store.select([b])
-  })
-  await canvas.waitForRender()
+interface Snapping {
+  objects: boolean
+  pixelGrid: boolean
 }
 
-async function selectedPosition(): Promise<Vector> {
-  return page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const id = store.state.selectedIds.values().next().value
-    const node = id ? store.graph.getNode(id) : undefined
-    if (!node) throw new Error('Selected node not found')
-    return { x: node.x, y: node.y }
-  })
+async function setSnapping(snapping: Snapping) {
+  await editor.page.evaluate((next) => {
+    const state = window.kalka?.getStore?.().state
+    if (state) state.snappingPreferences = { geometry: true, ...next }
+  }, snapping)
 }
 
-async function snapGuides() {
-  return page.evaluate(() => window.kalka?.getStore?.().state.snapGuides ?? [])
+/** The lines shown while a layer is held against another. */
+function guides() {
+  return editor.page.evaluate(() => window.kalka?.getStore?.().state.snapGuides ?? [])
 }
 
-// Snap guide visual tests compare the canvas at a snap position vs a non-snap position
-// during the same drag. The snap position produces a guide line overlay; non-snap does not.
-// Skipped on Linux CI due to X11 Alt+drag interference and rendering differences.
+async function selectedAt() {
+  const { x, y } = await editor.selected()
+  return { x, y }
+}
 
-test('edge snap guide: canvas differs at snap vs non-snap position', async () => {
-  test.skip(process.platform === 'linux', 'Snap guide visual tests skipped on Linux CI')
-
-  await createRects()
-
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('No canvas')
-
-  // Drag near the target's right edge. The moving left edge lands at x=182,
-  // then snaps to the target's right edge at x=180.
-  await page.mouse.move(box.x + 340, box.y + 140)
-  await page.mouse.down()
-  await page.mouse.move(box.x + 230, box.y + 140, { steps: 15 })
-  const nonSnapShot = await canvas.screenshotCanvas()
-
-  await page.mouse.move(box.x + 222, box.y + 140, { steps: 15 })
-  expect(await selectedPosition()).toEqual({ x: 180, y: 100 })
-  expect(await snapGuides()).toContainEqual({ axis: 'x', position: 180, from: 100, to: 180 })
-  const snapShot = await canvas.screenshotCanvas()
-
-  await page.mouse.up()
-  expect(await selectedPosition()).toEqual({ x: 180, y: 100 })
-  expect(await snapGuides()).toEqual([])
-
-  // At snap position the guide line overlay should make the canvas visually different
-  expect(
-    Buffer.compare(nonSnapShot, snapShot),
-    'Canvas should differ at snap position due to guide line overlay'
-  ).not.toBe(0)
-  canvas.assertNoErrors()
-})
-
-test('center snap guide: canvas differs at snap vs non-snap position', async () => {
-  test.skip(process.platform === 'linux', 'Snap guide visual tests skipped on Linux CI')
-
-  await createRects()
-
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('No canvas')
-
-  // Move the selected center near the target center at x=140.
-  await page.mouse.move(box.x + 340, box.y + 140)
-  await page.mouse.down()
-  await page.mouse.move(box.x + 150, box.y + 140, { steps: 15 })
-  const nonSnapShot = await canvas.screenshotCanvas()
-
-  await page.mouse.move(box.x + 142, box.y + 140, { steps: 15 })
-  expect(await selectedPosition()).toEqual({ x: 100, y: 100 })
-  expect(await snapGuides()).toContainEqual({ axis: 'x', position: 140, from: 100, to: 180 })
-  const snapShot = await canvas.screenshotCanvas()
-
-  await page.mouse.up()
-  expect(await selectedPosition()).toEqual({ x: 100, y: 100 })
-  expect(await snapGuides()).toEqual([])
-
-  expect(
-    Buffer.compare(nonSnapShot, snapShot),
-    'Canvas should differ at snap position due to center guide line overlay'
-  ).not.toBe(0)
-  canvas.assertNoErrors()
-})
-
-test('pixel snapping preference controls fractional object movement', async () => {
-  await canvas.clearCanvas()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.snappingPreferences = { geometry: true, objects: false, pixelGrid: false }
-    const id = store.createShape('RECTANGLE', 120.25, 100.25, 80, 80)
-    store.select([id])
-  })
-  const box = await page.getByTestId('canvas-element').boundingBox()
-  if (!box) throw new Error('No canvas')
-  // Pointer events land on whole CSS pixels, so the drags start from a whole-pixel origin to keep
-  // each pointer delta independent of where the panels leave the canvas.
-  const x = Math.ceil(box.x)
-  const y = Math.ceil(box.y)
-
-  await page.mouse.move(x + 160.25, y + 140.25)
-  await page.mouse.down()
-  await page.mouse.move(x + 166.55, y + 147.65, { steps: 5 })
-  await page.mouse.up()
-  expect(await selectedPosition()).toEqual({ x: 126.25, y: 107.25 })
-
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.snappingPreferences.pixelGrid = true
-  })
-  await page.mouse.move(x + 166.25, y + 147.25)
-  await page.mouse.down()
-  await page.mouse.move(x + 173.8, y + 155.05, { steps: 5 })
-  expect(await snapGuides()).toEqual([])
-  if (process.platform === 'darwin') {
-    expect(await canvas.screenshotCanvas()).toMatchSnapshot('pixel-rounding-without-guides.png')
+/**
+ * Holds the canvas at a point, and moves it by steps that are whole for the pointer: the browser
+ * reports whole pixels, and the canvas may start on a fraction of one.
+ */
+async function hold(x: number, y: number) {
+  const { mouse } = editor.page
+  const spot = await editor.spot(x, y)
+  const from = { x: Math.ceil(spot.x), y: Math.ceil(spot.y) }
+  await mouse.move(from.x, from.y)
+  await mouse.down()
+  return {
+    to: (dx: number, dy = 0) => mouse.move(from.x + dx, from.y + dy, { steps: 12 }),
+    release: () => mouse.up()
   }
-  await page.mouse.up()
-  expect(await selectedPosition()).toEqual({ x: 133, y: 115 })
-  canvas.assertNoErrors()
+}
+
+/** Two squares side by side, the right one selected. */
+async function drawPair() {
+  const { Right } = await editor.arrange([
+    box('Left', 80, 80, 100, 100),
+    box('Right', 80, 80, 300, 100)
+  ])
+  await editor.select(Right)
+}
+
+test.afterEach(async () => {
+  await editor.page.keyboard.up('Control')
+  await editor.page.mouse.up()
 })
 
-test('Control bypasses object and pixel snapping during a real pointer drag', async () => {
-  await canvas.clearCanvas()
-  await page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    store.state.snappingPreferences = { geometry: true, objects: true, pixelGrid: true }
-    store.createShape('RECTANGLE', 100, 100, 80, 80)
-    const id = store.createShape('RECTANGLE', 300, 100, 80, 80)
-    store.select([id])
-  })
-  const canvasBox = await page.getByTestId('canvas-element').boundingBox()
-  if (!canvasBox) throw new Error('No canvas')
-  // The panels beside the canvas are sized in percent, so it can start on a fraction of a pixel.
-  // The browser reports the pointer in whole pixels: measure the drag from a whole one.
-  const box = { x: Math.ceil(canvasBox.x), y: Math.ceil(canvasBox.y) }
+for (const { what, near, caught, x, line } of [
+  { what: 'edge to edge', near: -110, caught: -118, x: 180, line: 180 },
+  { what: 'center to center', near: -190, caught: -198, x: 100, line: 140 }
+]) {
+  test(`a layer dragged ${what} is caught, with a line that says so`, async () => {
+    await setSnapping({ objects: true, pixelGrid: false })
+    await drawPair()
+    const drag = await hold(340, 140)
+    await drag.to(near)
+    const free = await editor.canvas.screenshotCanvas()
+    expect(await guides()).not.toContainEqual(expect.objectContaining({ axis: 'x' }))
 
-  await page.mouse.move(box.x + 340, box.y + 140)
-  await page.mouse.down()
-  await page.keyboard.down('Control')
-  await page.mouse.move(box.x + 222.4, box.y + 147.3, { steps: 10 })
-  expect(await selectedPosition()).toEqual({ x: 182, y: 107 })
-  expect(await snapGuides()).toEqual([])
-  await page.keyboard.up('Control')
-  await page.mouse.up()
-  expect(await selectedPosition()).toEqual({ x: 182, y: 107 })
-  canvas.assertNoErrors()
+    await drag.to(caught)
+    expect(await selectedAt()).toEqual({ x, y: 100 })
+    expect(await guides()).toContainEqual({ axis: 'x', position: line, from: 100, to: 180 })
+    await editor.canvas.waitForRender()
+    expect((await editor.canvas.screenshotCanvas()).equals(free)).toBe(false)
+
+    await drag.release()
+    expect(await selectedAt()).toEqual({ x, y: 100 })
+    expect(await guides()).toEqual([])
+  })
+}
+
+test('a layer keeps its fraction of a pixel until the pixel grid takes it away', async () => {
+  await setSnapping({ objects: false, pixelGrid: false })
+  const { Square } = await editor.arrange([box('Square', 80, 80, 120.25, 100.25)])
+  await editor.select(Square)
+  const free = await hold(160, 140)
+  await free.to(6, 7)
+  await free.release()
+  expect(await selectedAt()).toEqual({ x: 126.25, y: 107.25 })
+
+  await setSnapping({ objects: false, pixelGrid: true })
+  const rounded = await hold(166, 147)
+  await rounded.to(7, 8)
+  expect(await guides()).toEqual([])
+  if (process.platform === 'darwin') {
+    expect(await editor.canvas.screenshotCanvas()).toMatchSnapshot(
+      'pixel-rounding-without-guides.png'
+    )
+  }
+  await rounded.release()
+  expect(await selectedAt()).toEqual({ x: 133, y: 115 })
+})
+
+test('Control lets a layer pass by the others without being caught', async () => {
+  await setSnapping({ objects: true, pixelGrid: true })
+  await drawPair()
+  const drag = await hold(340, 140)
+  await editor.page.keyboard.down('Control')
+  await drag.to(-118, 7)
+  expect(await selectedAt()).toEqual({ x: 182, y: 107 })
+  expect(await guides()).toEqual([])
+  await editor.page.keyboard.up('Control')
+  await drag.release()
+  expect(await selectedAt()).toEqual({ x: 182, y: 107 })
 })

@@ -5,9 +5,7 @@ test('determinate progress exposes its value and bar width', async ({ page }) =>
 
   const toast = page.locator('[data-slot="toast"]')
   await expect(toast).toHaveAttribute('data-progress', 'determinate')
-  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText(
-    '42% · 9.6 MiB of 22.9 MiB'
-  )
+  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText('42%, 9.6 MiB of 22.9 MiB')
 
   const bar = toast.getByRole('progressbar')
   await expect(bar).toHaveAttribute('aria-valuenow', '42')
@@ -39,9 +37,7 @@ test('a reported total flips between determinate, indeterminate, and cleared', a
   // The bar follows the reported work and keeps the toast open instead of expiring.
   await page.getByRole('button', { name: 'Advance download' }).click()
   await expect(bar).toHaveAttribute('aria-valuenow', '13')
-  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText(
-    '13% · 2.9 MiB of 22.9 MiB'
-  )
+  await expect(toast.locator('[data-slot="progress-label"]')).toHaveText('13%, 2.9 MiB of 22.9 MiB')
   await page.clock.fastForward(3_500)
   await expect(toast).toBeVisible()
 
