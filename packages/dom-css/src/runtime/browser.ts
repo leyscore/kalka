@@ -10,7 +10,8 @@ import type {
   DesignNode,
   LayoutBox
 } from '../types'
-import { drawnSVG, readFieldText, SVG_NAMESPACE } from './drawn'
+import { drawnSVG, drawTick, readFieldText, SVG_NAMESPACE } from './drawn'
+import { addListMarkers } from './markers'
 import { addPseudoElements } from './pseudo'
 import { activeStyleRules, AT_REST_ATTRIBUTE, ruleDeclarations } from './rules'
 import { isSafeAttribute, UNSAFE_OR_HIDDEN_TAGS } from './sanitize'
@@ -578,6 +579,7 @@ function readElementBoxes(designElement: DesignElement, domElement: Element, ori
     if (markup) designElement.drawnSVG = markup
   }
   readFieldText(designElement, domElement)
+  drawTick(designElement, domElement)
   // Its text runs, in order, against the rendered element's own text nodes.
   const texts = Array.from(domElement.childNodes).filter((child) => child.nodeType === 3)
   let next = 0
@@ -619,7 +621,7 @@ function copyComputedStyles(
     measured.push([designElement, domElement])
   }
   if (root instanceof view.Document || root instanceof view.ShadowRoot)
-    measured.push(...addPseudoElements(measured, rules, root))
+    measured.push(...addPseudoElements(measured, rules, root), ...addListMarkers(measured, rules))
   for (const [designElement, domElement] of measured)
     readElementStyle(designElement, domElement, view, rules, options)
 
