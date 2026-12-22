@@ -1,4 +1,4 @@
-import { createsComponentCycle, type SceneNode } from '@kalka/scene-graph'
+import { createsComponentCycle, isInCounterpart, type SceneNode } from '@kalka/scene-graph'
 import type { VisualBounds } from '@kalka/scene-graph/geometry'
 
 import { acceptingParent, acceptsChildren, prepareSlotEdits } from '#core/editor/components/slots'
@@ -42,7 +42,7 @@ export function createStructureActions(ctx: EditorContext) {
 
   /**
    * Moves layers under a new parent; refuses the locked part of an instance, and a layer that
-   * would make a component contain itself, as Figma does.
+   * would make a component contain itself, as Figma does, or go into its own phone version.
    */
   function reparentNodes(nodeIds: string[], newParentId: string): boolean {
     const parent = ctx.graph.getNode(newParentId)
@@ -53,7 +53,8 @@ export function createStructureActions(ctx: EditorContext) {
           !parent ||
           parent.type === 'CANVAS' ||
           parent.type === 'SECTION') &&
-        !createsComponentCycle(ctx.graph, id, newParentId)
+        !createsComponentCycle(ctx.graph, id, newParentId) &&
+        !isInCounterpart(ctx.graph, id, newParentId)
     )
     if (movable.length === 0) return true
     const parents = new Set([newParentId])

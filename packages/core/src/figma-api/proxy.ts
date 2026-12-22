@@ -1,4 +1,9 @@
-import { createsComponentCycle, recordInstanceOverride, slotPropertyId } from '@kalka/scene-graph'
+import {
+  createsComponentCycle,
+  isInCounterpart,
+  recordInstanceOverride,
+  slotPropertyId
+} from '@kalka/scene-graph'
 import type {
   GroupFitOptions,
   SceneGraph,
@@ -71,8 +76,8 @@ export interface NodeProxyHost {
 
 export { MIXED }
 
-/** Figma refuses a move that would make a component contain itself. */
-function assertNoComponentCycle(
+/** Refuses a move that puts a component inside itself, as Figma does, or a layer in its phone version. */
+function assertNotInItself(
   graph: SceneGraph,
   parentId: string,
   childId: string,
@@ -80,6 +85,8 @@ function assertNoComponentCycle(
 ): void {
   if (createsComponentCycle(graph, childId, parentId))
     throw new Error(`in ${method}: Cannot move node. Reparenting would create a component cycle`)
+  if (isInCounterpart(graph, childId, parentId))
+    throw new Error(`in ${method}: Cannot move node. New parent is the same layer at another width`)
 }
 
 export class FigmaNodeProxy {
@@ -364,12 +371,7 @@ export class FigmaNodeProxy {
   appendChild(child: FigmaNodeProxy): void {
     assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
     assertNodeEditable(this[INTERNAL_GRAPH], child[INTERNAL_ID])
-    assertNoComponentCycle(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_ID],
-      child[INTERNAL_ID],
-      'appendChild'
-    )
+    assertNotInItself(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
     prepareSlotMove(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'appendChild')
     this._reparentAndFit(child[INTERNAL_ID])
     // A child already here moves to the end, as Figma does; reparenting leaves it in place.
@@ -398,12 +400,7 @@ export class FigmaNodeProxy {
   insertChild(index: number, child: FigmaNodeProxy): void {
     assertNodeEditable(this[INTERNAL_GRAPH], this[INTERNAL_ID])
     assertNodeEditable(this[INTERNAL_GRAPH], child[INTERNAL_ID])
-    assertNoComponentCycle(
-      this[INTERNAL_GRAPH],
-      this[INTERNAL_ID],
-      child[INTERNAL_ID],
-      'insertChild'
-    )
+    assertNotInItself(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
     prepareSlotMove(this[INTERNAL_GRAPH], this[INTERNAL_ID], child[INTERNAL_ID], 'insertChild')
     this._reparentAndFit(child[INTERNAL_ID])
     this[INTERNAL_GRAPH].reorderChild(child[INTERNAL_ID], this[INTERNAL_ID], index)
