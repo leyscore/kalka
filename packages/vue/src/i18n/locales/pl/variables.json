@@ -2,6 +2,7 @@
   "createCollection": "Utwórz kolekcję",
   "theme": "Motyw",
   "themeAuto": "Auto",
+  "themeLikePage": "jak na stronie",
   "themeOf": "Motyw {collection}",
   "createTheme": "Utwórz motyw",
   "createThemeDescription": "Wybierz kolor dla każdej nazwy. Motyw zostanie dodany do pliku i od razu pokazany.",

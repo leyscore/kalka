@@ -233,18 +233,18 @@ export class LayerBuilder {
     const oneLine = isOneLine(label, words?.height ?? box.height - top - bottom)
     label.width = oneLine ? width : roomyWidth(width)
     label.textAutoResize = oneLine ? 'WIDTH_AND_HEIGHT' : 'HEIGHT'
-    label.x = left
-    label.y = top
+    label.x = left + borderInset(frame, 'left')
+    label.y = top + borderInset(frame, 'top')
     if (!words) return
     label.height = words.height
     if (frame.layoutMode !== 'NONE') return
     // A button taller than its line centers it, so its padding does not say where the words are.
-    label.y = words.y - box.y - borderInset(frame, 'top')
+    label.y = words.y - box.y
     if (!oneLine) return
     // Centered or right-aligned words keep the line they align in; words the box centers, as a
     // grid's `place-items` does, stay where the browser drew them.
     if (alignsAwayFromStart(style) && width > words.width + 2) label.textAutoResize = 'HEIGHT'
-    else label.x = words.x - box.x - borderInset(frame, 'left')
+    else label.x = words.x - box.x
   }
 
   /** A frame with the look, size and place of an element, and nothing in it yet. */

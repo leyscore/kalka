@@ -184,6 +184,50 @@ describe('ACPChatTransport', () => {
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
   })
 
+  /** Sends a first message to an agent that is still starting. */
+  function sendWhileStarting() {
+    const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })
+    const started = createDeferred<ACPPromptSession & { briefed: boolean }>()
+    let starts = 0
+    Reflect.set(transport, 'startSession', () => {
+      starts += 1
+      return started.promise
+    })
+    const send = (abortSignal?: AbortSignal) =>
+      transport.sendMessages({
+        trigger: 'submit-message',
+        chatId: 'chat',
+        messageId: undefined,
+        messages: [{ id: '1', role: 'user', parts: [{ type: 'text', text: 'Hi' }] }],
+        abortSignal
+      })
+    return { transport, started, send, starts: () => starts }
+  }
+
+  test('Stop ends a message at once while the agent starts, which the next one takes', async () => {
+    const { started, send, starts } = sendWhileStarting()
+    const stop = new AbortController()
+    const stopped = send(stop.signal)
+    stop.abort()
+    await expect(stopped).rejects.toThrow('aborted')
+    const next = send()
+    started.resolve({
+      ...fakeSession(Promise.resolve({ stopReason: 'end_turn' })),
+      briefed: false
+    })
+    expect((await readAll(await next)).at(-1)).toMatchObject({ finishReason: 'stop' })
+    expect(starts()).toBe(1)
+  })
+
+  test('leaves an agent that is still starting without waiting for it', async () => {
+    const { transport } = sendWhileStarting()
+    let kills = 0
+    Reflect.set(transport, 'child', { kill: async () => void (kills += 1) })
+    transport.warm()
+    await transport.destroy()
+    expect(kills).toBe(1)
+  })
+
   test('still briefs the agent when the first message was stopped before it was sent', async () => {
     const prompts: string[] = []
     const transport = new ACPChatTransport({ agentDef: ACP_AGENTS[0] })

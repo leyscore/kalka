@@ -45,7 +45,7 @@ function choose(state: InteractionState, look: string | number) {
 
 <template>
   <div data-property="behaviour-states" class="flex flex-col gap-1.5">
-    <div class="text-[11px] text-muted">{{ panels.behaviourStates }}</div>
+    <div class="text-2xs text-muted">{{ panels.behaviourStates }}</div>
     <AppPickerField
       v-if="properties.length > 0"
       data-property="behaviour-states-property"
@@ -59,7 +59,7 @@ function choose(state: InteractionState, look: string | number) {
       @update:model-value="edits.bindStates"
     />
     <template v-else>
-      <p class="text-[11px] leading-4 text-muted">{{ panels.behaviourStatesHint }}</p>
+      <p class="text-2xs leading-4 text-muted">{{ panels.behaviourStatesHint }}</p>
       <BehaviourBindingField
         data-property="behaviour-states-create"
         :create-label="panels.behaviourAddStates"

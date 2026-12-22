@@ -51,7 +51,7 @@ function reach(count: number) {
           />
           <component :is="sceneLayerIcon(node)" aria-hidden="true" class="size-3.5 shrink-0" />
           <span class="min-w-0 truncate">{{ name }}</span>
-          <span class="ml-auto text-[10px] text-muted">{{ reach(bindings.length) }}</span>
+          <span class="ml-auto text-3xs text-muted">{{ reach(bindings.length) }}</span>
         </AppButton>
       </CollapsibleTrigger>
       <CollapsibleContent :class="collapsibleContentMotion">

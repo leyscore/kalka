@@ -41,10 +41,10 @@ const VARIANTS: AppButtonVariant[] = ['link', 'ghost', 'soft', 'subtle', 'outlin
 
 const none = { base: '' }
 const sizes = {
-  lg: { base: 'h-9 px-3.5 text-sm' },
+  lg: { base: 'h-9 px-3.5 text-md' },
   md: { base: 'h-8 px-3 text-xs' },
   sm: { base: 'h-7 px-2 text-xs' },
-  xs: { base: 'h-6 px-2 text-[11px]', icon: 'size-3' }
+  xs: { base: 'h-6 px-2 text-2xs', icon: 'size-3' }
 }
 const shapes = {
   pill: { base: 'rounded-full' },

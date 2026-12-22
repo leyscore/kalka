@@ -75,6 +75,7 @@
   "turnReverted": "Zmiany cofnięte",
   "turnPartlyUndone": "Cofnięto {undone} z {total} zmian",
   "turnStopped": "Zatrzymano",
+  "turnCutOff": "Przerwano",
   "restoreTurn": "Przywróć zmiany",
   "regenerate": "Wygeneruj ponownie",
   "revertAndRegenerate": "Cofnij i wygeneruj ponownie",

@@ -6,24 +6,24 @@ import { motionStyles } from '@/theme/motion/styles'
 export const chatProfileTheme = tv({
   slots: {
     trigger:
-      'min-w-8 max-w-full gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-[10px] text-muted',
+      'min-w-8 max-w-full gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-3xs text-muted',
     // The agent's creature in a small glass tile, as in the sky at the top of the chat.
     triggerTile:
       'grid size-5 shrink-0 place-items-center rounded-md border border-hairline bg-hover',
     triggerCreature: 'size-3',
     // In a narrow composer the creature and the chevron stay, and the name gives way first.
-    triggerName: 'hidden min-w-0 truncate text-[11px] font-medium text-surface @[10rem]:inline',
-    triggerMeta: 'hidden min-w-0 truncate text-[10px] text-muted @[18rem]:inline',
+    triggerName: 'hidden min-w-0 truncate text-2xs font-medium text-surface @[10rem]:inline',
+    triggerMeta: 'hidden min-w-0 truncate text-3xs text-muted @[18rem]:inline',
     triggerChevron: 'size-2.5 shrink-0',
     content: ['w-72 max-w-[calc(100vw-1rem)] overflow-hidden', motionStyles.floating],
     viewport: 'max-h-72 p-1',
-    groupLabel: 'block px-2 pt-2 pb-1 text-[10px] text-muted',
+    groupLabel: 'block px-2 pt-2 pb-1 text-3xs text-muted',
     item: 'grid h-auto min-h-11 grid-cols-[14px_minmax(0,1fr)_auto] gap-2 rounded px-2 py-1.5',
     indicator: 'flex size-3.5 shrink-0 items-center justify-center text-primary',
     indicatorIcon: 'size-3',
     text: 'min-w-0',
-    name: 'block truncate text-[11px] leading-4 font-medium',
-    metadata: 'block truncate text-[10px] leading-3 text-muted',
+    name: 'block truncate text-2xs leading-4 font-medium',
+    metadata: 'block truncate text-3xs leading-3 text-muted',
     sees: 'size-3 shrink-0 text-muted',
     seesIcon: 'size-full',
     manage: 'w-full justify-start',

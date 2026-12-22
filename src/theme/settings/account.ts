@@ -10,10 +10,10 @@ export const accountCard = tv({
     header: 'flex items-start gap-3.5 px-5 py-4',
     icon: 'flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface/[0.07] text-surface',
     heading: 'min-w-0 flex-1',
-    title: 'm-0 text-[14px] font-semibold text-surface',
+    title: 'm-0 text-md font-semibold text-surface',
     description: 'm-0 mt-0.5 text-xs leading-relaxed text-muted',
     status:
-      'inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-[11px] font-medium text-success',
+      'inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-1 text-2xs font-medium text-success',
     body: 'border-t border-hairline px-5 py-4'
   }
 })
@@ -29,15 +29,15 @@ export const accountProfile = tv({
       'absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
     fields: 'flex min-w-0 flex-1 flex-col gap-1.5',
     label: 'text-xs font-medium text-surface',
-    hint: 'm-0 text-[11px] leading-relaxed text-muted',
+    hint: 'm-0 text-2xs leading-relaxed text-muted',
     actions: 'mt-1.5 flex flex-wrap gap-1',
     action:
       'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-xs text-surface transition-colors outline-none hover:bg-panel-field focus-visible:ring-2 focus-visible:ring-accent',
-    error: 'm-0 text-[11px] text-error',
+    error: 'm-0 text-2xs text-error',
     preview:
       'relative min-h-[148px] border-t border-hairline bg-canvas [background-image:radial-gradient(rgb(127_127_127/0.22)_1px,transparent_1px)] [background-size:14px_14px] md:border-t-0 md:border-l',
     previewLabel:
-      'absolute top-3 left-4 font-mono text-[10px] font-medium tracking-[0.08em] text-muted uppercase',
+      'absolute top-3 left-4 font-mono text-3xs font-medium tracking-[0.08em] text-muted uppercase',
     cursor: 'absolute top-[58px] left-[72px] flex items-start',
     pointer: 'relative size-[18px] shrink-0 drop-shadow-sm',
     /** The arrow drawn twice: white behind as its outline, the person's color inset over it. */

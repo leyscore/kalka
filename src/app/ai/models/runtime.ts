@@ -11,7 +11,11 @@ import {
   initializeCredentialMigration,
   providerCredentialRef
 } from '@/app/settings/credentials/migration'
-import type { CredentialRef, CredentialStatus } from '@/app/settings/credentials/types'
+import {
+  CredentialStoreError,
+  type CredentialRef,
+  type CredentialStatus
+} from '@/app/settings/credentials/types'
 
 /** A model the app calls itself, with its key. */
 export type DirectAIModelRuntime = {
@@ -59,10 +63,22 @@ export async function setModelConnectionAPIKey(connectionId: string, value: stri
   }
 }
 
-export async function resolveModelConnectionAPIKey(connectionId: string): Promise<string | null> {
+async function savedAPIKey(connectionId: string): Promise<string | null> {
   await initializeCredentialMigration()
   const key = keyOf(connectionId)
   return key && appCredentialServices.resolver.resolve(key)
+}
+
+/** The key a connection is asked with. Only a provider that needs one fails without a store. */
+export async function resolveModelConnectionAPIKey(connectionId: string): Promise<string | null> {
+  try {
+    return await savedAPIKey(connectionId)
+  } catch (error) {
+    const providerID = modelConnection(connectionId)?.providerID
+    const noStore = error instanceof CredentialStoreError && error.code === 'unavailable'
+    if (noStore && providerID && isAPIKeyOptional(providerID)) return null
+    throw error
+  }
 }
 
 function agentRuntime(role: ResolvedAIModelRole): AgentRuntime | null {

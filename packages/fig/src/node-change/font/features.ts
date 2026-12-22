@@ -3,140 +3,93 @@ import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import type { FontFeature } from '@kalka/scene-graph'
 
 /**
- * `toggledOn/OffOTFeatures` are typed as `OpenTypeFeature[]`, so only tags Figma's schema
- * can encode belong there. Everything else has to map to a typed text field, or the encoder
- * rejects the tag and the whole `.fig` export fails.
+ * A record has three places for OpenType features: a switch for each of the common ones, a
+ * choice for each group of features that exclude one another, and two lists for the rest.
  */
-const OT_FEATURE_TAGS: ReadonlySet<string> = new Set(
-  (
-    figmaSchema.definitions.find((definition) => definition.name === 'OpenTypeFeature')?.fields ??
-    []
-  ).map((field) => field.name)
+const SWITCHES = [
+  ['LIGA', 'fontVariantCommonLigatures'],
+  ['CALT', 'fontVariantContextualLigatures'],
+  ['DLIG', 'fontVariantDiscretionaryLigatures'],
+  ['HLIG', 'fontVariantHistoricalLigatures'],
+  ['ORDN', 'fontVariantOrdinal'],
+  ['ZERO', 'fontVariantSlashedZero']
+] as const
+
+interface FeatureChoice {
+  tag: string
+  field: keyof NodeChange
+  choice: string
+  alsoBy?: string
+}
+
+/** What each feature is written as in its group, and the choice that also turns it on when read. */
+const CHOICES = [
+  { tag: 'LNUM', field: 'fontVariantNumericFigure', choice: 'LINING' },
+  { tag: 'ONUM', field: 'fontVariantNumericFigure', choice: 'OLDSTYLE' },
+  { tag: 'PNUM', field: 'fontVariantNumericSpacing', choice: 'PROPORTIONAL' },
+  { tag: 'TNUM', field: 'fontVariantNumericSpacing', choice: 'TABULAR' },
+  { tag: 'FRAC', field: 'fontVariantNumericFraction', choice: 'DIAGONAL' },
+  { tag: 'AFRC', field: 'fontVariantNumericFraction', choice: 'STACKED' },
+  // Turning capitals small as well keeps the small letters small.
+  { tag: 'SMCP', field: 'fontVariantCaps', choice: 'SMALL', alsoBy: 'ALL_SMALL' },
+  { tag: 'PCAP', field: 'fontVariantCaps', choice: 'PETITE', alsoBy: 'ALL_PETITE' },
+  { tag: 'C2SC', field: 'fontVariantCaps', choice: 'ALL_SMALL' },
+  { tag: 'C2PC', field: 'fontVariantCaps', choice: 'ALL_PETITE' },
+  { tag: 'UNIC', field: 'fontVariantCaps', choice: 'UNICASE' },
+  { tag: 'TITL', field: 'fontVariantCaps', choice: 'TITLING' }
+] as const satisfies FeatureChoice[]
+
+const SWITCH_OF = new Map<string, (typeof SWITCHES)[number][1]>(SWITCHES)
+const CHOICE_OF = new Map<string, (typeof CHOICES)[number]>(
+  CHOICES.map((feature) => [feature.tag, feature])
 )
 
-const BOOLEAN_FEATURES = [
-  ['fontVariantCommonLigatures', 'LIGA'],
-  ['fontVariantContextualLigatures', 'CALT'],
-  ['fontVariantDiscretionaryLigatures', 'DLIG'],
-  ['fontVariantHistoricalLigatures', 'HLIG'],
-  ['fontVariantOrdinal', 'ORDN'],
-  ['fontVariantSlashedZero', 'ZERO']
-] as const
+/** The features Figma's schema has a name for: writing any other in a list fails the whole file. */
+const LISTED: ReadonlySet<string> = new Set(
+  figmaSchema.definitions
+    .find(({ name }) => name === 'OpenTypeFeature')
+    ?.fields.map(({ name }) => name)
+)
 
-const ENUM_FEATURES = [
-  ['fontVariantNumericFigure', { LINING: 'LNUM', OLDSTYLE: 'ONUM' }],
-  ['fontVariantNumericSpacing', { PROPORTIONAL: 'PNUM', TABULAR: 'TNUM' }],
-  ['fontVariantNumericFraction', { DIAGONAL: 'FRAC', STACKED: 'AFRC' }],
-  [
-    'fontVariantCaps',
-    {
-      SMALL: 'SMCP',
-      PETITE: 'PCAP',
-      ALL_SMALL: ['SMCP', 'C2SC'],
-      ALL_PETITE: ['PCAP', 'C2PC'],
-      UNICASE: 'UNIC',
-      TITLING: 'TITL'
-    }
-  ]
-] as const
-
-const BOOLEAN_FEATURE_EXPORT = Object.fromEntries(
-  BOOLEAN_FEATURES.map(([field, tag]) => [tag, field])
-) as Partial<Record<string, (typeof BOOLEAN_FEATURES)[number][0]>>
-
-const ENUM_FEATURE_EXPORT: Partial<
-  Record<string, { field: (typeof ENUM_FEATURES)[number][0]; value: string }>
-> = {
-  LNUM: { field: 'fontVariantNumericFigure', value: 'LINING' },
-  ONUM: { field: 'fontVariantNumericFigure', value: 'OLDSTYLE' },
-  PNUM: { field: 'fontVariantNumericSpacing', value: 'PROPORTIONAL' },
-  TNUM: { field: 'fontVariantNumericSpacing', value: 'TABULAR' },
-  FRAC: { field: 'fontVariantNumericFraction', value: 'DIAGONAL' },
-  AFRC: { field: 'fontVariantNumericFraction', value: 'STACKED' },
-  SMCP: { field: 'fontVariantCaps', value: 'SMALL' },
-  PCAP: { field: 'fontVariantCaps', value: 'PETITE' },
-  C2SC: { field: 'fontVariantCaps', value: 'ALL_SMALL' },
-  C2PC: { field: 'fontVariantCaps', value: 'ALL_PETITE' },
-  UNIC: { field: 'fontVariantCaps', value: 'UNICASE' },
-  TITL: { field: 'fontVariantCaps', value: 'TITLING' }
-}
-
-function addFeature(features: FontFeature[], tag: string, enabled: boolean): void {
-  const normalizedTag = tag.toUpperCase()
-  if (features.some((feature) => feature.tag === normalizedTag)) return
-  features.push({ tag: normalizedTag, enabled })
-}
-
+/** The features a record sets. One named in several places is as the first of them says. */
 export function convertFontFeatures(nc: NodeChange): FontFeature[] {
-  const features: FontFeature[] = []
-  for (const [field, tag] of BOOLEAN_FEATURES) {
+  const features = new Map<string, boolean>()
+  const read = (name: string, enabled: boolean) => {
+    const tag = name.toUpperCase()
+    if (!features.has(tag)) features.set(tag, enabled)
+  }
+  for (const [tag, field] of SWITCHES) {
     const enabled = nc[field]
-    if (enabled !== undefined) addFeature(features, tag, enabled)
+    if (enabled !== undefined) read(tag, enabled)
   }
-  for (const [field, values] of ENUM_FEATURES) {
-    const tag = (values as Partial<Record<string, string | string[]>>)[String(nc[field])]
-    if (Array.isArray(tag)) {
-      for (const item of tag) addFeature(features, item, true)
-    } else if (tag) addFeature(features, tag, true)
+  for (const feature of CHOICES) {
+    const chosen = nc[feature.field]
+    if (chosen === undefined) continue
+    if (chosen === feature.choice || ('alsoBy' in feature && chosen === feature.alsoBy))
+      read(feature.tag, true)
   }
-  for (const tag of nc.toggledOnOTFeatures ?? []) addFeature(features, tag, true)
-  for (const tag of nc.toggledOffOTFeatures ?? []) addFeature(features, tag, false)
-  return features
+  for (const tag of nc.toggledOnOTFeatures ?? []) read(tag, true)
+  for (const tag of nc.toggledOffOTFeatures ?? []) read(tag, false)
+  return Array.from(features, ([tag, enabled]) => ({ tag, enabled }))
 }
 
-function applyFontFeatureToKiwi(
-  nc: NodeChange,
-  tag: string,
-  enabled: boolean,
-  toggledOn: string[],
-  toggledOff: string[],
-  clearedAxes: Map<string, 'NORMAL'>
-): void {
-  const booleanField = BOOLEAN_FEATURE_EXPORT[tag]
-  if (booleanField) {
-    nc[booleanField] = enabled
-    return
-  }
-
-  const enumField = ENUM_FEATURE_EXPORT[tag]
-  if (enumField) {
-    // Each axis holds one value, so a disabled toggle clears it to the neutral value rather
-    // than inventing the opposite. An enabled tag for the same axis wins over a disabled one,
-    // because text such as "TNUM on, PNUM off" describes that one state.
-    if (enabled) {
-      nc[enumField.field] = enumField.value
-      clearedAxes.delete(enumField.field)
-    } else if (nc[enumField.field] === undefined) {
-      clearedAxes.set(enumField.field, 'NORMAL')
-    }
-    return
-  }
-
-  // A tag the schema cannot express is dropped rather than written as an invalid enum member.
-  if (!OT_FEATURE_TAGS.has(tag)) return
-
-  if (enabled) toggledOn.push(tag)
-  else toggledOff.push(tag)
-}
-
+/** Sets features on a record, leaving out those Figma's files cannot name. */
 export function applyFontFeaturesToKiwi(nc: NodeChange, features: FontFeature[]): void {
-  const toggledOn: string[] = []
-  const toggledOff: string[] = []
-  // Applied after the loop so a later enabled tag can cancel a pending clear.
-  const clearedAxes = new Map<string, 'NORMAL'>()
-
-  for (const feature of features) {
-    applyFontFeatureToKiwi(
-      nc,
-      feature.tag.toUpperCase(),
-      feature.enabled,
-      toggledOn,
-      toggledOff,
-      clearedAxes
-    )
+  const on: string[] = []
+  const off: string[] = []
+  const turnedOff = new Set<(typeof CHOICES)[number]['field']>()
+  for (const { tag: name, enabled } of features) {
+    const tag = name.toUpperCase()
+    const switched = SWITCH_OF.get(tag)
+    const choice = CHOICE_OF.get(tag)
+    if (switched) nc[switched] = enabled
+    else if (choice) {
+      if (enabled) nc[choice.field] = choice.choice
+      else turnedOff.add(choice.field)
+    } else if (LISTED.has(tag)) (enabled ? on : off).push(tag)
   }
-  for (const field of clearedAxes.keys()) nc[field] = 'NORMAL'
-
-  if (toggledOn.length > 0) nc.toggledOnOTFeatures = toggledOn
-  if (toggledOff.length > 0) nc.toggledOffOTFeatures = toggledOff
+  // Turning a feature off picks none of its group, unless another of them is on.
+  for (const field of turnedOff) nc[field] ??= 'NORMAL'
+  if (on.length > 0) nc.toggledOnOTFeatures = on
+  if (off.length > 0) nc.toggledOffOTFeatures = off
 }

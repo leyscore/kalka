@@ -16,9 +16,9 @@ export const tweakSlider = tv({
     origin: 'pointer-events-none absolute inset-y-2 w-px -translate-x-1/2 bg-surface/35',
     thumb:
       'block h-7 w-2 rounded-full opacity-0 outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-panel-focus',
-    label: 'pointer-events-none relative z-[1] truncate pl-3 text-[11px] font-medium text-surface',
+    label: 'pointer-events-none relative z-[1] truncate pl-3 text-2xs font-medium text-surface',
     value:
-      'pointer-events-none relative z-[1] ml-auto shrink-0 pr-3 font-mono text-[11px] tabular-nums'
+      'pointer-events-none relative z-[1] ml-auto shrink-0 pr-3 font-mono text-2xs tabular-nums'
   },
   variants: {
     changed: {
@@ -46,7 +46,7 @@ export const tweakSlider = tv({
 export const tweakPicker = tv({
   slots: {
     root: 'flex h-7 w-full items-center gap-2 rounded-full bg-hover pr-1.5 pl-3 transition-colors hover:bg-active',
-    label: 'min-w-0 flex-1 truncate text-left text-[11px] font-medium text-surface',
+    label: 'min-w-0 flex-1 truncate text-left text-2xs font-medium text-surface',
     swatches: 'flex shrink-0 items-center gap-0.5',
     swatch:
       'relative size-3 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] outline-none transition-transform hover:scale-115 focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:shadow-[0_0_0_1.5px_var(--color-panel),0_0_0_3px_var(--color-surface)]',
@@ -54,8 +54,8 @@ export const tweakPicker = tv({
       'relative h-4 w-7 shrink-0 rounded-full bg-surface/20 transition-colors data-[on=true]:bg-linear-to-b data-[on=true]:from-[#4b74f0] data-[on=true]:to-[#2448c4]',
     knob: 'absolute top-0.5 left-0.5 size-3 rounded-full bg-white shadow-sm transition-transform data-[on=true]:translate-x-3',
     choice:
-      'flex max-w-[60%] shrink-0 items-center gap-1 truncate rounded-full px-1.5 text-[11px] text-muted',
-    option: 'text-[13px]'
+      'flex max-w-[60%] shrink-0 items-center gap-1 truncate rounded-full px-1.5 text-2xs text-muted',
+    option: 'text-sm'
   },
   variants: {
     changed: {
@@ -68,10 +68,10 @@ export const tweakPicker = tv({
 export const tweakPresets = tv({
   slots: {
     root: 'mt-3 flex flex-wrap items-center gap-1',
-    label: 'mr-1 text-[11px] text-muted',
-    chip: 'inline-flex h-6 max-w-full items-center gap-1 truncate rounded-full bg-hover px-2.5 text-[11px] text-surface outline-none hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:bg-linear-to-b data-[active=true]:from-[#4b74f0] data-[active=true]:to-[#2448c4] data-[active=true]:text-white data-[active=true]:shadow-[inset_0_1px_0_rgb(255_255_255/0.35)]',
-    add: 'inline-flex h-6 items-center gap-1 rounded-full bg-hover px-2.5 text-[11px] font-medium text-surface outline-none transition-colors hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus',
+    label: 'mr-1 text-2xs text-muted',
+    chip: 'inline-flex h-6 max-w-full items-center gap-1 truncate rounded-full bg-hover px-2.5 text-2xs text-surface outline-none hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus data-[active=true]:bg-linear-to-b data-[active=true]:from-[#4b74f0] data-[active=true]:to-[#2448c4] data-[active=true]:text-white data-[active=true]:shadow-[inset_0_1px_0_rgb(255_255_255/0.35)]',
+    add: 'inline-flex h-6 items-center gap-1 rounded-full bg-hover px-2.5 text-2xs font-medium text-surface outline-none transition-colors hover:bg-active focus-visible:ring-2 focus-visible:ring-panel-focus',
     input:
-      'h-6 w-28 rounded-full bg-input px-2.5 text-[11px] text-surface outline-none ring-2 ring-panel-focus'
+      'h-6 w-28 rounded-full bg-input px-2.5 text-2xs text-surface outline-none ring-2 ring-panel-focus'
   }
 })

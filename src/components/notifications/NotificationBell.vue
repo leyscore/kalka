@@ -56,7 +56,7 @@ function run(entry: NotificationEntry, action: ToastAction) {
           v-if="toast.unread.value > 0"
           data-slot="notification-badge"
           aria-hidden="true"
-          class="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-[9px] leading-none font-semibold text-white tabular-nums"
+          class="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-accent px-1 text-3xs leading-none font-semibold text-white tabular-nums"
         >
           {{ toast.unread.value > 9 ? '9+' : toast.unread.value }}
         </span>
@@ -121,7 +121,7 @@ function run(entry: NotificationEntry, action: ToastAction) {
                   <span v-if="entry.heading" class="block font-medium">{{ entry.heading }}</span>
                   <span :class="entry.heading ? 'text-muted' : undefined">{{ entry.message }}</span>
                 </p>
-                <time class="shrink-0 text-[11px] text-muted tabular-nums">{{ time(entry) }}</time>
+                <time class="shrink-0 text-2xs text-muted tabular-nums">{{ time(entry) }}</time>
               </div>
               <div v-if="entry.actions.length > 0" class="flex flex-wrap gap-1.5">
                 <AppButton

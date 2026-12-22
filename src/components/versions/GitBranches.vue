@@ -102,7 +102,7 @@ async function compare(branch: string, kind: 'merge' | 'update' = 'merge') {
           >
             {{ panels.versionsServerBranchUpdate }}
           </AppButton>
-          <span class="text-[11px] text-muted">{{ panels.versionsBranchCurrent }}</span>
+          <span class="text-2xs text-muted">{{ panels.versionsBranchCurrent }}</span>
         </template>
         <template v-else>
           <AppButton size="xs" variant="ghost" :disabled="running !== null" @click="open(branch)">
@@ -126,14 +126,14 @@ async function compare(branch: string, kind: 'merge' | 'update' = 'merge') {
       class="mx-4 mt-2 flex flex-col gap-2 rounded-lg border border-border p-2"
       data-test-id="git-branch-review"
     >
-      <p class="text-[11px] text-muted">
+      <p class="text-2xs text-muted">
         {{
           review.changes.length
             ? panels.versionsBranchChanges({ branch: review.branch })
             : panels.versionsBranchNoChanges
         }}
       </p>
-      <ul v-if="review.changes.length" class="flex flex-col font-mono text-[11px]">
+      <ul v-if="review.changes.length" class="flex flex-col font-mono text-2xs">
         <li v-for="change in review.changes" :key="change.path" class="flex gap-2">
           <span class="w-3 shrink-0 text-muted">{{ change.status }}</span>
           <span class="truncate text-surface">{{ change.path }}</span>
