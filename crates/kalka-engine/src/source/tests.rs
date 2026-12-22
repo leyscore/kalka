@@ -1,0 +1,327 @@
+use super::css::{self, Item, Rule};
+use super::{NodeKind, Refusal, Source};
+
+const PAGE: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+  <style>
+    :root { --ink: #14110f; } /* the brand */
+    .btn { background: var(--ink); padding: 8px 16px }
+    .btn:hover { opacity: .8; }
+    @media (max-width: 600px) { .btn { width: 100%; } }
+  </style>
+</head>
+<body>
+  <!-- the way in -->
+  <a class="btn" href="/buy?a=1&amp;b=2" data-track='go'>Buy &amp; go</a>
+  <ul>
+    <li>One
+    <li>Two</li>
+  </ul>
+  <table><tr><td>1</table>
+  <input type=email required>
+  <svg viewBox="0 0 8 8"><path d="M0 0h8"/></svg>
+</body>
+</html>
+"#;
+
+fn id_of(source: &Source, wanted: &str, nth: usize) -> u32 {
+    source
+        .nodes()
+        .iter()
+        .filter(|node| matches!(&node.kind, NodeKind::Element { name, .. } if name == wanted))
+        .nth(nth)
+        .expect(wanted)
+        .id
+}
+
+fn written(source: &Source, wanted: &str, nth: usize) -> String {
+    let index = source.index_of(id_of(source, wanted, nth)).unwrap();
+    source.text()[source.nodes()[index].range.clone().expect("a range")].to_string()
+}
+
+fn rules(items: &[Item]) -> Vec<&Rule> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Rule(rule) => Some(rule),
+            Item::Declaration(_) => None,
+        })
+        .collect()
+}
+
+/// The rule with this selector, its block placed in the whole text.
+fn block(source: &Source, selector: &str) -> std::ops::Range<usize> {
+    let sheet = source.sheets()[0].clone();
+    let text = &source.text()[sheet.clone()];
+    let items = css::sheet(text);
+    let found = rules(&items)
+        .into_iter()
+        .find(|rule| &text[rule.prelude.clone()] == selector)
+        .and_then(|rule| rule.block.clone())
+        .expect(selector);
+    sheet.start + found.start..sheet.start + found.end
+}
+
+#[test]
+fn elements_know_their_place_in_the_text() {
+    let source = Source::new(PAGE);
+    assert_eq!(source.text(), PAGE);
+    assert_eq!(
+        written(&source, "a", 0),
+        r#"<a class="btn" href="/buy?a=1&amp;b=2" data-track='go'>Buy &amp; go</a>"#
+    );
+    assert_eq!(written(&source, "li", 0), "<li>One\n    ");
+    assert_eq!(written(&source, "li", 1), "<li>Two</li>");
+    assert_eq!(written(&source, "td", 0), "<td>1");
+    assert_eq!(written(&source, "input", 0), "<input type=email required>");
+    assert_eq!(written(&source, "path", 0), r#"<path d="M0 0h8"/>"#);
+    // The browser adds a `<tbody>`, which no text says.
+    let tbody = source.index_of(id_of(&source, "tbody", 0)).unwrap();
+    assert_eq!(source.nodes()[tbody].range, None);
+    let link = id_of(&source, "a", 0);
+    assert_eq!(source.attribute(link, "href").unwrap(), "/buy?a=1&b=2");
+}
+
+#[test]
+fn markup_that_is_only_text_stays_text() {
+    let text = "<p title='a > b'>1 < 2 <3 </p ><textarea><b>x</textarea><script>if(a<b)'</p>'</script><b>y";
+    let source = Source::new(text);
+    assert_eq!(written(&source, "p", 0), "<p title='a > b'>1 < 2 <3 </p >");
+    assert_eq!(written(&source, "textarea", 0), "<textarea><b>x</textarea>");
+    assert_eq!(
+        written(&source, "script", 0),
+        "<script>if(a<b)'</p>'</script>"
+    );
+    assert_eq!(written(&source, "b", 0), "<b>y");
+}
+
+#[test]
+fn a_style_sheet_is_read_with_its_nested_and_grouped_rules() {
+    let text = "@import url(a;b.css);.a{color:red;&:hover{top:0}--x:{a:b};background:url(\"}\") !important}\
+                @media (x){.b{left:0}}@font-face{font-family:\"A;B\"}";
+    let items = css::sheet(text);
+    let rules = rules(&items);
+    let heads: Vec<&str> = rules
+        .iter()
+        .map(|rule| &text[rule.prelude.clone()])
+        .collect();
+    assert_eq!(
+        heads,
+        ["@import url(a;b.css)", ".a", "@media (x)", "@font-face"]
+    );
+    let said = |items: &[Item]| -> Vec<String> {
+        items
+            .iter()
+            .map(|item| match item {
+                Item::Rule(rule) => text[rule.prelude.clone()].to_string(),
+                Item::Declaration(d) => format!(
+                    "{}={}{}",
+                    &text[d.name.clone()],
+                    &text[d.value.clone()],
+                    if d.important { "!" } else { "" }
+                ),
+            })
+            .collect()
+    };
+    assert_eq!(
+        said(&rules[1].items),
+        [
+            "color=red",
+            "&:hover",
+            "--x={a:b}",
+            "background=url(\"}\")!"
+        ]
+    );
+    assert_eq!(said(&rules[2].items), [".b"]);
+    assert_eq!(said(&rules[3].items), ["font-family=\"A;B\""]);
+}
+
+#[test]
+fn an_edit_changes_only_its_own_characters() {
+    let mut source = Source::new(PAGE);
+    let link = id_of(&source, "a", 0);
+    source.set_attribute(link, "href", Some("/a?x&y")).unwrap();
+    source.set_attribute(link, "data-track", None).unwrap();
+    source.set_attribute(link, "id", Some("buy")).unwrap();
+    source
+        .set_in_rule(block(&source, ".btn"), "background", Some("red"))
+        .unwrap();
+    source
+        .set_in_rule(block(&source, ".btn"), "gap", Some("4px"))
+        .unwrap();
+    source
+        .set_in_rule(block(&source, ".btn:hover"), "opacity", None)
+        .unwrap();
+    let expected = PAGE
+        .replace("/buy?a=1&amp;b=2", "/a?x&amp;y")
+        .replace(" data-track='go'", " id=\"buy\"")
+        .replace(
+            "background: var(--ink); padding: 8px 16px }",
+            "background: red; padding: 8px 16px; gap: 4px }",
+        )
+        .replace("{ opacity: .8; }", "{ }");
+    assert_eq!(source.text(), expected);
+    assert_eq!(id_of(&source, "a", 0), link);
+}
+
+#[test]
+fn a_style_attribute_changes_one_declaration_at_a_time() {
+    let mut source = Source::new(r#"<p style="color:red;padding-left:4px;padding:8px">a</p>"#);
+    let p = id_of(&source, "p", 0);
+    source.set_style(p, "color", Some("blue")).unwrap();
+    // The shorthand after it would undo a change made in place.
+    source.set_style(p, "padding-left", Some("1px")).unwrap();
+    source
+        .set_style(p, "font-family", Some("\"A\", serif"))
+        .unwrap();
+    assert_eq!(
+        source.text(),
+        r#"<p style="color:blue;padding-left:4px;padding:8px;padding-left:1px;font-family:&quot;A&quot;, serif">a</p>"#
+    );
+    assert_eq!(
+        source.set_style(p, "color", Some("red;top:0")),
+        Err(Refusal::Misread)
+    );
+    let mut bare = Source::new("<p>a</p>");
+    let p = id_of(&bare, "p", 0);
+    bare.set_style(p, "color", Some("red")).unwrap();
+    assert_eq!(bare.text(), "<p style=\"color: red;\">a</p>");
+    bare.set_style(p, "color", None).unwrap();
+    assert_eq!(bare.text(), "<p>a</p>");
+}
+
+#[test]
+fn nodes_come_and_go_on_their_own_lines() {
+    let mut source = Source::new("<ul>\n  <li>One</li>\n  <li>Two</li>\n</ul>\n");
+    let (list, two) = (id_of(&source, "ul", 0), id_of(&source, "li", 1));
+    source.insert(list, 9, "<li>Three</li>").unwrap();
+    source.insert(list, 0, "<li>Zero</li>").unwrap();
+    source.remove(id_of(&source, "li", 1)).unwrap();
+    assert_eq!(
+        source.text(),
+        "<ul>\n  <li>Zero</li>\n  <li>Two</li>\n  <li>Three</li>\n</ul>\n"
+    );
+    assert_eq!(id_of(&source, "li", 1), two);
+}
+
+#[test]
+fn an_edit_a_browser_would_read_otherwise_is_refused() {
+    let text = "<p>One <b>two</b></p><style>a{}</style>";
+    let mut source = Source::new(text);
+    let p = id_of(&source, "p", 0);
+    // A `<div>` ends the paragraph it is written in.
+    assert_eq!(source.insert(p, 1, "<div>x</div>"), Err(Refusal::Misread));
+    let index = source.index_of(id_of(&source, "style", 0)).unwrap();
+    let css = source.nodes()[source.nodes()[index].children[0]].id;
+    assert_eq!(
+        source.set_text(css, "a{}</style><i>"),
+        Err(Refusal::Misread)
+    );
+    assert_eq!(source.text(), text);
+    let one = source.nodes()[source.index_of(p).unwrap() + 1].id;
+    source.set_text(one, "1 < 2 & 3 ").unwrap();
+    assert!(source.text().starts_with("<p>1 &lt; 2 &amp; 3 <b>"));
+}
+
+/// Broken pages made from pieces of real ones: whatever comes in, places stay within the text,
+/// tags are where the nodes say, and a change to one element leaves the rest.
+#[test]
+fn any_text_keeps_its_places() {
+    let pieces = [
+        "<div class=a>",
+        "</div>",
+        "<p>",
+        "</p>",
+        "<b>",
+        "</b>",
+        "<a href='x>y'>",
+        "</a>",
+        "text",
+        " ",
+        "\n",
+        "&amp",
+        "é",
+        "<table>",
+        "<tr>",
+        "<td>",
+        "</table>",
+        "<style>a{b:c}</style>",
+        "<svg>",
+        "<path/>",
+        "</svg>",
+        "<![CDATA[<b>]]>",
+        "<!--c-->",
+        "<!-->",
+        "<",
+        "</",
+        "\"",
+        "=",
+        "<li>",
+        "<ul>",
+        "</ul>",
+        "<template>",
+        "</template>",
+        "<select>",
+        "<option>",
+        "</select>",
+        "<script>",
+        "<!--",
+        "</script>",
+        "<br/>",
+        "</br>",
+        "<body id=b>",
+        "<title>",
+        "</title>",
+        "<span>",
+        "</span>",
+        "<h1>",
+        "</h2>",
+        "{",
+        "}",
+        ";",
+        "/*",
+        "'",
+        "\\",
+        "url(",
+    ];
+    let mut seed = 7u32;
+    let mut next = |count: usize| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as usize % count
+    };
+    let mut edited = 0;
+    for _ in 0..6000 {
+        let text: String = (0..next(14) + 1)
+            .map(|_| pieces[next(pieces.len())])
+            .collect();
+        css::sheet(&text);
+        css::block(&text);
+        let mut source = Source::new(text.as_str());
+        for node in source.nodes() {
+            if let (NodeKind::Text(content), Some(range)) = (&node.kind, &node.range) {
+                let said = &text[range.clone()];
+                assert!(
+                    said.contains('&') || content.starts_with(said) || said.contains("CDATA"),
+                    "{text}: {content}"
+                );
+            }
+            let NodeKind::Element { name, open, .. } = &node.kind else {
+                continue;
+            };
+            if let (Some(open), Some(range)) = (open, &node.range) {
+                assert!(open.end <= range.end && range.end <= text.len(), "{text}");
+                let tag = text[open.start + 1..open.end].to_ascii_lowercase();
+                assert!(tag.starts_with(&name.to_ascii_lowercase()), "{text}");
+            }
+        }
+        let target = next(source.nodes().len());
+        let id = source.nodes()[target].id;
+        if source.set_attribute(id, "data-x", Some("1")).is_ok() {
+            edited += 1;
+            source.set_attribute(id, "data-x", None).unwrap();
+            assert_eq!(source.text(), text);
+        }
+    }
+    assert!(edited > 1000, "{edited}");
+}
