@@ -57,7 +57,7 @@ function appendInternalResources(context: InternalResourceContext): void {
   const { graph, internalCanvasGuid, nodeChanges } = context
   if (!internalCanvasGuid) return
   const written = countCanvasChildren(nodeChanges, internalCanvasGuid)
-  const sharedStyleNodes = [...graph.getAllNodes()].filter((node) => node.sharedStyleType !== null)
+  const sharedStyleNodes = graph.nodesSetting('sharedStyleType')
   assignSharedStyleGuids(
     sharedStyleNodes,
     context.localIdCounter,
