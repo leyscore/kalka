@@ -75,7 +75,7 @@ const view = useCodeMirror(useTemplateRef('host'), {
 const linksEffect = () => setLayerLinks.of(layers?.links ?? null)
 const issuesEffect = () => setLayerIssues.of(layers?.issues ?? [])
 
-// The view exists once mounted; it then takes the links, issues and focus it was given.
+// Props set before mounting are applied when the editor is created.
 watch(
   view,
   (editor) => {

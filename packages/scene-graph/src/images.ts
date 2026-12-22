@@ -33,6 +33,17 @@ export function imageExtension(bytes: Uint8Array): string {
   return 'bin'
 }
 
+/** The type of a clip, from its bytes; null for bytes no browser plays. */
+export function videoType(bytes: Uint8Array): 'video/mp4' | 'video/webm' | 'video/ogg' | null {
+  if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return 'video/webm'
+  if (startsWith(bytes, ASCII('OggS'))) return 'video/ogg'
+  // Pictures such as AVIF and HEIC come in the same box as MP4.
+  const picture = ['avif', 'avis', 'heic', 'heix', 'mif1'].some((brand) =>
+    startsWith(bytes, ASCII(brand), 8)
+  )
+  return startsWith(bytes, ASCII('ftyp'), 4) && !picture ? 'video/mp4' : null
+}
+
 /** An image's size in pixels. */
 export interface ImageDimensions {
   width: number

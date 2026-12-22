@@ -1,8 +1,8 @@
 # Core
 
-Renderer, layout, editor, Figma API, tools, clipboard, vector conversion, and document I/O. Depends on scene-graph, pen, kiwi, and fig. Framework-neutral: no Vue, no app imports, no browser DOM; guard browser globals explicitly.
+What Kalka does with a document, for the app, the CLI, and the MCP server alike: editing, the Figma and Kalka APIs, tools, clipboard, files, and drawing with Skia. It builds on scene-graph, pen, kiwi, and fig. Nothing here may need Vue, the app, or a page: check that a browser global exists before using it.
 
-- Public surface is the compatibility barrel plus the subpaths listed in `packages/core/package.json` `exports`; add a subpath there rather than deep-importing.
+- Other packages import the root or a subpath from `exports` in `packages/core/package.json`. When something is missing there, export it; do not reach into `src`.
 - CanvasKit runtime loading is centralized in `@kalka/core/canvaskit`. Headless raster export may dynamically load `canvaskit-wasm/full`; elsewhere `import type` and pass CanvasKit in.
 - Drawing and input share preview-aware geometry through `@kalka/core/geometry`, built on Scene Graph matrices. Use it for world/screen transforms, inverses, bounds, and handle placement.
 - Copies of part of a document, such as previews, history snapshots, and exports, come from `extractPageContext` or `extractExportGraph` in `packages/core/src/io/subgraph.ts`, not another copier. Pass `componentSets` when instances must switch variant and `shareTables` for a read-only view rebuilt often (`packages/core/tests/io/subgraph.test.ts`).
@@ -11,8 +11,8 @@ Renderer, layout, editor, Figma API, tools, clipboard, vector conversion, and do
 ## Layout
 
 - Core computes no layout: `computeLayout` and `computeAllLayouts` go to the browser engines installed with `installLayoutEngine`, latest first, and without one layers keep their geometry. A new environment that lays out installs a `BrowserLayoutEngine` over a page of its own rather than computing boxes (`packages/core/src/layout/browser.ts`, `packages/docs/development/architecture.md`).
-- Recompute layout after demo creation and for each materialized or imported page; scope computation to the affected page or subtree where possible.
-- The first Hug/Fill dimension mutation switches only that axis to Fixed; focus is non-destructive, and mode/value changes share one undo transaction.
+- Run layout on pages that code created, such as those of the demo or an import, before anyone sees them, and only on the page or subtree concerned.
+- Typing or dragging a size makes that axis Fixed and leaves the other as it was. Focusing the field changes nothing, and the new mode and size are one undo step.
 
 ## Fonts
 
@@ -20,37 +20,36 @@ Renderer, layout, editor, Figma API, tools, clipboard, vector conversion, and do
 
 ## Components and instances
 
-- Component types use `#9747ff`.
+- Components, sets, and instances are outlined in purple, `COMPONENT_PURPLE` in `packages/vue/src/canvas/svg-overlay/look.ts`.
 - Kalka Fresh, the built-in library, is built from HTML definitions in `packages/core/src/library/fresh/` into one fixed revision (`FRESH_LIBRARY_REVISION`, bumped by hand when a component changes); its builder and insertion use the Figma API, so they are exported from `@kalka/core/tools`, not `@kalka/core/library`, whose source ships to Bun consumers. A component paints only with the colour roles of `colors.ts`, names its permissive source, and ships that source's licence and notice files in `licenses/` and a line in `CREDITS.md` (`packages/core/tests/library/fresh/catalog.test.ts`).
 - The canonical text library assets are hashed as (`packages/core/src/library/canonical.ts`) is a file format: a different text for the same layer makes every published library look modified. Write speed may change there, the text may not (`packages/core/tests/library/canonical.test.ts`).
-- Component edits propagate through editor component sync in `packages/core/src/editor/components/`; never hand-copy properties in app UI. Use Scene Graph copy helpers for nested values.
+- Instances follow their component through `packages/core/src/editor/component-sync.ts`. App code never copies a property to them. To copy a nested value such as fills, use the copy helpers of scene-graph.
 
 ## Vector conversion
 
-- Bitmap-to-vector conversion lives in `packages/core/src/vector/vectorize/`; app provider clients, preferences, and credential resolution live under `src/app/editor/vectorize/` in the app. Bound request and response sizes and validate provider-owned download URLs before importing returned SVG.
+- `packages/core/src/vector/vectorize/` prepares the image and turns the returned SVG into layers. Calling a service, and its keys and settings, belong to the app (`src/app/editor/vectorize/`). What a service returns is not trusted: limit its size, and check that a download link is HTTPS and on the service's own host.
 
 ## Tools (AI, MCP, CLI, WebMCP)
 
-- Operations are `ToolDef`s under `packages/core/src/tools/**`; `schema.ts` defines the contract and registries expose them. Each definition owns its native Valibot `input`, execution/mutation metadata, and optional per-interface exposure exclusions (`mcp`, `ai`, `webmcp`). Exposure defaults to inclusion; adapters use `isToolExposed()`, then apply execution support and user permissions independently.
-- Infer arguments from the schema; derive effects and default capabilities from execution metadata. Do not maintain parameter DSLs or tool-name lists. Add work to the nearest existing domain and the appropriate registry.
-- `packages/core/src/tools/ai-adapter.ts` converts ToolDefs for Vercel AI; the app binds them to the active editor's `FigmaAPI` in `src/app/ai/tools/index.ts`. MCP v2 registration uses Standard Schema with Valibot JSON Schema conversion; AI and WebMCP adapters share the same input contract.
-- `packages/core/src/editor/history/atomic-tool.ts` owns synchronous property/variable transactions; Scene Graph owns checkpoint recovery. AI, MCP, and WebMCP share this execution path. Async and structural tools cannot declare atomic property execution.
-- Shared scene-authoring guidance and tested examples live under `packages/design-jsx/src/reference/`; `reference.ts` combines them with renderer metadata. Prompts under `packages/core/src/tools/prompts/` and the app chat/ACP prompt compose that reference rather than copying it. Run `bun run generate:authoring-reference` after changes; `check:authoring-reference` (part of `check:docs`) verifies the committed skill/docs copies. Do not edit generated reference files.
+- A tool is one `defineTool` call in the folder of its subject under `packages/core/src/tools/`, listed in the registry (`registry.ts`). The contract is in `schema.ts`: a Valibot `input`, how the tool runs, and, when an interface should not offer it, `exposure`. Offering a tool and being allowed to run it are separate: ask `isToolExposed()` first, then check the permissions.
+- Argument types come from `input`, and what a tool may do from its `execution`. Do not write either a second time, nor lists of tool names.
+- The chat gets its tools through `packages/core/src/tools/ai-adapter.ts`, bound to the open document in `src/app/ai/tools/index.ts`. MCP and WebMCP read the same `input`, so a schema that JSON Schema cannot express fails for them.
+- A synchronous tool that changes only properties or variables runs through `packages/core/src/editor/history/atomic-tool.ts` whoever calls it: all of its changes are kept, as one undo step, or none. Tools that are async or change the tree cannot use it.
+- How to write design JSX is explained once, in `packages/design-jsx/src/reference/`, with examples that tests run. Prompts include that text and never restate it. After a change there, run `bun run generate:authoring-reference`, which rewrites the copies in the skill and the docs; `check:docs` fails when they are out of date.
 - The installable agent skill is maintained in `plugins/kalka/skills/kalka/`. Changes to agent-facing APIs, CLI/MCP behavior, or design authoring must update affected skill examples, prompts, and public documentation in the same change. Keep examples valid in their actual execution environment; do not advertise library exports as scripting globals unless exposed there. Prefer runtime discovery and canonical references over duplicated API/tool inventories.
-- MCP-only tools and transports: `packages/mcp/AGENTS.md`. WebMCP registration and app completion: `src/AGENTS.md`.
+- Tools that only the MCP server has: `packages/mcp/AGENTS.md`. How the app registers tools for WebMCP: `src/AGENTS.md`.
 
 ## Editor
 
-`createEditor()` in `packages/core/src/editor/create.ts` assembles an `EditorContext` plus domain action modules for viewport, selection, pages, shapes, structure, components, clipboard, undo/history, text, variables, layout, color space, graph reads, and the tool registry. `Editor` is `ReturnType<typeof createEditor>`. Check the folder before adding behavior; keep new actions in the nearest domain module or folder instead of growing unrelated files. Modules share state through `EditorContext`, never through app code or Vue.
+`createEditor()` (`packages/core/src/editor/create.ts`) puts together an editor: its state and signals, its canvases, and its commands, which `session/actions.ts` collects from one module or folder per subject. The `Editor` type is whatever it returns. A new command goes with those of its subject. Modules reach each other through the `EditorContext` they are given, never through the app or Vue.
 
-- All selection mutations go through `ctx.setSelectedIds()` and all tool changes through `ctx.setActiveTool()` so events fire consistently. App code uses editor actions such as `clearSelection()`, `select()`, or `setTool()`, never direct `state.selectedIds =` or `state.activeTool =` assignments.
-- The editor exposes a typed nanoevents emitter. Event names and payloads live in `EditorEvents` in `packages/core/src/editor/types.ts`; graph events are bridged from SceneGraph by `packages/core/src/editor/graph-events.ts`. Subscribe with `editor.onEditorEvent(event, handler)`; in Vue use `useEditorEvent()` from `packages/vue/src/editor/events/use.ts`. UI that only cares about graph data should use editor events for incremental surfaces such as the layer tree instead of watching repaint-only state.
-- Commands under `packages/core/src/editor/structure/` (group, boolean, container wrap, flatten) and `packages/core/src/editor/components/` are the canonical implementations of user actions. The Figma API, tools, and app call them or share their helpers; do not reimplement sizing, placement, or propagation elsewhere.
-- Live property controls use selected-node projections from `packages/core/src/editor/selection-state/nodes.ts`: shallow reactive copies that receive `node:previewUpdated` patches at property granularity. Never add preview invalidation to all `useSceneComputed` consumers; catalogs and unrelated controls must not refresh for geometry previews. Projection subscriptions belong to the consuming scope or session and must be disposed.
-- Numeric geometry edits own a `beginNodePreview()` handle with `update`, `commit`, and `cancel`. It captures all affected fields and layout children, publishes the complete delta once, and restores exact originals on cancellation. Selection, page, and graph changes and disposal cancel the old edit; trailing input must not target the new selection. Controls must close previews even when a gesture returns to its starting value.
-- Rotation previews change through `setRotationPreview()` and `rotation:preview-changed`; cancellation must close the owning gesture without deselecting or committing it.
-- Renderer interaction policy uses explicit `beginInteractiveEdit()` leases and `isInteractiveEditing()`, not undo batching. Release leases on every terminal path. Keep live queries callable across app facades that spread editor actions.
-- `packages/core/src/editor/history/atomic-tool.ts` owns synchronous property/variable transactions for AI, MCP, and WebMCP tools; see Tools above.
+- Change the selection with `ctx.setSelectedIds()` and the tool with `ctx.setActiveTool()`, or from the app with commands such as `select()`, `clearSelection()`, and `setTool()`. Assigning to `state` skips the events that others wait for.
+- Listen with `editor.onEditorEvent()`, or `useEditorEvent()` in Vue. `EditorEvents` in `packages/core/src/editor/types.ts` lists the events; those about layers come from the graph through `graph-events.ts`. A view of many layers, such as the layer tree, should update from these events, layer by layer.
+- Grouping, booleans, frames around a selection, flattening, and everything about components are written once, in `packages/core/src/editor/structure/` and `packages/core/src/editor/components/`. The Figma API, the tools, and the app call that code, so that a layer lands in the same place whoever moves it.
+- The properties panel shows copies of the selected layers (`packages/vue/src/editor/selection-state/nodes.ts`), which `node:previewUpdated` updates field by field during a drag. `useSceneComputed` does not react to previews, and must not: lists and catalogs would be computed again at every step. Whoever creates such a copy disposes of it.
+- A size or position being dragged is a `beginNodePreview()`: `update` it on each step, then `commit` or `cancel`. It keeps the first value of every field it touches, layout's changes included, so a cancel is exact and a commit is one change. It ends by itself when the selection, the page, or the document changes; input that arrives later is dropped, not applied to the new selection. Close it even when the value is back where it started.
+- A rotation being dragged is `setRotationPreview()`, announced by `rotation:preview-changed`. Escape ends the gesture: the angle is not kept, and the selection stays.
+- `beginInteractiveEdit()` marks an edit under way, so that work such as the design check waits, and returns the function that ends it. Call that on every way out, errors included. An open undo batch does not mean the same thing. `isInteractiveEditing()` has to be called when needed: its answer changes, so do not copy it into another object.
 
 ## Kalka API
 
@@ -67,7 +66,7 @@ The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer
 
 ### Invalidation
 
-- `renderVersion` is a canvas repaint (pan, zoom, hover); `sceneVersion` is a scene-graph mutation. `requestRender()` bumps both; `requestRepaint()` bumps only `renderVersion`. UI that only cares about graph data must not watch repaint-only state.
+- `requestRender()` is for a change in the document, and moves `sceneVersion` and `renderVersion`. `requestRepaint()` is for what is drawn over it, such as a hover, and moves `renderVersion` alone. `requestRefresh()` is for a change that the canvas does not draw. A view of the document watches `sceneVersion`, or it would update on every hover.
 
 ### Paints
 
@@ -77,21 +76,21 @@ The canvas on screen is DOM (`packages/vue/src/canvas/dom-scene`). `SkiaRenderer
 
 ### Caches
 
-- Bounded rendering caches share `packages/core/src/cache/resource.ts` for recency, count/weight accounting, and removal disposal. Domain adapters own keys, font/page/dependency invalidation, and sizing units; use non-touching `peek()` for FIFO or planning reads. Rejected insertions leave ownership with the caller.
-- Keep weak memos, async request registries, pools, and dependency-owned picture/path maps on their distinct lifetime policies.
-- Paragraph construction is typed against `packages/core/src/canvas/text/paragraph-inputs.ts`; the same inputs drive preparation-cache invalidation. Add a mutation case when extending that contract. Drawing borrows native paragraphs; the renderer owns their bounded cache and destruction.
+- A cache with a limit is a `ResourceCache` (`packages/core/src/cache/resource.ts`), which drops what was used least recently and frees it. Its owner chooses the keys and the unit of weight, and removes entries when a font or a page changes. Look with `peek()` when that should not count as a use. When `set` turns a value down, the caller still has to free it.
+- Do not use it for what ends in another way: memos tied to an object by a `WeakMap`, requests in progress, pools, and paths that live as long as their layer.
+- `packages/core/src/canvas/text/paragraph-inputs.ts` names the fields a paragraph is made of. Builders cannot read any other, and the cache compares these. A field added there needs a test that changes it. The renderer owns the paragraphs and frees them; drawing code only borrows them.
 
 ### Geometry and overlays
 
 - Use `@kalka/core/geometry` for world/screen transforms, inverses, bounds, and handle placement instead of interpreting ancestor rotations or reflections independently.
 - Label drawing and hit testing share `packages/core/src/canvas/labels/{layout,transform}.ts`, including unreflected label axes.
 - Editor chrome sized in screen pixels (outlines, borders, carets, highlights) draws in the overlay pass, never in the scene, which is cached and scaled while navigating. `kalka/no-zoom-in-scene-drawing` enforces it.
-- Selection border width is constant regardless of zoom: divide by scale. Section and frame title text never scales: render at a fixed font size and ellipsize to fit.
-- Rulers are rendered on the canvas with selection range badges that do not overlap tick numbers. Remote cursors are Figma-style colored arrows with a white border and name pill, rendered in screen space.
+- What is measured in screen pixels, such as an outline, divides by the zoom. The names of frames and sections keep one size at any zoom and end in an ellipsis when their layer is too narrow.
+- The live overlay, with rulers, selection, and other people's cursors, is SVG, one file per subject in `packages/vue/src/canvas/svg-overlay/layers/`. On a ruler, the numbers of the selection take the place of the ticks they would cover.
 
 ### Visual coverage
 
-Pixel-affecting features need committed visual coverage, not only mock or geometry assertions. Add or update a Playwright canvas snapshot for changes to fills, gradients, images, blend modes, masks, boolean geometry, corners, strokes, shadows, blur, text rendering, or demo showcase scenes. Use targeted updates such as `bun run test tests/e2e/canvas/fill-modes-visual.spec.ts --update-snapshots`, then rerun the same test without `--update-snapshots`.
+A change to how something is drawn needs an image test, since checking calls or numbers does not show what people see. That goes for paints, blending, masks, booleans, corners, strokes, effects, text, and the demo. Take new images for the test concerned only, for example `bun run test tests/e2e/canvas/fill-modes-visual.spec.ts --update-snapshots`, look at them, and run it again without the flag.
 
 ## Display lists
 
@@ -103,8 +102,8 @@ Pixel-affecting features need committed visual coverage, not only mock or geomet
 `FigmaAPI` mimics Figma's Plugin API over the SceneGraph. `kalka eval`, the AI and MCP tools, and the app bind to it. Tests live under `packages/core/tests/figma-api/` and mirror the API surface.
 
 - **Shape follows Figma.** Match `@figma/plugin-typings` at the version pinned in the root `package.json`. `packages/core/src/figma-api/compatibility.ts` type-checks the supported surface against `PluginAPI`; add every new member to `SupportedPluginAPI` there. Model unsupported members explicitly rather than approximating them: `UNSUPPORTED_PLUGIN_API` (`unsupported.ts`) names every `PluginAPI` member `FigmaAPI` lacks, with why, and `compatibility.ts` fails until an implemented member is removed from it; `use_figma` throws those reasons to scripts.
-- **Behavior follows Figma.** Read the Plugin API documentation for the member, and for anything observable (geometry, ordering, defaults, errors) run the same script in live Figma and record the observed result in the test. `figma-use` and `tests/figma/` are the live oracle; `tests/fixtures/figma-oracles/` holds recorded values.
-- **User actions are shared code.** When an editor command does the same thing (group, ungroup, boolean, flatten, instance creation, component sync), call the implementation under `packages/core/src/editor/` or its shared helper. Do not reimplement geometry, placement, or propagation here; new geometry helpers belong in Scene Graph.
-- Geometry getters lay out what the graph's edits touched since the last read, as Figma does, through `flushPendingLayout` in `packages/core/src/figma-api/pending-layout.ts`; a new geometry getter calls it first (`packages/core/tests/figma-api/pending-layout.test.ts`).
-- Node proxies live in `packages/core/src/figma-api/proxy.ts` and `packages/core/src/figma-api/accessors/`; `packages/core/src/figma-api/render-bounds.ts` implements Figma's `absoluteRenderBounds` semantics and is the only geometry that is Figma-specific.
-- `packages/core/src/figma-api/index.ts` stays under the 600-line limit by moving whole domains into sibling modules such as `components.ts` and `text.ts`, not by extracting generic helpers into this folder.
+- **Behavior follows Figma.** Read what the Plugin API says about the member, then try it: run one script in Figma itself for whatever a script can see, such as positions, order, defaults, and errors, and write the answers into the test. Earlier answers are in `tests/fixtures/figma-oracles/`, and `tests/figma/` drives a live Figma.
+- **One implementation per action.** What an editor command already does, from grouping to placing an instance, is called from `packages/core/src/editor/`, not written again here. A geometry helper that both need goes to scene-graph.
+- Scripts expect sizes to be up to date after each edit. Every getter of a position or a size therefore calls `flushPendingLayout` first (`packages/core/src/figma-api/pending-layout.ts`, `packages/core/tests/figma-api/layout/reflow.test.ts`).
+- `packages/core/src/figma-api/proxy.ts` is the node that scripts hold, and `packages/core/src/figma-api/properties/` its properties, one table per subject. `render-bounds.ts` answers `absoluteRenderBounds`, which only Figma defines that way.
+- `packages/core/src/figma-api/index.ts` has to stay under the 600 lines that lint allows. Make room by moving a whole subject to a file of its own, as `components.ts` and `styles.ts` are.

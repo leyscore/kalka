@@ -3,7 +3,6 @@ import { useBehaviour } from '@kalka/vue'
 
 import BehaviourSection from './BehaviourSection.vue'
 
-/** The Behaviour section of the selected main component or component set. */
 const { active, behaviour, ...edits } = useBehaviour()
 </script>
 

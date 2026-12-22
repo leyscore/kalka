@@ -41,7 +41,7 @@ const INWARD: Record<CornerPosition, Vector> = {
 
 export interface CornerRadiusHandle {
   corner: CornerPosition
-  /** In the layer's own coordinates. */
+  /** Position of the handle, relative to the layer's origin and before its rotation. */
   x: number
   y: number
   radius: number

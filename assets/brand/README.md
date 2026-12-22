@@ -9,10 +9,10 @@ Edit these SVGs, not generated files. The tile color, radius and scales live in 
 ## Generation
 
 ```sh
-bun run generate:icons                    # All targets
-bun run generate:icons --target web       # App/browser/PWA
-bun run generate:icons --target docs      # Documentation
-bun run generate:icons --force            # Ignore the content cache
+bun run generate:icons                    # Those of the app and of the docs
+bun run generate:icons --target web       # Those of the app alone
+bun run generate:icons --target docs      # Those of the docs alone
+bun run generate:icons --force            # Even if nothing changed
 bun run check:icons                       # Draw afresh twice, compare, and check every icon's contract
 bun test tools/generate/brand
 ```
@@ -27,6 +27,6 @@ Vite ensures the web assets before the app starts or builds, VitePress ensures t
 
 ## Review
 
-Use the **Brand/Mark** Storybook stories for main, micro, dark, and monochrome appearances. `tests/e2e/brand/icons.spec.ts` checks the browser assets, app theme selection, and the main mark's visual baseline. Review intentional changes before updating its snapshot. Run at actual 16/24/32 pixel sizes as well as large sizes.
+The **Brand/Mark** stories show the K at each size, light, dark and in one color. Look at it at 16, 24 and 32 pixels too, where a detail is lost first. `tests/e2e/brand/icons.spec.ts` checks the files a browser gets and compares the mark with a picture; update that picture once you like the new one.
 
-Do not mechanically replace generic pencil/tool icons or historical screenshots. Social artwork, external profile avatars, and Apple Icon Composer layered icons are separate design/export tasks.
+The logo is not an icon: the pen and other tools keep theirs. Pictures for social networks and layered icons for Apple are made elsewhere, by hand.

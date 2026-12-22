@@ -50,13 +50,7 @@ function strokeChoices(panels: ReturnType<typeof useI18n>['panels']['value']) {
   }
 }
 
-/**
- * Returns stroke-related helpers for property panels.
- *
- * This composable provides alignment and side helpers plus mixed-selection
- * state and undo-aware actions for caps, start and end points, joins, and
- * miter limits.
- */
+/** What the Stroke section shows for the selection, and the undoable actions behind its fields. */
 export function useStrokeControls() {
   const editor = useEditor()
   const { panels } = useI18n()

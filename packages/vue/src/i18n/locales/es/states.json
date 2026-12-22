@@ -25,6 +25,10 @@
   "playing": "Animaciones en marcha",
   "playBrief": "Reproducir",
   "stopBrief": "Detener",
+  "files": "Archivos de otros sitios",
+  "filesFrom": "Esta página usa archivos de {sites}. No están cargados: el sitio sabría quién abre el documento. Una vez cargados, se quedan en el documento.",
+  "filesLoad": "Cargar en el documento",
+  "filesLoading": "Cargando…",
   "refused": "El código de la página no acepta este valor.",
   "shared": {
     "one": "También cambia {count} capa más",

@@ -128,6 +128,17 @@ describe('HTML bundle images', () => {
 describe('embedded image replacement', () => {
   const png = 'data:image/png;base64,iVBORw0KGgo='
 
+  test('finds the clips of a page too', () => {
+    const clip = '<video src="data:video/webm;base64,GkXfow=="></video>'
+    const seen: Uint8Array[] = []
+    const replaced = replaceHTMLDataImages(clip, (bytes) => {
+      seen.push(bytes)
+      return 'clip.webm'
+    })
+    expect(replaced).toBe('<video src="clip.webm"></video>')
+    expect([...seen[0]]).toEqual([0x1a, 0x45, 0xdf, 0xa3])
+  })
+
   test('replaces images in attributes and style rules but not in text', () => {
     const html = `<style>.a{background:url("${png}")}</style><p style="background-image: url(&quot;${png}&quot;)">${png}</p><img src="${png}">`
     const replaced = replaceHTMLDataImages(html, () => 'image.png')

@@ -33,7 +33,7 @@ const {
 } = defineProps<{
   documentName: string
   mode: 'collapsed' | 'preview'
-  /** The shortcut of the way back: Toggle UI, or leaving preview. */
+  /** Shown next to the button that restores the panels or ends the preview. */
   shortcut: string
   /** The page's flows, by the frame each starts at. */
   flows?: Choice[]

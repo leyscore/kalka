@@ -26,7 +26,7 @@ export function variant(
   return { type: 'COMPONENT', name, componentPropertyValues: values, ...fields }
 }
 
-/** Puts an instance of a component on the current page, or inside another layer. */
+/** Returns the id of the new instance, which goes on the current page without a `parentId`. */
 export async function placeInstance(
   editor: EditorSession,
   componentId: string,

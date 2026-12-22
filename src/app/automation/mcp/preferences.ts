@@ -14,7 +14,7 @@ export const mcpAuthenticationEnabled = setting<boolean>('authentication-enabled
 /** The one folder file tools may reach; the home folder when empty. */
 export const mcpRootDirectory = setting<string>('root-directory', '')
 export const disabledMCPTools = setting<string[]>('disabled-tools', [])
-/** Whether MCP clients may read only the selected layers; see `MCPToolScope`. */
+/** Off by default: clients see the whole document. */
 export const mcpSelectionOnly = setting<boolean>('selection-only', false)
 
 export const mcpScope = (): MCPToolScope => (mcpSelectionOnly.value ? 'selection' : 'document')

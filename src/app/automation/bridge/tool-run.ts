@@ -96,7 +96,7 @@ const textsNamed = (store: EditorStore, args: UnknownRecord) =>
  * which then is the one to lay out, load fonts for and record in the history.
  */
 function writtenPage({ graph }: EditorStore, args: UnknownRecord, otherwise: string): string {
-  // As render places it: a replaced layer's parent wins over parent_id.
+  // `render` ignores `parent_id` when it replaces a layer, so the same order applies here.
   const place = args.replace_id ?? args.parent_id
   if (typeof place !== 'string') return otherwise
   return graph.closest(place, ({ type }) => type === 'CANVAS')?.id ?? otherwise

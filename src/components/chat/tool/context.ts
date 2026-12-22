@@ -4,8 +4,8 @@ type LayersLive = () => boolean
 const layersLive: InjectionKey<LayersLive> = Symbol('chat-layers-live')
 
 /**
- * Says whether layer IDs in the transcript refer to the open document. A conversation from another
- * document shows its tool calls, but their layers are not this document's.
+ * Lets the cards below know whether they can link to layers. They cannot when the conversation
+ * belongs to another document.
  */
 export function provideLayersLive(live: LayersLive): void {
   provide(layersLive, live)

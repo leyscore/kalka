@@ -11,6 +11,7 @@ import {
   type WrittenHTML
 } from '@kalka/scene-graph'
 
+import { clipEnd, playClips } from './clips'
 import { addEveryArtboardFont, offerArtboardFonts } from './fonts'
 import { createArtboardFrame } from './frame'
 import { rewriteSheets, writtenPage, writtenPageSize } from './written'
@@ -112,7 +113,10 @@ export function useStatePreview(
     // A drawing that animates itself says nothing of when it ends.
     if (doc.querySelector('animate,animateMotion,animateTransform,set')) return
     // An animation given up is one whose element is gone, with the page.
-    await Promise.allSettled(doc.getAnimations().map(({ finished }) => finished))
+    await Promise.allSettled([
+      ...doc.getAnimations().map(({ finished }) => finished),
+      ...playClips(doc).map(clipEnd)
+    ])
     if (previewed() === state) onEnd()
   }
 

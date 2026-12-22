@@ -8,7 +8,6 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 /** Several browsers in one room, connected through a relay on this machine. */
 
 export const ROOM_ID = 'e2ecollaborationroom000000000000'
-/** For someone who is in two rooms at once. */
 export const SECOND_ROOM_ID = 'e2ecollaborationroom111111111111'
 
 /** Someone connected to the relay: their room, and the name they sign with, once they wrote. */

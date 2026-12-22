@@ -58,7 +58,7 @@ describe('the icons', () => {
     const others = new Set<string>()
     for (let start = 0; start < data.length; start += 4) {
       const color = data.subarray(start, start + 3)
-      // Edges that overlap can round a channel down.
+      // Rounded once more where two shapes meet.
       const isExpected = color.every((channel, index) => Math.abs(channel - expected[index]) <= 1)
       if (data[start + 3] === 255 && !isExpected) others.add(color.toString('hex'))
     }

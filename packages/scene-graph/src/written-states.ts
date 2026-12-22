@@ -4,7 +4,7 @@ export type { HTMLEditRefusal, HTMLSource, NewHTMLState }
 
 import type { SceneGraph } from './index'
 import type { SceneNode } from './types'
-import { keepsWrittenHTML, writtenArtboard, writtenSource, type WrittenHTML } from './written'
+import { writtenArtboard, writtenSource, type WrittenHTML } from './written'
 
 /** When a rule of a page styles an element, or which of its pseudo-elements. */
 export type StateCase = Pick<HTMLState, 'media' | 'states' | 'pseudo'>
@@ -78,7 +78,7 @@ function hasCode(artboard: SceneNode | null): artboard is PageElement['artboard'
  * their own: theirs are those of the element they are in.
  */
 export function pageElement(graph: SceneGraph, node: SceneNode): PageElement | null {
-  const artboard = keepsWrittenHTML() ? writtenArtboard(graph, node) : null
+  const artboard = writtenArtboard(graph, node)
   const reading = hasCode(artboard) && readingOf(artboard.written)
   if (!reading) return null
   let layer: SceneNode | undefined = node

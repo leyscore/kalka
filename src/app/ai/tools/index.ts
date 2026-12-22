@@ -188,7 +188,8 @@ export function createAITools(
     // Another agent is building the frame this call edits: it waits or works elsewhere.
     const held = edits ? frameHeldError(args) : null
     if (held) return held
-    // A step's calls may run concurrently; whole-page snapshots must not interleave.
+    // Models may call several tools at once. Each edit is compared with a snapshot of the page, so
+    // they go one after another.
     const release = await myTurnToEdit()
     // Stopped while waiting for its turn: the reply is over, so nothing more is edited.
     if (!run.active) {
@@ -211,7 +212,7 @@ export function createAITools(
       hold?.stop()
       recordEdit(run, call, finishChange(), { undoBefore, previewed })
       try {
-        // `switch_page` moves the run, and the user's view with it.
+        // When the tool changed page, later calls and the person's view go to the new one.
         if (figma.currentPageId !== pageId) {
           await moveRunToPage(store, run, figma.currentPageId, lane)
         }

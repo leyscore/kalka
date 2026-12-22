@@ -28,12 +28,15 @@ const {
 } = defineProps<{
   messages: UIMessage[]
   status: ChatStatus
-  /** Offers regenerating the last reply, retrying an unanswered request, and editing the last request. */
+  /** Shows the actions of the last turn: regenerate, retry and edit. */
   interactive?: boolean
   /** The last reply ran out of steps or time, so it can go on. */
   showContinue?: boolean
   presentations?: Record<string, MessagePresentation>
-  /** False for a conversation from another document: its layer IDs are not this document's. */
+  /**
+   * Turn off when showing a conversation from another document, whose layers cannot be selected
+   * here.
+   */
   nodesLive?: boolean
   /** The last message failed on an expired sign-in, so it offers Reconnect instead of Retry. */
   reconnect?: boolean
@@ -62,7 +65,7 @@ const awaiting = computed(() => isAwaitingAgent(messages, status))
 const settled = computed(() => status === 'ready' || status === 'error')
 const lastId = computed(() => messages.at(-1)?.id)
 const offers = computed(() => turnOffers(messages, interactive && settled.value))
-/** Messages with attachments carry context a plain text edit would drop. */
+/** The editor only handles text, so a request with attachments cannot be edited. */
 const editableId = computed(() => {
   const id = offers.value.edit
   if (id === undefined || presentations?.[id]?.attachments?.length) return undefined
