@@ -53,7 +53,7 @@ export const makeFigmaFromStore: FigmaFactory = (store, pageId = store.state.cur
 
   const page = api.wrapNode(pageId)
   api.currentPage = page
-  // The user's selection belongs to the page on screen.
+  // The run may be on a page nobody is looking at, where nothing is selected.
   const selected = pageId === state.currentPageId ? [...state.selectedIds] : []
   api.currentPage.selection = selected.flatMap((id) => api.getNodeById(id) ?? [])
 

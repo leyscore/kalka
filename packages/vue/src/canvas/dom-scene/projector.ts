@@ -66,7 +66,7 @@ export interface DomSceneProjectorOptions {
   getGraph: () => SceneGraph
   /** The layer whose children are drawn, the current page. */
   getPageId: () => string
-  /** Draws vector layers as inline SVG; without it they draw as boxes. */
+  /** How a vector's paths become an SVG element. Left out, a vector is only its box. */
   vectorElement?: VectorElementRenderer
   /** Called after the DOM changed, once the browser can lay it out. */
   onPatched?: (artboardIds: ReadonlySet<string>) => void

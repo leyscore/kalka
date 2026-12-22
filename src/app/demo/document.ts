@@ -31,8 +31,8 @@ export async function openDemoDocument(
   const response = await fetch(source.url)
   if (!response.ok) throw new Error(`The demo document is unavailable (${response.status})`)
   const file = new File([await response.arrayBuffer()], source.name)
-  // A file opened, or a layer drawn, while the demo was loading keeps the tab; the demo never
-  // replaces them.
+  // The demo takes a moment to download. If the person started something in the tab meanwhile, it
+  // is dropped.
   const untouched =
     store.graph === blank &&
     store.state.preparation === null &&

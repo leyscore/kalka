@@ -2,7 +2,7 @@ import type { DesignJSXElement } from '@kalka/design-jsx'
 
 import type { LayerIssue } from './issues'
 
-/** A layer drawn from an element written on `line`, with the element's runtime type. */
+/** Ties a line of the code to the layer it made. */
 export interface CodeLayer {
   line: number
   type: string

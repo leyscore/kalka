@@ -48,7 +48,7 @@ test('edits a property from its row and adds another from the section menu', asy
   await propertySection(page, 'Properties')
     .getByRole('button', { name: /^Label/ })
     .click()
-  // The popover is named after the property, so it follows the rename.
+  // `popover` is the dialog's name before each edit; the first edit renames it.
   for (const [popover, field, value] of [
     ['Label', 'Name', 'Caption'],
     ['Caption', 'Default value', 'Continue']

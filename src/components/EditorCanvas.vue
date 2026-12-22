@@ -79,7 +79,7 @@ const followView = useFollowView(useTemplateRef<HTMLElement>('area'))
 
 const isActive = computed(() => !paneId || store.activePaneId.value === paneId)
 const getRenderState = paneId ? () => store.getPaneRenderState(paneId) : undefined
-/** This pane's view: its pan, zoom, page, and whether it previews. */
+/** Split view gives each pane its own state; a single canvas uses the store's. */
 const view = computed(() => getRenderState?.() ?? store.state)
 const presented = computed(() => view.value.play?.present)
 /** What the DOM scene shows behind the artboards. */
@@ -192,7 +192,7 @@ const { detailMarker, cursor: markerCursor } = useCanvasIssueMarkers(canvasRef, 
   onActivate: ({ direction, nodeIds }) => {
     activate()
     activeTab.value = 'lint'
-    // An edge pin leads to its nearest issue; a marker opens every layer it covers.
+    // A pin at the edge stands for several places, so only the first is shown.
     const opened = direction ? nodeIds.slice(0, 1) : nodeIds
     store.designCheck.openMarker(opened)
     if (direction) store.revealNodes(opened)

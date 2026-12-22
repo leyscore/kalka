@@ -11,7 +11,7 @@ import type { PresenceSelf } from './rows'
 export function usePresenceSelf() {
   const room = useCollabState()
   const avatar = useAvatar()
-  // The tab's own store: presence is kept per store, and the editor proxy is not one.
+  // Presence is looked up by store object, and `useEditorStore` returns a proxy.
   const store = useActiveEditorStoreRef()
   return computed<PresenceSelf>(() => ({
     name: room.value.localName,

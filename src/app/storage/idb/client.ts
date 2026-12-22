@@ -6,7 +6,7 @@ export type AppDatabaseDefinition<Database extends DBSchema> = {
   callbacks: OpenDBCallbacks<Database>
 }
 
-/** Keep database definitions explicit and colocated with their feature schema. */
+/** Only infers the types of a definition, which stays in the folder of the feature that uses it. */
 export function defineAppDatabase<Database extends DBSchema>(
   definition: AppDatabaseDefinition<Database>
 ): AppDatabaseDefinition<Database> {

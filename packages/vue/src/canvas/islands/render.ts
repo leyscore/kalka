@@ -13,7 +13,7 @@ import { liveLayer, type ElementChanges } from '#vue/canvas/islands/parts'
 import type { IslandState } from '#vue/canvas/islands/state'
 
 interface IslandView {
-  /** The island's layers in their current states. */
+  /** A graph in which the instances already show the state they are in. */
   graph: SceneGraph
   /** The island's own layer, which paths start from. */
   rootId: string
@@ -34,7 +34,7 @@ function styleOf({ inlineStyle }: DesignElement, changes: ElementChanges): Style
   return omit(drawn, changes.omit ?? [])
 }
 
-/** A layer's element as the design draws it, with what the control it is part of changes. */
+/** Combines a layer's designed element with the changes of the live control it plays a role in. */
 function drawLayer(
   view: IslandView,
   element: DesignElement,

@@ -1,8 +1,8 @@
 import { reportBootFailure, runSupportGate } from '@/app/shell/support/gate'
 import { migrateLegacyNames } from '@/app/storage/legacy-names'
 
-// Keep this module free of the app bundle: it must evaluate on engines that
-// cannot run the app so it can explain why (see src/app/shell/support/).
+// Imports nothing of the app: this file also runs in browsers too old for it, to show the page from
+// `src/app/shell/support/`. The app is loaded after the check.
 async function start(): Promise<void> {
   performance.mark('kalka:main')
   if (!(await runSupportGate())) return

@@ -58,19 +58,18 @@ function createDraftFonts() {
 }
 
 export interface CanvasPreviewOptions {
-  /** Told where each shown preview is being built, so the agent can point there. */
+  /** Receives the position of the newest drawn element, for the agent's cursor. */
   onFocus?: (focus: PreviewFocus) => void
   /**
-   * Show previews only while this document is the active tab, and drop them when another tab
-   * becomes active, as the chat's own preview does. A room shows its peers' previews whenever
-   * the document's canvas is drawn, which is also true of several documents on one page.
+   * The chat previews only in the tab on screen and clears the preview when the tab changes. Rooms
+   * turn this off, as a peer's preview belongs wherever the document is visible.
    */
   activeTabOnly?: boolean
 }
 
 /**
- * Bind speculative pictures to this editor. Previews belong to `pageId()`, the run's page:
- * the renderer shows them only while that page is on screen, so page switches hide them.
+ * Shows drafts of unfinished calls on the canvas, without touching the document. They stay tied to
+ * the page the run works on, even if the person looks at another.
  */
 export function createCanvasPreview(
   store: EditorStore,

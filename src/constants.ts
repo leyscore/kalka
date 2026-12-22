@@ -15,17 +15,17 @@ export const COLLAB_APP_ID = 'kalka/5'
  * before it is decoded, so a small compressed reply cannot expand without bound.
  */
 export const MAX_COLLAB_MESSAGE_BYTES = 256 * 1024 * 1024
-// 32 base36 characters provide roughly 165 bits of entropy. The room ID is a
-// bearer credential and must resist offline enumeration from public signaling topics.
+// Knowing the id is all it takes to enter a room, and ids pass through a public signaling service.
+// 32 random characters out of 36 are about 165 bits, far too many to guess.
 export const ROOM_ID_LENGTH = 32
 export const ROOM_ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
-/** How long a room tab tries to reach the service that introduces peers before saying it cannot. */
+/** After this long without an answer, the tab says that the service is out of reach. */
 export const ROOM_UNREACHABLE_MS = 20_000
-/** How often a room tab rechecks its connection while it waits for the file. */
+/** Interval between two checks while a tab waits for its document. */
 export const ROOM_STATUS_TICK_MS = 500
 
 export const WEB_APP_ORIGIN = 'https://kalka.design'
-/** Where the desktop app's installers are published. */
+/** GitHub redirects this address to the newest release. */
 export const DESKTOP_DOWNLOAD_URL = 'https://github.com/leyscore/kalka/releases/latest'
 /** What a Kalka server is and how to run one. */
 export const SERVER_GUIDE_URL = 'https://github.com/leyscore/kalka/tree/main/server#readme'
@@ -49,7 +49,7 @@ export function docsURL(locale: string): string {
   return `${WEB_APP_ORIGIN}${language ? `/${language}` : ''}/docs`
 }
 
-/** The published release page, with its full notes, for a desktop version. */
+/** Release tags are the version with a `v` in front. */
 export function releaseNotesURL(version: string): string {
   return `https://github.com/leyscore/kalka/releases/tag/v${version}`
 }

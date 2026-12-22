@@ -233,7 +233,7 @@ export function createDocumentSaving({ editor, state, watcher, onChangedOutside 
     getDocumentFilePath: () => placePath(place),
     getSourceIdentity: () => source,
     getStorageBinding: () => (place.kind === 'storage' ? place.binding : null),
-    /** Whether saving writes in place rather than asking for a location. */
+    /** When false, saving has to ask where first. */
     hasWritableSource: () => hasOwnPlace(place),
     hasUnsavedChanges: changes.hasUnsavedChanges,
     markDocumentSaved,

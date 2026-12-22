@@ -79,8 +79,8 @@ export function createDocumentExportActions(
   download: typeof downloadBlob = downloadBlob
 ) {
   /**
-   * Renders `nodeIds` on the page that holds them, which need not be the page on screen;
-   * without IDs, renders every layer of `pageId`.
+   * Draws layers to an image. An empty `nodeIds` means the whole of `pageId`; otherwise the page is
+   * found from the layers, so it can be one that is not shown.
    */
   async function renderExportImage(
     nodeIds: string[],

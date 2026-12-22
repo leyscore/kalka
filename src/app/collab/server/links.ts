@@ -45,7 +45,7 @@ export function takeWebServerLink(): string | null {
   return value
 }
 
-/** Opens the server links the desktop app received, at startup and while running. */
+/** The same as `bindDesktopRoomLinks`, for links to documents on a Kalka server. */
 export function bindDesktopServerLinks(open: (url: string) => void): Promise<() => void> {
   return bindPendingLinks(
     { event: SERVER_LINKS_EVENT, command: TAKE_PENDING_SERVERS, label: 'Server link' },

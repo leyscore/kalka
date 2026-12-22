@@ -31,7 +31,7 @@ const comments = useComments(store)
 const messages = useCommentsMessages()
 const { show } = useLeftPanel()
 
-/** Room between a layer's corner and its callouts. */
+/** Screen pixels between a callout and the layer it explains. */
 const CALLOUT_GAP = 8
 /** Half the length of the tick across each end of a measurement. */
 const TICK = 4

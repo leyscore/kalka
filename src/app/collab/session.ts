@@ -37,7 +37,7 @@ import { ROOM_STATUS_TICK_MS, ROOM_UNREACHABLE_MS } from '@/constants'
 /** Whether a tab put its own document into the room, or opened someone's. */
 export type RoomOrigin = 'shared' | 'joined'
 
-/** One room, live in one tab: its document, the people in it, and how to reach them. */
+/** Connects one tab to one room for as long as the tab stays in it. */
 export interface RoomSession {
   readonly roomId: string
   readonly store: EditorStore
@@ -54,7 +54,7 @@ export interface RoomSession {
   readonly serverRole: Readonly<Ref<ServerRole | null>>
   updateCursor(x: number, y: number, pageId: string): void
   updateSelection(ids: string[]): void
-  /** Writes the tab's whole document into the room, with its root as the room's. */
+  /** Fills an empty room with everything this tab holds, including its root layer's id. */
   shareDocument(): void
   /** Leaves the room and lets go of everything the session holds. */
   dispose(): void

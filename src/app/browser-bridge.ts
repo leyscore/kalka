@@ -17,9 +17,7 @@ function collabHooks(collab: CollabReturn, joinRoom: (roomId: string) => boolean
     updateCursor,
     updateSelection,
     setLocalName,
-    /** Joins a room in a tab of its own, as pasting its link does. */
     connect: joinRoom,
-    /** Puts the active tab's document into the room, as Share does. */
     share(roomId: string) {
       collab.shareCurrentDoc(roomId)
     },
@@ -38,7 +36,7 @@ interface KalkaTestHooks {
   writeCount?: () => number
   navigation?: NavigationBenchmarkHooks
   collab?: ReturnType<typeof collabHooks>
-  /** Sends a request through the MCP bridge's command handler, as an MCP client's call arrives. */
+  /** Set once the MCP bridge has loaded. It runs a command as if a client had sent it. */
   automation?: (command: string, args: unknown) => Promise<unknown>
 }
 
@@ -88,7 +86,7 @@ export function exposeCollaborationActions(
   if (isTestPage()) exposeForTests({ collab: collabHooks(collab, joinRoom) })
 }
 
-/** Test runs send MCP requests the way the bridge delivers them, without a separate server. */
+/** Test pages have no MCP server, so commands are handed over directly, for the active tab. */
 export function exposeAutomationRequests(handle: AutomationHandler): void {
   if (!isTestPage()) return
   exposeForTests({ automation: async (command, args) => handle(getActiveStore(), command, args) })

@@ -13,24 +13,24 @@ export interface PresencePoint {
   pageId: string
 }
 
-/** A person's pointer, with the zoom they view it at so followers can match it. */
+/** Includes the zoom, so that following a person shows what they see. */
 export interface PersonPoint extends PresencePoint {
   zoom?: number
 }
 
-/** Who to keep in view: a person in the room, or any agent, ours or theirs. */
+/** People are known by their connection, agents by an id of their own. */
 export type FollowTarget = { kind: 'person'; clientId: number } | { kind: 'agent'; agentId: string }
 
 /** A section an agent announced: its name and its approximate height in pixels. */
 export type AgentPlanSection = PlannedSection
 
 /**
- * An agent as its owner publishes it: metadata only, never prompts or tool arguments. What its
- * streamed `render` call builds travels apart from presence (`./preview-stream.ts`).
+ * What everyone in a room learns about an agent. Prompts and tool arguments stay with its owner;
+ * drafts are sent separately, see `./preview-stream.ts`.
  */
 export interface AgentPresence {
   id: string
-  /** A callsign, unique among the agents in a room, such as "Fern". */
+  /** Made up, such as "Fern", and used by one agent at a time in the room. */
   name: string
   kind: AgentKind
   model?: string
@@ -50,12 +50,12 @@ export interface AgentPresence {
    * shows those not built yet as outlines, and the chat lists them under the build step.
    */
   plan?: AgentPlanSection[]
-  /** The page the agent works on, known before its first edit. */
+  /** Set as soon as the agent starts, when it has no cursor yet. */
   pageId?: string
-  /** Where the agent last worked, derived from the nodes it touched. */
+  /** On the layers of its latest call. */
   cursor?: PresencePoint
   selection?: string[]
-  /** Outlines, in world coordinates on the cursor's page, of what is not a layer yet. */
+  /** Boxes of a draft that has no layers yet. Same page and units as `cursor`. */
   outline?: Rect[]
   /**
    * Layers the agent is building and has not released yet, the outermost of each group it

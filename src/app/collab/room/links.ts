@@ -9,8 +9,8 @@ export function roomLinkURL(roomId: string): string {
 }
 
 /**
- * Opens the rooms of `kalka://join` links the desktop app received, at startup and while
- * running. The native side validates each room ID; `open` validates it again before joining.
+ * Joins rooms from `kalka://join` links, both the one that started the app and later ones. Room ids
+ * are checked in the main process and again by `open`.
  */
 export function bindDesktopRoomLinks(open: (roomId: string) => void): Promise<() => void> {
   return bindPendingLinks(

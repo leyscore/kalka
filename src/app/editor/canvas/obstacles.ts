@@ -3,10 +3,10 @@ import { watch, type Ref } from 'vue'
 
 import type { Rect } from '@kalka/scene-graph/primitives'
 
-/** Marks UI that floats over the canvas, such as the toolbar, for overlays to keep clear of. */
+/** Set on the toolbar and other panels above the canvas, which markers must not hide under. */
 const CANVAS_OBSTACLE_ATTRIBUTE = 'data-canvas-obstacle'
 
-/** Floating UI over a canvas, as rectangles in the canvas's CSS pixels. */
+/** Measures the marked panels that overlap this canvas, relative to its top left corner. */
 export function canvasOverlayObstacles(canvas: HTMLElement | null): Rect[] {
   if (!canvas) return []
   const box = canvas.getBoundingClientRect()

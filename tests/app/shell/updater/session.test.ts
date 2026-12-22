@@ -15,7 +15,7 @@ interface Desk {
   checks?: ('update' | 'manual' | 'nothing' | Error)[]
   /** What the editor answers when its documents must close; by hand when not given. */
   closing?: () => Promise<boolean>
-  /** Windows installers quit the app themselves. */
+  /** True on Windows, where the installer closes the app. */
   installQuitsApp?: boolean
   install?: () => Promise<void>
 }

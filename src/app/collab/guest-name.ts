@@ -1,6 +1,6 @@
 import { randomIndex } from '@kalka/scene-graph/random'
 
-/** Friendly words for a guest who has not set a name: "Teal Fox". */
+/** The first half of a generated name, as in "Teal Fox". */
 const GUEST_COLORS = [
   'Amber',
   'Azure',
@@ -39,7 +39,7 @@ const GUEST_ANIMALS = [
   'Wombat'
 ] as const
 
-/** A color and an animal, as a placeholder name until the person sets their own. */
+/** Names a person who has not entered a name. `pick` is replaced in tests to get a known result. */
 export function generateGuestName(pick: (length: number) => number = randomIndex): string {
   const color = GUEST_COLORS[pick(GUEST_COLORS.length)] ?? GUEST_COLORS[0]
   const animal = GUEST_ANIMALS[pick(GUEST_ANIMALS.length)] ?? GUEST_ANIMALS[0]

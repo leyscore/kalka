@@ -11,13 +11,12 @@ export async function addPages(page: Page, names: string[]): Promise<void> {
   }, names)
 }
 
-/** The name of the page on screen. */
 export async function currentPageName(page: Page): Promise<string | undefined> {
   const store = await editorStore(page)
   return store.evaluate(({ graph, state }) => graph.getNode(state.currentPageId)?.name)
 }
 
-/** Opens a page from the Pages panel. */
+/** Clicks the row of a page, as a person would. */
 export async function visitPage(page: Page, name: string): Promise<void> {
   // The whole name, because "Chapter 1" is also in "Chapter 10".
   const label = page.getByText(name, { exact: true })

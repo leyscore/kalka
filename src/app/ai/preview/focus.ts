@@ -7,13 +7,13 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 
 import { MAX_OUTLINE } from '@/app/presence/schema'
 
-/** Where a draft is being built, in world coordinates: its newest element, and outlines. */
+/** Tells other people what an agent is drawing, in canvas units. */
 export interface PreviewFocus {
   cursor: Vector
   outline: Rect[]
 }
 
-/** The trailing corner, where content grows, so the agent's name sits beside what it writes. */
+/** Bottom right, where the next element usually appears. */
 export function trailingCorner({ x, y, width, height }: Rect): Vector {
   return { x: x + width, y: y + height }
 }
@@ -37,7 +37,9 @@ function newestElement(graph: SceneGraph, rootId: string | undefined): string | 
   return newest
 }
 
-/** The cursor at the newest element, and outlines of the JSX and that element. */
+/**
+ * Finds the newest drawn element and outlines the latest ones drawn. Null before anything is drawn.
+ */
 export function previewFocus({
   graph,
   renderedIds

@@ -2,20 +2,20 @@ import type { SceneGraph } from '@kalka/scene-graph'
 
 type LayerTree = Pick<SceneGraph, 'getChildren' | 'getNode' | 'getPages'>
 
-/** What focusing needs from the editor, so a caller can drive it without a whole store. */
+/** A small part of the editor store, which tests can fake. */
 export interface FocusStore {
   graph: LayerTree
   state: { currentPageId: string }
   select: (ids: string[]) => void
   zoomToSelection: () => void
-  /** Loads a page's layers without showing it; imported pages load them on first visit. */
+  /** Pages of an imported file have no layers until somebody needs them. */
   loadPageNodes: (pageId: string) => Promise<void>
   switchPage: (pageId: string) => Promise<void>
   /** How many page switches have started, which tells when someone else's came in between. */
   pageSwitchCount: () => number
 }
 
-/** `superseded` when the user switched pages while other pages were being searched. */
+/** `superseded` means the person changed page during the search, so nothing was selected. */
 export type FocusByNameResult = 'found' | 'missing' | 'superseded'
 
 /**
@@ -77,9 +77,9 @@ export async function focusNodesOnTheirPage(
 }
 
 /**
- * Focuses every layer with this exact name on the current page, or else on the first other page
- * that has one. Other pages load without being shown, so a miss leaves the view where it was,
- * and a page the user goes to meanwhile wins over the search.
+ * Selects and shows all layers called `name`. The current page is searched first, then the others
+ * in order, up to the first with a match. The view moves only once something is found, and never if
+ * the person has changed page in the meantime.
  */
 export async function focusNodesByName(
   store: FocusStore,

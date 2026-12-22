@@ -35,10 +35,7 @@ function clip(source: string, start: number, end: number): string {
   return end < source.length ? `${kept}\n…` : kept
 }
 
-/**
- * Clips both sources to the region where they differ, plus context, so a change deep in a
- * long layer stays visible. Clipping each source from the start would cut it off.
- */
+/** Shortens two long sources for display, by cutting the text they share at both ends. */
 export function clipChangedJSX(before: string, after: string): [string, string] {
   if (Math.max(before.length, after.length) <= MAX_JSX_LENGTH) return [before, after]
   const parts = diffLines(before, after)
@@ -65,7 +62,7 @@ export function recordToolChange(store: EditorStore, toolCallId: string, edit: D
   const states = isEmptyDocumentChange(edit) ? null : documentStates(store, edit)
   if (!states) return
   for (const pageId of uniq([edit.pageId, ...edit.pageIds])) {
-    // The same JSX diff `diff_jsx` returns decides which layers changed.
+    // Uses the comparison behind `diff_jsx`, so the card and the tool never disagree.
     const layers = diffPageLayersJSX(states, pageId)
     if (layers.length === 0) continue
     const source = (state: 'before' | 'after') =>

@@ -23,9 +23,8 @@ const requestMessage = v.object({
 type RequestMessage = v.InferOutput<typeof requestMessage>
 
 /**
- * Which connections each MCP session's calls came over. All bridges share it: restarting MCP opens
- * a bridge while the old socket is still closing, and that close must not end a session the new
- * connection carries.
+ * The open sockets of each MCP session. It is shared between bridges because a restart overlaps
+ * them: the session must survive the old socket's close if the new one already carries it.
  */
 const carriers = new Map<string, Set<WebSocket>>()
 

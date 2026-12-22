@@ -34,7 +34,6 @@ export class Visitor {
     await share(this.peer, roomId)
   }
 
-  /** Comes into a room, in a tab of its own. */
   async enter(roomId = ROOM_ID): Promise<void> {
     await connect(this.peer, roomId)
   }

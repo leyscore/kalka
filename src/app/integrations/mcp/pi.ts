@@ -36,7 +36,9 @@ async function startedAutomationAuthToken(): Promise<string | null> {
   return getAutomationAuthToken()
 }
 
-/** The Pi harness chat's tool calls show as its agent rather than an outside MCP client. */
+/**
+ * The agent header tells the bridge that the calls belong to Pi's chat, not to an outside client.
+ */
 function builtInHeaders(token: string | null | undefined, readOnly = false) {
   const headers: Record<string, string> = { [MCP_AGENT_HEADER]: 'harness' }
   if (token) headers.Authorization = `Bearer ${token}`

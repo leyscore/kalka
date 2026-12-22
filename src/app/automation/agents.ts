@@ -19,7 +19,7 @@ import { addAgent, agentPlacement, presenceOf, type AgentHandle } from '@/app/pr
 import { MAX_NAME_LENGTH } from '@/app/presence/schema'
 import type { AgentPlanSection } from '@/app/presence/types'
 
-/** After this long without a tool call, a session's agent rests and leaves the canvas. */
+/** Silence after which an MCP agent is no longer drawn on the canvas. */
 export const MCP_AGENT_IDLE_MS = 20_000
 /**
  * An agent that said what it builds writes its next section between two calls, which takes far
@@ -32,7 +32,7 @@ export const MCP_AGENT_BUILDING_MS = 3 * 60_000
  * let go of all it built.
  */
 export const MCP_AGENT_DONE_MS = 3 * 60_000
-/** A session that never says goodbye, such as one whose client crashed, is dropped after this. */
+/** Clients can crash without closing their session, so silent ones are forgotten in the end. */
 export const MCP_AGENT_GONE_MS = 10 * 60_000
 
 const clientName = v.pipe(v.string(), v.trim(), v.maxLength(MAX_NAME_LENGTH))
@@ -177,7 +177,10 @@ const onlyLayers = ({ graph }: EditorStore, ids: string[]) =>
     return type !== undefined && type !== 'CANVAS' && id !== graph.rootId
   })
 
-/** The layers a tool call works on: what its arguments name, then what its result names. */
+/**
+ * Layers from the arguments first, then those from the answer. The order decides which one the
+ * agent points at.
+ */
 export const touchedNodeIds = (store: EditorStore, args: unknown, result: unknown): string[] =>
   onlyLayers(store, [...layersIn(args), ...layersIn(result)])
 
@@ -217,8 +220,7 @@ interface FinishedCall {
 }
 
 /**
- * A session's tool call finished: its agent points at the layers the call read or changed, so
- * people see the context it works with, and edits show as editing.
+ * Puts the agent's cursor on what the call read or wrote, and marks it as editing when it wrote.
  */
 export function agentFinished(store: EditorStore, session: AgentSession, call: FinishedCall): void {
   const agent = agentOf(store, session)
@@ -297,7 +299,7 @@ export function restAgents(kind: Exclude<AgentSession['kind'], 'mcp'>): void {
   }
 }
 
-/** The MCP server says a session ended: its agents leave every document. */
+/** Removes the session's agents and its open questions from every tab. */
 export function endAgentSession(sessionId: string): void {
   dropSessionQuestions(sessionId)
   const documents = [...(sessions.get(sessionId)?.keys() ?? [])]

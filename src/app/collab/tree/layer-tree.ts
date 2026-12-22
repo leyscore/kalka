@@ -7,7 +7,7 @@ import {
 } from './entries'
 
 export interface LayerTreeOptions {
-  /** Where a layer that no recorded parent can take goes, or null to leave it out of the tree. */
+  /** Chooses a home for a layer whose recorded parents are all gone. Null hides the layer. */
   orphanParentOf(layerId: string): string | null
 }
 
@@ -76,7 +76,7 @@ export class LayerTree {
     return this.records.get(layerId)?.orderKey
   }
 
-  /** Null for the root, undefined for a layer the tree does not hold. */
+  /** Tells the root (null) apart from an unknown layer (undefined). */
   parentOf(layerId: string): string | null | undefined {
     return this.records.get(layerId)?.parent
   }

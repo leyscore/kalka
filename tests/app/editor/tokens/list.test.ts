@@ -59,7 +59,7 @@ describe('rows after an edit', () => {
     )
     const before = tokenGroups(graph, theme, tokens)
     const [primary] = tokens
-    // In place, as the document edits it.
+    // Mutates the token rather than replacing it, which is the case a reference check would miss.
     primary.valuesByMode.base = Object.assign(primary.valuesByMode.base, BLUE)
 
     const [{ rows }] = keepUnchangedRows(tokenGroups(graph, theme, tokens), before)

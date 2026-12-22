@@ -3,7 +3,7 @@ import { drawPainted, PaintPicker } from '#tests/helpers/paint-picker'
 
 const editor = useEditorSetup()
 
-/** Until the stroke panel opened the fill picker, a stroke could only ever be one flat color. */
+/** Strokes used to have a color field only, with no way to a gradient. */
 test('a stroke can be made a gradient and taken back to solid', async () => {
   await drawPainted(editor.canvas, { stroke: true })
   const picker = new PaintPicker(editor.canvas, 'strokes')

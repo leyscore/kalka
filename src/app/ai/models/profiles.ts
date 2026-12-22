@@ -91,7 +91,7 @@ export function createModelProfileDraft(profileId?: string): AIModelProfileDraft
 
 function checkDraft(draft: AIModelProfileDraft): void {
   if (!draft.name.trim()) throw new Error('Model name is required')
-  // Agents choose their own model, and Pi falls back to its own default model.
+  // An empty model is fine for coding agents and Pi, which bring their own default.
   const named = draft.customModelID.trim() || draft.modelID.trim()
   if (!named && !isAgentProviderID(draft.providerID)) throw new Error('Model ID is required')
   const designs = draft.profileId === aiModelSettings.value.assignments.design

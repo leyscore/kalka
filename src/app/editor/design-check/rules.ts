@@ -21,7 +21,7 @@ interface RuleDisplay {
   systemTitle?: RuleTitle
   /** What sets a finding apart from others of the rule. */
   detail?: (facts: Facts, messages: DesignCheckMessages) => string | null
-  /** The colors a finding is about. */
+  /** Colors to show next to the text, such as the two of a low contrast. */
   swatch?: (facts: Facts) => IssueSwatch | null
 }
 

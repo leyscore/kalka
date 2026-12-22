@@ -8,7 +8,7 @@ type ById<Value> = { key: string; value: Value }
 
 export interface ChatDatabase extends DBSchema {
   conversations: ById<ConversationMeta> & { indexes: { document: string } }
-  /** `Conversation['messages']` with each Blob stored as bytes (`./blobs`). */
+  /** Typed as unknown because `toStorableBlobs` changes the shape of the messages. */
   messages: ById<unknown>
   /** The conversation last open in each document, by the document. */
   selected: ById<string>

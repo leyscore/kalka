@@ -48,7 +48,7 @@ export function useCollab() {
       const store = tabStore()
       return store ? presenceOf(store).following.value : null
     }),
-    /** Opens a room in its own tab; false when the id is not one of a room. */
+    /** False when `roomId` is malformed, so the form can say so. */
     join: (roomId: string, options: JoinRoomOptions) => joinRoom(roomId, options) !== null,
     /** Puts the document on screen into a room, and returns the room's id; null on Home. */
     shareCurrentDoc(roomId?: string): string | null {

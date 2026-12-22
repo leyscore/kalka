@@ -52,8 +52,8 @@ export function createDocumentChanges(editor: Editor) {
       if (historyRevision < at) outsideRevision = Math.max(outsideRevision, at)
     })
   }
-  // Layout derives sizes and positions from the document; opening a page or loading a font
-  // relays it out without an edit, and an edit that relays it out has already counted.
+  // Layout writes to layers too, after a font arrives for instance. That is not an edit, and when
+  // an edit caused it, the edit itself was counted.
   const updated = () => {
     if (!editor.graph.isApplyingLayout) contentChanged()
   }

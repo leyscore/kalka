@@ -13,7 +13,7 @@ import { isKnownProviderID } from '@/app/ai/models/provider'
 /** What a model can do beyond writing: call the drawing tools, and read images. */
 export const AI_MODEL_CAPABILITIES = ['tools', 'vision'] as const
 
-/** `default` leaves the effort to the provider; the rest follow the AI SDK reasoning levels. */
+/** The AI SDK's levels, plus `default`, which sends none and lets the provider decide. */
 export const THINKING_LEVELS = [
   'default',
   'off',

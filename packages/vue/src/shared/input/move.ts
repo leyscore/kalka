@@ -21,8 +21,8 @@ export { MOVE_DRAG_START_THRESHOLD_PX } from '#vue/shared/input/press'
 const CROSS_AXIS_REACH = 96
 
 /**
- * Keys held during a move, as in Figma. Control turns off snapping and drops into auto layout as
- * an absolute-positioned layer; Shift locks the move to the axis it has travelled furthest along.
+ * Modifiers read on every pointer move. Shift allows one axis only, the longer one so far. Control
+ * disables snapping, and makes layers absolute inside auto layout.
  */
 export type MoveModifiers = Partial<Pick<MouseEvent, 'ctrlKey' | 'shiftKey'>>
 
@@ -47,8 +47,8 @@ function staysInFlow(frameId: string, cx: number, cy: number, editor: Editor): b
 }
 
 /**
- * Where Control drops layers among an auto layout frame's children. Like Figma, layers from
- * elsewhere go in at the cursor; layers already in the frame go on top.
+ * Child index for a layer dropped as absolute. A newcomer is inserted at the pointer; a layer from
+ * this same frame is raised above its siblings.
  */
 function absoluteIndex(
   d: DragMove,
@@ -60,7 +60,7 @@ function absoluteIndex(
 ): number | undefined {
   if (!d.ignoreAutoLayout || !target || target.layoutMode === 'NONE') return undefined
   const alreadyThere = [...d.originals.values()].some(({ parentId }) => parentId === target.id)
-  // The graph clamps an index past the end, which puts the layers on top.
+  // One past the last child, counting the moved layers themselves: the graph limits it to the end.
   return alreadyThere
     ? target.childIds.length
     : autoLayoutInsertIndex(target, cx, cy, editor, moving)
@@ -141,7 +141,7 @@ export function handleMoveUp(d: DragMove, editor: Editor) {
   } else if (slot) {
     // Shaking a layer in place is not a reorder.
     if (startsDrag(d.pointer.x - d.start.x, d.pointer.y - d.start.y)) {
-      // Claiming a slot records its own step; the batch makes it one undo with the reorder.
+      // Reordering inside an instance first makes its slot editable, which would add an undo step.
       editor.undo.runBatch('Reorder', () => {
         for (const id of d.originals.keys())
           editor.reorderInAutoLayout(id, slot.parentId, slot.index)

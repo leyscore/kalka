@@ -22,7 +22,7 @@ export function builtInMCPServer(options: BuiltInMCPServerOptions): McpServer {
     type: 'http',
     name: BUILT_IN_MCP_SERVER_NAME,
     url: getMCPServerURL(),
-    // An ACP chat's tool calls show as an ACP agent rather than an outside MCP client.
+    // Tells the bridge that the calls belong to a coding agent's chat, not to an outside client.
     headers: [
       { name: MCP_AGENT_HEADER, value: 'acp' },
       ...(options.readOnly ? [{ name: MCP_READ_ONLY_HEADER, value: '1' }] : []),

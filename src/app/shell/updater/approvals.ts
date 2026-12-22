@@ -17,7 +17,7 @@ async function mayClose(): Promise<boolean> {
   }
 }
 
-/** Answers one restart request, so the Software Update window never waits on a failed prompt. */
+/** Always replies, with a refusal if asking fails; the updater has no timeout. */
 async function answerRequest(payload: unknown): Promise<void> {
   const request = v.safeParse(RestartRequest, payload)
   if (!request.success) return
@@ -26,7 +26,7 @@ async function answerRequest(payload: unknown): Promise<void> {
   await emitTo(UPDATER_WINDOW_LABEL, RESTART_REPLY_EVENT, { id: request.output.id, approved })
 }
 
-/** Lets the editor window answer restart requests from the Software Update window. */
+/** Belongs in every editor window, as each one holds documents that may be unsaved. */
 export function useRestartApprovals(): void {
   if (!isTauri()) return
   const keep = useSubscriptions()

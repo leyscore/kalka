@@ -75,7 +75,7 @@ const issueRow = {
 
 export const designCheck = tv({ slots: { ...panel, ...issueGroup, ...issueRow } })
 
-/** The Layers panel mark: a severity icon on a layer, a dot on a collapsed layer holding issues. */
+/** In the layer list: an icon on the layer at fault, or a dot on a folded parent. */
 export const layerIssueMark = tv(
   parts({
     dot: {
@@ -88,7 +88,7 @@ export const layerIssueMark = tv(
   })
 )
 
-/** The page list badge: the count of errors and warnings, in the most severe color. */
+/** In the page list. It is red as soon as one of the issues counted is an error. */
 export const pageIssueBadge = tv({
   variants: {
     severity: { warning: 'bg-issue-warning text-black', error: 'bg-issue-error text-white' }

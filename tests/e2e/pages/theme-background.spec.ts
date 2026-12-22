@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// Recorded in Figma desktop 126. These specs open the app without `useEditor`, which keeps the
-// other specs on the light page.
+// Page colors read from Figma desktop 126. `useEditor` would force the light one, so it is not used
+// here.
 const FIGMA_PAGE = { dark: 0x1e / 255, light: 0xf5 / 255 }
 
 async function waitForDocument(page: Page) {

@@ -71,7 +71,7 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
   const { off, instance, island } = await setUpSwitch()
   await preview.start()
 
-  // It runs as Reka UI's Switch, drawn by the set's variants.
+  // The role comes from Reka UI; the look is still the variant's.
   const control = island.getByRole('switch')
   await expect(control).not.toBeChecked()
   await control.click()
@@ -85,12 +85,11 @@ test('a Switch behaviour flips in preview and leaves the document alone', async 
   expect((await editor.layer(instance)).componentId).toBe(off)
 
   await preview.leave('Escape')
-  // Editing again: the panels and their Preview button are back.
   await expect(editor.page.getByRole('button', { name: /^Preview/ })).toBeVisible()
 })
 
 test('a switch inside a frame, named after its variant, toggles both ways in preview', async () => {
-  // Its layer path includes its name, which a variant switch used to rename to State=On.
+  // Regression: switching the variant renamed the layer to State=On, and its path was lost.
   const { island } = await setUpSwitch({ inRow: true })
   await preview.start()
   const control = island.getByRole('switch')
@@ -190,7 +189,7 @@ test('a Button behaviour maps its states and shows them in preview', async () =>
   const section = await preview.addBehaviour(/Button/)
   await section.getByRole('combobox', { name: 'States' }).click()
   await page.getByRole('option', { name: 'Interaction' }).click()
-  // Values named like states are mapped to them.
+  // The set's own variant names are close enough to be matched without help.
   for (const state of ['Hover', 'Pressed', 'Disabled'])
     await expect(section.getByRole('combobox', { name: `${state} state` })).toHaveText(
       new RegExp(state)
@@ -250,8 +249,7 @@ test('a Text field takes typing in preview without triggering shortcuts', async 
   const instance = await placeInstance(editor, Field, { x: 120, y: 220 })
   await preview.start()
 
-  // A real input: typing, the caret and the selection are the browser's. R, T and V are tools
-  // on the canvas.
+  // The text includes letters that are tool shortcuts, which the field must keep to itself.
   const input = preview.island(instance).locator('input')
   await expect(input).toHaveValue('Name')
   await input.click()

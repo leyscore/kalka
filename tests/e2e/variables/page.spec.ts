@@ -157,7 +157,7 @@ test('manual modes switch by the attribute the collection names', async () => {
   const attribute = editor.page.getByTestId('variables-mode-attribute')
   await attribute.fill('data scheme')
   await expect(attribute).toHaveAttribute('aria-invalid', 'true')
-  // A refused attribute keeps the focus, so it can be corrected.
+  // Enter on an invalid value must not close the field.
   await attribute.press('Enter')
   await expect(attribute).toBeFocused()
   await expect(column).toContainText('[data-brand="mode-2"]')
@@ -220,12 +220,12 @@ test('a name is edited in place and a CSS name CSS cannot use is refused', async
   await desk.showCode()
   await cssName.fill('not valid')
   await expect(cssName).toHaveAttribute('aria-invalid', 'true')
-  // A refused name keeps the focus, so it can be corrected.
+  // Enter on an invalid name must not close the field.
   await cssName.press('Enter')
   await expect(cssName).toBeFocused()
   await expect(desk.stylesheet).not.toContainText('not valid')
 
-  // A pasted `var(--…)` is read as the name inside it.
+  // People paste names from their stylesheet, with the `var()` around them.
   await cssName.fill('var(--signal-color)')
   await cssName.press('Enter')
   await expect(desk.stylesheet).toContainText('--signal-color: #FF0000')
@@ -264,7 +264,7 @@ test('several tokens are duplicated, grouped, and deleted together', async () =>
 test('undo and redo reach the document from inside the page', async () => {
   await openBrand()
   await desk.rename('accent', 'link')
-  // Enter commits and hands the keyboard back to the list, on the selected row.
+  // After a rename the keyboard is on the row, so undo reaches the document.
   await expect(desk.rows('link')).toBeFocused()
   await editor.press('Mod+z')
   await expect(desk.rows('accent')).toHaveCount(1)
@@ -276,7 +276,7 @@ test('undo and redo reach the document from inside the page', async () => {
   await editor.press('Delete')
   await expect(desk.rows()).toHaveCount(2)
   await editor.press('Mod+z')
-  // The deleted variable comes back in its place, not at the end.
+  // `listed` was read before the deletion: the order matters as much as the names.
   await expect(desk.rows()).toHaveText(listed)
 })
 

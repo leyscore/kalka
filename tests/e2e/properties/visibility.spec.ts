@@ -65,7 +65,6 @@ test('appearance visibility supports repeat click and undo redo in one step', as
   await canvas.drawRect(100, 100, 80, 80)
   const shown = () => bench().selection('visible')
   await hideAndShow(eye(section('Appearance')), shown)
-  // Each click is a step of its own.
   for (const visible of [false, true]) {
     await canvas.undo()
     expect(await shown()).toEqual([visible])

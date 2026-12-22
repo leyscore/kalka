@@ -99,11 +99,10 @@ export class CanvasHelper {
   }
 
   /**
-   * Canvas specs draw on Figma's light page. Playwright runs the app in its dark theme, where a new
-   * document starts on Figma's dark page, so a fresh document (one empty page on that exact
-   * background) is switched back; any other document keeps its own. The switch is setup, not an
-   * edit, so the document stays saved and closing it asks nothing.
-   * `tests/e2e/pages/theme-background.spec.ts` covers the theme.
+   * Gives a new, untouched document the light page, because the tests run in the dark theme and
+   * expect Figma's light gray. Documents with content or a page color of their own are left alone.
+   * It is not recorded as an edit, so no unsaved-changes question follows. The dark page has its
+   * own spec, `tests/e2e/pages/theme-background.spec.ts`.
    */
   async useLightPage() {
     await this.page.evaluate(() => {

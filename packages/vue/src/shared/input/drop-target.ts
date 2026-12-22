@@ -29,7 +29,7 @@ export function cycleSafeTarget(
   return safe && safe.type !== 'CANVAS' ? safe : null
 }
 
-/** The frame a dragged layer lands in under the cursor; null is the page. */
+/** Picks the container that would receive the dragged layers, or null to leave them on the page. */
 export function findMoveDropTarget(
   cx: number,
   cy: number,
@@ -58,7 +58,7 @@ function takesDrawnLayer(target: SceneNode, type: NodeType): boolean {
   return target.type !== 'COMPONENT_SET' && !WRAPPERS.has(target.type)
 }
 
-/** The parent a new layer drawn from this point goes into. */
+/** Picks the container for a layer about to be drawn, skipping those that cannot hold its type. */
 export function findDrawParent(cx: number, cy: number, type: NodeType, editor: Editor): string {
   const { currentPageId } = editor.state
   let target =
@@ -68,7 +68,7 @@ export function findDrawParent(cx: number, cy: number, type: NodeType, editor: E
   return acceptingTarget(target, editor)?.id ?? currentPageId
 }
 
-/** The frame or page that holds a layer, looking past the groups it sits in. */
+/** Groups and booleans only wrap their children, so the search goes on above them. */
 function holderOf(id: string, editor: Editor): string {
   let holder = parentOf(editor.graph.getNode(id), editor)
   while (holder?.parentId && WRAPPERS.has(holder.type)) holder = parentOf(holder, editor)
@@ -76,8 +76,8 @@ function holderOf(id: string, editor: Editor): string {
 }
 
 /**
- * Moves dropped layers into the frame under the cursor, or onto the page. A layer that lands in
- * the frame already holding it keeps its group.
+ * Gives the dropped layers their new parent. Layers whose container does not change are skipped,
+ * which leaves their group intact.
  */
 export function reparentDroppedNodes(editor: Editor, ids: string[], targetId: string | null) {
   const target = targetId ?? editor.state.currentPageId

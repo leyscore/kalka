@@ -28,7 +28,7 @@ export function useMobileRoom() {
   const state = computed(() => collab?.state.value ?? DEFAULT_COLLAB_STATE)
   const peers = computed(() => collab?.remotePeers.value ?? [])
 
-  /** You first, then everyone else in the room, each with the agents they run. */
+  /** The rows of the list, starting with the person themself. */
   const people = computed(() =>
     presenceRows(you.value, peers.value, (pageId) => tab.value?.graph.getNode(pageId)?.name)
   )
@@ -59,7 +59,7 @@ export function useMobileRoom() {
   }
 }
 
-/** Copies the room's link; a document in no room is shared first, never a room it opened. */
+/** Shares the document first if it is in no room yet. Someone else's room is never shared again. */
 export function useShareLink() {
   const collab = useCollabInjected()
   const notifications = useNotificationMessages()

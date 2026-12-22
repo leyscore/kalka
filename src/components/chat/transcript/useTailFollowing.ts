@@ -64,8 +64,8 @@ export function useTailFollowing(options: TailFollowingOptions) {
   useEventListener(viewport, 'pointerdown', (event: PointerEvent) => {
     if (event.target === event.currentTarget) startGesture()
   })
-  // Opening reasoning or a tool call is reading, not new output: following would pin the end on
-  // every frame of the animation and slide the opened content away.
+  // Unfolding a card makes the chat taller. Scrolling to the end then would move away what the
+  // person just opened.
   useEventListener(
     content,
     'click',

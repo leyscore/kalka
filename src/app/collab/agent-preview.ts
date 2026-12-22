@@ -47,7 +47,7 @@ export function encodeAgentPreviewMessages(event: AgentPreviewEvent): Uint8Array
   return messages
 }
 
-/** What a peer sent, or null when it is malformed or too long. */
+/** Peers can send anything, so a message that does not fit the schema is ignored. */
 export function decodeAgentPreview(data: Uint8Array): AgentPreviewEvent | null {
   const message = v.safeParse(messageSchema, new TextDecoder().decode(data))
   return message.success ? message.output : null
