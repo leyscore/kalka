@@ -6,6 +6,9 @@ import {
 } from '@kalka/scene-graph'
 
 import type { MaterializedInstance } from './materialize-instance'
+import { occurrences } from './occurrence/path'
+import type { InstanceOccurrence } from './occurrence/types'
+import type { MaterializedComponentOccurrence } from './source-children'
 
 /** The instances whose changes reach a layer: itself, when it is one, then those it is in. */
 function instancesAround(graph: SceneGraph, layer: SceneNode): SceneNode[] {
@@ -70,4 +73,52 @@ export function reconcileLiveComponentEdits(
       if (Object.keys(changes).length > 0) graph.updateNode(layer.id, changes)
     }
   })
+}
+
+/** Whether a component's layers are not those it was read with, or have other values. */
+function wasEdited(
+  graph: SceneGraph,
+  { occurrence, materialized: { nodes } }: MaterializedComponentOccurrence
+): boolean {
+  for (const read of occurrences(occurrence)) {
+    const layer = graph.getNode(nodes.get(read)?.id ?? '')
+    if (!layer || layer.source.editedFields.length > 0) return true
+    const isWhole =
+      layer.childIds.length === read.children.length &&
+      read.children.every((child, place) => nodes.get(child)?.id === layer.childIds[place])
+    if (!isWhole) return true
+  }
+  return false
+}
+
+/**
+ * Finds the instances just read that show a component edited since the file was opened, and those
+ * around them. The nested ones come first, as the instance around them copies what those became.
+ * The others keep the sizes Figma saved, which a sync would work out again.
+ */
+export function createEditedInstanceFinder(
+  graph: SceneGraph,
+  components: ReadonlyMap<string, MaterializedComponentOccurrence>
+): (root: InstanceOccurrence, instance: MaterializedInstance) => string[] {
+  const edited = new Map<string, boolean>()
+  const isEdited = (id: string): boolean => {
+    const component = components.get(id)
+    const known = edited.get(id) ?? (component !== undefined && wasEdited(graph, component))
+    edited.set(id, known)
+    return known
+  }
+  return (root, { nodes }) => {
+    const found: string[] = []
+    const visit = (layer: InstanceOccurrence): boolean => {
+      const isAround = layer.children.map(visit).includes(true)
+      const { mainComponentId } = layer
+      if (mainComponentId === null) return isAround
+      if (!isAround && !isEdited(mainComponentId)) return false
+      const instance = nodes.get(layer)
+      if (instance?.componentId) found.push(instance.id)
+      return true
+    }
+    visit(root)
+    return found
+  }
 }

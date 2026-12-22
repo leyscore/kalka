@@ -78,6 +78,7 @@
 - What an instance puts in a slot that belongs to a component inside its component is there again when a `.fig` file is opened, files already saved included. An instance made from a component inside a deleted one keeps its layers in a `.fig` file.
 - A `.fig` file saves again after you move several layers out of a component, then delete it, and an instance keeps its layers when its component was deleted along with one inside it.
 - A frame turned into a group in a component becomes one in its instances too, and layers an instance takes from its component can no longer change type, be combined or be flattened there, which left `.fig` files that did not save or open. In a slot they still can.
+- Edit a component while a `.fig` file is still loading its other pages: those pages open and the document saves, even when a layer their instances changed was deleted or moved. Before, such a page stayed closed and saving failed. A small edit no longer shifts layers on the pages loaded after it.
 - A layer set to fill its auto layout frame keeps its size once turned: it grew at each layout, without end at a quarter turn.
 - Moving, duplicating or adding thousands of layers on one page is many times faster: each one had the editor look through the whole page for tablet and phone versions.
 - Publishing a library from a second document no longer starts with the ID of the first.
