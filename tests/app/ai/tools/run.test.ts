@@ -7,7 +7,7 @@ import { toRaw } from 'vue'
 
 import { FigmaAPI } from '@kalka/core/figma-api'
 
-import { createToolLoopTransport } from '@/app/ai/chat/transports'
+import { createToolLoopTransport } from '@/app/ai/chat/tool-loop'
 import { currentRun, dropLane, endRun, markRunPreview, runPageId, startRun } from '@/app/ai/tools'
 import { aiToolOverrides } from '@/app/ai/tools/preferences'
 import { markRunWork, runUndoEntries } from '@/app/ai/tools/run'
