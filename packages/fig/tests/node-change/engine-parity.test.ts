@@ -86,6 +86,12 @@ const RECORDS: NodeChange[] = [
     fillPaints: [{ type: 'SOLID', visible: true }]
   },
   {
+    guid: guid(95),
+    type: 'LINE',
+    size: { x: 100, y: 0 },
+    transform: { m00: 0, m01: 1, m02: 10, m10: 1, m11: 0, m12: 20 }
+  },
+  {
     guid: guid(4),
     type: 'FRAME',
     resizeToFit: true,

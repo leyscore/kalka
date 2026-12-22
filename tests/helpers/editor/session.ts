@@ -92,7 +92,7 @@ export class EditorSession {
     })
   }
 
-  /** Puts layers on the current page and returns their ids by name. */
+  /** Puts layers on the current page, laid out, and returns their ids by name. */
   async arrange(plans: LayerPlan[]): Promise<Record<string, string>> {
     const ids = await this.page.evaluate((all) => {
       const store = window.kalka?.getStore?.()
@@ -102,6 +102,7 @@ export class EditorSession {
         const { id } = store.graph.createNode(type, parentId, fields)
         byName[fields.name] = id
         for (const child of holds) place(id, child)
+        if (fields.layoutMode && fields.layoutMode !== 'NONE') store.runLayoutForNode(id)
       }
       for (const plan of all) place(store.state.currentPageId, plan)
       store.requestRender()
@@ -203,6 +204,12 @@ export class EditorSession {
     await this.page.mouse.move(end.x, end.y, { steps })
     await this.page.mouse.up()
     await this.canvas.waitForRender()
+  }
+
+  /** Double-clicks a point of the current page. */
+  async doubleClick(x: number, y: number): Promise<void> {
+    const at = await this.spot(x, y)
+    await this.page.mouse.dblclick(at.x, at.y)
   }
 
   /** Draws a shape with its tool key, `r` for a rectangle, and returns the new layer. */

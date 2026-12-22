@@ -1,87 +1,63 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import type { SceneNode } from '@kalka/scene-graph'
 
-export const KALKA_PLUGIN_DATA_NAMESPACE = 'kalka'
+import type { LayerHandle } from './layer'
+import type { MethodTable } from './property'
 
-type PluginDataEntry = SceneNode['pluginData'][number]
+type Entry = SceneNode['pluginData'][number]
 
-export function isKalkaPluginData(entry: PluginDataEntry): boolean {
-  return entry.pluginId === KALKA_PLUGIN_DATA_NAMESPACE
+/** Scripts have no plugin ID of their own, so what they keep privately is filed under Kalka's. */
+const PRIVATE = 'kalka'
+
+const isPrivate =
+  (key: string) =>
+  (entry: Entry): boolean =>
+    entry.pluginId === PRIVATE && entry.key === key
+
+/**
+ * The key an entry has among those shared under `namespace`, undefined for any other entry. Files
+ * hold shared data as `namespace/key`; an entry of another plugin without that prefix is read as
+ * shared too, but one of Kalka's is private.
+ */
+function sharedKey({ pluginId, key }: Entry, namespace: string): string | undefined {
+  if (pluginId !== namespace) return undefined
+  if (key.startsWith(`${namespace}/`)) return key.slice(namespace.length + 1)
+  return namespace === PRIVATE ? undefined : key
 }
 
-function encodedSharedKey(entry: PluginDataEntry, namespace: string): string | null {
-  const prefix = `${namespace}/`
-  if (entry.pluginId !== namespace || !entry.key.startsWith(prefix)) return null
-  return entry.key.slice(prefix.length)
+const isShared =
+  (namespace: string, key: string) =>
+  (entry: Entry): boolean =>
+    sharedKey(entry, namespace) === key
+
+const read = ({ node }: LayerHandle, matches: (entry: Entry) => boolean): string =>
+  node.pluginData.find(matches)?.value ?? ''
+
+/** Puts `entry` in place of those that match; an empty value only clears them, as in Figma. */
+function write(layer: LayerHandle, matches: (entry: Entry) => boolean, entry: Entry): void {
+  layer.requireEditable()
+  const others = layer.node.pluginData.filter((current) => !matches(current))
+  const pluginData = entry.value === '' ? others : [...others, entry]
+  layer.scene.updateNode(layer.id, { pluginData })
 }
 
-function isEncodedSharedPluginData(entry: PluginDataEntry): boolean {
-  return encodedSharedKey(entry, entry.pluginId) !== null
-}
+/** Figma's plugin data: strings a script keeps on a layer, for itself or shared by namespace. */
+export const pluginDataMethods = {
+  getPluginData: (layer, key: string): string => read(layer, isPrivate(key)),
+  setPluginData: (layer, key: string, value: string): void =>
+    write(layer, isPrivate(key), { pluginId: PRIVATE, key, value }),
+  getPluginDataKeys: ({ node }): string[] =>
+    node.pluginData
+      .filter((entry) => entry.pluginId === PRIVATE && sharedKey(entry, PRIVATE) === undefined)
+      .map(({ key }) => key),
 
-function matchesSharedPluginData(entry: PluginDataEntry, namespace: string, key: string): boolean {
-  const encodedKey = encodedSharedKey(entry, namespace)
-  if (encodedKey !== null) return encodedKey === key
-  if (isKalkaPluginData(entry)) return false
-  return entry.pluginId === namespace && entry.key === key
-}
-
-function sharedPluginDataKey(entry: PluginDataEntry, namespace: string): string | null {
-  const encodedKey = encodedSharedKey(entry, namespace)
-  if (encodedKey !== null) return encodedKey
-  if (isKalkaPluginData(entry)) return null
-  return entry.pluginId === namespace ? entry.key : null
-}
-
-export function getPluginData(node: SceneNode, key: string): string {
-  return node.pluginData.find((entry) => isKalkaPluginData(entry) && entry.key === key)?.value ?? ''
-}
-
-export function setPluginData(
-  graph: SceneGraph,
-  node: SceneNode,
-  key: string,
-  value: string
-): void {
-  const pluginData = node.pluginData.filter(
-    (entry) => !(isKalkaPluginData(entry) && entry.key === key)
-  )
-  if (value !== '') {
-    pluginData.push({ pluginId: KALKA_PLUGIN_DATA_NAMESPACE, key, value })
-  }
-  graph.updateNode(node.id, { pluginData })
-}
-
-export function getPluginDataKeys(node: SceneNode): string[] {
-  return node.pluginData
-    .filter((entry) => isKalkaPluginData(entry) && !isEncodedSharedPluginData(entry))
-    .map((entry) => entry.key)
-}
-
-export function getSharedPluginData(node: SceneNode, namespace: string, key: string): string {
-  return (
-    node.pluginData.find((entry) => matchesSharedPluginData(entry, namespace, key))?.value ?? ''
-  )
-}
-
-export function setSharedPluginData(
-  graph: SceneGraph,
-  node: SceneNode,
-  namespace: string,
-  key: string,
-  value: string
-): void {
-  const pluginData = node.pluginData.filter(
-    (entry) => !matchesSharedPluginData(entry, namespace, key)
-  )
-  if (value !== '') {
-    pluginData.push({ pluginId: namespace, key: `${namespace}/${key}`, value })
-  }
-  graph.updateNode(node.id, { pluginData })
-}
-
-export function getSharedPluginDataKeys(node: SceneNode, namespace: string): string[] {
-  return node.pluginData.flatMap((entry) => {
-    const key = sharedPluginDataKey(entry, namespace)
-    return key === null ? [] : [key]
-  })
-}
+  getSharedPluginData: (layer, namespace: string, key: string): string =>
+    read(layer, isShared(namespace, key)),
+  setSharedPluginData: (layer, namespace: string, key: string, value: string): void =>
+    write(layer, isShared(namespace, key), {
+      pluginId: namespace,
+      key: `${namespace}/${key}`,
+      value
+    }),
+  getSharedPluginDataKeys: ({ node }, namespace: string): string[] =>
+    node.pluginData.map((entry) => sharedKey(entry, namespace)).filter((key) => key !== undefined)
+} satisfies MethodTable
