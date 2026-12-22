@@ -1,10 +1,13 @@
 import {
   animationKeyframesCSS,
+  answerColorScheme,
+  colorSchemeCSS,
   imageDataURL,
   LAYER_ID_ATTR,
   mediaURL,
   offlineCSS,
-  takeOffline
+  takeOffline,
+  type ColorScheme
 } from '@kalka/dom-css/export'
 import {
   WRITTEN_ELEMENT_ATTR,
@@ -112,7 +115,7 @@ export interface WrittenPage {
 export type PageShowing =
   | { in: 'frame'; plays: boolean }
   /** Playing in a document that is not its own, `rem` being the font size of its root. */
-  | { in: 'presenter'; rem: number }
+  | { in: 'presenter'; rem: number; scheme: ColorScheme }
 
 const AT_REST: PageShowing = { in: 'frame', plays: false }
 
@@ -156,9 +159,11 @@ export function writtenPage(
   }
   if (!root) return null
   fillImages(page, graph)
+  const scheme = showing.in === 'presenter' ? showing.scheme : 'light'
   for (const part of [page, ...roots]) {
     takeOffline(part)
-    rewriteSheets(part, offlineCSS)
+    answerColorScheme(part, scheme)
+    rewriteSheets(part, (css) => colorSchemeCSS(offlineCSS(css), scheme))
   }
   // A clip at rest shows its first frame, once it has it.
   for (const clip of page.querySelectorAll('video')) clip.preload = 'auto'

@@ -145,8 +145,22 @@ export class PreviewedLayers {
  * drawn: text that names no font is in the canvas's, and no margin goes around the page. Any rule
  * of the page wins over these.
  */
-export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0}`
+export const WRITTEN_PAGE_CSS = `:where(html){font-family:${DEFAULT_FONT_FAMILY},system-ui,sans-serif}:where(body){margin:0;display:flow-root}`
 
-/** An artboard that is one element of its page leaves out the box of the `body` around it. */
-export const WRITTEN_BARE_BODY_CSS =
-  'html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}'
+/**
+ * Has one element drawn alone, a child of `parent`, keep in its box the margin of what comes first
+ * in it, as the page around it did. A `display` of its own wins over this.
+ */
+export const writtenRootCSS = (parent: string): string =>
+  `:where(${parent})>:where(main,div,section,article,aside,header,footer,nav,form,figure,blockquote,ul,ol){display:flow-root}`
+
+/**
+ * An artboard that is one element of its page leaves out the box of the `body` around it, and the
+ * margin between them.
+ */
+export const WRITTEN_BARE_BODY_CSS = `html,body{display:block!important;width:auto!important;max-width:none!important;height:auto!important;min-height:0!important;margin:0!important;border:0!important}body{padding:0!important}body>*{margin:0!important}${writtenRootCSS('body')}`
+
+const DARK_CSS = /prefers-color-scheme\s*:\s*dark|light-dark\(/i
+
+/** Whether a page has colors of its own for someone whose system is dark. */
+export const hasDarkCSS = (html: string): boolean => DARK_CSS.test(html)

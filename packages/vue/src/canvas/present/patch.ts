@@ -28,17 +28,24 @@ function patchAttributes(from: Element, to: Element): void {
     if (from.getAttribute(name) !== value) from.setAttribute(name, value)
 }
 
-function patchChildren(from: Node, to: Node): void {
+function placeBefore(at: ChildNode | null, node: ChildNode, parent: Element): void {
+  if (at) at.before(node)
+  else parent.append(node)
+}
+
+function patchChildren(from: Element, to: Element): void {
+  // A node that is new leaves `to`, whose own list would then skip the next one.
+  const wanted = Array.from(to.childNodes)
   let at = from.firstChild
-  for (const child of [...to.childNodes]) {
+  for (const child of wanted) {
     let match = at
     while (match && !isSame(match, child)) match = match.nextSibling
     if (!match) {
-      from.insertBefore(child, at)
+      placeBefore(at, child, from)
       continue
     }
     if (match === at) at = at.nextSibling
-    else from.insertBefore(match, at)
+    else placeBefore(at, match, from)
     patchNode(match, child)
   }
   while (at) {

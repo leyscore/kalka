@@ -1,3 +1,5 @@
+import { compact } from 'es-toolkit'
+
 import type { HTMLSource } from '@kalka/engine'
 
 import { styleable } from './element'
@@ -22,7 +24,7 @@ export function showElement(source: HTMLSource, id: number, shown: boolean): num
   const said = shown
     ? style.slice(0, -HIDING.length).replace(/;\s*$/, '')
     : style.trim().replace(/;$/, '')
-  const value = shown ? said : [said, HIDING].filter(Boolean).join('; ')
+  const value = shown ? said : compact([said, HIDING]).join('; ')
   source.edit({ op: 'attribute', id: element, name: 'style', value: value || null })
   return element
 }

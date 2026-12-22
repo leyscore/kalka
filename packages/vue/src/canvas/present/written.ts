@@ -46,15 +46,6 @@ export interface PlayedScreen {
 /** The places of a played page that something else draws in, by the path of their layer. */
 export type LivePlaces = ReadonlyMap<string, HTMLElement>
 
-const LIGHT_OR_DARK = /\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi
-
-/** A media query as a dark system answers its question about colors. */
-function askedInTheDark(query: string): string {
-  return query.replace(LIGHT_OR_DARK, (_asked, scheme: string) =>
-    scheme.toLowerCase() === 'dark' ? '(min-width: 0px)' : '(max-width: 0px)'
-  )
-}
-
 /** Answers media queries as a window of this size does, which the presenter's own is not. */
 function windowOf(doc: Document, width: number, height: number) {
   const frame = doc.createElement('iframe')
@@ -124,8 +115,12 @@ function openPlaces(page: Document, { controls, clips }: PlayedScreen): void {
 
 /** The page's own elements, its lengths in `rem` being of a root `rem` pixels tall. */
 function pageElement(screen: PlayedScreen, doc: Document, rem: number): HTMLElement | null {
-  const { graph, node } = screen
-  const written = writtenPage(graph, node, doc, { in: 'presenter', rem })
+  const { graph, node, dark } = screen
+  const written = writtenPage(graph, node, doc, {
+    in: 'presenter',
+    rem,
+    scheme: dark ? 'dark' : 'light'
+  })
   if (!written) return null
   const { page, root } = written
   for (const element of page.querySelectorAll(`[${LAYER_ID_ATTR}]`)) {
@@ -135,8 +130,9 @@ function pageElement(screen: PlayedScreen, doc: Document, rem: number): HTMLElem
   }
   openPlaces(page, screen)
   const html = page.documentElement
-  html.style.setProperty('display', 'block')
-  html.style.setProperty('width', `${node.width}px`)
+  html.style.setProperty('display', 'flow-root', 'important')
+  // An artboard that is one element of its page has the boxes around it as wide as they come.
+  html.style.setProperty('width', `${node.width}px`, 'important')
   // A page paints its whole window; here its own box is all it paints.
   if (root === page.body || root.localName === 'body')
     html.querySelector('body')?.style.setProperty('min-height', `${node.height}px`)
@@ -163,15 +159,14 @@ class PagePlayer {
     if (next !== this.window) mount.replaceChildren()
     this.window = next
     const size = windowOf(mount.ownerDocument, width, writtenWindowHeight(width))
-    const matches = (query: string) => size.matches(screen.dark ? askedInTheDark(query) : query)
     try {
-      if (!this.draw(screen, matches)) return false
+      if (!this.draw(screen, size.matches)) return false
       const html = mount.firstElementChild
       const rem = html ? Number.parseFloat(view.getComputedStyle(html).fontSize) : 0
       if (rem > 0 && rem !== this.rem) {
         this.rem = rem
         mount.replaceChildren()
-        this.draw(screen, matches)
+        this.draw(screen, size.matches)
       }
     } finally {
       size.close()
@@ -188,7 +183,6 @@ class PagePlayer {
     const { mount, view } = this
     const html = pageElement(screen, mount.ownerDocument, this.rem)
     if (!html) return false
-    if (screen.dark) html.style.colorScheme = 'dark'
     const shown = mount.firstElementChild
     if (shown) patchNode(shown, html)
     else mount.append(html)
@@ -231,7 +225,7 @@ export function useWrittenScreen(
   function open(container: HTMLElement) {
     const root = container.getRootNode()
     const doc = container.ownerDocument
-    const view = doc.defaultView as (Window & typeof globalThis) | null
+    const view = doc.defaultView
     if (!view || !(root instanceof view.ShadowRoot)) return null
     const mount = doc.createElement('div')
     const usual = root.adoptedStyleSheets

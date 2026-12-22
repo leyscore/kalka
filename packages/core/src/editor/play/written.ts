@@ -1,4 +1,4 @@
-import { readingWritten, type SceneGraph } from '@kalka/scene-graph'
+import { hasDarkCSS, readingWritten, type SceneGraph } from '@kalka/scene-graph'
 
 import { createWrittenCodeJournal } from '#core/editor/history/written/code'
 
@@ -17,14 +17,12 @@ export function changingWritten(graph: SceneGraph, change: () => void): void {
   }
 }
 
-const DARK_CSS = /prefers-color-scheme\s*:\s*dark|light-dark\(/i
-
 /** Whether a page of the document was written with colors of its own for the dark. */
 export function hasWrittenDark(graph: SceneGraph): boolean {
   return graph
     .getPages()
     .some(({ id }) =>
-      graph.getChildren(id).some(({ written }) => written && DARK_CSS.test(written.html))
+      graph.getChildren(id).some(({ written }) => written && hasDarkCSS(written.html))
     )
 }
 
