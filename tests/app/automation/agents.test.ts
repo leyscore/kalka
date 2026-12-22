@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from 'bun:test'
 import { SceneGraph, type Vector } from '@kalka/scene-graph'
 
 import {
+  MCP_AGENT_DONE_MS,
   MCP_AGENT_GONE_MS,
   MCP_AGENT_IDLE_MS,
   agentFinished,
@@ -17,6 +18,7 @@ import {
 } from '@/app/automation/agents'
 import { createEditorStore, type EditorStore } from '@/app/editor/session'
 import { layerActivity, WORKING_RELEASE_MS } from '@/app/presence/activity'
+import { finishedWork } from '@/app/presence/finished'
 import { presenceOf } from '@/app/presence/registry'
 
 const CLAUDE: AgentSession = { session: 'session-1', kind: 'mcp', client: 'claude-code' }
@@ -170,5 +172,47 @@ describe('the layers that an agent builds', () => {
     expect(agentOf(CLAUDE)?.working).toEqual([card])
     jest.advanceTimersByTime(WORKING_RELEASE_MS - MCP_AGENT_IDLE_MS)
     expect(agentOf(CLAUDE)?.working).toBeUndefined()
+  })
+})
+
+describe('the work of an agent', () => {
+  const finished = () => finishedWork(store).value.flatMap(({ nodeIds }) => nodeIds)
+
+  test('is not finished because an MCP client thinks for a while', () => {
+    const card = build(CLAUDE)
+    jest.advanceTimersByTime(2 * 60_000)
+    expect(finished()).toEqual([])
+    const second = build(CLAUDE)
+    jest.advanceTimersByTime(MCP_AGENT_DONE_MS)
+    expect(finished()).toEqual([card, second])
+  })
+
+  test('is finished soon after an MCP client says so, unless it edits again', () => {
+    const card = build(CLAUDE)
+    finishSessionWork(store, CLAUDE, null)
+    call(CLAUDE)([card], false, { read: [card] })
+    expect(finished()).toEqual([])
+    jest.advanceTimersByTime(MCP_AGENT_IDLE_MS)
+    expect(finished()).toEqual([card])
+
+    build(CLAUDE)
+    expect(finished()).toEqual([])
+    jest.advanceTimersByTime(MCP_AGENT_IDLE_MS)
+    expect(finished()).toEqual([])
+  })
+
+  test('is finished when its session ends', () => {
+    const card = build(CLAUDE)
+    endAgentSession(CLAUDE.session)
+    expect(finished()).toEqual([card])
+  })
+
+  test('is finished when the reply of its chat ends, however long it was quiet', () => {
+    const card = build(PI)
+    jest.advanceTimersByTime(MCP_AGENT_DONE_MS)
+    expect(agentOf(PI)?.status).toBe('editing')
+    expect(finished()).toEqual([])
+    restAgents('harness')
+    expect(finished()).toEqual([card])
   })
 })
