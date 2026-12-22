@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { templateRef } from '@vueuse/core'
-import { nextTick, watch } from 'vue'
+import { nextTick, useTemplateRef, watch } from 'vue'
 
 import { useI18n, useViewportKind } from '@kalka/vue'
 
@@ -8,45 +7,46 @@ import { activeTab } from '@/app/tabs'
 import AppInput from '@/components/ui/input/AppInput.vue'
 import { homeSearch } from '@/theme/home/start'
 
-/** Searches recent and storage files; takes focus when the home tab opens on a desktop. */
+/** Filters the files on Home. It takes the keyboard when Home comes to the front. */
 const query = defineModel<string>({ required: true })
 const { files } = useI18n()
 const { isMobile } = useViewportKind()
-const searchInput = templateRef<{ focus: (options?: FocusOptions) => void }>('searchInput')
+const field = useTemplateRef('field')
 
-function focusSearch(onCleanup: (cleanup: () => void) => void): void {
-  if (isMobile.value || activeTab.value?.kind !== 'home') return
-  const tabId = activeTab.value.id
-  const previousFocus = document.activeElement
-  if (previousFocus instanceof HTMLElement && previousFocus.closest('[role="tablist"]')) return
-  let cancelled = false
-  onCleanup(() => {
-    cancelled = true
-  })
-  void nextTick(() => {
-    if (cancelled || isMobile.value || activeTab.value?.id !== tabId) return
-    if (document.activeElement !== previousFocus) return
-    searchInput.value?.focus({ preventScroll: true })
-  })
+/** On a phone the keyboard would cover the files; someone moving along the tabs stays there. */
+function mayTakeFocus(): boolean {
+  if (isMobile.value || activeTab.value?.kind !== 'home') return false
+  return !document.activeElement?.closest('[role="tablist"]')
 }
 
 watch(
   () => activeTab.value?.id,
-  (_id, _previousId, onCleanup) => focusSearch(onCleanup),
+  async (tabId, _previous, onCleanup) => {
+    if (!mayTakeFocus()) return
+    let left = false
+    onCleanup(() => {
+      left = true
+    })
+    const focused = document.activeElement
+    await nextTick()
+    // Whatever took the focus meanwhile, such as a dialog that just opened, keeps it.
+    if (left || isMobile.value || activeTab.value?.id !== tabId) return
+    if (document.activeElement === focused) field.value?.focus({ preventScroll: true })
+  },
   { immediate: true, flush: 'post' }
 )
 </script>
 
 <template>
   <AppInput
-    ref="searchInput"
+    ref="field"
     v-model="query"
-    type="search"
     name="file-search"
+    type="search"
     autocomplete="off"
-    :density="isMobile ? 'comfortable' : 'compact'"
-    :placeholder="files.searchFiles"
     :aria-label="files.searchFiles"
+    :placeholder="files.searchFiles"
+    :density="isMobile ? 'comfortable' : 'compact'"
     :ui="isMobile ? undefined : homeSearch"
   >
     <template #leading><icon-hugeicons-search-01 class="size-3.5" /></template>

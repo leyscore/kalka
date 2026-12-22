@@ -1,4 +1,4 @@
-import { computed, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 
 import type { ServerAccountSummary } from '@/app/collab/server/account'
 import { createDeferred } from '@/app/runtime/deferred'
@@ -9,27 +9,24 @@ interface AccountSwitch {
   answer: (agreed: boolean) => void
 }
 
-/** A launch link that would sign in as someone else waits here for the person to say yes. */
-export const pendingAccountSwitch = shallowRef<AccountSwitch | null>(null)
+/**
+ * A launch link that would sign in as someone else, waiting for the person's answer in
+ * `AccountSwitchDialog.vue`.
+ */
+export const accountSwitch = shallowRef<AccountSwitch | null>(null)
 
-export const accountSwitchOpen = computed({
-  get: () => pendingAccountSwitch.value !== null,
-  set(open) {
-    const closing = pendingAccountSwitch.value
-    if (open || !closing) return
-    // Closing without the confirm button keeps the account; a confirm in the same click wins.
-    setTimeout(() => {
-      closing.answer(false)
-      pendingAccountSwitch.value = null
-    }, 0)
-  }
-})
-
-export function confirmAccountSwitch(
+export function askAccountSwitch(
   current: ServerAccountSummary,
   next: ServerAccountSummary
 ): Promise<boolean> {
-  const { promise, resolve } = createDeferred<boolean>()
-  pendingAccountSwitch.value = { current, next, answer: resolve }
-  return promise
+  const agreed = createDeferred<boolean>()
+  accountSwitch.value = {
+    current,
+    next,
+    answer: (yes) => {
+      agreed.resolve(yes)
+      accountSwitch.value = null
+    }
+  }
+  return agreed.promise
 }

@@ -1,32 +1,43 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCollaborationMessages } from '@kalka/vue'
+import { useI18n } from '@kalka/vue'
 
 import type { ServerAccountSummary } from '@/app/collab/server/account'
-import { accountSwitchOpen, pendingAccountSwitch } from '@/app/shell/launch/account-switch'
+import { accountSwitch } from '@/app/shell/launch/account-switch'
 import { AppConfirmationDialog } from '@/components/ui/dialog'
 
-/** Asks before a launch link signs this editor in as someone else. */
-const messages = useCollaborationMessages()
+/** Asks before a link from Kalka Cloud signs this editor in as someone else. */
+const { collaboration } = useI18n()
 
-const nameOf = ({ email, serverName }: ServerAccountSummary) => `${email} (${serverName})`
+const nameAccount = ({ email, serverName }: ServerAccountSummary) => `${email} (${serverName})`
+
 const description = computed(() => {
-  const pending = pendingAccountSwitch.value
-  if (!pending) return ''
-  const { current, next } = pending
-  return messages.value.serverLaunchSwitchBody({ current: nameOf(current), next: nameOf(next) })
+  const request = accountSwitch.value
+  if (!request) return ''
+  return collaboration.value.serverLaunchSwitchBody({
+    current: nameAccount(request.current),
+    next: nameAccount(request.next)
+  })
 })
+
+function keepAccount(open: boolean): void {
+  if (open) return
+  const request = accountSwitch.value
+  // The confirm button closes the dialog too: its answer, given in the same click, wins.
+  setTimeout(() => request?.answer(false))
+}
 </script>
 
 <template>
   <AppConfirmationDialog
-    v-model:open="accountSwitchOpen"
-    :heading="messages.serverLaunchSwitchTitle"
-    :description="description"
-    :cancel-label="messages.serverLaunchSwitchKeep"
-    :confirm-label="messages.serverLaunchSwitchConfirm"
+    :open="accountSwitch !== null"
     tone="warning"
-    @confirm="pendingAccountSwitch?.answer(true)"
+    :heading="collaboration.serverLaunchSwitchTitle"
+    :description="description"
+    :confirm-label="collaboration.serverLaunchSwitchConfirm"
+    :cancel-label="collaboration.serverLaunchSwitchKeep"
+    @update:open="keepAccount"
+    @confirm="accountSwitch?.answer(true)"
   />
 </template>

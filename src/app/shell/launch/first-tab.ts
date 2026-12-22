@@ -1,78 +1,138 @@
+import { upperFirst } from 'es-toolkit'
+import type { LocationQuery, RouteLocationNormalizedLoaded } from 'vue-router'
+
 import { collaborationMessages } from '@kalka/vue'
 
 import { serverAccount } from '@/app/collab/server/account'
+import { normalizeServerURL } from '@/app/collab/server/api'
 import { openServerDocumentById } from '@/app/collab/server/documents'
 import type { RoomSession } from '@/app/collab/session'
 import { openDemoDocument } from '@/app/demo/document'
+import { filesListFromPath } from '@/app/home/files-route'
 import { notificationMessages } from '@/app/i18n/notifications'
+import { isWelcomePath } from '@/app/onboarding/route'
 import { offerWelcomeOnFirstRun } from '@/app/onboarding/welcome'
 import { appRuntimeConfig } from '@/app/runtime/config'
+import { settingsSectionFromPath } from '@/app/settings/route'
 import { focusNodeWhenReady } from '@/app/shell/address/sync'
 import { toast } from '@/app/shell/ui'
 import { activeTab, createHomeTab, createTab, tabCount, type Tab } from '@/app/tabs'
 import { isTauri } from '@/app/tauri/env'
+import { teamPageFromPath } from '@/app/team/route'
 import { IS_BROWSER } from '@/constants'
 
-import type { DesignLink, LaunchRequest } from './request'
+type OpenedAddress = RouteLocationNormalizedLoaded
 
-/** Shown in the tab until the server document brings its own name. */
+/** Joins the room of a pasted link or id; false when it is not one. */
+export type JoinRoom = (room: string) => boolean
+
+/** What the address said when the window opened, before anything rewrites it. */
+export interface WindowStart {
+  /** No tab was open yet: the first one is this launch's to choose, and to replace. */
+  empty: boolean
+  /** Opened from Kalka Cloud to work on a file: the file comes first, the rest can wait. */
+  fromCloud: boolean
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
+/** What the tab is called until the server document brings its own name. */
 function nameFromSlug(slug: string): string {
-  const words = slug.replaceAll('-', ' ').trim()
-  if (!words) return collaborationMessages.get().sharedFile
-  return words.charAt(0).toLocaleUpperCase() + words.slice(1)
+  return upperFirst(slug.replaceAll('-', ' ').trim()) || collaborationMessages.get().sharedFile
 }
 
-/** A server document's address opens it, and shows the layer it names once that arrives. */
-export function openDesign({ id, slug, node, server }: DesignLink): RoomSession | null {
-  const session = openServerDocumentById(id, nameFromSlug(slug), server)
-  if (session && node) focusNodeWhenReady(session, node)
-  return session
+/**
+ * Opens the server document an address names. A link says which server it is on (`?server=`), so
+ * someone who is not signed in knows where to sign in.
+ */
+export function openDesign(id: string, slug: string, query: LocationQuery): RoomSession | null {
+  const server = text(query.server)
+  return openServerDocumentById(id, nameFromSlug(slug), server ? normalizeServerURL(server) : null)
 }
 
-/** Kalka Cloud serves the app at the address of the server it signed in to: Home comes first. */
+/** Opens the document of a `/design` address, on the layer `?node-id=` names. */
+function openLinkedDesign({ params, query }: OpenedAddress): boolean {
+  const id = text(params.id)
+  const session = id ? openDesign(id, text(params.slug) ?? '', query) : null
+  if (!session) return false
+  const layer = text(query['node-id'])
+  if (layer) focusNodeWhenReady(session, layer)
+  return true
+}
+
+/** Joins the room of a `/share` address, in a tab of its own so nothing editable shows before it. */
+function openLinkedRoom({ params }: OpenedAddress, joinRoom: JoinRoom): boolean {
+  const room = text(params.roomId)
+  if (!room) return false
+  if (joinRoom(room)) return true
+  toast.error(collaborationMessages.get().invalidRoomLink)
+  return false
+}
+
+/** One of Home's own lists of files, or a page of the team. */
+function namesHomeList(path: string): boolean {
+  return filesListFromPath(path) !== null || teamPageFromPath(path) !== null
+}
+
+/** Home, and what opens over it: Settings and the welcome. */
+function namesHome(path: string): boolean {
+  return (
+    path === '/' ||
+    isWelcomePath(path) ||
+    settingsSectionFromPath(path) !== null ||
+    namesHomeList(path)
+  )
+}
+
+/** Kalka Cloud serves the app at the address of the server it signed in to. */
 function servedByOwnServer(): boolean {
   const account = serverAccount.value
   return IS_BROWSER && account !== null && new URL(account.url).origin === window.location.origin
 }
 
-/** The web editor starts on a document, except when the address names a page of Home's. */
-function startsOnHome({ home, homePage, demo }: LaunchRequest): boolean {
-  if (!home || demo || appRuntimeConfig.test) return false
-  return isTauri() || appRuntimeConfig.recentFiles || homePage || servedByOwnServer()
+/** The web editor starts on a document, unless there are files to show or the address asks for them. */
+function startsOnHome({ path, meta }: OpenedAddress): boolean {
+  if (appRuntimeConfig.test || meta.demo || !namesHome(path)) return false
+  return isTauri() || appRuntimeConfig.recentFiles || namesHomeList(path) || servedByOwnServer()
 }
 
-/** A share link opens its room in a tab of its own, so nothing editable shows before it. */
-function openRequestedTab(request: LaunchRequest, joinRoom: (id: string) => boolean): Tab {
-  const { design, roomId } = request
-  if (design && openDesign(design) && activeTab.value) return activeTab.value
-  if (roomId) {
-    if (joinRoom(roomId) && activeTab.value) return activeTab.value
-    toast.error(collaborationMessages.get().invalidRoomLink)
-  }
-  return startsOnHome(request) ? createHomeTab() : createTab()
+function openFirstTab(address: OpenedAddress, joinRoom: JoinRoom): Tab {
+  const linked = openLinkedDesign(address) || openLinkedRoom(address, joinRoom)
+  if (linked && activeTab.value) return activeTab.value
+  return startsOnHome(address) ? createHomeTab() : createTab()
 }
 
-async function showDemo({ store }: Tab, demo: { fixture: boolean }): Promise<void> {
+async function openDemo(tab: Tab, address: OpenedAddress): Promise<void> {
   try {
-    await openDemoDocument(store, demo)
-  } catch (error) {
-    console.error('[Demo] Could not open the demo document:', error)
-    const reason = error instanceof Error ? error.message : String(error)
-    toast.error(notificationMessages.get().openFileFailed({ name: 'Demo', error: reason }))
+    await openDemoDocument(tab.store, { fixture: 'fixture' in address.query })
+  } catch (failure) {
+    console.error('[Demo] Could not open the demo document:', failure)
+    const error = failure instanceof Error ? failure.message : String(failure)
+    toast.error(notificationMessages.get().openFileFailed({ name: 'Demo', error }))
   }
+}
+
+/** Someone who came for Settings, by its address or a server link, gets the welcome next time. */
+function cameForSettings(path: string): boolean {
+  if (settingsSectionFromPath(path) !== null) return true
+  return IS_BROWSER && new URLSearchParams(window.location.search).has('kalka-server')
 }
 
 /**
- * Opens the tab the address asks for, unless the app already has tabs, and offers the welcome on
- * a first run. Someone who came for a file or for Settings gets that first: the welcome waits for
- * the next launch. Returns whether it opened a tab.
+ * Opens the window on the document its address names, on the demo, or on Home or a new document,
+ * and offers the welcome on a first run. A window that already has tabs keeps them.
  */
-export function openFirstTab(request: LaunchRequest, joinRoom: (id: string) => boolean): boolean {
-  const opensTab = tabCount() === 0
-  const tab = activeTab.value ?? openRequestedTab(request, joinRoom)
-  if (!opensTab || appRuntimeConfig.test) return opensTab
-
-  if (request.demo) void showDemo(tab, request.demo)
-  else if (request.home && !request.settings && !request.cloud) offerWelcomeOnFirstRun()
-  return true
+export function openFirstScreen(address: OpenedAddress, joinRoom: JoinRoom): WindowStart {
+  const start: WindowStart = {
+    empty: tabCount() === 0,
+    fromCloud: IS_BROWSER && window.location.hash.includes('kalka-server=')
+  }
+  const tab = activeTab.value ?? openFirstTab(address, joinRoom)
+  if (!start.empty || appRuntimeConfig.test) return start
+  if (address.meta.demo) void openDemo(tab, address)
+  else if (namesHome(address.path) && !cameForSettings(address.path) && !start.fromCloud)
+    offerWelcomeOnFirstRun()
+  return start
 }
