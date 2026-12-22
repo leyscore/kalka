@@ -1,34 +1,34 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+const DEPENDENCY_SOURCE = /^file:.*\/node_modules\/.*\.ts$/
+
+/** Node announces type stripping on stderr as experimental, which reads as a fault in a host. */
+function withoutWarnings<Result>(work: () => Result): Result {
+  const emitWarning = process.emitWarning.bind(process)
+  process.emitWarning = () => undefined
+  try {
+    return work()
+  } finally {
+    process.emitWarning = emitWarning
+  }
+}
+
 /**
- * `@ai-sdk/harness-pi` imports `pi-mcp-adapter`, which publishes TypeScript sources, and Node
- * refuses to strip types under `node_modules`. Strip them for TypeScript dependencies only, so
- * Pi sessions with MCP servers start under Node; Bun runs TypeScript itself.
+ * Lets Node load dependencies published as TypeScript, which it refuses under `node_modules`. Pi
+ * needs it for `pi-mcp-adapter`, so sessions with MCP servers fail without it. Bun needs no help,
+ * and a Node too old for it still starts the companion.
  */
 export function loadTypeScriptDependencies(): void {
   if (process.versions.bun) return
-  // Read at runtime so Node versions without these APIs still start the companion.
   const { registerHooks, stripTypeScriptTypes } = process.getBuiltinModule('node:module')
   if (typeof registerHooks !== 'function' || typeof stripTypeScriptTypes !== 'function') return
   registerHooks({
-    load(url, context, nextLoad) {
-      if (!url.startsWith('file:') || !url.endsWith('.ts') || !url.includes('/node_modules/')) {
-        return nextLoad(url, context)
-      }
-      const source = readFileSync(fileURLToPath(url), 'utf8')
-      // The first call announces the experimental API on stderr, which reads as a problem in hosts.
-      const emitWarning = process.emitWarning.bind(process)
-      process.emitWarning = () => undefined
-      try {
-        return {
-          format: 'module',
-          source: stripTypeScriptTypes(source, { mode: 'transform' }),
-          shortCircuit: true
-        }
-      } finally {
-        process.emitWarning = emitWarning
-      }
+    load(url, context, next) {
+      if (!DEPENDENCY_SOURCE.test(url)) return next(url, context)
+      const typed = readFileSync(fileURLToPath(url), 'utf8')
+      const source = withoutWarnings(() => stripTypeScriptTypes(typed, { mode: 'transform' }))
+      return { format: 'module', source, shortCircuit: true }
     }
   })
 }

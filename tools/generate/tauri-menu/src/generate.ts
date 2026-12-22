@@ -1,9 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import path from 'node:path'
 
-import { MENU_ARTIFACTS } from './menu'
+import { resolveWorkspaceRoot } from '@kalka/package-artifacts-tools'
 
-for (const [path, render] of Object.entries(MENU_ARTIFACTS)) {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, render())
-}
+import { nativeMenuFiles } from './menu.ts'
+
+const root = await resolveWorkspaceRoot(import.meta.dir)
+for (const [file, content] of nativeMenuFiles()) await Bun.write(path.join(root, file), content)

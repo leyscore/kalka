@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { createEditor } from '@kalka/core/editor'
-import { SceneGraph, type VectorNetwork } from '@kalka/scene-graph'
+import { SceneGraph, type Fill, type VectorNetwork } from '@kalka/scene-graph'
 
 import { createVectorEditLifecycle } from '@/app/editor/vector/lifecycle'
 import type { VectorEditState } from '@/app/editor/vector/types'
@@ -67,4 +67,29 @@ test('closes the path when its layer is deleted or the document is replaced', ()
   lifecycle.enterNodeEditMode(open(graph).id)
   editor.replaceGraph(next)
   expect(state.nodeEditState).toBeNull()
+})
+
+test('keeps the paints of a region when its path is edited or only opened', () => {
+  const graph = new SceneGraph()
+  const pageId = expectDefined(graph.getPages()[0]).id
+  const red: Fill = { type: 'SOLID', color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }
+  const vector = graph.createNode('VECTOR', pageId, {
+    width: 100,
+    height: 50,
+    vectorNetwork: { ...TRIANGLE, regions: [{ ...TRIANGLE.regions[0], fills: [red] }] }
+  })
+  const state = { nodeEditState: null } as VectorEditState
+  const editor = createEditor({ graph })
+  const lifecycle = createVectorEditLifecycle(editor, state)
+  const region = () => graph.getNode(vector.id)?.vectorNetwork?.regions[0]
+
+  lifecycle.enterNodeEditMode(vector.id)
+  lifecycle.exitNodeEditMode(true)
+  expect(editor.undo.canUndo).toBe(false)
+
+  lifecycle.enterNodeEditMode(vector.id)
+  expectDefined(state.nodeEditState?.vertices[1]).x += 20
+  lifecycle.exitNodeEditMode(true)
+  expect(editor.undo.canUndo).toBe(true)
+  expect(region()?.fills).toEqual([red])
 })

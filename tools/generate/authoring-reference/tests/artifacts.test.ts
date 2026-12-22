@@ -1,29 +1,38 @@
-import { afterEach, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test } from 'bun:test'
+import path from 'node:path'
 
 import {
-  AUTHORING_REFERENCE_ARTIFACTS,
+  REFERENCES,
+  staleMessage,
   staleReferences,
   writeReferences
 } from '#authoring-reference/artifacts'
 
-const roots: string[] = []
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+import { inScratchFolder } from '@kalka/package-artifacts-tools/scratch'
+
+const FILES = [...REFERENCES.keys()]
+
+test('an empty checkout misses every reference, and writing them settles it', async () => {
+  await inScratchFolder({}, async (root) => {
+    expect(await staleReferences(root)).toEqual(FILES)
+    await writeReferences(root)
+    expect(await staleReferences(root)).toEqual([])
+  })
 })
 
-test('detects missing and edited references without rewriting during checks', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'kalka-authoring-'))
-  roots.push(root)
-  const paths = Object.keys(AUTHORING_REFERENCE_ARTIFACTS)
-  expect(await staleReferences(root)).toEqual(paths)
-  await writeReferences(root)
-  expect(await staleReferences(root)).toEqual([])
-  const path = paths[0]
-  expect(path).toBeDefined()
-  await writeFile(join(root, path), 'outdated')
-  expect(await staleReferences(root)).toEqual([path])
-  expect(await staleReferences(root)).toEqual([path])
+test('an edited reference is reported and left as it is', async () => {
+  await inScratchFolder({}, async (root) => {
+    await writeReferences(root)
+    const edited = path.join(root, FILES[1])
+    await Bun.write(edited, 'outdated')
+    expect(await staleReferences(root)).toEqual([FILES[1]])
+    expect(await Bun.file(edited).text()).toBe('outdated')
+  })
+})
+
+test('the message lists the stale files and the command that writes them', () => {
+  expect(staleMessage([])).toBeNull()
+  expect(staleMessage(['a.md', 'b.md'])).toBe(
+    'Stale authoring references:\na.md\nb.md\nRun bun run generate:authoring-reference.'
+  )
 })
