@@ -57,7 +57,7 @@ describe.each(WRAPS)('putting layers in a %s', (type, name, wrap) => {
 })
 
 test('a frame around the selection has no fill and does not clip', () => {
-  // Recorded in Figma desktop 126.
+  // Values read in Figma desktop 126.
   const { editor, select, result } = stage([box('A'), oval('B')])
   select('A', 'B')
   editor.frameSelection()
@@ -71,8 +71,8 @@ test('ungrouping puts the layers where the group was', () => {
   expect(doAndUndo(editor, stack, () => editor.ungroupSelected())).toEqual(['B', 'A', 'C', 'D'])
 })
 
-// Recorded in Figma desktop 126: a layer made on the canvas is numbered one past the highest
-// number any layer on the page has with its name, whatever that layer is; booleans are not.
+// Values read in Figma desktop 126. A new layer's number follows the largest one on the page after
+// the same name, even on a layer of another type. Booleans get no number.
 describe('the number after the name', () => {
   test('goes up for each kind of layer drawn', () => {
     const { editor, page, stack } = stage([])

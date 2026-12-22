@@ -26,7 +26,7 @@ const exportInputs = {
   )
 }
 
-/** Scale inputs shared by every tool that returns a raster image to a model. */
+/** How a model asks for an image's size, in all the tools that give one. */
 export const rasterScaleInputs = {
   scale: v.optional(
     number('Export scale multiplier before the maximum-edge limit is applied (default: 1)', {

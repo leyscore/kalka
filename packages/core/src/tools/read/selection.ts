@@ -4,7 +4,7 @@ import { number, textList } from '#core/tools/input'
 import { existingLayers, nodeToResult } from '#core/tools/layers'
 import { RUN, defineTool } from '#core/tools/schema'
 
-/** How far `get_selection` describes the selection's children unless asked for more. */
+/** Levels of children to describe when the model does not say. */
 const SELECTION_DEPTH = 1
 
 export const getSelection = defineTool({

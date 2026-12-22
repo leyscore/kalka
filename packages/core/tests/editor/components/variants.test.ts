@@ -239,9 +239,9 @@ test('a variant is copied into its set with its values, and removed, each undone
   expect(doAndUndo(editor, count, () => editor.removeVariant(copy))).toBe(3)
 })
 
-// Live Figma 126: Add variant on a standalone component and then on its set.
+// Same as Figma desktop 126, first with a lone component, then with the set that this made.
 describe('adding a variant', () => {
-  /** A component with a text property, and an instance of it, as on Figma's canvas. */
+  /** A button whose label is a property, and one instance. */
   const chip = () => {
     const drawn = stage([component('Chip', at(40, 40, 80, 32), words('Label', { text: 'Chip' }))])
     const { editor, page, id, layer } = drawn

@@ -157,7 +157,7 @@ export function createClipboardAssetActions(ctx: EditorContext) {
     placeVideos: (videos: PreparedVideo[], x: number, y: number): boolean =>
       place(videos.map(videoLayer), { x, y }, 'Place video'),
 
-    /** Pastes SVG markup as layers, as Figma does; false when the text is not SVG. */
+    /** Adds the drawing that `text` holds as SVG; false when it holds none. */
     pasteSVG: async (markup: string, x: number, y: number): Promise<boolean> => {
       const drawing = isSVGMarkup(markup) ? SVGDrawing.read(markup) : null
       if (!drawing) return false

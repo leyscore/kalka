@@ -87,7 +87,8 @@ export function scalePathInfos(
     const transform = paintIn(path.transform) ?? ''
     const outline = svgpath(path.d).transform(transform).scale(scaleX, scaleY).round(2).toString()
     return {
-      // A stroke would also trace the closing edge of an open subpath in the fill region.
+      // Filling an open path closes it. A path with a stroke cannot have that, as the line would
+      // show.
       vectorNetwork: parseSVGPath(outline, path.fillRule, {
         includeOpenRegions: fill !== null && stroke === null
       }),

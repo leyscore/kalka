@@ -31,9 +31,9 @@ export function graphFromPageSnapshot(source: SceneGraph, snapshot: PageSnapshot
 }
 
 /**
- * A standalone copy of the document with the pages a change touched, and the page it ran on, on
- * one side of the change. The source must be as the change left it, as it is right after the
- * edit. Other pages are left empty.
+ * The document as it was before or as it is after a change, in a graph apart. It holds the pages
+ * that the change concerns, and the others without layers. Call it before anything else edits the
+ * source.
  */
 export function graphFromDocumentChange(
   source: SceneGraph,

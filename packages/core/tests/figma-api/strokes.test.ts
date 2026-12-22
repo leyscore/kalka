@@ -16,8 +16,8 @@ const line = (layer: { strokeWeight: unknown; strokeAlign: string }) => [
   layer.strokeAlign
 ]
 
-// Recorded with the same script in Figma desktop 126: stroke weight and alignment belong to the
-// node, so they last without strokes and a stroke added later takes them.
+// Values read in Figma desktop 126. A layer without strokes still remembers their width and
+// alignment for the next one.
 describe('the weight and alignment of strokes', () => {
   test.each<[Kind, Stroke['align']]>([
     ['RECTANGLE', 'INSIDE'],

@@ -50,8 +50,7 @@ const AsyncFunction: new (...parametersThenBody: string[]) => Script = Reflect.g
 )
 
 /**
- * Compiles a script for a document. It sees the `figma` global, the Figma Plugin API, and the
- * `kalka` global, what Kalka adds to it, both over the same document.
+ * Makes a function of a script's text. Its globals are `figma` and `kalka`, for the same document.
  */
 export function compileScript(
   code: string,

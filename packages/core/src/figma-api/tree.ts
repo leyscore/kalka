@@ -21,9 +21,8 @@ export function* nodesBelow({ scene, id, host }: LayerHandle): Generator<FigmaNo
 }
 
 /**
- * Moves `child` into `parent` as Figma does: it keeps its transform into its container, so its
- * `x`, `y`, and rotation stay and it moves with its new parent, and the groups it left and joined
- * refit. `method` is what refusals name.
+ * Gives `child` another parent. The numbers a script reads for its place do not change, so on the
+ * page it can jump, and the groups on both sides fit again. `method` goes into error messages.
  */
 export function moveInto(
   parent: LayerHandle,

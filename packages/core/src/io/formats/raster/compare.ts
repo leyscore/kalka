@@ -6,7 +6,7 @@ import type { RasterCodec } from './pixels'
 
 export interface PixelComparison extends Size {
   changedPixels: number
-  /** Changed pixels in the highlight color over transparency, as a PNG; null when none. */
+  /** An image of the differences alone, or null when the two are alike. */
   mask: Uint8Array | null
 }
 

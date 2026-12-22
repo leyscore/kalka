@@ -106,7 +106,7 @@ export function renderThumbnail(
 
 export type PageRegion = PageRef & ScaledArea
 
-/** Draws a page region with `renderer`; `region.ts` gives it a renderer of its own. */
+/** An image of one rectangle of a page. The caller owns the renderer. */
 export function drawRegionToImage(
   renderer: SkiaRenderer,
   { graph, pageId, bounds, scale }: PageRegion

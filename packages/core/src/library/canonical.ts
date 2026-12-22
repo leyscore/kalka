@@ -140,7 +140,7 @@ function fieldWriter(key: keyof SceneNode): FieldWriter {
   let previous: unknown
   let text = ''
   return (node) => {
-    // Plugin content such as a behaviour is part of the asset; its bookkeeping is not.
+    // Of plugin data, only what a user would miss counts as a change.
     const value: unknown = key === 'pluginData' ? contentOf(node.pluginData) : node[key]
     if (value === previous) return text
     const written = writeValue(value)

@@ -53,7 +53,7 @@ export function extractLibrarySnapshot(
     // The layers under another one are copied with it.
     if (parentId && used.has(parentId)) continue
     copyLibraryTree({ graph: source, id }, { graph, id: page.id }, copied, (node) => ({
-      // A behaviour or other plugin content belongs to the asset; where it came from does not.
+      // Keep the behaviour, but not the marks that tie the layer to this document.
       pluginData: contentPluginData(node.pluginData)
     }))
   }

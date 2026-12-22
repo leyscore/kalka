@@ -124,7 +124,6 @@ describe('layers copied to Figma', () => {
     expect(second.image).toEqual(first.image)
     expect(blobs[first.image?.dataBlob ?? -1]).toEqual(bytes)
     expect(blobs.filter((blob) => Bun.deepEquals(blob, bytes))).toHaveLength(1)
-    // Copying leaves the document as it was.
     expect(layers[0].fills).toEqual(fills)
     expect(graph.images.get(hash)).toBe(bytes)
   })

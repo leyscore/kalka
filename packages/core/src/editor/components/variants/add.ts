@@ -22,7 +22,7 @@ import {
   variantValues
 } from './model'
 
-/** Figma names a set's first variant property `Property 1` and its first value `Default`. */
+/** What a lone component's first variant is named with; Figma uses the same words. */
 const FIRST_PROPERTY = 'Property 1'
 const FIRST_VALUE = 'Default'
 
@@ -65,7 +65,7 @@ function wrapInVariantSet(ctx: EditorContext, component: SceneNode): string | nu
   return set.id
 }
 
-/** The first `Variant2`, `Variant3`, … no variant of the property uses yet, as Figma names them. */
+/** A value for the new variant that the property does not have yet. */
 function nextVariantValue(options: readonly string[]): string {
   for (let index = 2; ; index++) {
     const value = `Variant${index}`
@@ -100,7 +100,7 @@ function appendVariant(
   const copy = graph.cloneTree(source.id, setId, {
     name: buildVariantName(variantValues(graph, setId, { componentPropertyValues })),
     componentPropertyValues,
-    // A new layer has no geometry a file saved for it; the source's would pin it in place.
+    // The size that a file recorded for the source does not hold for its copy.
     derivedLayout: null,
     x: source.x,
     y: free ? bottom + VARIANT_SET_PADDING : source.y
@@ -110,7 +110,7 @@ function appendVariant(
   const before = structuredClone(
     pick(set, ['componentPropertyDefinitions', 'width', 'height', 'derivedLayout'])
   )
-  // Auto layout sizes the set and places the copy; the stored size is only a starting point.
+  // With auto layout, the set grows by itself once the recorded size is gone.
   const room = free
     ? {
         width: Math.max(set.width, copy.x + copy.width + VARIANT_SET_PADDING),
@@ -166,7 +166,9 @@ export function addVariant(ctx: EditorContext, nodeId: string): string | undefin
   })
 }
 
-/** A copy of a variant with its values, below the set's last variant, for the caller to set. */
+/**
+ * Copies a variant without a value of its own; the caller has to change one, or two variants match.
+ */
 export function duplicateVariant(ctx: EditorContext, variantId: string): string | undefined {
   const variant = ctx.graph.getNode(variantId)
   const set = setOfVariant(ctx.graph, variant)
