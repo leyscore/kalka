@@ -1,10 +1,13 @@
+import { isEmptyObject } from 'es-toolkit'
 import * as v from 'valibot'
 
 import type { RenderResult } from '@kalka/design-jsx'
+import type { PageRules } from '@kalka/dom-css/import'
 import {
   cssClassKind,
   findCSSClass,
   setCSSClass,
+  type CSSDeclarations,
   type SceneGraph,
   type SceneNode
 } from '@kalka/scene-graph'
@@ -14,6 +17,7 @@ import {
   HTML_PAGE_WIDTH,
   resolveRenderPlacement
 } from '#core/design-jsx/placement'
+import { declarationChanges } from '#core/editor/css-writes'
 import {
   cssClassFromDeclarations,
   documentClassSheet,
@@ -23,6 +27,14 @@ import {
 import { recordDesignStyle, styleComment, type DesignStyle } from '#core/tools/html/design-style'
 import { ESCAPED_HTML_NOTE, unescapedHTML } from '#core/tools/html/escaped'
 import { instancePlaceholders, swapInstancePlaceholders } from '#core/tools/html/instances'
+import {
+  BARE_PAGE_CSS,
+  inlineCSS,
+  pageBackground,
+  rootRule,
+  styleSheets,
+  variablesInScope
+} from '#core/tools/html/page-css'
 import { insertIndexInput, toolNumber } from '#core/tools/input'
 import { defineTool } from '#core/tools/schema'
 
@@ -48,25 +60,52 @@ function copySubtree(
 /** How many children of each written layer the result lists. */
 const MAX_LISTED_CHILDREN = 24
 
-/** The text of the `<style>` elements of written HTML. */
-function styleSheets(html: string): string {
-  return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join('\n')
-}
-
-/** The declarations of the `html` and `body` rules of written HTML's style sheets. */
-function bodyDeclarations(html: string): string {
-  const rules = styleSheets(html).matchAll(
-    /(?:^|[}\s])((?:html|body)(?:\s*,\s*(?:html|body))*)\s*\{([^}]*)\}/g
-  )
-  return [...rules].map((rule) => rule[2].trim().replace(/;?$/, ';').replaceAll('"', "'")).join('')
-}
-
 /**
  * Several elements written onto a page follow one another, as in a browser's body and in the
  * preview drawn while they stream, so they become one frame laid out like that body.
  */
-function asOnePage(html: string): string {
-  return `<div style="width:${HTML_PAGE_WIDTH}px;${bodyDeclarations(html)}">${html}</div>`
+function asOnePage(html: string, { variables, body }: PageRules): string {
+  const style = inlineCSS({ width: `${HTML_PAGE_WIDTH}px`, ...variables, ...body })
+  return `<div style="${style}">${html}</div>`
+}
+
+/** CSS the width of the window decides: `@media` rules and viewport units. */
+const WINDOW_CSS = /@media\b|\d(?:[sld]?v(?:w|i|min|max))\b/
+
+/** How wide the window of a layer written into `parentId` is: its artboard's width. */
+function windowWidth(graph: SceneGraph, parentId: string): number {
+  let node = graph.getNode(parentId)
+  if (!node || node.type === 'CANVAS') return HTML_PAGE_WIDTH
+  while (node.parentId) {
+    const parent = graph.getNode(node.parentId)
+    if (!parent || parent.type === 'CANVAS') break
+    node = parent
+  }
+  return Math.max(1, Math.round(node.width))
+}
+
+/** Gives a written layer the page's custom properties the layers around it do not define so. */
+function definePageVariables(graph: SceneGraph, id: string, variables: CSSDeclarations): void {
+  const node = graph.getNode(id)
+  if (!node) return
+  const inherited = node.parentId ? variablesInScope(graph, node.parentId) : {}
+  const missing: CSSDeclarations = Object.fromEntries(
+    Object.entries(variables).filter(([name, value]) => inherited[name] !== value)
+  )
+  if (!isEmptyObject(missing)) graph.updateNode(id, { style: { ...missing, ...node.style } })
+}
+
+/** Paints a page's background on the one layer written for it, unless that layer paints its own. */
+function paintPageBackground(graph: SceneGraph, id: string, background: string | undefined): void {
+  const node = graph.getNode(id)
+  if (!background || node?.type !== 'FRAME' || node.fills.length > 0) return
+  if (Object.keys(node.style).some((property) => property.startsWith('background'))) return
+  // A plain color is a fill the inspector edits; an image or a gradient stays the CSS it is.
+  const color = declarationChanges(graph, node, { 'background-color': background })
+  const { fills, style } = color.fills?.length
+    ? { fills: color.fills }
+    : declarationChanges(graph, node, { background })
+  graph.updateNode(id, { ...(fills && { fills }), ...(style && { style }) })
 }
 
 /**
@@ -77,7 +116,8 @@ function asOnePage(html: string): string {
 async function registerClasses(
   graph: SceneGraph,
   html: string,
-  written: readonly SceneNode[]
+  written: readonly SceneNode[],
+  variables: CSSDeclarations
 ): Promise<Record<string, Record<string, string>>> {
   const { parseClassRules } = await import('@kalka/dom-css/import')
   const nodes = written.flatMap((root) => [
@@ -90,7 +130,7 @@ async function registerClasses(
     if (findCSSClass(graph, rule.name)) continue
     const user = nodes.find((node) => node.htmlClasses.includes(rule.name))
     const kind = user ? cssClassKind(user) : inferredClassKind(rule.declarations)
-    const made = await cssClassFromDeclarations(rule.name, kind, rule.declarations)
+    const made = await cssClassFromDeclarations(rule.name, kind, rule.declarations, variables)
     setCSSClass(graph, made.cssClass)
     // What the browser inherits from the rule, such as a button's font for its label, the
     // layers already have; only a later layer naming the class relies on the class itself.
@@ -120,10 +160,12 @@ export const writeHTML = defineTool({
     y: v.optional(toolNumber(v.pipe(v.number(), v.description('Y position of the first layer'))))
   }),
   execute: async (figma, args) => {
-    const [{ htmlToSceneGraph }, { resolveHTMLImageReferences }] = await Promise.all([
-      import('@kalka/dom-css'),
-      import('#core/tools/html/images')
-    ])
+    const [{ htmlToSceneGraph }, { parsePageRules }, { resolveHTMLImageReferences }] =
+      await Promise.all([
+        import('@kalka/dom-css'),
+        import('@kalka/dom-css/import'),
+        import('#core/tools/html/images')
+      ])
     // Images `get_html` named by reference come back as the document's own.
     const written = unescapedHTML(args.html)
     const placeholders = instancePlaceholders(figma.graph, written.html)
@@ -132,11 +174,15 @@ export const writeHTML = defineTool({
     const classSheet = await documentClassSheet(figma.graph)
     const graph = figma.graph
     const placement = resolveRenderPlacement(graph, args, figma.currentPageId)
+    const page = parsePageRules(styleSheets(html))
+    const inherited = variablesInScope(graph, placement.parentId)
+    const sheet = `<style>${rootRule(inherited)}${classSheet}</style>`
+    let width = windowWidth(graph, placement.parentId)
     const importHTML = async (source: string) => {
-      const imported = await htmlToSceneGraph(
-        classSheet ? `<style>${classSheet}</style>${source}` : source,
-        { pageName: 'HTML' }
-      )
+      const imported = await htmlToSceneGraph(`${sheet}${source}<style>${BARE_PAGE_CSS}</style>`, {
+        pageName: 'HTML',
+        compute: { windowWidth: width }
+      })
       return {
         imported,
         roots: imported.getPages().flatMap((page) => imported.getChildren(page.id))
@@ -144,12 +190,20 @@ export const writeHTML = defineTool({
     }
     let { imported, roots } = await importHTML(html)
     if (roots.length === 0) return { error: 'The HTML has no visible elements' }
-    const wrapped = placement.parentId === placement.pageId && roots.length > 1
-    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(html)))
+    const onPage = placement.parentId === placement.pageId
+    const wrapped = onPage && roots.length > 1
+    if (wrapped) ({ imported, roots } = await importHTML(asOnePage(html, page)))
+    else if (onPage && roots[0].width !== width && WINDOW_CSS.test(html)) {
+      // A screen written at its own width, such as a phone's, is the window its CSS reads.
+      width = Math.max(1, Math.round(roots[0].width))
+      ;({ imported, roots } = await importHTML(html))
+    }
     for (const [hash, bytes] of imported.images) graph.images.set(hash, bytes)
     const results: RenderResult[] = roots.map((root, index) => {
       const created = copySubtree(imported, root, graph, placement.parentId)
       if (wrapped) graph.updateNode(created.id, { name: 'Page' })
+      else definePageVariables(graph, created.id, page.variables)
+      if (onPage && !wrapped) paintPageBackground(graph, created.id, pageBackground(page))
       if (index === 0 && (placement.x !== undefined || placement.y !== undefined)) {
         graph.updateNode(created.id, { x: placement.x ?? created.x, y: placement.y ?? created.y })
       }
@@ -164,7 +218,8 @@ export const writeHTML = defineTool({
     const ignored = await registerClasses(
       graph,
       html,
-      results.flatMap((result) => graph.getNode(result.id) ?? [])
+      results.flatMap((result) => graph.getNode(result.id) ?? []),
+      { ...inherited, ...page.variables }
     )
     const reply: {
       layers: {
