@@ -1,7 +1,8 @@
 import * as v from 'valibot'
 
-import { toolNumber } from '#core/tools/input'
-import { defineTool } from '#core/tools/schema'
+import { number, text } from '#core/tools/input'
+import { messageOf } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 import { queryByXPath } from '#core/xpath'
 
 export const queryNodes = defineTool({
@@ -17,30 +18,25 @@ Examples:
 //*[@cornerRadius > 0] — any node with corner radius
 //TEXT[contains(@text, 'Hello')] — text nodes containing "Hello"
 //*[@id='1:2']//TEXT[not(ancestor-or-self::*[@visible='false'])] — visible text inside a frame, in layer order`,
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   exposure: { webmcp: false },
   input: v.strictObject({
-    selector: v.pipe(v.string(), v.description('XPath selector')),
-    page: v.optional(v.pipe(v.string(), v.description('Page name (default: current page)'))),
-    limit: v.optional(toolNumber(v.pipe(v.number(), v.description('Max results (default: 1000)'))))
+    selector: text('XPath selector'),
+    page: v.optional(text('Page name (default: current page)')),
+    limit: v.optional(number('Max results (default: 1000)'))
   }),
-  execute: async (figma, args) => {
+  async execute(figma, { selector, page = figma.currentPage.name, limit }) {
     try {
-      const nodes = await queryByXPath(figma.graph, args.selector, {
-        page: args.page ?? figma.currentPage.name,
-        limit: args.limit
-      })
-      return {
-        count: nodes.length,
-        nodes: nodes.map((node) => ({
-          id: node.id,
-          name: node.name,
-          type: node.type,
-          ...(node.type === 'TEXT' ? { text: node.text } : {})
-        }))
-      }
-    } catch (err) {
-      return { error: `XPath error: ${err instanceof Error ? err.message : String(err)}` }
+      const found = await queryByXPath(figma.graph, selector, { page, limit })
+      const nodes = found.map(({ id, name, type, text: characters }) => ({
+        id,
+        name,
+        type,
+        ...(type === 'TEXT' && { text: characters })
+      }))
+      return { count: nodes.length, nodes }
+    } catch (error) {
+      return { error: `XPath error: ${messageOf(error)}` }
     }
   }
 })

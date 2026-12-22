@@ -1,8 +1,9 @@
 import * as v from 'valibot'
 
 import type { AgentQuestionImage } from '#core/figma-api'
+import { messageOf } from '#core/tools/layers'
+import { RUN, defineTool } from '#core/tools/schema'
 
-import { defineTool } from './schema'
 import { getActiveProvider, type StockPhotoProvider } from './stock-photo/providers'
 
 /**
@@ -58,7 +59,7 @@ export const findReferences = defineTool({
   name: 'find_references',
   description:
     'Search the stock photo service the person connected, when they connected one, for mood photos that match a style or a subject, such as "bauhaus poster", "minimal coffee packaging", "bakery interior warm light". Use it during the kickoff, then pass the references to ask_user as the images of one question so the person picks those they like, refuses them all, or sends their own picture. References are for direction only: never put them in the design. Write the query in English from the style and the subject, never with a person\'s or a client\'s name.',
-  execution: { kind: 'async', mutation: 'none' },
+  execution: RUN.readAsync,
   capabilities: ['network:access'],
   exposure: { webmcp: false },
   input: v.strictObject({
@@ -100,7 +101,7 @@ export const findReferences = defineTool({
       }
       return { references, source }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = messageOf(error)
       return { error: `Could not search ${source}: ${reason}. Offer the styles in words instead.` }
     }
   }

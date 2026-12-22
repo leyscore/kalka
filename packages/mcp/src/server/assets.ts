@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { Context } from 'hono'
 import { isValid, toUint8Array } from 'js-base64'
 
-import type { RPCJSONObject } from '#mcp/json'
+import { isJSONObject, type RPCSender } from '#mcp/json'
 
 /** Where the server serves the files tools return, as `/assets/<id>.<ext>`. */
 export const ASSET_ROUTE = '/assets'
@@ -114,21 +114,20 @@ function serveAsset(store: AssetStore, c: Context): Response {
   })
 }
 
-type RPCSend = (msg: RPCJSONObject) => Promise<unknown>
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * Sends to the app and keeps each file a tool call returns, adding where the server serves it as
  * `asset` beside the result. The tool result keeps its base64, so a client that shows files inline
  * still can; without a TCP listener there is no URL to give, and the response is left alone.
  */
-function withAssetLinks(send: RPCSend, store: AssetStore, origin: () => string | null): RPCSend {
+function withAssetLinks(
+  send: RPCSender,
+  store: AssetStore,
+  origin: () => string | null
+): RPCSender {
   return async (msg) => {
     const response = await send(msg)
-    if (msg.command !== 'tool' || !isRecord(response) || !isRecord(response.result)) return response
+    if (msg.command !== 'tool' || !isJSONObject(response) || !isJSONObject(response.result))
+      return response
     const base = origin()
     const { base64, mimeType } = response.result
     if (!base || typeof base64 !== 'string' || typeof mimeType !== 'string') return response
@@ -148,7 +147,7 @@ function withAssetLinks(send: RPCSend, store: AssetStore, origin: () => string |
 export interface AssetLinks {
   serve: (c: Context) => Response
   /** Wraps the server's calls into the app so the files they return get links. */
-  wrap: (send: RPCSend) => RPCSend
+  wrap: (send: RPCSender) => RPCSender
   /** Links use the TCP listener's port; until it is known, or without one, there are none. */
   listenOn: (httpPort: number) => void
 }

@@ -1,102 +1,62 @@
-import * as v from 'valibot'
+import { number, text } from '#core/tools/input'
+import { layerTool } from '#core/tools/layer-tool'
+import { nodeSummary } from '#core/tools/layers'
 
-import { toolNumber, nodeIdInput, nodeInput } from '#core/tools/input'
-import { defineTool, nodeNotFound, nodeSummary } from '#core/tools/schema'
-
-export const deleteNode = defineTool({
+export const deleteNode = layerTool({
   name: 'delete_node',
-
   description: 'Delete a node by ID.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Node ID to delete'))
-  }),
-  execute: (figma, { id }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.remove()
+  changes: 'document',
+  id: 'Node ID to delete',
+  run(layer, { id }) {
+    layer.remove()
     return { deleted: id }
   }
 })
 
-export const cloneNode = defineTool({
+export const cloneNode = layerTool({
   name: 'clone_node',
-
   description: 'Clone (duplicate) a node.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: v.pipe(v.string(), v.description('Node ID to clone'))
-  }),
-  execute: (figma, { id }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    const clone = node.clone()
-    return nodeSummary(clone)
-  }
+  changes: 'document',
+  id: 'Node ID to clone',
+  run: (layer) => nodeSummary(layer.clone())
 })
 
-export const renameNode = defineTool({
+export const renameNode = layerTool({
   name: 'rename_node',
-
   description: 'Rename a node in the layers panel.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    name: v.pipe(v.string(), v.description('New name'))
-  }),
-  execute: (figma, { id, name }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return { error: `Node "${id}" not found` }
-    node.name = name
+  changes: 'document',
+  input: { name: text('New name') },
+  run(layer, { id, name }) {
+    layer.name = name
     return { id, name }
   }
 })
 
-export const nodeBounds = defineTool({
+export const nodeBounds = layerTool({
   name: 'node_bounds',
   description: 'Get absolute bounding box of a node.',
-  execution: { kind: 'sync', mutation: 'none' },
   exposure: { webmcp: false },
-  input: nodeInput,
-  execute: (figma, { id }) => {
-    const node = figma.getNodeById(id)
-    return node ? { id, bounds: node.absoluteBoundingBox } : nodeNotFound(id)
-  }
+  run: (layer, { id }) => ({ id, bounds: layer.absoluteBoundingBox })
 })
 
-export const nodeMove = defineTool({
+export const nodeMove = layerTool({
   name: 'node_move',
-
   description: 'Move a node to new coordinates.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    x: toolNumber(v.pipe(v.number(), v.description('X position'))),
-    y: toolNumber(v.pipe(v.number(), v.description('Y position')))
-  }),
-  execute: (figma, { id, x, y }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return nodeNotFound(id)
-    node.x = x
-    node.y = y
+  changes: 'document',
+  input: { x: number('X position'), y: number('Y position') },
+  run(layer, { id, x, y }) {
+    Object.assign(layer, { x, y })
     return { id, x, y }
   }
 })
 
-export const nodeResize = defineTool({
+export const nodeResize = layerTool({
   name: 'node_resize',
-
   description: 'Resize a node.',
-  execution: { kind: 'sync', mutation: 'document' },
-  input: v.strictObject({
-    id: nodeIdInput,
-    width: toolNumber(v.pipe(v.number(), v.minValue(1), v.description('Width'))),
-    height: toolNumber(v.pipe(v.number(), v.minValue(1), v.description('Height')))
-  }),
-  execute: (figma, { id, width, height }) => {
-    const node = figma.getNodeById(id)
-    if (!node) return nodeNotFound(id)
-    node.resize(width, height)
+  changes: 'document',
+  input: { width: number('Width', { min: 1 }), height: number('Height', { min: 1 }) },
+  run(layer, { id, width, height }) {
+    layer.resize(width, height)
     return { id, width, height }
   }
 })

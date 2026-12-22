@@ -1,51 +1,43 @@
 import type { DocumentSourceIdentity } from '@/app/document/io/types'
 
-type IdentitySource = {
-  getSourceIdentity: () => DocumentSourceIdentity
+/** Anything open on a file: a tab, by the session that knows where its document came from. */
+interface OpenedFile {
+  store: { getSourceIdentity(): DocumentSourceIdentity }
 }
 
-type IdentifiedTab = {
-  store: IdentitySource
+/** Whether a document can be told apart from another of the same name. */
+export function hasFileIdentity({ path, handle }: DocumentSourceIdentity): boolean {
+  return path ? true : handle !== null
 }
 
-export function hasFileIdentity(identity: DocumentSourceIdentity): boolean {
-  return !!(identity.handle || identity.path)
-}
-
-async function handlesMatch(
-  first: FileSystemFileHandle | null,
-  second: FileSystemFileHandle | null
-): Promise<boolean> {
-  if (!first || !second) return false
-  if (first === second) return true
-  try {
-    return await first.isSameEntry(second)
-  } catch {
-    return false
-  }
-}
-
+/** The same path, or two handles the browser says lead to one file. A name proves nothing. */
 export async function fileIdentitiesMatch(
-  first: DocumentSourceIdentity,
-  second: DocumentSourceIdentity
+  a: DocumentSourceIdentity,
+  b: DocumentSourceIdentity
 ): Promise<boolean> {
-  if (first.path && second.path && first.path === second.path) return true
-  return handlesMatch(first.handle, second.handle)
+  if (a.path && a.path === b.path) return true
+  if (!a.handle || !b.handle) return false
+  // A handle whose file is gone cannot be compared, so it matches nothing.
+  return a.handle === b.handle || a.handle.isSameEntry(b.handle).catch(() => false)
 }
 
-export async function findTabByFileIdentity<T extends IdentifiedTab>(
+/**
+ * The first tab open on the file. The tabs are compared together, since each handle asks the
+ * browser; one saved elsewhere meanwhile is no longer that file's.
+ */
+export async function findTabByFileIdentity<T extends OpenedFile>(
   tabs: readonly T[],
-  identity: DocumentSourceIdentity
+  wanted: DocumentSourceIdentity
 ): Promise<T | null> {
-  if (!hasFileIdentity(identity)) return null
-  for (const tab of tabs) {
-    const storedIdentity = tab.store.getSourceIdentity()
-    if (
-      (await fileIdentitiesMatch(storedIdentity, identity)) &&
-      tab.store.getSourceIdentity() === storedIdentity
-    ) {
-      return tab
-    }
-  }
-  return null
+  if (!hasFileIdentity(wanted)) return null
+  const compared = await Promise.all(
+    tabs.map(async (tab) => {
+      const identity = tab.store.getSourceIdentity()
+      return { tab, identity, same: await fileIdentitiesMatch(identity, wanted) }
+    })
+  )
+  const found = compared.find(
+    ({ tab, identity, same }) => same && tab.store.getSourceIdentity() === identity
+  )
+  return found?.tab ?? null
 }

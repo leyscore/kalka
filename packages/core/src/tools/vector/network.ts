@@ -1,66 +1,54 @@
 import * as v from 'valibot'
 
-import { validateVectorNetwork } from '@kalka/scene-graph'
-import type { VectorNetwork } from '@kalka/scene-graph'
+import { validateVectorNetwork, type VectorNetwork } from '@kalka/scene-graph'
 
-const finiteNumber = v.pipe(v.number(), v.finite())
-const zeroVector = () => ({ x: 0, y: 0 })
-const point = v.object({ x: finiteNumber, y: finiteNumber })
+import type { ToolFailure } from '#core/tools/layers'
 
-const VectorNetworkShape = v.object({
-  vertices: v.array(
-    v.object({
-      x: finiteNumber,
-      y: finiteNumber,
-      strokeCap: v.optional(v.string()),
-      strokeJoin: v.optional(v.string()),
-      cornerRadius: v.optional(finiteNumber),
-      handleMirroring: v.optional(v.picklist(['NONE', 'ANGLE', 'ANGLE_AND_LENGTH']))
-    })
-  ),
-  segments: v.array(
-    v.object({
-      start: v.pipe(v.number(), v.integer()),
-      end: v.pipe(v.number(), v.integer()),
-      tangentStart: v.optional(point, zeroVector),
-      tangentEnd: v.optional(point, zeroVector)
-    })
-  ),
-  regions: v.optional(
-    v.array(
-      v.object({
-        windingRule: v.picklist(['NONZERO', 'EVENODD']),
-        loops: v.array(v.array(v.pipe(v.number(), v.integer())))
-      })
-    ),
-    () => []
-  )
+const coordinate = v.pipe(v.number(), v.finite())
+const position = v.object({ x: coordinate, y: coordinate })
+const index = v.pipe(v.number(), v.integer())
+/** A handle that is left out makes its end of the segment straight. */
+const handle = v.optional(position, () => ({ x: 0, y: 0 }))
+
+const vertex = v.object({
+  ...position.entries,
+  strokeCap: v.optional(v.string()),
+  strokeJoin: v.optional(v.string()),
+  cornerRadius: v.optional(coordinate),
+  handleMirroring: v.optional(v.picklist(['NONE', 'ANGLE', 'ANGLE_AND_LENGTH']))
+})
+
+const segment = v.object({ start: index, end: index, tangentStart: handle, tangentEnd: handle })
+
+const region = v.object({
+  windingRule: v.picklist(['NONZERO', 'EVENODD']),
+  loops: v.array(v.array(index))
 })
 
 /**
- * VectorNetwork JSON from a tool argument. Index ranges and region chains are checked by
- * `validateVectorNetwork`; the shape schema then types the value and fills missing tangents
- * and regions.
+ * The network check comes first, as it knows which indexes exist and which segments chain into a
+ * region; the shape then types the value and fills in what the JSON may leave out.
  */
-const VectorNetworkJSON = v.pipe(
+const writtenNetwork = v.pipe(
   v.string(),
   v.parseJson(),
   v.rawCheck<unknown>(({ dataset, addIssue }) => {
-    if (!dataset.typed) return
-    for (const message of validateVectorNetwork(dataset.value)) addIssue({ message })
+    const problems = dataset.typed ? validateVectorNetwork(dataset.value) : []
+    for (const message of problems) addIssue({ message })
   }),
-  VectorNetworkShape
+  v.object({
+    vertices: v.array(vertex),
+    segments: v.array(segment),
+    regions: v.optional(v.array(region), () => [])
+  })
 )
 
-export type VectorNetworkJSONResult = { network: VectorNetwork } | { error: string }
-
-/** Parse and validate VectorNetwork JSON, returning a tool error instead of throwing. */
-export function parseVectorNetworkJSON(text: string): VectorNetworkJSONResult {
-  const result = v.safeParse(VectorNetworkJSON, text)
-  if (result.success) return { network: result.output }
-  if (result.issues.some((issue) => issue.type === 'parse_json'))
+/** Reads the network a model wrote as JSON; what is wrong with it comes back as a tool error. */
+export function parseVectorNetworkJSON(json: string): { network: VectorNetwork } | ToolFailure {
+  const { success, issues, output } = v.safeParse(writtenNetwork, json)
+  if (success) return { network: output }
+  if (issues.some(({ type }) => type === 'parse_json')) {
     return { error: 'Invalid VectorNetwork JSON' }
-  return {
-    error: `Invalid VectorNetwork: ${result.issues.map((issue) => issue.message).join('; ')}`
   }
+  return { error: `Invalid VectorNetwork: ${issues.map(({ message }) => message).join('; ')}` }
 }

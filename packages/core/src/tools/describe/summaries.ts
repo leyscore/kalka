@@ -1,115 +1,102 @@
-import type { SceneGraph, SceneNode } from '@kalka/scene-graph'
+import { compact, uniq } from 'es-toolkit/array'
+
+import type { Effect, SceneGraph, SceneNode } from '@kalka/scene-graph'
 import { colorToHex } from '@kalka/scene-graph/color'
 
-function boundFillSuffix(node: SceneNode, fillIndex: number, graph?: SceneGraph): string {
-  const varId = node.boundVariables[`fills/${fillIndex}/color`]
-  if (!varId) return ''
-  if (graph) {
-    const variable = graph.variables.get(varId)
-    if (variable) return ` (bound: ${variable.name})`
-  }
-  return ' (bound: variable)'
+import { isFlex, paddings, solidFill } from './subject'
+
+/** Layers in a few words each, in the vocabulary of the JSX the agent writes them with. */
+
+/** The fill color, and the variable it comes from. */
+function inkOf(layer: SceneNode, graph: SceneGraph): string | null {
+  const fill = solidFill(layer)
+  if (!fill) return null
+  const hex = colorToHex(fill.color)
+  const variableId = layer.boundVariables[`fills/${layer.fills.indexOf(fill)}/color`]
+  if (!variableId) return hex
+  return `${hex} (bound: ${graph.variables.get(variableId)?.name ?? 'variable'})`
 }
 
-function findSolidFillIndex(node: SceneNode): number {
-  return node.fills.findIndex((candidate) => candidate.type === 'SOLID' && candidate.visible)
+function strokeOf({ strokes }: SceneNode): string | null {
+  const shown = strokes.find((stroke) => stroke.visible)
+  return shown
+    ? `${colorToHex(shown.color)} ${Math.round(shown.weight * 100) / 100}px stroke`
+    : null
 }
 
-function strokeSummary(node: SceneNode): string | null {
-  const stroke = node.strokes.find((candidate) => candidate.visible)
-  if (!stroke) return null
-  const weight = Math.round(stroke.weight * 100) / 100
-  return `${colorToHex(stroke.color)} ${weight}px stroke`
+const cornersOf = ({ cornerRadius }: SceneNode): string | null =>
+  cornerRadius > 0 ? 'rounded' : null
+
+const EFFECT_WORDS: Partial<Record<Effect['type'], string>> = {
+  DROP_SHADOW: 'drop shadow',
+  INNER_SHADOW: 'inner shadow',
+  LAYER_BLUR: 'blurred',
+  FOREGROUND_BLUR: 'blurred'
 }
 
-export function describeVisual(node: SceneNode, graph?: SceneGraph): string {
-  const parts: string[] = []
-  const fillIndex = findSolidFillIndex(node)
-  if (fillIndex !== -1) {
-    const fill = node.fills[fillIndex]
-    parts.push(`${colorToHex(fill.color)}${boundFillSuffix(node, fillIndex, graph)} fill`)
-  }
-  const stroke = strokeSummary(node)
-  if (stroke) parts.push(stroke)
-  if (node.cornerRadius > 0) parts.push('rounded')
-  if (node.clipsContent) parts.push('clipped')
-  for (const effect of node.effects) {
-    if (!effect.visible) continue
-    if (effect.type === 'DROP_SHADOW') parts.push('drop shadow')
-    else if (effect.type === 'INNER_SHADOW') parts.push('inner shadow')
-    else if (effect.type === 'LAYER_BLUR' || effect.type === 'FOREGROUND_BLUR')
-      parts.push('blurred')
-    else parts.push('backdrop blur')
-  }
-  return parts.join(', ') || 'no visual styles'
+export function describeVisual(layer: SceneNode, graph: SceneGraph): string {
+  const ink = inkOf(layer, graph)
+  const effects = layer.effects.filter((effect) => effect.visible)
+  const traits = compact([
+    ink && `${ink} fill`,
+    strokeOf(layer),
+    cornersOf(layer),
+    layer.clipsContent && 'clipped',
+    ...effects.map(({ type }) => EFFECT_WORDS[type] ?? 'backdrop blur')
+  ])
+  return traits.join(', ') || 'no visual styles'
 }
 
-const JUSTIFY_LABELS: Record<string, string> = {
-  MIN: 'start',
-  CENTER: 'center',
-  MAX: 'end',
-  SPACE_BETWEEN: 'between'
+const alignmentWord = (alignment: string): string =>
+  ({ MIN: 'start', MAX: 'end', SPACE_BETWEEN: 'between' })[alignment] ?? alignment.toLowerCase()
+
+function paddingOf(layer: SceneNode): string | null {
+  const sides = paddings(layer)
+  if (sides.every((side) => side <= 0)) return null
+  return uniq(sides).length === 1 ? `${sides[0]}px padding` : `padding ${sides.join('/')}`
 }
 
-const ITEMS_LABELS: Record<string, string> = {
-  MIN: 'start',
-  CENTER: 'center',
-  MAX: 'end',
-  STRETCH: 'stretch',
-  BASELINE: 'baseline'
+export function describeLayout(layer: SceneNode): string | null {
+  if (!isFlex(layer)) return null
+  const { primaryAxisAlign: justify, counterAxisAlign: items } = layer
+  const { primaryAxisSizing: main, counterAxisSizing: cross } = layer
+  return compact([
+    layer.layoutMode === 'HORIZONTAL' ? 'horizontal' : 'vertical',
+    justify !== 'MIN' && `justify=${alignmentWord(justify)}`,
+    items !== 'MIN' && `items=${alignmentWord(items)}`,
+    layer.itemSpacing > 0 && `${layer.itemSpacing}px gap`,
+    paddingOf(layer),
+    main !== 'FIXED' && `${main.toLowerCase()} main`,
+    cross !== 'FIXED' && `${cross.toLowerCase()} cross`,
+    layer.layoutWrap === 'WRAP' && 'wrap'
+  ]).join(', ')
 }
 
-export function describeLayout(node: SceneNode): string | null {
-  if (node.layoutMode === 'NONE') return null
-  const direction = node.layoutMode === 'HORIZONTAL' ? 'horizontal' : 'vertical'
-  const parts = [direction]
-  if (node.primaryAxisAlign !== 'MIN') {
-    parts.push(`justify=${JUSTIFY_LABELS[node.primaryAxisAlign] ?? node.primaryAxisAlign}`)
-  }
-  if (node.counterAxisAlign !== 'MIN') {
-    parts.push(`items=${ITEMS_LABELS[node.counterAxisAlign] ?? node.counterAxisAlign}`)
-  }
-  if (node.itemSpacing > 0) parts.push(`${node.itemSpacing}px gap`)
-  const padding = [node.paddingTop, node.paddingRight, node.paddingBottom, node.paddingLeft]
-  const allSame = padding.every((value) => value === padding[0])
-  const first = padding[0]
-  if (allSame && first > 0) parts.push(`${first}px padding`)
-  else if (padding.some((value) => value > 0)) parts.push(`padding ${padding.join('/')}`)
-  if (node.primaryAxisSizing !== 'FIXED') parts.push(`${node.primaryAxisSizing.toLowerCase()} main`)
-  if (node.counterAxisSizing !== 'FIXED') {
-    parts.push(`${node.counterAxisSizing.toLowerCase()} cross`)
-  }
-  if (node.layoutWrap === 'WRAP') parts.push('wrap')
-  return parts.join(', ')
+function summarizeContainer(layer: SceneNode, graph: SceneGraph): string {
+  const size = `${layer.width}×${layer.height}`
+  const look = [inkOf(layer, graph), strokeOf(layer), cornersOf(layer)]
+  return compact([size, ...look, describeLayout(layer)]).join(', ')
 }
 
-export function summarizeContainer(node: SceneNode, graph?: SceneGraph): string {
-  const parts = [`${node.width}×${node.height}`]
-  const fillIndex = findSolidFillIndex(node)
-  if (fillIndex !== -1) {
-    const fill = node.fills[fillIndex]
-    parts.push(`${colorToHex(fill.color)}${boundFillSuffix(node, fillIndex, graph)}`)
-  }
-  const stroke = strokeSummary(node)
-  if (stroke) parts.push(stroke)
-  if (node.cornerRadius > 0) parts.push('rounded')
-  const layout = describeLayout(node)
-  if (layout) parts.push(layout)
-  return parts.join(', ')
+function weightWord(weight: number): string {
+  if (weight < 500) return ''
+  return weight < 700 ? ' medium' : ' bold'
 }
 
-export function summarizeText(node: SceneNode, graph?: SceneGraph): string {
-  const text = node.text.slice(0, 60)
-  let summary = `"${text}" ${node.fontSize}px ${node.fontFamily}`
-  if (node.fontWeight >= 700) summary += ' bold'
-  else if (node.fontWeight >= 500) summary += ' medium'
-  const textColorIndex = findSolidFillIndex(node)
-  if (textColorIndex !== -1) {
-    const textColor = node.fills[textColorIndex]
-    summary += `, ${colorToHex(textColor.color)}${boundFillSuffix(node, textColorIndex, graph)}`
-  }
-  if (node.textAutoResize === 'HEIGHT') summary += ', wraps'
-  else if (node.textAutoResize === 'NONE') summary += ', fixed-size'
-  if (node.maxLines !== null && node.maxLines > 0) summary += `, max ${node.maxLines} lines`
-  return summary
+const RESIZE_WORDS: Partial<Record<SceneNode['textAutoResize'], string>> = {
+  HEIGHT: 'wraps',
+  NONE: 'fixed-size'
 }
+
+function summarizeText(layer: SceneNode, graph: SceneGraph): string {
+  const font = `${layer.fontSize}px ${layer.fontFamily}${weightWord(layer.fontWeight)}`
+  return compact([
+    `"${layer.text.slice(0, 60)}" ${font}`,
+    inkOf(layer, graph),
+    RESIZE_WORDS[layer.textAutoResize],
+    layer.maxLines && layer.maxLines > 0 && `max ${layer.maxLines} lines`
+  ]).join(', ')
+}
+
+export const summarize = (layer: SceneNode, graph: SceneGraph): string =>
+  layer.type === 'TEXT' ? summarizeText(layer, graph) : summarizeContainer(layer, graph)
