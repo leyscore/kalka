@@ -1,35 +1,43 @@
-export const NUMERIC_FIELDS = new Set([
-  'opacity',
+import type { SceneNode } from '../types'
+
+/** What a layer measures in pixels that a variable can set, but for its place. */
+export const LENGTH_FIELDS = [
   'width',
-  'height',
   'minWidth',
   'maxWidth',
+  'height',
   'minHeight',
   'maxHeight',
-  'x',
-  'y',
-  'rotation',
   'cornerRadius',
   'topLeftRadius',
   'topRightRadius',
-  'bottomLeftRadius',
   'bottomRightRadius',
+  'bottomLeftRadius',
   'strokeWeight',
   'borderTopWeight',
+  'borderRightWeight',
   'borderBottomWeight',
   'borderLeftWeight',
-  'borderRightWeight',
   'fontSize',
-  'letterSpacing',
   'lineHeight',
-  'paddingLeft',
-  'paddingRight',
-  'paddingTop',
-  'paddingBottom',
+  'letterSpacing',
   'itemSpacing',
   'counterAxisSpacing',
+  'gridColumnGap',
   'gridRowGap',
-  'gridColumnGap'
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft'
+] as const satisfies readonly (keyof SceneNode)[]
+
+/** The fields that a number variable can set. */
+export const NUMERIC_FIELDS: ReadonlySet<string> = new Set([
+  'x',
+  'y',
+  'rotation',
+  'opacity',
+  ...LENGTH_FIELDS
 ])
 
 export function isNumericVariableBindingField(field: string): boolean {

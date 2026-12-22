@@ -6,8 +6,9 @@ import type { Effect } from '@kalka/scene-graph'
 import { useI18n } from '@kalka/vue'
 
 import ColorInput from '@/components/ColorPicker/ColorInput.vue'
-import NumberField from '@/components/inputs/NumberField.vue'
 import Tip from '@/components/ui/overlay/Tip.vue'
+
+import EffectMeasure, { type Measure } from './EffectMeasure.vue'
 
 /** An effect's own values: a shadow's offset, blur, spread and color, or a blur's radius. */
 const { effect, shadow } = defineProps<{ effect: Effect; shadow: boolean }>()
@@ -17,15 +18,6 @@ const emit = defineEmits<{
   change: [changes: Partial<Effect>]
 }>()
 const { panels } = useI18n()
-
-interface Measure {
-  icon: string
-  label: string
-  property: string
-  value: number
-  min?: number
-  changes: (value: number) => Partial<Effect>
-}
 
 const blur = computed<Measure>(() => ({
   icon: 'B',
@@ -68,9 +60,15 @@ const shadowRows = computed<Measure[][]>(() => {
   ]
 })
 
-const withOpacity = (percent: number) => ({
-  color: { ...effect.color, a: clamp(percent / 100, 0, 1) }
-})
+const opacity = computed<Measure>(() => ({
+  suffix: '%',
+  label: panels.value.opacity,
+  property: 'effect-opacity',
+  value: Math.round(effect.color.a * 100),
+  min: 0,
+  max: 100,
+  changes: (percent) => ({ color: { ...effect.color, a: clamp(percent / 100, 0, 1) } })
+}))
 </script>
 
 <template>
@@ -78,14 +76,10 @@ const withOpacity = (percent: number) => ({
     <template v-if="shadow">
       <div v-for="(row, at) in shadowRows" :key="at" class="flex items-center gap-1.5">
         <Tip v-for="measure in row" :key="measure.property" :label="measure.label">
-          <NumberField
-            :icon="measure.icon"
-            :model-value="measure.value"
-            :min="measure.min"
-            :aria-label="measure.label"
-            :data-property="measure.property"
-            @update:model-value="emit('scrub', measure.changes($event))"
-            @commit="(value: number) => emit('change', measure.changes(value))"
+          <EffectMeasure
+            :measure="measure"
+            @scrub="emit('scrub', $event)"
+            @change="emit('change', $event)"
           />
         </Tip>
       </div>
@@ -96,31 +90,22 @@ const withOpacity = (percent: number) => ({
           :color="effect.color"
           @update="emit('change', { color: $event })"
         />
-        <Tip :label="panels.opacity">
-          <NumberField
+        <Tip :label="opacity.label">
+          <EffectMeasure
             class="w-14"
-            suffix="%"
-            :model-value="Math.round(effect.color.a * 100)"
-            :min="0"
-            :max="100"
-            :aria-label="panels.opacity"
-            data-property="effect-opacity"
-            @update:model-value="emit('scrub', withOpacity($event))"
-            @commit="(value: number) => emit('change', withOpacity(value))"
+            :measure="opacity"
+            @scrub="emit('scrub', $event)"
+            @change="emit('change', $event)"
           />
         </Tip>
       </div>
     </template>
-    <NumberField
+    <EffectMeasure
       v-else
       class="w-24 flex-none"
-      :icon="blur.icon"
-      :model-value="blur.value"
-      :min="blur.min"
-      :aria-label="blur.label"
-      :data-property="blur.property"
-      @update:model-value="emit('scrub', blur.changes($event))"
-      @commit="(value: number) => emit('change', blur.changes(value))"
+      :measure="blur"
+      @scrub="emit('scrub', $event)"
+      @change="emit('change', $event)"
     />
   </div>
 </template>

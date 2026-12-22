@@ -490,17 +490,14 @@
       }
     },
     {
-      "files": [
-        "tests/**",
-        "tools/**"
-      ],
+      "files": ["tests/**", "tools/**"],
       "rules": {
         "kalka/no-direct-graph-nodes": "off"
       }
     },
     {
       "files": [
-        "packages/core/src/io/formats/fig/export.ts",
+        "packages/core/src/io/formats/fig/compress.ts",
         "packages/core/src/kiwi/fig/parse/worker.ts"
       ],
       "rules": {

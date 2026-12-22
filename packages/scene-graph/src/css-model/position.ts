@@ -172,8 +172,7 @@ export const position: PropertyFamily = {
       (parent !== undefined && !topLevel && parent.layoutMode === 'NONE')
     if (placed) {
       style.position = 'absolute'
-      style.left = `${node.x}px`
-      style.top = `${node.y}px`
+      for (const axis of AXES) style[axis.start] = px(node[axis.position])
     } else if (node.layoutMode === 'NONE' && node.type !== 'TEXT' && node.childIds.length > 0) {
       style.position = 'relative'
     }
@@ -189,9 +188,9 @@ export const position: PropertyFamily = {
       return
     }
 
-    const left = firstCSSNumber(style, 'left')
-    const top = firstCSSNumber(style, 'top')
-    if (left !== null) node.x = left
-    if (top !== null) node.y = top
+    for (const axis of AXES) {
+      const start = firstCSSNumber(style, axis.start)
+      if (start !== null) node[axis.position] = start
+    }
   }
 }

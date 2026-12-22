@@ -1,12 +1,13 @@
 /**
- * Formats a node's export settings may persist. Each id must name a Core IO
- * export adapter that supports node export; labels and options come from that
- * adapter, so this list only decides what the Export panel offers.
+ * The formats a layer's export settings can name, in the order the Export panel lists them. Each
+ * is the id of an export adapter in `@kalka/core`, which holds its label and options.
  */
 export const EXPORT_FORMAT_IDS = ['png', 'jpg', 'webp', 'svg', 'pdf', 'pptx', 'html'] as const
 
 export type ExportFormatId = (typeof EXPORT_FORMAT_IDS)[number]
 
-export function isExportFormatId(value: unknown): value is ExportFormatId {
-  return EXPORT_FORMAT_IDS.some((id) => id === value)
+const KNOWN_IDS: ReadonlySet<unknown> = new Set(EXPORT_FORMAT_IDS)
+
+export function isExportFormatId(id: unknown): id is ExportFormatId {
+  return KNOWN_IDS.has(id)
 }
