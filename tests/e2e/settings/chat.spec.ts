@@ -48,18 +48,13 @@ test('the steps an agent may take are checked and kept, beside how its reasoning
   await expect(limit).toHaveText('200')
 })
 
-test('the number of agents at once and their model are kept', async ({ page }) => {
-  await page.goto('/?test')
-  await new CanvasHelper(page).waitForInit()
-  await openChatSettings(page)
-  const team = page.getByTestId('settings-agent-team')
-  const count = team.getByRole('combobox', { name: 'Agents at the same time' })
-  const model = team.getByRole('combobox', { name: 'Added agents' })
+test('the number of agents at once and their model are kept', async ({ settings }) => {
+  const count = settings.choice('Agents at the same time')
+  await settings.open('Agent')
   await expect(count).toHaveText('3')
-  await expect(model).toHaveText('Same as Design')
+  await expect(settings.choice('Added agents')).toHaveText('Same as Design')
 
-  await count.click()
-  await page.getByRole('option', { name: '5', exact: true }).click()
-  await reloadAndOpenChatSettings(page)
+  await settings.pick(count, '5')
+  await settings.comeBack('Agent')
   await expect(count).toHaveText('5')
 })
