@@ -2,7 +2,7 @@ import { useEventListener } from '@vueuse/core'
 
 import { filterCanvasFiles } from '@kalka/vue'
 
-import { openDesignFile, openDocuments } from '@/app/shell/menu/files'
+import { openDesignFile, openDesignFileBatch } from '@/app/shell/menu/files'
 
 function carriesFiles({ dataTransfer }: DragEvent): boolean {
   return dataTransfer?.types.includes('Files') ?? false
@@ -15,7 +15,7 @@ async function requestHandle(item: DataTransferItem): Promise<FileSystemFileHand
 }
 
 /**
- * The dropped documents, ready to open. The drag data is only readable while the drop event
+ * The dropped documents and their handles. The drag data is only readable while the drop event
  * runs, so every file and handle is asked for before anything awaits. Each file is classified
  * itself: `getAsFile()` may return a new `File`, not one of the transfer's `files`.
  */
@@ -23,8 +23,7 @@ function droppedDocuments({ items }: DataTransfer) {
   return Array.from(items).flatMap((item) => {
     const file = item.kind === 'file' ? item.getAsFile() : null
     if (!file || filterCanvasFiles([file]).length > 0) return []
-    const handle = requestHandle(item)
-    return [{ name: file.name, open: async () => openDesignFile(file, await handle) }]
+    return [{ file, handle: requestHandle(item) }]
   })
 }
 
@@ -43,6 +42,10 @@ export function useDocumentDrop() {
     if (!event.dataTransfer || !carriesFiles(event)) return
     // Without this the browser would navigate away to show the file.
     event.preventDefault()
-    void openDocuments(droppedDocuments(event.dataTransfer))
+    void openDesignFileBatch(
+      droppedDocuments(event.dataTransfer),
+      ({ file }) => file.name,
+      async ({ file, handle }) => openDesignFile(file, await handle)
+    )
   })
 }

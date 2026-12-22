@@ -1,5 +1,5 @@
 /** Opening documents, for the menus and every other place that opens one. */
-export { openDesignFile, openDocuments } from '@/app/shell/open-files/batch'
+export { openDesignFile, openDesignFileBatch } from '@/app/shell/open-files/batch'
 export {
   chooseTauriOpenPaths,
   importClaudeDesignDialog,

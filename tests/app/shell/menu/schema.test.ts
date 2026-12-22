@@ -10,7 +10,7 @@ import {
   shortcutTokenToAccelerator,
   shortcutTokenToTinykeys
 } from '@/app/shell/menu/shortcut'
-import { openDocuments } from '@/app/shell/open-files/batch'
+import { openDesignFileBatch } from '@/app/shell/open-files/batch'
 import { toast } from '@/app/shell/ui'
 
 const items = [...APP_MENU_ITEMS.values()]
@@ -111,16 +111,17 @@ describe('opening several files', () => {
   test('goes one by one, past the one that fails, and says which it was', async () => {
     const log = spyOn(console, 'error').mockImplementation(() => undefined)
     const steps: string[] = []
-    const files = ['a.fig', 'b.fig', 'c.pen'].map((name) => ({
-      name,
-      open: async () => {
+    const files = ['a.fig', 'b.fig', 'c.pen'].map((name) => ({ name }))
+    await openDesignFileBatch(
+      files,
+      ({ name }) => name,
+      async ({ name }) => {
         steps.push(`open ${name}`)
         await Bun.sleep(1)
         if (name === 'b.fig') throw new Error('Not a design')
         steps.push(`opened ${name}`)
       }
-    }))
-    await openDocuments(files)
+    )
     log.mockRestore()
     expect(steps).toEqual([
       'open a.fig',

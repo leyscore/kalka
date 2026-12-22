@@ -14,7 +14,7 @@ import { rememberRecentFile } from '@/app/recent-files'
 import { toast } from '@/app/shell/ui'
 import { isTauri } from '@/app/tauri/env'
 
-import { openDesignFile, openDocuments } from './batch'
+import { openDesignFile, openDesignFileBatch } from './batch'
 import { acceptedBy, CLAUDE_DESIGN_EXTENSION, READABLE_EXTENSIONS } from './formats'
 import { openFileFromPath, openFolderFromPath, pathName } from './path'
 
@@ -22,10 +22,12 @@ import { openFileFromPath, openFolderFromPath, pathName } from './path'
 function browserPicker(extensions: string[], { multiple }: { multiple: boolean }) {
   const dialog = useFileDialog({ accept: acceptedBy(extensions), multiple, reset: true })
   dialog.onChange((files) => {
-    const picked = Array.from(files ?? [])
-    void openDocuments(
-      picked.map((file) => ({ name: file.name, open: () => openDesignFile(file) }))
-    )
+    if (files)
+      void openDesignFileBatch(
+        files,
+        ({ name }) => name,
+        (file) => openDesignFile(file)
+      )
   })
   return dialog
 }
@@ -38,12 +40,6 @@ async function choosePaths(name: string, extensions: string[], multiple: boolean
   const { open } = await import('@tauri-apps/plugin-dialog')
   const chosen = await open({ filters: [{ name, extensions }], multiple })
   return [chosen ?? []].flat()
-}
-
-function openPaths(paths: string[]): Promise<void> {
-  return openDocuments(
-    paths.map((path) => ({ name: pathName(path), open: () => openFileFromPath(path) }))
-  )
 }
 
 export function chooseTauriOpenPaths(): Promise<string[]> {
@@ -81,7 +77,7 @@ async function pickHandles(): Promise<FileSystemFileHandle[] | null> {
 /** File → Open: every document picked opens in a tab of its own. */
 export async function openFileDialog(): Promise<void> {
   if (isTauri()) {
-    await openPaths(await chooseTauriOpenPaths())
+    await openDesignFileBatch(await chooseTauriOpenPaths(), pathName, openFileFromPath)
     return
   }
   const handles = await pickHandles()
@@ -89,11 +85,10 @@ export async function openFileDialog(): Promise<void> {
     documentPicker.open()
     return
   }
-  await openDocuments(
-    handles.map((handle) => ({
-      name: handle.name,
-      open: async () => openDesignFile(await handle.getFile(), handle)
-    }))
+  await openDesignFileBatch(
+    handles,
+    ({ name }) => name,
+    async (handle) => openDesignFile(await handle.getFile(), handle)
   )
 }
 
@@ -106,7 +101,8 @@ export async function importClaudeDesignDialog(): Promise<void> {
     claudeDesignPicker.open()
     return
   }
-  await openPaths(await choosePaths('Claude Design project', [CLAUDE_DESIGN_EXTENSION], false))
+  const paths = await choosePaths('Claude Design project', [CLAUDE_DESIGN_EXTENSION], false)
+  await openDesignFileBatch(paths, pathName, openFileFromPath)
 }
 
 /** A menu item's label as the title of the dialog it opens. */
@@ -117,7 +113,7 @@ function dialogTitle(item: 'openFolder' | 'saveAsFolder'): string {
 export async function openFolderDialog(): Promise<void> {
   if (!isTauri()) return
   const path = await chooseKalkaFolder(dialogTitle('openFolder'))
-  if (path) await openDocuments([{ name: path, open: () => openFolderFromPath(path) }])
+  if (path) await openDesignFileBatch([path], (item) => item, openFolderFromPath)
 }
 
 /** Saves the active document as a new Kalka folder the user names, and keeps it there. */
