@@ -1,37 +1,13 @@
 <script lang="ts">
-import type { VNode } from 'vue'
-
 import type { ThemeUI } from '@/components/ui/styles'
 import type { SegmentedControlTheme } from '@/theme/select/segmented-control'
 
-export interface SegmentedControlOption {
-  value: string
-  label: string
-  disabled?: boolean
-}
-
 export type SegmentedControlUI = ThemeUI<SegmentedControlTheme>
-
-export interface SegmentedControlProps {
-  options: SegmentedControlOption[]
-  label?: string
-  size?: keyof SegmentedControlTheme['variants']['size']
-  ui?: SegmentedControlUI
-  /**
-   * Tries an option out on the canvas while the pointer is over it, and is called with `null`
-   * when the pointer leaves or an option is chosen.
-   */
-  preview?: (value: string | null) => void
-}
-
-export interface SegmentedControlSlots {
-  option?(props: { option: SegmentedControlOption; selected: boolean }): VNode[]
-}
 </script>
 
 <script setup lang="ts">
 import { tv } from 'tailwind-variants'
-import { computed, shallowRef, useTemplateRef } from 'vue'
+import { computed, shallowRef, useTemplateRef, type VNode } from 'vue'
 
 import { SegmentedControlItem, SegmentedControlRoot } from '@kalka/vue'
 
@@ -40,9 +16,32 @@ import { useSlotClasses } from '@/components/ui/styles'
 import { glidePills } from '@/theme/motion/glide'
 import theme from '@/theme/select/segmented-control'
 
-const { size = 'sm', label, options, preview, ui } = defineProps<SegmentedControlProps>()
-defineSlots<SegmentedControlSlots>()
+interface Segment {
+  value: string
+  /** Its text, and its accessible name when an icon is drawn instead. */
+  label: string
+  disabled?: boolean
+}
+
+/** A few choices side by side, one of them on. */
+const { size, options, preview, ui } = defineProps<{
+  options: readonly Segment[]
+  /** Names the group of choices. */
+  label?: string
+  /**
+   * Tries an option out on the canvas while the pointer is over it, and is called with `null`
+   * when the pointer leaves or an option is chosen.
+   */
+  preview?: (value: string | null) => void
+  size?: keyof SegmentedControlTheme['variants']['size']
+  ui?: SegmentedControlUI
+}>()
+defineSlots<{
+  /** Draws an option in place of its label, such as an icon. */
+  option?(props: { option: Segment; selected: boolean }): VNode[]
+}>()
 const value = defineModel<string>({ required: true })
+/** Every choice, even one a preview already put in the model. */
 const emit = defineEmits<{ change: [value: string] }>()
 
 const segmented = tv(theme)
@@ -65,7 +64,7 @@ useGlide(
 const valueBeforePreview = shallowRef<string>()
 const shown = computed(() => valueBeforePreview.value ?? value.value)
 
-function tryOut(option: SegmentedControlOption) {
+function tryOut(option: Segment) {
   if (!preview || option.disabled) return
   valueBeforePreview.value ??= value.value
   preview(option.value)
@@ -88,23 +87,23 @@ function choose(picked: string | string[] | undefined) {
 <template>
   <SegmentedControlRoot
     ref="root"
-    :model-value="shown"
     :aria-label="label"
     :class="classes.root"
-    @update:model-value="choose"
+    :model-value="shown"
     @pointerleave="endPreview"
+    @update:model-value="choose"
   >
     <SegmentedControlItem
       v-for="option in options"
-      :key="option.value"
       v-slot="{ selected }"
-      :value="option.value"
-      :aria-label="option.label"
-      :disabled="option.disabled"
+      :key="option.value"
       :class="classes.item"
+      :aria-label="option.label"
+      :value="option.value"
+      :disabled="option.disabled"
       @pointerenter="tryOut(option)"
     >
-      <slot name="option" :option="option" :selected="selected">
+      <slot name="option" :selected="selected" :option="option">
         <span class="truncate">{{ option.label }}</span>
       </slot>
     </SegmentedControlItem>

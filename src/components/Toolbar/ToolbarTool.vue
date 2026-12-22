@@ -12,7 +12,7 @@ import {
 
 import { stopCommentPlacing } from '@/app/comments/service'
 import { useEditorStore } from '@/app/editor/active-store'
-import { toolIcons } from '@/app/editor/icons'
+import { toolIcons } from '@/app/editor/icons/tools'
 import ToolButton from '@/components/Toolbar/ToolButton.vue'
 import ToolFlyout from '@/components/Toolbar/ToolFlyout.vue'
 import { useToolNames } from '@/components/Toolbar/tools'
