@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { add, box } from '#core-tests/helpers/sketch'
+import { add } from '#core-tests/helpers/sketch'
 
 import { createEditor } from '@kalka/core/editor'
 import { emptyBehaviour, readBehaviour, SceneGraph } from '@kalka/scene-graph'
