@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, useSlots, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { UI } from 'vue-stream-markdown'
 
 import Tip from '@/components/ui/overlay/Tip.vue'
 
+/**
+ * Stands in for the tooltip of the markdown renderer, which uses it for two things: a label on
+ * hover, drawn here as the app's own tooltip, and its menus, which open on a click with content
+ * of their own and stay the renderer's.
+ */
 defineOptions({ inheritAttrs: false })
 
-const BuiltinTooltip = UI.Tooltip
-type Placement = NonNullable<InstanceType<typeof BuiltinTooltip>['$props']['placement']>
+const RendererTooltip = UI.Tooltip
+type Placement = NonNullable<InstanceType<typeof RendererTooltip>['$props']['placement']>
 
-/**
- * The markdown renderer's tooltip. A hover label uses the app's tooltip, in its style and without
- * the browser's own title tooltip beside it; menus, which the renderer builds from a click tooltip
- * with slot content, keep the renderer's.
- */
 const {
   content,
   trigger = 'hover',
@@ -25,37 +25,29 @@ const {
   placement?: Placement
   delay?: number | [number, number]
 }>()
+const slots = defineSlots<{ default?(): unknown; content?(): unknown }>()
 
-const slots = useSlots()
-const builtin = useTemplateRef<{ show: () => void; hide: () => void }>('builtin')
-const usesBuiltin = computed(() => trigger === 'click' || slots.content !== undefined)
-
+const isMenu = computed(() => trigger === 'click' || slots.content !== undefined)
 const side = computed(() => {
-  const base = placement.split('-')[0]
-  return base === 'bottom' || base === 'left' || base === 'right' ? base : 'top'
+  const edge = (['bottom', 'left', 'right'] as const).find((name) => placement.startsWith(name))
+  return edge ?? 'top'
 })
 
-// The renderer's dropdown closes its menu through these.
-defineExpose({
-  show: () => builtin.value?.show(),
-  hide: () => builtin.value?.hide()
-})
+/** A menu is closed from outside through its tooltip. */
+const menu = useTemplateRef<{ show: () => void; hide: () => void }>('menu')
+defineExpose({ show: () => menu.value?.show(), hide: () => menu.value?.hide() })
 </script>
 
 <template>
   <component
-    :is="BuiltinTooltip"
-    v-if="usesBuiltin"
-    ref="builtin"
-    v-bind="$attrs"
-    :content="content"
-    :trigger="trigger"
-    :placement="placement"
-    :delay="delay"
+    :is="RendererTooltip"
+    v-if="isMenu"
+    ref="menu"
+    v-bind="{ ...$attrs, content, trigger, placement, delay }"
   >
-    <template v-for="(_, name) in $slots" #[name]="scope"
-      ><slot :name="name" v-bind="scope"
-    /></template>
+    <template v-for="(_, name) in slots" #[name]="scope" :key="name">
+      <slot :name v-bind="scope" />
+    </template>
   </component>
-  <Tip v-else :label="content" :side="side" :disabled="!content"><slot /></Tip>
+  <Tip v-else :label="content" :side :disabled="!content"><slot /></Tip>
 </template>

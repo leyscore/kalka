@@ -6,9 +6,12 @@ import { renderAutomationImage } from '@/app/automation/bridge/export-handlers'
 import type { EditorStore } from '@/app/editor/active-store'
 import { listFamilies, listFonts, loadFont } from '@/app/editor/fonts'
 
-function useRenderer(api: FigmaAPI, store: EditorStore): void {
-  api.setRenderer(store.renderer ?? null)
-  if (store.renderer) api.rasterCodec = createCanvasKitRasterCodec(store.renderer.ck)
+/** Makes the `figma` of a document for a call on `pageId`, the page on screen by default. */
+export type FigmaFactory = (store: EditorStore, pageId?: string) => FigmaAPI
+
+function useRenderer(api: FigmaAPI, { renderer }: EditorStore): void {
+  api.setRenderer(renderer ?? null)
+  if (renderer) api.rasterCodec = createCanvasKitRasterCodec(renderer.ck)
 }
 
 /**
@@ -20,50 +23,43 @@ export async function attachCanvasKit(store: EditorStore, api: FigmaAPI): Promis
   useRenderer(api, store)
 }
 
-export function makeFigmaFromStore(
-  store: EditorStore,
-  pageId = store.state.currentPageId
-): FigmaAPI {
-  const api = new FigmaAPI(store.graph)
+/** What the window shows, as Figma describes a view: the point in its middle, and the zoom. */
+function shownView({ panX, panY, zoom }: EditorStore['state']) {
+  const middle = (extent: number, pan: number) => (extent / 2 - pan) / zoom
+  const { innerWidth, innerHeight } = window
+  return { zoom, center: { x: middle(innerWidth, panX), y: middle(innerHeight, panY) } }
+}
+
+/** Every style of the fonts on this computer, and the regular one of those that can be fetched. */
+async function availableFonts() {
+  const [installed, offered] = await Promise.all([listFonts(), listFamilies()])
+  const styles = new Map(offered.map(({ family }) => [family, ['Regular']]))
+  for (const { family } of installed) styles.delete(family)
+  const fetchable = Array.from(styles, ([family, names]) => ({ family, styles: names }))
+  return [...installed, ...fetchable].flatMap(({ family, styles: names }) =>
+    names.map((style) => ({ fontName: { family, style } }))
+  )
+}
+
+export const makeFigmaFromStore: FigmaFactory = (store, pageId = store.state.currentPageId) => {
+  const { graph, state } = store
+  const api = new FigmaAPI(graph)
   useRenderer(api, store)
+  api.theme = state.theme ?? 'light'
   api.icons = store.iconProvider
-  api.theme = store.state.theme ?? 'light'
-  api.currentPage = api.wrapNode(pageId)
+  api.viewport = shownView(state)
+
+  const page = api.wrapNode(pageId)
+  api.currentPage = page
   // The user's selection belongs to the page on screen.
-  api.currentPage.selection =
-    pageId === store.state.currentPageId
-      ? [...store.state.selectedIds]
-          .map((id) => api.getNodeById(id))
-          .filter((n): n is NonNullable<typeof n> => n !== null)
-      : []
-  api.viewport = {
-    center: {
-      x: (-store.state.panX + window.innerWidth / 2) / store.state.zoom,
-      y: (-store.state.panY + window.innerHeight / 2) / store.state.zoom
-    },
-    zoom: store.state.zoom
-  }
-  api.exportImage = async (nodeIds, opts) =>
-    renderAutomationImage(
-      store,
-      nodeIds,
-      opts.scale ?? 1,
-      opts.format ?? 'PNG',
-      opts.pageId ?? pageId
-    )
+  const selected = pageId === state.currentPageId ? [...state.selectedIds] : []
+  api.currentPage.selection = selected.flatMap((id) => api.getNodeById(id) ?? [])
+
+  api.listAvailableFontsAsync = availableFonts
   api.loadFontAsync = async ({ family, style }) => {
-    await loadDocumentFont(store.graph, family, style, loadFont).catch(() => null)
+    await loadDocumentFont(graph, family, style, loadFont).catch(() => null)
   }
-  api.listAvailableFontsAsync = async () => {
-    const [systemFonts, familyOptions] = await Promise.all([listFonts(), listFamilies()])
-    const fonts = systemFonts.flatMap(({ family, styles }) =>
-      styles.map((style) => ({ fontName: { family, style } }))
-    )
-    const seenFamilies = new Set(systemFonts.map(({ family }) => family))
-    for (const { family } of familyOptions) {
-      if (!seenFamilies.has(family)) fonts.push({ fontName: { family, style: 'Regular' } })
-    }
-    return fonts
-  }
+  api.exportImage = (nodeIds, { scale = 1, format = 'PNG', pageId: from = pageId }) =>
+    renderAutomationImage(store, nodeIds, scale, format, from)
   return api
 }

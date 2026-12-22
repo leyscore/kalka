@@ -1,286 +1,275 @@
+import { useIntervalFn } from '@vueuse/core'
+import { compact } from 'es-toolkit/array'
 import { reactive } from 'vue'
 
 import type { EditorStore } from '@/app/editor/active-store'
 import { whenIdle } from '@/app/runtime/idle'
+import { createMutex } from '@/app/runtime/mutex'
 import { isTauri } from '@/app/tauri/env'
 
 import { mcpFailure, type MCPFailure } from './failure'
 import { setMCPToolDescriptors } from './preferences'
 import {
-  type AutomationHealth,
-  type AutomationServerHandle,
-  readAutomationHealth,
   getAutomationHealthFailure,
   getAutomationStartupFailure,
   getMCPServerURL,
-  spawnMCPIfNeeded
+  readAutomationHealth,
+  spawnMCPIfNeeded,
+  type AutomationHealth,
+  type AutomationServerHandle
 } from './spawn'
 import { followMCPWindowTarget } from './window-target'
 
+/** How often the app looks whether a server it did not start is still there. */
+const WATCH_INTERVAL_MS = 3000
+
 /** The longest a scheduled start waits for the app to be idle. */
-const MCP_START_IDLE_TIMEOUT_MS = 3000
+const LONGEST_IDLE_WAIT_MS = 3000
 
 export type MCPRuntimeStatus = 'idle' | 'starting' | 'running' | 'stopped' | 'error'
 
+/** What Settings shows of the server. */
 export interface MCPRuntimeState {
   status: MCPRuntimeStatus
-  endpoint: string
-  version: string | null
-  /** Structured reason the server is unavailable; Settings renders translated copy. */
+  /** Why there is no server; Settings has the words for it. */
   failure: MCPFailure | null
+  version: string | null
+  endpoint: string
+  /** Whether a health check that someone asked for is under way. */
   checking: boolean
+  /** Whether something else than this window started the server. */
   externallyManaged: boolean
 }
 
 export type MCPRuntimeResult = { ok: true } | { ok: false; error: Error }
 
+type StoreGetter = () => EditorStore
+
+/** What the service does to the world, which tests stand in for. */
 export interface MCPRuntimeDependencies {
-  connect: (getStore: () => EditorStore, authToken: string | null) => () => void
-  canConnect: () => boolean
-  readHealth: (
-    authToken?: string | null,
-    includeTools?: boolean
-  ) => Promise<AutomationHealth | null>
-  setToolDescriptors: (tools: NonNullable<AutomationHealth['tools']>) => void
   spawn: () => Promise<AutomationServerHandle | null>
-  /** Diagnostics for the most recent spawn/health attempt. */
+  readHealth: (token?: string | null, includeTools?: boolean) => Promise<AutomationHealth | null>
+  /** Why the last `spawn`, and the last `readHealth`, came back with nothing. */
   getStartupFailure: () => MCPFailure | null
   getHealthFailure: () => MCPFailure | null
+  setToolDescriptors: (tools: NonNullable<AutomationHealth['tools']>) => void
+  /** Connects this page to the server, until the function it gives is called. */
+  connect: (getStore: StoreGetter, authToken: string | null) => () => void
+  canConnect: () => boolean
+  /** Runs `task` every so often, until the function it gives is called. */
+  repeat: (task: () => void) => () => void
 }
+
+const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
+
+const notReady = () => new Error('Editor is not ready')
 
 /**
- * Turn a failed startup into the reason the user can act on. The spawn layer
- * records the real cause; without it every failure reads as one generic message.
+ * Looks after the MCP server of this window: finds or starts it, connects the page to it, and ends
+ * it. Whatever is asked happens in turn, so a check under way never shows a server stopped since.
  */
-function describeStartupFailure(
-  dependencies: MCPRuntimeDependencies,
-  spawned: AutomationServerHandle | null
-): MCPFailure {
-  const startupFailure = dependencies.getStartupFailure()
-  if (!spawned && startupFailure) return startupFailure
-
-  const healthFailure = dependencies.getHealthFailure()
-  if (healthFailure?.code === 'rejected' || healthFailure?.code === 'malformed') {
-    return healthFailure
-  }
-  if (startupFailure) return startupFailure
-  return mcpFailure('unreachable', getMCPServerURL())
-}
-
-/** Technical summary for logs; the UI renders translated copy from the code. */
-function failureDetail(failure: MCPFailure): string {
-  return failure.detail ? `${failure.code}: ${failure.detail}` : failure.code
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
-
 export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
-  const state = reactive<MCPRuntimeState>({
-    status: 'idle',
-    endpoint: getMCPServerURL(),
-    version: null,
-    failure: null,
-    checking: false,
-    externallyManaged: false
-  })
+  const { spawn, readHealth, setToolDescriptors, connect, canConnect } = dependencies
+  const nothingYet = { version: null, failure: null, checking: false, externallyManaged: false }
+  const endpoint = getMCPServerURL()
+  const state = reactive<MCPRuntimeState>({ status: 'idle', endpoint, ...nothingYet })
 
   let server: AutomationServerHandle | null = null
-  let disconnectAutomation: (() => void) | null = null
-  let activeStore: (() => EditorStore) | null = null
-  /**
-   * Whether this window holds the server's one app connection. The desktop app's editor in front
-   * does; the others let go of it (`./window-target`).
-   */
-  let bridgeTarget = true
-  let requestedTools = false
-  let lifecycle: Promise<void> = Promise.resolve()
+  let editor: StoreGetter | null = null
+  /** Takes this page off the server, while it is on it. */
+  let leave: (() => void) | null = null
+  /** Ends the watch on a server that this window did not start, while there is one. */
+  let unwatch: (() => void) | null = null
+  /** Whether this window is the one to connect: the desktop app's editor in front is. */
+  let inFront = true
+  /** Whether Settings has asked for the tools, which make the health check much longer. */
+  let listsTools = false
 
-  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const next = lifecycle.then(operation, operation)
-    lifecycle = next.then(
-      () => undefined,
-      () => undefined
-    )
-    return next
-  }
-
-  function applyHealth(health: AutomationHealth): void {
-    state.version = health.version ?? null
-    dependencies.setToolDescriptors(health.tools ?? [])
-    state.status = 'running'
-    state.failure = null
-  }
-
-  async function refreshOperation(): Promise<MCPRuntimeResult> {
-    state.checking = true
-    requestedTools = true
+  const turn = createMutex()
+  async function inTurn(step: () => Promise<void>): Promise<MCPRuntimeResult> {
+    const done = await turn()
     try {
-      const health = await dependencies.readHealth(server?.authToken, requestedTools)
-      if (health) {
-        applyHealth(health)
-        return { ok: true }
-      }
-      state.version = null
-      dependencies.setToolDescriptors([])
-      if (state.status !== 'error') state.status = 'stopped'
+      await step()
       return { ok: true }
     } catch (error) {
-      const runtimeError = toError(error)
-      state.status = 'error'
-      state.failure = mcpFailure('unreachable', runtimeError.message)
-      return { ok: false, error: runtimeError }
+      return { ok: false, error: asError(error) }
+    } finally {
+      done()
+    }
+  }
+
+  function showHealth({ version, tools = [] }: Partial<AutomationHealth>) {
+    state.version = version ?? null
+    setToolDescriptors(tools)
+  }
+
+  function showRunning(health: AutomationHealth) {
+    showHealth(health)
+    Object.assign(state, { status: 'running', failure: null })
+  }
+
+  function join() {
+    if (editor && inFront && canConnect()) leave ??= connect(editor, server?.authToken ?? null)
+  }
+
+  function letGo() {
+    leave?.()
+    leave = null
+  }
+
+  async function dropServer() {
+    letGo()
+    unwatch?.()
+    unwatch = null
+    const dropped = server
+    server = null
+    await dropped?.disconnect()
+  }
+
+  /** The cause a person can act on: nothing started, else what answered in the server's place. */
+  function whyNotRunning(): MCPFailure {
+    const start = dependencies.getStartupFailure()
+    const health = dependencies.getHealthFailure()
+    const answered = health?.code === 'rejected' || health?.code === 'malformed' ? health : null
+    const known = server ? (answered ?? start) : (start ?? answered)
+    return known ?? mcpFailure('unreachable', getMCPServerURL())
+  }
+
+  async function bringUp() {
+    Object.assign(state, { status: 'starting', failure: null, externallyManaged: false })
+    let thrown: unknown[] = []
+    try {
+      server = await spawn()
+      const health = await readHealth(server?.authToken, listsTools)
+      if (health) {
+        state.externallyManaged = server?.managed === false
+        if (server?.isThere) unwatch ??= dependencies.repeat(() => void inTurn(replaceLost))
+        letGo()
+        join()
+        return showRunning(health)
+      }
+    } catch (error) {
+      thrown = [asError(error)]
+    }
+
+    const failure = whyNotRunning()
+    const summary = compact([failure.code, failure.detail]).join(': ')
+    const leftover = await dropServer().then(() => null, asError)
+    Object.assign(state, { status: 'error', failure })
+    console.warn('[MCP]', summary, ...thrown)
+    throw new Error(leftover ? `${summary}. Cleanup failed: ${leftover.message}` : summary)
+  }
+
+  async function takeDown() {
+    try {
+      await dropServer()
+      Object.assign(state, { status: 'stopped', failure: null })
+    } catch (error) {
+      const failure = mcpFailure('unknown', asError(error).message)
+      Object.assign(state, { status: 'error', failure })
+      throw error
+    } finally {
+      state.externallyManaged = false
+      showHealth({})
+    }
+  }
+
+  async function check() {
+    state.checking = true
+    listsTools = true
+    try {
+      const health = await readHealth(server?.authToken, listsTools)
+      if (health) return showRunning(health)
+      showHealth({})
+      // Nothing is left there for someone else to look after, so people may start one.
+      state.externallyManaged = false
+      if (state.status !== 'error') state.status = 'stopped'
+    } catch (error) {
+      const failure = mcpFailure('unreachable', asError(error).message)
+      Object.assign(state, { status: 'error', failure })
+      throw error
     } finally {
       state.checking = false
     }
   }
 
-  async function disconnectCurrentServer(): Promise<Error | null> {
-    disconnectAutomation?.()
-    disconnectAutomation = null
-    const currentServer = server
-    server = null
-    try {
-      await currentServer?.disconnect()
-      return null
-    } catch (error) {
-      return toError(error)
-    }
-  }
-
-  async function startOperation(): Promise<MCPRuntimeResult> {
-    state.status = 'starting'
-    state.failure = null
-    state.externallyManaged = false
-    let failure: MCPFailure | null = null
-    let thrown: Error | null = null
-    try {
-      server = await dependencies.spawn()
-      const health = await dependencies.readHealth(server?.authToken, requestedTools)
-      if (health) {
-        state.externallyManaged = server?.managed === false
-        if (activeStore && bridgeTarget && dependencies.canConnect()) {
-          disconnectAutomation = dependencies.connect(activeStore, server?.authToken ?? null)
-        }
-        applyHealth(health)
-        return { ok: true }
-      }
-      failure = describeStartupFailure(dependencies, server)
-    } catch (error) {
-      thrown = toError(error)
-      failure = describeStartupFailure(dependencies, server)
-    }
-
-    const disconnectError = await disconnectCurrentServer()
-    const detail = failureDetail(failure)
-    state.status = 'error'
-    state.failure = failure
-    if (thrown) console.warn('[MCP]', detail, thrown)
-    else console.warn('[MCP]', detail)
-    return {
-      ok: false,
-      error: disconnectError
-        ? new Error(`${detail}. Cleanup failed: ${disconnectError.message}`)
-        : new Error(detail)
-    }
-  }
-
-  async function stopOperation(releaseStore: boolean): Promise<MCPRuntimeResult> {
-    const disconnectError = await disconnectCurrentServer()
-    if (releaseStore) activeStore = null
-    state.status = disconnectError ? 'error' : 'stopped'
-    state.version = null
-    state.failure = disconnectError ? mcpFailure('unknown', disconnectError.message) : null
-    state.externallyManaged = false
-    dependencies.setToolDescriptors([])
-    return disconnectError ? { ok: false, error: disconnectError } : { ok: true }
+  /**
+   * Connects the page, or lets go, as the window comes forward or not. The server it knew may be
+   * gone with the window that started it, or belong to another, so it then finds or starts one.
+   */
+  async function followFront() {
+    if (!inFront) return letGo()
+    if (state.status !== 'running' || !editor || !canConnect()) return
+    if (server?.managed && (await readHealth(server.authToken))) return join()
+    await takeDown()
+    await bringUp()
   }
 
   /**
-   * Follows whether this window holds the app connection. A window that comes forward connects
-   * again; when the server it knew is gone with the window that started it, or belongs to another
-   * window, it finds the server again, or starts one.
+   * Finds or starts another server once one that this window did not start is gone, such as with
+   * the other Kalka app that ran it. A window at the back leaves that to the one in front.
    */
-  async function syncTargetOperation(): Promise<void> {
-    if (!bridgeTarget) {
-      disconnectAutomation?.()
-      disconnectAutomation = null
-      return
-    }
-    if (state.status !== 'running' || !activeStore || !dependencies.canConnect()) return
-    if (server?.managed && (await dependencies.readHealth(server.authToken))) {
-      disconnectAutomation ??= dependencies.connect(activeStore, server.authToken)
-      return
-    }
-    const stopped = await stopOperation(false)
-    if (stopped.ok) await startOperation()
+  async function replaceLost() {
+    if (!inFront || !server?.isThere || (await server.isThere())) return
+    await takeDown()
+    await bringUp()
   }
 
-  /** The latest start or restart, which callers that need the server wait for. */
+  /** The latest start, which whoever needs the server waits for. */
   let started: Promise<MCPRuntimeResult> | null = null
-  let cancelScheduled: (() => void) | null = null
+  let cancelPlan: (() => void) | null = null
 
-  function cancelSchedule(): void {
-    cancelScheduled?.()
-    cancelScheduled = null
+  function begin(step: () => Promise<void>) {
+    cancelPlan?.()
+    cancelPlan = null
+    return (started = inTurn(step))
   }
 
-  function start(getStore: () => EditorStore): Promise<MCPRuntimeResult> {
-    cancelSchedule()
-    activeStore = getStore
-    started = enqueue(startOperation)
-    return started
+  function start(getStore: StoreGetter): Promise<MCPRuntimeResult> {
+    editor = getStore
+    return begin(bringUp)
+  }
+
+  async function startAgain() {
+    await takeDown()
+    if (editor) return bringUp()
+    state.status = 'error'
+    throw notReady()
   }
 
   return {
     state,
-    refresh: () => enqueue(refreshOperation),
     start,
-    /** Whether this window now holds the server's app connection. */
-    setBridgeTarget(isTarget: boolean): Promise<void> {
-      bridgeTarget = isTarget
-      return enqueue(syncTargetOperation)
+    refresh: () => inTurn(check),
+    restart: () => begin(startAgain),
+    stop: () => {
+      const stopped = begin(async () => {
+        await takeDown().finally(() => (editor = null))
+      })
+      started = null
+      return stopped
+    },
+    /** Tells whether this window is now the one to connect; see `./window-target`. */
+    setBridgeTarget(isTarget: boolean) {
+      inFront = isTarget
+      return inTurn(followFront)
     },
     /**
      * Starts the server once `defer` runs its task, such as when the app is idle after its first
      * screen, so it never delays opening files or painting. `ensure` starts it sooner.
      */
-    schedule(getStore: () => EditorStore, defer: (task: () => void) => () => void): void {
-      activeStore = getStore
-      if (started || cancelScheduled) return
-      cancelScheduled = defer(() => {
-        cancelScheduled = null
-        if (!started && activeStore) void start(activeStore)
+    schedule(getStore: StoreGetter, defer: (task: () => void) => () => void): void {
+      editor = getStore
+      if (started || cancelPlan) return
+      cancelPlan = defer(() => {
+        cancelPlan = null
+        if (editor && !started) void start(editor)
       })
     },
     /** Starts a scheduled server now, or waits for the start already under way. */
-    ensure(): Promise<MCPRuntimeResult> {
+    ensure: async (): Promise<MCPRuntimeResult> => {
       if (started) return started
-      if (!activeStore) {
-        return Promise.resolve({ ok: false, error: new Error('Editor is not ready') })
-      }
-      return start(activeStore)
-    },
-    stop: () => {
-      cancelSchedule()
-      started = null
-      return enqueue(() => stopOperation(true))
-    },
-    restart: () => {
-      cancelSchedule()
-      started = enqueue(async () => {
-        const stopResult = await stopOperation(false)
-        if (!stopResult.ok) return stopResult
-        if (!activeStore) {
-          const error = new Error('Editor is not ready')
-          state.status = 'error'
-          state.failure = null
-          return { ok: false, error } as MCPRuntimeResult
-        }
-        return startOperation()
-      })
-      return started
+      return editor ? start(editor) : { ok: false, error: notReady() }
     }
   }
 }
@@ -289,46 +278,48 @@ export function createMCPRuntimeService(dependencies: MCPRuntimeDependencies) {
  * Connects the page to the server. The bridge carries every tool handler, so its code loads with
  * the first connection rather than with the app.
  */
-function connectBridge(getStore: () => EditorStore, authToken: string | null): () => void {
-  let disconnect: (() => void) | null = null
-  let closed = false
-  void import('@/app/automation/bridge/server').then(({ connectAutomation }) => {
-    if (!closed) disconnect = connectAutomation(getStore, authToken).disconnect
-    return undefined
-  })
+function connectBridge(getStore: StoreGetter, authToken: string | null): () => void {
+  let wanted = true
+  const bridge = import('@/app/automation/bridge/server').then(({ connectAutomation }) =>
+    wanted ? connectAutomation(getStore, authToken) : null
+  )
   return () => {
-    closed = true
-    disconnect?.()
+    wanted = false
+    void bridge.then((connected) => connected?.disconnect())
   }
 }
 
 /** Only the desktop app and the development server connect a page to the MCP server. */
 const canConnectBridge = () => import.meta.env.DEV || isTauri()
 
-const appMCPRuntime = createMCPRuntimeService({
+const service = createMCPRuntimeService({
+  spawn: spawnMCPIfNeeded,
+  readHealth: readAutomationHealth,
+  getStartupFailure: getAutomationStartupFailure,
+  getHealthFailure: getAutomationHealthFailure,
+  setToolDescriptors: setMCPToolDescriptors,
   connect: connectBridge,
   canConnect: canConnectBridge,
-  readHealth: readAutomationHealth,
-  setToolDescriptors: setMCPToolDescriptors,
-  spawn: spawnMCPIfNeeded,
-  getStartupFailure: getAutomationStartupFailure,
-  getHealthFailure: getAutomationHealthFailure
+  repeat: (task) => useIntervalFn(task, WATCH_INTERVAL_MS).pause
 })
 
-export const mcpRuntime = appMCPRuntime.state
-export const refreshMCPRuntime = appMCPRuntime.refresh
-export const restartMCPRuntime = () => appMCPRuntime.restart()
-export const startMCPRuntime = (getStore: () => EditorStore) => appMCPRuntime.start(getStore)
+export const {
+  state: mcpRuntime,
+  start: startMCPRuntime,
+  stop: stopMCPRuntime,
+  restart: restartMCPRuntime,
+  refresh: refreshMCPRuntime,
+  /** Starts the server now if it still waits for the app to be idle, and waits for it. */
+  ensure: ensureMCPRuntime
+} = service
+
 /**
  * Starts the server when the app is next idle; see `whenIdle`. A hosted web app never connects to
  * one, so it does not look for one either: Chrome asks the person before a site may reach
  * `127.0.0.1`, which would greet every visitor of the web app with a permission prompt.
  */
-export const scheduleMCPRuntime = (getStore: () => EditorStore) => {
+export function scheduleMCPRuntime(getStore: StoreGetter): void {
   if (!canConnectBridge()) return
-  followMCPWindowTarget((isTarget) => void appMCPRuntime.setBridgeTarget(isTarget))
-  appMCPRuntime.schedule(getStore, (task) => whenIdle(task, MCP_START_IDLE_TIMEOUT_MS))
+  followMCPWindowTarget((isTarget) => void service.setBridgeTarget(isTarget))
+  service.schedule(getStore, (task) => whenIdle(task, LONGEST_IDLE_WAIT_MS))
 }
-/** Starts the server now if it is still waiting for the app to be idle, and waits for it. */
-export const ensureMCPRuntime = () => appMCPRuntime.ensure()
-export const stopMCPRuntime = () => appMCPRuntime.stop()

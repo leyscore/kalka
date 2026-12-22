@@ -1,74 +1,63 @@
 <script setup lang="ts">
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger
-} from 'reka-ui'
-import { toRef } from 'vue'
+import { DropdownMenuTrigger } from 'reka-ui'
+import { computed, toRef } from 'vue'
 
 import type { SceneNode } from '@kalka/scene-graph'
-import { useI18n, useRetainedPopup } from '@kalka/vue'
+import { usePanelMessages } from '@kalka/vue'
 
 import type { EditorStore } from '@/app/editor/session'
 import type { LibraryService } from '@/app/libraries'
-import { useInstanceUpdate } from '@/components/properties/component-properties/instance-update/use'
-import { useMenuUI } from '@/components/ui/menu/menu'
+import ActionMenu from '@/components/properties/panel/ActionMenu.vue'
+import type { MenuAction } from '@/components/properties/panel/actions'
 import Tip from '@/components/ui/overlay/Tip.vue'
 
-const { node, editor, service } = defineProps<{
-  node: SceneNode | null | undefined
+import { useInstanceUpdate } from './use'
+
+/** Shows on an instance whose library moved on: updates it, or opens the review of changes. */
+const { editor, node, service } = defineProps<{
   editor: EditorStore
+  node: SceneNode | null | undefined
   service: LibraryService
 }>()
 const emit = defineEmits<{ review: [] }>()
-const { panels } = useI18n()
-const { open: popupOpen, portalActive } = useRetainedPopup()
-const menu = useMenuUI({ content: 'min-w-48' })
-const { available, updating, updateSelectedInstance } = useInstanceUpdate(
+const panels = usePanelMessages()
+const { available, updateSelectedInstance, updating } = useInstanceUpdate(
   toRef(() => node),
   editor,
   service
 )
+
+const actions = computed((): MenuAction[] => [
+  {
+    id: 'instance-update-selected',
+    label: panels.value.updateSelectedInstance,
+    disabled: updating.value,
+    run: () => void updateSelectedInstance()
+  },
+  {
+    id: 'instance-review-update',
+    label: panels.value.reviewLibraryUpdate,
+    run: () => emit('review')
+  }
+])
 </script>
 
 <template>
-  <DropdownMenuRoot v-if="available" v-model:open="popupOpen">
+  <ActionMenu v-if="available" :groups="[{ actions }]" width="min-w-48">
     <Tip :label="panels.updateSelectedInstance">
       <DropdownMenuTrigger as-child>
         <button
           type="button"
-          data-test-id="instance-update-action"
-          class="flex size-7 items-center justify-center rounded bg-accent/10 text-primary hover:bg-accent/20 data-[state=open]:bg-accent/20 disabled:opacity-50"
-          :disabled="updating"
           :aria-label="panels.updateSelectedInstance"
+          data-test-id="instance-update-action"
+          :disabled="updating"
+          class="flex size-7 items-center justify-center rounded bg-accent/10 text-primary hover:bg-accent/20 data-[state=open]:bg-accent/20 disabled:opacity-50"
         >
           <icon-hugeicons-refresh-cw
-            :data-loading="updating"
-            class="size-3.5 data-[loading=true]:animate-spin motion-reduce:data-[loading=true]:animate-none"
+            :class="['size-3.5', updating && 'animate-spin motion-reduce:animate-none']"
           />
         </button>
       </DropdownMenuTrigger>
     </Tip>
-    <DropdownMenuPortal v-if="portalActive">
-      <DropdownMenuContent align="end" side="bottom" :side-offset="4" :class="menu.content">
-        <DropdownMenuItem
-          data-test-id="instance-update-selected"
-          :class="menu.item"
-          :disabled="updating"
-          @select="updateSelectedInstance"
-        >
-          {{ panels.updateSelectedInstance }}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-test-id="instance-review-update"
-          :class="menu.item"
-          @select="emit('review')"
-        >
-          {{ panels.reviewLibraryUpdate }}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuPortal>
-  </DropdownMenuRoot>
+  </ActionMenu>
 </template>

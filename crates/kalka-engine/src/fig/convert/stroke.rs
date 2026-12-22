@@ -3,7 +3,6 @@
 
 use std::f64::consts::PI;
 
-use super::plugin_data::kalka_value;
 use super::record::Record;
 use super::vector::VectorData;
 use crate::json::Json;
@@ -12,6 +11,9 @@ use crate::kiwi::Value;
 
 /// `DEFAULT_STROKE_MITER_LIMIT`.
 const DEFAULT_MITER_LIMIT: f64 = 4.0;
+
+/// The join of a layer that names none.
+pub const DEFAULT_JOIN: &str = "MITER";
 
 /// The layer's join, else the first a vertex of its network sets, else a miter. The paint
 /// conversion gives each stroke the same one.
@@ -24,7 +26,7 @@ pub fn stroke_join<'a>(record: &Record<'a>, vector: &VectorData<'a>) -> &'a str 
                 .as_ref()
                 .and_then(|network| network.first_vertex_join(&vector.styles))
         })
-        .unwrap_or("MITER")
+        .unwrap_or(DEFAULT_JOIN)
 }
 
 pub fn write(json: &mut Json, record: &Record, join: &str) {
@@ -60,7 +62,10 @@ pub fn write(json: &mut Json, record: &Record, join: &str) {
     );
     write_width_profile(json, record);
     json.key("strokeBrush");
-    match kalka_value(record, "strokeBrush").and_then(StrokeBrush::parse) {
+    match record
+        .plugin_value("strokeBrush")
+        .and_then(StrokeBrush::parse)
+    {
         Some(brush) => brush.write(json),
         None => {
             json.null();
@@ -75,7 +80,7 @@ fn write_arc(json: &mut Json, record: &Record) {
         json.null();
         return;
     };
-    let field = |name: &str, fallback: f64| {
+    let field = |name: &'static str, fallback: f64| {
         arc.get(name)
             .map_or(fallback, |value| value.number().unwrap_or(f64::NAN))
     };
@@ -97,7 +102,7 @@ fn write_width_profile(json: &mut Json, record: &Record) {
         let Some(point) = point.object() else {
             continue;
         };
-        let field = |name: &str, fallback: f64| match point.get(name) {
+        let field = |name: &'static str, fallback: f64| match point.get(name) {
             None => Some(fallback),
             Some(value) => value.number().filter(|number| number.is_finite()),
         };

@@ -8,13 +8,11 @@ import type { DesignIssue } from '@/app/editor/design-check/issues'
 
 import type { CodeSource } from '../source'
 
-/** A design issue on a layer, shown on the code that produces the layer. */
-export interface LayerIssue {
-  nodeId: string
-  severity: DesignIssue['severity']
-  message: string
-  /** Attribute names that carry the offending value, most specific first. */
+/** What the design check found wrong with a layer, as the code editor underlines it. */
+export interface LayerIssue extends Pick<DesignIssue, 'nodeId' | 'severity'> {
+  /** The attributes to look for the cause in; the first one written is underlined. */
   props: readonly string[]
+  message: string
 }
 
 /** The Design JSX properties that hold what each rule is about. */
@@ -46,23 +44,36 @@ function tailwindProps({ ruleId }: DesignIssue): readonly string[] {
   return ruleId === 'no-default-names' ? ['data-name'] : ['className']
 }
 
+/** The attributes of each JSX source to look for an issue in. HTML has no layer links to use. */
+const PROPS_BY_SOURCE = {
+  'design-jsx': designJSXProps,
+  'tailwind-jsx': tailwindProps,
+  'html-css': null
+} satisfies Record<CodeSource, unknown>
+
+function describeIssue(issue: DesignIssue, messages: DesignCheckMessages): string {
+  const title = ruleTitle(issue.ruleId, messages, isSystemIssue(issue))
+  const detail = issueDetail(issue, messages)
+  return detail ? `${title} · ${detail}` : title
+}
+
 /**
- * Errors and warnings as code issues, matching the canvas markers: suggestions stay in the
- * Check panel so the editor does not underline most of a generated document.
+ * The issues to underline in code: those the canvas marks too. Suggestions show in the Check panel
+ * only, as nearly every generated document has some.
  */
 export function codeLayerIssues(
-  issues: readonly DesignIssue[],
+  found: readonly DesignIssue[],
   source: CodeSource,
   messages: DesignCheckMessages
 ): LayerIssue[] {
-  if (source === 'html-css') return []
-  const propsOf = source === 'tailwind-jsx' ? tailwindProps : designJSXProps
-  return issues.flatMap((issue) => {
-    const { nodeId, severity, ruleId } = issue
-    if (severity === 'info') return []
-    const title = ruleTitle(ruleId, messages, isSystemIssue(issue))
-    const detail = issueDetail(issue, messages)
-    const message = detail ? `${title} · ${detail}` : title
-    return { nodeId, severity, message, props: propsOf(issue) }
-  })
+  const props = PROPS_BY_SOURCE[source]
+  if (!props) return []
+  return found
+    .filter(({ severity }) => severity !== 'info')
+    .map((issue) => ({
+      nodeId: issue.nodeId,
+      severity: issue.severity,
+      props: props(issue),
+      message: describeIssue(issue, messages)
+    }))
 }

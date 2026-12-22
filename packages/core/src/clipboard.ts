@@ -34,6 +34,7 @@ import {
 
 import { withFigExportRuntime } from './canvas/text/shape'
 import { prepareClipboardImport } from './clipboard/fig-import'
+import { withDeletedComponents } from './io/formats/fig/deleted-components'
 import {
   sceneNodeToKiwi,
   makeDocumentNodeChange,
@@ -111,7 +112,7 @@ export function buildFigmaClipboardHTML(
   graph: SceneGraph,
   assetType: FigmaClipboardAssetType = 'UNKNOWN'
 ): Promise<string | null> {
-  const written = clipboardGraph(graph)
+  const written = clipboardGraph(withDeletedComponents(graph))
   return withFigExportRuntime(written, undefined, (runtime) =>
     writeFigmaClipboardHTML(nodes, written, runtime, assetType)
   )
