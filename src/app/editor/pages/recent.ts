@@ -1,34 +1,27 @@
-import { take, uniq } from 'es-toolkit'
+import { tryOnScopeDispose } from '@vueuse/core'
 import { shallowRef, type ShallowRef } from 'vue'
 
 import type { Editor } from '@kalka/core/editor'
 
-/** How many pages a tab remembers, including the current one. */
-const MAX_RECENT_PAGES = 8
+/** How many pages back a document can go, the one it is on included. */
+const REMEMBERED = 8
 
-export interface RecentPages {
-  /** Visited pages, most recent first; the current page leads. May list deleted pages. */
-  ids: Readonly<ShallowRef<readonly string[]>>
-  dispose(): void
-}
-
-/** Track the pages visited in one editor, for jumping back to them. */
-export function createRecentPages(editor: Pick<Editor, 'onEditorEvent' | 'state'>): RecentPages {
-  const ids = shallowRef<readonly string[]>([editor.state.currentPageId])
-  const visit = (pageId: string) => {
-    ids.value = take(uniq([pageId, ...ids.value]), MAX_RECENT_PAGES)
+/** The pages visited last, the current one first. Some may have been deleted since. */
+export function useRecentPages(
+  editor: Pick<Editor, 'onEditorEvent' | 'state'>
+): Readonly<ShallowRef<readonly string[]>> {
+  const visited = shallowRef<readonly string[]>([])
+  /** Another document's pages are not this one's, so opening one starts over. */
+  const startOver = () => {
+    visited.value = [editor.state.currentPageId]
   }
-  const stops = [
-    editor.onEditorEvent('page:changed', visit),
-    // Page IDs belong to the document they came from.
-    editor.onEditorEvent('graph:replaced', () => {
-      ids.value = [editor.state.currentPageId]
+  startOver()
+  tryOnScopeDispose(editor.onEditorEvent('graph:replaced', startOver))
+  tryOnScopeDispose(
+    editor.onEditorEvent('page:changed', (pageId) => {
+      const others = visited.value.filter((id) => id !== pageId)
+      visited.value = [pageId, ...others].slice(0, REMEMBERED)
     })
-  ]
-  return {
-    ids,
-    dispose: () => {
-      for (const stop of stops) stop()
-    }
-  }
+  )
+  return visited
 }
