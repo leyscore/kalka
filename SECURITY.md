@@ -1,29 +1,17 @@
-# Security Policy
+# Security
 
-## Reporting a Vulnerability
+## Telling us about a problem
 
-Please do not report security vulnerabilities through public GitHub issues or pull requests.
+Write to us [in a private advisory](https://github.com/leyscore/kalka/security/advisories/new). An issue or a pull request is public from the first minute, so do not use one for this.
 
-If you believe you have found a security issue in Kalka, report it privately using GitHub Security Advisories:
+Tell us what someone could do with the problem, how you found it, and in which version. The steps, or a file that triggers it, help more than anything. Say so if other people already know.
 
-https://github.com/leyscore/kalka/security/advisories/new
+We look into it with you, in private, then publish a fix and the advisory. Your name goes in it unless you would rather not. Please wait for the fix before you write about it.
 
-Please include as much detail as possible:
+## What Kalka opens to other programs
 
-- Affected version or commit
-- Reproduction steps
-- Proof of concept, if available
-- Expected impact
-- Whether the issue is already public
+The desktop app runs a server for agents on your computer. It answers on a socket file that only your user can open and on `127.0.0.1`, asks for a token, and refuses pages from the web. The tool that runs scripts can be turned off, and so can any other.
 
-We will investigate privately before discussing details in public. If the report is confirmed, we will coordinate a fix and credit the reporter unless they prefer not to be named.
+`kalka-mcp`, the version that an agent starts itself, passes calls to the app. It has the same rights as the agent that started it.
 
-## Disclosure
-
-Please give us a reasonable opportunity to investigate and release a fix before publishing details publicly.
-
-## MCP server
-
-The MCP HTTP transport (`kalka-mcp-http`) binds to `127.0.0.1` by default with `eval` disabled, CORS disabled, and file access restricted to the working directory. See [MCP docs](https://github.com/leyscore/kalka/blob/main/packages/docs/reference/mcp-tools.md) for configuration.
-
-The stdio transport (`kalka-mcp`) is intended for local use only and does not apply these restrictions.
+[MCP Server](packages/docs/programmable/mcp-server.md) describes the settings, and what each one gives away.

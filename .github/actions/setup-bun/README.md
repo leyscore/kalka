@@ -1,24 +1,14 @@
-# Bun workspace setup and release caching
+# Setup of a job
 
-This action installs the manifest-selected Bun version, restores its package download cache, and always runs `bun install`. It does not cache `node_modules` or skip frozen-lockfile installation on a cache hit.
+Every workflow that needs the repository's packages starts with this action. It installs the version of Bun that `package.json` names, fetches the LFS files if asked, and runs `bun install`.
 
-- `cache-scope` separates independent workflow groups; the default is `workspace`.
-- Keys include the runner OS and host architecture, not the cross-compilation target, plus `bun.lock`. Fallbacks preserve scope, OS and architecture.
-- `cache-save: 'false'` makes a consumer restore-only. A writer saves immediately after successful installation, using the restore action's primary key, only on an exact-key miss. No dependency cache post-step runs after a long build.
-- The desktop matrix designates one writer per host platform. The macOS Intel cross-build and Windows ARM64 cross-build are readers; package publication also reads the desktop Linux cache. This assumes both macOS entries use the same host architecture, as configured with `macos-latest`; revisit writer selection if runner labels change.
-- Bun executable caching is disabled explicitly. Dependency caching remains enabled, avoiding a separate executable cache upload lifecycle.
+| Input                | What it does                                                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lfs`, `lfs-include` | Fetch the files kept in Git LFS, all of them or those that match. They are cached by what their pointers say, because GitHub counts their downloads |
+| `install-args`       | The arguments of `bun install`, `--frozen-lockfile` by default                                                                                      |
+| `cache-scope`        | Gives a group of workflows a cache of its own                                                                                                       |
+| `cache-save`         | `'false'` reads the cache and never writes it, for the second of two jobs with the same key                                                         |
 
-Rust release caching uses `desktop -> target`: `target` is relative to the Cargo workspace. The Rust action retains compiler/environment keys and the explicit target key; different target artifacts must not be mixed.
+Only the packages Bun downloaded are cached, never `node_modules`, and the install always runs: a cache changes how long a job takes, not what it gets. The cache is saved right after the install, so that a build that fails later still leaves it. Its name holds the system, the processor and `bun.lock`; when the lockfile changed, the latest cache of the same system is a start.
 
-## Limits
-
-GitHub isolates caches by ref. One release tag cannot restore another tag's caches. The corrected Rust path benefits retries and compatible caches from the default branch, but does not alone make every future release warm. To seed caches for later tags, manually run the existing Build workflow on `master` with the same toolchain/targets. That dispatch does not publish npm packages or create a tagged release; it does run the full desktop build matrix. This change does not schedule or launch such a warm-up automatically.
-
-Other callers retain the default writer behavior. Concurrent writers in the general `workspace` scope may still race; the single-writer policy here is specifically for the desktop release matrix, not a repository-wide cache scheduler.
-
-## Upstream references
-
-- [Rust cache workspace and key configuration](https://github.com/Swatinem/rust-cache#example-usage).
-- [setup-bun inputs, including executable caching](https://github.com/oven-sh/setup-bun#inputs).
-- [Restore-only cache action](https://github.com/actions/cache/blob/main/restore/README.md).
-- [GitHub cache scope restrictions](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache).
+GitHub lets a branch or a tag read its own caches and those of the default branch. The build of a new tag therefore only finds what the default branch left.

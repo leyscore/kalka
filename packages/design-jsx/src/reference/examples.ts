@@ -5,22 +5,19 @@ export interface AuthoringExample {
   jsx: string
 }
 
-/**
- * Designs that agents learn the format from, in their prompts and in the skill they install. The
- * tests draw each of them.
- */
+/** Shown to the assistant and in the skill as they are written; the tests of Core draw them. */
 export const AUTHORING_EXAMPLES: readonly AuthoringExample[] = [
   {
-    title: 'Content-sized review note',
-    jsx: dedent`<Frame name="Review note" w={280} h="hug" flex="col" gap={8} p={16} bg="#FFFFFF">
-  <Text name="Author" size={12} weight="medium" color="#252A31">June Lee</Text>
-  <Text name="Message" w="fill" size={12} color="#6B7079">Give the date a little more room at the bottom.</Text>
+    title: 'A card as tall as its text',
+    jsx: dedent`<Frame name="Reminder" flex="col" w={280} h="hug" px={20} py={16} gap={6} rounded={12} bg="#F4F5F7">
+  <Text name="Title" w="fill" size={15} weight="bold" color="#121214">Train at 9:40</Text>
+  <Text name="Detail" w="fill" size={13} lineHeight={19} color="#5B616B">Platform 4. The café by the entrance opens at eight.</Text>
 </Frame>`
   },
   {
-    title: 'Variable-bound spacing and typography',
-    jsx: dedent`<Frame name="Bound note" w={280} h="hug" flex="col" gap={designVar('Space/small')} p={designVar('Space/medium')} bg="#FFFFFF">
-  <Text name="Message" w="fill" size={designVar('Type/body')} lineHeight={designVar('Type/body-leading')} letterSpacing={designVar('Type/body-tracking')} color="#252A31">A note that grows with its content.</Text>
+    title: 'The same, with the variables of the document',
+    jsx: dedent`<Frame name="Reminder" flex="col" w={280} h="hug" p={designVar('Space/medium')} gap={designVar('Space/small')} bg="#F4F5F7">
+  <Text name="Detail" w="fill" size={designVar('Type/body')} lineHeight={designVar('Type/body-leading')} letterSpacing={designVar('Type/body-tracking')} color="#5B616B">Platform 4. The café by the entrance opens at eight.</Text>
 </Frame>`
   }
 ]

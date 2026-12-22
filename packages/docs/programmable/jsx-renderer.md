@@ -1,35 +1,39 @@
 ---
-title: JSX Renderer
-description: Create editable designs using the same declarative authoring library as Kalka agents.
+title: Design JSX
+description: Write layers as JSX, and read a design back as JSX.
 ---
 
-# JSX Renderer
+# Design JSX
 
-Kalka's design JSX creates scene nodes, not browser DOM. You can use readable component trees, JavaScript expressions, and reusable functions to construct editable designs.
+Design JSX looks like React and makes layers instead of HTML. One call can draw a whole card, with its layout:
 
-## Creating Designs
-
-The `render` tool accepts JSX strings in AI chat and MCP. In application or headless library code, import `Frame`, `Text`, and other authoring exports from `@kalka/design-jsx`, then create nodes with `renderTree` or `renderJSX` from `@kalka/core/design-jsx`, which add icons, SVG conversion, and layout. To write the trees as TSX, set `"jsxImportSource": "@kalka/design-jsx"` with `"jsx": "react-jsx"` in `tsconfig.json`, or add a `/** @jsxImportSource @kalka/design-jsx */` comment to the file. The scripting environment determines which APIs are exposed to `eval`; package exports are not automatically globals there.
-
-The [shared design-authoring reference](../reference/design-authoring) contains executable examples, layout guidance, and the supported syntax inventory. It is generated from the same source used by chat, ACP, codegen prompts, and the installable agent skill.
-
-## Elements
-
-Use frames and text for composition, shape nodes for artwork, and real components and instances for reusable editor content. A JavaScript function alone does not create component identity. See the [element inventory](../reference/design-authoring#supported-syntax-inventory).
-
-## Style Props
-
-Use Hug/Fill and flex or grid for content-driven sizing. Bind semantic variables instead of copying values. See [composition and layout](../reference/design-authoring#composition-and-layout), [paint and text](../reference/design-authoring#paint-text-and-artwork), and [variables and components](../reference/design-authoring#variables-and-components).
-
-## Exporting to JSX
-
-```sh
-kalka export design.fig -f jsx                   # Kalka format
-kalka export design.fig -f jsx --style tailwind  # Tailwind classes
+```jsx
+<Frame name="Invoice" flex="col" gap={8} p={16} w={280} bg="#FFFFFF" rounded={12}>
+  <Text size={16} weight={600}>
+    Invoice sent
+  </Text>
+  <Text size={13} color="#6B7280">
+    You will hear from us on Monday.
+  </Text>
+</Frame>
 ```
 
-Exported design JSX can be edited and rendered back into the document. The export writes hidden and locked layers, constraints, size limits, stacked, gradient, and image fills, strokes, effects, masks, and variable bindings, so rendering an export reproduces them and `diff_jsx` shows changes to any of them. Rich text with mixed styles, vector paths, layout grids, shared styles, and component property definitions are not written yet. Instances are written as frames with their content, so exported JSX stands on its own. See [CLI exports](./cli/exporting).
+The [reference](../reference/design-authoring) has every element and attribute, with examples. It is the text agents get, so what it says is what the renderer takes.
 
-## Visual Diffing
+## Where it runs
 
-JSX makes structural design changes reviewable as code. Use `get_jsx` and `diff_jsx` to inspect changes, then verify the actual rendered result; a clean structural diff does not prove visual equivalence.
+- **Agents** send it with the `render` tool.
+- **Your code** builds it with `Frame`, `Text` and the other exports of `@kalka/design-jsx`, then draws it with `renderTree` or `renderJSX` from `@kalka/core/design-jsx`, which also handles icons, SVG and layout. For `.tsx` files, set `"jsx": "react-jsx"` and `"jsxImportSource": "@kalka/design-jsx"` in `tsconfig.json`.
+
+A function that returns JSX repeats layers; it does not make a Kalka component. Use the component elements for something people will reuse in the editor.
+
+## From a design to JSX {#exporting-to-jsx}
+
+```sh
+kalka export landing.fig -f jsx            # what render takes
+kalka export landing.fig -f tailwind-jsx   # React with Tailwind classes
+```
+
+The first form can be changed and drawn again. It holds layout, paints, strokes, effects, masks, constraints and variable bindings. It does not hold text with several styles, vector outlines, layout grids, shared styles or component properties, and an instance comes out as a frame with its content.
+
+Because a design reads as text, changes to it do too: see [comparing designs](./cli/comparing). To know what a change looks like, compare the pictures as well.
