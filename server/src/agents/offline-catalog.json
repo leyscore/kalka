@@ -2417,7 +2417,7 @@
     },
     {
       "name": "viewport_zoom_to_fit",
-      "description": "Bring layers into view, centered on the canvas.",
+      "description": "Bring layers into view, centered on the canvas and zoomed out until they fit.",
       "inputSchema": {
         "type": "object",
         "properties": {

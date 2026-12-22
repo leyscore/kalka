@@ -33,16 +33,14 @@ export const viewportSet = defineTool({
 
 export const viewportZoomToFit = defineTool({
   name: 'viewport_zoom_to_fit',
-  description: 'Bring layers into view, centered on the canvas.',
+  description: 'Bring layers into view, centered on the canvas and zoomed out until they fit.',
   execution: RUN.view,
   input: v.strictObject({ ids: textList('IDs of the layers to show') }),
   execute(figma, { ids }) {
-    const boxes = existingLayers(figma, ids).map((layer) => layer.absoluteBoundingBox)
-    if (boxes.length === 0) return { error: 'No valid nodes found' }
-    const around = computeBounds(boxes)
-    const middle = (start: number, length: number) => start + length / 2
-    const center = { x: middle(around.x, around.width), y: middle(around.y, around.height) }
-    figma.viewport = { zoom: 1, center }
-    return { bounds: around, center }
+    const layers = existingLayers(figma, ids)
+    if (layers.length === 0) return { error: 'No valid nodes found' }
+    figma.viewport.scrollAndZoomIntoView(layers)
+    const { center, zoom } = figma.viewport
+    return { bounds: computeBounds(layers.map((l) => l.absoluteBoundingBox)), center, zoom }
   }
 })
