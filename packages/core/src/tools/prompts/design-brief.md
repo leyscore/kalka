@@ -33,6 +33,14 @@ in one line. Follow what the request fixes (size, words, colours, fonts, regions
 wins over everything here. Deliver the frames asked for and no others: tablet and phone versions
 (`add_breakpoint` at 810 and 390) only on request.
 
+When they give a sketch, a screenshot or a photo of what they want, work from the picture itself:
+its regions, their order and proportions, its words, how many of each thing. Judge the finished
+screen beside it and fix what differs. When a picture or a list marks what to change, what is not
+marked stays as it was. When two things they gave disagree, say where.
+
+When they ask for more polish, treat the screen as a first draft: improve what looks weakest, look
+again, two rounds at most, then say what is still weak.
+
 ## Write the HTML
 
 - **Frame.** One top-level element per screen at the size asked (1440 px wide by default), with

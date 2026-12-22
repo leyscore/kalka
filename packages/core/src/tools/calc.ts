@@ -17,7 +17,7 @@ const ExpressionList = v.pipe(v.string(), v.parseJson(), v.array(v.string()))
 export const calc = defineTool({
   name: 'calc',
   description:
-    'Work out sums. ALWAYS leave arithmetic to it, however easy it looks. ' +
+    'Work out sums that are long or must be exact. Simple ones need no call. ' +
     `It knows + - * / % ** ( ) and ${CALC_FUNCTIONS.join(', ')}. ` +
     'Give it "(1440 - 2 * 64) / 3", or several at once as a JSON array: ' +
     '\'["375 - 2 * 16", "round(1200 * 0.618)"]\'.',

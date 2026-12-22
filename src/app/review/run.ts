@@ -216,7 +216,7 @@ export function fixPrompt(store: EditorStore, findings: readonly ReviewFindingTh
     return `${finding.review.number}. ${finding.review.severity}${on} (thread ${finding.id}): ${problem} Fix: ${finding.review.fix}`
   })
   return [
-    'A design review found these problems. Fix each on the canvas as its note says, keeping what works. Then answer each thread with reply_to_comment { thread_id, text } in one sentence saying what you changed.',
+    'A design review found these problems. Fix each on the canvas as its note says, keeping what works. The reviewer can be wrong: when a note does not match what you see, or goes against what the person asked, leave the layer as it is. Then answer each thread with reply_to_comment { thread_id, text } in one sentence saying what you changed, or why you left it.',
     lines.join('\n')
   ].join('\n\n')
 }
