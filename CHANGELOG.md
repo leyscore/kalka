@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Opening a Kalka folder while it is being saved waits for the save, and a folder whose name ends in `.kalka` saves.
+- An autosave that overlaps Save or Save As never puts an older state, or another format, over the newer file, and two saves of a Kalka folder no longer mix.
 - A menu taller than the window, such as Object on a laptop, scrolls to its last items instead of running off the screen.
 - Publishing a library again right after publishing it remembers which library it is and shows only what changed since, instead of offering everything as new under an ID you could change.
 - A rotated line opened from a `.fig` file sits where Figma has it, instead of half its length away.
