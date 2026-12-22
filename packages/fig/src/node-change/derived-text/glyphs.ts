@@ -1,53 +1,52 @@
 import type { NodeChange } from '@kalka/kiwi/fig/codec'
 import type { DerivedTextGlyph } from '@kalka/scene-graph'
 
-type DerivedTextData = NonNullable<NodeChange['derivedTextData']>
+type TextLayout = NonNullable<NodeChange['derivedTextData']>
+type LaidOutGlyph = NonNullable<TextLayout['glyphs']>[number]
 
 /**
- * Kalka wrote text it had no glyphs for as one unwrapped line at `y = lineHeight`, with a
- * character offset map one entry longer than the text. Figma's map has one entry per character,
- * and later Kalka writers follow it, so that length together with every glyph on the one
- * written baseline identifies glyphs that were never laid out at the node's width (#914).
+ * Whether the layout is only a stand-in: Kalka once wrote text it had no glyphs for on a single
+ * line, whatever the width of its layer (#914). Those files tell themselves by an offset more
+ * than the text has characters, where Figma and Kalka since write one for each.
  */
-function isUnshapedKalkaText(derivedTextData: DerivedTextData, characters: string): boolean {
-  const baselines = derivedTextData.baselines ?? []
-  if (derivedTextData.logicalIndexToCharacterOffsetMap?.length !== characters.length + 1) {
-    return false
+function isStandIn(layout: TextLayout, characters: string): boolean {
+  const { baselines = [], glyphs = [], logicalIndexToCharacterOffsetMap: offsets = [] } = layout
+  if (baselines.length !== 1 || offsets.length !== characters.length + 1) return false
+  const [line] = baselines
+  return !glyphs.some(({ rotation, position }) => rotation || position.y !== line.position.y)
+}
+
+function sceneGlyph(glyph: LaidOutGlyph, commandsBlob: Uint8Array): DerivedTextGlyph {
+  const { position, fontSize, firstCharacter, rotation } = glyph
+  // In ems in the file. Without one, a line under the text spans the layer instead.
+  const advance = glyph.advance * fontSize
+  return {
+    commandsBlob,
+    x: position.x,
+    y: position.y,
+    fontSize,
+    firstCharacter,
+    // In radians: what turns each letter of text on a path.
+    rotation,
+    advance: Number.isFinite(advance) ? advance : undefined
   }
-  if (baselines.length !== 1) return false
-  const baselineY = baselines[0].position.y
-  return (derivedTextData.glyphs ?? []).every(
-    (glyph) => (glyph.rotation ?? 0) === 0 && glyph.position.y === baselineY
-  )
 }
 
 /**
- * Resolve Figma derivedTextData.glyphs into scene glyphs.
- * Dropping `rotation` used to flatten path text to axis-aligned scribbles;
- * units are radians (schema `float`, DomeSticker values ≈ -1.75…-0.5).
+ * The glyphs a file laid a text out in, with their outlines. None at all when an outline is
+ * missing, as the text would be drawn with gaps, or when the text never was laid out.
  */
 export function convertFigmaDerivedTextGlyphs(
-  derivedTextData: NodeChange['derivedTextData'],
+  layout: NodeChange['derivedTextData'],
   blobs: Uint8Array[],
   characters: string
 ): DerivedTextGlyph[] {
-  if (!derivedTextData || isUnshapedKalkaText(derivedTextData, characters)) return []
-  const glyphs: DerivedTextGlyph[] = []
-  for (const glyph of derivedTextData.glyphs ?? []) {
-    const commandsBlob = glyph.commandsBlob === undefined ? undefined : blobs[glyph.commandsBlob]
-    // Layout written without outlines, or with some missing, would draw text with gaps.
-    if (!commandsBlob) return []
-    // Kiwi stores the advance in ems; files that omit it leave decorations to the layer width.
-    const advance = glyph.advance * glyph.fontSize
-    glyphs.push({
-      commandsBlob,
-      x: glyph.position.x,
-      y: glyph.position.y,
-      fontSize: glyph.fontSize,
-      firstCharacter: glyph.firstCharacter,
-      rotation: glyph.rotation,
-      advance: Number.isFinite(advance) ? advance : undefined
-    })
+  if (!layout?.glyphs || isStandIn(layout, characters)) return []
+  const drawn: DerivedTextGlyph[] = []
+  for (const glyph of layout.glyphs) {
+    const outline = glyph.commandsBlob === undefined ? null : blobs[glyph.commandsBlob]
+    if (!outline) return []
+    drawn.push(sceneGlyph(glyph, outline))
   }
-  return glyphs
+  return drawn
 }
