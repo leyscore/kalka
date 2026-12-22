@@ -21,6 +21,15 @@ export class TextDesk {
     return this.editor.page.getByRole('region', { name: 'Typography' })
   }
 
+  /** The less used text settings, behind the button beside the alignments; opens them if needed. */
+  async details(): Promise<Locator> {
+    const details = this.editor.page.getByRole('dialog', { name: 'More text settings' })
+    if (!(await details.isVisible()))
+      await this.typography.getByRole('button', { name: 'More text settings' }).click()
+    await expect(details).toBeVisible()
+    return details
+  }
+
   openText(): Promise<OpenText | null> {
     return this.editor.page.evaluate(() => {
       const store = window.kalka?.getStore?.()
@@ -54,8 +63,8 @@ export class TextDesk {
     await this.editor.press('Enter')
   }
 
-  async choose(list: string, option: string): Promise<void> {
-    await this.typography.getByRole('combobox', { name: list }).click()
+  async choose(list: string, option: string, section = this.typography): Promise<void> {
+    await section.getByRole('combobox', { name: list }).click()
     await this.editor.page.getByRole('option', { name: option }).click()
   }
 }

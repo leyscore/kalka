@@ -20,7 +20,7 @@ const save = (reactions: PrototypeReaction[]) => store.setReactions(layer.id, re
 </script>
 
 <template>
-  <PanelSection :label="m.interactions" :empty="layer.reactions.length === 0">
+  <PanelSection :label="m.interactions">
     <template #actions>
       <IconButton
         :label="m.addInteraction"

@@ -234,6 +234,8 @@
   "letterSpacing": "字间距",
   "textAlignment": "文本对齐",
   "verticalTextAlignment": "文本垂直对齐",
+  "justifyText": "两端对齐",
+  "textDetails": "更多文本设置",
   "textCase": "文本大小写",
   "textCaseOriginal": "原始",
   "textCaseUpper": "大写",

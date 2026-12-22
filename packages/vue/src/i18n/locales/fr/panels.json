@@ -236,6 +236,8 @@
   "letterSpacing": "Interlettrage",
   "textAlignment": "Alignement du texte",
   "verticalTextAlignment": "Alignement vertical du texte",
+  "justifyText": "Justifier",
+  "textDetails": "Plus de réglages du texte",
   "textCase": "Casse du texte",
   "textCaseOriginal": "Originale",
   "textCaseUpper": "Majuscules",

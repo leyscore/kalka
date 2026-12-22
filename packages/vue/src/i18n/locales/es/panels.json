@@ -249,6 +249,8 @@
   "letterSpacing": "Entre letras",
   "textAlignment": "Alineación del texto",
   "verticalTextAlignment": "Alineación vertical del texto",
+  "justifyText": "Justificar",
+  "textDetails": "Más ajustes de texto",
   "textCase": "Mayúsculas",
   "textCaseOriginal": "Original",
   "textCaseUpper": "Mayúsculas",

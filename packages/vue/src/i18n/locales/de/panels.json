@@ -236,6 +236,8 @@
   "letterSpacing": "Zeichenabstand",
   "textAlignment": "Textausrichtung",
   "verticalTextAlignment": "Vertikale Textausrichtung",
+  "justifyText": "Blocksatz",
+  "textDetails": "Weitere Texteinstellungen",
   "textCase": "Schreibweise",
   "textCaseOriginal": "Original",
   "textCaseUpper": "Großbuchstaben",
