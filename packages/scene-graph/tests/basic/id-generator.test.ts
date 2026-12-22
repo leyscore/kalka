@@ -116,6 +116,16 @@ describe('SceneGraph ID generator', () => {
     expect(() => new SceneGraph(() => 'same')).toThrow('only returned IDs that are in use')
   })
 
+  test('gives a layer the ID asked for, even when its fields carry another', () => {
+    const graph = new SceneGraph(sequence('7'))
+    const page = pageId(graph)
+    const layer = graph.createNodeWithId('8:1', 'RECTANGLE', page, { id: '8:2', width: 50 })
+    expect(layer).toMatchObject({ id: '8:1', width: 50 })
+    expect(graph.getNode('8:1')).toBe(layer)
+    expect(graph.hasNode('8:2')).toBe(false)
+    expect(graph.getChildren(page).map(({ id }) => id)).toEqual(['8:1'])
+  })
+
   test('walks a sequence past more taken IDs than any fixed cap', () => {
     const graph = new SceneGraph(sequence('9'))
     const page = pageId(graph)

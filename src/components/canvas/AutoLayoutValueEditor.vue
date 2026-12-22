@@ -8,16 +8,15 @@ import IconLeft from '~icons/hugeicons/panel-left'
 import IconRight from '~icons/hugeicons/panel-right'
 import IconTop from '~icons/hugeicons/panel-top'
 
-import {
-  AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X,
-  AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y
-} from '@kalka/core/constants'
 import { autoLayoutValueAnchor, useCanvasVirtualReference, type useCanvasInput } from '@kalka/vue'
 
 import { useEditorStore } from '@/app/editor/active-store'
 import NumberField from '@/components/inputs/NumberField.vue'
 import { motionStyles } from '@/theme/motion/styles'
 import { floatingSurface } from '@/theme/overlay'
+
+/** Where the field of a padding opens, from its middle, so as not to hide the value. */
+const PADDING_OFFSET = { x: 18, y: 36 }
 
 type ValueEdit = ReturnType<typeof useCanvasInput>['autoLayoutValueEdit']['value']
 
@@ -61,8 +60,8 @@ function editing(isEditing: boolean) {
         align="center"
         :class="['z-50 w-20 p-1', floatingSurface, motionStyles.floating]"
         :reference="reference"
-        :side-offset="AUTO_LAYOUT_PADDING_EDITOR_OFFSET_Y"
-        :align-offset="AUTO_LAYOUT_PADDING_EDITOR_OFFSET_X"
+        :side-offset="PADDING_OFFSET.y"
+        :align-offset="PADDING_OFFSET.x"
         :collision-padding="8"
         @open-auto-focus.prevent
         @keydown.escape.prevent="emit('cancel')"

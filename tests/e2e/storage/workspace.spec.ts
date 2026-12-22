@@ -118,7 +118,7 @@ test('storage workspace directs unconfigured users to Settings', async ({ page }
   await page.keyboard.press('ControlOrMeta+KeyN')
 
   await expect(page.getByTestId('recent-files-home')).toBeVisible()
-  await expect(page.getByText('Configure storage before using this workspace.')).toBeVisible()
+  await expect(page.getByText('This workspace needs a storage. Set one up first.')).toBeVisible()
   await expect(page.getByTestId('home-files-heading')).toHaveText('Cloud storage')
 
   await page.getByRole('button', { name: 'Settings' }).last().click()

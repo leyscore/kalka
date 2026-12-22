@@ -1,8 +1,6 @@
 import { params } from '@nanostores/i18n'
 
-import { i18n } from '#vue/i18n/create'
-
-export const codeMessageDefaults = {
+export const code = {
   source: 'Code source',
   sourceDesignJSX: 'Design JSX',
   sourceTailwindJSX: 'Tailwind JSX',
@@ -14,15 +12,15 @@ export const codeMessageDefaults = {
   previewFailed: 'Preview failed',
   generatedReadOnly: 'Generated, read only',
   reset: 'Reset',
-  copyJSXReference: 'Copy JSX prop reference to clipboard',
+  copyJSXReference: 'Copy how to refer to this JSX prop',
   jsxUpToDate: 'Up to date',
-  canvasChangedExpression: params('The canvas now has {value}; the expression stays as written.'),
-  canvasChangedOrder: 'The canvas now orders these layers differently; the code stays as written.',
-  noSelection: 'Select a layer to see its code',
-  noSelectionDesignJSX: 'Or write Design JSX to add new layers to the page.',
-  noSelectionTailwindJSX: 'Tailwind JSX is generated for the selected layers.',
+  canvasChangedExpression: params(
+    'On the canvas this is now {value}. Your expression was left alone.'
+  ),
+  canvasChangedOrder: 'These layers are in another order on the canvas. Your code was left alone.',
+  noSelection: 'The code of a layer shows once you select it',
+  noSelectionDesignJSX: 'You can also write Design JSX here to draw new layers on the page.',
+  noSelectionTailwindJSX: 'What you select is turned into Tailwind JSX.',
   noSelectionHTMLCSS: 'HTML and CSS are generated for the selected layers.',
   writeJSX: 'Write JSX'
 } as const
-
-export const codeMessages = i18n('code', codeMessageDefaults)

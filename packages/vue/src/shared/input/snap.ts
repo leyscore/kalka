@@ -1,4 +1,3 @@
-import { SNAP_THRESHOLD_SCREEN_PX } from '@kalka/core/constants'
 import type { Editor } from '@kalka/core/editor'
 import { getWorldMatrix } from '@kalka/scene-graph/coordinate'
 import Matrix from '@kalka/scene-graph/matrix'
@@ -6,6 +5,9 @@ import type { Rect, Vector } from '@kalka/scene-graph/primitives'
 import type { SnapGuide } from '@kalka/scene-graph/snap'
 
 import { alignToTargets, nearestLine, type SnapTarget } from '#vue/shared/input/snap/align'
+
+/** Screen pixels within which an edge is pulled to another. */
+const SNAP_REACH = 5
 
 /** A guide of the canvas or of a frame's layout grid. */
 export interface ExplicitSnapTarget extends SnapGuide {
@@ -106,5 +108,5 @@ export function optionalEditorState(editor: Omit<Editor, 'state'> & { state?: Ed
 
 /** How near, on the canvas, something has to be to catch what moves. */
 export function snappingThreshold(editor: Editor): number {
-  return SNAP_THRESHOLD_SCREEN_PX / Math.max(editor.state.zoom, Number.EPSILON)
+  return SNAP_REACH / Math.max(editor.state.zoom, Number.EPSILON)
 }
