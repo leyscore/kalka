@@ -55,6 +55,7 @@ import { setDefaultPageBackground } from './page-backgrounds'
 import { startPendingLayout } from './pending-layout'
 import { MIXED } from './properties/look'
 import { FigmaNodeProxy } from './proxy'
+import { prepareSlotWrap } from './slots'
 import { FigmaStylesAPI } from './styles'
 import type { ExportImageOptions } from './types'
 import { FigmaVariablesAPI } from './variables'
@@ -230,8 +231,13 @@ export class FigmaAPI implements NodeProxyHost {
 
   // --- Layers made of other layers ---
 
+  private _readyToWrap(layers: readonly FigmaLayer[], into: string, by: string): void {
+    prepareSlotWrap(this.graph, { layers: layers.map(nodeIdOf), into, by })
+  }
+
   group(nodes: readonly FigmaLayer[], parent: FigmaParent, index?: number): FigmaGroupNode {
     const parentId = nodeIdOf(parent)
+    this._readyToWrap(nodes, parentId, 'group')
     const members = nodes.map((node) => rawNodeOf(this.graph, node))
     const { id } = wrapNodes(this.graph, 'GROUP', members, parentId, index)
     return this.wrapNode(id) as FigmaGroupNode
@@ -251,6 +257,7 @@ export class FigmaAPI implements NodeProxyHost {
       index?: number
     ): FigmaBooleanOperationNode => {
       const { graph, groupFitOptions: fit } = this
+      this._readyToWrap(nodes, nodeIdOf(parent), operation.toLowerCase())
       const id = booleanOperationOf(graph, operation, nodes, nodeIdOf(parent), index, fit)
       return this.wrapNode(id) as FigmaBooleanOperationNode
     }
@@ -271,6 +278,7 @@ export class FigmaAPI implements NodeProxyHost {
     parent: FigmaParent = this.currentPage,
     index?: number
   ): FigmaVectorNode {
+    this._readyToWrap(nodes, nodeIdOf(parent), 'flatten')
     const id = flattenOf(this.graph, this._renderer, nodes, nodeIdOf(parent), index)
     return this.wrapNode(id) as FigmaVectorNode
   }
@@ -285,7 +293,9 @@ export class FigmaAPI implements NodeProxyHost {
   createComponentFromNode(node: FigmaNodeProxy): FigmaNodeProxy {
     const layer = this.graph.getNode(node[LAYER].id)
     if (!layer) throw new Error('Node not found')
-    const component = componentFromNode(this.graph, layer, layer.parentId ?? this._pageId)
+    const parentId = layer.parentId ?? this._pageId
+    this._readyToWrap([node], parentId, 'createComponentFromNode')
+    const component = componentFromNode(this.graph, layer, parentId)
     return this.wrapNode(component.id)
   }
 
