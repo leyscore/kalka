@@ -44,7 +44,14 @@ const JSX_ATTRIBUTE_NAMES: Readonly<Record<string, string>> = {
 }
 
 const SHAPE_NAMES = new Set(['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline'])
-const NON_RENDERED_CONTAINERS = new Set(['defs', 'clipPath', 'mask', 'symbol'])
+/** What these hold is only drawn through a reference, or a `<use>` for a `<symbol>`. */
+const NON_RENDERED_CONTAINERS = new Set(['defs', 'clipPath', 'marker', 'mask', 'pattern', 'symbol'])
+/** Past this, copies of copies are left out: ten lines of `<use>` can ask for a billion. */
+const MOST_NESTED_COPIES = 100_000
+
+function tagNameOf(element: Element): string {
+  return element.localName || element.tagName
+}
 
 function circleToD(element: Element): string | null {
   const cx = num(element, 'cx')
@@ -154,14 +161,11 @@ function collectUsePaths(
     x !== 0 || y !== 0 ? `${scope.transform ?? ''} translate(${x} ${y})`.trim() : scope.transform
   const href = element.getAttribute('href') ?? element.getAttribute('xlink:href')
   const target = href?.startsWith('#') ? traversal.elementsById.get(href.slice(1)) : null
-  if (target && !scope.useStack.has(target)) {
-    collectPaths(
-      target,
-      { ...scope, transform, useStack: new Set([...scope.useStack, target]), referenced: true },
-      traversal,
-      result
-    )
-  }
+  if (!target || traversal.open.has(target)) return
+  const tagName = tagNameOf(target)
+  if (NON_RENDERED_CONTAINERS.has(tagName) && tagName !== 'symbol') return
+  if (scope.referenced && ++traversal.nestedCopies > MOST_NESTED_COPIES) return
+  collectPaths(target, { ...scope, transform, referenced: true }, traversal, result)
 }
 
 function collectClipPath(
@@ -169,9 +173,10 @@ function collectClipPath(
   parentTransform: string | null,
   traversal: Traversal
 ): SVGClipPathRegion | null {
+  if (traversal.isClip) return null
   const match = value?.trim().match(/^url\(\s*['"]?#([^'")\s]+)['"]?\s*\)$/)
   const target = match ? traversal.elementsById.get(match[1]) : null
-  if (!match || !target || (target.localName || target.tagName) !== 'clipPath') return null
+  if (!match || !target || tagNameOf(target) !== 'clipPath') return null
 
   const units =
     target.getAttribute('clipPathUnits') === 'objectBoundingBox'
@@ -185,10 +190,9 @@ function collectClipPath(
       transform: units === 'objectBoundingBox' ? null : parentTransform,
       clipPaths: [],
       elements: [],
-      useStack: new Set([target]),
       referenced: true
     },
-    traversal,
+    { ...traversal, texts: [], open: new Set(), nestedCopies: 0, isClip: true },
     paths
   )
   return {
@@ -204,9 +208,18 @@ function collectPaths(
   traversal: Traversal,
   result: IconPathInfo[]
 ): void {
-  const tagName = element.localName || element.tagName
-  if (NON_RENDERED_CONTAINERS.has(tagName) && !inherited.referenced) return
+  traversal.open.add(element)
+  drawElement(element, inherited, traversal, result)
+  traversal.open.delete(element)
+}
 
+function drawElement(
+  element: Element,
+  inherited: Scope,
+  traversal: Traversal,
+  result: IconPathInfo[]
+): void {
+  const tagName = tagNameOf(element)
   const transform = combinedTransform(inherited.transform, element)
   const ownClipPath = collectClipPath(element.getAttribute('clip-path'), transform, traversal)
   const clipPaths = ownClipPath ? [...inherited.clipPaths, ownClipPath] : inherited.clipPaths
@@ -246,7 +259,9 @@ function collectPaths(
     return
   }
   for (const child of Array.from(element.childNodes)) {
-    if (isElement(child)) collectPaths(child, childScope, traversal, result)
+    if (isElement(child) && !NON_RENDERED_CONTAINERS.has(tagNameOf(child))) {
+      collectPaths(child, childScope, traversal, result)
+    }
   }
 }
 
@@ -280,7 +295,15 @@ function collectDocument(root: Element): SVGContent {
     if (id) elementsById.set(id, element)
   }
   const paths: IconPathInfo[] = []
-  const traversal: Traversal = { root, elementsById, nextKey: 0, texts: [] }
+  const traversal: Traversal = {
+    root,
+    elementsById,
+    nextKey: 0,
+    texts: [],
+    open: new Set(),
+    nestedCopies: 0,
+    isClip: false
+  }
   collectPaths(
     root,
     {
@@ -288,7 +311,6 @@ function collectDocument(root: Element): SVGContent {
       transform: null,
       clipPaths: [],
       elements: [],
-      useStack: new Set(),
       referenced: false
     },
     traversal,
