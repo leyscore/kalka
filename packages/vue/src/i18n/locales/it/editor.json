@@ -29,6 +29,7 @@
   "resizePanel": "Trascina per ridimensionare",
   "resetLayout": "Ripristina disposizione",
   "islandsHint": "{shortcut} riporta l’interfaccia completa",
+  "leaveFullCanvas": "Esci dal canvas a schermo intero ({shortcut})",
   "properties": "Proprietà",
   "keepPropertiesOpen": "Tieni aperte le proprietà"
 }
