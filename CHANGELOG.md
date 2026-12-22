@@ -4,17 +4,28 @@
 
 ### Changed
 
+- Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
+- Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
 - In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
 
+- Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
+- Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
 - The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
 - Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
 - Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
+- Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
+- Renaming a style in Local styles, from its menu or with a double click, always leaves its name selected and ready to type over, instead of only the first time.
+- Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
+
+### Performance
+
+- The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 
 ## 0.2.1 — 2026-12-21
 
@@ -55,14 +66,12 @@
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Number fields, export scales and number variables accept a decimal comma: 12,5 is 12.5.
 - A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
-- Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
 - Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
 - Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 
 ### Performance
 
 - Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
-- The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
 - Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
 - The home screen is ready sooner at launch: its code loads as two files instead of about 250.
 - The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
