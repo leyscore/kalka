@@ -4,25 +4,12 @@
 
 ### Changed
 
-- Agents design a screen in far fewer steps and tokens, in the app and from any MCP client. What an agent reads before drawing is seven times shorter and comes with the state of the document, `get_screenshot` returns the lint and the layers with the picture, results are compact, and the longer guides are read by topic with `get_design_guide` when the work needs one.
-- `write_html` names layers from `data-kalka-name`, and `replace_id` also takes the name of an empty placeholder, so an agent sends a frame and all its sections in one go.
-- Tablet and phone versions are added on their own only once you turn them on in Settings › Preferences: an agent asked for one screen now leaves one screen.
-- In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 - Settings are sorted one page per subject (Appearance, Editing, Shortcuts, Models, Agent, MCP, Skills, Usage, Shared storage, Images, Updates and Diagnostics), each saying what it is for, with a sidebar that folds, a path at the top and arrows between the pages you opened. Kalka's skills and your own moved there from the Project panel, which keeps those of the project's folder.
 - Calmer neutral greys in the dark theme and a warm white in the light one, across the editor, Home and Settings.
+- In an agent's questions, answers sit in slightly rounded boxes, and the Recommended tag moves to the box's top corner, so a long answer uses the full width.
 
 ### Fixed
 
-- A round button or picture that takes its size from its content or its parent stays round when an agent writes it with `border-radius: 50%`, instead of becoming a rounded square.
-- A section an agent writes after its CSS classes keeps what they said: circles stay round, a border on one side stays on that side, and a corner radius set on the layer itself wins over its class.
-- A section an agent writes into a frame takes the frame's text color and font, and a layer set to fill the frame fills it, as if it were nested in the frame's own HTML
-- A centered label in a pill or a button stays centered when an agent writes it with a line height, a chevron keeps its two sides when its border width is set apart, and shapes painted in the text color keep that color in later sections
-- The design check no longer reports readable text on a gradient button or a translucent panel as low contrast: it measures the colors as they are drawn, and leaves out gradients and pictures.
-- Text an agent writes in Apple's system font (`"SF Pro Text", -apple-system`) keeps that look on the canvas instead of turning into a serif.
-- When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
-- The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
-- Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
-- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - Deleting the last layer inside a component's frame removes it from every instance, instead of leaving it there for good.
 - Undo after Add auto layout puts the layers back where they were, instead of leaving them lined up.
 - Undoing everything and redoing it brings frames back with each of their layers once, not listed twice or missing.
@@ -31,7 +18,11 @@
 - A layer flipped vertically stays flipped, and in place, once saved as `.fig` or copied to Figma.
 - Converting a document to another color space keeps the opacity of its fills and strokes, and converts gradients on part of a text too.
 - Arrow keys pressed right after selecting another layer move it in a step that Undo takes back.
+- When Kalka stops loading in the browser, as when one of its files never arrives, the opening screen says so after about 12 seconds and offers to reload, instead of staying blue without a word.
+- The message about fonts not saved with a document stays small however many there are: past four, their names fold into a list that scrolls. Not now closes it even while fonts download, and it stays closed when you switch to the full-screen canvas.
+- Your avatar and your collaborators' in the top bar line up with the icons and Share beside them, instead of sitting about 3 px too high.
 - HTML an agent writes keeps the colors its `:root` variables name, its page background and its SVG symbols: buttons, footers and drawings no longer turn blank or black once the page is written. `@media` rules and viewport units read the width of the screen being written, instead of the editor window.
+- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
 - Redoing a drawn frame or section, or Wrap in auto layout, brings its layers back once each, instead of doubled or missing.
 - Undoing the removal of a variable collection shows the mode the document was showing, such as Dark, instead of the default one.
 - Variables: Rename and New group… in a row's menu leave the field ready to type in, a mode can go from a ready-made condition to Custom CSS, and changing a number's unit updates the number shown beside it.
@@ -39,26 +30,10 @@
 - Undoing a path drawn with the pen, then redoing it, brings back the path with its points, fill and stroke, instead of an empty layer.
 - SVG exports keep all of a text styled in places: the characters outside its styled parts are no longer lost, and no space appears where two styles meet.
 - Importing design tokens reads Tokens Studio themes kept in their own `$themes.json`, with the token sets in files beside it.
-- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
-- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
-- Opening a vector's points no longer removes the colors given to parts of its shape.
-- A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
-- The desktop Software Update window opens on its own background instead of blank white.
-- A Video action can be set back to This layer after another video was chosen; before, that choice was ignored.
-- Image exports: a stroke with an odd number of dash lengths, such as 4, 2, 4, exports instead of failing; the shadow and the underline of text filled with a gradient or an image take the right color, and a dashed stroke no longer leaves its dashes on the next section or boolean shape.
-- Text in title case downloads the small letters of its web font too, instead of drawing them in a fallback font.
 
 ### Performance
 
 - The variables page answers about four times faster in a large collection: with 1,000 variables, selecting one or changing a value takes about 0.1 s instead of 0.4 s.
-- Comparing versions, reviewing a branch and saving a Kalka folder look for changed layers about four times faster on a 20,000-layer document, and a page with thousands of top-level layers no longer slows the comparison down.
-- Opening or closing a layer in the layers panel answers about four times faster on a page of 20,000 layers.
-- The home screen is ready sooner at launch: its code loads as two files instead of about 250.
-- The desktop canvas draws artboard previews on the GPU, with no pixel copied back, so zooming and scrolling a large document redraws faster; it falls back to the CPU where WebGL is unavailable.
-- Opening and saving a Kalka folder is faster: its pages are parsed by the Rust engine, so a 20,000-layer document opens in about a third of the time and saves in about two thirds.
-- Hovering, clicking and dropping on the canvas of a large document find the layer under the pointer in an index of where layers sit instead of looking through the whole page: on a page of thousands of nested layers, such as a component library, a hover takes about a tenth of a millisecond instead of up to 20.
-- Publishing a component library, and finding what changed since it was last published, takes about half the time on large files.
-- The design check slows large documents less: after an edit on a page of 25,000 layers it takes about 8 milliseconds instead of about 80, and it now also follows an edited heading back to the label above it.
 
 ## 0.2.1 — 2026-12-21
 
@@ -90,6 +65,13 @@
 
 ### Fixed
 
+- In the desktop app, Variables… and Insert Icon… in the system menu bar open their panels; before, they did nothing.
+- Escape in the toolbar's zoom field puts the zoom back instead of applying what you typed.
+- Opening a vector's points no longer removes the colors given to parts of its shape.
+- Headings, paragraphs, lists and other layers with an HTML tag sit in Present and Preview exactly where the canvas has them, instead of being pushed down by the browser's own margins until texts overlapped.
+- A layer dragged in the layers panel fades while it moves, and the selected row keeps the right tint after a layer is opened, closed or moved.
+- The desktop Software Update window opens on its own background instead of blank white.
+- Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
 - Text set in a system font stack (`-apple-system, BlinkMacSystemFont, …` or `system-ui`) draws in the system font instead of a serif, and no longer reports its faces as unavailable or substituted.
 - A right click on the name above a frame, a section or a component selects it and opens its menu, as a left click selects it, instead of a menu for nothing selected.
 - Shortcuts follow the keyboard layout: on AZERTY, QWERTZ or Dvorak, Ctrl+Z (⌘Z) undoes with the key marked Z, and keys marked with a sign run the shortcut for that sign, so the QWERTZ minus zooms out without opening the shortcuts panel, and / asks the agent on AZERTY and QWERTZ, where it is typed with Shift. Layouts without Latin letters, such as Cyrillic, keep the US key positions, and signs typed with AltGr run no shortcut.
