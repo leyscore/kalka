@@ -2,7 +2,7 @@ import { generateText, type FilePart, type TextPart } from 'ai'
 
 import { computeContentBounds } from '@kalka/core/io'
 
-import { boundedImageScale } from '@/app/ai/attachment/image/scale'
+import { shrinkingScale } from '@/app/ai/attachment/image/scale'
 import type { PreparedImageAttachment } from '@/app/ai/attachment/image/types'
 import { reasoningCallSettings } from '@/app/ai/chat/reasoning'
 import { createAIModelRuntime } from '@/app/ai/models'
@@ -35,7 +35,8 @@ async function renderSelection(store: EditorStore): Promise<Uint8Array | null> {
   const nodeIds = [...store.state.selectedIds]
   const bounds = nodeIds.length > 0 ? computeContentBounds(store.graph, nodeIds) : null
   if (!bounds) return null
-  const scale = boundedImageScale(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY)
+  const { minX, minY, maxX, maxY } = bounds
+  const scale = shrinkingScale({ width: maxX - minX, height: maxY - minY })
   if (scale === 0) return null
   return store.renderExportImage(nodeIds, scale, 'PNG', store.state.currentPageId)
 }
@@ -48,12 +49,9 @@ export async function analyzeAttachedImages(
   store: EditorStore,
   instruction: string,
   images: readonly PreparedImageAttachment[],
-  { createRuntime, inspect }: ImageAnalysisDependencies = {
-    createRuntime: createAIModelRuntime,
-    inspect: generateText
-  }
+  models: ImageAnalysisDependencies = { createRuntime: createAIModelRuntime, inspect: generateText }
 ): Promise<string> {
-  const runtime = await createRuntime('vision')
+  const runtime = await models.createRuntime('vision')
   if (runtime?.kind !== 'direct') throw new VisionModelUnavailableError()
   const { profile, connection } = runtime.role
 
@@ -64,7 +62,7 @@ export async function analyzeAttachedImages(
   const selection = await renderSelection(store)
   if (selection) content.push({ type: 'file', mediaType: 'image/png', data: selection })
 
-  const { text } = await inspect({
+  const { text } = await models.inspect({
     model: runtime.model,
     maxOutputTokens: Math.min(profile.maxOutputTokens, MAX_FINDINGS_TOKENS),
     ...reasoningCallSettings(connection.providerID, profile.thinkingLevel),

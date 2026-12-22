@@ -4,7 +4,8 @@ import { computed } from 'vue'
 import { useAIMessages } from '@kalka/vue'
 
 import { chatThinkingLevel } from '@/app/ai/chat/thinking'
-import { thinkingLevelLabel, thinkingLevelOptions } from '@/app/ai/models/thinking'
+import { THINKING_LEVELS } from '@/app/ai/models'
+import { thinkingLevelNames } from '@/app/ai/models/thinking'
 import ThinkingMeter from '@/components/chat/ThinkingMeter.vue'
 import AppSelect from '@/components/ui/select/AppSelect.vue'
 import { slotClasses } from '@/components/ui/styles'
@@ -15,8 +16,11 @@ import { chatThinkingTheme } from '@/theme/chat/thinking'
 const t = useAIMessages()
 const classes = slotClasses(chatThinkingTheme())
 const control = slotClasses(chatProfileTheme(), { trigger: classes.trigger })
-const levels = computed(() => thinkingLevelOptions(t.value))
-const current = computed(() => thinkingLevelLabel(chatThinkingLevel.value, t.value))
+const names = computed(() => thinkingLevelNames(t.value))
+const levels = computed(() =>
+  THINKING_LEVELS.map((value) => ({ value, label: names.value[value] }))
+)
+const current = computed(() => names.value[chatThinkingLevel.value])
 </script>
 
 <template>

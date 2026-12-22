@@ -111,7 +111,7 @@ async function createPiTransport(sessionId: string) {
     instructions: CONNECTED_AGENT_PROMPT,
     mcpServers: await buildPiMCPServers({ readOnly: access === 'read' })
   }
-  return new HarnessChatTransport(sessionId, configuration, environment)
+  return new HarnessChatTransport({ sessionId, configuration, environment })
 }
 
 interface ChatSessionOptions {

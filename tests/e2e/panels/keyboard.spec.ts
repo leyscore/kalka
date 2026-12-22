@@ -1,70 +1,44 @@
-import { expect, test, useEditorSetupWithClear } from '#tests/e2e/fixtures'
-import { propertySection } from '#tests/helpers/properties'
+import { expect, test } from '@playwright/test'
 
-const editor = useEditorSetupWithClear()
+import { DesignPanel } from '#tests/helpers/editor/design-panel'
+import { box, place } from '#tests/helpers/editor/layout'
+import { useEditor } from '#tests/helpers/editor/session'
 
-test('property fields follow keyboard tab order', async () => {
-  await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.createNode('RECTANGLE', store.state.currentPageId, {
-      x: 120,
-      y: 140,
-      width: 180,
-      height: 100
-    })
-    store.select([node.id])
-  })
-  await editor.canvas.waitForRender()
+const editor = useEditor('/')
+const panel = new DesignPanel(editor)
 
-  const position = propertySection(editor.page, 'Position')
-  const x = position.getByRole('spinbutton', { name: 'X Axis' })
-  const y = position.getByRole('spinbutton', { name: 'Y Axis' })
+test('Tab goes from X to Y, and Shift+Tab back', async () => {
+  const { Card } = await editor.arrange([box('Card', 180, 100, 120, 140)])
+  await editor.select(Card)
+  const [x, y] = ['X Axis', 'Y Axis'].map((name) => panel.number(name))
   await x.focus()
-  await expect(x).toBeFocused()
-  await editor.page.keyboard.press('Tab')
+  await editor.press('Tab')
   await expect(y).toBeFocused()
-  await editor.page.keyboard.press('Shift+Tab')
+  await editor.press('Shift+Tab')
   await expect(x).toBeFocused()
 })
 
-test('select and switch controls work from the keyboard', async () => {
-  const textId = await editor.page.evaluate(() => {
-    const store = window.kalka?.getStore?.()
-    if (!store) throw new Error('Kalka store not initialized')
-    const node = store.graph.createNode('TEXT', store.state.currentPageId, {
-      text: 'Keyboard typography',
-      x: 120,
-      y: 140,
-      width: 260,
-      height: 80
-    })
-    store.select([node.id])
-    return node.id
-  })
-  await editor.canvas.waitForRender()
+test('a list and a switch are used without the mouse', async () => {
+  const { Title } = await editor.arrange([
+    { type: 'TEXT', name: 'Title', text: 'Without a mouse', ...place(120, 140, 260, 80) }
+  ])
+  await editor.select(Title)
 
-  const typography = propertySection(editor.page, 'Typography')
-  const textCase = typography.getByRole('combobox', { name: 'Text case' })
-  await textCase.focus()
-  await editor.page.keyboard.press('Enter')
+  await panel.section('Typography').getByRole('combobox', { name: 'Text case' }).focus()
+  await editor.press('Enter')
   const uppercase = editor.page.getByRole('option', { name: 'Uppercase' })
   await expect(uppercase).toBeVisible()
-  await uppercase.focus()
-  await editor.page.keyboard.press('Enter')
-  await expect(uppercase).not.toBeVisible()
+  // The first letters of an option go to it.
+  await editor.page.keyboard.type('Upp')
+  await expect(uppercase).toBeFocused()
+  await editor.press('Enter')
+  await expect(uppercase).toHaveCount(0)
+  await expect.poll(async () => (await editor.layer(Title)).textCase).toBe('UPPER')
 
   const ligatures = editor.page.getByRole('switch', { name: 'Standard ligatures' })
-  await expect(ligatures).toBeVisible()
   await ligatures.focus()
-  await editor.page.keyboard.press('Space')
-  await editor.canvas.waitForRender()
-
-  const state = await editor.page.evaluate((id) => {
-    const store = window.kalka?.getStore?.()
-    const node = store?.graph.getNode(id)
-    return node ? { textCase: node.textCase, fontFeatures: node.fontFeatures } : null
-  }, textId)
-  expect(state?.textCase).toBe('UPPER')
-  expect(state?.fontFeatures).toContainEqual({ tag: 'LIGA', enabled: false })
+  await editor.press('Space')
+  await expect
+    .poll(async () => (await editor.layer(Title)).fontFeatures)
+    .toContainEqual({ tag: 'LIGA', enabled: false })
 })

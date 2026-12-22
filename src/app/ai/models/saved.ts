@@ -1,4 +1,3 @@
-import { uniq } from 'es-toolkit/array'
 import * as v from 'valibot'
 
 import { DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER, type AIProviderID } from '@kalka/core/constants'
@@ -10,19 +9,15 @@ import {
   isKnownProviderID,
   providerDefinition
 } from '@/app/ai/models/provider'
+import { Connection, DEFAULT_MAX_OUTPUT_TOKENS, Profile } from '@/app/ai/models/shape'
 import { readLegacyAIModelStorage } from '@/app/ai/models/storage'
-import {
-  AI_MODEL_CAPABILITIES,
-  THINKING_LEVELS,
-  type AIModelAssignments,
-  type AIModelCapability,
-  type AIModelConnection,
-  type AIModelProfile,
-  type AIModelProfileId,
-  type AIModelRoleAssignment,
-  type AIModelSettings,
-  type OptionalAIModelRole,
-  type ThinkingLevel
+import type {
+  AIModelAssignments,
+  AIModelConnection,
+  AIModelProfile,
+  AIModelRoleAssignment,
+  AIModelSettings,
+  OptionalAIModelRole
 } from '@/app/ai/models/types'
 
 /**
@@ -30,77 +25,13 @@ import {
  * entries that no longer make sense; what can be understood is kept and the rest left out.
  */
 
-export const DEFAULT_MAX_OUTPUT_TOKENS = 16_384
-const FEWEST_OUTPUT_TOKENS = 1024
-const MOST_OUTPUT_TOKENS = 128_000
-
-const Text = v.pipe(v.string(), v.minLength(1))
-const TextOrEmpty = v.fallback(v.string(), '')
-const Level = v.picklist(THINKING_LEVELS)
-const Capability = v.picklist(AI_MODEL_CAPABILITIES)
-
-const OutputTokens = v.fallback(
-  v.pipe(
-    v.number(),
-    v.finite(),
-    v.transform(Math.round),
-    v.toMinValue(FEWEST_OUTPUT_TOKENS),
-    v.toMaxValue(MOST_OUTPUT_TOKENS)
-  ),
-  DEFAULT_MAX_OUTPUT_TOKENS
-)
-
-/** A reply length every provider accepts, or the default for what is not a number. */
-export function outputTokensInRange(value: unknown): number {
-  return v.parse(OutputTokens, value)
-}
-
-const SavedConnection = v.object({
-  id: Text,
-  providerID: v.custom<AIProviderID>(isKnownProviderID),
-  customBaseURL: TextOrEmpty,
-  customAPIType: v.fallback(v.picklist(['completions', 'responses']), 'completions'),
-  credentialProfileId: Text
-})
-
-const SavedCapabilities = v.pipe(
-  v.array(v.unknown()),
-  v.transform((saved) => uniq(saved.filter((entry) => v.is(Capability, entry))))
-)
-
-const SavedProfile = v.object({
-  id: v.custom<AIModelProfileId>((id) => typeof id === 'string' && id.startsWith('model-')),
-  name: v.fallback(v.string(), 'Model'),
-  connectionId: v.string(),
-  modelID: TextOrEmpty,
-  customModelID: TextOrEmpty,
-  maxOutputTokens: OutputTokens,
-  thinkingLevel: v.optional(v.unknown()),
-  /** Before thinking levels: Pi's own level, and an effort typed for the provider. */
-  harnessThinkingLevel: v.optional(v.unknown()),
-  reasoningEffort: v.optional(v.unknown()),
-  capabilities: v.fallback(SavedCapabilities, (): AIModelCapability[] => ['tools'])
-})
-
+const Entries = v.fallback(v.array(v.unknown()), () => [])
 const SavedSettings = v.object({
   version: v.literal(1),
-  connections: v.fallback(v.array(v.unknown()), () => []),
-  models: v.fallback(v.array(v.unknown()), () => []),
-  assignments: v.fallback(v.record(v.string(), v.unknown()), () => ({}))
+  assignments: v.fallback(v.record(v.string(), v.unknown()), () => ({})),
+  connections: Entries,
+  models: Entries
 })
-
-/** The efforts providers had a word for that is not one of the levels. */
-const EFFORT_LEVELS = new Map<string, ThinkingLevel>([
-  ['none', 'off'],
-  ['max', 'xhigh']
-])
-
-function thinkingLevelOf(saved: v.InferOutput<typeof SavedProfile>): ThinkingLevel {
-  const { thinkingLevel, harnessThinkingLevel, reasoningEffort } = saved
-  const typed = typeof reasoningEffort === 'string' ? reasoningEffort.trim().toLowerCase() : ''
-  const candidates = [thinkingLevel, harnessThinkingLevel, EFFORT_LEVELS.get(typed) ?? typed]
-  return candidates.find((candidate) => v.is(Level, candidate)) ?? 'default'
-}
 
 /** The entries of a saved list that hold together. */
 function readEach<Output>(entries: unknown[], schema: v.GenericSchema<unknown, Output>): Output[] {
@@ -110,18 +41,10 @@ function readEach<Output>(entries: unknown[], schema: v.GenericSchema<unknown, O
   })
 }
 
-function readProfile(
-  saved: v.InferOutput<typeof SavedProfile>,
-  { providerID }: AIModelConnection
-): AIModelProfile {
-  const { harnessThinkingLevel: _harness, reasoningEffort: _effort, ...profile } = saved
-  // What Kalka knows of a recommended model is newer than what was saved with it.
-  const known = saved.customModelID ? null : curatedCapabilities(providerID, saved.modelID)
-  return {
-    ...profile,
-    thinkingLevel: thinkingLevelOf(saved),
-    capabilities: known ?? saved.capabilities
-  }
+/** What Kalka knows of a recommended model is newer than what was saved with it. */
+function refresh(profile: AIModelProfile, { providerID }: AIModelConnection): AIModelProfile {
+  const known = profile.customModelID ? null : curatedCapabilities(providerID, profile.modelID)
+  return known ? { ...profile, capabilities: known } : profile
 }
 
 /**
@@ -165,11 +88,11 @@ function readAssignments(
 export function parseAIModelSettings(value: unknown): AIModelSettings | null {
   const saved = v.safeParse(SavedSettings, value)
   if (!saved.success) return null
-  const connections = readEach(saved.output.connections, SavedConnection)
+  const connections = readEach(saved.output.connections, Connection)
   const byId = new Map(connections.map((connection) => [connection.id, connection]))
-  const models = readEach(saved.output.models, SavedProfile).flatMap((profile) => {
+  const models = readEach(saved.output.models, Profile).flatMap((profile) => {
     const connection = byId.get(profile.connectionId)
-    return connection ? [readProfile(profile, connection)] : []
+    return connection ? [refresh(profile, connection)] : []
   })
   if (models.length === 0) return null
   const assignments = readAssignments(saved.output.assignments, models, byId)

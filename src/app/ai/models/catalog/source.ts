@@ -6,27 +6,25 @@ const CATALOG_URL = 'https://models.dev/api.json'
 const CACHE_KEY = 'models-dev/catalog'
 const CACHE_LIFETIME_MS = 24 * 60 * 60 * 1000
 
-/** A model as models.dev describes it. Only its shape is checked; each field is read with care. */
-export interface ModelsDevModel {
-  name?: unknown
-  attachment?: unknown
-  tool_call?: unknown
-  status?: unknown
-  release_date?: unknown
-  modalities?: { output?: unknown }
-  limit?: { output?: unknown }
+/** Only the shape of an entry is checked; what its fields say is read with care. */
+const Field = v.optional(v.unknown())
+const WithOutput = v.optional(v.looseObject({ output: Field }))
+const Model = v.looseObject({
+  name: Field,
+  status: Field,
+  release_date: Field,
+  attachment: Field,
+  tool_call: Field,
   /** US dollars for a million tokens. */
-  cost?: unknown
-}
+  cost: Field,
+  limit: WithOutput,
+  modalities: WithOutput
+})
+const Catalog = v.record(v.string(), v.object({ models: v.optional(v.record(v.string(), Model)) }))
 
-export type ModelsDevCatalog = Record<string, { models?: Record<string, ModelsDevModel> }>
-
-const WithOutput = v.optional(v.looseObject({ output: v.optional(v.unknown()) }))
-const Model = v.looseObject({ modalities: WithOutput, limit: WithOutput })
-const Catalog = v.record(
-  v.string(),
-  v.object({ models: v.optional(v.record(v.string(), Model)) })
-) satisfies v.GenericSchema<unknown, ModelsDevCatalog>
+/** A model as models.dev describes it. */
+export type ModelsDevModel = v.InferOutput<typeof Model>
+type ModelsDevCatalog = v.InferOutput<typeof Catalog>
 
 /** The catalog from models.dev, or null when it cannot be reached or makes no sense. */
 async function download(fetcher: typeof fetch): Promise<ModelsDevCatalog | null> {

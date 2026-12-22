@@ -2,25 +2,9 @@ import { uniq } from 'es-toolkit/array'
 
 import { weightToStyle, type FontFamilyStyle } from '@kalka/scene-graph'
 
-/** Families the browser always has: nothing to load for them. */
-const GENERIC_FAMILIES = new Set([
-  'serif',
-  'sans-serif',
-  'monospace',
-  'cursive',
-  'fantasy',
-  'math',
-  'emoji',
-  'fangsong',
-  'system-ui',
-  '-apple-system',
-  'blinkmacsystemfont',
-  'inherit',
-  'initial',
-  'unset',
-  'revert',
-  'revert-layer'
-])
+/** Words that name no font to load: CSS keywords, variables, and what the browser always has. */
+const NO_FONT =
+  /^(?:(?:sans-)?serif|monospace|cursive|fantasy|math|emoji|fangsong|system-ui|-apple-system|blinkmacsystemfont|inherit|initial|unset|revert(?:-layer)?|(?:ui-|var\().*)$/i
 
 /** Regular and Bold cover body text and the headings that are bold by default. */
 const DEFAULT_WEIGHTS = [400, 700]
@@ -33,8 +17,7 @@ function firstFamily(value: string): string | null {
     ?.trim()
     .replace(/^["']|["']$/g, '')
     .trim()
-  if (!first || first.startsWith('var(') || first.startsWith('ui-')) return null
-  return GENERIC_FAMILIES.has(first.toLowerCase()) ? null : first
+  return !first || NO_FONT.test(first) ? null : first
 }
 
 function declarations(text: string, property: string): string[] {
