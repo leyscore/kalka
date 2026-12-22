@@ -149,16 +149,22 @@ class PageProjector {
   }
 }
 
+/** HTML has no null character: reading one gives U+FFFD, so the text leaves it out. */
+function withoutNull(value: string): string {
+  return value.includes('\0') ? value.replaceAll('\0', '') : value
+}
+
 function escapeText(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return withoutNull(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 /** An attribute in the quotes that keep it readable: JSON reads best in single quotes. */
 function attribute(name: string, value: string): string {
-  if (value === '') return ` ${name}`
-  if (value.includes('"') && !value.includes("'"))
-    return ` ${name}='${value.replaceAll('&', '&amp;')}'`
-  return ` ${name}="${value.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
+  const kept = withoutNull(value)
+  if (kept === '') return ` ${name}`
+  if (kept.includes('"') && !kept.includes("'"))
+    return ` ${name}='${kept.replaceAll('&', '&amp;')}'`
+  return ` ${name}="${kept.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`
 }
 
 function openTag(element: DesignElement): string {
