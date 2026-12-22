@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- Screens an agent draws together keep the places it gives them on a page that already has some, instead of landing on top of each other, and pages that several agents draw at the same moment go side by side.
 - HTML an agent writes looks on the canvas as it does in a browser in many more cases: colors, borders and sizes set with CSS variables, check marks, lines and dots drawn with `::before` and `::after`, the most specific rule winning over a later one, `width: 100%` inside a padded box, and boxes whose width leaves padding out.
 - The first text written in a font is measured in that font, so a title no longer wraps or sits off center the first time.
 - A section an agent writes into a page follows the page's own stylesheet and takes the width it has there. The page grows with its sections, sections written without a height no longer land on one another, and one pinned to the bottom stays there.
