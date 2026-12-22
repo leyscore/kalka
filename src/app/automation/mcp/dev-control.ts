@@ -1,56 +1,31 @@
-import { MCP_TOOL_SCOPES, type MCPToolScope } from '@kalka/mcp/tools'
+import * as v from 'valibot'
 
+import { MCP_TOOL_SCOPES } from '@kalka/mcp/tools'
+
+/** Where the page asks the development server to run MCP with another configuration. */
 export const DEV_MCP_RESTART_PATH = '/__kalka/mcp/restart'
 
-const MAX_ROOT_DIRECTORY_LENGTH = 4_096
-const MAX_DISABLED_TOOL_COUNT = 512
-const MAX_DISABLED_TOOL_NAME_LENGTH = 128
-const MAX_DISABLED_TOOLS_LENGTH = 65_536
-const TOOL_NAME_PATTERN = /^[a-z0-9_:-]+$/
+const toolName = v.pipe(v.string(), v.trim(), v.maxLength(128), v.regex(/^[a-z0-9_:-]+$/))
 
-export interface DevMCPConfiguration {
-  authenticationEnabled: boolean
-  rootDirectory: string
-  disabledTools: string[]
-  scope: MCPToolScope
-}
+/** Tools to turn off, each once; the server gets them as one line, which has a limit too. */
+const toolNames = v.pipe(
+  v.array(toolName),
+  v.maxLength(512),
+  v.transform((names) => [...new Set(names)]),
+  v.check((names) => names.join(',').length <= 65_536)
+)
 
-function parseScope(value: unknown): MCPToolScope | null {
-  return MCP_TOOL_SCOPES.find((scope) => scope === value) ?? null
-}
+const configuration = v.object({
+  scope: v.picklist(MCP_TOOL_SCOPES),
+  authenticationEnabled: v.boolean(),
+  disabledTools: toolNames,
+  rootDirectory: v.pipe(v.string(), v.maxLength(4_096))
+})
 
-function parseDisabledTools(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_DISABLED_TOOL_COUNT) return null
-  const disabledTools = new Set<string>()
-  let encodedLength = 0
-  for (const candidate of value) {
-    if (typeof candidate !== 'string') return null
-    const name = candidate.trim()
-    if (!name || name.length > MAX_DISABLED_TOOL_NAME_LENGTH || !TOOL_NAME_PATTERN.test(name)) {
-      return null
-    }
-    if (disabledTools.has(name)) continue
-    encodedLength += name.length + (disabledTools.size > 0 ? 1 : 0)
-    if (encodedLength > MAX_DISABLED_TOOLS_LENGTH) return null
-    disabledTools.add(name)
-  }
-  return [...disabledTools]
-}
+/** What people can set about the MCP server, as the page sends it to the development server. */
+export type DevMCPConfiguration = v.InferOutput<typeof configuration>
 
 export function parseDevMCPConfiguration(value: unknown): DevMCPConfiguration | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const authenticationEnabled = Reflect.get(value, 'authenticationEnabled')
-  const rootDirectory = Reflect.get(value, 'rootDirectory')
-  const disabledTools = parseDisabledTools(Reflect.get(value, 'disabledTools'))
-  const scope = parseScope(Reflect.get(value, 'scope'))
-  if (
-    typeof authenticationEnabled !== 'boolean' ||
-    typeof rootDirectory !== 'string' ||
-    rootDirectory.length > MAX_ROOT_DIRECTORY_LENGTH ||
-    !disabledTools ||
-    !scope
-  ) {
-    return null
-  }
-  return { authenticationEnabled, rootDirectory, disabledTools, scope }
+  const { success, output } = v.safeParse(configuration, value)
+  return success ? output : null
 }

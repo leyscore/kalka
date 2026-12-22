@@ -1,61 +1,57 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-import type { SlotDefinitionControl, SlotInstanceOption } from '@kalka/vue'
+import type { SlotDefinitionControl } from '@kalka/vue'
 
+import DemoPanels from '@/components/properties/component-properties/examples/DemoPanels.vue'
+import { useEventLog } from '@/components/properties/component-properties/examples/log'
 import PanelSection from '@/components/ui/panel/PanelSection.vue'
 
 import SlotSettingsPopover from '../SlotSettingsPopover.vue'
+import { slotComponents } from './components'
 
-const options = ref<SlotInstanceOption[]>([
-  { id: 'item', name: 'List item', preferred: true, source: 'This file' },
-  { id: 'divider', name: 'Divider', preferred: false, source: 'This file' },
-  { id: 'button', name: 'Button', preferred: false, source: 'Design system' }
-])
-const slot = ref<SlotDefinitionControl>({
+const { entries, record } = useEventLog()
+
+const preferred = ref(['item'])
+const options = computed(() =>
+  slotComponents('item', 'divider', 'button').map((option) => ({
+    ...option,
+    preferred: preferred.value.includes(option.id)
+  }))
+)
+const slot = computed((): SlotDefinitionControl => ({
   id: 'items',
   name: 'Items',
   description: 'Put list items here',
-  minChildren: 1,
   maxChildren: 3,
-  preferredOnly: true,
-  preferred: options.value.filter((option) => option.preferred)
-})
-const log = ref<string[]>([])
-const record = (entry: string) => {
-  log.value = [entry, ...log.value].slice(0, 4)
-}
+  minChildren: 1,
+  preferred: options.value.filter((option) => option.preferred),
+  preferredOnly: true
+}))
 
-function setPreferred(id: string, preferred: boolean) {
-  options.value = options.value.map((option) =>
-    option.id === id ? { ...option, preferred } : option
-  )
-  slot.value = { ...slot.value, preferred: options.value.filter((option) => option.preferred) }
-  record(`${preferred ? 'prefer' : 'unprefer'} ${id}`)
+function prefer(id: string, on: boolean) {
+  preferred.value = [...preferred.value.filter((other) => other !== id), ...(on ? [id] : [])]
+  record(`${on ? 'prefer' : 'unprefer'} ${id}`)
 }
 </script>
 
 <template>
-  <div class="flex gap-6">
-    <div class="w-[240px] overflow-hidden rounded-lg border border-border bg-panel">
-      <PanelSection label="Slots">
-        <div class="flex items-center gap-1">
-          <span class="flex-1 truncate text-xs text-surface">{{ slot.name }}</span>
-          <SlotSettingsPopover
-            :slot="slot"
-            :options="options"
-            @describe="record(`describe: ${$event}`)"
-            @set-limits="
-              record(`limits: ${$event.minChildren ?? '-'}..${$event.maxChildren ?? '-'}`)
-            "
-            @set-preferred-only="record(`preferred only: ${$event}`)"
-            @set-preferred="setPreferred"
-          />
-        </div>
-      </PanelSection>
-    </div>
-    <ul class="text-xs text-muted" aria-label="Events">
-      <li v-for="entry in log" :key="entry">{{ entry }}</li>
-    </ul>
-  </div>
+  <DemoPanels :entries="entries">
+    <PanelSection label="Slots">
+      <div class="flex items-center gap-1">
+        <span class="flex-1 truncate text-xs text-surface">{{ slot.name }}</span>
+        <SlotSettingsPopover
+          :options="options"
+          :slot="slot"
+          @describe="(text) => record(`describe: ${text}`)"
+          @limit="
+            ({ maxChildren, minChildren }) =>
+              record(`limits: ${minChildren ?? '-'}..${maxChildren ?? '-'}`)
+          "
+          @prefer="prefer"
+          @restrict="(only) => record(`preferred only: ${only}`)"
+        />
+      </div>
+    </PanelSection>
+  </DemoPanels>
 </template>
