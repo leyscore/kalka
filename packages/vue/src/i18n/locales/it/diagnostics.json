@@ -6,7 +6,6 @@
   "usageOutputTokens": "Token di output",
   "usageByModel": "Per modello",
   "usageNoData": "Nessun dato di utilizzo registrato.",
-  "usageNotReported": "Non segnalato",
   "usageCacheNote": "I valori della cache vengono mostrati solo quando il provider li segnala.",
   "localDiagnostics": "Diagnostica locale",
   "localDiagnosticsDescription": "Conserva gli eventi tecnici recenti su questo dispositivo.",
