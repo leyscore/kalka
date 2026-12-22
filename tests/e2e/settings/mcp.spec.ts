@@ -5,13 +5,10 @@ import { CanvasHelper } from '#tests/helpers/canvas'
 async function selectMCPSection(page: Page, mobile: boolean) {
   if (mobile) {
     await page.getByTestId('app-settings').getByTestId('shell-menu').click()
-    await page.getByRole('tab', { name: 'Agents and MCP', exact: true }).click()
+    await page.getByRole('tab', { name: 'MCP', exact: true }).click()
   } else {
     await page.getByTestId('settings-section-mcp').click()
-    await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
   }
-  // The local server's own settings wait under Advanced settings.
-  await page.getByTestId('settings-mcp-advanced').getByRole('button').first().click()
 }
 
 for (const viewport of [
@@ -28,7 +25,7 @@ for (const viewport of [
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
     await selectMCPSection(page, viewport.width < 640)
     await expect(page.getByRole('heading', { name: 'Local server', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Tool access', exact: true }).click()
+    await page.getByTestId('settings-choose-tools').click()
     const search = page.getByRole('searchbox', { name: 'Search tools' })
     await search.fill('no-such-mcp-tool')
     await expect(page.getByText('No tools match your search.', { exact: true })).toBeVisible()

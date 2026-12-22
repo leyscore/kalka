@@ -5,6 +5,7 @@ import {
 } from '@/app/document/recovery'
 import { draftsPersist } from '@/app/document/recovery/drafts'
 import { liveRecoveryIds } from '@/app/document/recovery/live'
+import { readKalkaSnapshot } from '@/app/document/recovery/snapshot-file'
 
 import { sessionToOpenIn } from '../start'
 import { failLoad, figFile, readFig, showDocument } from './show'
@@ -41,7 +42,8 @@ export async function restoreRecoverySnapshot(id: string): Promise<void> {
     load.update({ phase: 'reading', detail: name })
     const file = figFile(name, figBytes)
     load.update({ phase: 'decoding', detail: name })
-    await showDocument(store, await readFig(file, load.signal), {
+    const graph = (await readKalkaSnapshot(figBytes)) ?? (await readFig(file, load.signal))
+    await showDocument(store, graph, {
       load,
       async bindSource() {
         store.state.documentName = name
