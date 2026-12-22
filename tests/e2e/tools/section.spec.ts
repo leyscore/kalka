@@ -9,14 +9,7 @@ test('draw section in full editor without browser errors', async () => {
   await expect(editor.page.getByRole('button', { name: 'Layer type' })).toBeVisible()
   await expect(editor.page.getByRole('heading', { name: 'Section 1' })).toBeVisible()
   await expect
-    .poll(async () => {
-      return editor.page.evaluate(() => {
-        const store = window.kalka?.getStore?.()
-        if (!store) throw new Error('Kalka store not initialized')
-        const selectedId = [...store.state.selectedIds][0]
-        return selectedId ? store.graph.getNode(selectedId)?.type : null
-      })
-    })
+    .poll(() => editor.page.evaluate(() => window.kalka?.getStore?.().selectedNode.value?.type))
     .toBe('SECTION')
 
   editor.canvas.assertNoErrors()

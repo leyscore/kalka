@@ -1,24 +1,21 @@
-/** Plain Kiwi data: an object literal, so its own keys can be copied directly. */
-function isPlainData(value: object): value is Record<string, unknown> {
+function isPlain(value: object): value is Record<string, unknown> {
   return Object.getPrototypeOf(value) === Object.prototype
 }
 
-function cloneValue(value: unknown): unknown {
-  if (value === null || typeof value !== 'object') return value
-  if (Array.isArray(value)) return value.map((entry) => cloneValue(entry))
-  // Byte buffers and anything else that is not plain data keep the structured algorithm.
-  if (!isPlainData(value)) return structuredClone(value)
-  const copy: Record<string, unknown> = {}
-  for (const key of Object.keys(value)) copy[key] = cloneValue(value[key])
-  return copy
-}
-
 /**
- * Deep-copy an archive record. The interpreter owes every occurrence a payload that shares
- * no mutable data with the archive, and records are plain Kiwi data, so copying them
- * directly is several times quicker than `structuredClone` — which was the largest single
- * cost of opening a page.
+ * Copies a record deeply, so that changing what is read from it leaves the archive as it is.
+ * Records are plain data, and walking them is several times quicker than `structuredClone`,
+ * which was the largest cost of opening a page; it still copies bytes and anything else.
  */
-export function cloneRecord<T>(value: T): T {
-  return cloneValue(value) as T
+export function cloneRecord<T>(value: T): T
+export function cloneRecord(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value
+  if (Array.isArray(value)) return value.map((item: unknown) => cloneRecord(item))
+  if (!isPlain(value)) return structuredClone(value)
+  const copy: Record<string, unknown> = {}
+  for (const field of Object.keys(value)) {
+    const held = value[field]
+    copy[field] = typeof held === 'object' ? cloneRecord(held) : held
+  }
+  return copy
 }

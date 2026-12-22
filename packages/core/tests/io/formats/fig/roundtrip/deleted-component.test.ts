@@ -3,7 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import { parseFigmaClipboard, buildFigmaClipboardHTML } from '@kalka/core/clipboard'
 import { createEditor } from '@kalka/core/editor'
 import { exportFigFile, parseFigFile } from '@kalka/core/io/formats/fig'
-import { createSlotProperty, type SceneGraph, type SceneNode } from '@kalka/scene-graph'
+import {
+  createSlotProperty,
+  recordInstanceOverride,
+  type SceneGraph,
+  type SceneNode
+} from '@kalka/scene-graph'
 
 const RED = { r: 1, g: 0, b: 0, a: 1 }
 const solid = (color: typeof RED): SceneNode['fills'] => [
@@ -148,6 +153,19 @@ const CASES: Record<string, (doc: Cards) => void> = {
   'a component whose layer moved out first': (doc) => {
     doc.graph.reparentNode(layer(doc, doc.card, 0), doc.pageId)
     remove(doc, doc.card.id)
+  },
+  'a component whose layers all moved out first': (doc) => {
+    const { graph, card, pageId } = doc
+    for (const { id } of graph.getChildren(card.id)) graph.reparentNode(id, pageId)
+    remove(doc, card.id)
+  },
+  'a component along with the one inside it': (doc) => {
+    const { graph, pageId, button } = doc
+    const kit = graph.createNode('COMPONENT', pageId, { name: 'Kit', width: 400, height: 90 })
+    graph.createInstance(button.id, pageId, { x: 1600 })
+    graph.reparentNode(button.id, kit.id)
+    graph.createInstance(kit.id, pageId, { x: 2000 })
+    remove(doc, kit.id)
   }
 }
 
@@ -338,6 +356,17 @@ describe('.fig files of a document with a slot in a component', () => {
       fill(alone)
       remove(panel.id)
     },
+    'filled in the one changed least': ({ graph, fill, remove, alone, nested, outer, panel }) => {
+      fill(alone)
+      for (const id of [nested.id, outer.childIds[0]]) {
+        const [slot] = graph.getChildren(id)
+        for (const [index, target] of [id, slot.id, ...slot.childIds].entries())
+          graph.updateNode(target, { opacity: 0.5 + index / 10 })
+        for (const target of [id, slot.id, ...slot.childIds])
+          recordInstanceOverride(graph, target, ['opacity'])
+      }
+      remove(panel.id)
+    },
     'filled in each of them': ({ graph, fill, remove, alone, nested, panel, card }) => {
       fill(alone)
       fill(nested)
@@ -383,4 +412,28 @@ describe('.fig files of a document with a slot in a component', () => {
       expect(shown(await reopen(doc.graph))).toEqual(before)
     })
   }
+})
+
+test('an instance of a component inside a deleted one keeps its layers', async () => {
+  const editor = createEditor()
+  const { graph } = editor
+  const page = editor.state.currentPageId
+  const outer = graph.createNode('COMPONENT', page, { name: 'Outer', width: 200, height: 200 })
+  const inner = graph.createNode('COMPONENT', outer.id, { name: 'Inner', width: 100, height: 100 })
+  graph.createNode('TEXT', inner.id, { name: 'Label', text: 'Hello' })
+  const placed = graph.createInstance(outer.id, page)
+  editor.select([outer.id])
+  editor.deleteSelected()
+  // Only what the instance shows of Inner is left to make another from.
+  const [copy] = graph.getChildren(placed?.id ?? '')
+  const made = editor.createInstanceFromComponent(copy.id, 300, 0)
+
+  const opened = await reopen(await reopen(graph))
+  const again = opened.getNode(made ?? '')
+  expect(again?.type).toBe('INSTANCE')
+  expect(opened.getChildren(again?.id ?? '').map(({ name, text }) => [name, text])).toEqual([
+    ['Label', 'Hello']
+  ])
+  const [shownInside] = opened.getChildren(placed?.id ?? '')
+  expect(opened.getChildren(shownInside.id)).toHaveLength(1)
 })

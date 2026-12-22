@@ -18,12 +18,11 @@ import {
   type VNode
 } from 'vue'
 
-import { fuzzySearch } from '@kalka/vue'
-
 import { APP_PICKER_GRID_COLUMNS, type AppPickerTheme } from '@/theme/select/picker'
 
 import {
   groupInOrder,
+  searchOptions,
   stepRow,
   type AppPickerItem,
   type PickerItemSlots,
@@ -65,12 +64,9 @@ const slots = defineSlots<PickerItemSlots & { 'search-trailing'?(): VNode[] }>()
 const query = defineModel<string>('query', { required: true })
 const highlighted = shallowRef<AppPickerItem | null>(null)
 
-const matches = computed(() => {
-  const term = query.value.trim()
-  return term && search === 'local'
-    ? fuzzySearch(items, ['label', 'description', 'group'], term)
-    : items
-})
+const matches = computed(() =>
+  search === 'local' ? searchOptions(items, ['label', 'description', 'group'], query.value) : items
+)
 const groups = computed(() => groupInOrder(matches.value))
 watch(matches, () => {
   highlighted.value = null
